@@ -9,19 +9,34 @@ use Doctrine\DBAL\Connection;
 
 final class FleetBank
 {
-    public readonly int $cost;
+    /** @var non-empty-list<int> Cost of the 2nd, 3rd ... captain; the last entry repeats. */
+    public readonly array $costs;
     public readonly int $feeBp;
     public readonly int $portRank;
 
     public function __construct(private readonly Connection $db, string $sharedDataDir)
     {
         $rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/bank.json'), true, 8, \JSON_THROW_ON_ERROR);
-        $this->cost = $rules['commissionCostMinor'];
+        $costs = $rules['commissionCostMinor'];
         $this->feeBp = $rules['withdrawFeeBp'];
         $this->portRank = $rules['portRank'];
-        if ($this->cost < 1 || $this->cost > Effects::MAX_BALANCE || $this->feeBp < 0 || $this->feeBp > 10000) {
+        if (!\is_array($costs) || [] === $costs || !array_is_list($costs) || $this->feeBp < 0 || $this->feeBp > 10000) {
             throw new \LogicException('Invalid bank rules.');
         }
+        $previous = 0;
+        foreach ($costs as $cost) {
+            if (!\is_int($cost) || $cost < $previous || $cost < 1 || $cost > Effects::MAX_BALANCE) {
+                throw new \LogicException('Commission costs must be positive and never decrease.');
+            }
+            $previous = $cost;
+        }
+        $this->costs = $costs;
+    }
+
+    /** What the next captain costs when the account already holds $held captains. The admiral is free. */
+    public function costFor(int $held): int
+    {
+        return $held < 1 ? 0 : $this->costs[min($held, \count($this->costs)) - 1];
     }
 
     public function fee(int $amount): int

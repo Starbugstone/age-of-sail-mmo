@@ -1,5 +1,5 @@
 {
   "portRank": 1,
   "withdrawFeeBp": 100,
-  "commissionCostMinor": 150000
+  "commissionCostMinor": [50000, 100000, 200000, 350000, 600000]
 }

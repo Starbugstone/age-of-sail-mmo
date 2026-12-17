@@ -35,7 +35,7 @@ Choose your captain’s name, appearance and home port when commissioning them.
 
 The new captain becomes the default. The admiral is free and receives the starting purse of 30000 minor coins (300 silver). Every later captain starts with an empty purse and the same starter hull. Existing captains keep their silver.
 
-The page shows the [fleet bank](economy.md#fleet-bank) balance and the cost of the next captain. The tuning default is 150000 minor coins (1,500 silver). Deposit at a rank-1 port to cover the cost. The form shows the shortfall if the balance is too low. The bank debit, captain, default selection and receipt commit together. Resubmitting the same form with the same command id returns the same captain and charges once.
+The page shows the [fleet bank](economy.md#fleet-bank) balance and the cost of the next captain. The 2nd captain costs 500 silver, the 3rd 1,000, the 4th 2,000, the 5th 3,500 and every later one 6,000 (`commissionCostMinor`, a list of tuning defaults in minor coins; the last entry repeats). The cost depends on how many captains the account holds when commissioning. Deposit at a rank-1 port to cover the cost. The form shows the shortfall if the balance is too low. The bank debit, captain, default selection and receipt commit together. Resubmitting the same form with the same command id returns the same captain and charges once.
 
 ### Wardrobe
 

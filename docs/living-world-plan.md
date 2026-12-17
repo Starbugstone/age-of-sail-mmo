@@ -64,7 +64,7 @@ Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 
 
 ## Phase 1: fleet bank and paid commissioning
 
-- [x] [Fleet bank](economy.md#fleet-bank) and [paid commissioning](captains.md). The default cost is 150000 minor coins (1,500 silver). Retirement has a domain guard and no endpoint.
+- [x] [Fleet bank](economy.md#fleet-bank) and [paid commissioning](captains.md). The cost grows with each captain: 500, 1,000, 2,000, 3,500, then 6,000 silver (changed on 2026-12-17: a flat 1,500 was too dear for the second captain). Retirement has a domain guard and no endpoint.
 
 Purse, hold and entrepôt stay **per captain**: pooling them would open exploits. Silver alone can move between captains, through a bank that belongs to the player ([decided](#answers-2026-12-17)). Goods still have to be carried by sea.
 
@@ -78,7 +78,7 @@ Purse, hold and entrepôt stay **per captain**: pooling them would open exploits
    - the port has a bank
    - the amount is positive and no more than the purse (deposit) or the balance (withdrawal, fee included)
 4. **Locks.** Account-level rows first in a fixed order (fleet standing, then the bank), then the captain, then the existing trade order. Document the order in [economy.md](economy.md) next to the trade locks. Two tabs withdrawing at once must not overdraw the bank.
-5. **Starting silver and commissioning.** Only the admiral (the account's first captain) receives the starting purse. Each later captain costs `commissionCostMinor`, debited from the bank when commissioning. With too little in the bank, the commission is refused with the amount missing. This removes the commission, deposit and retire loop.
+5. **Starting silver and commissioning.** Only the admiral (the account's first captain) receives the starting purse. Each later captain costs more than the one before (`commissionCostMinor`, a list: 500, 1,000, 2,000, 3,500, then 6,000 silver), debited from the bank when commissioning. With too little in the bank, the commission is refused with the amount missing. This removes the commission, deposit and retire loop.
 6. **The admiral.** The account's first captain is the admiral and **can never be retired**. When retirement is built, it refuses the admiral, and the admiral cannot be transferred or replaced. Both factions can dock at every bank town: when port admission rules arrive, a rank-1 port never refuses either faction.
 7. **No transfers between players.** The bank has no endpoint that names another account. Guests have no bank.
 8. **Client.** A bank counter in major ports (ashore and in the port menu) shows the balance, the fee before confirming and the last movements. The chart marks ports with a bank, with a text label. `/account/captains` shows the bank balance and the cost of the next captain.

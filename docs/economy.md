@@ -452,7 +452,7 @@ Use the [order pricing](#order-pricing) rule above. Every order moves its line's
 
 A player has one bank. Only silver moves between captains. Each captain keeps a separate purse, hold and entrepôt. Pirates and Merchants can both use all 32 rank-1 home ports. The chart labels them **Bank**. Dock and choose **Bank** ashore or from the berth menu.
 
-[Bank rules](../shared/data/economy/bank.json) set the port rank, withdrawal fee and commission cost. All amounts use integer minor coins. Deposits are free. To receive 101 coins, the captain pays 103 from the bank. The default fee is 100 basis points (1%), rounded up to a whole minor coin. A [new captain](captains.md) after the admiral costs 150000 minor coins (1,500 silver).
+[Bank rules](../shared/data/economy/bank.json) set the port rank, withdrawal fee and commission cost. All amounts use integer minor coins. Deposits are free. To receive 101 coins, the captain pays 103 from the bank. The default fee is 100 basis points (1%), rounded up to a whole minor coin. A [new captain](captains.md) after the admiral costs more for each captain the account already holds: 500, 1,000, 2,000, 3,500, then 6,000 silver for every later one.
 
 **Requests.** A signed-in tab reads its purse, the bank balance, fee rate and last eight ledger lines with `GET /api/v1/bank`. Send `commandId`, `amountMinor` and the current helm `epoch` to `POST /api/v1/bank/deposit` or `POST /api/v1/bank/withdraw`. The usual captain header selects the tab's captain. The session supplies the account. Guests have no bank. There is no recipient field.
 

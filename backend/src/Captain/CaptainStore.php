@@ -89,8 +89,9 @@ final class CaptainStore
             if ($this->nameTaken($name, $userId)) {
                 throw new CaptainRefusal('name_taken', 'Another captain already sails under that name.');
             }
-            if ($count > 0) {
-                $missing = $bank->cost - $bank->lock($userId);
+            $cost = $bank->costFor($count);
+            if ($cost > 0) {
+                $missing = $cost - $bank->lock($userId);
                 if ($missing > 0) {
                     throw new CaptainRefusal('bank_short', \sprintf('Deposit %d.%02d more silver in the fleet bank.', intdiv($missing, 100), $missing % 100));
                 }
@@ -101,9 +102,9 @@ final class CaptainStore
                 throw new CaptainRefusal('name_taken', 'Another captain already sails under that name.');
             }
 
-            $receipt = $this->insertReceipt($id, $key, 'commission', ['kind' => 'commission', 'commandId' => $key->commandId, 'captainId' => $id, 'costMinor' => $count > 0 ? $bank->cost : 0, 'appliedAtMs' => (int) $now->format('Uv'), 'revisionAfter' => 0], 0, $now);
-            if ($count > 0) {
-                $bank->post($userId, $receipt, -$bank->cost, 'sink:commission');
+            $receipt = $this->insertReceipt($id, $key, 'commission', ['kind' => 'commission', 'commandId' => $key->commandId, 'captainId' => $id, 'costMinor' => $cost, 'appliedAtMs' => (int) $now->format('Uv'), 'revisionAfter' => 0], 0, $now);
+            if ($cost > 0) {
+                $bank->post($userId, $receipt, -$cost, 'sink:commission');
             }
 
             return [$id, true];

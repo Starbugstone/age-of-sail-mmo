@@ -73,9 +73,9 @@ final class BankTest extends WebCase
             $commission();
             self::fail('Empty bank');
         } catch (CaptainRefusal $e) {
-            self::assertStringContainsString('1500.00', $e->getMessage());
+            self::assertStringContainsString('500.00', $e->getMessage());
         }
-        $this->fundBank($user, 150001);
+        $this->fundBank($user, 50001);
         $b = $commission();
         self::assertSame($b, $commission());
         self::assertSame(1, static::getContainer()->get(FleetBank::class)->balance((int) $user->getId()));
@@ -148,7 +148,7 @@ final class BankTest extends WebCase
         try {
             $roster = static::getContainer()->get(CaptainRoster::class);
             $a = $roster->commission($user, 'Fleet first', 'gn-3164603');
-            $this->fundBank($user, 150101);
+            $this->fundBank($user, 50101);
             $b = $roster->commission($user, 'Fleet second', 'gn-3164603');
             foreach ([$a, $b] as $captain) {
                 static::getContainer()->get(MovementService::class)->join(Actor::captain($id, $captain), 'sea:mediterranean', 'hero-merchant');
