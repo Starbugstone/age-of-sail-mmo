@@ -27,7 +27,7 @@ final class TollTest extends WebCase
 
         if ($offshore) {
             // Centre of the 160 m circuit of raider 12559.
-            $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 602994, '$.start.z', -299094) WHERE user_id = ?", [$user->getId()]);
+            $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 598710, '$.start.z', -163445) WHERE user_id = ?", [$user->getId()]);
         }
 
         return $id;
@@ -139,7 +139,7 @@ final class TollTest extends WebCase
         self::assertResponseIsSuccessful();
         self::assertNull($this->poll());
         $this->db()->executeStatement('UPDATE movement_actor SET town_walk = NULL');
-        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 602994, '$.start.z', -299094)");
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 598710, '$.start.z', -163445)");
         $this->db()->executeStatement("INSERT INTO fleet_standing (user_id,reputation,paid,signal_sequence,applied_at_ms,recent) SELECT user_id,-1,0,0,0,'[]' FROM captain");
         self::assertNull($this->poll());
         $this->db()->executeStatement('UPDATE fleet_standing SET reputation = 0');

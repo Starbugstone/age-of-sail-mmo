@@ -95,7 +95,7 @@ test('an offshore raider challenges the solo captain at the helm and in Nearby s
     Date.now = () => Date.UTC(2026, 11, 13, 12);
     localStorage.setItem(
       'maestrale.mediterranean.solo.v1',
-      JSON.stringify({ pos: { x: 602994, z: -299094 }, headingRad: 0 }),
+      JSON.stringify({ pos: { x: 598710, z: -163445 }, headingRad: 0 }),
     );
   });
   await page.goto('/?quality=low');

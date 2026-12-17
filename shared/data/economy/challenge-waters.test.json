@@ -5,5 +5,5 @@
   { "name": "one metre beyond Paphos", "x": 1514495, "z": -359542, "allows": true },
   { "name": "Albanian shore inside", "x": 387425, "z": 340000, "allows": false },
   { "name": "Albanian shore outside", "x": 387424, "z": 340000, "allows": true },
-  { "name": "offshore patrol", "x": 602994, "z": -299094, "allows": true }
+  { "name": "offshore patrol", "x": 598710, "z": -163445, "allows": true }
 ]

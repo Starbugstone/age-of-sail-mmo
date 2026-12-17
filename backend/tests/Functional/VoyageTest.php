@@ -476,10 +476,10 @@ final class VoyageTest extends WebCase
     public function testAScheduledRaiderBlocksDepartureAndRecordsTheChallenge(): void
     {
         $owner = $this->user('Adriatic Lookout');
-        $epoch = $this->atSea($owner, 602994, -299094);
+        $epoch = $this->atSea($owner, 598710, -163445);
         $this->sync($owner, $epoch);
         self::assertSame(self::T0, $this->voyageRow($owner)['last_challenge_ms'] ?? null);
-        $this->setVoyage($owner, $epoch, [['x' => 603194, 'z' => -299094]]);
+        $this->setVoyage($owner, $epoch, [['x' => 598910, 'z' => -163445]]);
         self::assertResponseStatusCodeSame(409);
         self::assertSame('offline_encounter', $this->errorCode());
         self::assertSame(VoyageStore::IDLE, $this->voyageRow($owner)['status']);

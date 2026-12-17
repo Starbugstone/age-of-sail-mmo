@@ -48,7 +48,7 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
         $store->withLockedRow($actor, static function (?array $row, int $id) use ($store, $userId, $case): void {
             $intent = Intent::hold(0);
             $t = time() * 1000 - 120000;
-            [$x, $z] = 'toll' === $case ? [602994, -299094] : ['watch' === $case ? 219400 : 219300, -55660];
+            [$x, $z] = 'toll' === $case ? [598710, -163445] : ['watch' === $case ? 219400 : 219300, -55660];
             $plan = new Plan($id, 'sea:mediterranean', 1, 1, $t, new Pose($x, $z, 0, 0), [], $t, 'open', ['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze'], $intent);
             $store->save([
                 'id' => $id, 'user_id' => $userId, 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null,

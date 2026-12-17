@@ -28,7 +28,7 @@ final class OfflineSafetyTest extends TestCase
     {
         $dir = __DIR__.'/../../../../shared/data';
         $safety = new OfflineSafety($dir, new ChallengeWaters($dir, new MovementData($dir), new ArrayAdapter()));
-        $pose = new Pose(602994, -299094, 0, 0);
+        $pose = new Pose(598710, -163445, 0, 0);
         $ship = ['armed' => true, 'faction' => 'Pirates'];
         foreach ([[800, 'offline_encounter'], [800.01, 'offline_pursued'], [1500, 'offline_pursued'], [1500.01, 'offline_hostile'], [3000, 'offline_hostile'], [3000.01, null]] as [$range, $expected]) {
             $fleet = [['observer' => $pose, 'range' => $range, 'ship' => $ship]];
