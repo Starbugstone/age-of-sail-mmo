@@ -45,7 +45,6 @@ final class AuditType
     public const CLI_SET_ADMIN = 'cli.set_admin';
     public const PRESENCE_REJECTED = 'presence.rejected_jump';
     /** An administrator turned guest play on or off. Context: old and new value. */
-    public const SETTINGS_MARKET_FOG = 'settings.market_fog';
     public const SETTINGS_GUEST_PLAY = 'settings.guest_play';
     /** An administrator changed the global captain limit. Context: old and new value. */
     public const SETTINGS_CAPTAIN_LIMIT = 'settings.captain_limit';

@@ -6,7 +6,6 @@ namespace App\Tests\Functional;
 
 use App\Admin\FleetOrders;
 use App\Audit\AuditType;
-use App\Market\MarketRules;
 use App\Market\PortMarket;
 use App\Movement\Pose;
 use App\Movement\Shipping;
@@ -235,9 +234,7 @@ final class AdminTradeTest extends WebCase
         self::assertSame(50, $this->json()['board']['stock']['grain']);
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
         self::assertSame([], $this->json()['board']['stock']);
-        $market = static::getContainer()->get(PortMarket::class);
-        $burano = $market->listings('gn-3181402', 4)['grain'];
-        self::assertSame(static::getContainer()->get(MarketRules::class)->unit($burano['line'], $burano['stock'], true), $this->json()['board']['quotes']['grain']['buy']);
+        self::assertSame([], $this->json()['board']['quotes']);
         $order = ['commodity' => 'grain', 'side' => 'buy', 'units' => 1, 'maxTotal' => 186, 'epoch' => 1, 'commandId' => 'order-venice-policy-001'];
         $this->postJson($api, $order);
         self::assertSame('price_changed', $this->errorCode());
@@ -254,6 +251,7 @@ final class AdminTradeTest extends WebCase
         self::assertSelectorTextContains('[role=alert]', 'cannot exceed');
         $this->client->submitForm('Restore defaults');
         $this->client->request('GET', $api);
+        $market = static::getContainer()->get(PortMarket::class);
         self::assertSame(624 + $market->listings('gn-3164603', 1)['grain']['merchant'], $this->json()['board']['stock']['grain']);
         self::assertSame(2, count(array_keys($this->auditTypes(), AuditType::ADMIN_MARKET, true)));
     }

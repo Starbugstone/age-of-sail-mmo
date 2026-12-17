@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Admin\Stats;
 use App\Guest\GuestSession;
+use App\Market\MarketBook;
 use App\Market\MarketHistory;
 use App\Market\MarketIndex;
 use App\Market\MarketMoves;
@@ -54,6 +55,7 @@ final class CronCommand
         private readonly MovementStore $movement,
         private readonly GameSettings $guestPlay,
         private readonly MarketIndex $markets,
+        private readonly MarketBook $book,
         private readonly MarketMoves $moves,
         private readonly MarketHistory $history,
     ) {
@@ -82,6 +84,7 @@ final class CronCommand
                     PresenceService::ms($now) - GuestSession::REMOVED_KEEP_MS,
                 ),
                 'marketMoves' => $this->moves->prune($now),
+                'stockChanges' => $this->book->pruneStockChanges($now),
             ];
             $io->writeln(\sprintf('%s UTC: deleted %s.', $now->format('Y-m-d H:i:s'), json_encode($counts, \JSON_THROW_ON_ERROR)));
             $io->writeln('Weather: '.$this->weather->refresh()->summary().'.');

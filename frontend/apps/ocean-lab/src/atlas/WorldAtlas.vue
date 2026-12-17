@@ -107,10 +107,8 @@ onMounted(async () => {
   if (!underWay.value) return;
   try {
     const data = await read<MarketBook>('market-book');
-    if (data.marketFog) {
-      if (!props.online) guestMarkets(data, props.store);
-      knowledge.value = data;
-    }
+    if (!props.online) guestMarkets(data, props.store);
+    knowledge.value = data;
   } catch {
     // Navigation remains available while the book is offline.
   }

@@ -32,7 +32,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   compare: [town: Town, product: string];
-  history: [town: Town, product: string];
   /** What a pin press did, for the market's status line. */
   notice: [PinNotice];
 }>();
@@ -49,7 +48,7 @@ const field = ref<HTMLInputElement>();
 const results = ref<HTMLElement>();
 const destinations = computed(() =>
   matchingPorts(props.ports, filter.value, product.value, kind.value).filter(
-    (p) => !props.board.marketFog || prices.value?.has(p.town.id),
+    (p) => !(props.online || props.board.guestMarkets) || prices.value?.has(p.town.id),
   ),
 );
 const start = computed(() => page.value * offersPerPage);
@@ -63,7 +62,9 @@ const sorts: { value: PortOrder; label: string; arrow: string; note: string }[] 
   { value: 'difference', label: 'Gain vs here', arrow: '↓', note: 'Best gain over the local buy price first' },
 ];
 const targets = computed(() =>
-  nearest.value && !props.board.marketFog ? destinations.value.slice(start.value, end.value) : null,
+  nearest.value && !(props.online || props.board.guestMarkets)
+    ? destinations.value.slice(start.value, end.value)
+    : null,
 );
 const prices = shallowRef<Map<string, Offer>>();
 const ranked = computed(() => {
@@ -222,8 +223,7 @@ watch(
           <template v-else>No matching ports</template>
           <small
             >{{ sorts.find(({ value }) => value === order)?.note }} ·
-            <template v-if="board.marketFog">observed prices from your market book</template
-            ><template v-else-if="online && !nearest">destination prices from the half-hour survey</template
+            <template v-if="online || board.guestMarkets">observed prices from your market book</template
             ><template v-else>straight line from {{ here.name }}</template></small
           >
         </span>
@@ -268,14 +268,6 @@ watch(
             </button>
             <strong v-else>{{ town.name }} · {{ town.country }}</strong>
             <small>{{ [portRange(metres), role, laneTag(arrivals, town.id)].filter(Boolean).join(' · ') }}</small>
-            <button
-              v-if="online && !board.marketFog"
-              class="history-link"
-              :aria-label="'Price history of ' + current.name + ' at ' + town.name"
-              @click="emit('history', town, product)"
-            >
-              Price history
-            </button>
           </div>
           <template v-if="offer">
             <div class="buy">

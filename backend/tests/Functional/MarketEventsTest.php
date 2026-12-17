@@ -107,7 +107,7 @@ final class MarketEventsTest extends WebCase
         $this->client->request('GET', self::BOARD);
         $board = $this->json()['board'];
         $line = $board['lines'][$good];
-        self::assertSame($rules->lines(self::VENICE, 1, $tick)[$good], $line);
+        self::assertSame($rules->lines(self::VENICE, 1, $tick)[$good], array_intersect_key($line, $calm));
         self::assertGreaterThan($calm['value'], $line['value']);
         self::assertSame($calm['flow'], $line['flow'], 'Recovery speed is kept.');
         $merchant = $this->merchant($good, $line, $tick);
@@ -118,10 +118,7 @@ final class MarketEventsTest extends WebCase
                 self::assertSame(self::clamp($l, $rules->rest(self::VENICE, 1, $id, $tick) + $this->merchant($id, $l, $tick)), $board['stock'][$id], $id);
             }
         }
-        $events = array_column($board['events'], null, 'key');
-        self::assertArrayHasKey($e['key'], $events);
-        self::assertSame(['commodity' => $good, 'valuePercent' => $e['valuePercent'], 'active' => true], array_intersect_key($events[$e['key']], ['commodity' => 0, 'active' => 0, 'valuePercent' => 0]));
-        self::assertNotSame('', $events[$e['key']]['label']);
+        self::assertSame([], $board['events']);
 
         // An order fills at the event line.
         $total = $rules->quote($line, $board['stock'][$good], true, 3);
@@ -161,11 +158,14 @@ final class MarketEventsTest extends WebCase
 
         $this->client->loginUser($this->user('Feed Reader'));
         $this->client->request('GET', '/api/v1/markets/moves');
-        $moves = array_values(array_filter($this->json()['moves'], static fn (array $m): bool => 'event' === $m['kind'] && $m['commodity'] === $e['commodity'] && 1000 * $e['start'] * 1800 === $m['atMs']));
+        self::assertSame([], $this->json()['moves']);
+        $feed = static::getContainer()->get(\App\Market\MarketMoves::class);
+        $moves = array_values(array_filter($feed->present($feed->recent(), null), static fn (array $m): bool => 'event' === $m['kind'] && $m['commodity'] === $e['commodity'] && 1000 * $e['start'] * 1800 === $m['atMs']));
         self::assertCount(1, $moves);
         self::assertSame(100 * $e['valuePercent'], $moves[0]['moveBp']);
-        self::assertSame([$e['kind'], $e['region'], 1000 * 1800 * $e['end']], [$moves[0]['event']['kind'], $moves[0]['event']['region'], $moves[0]['event']['endMs']]);
-        self::assertNotSame('', $moves[0]['event']['regionName']);
+        $event = $moves[0]['event'] ?? self::fail('Missing event details.');
+        self::assertSame([$e['kind'], $e['region'], 1000 * 1800 * $e['end']], [$event['kind'], $event['region'], $event['endMs']]);
+        self::assertNotSame('', $event['regionName']);
 
         $this->client->request('GET', '/api/v1/markets/events');
         $now = $this->json()['serverTimeMs'];
@@ -208,15 +208,15 @@ final class MarketEventsTest extends WebCase
 
         $this->client->loginUser($this->user('Chart Reader'));
         $this->client->request('GET', '/api/v1/markets/history/'.$e['commodity'].'?port='.self::VENICE);
-        self::assertResponseIsSuccessful();
-        $series = $this->json()['history'];
+        self::assertResponseStatusCodeSame(403);
+        $series = $history->series($e['commodity'], self::VENICE);
         self::assertSame([$e['key']], array_column($series['events'], 'key'));
         self::assertSame([1000 * 1800 * $e['start'], 1000 * 1800 * $e['end'], true], [$series['events'][0]['startMs'], $series['events'][0]['endMs'], $series['events'][0]['active']]);
         self::assertSame((int) $row['buy_minor'], array_column($series['points'], 'buy', 'tick')[$e['start'] + 20]);
 
-        $this->client->request('GET', '/api/v1/markets/history/'.$e['commodity']);
-        self::assertContains($e['key'], array_column($this->json()['history']['events'], 'key'), 'The map average names events in every region.');
-        foreach ($this->json()['history']['events'] as $x) {
+        $average = $history->series($e['commodity'], null);
+        self::assertContains($e['key'], array_column($average['events'], 'key'), 'The map average names events in every region.');
+        foreach ($average['events'] as $x) {
             self::assertSame($e['commodity'], $x['commodity']);
         }
     }

@@ -102,7 +102,7 @@ final class MarketTest extends WebCase
         $board = $this->board();
         $grain = $board['lines']['grain'];
         // Venice's 169 grain calls a day raise its recovery from 32 to 48 sacks a half-hour.
-        self::assertSame(['target' => 624, 'value' => 177, 'flow' => 48, 'swing' => 18], $grain);
+        self::assertSame(['target' => 624, 'value' => 177, 'flow' => 48, 'swing' => 18, 'observedAt' => 1797163200000, 'source' => 'docked', 'serverTimeMs' => 1797163200000], $grain);
         $s = $board['stock']['grain'];
         $first = (int) $rules->quote($grain, $s, true, 70);
         self::assertGreaterThan(70 * $rules->unit($grain, $s, true), $first, 'Seventy sacks pay more than seventy at the posted price.');
@@ -248,8 +248,7 @@ final class MarketTest extends WebCase
         self::assertSame(30000, $this->json()['board']['purse']);
         $this->client->request('GET', self::BURANO);
         self::assertSame([], $this->json()['board']['stock']);
-        $burano = static::getContainer()->get(PortMarket::class)->listings('gn-3181402', 4)['grain'];
-        self::assertSame($this->rules()->unit($burano['line'], $burano['stock'], true), $this->json()['board']['quotes']['grain']['buy']);
+        self::assertSame([], $this->json()['board']['quotes']);
         $this->client->loginUser($user);
         $this->postJson('/api/v1/movement/join', $join);
         self::assertSame(2, (int) $db->fetchOne('SELECT load_permille FROM movement_actor WHERE user_id=?', [$user->getId()]));
@@ -291,9 +290,8 @@ final class MarketTest extends WebCase
         self::assertArrayHasKey('glass', $board['lines']);
         self::assertArrayNotHasKey('spices', $board['lines']);
         self::assertSame(['hold' => [], 'entrepot' => []], $board['cost']);
-        // Merchant calls alone make a few short and glutted lines on the map; the board hears the nearest.
-        self::assertLessThanOrEqual(4, \count($board['news']));
-        self::assertGreaterThan(1, $board['index']['goods']['spices']['ports']);
+        self::assertSame([], $board['news']);
+        self::assertArrayNotHasKey('index', $board);
 
         $this->postJson(self::VENICE, self::BUY);
         $first = $this->json()['receipt']['total'];
@@ -401,9 +399,13 @@ final class MarketTest extends WebCase
         $this->client->loginUser($this->user('Rumour Monger'));
         $this->client->request('GET', self::VENICE);
         $board = $this->json()['board'];
-        self::assertSame(['port' => 'gn-3178784', 'name' => 'Chioggia', 'commodity' => 'glass', 'kind' => 'short'], array_diff_key($board['news'][0], ['km' => 0]));
-        self::assertLessThan(40, $board['news'][0]['km']);
-        self::assertGreaterThan($parity['averages']['glass']['average'], $board['index']['goods']['glass']['average']);
-        self::assertSame($parity['averages']['grain'], $board['index']['goods']['grain']);
+        self::assertSame([], $board['news']);
+        self::assertArrayNotHasKey('index', $board);
+        $snapshot = $index->snapshot();
+        $news = $index->news($snapshot, 'gn-3164603');
+        self::assertSame(['port' => 'gn-3178784', 'name' => 'Chioggia', 'commodity' => 'glass', 'kind' => 'short'], array_diff_key($news[0], ['km' => 0]));
+        self::assertLessThan(40, $news[0]['km']);
+        self::assertGreaterThan($parity['averages']['glass']['average'], $snapshot['goods']['glass']['average']);
+        self::assertSame($parity['averages']['grain'], $snapshot['goods']['grain']);
     }
 }

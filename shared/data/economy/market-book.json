@@ -1,5 +1,5 @@
 {
-  "marketFog": false,
+  "stockChangeRetentionDays": 14,
   "seedSpacingKm": 50,
   "noteMaxPriceMinor": 10000,
   "notesSoldPerDay": 10,

@@ -28,8 +28,6 @@ import {
 import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
 import { pinBookKey, pinTown, restoreProductPin, type PinNotice } from './chartPins';
-import PriceHistory from './PriceHistory.vue';
-import MarketMovesTab from './MarketMovesTab.vue';
 import TradeLedger from './TradeLedger.vue';
 import OrderSlip from './OrderSlip.vue';
 import {
@@ -42,7 +40,7 @@ import {
   requestTrade,
 } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
-import { eventNote, parseEvents, soloTownEvents } from './eventNotes';
+import { eventNote, soloTownEvents } from './eventNotes';
 import type { ArrivalBoard } from './arrivals';
 import { towns } from './directory';
 import { useTradeLeads, type LeadBook } from './tradeLeads';
@@ -69,7 +67,7 @@ import {
 
 /**
  * The market window (docs/economy.md): a trade desk (ledger and order slip), the product finder,
- * the entrepôt and, online, the market moves feed. Prices read anywhere; orders only at the quay.
+ * the entrepôt. Prices read anywhere; orders only at the quay.
  * The order path is unchanged: quoted totals become limit fields, every order a fresh command id
  * (a lost confirmation retries the same one), and solo trades take the solo lock.
  *
@@ -102,17 +100,16 @@ const portName = (id: string) => byId.get(id)?.name ?? id;
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const soundSettings = inject(tradeSoundKey, undefined);
 
-type Tab = 'trade' | 'goods' | 'store' | 'moves';
+type Tab = 'trade' | 'goods' | 'store';
 const tab = ref<Tab>(props.storage ? 'store' : 'trade');
-const tabs = computed(() =>
-  (
+const usesBook = computed(() => props.online || props.sharedGuest);
+const tabs = computed(
+  () =>
     [
       ['trade', 'Trade'],
       ['goods', 'All goods'],
       ['store', 'Entrepôt'],
-      ['moves', 'Moves'],
-    ] as const
-  ).filter(([id]) => id !== 'moves' || (props.online && !board.value?.marketFog)),
+    ] as const,
 );
 const tabList = ref<HTMLElement>();
 function tabKey(e: KeyboardEvent) {
@@ -125,27 +122,8 @@ function tabKey(e: KeyboardEvent) {
   void nextTick(() => tabList.value?.querySelector<HTMLElement>('[aria-selected="true"]')?.focus());
 }
 const finderGood = ref('');
-// Online only: the solo game keeps no price history (docs/economy.md#price-history).
-// The chart takes the trade tab's place and returns to where it was opened: a tab, or the open sheet.
-const charting = shallowRef<{ commodity: string; town: Town; from: Tab; sheet: boolean }>();
-function chart(port: Town, id: string) {
-  charting.value = { commodity: id, town: port, from: tab.value, sheet: sheetOpen.value };
-  // The finder is rebuilt on return: reopen it on the good that was charted.
-  if (tab.value === 'goods') finderGood.value = id;
-  sheet.value = false;
-  tab.value = 'trade';
-}
-function closeChart() {
-  const from = charting.value;
-  if (!from) return;
-  charting.value = undefined;
-  tab.value = from.from;
-  if (from.sheet && layout.value.single) openSheet();
-}
-/** The captain changed section: the chart and the sheet belong to the one left behind. */
 function show(id: Tab) {
   tab.value = id;
-  charting.value = undefined;
   sheet.value = false;
 }
 function findPorts(id: string) {
@@ -217,23 +195,10 @@ const leads = useTradeLeads({
 });
 watch(board, (b) => void leads.refresh(b));
 
-// Online the server sends the map index and the news; solo play surveys its own saved markets.
-const index = computed(
-  () => board.value?.index?.goods ?? (props.online || board.value?.marketFog ? {} : soloIndex(props.store).goods),
-);
-const news = computed(
-  () =>
-    board.value?.news ??
-    (props.online || !board.value || board.value.marketFog ? [] : nearbyNews(soloIndex(props.store), props.town)),
-);
-// Regional events in force here: the server names them online, solo play draws the public schedule.
-const townEvents = computed(() =>
-  !board.value || board.value.marketFog
-    ? []
-    : props.online
-      ? parseEvents(board.value.events)
-      : soloTownEvents(props.town.id, Date.now()),
-);
+// Only the standalone lab can survey every market.
+const index = computed(() => (usesBook.value ? {} : soloIndex(props.store).goods));
+const news = computed(() => (usesBook.value || !board.value ? [] : nearbyNews(soloIndex(props.store), props.town)));
+const townEvents = computed(() => (usesBook.value || !board.value ? [] : soloTownEvents(props.town.id, Date.now())));
 const clues = tradeClues(props.town);
 const rumours = computed(() => [
   ...news.value.map((n) => ({
@@ -244,7 +209,7 @@ const rumours = computed(() => [
         : n.name + ' has a glut of ' + lower(n.commodity),
     km: n.km,
   })),
-  ...(board.value?.marketFog ? [] : clues).map((c) => ({
+  ...(usesBook.value ? [] : clues).map((c) => ({
     key: c.kind + c.port + c.commodity,
     text:
       c.kind === 'sell'
@@ -342,7 +307,7 @@ const initialPort = computed(() => {
 const slipKey = ref(0);
 /** One pane only: the order slip is open as a sheet over the ledger. */
 const sheet = ref(false);
-const sheetOpen = computed(() => sheet.value && layout.value.single && tab.value === 'trade' && !charting.value);
+const sheetOpen = computed(() => sheet.value && layout.value.single && tab.value === 'trade');
 /** The captain edited the slip: keep the good it shows when the ranking reorders or a pick vanished. */
 function pin() {
   picked.value = selection.value;
@@ -508,7 +473,7 @@ async function load(order?: Order, automatic = false) {
       retry.value = undefined;
     } else {
       const data = props.sharedGuest ? await read<MarketBook>('market-book') : undefined;
-      const markets = data?.marketFog ? guestMarkets(data, props.store) : undefined;
+      const markets = data ? guestMarkets(data, props.store) : undefined;
       const run = () => soloMarket(props.store, props.town, order, markets ? data?.serverTimeMs : undefined);
       const next = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
       ({ receipt } = next);
@@ -516,7 +481,6 @@ async function load(order?: Order, automatic = false) {
         markets && data
           ? {
               ...next,
-              marketFog: true,
               guestMarkets: markets,
               ...(atQuay.value
                 ? { source: 'docked', observedAt: data.serverTimeMs, serverTimeMs: data.serverTimeMs }
@@ -550,7 +514,7 @@ async function load(order?: Order, automatic = false) {
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
       if (
         order &&
-        !board.value?.guestMarkets &&
+        !props.sharedGuest &&
         (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)
       ) {
         try {
@@ -632,7 +596,7 @@ const status = computed(
           ? 'Choose a stack to deposit or withdraw cargo.'
           : 'Read only away from the quay. Transfers open when moored.'
         : canTrade.value
-          ? board.value?.marketFog
+          ? usesBook.value
             ? 'Choose a good. Profits use the last observed prices.'
             : 'Choose a good. Profits are estimates at today’s prices, before the voyage.'
           : 'Read only away from the quay. Plan a cargo now; trade when moored.'),
@@ -640,7 +604,7 @@ const status = computed(
 const surveyAge = (book: LeadBook | null) =>
   book && book.surveyAgeMs !== null ? book.surveyAgeMs + (Date.now() - book.readAtMs) : null;
 const fresh = computed(() => {
-  if (board.value?.marketFog) return age(board.value) || 'Unknown market · dock to record prices';
+  if (usesBook.value) return age(board.value) || 'Unknown market · dock to record prices';
   if (tab.value === 'goods') return atQuay.value ? 'Local prices live' : 'Local prices posted';
   return freshness(atQuay.value, props.online ? surveyAge(leads.book.value) : null);
 });
@@ -653,7 +617,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
   <section
     ref="root"
     class="market trade-desk"
-    :class="{ fog: board?.marketFog, transfers: storage, 'sheet-open': sheetOpen }"
+    :class="{ fog: usesBook, transfers: storage, 'sheet-open': sheetOpen }"
     :aria-label="storage ? 'Cargo transfers' : 'Local market'"
   >
     <header class="top">
@@ -710,16 +674,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
     </nav>
 
     <template v-if="tab === 'trade'">
-      <PriceHistory
-        v-if="charting"
-        :key="charting.town.id + '/' + charting.commodity"
-        class="history"
-        :commodity="charting.commodity"
-        :town="charting.town"
-        :traded="profile(charting.town).goods.includes(charting.commodity)"
-        @back="closeChart"
-      />
-      <div v-else class="desk" :class="{ sheet: sheetOpen }">
+      <div class="desk" :class="{ sheet: sheetOpen }">
         <TradeLedger
           ref="ledger"
           :observation="age(board)"
@@ -764,7 +719,6 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             @order="(side, units, total) => order(selectedGood!.id, side, total, units)"
             @accept="accept"
             @change="moved = null"
-            @history="chart(town, selectedGood!.id)"
             @find="findPorts(selectedGood!.id)"
             @close="closeSheet"
             @touch="pin"
@@ -772,7 +726,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
           />
           <p v-else class="empty">
             {{
-              board?.marketFog && !board.source
+              usesBook && !board?.source
                 ? 'Unknown market. Dock to learn its prices.'
                 : board
                   ? 'Nothing to trade here.'
@@ -794,7 +748,6 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
       :show-on-chart="showOnChart"
       :arrivals="arrivals"
       @compare="compareProduct"
-      @history="chart"
       @notice="pinPressed"
     />
     <div v-else-if="tab === 'store'" class="store">
@@ -810,7 +763,6 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
         @transfer="(id, side, units) => order(id, side, 0, units)"
       />
     </div>
-    <MarketMovesTab v-else-if="tab === 'moves'" :show-on-chart="showOnChart" />
 
     <footer class="receipt" :class="{ quiet }">
       <strong>Receipt</strong>

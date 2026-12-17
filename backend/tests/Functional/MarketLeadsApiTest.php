@@ -19,7 +19,7 @@ final class MarketLeadsApiTest extends WebCase
 
     private const VENICE = 'gn-3164603';
     private const LEADS = '/api/v1/markets/gn-3164603/leads';
-    private const BUYER = ['port', 'km', 'sell', 'roomBand', 'units', 'cost', 'proceeds', 'profit', 'cap', 'ladder'];
+    private const BUYER = ['port', 'km', 'sell', 'roomBand', 'units', 'cost', 'proceeds', 'profit', 'cap', 'ladder', 'observedAt', 'source', 'serverTimeMs'];
 
     /** @return array<string, mixed> */
     private function leads(string $uri = self::LEADS): array
@@ -35,7 +35,12 @@ final class MarketLeadsApiTest extends WebCase
     {
         $clock = static::mockTime('2026-12-13 12:10:00 UTC');
         $rules = static::getContainer()->get(MarketRules::class);
-        $this->client->loginUser($this->user('Lead Reader'));
+        $user = $this->user('Lead Reader');
+        $this->client->loginUser($user);
+        $book = static::getContainer()->get(\App\Market\MarketBook::class);
+        foreach (['gn-3164603', 'gn-3173962', 'gn-3192224', 'gn-745044', 'gn-3176219', 'gn-3128760'] as $port) {
+            $book->observe($user->getId(), $port, 1797163200000);
+        }
         $leads = $this->leads();
         $tick = $rules->tick($clock->now()->getTimestamp());
         self::assertSame(['port' => self::VENICE, 'tick' => $tick, 'surveyedAtMs' => $tick * 1_800_000, 'serverTimeMs' => 1797163800000, 'limits' => ['rangeKm' => 1500, 'evaluate' => 40, 'nearby' => 10, 'keep' => 3]], array_diff_key($leads, ['buy' => 0, 'held' => 0]));
@@ -76,7 +81,12 @@ final class MarketLeadsApiTest extends WebCase
     public function testAStackAboardIsRankedAgainstWhatWasPaidForIt(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
-        $this->client->loginUser($this->user('Glass Carrier'));
+        $user = $this->user('Glass Carrier');
+        $this->client->loginUser($user);
+        $book = static::getContainer()->get(\App\Market\MarketBook::class);
+        foreach (['gn-3164603', 'gn-3173962', 'gn-3192224', 'gn-745044', 'gn-3176219', 'gn-3128760'] as $port) {
+            $book->observe($user->getId(), $port, 1797163200000);
+        }
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $total = $this->quoteNow(self::VENICE, 'glass', 10);
         $this->postJson('/api/v1/markets/'.self::VENICE, ['commodity' => 'glass', 'units' => 10, 'side' => 'buy', 'maxTotal' => $total, 'epoch' => 1, 'commandId' => 'leads-glass-buy-01']);

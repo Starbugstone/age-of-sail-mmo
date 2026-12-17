@@ -3,7 +3,6 @@ import type { PublicQuote } from './markets';
 
 export type Observation = { observedAt: number; source: string; sourceRef?: string | null; serverTimeMs: number };
 export type MarketBook = {
-  marketFog: boolean;
   serverTimeMs: number;
   entries: Record<string, Omit<Observation, 'serverTimeMs'> & { goods: Record<string, PublicQuote> }>;
 };

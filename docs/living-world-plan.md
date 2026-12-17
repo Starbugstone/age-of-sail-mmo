@@ -17,9 +17,9 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | 1     | [x] Fleet bank in major ports, paid commissioning of new captains              | 0          |
 | 2     | [x] Offline voyages cannot be attacked, rules for going offline                | none       |
 | 3     | [x] Pirate tolls on silver aboard (the reason to bank)                         | 1, 2       |
-| 4     | [x] Fleet market book, docking snapshots and chart layer behind a flag          | 0          |
+| 4     | [x] Fleet market book, docking snapshots and chart layer always online          | 0          |
 | 5     | [x] Information spreads: NPC hails, player notes with sale limits, rumours     | 4          |
-| 6     | Prices with causes, fog A/B playtest, keep-or-drop decision                    | 5          |
+| 6     | Prices with causes, market book playtest and tuning                            | 5          |
 | 7     | Cannons, powder and shot: equipment with weight and cost                       | none       |
 | 8     | Kraken prototype in the lab (local authority)                                  | 7          |
 | 9     | Server encounter engine and an announced group kraken                          | 2, 8       |
@@ -156,20 +156,20 @@ The reason to bank: pirates often demand silver for safe passage ([decided](#ans
 
 ## Phase 4: market book (fog of markets)
 
-- [x] [Market book](economy.md#market-book) implemented. The administrator switch defaults to off. The keep-or-drop trial belongs to Phase 6.
+- [x] [Market book](economy.md#market-book) implemented and always active online. No toggle.
 
-Each account keeps one book. A captain who docks writes an exact snapshot of that port. When the flag is on, the trade desk, leads, product search and survey read the book instead of the live world. The market at the port where you are docked always shows live prices.
+Each account keeps one book. A captain who docks writes an exact snapshot of that port. Online, the trade desk, leads, product search and survey read the book instead of the live world. The market at the port where you are docked always shows live prices.
 
 **Steps**
 
-1. **Data definition.** `shared/data/economy/market-book.json` holds the flag defaults, the age bands for the map (fresh < 6 h, recent < 48 h, old < 14 days, stale beyond) and the source types (`docked`, `hail`, `shared`, `rumour`).
+1. **Data definition.** `shared/data/economy/market-book.json` holds the stock journal retention period, the age bands for the map (fresh < 6 h, recent < 48 h, old < 14 days, stale beyond) and the source types (`docked`, `hail`, `shared`, `rumour`).
 2. **Storage.** Migration for `market_book_entry (account_id, port_id, observed_at, source, source_ref, snapshot JSON)`, unique on `(account_id, port_id)`. The snapshot holds buy, sell and stock band per listed good. Write the rollback.
 3. **Write rule.** Use an upsert that keeps the newer `observed_at`. Older information never overwrites newer, whichever captain or request arrives first. Document the lock: a single statement, no read-then-write.
 4. **Sources in this phase.**
    - Docking (`/api/v1/movement/dock/{port}`) writes the snapshot inside the docking transaction.
    - Arrival during an offline voyage: when catch-up materialises an arrival, write the snapshot **at the arrival time**, priced from the market state at that time (or the nearest half-hour tick).
-5. **Flag.** `GameSettings` gets `marketFog` (off, on), with an admin toggle and an audit event. With the flag off, behaviour is unchanged.
-6. **API.** `GET /api/v1/market-book` returns the whole book, or `?port=`. With the flag on, `leads`, `product`, `product/survey` and the trade desk rank only from the book, and every row carries `observedAt` and `source`.
+5. **Retention.** Cron prunes stock changes after 14 days by default. Older arrivals leave the book unchanged.
+6. **API.** `GET /api/v1/market-book` returns the whole book, or `?port=`. `leads`, `product`, `product/survey` and the trade desk rank only from the book, and every row carries `observedAt` and `source`.
 7. **Client.**
    - A chart layer colours each port by the age band of its entry, with a text label (not colour alone).
    - Filtering by good shows the price and its age ("timber 42 · 3 d · Bianca").
@@ -182,15 +182,15 @@ Each account keeps one book. A captain who docks writes an exact snapshot of tha
 - PHPUnit integration: two captains of one account dock at the same port concurrently, leaving one row with the latest time.
 - PHPUnit integration: an offline voyage arriving at 14:05 server time while the account is signed out writes an entry with `observed_at` 14:05, and the book shows it at the next sign-in.
 - PHPUnit functional:
-  - With the flag on, `leads` never returns a port missing from the book, and never a price newer than the entry.
+  - `leads` never returns a port missing from the book, and never a price newer than the entry.
   - Account A cannot read account B's book.
   - Guests get a book that lasts only for the session and is never saved.
-- PHPUnit functional: with the flag off, the responses of `leads`, `product` and `survey` are byte-identical to the current tests.
+- PHPUnit checks private prices, the retention boundary and arrivals outside the retained history.
 - PHPUnit: the seeding picks 3 ports that respect the spacing for each of the 32 home ports, and every pick is reachable by sea.
 - Vitest: age-band labelling at band edges and with a skewed clock (age uses server time).
 - Online journey (`make journeys-online`, new `journeys-market-book`): sign in, dock at port A, see A as fresh on the chart, see a port never visited as unknown, sail to B, dock, see both.
 
-**Verifiable result**: a captain in a fresh account can only trade on knowledge they have gathered, every price shown has an age and a source, and turning the flag off restores today's behaviour exactly.
+**Verifiable result** — Online remote prices come only from the fleet’s observations and carry an age and source.
 
 ---
 
@@ -222,20 +222,20 @@ Each account keeps one book. A captain who docks writes an exact snapshot of tha
 
 ---
 
-## Phase 6: prices with causes and the fog decision
+## Phase 6: prices with causes and market book tuning
 
 **Steps**
 
 1. Make every regional event visible as a cause: the book entry and the rumour say why a price moved (harvest, shipbuilding, raid, blockade).
-2. Remove the global, omniscient views from the fog build: survey across the whole map and leads with no range limit.
-3. **A/B playtest**: the same players and the same 45-minute protocol as phase 0, once with `marketFog` on and once off, in alternating order.
+2. Check that online surveys and leads reveal only observed destinations.
+3. Repeat the 45-minute protocol from phase 0 using the market book.
 
 **Checks**
 
-- The phase 0 metrics, recorded again for both conditions.
+- Record the phase 0 metrics again.
 - Additional metrics: hails and notes per hour, and the share of trades made on information more than 24 h old.
 
-**Verifiable result and gate**: a decision entry that keeps, tunes or drops the fog, based on the recorded numbers and the players' sentences. If it is kept, the flag defaults to on and the full-information code paths are scheduled for removal.
+**Verifiable result** — Record player feedback and tune the availability and age of observations.
 
 ---
 
@@ -412,7 +412,7 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
    - `regional`: rank 1–2 ports within about 150–600 km.
    - `trunk`: hand-listed long hauls between major ports (for example Venice–Alexandria, Marseille–Smyrna, Genoa–Palermo–Tunis, Istanbul–Alexandria, Barcelona–Naples, Livorno–Smyrna), carried by three-masted traders. Future work includes convoys of 3–5 with an armed escort.
 3. **Round trips.** A route becomes a list of stops with a stay at each (`stops: [{port, dwellMs}]`) that loops, instead of an A–B shuttle. Examples: a Levant caravane (Marseille → Malta → Alexandria → Sidon → Smyrna → Chios → Marseille), a grain circuit (Alexandria → Istanbul → Smyrna → Alexandria) and an Adriatic circuit (Venice → Ancona → Ragusa → Corfu → Venice). Movement stays closed form: a ship's position is still a pure function of time, its slot and the route timetable, so the server, the client and the admin chart agree without saving anything.
-4. **Cargo by trade.** Each tier or named trade carries what it historically did: grain to the capitals, Levant goods westward, salt, timber. This prepares [phase 6](#phase-6-prices-with-causes-and-the-fog-decision): a long-haul arrival can move a port's price for a reason a player can see.
+4. **Cargo by trade.** Each tier or named trade carries what it historically did: grain to the capitals, Levant goods westward, salt, timber. This prepares [phase 6](#phase-6-prices-with-causes-and-market-book-tuning): a long-haul arrival can move a port's price for a reason a player can see.
 5. **Corsairs where they belong.** Place pirate patrols on the trunk lanes and near the Barbary coast and Malta channel, not evenly along every coast.
 6. **Seasons (optional).** Fewer long-haul departures from November to March, the old closed season.
 

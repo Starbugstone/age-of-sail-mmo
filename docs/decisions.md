@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Market book always on online, with no toggle
+
+Online captains use their fleet’s dated observations for remote prices. Guests use the session book. The standalone lab retains full information. There is no administrator or player switch. The API omits the redundant mode flag, so deploy the client and API together. Existing setting rows are ignored and old audit entries remain readable.
+
+The scheduled housekeeping job keeps 14 days of stock changes by default. [Late returns](economy.md#transactions-and-recovery) outside that window leave the book unchanged because the arrival price cannot be reconstructed reliably.
+
 ## 2026-12-17 — Keep new challenges offshore
 
 Use the captain’s position for [challenges and offline departure](piracy.md#offline-departure). Patrols still sail their routes. The initial `challengeMinPortKm` of 12 gives approaching captains four times the 3 km hostile radius to manoeuvre. The `challengeMinShoreM` of 2,500 also shelters narrow bays and channels up to 5 km wide away from towns. Ignore all proximity refusals there, including unarmed lookouts, so the broader hostile check cannot block a sheltered departure. Preserve existing cooldowns and open offers.
@@ -47,7 +53,7 @@ The maintainer reviewed the game's direction in a brainstorming session. The [li
 | Starting silver | Only the admiral receives the starting purse. Later captains are paid for from the bank, at a cost that grows with each captain: 500, 1,000, 2,000, 3,500, then 6,000 silver (tuning defaults). | Commissioning, depositing and retiring can no longer create silver. |
 | Pirate tolls | NPC pirates often demand silver for safe passage from Merchant ships sailing online. With too little silver aboard, they take cargo up to the minimum toll. | [Phase 3](living-world-plan.md#phase-3-pirate-tolls-on-silver-aboard). Silver aboard is at risk and banked silver is not, which gives merchants a reason to bank. |
 | Offline voyages | A ship on an offline voyage cannot be attacked. A ship in a fight, pursued, near a hostile ship or just out of combat cannot go offline. | [Phase 2](living-world-plan.md#phase-2-offline-voyages-are-safe) uses [lease expiry and evaluated voyage state](movement-sync.md#offline-safety). |
-| Market knowledge | Captains share one [market book](economy.md#market-book) per account. Each home port adds three spaced neighbours. A [stock journal](economy.md#transactions-and-recovery) preserves arrival prices across offline voyages. Market fog defaults to off. | [Phases 4–6](living-world-plan.md#phase-4-market-book-fog-of-markets), with an A/B playtest against full information before the decision to keep it. |
+| Market knowledge | Captains share one [market book](economy.md#market-book) per account. Each home port adds three spaced neighbours. A [stock journal](economy.md#transactions-and-recovery) preserves arrival prices across offline voyages. The book is always active online. | [Phases 4–6](living-world-plan.md#phase-4-market-book-fog-of-markets), with an A/B playtest against full information before the decision to keep it. |
 | Selling information | Notes can be given or sold, only between players of the same faction. Sales have a price cap and daily limits on notes sold and bought. | [Phase 5](living-world-plan.md#phase-5-information-spreads). The limits make mule accounts harder. |
 | PvP | No real-time reflex PvP on shared hosting. A tactical 1v1 spike may follow the PvE encounter engine. Fleet battles need the push gateway and a separate decision. | Replaces "PvP is not a committed future feature" in [game-design.md](game-design.md) and the "no PvP" lines in [pve.md](pve.md) and AGENTS.md once phase 10 is reached. Until then alpha stays PvE. |
 | Kraken | A timed event run by the server, announced in advance, that several captains can fight at once. For now the reward is split equally among the captains in the fight when it ends, each share rounded up to a whole coin. Prototyped first in the lab. | [Phases 8–9](living-world-plan.md#phase-8-kraken-prototype-in-the-lab). |
