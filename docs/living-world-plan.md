@@ -25,6 +25,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | 9     | Server encounter engine and an announced group kraken                          | 2, 8       |
 | 10    | 1v1 PvP spike, gated on measurements                                           | 9          |
 | T     | Town codes v2 and main-port overrides (parallel track)                         | none       |
+| F     | NPC fleet: fix detour routes, add long hauls and round trips (parallel track)  | none       |
 
 Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 4–6 are the trading track. Phase 7 and track T can run alongside them in separate worktrees. Each phase ends with `make check` and `make backend-check` passing, plus the checks listed for that phase.
 
@@ -372,6 +373,62 @@ Two browsers with added latency of 0, 150 and 400 ms: record how often a player 
 | Note sales                                | Per player, with a price cap and a daily limit on notes sold                                      | Phase 5                   |
 | What comes first?                         | Fleet standing, the bank and the related rules, before the market book                            | Order                     |
 | Guests choose a start port?               | Wanted; `develop` still puts every guest at the chart spawn                                       | Track T note              |
+
+## Track F: NPC fleet with long hauls and round trips
+
+Added 2026-12-17 after the maintainer found the NPC fleet too generic and too local (admin **NPC fleet** chart).
+
+**What the data shows** (`shared/data/world/mediterranean/shipping.json`, built by `tools/world/mediterranean/shipping.mjs`):
+
+- **One route per port, to its nearest neighbour.** The generator breaks out of its 12-neighbour loop after the first route. The 689 routes have a median length of 23 km, and no route joins two rank-1 ports.
+- **Half the ships sit on broken routes.** 212 routes are more than 3 times longer than the straight line between their ends: Fiumicino → Ostia is 253 km for 6 km, Marsaxlokk → Vittoriosa 468 km for 6 km. The fairway planner sends them on a long excursion and back, which draws the thick V-shaped spikes on the chart. The ship count grows with route length (`length / 310`, capped at 128), so these routes carry 26,079 of the 53,878 ships.
+- **Every route is a shuttle** between two ports, and every ship of a route behaves the same. The cargo is the origin's supply good. Roles, hulls and names come from one shared register.
+
+**Historical reference.** The reference period is roughly 1720–1790 ([decided](decisions.md#2026-12-17--reference-period-never-shown-as-a-date)). The game never shows a year or date: route names, hails and rumours stay free of dates. Mediterranean shipping then had three layers:
+
+- **Cabotage**: short coastal hops by small lateen craft (tartanes, feluccas, trabaccoli in the Adriatic). This was most of the traffic, so short local routes are right, but they should be the small boats.
+- **Regional and long-haul trades**:
+  - grain from Sicily, Apulia, Egypt and the Black Sea to Istanbul, Genoa, Venice and Marseille
+  - salt from Trapani, Ibiza and Cagliari
+  - wine and oil from Spain, Provence and the Aegean
+  - timber from the Adriatic and Anatolia
+  - Levant cotton, silk and spices from Smyrna, Alexandria, Sidon and Alexandretta (the port for Aleppo) to Marseille, Venice and Livorno
+- **Round trips and tramping**:
+  - The French *caravane* carried freight from port to port inside the Ottoman Levant for months before returning to Marseille.
+  - Ragusan carriers hired themselves out the same way.
+  - The Ottoman Alexandria–Istanbul convoy ran yearly.
+  - Barbary corsairs (Algiers, Tunis, Tripoli) and the Knights of Malta cruised the trunk lanes, which is why long hauls sailed in convoy.
+
+**Steps**
+
+1. **Fix the generator bugs.**
+   - Drop or reroute any route whose path is more than 2.5 times its straight-line distance, unless the detour is real: Corinth → Isthmía must sail round the Peloponnese, since the canal opened in 1893. Keep a list of the real exceptions.
+   - Set the ship count from the rank of the two ports and the route tier, not from length.
+   - Remove the `break`, so ports get more than one route.
+2. **Three tiers** in the route data:
+   - `coastal`: today's short hops, lateen craft, fewer ships per route.
+   - `regional`: rank 1–2 ports within about 150–600 km.
+   - `trunk`: hand-listed long hauls between rank-1 ports (for example Venice–Alexandria, Marseille–Smyrna, Genoa–Palermo–Tunis, Istanbul–Alexandria, Barcelona–Naples, Livorno–Smyrna), carried by three-masted traders, some sailing in convoys of 3–5 with an armed escort.
+3. **Round trips.** A route becomes a list of stops with a stay at each (`stops: [{port, dwellMs}]`) that loops, instead of an A–B shuttle. Examples: a Levant caravane (Marseille → Malta → Alexandria → Sidon → Smyrna → Chios → Marseille), a grain circuit (Alexandria → Istanbul → Smyrna → Alexandria) and an Adriatic circuit (Venice → Ancona → Ragusa → Corfu → Venice). Movement stays closed form: a ship's position is still a pure function of time, its slot and the route timetable, so the server, the client and the admin chart agree without saving anything.
+4. **Cargo by trade.** Each tier or named trade carries what it historically did: grain to the capitals, Levant goods westward, salt, timber. This prepares [phase 6](#phase-6-prices-with-causes-and-the-fog-decision): a long-haul arrival can move a port's price for a reason a player can see.
+5. **Corsairs where they belong.** Place pirate patrols on the trunk lanes and near the Barbary coast and Malta channel, not evenly along every coast.
+6. **Seasons (optional).** Fewer long-haul departures from November to March, the old closed season.
+
+**What depends on it**
+
+- Phase 5 hails become more valuable, because a long-haul ship carries news from far away.
+- Phase 3 tolls and phase 9 encounters get believable hunting grounds.
+
+**Checks**
+
+- Generator test: no route longer than 2.5 times its straight line, except the listed real ones. Every rank-1 port is on at least one regional or trunk route.
+- Parity: `Shipping.php`, `MerchantFleet.php` and the client `atlas/fleet.ts` place every ship of a looping route at the same point for sampled times, including during a stay in port.
+- Budget: total ships and tile index size stay within today's (about 54,000 ships) or lower, with timing of `nearbyFleet` measured before and after.
+- Visual: the admin NPC fleet chart shows the trunk lines and no V-shaped spikes.
+
+**Verifiable result**: the chart shows short coastal traffic, regional lines and long trunk routes across open sea. Some ships sail multi-port loops that take hours of real time, and no route makes a pointless excursion.
+
+---
 
 ## Open questions for the maintainer
 

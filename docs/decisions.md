@@ -10,6 +10,12 @@ _The diagram summarises early decisions and votes. Dated entries below record su
 
 For each port, accept an NPC hail or player note only when its original `observed_at` is strictly newer than the receiver's observation, whatever the source. Keep a captain's own docking intact on ties. A whole-book gift copies just the newer ports. The buyer sees the ports and dates offered for silver. If any advertised entry would be skipped, refuse the sale before transferring silver.
 
+## 2026-12-17 — Reference period, never shown as a date
+
+The maintainer chose roughly **1720–1790** as the reference period for ships, trades, routes, ports and factions: brigs and three-masted traders, the Levant trade and the French *caravane*, Ragusan carriers, the Ottoman Alexandria–Istanbul convoy, Barbary corsairs and the Knights of Malta.
+
+The game never shows an actual year or date. No player-facing text, ship name, rumour, hail or log line names a year, century or historical date. The reference is for designers and generators only. Seasons and the time of day are fine, because the world runs on real time and real weather. Applies first to [Track F](living-world-plan.md#track-f-npc-fleet-with-long-hauls-and-round-trips).
+
 ## 2026-12-17 — Living-world direction, fleet bank and plan order
 
 The maintainer reviewed the game's direction in a brainstorming session. The [living-world plan](living-world-plan.md) sets out the phases, steps and checks. Every number is a tuning default.
