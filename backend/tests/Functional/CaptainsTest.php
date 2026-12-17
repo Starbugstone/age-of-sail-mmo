@@ -56,11 +56,11 @@ final class CaptainsTest extends WebCase
         self::assertSelectorExists('select[name="homePort"] option[value="'.self::VENICE.'"]');
         self::assertSelectorExists('select[name="figure"] option[value="female"]');
         self::assertSelectorNotExists('#captains-map');
-        self::assertSelectorTextContains('main', 'You have 0 of 3 captains');
+        self::assertSelectorTextContains('main', 'You have 0 of 6 captains');
 
         $this->client->request('GET', '/api/v1/captains');
         self::assertResponseIsSuccessful();
-        self::assertSame(['activeCaptainId' => null, 'limit' => 3, 'captains' => [], 'links' => ['captains' => '/account/captains']], $this->json());
+        self::assertSame(['activeCaptainId' => null, 'limit' => 6, 'captains' => [], 'links' => ['captains' => '/account/captains']], $this->json());
     }
 
     public function testANewCaptainStartsAtItsHomePortWhileTheFirstKeepsSailingItsVoyage(): void
@@ -148,6 +148,11 @@ final class CaptainsTest extends WebCase
     public function testTheGlobalLimitAndAnAccountsOwnLimitAreEnforced(): void
     {
         $user = $this->user('Anne Bonny');
+        $admin = $this->user('Harbour Master', admin: true);
+        $this->client->loginUser($admin);
+        $crawler = $this->client->request('GET', '/admin/settings');
+        $this->client->submit($crawler->selectButton('Save captain limit')->form(['captain_limit' => '3']));
+        self::assertResponseRedirects('/admin/settings');
         foreach (['First Mate', 'Second Mate', 'Third Mate'] as $name) {
             $this->commission($user, $name, self::VENICE);
             self::assertResponseRedirects('/account/captains');
@@ -157,7 +162,6 @@ final class CaptainsTest extends WebCase
         self::assertSelectorTextContains('.notice.error', 'already has its 3 captains');
         self::assertSame(3, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$user->getId()]));
 
-        $admin = $this->user('Harbour Master', admin: true);
         $this->client->loginUser($admin);
         $crawler = $this->client->request('GET', '/admin/settings');
         $this->client->submit($crawler->selectButton('Save captain limit')->form(['captain_limit' => '4']));

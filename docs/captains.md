@@ -71,7 +71,7 @@ The admin world view lists one ship per captain with a live lease, so an account
 
 The limit is the account's own limit when an administrator set one, otherwise the global setting:
 
-- **Global**: `/admin/settings` → **Captains per player** (`game_setting.captain_limit`, default 3, 1 to 20). Audited as `settings.captain_limit`.
+- **Global**: `/admin/settings` → **Captains per player** (`game_setting.captain_limit`, default 6 while we test, 1 to 20). Audited as `settings.captain_limit`.
 - **Per account**: the player's page in `/admin/users` → **Captain limit for this player** (`user_account.captain_limit`; empty follows the global setting). Audited as `admin.captain_limit`. The page also lists the player's captains, where they are and their purses.
 
 Lowering a limit keeps existing captains; the account just cannot commission more. Commissioning locks the account row (`SELECT … FOR UPDATE` on `user_account`), counts its captains and inserts in one transaction, so two concurrent requests cannot pass the limit.
@@ -105,7 +105,7 @@ It is **not additive**: it drops the unique `user_id` indexes on `captain` and `
 
 ## API
 
-`GET /api/v1/captains` (signed in, read rate limit): `{"activeCaptainId": 12|null, "limit": 3, "captains": [{"id", "name", "active"}], "links": {"captains": "/account/captains"}}`; `activeCaptainId` and `active` mark the default captain. Read-only; commissioning and changing the default are HTML forms on the captains page. Movement, bank, market, wardrobe, inventory and chart pin requests take the optional `X-Maestrale-Captain` header ([Tabs](#tabs)). See [API](api.md#captains).
+`GET /api/v1/captains` (signed in, read rate limit): `{"activeCaptainId": 12|null, "limit": 6, "captains": [{"id", "name", "active"}], "links": {"captains": "/account/captains"}}`; `activeCaptainId` and `active` mark the default captain. Read-only; commissioning and changing the default are HTML forms on the captains page. Movement, bank, market, wardrobe, inventory and chart pin requests take the optional `X-Maestrale-Captain` header ([Tabs](#tabs)). See [API](api.md#captains).
 
 ## Not done yet
 

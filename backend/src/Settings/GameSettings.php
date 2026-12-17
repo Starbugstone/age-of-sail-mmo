@@ -20,7 +20,7 @@ use Psr\Clock\ClockInterface;
  * game reads the switch from GET /api/v1/auth/session. It is on by default.
  *
  * Captain limit: how many captains an account may commission unless an administrator gave the
- * account its own limit (user_account.captain_limit). Default 3.
+ * account its own limit (user_account.captain_limit). Default 6 while we test.
  */
 final class GameSettings
 {
@@ -29,7 +29,7 @@ final class GameSettings
 
     /** How many captains an account may have unless it has its own limit (docs/captains.md#limits). */
     public const CAPTAIN_LIMIT = 'captain_limit';
-    public const CAPTAIN_LIMIT_DEFAULT = 3;
+    public const CAPTAIN_LIMIT_DEFAULT = 6;
     public const CAPTAIN_LIMIT_MAX = 20;
     private const ATTEMPTS = 2;
 
