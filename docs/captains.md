@@ -1,6 +1,6 @@
 # Several captains per account
 
-An account can own several captains (3 by default). Each captain has their own ship, purse, hold, entrepôt, receipts and [chart pins](chart-pins.md). Each game tab sails one captain, so a player can sail several captains at once in several tabs, or start a long passage with one captain, close the tab and trade with another. A captain nobody is sailing stays where they were left, and one on an [offline voyage](movement-sync.md#offline-voyages) keeps sailing it.
+An account can own several captains (3 by default). Its first captain is the admiral. All captains share the player’s [faction and reputation](piracy.md#shared-sea-settlement). Each captain has their own ship, purse, hold, entrepôt, receipts and [chart pins](chart-pins.md). Each game tab sails one captain, so a player can sail several captains at once in several tabs, or start a long passage with one captain, close the tab and trade with another. A captain nobody is sailing stays where they were left, and one on an [offline voyage](movement-sync.md#offline-voyages) keeps sailing it.
 
 The account also has a **default captain** (`active_captain_id`): the one a tab sails when it was opened without choosing, and the one the account page and the captain bootstrap (`GET /api/v1/captain`) show.
 
@@ -8,6 +8,7 @@ The account also has a **default captain** (`active_captain_id`): the one a tab 
 
 `/account/captains` (linked from `/account` and from **Captains** in the game's captain menu) shows:
 
+- the fleet’s standing and reputation, also shown on the player’s admin page;
 - a chart of the Mediterranean with a ship marker for each captain at their current position, the default one filled;
 - one card per captain: where they are in words ("On a voyage, 12.4 nmi from Naples"), ship, purse, home port and commission date, with **Sail as …** (opens the game for that captain, `/?captain=ID`), **Open in a new tab** (the same link in a new tab) and **Make default**;
 - the **Commission a new captain** form for choosing a name, appearance and home port while the account is under its limit.
@@ -16,9 +17,9 @@ The account also has a **default captain** (`active_captain_id`): the one a tab 
 
 Select a captain in **Your captains** on `/account`. On the captains page you can also select a ship or its name on the chart, a captain's name in the list or **Details**. Dragging the chart still pans it. Captains at the same berth have separate name labels.
 
-The dialog shows the captain's location and status, home port, commission date, purse, appearance with colour swatches, faction standing and reputation. It lists owned hulls and fitted outfits with their cost, hold capacity, cargo and storage by quantity, mass and average price paid per unit, and up to 20 recent receipts. The receipt and cargo tables use one read-only transaction so a trade in another tab cannot mix new quantities with earlier costs. Before the first trade it shows the starter hull, the pending grant and empty stores.
+The dialog shows the captain's location and status, home port, commission date, purse, appearance with colour swatches, and the fleet’s standing and reputation. It lists owned hulls and fitted outfits with their cost, hold capacity, cargo and storage by quantity, mass and average price paid per unit, and up to 20 recent receipts. The receipt and cargo tables use one read-only transaction so a trade in another tab cannot mix new quantities with earlier costs. Before the first trade it shows the starter hull, the pending grant and empty stores.
 
-The dialog loads `GET /account/captains/{id}` once per click with `X-Requested-With: XMLHttpRequest` and gets the dialog's HTML; without JavaScript the same link opens the details as a page. The request is read-only: it changes neither the default captain nor any ship, and it opens no game. The captain row is read with the signed-in account's id in the `WHERE` clause before anything else, so a captain of another account (or none) is `404`. Reads are bounded: one captain row, one position (the captains page's voyage evaluation for one ship), one consistent snapshot of ship items and cargo, at most 20 receipts and the faction tail (at most 6 signal receipts). The `captain_read` rate limit applies (`429` with a message in the dialog). The account page lists its captains from one query and reads no positions or snapshots until a captain is selected.
+The dialog loads `GET /account/captains/{id}` once per click with `X-Requested-With: XMLHttpRequest` and gets the dialog's HTML; without JavaScript the same link opens the details as a page. The request is read-only: it changes neither the default captain nor any ship, and it opens no game. The captain row is read with the signed-in account's id in the `WHERE` clause before anything else, so a captain of another account (or none) is `404`. Reads are bounded: one captain row, one position (the captains page's voyage evaluation for one ship), one consistent snapshot of ship items and cargo, at most 20 receipts and one fleet standing row. The `captain_read` rate limit applies (`429` with a message in the dialog). The account page lists its captains from one query and reads no positions or snapshots until a captain is selected.
 
 The dialog is a native `<dialog>`: Escape, the **Close** button or a click on the backdrop closes it, focus moves to the captain's name when the details arrive and returns to the link on close. It fills the screen on narrow phones. Motion is off under `prefers-reduced-motion`.
 
@@ -92,7 +93,7 @@ Rosters, the admin world view and away ships show `COALESCE(captain.name, user_a
 
 ### Locks
 
-`backend/README.md#lock-order` gains one step before the captain row: `user_account`, taken only to create a captain (`CaptainStore::seed()` for a first captain, `CaptainStore::commission()`). Account deletion takes `user_account` before it cascades to `captain`, the same order. Every other transaction still reads `user_account` without a lock. Changing the default is one `UPDATE user_account` statement and takes no captain lock: a command that already locked the previous default finishes on that captain. A request that names a captain checks ownership with a plain read, then locks that captain row with `user_id` in the `WHERE` clause, so a captain of another account is never locked.
+`backend/README.md#lock-order` gains one step before the captain row: `user_account`, taken only to create a captain (`CaptainStore::seed()` for a first captain, `CaptainStore::commission()`). Account deletion takes `user_account` before it cascades to `captain`, the same order. Signals lock the fleet standing row before the captain. Every other transaction still reads `user_account` without a lock. Changing the default is one `UPDATE user_account` statement and takes no captain lock: a command that already locked the previous default finishes on that captain. A request that names a captain checks ownership with a plain read, then locks that captain row with `user_id` in the `WHERE` clause, so a captain of another account is never locked.
 
 ### Migration and rollback
 

@@ -469,6 +469,7 @@ onMounted(async () => {
       {
         graphics,
         bindAudio,
+        standing: reputation.sync,
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         course: (legs, message) => {

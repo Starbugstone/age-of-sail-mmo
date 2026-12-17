@@ -41,12 +41,7 @@ Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 
    - Towns are generated from a code, and main ports add a hand-written override (track T).
    - **The fleet bank** (phase 1) and **pirate tolls** (phase 3).
    - **The fleet model**: the player is an admiral who builds a fleet. The account's first captain is the admiral, and later captains command the fleet's other ships. Faction and reputation belong to the player (the fleet), not to each captain.
-2. **Fix faction standing to be per player (bug).** Today `SignalService::standing()` reads the latest `signal` receipt of one captain and locks only that captain's row, so each captain has their own reputation and faction.
-   - Store standing per account: one `fleet_standing` row per user (reputation, paid today, sequence, last applied time), or read the receipts of all the account's captains as a single chain. The row is preferred, because reading the chain gets more expensive as the number of captains grows.
-   - Lock order for a signal: the account's standing row first, then the captain row. Two captains in two tabs signalling at once must not both read sequence N and write N + 1.
-   - The daily paid limit and the per-ship cooldown apply to the whole fleet, so extra captains don't multiply the rewards.
-   - Migration: nothing is released, so reset everyone to neutral rather than merge per-captain values. Write the rollback.
-   - Update [piracy.md](piracy.md), [captains.md](captains.md) and the captain dialog, which currently shows standing per captain.
+2. [x] **Share faction standing across the fleet.** The [account row](piracy.md#shared-sea-settlement) holds reputation, sequence, rewards and cooldowns. Signals lock it before the captain. All fleets start neutral. The [captain dialog](captains.md#captain-details) and the helm show the same standing.
 3. Mark [roadmap.md](roadmap.md) as superseded by this plan and correct its status table: accounts, shared markets, movement sync, offline voyages and weather exist.
 4. Run a baseline playtest of today's trading with full information, with at least 3 players and 45 minutes each. Record:
    - time to the first profitable trade

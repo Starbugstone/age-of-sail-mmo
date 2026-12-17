@@ -56,6 +56,7 @@ final class CaptainDetailsTest extends WebCase
             "INSERT INTO action_receipt (captain_id, command_id, command, request_hash, response, revision_after, created_at) VALUES (?, 'details-signal-0001', 'signal', ?, ?, 4, '2026-12-13 11:45:00')",
             [$first, random_bytes(32), json_encode(['action' => 'warn', 'change' => 10, 'sequence' => 1, 'reputation' => 10, 'paid' => 1, 'appliedAtMs' => 1797162300000, 'targetId' => 7], \JSON_THROW_ON_ERROR)],
         );
+        $db->insert('fleet_standing', ['user_id' => $owner->getId(), 'reputation' => 10, 'paid' => 1, 'signal_sequence' => 1, 'applied_at_ms' => 1797162300000, 'recent' => '[]']);
         $before = $this->state($owner);
 
         $crawler = $this->client->request('GET', '/account/captains/'.$first, server: self::XHR);
@@ -100,6 +101,12 @@ final class CaptainDetailsTest extends WebCase
         self::assertStringContainsString('Bought 5 grain at Venice', $log);
         self::assertStringContainsString('Captain commissioned', $log);
         self::assertStringContainsString('−'.$this->silver($total), $log);
+
+        $other = $this->client->request('GET', '/account/captains/'.$second, server: self::XHR);
+        self::assertStringContainsString('Reputation +10', $this->section($other, 'cd-standing-h'));
+        self::assertStringNotContainsString('Signalled safe passage', $this->section($other, 'cd-log-h'));
+        $this->client->request('GET', '/account/captains');
+        self::assertSelectorTextContains('body', 'Fleet standing · Merchants · Neutral · Reputation +10');
 
         self::assertSame($before, $this->state($owner), 'Reading the details changes neither the default captain, the ships nor the economy.');
         self::assertSame($second, $roster->active((int) $owner->getId()));

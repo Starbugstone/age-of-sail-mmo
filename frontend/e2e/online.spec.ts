@@ -692,6 +692,40 @@ test('one account sails two captains in two tabs at once', async ({ browser }) =
   await context.close();
 });
 
+test('journeys-factions shares tribute with another captain on the next sync', async ({ browser }) => {
+  test.setTimeout(360_000);
+  const tag = Date.now().toString(36).slice(-6);
+  const { page, name } = await signedInCaptain(browser, tag);
+  const context = page.context();
+  try {
+    const mate = `Mate ${tag}`;
+    await commissionCaptain(page, mate, 'Venice');
+    const other = await context.newPage();
+    const link = (captain: string) => page.getByRole('link', { name: `Sail as ${captain}` }).getAttribute('href');
+    const links = [await link(name), await link(mate)];
+    for (const [i, tab] of [page, other].entries()) {
+      await tab.goto(`${links[i]}&quality=low`);
+      await liveOnSea(tab);
+      await tab.getByRole('button', { name: /Nearby ships/ }).click({ timeout: WORLD_MS });
+      await expect(tab.getByRole('region', { name: 'Your faction' })).toContainText('Merchants · Neutral');
+    }
+    const ships = other.getByRole('dialog', { name: 'Nearby ships' });
+    await ships
+      .getByRole('button', { name: /NPC · Merchants/ })
+      .first()
+      .click();
+    await ships.getByRole('button', { name: /Demand tribute/ }).click();
+    await ships.getByRole('button', { name: 'Confirm signal' }).click();
+    await expect(ships.getByRole('alert')).toContainText('-15 reputation');
+    const standing = page.getByRole('region', { name: 'Your faction' });
+    await expect(standing).toContainText('Pirates', { timeout: 30000 });
+    await expect(standing).toContainText('-15 reputation');
+    await expect(standing).toContainText('5 paid signals');
+  } finally {
+    await context.close();
+  }
+});
+
 // Chart pins live on the server with the captain (docs/chart-pins.md): the other captain of the same
 // account, in the next tab, has their own chart, and nothing is kept in the browser.
 test('each captain keeps their own chart pins across a reload', async ({ browser }) => {

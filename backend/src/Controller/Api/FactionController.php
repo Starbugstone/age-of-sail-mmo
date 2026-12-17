@@ -61,7 +61,7 @@ final class FactionController
                 $receipt = $this->signals->send($id, $captain, $order);
             }
 
-            return new JsonResponse(['standing' => $this->signals->standing($captain), 'receipt' => $receipt], headers: ['Cache-Control' => 'private, no-store']);
+            return new JsonResponse(['standing' => $this->signals->standing($id), 'receipt' => $receipt], headers: ['Cache-Control' => 'private, no-store']);
         } catch (CaptainRefusal $e) {
             return ApiError::response($e->codeName, $e->getMessage(), 409);
         } catch (MovementException $e) {

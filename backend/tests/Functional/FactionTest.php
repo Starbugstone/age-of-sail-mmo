@@ -7,8 +7,12 @@ namespace App\Tests\Functional;
 use App\Captain\CaptainRoster;
 use App\Economy\Effects;
 use App\Economy\LedgerAudit;
+use App\Faction\SignalService;
+use App\Movement\Actor;
 use App\Movement\MovementData;
+use App\Movement\MovementService;
 use App\Movement\Shipping;
+use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class FactionTest extends WebCase
@@ -53,7 +57,11 @@ final class FactionTest extends WebCase
         self::assertSame(1, $first['standing']['sequence']);
         self::assertSame(30300, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$id]));
         $this->client->request('GET', self::API);
-        self::assertSame(0, $this->json()['standing']['reputation']);
+        self::assertSame(15, $this->json()['standing']['reputation']);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $repeat = [...$order, 'commandId' => 'second-scout-1234', 'sequence' => 1];
+        $this->postJson(self::API, [...$repeat, 'targetId' => $this->target('Merchants'), 'action' => 'menace']);
+        self::assertSame('signal_cooldown', $this->errorCode());
         $this->postJson(self::API, [...$order, 'action' => 'inform'], $pin);
         self::assertSame('idempotency_conflict', $this->errorCode());
         $next = [...$order, 'commandId' => 'signal-tribute-1234', 'action' => 'menace', 'targetId' => $this->target('Merchants')];
@@ -63,6 +71,9 @@ final class FactionTest extends WebCase
         $this->postJson(self::API, $next, $pin);
         self::assertSame('signal_cooldown', $this->errorCode());
         $clock->sleep(40);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->postJson(self::API, [...$repeat, 'epoch' => 2]);
+        self::assertSame('signal_cooldown', $this->errorCode());
         $this->postJson('/api/v1/movement/join', self::JOIN, $pin);
         $this->postJson(self::API, $next, $pin);
         self::assertSame('superseded', $this->errorCode());
@@ -80,6 +91,69 @@ final class FactionTest extends WebCase
         $this->client->loginUser($this->user('Foreign skipper'));
         $this->postJson(self::API, $order, $pin);
         self::assertSame('captain_unknown', $this->errorCode());
+    }
+
+    #[SkipDatabaseRollback]
+    public function testConcurrentCaptainsAdvanceTheFleetOnce(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $db = $this->db();
+        $user = $this->user('Fleet race');
+        $id = (int) $user->getId();
+        try {
+            $roster = static::getContainer()->get(CaptainRoster::class);
+            $a = $roster->commission($user, 'Fleet first', 'gn-3164603');
+            $b = $roster->commission($user, 'Fleet second', 'gn-3164603');
+            foreach ([$a, $b] as $captain) {
+                static::getContainer()->get(MovementService::class)->join(Actor::captain($id, $captain), 'sea:mediterranean', 'hero-merchant');
+            }
+            $signals = static::getContainer()->get(SignalService::class);
+            $order = ['commandId' => 'fleet-race-first', 'epoch' => 1, 'targetId' => $this->target('Merchants'), 'action' => 'menace', 'sequence' => 0];
+
+            // Hold the first command open until the other connection is waiting on the fleet row.
+            $db->beginTransaction();
+            $signals->send($id, $a, $order);
+            $worker = <<<'WORKER'
+                require 'tests/bootstrap.php';
+                $kernel = new App\Kernel('test', true);
+                $kernel->boot();
+                $container = $kernel->getContainer()->get('test.service_container');
+                echo $container->get('doctrine.dbal.default_connection')->fetchOne('SELECT CONNECTION_ID()'), "\n";
+                try {
+                    $container->get(App\Faction\SignalService::class)->send((int) $argv[1], (int) $argv[2], json_decode($argv[3], true));
+                } catch (App\Market\MarketRefusal $e) {
+                    echo $e->reason;
+                }
+                WORKER;
+            $order['commandId'] = 'fleet-race-second';
+            $process = proc_open([PHP_BINARY, '-r', $worker, (string) $id, (string) $b, json_encode($order, \JSON_THROW_ON_ERROR)], [1 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($process);
+            try {
+                $connection = (int) fgets($pipes[1]);
+                $until = microtime(true) + 1;
+                do {
+                    $query = $db->fetchOne('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = ?', [$connection]);
+                    if (str_contains((string) $query, 'fleet_standing')) {
+                        break;
+                    }
+                    usleep(1000);
+                } while (microtime(true) < $until);
+                self::assertStringContainsString('fleet_standing', (string) $query);
+                $db->commit();
+                self::assertSame('standing_changed', stream_get_contents($pipes[1]));
+            } finally {
+                fclose($pipes[1]);
+                proc_close($process);
+            }
+            self::assertSame(1, $signals->standing($id)['sequence']);
+            self::assertSame(1, (int) $db->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'signal' AND captain_id IN (?, ?)", [$a, $b]));
+        } finally {
+            if ($db->isTransactionActive()) {
+                $db->rollBack();
+            }
+            $db->delete('audit_event', ['subject_id' => $id]);
+            $db->delete('user_account', ['id' => $id]);
+        }
     }
 
     public function testInvalidSignalsNeverCommissionOrMutateACaptain(): void
@@ -107,22 +181,27 @@ final class FactionTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
     }
 
-    public function testTrustAndUnpaidSignalsPersistAcrossSessionsAndMidnight(): void
+    public function testFleetSharesTrustAndTheDailyPayLimitUntilMidnight(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
-        $this->client->loginUser($this->user('Adriatic scout'));
+        $user = $this->user('Adriatic scout');
+        $this->client->loginUser($user);
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $mate = $roster->commission($user, 'Other scout', 'gn-3164603');
+        $scout = $roster->commission($user, 'Adriatic scout', 'gn-3164603');
         $actions = ['menace', 'menace', 'inform', 'inform', 'inform', 'inform', 'report', 'report'];
         $silver = [300, 300, 500, 500, 500, 500, 0, 300];
         foreach ($actions as $sequence => $action) {
             if ($sequence) {
                 $clock->sleep(7 === $sequence ? 86400 : 181);
             }
-            $this->postJson('/api/v1/movement/join', self::JOIN);
+            $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) (6 === $sequence ? $mate : $scout)];
+            $this->postJson('/api/v1/movement/join', self::JOIN, $pin);
             self::assertResponseIsSuccessful();
             $ms = (int) $clock->now()->format('Uv');
             $target = $this->target('menace' === $action ? 'Merchants' : 'Pirates', $ms);
-            $order = ['commandId' => 'voyage-signal-000'.$sequence, 'epoch' => $sequence + 1, 'targetId' => $target, 'action' => $action, 'sequence' => $sequence];
-            $this->postJson(self::API, $order);
+            $order = ['commandId' => 'voyage-signal-000'.$sequence, 'epoch' => $this->json()['epoch'], 'targetId' => $target, 'action' => $action, 'sequence' => $sequence];
+            $this->postJson(self::API, $order, $pin);
             self::assertResponseIsSuccessful();
             $response = $this->json();
             self::assertSame($silver[$sequence], $response['receipt']['silverMinor']);
@@ -131,8 +210,8 @@ final class FactionTest extends WebCase
         }
         $this->client->request('GET', self::API);
         self::assertSame(-40, $this->json()['standing']['reputation']);
-        self::assertSame(32900, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain'));
-        self::assertSame(8, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
+        self::assertSame(32900, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$scout]));
+        self::assertSame(9, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->client->request('GET', '/account');
         self::assertSelectorTextContains('section[aria-labelledby="captain-h"]', 'Reported a pirate (+15 reputation)');

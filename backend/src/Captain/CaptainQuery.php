@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Captain;
 
+use App\Faction\SignalRules;
+use App\Faction\SignalService;
 use App\Market\MarketRules;
 use App\World\WorldMap;
 
@@ -22,8 +24,18 @@ final class CaptainQuery
         private readonly CaptainStore $store,
         private readonly CaptainCatalog $catalog,
         private readonly WorldMap $world,
+        private readonly SignalService $signals,
+        private readonly SignalRules $factions,
         private readonly MarketRules $rules,
     ) {
+    }
+
+    /** @return array{label:string,reputation:int} */
+    public function standing(int $userId): array
+    {
+        $reputation = $this->signals->standing($userId)['reputation'];
+
+        return ['label' => $this->factions->allegiance($reputation), 'reputation' => $reputation];
     }
 
     /** @return array{hold:object, purse:int, cost:array{hold:object}} */

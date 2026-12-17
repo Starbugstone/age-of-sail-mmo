@@ -7,6 +7,7 @@ namespace App\Controller\Admin;
 use App\Account\AccountException;
 use App\Account\AdminActions;
 use App\Admin\MovementWorldView;
+use App\Captain\CaptainQuery;
 use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Presence\PresenceService;
@@ -53,12 +54,13 @@ final class UserController extends AbstractController
     }
 
     #[Route('/{id}', name: 'admin_user', requirements: ['id' => Requirement::DIGITS], methods: ['GET'])]
-    public function show(User $user, AuditEventRepository $events, MovementWorldView $movement, WorldMap $world, ClockInterface $clock, CaptainRoster $roster, GameSettings $settings): Response
+    public function show(User $user, AuditEventRepository $events, MovementWorldView $movement, WorldMap $world, ClockInterface $clock, CaptainRoster $roster, CaptainQuery $query, GameSettings $settings): Response
     {
         $now = PresenceService::ms($clock->now());
 
         return $this->render('admin/user.html.twig', [
             'captains' => $roster->overview($user),
+            'standing' => $query->standing((int) $user->getId()),
             'global_captain_limit' => $settings->captainLimit(),
             'captain_limit_max' => GameSettings::CAPTAIN_LIMIT_MAX,
             'user' => $user,

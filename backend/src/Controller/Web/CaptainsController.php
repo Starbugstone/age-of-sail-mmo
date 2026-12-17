@@ -8,8 +8,6 @@ use App\Captain\CaptainQuery;
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
 use App\Entity\User;
-use App\Faction\SignalRules;
-use App\Faction\SignalService;
 use App\Http\RateLimits;
 use App\World\WorldMap;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -34,7 +32,7 @@ final class CaptainsController extends AbstractController
 {
     private const CSRF_ID = 'captains';
 
-    public function __construct(private readonly CaptainRoster $roster)
+    public function __construct(private readonly CaptainRoster $roster, private readonly CaptainQuery $query)
     {
     }
 
@@ -98,7 +96,7 @@ final class CaptainsController extends AbstractController
      * default captain nor the ship. A captain of another account is 404.
      */
     #[Route('/{id}', name: 'app_captains_show', requirements: ['id' => Requirement::DIGITS], methods: ['GET'])]
-    public function show(#[CurrentUser] User $user, Request $request, int $id, CaptainQuery $query, SignalService $signals, SignalRules $factions, RateLimits $limits): Response
+    public function show(#[CurrentUser] User $user, Request $request, int $id, RateLimits $limits): Response
     {
         $partial = $request->isXmlHttpRequest();
         $headers = ['Cache-Control' => 'private, no-store', 'Vary' => 'X-Requested-With'];
@@ -112,13 +110,12 @@ final class CaptainsController extends AbstractController
         if (null === $captain) {
             throw $this->createNotFoundException('No such captain on this account.');
         }
-        $reputation = $signals->standing($id)['reputation'];
 
         return $this->render($partial ? 'captains/_detail.html.twig' : 'captains/show.html.twig', [
             'captain' => $captain,
-            'sheet' => $query->forCaptain($userId, $id),
-            'appearance' => $query->appearance($captain['look']),
-            'standing' => ['label' => $factions->allegiance($reputation), 'reputation' => $reputation],
+            'sheet' => $this->query->forCaptain($userId, $id),
+            'appearance' => $this->query->appearance($captain['look']),
+            'standing' => $this->query->standing($userId),
         ], new Response(headers: $headers));
     }
 
@@ -161,6 +158,7 @@ final class CaptainsController extends AbstractController
         return $this->render('captains/index.html.twig', [
             'user' => $user,
             'overview' => $overview,
+            'standing' => $this->query->standing((int) $user->getId()),
             'ships' => $ships,
             'home_ports' => $this->roster->homePorts(),
             'input' => $input,
