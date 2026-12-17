@@ -15,6 +15,7 @@ import {
 } from './crew';
 import type { SweepGrip } from './sweeps';
 import { CrewMaterial } from './crewMaterial';
+import type { SternLanterns } from './sternLanterns';
 import { createSailingWatch } from './crewPatrol';
 import { rushStation, writeRushPose } from './rushCrew';
 import { vesselPhase } from './cloth';
@@ -74,11 +75,12 @@ export function createCrew(
   vesselId: string,
   watch: ReadonlyMap<DeckStation, DeckStation>,
   captainAshore = false,
+  stern?: SternLanterns,
 ) {
   const material = meshes.find((m) => m.name === 'SkipperNear')?.material;
   if (!(material instanceof PBRMaterial)) throw new Error('Missing deck figure material');
   material.metallic = 0;
-  const figures = new CrewMaterial(material);
+  const figures = new CrewMaterial(material, stern);
   const deckhands = stations.filter((p) => p.job !== 'captain');
   const handPhases = deckhands.map((p, i) => vesselPhase(vesselId + p.job) + i * 2.39996);
   const sailingWatch = createSailingWatch(hull, deckhands, handPhases);

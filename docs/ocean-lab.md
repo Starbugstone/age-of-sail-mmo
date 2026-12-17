@@ -223,6 +223,7 @@ Defined in [`frontend/packages/contracts/src/model.ts`](../frontend/packages/con
 - glTF exports: metres, +Y up, ship bow along glTF +Z, origin at the waterline amidships.
 - Hull support, draft, contact and depth-dependent wave equations are documented in [ship physics](ship-physics.md).
 - Rendered pose = logical horizontal motion + cosmetic heave, pitch, roll and a bounded yaw offset. Visual quality never changes speed, grounding or position.
+- Keep `scene.lights.length <= 4` in every 3D scene; dynamically loaded ships, visitors and landmarks must not add Babylon `Light` instances (see [Scene light budget](#scene-light-budget)).
 
 ## One frame and one fixed step
 
@@ -387,6 +388,16 @@ At sunrise and sunset, each disc and its path of reflected light follow its own 
 While sailing, the rig, wake spray and small waves follow the interpolated visual wind. Wind textures turn about the ship to keep the water under the hull continuous even several kilometres from chart zero. The existing 14-second forecast blend can be interrupted. Paused weather edits still apply immediately for controlled comparisons. Navigation continues to use the selected weather revision and its existing gust policy.
 
 The sail shape follows changes in fill over a 0.42 s time constant. Reefing eases the topgallants and outer jib into their authored furled positions over a 0.85 s time constant while the remaining sails gather halfway. This uses the existing rig joints and leaves reefed drive at 60%. Fold shading follows the cloth motion. The watch scans the horizon and braces against pitch and roll, with less movement at the hands on the rig. The ports use wind-driven striped awnings, pennants, evening lights and, on Medium and High, smoke from the chimney caps. See [scenery construction and distance transitions](provenance/world.md#distance-transitions).
+
+### Scene light budget
+
+Every 3D scene must keep `scene.lights.length <= 4` (Babylon's default `maxSimultaneousLights`): the skylight, the sun/moon directional light, and at most two static local lights (the player's stern lanterns at sea, or two quay lamps in a walkable port at night).
+
+- **Do not add Babylon `Light` objects (`PointLight`, `SpotLight`, etc.) for dynamically loaded or repeated entities** such as NPC/remote ships, moored vessels, landmarks, props or visitors.
+- **Why:**
+  1. At the end of every `LoadAssetContainerAsync`, Babylon's `glTFLoader` raises `mat.maxSimultaneousLights` across every material in `scene.materials` to `scene.lights.length`. Stepping past 4 changes `#define MAXLIGHTCOUNT` on every `StandardMaterial` and `PBRMaterial` in the scene (coastline terrain, foliage, town buildings, wildlife, player ship), missing the effect cache and forcing full WebGL shader recompilations.
+  2. Creating a `PointLight` and then scoping it via `includedOnlyMeshes` first attaches it to all existing `scene.meshes` inside the `Light` constructor and then removes it with `_markSubMeshesAsLightDirty(true)` (`defines._areLightsDisposed = true`). Under `KHR_parallel_shader_compile`, Babylon refuses to hot-swap the previous effect when `_areLightsDisposed` is set, so every lit mesh blanks out for one or more frames while the new shaders compile (making the ship and entire coastline vanish and redraw).
+- **Pattern to follow:** Evaluate fixed, non-shadow-casting local light pools analytically inside the entity's material plugin uniforms (as [`sternLanterns.ts`](../frontend/packages/ships/src/sternLanterns.ts) does for `traffic`, `captainAshore` and `shaderLanterns` hulls across `CanvasMaterial` and `CrewMaterial`), or use emissive geometry and the water shader's packed lamp positions. Covered by [`sternLanterns.test.ts`](../frontend/packages/ships/src/sternLanterns.test.ts).
 
 ### Earlier moving-frame measurements
 

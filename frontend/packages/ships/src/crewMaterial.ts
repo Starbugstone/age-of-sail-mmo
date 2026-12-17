@@ -3,6 +3,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { SkipperLook } from '@aos/contracts';
+import { bindSternLanterns, sternLanternGlsl, sternLanternUniforms, type SternLanterns } from './sternLanterns';
 
 // Captain's row in crew_loft.py. Hair occupies the upper part of the leather swatch.
 const coat = Color3.FromHexString('#23425b').toLinearSpace(true);
@@ -21,7 +22,10 @@ function dye(ratio: Color3, base: Color3, hex?: string) {
 
 /** Use the ship's normal PBR light/fog path, including its mesh-scoped point lights. */
 export class CrewMaterial extends MaterialPluginBase {
-  constructor(material: PBRMaterial) {
+  constructor(
+    material: PBRMaterial,
+    private readonly stern?: SternLanterns,
+  ) {
     super(material, 'Deck figures', 180, {}, true, true);
   }
 
@@ -50,12 +54,14 @@ export class CrewMaterial extends MaterialPluginBase {
         { name: 'skipperSash', size: 3, type: 'vec3' },
         { name: 'skipperSkin', size: 3, type: 'vec3' },
         { name: 'skipperHair', size: 3, type: 'vec3' },
+        ...sternLanternUniforms.ubo,
       ],
       vertex: `
         uniform vec2 deckBalance;
         uniform vec4 skipperParts;
         uniform vec3 skipperCoat, skipperSash, skipperSkin, skipperHair;
       `,
+      fragment: sternLanternUniforms.fragment,
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
@@ -72,6 +78,7 @@ export class CrewMaterial extends MaterialPluginBase {
     buffer.updateColor3('skipperSash', this.sash);
     buffer.updateColor3('skipperSkin', this.skin);
     buffer.updateColor3('skipperHair', this.hair);
+    bindSternLanterns(buffer, this.stern);
   }
   override getAttributes(attributes: string[]): void {
     attributes.push('crewPose', 'crewLivery');
@@ -94,8 +101,9 @@ export class CrewMaterial extends MaterialPluginBase {
         ...lights,
         // Pale hair needs ratios well above one. Keep them out of the vertex colour
         // and multiply the linear, painted atlas sample before lighting.
-        CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec3 vSkipperTint;',
+        CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec3 vSkipperTint;' + sternLanternGlsl.definitions,
         CUSTOM_FRAGMENT_BEFORE_LIGHTS: 'surfaceAlbedo *= vSkipperTint;',
+        CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: sternLanternGlsl.apply(),
       };
     }
     return {

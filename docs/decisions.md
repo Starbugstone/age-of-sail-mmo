@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Scene light budget and analytic stern lanterns
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Scene light budget | Cap `scene.lights.length <= 4` in all 3D scenes; evaluate stern lantern illumination analytically in `CanvasMaterial` and `CrewMaterial` ([`sternLanterns.ts`](../frontend/packages/ships/src/sternLanterns.ts)) for traffic, remote, moored and encounter ships instead of spawning per-ship Babylon `PointLight`s. | Prevents Babylon's `glTFLoader` from raising `maxSimultaneousLights` across the scene on each `.glb` load and prevents `includedOnlyMeshes` from marking existing meshes light-disposed — eliminating the post-reload ship/coastline flicker and redundant full-scene shader recompiles while keeping warm stern-deck lighting on nearby ships at night. Rule and rationale recorded in [ocean-lab.md#scene-light-budget](ocean-lab.md#scene-light-budget) and enforced by [`sternLanterns.test.ts`](../frontend/packages/ships/src/sternLanterns.test.ts). |
+
 ## 2026-12-16 — Economy tuning after the open-questions review
 
 The maintainer asked for the open questions in this file to be reviewed. They were put to two other models (GPT 6.3 Astra and Gemini 4 Neon) in two rounds, with the measurements of the [economy review](#2026-12-16--balanced-map-average-and-a-cap-on-the-price-step). The two agreed on 21 of the 23 questions. The maintainer decided the calendar and asked for what is needed now to be built. Every number is a tuning default.

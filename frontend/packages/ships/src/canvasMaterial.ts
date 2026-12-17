@@ -6,6 +6,7 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { clamp, type ShipVisualSpec } from '@aos/contracts';
 import { hullDamage, loftScale } from './hullDamage';
+import { bindSternLanterns, sternLanternGlsl, sternLanternUniforms, type SternLanterns } from './sternLanterns';
 import { oakCourses, oakStartV, WetTimber, wetTimber } from './wetTimber';
 
 // The glTF export flips V. See paint.py and the two-texel margins in shipyard.py.
@@ -112,6 +113,7 @@ export class CanvasMaterial extends MaterialPluginBase {
     spec: ShipVisualSpec,
     private readonly redOchre = false,
     private readonly dye: readonly [number, number, number] = [1, 1, 1],
+    private readonly stern?: SternLanterns,
   ) {
     super(material, 'Sailcloth', 181, { RED_OCHRE_SAILS: false, STORM_REEF: false }, true, true);
     this.scale = loftScale(spec);
@@ -145,10 +147,12 @@ export class CanvasMaterial extends MaterialPluginBase {
         { name: 'sailDye', size: 3, type: 'vec3' },
         { name: 'timberLight', size: 1, type: 'float' },
         { name: 'wetMarks', size: 4, type: 'vec4' },
+        ...sternLanternUniforms.ubo,
       ],
       vertex: 'uniform vec3 loftScale; uniform float reefAmount;',
       fragment:
-        'uniform float battleWear, timberLight; uniform vec4 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;',
+        'uniform float battleWear, timberLight; uniform vec4 finishMotion; uniform vec3 sailDye; uniform vec4 wetMarks;' +
+        sternLanternUniforms.fragment,
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
@@ -160,6 +164,7 @@ export class CanvasMaterial extends MaterialPluginBase {
     buffer.updateFloat('timberLight', this.timberLight);
     const marks = this.timber.marks;
     if (this.timber.detail) buffer.updateFloat4('wetMarks', marks[0]!, marks[1]!, marks[2]!, marks[3]!);
+    bindSternLanterns(buffer, this.stern);
   }
 
   override getCustomCode(stage: string): Record<string, string> {
@@ -192,12 +197,12 @@ $0
     numLights += 2.;
   }
 #endif`,
-      CUSTOM_FRAGMENT_DEFINITIONS: hullDamage,
+      CUSTOM_FRAGMENT_DEFINITIONS: hullDamage + sternLanternGlsl.definitions,
       CUSTOM_FRAGMENT_BEFORE_LIGHTS: canvas,
       CUSTOM_FRAGMENT_UPDATE_METALLICROUGHNESS: wetTimber,
       // Babylon adds transmitted light after multiplying by albedo. Dye both
       // diffuse contributions together, leaving highlights and fog untinted.
-      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `${sternLanternGlsl.apply(linenEndV)}
 #if defined(ALBEDO) && (NUM_BONE_INFLUENCERS > 0 || defined(MORPHTARGETS))
 if (vAlbedoUV.y < ${linenEndV}) {
   finalDiffuse *= sailDye;

@@ -14,6 +14,7 @@ import { createShipDetail } from './shipDetail';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { createSmoulder } from './smoulder';
 import { CanvasMaterial, timberLight } from './canvasMaterial';
+import { STERN_LANTERN_INTENSITY, STERN_LANTERN_RANGE_M, SternLanterns } from './sternLanterns';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
 import { createNetView } from './netView';
@@ -35,6 +36,12 @@ export interface LoadShipOptions {
   readonly traffic?: boolean;
   /** The walkable port loads its own hull with an unattended helm. */
   readonly captainAshore?: boolean;
+  /**
+   * Compute stern lantern glow inside the ship shaders instead of adding Babylon PointLights to
+   * `scene.lights`. Defaults to true for traffic and moored hulls so `scene.lights.length` never
+   * exceeds Babylon's default `maxSimultaneousLights = 4`.
+   */
+  readonly shaderLanterns?: boolean;
   readonly redOchreSails?: boolean;
   /** Linear pigment multipliers for the cloth only. */
   readonly sailDye?: readonly [number, number, number];
@@ -166,9 +173,13 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     // use the literal glTF axes, including which stern lantern is on the starboard side.
     if (!scene.useRightHandedSystem) imported.scaling.x *= -1;
     const finish = assets.materials.find((mat) => mat.name === 'Shipwright');
+    const shaderLanterns = options.shaderLanterns ?? Boolean(options.traffic || options.captainAshore);
+    const stern = shaderLanterns
+      ? new SternLanterns(root, spec.anchors.lanternPort, spec.anchors.lanternStarboard)
+      : undefined;
     let cloth: CanvasMaterial | undefined;
     if (finish instanceof PBRMaterial) {
-      cloth = new CanvasMaterial(finish, spec, options.redOchreSails, options.sailDye);
+      cloth = new CanvasMaterial(finish, spec, options.redOchreSails, options.sailDye, stern);
       // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
       finish.subSurface.useGltfStyleTextures = true;
       finish.subSurface.isTranslucencyEnabled = true;
@@ -195,19 +206,21 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     });
     const litColor = new Color3(1, 0.41, 0.09);
     glass.emissiveColor.set(0, 0, 0);
-    const lanterns = Object.entries(spec.anchors)
-      .filter(([name]) => name.startsWith('lantern'))
-      .map(([name, p]) => {
-        const light = new PointLight(name, new Vector3(p.x, p.y, p.z), scene);
-        light.parent = root;
-        light.diffuse.set(1, 0.53, 0.19);
-        light.range = 9;
-        // The hull owns these two light slots throughout the voyage. Fading to
-        // zero avoids compiling a second set of PBR programs at first dusk.
-        light.intensity = 0;
-        light.includedOnlyMeshes = assets.meshes;
-        return light;
-      });
+    const lanterns = shaderLanterns
+      ? []
+      : Object.entries(spec.anchors)
+          .filter(([name]) => name.startsWith('lantern'))
+          .map(([name, p]) => {
+            const light = new PointLight(name, new Vector3(p.x, p.y, p.z), scene);
+            light.parent = root;
+            light.diffuse.set(1, 0.53, 0.19);
+            light.range = STERN_LANTERN_RANGE_M;
+            // The hull owns these two light slots throughout the voyage. Fading to
+            // zero avoids compiling a second set of PBR programs at first dusk.
+            light.intensity = 0;
+            light.includedOnlyMeshes = assets.meshes;
+            return light;
+          });
     assets.addAllToScene();
     imported.parent = root;
 
@@ -225,6 +238,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       options.instanceId ?? spec.id,
       watch,
       options.captainAshore,
+      stern,
     );
     let quality = options.quality ?? 'medium';
     detail.update(0, quality, levels.has(0));
@@ -314,7 +328,8 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         if (brightness !== glow) {
           if (cloth) cloth.timberLight = timberLight(glow);
           litColor.scaleToRef(glow, glass.emissiveColor);
-          for (const light of lanterns) light.intensity = 9 * glow;
+          for (const light of lanterns) light.intensity = STERN_LANTERN_INTENSITY * glow;
+          if (stern) stern.glow = glow;
           brightness = glow;
         }
       },

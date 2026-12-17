@@ -24,7 +24,13 @@ import { createGunSmoke } from './gunSmoke';
 /** Render the patrol in the sailing scene. The player retains the ordinary follow camera. */
 export async function createPirateView(scene: Scene, assetBaseUrl: string, sampler: WaveSampler) {
   const id = 'three-mast-trader';
-  const pirate = await loadLabShip(scene, { id, instanceId: 'red-kestrel', redOchreSails: true, assetBaseUrl });
+  const pirate = await loadLabShip(scene, {
+    id,
+    instanceId: 'red-kestrel',
+    redOchreSails: true,
+    shaderLanterns: true,
+    assetBaseUrl,
+  });
   const colours = createPirateFlag(pirate);
   const guns = createHullOrnaments(pirate);
   let battery: 'Bow' | 'Port' | 'Starboard' | 'Deck' = 'Bow';
