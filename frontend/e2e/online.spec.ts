@@ -520,7 +520,7 @@ async function nameplateOf(page: Page, name: string): Promise<SeaRemote> {
 async function signedInCaptain(
   browser: Browser,
   tag: string,
-  homePort = 'Venice',
+  homePort: string | null = 'Venice',
 ): Promise<{ page: Page; name: string }> {
   const page = await (await browser.newContext()).newPage();
   const email = `gsea-${tag}@example.com`;
@@ -536,7 +536,7 @@ async function signedInCaptain(
   }
   expect((await page.request.post('/api/v1/auth/login', { data: { email, password } })).status()).toBe(200);
   await page.goto('/account/captains');
-  if (tag !== 'toll' + process.env.FLEET_RUN) await commissionCaptain(page, name, homePort);
+  if (homePort !== null) await commissionCaptain(page, name, homePort);
   return { page, name };
 }
 
@@ -967,12 +967,12 @@ async function showGame(page: Page) {
   });
 }
 
-async function plotNearVenice(page: Page) {
+async function plotShortLeg(page: Page) {
   await expect(page.getByRole('button', { name: /Nearby ships/ })).toBeVisible({ timeout: WORLD_MS });
   await page.keyboard.press('m');
   await page.getByRole('button', { name: 'Find ship' }).click();
   const map = page.locator('.chart canvas');
-  // Find ship centres a 12 km chart. Plot a short leg into open water from the Venice spawn.
+  // Find ship centres a 12 km chart. Plot a short leg into open water from the current position.
   const position = await map.evaluate((el) => ({
     x: el.clientWidth / 2 + (el.clientWidth * 27) / 12000,
     y: el.clientHeight / 2 - (el.clientWidth * 100) / 12000,
@@ -989,7 +989,7 @@ test('a sleeping guest stops at the chart waypoint and registers arrival on retu
   await page.goto(LIGHT);
   await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
   await liveOnSea(page);
-  await plotNearVenice(page);
+  await plotShortLeg(page);
   await page.keyboard.press('m');
   const mark = (await sailingState(page)).target!;
 
@@ -1028,12 +1028,12 @@ test('a sleeping guest stops at the chart waypoint and registers arrival on retu
 });
 
 test('the signed-in chart advances past a completed leg while the tab is hidden', async ({ browser }) => {
-  const { page } = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
+  const { page } = await signedInCaptain(browser, 'hidden' + process.env.FLEET_RUN, null);
   await page.setViewportSize({ width: 1280, height: 800 });
   const errors = consoleErrors(page);
   await page.goto(LIGHT);
   await liveOnSea(page);
-  const map = await plotNearVenice(page);
+  const map = await plotShortLeg(page);
   const position = await map.evaluate((el) => ({
     x: el.clientWidth / 2 + (el.clientWidth * 950) / 12000,
     y: el.clientHeight / 2 + (el.clientWidth * 550) / 12000,
@@ -1113,7 +1113,7 @@ test('a captain and a guest see each other ashore, walk, trade in bulk and board
 
 test('a signed-in captain returning from a closed tab resumes a route with an upwind leg', async ({ browser }) => {
   test.setTimeout(240000);
-  const { page } = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
+  const { page } = await signedInCaptain(browser, 'resume' + process.env.FLEET_RUN, null);
   const context = page.context();
   await page.setViewportSize({ width: 980, height: 600 });
   const errors = consoleErrors(page);
@@ -1169,9 +1169,55 @@ test('a signed-in captain returning from a closed tab resumes a route with an up
   await context.close();
 });
 
+test('an offline voyage cannot be hailed by another browser', async ({ browser }) => {
+  test.setTimeout(240000);
+  const owner = await signedInCaptain(browser, 'away' + process.env.FLEET_RUN, null);
+  const watcher = await signedInCaptain(browser, 'watch' + process.env.FLEET_RUN, null);
+  try {
+    const join = async (page: Page) => {
+      const response = await page.request.post('/api/v1/movement/join', {
+        data: { sceneId: 'sea:mediterranean', hullId: 'hero-merchant' },
+      });
+      expect(response.ok()).toBeTruthy();
+      return (await response.json()) as { epoch: number; plan: { actorId: number; start: { x: number; z: number } } };
+    };
+    const observing = watcher.page.waitForResponse((response) => response.url().endsWith('/movement/join'));
+    await watcher.page.goto(LIGHT);
+    await liveOnSea(watcher.page);
+    const observer = (await (await observing).json()) as { epoch: number };
+    const { epoch, plan } = await join(owner.page);
+    const voyage = await owner.page.request.post('/api/v1/movement/voyage', {
+      data: {
+        epoch,
+        commandId: 'offline-journey-0001',
+        waypoints: [{ x: plan.start.x + 1800, z: plan.start.z - 1400 }],
+        sails: 'full',
+      },
+    });
+    expect(await voyage.json()).toMatchObject({ voyage: { status: 'sailing' } });
+    const leave = await owner.page.request.post('/api/v1/movement/leave', { data: { epoch } });
+    expect(leave.status()).toBe(200);
+    await watcher.page.getByRole('button', { name: /Nearby ships/ }).click({ timeout: WORLD_MS });
+    const ships = watcher.page.getByRole('dialog', { name: 'Nearby ships' });
+    const contact = ships.getByRole('button', { name: new RegExp(owner.name) });
+    await expect(contact).toContainText('under way, offline', { timeout: 30000 });
+    await contact.click();
+    await expect(ships.getByRole('button', { name: 'Hail', exact: true })).toBeDisabled();
+    await expect(ships.getByRole('button', { name: /Demand tribute/ })).toHaveCount(0);
+    const hail = await watcher.page.request.post('/api/v1/movement/hail/' + plan.actorId, {
+      data: { epoch: observer.epoch },
+    });
+    expect(hail.status()).toBe(409);
+    expect(await hail.json()).toMatchObject({ error: { code: 'out_of_range' } });
+  } finally {
+    await owner.page.context().close();
+    await watcher.page.context().close();
+  }
+});
+
 test('pirate toll at Trogir settles against silver aboard', async ({ browser }) => {
   test.setTimeout(300_000);
-  const { page, name } = await signedInCaptain(browser, 'toll' + process.env.FLEET_RUN);
+  const { page, name } = await signedInCaptain(browser, 'toll' + process.env.FLEET_RUN, null);
   try {
     const link = await page.getByRole('link', { name: 'Sail as ' + name }).getAttribute('href');
     await page.goto(link + '&quality=low');

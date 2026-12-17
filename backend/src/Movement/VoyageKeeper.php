@@ -16,7 +16,7 @@ use Psr\Cache\CacheItemPoolInterface;
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type Waypoint from VoyageCourse
  *
- * @phpstan-type VoyageAnswer array{status: string, waypoints: list<Waypoint>, currentIndex: int, remainingSeconds: int|null, progress: float, distanceSailedM: float, arrivedAtMs?: int, rev: int}
+ * @phpstan-type VoyageAnswer array{offlineRefusal?:string,status: string, waypoints: list<Waypoint>, currentIndex: int, remainingSeconds: int|null, progress: float, distanceSailedM: float, arrivedAtMs?: int, rev: int}
  */
 final class VoyageKeeper
 {
@@ -209,6 +209,9 @@ final class VoyageKeeper
             'distanceSailedM' => round($row['away_sailed_m'], 1),
             'rev' => $row['rev'],
         ];
+        if (isset($row['offline_refusal']) && VoyageCheckpoint::ARRIVED !== $status) {
+            $answer['offlineRefusal'] = $row['offline_refusal'];
+        }
         $ended = null === $state ? $row['arrived_at_ms'] : ($state->endedAtMs ?? $row['arrived_at_ms']);
         if (null !== $ended && VoyageCheckpoint::SAILING !== $status) {
             $answer['arrivedAtMs'] = $ended;

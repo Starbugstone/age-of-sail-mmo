@@ -21,7 +21,7 @@ The [roster](../shared/data/world/mediterranean/merchants.json) combines origina
 
 A signed-in Merchant at sea has 45 seconds to answer an armed patrol that demands silver. The server checks the same ten nearby ships and the closest rival within 800 m. Docking, sailing an offline voyage or joining the Pirates excludes the ship. Guests and solo captains keep the warning alone.
 
-**Pay toll** buys five minutes of safe passage for this captain with that patrol. **Refuse**, sail clear or let the timer expire to leave the usual challenge and pursuit rules in place. No cannon damage is added. A patrol waits three minutes before another attempt after an unanswered, declined or skipped challenge. Rejoining in range can restore an open demand with its original deadline.
+**Pay toll** buys five minutes of safe passage for this captain with that patrol. **Refuse**, sail clear or let the timer expire to leave the usual challenge and pursuit rules in place. No cannon damage is added. A patrol waits three minutes before another attempt after an unanswered, declined or skipped challenge. A merchant sailing closer cannot cancel an existing offer while the patrol remains in sight and in range. Rejoining in range can restore an open demand with its original deadline.
 
 The [tuning defaults](../shared/data/economy/factions.json) currently offer a toll on every eligible challenge. The price is 20% of the purse at demand time, rounded down to whole soldi and bounded between 5 and 100 silver. Below 5 silver the patrol instead takes whole units from the hold worth at most 5 silver at catalogue prices. It takes the lightest units first, then the more valuable among equal weights, then commodity ID. Goods too dear for the remaining allowance stay aboard. A seizure grants the same passage. An empty or unsuitable hold loses nothing. The fleet bank and entrepôt are always safe. See [settlement](economy.md#pirate-toll-settlement).
 
@@ -30,6 +30,21 @@ The [tuning defaults](../shared/data/economy/factions.json) currently offer a to
 The [generator](../tools/world/mediterranean/patrols.mjs) places a patrol circle for each pirate off the fairway it watches. Every circuit stays over 100 m from merchant tracks and over 31 m from shore. A route number identifies the water being watched. The original vessel number selects the station on that route. PHP and TypeScript use the same centre, radius, period (1,500 ms per metre of radius) and start time. The server uses this position for visibility, contact and signal range. Deploy the timetable, server and client together. No new database migration is needed.
 
 Both the server and solo game check the access list for each signal against the current reputation before payment. The same policies can be assigned to future zones. `open` admits both factions, `merchantsOnly` requires a nonnegative score and `piratesOnly` requires a negative score. Unknown policies deny access. No current Mediterranean port or sea area is restricted. Future chart previews and server admission checks must use the same policy.
+
+### Offline departure
+
+**Nearby ships** marks protected ships **under way, offline**. You can follow their course. Hails require a live recipient, and faction orders including tribute require a negative NPC id matched to the server timetable. No shared-sea command boards, damages or loots another player. The island demo's combat and chase are local only.
+
+The shared sea has no persistent fight or pursuing NPC yet. For [offline safety](movement-sync.md#offline-safety), the server checks all scheduled ships in the local search before the ten-ship display limit. It uses the fleet's current rival faction, including Merchant crews when the captain flies Pirate colours. The [shared terms](../shared/data/economy/factions.json) set these defaults in priority order.
+
+| Refusal | Server observation |
+| --- | --- |
+| `offline_encounter` | Armed rival within challenge range (800 m inclusive). This conservative check applies even if another ship draws the visible warning. |
+| `offline_pursued` | Armed rival still within hail range (1,500 m inclusive). |
+| `offline_hostile` | Any rival within `offlineHostileKm` (3 km inclusive), including unarmed lookouts. |
+| `offline_cooldown` | Less than `offlineCooldownS` (120 s) since this ship's last observed armed challenge. At exactly 120 s the cooldown ends. |
+
+The challenge timestamp stands in for combat until encounters exist. The server samples it while the helm is live. Once a safe departure succeeds, passing patrols cannot start a challenge or restart the clock.
 
 ### Shared sea settlement
 

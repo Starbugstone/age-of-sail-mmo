@@ -15,7 +15,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | ----- | ------------------------------------------------------------------------------ | ---------- |
 | 0     | Decisions recorded, fleet standing per player (bug fix), baseline playtest     | none       |
 | 1     | [x] Fleet bank in major ports, paid commissioning of new captains              | 0          |
-| 2     | Offline voyages cannot be attacked, rules for going offline                    | none       |
+| 2     | [x] Offline voyages cannot be attacked, rules for going offline                | none       |
 | 3     | [x] Pirate tolls on silver aboard (the reason to bank)                         | 1, 2       |
 | 4     | Market book: per-player knowledge, docking snapshots, map layer, behind a flag | 0          |
 | 5     | Information spreads: NPC hails, player notes with sale limits, rumours         | 4          |
@@ -100,6 +100,8 @@ Purse, hold and entrepôt stay **per captain**: pooling them would open exploits
 
 ## Phase 2: offline voyages are safe
 
+- [x] [Departure and protection](movement-sync.md#offline-safety) implemented for the current [NPC challenge rules](piracy.md#offline-departure). The online journey checks the marker, disabled hail and direct server refusal in a second browser context. Phase 3 and phase 9 must apply the same protection before creating demands or encounters.
+
 **Steps**
 
 1. A ship whose voyage is in the offline state cannot be targeted by any encounter, hail demand, tribute or attack. Other players see it with an "under way, offline" marker.
@@ -125,7 +127,7 @@ Purse, hold and entrepôt stay **per captain**: pooling them would open exploits
 
 ## Phase 3: pirate tolls on silver aboard
 
-- [x] [Shared sea tolls](piracy.md#pirate-tolls) use the locked voyage status for offline protection. Phase 2 can replace the local predicate when integrated.
+- [x] [Shared sea tolls](piracy.md#pirate-tolls) use Phase 2 offline protection.
 
 The reason to bank: pirates often demand silver for safe passage ([decided](#answers-2026-12-17)). Silver aboard is at risk, and silver in the bank is not.
 

@@ -1,0 +1,53 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Movement;
+
+/** The live browser can sail through danger. Only unattended sailing needs clearance. */
+final class OfflineSafety
+{
+    private readonly float $hostileM;
+    private readonly int $cooldownMs;
+    private readonly int $challengeM;
+    private readonly int $pursuitM;
+
+    public function __construct(string $sharedDataDir)
+    {
+        $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
+        $this->hostileM = 1000 * Json::float($terms['offlineHostileKm']);
+        $this->cooldownMs = 1000 * Json::int($terms['offlineCooldownS']);
+        $this->challengeM = Json::int($terms['challengeRangeM']);
+        $this->pursuitM = Json::int($terms['rangeM']);
+        if ($this->hostileM > 3200 || $this->hostileM < $this->pursuitM || $this->cooldownMs < 0) {
+            throw new \InvalidArgumentException('Offline limits must fit the shipping search radius.');
+        }
+    }
+
+    /** Use the evaluated status, since a stored sailing checkpoint can already have arrived. */
+    public static function isProtectedOfflineVoyage(int $leaseUntilMs, int $now, ?string $status): bool
+    {
+        return $leaseUntilMs <= $now && VoyageStore::SAILING === $status;
+    }
+
+    /** @param list<array{range:float,ship:array{armed:bool,faction:string}}> $fleet */
+    public function refusal(array $fleet, int $reputation, ?int $lastChallengeMs, int $now): ?string
+    {
+        $ally = $reputation < 0 ? 'Pirates' : 'Merchants';
+        $reason = null;
+        foreach ($fleet as $other) {
+            if ($other['ship']['faction'] === $ally || $other['range'] > $this->hostileM) {
+                continue;
+            }
+            $reason ??= 'offline_hostile';
+            if ($other['ship']['armed'] && $other['range'] <= $this->pursuitM) {
+                if ($other['range'] <= $this->challengeM) {
+                    return 'offline_encounter';
+                }
+                $reason = 'offline_pursued';
+            }
+        }
+
+        return $reason ?? (null !== $lastChallengeMs && $now < $lastChallengeMs + $this->cooldownMs ? 'offline_cooldown' : null);
+    }
+}

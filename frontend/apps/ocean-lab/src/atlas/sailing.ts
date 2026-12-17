@@ -138,7 +138,7 @@ export interface Reading extends Passage {
    * Online only: the voyage the server sails for this ship, which carries on while offline.
    * remainingSeconds times its last stop.
    */
-  voyage: { status: string; remainingSeconds: number | null } | null;
+  voyage: { offlineRefusal?: string; status: string; remainingSeconds: number | null } | null;
   /** "While you were away" note, until dismissed. */
   awayNote: string | null;
 }
@@ -971,7 +971,11 @@ export async function sail(
           }
           voyage =
             report && report.status !== 'cancelled'
-              ? { status: report.status, remainingSeconds: report.remainingSeconds }
+              ? {
+                  offlineRefusal: report.offlineRefusal ?? '',
+                  status: report.status,
+                  remainingSeconds: report.remainingSeconds,
+                }
               : null;
           republish();
         },

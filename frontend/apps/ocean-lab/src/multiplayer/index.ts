@@ -271,6 +271,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       out.push({
         actorId,
         kind: entry.kind,
+        offlineVoyage: entry.offlineVoyage ?? false,
         away: entry.away ?? false,
         name: entry.name,
         hullId: entry.hullId,

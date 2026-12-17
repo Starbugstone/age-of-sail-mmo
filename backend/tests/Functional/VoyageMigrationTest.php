@@ -14,6 +14,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class VoyageMigrationTest extends KernelTestCase
 {
     private const VERSION = 'App\\Migrations\\Version20261213213000';
+    private const SAFETY = 'App\\Migrations\\Version20261217201500';
     private const REFITS = 'App\\Migrations\\Version20261215120000';
 
     public function testMigrationGoesDownAndUpAgain(): void
@@ -22,6 +23,7 @@ final class VoyageMigrationTest extends KernelTestCase
         self::assertTrue($this->tableExists(), 'The test schema is migrated.');
 
         try {
+            $this->console('doctrine:migrations:execute', self::SAFETY, '--down');
             $this->console('doctrine:migrations:execute', self::REFITS, '--down');
             self::assertStringNotContainsString('refits', $this->console('dbal:run-sql', '--force-fetch', "SHOW COLUMNS FROM movement_actor LIKE 'refits'"));
             $this->console('doctrine:migrations:execute', self::VERSION, '--down');
@@ -30,6 +32,7 @@ final class VoyageMigrationTest extends KernelTestCase
         } finally {
             $this->console('doctrine:migrations:execute', self::VERSION, '--up');
             $this->console('doctrine:migrations:execute', self::REFITS, '--up');
+            $this->console('doctrine:migrations:execute', self::SAFETY, '--up');
         }
         self::assertTrue($this->tableExists(), 'up() creates movement_voyage again.');
         foreach (['movement_actor', 'movement_voyage'] as $table) {

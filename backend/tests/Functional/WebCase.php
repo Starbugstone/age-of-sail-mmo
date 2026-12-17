@@ -47,6 +47,13 @@ abstract class WebCase extends WebTestCase
         $this->db()->executeStatement('INSERT INTO fleet_bank (user_id, balance_minor) VALUES (?, ?) ON DUPLICATE KEY UPDATE balance_minor = ?', [$user->getId(), $amount, $amount]);
     }
 
+    /** Move a live test ship clear of the Venice patrols before testing a voyage. */
+    protected function moveToIonian(int $actorId): void
+    {
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 219300, '$.start.z', -55660, '$.legs', JSON_ARRAY()) WHERE id = ?", [$actorId]);
+        $this->db()->update('movement_voyage', ['last_challenge_ms' => null], ['actor_id' => $actorId]);
+    }
+
     protected function db(): \Doctrine\DBAL\Connection
     {
         /** @var \Doctrine\DBAL\Connection */

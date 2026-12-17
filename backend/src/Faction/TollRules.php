@@ -12,6 +12,9 @@ use App\Movement\Shipping;
 
 /**
  * @phpstan-import-type Contact from Shipping
+ * @phpstan-import-type Vessel from \App\Movement\MerchantFleet
+ *
+ * @phpstan-type Patrol array{ship:Vessel,challenging:bool}
  */
 final class TollRules
 {
@@ -34,25 +37,27 @@ final class TollRules
     /** Match challengeTarget: an opposing merchant closer to the patrol draws its challenge.
      * @param list<Contact> $contacts
      *
-     * @return list<Contact>
+     * @return list<Patrol>
      */
-    public function challengers(array $contacts, int $ms): array
+    public function patrols(array $contacts, int $ms): array
     {
         $result = [];
         foreach ($contacts as $c) {
             if ($c['range'] > $this->terms['challengeRangeM'] || !$c['ship']['armed'] || 'Pirates' !== $c['ship']['faction']) {
                 continue;
             }
+            $challenging = true;
             $p = $this->shipping->position($c['lane'], $c['ship'], $ms);
             foreach ($contacts as $other) {
                 if ('Merchants' === $other['ship']['faction']) {
                     $q = $this->shipping->position($other['lane'], $other['ship'], $ms);
                     if (hypot($p['x'] - $q['x'], $p['z'] - $q['z']) < $c['range']) {
-                        continue 2;
+                        $challenging = false;
+                        break;
                     }
                 }
             }
-            $result[] = $c;
+            $result[] = ['ship' => $c['ship'], 'challenging' => $challenging];
         }
 
         return $result;

@@ -12,7 +12,7 @@ use Doctrine\DBAL\Connection;
  *
  * @phpstan-type Company array{armed:bool,role:string,faction:string,hullId:string}
  * @phpstan-type Register array{prefixes:list<string>,emblems:list<string>,names:list<string>,piratePrefixes:list<string>,pirateEmblems:list<string>,companies:list<Company>}
- * @phpstan-type Vessel array{id:int,route:int,slot:int,phase:int,trades:bool,revision:int,name:string,hullId:string,armed:bool,role:string,faction:string,fromMs:int,toMs:int}
+ * @phpstan-type Vessel array{armed:bool,id:int,route:int,slot:int,phase:int,trades:bool,revision:int,name:string,hullId:string,role:string,faction:string,fromMs:int,toMs:int}
  */
 final class MerchantFleet
 {

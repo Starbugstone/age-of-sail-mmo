@@ -100,6 +100,18 @@ final class TollTest extends WebCase
         self::assertSame('toll_closed', $this->errorCode());
     }
 
+    public function testPassingMerchantDoesNotCancelAnOpenQuote(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:01:50 UTC');
+        $this->sail();
+        $order = $this->payment();
+        // Five seconds later the timetable puts a merchant closer to the same patrol.
+        $clock->sleep(5);
+        self::assertSame($order, $this->payment());
+        $this->postJson(self::API.'factions/toll', $order);
+        self::assertResponseIsSuccessful();
+    }
+
     public function testLatePayment(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
@@ -115,7 +127,7 @@ final class TollTest extends WebCase
     public function testDockedPirateAndOffline(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
-        $this->sail();
+        $id = $this->sail();
         $this->postJson(self::API.'dock/gn-3188763', ['epoch' => 1]);
         self::assertResponseIsSuccessful();
         self::assertNull($this->poll());
@@ -123,9 +135,12 @@ final class TollTest extends WebCase
         $this->db()->executeStatement("INSERT INTO fleet_standing (user_id,reputation,paid,signal_sequence,applied_at_ms,recent) SELECT user_id,-1,0,0,0,'[]' FROM captain");
         self::assertNull($this->poll());
         $this->db()->executeStatement('UPDATE fleet_standing SET reputation = 0');
-        $this->postJson(self::API.'voyage', ['epoch' => 1, 'commandId' => 'trogir-voyage-111', 'waypoints' => [['x' => 109673, 'z' => 612956]], 'sails' => 'full']);
+        $this->moveToIonian((int) $this->db()->fetchOne('SELECT id FROM movement_actor'));
+        $this->postJson(self::API.'voyage', ['epoch' => 1, 'commandId' => 'trogir-voyage-111', 'waypoints' => [['x' => 369646, 'z' => -246343]], 'sails' => 'full']);
         self::assertResponseIsSuccessful();
-        self::assertNull($this->poll());
+        $this->postJson(self::API.'leave', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        self::assertNull(static::getContainer()->get(\App\Movement\MovementService::class)->tollPosition($id, 1));
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM pirate_toll'));
     }
 

@@ -16,6 +16,7 @@ use Doctrine\DBAL\Exception\RetryableException;
 
 /**
  * @phpstan-import-type Contact from Shipping
+ * @phpstan-import-type Patrol from TollRules
  * @phpstan-import-type Vessel from \App\Movement\MerchantFleet
  * @phpstan-import-type CaptainRow from CaptainStore
  *
@@ -38,7 +39,7 @@ final class TollService
      */
     public function poll(int $user, int $captain, int $epoch, array $contacts, int $ms): ?array
     {
-        $candidates = $this->rules->challengers($contacts, $ms);
+        $candidates = $this->rules->patrols($contacts, $ms);
         if (!$candidates) {
             return null;
         }
@@ -95,7 +96,7 @@ final class TollService
                 [$pose, $now] = $position;
                 $ms = (int) $now->format('Uv');
                 $terms = $this->rules->terms;
-                $contacts = $this->rules->challengers($this->shipping->nearbyFleet($pose, $ms), $ms);
+                $contacts = $this->rules->patrols($this->shipping->nearbyFleet($pose, $ms), $ms);
                 [$event, $candidate, $safe] = $this->inspect($id, $contacts, $ms, true);
                 if (null === $answer) {
                     if (null !== $event || null === $candidate) {
@@ -125,7 +126,9 @@ final class TollService
         }
     }
 
-    /** @param list<Contact> $contacts
+    /** A passing merchant can draw a new challenge but cannot cancel an existing quote in range.
+     * @param list<Patrol> $contacts
+     *
      * @return array{array{safe:list<int>,status:string,targetId:int,name:string,issuedMs:int,deadlineMs:int,amountMinor:int}|null,Vessel|null,list<int>}
      */
     private function inspect(int $id, array $contacts, int $ms, bool $lock = false): array
@@ -145,7 +148,9 @@ final class TollService
             $npc = $ship['id'];
             $row = $rows[$npc] ?? null;
             if (null === $row) {
-                $candidate ??= $ship;
+                if ($contact['challenging']) {
+                    $candidate ??= $ship;
+                }
                 continue;
             }
             $status = (string) $row['status'];
