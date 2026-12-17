@@ -21,7 +21,9 @@ try {
   const { company, registerName } = await vite.ssrLoadModule(
     "/src/atlas/fleet.ts",
   );
-  const { profile } = await vite.ssrLoadModule("/src/atlas/markets.ts");
+  const { profile, goodsById } = await vite.ssrLoadModule(
+    "/src/atlas/markets.ts",
+  );
   const unpack = (path) => {
     const b = gunzipSync(readFileSync(root + path + ".bin"));
     return new Int32Array(b.buffer, b.byteOffset, b.byteLength / 4);
@@ -144,8 +146,12 @@ try {
     regional: { hullId: "hero-merchant", role: "Regional carrier" },
     trunk: { hullId: "three-mast-trader", role: "Long-haul trader" },
   };
+  const services = JSON.parse(
+    readFileSync(new URL("./services.json", import.meta.url)),
+  );
+  const exports = services.exports;
   let offshore = 0;
-  function addRoute(a, b, index, pair, path, tier) {
+  function addRoute(a, b, index, pair, path, tier, circuit = false) {
     const points = [a.approach, ...path];
     if (
       tier !== "coastal" ||
@@ -173,9 +179,10 @@ try {
       line.push([q.x, q.z, Math.round(length)]);
     }
     pairs.add(pair);
-    const outbound = profile(a).supply;
+    const outbound = exports[a.name] ?? profile(a).supply;
     const inbound =
-      profile(b).supply === outbound ? profile(a).demand : profile(b).supply;
+      exports[b.name] ??
+      (profile(b).supply === outbound ? profile(a).demand : profile(b).supply);
     // Each trip includes a 25 second turnaround at its destination.
     const trip = Math.ceil(length / 4.5) * 1000 + 25000;
     const count =
@@ -189,8 +196,9 @@ try {
     if (tier !== "coastal") {
       const gap = distance(a.approach, b.approach);
       if (
-        length > 1.6 * gap ||
-        (tier === "regional" &&
+        length > (circuit ? 2.5 : 1.6) * gap ||
+        (!circuit &&
+          tier === "regional" &&
           (Math.max(a.rank, b.rank) > 2 || gap < 150000 || gap > 625000))
       )
         throw Error("Invalid passage " + pair);
@@ -254,8 +262,95 @@ try {
       addRoute(a, b, routes.length, pair, stops, tier);
     }
   }
+  const byName = new Map(towns.map((t) => [t.name, t]));
+  // Append services after the existing registry so saved assignment IDs stay stable.
+  for (const [from, to] of services.regional) {
+    const a = byName.get(from),
+      b = byName.get(to);
+    const pair = [a.id, b.id].sort().join("/");
+    if (pairs.has(pair)) throw Error(pair);
+    addRoute(
+      a,
+      b,
+      routes.length,
+      pair,
+      nav.plan(coast, a.approach, b.approach).stops,
+      "regional",
+    );
+  }
+  for (const { name, calls: itinerary } of services.circuits) {
+    const index = routes.length,
+      stops = [],
+      line = [];
+    // Each leg contributes its own tiles under the same route id. Its last
+    // point and the next leg's first point bracket a stationary dwell.
+    let departMs = 0,
+      first;
+    for (const [i, [from, goods, dwellMs]] of itinerary.entries()) {
+      const [to, , pause] = itinerary[(i + 1) % itinerary.length];
+      const a = byName.get(from),
+        b = byName.get(to);
+      addRoute(
+        a,
+        b,
+        index,
+        from + "/" + to,
+        nav.plan(coast, a.approach, b.approach).stops,
+        "trunk",
+        true,
+      );
+      const leg = routes[index];
+      first ??= leg;
+      stops.push({ port: a.id, name: from, goods, dwellMs, departMs });
+      for (const [x, z, t] of leg.line) line.push([x, z, t + departMs]);
+      departMs = line.at(-1)[2] + pause;
+    }
+    line.push([line[0][0], line[0][1], departMs]);
+    routes[index] = {
+      ...first,
+      name,
+      stops,
+      line,
+      trip: departMs / 2,
+      outbound: stops[0].goods,
+      inbound: stops.at(-1).goods,
+    };
+  }
+  for (const lane of routes) {
+    for (const goods of lane.stops?.map((s) => s.goods) ?? [
+      lane.outbound,
+      lane.inbound,
+    ])
+      if (!goodsById.has(goods)) throw Error("Unknown cargo " + goods);
+  }
+  for (const bucket of [...Object.values(tiles), ...Object.values(calls)])
+    bucket.splice(0, bucket.length, ...new Set(bucket));
+  for (const town of towns)
+    if (
+      town.rank === 1 &&
+      !calls[town.id]?.some((i) => routes[i].tier !== "coastal")
+    )
+      throw Error(town.name);
+  const bases = ["Algiers", "Tunis (La Goulette)", "Tripoli", "Valletta"].map(
+    (n) => byName.get(n).approach,
+  );
+  const landfalls = new Set(
+    routes.filter((r) => r.tier === "trunk").flatMap((t) => [t.a, t.b]),
+  );
+  const patrolRoutes = routes.flatMap((r, i) => {
+    const near = [r.a, r.b].some((id) =>
+      bases.some((p) => distance(p, byId.get(id).approach) < 60000),
+    );
+    return near ||
+      r.tier === "trunk" ||
+      landfalls.has(r.a) ||
+      landfalls.has(r.b)
+      ? [i]
+      : [];
+  });
+  save("corsairs.json", patrolRoutes);
   console.log({ offshore });
-  if (offshore < 12 || routes.reduce((sum, r) => sum + r.count, 0) > 37172)
+  if (offshore < 12 || routes.reduce((sum, r) => sum + r.count, 0) > 38000)
     throw Error("Shipping coverage or budget");
   // A reassigned block keeps its registered home. Multiple services can
   // now share a home, so choose a non-overlapping slice of the name book.
@@ -277,7 +372,7 @@ try {
           seed,
           slot,
           short,
-          company(index * 128 + slot + 1).faction,
+          company(index * 128 + slot + 1, patrolRoutes.includes(index)).faction,
         ),
       );
       if (names.some((name) => used.has(name) || name.length > 48)) continue;
@@ -298,7 +393,7 @@ try {
         throw Error("Regenerate " + file);
     } else writeFileSync(root + file, value);
   }
-  assignPatrols(routes, tiles, coast, inChart);
+  assignPatrols(routes, tiles, coast, inChart, patrolRoutes);
   save("shipping.json", { routes, tiles, calls });
 } finally {
   await vite.close();

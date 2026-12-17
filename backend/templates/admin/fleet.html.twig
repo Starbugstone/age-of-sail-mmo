@@ -50,7 +50,7 @@
         <section class="panel">
             <strong>Fleet search</strong> · <a href="{{ path('admin_fleet', route is not null ? {lane: route} : {}) }}">Clear</a>
             {% for match in matches %}
-            <p>{{ match.name }} · #{{ match.id }} · {{ lanes[match.route].from }} ↔ {{ lanes[match.route].to }}
+            <p>{{ match.name }} · #{{ match.id }} · {{ lanes[match.route].name ?? (lanes[match.route].from ~ ' ↔ ' ~ lanes[match.route].to) }}
                 · <a href="{{ path('admin_fleet', {npc: match.id}) }}">Show</a>
                 · <a href="{{ path('admin_fleet_ship', {id: match.id}) }}">Edit</a></p>
             {% else %}<p>No active ship matches that number or full name.</p>{% endfor %}
@@ -59,7 +59,7 @@
         <div id="fleet-route">
         {% if route is not null %}
             {% set lane = lanes[route] %}
-            <h2 id="route-title">{{ lane.from }} ↔ {{ lane.to }} · {{ ships|length }} ships</h2>
+            <h2 id="route-title">{{ lane.name ?? (lane.from ~ ' ↔ ' ~ lane.to) }} · {{ ships|length }} ships</h2>
             <p class="links compact" id="route-links">
                 <a href="{{ path('admin_fleet_ship', {lane: route}) }}">Create NPC on this route</a>
                 <a href="{{ path('admin_markets', {port: lane.a}) }}">{{ lane.from }} market</a>

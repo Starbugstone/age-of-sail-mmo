@@ -161,3 +161,19 @@ describe('merchant supply', () => {
     expect(next.stock.grain).toBe(Math.max(0, Math.min(2 * line.target, expected)));
   });
 });
+
+it('unloads the preceding cargo and loads the next one at every circuit stop, including home', () => {
+  for (const [route, lane] of data.routes.entries()) {
+    if (!lane.stops) continue;
+    const id = route * 128 + 1;
+    for (const [i, stop] of lane.stops.entries()) {
+      const calls = portStreams(stop.port);
+      const offset = route * 7919 - stop.departMs;
+      const incoming = lane.stops.at(i - 1)!.goods;
+      const arrival = calls[incoming]?.find(([ship, , , , sign]) => ship === id && sign === 1);
+      const departure = calls[stop.goods]?.find(([ship, , , , sign]) => ship === id && sign === -1);
+      expect(arrival?.slice(2, 4)).toEqual([offset + stop.dwellMs, 2 * lane.trip]);
+      expect(departure?.slice(2, 4)).toEqual([offset, 2 * lane.trip]);
+    }
+  }
+});

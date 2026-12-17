@@ -60,7 +60,7 @@ final class FleetController extends AbstractController
         $counts = $this->orders->counts();
         $routes = [];
         foreach ($this->shipping->catalogue() as $id => $lane) {
-            $routes[] = ['id' => $id, 'from' => $lane['from'], 'to' => $lane['to'], 'ships' => $counts[$id], 'line' => array_map(static fn (array $p) => [$p[0], $p[1]], $lane['line'])];
+            $routes[] = ['id' => $id, 'circuit' => $lane['name'] ?? null, 'from' => $lane['from'], 'to' => $lane['to'], 'ships' => $counts[$id], 'line' => array_map(static fn (array $p) => [$p[0], $p[1]], $lane['line'])];
         }
         $response = new JsonResponse(['routes' => $routes]);
         $response->setEtag(md5((string) $response->getContent()));
@@ -108,7 +108,7 @@ final class FleetController extends AbstractController
             $ships[] = array_intersect_key($entry, array_flip(['id', 'name', 'hullId', 'faction', 'role', 'x', 'z', 'heading', 'knots', 'destination', 'goods', 'trades']));
         }
 
-        return new JsonResponse(['serverTimeMs' => $now, 'route' => $route, 'from' => $lane['from'], 'to' => $lane['to'], 'a' => $lane['a'], 'b' => $lane['b'], 'line' => $lane['line'], 'ships' => $ships], headers: ['Cache-Control' => 'no-store']);
+        return new JsonResponse(['serverTimeMs' => $now, 'route' => $route, 'circuit' => $lane['name'] ?? null, 'from' => $lane['from'], 'to' => $lane['to'], 'a' => $lane['a'], 'b' => $lane['b'], 'line' => $lane['line'], 'ships' => $ships], headers: ['Cache-Control' => 'no-store']);
     }
 
     #[Route('/ship', name: 'admin_fleet_ship', methods: ['GET'])]

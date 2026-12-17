@@ -174,7 +174,7 @@ final class FleetOrders
                 'npc_id' => $id, 'revision' => $revision + 1, 'original_route' => 0 === $revision ? ($old['route'] ?? null) : null,
                 'route_id' => $remove ? null : $target, 'name' => $remove ? $old['name'] : $name,
                 'hull_id' => $remove ? $old['hullId'] : $hull, 'trades' => (int) (!$remove && $trades),
-                'phase_ms' => null === $old || $moved ? $cycle - (($now + 25000) % $cycle) : $old['phase'],
+                'phase_ms' => null === $old || $moved ? $cycle - (($now + ($lane['stops'][0]['dwellMs'] ?? 25000)) % $cycle) : $old['phase'],
                 'since_ms' => $now,
             ]);
             $this->audit->recordNow(AuditType::ADMIN_FLEET, $admin, null, ['action' => $action, 'ship' => $id, 'revision' => $revision + 1, 'oldRoute' => $old['route'] ?? null, 'newRoute' => $remove ? null : $target, 'name' => $remove ? $old['name'] : $name]);

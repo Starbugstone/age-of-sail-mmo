@@ -11,7 +11,8 @@ use Symfony\Contracts\Cache\CacheInterface;
  * @phpstan-import-type Stream from \App\Market\MerchantSupply
  *
  * @phpstan-type Contact array{observer:Pose,range:float,plan:MerchantPlan,lane:Lane,ship:Vessel}
- * @phpstan-type Lane array{tier?:string,hullId?:string,role?:string,register?:array{seed:int,home:string},from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int,patrols:list<array{int,int,int}>}
+ * @phpstan-type Stop array{port:string,name:string,goods:string,dwellMs:int,departMs:int}
+ * @phpstan-type Lane array{name?:string,stops?:list<Stop>,tier?:string,hullId?:string,role?:string,register?:array{seed:int,home:string},from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int,patrols:list<array{int,int,int}>}
  * @phpstan-type MerchantPlan array{route:int,slot:int,startMs:int,npc?:array{id:int,name:string,hullId:string}}
  */
 final class Shipping
@@ -55,6 +56,29 @@ final class Shipping
     }
 
     /** @param Lane $lane
+     * @return list<Stop>
+     */
+    public static function stops(array $lane): array
+    {
+        return $lane['stops'] ?? [
+            ['port' => $lane['a'], 'name' => $lane['from'], 'goods' => $lane['outbound'], 'departMs' => 0, 'dwellMs' => 25000],
+            ['port' => $lane['b'], 'name' => $lane['to'], 'goods' => $lane['inbound'], 'departMs' => $lane['trip'], 'dwellMs' => 25000],
+        ];
+    }
+
+    /** @param list<Stop> $stops
+     */
+    public static function leg(array $stops, int $elapsed): int
+    {
+        $i = 0;
+        while (isset($stops[$i + 1]) && $stops[$i + 1]['departMs'] <= $elapsed) {
+            ++$i;
+        }
+
+        return $i;
+    }
+
+    /** @param Lane $lane
      * @param Vessel $ship
      *
      * @return array{x:float,z:float,heading:float,knots:float,destination:string,goods:string,startMs:int}
@@ -80,6 +104,14 @@ final class Shipping
         $elapsed = ($now + $ship['phase']) % (2 * $trip);
         $back = $elapsed >= $trip;
         $at = min($trip - 25000, $back ? max(0, 2 * $trip - 25000 - $elapsed) : $elapsed);
+        if (isset($lane['stops'])) {
+            $at = $elapsed;
+            $back = false;
+            $stops = $lane['stops'];
+            $leg = self::leg($stops, $elapsed);
+            $destination = $stops[$leg + 1]['name'] ?? $lane['from'];
+            $goods = $stops[$leg]['goods'];
+        }
         $lo = 0;
         $hi = count($line) - 1;
         while ($hi - $lo > 1) {
@@ -98,12 +130,12 @@ final class Shipping
         return [
             'x' => $ax + ($bx - $ax) * $f, 'z' => $az + ($bz - $az) * $f,
             'heading' => fmod(360 + rad2deg(atan2(($bx - $ax) * $sign, ($bz - $az) * $sign)), 360),
-            'knots' => $elapsed % $trip >= $trip - 25000 ? 0.0 : hypot($bx - $ax, $bz - $az) * 1943.844 / max(1, $end - $t),
-            'destination' => $back ? $lane['from'] : $lane['to'], 'goods' => $back ? $lane['inbound'] : $lane['outbound'], 'startMs' => $now - $elapsed,
+            'knots' => !isset($lane['stops']) && $elapsed % $trip >= $trip - 25000 ? 0.0 : hypot($bx - $ax, $bz - $az) * 1943.844 / max(1, $end - $t),
+            'destination' => $destination ?? ($back ? $lane['from'] : $lane['to']), 'goods' => $goods ?? ($back ? $lane['inbound'] : $lane['outbound']), 'startMs' => $now - $elapsed,
         ];
     }
 
-    /** Each slot repeats a round trip, including 25 seconds to unload at either end.
+    /** Each slot repeats a complete cycle, including time at the quays.
      * @return list<MerchantPlan>
      */
     public function nearby(Pose $pose, int $now): array
@@ -141,9 +173,9 @@ final class Shipping
     /**
      * The trading calls that touch these ports' goods from `since` on, as streams for
      * MerchantSupply: one carrier in four trades at the public stalls (plus admin-assigned ships
-     * whose `trades` flag is set). At its home port a ship takes the outbound cargo when its round
-     * trip starts and lands the inbound cargo 25 s before it ends; at the far end it lands the
-     * outbound cargo 25 s before the trip time and takes the inbound cargo at the trip time.
+     * whose trades flag is set). Each stop lands the previous cargo at the beginning of
+     * its dwell and takes its own cargo on departure. Call kinds are twice the stop index for
+     * departures and one more for arrivals, preserving the original shuttle hashes.
      * Null ports means every lane on the map (the map-wide price survey). One fleet query.
      *
      * @param list<string>|null $ports
@@ -170,12 +202,14 @@ final class Shipping
             $lane = $lanes[$route];
             $trip = $lane['trip'];
             $phase = $ship['phase'];
-            foreach ([
-                [$lane['a'], $lane['outbound'], 0, $phase, -1], [$lane['a'], $lane['inbound'], 1, $phase + 25000, 1],
-                [$lane['b'], $lane['inbound'], 2, $phase - $trip, -1], [$lane['b'], $lane['outbound'], 3, $phase - $trip + 25000, 1],
-            ] as [$port, $goods, $kind, $offset, $sign]) {
+            $stops = self::stops($lane);
+            foreach ($stops as $i => $stop) {
+                $port = $stop['port'];
                 if (null === $wanted || isset($wanted[$port])) {
-                    $streams[$port][$goods][] = [$ship['id'], $kind, $offset, 2 * $trip, $sign, $ship['fromMs'], $ship['toMs'], $route];
+                    $offset = $phase - $stop['departMs'];
+                    $incoming = $stops[$i - 1] ?? $stops[count($stops) - 1];
+                    $streams[$port][$stop['goods']][] = [$ship['id'], 2 * $i, $offset, 2 * $trip, -1, $ship['fromMs'], $ship['toMs'], $route];
+                    $streams[$port][$incoming['goods']][] = [$ship['id'], 2 * $i + 1, $offset + $stop['dwellMs'], 2 * $trip, 1, $ship['fromMs'], $ship['toMs'], $route];
                 }
             }
         }

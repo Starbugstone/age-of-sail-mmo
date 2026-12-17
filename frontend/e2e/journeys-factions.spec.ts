@@ -95,10 +95,10 @@ test('an offshore raider challenges the solo captain at the helm and in Nearby s
     Date.now = () => Date.UTC(2026, 11, 13, 12);
     localStorage.setItem(
       'maestrale.mediterranean.solo.v1',
-      JSON.stringify({ pos: { x: 598710, z: -163445 }, headingRad: 0 }),
+      JSON.stringify({ pos: { x: 110122, z: -209138 }, headingRad: 0 }),
     );
   });
   await page.goto('/?quality=low');
-  await page.getByRole('button', { name: /Ragged Reaver of Corinth challenges you/ }).click({ timeout: 120000 });
+  await page.getByRole('button', { name: /Bloody Viper of Marseille challenges you/ }).click({ timeout: 120000 });
   await expect(page.getByRole('dialog', { name: 'Nearby ships' })).toContainText('Armed · Challenging you');
 });

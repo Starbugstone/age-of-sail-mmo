@@ -67,10 +67,6 @@ export function npcReply(ship: Contact, player: Faction | undefined, trade: bool
   if (!trade) return '“Fair winds! ' + crew.hail + '”';
   const cargo = goodsById.get(trip.goods)?.name.toLowerCase();
   return trip.faction === 'Pirates'
-    ? '“Watch the ' +
-        cargo +
-        ' ships bound for ' +
-        trip.destination +
-        '. Check prices there before the convoy arrives.”'
+    ? '“On patrol off ' + trip.home + '. Check prices there before the convoy arrives.”'
     : '“We’re carrying ' + cargo + ' to ' + trip.destination + '. Check the current prices before you buy.”';
 }

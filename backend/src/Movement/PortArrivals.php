@@ -21,9 +21,6 @@ use Symfony\Contracts\Cache\ItemInterface;
  */
 final class PortArrivals
 {
-    /** A ship rests this long at either end of its lane (Shipping::position). */
-    private const TURNAROUND_MS = 25000;
-
     private readonly string $rulesPath;
     private readonly string $shippingPath;
     private readonly int $windowMs;
@@ -100,10 +97,8 @@ final class PortArrivals
     }
 
     /**
-     * Arrivals of trading ships at each end of their lane in (from, to]. A ship arrives at the far
-     * end (b) when its round trip reaches trip − 25 s and back home (a) at 2·trip − 25 s, the
-     * moments Shipping::position() stops it at the end of the line. Assigned ships count only while
-     * their assignment runs.
+     * Count arrivals in (from, to] at the start of each dwell. Assigned ships count only
+     * during their assignment. A home arrival uses the upcoming departure as cycle origin.
      *
      * @param array<int,Lane>  $lanes
      * @param iterable<Vessel> $ships
@@ -122,7 +117,9 @@ final class PortArrivals
             }
             $trip = $lane['trip'];
             $cycle = 2 * $trip;
-            foreach ([[$lane['b'], $ship['phase'] - $trip + self::TURNAROUND_MS], [$lane['a'], $ship['phase'] + self::TURNAROUND_MS]] as [$port, $offset]) {
+            foreach (array_reverse(Shipping::stops($lane)) as $stopAt) {
+                $port = $stopAt['port'];
+                $offset = $ship['phase'] - $stopAt['departMs'] + $stopAt['dwellMs'];
                 $calls = self::floorDiv($stop + $offset, $cycle) - self::floorDiv($start + $offset, $cycle);
                 $due[$port] = ($due[$port] ?? 0) + $calls;
             }

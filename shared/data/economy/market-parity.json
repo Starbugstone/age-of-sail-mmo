@@ -54,7 +54,7 @@
       "ports": 71
     },
     "spices": {
-      "average": 3938,
+      "average": 3939,
       "ports": 89
     },
     "coral": {
@@ -303,7 +303,7 @@
       "wine": {
         "target": 600,
         "value": 277,
-        "flow": 31,
+        "flow": 30,
         "swing": 18
       },
       "salt": {
@@ -389,13 +389,13 @@
       "olive-oil": {
         "target": 762,
         "value": 196,
-        "flow": 57,
+        "flow": 39,
         "swing": 18
       },
       "wine": {
         "target": 582,
         "value": 261,
-        "flow": 30,
+        "flow": 43,
         "swing": 18
       },
       "salt": {
@@ -419,7 +419,7 @@
       "salted-fish": {
         "target": 420,
         "value": 256,
-        "flow": 22,
+        "flow": 21,
         "swing": 18
       },
       "glass": {
@@ -475,7 +475,7 @@
       "olive-oil": {
         "target": 558,
         "value": 245,
-        "flow": 42,
+        "flow": 48,
         "swing": 18
       },
       "wine": {
@@ -487,13 +487,13 @@
       "salt": {
         "target": 642,
         "value": 150,
-        "flow": 39,
+        "flow": 33,
         "swing": 18
       },
       "timber": {
         "target": 444,
         "value": 447,
-        "flow": 23,
+        "flow": 33,
         "swing": 18
       },
       "fresh-fish": {
@@ -505,7 +505,7 @@
       "salted-fish": {
         "target": 720,
         "value": 155,
-        "flow": 62,
+        "flow": 44,
         "swing": 18
       },
       "soap": {

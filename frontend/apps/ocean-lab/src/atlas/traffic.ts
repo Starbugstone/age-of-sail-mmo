@@ -1,4 +1,4 @@
-import { company, registerName, type Faction } from './fleet';
+import { company, phaseMs, registerName, type Faction } from './fleet';
 import { msToKnots, type Vec2 } from '@aos/contracts';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
 import { VISIBLE_RANGE_M } from '../multiplayer/rosterView';
@@ -76,18 +76,26 @@ function patrolPose(route: (typeof routes)[number], id: number, ms: number) {
 function merchantPose(route: (typeof routes)[number], ms: number) {
   const { trip, line } = route;
   const elapsed = ms % (2 * trip);
-  const back = elapsed >= trip;
+  const back = !route.stops && elapsed >= trip;
   const run = trip - 25000;
-  const at = back ? Math.max(0, trip + run - elapsed) : Math.min(run, elapsed);
+  const at = route.stops ? elapsed : back ? Math.max(0, trip + run - elapsed) : Math.min(run, elapsed);
   let i = 1;
   while (i < line.length - 1 && line[i]![2]! <= at) i++;
   const [ax, az, t] = line[i - 1]! as [number, number, number],
     [bx, bz, end] = line[i]! as [number, number, number];
   const f = (at - t) / Math.max(1, end - t),
     sign = back ? -1 : 1;
-  const moving = elapsed % trip < run;
+  const moving = route.stops ? ax !== bx || az !== bz : elapsed % trip < run;
   // Keep the same berth through the 25 s unloading pause and the reversal.
-  const endPoint = at <= 14000 ? line[0] : run - at <= 14000 ? line[line.length - 1] : undefined;
+  const endPoint = route.stops
+    ? !moving
+      ? line[i]
+      : undefined
+    : at <= 14000
+      ? line[0]
+      : run - at <= 14000
+        ? line[line.length - 1]
+        : undefined;
   return {
     x: ax + (bx - ax) * f,
     z: az + (bz - az) * f,
@@ -107,6 +115,11 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   const ms = Math.max(0, now - plan.startMs);
   const { x, z, h, v, moving, berth, back } =
     faction === 'Pirates' ? patrolPose(route, id, ms) : merchantPose(route, ms);
+  const stops = route.stops;
+  const elapsed = ms % (2 * route.trip);
+  let leg = 0;
+  while (stops?.[leg + 1] && stops[leg + 1]!.departMs <= elapsed) leg++;
+  const originStop = stops?.[leg];
   const sample: RemoteSample = {
     actorId: -id,
     name:
@@ -135,9 +148,16 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
       role: scheduledMerchant ? (route.role ?? role) : role,
       faction: faction as Faction,
       home: route.from,
-      from: back ? route.to : route.from,
-      destination: back ? route.from : route.to,
-      goods: back ? route.inbound : route.outbound,
+      from: originStop?.name ?? (back ? route.to : route.from),
+      destination:
+        faction === 'Pirates'
+          ? 'On patrol'
+          : stops
+            ? (stops[leg + 1]?.name ?? route.from)
+            : back
+              ? route.from
+              : route.to,
+      goods: faction === 'Pirates' ? '' : (originStop?.goods ?? (back ? route.inbound : route.outbound)),
     },
   };
 }
@@ -154,7 +174,7 @@ export function soloTraffic(center: Vec2, now: number) {
     for (let slot = 0; slot < count; slot++) {
       const id = route * 128 + slot + 1;
       const pirate = company(id).faction === 'Pirates';
-      const offset = pirate ? id * 7919 : Math.floor((2 * trip * slot) / count) + route * 7919;
+      const offset = pirate ? id * 7919 : phaseMs(route, slot, routes[route]!);
       const period = pirate ? 1500 * station(routes[route]!, id)[2] : 2 * trip;
       const plan = { route, slot, startMs: now - ((now + offset) % period) };
       const p = trafficSample(plan, center, now);

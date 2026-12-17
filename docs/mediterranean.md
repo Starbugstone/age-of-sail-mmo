@@ -98,7 +98,7 @@ Set `REPLAY_LAGOON=1` for the longer fixed-step departure replay. With the solo 
 
 ## Scheduled shipping
 
-From `frontend/`, run `node ../tools/world/mediterranean/shipping.mjs` to rebuild the shuttles, calls, tiles and patrol circles together. Append `--check` to compare them byte for byte. After an intentional timetable change run `node ../tools/economy/port-goods.mjs` to refresh daily call counts, then regenerate the economy fixtures with `UPDATE_PARITY=1 npx vitest run arrivals.test.ts merchantSupply.test.ts tradeIndex.test.ts regionalEvents.test.ts leads.test.ts`. That run can report differences against fixtures loaded before the write. Rerun without the flag and check the same fixtures with PHPUnit.
+From `frontend/`, run `node ../tools/world/mediterranean/shipping.mjs` to rebuild the shuttles, circuits, calls, tiles, patrol circles and corsair registry together. Append `--check` to compare them byte for byte. After an intentional timetable change run `node ../tools/economy/port-goods.mjs` to refresh daily call counts, then regenerate the economy fixtures with `UPDATE_PARITY=1 npx vitest run arrivals.test.ts merchantSupply.test.ts tradeIndex.test.ts regionalEvents.test.ts leads.test.ts`. That run can report differences against fixtures loaded before the write. Rerun without the flag and check the same fixtures with PHPUnit.
 
 A harbour can reach the basin yet have a poor route to its neighbour. The triangulation keeps selected gates near towns and across the sea, prunes terminal branches and bypasses degree-two gates. The planner connects an approach to up to six visible gates. When a direct leg hits land, the shortest path on that graph can join the two harbour branches far offshore. The simplifier only tries shortcuts between points already on the path. For example, the old Marsaxlokk departure passed a gate near (−96629, −407241) before returning to Malta. Changing the graph would also change player courses.
 
@@ -106,17 +106,24 @@ Shipping instead measures every leg against the distance between the two approac
 
 Tuning defaults use the nearest twelve approaches beyond 500 m in distance order. Each original registry block gets first choice from its home. Remaining towns fill vacant blocks then append routes. A town with only one call gets another attempt within 20 km. Each pair is unique in either direction. A port can have up to three coastal routes. Two rank-4 ports share 27 ships, one rank step up gives 36 and two or more give 44. Built-in coastal merchants use lateen coasters and keep their company roles.
 
-The [crossing list](../tools/world/mediterranean/crossings.json) appends Gibraltar–Tangier as a short coastal shuttle, then 16 regional services and 12 trunk services. Keep the order stable. These are design choices informed by the Levant trades, North African landfalls and Ottoman grain traffic, not a reconstruction of individual sailings. Regional services link rank 1–2 approaches 150–625 km apart, with 16 slots and merchant brigs. Trunks include the rank-2 Tuscan entrepôt Livorno and have 12 slots with three-masted merchants. Both tiers must sail within 1.6 times direct distance. Generation checks atlas ids, clear legs, the 37,172-ship budget and at least 12 distinct non-coastal routes with a leg midpoint clear of all shores by 75 km. The current count is 18. The maximum ratios are 1.156 regional and 1.247 trunk, rounded up.
+The [crossing list](../tools/world/mediterranean/crossings.json) appends Gibraltar–Tangier as a short coastal shuttle, then 16 regional services and 12 trunk services. Keep the order stable. These are design choices informed by the Levant trades, North African landfalls and Ottoman grain traffic, not a reconstruction of individual sailings. Regional services link rank 1–2 approaches 150–625 km apart, with 16 slots and merchant brigs. Trunks include the rank-2 Tuscan entrepôt Livorno and have 12 slots with three-masted merchants. Regional and trunk shuttles must sail within 1.6 times direct distance. Generation caps the fleet at 38,000 and requires at least 12 non-coastal passages with a leg midpoint clear of all shores by 75 km. Currently 26 qualify, counting circuit legs separately.
 
-One in four slots still flies a pirate flag. On the new longer passages, two patrols watch the landfalls at 6% and 94% of the run, including Malta, Tripoli and Tunis. The others patrol offshore at halfway on trunks or 35% and 65% on regional services. Company, arms and pirate hulls follow the slot. Admin assignments retain their chosen hull and company role. Challenges and tolls are unchanged. Timetables still divide travel distance by 4.5 m/s and allow 25 seconds to turn around. Marseille–Alexandria takes about 162.5 real hours each way. Cargo rules and the phase formula stay the same, though changed counts and distances move departures.
+[Additional services](../tools/world/mediterranean/services.json) append seven regional shuttles and three trunk circuits. The Levant caravane runs Marseille → Valletta → Alexandria → Sidon → İzmir → Chios → Marseille in 416.5 hours. The grain circuit runs Alexandria → Istanbul → İzmir → Alexandria in 174.6 hours. The Adriatic circuit runs Venice → Ancona → Dubrovnik → Corfu → Venice in 122.4 hours. Valletta serves Malta, İzmir is Smyrna and Dubrovnik is Ragusa. Each port pair in a circuit independently passes the 2.5× test. The admin chart draws the whole closed line.
+
+**Clock and cargo.** All routes keep the cycle length of `2 * trip` milliseconds. On shuttles the second half reverses the line, with 25 seconds at each end. On circuits the line covers the full cycle at 4.5 m/s with duplicate positions at the start and end of each stay. Each stop lists its port, outgoing goods, departure offset and dwell. A ship lands the preceding cargo at departure minus dwell and switches cargo and last-port news on departure. At home the departure offset is zero, so the stay wraps from the end of the cycle. No position or dwell state is stored. The calls index lists a route once per port. Each fourth slot trades, with the same offsets used by the arrivals board, supply streams and daily call generator. A cargo only affects existing market lines. The shared circuit fixture samples every slot at a common time and again ten seconds before its second stop departure, including independent patrol positions.
+
+Named exports override local supply for grain from Egypt and Sicily, Levant silk, cotton and spices, salt from Trapani, Ibiza and Cagliari, Adriatic and Anatolian timber, wine and olive oil. Circuits specify each leg separately. Prices follow the existing rules.
+
+**Patrols.** The generated `corsairs.json` lists 80 registry blocks with 659 black flags. These serve trunk routes, their first two ports and lanes with an endpoint within 60 km of Algiers, Tunis, Tripoli or Valletta. Elsewhere former pirate slots take the preceding merchant company. Each lane retains a safe patrol circle for admin reassignments. The original block determines the company after reassignment. Challenges still require more than 12 km from ports and more than 2.5 km from shore.
 
 | Snapshot | Routes | Ships | Median / p90 km | Ports with 0 / 1 / 2 / 3 / 4+ routes | Tiles / route references |
 | --- | ---: | ---: | ---: | --- | ---: |
 | Before | 689 | 53,878 | 22.53 / 148.13 | 1 / 646 / 343 / 14 / 1 | 8,740 / 9,802 |
 | Step 1 | 1,047 | 37,172 | 19.57 / 61.40 | 3 / 218 / 476 / 308 / 0 | 6,476 / 9,002 |
 | Step 2 | 1,076 | 37,140 | 19.29 / 60.76 | 3 / 210 / 469 / 306 / 17 | 10,285 / 13,911 |
+| Steps 3–5 | 1,086 | 37,288 | 19.48 / 66.48 | 3 / 207 / 468 / 302 / 25 | 12,227 / 17,009 |
 
-All 32 rank-1 ports have traffic. Alghero, Crotone and Santiago de la Ribera lack a qualifying service in this pass. Lengths sum the actual line segments in chart metres.
+All 32 rank-1 ports have regional or trunk service. Alghero, Crotone and Santiago de la Ribera lack a qualifying service in this pass. Lengths sum the actual line segments in chart metres.
 
 Step 1 local PHP 8.3.38 timings for `Shipping::nearbyFleet` in milliseconds follow. Both timetables used the same code, a warmed Symfony ArrayAdapter per timetable and a local MariaDB with no assignments. At each approach, alternate which timetable goes first, discard ten calls each and time 500 each at one-second intervals from 1800000000000 ms. Other checks were running on this machine. A smaller fleet can still put more ships in nearby tiles. These samples do not predict hosting capacity.
 
@@ -139,7 +146,11 @@ Step 2 repeated the same comparison with the step 1 and step 2 data before resto
 | Marsaxlokk | 0.89 / 1.10 | 0.91 / 1.08 |
 | Alexandria | 0.66 / 1.01 | 1.06 / 1.48 |
 
+Steps 3–5 increased the serialized tile index from 180,409 to 218,779 bytes. Fewer patrol circles reduced the timetable from 739,502 to 627,525 bytes. A paired local comparison of the old and new PHP and data at Alexandria, with the same warm-up and 500 alternating samples each under concurrent checks, gave median / p90 of 1.73 / 5.82 ms before and 1.97 / 5.60 ms after. Machine load differs from the step 2 run.
+
 ### Registry continuity
+
+Steps 3–5 append blocks 1076–1085. Deploy the corsair registry with the timetable. IDs stay stable, but converted crews can change faction, name and rig. Existing assignment names and hulls remain in force. Let open tolls expire before switching.
 
 Step 2 retains all 1,047 step 1 endpoint pairs in order and reserves the retired coastal names when allocating seeds. The last merchant in each of 476 rank-4 pairs retires. No pirate slot retires. The 29 added blocks start at route 1047.
 

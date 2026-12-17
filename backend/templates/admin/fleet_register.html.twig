@@ -23,7 +23,7 @@
 <tr>
     <th scope="row">{{ ship.name }} <small class="muted">#{{ ship.id }}</small></th>
     <td>{{ ship.hullId|replace({'-':' '})|capitalize }}</td>
-    <td>{% if ship.route is not null %}<a href="{{ path('admin_fleet', {lane: ship.route}) }}">{{ lanes[ship.route].from }} ↔ {{ lanes[ship.route].to }}</a>{% else %}—{% endif %}</td>
+    <td>{% if ship.route is not null %}<a href="{{ path('admin_fleet', {lane: ship.route}) }}">{{ lanes[ship.route].name ?? (lanes[ship.route].from ~ ' ↔ ' ~ lanes[ship.route].to) }}</a>{% else %}—{% endif %}</td>
     <td>{{ ship.route is null ? '—' : (ship.trades ? 'Trades' : 'No trade') }}</td>
     <td>{{ ship.route is null ? 'Removed' : (ship.created ? 'Added at sea' : 'Edited at sea') }} <small class="muted">rev. {{ ship.revision }}</small></td>
     <td class="num">{{ (ship.changedMs // 1000)|date('Y-m-d H:i', 'UTC') }}</td>
