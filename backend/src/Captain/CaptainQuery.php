@@ -114,9 +114,9 @@ final class CaptainQuery
     private function sheet(CaptainState $state, array $costs = []): array
     {
         $economy = $this->catalog->economy();
-        $money = $economy->currency->format(...);
+        $money = static fn (int $minor): string => $economy->currency->format($minor);
         $name = fn (string $id): string => $this->catalog->commodity($id)['name'] ?? $id;
-        $itemName = $this->catalog->itemName(...);
+        $itemName = fn (string $id): string => $this->catalog->itemName($id);
         $port = fn (string $id): string => $this->world->settlement($id)['name'] ?? $id;
 
         $stack = function (string $store, string $id, int $units) use ($costs, $money): array {

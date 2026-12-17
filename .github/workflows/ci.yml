@@ -106,10 +106,14 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           # The hosting account runs one PHP version for every site: 8.3.
+          # Override setup-php's default opcache.jit=1235 to match PHP 8.3's php.ini-production
+          # default (JIT off): Function JIT 1235 segfaults on first-class callables on PHP 8.3
+          # (https://github.com/php/php-src/issues/26124), which Symfony and vendor packages use.
           php-version: '8.3'
           extensions: pdo_mysql, intl
           tools: composer:v2
           coverage: none
+          ini-values: opcache.jit=0, opcache.jit_buffer_size=0
       - run: composer validate --strict
       - run: composer install --no-interaction --prefer-dist --no-progress
       - run: vendor/bin/php-cs-fixer fix --dry-run --diff
@@ -150,10 +154,14 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           # The hosting account runs one PHP version for every site: 8.3.
+          # Override setup-php's default opcache.jit=1235 to match PHP 8.3's php.ini-production
+          # default (JIT off): Function JIT 1235 segfaults on first-class callables on PHP 8.3
+          # (https://github.com/php/php-src/issues/26124), which Symfony and vendor packages use.
           php-version: '8.3'
           extensions: pdo_mysql, intl
           tools: composer:v2
           coverage: none
+          ini-values: opcache.jit=0, opcache.jit_buffer_size=0
       - name: PHP is the host's 8.3
         run: |
           php -v | head -1

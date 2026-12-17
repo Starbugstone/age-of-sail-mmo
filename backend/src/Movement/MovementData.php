@@ -52,7 +52,7 @@ final class MovementData
             Json::float($voyage['groundScale'] ?? null),
             Json::float($voyage['hardTurnScale'] ?? null),
             Json::float($voyage['furledCoastFactor'] ?? null),
-            array_map(Json::float(...), Json::arr($weather['passageSpeedFactor'] ?? null)),
+            array_map(static fn (mixed $v): float => Json::float($v), Json::arr($weather['passageSpeedFactor'] ?? null)),
             Json::float($voyage['sailingWindFloorMs'] ?? null),
             Json::float($voyage['sailingWindFullMs'] ?? null),
         );
