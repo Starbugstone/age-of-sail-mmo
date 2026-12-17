@@ -21,7 +21,7 @@ import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
 import { useFactionStanding } from './useFactionSignals';
-import { challengeTarget } from './encounters';
+import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isTradeShortcut } from '../input';
 import SeaInventory from './SeaInventory.vue';
@@ -237,7 +237,7 @@ watch(ship, reputation.load, { once: true });
 const challenger = computed(() => {
   const standing = reputation.standing.value;
   const nearby = ship.value?.contacts;
-  if (!standing || !nearby) return;
+  if (!standing || !nearby?.length || docked.value || ashore.value || !allowsChallenge(ship.value!.pos)) return;
   const flag = playerFaction(standing.reputation);
   return nearby.find((crew) => !safe.value.includes(crew.id) && challengeTarget(crew, nearby, flag) === 'you');
 });

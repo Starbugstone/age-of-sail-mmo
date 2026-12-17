@@ -7,6 +7,7 @@ namespace App\Faction;
 use App\Economy\Effects;
 use App\Economy\LedgerLine;
 use App\Market\MarketRules;
+use App\Movement\ChallengeWaters;
 use App\Movement\Json;
 use App\Movement\Shipping;
 
@@ -21,7 +22,7 @@ final class TollRules
     /** @var array{challengeRangeM:int,tollPercent:int,tollMinMinor:int,tollMaxMinor:int,safePassageMs:int,tollChancePerChallenge:float,tollDeadlineMs:int,sameShipMs:int} */
     public readonly array $terms;
 
-    public function __construct(string $sharedDataDir, private readonly MarketRules $market, private readonly Shipping $shipping)
+    public function __construct(string $sharedDataDir, private readonly MarketRules $market, private readonly Shipping $shipping, private readonly ChallengeWaters $waters)
     {
         /** @var array{challengeRangeM:int,tollPercent:int,tollMinMinor:int,tollMaxMinor:int,safePassageMs:int,tollChancePerChallenge:float,tollDeadlineMs:int,sameShipMs:int} $terms */
         $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
@@ -46,7 +47,7 @@ final class TollRules
             if ($c['range'] > $this->terms['challengeRangeM'] || !$c['ship']['armed'] || 'Pirates' !== $c['ship']['faction']) {
                 continue;
             }
-            $challenging = true;
+            $challenging = $this->waters->allows($c['observer']);
             $p = $this->shipping->position($c['lane'], $c['ship'], $ms);
             foreach ($contacts as $other) {
                 if ('Merchants' === $other['ship']['faction']) {

@@ -39,15 +39,8 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
     if ('book' === $case) {
         $db->update('user_account', ['roles' => '["ROLE_ADMIN"]'], ['id' => $userId]);
     }
-    if ('toll' === $case) {
-        // Start on Trogir's approach, inside the circuit of patrol 17187.
-        $db->transactional(static function () use ($userId, $db): void {
-            (new CaptainStore($db))->seed($userId, MarketService::LOOK, MarketService::HULL, new DateTimeImmutable('now', new DateTimeZone('UTC')));
-            $db->update('captain', ['home_port' => 'gn-3188763'], ['user_id' => $userId]);
-        });
-    }
-    // Venice is patrolled. Give the offline journeys a clear departure in the Ionian Sea.
-    if (in_array($case, ['away', 'watch', 'hidden', 'resume'], true)) {
+    // Raider 12559 circles the offshore toll fixture. Offline journeys start in the Ionian Sea.
+    if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume'], true)) {
         $captains = new CaptainStore($db);
         $captains->seed($userId, MarketService::LOOK, MarketService::HULL, new DateTimeImmutable('now', new DateTimeZone('UTC')));
         $actor = Actor::captain($userId, (int) $captains->activeId($userId));
@@ -55,8 +48,8 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
         $store->withLockedRow($actor, static function (?array $row, int $id) use ($store, $userId, $case): void {
             $intent = Intent::hold(0);
             $t = time() * 1000 - 120000;
-            $x = 'watch' === $case ? 219400 : 219300;
-            $plan = new Plan($id, 'sea:mediterranean', 1, 1, $t, new Pose($x, -55660, 0, 0), [], $t, 'open', ['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze'], $intent);
+            [$x, $z] = 'toll' === $case ? [598710, -163445] : ['watch' === $case ? 219400 : 219300, -55660];
+            $plan = new Plan($id, 'sea:mediterranean', 1, 1, $t, new Pose($x, $z, 0, 0), [], $t, 'open', ['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze'], $intent);
             $store->save([
                 'id' => $id, 'user_id' => $userId, 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null,
                 'scene_id' => 'sea:mediterranean', 'hull_id' => 'hero-merchant', 'join_id' => '', 'load_permille' => 0, 'epoch' => 1, 'revision' => 1,

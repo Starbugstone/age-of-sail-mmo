@@ -82,14 +82,15 @@ it('denies trade advice in both directions, including direct requests and missin
   for (const ship of [pirate, contact(21)]) {
     const friend = ship.passage!.faction;
     const rival = friend === 'Merchants' ? 'Pirates' : 'Merchants';
-    expect(npcReply(ship, friend, false)).toContain('Fair winds');
-    expect(npcReply(ship, friend, true)).toContain(ship.passage!.destination);
-    expect(npcReply(ship, undefined, true)).toBe('');
-    expect(npcReply({ ...ship, range: 1501 }, friend, true)).toBe('');
-    const reply = npcReply(ship, rival, false);
+    expect(npcReply(ship, friend, false, true)).toContain('Fair winds');
+    expect(npcReply(ship, friend, true, true)).toContain(ship.passage!.destination);
+    expect(npcReply(ship, undefined, true, true)).toBe('');
+    expect(npcReply({ ...ship, range: 1501 }, friend, true, true)).toBe('');
+    const reply = npcReply(ship, rival, false, true);
+    expect(npcReply(ship, rival, false, false)).not.toMatch(/silver|fire/);
     expect(reply).toMatch(/guild dog|Thieves/);
     expect(reply).not.toContain(ship.passage!.destination);
-    expect(npcReply(ship, rival, true)).toBe(reply);
+    expect(npcReply(ship, rival, true, true)).toBe(reply);
   }
 });
 

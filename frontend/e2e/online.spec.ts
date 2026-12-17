@@ -1215,7 +1215,7 @@ test('an offline voyage cannot be hailed by another browser', async ({ browser }
   }
 });
 
-test('pirate toll at Trogir settles against silver aboard', async ({ browser }) => {
+test('offshore pirate toll settles against silver aboard', async ({ browser }) => {
   test.setTimeout(300_000);
   const { page, name } = await signedInCaptain(browser, 'toll' + process.env.FLEET_RUN, null);
   try {

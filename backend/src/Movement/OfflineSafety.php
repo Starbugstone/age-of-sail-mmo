@@ -12,7 +12,7 @@ final class OfflineSafety
     private readonly int $challengeM;
     private readonly int $pursuitM;
 
-    public function __construct(string $sharedDataDir)
+    public function __construct(string $sharedDataDir, private readonly ChallengeWaters $waters)
     {
         $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
         $this->hostileM = 1000 * Json::float($terms['offlineHostileKm']);
@@ -30,7 +30,7 @@ final class OfflineSafety
         return $leaseUntilMs <= $now && VoyageStore::SAILING === $status;
     }
 
-    /** @param list<array{range:float,ship:array{armed:bool,faction:string}}> $fleet */
+    /** @param list<array{observer:Pose,range:float,ship:array{armed:bool,faction:string}}> $fleet */
     public function refusal(array $fleet, int $reputation, ?int $lastChallengeMs, int $now): ?string
     {
         $ally = $reputation < 0 ? 'Pirates' : 'Merchants';
@@ -38,6 +38,9 @@ final class OfflineSafety
         foreach ($fleet as $other) {
             if ($other['ship']['faction'] === $ally || $other['range'] > $this->hostileM) {
                 continue;
+            }
+            if (null === $reason && !$this->waters->allows($other['observer'])) {
+                break;
             }
             $reason ??= 'offline_hostile';
             if ($other['ship']['armed'] && $other['range'] <= $this->pursuitM) {

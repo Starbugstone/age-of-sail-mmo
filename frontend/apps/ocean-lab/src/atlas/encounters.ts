@@ -1,8 +1,35 @@
 import terms from '@shared/data/economy/factions.json';
 import { company, type Faction } from './fleet';
-import { distance } from './geography';
+import type { Vec2 } from '@aos/contracts';
+import { distance, loadedCoast, ports } from './geography';
 import { goodsById } from './markets';
 import type { Contact } from './traffic';
+
+// Mirror Movement/ChallengeWaters. A radius-wide cell needs only its eight neighbours.
+const portM = terms.challengeMinPortKm * 1000;
+const grid = new Map<string, Vec2[]>();
+for (const port of ports) {
+  for (const point of [port, port.town.approach]) {
+    const key = Math.floor(point.x / portM) + ',' + Math.floor(point.z / portM);
+    const bucket = grid.get(key) ?? [];
+    bucket.push(point);
+    grid.set(key, bucket);
+  }
+}
+
+export function allowsChallenge(pos: Vec2, coast = loadedCoast()) {
+  if (!coast) return false;
+  const col = Math.floor(pos.x / portM);
+  const row = Math.floor(pos.z / portM);
+  for (let i = col - 1; i <= col + 1; i++) {
+    for (let j = row - 1; j <= row + 1; j++) {
+      for (const p of grid.get(i + ',' + j) ?? []) {
+        if ((pos.x - p.x) ** 2 + (pos.z - p.z) ** 2 <= portM ** 2) return false;
+      }
+    }
+  }
+  return coast.clearLeg(pos, pos, terms.challengeMinShoreM);
+}
 
 // A challenge is a signal from an armed crew. Other human captains are outside this system.
 export function challengeTarget(source: Contact, nearby: readonly Contact[], player?: Faction) {
@@ -24,16 +51,16 @@ export function challengeTarget(source: Contact, nearby: readonly Contact[], pla
   return target;
 }
 
-export function npcReply(ship: Contact, player: Faction | undefined, trade: boolean) {
+export function npcReply(ship: Contact, player: Faction | undefined, trade: boolean, exposed: boolean) {
   const trip = ship.passage;
   if (!player || ship.kind !== 'NPC' || !trip || ship.range > terms.rangeM) return '';
   const crew = company(-ship.id);
   if (player !== trip.faction) {
     if (trip.faction === 'Pirates')
-      return crew.armed
+      return crew.armed && exposed
         ? '“Strike your colours, guild dog! Your silver or your ship!”'
         : '“Off with you, guild spy! You’ll get no word from us.”';
-    return crew.armed
+    return crew.armed && exposed
       ? '“Sheer off, pirate! Come nearer and we’ll fire!”'
       : '“Thieves! We’ll tell you nothing. Keep clear!”';
   }

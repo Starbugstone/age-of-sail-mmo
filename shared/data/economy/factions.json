@@ -12,6 +12,8 @@
   "tollDeadlineMs": 45000,
   "offlineHostileKm": 3,
   "offlineCooldownS": 120,
+  "challengeMinPortKm": 12,
+  "challengeMinShoreM": 2500,
   "challengeRangeM": 800,
   "rangeM": 1500,
   "cooldownMs": 30000,

@@ -508,9 +508,9 @@ final class MovementService
     /**
      * Predict a dropped connection at lease expiry. Keep the online pilot running.
      *
-     * @param MovementRow                                                         $row
-     * @param VoyageRow                                                           $voyage
-     * @param list<array{range:float,ship:array{armed:bool,faction:string}}>|null $fleet
+     * @param MovementRow        $row
+     * @param VoyageRow          $voyage
+     * @param list<Contact>|null $fleet
      *
      * @return VoyageRow
      */
