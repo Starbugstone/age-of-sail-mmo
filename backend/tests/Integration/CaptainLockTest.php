@@ -70,6 +70,32 @@ final class CaptainLockTest extends KernelTestCase
         }
     }
 
+    public function testTwoCaptainsDockIntoTheSameBook(): void
+    {
+        $workers = [];
+        foreach (['14:05:02', '14:05:01'] as $time) {
+            $this->a->executeStatement("INSERT INTO captain (user_id, home_port, purse_minor, active_hull, look, revision, created_at, updated_at)
+                VALUES (?, 'gn-3164603', 0, 'hero-merchant', '{}', 0, UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$this->userId]);
+            $workers[] = new \Symfony\Component\Process\Process([PHP_BINARY, __DIR__.'/../dock-worker.php', (string) $this->userId, (string) $this->a->lastInsertId(), '2026-12-17 '.$time.' UTC']);
+        }
+        // Hold the destination key until both independent movement sessions have joined.
+        $this->a->beginTransaction();
+        $this->a->executeStatement("INSERT INTO market_book_entry (account_id,port_id,observed_at,source,snapshot) VALUES (?, 'gn-3164603', 0, 'seeded', '{}')", [$this->userId]);
+        foreach ($workers as $worker) {
+            $worker->start();
+        }
+        foreach ($workers as $worker) {
+            self::assertTrue($worker->waitUntil(static fn ($type, $output) => str_contains($output, 'joined')), $worker->getErrorOutput());
+        }
+        $this->a->commit();
+        foreach ($workers as $worker) {
+            self::assertSame(0, $worker->wait(), $worker->getErrorOutput());
+        }
+        $rows = $this->b->fetchFirstColumn('SELECT observed_at FROM market_book_entry WHERE account_id=?', [$this->userId]);
+        self::assertCount(1, $rows);
+        self::assertSame(strtotime('2026-12-17 14:05:02 UTC') * 1000, (int) $rows[0]);
+    }
+
     public function testAWaitingCommandTimesOutRetriesAndThenSucceeds(): void
     {
         $this->runner($this->a)->run((int) $this->userId, new CreateCaptain(), self::createKey(), self::seed());

@@ -38,21 +38,43 @@ final class MarketController
     ) {
     }
 
+    #[Route('/market-book', methods: ['GET'])]
+    public function book(#[CurrentUser] ?User $user, Request $request, \App\Market\MarketBook $book, \App\Settings\GameSettings $settings, \Psr\Clock\ClockInterface $clock): JsonResponse
+    {
+        $port = $request->query->get('port');
+        if (null !== $port && 1 !== preg_match('/^gn-[0-9]{1,10}$/D', $port)) {
+            return ApiError::response('invalid_ports', 'Select one port.', 422);
+        }
+        if (null === $user && !$settings->guestPlayEnabled()) {
+            return ApiError::response('guest_play_closed', 'Guest play is closed.', 403);
+        }
+        $id = $user?->getId();
+        if (!$this->limiter->create(null === $id ? 'guest:'.$request->getSession()->getId() : 'user:'.$id)->consume()->isAccepted()) {
+            return ApiError::response('busy', 'Please wait before refreshing.', 429);
+        }
+
+        return new JsonResponse(['marketFog' => $settings->marketFog(), 'serverTimeMs' => (int) $clock->now()->format('Uv'), 'entries' => (object) $book->publicEntries($id, $port)], headers: ['Cache-Control' => 'private, no-store']);
+    }
+
     #[Route('/markets/product/{commodity}', name: 'api_market_product', methods: ['GET'])]
     public function product(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] ProductRequest $query = new ProductRequest()): JsonResponse
     {
-        return $this->respond($user, $request, fn () => ['offers' => $this->service->offers($commodity, $query->portIds())]);
+        return $this->respond($user, $request, fn (int $id, ?int $captain) => ['offers' => $this->service->productFor($id, $captain, $commodity, $query->portIds())]);
     }
 
     #[Route('/markets/product/{commodity}/survey', name: 'api_market_product_survey', methods: ['GET'])]
     public function productSurvey(#[CurrentUser] User $user, string $commodity, Request $request): JsonResponse
     {
-        return $this->respond($user, $request, fn () => ['offers' => $this->service->surveyOffers($commodity)]);
+        return $this->respond($user, $request, fn (int $id, ?int $captain) => ['offers' => $this->service->productFor($id, $captain, $commodity)]);
     }
 
     #[Route('/markets/history/{commodity}', name: 'api_market_history', methods: ['GET'])]
-    public function history(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] HistoryRequest $query = new HistoryRequest()): JsonResponse
+    public function history(#[CurrentUser] User $user, string $commodity, Request $request, \App\Settings\GameSettings $settings, #[MapQueryString] HistoryRequest $query = new HistoryRequest()): JsonResponse
     {
+        if ($settings->marketFog()) {
+            return ApiError::response('market_fog', 'Price history is unavailable while market fog is on.', 403);
+        }
+
         return $this->respond($user, $request, fn () => ['history' => $this->history->series($commodity, $query->portId())]);
     }
 

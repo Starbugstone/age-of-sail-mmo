@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { age } from './marketBook';
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { requestOffers } from './marketRequest';
@@ -46,7 +47,11 @@ const page = ref(0);
 const reload = ref(0);
 const field = ref<HTMLInputElement>();
 const results = ref<HTMLElement>();
-const destinations = computed(() => matchingPorts(props.ports, filter.value, product.value, kind.value));
+const destinations = computed(() =>
+  matchingPorts(props.ports, filter.value, product.value, kind.value).filter(
+    (p) => !props.board.marketFog || prices.value?.has(p.town.id),
+  ),
+);
 const start = computed(() => page.value * offersPerPage);
 const end = computed(() => Math.min(start.value + offersPerPage, destinations.value.length));
 const nearest = computed(() => order.value === 'nearest');
@@ -57,7 +62,9 @@ const sorts: { value: PortOrder; label: string; arrow: string; note: string }[] 
   { value: 'sell', label: 'Sell', arrow: '↓', note: 'Highest sell price first' },
   { value: 'difference', label: 'Gain vs here', arrow: '↓', note: 'Best gain over the local buy price first' },
 ];
-const targets = computed(() => (nearest.value ? destinations.value.slice(start.value, end.value) : null));
+const targets = computed(() =>
+  nearest.value && !props.board.marketFog ? destinations.value.slice(start.value, end.value) : null,
+);
 const prices = shallowRef<Map<string, Offer>>();
 const ranked = computed(() => {
   if (order.value === 'nearest') return destinations.value;
@@ -118,13 +125,28 @@ watch(
     const controller = new AbortController();
     async function loadPrices() {
       try {
-        const offers = props.online
-          ? await requestOffers(id, entries?.map(({ town }) => town.id) ?? 'survey', controller.signal)
-          : soloOffers(
-              props.store,
-              (entries ?? matchingPorts(props.ports, '', id)).map(({ town }) => town),
-              id,
-            );
+        const offers = props.board.guestMarkets
+          ? Object.entries(props.board.guestMarkets).flatMap(([port, board]) => {
+              const quote = posted(board, id);
+              return quote
+                ? [
+                    {
+                      port,
+                      ...quote,
+                      source: board.source,
+                      observedAt: board.observedAt,
+                      serverTimeMs: board.serverTimeMs,
+                    },
+                  ]
+                : [];
+            })
+          : props.online
+            ? await requestOffers(id, entries?.map(({ town }) => town.id) ?? 'survey', controller.signal)
+            : soloOffers(
+                props.store,
+                (entries ?? matchingPorts(props.ports, '', id)).map(({ town }) => town),
+                id,
+              );
         if (!controller.signal.aborted) prices.value = new Map(offers.map((offer) => [offer.port, offer]));
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -200,7 +222,8 @@ watch(
           <template v-else>No matching ports</template>
           <small
             >{{ sorts.find(({ value }) => value === order)?.note }} ·
-            <template v-if="online && !nearest">destination prices from the half-hour survey</template
+            <template v-if="board.marketFog">observed prices from your market book</template
+            ><template v-else-if="online && !nearest">destination prices from the half-hour survey</template
             ><template v-else>straight line from {{ here.name }}</template></small
           >
         </span>
@@ -246,7 +269,7 @@ watch(
             <strong v-else>{{ town.name }} · {{ town.country }}</strong>
             <small>{{ [portRange(metres), role, laneTag(arrivals, town.id)].filter(Boolean).join(' · ') }}</small>
             <button
-              v-if="online"
+              v-if="online && !board.marketFog"
               class="history-link"
               :aria-label="'Price history of ' + current.name + ' at ' + town.name"
               @click="emit('history', town, product)"
@@ -257,7 +280,8 @@ watch(
           <template v-if="offer">
             <div class="buy">
               <strong>Buy {{ silver(offer.buy) }}</strong>
-              <small>Stock · {{ offer.stockBand }}</small>
+              <small>Stock · {{ offer.stockBand }}</small
+              ><small v-if="age(offer)">{{ age(offer) }}</small>
             </div>
             <div class="sell">
               <strong>Sell {{ silver(offer.sell) }}</strong>

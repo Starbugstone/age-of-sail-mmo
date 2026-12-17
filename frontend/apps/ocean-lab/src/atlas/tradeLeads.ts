@@ -50,6 +50,9 @@ function parseBuyer(v: unknown): Buyer | null {
   }
   return {
     port: b.port,
+    ...(isInt(b.observedAt) && isInt(b.serverTimeMs) && typeof b.source === 'string'
+      ? { observedAt: b.observedAt, serverTimeMs: b.serverTimeMs, source: b.source }
+      : {}),
     km: b.km,
     sell: b.sell,
     roomBand: b.roomBand,
@@ -128,14 +131,18 @@ export async function soloLeadBook(
   pause: () => Promise<void> = () => Promise.resolve(),
 ): Promise<LeadBook> {
   const key = here.id + '|' + tickOf(now) + '|' + (store.getItem(soloTradeKey) ?? '');
-  if (memo?.key === key) return memo.book;
+  const markets = board.guestMarkets;
+  if (!markets && memo?.key === key) return memo.book;
   const saved = soloStocks(store);
   const candidates = (id: string) =>
     candidatesFor(
       here,
       towns,
-      (t) => listsGood(t, id),
-      (t) => cachedListing(t, id, saved, now),
+      (t) => (markets ? !!markets[t.id]?.lines?.[id] : listsGood(t, id)),
+      (t) =>
+        markets
+          ? { line: markets[t.id]!.lines![id]!, stock: markets[t.id]!.stock[id]! }
+          : cachedListing(t, id, saved, now),
     );
   const buy: Record<string, Buyer[]> = {},
     held: Record<string, Buyer[]> = {};
@@ -159,7 +166,14 @@ export async function soloLeadBook(
     await breathe();
   }
   const book: LeadBook = { buy, held, rangeKm: leadRules.rangeKm, surveyAgeMs: null, readAtMs: Date.now() };
-  memo = { key, book };
+  if (markets) {
+    for (const list of [...Object.values(buy), ...Object.values(held)]) {
+      for (const buyer of list) {
+        const { observedAt, source, serverTimeMs } = markets[buyer.port]!;
+        Object.assign(buyer, { observedAt, source, serverTimeMs });
+      }
+    }
+  } else memo = { key, book };
   return book;
 }
 

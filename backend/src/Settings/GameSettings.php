@@ -35,10 +35,32 @@ final class GameSettings
 
     public function __construct(
         private readonly Connection $db,
+        private readonly string $sharedDataDir,
         private readonly EntityManagerInterface $em,
         private readonly AuditLog $audit,
         private readonly ClockInterface $clock,
     ) {
+    }
+
+    private function fogDefault(): bool
+    {
+        return (bool) json_decode((string) file_get_contents($this->sharedDataDir.'/economy/market-book.json'), true, 16, \JSON_THROW_ON_ERROR)['marketFog'];
+    }
+
+    public function marketFog(): bool
+    {
+        $value = $this->db->fetchOne("SELECT value FROM game_setting WHERE name='market_fog'");
+
+        return false === $value ? $this->fogDefault() : '1' === $value;
+    }
+
+    public function setMarketFog(bool $on, User $admin): bool
+    {
+        return $this->write('market_fog', $on ? '1' : '0', $admin, function (string|false $stored) use ($on): ?array {
+            $old = false === $stored ? $this->fogDefault() : '1' === $stored;
+
+            return $old === $on ? null : [AuditType::SETTINGS_MARKET_FOG, ['old' => $old, 'new' => $on]];
+        });
     }
 
     /** One primary-key read. */

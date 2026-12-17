@@ -49,6 +49,7 @@ final class MovementService
         private readonly CaptainStore $captains,
         private readonly TownWalk $towns,
         private readonly OfflineSafety $safety,
+        private readonly \App\Market\MarketBook $book,
     ) {
     }
 
@@ -180,6 +181,7 @@ final class MovementService
             }
             $newVisit = ($ship['town_walk']['port'] ?? null) !== $port;
             if ($newVisit) {
+                $this->book->observe($actor->userId, $port, $now);
                 $ship['town_walk'] = $this->towns->dock($port, $now);
             }
             // Take the last drift off at the actual mooring. A retry at rest is a read.
@@ -693,6 +695,9 @@ final class MovementService
             $atDeparture = $left->sailedM;
         }
         $state = $evaluator->at($course, $cp->sailing() ? $this->keeper->bestCheckpoint($course, $cp, $now) : $cp, $now);
+        if (VoyageCheckpoint::ARRIVED === $state->status && null !== $state->endedAtMs) {
+            $this->book->arrival((int) $row['user_id'], $state->pose, $state->endedAtMs);
+        }
         $voyage = $this->withCheckpoint([...$voyage, 'away_sailed_m' => max(0.0, $state->sailedM - $atDeparture)], $state);
         if (!$state->complete) {
             return [null, $voyage];

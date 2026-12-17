@@ -23,7 +23,7 @@ final class CaptainStore
 {
     private const DATETIME = 'Y-m-d H:i:s';
 
-    public function __construct(private readonly Connection $db)
+    public function __construct(private readonly Connection $db, private readonly ?\App\Market\MarketBook $book = null)
     {
     }
 
@@ -258,6 +258,13 @@ final class CaptainStore
             [$userId, $name, $homePort, $hull, json_encode($look, \JSON_THROW_ON_ERROR), $now->format(self::DATETIME), $now->format(self::DATETIME)],
         );
         $id = (int) $this->db->lastInsertId();
+        if (null !== $homePort && null !== $this->book) {
+            $ports = $this->book->seeds($homePort);
+            sort($ports);
+            foreach ($ports as $port) {
+                $this->book->observe($userId, $port, (int) $now->format('Uv'), 'seeded');
+            }
+        }
         $this->db->executeStatement('UPDATE user_account SET active_captain_id = ? WHERE id = ?', [$id, $userId]);
 
         return $id;

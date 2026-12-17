@@ -83,6 +83,7 @@ final class GuestSession
             return;
         }
         $session->remove(self::ATTRIBUTE);
+        $session->remove(\App\Market\MarketBook::SESSION);
         $this->store->withLockedRow($guest->actor(), function (?array $row): void {
             if (null !== $row && null === $row['removed_at_ms']) {
                 $this->store->deleteGuest($row['id']);

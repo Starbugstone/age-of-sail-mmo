@@ -17,7 +17,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | 1     | [x] Fleet bank in major ports, paid commissioning of new captains              | 0          |
 | 2     | [x] Offline voyages cannot be attacked, rules for going offline                | none       |
 | 3     | [x] Pirate tolls on silver aboard (the reason to bank)                         | 1, 2       |
-| 4     | Market book: per-player knowledge, docking snapshots, map layer, behind a flag | 0          |
+| 4     | [x] Fleet market book, docking snapshots and chart layer behind a flag          | 0          |
 | 5     | Information spreads: NPC hails, player notes with sale limits, rumours         | 4          |
 | 6     | Prices with causes, fog A/B playtest, keep-or-drop decision                    | 5          |
 | 7     | Cannons, powder and shot: equipment with weight and cost                       | none       |
@@ -154,6 +154,8 @@ The reason to bank: pirates often demand silver for safe passage ([decided](#ans
 ---
 
 ## Phase 4: market book (fog of markets)
+
+- [x] [Market book](economy.md#market-book) implemented. The administrator switch defaults to off. The keep-or-drop trial belongs to Phase 6.
 
 Each account keeps one book. A captain who docks writes an exact snapshot of that port. When the flag is on, the trade desk, leads, product search and survey read the book instead of the live world. The market at the port where you are docked always shows live prices.
 

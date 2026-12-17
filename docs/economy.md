@@ -4,6 +4,22 @@ Open **Market** on the chart or when visiting a town. Read prices from anywhere.
 
 The market window has four tabs: **Trade** (the trade desk), **All goods** (find a market for a product), **Entrepôt** (cargo transfers, read only away from the quay; the town's entrepôt service opens the same transfers alone, without the tabs) and, on the shared sea, **Moves** (the [market moves](#market-moves) feed). The header shows the purse and the free hold in tonnes. **Word on the quay** is one line that expands: nearby shortages and gluts, then standing trade links. The tavern repeats the links and the chart's town card lists what each town makes and wants.
 
+## Market book
+
+**Settings → Market fog** switches between the full market described below and the fleet's observations. The default is off. Commissioning a captain adds the home port and three nearest rank 1 or 2 ports at least 50 km apart, measured between town centres. Seeds fill gaps only. Existing observations survive a new commission or retirement. Captains without a chosen home start recording at their first visit.
+
+Each new dock records one port, even when fog is off. With fog on, the chart shows **Unknown** until the account has an entry. Use the product selector for buy and sell prices in silver. Age uses the server clock at chart opening. Fresh lasts under 6 hours, recent under 48 hours, old under 14 days and stale starts at 14 days. The [data file](../shared/data/economy/market-book.json) sets the boundaries, spacing, sources and default switch.
+
+Remote boards, product searches and buyer rankings use frozen quotes and the original stock and curve behind each observation. The API exposes only bands for remote stock. Local orders still use the locked live market and existing price limits. A book entry never reserves goods, changes balances or writes a ledger line. Guests have a session book and trade in their own temporary browser economy. Their chart and desk use that economy at the session's observed times.
+
+### Transactions and recovery
+
+Commissioning locks the account before inserting its captain and adding seeds in port ID order. A dock or returning voyage takes the existing movement actor and voyage locks. Market reads take no stock locks. One MariaDB upsert locks the account and port key and replaces the snapshot, source and reference only for a later UTC millisecond. Equal timestamps keep the first observation. A failed movement transaction rolls the book back with the ship. A duplicate dock during the same visit is a read. Signing in again or switching captains reads the same account rows.
+
+When a voyage returns, catch-up uses the evaluated arrival instant and the nearest quay within the 475 m docking radius. A stop short or an open-water waypoint gives no knowledge. Under the existing stock lock, trades and admin edits save the prior row once per changed millisecond in `market_stock_change`. For each touched good at this port an indexed lookup finds the first change after arrival. The normal recovery, events and merchant timetable run at the arrival instant on that prior state. The journal starts with deployment and has no expiry because a captain may return after an unbounded absence. Monitor its size on shared hosting. No earlier edits can be reconstructed for a voyage that ended before deployment.
+
+To revert the UI and market reads, switch fog off. To roll back storage, stop writes, back up both tables, deploy the previous code and migrate down from `Version20261217220000`. This drops the journal, book and switch, retaining current stock, balances, receipts and audit history. Reapplying creates empty tables. Account deletion cascades to its own entries.
+
 ## Trade desk
 
 The **Trade** tab has two panes: a ledger on the left and an order slip on the right (a bottom sheet on a phone held upright).

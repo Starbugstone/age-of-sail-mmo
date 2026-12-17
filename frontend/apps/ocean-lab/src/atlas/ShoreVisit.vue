@@ -165,6 +165,7 @@ async function save() {
       <button autofocus class="close" :disabled="ordering" @click="dialog?.close()">Back to town</button>
       <PortMarket
         v-if="cargoPanel"
+        :shared-guest="sharedGuest"
         :storage="panel === 'inventory'"
         :town="town"
         :online="online"

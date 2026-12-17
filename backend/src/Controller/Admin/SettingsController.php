@@ -24,6 +24,7 @@ final class SettingsController extends AbstractController
     public function index(GameSettings $settings): Response
     {
         return $this->render('admin/settings.html.twig', [
+            'market_fog' => $settings->marketFog(),
             'guest_play' => $settings->guestPlay(),
             'captain_limit' => $settings->captainLimitSetting(),
             'captain_limit_max' => GameSettings::CAPTAIN_LIMIT_MAX,
@@ -48,6 +49,23 @@ final class SettingsController extends AbstractController
         $this->addFlash('success', $settings->setCaptainLimit($limit, $admin)
             ? \sprintf('Players may now have %d captain%s, unless they have their own limit.', $limit, 1 === $limit ? '' : 's')
             : 'The captain limit was already '.$limit.'.');
+
+        return $this->redirectToRoute('admin_settings');
+    }
+
+    #[Route('/market-fog', name: 'admin_settings_market_fog', methods: ['POST'])]
+    public function marketFog(Request $request, #[CurrentUser] User $admin, GameSettings $settings): Response
+    {
+        $payload = $request->getPayload();
+        if (!$this->isCsrfTokenValid(self::CSRF_ID, $payload->getString('_token'))) {
+            throw $this->createAccessDeniedException('Invalid form token.');
+        }
+        $on = match ($payload->getString('market_fog')) {
+            'on' => true,
+            'off' => false,
+            default => throw new BadRequestHttpException('Choose On or Off.'),
+        };
+        $settings->setMarketFog($on, $admin);
 
         return $this->redirectToRoute('admin_settings');
     }

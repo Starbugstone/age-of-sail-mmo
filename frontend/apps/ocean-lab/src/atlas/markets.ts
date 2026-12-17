@@ -1,3 +1,4 @@
+import type { Observation } from './marketBook';
 import rules from '@shared/data/economy/coastal-markets.json';
 import { commodities as staples } from '@shared/data/economy/commodities.json';
 import catalogue from '@shared/data/economy/goods.json';
@@ -45,7 +46,9 @@ type Quantities = Record<string, number>;
 export type Costs = { hold: Record<string, number | null>; entrepot: Record<string, number | null> };
 export type IndexEntry = { average: number; ports: number };
 export type News = { port: string; name: string; commodity: string; kind: 'short' | 'glut'; km: number };
-export type Board = {
+export type Board = Partial<Observation> & {
+  marketFog?: boolean;
+  guestMarkets?: Record<string, Board>;
   refits?: string[];
   lines?: Record<string, Line>;
   quotes?: Record<string, PublicQuote>;
@@ -180,7 +183,7 @@ export function rest(town: Pick<Town, 'id' | 'rank'>, id: string, tick: number, 
 }
 export type Band = 'plenty' | 'low' | 'scarce';
 export type PublicQuote = { buy: number; sell: number; stockBand: Band; roomBand: Band };
-export type Offer = PublicQuote & { port: string };
+export type Offer = Partial<Observation> & PublicQuote & { port: string };
 
 export function stockBand(units: number, target: number): Band {
   const { lowAtPercent, plentyAtPercent } = rules.stockBands;
