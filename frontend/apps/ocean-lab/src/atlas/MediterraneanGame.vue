@@ -659,7 +659,7 @@ onBeforeUnmount(() => {
           </template>
           <button v-if="compact" aria-haspopup="dialog" @click="openInventory">Inventory</button>
           <button v-if="compact && !docked" aria-haspopup="dialog" @click="selectShip(null)">{{ shipsLabel }}</button>
-          <button v-if="services" data-testid="market-moves" @click="movesOpen = true">
+          <button v-if="services" class="market-moves" data-testid="market-moves" @click="movesOpen = true">
             Market moves<template v-if="pending.length"> · {{ pending.length }} new</template>
           </button>
           <template v-if="!docked">
@@ -786,34 +786,38 @@ onBeforeUnmount(() => {
         @follow="game?.escort($event)"
         @stop="game?.cancel()"
       />
-      <section
-        v-if="demand && ship.utcMs < demand.deadlineMs && !docked && !menu"
-        class="plaque hail toll"
-        aria-label="Pirate toll"
-      >
-        <strong>{{ demand.name }} demands {{ (demand.amountMinor / 100).toFixed(2) }} silver</strong>
-        <p>
-          Pay within {{ Math.ceil((demand.deadlineMs - ship.utcMs) / 1000) }} s for safe passage. Refuse, run or let
-          time expire and the challenge continues.
-        </p>
-        <button :disabled="sending || !ship.epoch" @click="toll.answer('pay', ship.epoch)">Pay toll</button>
-        <button :disabled="sending || !ship.epoch" @click="toll.answer('refuse', ship.epoch)">Refuse</button>
-        <p v-if="failure" role="alert">{{ failure }}</p>
-      </section>
-      <section v-else-if="tollNotice && !menu && !docked" class="plaque hail toll" aria-label="Voyage log">
-        <span role="status">{{ tollNotice }}</span>
-        <button @click="tollNotice = ''">Dismiss</button>
-      </section>
-      <button v-else-if="incoming && !menu && !docked" class="plaque hail" @click="selectShip(incoming.id)">
-        {{ incoming.name }} is hailing you
-      </button>
-      <button
-        v-else-if="challenger && !contactsOpen && !menu && !docked && ship.utcMs < warningUntil"
-        class="plaque hail"
-        @click="selectShip(challenger.id)"
-      >
-        {{ challenger.name }} challenges you
-      </button>
+      <div class="signals">
+        <section
+          v-if="demand && ship.utcMs < demand.deadlineMs && !docked && !menu"
+          class="plaque hail toll"
+          aria-label="Pirate toll"
+        >
+          <strong>{{ demand.name }} demands {{ (demand.amountMinor / 100).toFixed(2) }} silver</strong>
+          <p>
+            Pay within {{ Math.ceil((demand.deadlineMs - ship.utcMs) / 1000) }} s for safe passage. Refuse, run or let
+            time expire and the challenge continues.
+          </p>
+          <button :disabled="sending || !ship.epoch" @click="toll.answer('pay', ship.epoch)">Pay toll</button>
+          <button :disabled="sending || !ship.epoch" @click="toll.answer('refuse', ship.epoch)">Refuse</button>
+          <p v-if="failure" role="alert">{{ failure }}</p>
+        </section>
+        <section v-else-if="tollNotice && !menu && !docked" class="plaque hail toll" aria-label="Voyage log">
+          <span role="status">{{ tollNotice }}</span>
+          <button @click="tollNotice = ''">Dismiss</button>
+        </section>
+        <button v-if="incoming && !menu && !docked" class="plaque hail" @click="selectShip(incoming.id)">
+          {{ incoming.name }} is hailing you
+        </button>
+        <button
+          v-else-if="
+            !demand && !tollNotice && challenger && !contactsOpen && !menu && !docked && ship.utcMs < warningUntil
+          "
+          class="plaque hail"
+          @click="selectShip(challenger.id)"
+        >
+          {{ challenger.name }} challenges you
+        </button>
+      </div>
       <button
         v-if="!compact && ship.canRecover && !menu && !docked && dockingAdvice(ship)"
         class="plaque recover"
@@ -1008,17 +1012,28 @@ onBeforeUnmount(() => {
   min-height: 44px;
   margin: 0.35em;
 }
-.plaque.hail,
-.plaque.recover {
+.signals {
+  position: absolute;
+  display: grid;
+  justify-items: center;
+  gap: 0.4em;
   top: 12%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+}
+.signals .plaque.hail {
+  position: static;
+  min-height: 44px;
+  color: #ffdf9e;
+}
+.plaque.recover {
+  top: 21%;
   left: 50%;
   transform: translateX(-50%);
   min-height: 44px;
   z-index: 4;
   color: #ffdf9e;
-}
-.plaque.recover {
-  top: 21%;
 }
 .berth {
   display: flex;
@@ -1130,6 +1145,12 @@ small {
   padding: 0.28em 0.42em;
   font-size: 13px;
   gap: 0.24em;
+}
+.sailing:not(.compact) .location:has(.quay-actions + .market-moves) {
+  grid-template-columns: 1fr auto;
+}
+.sailing:not(.compact) .location > :not(.quay-actions, .market-moves) {
+  grid-column: 1 / -1;
 }
 .sailing:not(.compact) .location small {
   max-width: 22em;

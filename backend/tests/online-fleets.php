@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Captain\CaptainStore;
+use App\Economy\FleetBank;
 use App\Kernel;
 use App\Market\MarketService;
 use Doctrine\DBAL\Connection;
@@ -14,6 +15,8 @@ $kernel = new Kernel('dev', false);
 $kernel->boot();
 /** @var Connection $db */
 $db = $kernel->getContainer()->get('doctrine')->getConnection();
+// The transfer journey needs an empty bank after the second commission.
+$second = (new FleetBank($db, dirname(__DIR__, 2).'/shared/data'))->costFor(1);
 $run = $argv[1];
 if (!preg_match('/^[a-f0-9]{10}$/D', $run)) {
     throw new InvalidArgumentException('Invalid journey id.');
@@ -34,5 +37,5 @@ foreach (['info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll'] as $case) {
             $db->update('captain', ['home_port' => 'gn-3188763'], ['user_id' => $id]);
         });
     }
-    $db->insert('fleet_bank', ['user_id' => $id, 'balance_minor' => 150000]);
+    $db->insert('fleet_bank', ['user_id' => $id, 'balance_minor' => 'bank' === $case ? $second : 150000]);
 }
