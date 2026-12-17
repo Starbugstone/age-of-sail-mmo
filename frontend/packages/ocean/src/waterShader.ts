@@ -376,6 +376,18 @@ void main(){
     }
   }
 
+  float depth=seabedDepth+surfacePos.y;
+  float depthFootprint=fwidth(depth);
+  #ifdef WATER_HIGH
+  // One sounding serves the wind shadow, bed light and shore break.
+  vec2 bedGradient=vec2(0.);
+  if(dist<450. && abs(seabedDepth)<20.)
+    depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient)+surfacePos.y;
+  float onshore=-dot(bedGradient*shoreBounds.zw,windTo);
+  float lee=smoothstep(.03,.24,-onshore)*(1.-smoothstep(3.,20.,depth))*(1.-smoothstep(320.,450.,dist));
+  gustMask*=1.-.85*lee;
+  #endif
+
   float chopWeight=.46+.22*smoothstep(.02,.24,footprintWidth)+.04*breaking;
   chopWeight*=1.-.52*smoothstep(.72,.95,overcast)*smoothstep(.015,.24,footprintWidth);
   // The alpha channels carry streamers at two scales. Break up the cat's
@@ -393,6 +405,8 @@ void main(){
   slope+=distant*(.20*(longRipple.rg-.5)+.39*((swell.rg-.5)*turn));
   vec2 faceSlope=windTo*slope.x+across*slope.y;
   #ifdef WATER_HIGH
+  // Smooth wind-driven facets without changing swell displacement or rain.
+  faceSlope*=1.-.58*lee;
   // Small expanding pressure rings from raindrops. The jitter and maximum radius
   // keep every ring inside its cell. Fade before the ring is narrower than a pixel.
   if(rainAmount>.02 && breaking<.72 && footprintWidth<.055){
@@ -433,7 +447,6 @@ void main(){
   float fresnel=.04+.83*pow(1.-facing,4.2);
   // Keep the unresolved water return at grazing angles as the view opens out.
   fresnel*=1.-.17*smoothstep(110.,780.,dist)*unresolvedFace;
-  float depth=seabedDepth+surfacePos.y;
   #ifdef WATER_MEDIUM
   float shoulder=crestLight.x;
   #else
@@ -441,18 +454,14 @@ void main(){
   #endif
   float sunVisible=1.-smoothstep(.40,.93,overcast);
   vec3 deep=bodyColor;
-  float depthFootprint=fwidth(depth);
   #ifdef WATER_HIGH
-  // The same terrain triangle gives the optical path and its world-space slope.
-  vec2 bedGradient=vec2(0.);
-  if(dist<450. && abs(seabedDepth)<20.)
-    depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient)+surfacePos.y;
   if(depth<20.){
     float rock=smoothstep(.13,.48,length(bedGradient*shoreBounds.zw));
 ${bedLightGLSL}
   }
   #elif defined(WATER_MEDIUM)
-  if(dist<450. && abs(seabedDepth)<5.) depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw)+surfacePos.y;
+  vec2 bedGradient=vec2(0.);
+  if(dist<450. && abs(seabedDepth)<5.) depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient)+surfacePos.y;
   #endif
   #ifndef WATER_LOW
   // Backlit steep faces transmit more, while thin crests admit skylight from every direction.
@@ -682,7 +691,7 @@ ${shoreSurfGLSL}
                 *(.56+.84*lanes)*(.28+.72*fragments);
   foam+=residue*(1.-.6*lip)*.23*smoothstep(.26,.66,swirl)+.29*wash;
   float foamSignal=max(max(lip,whitecaps),max(rim,residue));
-  float signal=max(foamSignal,max(surf,max(contact+wash,max(wake.r,wakeSpill))));
+  float signal=max(foamSignal,max(surfSignal,max(contact+wash,max(wake.r,wakeSpill))));
   #ifdef WATER_MEDIUM
   // Once all screen derivatives are known, open water without foam, shadows or
   // lanterns needs only its atmospheric fade. Preserve the full treatment at night.

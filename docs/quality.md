@@ -13,6 +13,7 @@ From the repository root, with Docker only (no host Node needed):
 | `make check` | lint + format check + typecheck + unit tests |
 | `make e2e` | Playwright smoke test; starts this project's lab if it is not running |
 | `make journeys` / `make captures` / `make soak` | Slower Playwright suites of the [ocean-lab verification skill](../.claude/skills/ocean-lab-verify/SKILL.md): feature journeys, concept-art comparison sheets, long-sail leak check |
+| `make review BASE=<ref>` | [Before/after visual review](ocean-lab.md#visual-review) of the fixed shot list against a base commit, for the maintainer to approve before a push |
 
 From `frontend/` with Node 24:
 

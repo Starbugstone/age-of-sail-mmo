@@ -34,6 +34,7 @@ import { useSound } from './useSound';
 import { tradeSoundKey } from './tradeSound';
 import { groundKindLabel } from './fishing';
 import { browserStore, memoryStore } from './soloStore';
+import { captureShot, wantsCaptureShot } from './captureShot';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
 import SailingInstruments from './SailingInstruments.vue';
 import { coordinates, draw, type Town } from './chart';
@@ -78,7 +79,9 @@ const online = guest
   : import.meta.env.MODE === 'online' || (import.meta.env.MODE !== 'demo' && params.get('mp') === '1');
 // Server markets and weather need an account: a guest uses the local solo market.
 const services = online && !guest;
-const store = guest ? memoryStore() : browserStore();
+// A review capture (dev server, solo) keeps everything in this page and leaves the real save alone.
+const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
+const store = guest || capturing ? memoryStore() : browserStore();
 // Online build only: the demo bundle never loads account code (mode.ts).
 const CaptainMenu =
   props.account?.identity.kind === 'captain' && loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
@@ -114,7 +117,7 @@ provide(tradeSoundKey, () => sound.value);
 provide(pinBookKey, services ? onlinePinBook() : soloPinBook(store));
 const error = ref(''),
   chart = ref(false),
-  hide = ref(false);
+  hide = ref(capturing && ['0', 'false'].includes(params.get('hud') ?? ''));
 const inset = ref<HTMLCanvasElement>();
 const joinStatus = ref<'retrying' | 'catching_up' | null>(null);
 function reload() {
@@ -484,6 +487,7 @@ onMounted(async () => {
       store,
       // Offline voyages are for registered captains; a guest's courses stay local.
       online && !guest,
+      capturing ? captureShot(params, online) : null,
     );
     void outfit.then(dress);
     canvas.focus();
