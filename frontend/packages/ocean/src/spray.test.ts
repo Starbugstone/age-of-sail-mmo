@@ -101,7 +101,8 @@ describe('breaking water and airborne spray', () => {
       const focus = Vector3.Zero();
       const camera = new ArcRotateCamera('orbit', 0, 1.3, 38, focus, scene);
       const ctx = { focus, camera, dtSec: 0, timeSec: 12, reducedMotion: false };
-      const hull = { lengthM: 30, beamM: 8, position: () => focus, headingRad: () => 0, speedMs: () => 5 };
+      let speed = 5;
+      const hull = { lengthM: 30, beamM: 8, position: () => focus, headingRad: () => 0, speedMs: () => speed };
       const drops = createParticles(scene, 'spray', hull);
       const mesh = scene.getMeshByName('spray')!;
       const wind = new SurfaceWind();
@@ -121,6 +122,10 @@ describe('breaking water and airborne spray', () => {
       expect(mesh.isEnabled()).toBe(false);
       expect(draw(windBudget.medium.bow)).toBe(14);
       expect(mesh.subMeshes[0]!.indexCount).toBe(160 * 6);
+      // The wet hull at rest must never wake the fourteen side probes.
+      speed = 0;
+      expect(draw(windBudget.medium.bow)).toBe(0);
+      speed = 5;
       camera.radius = 130;
       camera.getViewMatrix(true);
       expect(draw(windBudget.high.bow)).toBe(0);

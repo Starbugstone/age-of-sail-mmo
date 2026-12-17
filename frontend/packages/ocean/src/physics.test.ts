@@ -42,6 +42,35 @@ const sample = (heightAt: (x: number, z: number, t: number) => number): WaveSamp
 });
 
 describe('waterplane support and displacement', () => {
+  it.each([0, 1])('shares the eight existing wave heights at rest, independently of load %s', (loadFraction) => {
+    let queries = 0;
+    const waves = sample((x, z, t) => {
+      queries++;
+      return 0.01 * x - 0.02 * z + t / 10;
+    });
+    const solver = createBuoyancy(brigVisual, waves, brig);
+    const heights: number[] = [];
+    const stopped = { ...input, headingRad: Math.PI / 2, pos: { x: 16, z: -13 }, loadFraction };
+    const pose = solver.step(0, 7, stopped, heights);
+    expect(queries).toBe(8);
+    expect(heights).toHaveLength(8);
+    brigVisual.buoyancyPoints.forEach(({ x, z }, i) => {
+      expect(heights[i]).toBeCloseTo(0.01 * (16 + z) - 0.02 * (-13 - x) + 0.7, 10);
+    });
+    expect(pose).toEqual(createBuoyancy(brigVisual, waves, brig).step(0, 7, stopped));
+    expect(Math.sign(pose.heaveM - 1.12)).toBe(loadFraction ? -1 : 1);
+    solver.setLayout!('tripod');
+    queries = 0;
+    solver.step(0, 7, stopped, heights);
+    expect(queries).toBe(3);
+    expect(heights).toEqual([]);
+    solver.setLayout!('waterplane');
+    solver.reset();
+    solver.step(0, 7, { ...stopped, pos: { x: 116, z: -13 } }, heights);
+    const { x, z } = brigVisual.buoyancyPoints[0]!;
+    expect(heights[0]).toBeCloseTo(2.12 + 0.01 * z + 0.02 * x, 10);
+  });
+
   it('refits each paused hull only when the sea is replaced instantly', () => {
     const calm = { seaState: 'calm', timeOfDayHours: 12, wind: { fromRad: 1.7, speedMs: 2 } } as const;
     const storm = { ...calm, seaState: 'storm', wind: { fromRad: 2.4, speedMs: 15 } } as const;

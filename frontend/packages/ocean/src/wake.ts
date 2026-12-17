@@ -381,8 +381,8 @@ export class WakeField {
         this.stamp(
           x + rightX * offset,
           z + rightZ * offset,
-          width * 1.45,
-          power * foam ** 3 * (0.33 + 0.12 * eddy),
+          width * 1.15,
+          0.5 * power * foam ** 3 * (0.33 + 0.12 * eddy),
           power * bubbles * 0.9,
         );
         // The wider pressure stamps overlap. Keep alternating records, the head and

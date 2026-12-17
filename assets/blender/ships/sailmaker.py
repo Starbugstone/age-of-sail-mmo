@@ -82,8 +82,8 @@ def mast(rigid, z, peak, lod):
     top = 0.68 * peak
     sides = (12, 9, 6)[lod]
     # Overlapping lower mast and topmast, with partners, cheeks and a trestletree.
-    rigid.rod((0, h, z), (0, top + 0.65, z - 0.26), 0.34, "deck", tip=0.235, sides=sides)
-    rigid.rod((0, top - 0.9, z - 0.39), (0, peak + 0.65, z - 0.65), 0.208, "deck", tip=0.093, sides=sides)
+    rigid.rod((0, h, z), (0, top + 0.65, z - 0.26), 0.34, "spar", tip=0.235, sides=sides)
+    rigid.rod((0, top - 0.9, z - 0.39), (0, peak + 0.65, z - 0.65), 0.208, "spar", tip=0.093, sides=sides)
     for y, r in (
         (h + 0.27, 0.44),
         (h + 0.49, 0.39),
@@ -213,8 +213,8 @@ def fore_aft(rig, bones, name, pivot, throat, peak, clew, lod, gaff=False):
     if name.startswith("Jib"):
         bones[name] = (pivot, (b - a).normalized())
     if gaff:
-        rig.rod(a, b, 0.12, "deck", tip=0.078, sides=7 - lod)
-        rig.rod(Vector((0, c.y - 0.34, a.z)), c + Vector((0, 0, -0.52)), 0.115, "deck", tip=0.083)
+        rig.rod(a, b, 0.12, "spar", tip=0.078, sides=7 - lod)
+        rig.rod(Vector((0, c.y - 0.34, a.z)), c + Vector((0, 0, -0.52)), 0.115, "spar", tip=0.083)
     else:
         rig.rod(a, b, 0.041, "pitch", sides=4)
 
@@ -305,7 +305,7 @@ def rigging(h, r, bones, kind, lod):
             pivot = (0, 16.3, mast_axis(z, peak, 16.3))
             fore_aft(r, bones, "LateenYard", pivot, (0, 7.7, 11.8), (0, 23.1, -7), (0, 5.25, -11.2), lod)
             r.bone = "LateenYard"
-            r.rod((0, 7.55, 12.0), (0, 23.4, -7.3), 0.15, "deck", tip=0.09)
+            r.rod((0, 7.55, 12.0), (0, 23.4, -7.3), 0.15, "spar", tip=0.09)
         elif name != "Mizzen":
             span = 12.8 if name == "Main" else 11.6
             square(r, bones, name + "Course", z, peak, peak * 0.655, span, peak * 0.36, lod)
@@ -355,7 +355,7 @@ def rigging(h, r, bones, kind, lod):
     anchors = {"flagTop": flag_at}
     if kind == "hero-merchant":
         peak = (-2.0, 10.05, -15.08)
-        h.rod((-2.0, 4.67, -13.95), peak, 0.093, "deck", tip=0.046, sides=7 - lod)
+        h.rod((-2.0, 4.67, -13.95), peak, 0.093, "spar", tip=0.046, sides=7 - lod)
         flag(r, bones, peak, lod, "Ensign", 0.89)
         anchors["ensignPeak"] = peak
     return anchors

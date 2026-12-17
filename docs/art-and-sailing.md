@@ -30,6 +30,9 @@ A review of the capture sheets against the concept art fixed these points. They 
 - **Sunset is amber and gold, with mauve only in the cloud shadows.** The sky light warms with the sun so shaded canvas and timber stay warm.
 - **A storm is dark all round:** charcoal cloud with slate breaks, a dark horizon, hull and sails in the gloom with lit lanterns. Foam, not sky, carries the highlights.
 - **Deep water leans teal** (deep marine #173E59 towards ocean blue #327B91). Foam is near white by day and greys under overcast. Whitecaps gather in families; an even sprinkle to the horizon reads as a pattern.
+- **The hull is built planking, not one brown.** Boards differ in tone between their butts. A tarred wale runs under the painted strake. Weed and damp stain the planks near the waterline, and the wet finish darkens them further. The deck is scrubbed pale with pitch in the seams. Cabin glass is dark by day behind pale glazing bars and lights from within at dusk.
+- **Timber darkens as the lamps come up.** Twilight and dense cloud reduce the sun and sky light on the hull and deck. The stern lamps still pick out nearby boards, and the canvas keeps its warm backlight.
+- **The stern wake has two pale curls.** A narrower trail of bubbles stirs the darker water between them, with less surface foam than either curl.
 - **Contact foam follows the sea as well as the speed.** A hull working in a seaway shows foam at the waterline when nearly stopped, widest at the bow.
 - **Wind trails are thin strokes of sea mist above the waves.** Their tapered tails stream downwind and their fuller tips sometimes curl. The strokes stay still under reduced motion.
 - **Canvas shows the wind strength:** nearly flat at 2 kn, about three quarters of full camber at 12 kn on a reach.

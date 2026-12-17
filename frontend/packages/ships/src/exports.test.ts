@@ -1,5 +1,7 @@
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { inflateSync } from 'node:zlib';
 import type { IGLTF, IMeshPrimitive } from '@babylonjs/loaders/glTF/2.0/glTFLoaderInterfaces';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -9,7 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { createHullOrnaments } from './hullOrnaments';
 import { loftScale } from './hullDamage';
 import { linenEndV } from './canvasMaterial';
-import { oakStartV } from './wetTimber';
+import { oakCourses, oakStartV } from './wetTimber';
 import { atHandspike, type DeckStation } from './crew';
 import { createPatrol } from './crewPatrol';
 import { rushStation } from './rushCrew';
@@ -28,6 +30,97 @@ const motionBounds: Readonly<Record<string, number>> = {
   FlagWave: 0.8,
   FlagReturn: 0.8,
 };
+
+describe('shipwright atlas', () => {
+  // paint.py writes 8-bit RGB or RGBA with the Sub filter on every row.
+  function decode(name: string) {
+    const file = readFileSync(resolve(assetDirectory, name));
+    const width = file.readUInt32BE(16);
+    const height = file.readUInt32BE(20);
+    const channels = file[25] === 6 ? 4 : 3;
+    const chunks = [];
+    for (let at = 8; at < file.length; at += 12 + file.readUInt32BE(at))
+      if (file.toString('ascii', at + 4, at + 8) === 'IDAT')
+        chunks.push(file.subarray(at + 8, at + 8 + file.readUInt32BE(at)));
+    const data = inflateSync(Buffer.concat(chunks));
+    const stride = 1 + channels * width;
+    for (let y = 0; y < height; y++) {
+      if (data[y * stride] !== 1) throw Error(`${name} row ${y} is not Sub filtered`);
+      for (let i = y * stride + 1 + channels; i < (y + 1) * stride; i++)
+        data[i] = (data[i]! + data[i - channels]!) & 255;
+    }
+    /** Mean of a band between two glTF V coordinates, clear of its neighbours. Colour is decoded to linear. */
+    function mean(v0: number, v1: number) {
+      const sum = [0, 0, 0];
+      const rows = [Math.round(v0 * height) + 2, Math.round(v1 * height) - 2] as const;
+      for (let y = rows[0]; y < rows[1]; y++)
+        for (let x = 0; x < width; x++)
+          for (let c = 0; c < 3; c++) {
+            const stored = data[y * stride + 1 + x * channels + c]! / 255;
+            // Only the three-channel colour atlas is sRGB.
+            sum[c]! += channels === 4 ? stored : stored <= 0.04045 ? stored / 12.92 : ((stored + 0.055) / 1.055) ** 2.4;
+          }
+      const [r, g, b] = sum.map((n) => n / ((rows[1] - rows[0]) * width));
+      return { r: r!, g: g!, b: b!, light: 0.2126 * r! + 0.7152 * g! + 0.0722 * b! };
+    }
+    return { width, height, channels, mean };
+  }
+
+  it('keeps both sizes and stacks four plank courses of similar tone in the oak band', () => {
+    const colour = decode('shipwright.png');
+    const surface = decode('surfaces.png');
+    expect([colour.width, colour.height, colour.channels]).toEqual([1024, 1024, 3]);
+    expect([surface.width, surface.height, surface.channels]).toEqual([256, 256, 4]);
+    const course = (1 - oakStartV) / oakCourses;
+    const courses = Array.from({ length: oakCourses }, (_, i) =>
+      colour.mean(oakStartV + i * course, oakStartV + (i + 1) * course),
+    );
+    // The smallest mip levels blend neighbouring courses. Keep them close enough not to band.
+    for (let i = 1; i < oakCourses; i++) {
+      const ratio = courses[i]!.light / courses[i - 1]!.light;
+      expect(ratio).toBeGreaterThan(0.72);
+      expect(ratio).toBeLessThan(1.39);
+    }
+    // Wet oak breaks its edge along the painted roughness, centred on 0.7 in every course.
+    for (let i = 0; i < oakCourses; i++)
+      expect(surface.mean(oakStartV + i * course, oakStartV + (i + 1) * course).g).toBeCloseTo(0.7, 1);
+  });
+
+  it('bleaches the deck paler and greyer than any course of hull planking', () => {
+    const colour = decode('shipwright.png');
+    // The deck planking fills the lower half of its band. Spars and furniture keep the half above.
+    const deck = colour.mean(0.8125, oakStartV);
+    const spar = colour.mean(0.75, 0.8125);
+    expect(deck.light).toBeGreaterThan(1.2 * spar.light);
+    expect(deck.b / deck.r).toBeGreaterThan(1.7 * (spar.b / spar.r));
+    const course = (1 - oakStartV) / oakCourses;
+    for (let i = 0; i < oakCourses; i++) {
+      const oak = colour.mean(oakStartV + i * course, oakStartV + (i + 1) * course);
+      expect(deck.light).toBeGreaterThan(1.9 * oak.light);
+      expect(deck.b / deck.r).toBeGreaterThan(1.7 * (oak.b / oak.r));
+    }
+    expect(deck.light).toBeLessThan(0.36);
+  });
+
+  it('matches the fingerprints recorded by the last export', () => {
+    const recorded = readFileSync(resolve('../assets/blender/ships/exports.sha256'), 'utf8').trim().split('\n');
+    expect(recorded.map((line) => line.slice(66)).sort()).toEqual([
+      'crew-cloth.png',
+      'hero-merchant.glb',
+      'lateen-coaster.glb',
+      'shipwright.png',
+      'surfaces.png',
+      'three-mast-trader.glb',
+    ]);
+    for (const line of recorded) {
+      const name = line.slice(66);
+      const sha = createHash('sha256')
+        .update(readFileSync(resolve(assetDirectory, name)))
+        .digest('hex');
+      expect(`${sha}  ${name}`).toBe(line);
+    }
+  });
+});
 
 describe.each([brig, coaster, trader])('$id export', (spec) => {
   const file = readFileSync(resolve(assetDirectory, spec.id + '.glb'));
@@ -174,7 +267,7 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
     }
   });
 
-  it('isolates the linen and oak swatches on whole triangles across the rig and hull', () => {
+  it('isolates the linen swatch and each oak plank course on whole triangles across the rig and hull', () => {
     const binary = 28 + file.readUInt32LE(12);
     for (const mesh of document.meshes!.filter((m) => /^LOD\d+_(Rig|Hull)$/.test(m.name!))) {
       const primitive = mesh.primitives[0]!;
@@ -184,11 +277,20 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       expect(uv.componentType).toBe(5126);
       const regions = Array.from({ length: uv.count }, (_, i) => {
         const v = file.readFloatLE(start + i * (view.byteStride ?? 8) + 4);
-        return v < linenEndV ? 'linen' : v > oakStartV ? 'oak' : 'other';
+        if (v <= oakStartV) return v < linenEndV ? 'linen' : 'other';
+        // paint.py counts the courses upwards: tide, strake, plank, then the plain oak of spars and fittings.
+        const course = ((1 - v) * oakCourses) / (1 - oakStartV);
+        // shipyard.py keeps two texels clear of each neighbour.
+        if (Math.abs(course - Math.round(course)) * (128 / oakCourses) < 1.9)
+          throw Error(`${mesh.name} samples the edge of a plank course at vertex ${i}`);
+        return ['tide', 'strake', 'plank', 'oak'][Math.floor(course)]!;
       });
-      expect(regions.includes('linen'), mesh.name).toBe(mesh.name!.endsWith('_Rig'));
+      const rig = mesh.name!.endsWith('_Rig');
+      expect(regions.includes('linen'), mesh.name).toBe(rig);
       expect(regions).toContain('other');
-      if (mesh.name!.endsWith('_Hull')) expect(regions).toContain('oak');
+      // Pine spars and tarred yards: no rig samples the oak band. The far hull has too few runs for every course.
+      for (const course of ['tide', 'strake', 'oak']) expect(regions.includes(course), mesh.name).toBe(!rig);
+      expect(regions.includes('plank'), mesh.name).toBe(!rig && !mesh.name!.startsWith('LOD2'));
       const indices = document.accessors![primitive.indices!]!;
       const faces = document.bufferViews![indices.bufferView!]!;
       const offset = binary + (faces.byteOffset ?? 0) + (indices.byteOffset ?? 0);
@@ -198,6 +300,41 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
         if (region(i) !== region(i + 1) || region(i) !== region(i + 2))
           throw Error(`${mesh.name} straddles an atlas boundary at index ${i}`);
       }
+    }
+  });
+
+  it('stains the planking near the waterline only and darkens the cabin glass, not the lanterns', () => {
+    const binary = 28 + file.readUInt32LE(12);
+    const scale = loftScale(spec);
+    function shades(name: string) {
+      const attributes = document.meshes!.find((mesh) => mesh.name === name)!.primitives[0]!.attributes;
+      const color = document.accessors![attributes.COLOR_0!]!;
+      const position = document.accessors![attributes.POSITION!]!;
+      expect([color.type, color.componentType, color.normalized], name).toEqual(['VEC4', 5123, true]);
+      const rgba = document.bufferViews![color.bufferView!]!;
+      const xyz = document.bufferViews![position.bufferView!]!;
+      return Array.from({ length: color.count }, (_, i) => {
+        const at = binary + (rgba.byteOffset ?? 0) + (color.byteOffset ?? 0) + i * (rgba.byteStride ?? 8);
+        const p = binary + (xyz.byteOffset ?? 0) + (position.byteOffset ?? 0) + i * (xyz.byteStride ?? 12);
+        const [r, g, b] = [0, 2, 4].map((channel) => file.readUInt16LE(at + channel) / 65535);
+        return { r: r!, g: g!, b: b!, height: file.readFloatLE(p + 4) * scale.y };
+      });
+    }
+    for (const level of spec.id === 'hero-merchant' ? [0, 1, 2] : [1, 2]) {
+      if (level < 2) {
+        const hull = shades(`LOD${level}_Hull`);
+        // Weed takes more red and blue than green. hull.py clears it by 0.77 m in the common loft.
+        expect(hull.some((v) => Math.abs(v.height) < 0.15 && v.g > 1.03 * v.r && v.g > 1.08 * v.b)).toBe(true);
+        const chroma = (v: (typeof hull)[number]) => Math.max(v.r, v.g, v.b) - Math.min(v.r, v.g, v.b);
+        expect(hull.reduce((least, v) => Math.min(least, v.r, v.g, v.b), 1)).toBeGreaterThan(0.42);
+        expect(hull.reduce((most, v) => (v.height > 0.9 ? Math.max(most, chroma(v)) : most), 0)).toBeLessThan(0.004);
+      }
+      const glass = shades(`LOD${level}_Glass`);
+      const panes = glass.filter((v) => v.r < 0.99);
+      expect(panes.length).toBeGreaterThanOrEqual(8);
+      expect(glass.length).toBeGreaterThan(panes.length);
+      // Against the amber base colour these leave near-black glass, bluer towards the head of a bay.
+      expect(panes.every((pane) => pane.r < 0.09 && pane.b > pane.g && pane.b < 0.75)).toBe(true);
     }
   });
 
