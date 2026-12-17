@@ -1,7 +1,7 @@
 import { ageHours } from '@shared/data/economy/market-book.json';
 import type { PublicQuote } from './markets';
 
-export type Observation = { observedAt: number; source: string; serverTimeMs: number };
+export type Observation = { observedAt: number; source: string; sourceRef?: string | null; serverTimeMs: number };
 export type MarketBook = {
   marketFog: boolean;
   serverTimeMs: number;
@@ -20,7 +20,7 @@ export function age(row?: Partial<Observation>) {
   const hours = Math.max(0, row.serverTimeMs - row.observedAt) / 3600000;
   const text =
     hours < 1 ? Math.floor(hours * 60) + ' min' : hours < 24 ? Math.floor(hours) + ' h' : Math.floor(hours / 24) + ' d';
-  return text + ' · ' + row.source;
+  return text + ' · ' + row.source + (row.sourceRef ? ' · ' + row.sourceRef : '');
 }
 
 export function marketMark(book: MarketBook, port: string, good: string) {

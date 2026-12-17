@@ -607,6 +607,16 @@ final class MarketService
         return $this->apply($this->commission($state, $now), $effects, $key, 'signal', $now)['receipt'];
     }
 
+    /** @param array<string,scalar|null> $details
+     * @return array<string,mixed>
+     */
+    public function settleNote(CaptainState $state, CommandKey $key, int $delta, int $other, array $details, \DateTimeImmutable $now): array
+    {
+        $effects = new Effects(purseDeltaMinor: $delta, receipt: $details, ledger: $delta ? [LedgerLine::silver($delta, 'note:'.$other)] : []);
+
+        return $this->apply($state, $effects, $key, 'market_note', $now)['receipt'];
+    }
+
     /** @return array{state:CaptainState,receipt:array<string,mixed>,receiptId:int} */
     private function apply(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now): array
     {

@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Only newer market observations travel
+
+For each port, accept an NPC hail or player note only when its original `observed_at` is strictly newer than the receiver's observation, whatever the source. Keep a captain's own docking intact on ties. A whole-book gift copies just the newer ports. The buyer sees the ports and dates offered for silver. If any advertised entry would be skipped, refuse the sale before transferring silver.
+
 ## 2026-12-17 — Reference period, never shown as a date
 
 The maintainer chose roughly **1720–1790** as the reference period for ships, trades, routes, ports and factions: brigs and three-masted traders, the Levant trade and the French *caravane*, Ragusan carriers, the Ottoman Alexandria–Istanbul convoy, Barbary corsairs and the Knights of Malta.

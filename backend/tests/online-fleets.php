@@ -26,7 +26,7 @@ $run = $argv[1];
 if (!preg_match('/^[a-f0-9]{10}$/D', $run)) {
     throw new InvalidArgumentException('Invalid journey id.');
 }
-foreach (['book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume'] as $case) {
+foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume'] as $case) {
     $tag = $case.$run;
     $email = 'gsea-'.$tag.'@example.com';
     if ('clear' === $argv[2]) {

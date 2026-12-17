@@ -33,12 +33,16 @@ export class OrderRefused extends Error {
   }
 }
 
+export type NoteOrder = { commandId: string; epoch: number } & (
+  { recipient: string; port: string; priceMinor: number } | { seller: number; offerId: string }
+);
 export async function read<T>(
   path: string,
   order?:
     | Order
     | Refit
     | SignalOrder
+    | NoteOrder
     | { commandId: string; epoch: number; action: 'pay' | 'refuse'; targetId: number; issuedMs: number }
     | { commandId: string; epoch: number; amountMinor: number },
   signal?: AbortSignal,

@@ -1,0 +1,7 @@
+{
+  "radiusKm": 300,
+  "active": "{region} reports {event} affecting {good}.",
+  "due": "Word from {region} warns of {event} affecting {good} soon.",
+  "short": "{town} is short of {good}.",
+  "glut": "{town} has a surplus of {good}."
+}

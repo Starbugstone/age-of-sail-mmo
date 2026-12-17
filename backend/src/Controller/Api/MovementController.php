@@ -67,7 +67,7 @@ final class MovementController
         return $this->act($user, $request, fn (Actor $actor): array => $this->movement->dock($actor, $body->epoch, $port), intent: true);
     }
 
-    #[Route('/api/v1/movement/hail/{target}', name: 'api_movement_hail', requirements: ['target' => '[1-9][0-9]{0,9}'], methods: ['POST'])]
+    #[Route('/api/v1/movement/hail/{target}', name: 'api_movement_hail', requirements: ['target' => '-?[1-9][0-9]{0,9}'], methods: ['POST'])]
     public function hail(#[CurrentUser] ?User $user, Request $request, int $target, #[MapRequestPayload] EpochRequest $body): JsonResponse
     {
         return $this->act($user, $request, fn (Actor $actor): array => $this->movement->hail($actor, $body->epoch, $target), intent: true);

@@ -13,7 +13,7 @@ use Symfony\Component\HttpFoundation\RequestStack;
  * @phpstan-import-type PublicQuote from MarketRules
  * @phpstan-import-type Listing from MarketLeads
  *
- * @phpstan-type Entry array{observedAt:int,source:string,snapshot:array<string,array{quote:PublicQuote,listing:Listing}>}
+ * @phpstan-type Entry array{observedAt:int,source:string,sourceRef?:?string,snapshot:array<string,array{quote:PublicQuote,listing:Listing}>}
  */
 final class MarketBook
 {
@@ -74,7 +74,7 @@ final class MarketBook
         }
     }
 
-    public function observe(?int $account, string $port, int $at, string $source = 'docked', bool $historical = false): void
+    public function observe(?int $account, string $port, int $at, string $source = 'docked', bool $historical = false, ?string $ref = null): int
     {
         $town = $this->world->settlement($port) ?? throw new \LogicException('Unknown port');
         $snapshot = [];
@@ -85,21 +85,31 @@ final class MarketBook
             $session = $this->requests->getSession();
             $book = $session->get(self::SESSION, []);
             if (($book[$port]['observedAt'] ?? -1) < $at) {
-                $book[$port] = ['observedAt' => $at, 'source' => $source, 'snapshot' => $snapshot];
+                $bookBefore = $book[$port] ?? null;
+                $book[$port] = ['observedAt' => $at, 'source' => $source, 'sourceRef' => $ref, 'snapshot' => $snapshot];
                 $session->set(self::SESSION, $book);
+
+                return isset($bookBefore) ? 2 : 1;
             }
 
-            return;
+            return 0;
         }
 
+        return $this->write($account, $port, $at, $source, $ref, $snapshot);
+    }
+
+    /** @param array<string,array{quote:PublicQuote,listing:Listing}> $snapshot */
+    public function write(int $account, string $port, int $at, string $source, ?string $ref, array $snapshot): int
+    {
         // MariaDB evaluates assignments left to right. Compare against the old timestamp throughout.
         $update = 'seeded' === $source ? 'port_id=port_id' : '
             snapshot=IF(VALUES(observed_at)>observed_at,VALUES(snapshot),snapshot),
             source=IF(VALUES(observed_at)>observed_at,VALUES(source),source),
             source_ref=IF(VALUES(observed_at)>observed_at,VALUES(source_ref),source_ref),
             observed_at=GREATEST(observed_at,VALUES(observed_at))';
-        $this->db->executeStatement('INSERT INTO market_book_entry (account_id,port_id,observed_at,source,snapshot)
-            VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE '.$update, [$account, $port, $at, $source, json_encode($snapshot, \JSON_THROW_ON_ERROR)]);
+
+        return (int) $this->db->executeStatement('INSERT INTO market_book_entry (account_id,port_id,observed_at,source,source_ref,snapshot)
+            VALUES (?,?,?,?,?,?) ON DUPLICATE KEY UPDATE '.$update, [$account, $port, $at, $source, $ref, json_encode($snapshot, \JSON_THROW_ON_ERROR)]);
     }
 
     /** @return array<string,Entry> */
@@ -112,8 +122,8 @@ final class MarketBook
             return null === $port ? $guest : array_intersect_key($guest, [$port => true]);
         }
         $entries = [];
-        foreach ($this->db->iterateAssociative('SELECT port_id, observed_at, source, snapshot FROM market_book_entry WHERE account_id=?'.(null === $port ? '' : ' AND port_id=?'), null === $port ? [$account] : [$account, $port]) as $row) {
-            $entries[(string) $row['port_id']] = ['observedAt' => (int) $row['observed_at'], 'source' => (string) $row['source'], 'snapshot' => json_decode((string) $row['snapshot'], true, 16, \JSON_THROW_ON_ERROR)];
+        foreach ($this->db->iterateAssociative('SELECT port_id, observed_at, source, source_ref, snapshot FROM market_book_entry WHERE account_id=?'.(null === $port ? '' : ' AND port_id=?'), null === $port ? [$account] : [$account, $port]) as $row) {
+            $entries[(string) $row['port_id']] = ['observedAt' => (int) $row['observed_at'], 'source' => (string) $row['source'], 'sourceRef' => $row['source_ref'], 'snapshot' => json_decode((string) $row['snapshot'], true, 16, \JSON_THROW_ON_ERROR)];
         }
 
         /** @var array<string,Entry> */
@@ -125,7 +135,7 @@ final class MarketBook
     {
         $out = [];
         foreach ($this->entries($account, $port) as $id => $entry) {
-            $out[$id] = ['observedAt' => $entry['observedAt'], 'source' => $entry['source'], 'goods' => array_map(static fn (array $item) => $item['quote'], $entry['snapshot'])];
+            $out[$id] = ['observedAt' => $entry['observedAt'], 'source' => $entry['source'], 'sourceRef' => $entry['sourceRef'] ?? null, 'goods' => array_map(static fn (array $item) => $item['quote'], $entry['snapshot'])];
         }
 
         return $out;

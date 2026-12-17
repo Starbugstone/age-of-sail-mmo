@@ -166,12 +166,12 @@ final class MovementService
         return null === $report ? $answer : $answer + ['voyage' => $report];
     }
 
-    /** @return array{port: string, epoch: int} */
+    /** @return array{port: string, epoch: int, bookChange:string} */
     public function dock(Actor $actor, int $epoch, string $port): array
     {
         $this->guardGuestPlay($actor);
         $quay = $this->world->settlement($port)['quay'] ?? throw MovementException::of('not_at_quay');
-        $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay, $port): void {
+        $change = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay, $port): int {
             $now = $this->now();
             $ship = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
@@ -181,7 +181,7 @@ final class MovementService
             }
             $newVisit = ($ship['town_walk']['port'] ?? null) !== $port;
             if ($newVisit) {
-                $this->book->observe($actor->userId, $port, $now);
+                $change = $this->book->observe($actor->userId, $port, $now);
                 $ship['town_walk'] = $this->towns->dock($port, $now);
             }
             // Take the last drift off at the actual mooring. A retry at rest is a read.
@@ -195,9 +195,13 @@ final class MovementService
             } elseif ($newVisit) {
                 $this->store->walk($ship['id'], $ship['town_walk']);
             }
+
+            return $change ?? 0;
         });
 
-        return ['port' => $port, 'epoch' => $epoch];
+        return ['port' => $port, 'epoch' => $epoch, 'bookChange' => match ($change) {
+            1 => 'New entry', 2 => 'Replaced entry', default => 'Already current',
+        }];
     }
 
     /** @return array{anchored:bool,serverTimeMs:int} */
@@ -229,15 +233,73 @@ final class MovementService
         });
     }
 
-    /** @return array{untilMs: int} */
+    /** Both captain locks are held. Evaluate both leases and plans at the same instant. */
+    public function meeting(int $caller, int $epoch, int $other): \DateTimeImmutable
+    {
+        $ids = [$caller, $other];
+        sort($ids);
+        foreach ($ids as $id) {
+            $ships[$id] = $this->store->lock($id) ?? throw MovementException::of('out_of_range');
+        }
+        foreach ($ships as $id => $ship) {
+            $voyages[$id] = $this->voyages->lock($ship['id']);
+        }
+        $time = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        $now = (int) $time->format('Uv');
+        foreach ($ships as $id => $ship) {
+            $this->claim($ship, $caller === $id ? $epoch : $ship['epoch'], $now);
+            [$positions[$id]] = $this->currentPose($voyages[$id], $ship, $now);
+        }
+        $a = $positions[$caller];
+        $b = $positions[$other];
+        $port = $ships[$caller]['town_walk']['port'] ?? null;
+        $there = $ships[$other]['town_walk']['port'] ?? null;
+        if ($port !== $there || (null === $port && hypot($a->x - $b->x, $a->z - $b->z) > 1500)) {
+            throw MovementException::of('out_of_range');
+        }
+
+        return $time;
+    }
+
+    /** @return array{untilMs:int,news?:string,bookChange?:string} */
     public function hail(Actor $actor, int $epoch, int $target): array
     {
         $guests = $this->guardGuestPlay($actor);
 
-        return $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $target, $guests): array {
+        return $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $target, $guests): array {
             $now = $this->now();
             $ship = $this->claim($row, $epoch, $now);
             $pose = $ship['plan']->evaluate($now);
+            if ($target < 0) {
+                [$pose] = $this->currentPose($actor->isGuest() ? null : $this->voyages->lock($ship['id']), $ship, $now);
+                foreach ($this->shipping->nearbyFleet($pose, $now) as $contact) {
+                    $npc = $contact['ship'];
+                    if (-$npc['id'] !== $target || $contact['range'] > 1500) {
+                        continue;
+                    }
+                    $db = $this->captains->connection();
+                    $pirate = null !== $actor->userId && (int) $db->fetchOne('SELECT reputation FROM fleet_standing WHERE user_id = ?', [$actor->userId]) < 0;
+                    $lane = $contact['lane'];
+                    $start = $contact['plan']['startMs'];
+                    $back = $now >= $start + $lane['trip'];
+                    $port = $lane[$back ? 'b' : 'a'];
+                    $departure = $start + ($back ? $lane['trip'] : 0);
+                    $answer = ['untilMs' => $now + 12000];
+                    if ($pirate || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
+                        return $answer;
+                    }
+                    // Departure is constant for this leg. The strict upsert is also the replay guard.
+                    $changed = $this->book->observe($actor->userId, $port, $departure, 'hail', true, $npc['name']);
+
+                    if (!$changed) {
+                        return $answer + ['news' => 'No newer news.'];
+                    }
+                    $label = 1 === $changed ? 'New entry' : 'Replaced entry';
+
+                    return $answer + ['bookChange' => $label, 'news' => $label.' · '.($this->world->settlement($port)['name'] ?? $port).' · '.$npc['name']];
+                }
+                throw MovementException::of('out_of_range');
+            }
             $other = $target === $ship['id'] ? null : $this->store->liveTarget($target, $ship['scene_id'], $now, $guests)?->evaluate($now);
             if (null === $other || hypot($pose->x - $other->x, $pose->z - $other->z) > 1500) {
                 throw MovementException::of('out_of_range');

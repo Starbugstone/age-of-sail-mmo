@@ -18,7 +18,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | 2     | [x] Offline voyages cannot be attacked, rules for going offline                | none       |
 | 3     | [x] Pirate tolls on silver aboard (the reason to bank)                         | 1, 2       |
 | 4     | [x] Fleet market book, docking snapshots and chart layer behind a flag          | 0          |
-| 5     | Information spreads: NPC hails, player notes with sale limits, rumours         | 4          |
+| 5     | [x] Information spreads: NPC hails, player notes with sale limits, rumours     | 4          |
 | 6     | Prices with causes, fog A/B playtest, keep-or-drop decision                    | 5          |
 | 7     | Cannons, powder and shot: equipment with weight and cost                       | none       |
 | 8     | Kraken prototype in the lab (local authority)                                  | 7          |
@@ -195,6 +195,8 @@ Each account keeps one book. A captain who docks writes an exact snapshot of tha
 ---
 
 ## Phase 5: information spreads
+
+- [x] [Market news and notes](economy.md#market-news-and-notes). An NPC hail or another player's note writes a port only if its original `observed_at` is strictly newer than the receiver's entry, including a docking. A tie keeps the entire existing entry. Gifts skip unchanged ports. A sale fails before payment if any advertised entry no longer qualifies.
 
 **Steps**
 

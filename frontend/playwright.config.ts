@@ -63,7 +63,12 @@ const fixtures =
 // The online build needs the backend and Mailpit, so "all" (the demo suites) leaves it out.
 const online: Project = {
   name: 'online',
-  testMatch: ['online.spec.ts', 'journeys-bank.spec.ts', 'journeys-market-book.spec.ts'],
+  testMatch: [
+    'online.spec.ts',
+    'journeys-bank.spec.ts',
+    'journeys-market-book.spec.ts',
+    'journeys-market-notes.spec.ts',
+  ],
   timeout: 3 * MINUTE,
 };
 // The visual review (.claude/skills/ocean-lab-verify/journeys/visual-review.md) is run by review.sh:

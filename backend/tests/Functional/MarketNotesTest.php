@@ -1,0 +1,279 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Captain\CaptainRoster;
+use App\Economy\LedgerAudit;
+use App\Market\MarketBook;
+use App\Market\MarketNotes;
+use App\Market\MarketRefusal;
+use App\Market\Tavern;
+use App\Movement\Actor;
+use App\Movement\MovementData;
+use App\Movement\MovementService;
+use App\Movement\Shipping;
+use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+final class MarketNotesTest extends WebCase
+{
+    use ClockSensitiveTrait;
+
+    private const PORT = 'gn-3164603';
+    private const NOW = 1797163200000;
+
+    private function sailor(string $name): Actor
+    {
+        $user = $this->user($name);
+        $id = static::getContainer()->get(CaptainRoster::class)->commission($user, $name, self::PORT);
+        $actor = Actor::captain((int) $user->getId(), $id);
+        static::getContainer()->get(MovementService::class)->join($actor, 'sea:mediterranean', 'hero-merchant');
+
+        return $actor;
+    }
+
+    private function book(): MarketBook
+    {
+        return static::getContainer()->get(MarketBook::class);
+    }
+
+    /** @return array{commandId:string,epoch:int,seller:int,offerId:string} */
+    private function offer(Actor $seller, int $price = 100, string $port = self::PORT): array
+    {
+        $notes = static::getContainer()->get(MarketNotes::class);
+        $receipt = $notes->send((int) $seller->userId, (int) $seller->captainId, ['commandId' => bin2hex(random_bytes(12)), 'epoch' => 1, 'recipient' => 'Receiver', 'priceMinor' => $price, 'port' => $port]);
+
+        return ['commandId' => bin2hex(random_bytes(12)), 'epoch' => 1, 'seller' => (int) $seller->captainId, 'offerId' => $receipt['offerId']];
+    }
+
+    private function refused(string $reason, callable $fn): void
+    {
+        try {
+            $fn();
+            self::fail('Expected '.$reason);
+        } catch (MarketRefusal $e) {
+            self::assertSame($reason, $e->reason);
+        }
+    }
+
+    public function testAgeAndSale(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $seller = $this->sailor('Bianca');
+        $buyer = $this->sailor('Receiver');
+        $book = $this->book();
+        $accept = static::getContainer()->get(MarketNotes::class)->send(...);
+        $u = (int) $buyer->userId;
+        $id = (int) $buyer->captainId;
+        $book->observe($u, self::PORT, self::NOW + 1);
+        $before = $book->entries($u);
+        foreach ([0, 1] as $age) {
+            $book->observe($seller->userId, self::PORT, self::NOW + $age);
+            $order = $this->offer($seller);
+            $this->refused('note_stale', fn () => $accept($u, $id, $order));
+            self::assertSame($before, $book->entries($u));
+        }
+        $this->refused('note_price', fn () => $this->offer($seller, 10001));
+        $book->observe($seller->userId, self::PORT, self::NOW + 2);
+        $order = $this->offer($seller);
+        $this->db()->update('fleet_standing', ['reputation' => -1], ['user_id' => $seller->userId]);
+        $this->refused('note_faction', fn () => $this->offer($seller));
+        $this->refused('note_faction', fn () => $accept($u, $id, $order));
+        $this->db()->update('fleet_standing', ['reputation' => 0], ['user_id' => $seller->userId]);
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE counterparty LIKE 'note:%'"));
+        $receipt = $accept($u, $id, $order);
+        self::assertSame($receipt, $accept($u, $id, $order));
+        self::assertSame([-100, 100], array_map('intval', $this->db()->fetchFirstColumn("SELECT delta FROM ledger_entry WHERE counterparty LIKE 'note:%' ORDER BY delta")));
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM audit_event WHERE type='account.note_sale'"));
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+        $entry = $book->entries($u)[self::PORT];
+        self::assertSame(['shared', 'Bianca', self::NOW + 2], [$entry['source'], $entry['sourceRef'] ?? null, $entry['observedAt']]);
+    }
+
+    public function testWholeBookAndDailyLimits(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $seller = $this->sailor('Bianca');
+        $buyer = $this->sailor('Receiver');
+        $book = $this->book();
+        $ports = $book->seeds(self::PORT);
+        $accept = static::getContainer()->get(MarketNotes::class)->send(...);
+        $u = (int) $buyer->userId;
+        $id = (int) $buyer->captainId;
+        foreach ($ports as $i => $port) {
+            $book->observe($seller->userId, $port, self::NOW + 2 + $i);
+            $book->observe($u, $port, self::NOW + 3);
+        }
+        $before = $book->entries($seller->userId);
+        $receipt = $accept($u, $id, $this->offer($seller, 0, '*'));
+        self::assertSame(2, $receipt['entries']);
+        self::assertSame($before, $book->entries($seller->userId));
+        foreach ($ports as $i => $port) {
+            self::assertSame($i > 1 ? 'shared' : 'docked', $book->entries($u)[$port]['source']);
+        }
+        for ($i = 1; $i <= 10; ++$i) {
+            $book->observe($seller->userId, self::PORT, self::NOW + 5 + $i);
+            $accept($u, $id, $this->offer($seller));
+        }
+        $book->observe($seller->userId, self::PORT, self::NOW + 20);
+        $this->refused('note_sold_limit', fn () => $accept($u, $id, $this->offer($seller)));
+        $third = $this->sailor('Carlo');
+        $book->observe($third->userId, self::PORT, self::NOW + 21);
+        $this->refused('note_bought_limit', fn () => $accept($u, $id, $this->offer($third)));
+        self::assertSame(1, $accept($u, $id, $this->offer($third, 0))['entries']);
+    }
+
+    public function testPaidBundleRollsBackWhenBuyerDocksAfterOffer(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $seller = $this->sailor('Bianca');
+        $buyer = $this->sailor('Receiver');
+        $book = $this->book();
+        $ports = $book->seeds(self::PORT);
+        sort($ports);
+        foreach ($ports as $port) {
+            $book->observe($seller->userId, $port, self::NOW + 1);
+        }
+        $order = $this->offer($seller, 100, '*');
+        $book->observe($buyer->userId, $ports[3], self::NOW + 2);
+        $before = $book->entries($buyer->userId);
+        $notes = static::getContainer()->get(MarketNotes::class);
+        $this->refused('note_stale', fn () => $notes->send((int) $buyer->userId, (int) $buyer->captainId, $order));
+        self::assertSame($before, $book->entries($buyer->userId));
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE counterparty LIKE 'note:%'"));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(note_counts) FROM fleet_standing'));
+    }
+
+    public function testPositionRecheckedAfterOffer(): void
+    {
+        $seller = $this->sailor('Bianca');
+        $buyer = $this->sailor('Receiver');
+        $order = $this->offer($seller);
+        $actor = (int) $this->db()->fetchOne('SELECT id FROM movement_actor WHERE captain_id=?', [$buyer->captainId]);
+        $this->moveToIonian($actor);
+        $this->expectException(\App\Movement\MovementException::class);
+        static::getContainer()->get(MarketNotes::class)->send((int) $buyer->userId, (int) $buyer->captainId, $order);
+    }
+
+    public function testMerchantDepartureAndReplay(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $actor = $this->sailor('Bianca');
+        $pose = static::getContainer()->get(MovementData::class)->spawn();
+        $movement = static::getContainer()->get(MovementService::class);
+        foreach (static::getContainer()->get(Shipping::class)->nearbyFleet($pose, self::NOW) as $entry) {
+            if ($entry['range'] > 1500 || 'Merchants' !== $entry['ship']['faction']) {
+                continue;
+            }
+            $target = -$entry['ship']['id'];
+            $start = $entry['plan']['startMs'];
+            $trip = $entry['lane']['trip'];
+            $back = self::NOW - $start >= $trip;
+            $port = $entry['lane'][$back ? 'b' : 'a'];
+            $this->db()->delete('market_book_entry', ['account_id' => $actor->userId]);
+            $signals = static::getContainer()->get(\App\Faction\SignalService::class);
+            $signals->standing((int) $actor->userId, true);
+            $this->db()->update('fleet_standing', ['reputation' => -1], ['user_id' => $actor->userId]);
+            $movement->hail($actor, 1, $target);
+            self::assertSame([], $this->book()->entries($actor->userId));
+            $this->db()->update('fleet_standing', ['reputation' => 0], ['user_id' => $actor->userId]);
+            self::assertSame('New entry', $movement->hail($actor, 1, $target)['bookChange'] ?? null);
+            $row = $this->book()->entries($actor->userId)[$port];
+            self::assertSame('hail', $row['source']);
+            self::assertSame($start + ($back ? $trip : 0), $row['observedAt']);
+            self::assertSame('No newer news.', $movement->hail($actor, 1, $target)['news'] ?? null);
+            $this->book()->observe($actor->userId, $port, self::NOW + 1);
+            $own = $this->book()->entries($actor->userId);
+            $movement->hail($actor, 1, $target);
+            self::assertSame($own, $this->book()->entries($actor->userId));
+
+            return;
+        }
+        self::fail('Missing Venice merchant');
+    }
+
+    public function testTavernHasNoPrices(): void
+    {
+        $rules = new \App\Market\MarketRules(dirname(__DIR__, 3).'/shared/data');
+        $events = $rules->events();
+        $event = $events->between(990000, 991000)[0];
+        $port = $events->ports($event['region'])[0];
+        $tavern = static::getContainer()->get(Tavern::class);
+        $lines = $tavern->eventsAt($port, $event['start'] - 24, $rules);
+        $region = $events->regionName($event['region']);
+        self::assertStringContainsString($region, implode(' ', $lines));
+        self::assertStringNotContainsString($region, implode(' ', $tavern->eventsAt($port, $event['start'] - 25, $rules)));
+        self::assertStringNotContainsString($region, implode(' ', $tavern->eventsAt($port, $event['end'], $rules)));
+        self::assertNotEmpty($lines);
+        self::assertLessThanOrEqual(3, count($lines));
+        self::assertDoesNotMatchRegularExpression('/[0-9]/', implode(' ', $lines));
+    }
+
+    #[SkipDatabaseRollback]
+    public function testTwoConnectionsRaceForLastPurchase(): void
+    {
+        $db = $this->db();
+        $actors = [];
+        try {
+            $actors[] = $buyer = $this->sailor('Receiver');
+            $actors[] = $first = $this->sailor('Bianca');
+            $actors[] = $second = $this->sailor('Carlo');
+            $id = (int) $buyer->userId;
+            $b = (int) $buyer->captainId;
+            $ms = (int) (new \DateTimeImmutable())->format('Uv');
+            $this->book()->observe($first->userId, self::PORT, $ms + 1);
+            $this->book()->observe($second->userId, self::PORT, $ms + 2);
+            $one = $this->offer($first);
+            $order = $this->offer($second);
+            $db->update('fleet_standing', ['note_counts' => json_encode(['day' => intdiv($ms, 86400000), 'bought' => 9, 'sold' => 0], JSON_THROW_ON_ERROR)], ['user_id' => $id]);
+            $db->beginTransaction();
+            static::getContainer()->get(MarketNotes::class)->send($id, $b, $one);
+            $worker = <<<'WORKER'
+                require 'tests/bootstrap.php';
+                $kernel = new App\Kernel('test', true);
+                $kernel->boot();
+                $container = $kernel->getContainer()->get('test.service_container');
+                echo $container->get('doctrine.dbal.default_connection')->fetchOne('SELECT CONNECTION_ID()'), "\n";
+                try {
+                    $container->get(App\Market\MarketNotes::class)->send((int) $argv[1], (int) $argv[2], json_decode($argv[3], true));
+                } catch (App\Market\MarketRefusal $e) {
+                    echo $e->reason;
+                }
+                WORKER;
+            $process = proc_open([PHP_BINARY, '-r', $worker, (string) $id, (string) $b, json_encode($order, \JSON_THROW_ON_ERROR)], [1 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($process);
+            try {
+                $connection = (int) fgets($pipes[1]);
+                $until = microtime(true) + 1;
+                do {
+                    $query = $db->fetchOne('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = ?', [$connection]);
+                    if (str_contains((string) $query, 'fleet_standing')) {
+                        break;
+                    }
+                    usleep(1000);
+                } while (microtime(true) < $until);
+                self::assertStringContainsString('fleet_standing', (string) $query);
+                $db->commit();
+                self::assertSame('note_bought_limit', stream_get_contents($pipes[1]));
+            } finally {
+                fclose($pipes[1]);
+                proc_close($process);
+            }
+            self::assertSame(10, (int) $db->fetchOne("SELECT JSON_VALUE(note_counts, '$.bought') FROM fleet_standing WHERE user_id=?", [$id]));
+            self::assertSame(1, (int) $db->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE captain_id=? AND counterparty LIKE 'note:%'", [$b]));
+        } finally {
+            if ($db->isTransactionActive()) {
+                $db->rollBack();
+            }
+            foreach ($actors as $actor) {
+                $db->delete('audit_event', ['subject_id' => $actor->userId]);
+                $db->delete('user_account', ['id' => $actor->userId]);
+            }
+            if (isset($one)) {
+                $db->executeStatement("DELETE FROM audit_event WHERE type='account.note_sale' AND JSON_VALUE(context, '$.offerId')=?", [$one['offerId']]);
+            }
+        }
+    }
+}
