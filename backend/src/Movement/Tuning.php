@@ -40,6 +40,9 @@ final class Tuning
         public readonly float $channelTurnDeg = 18.0,
         public readonly float $tackHalfWidthM = 600.0,
         public readonly float $tackOpenWaterM = 1600.0,
+        public readonly float $stopRadiusM = 5.0,
+        public readonly float $stopSpeedMs = 0.05,
+        public readonly float $sailChangeSec = 5.0,
     ) {
         if ($voyageStepMs <= 0 || $voyageStepMs > $segmentMaxMs) {
             throw new \InvalidArgumentException('voyageStepMs must be positive and at most segmentMaxMs.');
@@ -52,6 +55,9 @@ final class Tuning
         }
         if ($channelShoreM <= 0 || $channelLookAheadM < 0 || $channelArriveM <= 0 || $channelArriveM > $waypointArriveM || $channelTurnDeg <= 0 || $channelTurnDeg > 180) {
             throw new \InvalidArgumentException('Invalid channel manoeuvring limits.');
+        }
+        if ($stopRadiusM <= 0 || $stopSpeedMs <= 0 || $sailChangeSec <= 0) {
+            throw new \InvalidArgumentException('Invalid waypoint approach settings.');
         }
         if ($tackHalfWidthM <= 0 || $tackOpenWaterM <= $tackHalfWidthM) {
             throw new \InvalidArgumentException('A tack needs room to turn in open water.');
@@ -87,6 +93,9 @@ final class Tuning
             Json::float($a['channelTurnDeg'] ?? null),
             Json::float($a['tackHalfWidthM'] ?? null),
             Json::float($a['tackOpenWaterM'] ?? null),
+            Json::float($a['stopRadiusM'] ?? null),
+            Json::float($a['stopSpeedMs'] ?? null),
+            Json::float($a['sailChangeSec'] ?? null),
         );
     }
 }

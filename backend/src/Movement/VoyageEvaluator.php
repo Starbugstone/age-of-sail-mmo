@@ -8,8 +8,8 @@ use App\Weather\WeatherHistory;
 
 /**
  * Deterministic voyage evaluation (docs/movement-sync.md#offline-voyages). A voyage is a sequence
- * of voyageStepMs steps aligned to its start time. Each step is one Planner::plan() call per
- * waypoint stretch from the current pose, following the pilot’s order. The resulting legs are
+ * of voyageStepMs steps aligned to its start time. Each step consists of Planner::plan() calls from the
+ * current pose at each waypoint or change of propulsion. The resulting legs are
  * the same Legs that Trajectory evaluates and a plan carries. Online plans, offline gaps and
  * observers all read the same legs, so a reconnect never moves the ship.
  *
@@ -153,6 +153,16 @@ final class VoyageEvaluator
                 return null;
             }
             $seconds += $channelM / max($rowing, 0.05) + ($length - $channelM) / max($speed, 0.05);
+            if ($i === $n - 1) {
+                // Replace the last stretch at passage speed with its estimated coast.
+                // Once the published plan includes arrival, the owner gets its exact time.
+                $v = ($channelM === $length ? $rowing : $speed) / $voyage->groundScale;
+                $inertia = Sailing::inertia(Sailing::massRatio($hull, $loadFraction));
+                $tau = Sailing::responseTimeSec($hull, $voyage, $inertia, 'furled', true);
+                if ($v > $tuning->stopSpeedMs) {
+                    $seconds += $tau * (log($v / $tuning->stopSpeedMs) - 1 + $tuning->stopSpeedMs / $v);
+                }
+            }
             $x = $wp['x'];
             $z = $wp['z'];
         }
@@ -226,37 +236,52 @@ final class VoyageEvaluator
         $t = $from->t;
         $index = $from->index;
         $sailed = $from->sailedM;
+        $approach = new VoyageApproach($tuning, $this->data->voyage(), $hull, $load);
+        $departureEnd = $course->t0 + ($course->start->v <= $tuning->stopSpeedMs ? (int) round(1000 * $tuning->sailChangeSec) : 0);
         $legs = [];
         $passes = [];
         $wind = null;
         $heading = null;
         $firstRowing = null;
         $end = null;
-        // Each pass either reaches a waypoint or uses the rest of the step, so this is bounded.
-        for ($guard = $count + 2; null === $end && $guard > 0; --$guard) {
-            if ($t >= $nextT) {
-                break;
-            }
+        $windIndex = null;
+        $w = null;
+        // Allow one departure and a bounded number of approach corrections in addition to the marks.
+        $corrections = 0;
+        while (null === $end && $t < $nextT) {
             $wp = $course->waypoints[$index];
             $close = $this->data->coastGuard()->inChannel($p->x, $p->z, $wp['x'], $wp['z'], $tuning);
             $arriveM = $close ? $tuning->channelArriveM : $tuning->waypointArriveM;
-            if (hypot($wp['x'] - $p->x, $wp['z'] - $p->z) <= $arriveM) {
-                ++$index;
-                if ($index >= $count) {
-                    $end = [VoyageCheckpoint::ARRIVED, 'arrived'];
-                } else {
-                    $passes[] = ['atMs' => $t, 'index' => $index];
-                }
+            $final = $index === $count - 1;
+            $distance = hypot($wp['x'] - $p->x, $wp['z'] - $p->z);
+            if (!$final && $distance <= $arriveM) {
+                $passes[] = ['atMs' => $t, 'index' => ++$index];
                 continue;
             }
-            $w = $this->wind->at($course->sceneId, $p->x, $p->z, $windAtMs, $this->reads);
+            if ($final && $distance <= $tuning->stopRadiusM && $p->v <= $tuning->stopSpeedMs) {
+                ++$index;
+                $end = [VoyageCheckpoint::ARRIVED, 'arrived'];
+                break;
+            }
+            if (null === $w || $windIndex !== $index) {
+                $w = $this->wind->at($course->sceneId, $p->x, $p->z, $windAtMs, $this->reads);
+                $windIndex = $index;
+            }
             $intent = $this->pilot->order($course, $index, $p, $hull, $w, $close);
+            $starting = $t < $departureEnd && 'full' === $intent->sails;
+            $intent = $approach->trim($intent, $p, $final ? $distance : INF, $starting, $close);
             $wind ??= $w;
             $heading ??= $intent->headingDeg;
             $firstRowing ??= $intent->rowing;
-            $path = $planner->plan($t, $p, $intent, $hull, $load, $w, $nextT);
-            $hitMs = $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
-            $run = null === $hitMs ? $path->legs : self::truncate($path->legs, $hitMs);
+            $until = $starting ? min($nextT, $departureEnd) : $nextT;
+            $path = $planner->plan($t, $p, $intent, $hull, $load, $w, $until);
+            $hitMs = $final ? null : $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
+            $keepMs = $hitMs;
+            if ($final && $corrections < 32) {
+                $keepMs = $approach->changeMs($p, $path->legs, $intent, $distance);
+                ++$corrections;
+            }
+            $run = null === $keepMs ? $path->legs : self::truncate($path->legs, $keepMs);
             if ([] !== $run) {
                 $run[0] = $run[0]->withDrive($intent->rowing ? 'oars' : $intent->sails);
             }
@@ -266,20 +291,15 @@ final class VoyageEvaluator
             $t += $runMs;
             $legs = [...$legs, ...$run];
             if (null !== $hitMs) {
-                ++$index;
-                if ($index >= $count) {
-                    $end = [VoyageCheckpoint::ARRIVED, 'arrived'];
-                } else {
-                    $passes[] = ['atMs' => $t, 'index' => $index];
-                }
-            } elseif (\in_array($path->end, [CoastGuard::COAST, CoastGuard::EDGE], true) || 0 === $runMs) {
+                $passes[] = ['atMs' => $t, 'index' => ++$index];
+            } elseif (0 === $runMs || ($t === $path->endMs && \in_array($path->end, [CoastGuard::COAST, CoastGuard::EDGE], true))) {
                 $end = [VoyageCheckpoint::STOPPED, CoastGuard::EDGE === $path->end ? CoastGuard::EDGE : CoastGuard::COAST];
             }
         }
         if (null === $end) {
             $next = new VoyageCheckpoint($from->step + 1, $nextT, $p, $index, VoyageCheckpoint::SAILING, $sailed);
         } else {
-            // The ship stops dead where the voyage ends, as a plan does at the coast.
+            // Only residual drift remains at arrival. A coast or edge is still a hard stop.
             $rest = new Pose($p->x, $p->z, $p->h, 0.0);
             $next = new VoyageCheckpoint($from->step + 1, $nextT, $rest, $index, $end[0], $sailed, $t, $end[1], $from->step);
         }
@@ -288,7 +308,7 @@ final class VoyageEvaluator
     }
 
     /** A local pilot may lose its render loop. Limit its existing coast-checked path
-     * to the same closest approach as a voyage, without granting an offline voyage.
+     * to closest approach, without granting an offline voyage.
      *
      * @param Waypoint $stop
      */

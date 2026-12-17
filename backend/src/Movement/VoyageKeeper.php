@@ -187,7 +187,7 @@ final class VoyageKeeper
      *
      * @return VoyageAnswer
      */
-    public function answer(array $row, ?VoyageState $state): array
+    public function answer(array $row, ?VoyageState $state, Plan $plan): array
     {
         $course = VoyageStore::course($row);
         $status = null === $state ? $row['status'] : $state->status;
@@ -196,6 +196,7 @@ final class VoyageKeeper
         $total = $course?->lengthM() ?? 0.0;
         $seconds = match (true) {
             VoyageCheckpoint::ARRIVED === $status => 0,
+            null !== $state && $state->sailing() && Plan::ARRIVED === $plan->end => (int) ceil(($plan->endMs - $state->t) / 1000),
             null !== $state && $state->sailing() && null !== $state->remainingSeconds => (int) ceil($state->remainingSeconds),
             default => null,
         };

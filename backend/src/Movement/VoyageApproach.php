@@ -1,0 +1,113 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Movement;
+
+/** Time the same changes of sail as the local pilot, inside a server voyage step. */
+final class VoyageApproach
+{
+    private readonly float $coastSec;
+    private readonly float $reefAtM;
+
+    public function __construct(
+        private readonly Tuning $tuning,
+        private readonly Voyage $voyage,
+        private readonly Hull $hull,
+        float $load,
+    ) {
+        $inertia = Sailing::inertia(Sailing::massRatio($hull, $load));
+        $this->coastSec = round(Sailing::responseTimeSec($hull, $voyage, $inertia, 'furled', true), 6);
+        $this->reefAtM = $this->runOut($hull->maxSpeedMs) + $voyage->groundScale * $hull->maxSpeedMs * $tuning->sailChangeSec;
+    }
+
+    /** Integral of the planner's furled speed curve down to the local pilot's stop speed. */
+    private function runOut(float $speed): float
+    {
+        return $this->voyage->groundScale * $this->coastSec * max(0.0, $speed - $this->tuning->stopSpeedMs);
+    }
+
+    public function trim(Intent $order, Pose $p, float $distance, bool $starting, bool $channel): Intent
+    {
+        if ($distance <= $this->reefAtM) {
+            $turn = abs(Sailing::angleDelta($p->h, deg2rad($order->headingDeg)));
+            $short = $distance - $this->runOut($p->v);
+            // Within the stopping distance, take all way off. Leave the helm alone
+            // inside the circle so a slight overrun doesn't spin the ship around.
+            if ($distance <= $this->tuning->stopRadiusM) {
+                return Intent::hold($p->h);
+            }
+            // The channel planner already pivots on opposed sweeps before pulling.
+            $lineUp = !$channel && $distance <= $this->runOut($this->hull->maxSpeedMs) && $turn > M_PI / 12;
+            if ($short <= 0.1 || $lineUp) {
+                return new Intent(0, $order->headingDeg, 'furled', false);
+            }
+            // A turn can shorten the coast. Finish the last few metres under sweeps.
+            if ($distance < 2 * $this->hull->capsuleLengthM && $p->v <= $this->hull->rowingSpeedMs) {
+                return new Intent(0, $order->headingDeg, 'furled', true);
+            }
+        }
+        if ('full' === $order->sails && ($starting || $distance <= $this->reefAtM)) {
+            return new Intent(0, $order->headingDeg, 'reefed', false);
+        }
+
+        return $order;
+    }
+
+    /**
+     * Time to the next rig or helm decision on the final leg. A turn changes
+     * the bearing and the ground scale, so sight the mark again after turning.
+     *
+     * @param list<Leg> $legs
+     */
+    public function changeMs(Pose $p, array $legs, Intent $order, float $distance): int
+    {
+        $total = Trajectory::durationMs($legs);
+        if (0 === $total || $distance > $this->reefAtM + $total / 1000 * $this->voyage->groundScale * max($p->v, $this->hull->maxSpeedMs)) {
+            return $total;
+        }
+        $coasting = 'furled' === $order->sails && !$order->rowing;
+        if ($coasting && $p->v > $this->tuning->stopSpeedMs) {
+            $total = min($total, (int) ceil(1000 * $this->coastSec * log($p->v / $this->tuning->stopSpeedMs)));
+        }
+        $turnMs = 0;
+        foreach ($legs as $leg) {
+            if (0.0 === $leg->w) {
+                break;
+            }
+            $turnMs += $leg->ms;
+        }
+        if ($turnMs > 0) {
+            return min($total, $turnMs);
+        }
+        if ($coasting) {
+            return $total;
+        }
+
+        // A straight run can reach the reef or furl point between two polls.
+        // Include acceleration during the run, retaining the speed at its end.
+        $leg = $legs[0];
+        $reef = 'full' === $order->sails;
+        $reached = function (int $ms) use ($p, $leg, $distance, $reef): bool {
+            $q = Trajectory::advance($p, $leg, $ms / 1000);
+            $reserve = $reef ? $this->reefAtM : $this->runOut($q->v);
+
+            return hypot($q->x - $p->x, $q->z - $p->z) + $reserve >= $distance;
+        };
+        if (!$reached($total)) {
+            return $total;
+        }
+        $lo = 0;
+        $hi = $total;
+        while ($hi - $lo > 1) {
+            $mid = intdiv($lo + $hi, 2);
+            if ($reached($mid)) {
+                $hi = $mid;
+            } else {
+                $lo = $mid;
+            }
+        }
+
+        return $hi;
+    }
+}

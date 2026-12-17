@@ -8,6 +8,7 @@ use App\Movement\MovementWind;
 use App\Movement\Pose;
 use App\Movement\Sailing;
 use App\Movement\StraightRouteLegs;
+use App\Movement\Trajectory;
 use App\Movement\VoyageCheckpoint;
 use App\Movement\VoyageCourse;
 use App\Movement\VoyageEvaluator;
@@ -92,6 +93,72 @@ final class VoyagePilotTest extends TestCase
         self::assertSame('full', $order(140, 12.4)->sails);
         self::assertSame('reefed', $order(140, 40)->sails);
         self::assertSame(16.7, $order(73, 12.4)->headingDeg);
+    }
+
+    public function testThePilotReefsAndCoastsToRestUsingTheLoadedHullResponse(): void
+    {
+        $data = MovementFixtures::data();
+        $db = $this->createStub(Connection::class);
+        $db->method('fetchAllAssociative')->willReturn([]);
+        $weather = new RegionalWeather(new WeatherRegions(MovementFixtures::sharedDataDir()), new WeatherStore($db), 1000);
+        $wind = new MovementWind($data, $weather);
+        $pilot = new VoyageEvaluator($data, $wind);
+        $p = new Pose(219300, -55660, M_PI / 2, 0);
+        $hull = $data->hull('hero-merchant') ?? throw new \LogicException();
+        foreach ([0, 1000] as $load) {
+            $mark = ['x' => $p->x + 540, 'z' => $p->z];
+            $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $p, [$mark], 'full', $hull->id, $load);
+            $cp = VoyageCheckpoint::start($course);
+            $plan = $pilot->plan($course, $cp, 1, 1, 1);
+            self::assertSame('reefed', $plan->intent->sails);
+            self::assertSame(5000, $plan->legs[0]->ms);
+            self::assertSame('full', $plan->legs[1]->drive);
+            $tau = Sailing::responseTimeSec($hull, $data->voyage(), Sailing::inertia(Sailing::massRatio($hull, $load / 1000)), 'furled', true);
+            $pose = $p;
+            $drives = [];
+            while ($cp->sailing() && $cp->step < 4) {
+                $step = $pilot->step($course, $cp);
+                foreach ($step->legs as $leg) {
+                    if (null !== $leg->drive && end($drives) !== $leg->drive) {
+                        $drives[] = $leg->drive;
+                    }
+                    if ('furled' === end($drives)) {
+                        self::assertSame(0.0, $leg->vt);
+                        self::assertEqualsWithDelta($tau, $leg->tau, 1e-6);
+                        $runOut = $data->voyage()->groundScale * $tau * ($pose->v - $data->tuning()->stopSpeedMs);
+                        self::assertEqualsWithDelta($mark['x'] - $pose->x, $runOut, 0.1);
+                    }
+                    $pose = Trajectory::advance($pose, $leg, $leg->ms / 1000);
+                }
+                $cp = $step->next;
+            }
+            self::assertSame(['reefed', 'full', 'reefed', 'furled'], $drives);
+            self::assertSame(VoyageCheckpoint::ARRIVED, $cp->status);
+            // Inspect the actual last leg, before the plan evaluator holds the endpoint at zero.
+            self::assertLessThanOrEqual($data->tuning()->stopSpeedMs, $pose->v);
+            self::assertSame($pose->x, $cp->pose->x);
+            self::assertSame($pose->z, $cp->pose->z);
+            self::assertLessThanOrEqual($data->tuning()->stopRadiusM, hypot($mark['x'] - $pose->x, $mark['z'] - $pose->z));
+        }
+    }
+
+    public function testAReplacementMarkInsideTheOldArrivalCircleCannotStopAMovingShipInstantly(): void
+    {
+        $data = MovementFixtures::data();
+        $db = $this->createStub(Connection::class);
+        $db->method('fetchAllAssociative')->willReturn([]);
+        $weather = new RegionalWeather(new WeatherRegions(MovementFixtures::sharedDataDir()), new WeatherStore($db), 1000);
+        $pilot = new VoyageEvaluator($data, new MovementWind($data, $weather));
+        $p = new Pose(219300, -55660, M_PI / 2, 5);
+        $mark = ['x' => $p->x + 30, 'z' => $p->z];
+        $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $p, [$mark], 'full', 'hero-merchant', 0);
+        $start = VoyageCheckpoint::start($course);
+        $plan = $pilot->plan($course, $start, 1, 1, 1);
+        self::assertSame('furled', $plan->legs[0]->drive);
+        self::assertGreaterThan(4, $plan->evaluate($start->t + 1000)->v);
+        $end = $pilot->at($course, $start, $start->t + 180000);
+        self::assertSame(VoyageCheckpoint::ARRIVED, $end->status);
+        self::assertLessThanOrEqual(5, hypot($mark['x'] - $end->pose->x, $mark['z'] - $end->pose->z));
     }
 
     public function testUpwindVoyageBeatsContinuousRowingAndResumesOnTheSameBoard(): void

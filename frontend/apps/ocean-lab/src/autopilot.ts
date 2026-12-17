@@ -193,9 +193,9 @@ function clearCourse(
   return true;
 }
 
-const STOP_SPEED_MS = 0.05;
-const STOP_RADIUS_M = 5;
-const SAIL_CHANGE_SEC = 5;
+const STOP_SPEED_MS = movement.stopSpeedMs;
+const STOP_RADIUS_M = movement.stopRadiusM;
+const SAIL_CHANGE_SEC = movement.sailChangeSec;
 
 export type PilotPropulsion = 'auto' | 'manual' | 'calm';
 

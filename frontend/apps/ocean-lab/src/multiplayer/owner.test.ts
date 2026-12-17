@@ -16,7 +16,7 @@ const local: ShipMotionState = {
 };
 
 describe('owner reconciliation on the lab simulator', () => {
-  it('switches propulsion at the planned bend, even between syncs, then ships the oars at arrival', () => {
+  it('switches propulsion at the planned bend, even between syncs, then ships the oars before arrival', () => {
     const raw = {
       v: 1,
       actorId: 1,
@@ -28,7 +28,8 @@ describe('owner reconciliation on the lab simulator', () => {
       legs: [
         { ms: 500, w: 0, vt: 4, tau: 4, s: 4.3, drive: 'reefed' },
         { ms: 500, w: -0.1, vt: 0, tau: 4, s: 1.35, drive: 'oars' },
-        { ms: 2000, w: 0, vt: 1.2, tau: 4, s: 4.3 },
+        { ms: 1000, w: 0, vt: 1.2, tau: 4, s: 4.3 },
+        { ms: 1000, w: 0, vt: 0, tau: 5.2, s: 4.3, drive: 'furled' },
       ],
       endMs: 4000,
       end: 'arrived',
@@ -38,6 +39,7 @@ describe('owner reconciliation on the lab simulator', () => {
     expect(voyageHelm(plan, 1499)).toEqual({ sails: 'reefed', rowing: false, rudder: 0 });
     expect(voyageHelm(plan, 1500)).toEqual({ sails: 'furled', rowing: true, rudder: -1 });
     expect(voyageHelm(plan, 2500)).toEqual({ sails: 'furled', rowing: true, rudder: 0 });
+    expect(voyageHelm(plan, 3000)).toEqual({ sails: 'furled', rowing: false, rudder: 0 });
     expect(voyageHelm(plan, 4000)).toEqual({ sails: 'furled', rowing: false, rudder: 0 });
     expect(() => parsePlan({ ...raw, legs: raw.legs.map((leg) => ({ ...leg, drive: 'invalid' })) })).toThrow();
   });

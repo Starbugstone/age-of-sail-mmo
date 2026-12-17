@@ -176,6 +176,34 @@ final class VoyageTest extends WebCase
         self::assertEqualsWithDelta($expected->pose->z, $seen->z, 1e-6);
     }
 
+    public function testAShortVoyageShowsItsCoastAndTimeToRestAcrossARejoin(): void
+    {
+        $user = $this->user('Anne Dieu-le-Veut');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $mark = ['x' => self::IONIAN[0] + 244, 'z' => self::IONIAN[1]];
+        $set = $this->setVoyage($user, $epoch, [$mark]);
+        $plan = Plan::fromArray(self::arr($set['plan']));
+        self::assertSame(Plan::ARRIVED, $plan->end);
+        self::assertSame('reefed', $plan->intent->sails);
+        self::assertSame((int) ceil(($plan->endMs - $plan->t0) / 1000), self::arr($set['voyage'])['remainingSeconds']);
+        $this->leave($user, $epoch);
+
+        $this->clock->sleep(31);
+        $back = $this->join($user);
+        $resumed = Plan::fromArray(self::arr($back['plan']));
+        self::assertSame('sailing', self::arr($back['voyage'])['status']);
+        self::assertSame('furled', $resumed->legs[0]->drive);
+        self::assertFalse($resumed->intent->rowing);
+        self::assertSame($plan->endMs, $resumed->endMs);
+        $now = self::int($back['serverTimeMs']);
+        self::assertEqualsWithDelta($plan->evaluate($now)->v, $resumed->evaluate($now)->v, 1e-6);
+        self::assertGreaterThan(0.5, $resumed->evaluate($now)->v);
+        self::assertLessThan(0.051, $resumed->evaluate($plan->endMs - 1)->v);
+        $rest = $resumed->evaluate($plan->endMs);
+        self::assertSame(0.0, $rest->v);
+        self::assertLessThanOrEqual(5, hypot($mark['x'] - $rest->x, $mark['z'] - $rest->z));
+    }
+
     public function testAMultiLegRouteTurnsAtEachWaypointAndStopsAtTheLast(): void
     {
         $user = $this->user('Rachel Wall');

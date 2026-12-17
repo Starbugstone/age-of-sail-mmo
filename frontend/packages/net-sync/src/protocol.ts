@@ -50,7 +50,7 @@ export interface PlanStart {
 
 export interface Leg {
   /** Owner-only voyage propulsion, in effect until changed by a later leg. */
-  drive?: 'oars' | 'reefed' | 'full';
+  drive?: 'oars' | 'furled' | 'reefed' | 'full';
   /** Duration, positive integer milliseconds. */
   ms: number;
   /** Yaw rate, rad/s, positive = starboard. */
@@ -338,7 +338,7 @@ function parseLeg(value: unknown, path: string): Leg {
   const tau = finite(o, 'tau', path);
   if (!(tau > 0)) throw new ProtocolError(`${path}.tau`, 'expected a response time above 0');
   return {
-    ...(o.drive !== undefined && { drive: oneOf(o, 'drive', path, ['oars', 'reefed', 'full'] as const) }),
+    ...(o.drive !== undefined && { drive: oneOf(o, 'drive', path, ['oars', 'furled', 'reefed', 'full'] as const) }),
     ms: integer(o, 'ms', path, 1),
     w: finite(o, 'w', path),
     vt: finite(o, 'vt', path),

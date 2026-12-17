@@ -157,7 +157,7 @@ final class MovementService
         }
 
         $answer = ['serverTimeMs' => $now, 'epoch' => $row['epoch'], 'leaseUntilMs' => $row['lease_until_ms'], 'nextPollMs' => $tuning->pollMs, 'plan' => $row['plan']->toArray()];
-        $report = $this->voyageAnswer($voyage, $now);
+        $report = $this->voyageAnswer($voyage, $row['plan'], $now);
 
         return null === $report ? $answer : $answer + ['voyage' => $report];
     }
@@ -381,7 +381,7 @@ final class MovementService
         if (isset($row['town_walk']['look'])) {
             $answer['town'] = $row['town_walk'];
         }
-        $report = $this->voyageAnswer($voyage, $now, $state);
+        $report = $this->voyageAnswer($voyage, $row['plan'], $now, $state);
 
         return null === $report ? $answer : $answer + ['voyage' => $report];
     }
@@ -468,7 +468,7 @@ final class MovementService
             $next = [...$row, 'revision' => $plan->rev, 'intent' => $plan->intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
             $state = $this->keeper->evaluator()->at($course, $cp, $now);
 
-            return [$next, $voyage, ['serverTimeMs' => $now, 'leaseUntilMs' => $lease, 'plan' => $plan->toArray(), 'voyage' => $this->keeper->answer($voyage, $state)]];
+            return [$next, $voyage, ['serverTimeMs' => $now, 'leaseUntilMs' => $lease, 'plan' => $plan->toArray(), 'voyage' => $this->keeper->answer($voyage, $state, $plan)]];
         });
     }
 
@@ -662,7 +662,7 @@ final class MovementService
      *
      * @return VoyageAnswer|null
      */
-    private function voyageAnswer(?array $voyage, int $now, ?VoyageState $state = null): ?array
+    private function voyageAnswer(?array $voyage, Plan $plan, int $now, ?VoyageState $state = null): ?array
     {
         if (null === $voyage || !\in_array($voyage['status'], [VoyageStore::SAILING, VoyageStore::ARRIVED, VoyageStore::STOPPED], true)) {
             return null;
@@ -672,7 +672,7 @@ final class MovementService
             $state = $this->keeper->evaluator()->at($course, $voyage['checkpoint'], $now);
         }
 
-        return $this->keeper->answer($voyage, $state);
+        return $this->keeper->answer($voyage, $state, $plan);
     }
 
     /**
