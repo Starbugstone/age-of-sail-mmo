@@ -380,7 +380,7 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
 - **Half the ships sit on broken routes.** 212 routes are more than 3 times longer than the straight line between their ends: Fiumicino → Ostia is 253 km for 6 km, Marsaxlokk → Vittoriosa 468 km for 6 km. The fairway planner sends them on a long excursion and back, which draws the thick V-shaped spikes on the chart. The ship count grows with route length (`length / 310`, capped at 128), so these routes carry 26,079 of the 53,878 ships.
 - **Every route is a shuttle** between two ports, and every ship of a route behaves the same. The cargo is the origin's supply good. Roles, hulls and names come from one shared register.
 
-**Historical reference.** The game's period is still open ([art direction](art-and-sailing.md)), but the brig and three-masted trader suggest the 18th century. Mediterranean shipping then had three layers:
+**Historical reference.** The reference period is roughly 1720–1790 ([decided](decisions.md#2026-12-17--reference-period-never-shown-as-a-date)). The game never shows a year or date: route names, hails and rumours stay free of dates. Mediterranean shipping then had three layers:
 
 - **Cabotage**: short coastal hops by small lateen craft (tartanes, feluccas, trabaccoli in the Adriatic). This was most of the traffic, so short local routes are right, but they should be the small boats.
 - **Regional and long-haul trades**:
