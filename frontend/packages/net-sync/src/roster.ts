@@ -55,6 +55,7 @@ export class Roster {
         actor.entry.name !== entry.name ||
         actor.entry.kind !== entry.kind ||
         actor.entry.hullId !== entry.hullId ||
+        actor.entry.offlineVoyage !== entry.offlineVoyage ||
         (actor.entry.away ?? false) !== (entry.away ?? false);
       actor.departedAtMs = null;
       actor.entry = applied === 'ignored' ? { ...entry, plan: actor.entry.plan } : entry;

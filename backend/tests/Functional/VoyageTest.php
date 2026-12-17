@@ -450,6 +450,7 @@ final class VoyageTest extends WebCase
         $watch = self::int($this->join($watcher)['epoch']);
         $entry = $this->rosterEntry($this->sync($watcher, $watch), $owner);
         self::assertNotNull($entry, 'Arrived and away, still at sea.');
+        self::assertArrayNotHasKey('offlineVoyage', $entry);
         self::assertTrue($entry['away']);
         self::assertSame('arrived', self::arr($entry['plan'])['end']);
 
@@ -470,6 +471,60 @@ final class VoyageTest extends WebCase
         $entry = $this->rosterEntry($this->sync($watcher, $watch), $owner);
         self::assertNotNull($entry);
         self::assertArrayNotHasKey('away', $entry, 'A live captain carries no away key.');
+    }
+
+    public function testAScheduledRaiderBlocksDepartureAndRecordsTheChallenge(): void
+    {
+        $owner = $this->user('Adriatic Lookout');
+        // Route zero, station one. The armed crew in slot six circles 160 m from here.
+        $epoch = $this->atSea($owner, 388889, 360984);
+        $this->sync($owner, $epoch);
+        self::assertSame(self::T0, $this->voyageRow($owner)['last_challenge_ms'] ?? null);
+        $this->setVoyage($owner, $epoch, [['x' => 389089, 'z' => 360984]]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('offline_encounter', $this->errorCode());
+        self::assertSame(VoyageStore::IDLE, $this->voyageRow($owner)['status']);
+    }
+
+    public function testAnUnsafeDisconnectStopsAtTheLeaseAndCannotEscapeOnRejoin(): void
+    {
+        $owner = $this->user('Grace O Malley');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $order = $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        $lease = self::int($order['leaseUntilMs']);
+        $this->db()->update('movement_voyage', ['last_challenge_ms' => self::T0], ['actor_id' => $this->actorId($owner)]);
+        $sync = $this->sync($owner, $epoch);
+        self::assertSame('offline_cooldown', self::arr($sync['voyage'])['offlineRefusal']);
+        $this->postJson('/api/v1/movement/leave', ['epoch' => $epoch]);
+        self::assertSame('offline_cooldown', $this->errorCode());
+        $course = $this->course($owner);
+        $atLease = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $lease);
+        $this->clock->sleep(300);
+        $back = $this->join($owner);
+        self::assertSame('stopped', self::arr($back['voyage'])['status']);
+        self::assertSame($lease, self::arr($back['voyage'])['arrivedAtMs']);
+        self::assertEqualsWithDelta($atLease->pose->x, self::arr(self::arr($back['plan'])['start'])['x'], 0.001);
+    }
+
+    public function testOfflineVoyageRefusesHailWithoutChangingEitherShipUntilRejoin(): void
+    {
+        $owner = $this->user('Anne Bonny');
+        $watcher = $this->user('Mary Read');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $watch = $this->atSea($watcher, self::IONIAN[0] + 100, self::IONIAN[1]);
+        $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        $this->leave($owner, $epoch);
+        $target = $this->actorId($owner);
+        $snapshot = fn () => $this->db()->fetchAllAssociative('SELECT a.*, v.* FROM movement_actor a JOIN movement_voyage v ON v.actor_id = a.id ORDER BY a.id');
+        $before = $snapshot();
+        $this->client->loginUser($watcher);
+        $this->postJson('/api/v1/movement/hail/'.$target, ['epoch' => $watch]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame($before, $snapshot());
+        $this->sync($owner, self::int($this->join($owner)['epoch']));
+        $this->client->loginUser($watcher);
+        $this->postJson('/api/v1/movement/hail/'.$target, ['epoch' => $watch]);
+        self::assertResponseIsSuccessful();
     }
 
     public function testObserversSeeASailingAwayShipWithoutLockingItsRows(): void
@@ -495,6 +550,7 @@ final class VoyageTest extends WebCase
         $entry = $this->rosterEntry($sync, $owner);
         self::assertNotNull($entry);
         self::assertTrue($entry['away']);
+        self::assertTrue($entry['offlineVoyage']);
         $plan = self::arr($entry['plan']);
         self::assertArrayNotHasKey('intent', $plan);
         $expected = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $now)->pose;

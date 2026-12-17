@@ -127,6 +127,7 @@ export interface RosterEntry {
    * server plan (offline voyages). Absent means false. Guests never have it.
    */
   away?: boolean;
+  offlineVoyage?: boolean;
   hailing?: boolean;
 }
 
@@ -138,6 +139,7 @@ export interface VoyageWaypoint {
 
 /** The caller's voyage as join, sync and voyage commands report it. */
 export interface VoyageReport {
+  offlineRefusal?: string;
   status: VoyageStatus;
   rev: number;
   waypoints: VoyageWaypoint[];
@@ -400,6 +402,7 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
     plan: parsePlan(o.plan, `${path}.plan`),
     ...(o.town === undefined ? {} : { town: parseTown(o.town, path + '.town') }),
     ...(o.hailing === undefined ? {} : { hailing: boolean(o, 'hailing', path) }),
+    ...(o.offlineVoyage === undefined ? {} : { offlineVoyage: boolean(o, 'offlineVoyage', path) }),
     ...(o.away === undefined ? {} : { away: boolean(o, 'away', path) }),
   };
 }
@@ -424,6 +427,7 @@ export function parseVoyage(value: unknown, path = 'voyage'): VoyageReport {
   const progress = finite(o, 'progress', path);
   if (progress < 0 || progress > 1) throw new ProtocolError(`${path}.progress`, 'expected 0 to 1');
   const report: VoyageReport = {
+    ...(o.offlineRefusal === undefined ? {} : { offlineRefusal: string(o, 'offlineRefusal', path) }),
     status,
     rev,
     waypoints,

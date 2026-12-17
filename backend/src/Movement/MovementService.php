@@ -28,7 +28,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Waypoint from VoyageCourse
  * @phpstan-import-type VoyageAnswer from VoyageKeeper
  *
- * @phpstan-type RosterEntry array{town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, hailing?: true}
+ * @phpstan-type RosterEntry array{town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
  */
 final class MovementService
 {
@@ -47,6 +47,7 @@ final class MovementService
         private readonly RouteLegs $routes,
         private readonly CaptainStore $captains,
         private readonly TownWalk $towns,
+        private readonly OfflineSafety $safety,
     ) {
     }
 
@@ -96,6 +97,7 @@ final class MovementService
             if (null !== $row && null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
                 [$next, $voyage] = $this->rejoinVoyage($row, $voyage, $course, $epoch, $joinId, $now, $lease);
                 if (null !== $next) {
+                    $voyage = $this->clearance($next, $voyage, $now, true);
                     $this->store->save($next);
                 }
                 $this->voyages->save($this->keeper->withExtent($voyage, $next ?? $row, $now));
@@ -299,7 +301,7 @@ final class MovementService
         $tuning = $this->data->tuning();
         $this->keeper->evaluator()->horizon($now);
 
-        [$row, $voyage, $state] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town): array {
+        [$row, $voyage, $state, $fleet] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town): array {
             $row = $this->claim($row, $epoch, $now);
             $visit = $this->towns->advance($row['town_walk'] ?? null, $town, $now);
             if ($visit !== ($row['town_walk'] ?? null)) {
@@ -365,7 +367,16 @@ final class MovementService
                 $voyage = $this->keepAway($voyage, $row, $now);
             }
 
-            return [$row, $voyage, $state];
+            $fleet = $this->shipping->nearbyFleet($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, true);
+            if (null !== $voyage && null !== $row['user_id']) {
+                $checked = $this->clearance($row, $voyage, $now, $reissued, $fleet);
+                if ($checked !== $voyage) {
+                    $this->voyages->save($checked);
+                    $voyage = $checked;
+                }
+            }
+
+            return [$row, $voyage, $state, $fleet];
         });
 
         $answer = [
@@ -374,7 +385,7 @@ final class MovementService
             'nextPollMs' => $tuning->pollMs,
             'plan' => $row['plan']->toArray(),
             'wind' => $this->windAt($row, $now)->toArray(),
-            'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => $this->shipping->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now)],
+            'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => array_column(array_slice($fleet, 0, 10), 'plan')],
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
         $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);
@@ -386,13 +397,85 @@ final class MovementService
         return null === $report ? $answer : $answer + ['voyage' => $report];
     }
 
+    private function reputation(int $userId): int
+    {
+        return (int) $this->captains->connection()->fetchOne('SELECT reputation FROM fleet_standing WHERE user_id = ?', [$userId]);
+    }
+
+    /**
+     * @param MovementRow    $row
+     * @param VoyageRow|null $voyage
+     */
+    private function departureRefusal(array $row, ?array $voyage, Pose $pose, int $now): ?string
+    {
+        return $this->safety->refusal($this->shipping->nearbyFleet($pose, $now, true), $this->reputation((int) $row['user_id']), $voyage['last_challenge_ms'] ?? null, $now);
+    }
+
+    /**
+     * Predict a dropped connection at lease expiry. Keep the online pilot running.
+     *
+     * @param MovementRow                                                         $row
+     * @param VoyageRow                                                           $voyage
+     * @param list<array{range:float,ship:array{armed:bool,faction:string}}>|null $fleet
+     *
+     * @return VoyageRow
+     */
+    private function clearance(array $row, array $voyage, int $now, bool $renewed, ?array $fleet = null): array
+    {
+        $sailing = VoyageStore::SAILING === $voyage['status'];
+        $fleet ??= $this->shipping->nearbyFleet($row['plan']->evaluate($now), $now, true);
+        if (!$sailing && [] === $fleet) {
+            return $voyage;
+        }
+        $rep = $this->reputation((int) $row['user_id']);
+        $last = $voyage['last_challenge_ms'] ?? null;
+        $reason = $this->safety->refusal($fleet, $rep, $last, $now);
+        if ('offline_encounter' === $reason) {
+            $voyage['last_challenge_ms'] = $now;
+        }
+        if ($sailing) {
+            if (null === $reason && ($renewed || isset($voyage['offline_refusal']))) {
+                $lease = $row['lease_until_ms'];
+                [$pose] = $this->currentPose($voyage, $row, $lease);
+                $reason = $this->safety->refusal($this->shipping->nearbyFleet($pose, $lease, true), $rep, $last, $lease);
+            }
+            $voyage['offline_refusal'] = $reason;
+        }
+
+        return $voyage;
+    }
+
+    /** @param VoyageRow $voyage */
+    private function departureCheckpoint(VoyageState $left, array $voyage, int $lease, int $now): VoyageCheckpoint
+    {
+        $cp = $left->checkpoint;
+        if ($lease > $now || !isset($voyage['offline_refusal']) || !$left->sailing()) {
+            return $cp;
+        }
+        $p = $left->pose;
+
+        return new VoyageCheckpoint($cp->step, $cp->t, new Pose($p->x, $p->z, $p->h, 0.0), $left->index, VoyageCheckpoint::STOPPED, $left->sailedM, $lease, $voyage['offline_refusal'], $cp->step);
+    }
+
+    /** @param VoyageRow $voyage */
+    private function observerCheckpoint(VoyageCourse $course, array $voyage, int $lease, int $now): VoyageCheckpoint
+    {
+        $cp = $voyage['checkpoint'];
+        \assert(null !== $cp);
+        if ($lease <= $now && isset($voyage['offline_refusal'])) {
+            return $this->departureCheckpoint($this->keeper->evaluator()->at($course, $cp, $lease), $voyage, $lease, $now);
+        }
+
+        return $this->keeper->bestCheckpoint($course, $cp, $now);
+    }
+
     /** @return array{serverTimeMs: int} */
     public function leave(Actor $actor, int $epoch): array
     {
         $this->guardGuestPlay($actor);
         $now = $this->now();
         $this->keeper->evaluator()->horizon($now);
-        $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $now): void {
+        $refusal = $this->store->withLockedRow($actor, function (?array $row) use ($epoch, $now): ?string {
             if (null === $row || $epoch > $row['epoch']) {
                 throw MovementException::of('not_joined');
             }
@@ -404,7 +487,7 @@ final class MovementService
                 // Nothing a guest does is saved: leaving ends the guest ship.
                 $this->store->deleteGuest($row['id']);
 
-                return;
+                return null;
             }
             $at = min($now, $row['lease_until_ms']);
             $voyage = $this->voyages->lock($row['id']);
@@ -412,12 +495,25 @@ final class MovementService
                 // The voyage sails on without its captain: end the lease, keep the plan. Observers
                 // switch to the plans derived from the voyage, which continue the same legs.
                 if ($row['lease_until_ms'] > $now) {
+                    [$pose] = $this->currentPose($voyage, $row, $now);
+                    $reason = $this->departureRefusal($row, $voyage, $pose, $now);
+                    if (null !== $reason) {
+                        // Commit the denial before answering. A dropped tab must not bypass it.
+                        $voyage['offline_refusal'] = $reason;
+                        if ('offline_encounter' === $reason) {
+                            $voyage['last_challenge_ms'] = $now;
+                        }
+                        $this->voyages->save($voyage);
+
+                        return $reason;
+                    }
+                    $voyage['offline_refusal'] = null;
                     $next = [...$row, 'lease_until_ms' => $at, 'updated_at_ms' => $now];
                     $this->store->save($next);
                     $this->voyages->save($this->keeper->withExtent($voyage, $next, $now));
                 }
 
-                return;
+                return null;
             }
             $pose = $row['plan']->evaluate($at);
             $stopped = (new Pose($pose->x, $pose->z, $pose->h, 0.0))->rounded();
@@ -426,7 +522,12 @@ final class MovementService
             $next = [...$row, 'revision' => $plan->rev, 'plan' => $plan, 'plan_end_ms' => $at, 'lease_until_ms' => $at, 'updated_at_ms' => $now];
             $this->store->save($next);
             $this->keepAway($voyage, $next, $now);
+
+            return null;
         });
+        if (null !== $refusal) {
+            throw MovementException::of($refusal);
+        }
 
         return ['serverTimeMs' => $now];
     }
@@ -452,6 +553,10 @@ final class MovementService
             if ($row['anchored']) {
                 throw MovementException::of('anchored');
             }
+            $reason = $this->departureRefusal($row, $voyage, $pose, $now);
+            if (null !== $reason) {
+                throw MovementException::of($reason);
+            }
             $route = $this->routes->route($start, $route, $loadout->hull);
             $row['cast_ms'] = $this->activeCast($row, $start, true);
             $course = new VoyageCourse($row['id'], $row['scene_id'], ($voyage['rev'] ?? 0) + 1, $now, $start, $route, $sails, $loadout->hull->id, $loadout->loadPermille, $loadout->refits);
@@ -467,6 +572,8 @@ final class MovementService
             $lease = $now + $tuning->leaseMs;
             $next = [...$row, 'revision' => $plan->rev, 'intent' => $plan->intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
             $state = $this->keeper->evaluator()->at($course, $cp, $now);
+
+            $voyage = $this->clearance($next, $voyage, $now, true);
 
             return [$next, $voyage, ['serverTimeMs' => $now, 'leaseUntilMs' => $lease, 'plan' => $plan->toArray(), 'voyage' => $this->keeper->answer($voyage, $state, $plan)]];
         });
@@ -552,10 +659,10 @@ final class MovementService
             $atDeparture = $cp->sailedM - $voyage['away_sailed_m'];
         } else {
             $left = $evaluator->at($course, $cp, min($now, $row['lease_until_ms']));
-            $cp = $left->checkpoint;
+            $cp = $this->departureCheckpoint($left, $voyage, $row['lease_until_ms'], $now);
             $atDeparture = $left->sailedM;
         }
-        $state = $evaluator->at($course, $this->keeper->bestCheckpoint($course, $cp, $now), $now);
+        $state = $evaluator->at($course, $cp->sailing() ? $this->keeper->bestCheckpoint($course, $cp, $now) : $cp, $now);
         $voyage = $this->withCheckpoint([...$voyage, 'away_sailed_m' => max(0.0, $state->sailedM - $atDeparture)], $state);
         if (!$state->complete) {
             return [null, $voyage];
@@ -783,7 +890,7 @@ final class MovementService
             $course = null === $voyage ? null : VoyageStore::course($voyage);
             $live = $row['lease_until_ms'] > $now;
             if (null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
-                $from = $this->keeper->bestCheckpoint($course, $voyage['checkpoint'], $now);
+                $from = $this->observerCheckpoint($course, $voyage, $row['lease_until_ms'], $now);
                 $state = $this->keeper->evaluator()->at($course, $from, $now);
                 $this->keeper->remember($course, $state->checkpoint);
                 $pose = $state->pose;
@@ -893,7 +1000,8 @@ final class MovementService
         $budget = $tuning->voyageRosterStepsPerSync;
         $away = $this->voyages->awayInScene($row['scene_id'], $now, $self->x, $self->z, $tuning->interestRadiusM, MovementStore::CANDIDATE_LIMIT - \count($live), $row['id']);
         foreach ($away as $candidate) {
-            $plan = $this->awayPlan($candidate, $now, $budget);
+            $protected = false;
+            $plan = $this->awayPlan($candidate, $now, $budget, $protected);
             if (null === $plan) {
                 continue;
             }
@@ -901,7 +1009,7 @@ final class MovementService
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
             if ($distance <= $tuning->interestRadiusM) {
                 $actorId = $candidate['voyage']['actor_id'];
-                $near[] = [1, $distance, $actorId, ['actorId' => $actorId, 'kind' => Actor::CAPTAIN, 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $plan->toArray(false), 'away' => true]];
+                $near[] = [1, $distance, $actorId, ['actorId' => $actorId, 'kind' => Actor::CAPTAIN, 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $plan->toArray(false), 'away' => true] + ($protected ? ['offlineVoyage' => true] : [])];
             }
         }
         usort($near, static fn (array $a, array $b): int => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);
@@ -916,7 +1024,7 @@ final class MovementService
      *
      * @param array{voyage: VoyageRow, name: string, hullId: string, epoch: int, revision: int, plan: Plan, leaseUntilMs: int} $candidate
      */
-    private function awayPlan(array $candidate, int $now, int &$budget): ?Plan
+    private function awayPlan(array $candidate, int $now, int &$budget, bool &$protected): ?Plan
     {
         $voyage = $candidate['voyage'];
         $course = VoyageStore::course($voyage);
@@ -926,13 +1034,14 @@ final class MovementService
 
             return $this->keeper->visibleUntil($voyage, $lease, $ended ?? 0) > $now ? $candidate['plan'] : null;
         }
-        $from = $this->keeper->bestCheckpoint($course, $voyage['checkpoint'], $now);
+        $from = $this->observerCheckpoint($course, $voyage, $lease, $now);
         $state = $this->keeper->evaluator()->at($course, $from, $now, max(0, $budget));
         $budget -= max(0, $state->checkpoint->step - $from->step);
         $this->keeper->remember($course, $state->checkpoint);
         if (!$state->complete) {
             return null;
         }
+        $protected = OfflineSafety::isProtectedOfflineVoyage($lease, $now, $state->status);
         if (!$state->sailing()) {
             $until = $this->keeper->visibleUntil($voyage, $lease, $state->endedAtMs);
             if ($until < $voyage['visible_until_ms']) {

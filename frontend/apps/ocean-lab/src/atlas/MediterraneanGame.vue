@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import FleetBank from './FleetBank.vue';
+import terms from '@shared/data/economy/factions.json';
 import bank from '@shared/data/economy/bank.json';
 import {
   computed,
@@ -172,6 +173,16 @@ const offlineStatus = computed(() => {
   const reading = ship.value;
   if (!services || !reading?.target || reading.following !== null || reading.paused) return '';
   if (reading.voyage?.status === 'saving') return 'Saving route…';
+  switch (reading.voyage?.offlineRefusal) {
+    case 'offline_encounter':
+      return 'Online only · Armed challenge';
+    case 'offline_pursued':
+      return 'Online only · Under pursuit';
+    case 'offline_hostile':
+      return `Online only · Hostile within ${terms.offlineHostileKm} km`;
+    case 'offline_cooldown':
+      return `Online only · Wait ${terms.offlineCooldownS} s after challenge`;
+  }
   return reading.voyage?.status === 'sailing' ? 'Sails offline' : 'Online only';
 });
 /** The helm times the active stop: the server's figure only once that stop is the destination. */

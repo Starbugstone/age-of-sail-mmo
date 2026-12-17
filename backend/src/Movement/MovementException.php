@@ -8,6 +8,10 @@ namespace App\Movement;
 final class MovementException extends \RuntimeException
 {
     private const MESSAGES = [
+        'offline_encounter' => ['An armed crew is challenging you. Resolve the encounter before sailing offline.', 409],
+        'offline_pursued' => ['An armed rival is pursuing you. Sail clear before going offline.', 409],
+        'offline_hostile' => ['A hostile ship is nearby. Sail clear before going offline.', 409],
+        'offline_cooldown' => ['Your last challenge was too recent. Wait before sailing offline.', 409],
         'anchored' => ['Weigh anchor before sailing.', 409],
         'too_fast' => ['Slow below 1 kn to anchor.', 409],
         'too_deep' => ['Anchor in water no deeper than 40 m. Try a fishing ground.', 409],

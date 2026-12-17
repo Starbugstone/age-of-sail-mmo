@@ -4,6 +4,8 @@
     "merchantsOnly": ["Merchants"],
     "piratesOnly": ["Pirates"]
   },
+  "offlineHostileKm": 3,
+  "offlineCooldownS": 120,
   "challengeRangeM": 800,
   "rangeM": 1500,
   "cooldownMs": 30000,

@@ -111,11 +111,11 @@ final class Shipping
     }
 
     /**
-     * The same ten ships as the roster, with the lane and timing needed to sweep a movement plan.
+     * The ten roster ships with lane and timing. Offline safety needs all local rivals before the cap.
      *
      * @return list<array{range:float,plan:MerchantPlan,lane:Lane,ship:Vessel}>
      */
-    public function nearbyFleet(Pose $pose, int $now): array
+    public function nearbyFleet(Pose $pose, int $now, bool $all = false): array
     {
         $x = (int) floor($pose->x / 5000);
         $z = (int) floor($pose->z / 5000);
@@ -134,7 +134,7 @@ final class Shipping
         }
         usort($ships, static fn (array $a, array $b): int => $a['range'] <=> $b['range']);
 
-        return array_slice($ships, 0, 10);
+        return $all ? $ships : array_slice($ships, 0, 10);
     }
 
     /**

@@ -53,7 +53,8 @@ final class ShipyardTest extends WebCase
         self::assertSame(1.44, $plan['legs'][0]['vt']);
         $this->postJson('/api/v1/movement/sync', ['epoch' => 2]);
         self::assertSame($fitted['refits'], $this->json()['sea']['refits']);
-        $to = ['x' => $plan['start']['x'] + 1300, 'z' => $plan['start']['z'] - 750];
+        $this->moveToIonian($plan['actorId']);
+        $to = ['x' => 220600, 'z' => -56410];
         $this->postJson('/api/v1/movement/voyage', ['epoch' => 2, 'commandId' => 'after-the-refit-01', 'waypoints' => [$to]]);
         self::assertResponseIsSuccessful();
         self::assertSame(3.74, $this->json()['plan']['legs'][0]['tau']);

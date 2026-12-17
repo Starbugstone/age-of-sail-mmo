@@ -120,7 +120,8 @@ function tip() {
             <small
               >{{ c.kind }}<template v-if="c.passage"> · {{ c.passage.faction }} · {{ c.passage.role }}</template
               ><template v-if="challenges.has(c.id)"> · Challenging {{ challenges.get(c.id) }}</template
-              >{{ c.away ? ' · Away' : '' }}{{ c.hailing ? ' · Hailing you' : '' }}</small
+              >{{ c.offlineVoyage ? ' · under way, offline' : c.away ? ' · Away' : ''
+              }}{{ c.hailing ? ' · Hailing you' : '' }}</small
             >
           </button>
         </nav>

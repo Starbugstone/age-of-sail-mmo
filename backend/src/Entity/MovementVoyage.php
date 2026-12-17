@@ -108,6 +108,12 @@ class MovementVoyage
     #[ORM\Column(type: Types::BIGINT)]
     private int $updatedAtMs = 0;
 
+    #[ORM\Column(length: 32, nullable: true)]
+    private ?string $offlineRefusal = null;
+
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    private ?int $lastChallengeMs = null;
+
     private function __construct(MovementActor $actor)
     {
         $this->actor = $actor;
