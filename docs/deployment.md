@@ -118,7 +118,7 @@ Expected: PHP 8.3 with all six extensions, `allow_url_fopen` on (the controller 
 
 In cPanel → **MySQL Databases**, create a database and a user, give the user **All privileges** on that database only, and note the full prefixed names and the version of MariaDB shown in cPanel. Keep the password in your password manager.
 
-In cPanel → **Select PHP Version**, check that `intl` and `pdo_mysql` are enabled for the web server. Don't change the version: it applies to every site on the account. When the account moves to PHP 8.4 or later, update `php_bin` in each environment's `control/config.json` and the cron commands to the new path.
+In cPanel → **Select PHP Version**, check that `intl` and `pdo_mysql` are enabled for the web server, and leave OPcache JIT disabled (`opcache.jit_buffer_size = 0`, the PHP 8.3 default: Function JIT `1235` can crash on PHP 8.3 when first-class callables become hot, `php/php-src#26124`). Don't change the version: it applies to every site on the account. When the account moves to PHP 8.4 or later, update `php_bin` in each environment's `control/config.json` and the cron commands to the new path.
 
 ### 2. Create the GitHub token
 

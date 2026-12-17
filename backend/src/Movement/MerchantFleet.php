@@ -110,7 +110,7 @@ final class MerchantFleet
     {
         $rows = $this->db->fetchAllAssociative('SELECT * FROM merchant_assignment WHERE name=? AND until_ms IS NULL AND route_id IS NOT NULL ORDER BY npc_id LIMIT 20', [$name]);
 
-        return array_map($this->assigned(...), $rows);
+        return array_map(fn (array $row): array => $this->assigned($row), $rows);
     }
 
     /** A null route is a deletion. A missing row still belongs to the built-in schedule.

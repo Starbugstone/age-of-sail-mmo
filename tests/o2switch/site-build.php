@@ -29,17 +29,19 @@ function request(string $url, array $options = []): array
 {
     $context = stream_context_create(['http' => $options + ['ignore_errors' => true, 'follow_location' => 0, 'timeout' => 10]]);
     $http_response_header = [];
+    error_clear_last();
     $body = @file_get_contents($url, false, $context);
+    $error = $body === false ? (error_get_last()['message'] ?? null) : null;
     preg_match('~^HTTP/\S+ (\d{3})~', $http_response_header[0] ?? '', $m);
 
-    return ['status' => (int) ($m[1] ?? 0), 'body' => (string) $body, 'headers' => $http_response_header];
+    return ['status' => (int) ($m[1] ?? 0), 'body' => (string) $body, 'headers' => $http_response_header, 'error' => $error];
 }
 
 function guestJoin(string $base): void
 {
     $headers = ['Content-Type: application/json', 'Origin: '.$base];
     $guest = request("$base/api/v1/auth/guest", ['method' => 'POST', 'header' => $headers, 'content' => '{}']);
-    $guest['status'] === 201 || fail('Guest session returned HTTP '.$guest['status']);
+    $guest['status'] === 201 || fail('Guest session returned HTTP '.$guest['status'].($guest['error'] ? ' ('.$guest['error'].')' : ''));
     preg_match('/^Set-Cookie: (AOSSESSID=[^;\r\n]+)/mi', implode("\n", $guest['headers']), $cookie)
         || fail('Guest session cookie missing.');
     $join = request("$base/api/v1/movement/join", [
@@ -47,7 +49,7 @@ function guestJoin(string $base): void
         'header' => [...$headers, 'Cookie: '.$cookie[1]],
         'content' => json_encode(['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']),
     ]);
-    $join['status'] === 200 || fail('Guest join returned HTTP '.$join['status']);
+    $join['status'] === 200 || fail('Guest join returned HTTP '.$join['status'].($join['error'] ? ' ('.$join['error'].')' : ''));
     $plan = json_decode($join['body'], true, flags: JSON_THROW_ON_ERROR)['plan'] ?? null;
     ($plan['sceneId'] ?? null) === 'sea:mediterranean' || fail('Missing Mediterranean movement plan.');
 }
@@ -126,6 +128,12 @@ try {
 
     echo "Site build passed: Composer (no dev), client build, migrations, production cache, readiness contract, pages, guest join.\n";
 } catch (Throwable $e) {
+    if (is_resource($server)) {
+        $status = proc_get_status($server);
+        if (!$status['running']) {
+            echo 'Built-in server exited before cleanup: '.json_encode($status)."\n";
+        }
+    }
     foreach (glob("$root/logs/*.log") ?: [] as $log) {
         echo file_get_contents($log);
     }
