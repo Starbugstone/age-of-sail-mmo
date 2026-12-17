@@ -7,6 +7,7 @@ import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, QualityPreset, Vec2 } from '@aos/contracts';
+import { landCloudShadow } from '@aos/ocean';
 import { paintCanopies, paintFields, paintShingle } from './coastalPaint';
 import { contactSize } from './coastalCover';
 import { radius } from './coastalMesh';
@@ -67,7 +68,7 @@ class Ground extends MaterialPluginBase {
     names.push('ridge');
   }
   override getSamplers(names: string[]) {
-    names.push('earthPaint', 'fields', 'scree', 'contactMap');
+    names.push('earthPaint', 'fields', 'scree', 'contactMap', landCloudShadow.sampler);
   }
   override getUniforms() {
     return {
@@ -75,9 +76,10 @@ class Ground extends MaterialPluginBase {
         { name: 'landOrigin', size: 4, type: 'vec4' },
         { name: 'landSun', size: 4, type: 'vec4' },
         { name: 'landDetail', size: 1, type: 'float' },
+        ...landCloudShadow.ubo,
       ],
-      vertex: 'uniform vec4 landOrigin,landSun;',
-      fragment: 'uniform float landDetail; uniform vec4 landSun;',
+      vertex: `uniform vec4 landOrigin,landSun; ${landCloudShadow.declarations}`,
+      fragment: `uniform float landDetail; uniform vec4 landSun; ${landCloudShadow.declarations}`,
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
@@ -90,6 +92,8 @@ class Ground extends MaterialPluginBase {
     buffer.setTexture('fields', this.farms);
     buffer.setTexture('scree', this.scree);
     buffer.setTexture('contactMap', this.contacts);
+    // Medium shades the hills by the clouds once a vertex, High at every pixel. Low leaves them out.
+    landCloudShadow.bind(buffer, this.light, this.detail > 1.5 ? 'pixel' : this.detail > 0.5 ? 'vertex' : 'off');
   }
   override getCustomCode(stage: string): Record<string, string> {
     if (stage === 'vertex')
@@ -98,6 +102,8 @@ class Ground extends MaterialPluginBase {
         attribute vec4 ridge;
         varying vec4 topography,landUV;
         varying vec2 ridgeLight;
+        varying float cloudDim;
+        ${landCloudShadow.glsl}
       `,
         CUSTOM_VERTEX_MAIN_END: `
         vec2 local = worldPos.xz-landOrigin.xy;
@@ -113,6 +119,7 @@ class Ground extends MaterialPluginBase {
           topography.z=1.-step(4.5,length(finalWorld[1].xyz));
         #endif
         ${skyline}
+        cloudDim=cloudShadow.z>0. && cloudShadowShift.z<.5?landCloudShade(worldPos.xyz):0.;
       `,
       };
     return {
@@ -120,6 +127,8 @@ class Ground extends MaterialPluginBase {
         uniform sampler2D earthPaint,fields,scree,contactMap;
         varying vec4 topography,landUV;
         varying vec2 ridgeLight;
+        varying float cloudDim;
+        ${landCloudShadow.glsl}
       `,
       CUSTOM_FRAGMENT_MAIN_BEGIN: 'if(vPositionW.y < -4.) discard;',
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: `
@@ -215,6 +224,9 @@ class Ground extends MaterialPluginBase {
         earth*=1.-.22*ridgeLight.y;
         earth*=1.-talus*(.19+.28*shingle)*(1.-stand);
         earth*=mix(vec3(1.),vec3(.50,.60,.77),ridgeLight.x);
+        // A passing cloud takes the sun from ground that a ridge has not shaded already.
+        float cloudOnLand=cloudShadow.z>0. && cloudShadowShift.z>.5?landCloudShade(vPositionW):cloudDim;
+        earth*=mix(vec3(1.),${landCloudShadow.ground},cloudOnLand*(1.-ridgeLight.x));
         baseColor.rgb=earth;
         vec3 up=mix(vec3(.73,0.,.68),vec3(.11,1.,-.16),steep);
         vec3 tangent=up-n*dot(up,n);
@@ -228,6 +240,7 @@ class Ground extends MaterialPluginBase {
 }
 
 class Foliage extends MaterialPluginBase {
+  detail = 1;
   constructor(
     material: StandardMaterial,
     private readonly light: EnvironmentSystem,
@@ -237,20 +250,27 @@ class Foliage extends MaterialPluginBase {
   override getAttributes(names: string[]) {
     names.push('crown', 'ridge');
   }
+  override getSamplers(names: string[]) {
+    names.push(landCloudShadow.sampler);
+  }
   override getUniforms() {
     return {
-      ubo: [{ name: 'landSun', size: 4, type: 'vec4' }],
-      vertex: 'uniform vec4 landSun;',
+      ubo: [{ name: 'landSun', size: 4, type: 'vec4' }, ...landCloudShadow.ubo],
+      vertex: `uniform vec4 landSun; ${landCloudShadow.declarations}`,
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
     const sun = this.light.lightDirection;
     buffer.updateFloat4('landSun', sun.x, sun.y, sun.z, this.light.directDaylight ?? 1);
+    // A crown is small beside a cloud's shadow: one lookup a vertex on Medium and High.
+    landCloudShadow.bind(buffer, this.light, this.detail > 0.5 ? 'vertex' : 'off');
   }
   override getCustomCode(stage: string): Record<string, string> {
     if (stage === 'vertex')
       return {
-        CUSTOM_VERTEX_DEFINITIONS: 'attribute vec2 crown; attribute vec4 ridge; varying float treeTint;',
+        CUSTOM_VERTEX_DEFINITIONS: `attribute vec2 crown; attribute vec4 ridge; varying float treeTint;
+        float treeSun;
+        ${landCloudShadow.glsl}`,
         CUSTOM_VERTEX_UPDATE_POSITION: `
         float tile=abs(position.z)>.1 ? 2.*floor(crown.x*.5)+1.-mod(crown.x,2.) : crown.x;
         // The close tree mesh uses the second U interval for individual
@@ -271,6 +291,10 @@ class Foliage extends MaterialPluginBase {
         vec2 ridgeLight;
         ${skyline}
         treeTint=crown.y*(.83+.18*position.y)*(1.-.40*ridgeLight.x-.19*ridgeLight.y);
+        treeSun=1.-ridgeLight.x;
+      `,
+        CUSTOM_VERTEX_MAIN_END: `
+        if(cloudShadow.z>0.) treeTint*=1.-${landCloudShadow.foliage}*treeSun*landCloudShade(worldPos.xyz);
       `,
       };
     return {
@@ -312,7 +336,7 @@ export function coastalMaterials(scene: Scene, origin: Vec2, light: EnvironmentS
   vegetation.transparencyMode = StandardMaterial.MATERIAL_ALPHATEST;
   vegetation.alphaCutOff = 0.36;
   vegetation.useAlphaFromDiffuseTexture = true;
-  new Foliage(vegetation, light);
+  const foliage = new Foliage(vegetation, light);
   return {
     land,
     vegetation,
@@ -321,7 +345,7 @@ export function coastalMaterials(scene: Scene, origin: Vec2, light: EnvironmentS
       contacts.update(contact);
     },
     setQuality(q: QualityPreset) {
-      ground.detail = q === 'high' ? 2 : q === 'medium' ? 1 : 0;
+      ground.detail = foliage.detail = q === 'high' ? 2 : q === 'medium' ? 1 : 0;
     },
     dispose() {
       land.dispose();

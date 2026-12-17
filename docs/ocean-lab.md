@@ -318,6 +318,40 @@ The clear-air weight scales a copy of the land's aerial veil: the same four dist
 
 **To check.** Run the [visual review](#visual-review) for `sea-breeze-far`, `tyrrhenian`, `sea-far`, `sea-sunset`, `sea-storm` and `sea-night` on Medium and High. In the first two, look for light and dark faces out to the haze, whitecaps in groups and a horizon that pales into the sky. In the two sunset shots the path should break into bands and the wake should cross it. The storm and night pairs should not differ from the previous commit. By hand, use the far-zoom pose above (Medium, Breeze, 13 kn from 244°, heading 250°, orbit 78°, zoom 1, hour 15). `seaLook.test.ts` covers the weights for each preset, their bounds, the veil's range and the agreement between the shader and CPU veil.
 
+### Cloud shadows and sheltered whitecaps, 17 December 2026
+
+Two changes to the daytime sea and coast. All numbers are tuning defaults in `shared/data/ocean/cloud-shadow.json` and `shared/data/ocean/sea-look.json`.
+
+**Cloud shadows.** The clouds of the painted deck now shade the sea and the hills below them, and the shadows drift with the clouds.
+
+- **Source.** The sky atlas is a view of the deck from below. Read as a shadow, it stretches every distant cloud into a ray that points away from the ship. `art/bake_cloud_shadow.py` therefore lays the same deck out flat: `cloud-shadow.webp` holds the atlas opacity over one repeating tile, 128 texels for 4,129 m, softened by 70 m. [How well the tile matches the dome](provenance/ocean.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026)
+- **Geometry.** [`cloudShadow.ts`](../frontend/packages/ocean/src/cloudShadow.ts) holds the lookup as GLSL and as plain functions. A point on the ground is shaded by the deck point that lies toward the sun from it, by the sun's slope times the height of the deck above that ground. A hillside 600 m up is therefore shaded nearer its cloud than the sea below. The lookup then subtracts the dome's drift (`CloudDrift`), so a shadow moves at the speed and heading of the cloud that throws it. The dome's two views of the drift differ by whole tiles, which the repeating texture reads alike, so one lookup is enough even while the dome cross-fades.
+- **Strength.** Daylight × the sun's height (the sine of its elevation rising from 0.12 to 0.32) × the open sky (overcast falling from 0.6 to 0.2). Breeze and Calm get full strength, Rough about a third, Storm none. At night, at a low sun and under a closed deck the strength is exactly zero and the shaders skip the lookup.
+- **Edges.** Shade begins and is complete at the two densities between which the dome draws a cloud's edge for the current cover, with a small offset. More cover shades more sea.
+- **What a full shadow removes.** On the sea: 70% of the sun's glitter and of the light through the crests, about a quarter of the water's own colour (× 0.70, 0.75, 0.82), 12% of the reflected sky and 20% of the foam light. The reflected clouds stay. On land: the ground keeps × 0.66, 0.72, 0.82 where a ridge has not shaded it already, and tree crowns lose 30%.
+- **Range.** The shadows fade out between 6 and 12 km from the ship, before the deck's own horizon and before the repeat of the tile shows.
+
+| Preset | Sea | Hill ground | Trees |
+| --- | --- | --- | --- |
+| Low | none | none | none |
+| Medium | one lookup a vertex | one lookup a vertex | one lookup a vertex |
+| High | one lookup a pixel | one lookup a pixel | one lookup a vertex |
+
+The cost is one more texture (128 × 128, 5.5 kB on disk) and the lookups in the table. No preset gains a draw call or a pass. Frame time on a real GPU has not been measured for this change.
+
+Limits, by design or for later:
+
+- Ships, towns and the island fixture's land (`packages/world`) are not shaded. A ship under a cloud stays sunlit on shaded water. The shade is kept gentle partly for that reason.
+- The shadows are anchored on the ship like the painted sky. They cross the sea with the wind aloft, but the ship does not sail through them by its own speed.
+- A session starts with the deck undrifted and the ship under the clear zenith of the atlas, so the nearest shadows then lie about a kilometre off. They reach the ship as the deck drifts.
+- One cloud pattern repeats every 4.1 km, as it does in the sky.
+
+**Sheltered whitecaps.** The breeze look raised whitecap families everywhere, including lagoons and harbour bays. The gain of the families now scales with the sea room, `seaRoomAt()` in [`seaLook.ts`](../frontend/packages/ocean/src/seaLook.ts): the coastal shelter value rising from 0.55 to 0.95 times the charted depth rising from 25 to 60 m. Both are values the vertex shader already has (the shelter from the phase texture, the depth from the shore tile), so no lookup is added. The Venice lagoon is charted 19–46 m deep and the bay of Dubrovnik 14–37 m, and both lose the grouped caps. Water outside the shore tile reads 80 m and keeps them, as does deep water off a steep coast. The plain crests of the breeze remain everywhere.
+
+In a breeze a whitecap is also torn by the foam detail the shader already samples: pockets and filaments open holes in it, so it reads as broken foam and not as a chalk stroke. The foam detail texture is still read twice.
+
+**To check.** Run the [visual review](#visual-review) for `venice-overview-far`, `dubrovnik-approach`, `hills`, `headland`, `amalfi-hills`, `sea-breeze-far`, `tyrrhenian`, `sea-storm` and `sea-night` on Medium and High. The lagoon and the bay should be free of white dashes, the open-sea caps should be lacy, and soft shade should lie on parts of the hills and of the distant sea. The storm and night pairs should not differ from the previous commit. The review stills let the deck drift for only 5–10 s, so they show shadows at a distance. To see one cross the ship, open the lab at `paused=1&t=100&sea=breeze&windFrom=315&windKn=13&sails=full&zoom=0.72&orbit=10&hour=14&heading=250&quality=high&hud=0` and compare stills after `control.step(10)` and `control.step(150)`. `cloudShadow.test.ts` covers the geometry against `cloudDrift.ts`, the strength for each preset, the range, and the number of lookups on each preset. `seaLook.test.ts` covers the sea room.
+
 ### Wake, light and spray
 
 The live waterline and stern spray use a smooth speed response. The stern history adds a narrow trail at rowing speeds. The extra strength fades out at 3.37 m/s. Each blade leaves thin patches of foam aligned with its last 0.1 s of travel. Their axes stay fixed in world space while the foam spreads and fades. The surface and airborne drops share the same day and night tint. The first 0.12 m/s produces no trail. The response saturates at 5.12 m/s. A narrow hull leaves less aerated water. Two bands of stern foam spread with distance travelled, outlasting the initial froth behind the rudder. Entrained bubbles linger underwater after the white foam dissipates. The stored heading and curvature keep the old wake in place during a turn.

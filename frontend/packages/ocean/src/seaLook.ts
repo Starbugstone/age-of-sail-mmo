@@ -31,7 +31,24 @@ export function seaVeil(distanceM: number): number {
   return look.veil.scale * veil;
 }
 
+/**
+ * Room the wind has to raise grouped whitecaps, from zero to one. `exposure` is the open-water
+ * fraction the swell already reads from the coast (dispersion.ts, coastalShelter: one in the open,
+ * 0.3 in a cove) and `depthM` the charted depth. Sheltered or shoal water keeps its scattered caps
+ * and loses the families of a breeze.
+ */
+export function seaRoom(exposure: number, depthM: number): number {
+  const { exposureFrom, exposureTo, depthFromM, depthToM } = look.seaRoom;
+  return ramp(exposureFrom, exposureTo, exposure) * ramp(depthFromM, depthToM, depthM);
+}
+
 const glsl = (value: number) => (Number.isInteger(value) ? value.toFixed(1) : String(value));
+
+/** The same sea room for the vertex shader. */
+export const seaRoomGLSL = `float seaRoomAt(float exposure,float depth){
+  return smoothstep(${glsl(look.seaRoom.exposureFrom)},${glsl(look.seaRoom.exposureTo)},exposure)
+        *smoothstep(${glsl(look.seaRoom.depthFromM)},${glsl(look.seaRoom.depthToM)},depth);
+}`;
 
 /** The same veil for the vertex shader, as an expression of the eye distance `d` in metres. */
 export const seaVeilGLSL = `float seaVeil(float d){

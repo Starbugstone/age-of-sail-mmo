@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentState, SeaStateId } from '@aos/contracts';
 import look from '@shared/data/ocean/sea-look.json';
-import { seaLook, seaVeil, seaVeilGLSL } from './seaLook';
+import { seaLook, seaRoom, seaRoomGLSL, seaVeil, seaVeilGLSL } from './seaLook';
+import { waveGLSL } from './waves';
 import { waterFragment, waterVertex } from './waterShader';
 import { MarineClimate } from './weather';
 
@@ -94,5 +95,47 @@ describe('aerial veil over the far sea', () => {
     expect(waterVertex).toMatch(/mediumHaze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-veil\);/);
     expect(waterFragment).toMatch(/float haze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-airVeil\);/);
     expect(waterFragment).not.toContain('seaVeil(');
+  });
+});
+
+describe('sea room for the whitecap families', () => {
+  const { exposureFrom, exposureTo, depthFromM, depthToM } = look.seaRoom;
+
+  it('leaves the open sea alone and calms sheltered and shoal water', () => {
+    // Open water off the chart reads 80 m, and the shelter term reads one away from land.
+    expect(seaRoom(1, 80)).toBe(1);
+    expect(seaRoom(1, depthToM)).toBe(1);
+    // The shelter term bottoms out at 0.3 in a cove (dispersion.ts, coastalShelter).
+    expect(seaRoom(0.3, 80)).toBe(0);
+    expect(seaRoom(exposureFrom, 80)).toBe(0);
+    expect(seaRoom(1, depthFromM)).toBe(0);
+    expect(seaRoom(1, -2)).toBe(0);
+    let last = 0;
+    for (let i = 0; i <= 100; i++) {
+      const u = i / 100;
+      const room = seaRoom(exposureFrom + (exposureTo - exposureFrom) * u, depthFromM + (depthToM - depthFromM) * u);
+      expect(room).toBeGreaterThanOrEqual(last);
+      expect(room).toBeLessThanOrEqual(1);
+      last = room;
+    }
+    expect(last).toBe(1);
+  });
+
+  it('gives the shader the same curve, from the shelter the swell already read', () => {
+    const [e0, e1, d0, d1] = [...seaRoomGLSL.matchAll(/smoothstep\(([\d.]+),([\d.]+),/g)].flatMap((m) =>
+      m.slice(1, 3).map(Number),
+    );
+    expect([e0, e1, d0, d1]).toEqual([exposureFrom, exposureTo, depthFromM, depthToM]);
+    expect(waterVertex).toContain(seaRoomGLSL);
+    expect(waterVertex).toContain('seaRoom=seaRoomAt(shoreExposure,seabedDepth);');
+    // No lookup of its own: the wave function publishes the exposure it fetched for the swell.
+    expect(waveGLSL).toContain('shoreExposure=exposure;');
+    expect(waterVertex.split('phaseGroup(').length).toBe(waveGLSL.split('phaseGroup(').length);
+  });
+
+  it('thins the families only, and tears a breeze whitecap with the foam already fetched', () => {
+    expect(waterFragment).toContain('float capGroup=1.+9.*seaLook.x*seaRoom*smoothstep(.62,.74,family);');
+    expect(waterFragment).toContain('+whitecaps*mix(1.,1.6*tornCap*tornCap,seaLook.x);');
+    expect(waterFragment.split('textureGrad(foamMap,').length - 1).toBe(2);
   });
 });

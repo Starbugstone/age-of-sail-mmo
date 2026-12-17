@@ -104,6 +104,8 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'patchContrast',
         'spumeStrength',
         'seaLook',
+        'cloudShadow',
+        'cloudEdge',
         'wakeBounds',
         'wakeActive',
         'lampCount',
@@ -129,6 +131,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'foamMap',
         'wakeMap',
         'cloudHemisphere',
+        'cloudShadowMap',
         'packetMap',
         'chopMap',
         'shipDepth',
@@ -155,7 +158,10 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
   hemisphere.wrapU = hemisphere.wrapV = Texture.CLAMP_ADDRESSMODE;
   hemisphere.anisotropicFilteringLevel = 1;
   packets.anisotropicFilteringLevel = 2;
-  material.setTexture('packetMap', packets).setTexture('cloudHemisphere', hemisphere);
+  material
+    .setTexture('packetMap', packets)
+    .setTexture('cloudHemisphere', hemisphere)
+    .setTexture('cloudShadowMap', optics.cloudShadowMap);
   const foam = new Texture(foamUrl, scene);
   foam.anisotropicFilteringLevel = 1;
   material.setTexture('foamMap', foam);
@@ -444,7 +450,12 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       const { breeze, clearAir } = seaLook(optics.day, w.overcast, w.breaking);
       look.x = breeze;
       look.y = clearAir;
+      // One reading of the cloud shadows a frame, anchored on the ship, for the sea and the land.
+      const shadows = optics.cloudShadows;
+      shadows.update(centre.x, centre.y, optics.sun, optics.day, w.overcast, w.cloudCover);
       material
+        .setVector4('cloudShadow', shadows.params)
+        .setVector2('cloudEdge', shadows.edge)
         .setVector2('windTo', wind.down)
         .setVector2('windPivot', wind.pivot)
         .setVector2('patchOffset', wind.gustUV)
@@ -547,7 +558,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       packets.dispose();
       phaseTexture?.dispose();
       zeroPhase.dispose();
-      if (!shared) optics.cloudMap.dispose();
+      if (!shared) optics.dispose();
       wakes.dispose();
       fallback?.elevationTexture.dispose();
     },
