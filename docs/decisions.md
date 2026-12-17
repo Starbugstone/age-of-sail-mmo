@@ -10,6 +10,18 @@ _The diagram summarises early decisions and votes. Dated entries below record su
 
 For each port, accept an NPC hail or player note only when its original `observed_at` is strictly newer than the receiver's observation, whatever the source. Keep a captain's own docking intact on ties. A whole-book gift copies just the newer ports. The buyer sees the ports and dates offered for silver. If any advertised entry would be skipped, refuse the sale before transferring silver.
 
+## 2026-12-17 — Mediterranean first; Black Sea and Atlantic are later expansions
+
+The playable sea stays the Mediterranean, cut at the northern Bosphorus and at the chart frame west of Gibraltar. The Black Sea is drawn on the chart but has no towns, lanes or NPC traffic. This is intended, not a bug: for most of the reference period the straits were closed to foreign merchant ships.
+
+The maintainer wants to open the Black Sea and the Atlantic later, each as an expansion that could bring a new faction (possibly as DLC). Until then, work concentrates on balancing and polishing the Mediterranean. When an expansion starts, it needs:
+- a rebuilt coast, towns and fairways (`tools/world/mediterranean/build.py`, `navigation.py`)
+- new weather points, port goods and NPC routes
+- possibly a larger chart frame (the north edge is 47° N)
+- a re-check of every test that depends on the atlas
+
+Small in-game touch, when convenient: mark the Bosphorus as closed by the Sultan's order on the chart, so players read the empty basin as the world's rule. Istanbul is where Black Sea goods enter the trade. The note must not show a date.
+
 ## 2026-12-17 — Reference period, never shown as a date
 
 The maintainer chose roughly **1720–1790** as the reference period for ships, trades, routes, ports and factions: brigs and three-masted traders, the Levant trade and the French *caravane*, Ragusan carriers, the Ottoman Alexandria–Istanbul convoy, Barbary corsairs and the Knights of Malta.

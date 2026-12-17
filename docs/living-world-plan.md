@@ -432,6 +432,12 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
 
 ---
 
+## Later: Black Sea and Atlantic expansions
+
+[Decided](decisions.md#2026-12-17--mediterranean-first-black-sea-and-atlantic-are-later-expansions): not before the Mediterranean is balanced and polished. Each sea opens as an expansion that could bring a new faction (possibly as DLC). Until then the Bosphorus stays closed, and a chart note can say so in the world's terms.
+
+---
+
 ## Open questions for the maintainer
 
 1. **Fleet size growing with progress.** The maintainer likes the idea but worries about balance and grind. Proposal, to decide before it is built (not part of phases 0–3):
