@@ -478,3 +478,41 @@ All four poses met the 1.5 ms allowance relative to integrated main. Close Breez
 Both Intel and Docker SwiftShader passed 600 CPU/GPU comparisons and restored the paused Storm image byte-for-byte after losing the context. At 0, 50, 100 and 200 m on the sloping bed mid-crossfade, Intel maximum analytic height errors were 0.064, 0.066, 0.031 and 0.031 mm. The corresponding RMS errors against the drawn triangles were 0.0023, 2.19, 2.36 and 2.14 cm. Across all samples the maximum analytic errors were 0.384 mm on Intel and 0.667 mm on SwiftShader.
 
 Nine sea journeys and the cross-preset horizontal motion check passed against the production bundle in Docker Chromium. The frontend check passed with 263 Vitest tests and both wildlife tooling tests. The opt-in wildlife CPU timing test was skipped. The production build passed. A second bake reproduced all three output textures byte-for-byte.
+
+## Breeze sea structure and the soft horizon, 16 December 2026
+
+The [breeze look](../ocean-lab.md#breeze-sea-structure-and-the-soft-horizon-16-december-2026) changes shader arithmetic and adds one data file. No artwork was added or re-baked.
+
+**Matched views.** The visual review rendered 33 shots on Medium and High at 1600 × 900 in Docker Chromium with software GL, before (`240cdd5`) and after (`559ce37`). All 66 pairs read back the same framing and none was refused. Differences are per-channel on a 0–255 scale.
+
+| Shot | Preset | Pixels changed (%) | Changed by more than 8 (%) | Mean difference |
+| --- | --- | ---: | ---: | ---: |
+| Breeze, far zoom | Medium / High | 77.4 / 78.4 | 15.3 / 23.4 | 4.05 / 4.85 |
+| Breeze, default sailing view | Medium / High | 62.2 / 62.2 | 12.1 / 15.5 | 3.63 / 4.07 |
+| Breeze, chase view | Medium / High | 53.3 / 53.4 | 1.7 / 4.9 | 1.17 / 1.61 |
+| Sunset, far zoom | Medium / High | 72.8 / 73.2 | 19.4 / 22.5 | 3.60 / 3.95 |
+| Sunset, chase view | Medium / High | 49.6 / 50.5 | 4.4 / 7.7 | 1.37 / 1.67 |
+| Venice, far zoom | Medium / High | 56.7 / 58.2 | 5.6 / 11.2 | 2.26 / 2.89 |
+| Storm, reefed | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Storm, hove to | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Squall | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Night, calm | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+
+The four storm and night pairs are identical on both presets. The dusk view of Venice, where a little daylight remains, changed by a mean of 0.31 on Medium and 0.51 on High. Before the constants were chosen, a build with every new coefficient at zero reproduced the base capture of the far Breeze view on Medium byte for byte.
+
+**Whitecap coverage.** A replay of the shader's family, crest and chop lookups over the packet and chop tiles gives the share of open water above each foam strength. It uses the top mip level and ignores the pixel footprint.
+
+| Breaking factor | Build | Any foam signal (%) | Above 0.01 (%) | Above 0.1 (%) | Above 0.25 (%) | Above 0.5 (%) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.11 | Before | 20.8 | 0.1 | 0.00 | 0.00 | 0.00 |
+| 0.11 | After | 20.8 | 1.7 | 0.05 | 0.00 | 0.00 |
+| 0.22 | Before | 20.8 | 10.8 | 1.20 | 0.02 | 0.00 |
+| 0.22 | After | 20.8 | 11.7 | 2.75 | 1.38 | 0.84 |
+| 0.32 | Before | 20.8 | 13.9 | 5.13 | 1.26 | 0.06 |
+| 0.32 | After | 20.8 | 14.5 | 6.41 | 2.80 | 1.60 |
+
+Medium returns early where the foam signal is zero, and that set is unchanged. The foam detail lookup runs above 0.01. The family field that groups the whitecaps has its median at 0.48 and its 75th and 90th percentiles at 0.60 and 0.71, so the gain between 0.62 and 0.74 reaches about a fifth of the sea.
+
+**Counters.** Draw calls, active meshes, meshes, materials and textures matched in 65 of the 66 pairs. The dusk view of Venice on High recorded 48 draw calls before and 47 after. Rendering the new build a second time gave 48 again and moved 0.34% of that view's pixels, so this count varies between runs of one build. The same repeat reproduced the far Breeze view on High with no pixel changed.
+
+**Not measured.** The review runs in software GL and records no frame time. The cost of this change on a real GPU has not been measured.
