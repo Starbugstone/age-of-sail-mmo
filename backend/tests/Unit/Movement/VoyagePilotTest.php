@@ -142,6 +142,24 @@ final class VoyagePilotTest extends TestCase
         }
     }
 
+    public function testAWideTurnReacquiresAnIntermediateMarkAsternWithoutCircling(): void
+    {
+        $data = MovementFixtures::data();
+        $db = $this->createStub(Connection::class);
+        $db->method('fetchAllAssociative')->willReturn([]);
+        $weather = new RegionalWeather(new WeatherRegions(MovementFixtures::sharedDataDir()), new WeatherStore($db), 1000);
+        $pilot = new VoyageEvaluator($data, new MovementWind($data, $weather));
+        $p = new Pose(219300, -55660, 3 * M_PI / 2, 5);
+        $route = [['x' => $p->x + 60, 'z' => $p->z], ['x' => $p->x + 660, 'z' => $p->z]];
+        $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $p, $route, 'full', 'three-mast-trader', 1000);
+        $start = VoyageCheckpoint::start($course);
+        $step = $pilot->step($course, $start);
+        self::assertSame(1, $step->next->index);
+        $pass = Trajectory::evaluate($start->t, $p, $step->legs, $step->passes[0]['atMs']);
+        self::assertLessThanOrEqual($data->tuning()->waypointArriveM, hypot($route[0]['x'] - $pass->x, $route[0]['z'] - $pass->z));
+        self::assertGreaterThan(1, $pass->v);
+    }
+
     public function testAReplacementMarkInsideTheOldArrivalCircleCannotStopAMovingShipInstantly(): void
     {
         $data = MovementFixtures::data();

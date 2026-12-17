@@ -55,18 +55,19 @@ final class VoyageApproach
     }
 
     /**
-     * Time to the next rig or helm decision on the final leg. A turn changes
+     * Time to the next rig or helm decision. A turn changes
      * the bearing and the ground scale, so sight the mark again after turning.
      *
      * @param list<Leg> $legs
      */
-    public function changeMs(Pose $p, array $legs, Intent $order, float $distance): int
+    public function changeMs(Pose $p, array $legs, Intent $order, float $distance, bool $final): int
     {
         $total = Trajectory::durationMs($legs);
-        if (0 === $total || $distance > $this->reefAtM + $total / 1000 * $this->voyage->groundScale * max($p->v, $this->hull->maxSpeedMs)) {
+        $reach = $total / 1000 * $this->voyage->groundScale * max($p->v, $this->hull->maxSpeedMs);
+        if (0 === $total || $distance > $reach + ($final ? $this->reefAtM : 0)) {
             return $total;
         }
-        $coasting = 'furled' === $order->sails && !$order->rowing;
+        $coasting = $final && 'furled' === $order->sails && !$order->rowing;
         if ($coasting && $p->v > $this->tuning->stopSpeedMs) {
             $total = min($total, (int) ceil(1000 * $this->coastSec * log($p->v / $this->tuning->stopSpeedMs)));
         }
@@ -80,7 +81,7 @@ final class VoyageApproach
         if ($turnMs > 0) {
             return min($total, $turnMs);
         }
-        if ($coasting) {
+        if (!$final || $coasting) {
             return $total;
         }
 

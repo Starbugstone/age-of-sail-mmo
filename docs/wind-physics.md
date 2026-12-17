@@ -53,7 +53,7 @@ Zero means sailing directly toward the wind source; 90° is wind abeam; 180° is
 Apparent wind is the air velocity relative to the moving vessel. In the current no-current/no-leeway model, vessel velocity is u(H)*S, where S is ship speed in m/s. In [wind.ts](../frontend/packages/sailing-model/src/wind.ts):
 
 ```text
-airTo = u(W + π) * V
+airTo = u(W + π) * Vs                 // assisted sailing wind aboard
 shipVel = u(H) * S
 A = airTo - shipVel                    // relative air velocity, points TO
 A_speed = hypot(A.x, A.z)
@@ -151,7 +151,7 @@ target = shoal * max(sail, pull * hull.rowingSpeedMs) / massRatio^0.22
 
 Real forecast wind (MET Norway) is often 2–5 kn in the Mediterranean. Fed straight into the polar, that left a brig close-hauled at about 1.2 kn, so the sails drive with a lifted **sailing wind** Vs instead of the reported speed V. `sailingWindFloorMs` (Vfloor, 4 m/s, about Force 3) and `sailingWindFullMs` (Vfull, 25 m/s, the weather service's gameplay cap) live in the [shared voyage settings](../shared/data/sailing/voyage.json). The lift is linear: a flat calm sails like 7.8 kn, an observed 3.7 kn like 10.9 kn, 12 kn like 17.9 kn, and the lift is gone at Vfull. Direction is never changed.
 
-The [TypeScript predictor](../frontend/packages/sailing-model/src/model.ts), [PHP movement](../backend/src/Movement/Sailing.php) and [offline replay](../tools/sailing/deep-water.php) use Vs for sail drive. Keep this assist for passage times in light Mediterranean winds. The compass reports the observed wind and Force, with “Sails draw … kn” showing the assisted value separately. Compute apparent wind aboard from the observed wind and through-water speed. Use that single signal for the canvas, heel, flag, smoke, rig sound and apparent-wind readings. Sea state, waves, the gale penalty and anchor drift retain the observed wind.
+The [TypeScript predictor](../frontend/packages/sailing-model/src/model.ts), [PHP movement](../backend/src/Movement/Sailing.php) and [offline replay](../tools/sailing/deep-water.php) use Vs for sail drive. Keep this assist for passage times in light Mediterranean winds. The compass reports the observed wind and Force, with “Sails draw … kn” showing the assisted value separately. The rig, heel, flags and audio use apparent wind computed from Vs and through-water speed. The [wave spectrum](ocean-lab.md#water-under-the-hull-and-at-the-horizon) uses sustained Vs. The surface ripples and spray use the frame’s sailing wind, including gusts. Apply the lift once in each case. The server still uses observed wind for the sea-state passage factor, gale penalty and anchor drift.
 
 The smooth onset keeps short rough-water passages from losing disproportionate speed when gusts cross the gale threshold. The storm penalty begins above 12 m/s (~23.33 kn) and saturates at 22 m/s (~42.76 kn). Full sail efficiency drops to 0.52; reefed efficiency bottoms at 0.88, with its separate q=0.6. Strong winds can therefore make reefing more effective at an appropriate heading. Wind and rough water are independent inputs.
 
@@ -196,13 +196,13 @@ yawRate = oldYawRate + clamp(delta, -yawAccel*dt, yawAccel*dt)
 heading = wrap(oldHeading + yawRate*dt)
 
 cruisingYaw = hull.maxYawRateRadS/(1 + 0.27*f)
-drag = 0.15 * way * yawRate^2 / (cruisingYaw * inertia)
+drag = 0.035 * way * yawRate^2 / (cruisingYaw * inertia)
 speed = speed * exp(-drag*dt)
-scale = touching ? 1 : lerp(4.3, 1.35, smoothstep(abs(yawRate)/cruisingYaw))
+scale = touching ? 1 : lerp(4.3, 1.35, (1-way)*smoothstep(abs(yawRate)/cruisingYaw))
 nextPos = oldPos + u(heading)*speed*dt*scale
 ```
 
-At or below the hull’s rowing speed, or while touching bottom, `way` is zero. Only the acceleration limit controls how quickly yaw approaches its target. At cruising speed the helm eases in and the hull keeps swinging after release. Drag reduces speed through the water in proportion to yaw rate squared. The voyage scale separately shortens chart travel as yaw increases. Neither calculation samples visual waves, heel or buoyancy.
+At or below the hull’s rowing speed, or while touching bottom, `way` is zero. Only the acceleration limit controls how quickly yaw approaches its target. At cruising speed the helm eases in and the hull keeps swinging after release. Drag reduces speed through the water in proportion to yaw rate squared. The voyage scale shortens tight manoeuvres at low speed. From 49% of hull speed onward it stays at 4.3× through the turn. Neither calculation samples visual waves, heel or buoyancy.
 
 The lab checks the proposed footprint against chart datum, then resolves hull pairs in vessel-ID order. Glancing contact can slide and a turn toward deeper water can allow refloating. See [contact rules](ship-physics.md#horizontal-contact-at-30-hz) and [measured turning circles](ship-physics.md#loaded-waterline-and-handling).
 
@@ -215,16 +215,12 @@ The recovery term peaks at rest inside the sector. It fades over the final degre
 [wind.ts](../frontend/packages/sailing-model/src/wind.ts) approximates lateral sail pressure through a squared wind-speed term. It uses apparent wind, not the true-wind speed polar.
 
 ```text
-pressure = clamp((A_speed / 14)^2, 0, 1.4)
-maxHeel = 0.14 rad by default (~8.02°)
-heel = clamp(
-    -sin(A_rel) * pressure * sailFill * maxHeel,
-    -1.3*maxHeel,
-     1.3*maxHeel
-)
+pressure = clamp((A_speed / 11.5)^2, 0, 1.15)
+maxHeel = 0.20 rad by default
+heel = -sin(A_rel) * pressure * clamp(sailFill, 0, 1) * maxHeel
 ```
 
-Positive roll = starboard down; wind from starboard (positive A_rel) creates negative heel (port down). Wind from port creates positive heel. Wind exactly from ahead/astern gives zero lateral heel; zero apparent wind or zero sail fill gives zero heel. At 14 m/s apparent beam wind and full fill, |heel|=0.14 rad. The default clamp is ±0.182 rad (~10.43°). This is a cosmetic angle added to the wave response and smoothed/clamped in the buoyancy solver, not a simulated force or gameplay capsize risk. Cargo mass determines the visual natural periods. The lab uses centred cargo and also provides a pure calculation for the trim and list of an explicitly positioned load. [Ship physics](ship-physics.md#mass-stiffness-and-response)
+Positive roll is starboard down. Wind from starboard pushes the port side down. Wind exactly from ahead or astern, zero apparent wind and furled sails all give zero wind heel. With full canvas, apparent beam wind at 11.5 m/s gives 0.20 rad of heel. Stronger wind can raise this to 0.23 rad (13.2°). The buoyancy solver damps the sum of wind, turn and wave contributions. Cargo mass determines the visual natural periods. The lab uses centred cargo and also provides a pure calculation for the trim and list of an explicitly positioned load. [Ship physics](ship-physics.md#mass-stiffness-and-response)
 
 Use the same apparent wind signal for sail animation, local audio and heel so they tell a consistent story. Do not exaggerate visual rocking into camera roll or make higher quality settings change speed/grounding.
 
@@ -335,7 +331,7 @@ Existing source tests: [model.test.ts](../frontend/packages/sailing-model/src/mo
 | Mirror preceding fixture to W=270° | Apparent -45°, same magnitude, opposite heel |
 | V=0, S=5 m/s | Apparent wind directly ahead, true-wind target=0 |
 | V=5 m/s, W=180°, H=0°, S=5 m/s | Apparent speed=0, angle convention=0, finite zero heel |
-| Apparent beam wind 14 m/s, fill=1 | Wind from starboard: -0.14 rad heel; from port: +0.14 rad |
+| Apparent beam wind 14 m/s, fill=1 | −0.23 rad from starboard, +0.23 rad from port |
 | Brig example in section 6 | Target 5.594 m/s before acceleration at half load (massRatio=1.375) |
 | Same hull/heading, sweeps stowed, V=0 or furled sails | Target zero, moving vessel slows gradually rather than instant stop |
 | Same load/wind/sails, sweeps stowed, calm vs storm | Exact 1.00 vs .71 target multiplier |

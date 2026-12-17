@@ -13,9 +13,14 @@ function smoothWeight(float $x): float
     return $u * $u * (3 - 2 * $u);
 }
 
-function travelScale(float $yaw, float $cruisingYaw, array $voyage): float
+function steerageWeight(array $hull, float $speed): float
 {
-    $turn = smoothWeight(abs($yaw) / $cruisingYaw);
+    return smoothWeight(($speed - $hull['rowingSpeedMs']) / (0.49 * $hull['maxSpeedMs'] - $hull['rowingSpeedMs']));
+}
+
+function travelScale(float $yaw, float $cruisingYaw, array $voyage, float $way): float
+{
+    $turn = (1 - $way) * smoothWeight(abs($yaw) / $cruisingYaw);
     return $voyage['groundScale'] + $turn * ($voyage['hardTurnScale'] - $voyage['groundScale']);
 }
 
@@ -57,11 +62,12 @@ function orderAnchor(?array $anchor, bool $down, float $depth, float $pierDistan
 }
 
 /** Reference anchor tick before terrain or fleet contacts. */
-function stepAtAnchor(array &$pose, array $gear, array $voyage, float $length, float $load, float $cruisingYaw, float $yawAccel, float $wind, float $from, float $dt): void
+function stepAtAnchor(array &$pose, array $gear, array $voyage, array $hull, float $load, float $cruisingYaw, float $yawAccel, float $wind, float $from, float $dt): void
 {
+    $length = $hull['lengthM'];
     $anchor = $pose['anchor'];
     $point = $anchor['point'];
-    $before = $pose['speed'] * travelScale($pose['yaw'], $cruisingYaw, $voyage);
+    $before = $pose['speed'] * travelScale($pose['yaw'], $cruisingYaw, $voyage, steerageWeight($hull, $pose['speed']));
     $radius = $length * $gear['swingLengths'];
     $ox = $pose['x'] - $point['x'];
     $oz = $pose['z'] - $point['z'];
@@ -82,7 +88,7 @@ function stepAtAnchor(array &$pose, array $gear, array $voyage, float $length, f
     $delta = ($windYaw - $pose['yaw']) * (1 - $carry);
     $pose['yaw'] += max(-$yawAccel * $dt, min($yawAccel * $dt, $delta));
     $pose['heading'] = fmod($pose['heading'] + $pose['yaw'] * $dt + 2 * M_PI, 2 * M_PI);
-    $after = $speed * travelScale($pose['yaw'], $cruisingYaw, $voyage);
+    $after = $speed * travelScale($pose['yaw'], $cruisingYaw, $voyage, steerageWeight($hull, $speed));
 
     $remaining = max(0, $anchor['weighRemainingSec'] - $dt);
     $weighing = $anchor['phase'] === 'weighing';
@@ -183,7 +189,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $sails = $anchor === null && $mooredAt === null ? $order['sails'] : 'furled';
             if ($mooredAt !== null) continue;
             if ($anchor !== null) {
-                stepAtAnchor($pose, $gear, $voyage, $hull['lengthM'], $load, $cruisingYaw, $yawAccel, $wind, $from, $dt);
+                stepAtAnchor($pose, $gear, $voyage, $hull, $load, $cruisingYaw, $yawAccel, $wind, $from, $dt);
                 continue;
             }
             $angle = abs(angleDelta($heading, $from));
@@ -200,7 +206,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $authority = min(1, $floor + $speed / $steerageSpeed);
             $rate = $hull['maxYawRateRadS'] * (1 - $recovery) + $edge / (0.22 * $voyage['ironsRecoverySec']) * $recovery;
             $desiredYaw = $order['rudder'] * $authority * $rate / (1 + 0.27 * $load);
-            $way = smoothWeight(($speed - $hull['rowingSpeedMs']) / ($steerageSpeed - $hull['rowingSpeedMs']));
+            $way = steerageWeight($hull, $speed);
             $yawTau = $voyage['helmEase'] * $way * $hull['maxYawRateRadS'] / $yawAccel;
             $error = $desiredYaw - $yaw;
             $delta = $yawTau > 0 && abs($error) > 1e-8 ? $error * -expm1(-$dt / $yawTau) : $error;
@@ -208,7 +214,7 @@ function replay(array $trial, array $orders, array $hull, float $sea, array $voy
             $heading = fmod($heading + $yaw * $dt + $tau, $tau);
             $turnDrag = $voyage['turnDragPerRad'] * $way * $yaw * $yaw / ($cruisingYaw * $inertia);
             $speed *= exp(-$turnDrag * $dt);
-            $scale = travelScale($yaw, $cruisingYaw, $voyage);
+            $scale = travelScale($yaw, $cruisingYaw, $voyage, $way);
             $x += sin($heading) * $speed * $dt * $scale;
             $z += cos($heading) * $speed * $dt * $scale;
         }

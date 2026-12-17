@@ -8,7 +8,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 import { advanceSweeps } from './rowing';
-import { cruisingYawRate, smoothWeight, travelScale, yawAcceleration } from './turning';
+import { cruisingYawRate, smoothWeight, steerageWeight, travelScale, yawAcceleration } from './turning';
 import gear from '@shared/data/sailing/anchor.json';
 
 interface AnchorOrderResult {
@@ -70,7 +70,8 @@ export function stepAtAnchor(
 ): ShipMotionState {
   const cruisingYaw = cruisingYawRate(hull, load);
   const touching = state.grounded || !!state.scraping;
-  const before = state.speedMs * travelScale(state.yawRateRadS, cruisingYaw, touching);
+  const before =
+    state.speedMs * travelScale(state.yawRateRadS, cruisingYaw, touching, steerageWeight(hull, state.speedMs));
   // Intersect the forward ray with the swing circle. A turn can leave much
   // more room along the heading than the radial slack in the cable.
   const radius = anchorRadiusM(hull);
@@ -98,7 +99,7 @@ export function stepAtAnchor(
   const delta = (windYaw - state.yawRateRadS) * (1 - carry);
   const yawRate = state.yawRateRadS + clamp(delta, -yawAccel * dt, yawAccel * dt);
   const heading = wrapAngle(state.headingRad + yawRate * dt);
-  const after = speed * travelScale(yawRate, cruisingYaw, touching);
+  const after = speed * travelScale(yawRate, cruisingYaw, touching, steerageWeight(hull, speed));
 
   // Fade the last bit of way as the cable takes the strain. Start with the
   // ordinary scale even on a slow drop, and restore it before release.

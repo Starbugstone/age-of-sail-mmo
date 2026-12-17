@@ -267,7 +267,12 @@ final class VoyageEvaluator
                 $w = $this->wind->at($course->sceneId, $p->x, $p->z, $windAtMs, $this->reads);
                 $windIndex = $index;
             }
-            $intent = $this->pilot->order($course, $index, $p, $hull, $w, $close);
+            // Look around a nearby bend before setting sail. A ship that gathers
+            // way just before a narrow channel can no longer turn inside it.
+            $following = $course->waypoints[$index + 1] ?? null;
+            $channelAhead = !$close && null !== $following && $distance <= $tuning->channelLookAheadM
+                && $this->data->coastGuard()->inChannel($wp['x'], $wp['z'], $following['x'], $following['z'], $tuning);
+            $intent = $this->pilot->order($course, $index, $p, $hull, $w, $close || $channelAhead);
             $starting = $t < $departureEnd && 'full' === $intent->sails;
             $intent = $approach->trim($intent, $p, $final ? $distance : INF, $starting, $close);
             $wind ??= $w;
@@ -277,9 +282,14 @@ final class VoyageEvaluator
             $path = $planner->plan($t, $p, $intent, $hull, $load, $w, $until);
             $hitMs = $final ? null : $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
             $keepMs = $hitMs;
-            if ($final && $corrections < 32) {
-                $keepMs = $approach->changeMs($p, $path->legs, $intent, $distance);
-                ++$corrections;
+            // A wide arc can leave the original bearing well clear of a nearby
+            // mark. Sight it again after the turn, without interrupting a tack.
+            if (null === $hitMs && $corrections < 32 && ($final || 0.0 !== ($path->legs[0]->w ?? 0.0))) {
+                $bearing = atan2($wp['x'] - $p->x, $wp['z'] - $p->z);
+                if ($final || abs(Sailing::angleDelta($bearing, deg2rad($intent->headingDeg))) < 1e-4) {
+                    $keepMs = $approach->changeMs($p, $path->legs, $intent, $distance, $final);
+                    ++$corrections;
+                }
             }
             $run = null === $keepMs ? $path->legs : self::truncate($path->legs, $keepMs);
             if ([] !== $run) {

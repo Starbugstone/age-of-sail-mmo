@@ -43,9 +43,10 @@ export function compassPoint(headingRad: number): string {
   return points[Math.round(wrapAngle(headingRad) / (TAU / 16)) % 16] ?? 'N';
 }
 
-/** Beaufort force for a wind speed in m/s. */
+/** Lower bound of each Beaufort force in metres per second. */
+export const BEAUFORT_MIN_MS = [0, 0.5, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7] as const;
+
 export function beaufort(speedMs: number): number {
-  const limits = [0.5, 1.6, 3.4, 5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7];
-  const i = limits.findIndex((l) => speedMs < l);
-  return i === -1 ? 12 : i;
+  const i = BEAUFORT_MIN_MS.findIndex((limit) => speedMs < limit);
+  return i === -1 ? BEAUFORT_MIN_MS.length - 1 : Math.max(0, i - 1);
 }

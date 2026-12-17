@@ -70,9 +70,10 @@ final class SailingTest extends TestCase
         self::assertEqualsWithDelta(13 * 1.4875, Sailing::responseTimeSec($this->brig, $this->voyage, $inertia, 'full', true), 1e-12);
         self::assertEqualsWithDelta(13 * 0.4 * 1.4875, Sailing::responseTimeSec($this->brig, $this->voyage, $inertia, 'furled', true), 1e-12);
         self::assertEqualsWithDelta(0.28 / 1.27, Sailing::cruisingYawRate($this->brig, 1.0), 1e-12);
-        self::assertSame(4.3, Sailing::travelScale($this->voyage, 0.0, 0.28));
-        self::assertEqualsWithDelta(1.35, Sailing::travelScale($this->voyage, -0.28, 0.28), 1e-12);
-        self::assertEqualsWithDelta(4.3 - 0.5 * (4.3 - 1.35), Sailing::travelScale($this->voyage, 0.14, 0.28), 1e-12);
+        self::assertSame(4.3, Sailing::travelScale($this->voyage, 0.28, 0.28, 1.0));
+        self::assertSame(4.3, Sailing::travelScale($this->voyage, 0.0, 0.28, 0.0));
+        self::assertEqualsWithDelta(1.35, Sailing::travelScale($this->voyage, -0.28, 0.28, 0.0), 1e-12);
+        self::assertEqualsWithDelta(4.3 - 0.5 * (4.3 - 1.35), Sailing::travelScale($this->voyage, 0.14, 0.28, 0.0), 1e-12);
     }
 
     public function testAngleHelpers(): void

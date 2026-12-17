@@ -18,8 +18,8 @@ export function apparentWind(wind: WindState, headingRad: number, speedMs: numbe
 }
 
 /** Cosmetic heel from wind pressure on the sails, radians, starboard-down positive. */
-export function windHeel(apparent: ApparentWind, sailFill: number, maxHeelRad = 0.14): number {
-  const pressure = clamp((apparent.speedMs / 14) ** 2, 0, 1.4);
+export function windHeel(apparent: ApparentWind, sailFill: number, maxHeelRad = 0.2): number {
+  const pressure = clamp((apparent.speedMs / 11.5) ** 2, 0, 1.15);
   // Wind from starboard pushes the ship over to port (port side down = negative roll).
-  return clamp(-Math.sin(apparent.relRad) * pressure * sailFill * maxHeelRad, -maxHeelRad * 1.3, maxHeelRad * 1.3);
+  return -Math.sin(apparent.relRad) * pressure * clamp(sailFill, 0, 1) * maxHeelRad;
 }

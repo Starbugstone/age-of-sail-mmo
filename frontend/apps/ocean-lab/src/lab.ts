@@ -856,7 +856,7 @@ export async function startLab(
     wakeMotion = motion;
     traffic.sampleMotion(sim.interpolation);
     ocean.advance(timeSec, motion.pos);
-    const apparent = apparentWind(visualWind(), motion.headingRad, motion.speedMs);
+    const apparent = apparentWind(sailingWind(visualWind()), motion.headingRad, motion.speedMs);
     const pose = buoyancy.step(
       dtSec,
       timeSec,
@@ -922,7 +922,7 @@ export async function startLab(
       return;
     }
     soundConditions.town = null;
-    soundConditions.apparentWindMs = apparentWind(visualWind(), motion.headingRad, motion.speedMs).speedMs;
+    soundConditions.apparentWindMs = apparentWind(sailingWind(visualWind()), motion.headingRad, motion.speedMs).speedMs;
     soundConditions.speedMs = motion.speedMs;
     soundConditions.bowImpact = state.sim.paused || document.hidden ? 0 : ocean.bowImpact;
     soundConditions.seaState = env.seaState;
@@ -956,7 +956,7 @@ export async function startLab(
     const meanWind = environment.environment.wind;
     const windAngle = angleDelta(motion.headingRad, wind.fromRad);
     const sailing = sailingWind(wind);
-    const apparent = apparentWind(wind, motion.headingRad, motion.speedMs);
+    const apparent = apparentWind(sailing, motion.headingRad, motion.speedMs);
     state.windReadings = {
       trueMs: wind.speedMs,
       sailingMs: sailing.speedMs,
@@ -1083,7 +1083,7 @@ export async function startLab(
     const pose = simulate(dtSec);
     lastPose = pose;
     const motion = sim.current();
-    const wind = visualWind();
+    const wind = sailingWind(visualWind());
     const apparent = apparentWind(wind, motion.headingRad, motion.speedMs);
     const hunt = state.trade?.patrol;
     const wear = 1 - (hunt?.hull ?? patrol.hull) / patrol.hull;

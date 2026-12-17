@@ -12,7 +12,7 @@ import { expect, imageDifference, lab, labState, openLab, test, type LabHook } f
 const weather = JSON.parse(readFileSync(path.resolve('../shared/data/ocean/weather.json'), 'utf8')) as {
   seed: number;
   transitionSec: number;
-  presets: Record<'calm' | 'breeze' | 'rough' | 'storm', WeatherState>;
+  presets: Record<'calm' | 'breeze' | 'rough' | 'storm', Pick<WeatherState, 'visibilityM'>>;
 };
 const PRESETS = weather.presets;
 const angleDiff = (a: number, b: number): number => ((((b - a) % 360) + 540) % 360) - 180;
@@ -323,9 +323,9 @@ test('weather transition: sea state blends on lab time and an interrupted change
     zoom: 0.4,
     hud: 0,
   });
-  // The preset retains 82% swell variance. Only the local chop responds to 4 kn.
-  const windFraction = (4 * 1852) / 3600 / 17;
-  const calmHeight = PRESETS.calm.significantHeightM * Math.sqrt(0.82 + 0.18 * windFraction * (2 - windFraction));
+  // The same boost as sail drive takes 4 kn to 5.73 m/s and 35 kn to 19.12 m/s.
+  const calmHeight = 1.2623;
+  const stormHeight = 6.1146;
   const w = async () => (await inspect(page)).weather;
   expect((await w()).significantHeightM).toBeCloseTo(calmHeight, 3);
   const calmShot = await page.locator('canvas#renderCanvas').screenshot();
@@ -338,7 +338,7 @@ test('weather transition: sea state blends on lab time and an interrupted change
 
   await lab(page, 'step', weather.transitionSec / 2);
   const half = await w();
-  const midHs = (calmHeight + PRESETS.storm.significantHeightM) / 2;
+  const midHs = (calmHeight + stormHeight) / 2;
   test.info().annotations.push({ type: 'half-way', description: JSON.stringify(half) });
   expect(Math.abs(half.significantHeightM - midHs), 'half-way height').toBeLessThan(0.6);
   expect(half.precipitation).toBeGreaterThan(0.2);
@@ -361,7 +361,7 @@ test('weather transition: sea state blends on lab time and an interrupted change
   await lab(page, 'step', weather.transitionSec + 1);
   await lab(page, 'nextFrames', 3);
   const storm = await inspect(page);
-  expect(storm.weather.significantHeightM).toBeCloseTo(PRESETS.storm.significantHeightM, 2);
+  expect(storm.weather.significantHeightM).toBeCloseTo(stormHeight, 2);
   expect(storm.weather.visibilityM).toBeCloseTo(PRESETS.storm.visibilityM, 0);
   expect(storm.effects.rain, 'rain mesh "rain" found and enabled in a storm').toBe(true);
   const stormShot = await page.locator('canvas#renderCanvas').screenshot();

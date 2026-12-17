@@ -180,7 +180,7 @@ final class VoyageTest extends WebCase
     {
         $user = $this->user('Anne Dieu-le-Veut');
         $epoch = $this->atSea($user, ...self::IONIAN);
-        $mark = ['x' => self::IONIAN[0] + 244, 'z' => self::IONIAN[1]];
+        $mark = ['x' => self::IONIAN[0] + 260, 'z' => self::IONIAN[1]];
         $set = $this->setVoyage($user, $epoch, [$mark]);
         $plan = Plan::fromArray(self::arr($set['plan']));
         self::assertSame(Plan::ARRIVED, $plan->end);

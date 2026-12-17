@@ -27,7 +27,7 @@ it('clears full sail and the old waterline when returning to a reefed spawn whil
       sailFill: 1,
       speedMs: 4,
       apparentWindRelRad: Math.PI / 2,
-      apparentWindSpeedMs: 10,
+      apparentWindSpeedMs: 14,
       lightsOn: false,
     } as const;
     const reef = { ...full, sails: 'reefed', sailFill: 0, speedMs: 0, apparentWindRelRad: 1.5 * Math.PI } as const;
@@ -36,12 +36,14 @@ it('clears full sail and the old waterline when returning to a reefed spawn whil
     const mesh = ship.root.getChildMeshes().find((part) => part.isEnabled() && part.morphTargetManager)!;
     const gather = mesh.morphTargetManager!.getTargetByName('Gather')!;
     const pressure = mesh.morphTargetManager!.getTargetByName('Pressure')!;
+    const fullPressure = pressure.influence;
+    expect(fullPressure).toBeGreaterThan(0.9);
     const { timber } = mesh.material!.pluginManager!.getPlugin('Sailcloth') as CanvasMaterial;
     ship.setQuality('high');
     ship.applyPose({ ...pose, heaveM: 0.25 });
     ship.updateRig(ctx, reef);
     expect(gather.influence).toBe(0);
-    expect(pressure.influence).toBeGreaterThan(0.9);
+    expect(pressure.influence).toBe(fullPressure);
     expect(timber.marks.every((mark) => mark > 0)).toBe(true);
 
     ship.resetMotion();

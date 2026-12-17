@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { BuoyancyInput, EnvironmentState, ShipVisualSpec, WaveSampler } from '@aos/contracts';
-import { MarineClimate } from './weather';
+import { BEAUFORT_MIN_MS, knotsToMs, sailingWindMs } from '@aos/contracts';
+import { MarineClimate, wavesAtSailingWind } from './weather';
 import { Spectrum, SwellSpread, WAVE_COUNT, windElevation, swellElevation } from './waves';
 import { createBuoyancy } from './buoyancy';
 import { buildGrid } from './grid';
@@ -41,8 +42,8 @@ function forward(w: Spectrum, px: number, pz: number, t: number) {
 }
 describe('regional sea', () => {
   it('resolves the height and analytic normal at displaced world coordinates', () => {
-    for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
-      const w = new MarineClimate({ ...sea, seaState }).waves;
+    for (const speedMs of [0, 7, 12, 16, 25, 33]) {
+      const w = new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs } }).waves;
       for (const t of [0, 103.75, 86399])
         for (let i = 0; i < 30; i++) {
           const p = forward(w, Math.cos(i) * 3700, Math.sin(i) * 2690, t);
@@ -68,9 +69,9 @@ describe('regional sea', () => {
     expect(borrowed.height).not.toBe(saved.height);
   });
   it('keeps the height variance and worst aligned horizontal compression bounded for any wind heading', () => {
-    for (const seaState of ['calm', 'breeze', 'rough', 'storm'] as const) {
+    for (const speedMs of BEAUFORT_MIN_MS) {
       for (const heading of [...Array.from({ length: 24 }, (_, i) => 15 * i), 143]) {
-        const c = new MarineClimate({ ...sea, seaState, wind: { ...sea.wind, fromRad: (heading * Math.PI) / 180 } });
+        const c = new MarineClimate({ ...sea, wind: { speedMs, fromRad: (heading * Math.PI) / 180 } });
         const w = c.waves;
         let energy = 0,
           xx = 0,
@@ -90,20 +91,30 @@ describe('regional sea', () => {
       }
     }
   });
-  it('distinguishes light and fresh breezes while keeping a background swell', () => {
-    const at = (kn: number) =>
-      new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs: (kn * 1852) / 3600 } }).weather;
-    const light = at(8),
-      fresh = at(18);
-    expect(at(0).significantHeightM).toBeGreaterThan(0.75);
-    expect(light.significantHeightM).toBeGreaterThan(1);
-    expect(light.significantHeightM).toBeLessThan(1.3);
-    expect(fresh.significantHeightM).toBeCloseTo(2, 1);
-    expect(fresh.breaking).toBeGreaterThan(2 * light.breaking);
-    for (let kn = 1; kn <= 35; kn++) {
-      expect(at(kn).significantHeightM).toBeGreaterThanOrEqual(at(kn - 1).significantHeightM);
-      expect(at(kn).breaking).toBeGreaterThanOrEqual(at(kn - 1).breaking);
+  it('builds continuously across every force and caps the most severe seas', () => {
+    let last = wavesAtSailingWind(0);
+    for (const speed of BEAUFORT_MIN_MS.slice(1)) {
+      const next = wavesAtSailingWind(speed);
+      const left = wavesAtSailingWind(speed - 1e-6);
+      for (const key of ['significantHeightM', 'peakPeriodSec', 'breaking', 'windSeaFraction'] as const) {
+        expect(next[key]).toBeGreaterThan(last[key]);
+        expect(left[key]).toBeCloseTo(next[key], 5);
+      }
+      last = next;
     }
+    expect(wavesAtSailingWind(60)).toEqual(last);
+  });
+  it('uses the sailing boost once while leaving the reported wind alone', () => {
+    const at = (kn: number) => new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs: knotsToMs(kn) } });
+    for (const kn of [0, 2, 4, 8, 12, 16, 18, 24, 35, 45, 55, 65]) {
+      const climate = at(kn);
+      expect(climate.windSpeedMs).toBe(knotsToMs(kn));
+      expect(climate.weather).toMatchObject(wavesAtSailingWind(sailingWindMs(knotsToMs(kn))));
+    }
+    expect(at(0).weather.significantHeightM).toBeCloseTo(0.79, 2);
+    expect(at(8).weather.significantHeightM).toBeCloseTo(1.96, 2);
+    expect(at(18).weather.significantHeightM).toBeCloseTo(3.7, 2);
+    expect(at(35).weather.significantHeightM).toBeCloseTo(6.11, 2);
   });
   it('builds short wind waves without draining the swell or restarting wave phase', () => {
     const climate = new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs: 0 } });
@@ -111,9 +122,10 @@ describe('regional sea', () => {
     const phase = w.k.slice();
     const variance = (first: number) =>
       w.a.reduce((sum, a, i) => (i >= first * 3 && i % 3 === 0 ? sum + (a * a) / 2 : sum), 0);
-    let swell = variance(0);
-    expect(variance(4)).toBe(0);
-    let previous = 0;
+    // Even still weather supplies the light breeze used for sail drive.
+    let previous = variance(4);
+    let swell = variance(0) - previous;
+    expect(previous).toBeGreaterThan(0);
     let breaking = climate.weather.breaking;
     for (const speedMs of [3, 8, 18]) {
       climate.set({ ...sea, wind: { ...sea.wind, speedMs } });

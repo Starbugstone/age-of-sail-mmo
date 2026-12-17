@@ -54,7 +54,11 @@ final class PlannerTest extends TestCase
             foreach ($turn as $leg) {
                 self::assertLessThanOrEqual($rate + 1e-6, abs($leg->w));
                 self::assertLessThanOrEqual(deg2rad($this->tuning->turnChunkDeg) + 1e-6, abs($leg->w) * $leg->ms / 1000);
-                self::assertSame(1.35, $leg->s, 'Turn chunks use the hard-turn scale.');
+                self::assertGreaterThanOrEqual(1.35, $leg->s);
+                self::assertLessThanOrEqual(4.3, $leg->s);
+                if ($v >= 4) {
+                    self::assertSame(4.3, $leg->s, 'A fast ship carries its ground speed through the turning arc.');
+                }
             }
             $cruise = $path->legs[\count($path->legs) - 1];
             self::assertSame(0.0, $cruise->w);

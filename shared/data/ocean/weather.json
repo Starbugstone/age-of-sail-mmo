@@ -3,9 +3,24 @@
   "transitionSec": 14,
   "passageSpeedFactor": { "calm": 1, "breeze": 1, "rough": 0.89, "storm": 0.71 },
   "presets": {
-    "calm":   { "cloudCover": 0.29, "overcast": 0.03, "precipitation": 0, "visibilityM": 14500, "significantHeightM": 0.43, "swellToRad": 1.24, "peakPeriodSec": 5.3, "windSeaFraction": 0.18, "breaking": 0.06 },
-    "breeze": { "cloudCover": 0.47, "overcast": 0.08, "precipitation": 0, "visibilityM": 12500, "significantHeightM": 2.12, "swellToRad": 1.15, "peakPeriodSec": 6.2, "windSeaFraction": 0.43, "breaking": 0.32 },
-    "rough":  { "cloudCover": 0.76, "overcast": 0.44, "precipitation": 0.08, "visibilityM": 5400, "significantHeightM": 3.2, "swellToRad": 1.02, "peakPeriodSec": 7.3, "windSeaFraction": 0.45, "breaking": 0.60 },
-    "storm":  { "cloudCover": 0.97, "overcast": 0.96, "precipitation": 0.91, "visibilityM": 1500, "significantHeightM": 5.9, "swellToRad": 0.83, "peakPeriodSec": 8.2, "windSeaFraction": 0.46, "breaking": 0.94 }
-  }
+    "calm":   {"cloudCover": 0.29, "overcast": 0.03, "precipitation": 0, "visibilityM": 14500, "swellToRad": 1.24},
+    "breeze": {"cloudCover": 0.47, "overcast": 0.08, "precipitation": 0, "visibilityM": 12500, "swellToRad": 1.15},
+    "rough":  {"cloudCover": 0.76, "overcast": 0.44, "precipitation": 0.08, "visibilityM": 5400, "swellToRad": 1.02},
+    "storm":  {"cloudCover": 0.97, "overcast": 0.96, "precipitation": 0.91, "visibilityM": 1500, "swellToRad": 0.83}
+  },
+  "wavesByForce": [
+    { "significantHeightM": 0.18, "peakPeriodSec": 4.00, "windSeaFraction": 0.00, "breaking": 0.000 },
+    { "significantHeightM": 0.24, "peakPeriodSec": 4.20, "windSeaFraction": 0.02, "breaking": 0.005 },
+    { "significantHeightM": 0.38, "peakPeriodSec": 4.50, "windSeaFraction": 0.05, "breaking": 0.015 },
+    { "significantHeightM": 0.64, "peakPeriodSec": 4.90, "windSeaFraction": 0.10, "breaking": 0.043 },
+    { "significantHeightM": 1.17, "peakPeriodSec": 5.55, "windSeaFraction": 0.18, "breaking": 0.115 },
+    { "significantHeightM": 2.18, "peakPeriodSec": 6.35, "windSeaFraction": 0.25, "breaking": 0.240 },
+    { "significantHeightM": 3.36, "peakPeriodSec": 7.00, "windSeaFraction": 0.31, "breaking": 0.405 },
+    { "significantHeightM": 4.44, "peakPeriodSec": 7.55, "windSeaFraction": 0.35, "breaking": 0.550 },
+    { "significantHeightM": 5.58, "peakPeriodSec": 8.05, "windSeaFraction": 0.38, "breaking": 0.690 },
+    { "significantHeightM": 6.58, "peakPeriodSec": 8.50, "windSeaFraction": 0.40, "breaking": 0.790 },
+    { "significantHeightM": 7.42, "peakPeriodSec": 8.90, "windSeaFraction": 0.41, "breaking": 0.880 },
+    { "significantHeightM": 8.10, "peakPeriodSec": 9.25, "windSeaFraction": 0.42, "breaking": 0.950 },
+    { "significantHeightM": 8.68, "peakPeriodSec": 9.60, "windSeaFraction": 0.43, "breaking": 1.000 }
+  ]
 }

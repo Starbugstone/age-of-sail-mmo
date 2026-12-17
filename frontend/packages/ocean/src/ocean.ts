@@ -10,6 +10,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
+  sailingWind,
   type EnvironmentSystem,
   type FrameContext,
   type OceanSystem,
@@ -393,7 +394,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       wakes.advance(ctx.timeSec);
       centre.x = ctx.focus.x;
       centre.y = ctx.focus.z;
-      const air = ctx.wind ?? snapshot.wind;
+      const air = ctx.wind ?? sailingWind(snapshot.wind);
       wind.update(air, ctx.timeSec, !!ctx.reducedMotion, assistMode, ctx.focus.x, ctx.focus.z);
       phaseBounds.x = region.x - centre.x;
       phaseBounds.y = region.y - centre.y;

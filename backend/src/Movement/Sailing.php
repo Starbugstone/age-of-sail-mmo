@@ -121,10 +121,10 @@ final class Sailing
         return $hull->maxYawRateRadS / (1 + 0.27 * $loadFraction);
     }
 
-    /** World metres per metre of water travel: eases from the ground scale to the hard-turn scale as the hull swings. */
-    public static function travelScale(Voyage $voyage, float $yawRate, float $cruisingYaw): float
+    /** World metres per metre of water travel: reserve tight turns for manoeuvring at low speed. */
+    public static function travelScale(Voyage $voyage, float $yawRate, float $cruisingYaw, float $way): float
     {
-        $turn = self::smoothWeight(abs($yawRate) / $cruisingYaw);
+        $turn = (1 - $way) * self::smoothWeight(abs($yawRate) / $cruisingYaw);
 
         return $voyage->groundScale + $turn * ($voyage->hardTurnScale - $voyage->groundScale);
     }

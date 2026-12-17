@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { knotsToMs, type ShipMotionState, type WorldQuery } from '@aos/contracts';
 import {
+  apparentWind,
+  windHeel,
   FIXED_STEP_SEC,
   HULLS,
   LocalShipSimulator,
@@ -112,8 +114,21 @@ describe('sailing wind', () => {
 });
 
 describe('apparent wind', () => {
-  it('adds a head wind from boat speed', async () => {
-    const { apparentWind } = await import('./wind');
+  it('heels to leeward on a fast reach and rights as sail comes off', () => {
+    const reach = (speed: number, side = 1) =>
+      apparentWind({ fromRad: (side * Math.PI) / 2, speedMs: knotsToMs(18) }, 0, speed);
+    const assisted = sailingWind({ fromRad: 1.5 * Math.PI, speedMs: knotsToMs(18) });
+    expect(windHeel(apparentWind(assisted, 0, 6), 1)).toBeCloseTo(0.205, 3);
+    const heel = windHeel(reach(6), 1);
+    expect(heel).toBeLessThan(-0.15);
+    expect(heel).toBeLessThan(windHeel(reach(2), 1));
+    expect(windHeel(reach(6, -1), 1)).toBeCloseTo(-heel);
+    expect(windHeel(reach(6), 0.5)).toBeCloseTo(heel / 2);
+    expect(windHeel(reach(6), 0)).toBeCloseTo(0);
+    expect(windHeel({ relRad: Math.PI / 2, speedMs: 30 }, 1)).toBeCloseTo(-0.23);
+  });
+
+  it('adds a head wind from boat speed', () => {
     // True wind from due east (beam, starboard) at 5 m/s, sailing north at 5 m/s.
     const a = apparentWind({ fromRad: Math.PI / 2, speedMs: 5 }, 0, 5);
     expect(a.speedMs).toBeCloseTo(Math.SQRT2 * 5);
@@ -383,6 +398,11 @@ describe('empty and laden handling on a 12 m/s beam reach', () => {
     for (let i = 1; i < 6000; i++) {
       const before = s;
       s = stepShip(s, { ...helm, rudder: 1 }, conditions, 1 / 30);
+      // Measure actual chart travel as well as the speed through the water.
+      if (s.headingRad <= Math.PI / 2) {
+        const travelled = Math.hypot(s.pos.x - before.pos.x, s.pos.z - before.pos.z);
+        expect(travelled * 30).toBeGreaterThan(0.95 * steady * voyage.groundScale);
+      }
       const timeAt = (angle: number) => (i - 1 + (angle - before.headingRad) / (s.headingRad - before.headingRad)) / 30;
       if (!quarter && s.headingRad >= Math.PI / 2) {
         quarter = timeAt(Math.PI / 2);
@@ -423,8 +443,8 @@ describe('empty and laden handling on a 12 m/s beam reach', () => {
       expect(full.quarter).toBeGreaterThan(empty.quarter);
       expect(full.quarter / empty.quarter).toBeLessThan(1.4);
       // The wind alone would sustain capped speed all the way through this turn.
-      expect(empty.retained).toBeGreaterThan(0.8);
-      expect(full.retained).toBeLessThan(0.95);
+      expect(empty.retained).toBeGreaterThan(0.95);
+      expect(full.retained).toBeLessThan(1);
       expect(full.retained).toBeGreaterThan(empty.retained);
       expect(empty.diameter).toBeGreaterThan(vessel.lengthM);
       expect(full.diameter).toBeGreaterThan(empty.diameter);

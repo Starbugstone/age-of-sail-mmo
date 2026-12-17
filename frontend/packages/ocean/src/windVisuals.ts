@@ -1,4 +1,4 @@
-import { clamp, type QualityPreset, type WindAssistMode, type WindState } from '@aos/contracts';
+import { BEAUFORT_MIN_MS, clamp, type QualityPreset, type WindAssistMode, type WindState } from '@aos/contracts';
 
 export const HATCH_GRID = 12;
 export const packetTileM = 154;
@@ -27,11 +27,17 @@ export function bowQuads(quality: QualityPreset, sourceCount: number, index: num
 }
 
 // Lower bound of Beaufort 6 in m/s (contracts/math). Introduce the texture gently inside force 6.
-export const spumeStrength = (speedMs: number) => clamp((speedMs - 10.79) * 0.118, 0, 1);
+export function spumeStrength(speedMs: number): number {
+  const start = BEAUFORT_MIN_MS[6];
+  if (speedMs < start) return 0;
+  const t = clamp((speedMs - start) / (BEAUFORT_MIN_MS[12] - start), 0, 1);
+  return 0.001 + 0.999 * t * (2 - t);
+}
 
 /** Local breakers shed small splashes before the wind can carry spindrift. */
 export function crestSpray(breaking: number, speedMs: number) {
-  return clamp((breaking - 0.1) * (1.45 + 0.42 * spumeStrength(speedMs)), 0, 1);
+  const spill = clamp((breaking - 0.1) / 0.9, 0, 1);
+  return spill + 0.6 * spumeStrength(speedMs) * spill * (1 - spill);
 }
 
 /** Integrate translation in world metres. A gust changes velocity without moving an existing

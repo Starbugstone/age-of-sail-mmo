@@ -16,11 +16,11 @@ describe('daytime look of the sea', () => {
   it('shapes a sailing breeze by day and leaves calm, rough, storm and night seas alone', () => {
     const breeze = weather('breeze', 13);
     expect(seaLook(1, breeze.overcast, breeze.breaking)).toEqual({ breeze: 1, clearAir: 1 });
-    // The fresh end of the preset still counts as a breeze.
+    // A fresh wind can raise a rough sea even under the fair-weather sky.
     const fresh = weather('breeze', 24);
-    expect(seaLook(1, fresh.overcast, fresh.breaking).breeze).toBe(1);
+    expect(seaLook(1, fresh.overcast, fresh.breaking).breeze).toBe(0);
     for (const [state, kn] of [
-      ['calm', 9],
+      ['calm', 0],
       ['rough', 24],
       ['storm', 40],
     ] as const) {

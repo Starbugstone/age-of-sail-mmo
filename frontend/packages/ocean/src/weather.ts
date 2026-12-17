@@ -1,17 +1,19 @@
 import {
   angleDelta,
+  BEAUFORT_MIN_MS,
+  beaufort,
   clamp,
+  sailingWindMs,
   wrapAngle,
   type EnvironmentState,
   type SkyObservation,
   type WeatherState,
 } from '@aos/contracts';
 import sky from '@shared/data/ocean/sky.json';
-import spectrum from '@shared/data/ocean/spectrum.json';
 import defaults from '@shared/data/ocean/weather.json';
 import { Spectrum } from './waves';
 
-const keys = Object.keys(defaults.presets.calm) as (keyof WeatherState)[];
+const keys = Object.keys({ ...defaults.presets.calm, ...defaults.wavesByForce[0] }) as (keyof WeatherState)[];
 type SkyKey = 'cloudCover' | 'overcast' | 'precipitation';
 export type SkyState = Pick<WeatherState, SkyKey>;
 const skyKeys: readonly SkyKey[] = ['cloudCover', 'overcast', 'precipitation'];
@@ -49,26 +51,27 @@ export function observedSky(observation: SkyObservation): SkyState {
   };
 }
 
-// Preset height describes the fully developed sea. A lull removes local
-// chop, without transferring its energy into the persistent swell.
-function seaAtWind(env: EnvironmentState): WeatherState {
-  const preset = defaults.presets[env.seaState];
-  const speed = clamp(env.wind.speedMs / spectrum.windSea.developmentSpeedMs, 0, 1);
-  const local = preset.windSeaFraction * speed * (2 - speed);
-  // Breeze spans sheltered light air and a developed fresh breeze. At
-  // its quiet end half the swell height persists (a quarter of its energy).
-  // Apply the same envelope to both trains so their relative share and
-  // propagation directions survive the transition.
-  const build = clamp((env.wind.speedMs - 2) / 7.5, 0, 1);
-  const exposure = env.seaState === 'breeze' ? 0.25 + 0.75 * build * build * (3 - 2 * build) : 1;
-  const energy = 1 - preset.windSeaFraction + local;
-  const spilling = clamp(env.wind.speedMs / 11, 0, 1);
+/** Open-water targets at the start of each force. Vary energy and period
+ * continuously while keeping the same world-space wavelengths and phases. */
+export function wavesAtSailingWind(speedMs: number) {
+  const force = beaufort(speedMs);
+  const a = defaults.wavesByForce[force]!;
+  const b = defaults.wavesByForce[force + 1];
+  if (!b) return a;
+  const start = BEAUFORT_MIN_MS[force]!;
+  const t = clamp((speedMs - start) / (BEAUFORT_MIN_MS[force + 1]! - start), 0, 1);
   return {
-    ...preset,
-    significantHeightM: preset.significantHeightM * Math.sqrt(energy * exposure),
-    windSeaFraction: local / energy,
-    breaking: preset.breaking * Math.sqrt(exposure) * (0.36 + 0.64 * spilling * spilling * (3 - 2 * spilling)),
+    significantHeightM: a.significantHeightM + t * (b.significantHeightM - a.significantHeightM),
+    peakPeriodSec: a.peakPeriodSec + t * (b.peakPeriodSec - a.peakPeriodSec),
+    windSeaFraction: a.windSeaFraction + t * (b.windSeaFraction - a.windSeaFraction),
+    breaking: a.breaking + t * (b.breaking - a.breaking),
   };
+}
+
+function seaAtWind(env: EnvironmentState): WeatherState {
+  // A forecast sets the prevailing swell direction and sky. The sustained
+  // sailing wind builds the waves. Brief gusts only move the surface detail.
+  return { ...defaults.presets[env.seaState], ...wavesAtSailingWind(sailingWindMs(env.wind.speedMs)) };
 }
 
 /** A revision blends fixed world-space modes at the same epoch. Changing wind never rotates an

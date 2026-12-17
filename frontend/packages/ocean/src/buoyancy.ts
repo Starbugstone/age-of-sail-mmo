@@ -137,6 +137,7 @@ class Response {
     private readonly share: number,
     private readonly periodScale: number,
     private readonly minPeriod: number,
+    private readonly softRange = 0,
   ) {}
 
   update(wave: number, bias: number, period: number, dt: number, fresh: boolean, limit: number) {
@@ -148,7 +149,13 @@ class Response {
     const lift = this.share * (target - clamp(bias, -limit, limit));
     this.body.update(target - lift, period, this.damping, dt, fresh, limit);
     this.support.update(lift, Math.max(this.minPeriod, period * this.periodScale), 0.92, dt, fresh, limit);
-    return clamp(this.body.value + this.support.value, -limit, limit);
+    // When wind, helm and a crest heel the ship together, ease into the
+    // roll limit without flattening the top of every large swing.
+    const value = this.body.value + this.support.value;
+    const start = limit - this.softRange;
+    if (this.softRange && Math.abs(value) > start)
+      return Math.sign(value) * (start + this.softRange * Math.tanh((Math.abs(value) - start) / this.softRange));
+    return clamp(value, -limit, limit);
   }
 
   rest(height: number, offset: number) {
@@ -192,7 +199,7 @@ export function createBuoyancy(
   const yaw = new Mode();
   const heave = new Response(0.48, 0.68, 0.21, 0.6),
     pitch = new Response(0.59, 0.4, 0.4, 1.4),
-    roll = new Response(0.44, 0.32, 0.4, 2.2);
+    roll = new Response(0.44, 0.32, 0.4, 2.2, 0.14);
   let previousSlope = 0,
     meanSlope = 0;
   let resetSerial = sampler.resetSerial;
@@ -281,7 +288,7 @@ export function createBuoyancy(
       const acceleration = input.speedMs * (input.yawRateRadS ?? 0);
       const turnHeel = input.grounded
         ? 0
-        : 0.105 * Math.tanh((acceleration * periods.draft * 0.5) / (0.105 * GRAVITY * periods.gm));
+        : 0.18 * Math.tanh((acceleration * periods.draft * 0.65) / (0.18 * GRAVITY * periods.gm));
       const rollRad = roll.update(
         -Math.atan(dx),
         periods.list + input.windHeelRad - turnHeel,

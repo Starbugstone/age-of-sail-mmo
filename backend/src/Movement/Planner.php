@@ -45,7 +45,8 @@ final class Planner
         $p = $start;
         $delta = Sailing::angleDelta($start->h, Sailing::wrap(deg2rad($intent->headingDeg)));
         if (abs($delta) > self::TURN_EPSILON_RAD) {
-            $authority = Sailing::clamp(0.04 + $start->v / (0.49 * $hull->maxSpeedMs), $this->tuning->minHelmAuthority, 1.0);
+            $steerageSpeed = 0.49 * $hull->maxSpeedMs;
+            $authority = Sailing::clamp(0.04 + $start->v / $steerageSpeed, $this->tuning->minHelmAuthority, 1.0);
             // Work opposed sweeps before pulling forward on a large turn. Otherwise
             // a ship facing the quay runs into the bank before it can bear away.
             $pivot = 'furled' === $intent->sails && $start->v < 0.8
@@ -54,7 +55,8 @@ final class Planner
             if ($pivot) {
                 $authority = max(0.82, $authority);
             }
-            $rate = Sailing::cruisingYawRate($hull, $loadFraction) * $authority;
+            $cruisingYaw = Sailing::cruisingYawRate($hull, $loadFraction);
+            $rate = $cruisingYaw * $authority;
             $chunks = max(1, (int) ceil(abs($delta) / deg2rad($this->tuning->turnChunkDeg) - 1e-9));
             $chunk = $delta / $chunks;
             $chunkMs = max(1, (int) ceil(abs($chunk) / $rate * 1000));
@@ -64,7 +66,9 @@ final class Planner
             for ($k = 1; $k <= $chunks && $usedMs < $availableMs; ++$k) {
                 $w = round(($start->h + $chunk * $k - $heading) / ($chunkMs / 1000), 6);
                 $ms = min($chunkMs, $availableMs - $usedMs);
-                $next = $leg($ms, $w, $pivot ? 0.0 : $targetSpeed($p->h + $w * $chunkMs / 2000), $p->v, $this->voyage->hardTurnScale);
+                $way = Sailing::smoothWeight(($p->v - $hull->rowingSpeedMs) / ($steerageSpeed - $hull->rowingSpeedMs));
+                $scale = Sailing::travelScale($this->voyage, $w, $cruisingYaw, $way);
+                $next = $leg($ms, $w, $pivot ? 0.0 : $targetSpeed($p->h + $w * $chunkMs / 2000), $p->v, $scale);
                 $legs[] = $next;
                 $p = Trajectory::advance($p, $next, $ms / 1000);
                 $heading += $w * $ms / 1000;

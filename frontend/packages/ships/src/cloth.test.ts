@@ -60,12 +60,15 @@ describe('wind in the rig', () => {
     expect(ripple(18).excursion).toBeLessThan(ripple(3).excursion);
   });
 
-  it('hangs nearly flat in light air, fills by a moderate breeze and caps the load', () => {
+  it('hangs nearly flat in light air, fills through the assisted breeze and caps the load', () => {
     const belly = (speed: number) => sample({ apparentWindSpeedMs: speed, reducedMotion: true }).Pressure;
     expect(belly(0)).toBe(0);
     // 2 kn of apparent wind against 12 kn: the known "light air looks full" gap.
     expect(belly(1.03)).toBeLessThan(0.06);
-    expect(belly(6.2)).toBeGreaterThan(0.7);
+    expect(belly(4)).toBeLessThan(0.25);
+    expect(belly(6.2)).toBeGreaterThan(0.45);
+    expect(belly(6.2)).toBeLessThan(0.55);
+    expect(belly(10.8)).toBeGreaterThan(0.85);
     expect(belly(6.2)).toBeGreaterThan(12 * belly(1.03));
     // Still about quadratic at the bottom of the range.
     expect(belly(2) / belly(1)).toBeGreaterThan(3.5);

@@ -1,6 +1,6 @@
 import { sprayStrength } from './wakeGeometry';
 import { SwellSpread, windElevation, swellElevation } from './waves';
-import { draftAtCargoMass } from '@aos/contracts';
+import { BEAUFORT_MIN_MS, draftAtCargoMass, knotsToMs } from '@aos/contracts';
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -141,6 +141,49 @@ describe('waterplane support and displacement', () => {
     }
   });
 
+  it('carries a fast brig over a growing swell without losing the depth limit in sheltered water', () => {
+    // Hold the track and wind heel of the 18 kn reach fixed to isolate wave motion.
+    const speedMs = 6;
+    let previousHeave = 0,
+      previousPitch = 0;
+    for (const observed of [...BEAUFORT_MIN_MS, knotsToMs(18)].sort((a, b) => a - b)) {
+      const wind = { fromRad: 1.5 * Math.PI, speedMs: observed };
+      const { waves } = new MarineClimate({ seaState: 'breeze', wind, timeOfDayHours: 12 });
+      const solver = createBuoyancy(brigVisual, waves, brig);
+      const windHeelRad = 0.205;
+      const ticks = 120 * 30;
+      let avg = 0,
+        square = 0,
+        roll = 0,
+        pitch = 0,
+        maxRoll = 0;
+      for (let i = -10 * 30; i < ticks; i++) {
+        const t = i / 30;
+        const pos = { x: 0, z: t * voyage.groundScale * speedMs };
+        const pose = solver.step(1 / 30, t, { ...input, pos, loadFraction: 0, speedMs, windHeelRad });
+        if (i < 0) continue;
+        avg += pose.heaveM / ticks;
+        square += pose.heaveM ** 2 / ticks;
+        pitch += pose.pitchRad ** 2 / ticks;
+        roll += pose.rollRad / ticks;
+        maxRoll = Math.max(maxRoll, Math.abs(pose.rollRad));
+      }
+      const heave = Math.sqrt(square - avg * avg);
+      expect(heave).toBeGreaterThan(previousHeave);
+      expect(pitch).toBeGreaterThan(previousPitch);
+      previousPitch = pitch;
+      expect(maxRoll).toBeLessThan(0.46);
+      if (observed === knotsToMs(18)) {
+        expect(roll).toBeGreaterThan(0.18);
+        expect(heave).toBeGreaterThan(0.65);
+      }
+      previousHeave = heave;
+      // The deep-water target must still break down over a four-metre shoal.
+      waves.depthAt = () => 4;
+      for (let i = 0; i < 120; i++) expect(Math.abs(waves.heightAt(0, 0, i))).toBeLessThan(4 * 0.4);
+    }
+  });
+
   it('heels out of a turn, with bounded load response and no roll from rudder alone', () => {
     const solve = (speedMs: number, yawRateRadS: number, loadFraction = 0, grounded = false) => {
       const solver = createBuoyancy(
@@ -155,7 +198,9 @@ describe('waterplane support and displacement', () => {
     expect(solve(4, 0.05)).toBeLessThan(0);
     expect(solve(4, 0.05, 1)).toBeLessThan(solve(4, 0.05));
     expect(solve(4, -0.05)).toBeCloseTo(-solve(4, 0.05), 12);
-    expect(solve(80, 1)).toBeCloseTo(-0.105);
+    expect(solve(6, 0.28)).toBeLessThan(-0.15);
+    expect(solve(6, 0.28)).toBeLessThan(solve(2, 0.28));
+    expect(solve(80, 1)).toBeCloseTo(-0.18);
   });
   it('swings only the visible bow in crossing waves, preserving the helm and quiet modes', () => {
     const solver = createBuoyancy(

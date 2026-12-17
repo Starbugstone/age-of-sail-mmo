@@ -28,7 +28,7 @@ import {
   LocalShipSimulator,
   stoppingDistanceM,
   apparentWind,
-  sailingWindMs,
+  sailingWind,
   windHeel,
   stepShip,
   shallowest,
@@ -1189,7 +1189,8 @@ export async function sail(
     const terrainReady = (terrainBuilt = coast.update(m.pos, rebase));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
-    const apparent = apparentWind(wind, m.headingRad, m.speedMs);
+    const sailing = sailingWind(wind);
+    const apparent = apparentWind(sailing, m.headingRad, m.speedMs);
     const pose = (attitude = buoyancy.step(
       dtSec,
       timeSec,
@@ -1221,7 +1222,7 @@ export async function sail(
       timeSec,
       camera: rig.camera,
       lampLevel: environment.lampLevel,
-      wind,
+      wind: sailing,
       focus: rig.focus,
       reducedMotion,
     };
@@ -1251,10 +1252,10 @@ export async function sail(
       speedMs: m.speedMs,
       lightsOn: environment.isDark,
     });
-    session?.update(ctx, wind, environment.isDark, ui.covered() ? 'off' : ui.nameplates());
+    session?.update(ctx, sailing, environment.isDark, ui.covered() ? 'off' : ui.nameplates());
     audio.setNetSound('net-splash', nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
     const traffic = fleet.map((s) => localShip(fendOff(world, s, m, hull)));
-    merchants.update(ctx, traffic, wind, environment.isDark, ui.covered() || ui.hidden() ? 'off' : ui.nameplates());
+    merchants.update(ctx, traffic, sailing, environment.isDark, ui.covered() || ui.hidden() ? 'off' : ui.nameplates());
     ocean.update(ctx, wake);
     if (rebase || now - lastHud > 200) {
       const mark = ui.hidden() ? null : target();
@@ -1339,7 +1340,7 @@ export async function sail(
           rowingPhase: m.rowing?.phase ?? 'stowed',
           windFromRad: wind.fromRad,
           windSpeedMs: wind.speedMs,
-          sailingWindMs: sailingWindMs(wind.speedMs),
+          sailingWindMs: sailing.speedMs,
           noGoHalfAngleRad,
           source,
           stale,

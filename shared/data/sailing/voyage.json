@@ -2,7 +2,7 @@
   "groundScale": 4.3,
   "hardTurnScale": 1.35,
   "helmEase": 0.42,
-  "turnDragPerRad": 0.15,
+  "turnDragPerRad": 0.035,
   "furledCoastFactor": 0.4,
   "ironsRecoverySec": 22,
   "rowingHelmFloor": 0.34,

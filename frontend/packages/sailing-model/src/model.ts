@@ -8,6 +8,7 @@ import {
   draftAtCargoMass,
   clamp,
   headingToVector,
+  sailingWindMs,
   sweepsOrdered,
   wrapAngle,
   type HelmInput,
@@ -19,7 +20,7 @@ import {
 } from '@aos/contracts';
 
 import { advanceSweeps } from './rowing';
-import { cruisingYawRate, smoothWeight, travelScale, yawAcceleration } from './turning';
+import { cruisingYawRate, smoothWeight, steerageSpeed, steerageWeight, travelScale, yawAcceleration } from './turning';
 import { stepAtAnchor } from './anchor';
 import { bottomDrag, shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
@@ -41,22 +42,7 @@ export interface SailingConditions {
 
 const SAIL_POWER: Record<HelmInput['sails'], number> = { furled: 0, reefed: 0.6, full: 1 };
 
-/**
- * Wind speed the sails drive with. Real light air would leave ships crawling, so the speed is
- * lifted to at least sailingWindFloorMs and the lift fades linearly to nothing at
- * sailingWindFullMs. Direction is untouched; sea state, gale and drift keep the real speed.
- */
-export function sailingWindMs(realMs: number): number {
-  const floor = voyage.sailingWindFloorMs;
-  const full = voyage.sailingWindFullMs;
-  const real = Math.max(0, realMs);
-  return real >= full ? real : floor + (1 - floor / full) * real;
-}
-
-/** Assisted wind for the helm display. Cloth and heel use the observed apparent wind. */
-export function sailingWind<W extends WindState>(wind: W): W {
-  return { ...wind, speedMs: sailingWindMs(wind.speedMs) };
-}
+export { sailingWind, sailingWindMs } from '@aos/contracts';
 
 /** Interpolated polar speed factor for a true wind angle (0 = head to wind, π = dead downwind). */
 export function polarFactor(hull: HullDefinition, twaRad: number): number {
@@ -171,8 +157,7 @@ export function stepShip(
         (cond.world?.signedDistance?.(state.pos.x, state.pos.z) ?? -Infinity) > -movement.channelShoreM));
   const sailFloor = backing ? 0.82 : touching ? 0.32 : 0.04 + 0.18 * recovery;
   const floor = sailFloor + pull * (voyage.rowingHelmFloor - sailFloor);
-  const steerageSpeed = 0.49 * hull.maxSpeedMs;
-  const authority = clamp(floor + speed / steerageSpeed, 0, 1);
+  const authority = clamp(floor + speed / steerageSpeed(hull), 0, 1);
   // Hulls have different sectors and cruising yaw rates. Calibrate stalled turning by
   // sector width, so even the trader can bear away on a laden helm without adding drive.
   const recoveryYaw = edge / (0.22 * voyage.ironsRecoverySec);
@@ -180,7 +165,7 @@ export function stepShip(
   const yawTarget = (clamp(input.rudder, -1, 1) * yawScale * authority) / (1 + 0.27 * load);
   // Keep the pivot under oars and on the bottom. Under way the hull eases into a
   // turn and carries some swing when the helm centres, within its acceleration limit.
-  const way = touching ? 0 : smoothWeight((speed - hull.rowingSpeedMs) / (steerageSpeed - hull.rowingSpeedMs));
+  const way = touching ? 0 : steerageWeight(hull, speed);
   const yawAccel = yawAcceleration(hull, load);
   const yawTau = (voyage.helmEase * way * hull.maxYawRateRadS) / yawAccel;
   const error = yawTarget - state.yawRateRadS;
@@ -195,7 +180,7 @@ export function stepShip(
   speed *= Math.exp(-turnDrag * dtSec);
 
   const dir = headingToVector(heading);
-  const travel = speed * dtSec * travelScale(yawRate, cruisingYaw, touching);
+  const travel = speed * dtSec * travelScale(yawRate, cruisingYaw, touching, way);
   const next = { x: state.pos.x + dir.x * travel, z: state.pos.z + dir.z * travel };
 
   const motion = {

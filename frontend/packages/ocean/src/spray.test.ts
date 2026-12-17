@@ -17,7 +17,7 @@ import {
 } from './wakeGeometry';
 import { sampleHullWash, SprayHistory, sprayHz, spraySlots, sprayStations } from './spray';
 import { crestSpray, SurfaceWind, windBudget } from './windVisuals';
-import weather from '@shared/data/ocean/weather.json';
+import { wavesAtSailingWind } from './weather';
 
 describe('breaking water and airborne spray', () => {
   it.each([0, Math.PI / 2, 4.7])('keeps low spray on opposite sides of the hull at heading %s', (heading) => {
@@ -235,13 +235,13 @@ describe('breaking water and airborne spray', () => {
     const engine = new NullEngine();
     const scene = new Scene(engine);
     const environment = createEnvironment(scene, {
-      initial: { seaState: 'storm', timeOfDayHours: 16, wind: { fromRad: 1.9, speedMs: 13 } },
+      initial: { seaState: 'storm', timeOfDayHours: 16, wind: { fromRad: 1.9, speedMs: 28.5 } },
     });
     const ocean = createOcean(scene, { environment });
     try {
       const focus = new Vector3(-1210, 0, -2760);
       const camera = new ArcRotateCamera('orbit', 0, 1.3, 42, focus, scene);
-      const ctx = { focus, camera, dtSec: 1 / 30, timeSec: 73.1875, reducedMotion: false };
+      const ctx = { focus, camera, dtSec: 1 / 30, timeSec: 72.9, reducedMotion: false };
       const pose = { pos: focus, headingRad: 0, pitchRad: 0, rollRad: 0, heaveM: 0 };
       let speed = 0;
       const hull = { pose, lengthM: 30, beamM: 8, position: () => focus, headingRad: () => 0, speedMs: () => speed };
@@ -327,12 +327,14 @@ describe('breaking water and airborne spray', () => {
   });
 
   it('spills in a breeze, keeps calm water quiet and caps storm spray', () => {
-    const { calm, breeze, rough, storm } = weather.presets;
-    expect(crestSpray(calm.breaking, 4)).toBe(0);
-    const caps = crestSpray(breeze.breaking, 8);
-    expect(caps).toBeGreaterThan(0);
-    expect(crestSpray(rough.breaking, 14)).toBeGreaterThan(caps);
-    expect(crestSpray(storm.breaking, 23)).toBe(1);
+    const spray = (speed: number) => crestSpray(wavesAtSailingWind(speed).breaking, speed);
+    expect(spray(4)).toBe(0);
+    let previous = 0;
+    for (const speed of [5.5, 8, 10.8, 13.9, 17.2, 20.8, 24.5, 28.5, 32.7]) {
+      expect(spray(speed)).toBeGreaterThan(previous);
+      previous = spray(speed);
+    }
+    expect(spray(40)).toBe(1);
   });
 
   it('keeps the crest launch inputs fixed through a paused orbit and reuses one pool across presets', () => {

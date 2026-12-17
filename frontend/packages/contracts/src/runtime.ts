@@ -32,8 +32,8 @@ export interface FrameContext {
   /** World position the camera is following (the player ship). */
   readonly focus: Vector3;
   /**
-   * The effective true wind this frame, including any gust (see `WindState.gust`).
-   * Absent means the environment's steady wind applies.
+   * The assisted sailing wind for visual effects, including any gust (see `WindState.gust`).
+   * When absent, derive it from the environment’s steady wind.
    */
   readonly wind?: WindState;
 }
