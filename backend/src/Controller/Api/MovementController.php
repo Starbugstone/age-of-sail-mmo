@@ -8,6 +8,7 @@ use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
 use App\Entity\User;
 use App\Faction\SignalService;
+use App\Faction\TollService;
 use App\Guest\GuestSession;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
@@ -73,12 +74,15 @@ final class MovementController
     }
 
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
-    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals): JsonResponse
+    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, TollService $tolls): JsonResponse
     {
-        return $this->act($user, $request, function (Actor $actor) use ($body, $signals): array {
-            $reply = $this->movement->sync($actor, $body->epoch, $body->town);
+        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $tolls): array {
+            $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts);
             if (null !== $actor->userId) {
                 $reply['standing'] = $signals->standing($actor->userId);
+                if (null !== $actor->captainId && $reply['standing']['reputation'] >= 0) {
+                    $reply['toll'] = $tolls->poll($actor->userId, $actor->captainId, $body->epoch, $contacts, $reply['serverTimeMs']);
+                }
             }
 
             return $reply;

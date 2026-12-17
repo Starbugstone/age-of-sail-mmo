@@ -221,6 +221,7 @@ export interface SeaState {
 }
 export interface SyncResponse {
   standing?: unknown;
+  toll?: unknown;
   town?: TownPose;
   sea?: SeaState;
   serverTimeMs: number;
@@ -513,6 +514,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     wind: parseWind(o.wind, 'sync.wind'),
     ...(o.town === undefined ? {} : { town: parseTown(o.town, 'sync.town') }),
     ...(o.sea !== undefined ? { sea: parseSea(o.sea) } : {}),
+    ...(o.toll !== undefined ? { toll: o.toll } : {}),
     ...(o.standing !== undefined ? { standing: o.standing } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),

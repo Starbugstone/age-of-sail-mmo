@@ -184,6 +184,11 @@ final class CaptainQuery
 
         return match ($command) {
             'create' => 'Captain commissioned',
+            'toll' => match ($str('action')) {
+                'cargo' => 'Lost cargo to '.$str('patrol'),
+                'pay' => 'Paid pirate toll to '.$str('patrol'),
+                default => 'Refused pirate toll from '.$str('patrol'),
+            },
             'signal' => \sprintf('%s (%+d reputation)', match ($str('action')) {
                 'report' => 'Reported a pirate',
                 'inform' => 'Sold a convoy route',

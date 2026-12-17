@@ -2,9 +2,9 @@
 
 ## Mediterranean faction signals
 
-Open **Nearby ships** at the helm. On a phone, open **Sailing menu** first. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Crews flying your colours answer hails and share trade news. Rivals answer angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Sailing past a ship or cancelling the offer costs nothing. Captains and guests can exchange greetings but cannot be targeted by faction orders.
+Open **Nearby ships** at the helm. On a phone, open **Sailing menu** first. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Crews flying your colours answer hails and share trade news. Rivals answer angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Cancelling a faction signal costs nothing. An armed pirate can separately demand a toll. Captains and guests can exchange greetings but cannot be targeted by faction orders.
 
-Convoy escorts, raiders and prize runners are armed. Each challenges the closest rival in sight within 800 m, including your ship. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Unarmed crews refuse help without starting a challenge. Challenges are warnings. They cause no damage or loss of cargo. Other players never become targets.
+Convoy escorts, raiders and prize runners are armed. Each challenges the closest rival in sight within 800 m, including your ship. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Unarmed crews refuse help without starting a challenge. Challenges remain warnings unless a pirate collects a toll. Other players never become targets.
 
 | Target | Signal | Reputation | Silver |
 | --- | --- | ---: | ---: |
@@ -16,6 +16,14 @@ Convoy escorts, raiders and prize runners are armed. Each challenges the closest
 All captains on your account share one faction, reputation, daily reward limit and both cooldowns. Only the captain who sends the signal receives the silver. You start with the Merchants at 0. A negative score joins the Pirates. Demand tribute to lose standing. Report pirates to regain it. Both orders work from either side. Return to 0 to switch back. At +25, **Guide the convoy** replaces Signal safe passage and pays 5 silver. At −25, **Broker a prize** replaces Sell convoy route and pays 5 silver. The premium applies from your next signal and lasts while you keep the faction's trust. Reputation stops at ±100. Your first six signals per UTC day pay silver, then only reputation can change. Wait 30 seconds between orders and three minutes before signalling the same ship again. No signal changes another ship, port ownership, prices or cargo.
 
 The [roster](../shared/data/world/mediterranean/merchants.json) combines original ship names, home ports, twelve crew roles and sail dyes with the game's three existing rigs and painted pirate flag. Each vessel keeps its role and faction when an administrator moves or renames it. Three in every twelve scheduled crews fly pirate colours. Pirates draw names from a separate register. They circle offshore without docking or carrying market deliveries, even after reassignment. The public market carriers keep their existing slots. Solo and shared play use the same [terms](../shared/data/economy/factions.json) and timetables. The solo save keeps standing and the latest receipt with the purse in `maestrale.solo.trade.v1`. Guest play uses page memory only. Neither can transfer earnings to an account.
+
+### Pirate tolls
+
+A signed-in Merchant at sea has 45 seconds to answer an armed patrol that demands silver. The server checks the same ten nearby ships and the closest rival within 800 m. Docking, sailing an offline voyage or joining the Pirates excludes the ship. Guests and solo captains keep the warning alone.
+
+**Pay toll** buys five minutes of safe passage for this captain with that patrol. **Refuse**, sail clear or let the timer expire to leave the usual challenge and pursuit rules in place. No cannon damage is added. A patrol waits three minutes before another attempt after an unanswered, declined or skipped challenge. Rejoining in range can restore an open demand with its original deadline.
+
+The [tuning defaults](../shared/data/economy/factions.json) currently offer a toll on every eligible challenge. The price is 20% of the purse at demand time, rounded down to whole soldi and bounded between 5 and 100 silver. Below 5 silver the patrol instead takes whole units from the hold worth at most 5 silver at catalogue prices. It takes the lightest units first, then the more valuable among equal weights, then commodity ID. Goods too dear for the remaining allowance stay aboard. A seizure grants the same passage. An empty or unsuitable hold loses nothing. The fleet bank and entrepôt are always safe. See [settlement](economy.md#pirate-toll-settlement).
 
 ### Patrols and access
 

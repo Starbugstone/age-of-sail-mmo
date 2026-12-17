@@ -239,6 +239,9 @@ final class LedgerAudit
                    AND EXISTS (SELECT 1 FROM fleet_bank_entry b WHERE b.receipt_id = r.id AND b.counterparty = 'purse' AND b.delta = -l.delta))
                OR (r.command = 'refit' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta < 0
                    AND l.counterparty = COALESCE(CONCAT('shipyard:', JSON_VALUE(r.response, '$.settlementId')), ''))
+               OR (r.command = 'toll' AND r.captain_id = l.captain_id AND l.delta < 0 AND l.counterparty = 'sink:toll'
+                   AND ((l.account = 'purse' AND JSON_VALUE(r.response,'$.action') = 'pay' AND -l.delta = JSON_VALUE(r.response,'$.amountMinor'))
+                     OR (l.account = 'hold' AND JSON_VALUE(r.response,'$.action') = 'cargo')))
                OR (r.command = 'signal' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0
                    AND l.counterparty = COALESCE(CONCAT('signal:', JSON_VALUE(r.response, '$.action')), ''))
                OR (r.command='fishing' AND l.account='hold' AND l.asset='fresh-fish' AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 9 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))

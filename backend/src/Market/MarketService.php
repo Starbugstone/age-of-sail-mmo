@@ -410,12 +410,7 @@ final class MarketService
                 $this->captains->setCost($state->id, $store, $good, $cost);
             }
         }
-        $kg = $this->rules->mass($result['state']->hold);
-        $hull = $this->data->hull($state->activeHull);
-        if (null === $hull || $kg > $hull->cargoCapacityKg) {
-            throw new MarketRefusal('hold_full', 'Insufficient cargo space.');
-        }
-        $db->update('movement_actor', ['load_permille' => (int) round(1000 * $kg / $hull->cargoCapacityKg)], ['captain_id' => $captain['id']]);
+        $this->updateLoad($result['state']);
 
         return $result['receipt'];
     }
@@ -481,7 +476,7 @@ final class MarketService
         }
     }
 
-    private function commission(CaptainState $state, \DateTimeImmutable $now): CaptainState
+    public function commission(CaptainState $state, \DateTimeImmutable $now): CaptainState
     {
         if (0 !== $state->revision) {
             return $state;
@@ -490,6 +485,33 @@ final class MarketService
         $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: $grant > 0 ? [LedgerLine::silver($grant, 'grant:start')] : []);
 
         return $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
+    }
+
+    private function updateLoad(CaptainState $state): void
+    {
+        $kg = $this->rules->mass($state->hold);
+        $hull = $this->data->hull($state->activeHull);
+        if (null === $hull || $kg > $hull->cargoCapacityKg) {
+            throw new MarketRefusal('hold_full', 'Insufficient cargo space.');
+        }
+        $this->captains->connection()->update('movement_actor', ['load_permille' => (int) round(1000 * $kg / $hull->cargoCapacityKg)], ['captain_id' => $state->id]);
+    }
+
+    /** Caller holds the captain and inventory locks.
+     * @return array<string,mixed>
+     */
+    public function settleToll(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    {
+        $costs = $this->captains->costs($state->id);
+        $result = $this->apply($state, $effects, $key, 'toll', $now);
+        if ($effects->cargoDeltas) {
+            $this->updateLoad($result['state']);
+        }
+        foreach ($effects->cargoDeltas['hold'] ?? [] as $id => $delta) {
+            $this->captains->setCost($state->id, 'hold', $id, CostBasis::after($costs['hold'][$id] ?? null, $state->hold[$id], $delta));
+        }
+
+        return $result['receipt'];
     }
 
     /** The first faction payment can precede the first market visit. Run inside the signal transaction.

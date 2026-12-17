@@ -536,7 +536,7 @@ async function signedInCaptain(
   }
   expect((await page.request.post('/api/v1/auth/login', { data: { email, password } })).status()).toBe(200);
   await page.goto('/account/captains');
-  await commissionCaptain(page, name, homePort);
+  if (tag !== 'toll' + process.env.FLEET_RUN) await commissionCaptain(page, name, homePort);
   return { page, name };
 }
 
@@ -1167,4 +1167,26 @@ test('a signed-in captain returning from a closed tab resumes a route with an up
   expect(Math.hypot(after.pos.x - before.pos.x, after.pos.z - before.pos.z)).toBeGreaterThan(1);
   expect(nextErrors).toEqual([]);
   await context.close();
+});
+
+test('pirate toll at Trogir settles against silver aboard', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const { page, name } = await signedInCaptain(browser, 'toll' + process.env.FLEET_RUN);
+  try {
+    const link = await page.getByRole('link', { name: 'Sail as ' + name }).getAttribute('href');
+    await page.goto(link + '&quality=low');
+    await liveOnSea(page);
+    const demand = page.getByRole('region', { name: 'Pirate toll' });
+    await expect(demand).toContainText('60.00 silver', { timeout: 150_000 });
+    await page.keyboard.press('w');
+    await expect(page.getByTestId('sail-setting')).toHaveText('reefed');
+    await demand.getByRole('button', { name: 'Pay toll' }).click();
+    const log = page.getByRole('region', { name: 'Voyage log' });
+    await expect(log).toContainText('Paid 60.00 silver');
+    await expect(log).toContainText('240.00 silver');
+    await page.keyboard.press('i');
+    await expect(page.getByRole('dialog')).toContainText('240.00 silver');
+  } finally {
+    await page.context().close();
+  }
 });

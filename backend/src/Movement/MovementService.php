@@ -23,6 +23,7 @@ use Psr\Clock\ClockInterface;
  * guest_play_closed), their hold is always empty, leave deletes their row, and they never get a
  * voyage or an away ship (registered_only).
  *
+ * @phpstan-import-type Contact from Shipping
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type VoyageRow from VoyageStore
  * @phpstan-import-type Waypoint from VoyageCourse
@@ -243,6 +244,29 @@ final class MovementService
         });
     }
 
+    /** @param VoyageRow|null $voyage */
+    private static function onOfflineVoyage(?array $voyage): bool
+    {
+        return VoyageStore::SAILING === ($voyage['status'] ?? null);
+    }
+
+    /** Caller holds the captain lock.
+     * @return array{Pose, \DateTimeImmutable}|null
+     */
+    public function tollPosition(int $captainId, int $epoch): ?array
+    {
+        $row = $this->store->lock($captainId);
+        $voyage = null === $row ? null : $this->voyages->lock($row['id']);
+        $time = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        $now = (int) $time->format('Uv');
+        $ship = $this->claim($row, $epoch, $now);
+        if (isset($ship['town_walk']) || self::onOfflineVoyage($voyage)) {
+            return null;
+        }
+
+        return [$ship['plan']->evaluate(min($now, $ship['plan_end_ms'])), $time];
+    }
+
     /** Caller holds the captain lock. Sample both ships at one instant after any movement lock wait.
      * @return array{Pose, \DateTimeImmutable}
      */
@@ -291,8 +315,11 @@ final class MovementService
         return ['outcome' => $outcome, 'serverTimeMs' => $now, 'leaseUntilMs' => $row['lease_until_ms'], 'plan' => $row['plan']->toArray()];
     }
 
-    /** @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, town?:array<string,mixed>, sea:array<string,mixed>, voyage?: VoyageAnswer} */
-    public function sync(Actor $actor, int $epoch, mixed $town = null): array
+    /** @param list<Contact>|null $contacts
+     * @param-out list<Contact> $contacts
+     *
+     * @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, town?:array<string,mixed>, sea:array<string,mixed>, voyage?: VoyageAnswer} */
+    public function sync(Actor $actor, int $epoch, mixed $town = null, ?array &$contacts = null): array
     {
         $guestsOpen = $this->guardGuestPlay($actor);
         $now = $this->now();
@@ -368,13 +395,15 @@ final class MovementService
             return [$row, $voyage, $state];
         });
 
+        $fleet = $this->shipping->nearbyFleet($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now);
+        $contacts = isset($row['town_walk']) || self::onOfflineVoyage($voyage) ? [] : $fleet;
         $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],
             'nextPollMs' => $tuning->pollMs,
             'plan' => $row['plan']->toArray(),
             'wind' => $this->windAt($row, $now)->toArray(),
-            'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => $this->shipping->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now)],
+            'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => array_column($fleet, 'plan')],
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
         $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);

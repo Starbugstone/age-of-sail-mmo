@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useToll } from './useToll';
 import FleetBank from './FleetBank.vue';
 import bank from '@shared/data/economy/bank.json';
 import {
@@ -217,6 +218,8 @@ function selectShip(id: number | null) {
   selectedShip.value = id;
   contactsOpen.value = true;
 }
+const toll = useToll();
+const { demand, safe, notice: tollNotice, sending, failure } = toll;
 const reputation = useFactionStanding(services, store);
 watch(ship, reputation.load, { once: true });
 const challenger = computed(() => {
@@ -224,7 +227,7 @@ const challenger = computed(() => {
   const nearby = ship.value?.contacts;
   if (!standing || !nearby) return;
   const flag = playerFaction(standing.reputation);
-  return nearby.find((crew) => challengeTarget(crew, nearby, flag) === 'you');
+  return nearby.find((crew) => !safe.value.includes(crew.id) && challengeTarget(crew, nearby, flag) === 'you');
 });
 const warningUntil = ref(0);
 watch(
@@ -471,7 +474,10 @@ onMounted(async () => {
       {
         graphics,
         bindAudio,
-        standing: reputation.sync,
+        standing: (value, patrol) => {
+          reputation.sync(value);
+          toll.sync(patrol);
+        },
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         course: (legs, message) => {
@@ -772,6 +778,7 @@ onBeforeUnmount(() => {
         :ship="ship"
         :initial="selectedShip"
         :reputation="reputation"
+        :safe="safe"
         :online="services"
         :guest="guest"
         :store="store"
@@ -779,7 +786,25 @@ onBeforeUnmount(() => {
         @follow="game?.escort($event)"
         @stop="game?.cancel()"
       />
-      <button v-if="incoming && !menu && !docked" class="plaque hail" @click="selectShip(incoming.id)">
+      <section
+        v-if="demand && ship.utcMs < demand.deadlineMs && !docked && !menu"
+        class="plaque hail toll"
+        aria-label="Pirate toll"
+      >
+        <strong>{{ demand.name }} demands {{ (demand.amountMinor / 100).toFixed(2) }} silver</strong>
+        <p>
+          Pay within {{ Math.ceil((demand.deadlineMs - ship.utcMs) / 1000) }} s for safe passage. Refuse, run or let
+          time expire and the challenge continues.
+        </p>
+        <button :disabled="sending || !ship.epoch" @click="toll.answer('pay', ship.epoch)">Pay toll</button>
+        <button :disabled="sending || !ship.epoch" @click="toll.answer('refuse', ship.epoch)">Refuse</button>
+        <p v-if="failure" role="alert">{{ failure }}</p>
+      </section>
+      <section v-else-if="tollNotice && !menu && !docked" class="plaque hail toll" aria-label="Voyage log">
+        <span role="status">{{ tollNotice }}</span>
+        <button @click="tollNotice = ''">Dismiss</button>
+      </section>
+      <button v-else-if="incoming && !menu && !docked" class="plaque hail" @click="selectShip(incoming.id)">
         {{ incoming.name }} is hailing you
       </button>
       <button
@@ -974,6 +999,15 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.toll {
+  width: min(24rem, 92vw);
+  box-sizing: border-box;
+  text-align: center;
+}
+.toll button {
+  min-height: 44px;
+  margin: 0.35em;
+}
 .plaque.hail,
 .plaque.recover {
   top: 12%;

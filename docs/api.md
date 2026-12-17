@@ -315,3 +315,9 @@ No schema change ships with the demo. When introduced, seed one control row per 
 Use FK constraints, integer units/currency, UTC server timestamps, index active leases by scene/expiry and coverage by scene/cell; index recipient/sequence for chat. Keep durable state separate from ephemeral presence, and maintain atomic movement/lease/transition consistency. SQL schema and lock ordering must be reviewed before coding; avoid orphaned rows, unbounded logs and trusting frontend or route definitions from the client. The design is not a final migration.
 
 Potential future encounter endpoints and tables are described in [PvE](pve.md); do not add them to M0/M1/M2 merely to anticipate combat.
+
+## Pirate tolls
+
+Signed-in `POST /api/v1/movement/sync` may include `toll`. Missing or null means no offer. `safe` lists negative NPC IDs with passage among the current challengers. A patrol event includes `status` (open, paid, cargo or skip), `targetId`, `name`, `issuedMs`, `deadlineMs` and `amountMinor` in soldi. Times are UTC milliseconds. Show the payment controls only while open. A cargo event reports the catalogue value already taken.
+
+Send `POST /api/v1/movement/factions/toll` with the captain pin and JSON `{commandId, epoch, targetId, issuedMs, action}`. Use `pay` or `refuse`. The server identifies the quote by captain, NPC and issuance time. The receipt includes action, patrol, amountMinor debited, purseMinor remaining, commandId, appliedAtMs and revisionAfter. Retry a lost reply unchanged. A reused key with different fields returns 409 `idempotency_conflict`. An expired, settled, protected or out-of-range order returns 409 `toll_closed`. Refresh by sync. Normal lease errors still apply. Invalid fields return 422 and lock contention can return 503.

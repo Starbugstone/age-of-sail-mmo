@@ -11,6 +11,7 @@ import { hail } from './harbour';
 const props = defineProps<{
   ship: Reading;
   initial: number | null;
+  safe: number[];
   online: boolean;
   guest: boolean;
   store: SoloStore;
@@ -29,7 +30,7 @@ const ally = computed(() => !!flag.value && target.value?.passage?.faction === f
 const challenges = computed(() => {
   const result = new Map<number, string>();
   for (const ship of props.ship.contacts) {
-    const rival = challengeTarget(ship, props.ship.contacts, flag.value);
+    const rival = challengeTarget(ship, props.ship.contacts, props.safe.includes(ship.id) ? undefined : flag.value);
     if (rival) result.set(ship.id, rival === 'you' ? rival : rival.name);
   }
   return result;

@@ -4,6 +4,12 @@
     "merchantsOnly": ["Merchants"],
     "piratesOnly": ["Pirates"]
   },
+  "tollPercent": 20,
+  "tollMinMinor": 500,
+  "tollMaxMinor": 10000,
+  "safePassageMs": 300000,
+  "tollChancePerChallenge": 1,
+  "tollDeadlineMs": 45000,
   "challengeRangeM": 800,
   "rangeM": 1500,
   "cooldownMs": 30000,

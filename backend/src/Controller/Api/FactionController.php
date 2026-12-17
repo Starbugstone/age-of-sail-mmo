@@ -6,9 +6,11 @@ namespace App\Controller\Api;
 
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainStore;
+use App\Economy\CommandInput;
 use App\Entity\User;
 use App\Faction\SignalRequest;
 use App\Faction\SignalService;
+use App\Faction\TollService;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
 use App\Http\RateLimits;
@@ -41,6 +43,36 @@ final class FactionController
     public function signal(#[CurrentUser] User $user, Request $request, #[MapRequestPayload(acceptFormat: 'json')] SignalRequest $body): JsonResponse
     {
         return $this->act($user, $request, $body);
+    }
+
+    #[Route('/toll', name: 'api_faction_toll', methods: ['POST'])]
+    public function toll(#[CurrentUser] User $user, Request $request, TollService $tolls): JsonResponse
+    {
+        $id = $user->getId() ?? throw new \LogicException('Account required.');
+        $this->limits->captainWrite($id);
+        $data = $request->toArray();
+        $commandId = CommandInput::commandKey($data['commandId'] ?? null);
+        $epoch = $data['epoch'] ?? null;
+        $targetId = $data['targetId'] ?? null;
+        $issuedMs = $data['issuedMs'] ?? null;
+        $action = $data['action'] ?? null;
+        if (5 !== count($data) || null === $commandId || !is_int($epoch) || $epoch < 1 || $epoch > 4294967295
+            || !is_int($targetId) || $targetId >= 0 || $targetId < -2000000000
+            || !is_int($issuedMs) || $issuedMs <= 0 || $issuedMs > 9007199254740991 || !in_array($action, ['pay', 'refuse'], true)) {
+            return ApiError::response('invalid_toll', 'Check the patrol and demand.', 422);
+        }
+        try {
+            $captain = $this->pin->fromRequest($request, $id) ?? $this->captains->activeId($id) ?? throw MovementException::of('not_joined');
+            $receipt = $tolls->answer($id, $captain, compact('commandId', 'epoch', 'targetId', 'issuedMs', 'action'));
+
+            return new JsonResponse($receipt, headers: ['Cache-Control' => 'private, no-store']);
+        } catch (CaptainRefusal $e) {
+            return ApiError::response($e->codeName, $e->getMessage(), 409);
+        } catch (MovementException $e) {
+            return ApiError::response($e->errorCode, $e->getMessage(), $e->status);
+        } catch (MarketRefusal $e) {
+            return ApiError::response($e->reason, $e->getMessage(), $e->getCode());
+        }
     }
 
     private function act(User $user, Request $request, ?SignalRequest $body = null): JsonResponse
