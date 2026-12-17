@@ -76,7 +76,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?}` |
 | POST | `/api/v1/movement/anchor/{down,up}` | `{epoch}` → `{anchored, serverTimeMs}` for captains and guests. Dropping can return `too_deep` or `too_fast`. |
 | POST | `/api/v1/movement/dock/{port}` | `{epoch}` → `{port, epoch}` after a live quay check. A sailing voyage or an unsafe approach gives `not_at_quay`. |
-| POST | `/api/v1/movement/hail/{target}` | `{epoch}` → `{untilMs}` for a live actor within 1,500 m. Only that recipient sees `hailing: true` for 12 seconds. |
+| POST | `/api/v1/movement/hail/{target}` | `{epoch}` → `{untilMs}` for a live actor within 1,500 m. Only the recipient sees `hailing: true` for 12 seconds. Negative targets request [NPC news](#market-notes-and-news). |
 | POST | `/api/v1/movement/voyage` | Set, replace or cancel a voyage that sails on while the captain is offline (registered captains; a guest gets 403 `registered_only`): see [voyage](#voyage) |
 
 The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](client.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false, "guestPlay": true}` or `{"authenticated": true, "user": {...}, "guestPlay": true}`).
@@ -155,7 +155,7 @@ The server owns each captain. The game caches the JSON below and sends only inte
 
 `GET /api/v1/market-book` returns `{marketFog, serverTimeMs, entries}`. The server chooses the account from the session. All captains share the book. A guest receives only that session's entries. The response is private and uncached. Add `?port=gn-3164603` for one port. A malformed ID returns 422 and an unknown port gives an empty entries object.
 
-Each entry is keyed by port ID and contains `observedAt` (UTC milliseconds), `source` (`seeded` or `docked`) and `goods` keyed by commodity. A good has integer `buy` and `sell` in soldi, `stockBand` and `roomBand`. There is no client write endpoint.
+Each entry is keyed by port ID and contains `observedAt` (UTC milliseconds), `source` (`seeded`, `docked`, `hail` or `shared`), optional `sourceRef` and `goods` keyed by commodity. A good has integer `buy` and `sell` in soldi, `stockBand` and `roomBand`. There is no client write endpoint.
 
 With market fog on, market boards carry `marketFog: true`. Lines, remote quotes, product offers, survey offers and each buyer in both lead lists include `observedAt`, `source` and `serverTimeMs`. Use the row time for age. The general survey tick does not date individual observations. Unknown markets have no quotes. The local quay stays live. Global price indices, news and move lists are withheld and history returns 403 `market_fog`. With the switch off the following contracts apply unchanged. Administrators change the switch through the CSRF-protected settings form. A change and its `settings.market_fog` audit event commit together.
 

@@ -221,7 +221,9 @@ The online build starts the Mediterranean game (`atlas/MediterraneanGame.vue`) o
 
 Docking keeps the vessel in the same sea scene. The server locks the controlling movement row and checks its epoch, lease, voyage and evaluated position. At a valid quay it arrests residual drift. Retrying at rest leaves the ship in place. The browser keeps the berth for this visit only. Rejoining returns to the helm. Every trade and transfer rechecks the server plan independently.
 
-A hail replaces the sender’s previous signal under its movement lock. A single recipient lookup checks the recipient and range. Ordinary sync carries the flag to the recipient until expiry. Migration `20261214093000` adds nullable `hail_target` and `hail_until_ms` columns to `movement_actor`. Apply before deploying the new backend. Roll the code back first, then optionally run the down migration to drop both columns, losing only pending greetings.
+A negative hail target identifies a scheduled NPC. The server evaluates the caller and the nearby timetable at the same instant, applies the 1,500 m limit and checks the caller’s faction. The last departure identifies the observation for the entire leg. See [market news and notes](economy.md#market-news-and-notes) for the observation rule and the separate two-ship locks for player notes.
+
+A player hail replaces the sender’s previous signal under its movement lock. A single recipient lookup checks the recipient and range. Ordinary sync carries the flag to the recipient until expiry. Migration `20261214093000` adds nullable `hail_target` and `hail_until_ms` columns to `movement_actor`. Apply before deploying the new backend. Roll the code back first, then optionally run the down migration to drop both columns, losing only pending greetings.
 
 ## Shared merchants and anchoring
 
