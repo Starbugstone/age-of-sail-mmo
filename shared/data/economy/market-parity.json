@@ -223,7 +223,7 @@
       "grain": {
         "target": 269,
         "value": 153,
-        "flow": 28,
+        "flow": 30,
         "swing": 30
       },
       "wine": {
@@ -235,7 +235,7 @@
       "salt": {
         "target": 232,
         "value": 147,
-        "flow": 22,
+        "flow": 23,
         "swing": 30
       },
       "timber": {
@@ -291,19 +291,19 @@
       "grain": {
         "target": 738,
         "value": 151,
-        "flow": 41,
+        "flow": 42,
         "swing": 18
       },
       "olive-oil": {
         "target": 558,
         "value": 237,
-        "flow": 29,
+        "flow": 30,
         "swing": 18
       },
       "wine": {
         "target": 600,
         "value": 277,
-        "flow": 30,
+        "flow": 31,
         "swing": 18
       },
       "salt": {
@@ -389,7 +389,7 @@
       "olive-oil": {
         "target": 762,
         "value": 196,
-        "flow": 56,
+        "flow": 57,
         "swing": 18
       },
       "wine": {
@@ -419,7 +419,7 @@
       "salted-fish": {
         "target": 420,
         "value": 256,
-        "flow": 21,
+        "flow": 22,
         "swing": 18
       },
       "glass": {
@@ -481,7 +481,7 @@
       "wine": {
         "target": 600,
         "value": 286,
-        "flow": 30,
+        "flow": 31,
         "swing": 18
       },
       "salt": {
@@ -505,7 +505,7 @@
       "salted-fish": {
         "target": 720,
         "value": 155,
-        "flow": 61,
+        "flow": 62,
         "swing": 18
       },
       "soap": {
@@ -617,7 +617,7 @@
       "timber": {
         "target": 46,
         "value": 276,
-        "flow": 3,
+        "flow": 4,
         "swing": 45
       },
       "fresh-fish": {
@@ -770,7 +770,7 @@
     {
       "target": 269,
       "value": 153,
-      "flow": 28,
+      "flow": 30,
       "swing": 30
     },
     {

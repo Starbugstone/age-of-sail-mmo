@@ -52,6 +52,26 @@ final class SignalRulesTest extends TestCase
         self::assertSame('lateen-coaster', $pilot['hullId']);
     }
 
+    public function testCrossingsMatchSoloTraffic(): void
+    {
+        $fleet = new MerchantFleet(self::DATA, $this->createStub(Connection::class));
+        $shipping = new Shipping(self::DATA, new ArrayAdapter(), $fleet);
+        $lanes = $shipping->catalogue();
+        /** @var list<array{route:int,startMs:int,x:float,z:float,hullId:string,role:string,destination:string}> $samples */
+        $samples = json_decode((string) file_get_contents(self::DATA.'/world/mediterranean/shipping-parity.json'), true, 32, JSON_THROW_ON_ERROR);
+        foreach ($samples as $sample) {
+            $lane = $lanes[$sample['route']];
+            $ship = $fleet->generated($sample['route'], 0, $lane);
+            $pose = $shipping->position($lane, $ship, self::NOW);
+            self::assertSame($sample['hullId'], $ship['hullId']);
+            self::assertSame($sample['role'], $ship['role']);
+            self::assertSame($sample['destination'], $pose['destination']);
+            self::assertSame($sample['startMs'], $pose['startMs']);
+            self::assertEqualsWithDelta($sample['x'], $pose['x'], 0.001);
+            self::assertEqualsWithDelta($sample['z'], $pose['z'], 0.001);
+        }
+    }
+
     public function testAccessFollowsStandingAndUnknownPoliciesDenyEntry(): void
     {
         foreach ([-100, -1, 0, 100] as $score) {

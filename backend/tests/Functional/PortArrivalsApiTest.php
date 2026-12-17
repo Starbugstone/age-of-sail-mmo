@@ -48,7 +48,7 @@ final class PortArrivalsApiTest extends WebCase
         $ports = $board['ports'];
         self::assertSame(['level' => 'crowded', 'npcTraders' => 22], $ports[self::VENICE]);
         self::assertSame(['level' => 'busy', 'npcTraders' => 9], $ports['gn-3176219']);
-        self::assertSame(['busy' => 284, 'crowded' => 256, 'quiet' => 457], self::levelCounts($ports));
+        self::assertSame(['busy' => 299, 'crowded' => 259, 'quiet' => 437], self::levelCounts($ports));
         foreach ($ports as $entry) {
             self::assertSame(['level', 'npcTraders'], array_keys($entry), 'Each port carries a level and an NPC count, nothing else.');
             self::assertGreaterThan(0, $entry['npcTraders']);

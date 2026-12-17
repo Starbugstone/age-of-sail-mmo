@@ -59,10 +59,18 @@ export function assignPatrols(routes, tiles, coast, inChart) {
   for (const [index, route] of routes.entries()) {
     // One pirate per four registry slots. Even a short lane can receive a reassigned pirate.
     const count = Math.max(1, Math.floor((route.count + 1) / 4));
+    // Keep the middle watch offshore and the outer watches near the
+    // landfalls, including the Barbary ports and the Malta channel.
+    const watches =
+      route.tier === "trunk"
+        ? [0.06, 0.5, 0.94]
+        : route.tier === "regional"
+          ? [0.06, 0.35, 0.65, 0.94]
+          : null;
     route.patrols = Array.from({ length: count }, (_, n) =>
       station(
         route.line,
-        (route.line.at(-1)[2] * (n + 0.5)) / count,
+        route.line.at(-1)[2] * (watches?.[n] ?? (n + 0.5) / count),
         index + n,
       ),
     );
