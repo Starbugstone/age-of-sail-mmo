@@ -75,6 +75,7 @@ export interface MultiplayerHost {
   onWind?(wind: PlanWind): void;
   town?(): TownOrder | undefined;
   onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
+  onStanding?(standing: unknown): void;
   onSea?(sea: SeaState, at: number): void;
   onHullContact?(): void;
   placeShips?(samples: RemoteSample[]): RemoteSample[];
@@ -205,6 +206,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     }),
     client.onRoster((entries: RosterEntry[], serverNow: number, reply) => {
       host.onTown?.(reply.town, entries);
+      if (reply.standing !== undefined) host.onStanding?.(reply.standing);
       if (reply.sea) host.onSea?.(reply.sea, reply.serverTimeMs);
       roster.apply(entries, serverNow);
       reconcileFleet();

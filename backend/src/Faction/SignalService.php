@@ -29,28 +29,30 @@ final class SignalService
     ) {
     }
 
-    /** At most one signal per cooldown, so a bounded tail covers every ship still waiting.
-     * @return Standing
-     */
-    public function standing(int $captainId): array
+    /** @return Standing */
+    public function standing(int $userId, bool $lock = false): array
     {
-        $rows = $this->captains->connection()->fetchFirstColumn(
-            "SELECT response FROM action_receipt WHERE captain_id = ? AND command = 'signal' ORDER BY id DESC LIMIT ".$this->rules->historyLimit(),
-            [$captainId],
-        );
-        if (!$rows) {
+        $db = $this->captains->connection();
+        if ($lock) {
+            // Create the neutral row on first use. A concurrent first signal waits on the same key.
+            $db->executeStatement(
+                "INSERT INTO fleet_standing (user_id, reputation, paid, signal_sequence, applied_at_ms, recent) VALUES (?, 0, 0, 0, 0, '[]') ON DUPLICATE KEY UPDATE user_id = user_id",
+                [$userId],
+            );
+        }
+        $row = $db->fetchAssociative('SELECT * FROM fleet_standing WHERE user_id = ?'.($lock ? ' FOR UPDATE' : ''), [$userId]);
+        if (false === $row) {
             return SignalRules::NEUTRAL;
         }
         $recent = [];
-        foreach ($rows as $raw) {
-            $entry = Json::decode((string) $raw);
-            $latest ??= $entry;
+        foreach (Json::decode((string) $row['recent']) as $value) {
+            $entry = Json::arr($value);
             $recent[] = ['targetId' => Json::int($entry['targetId']), 'appliedAtMs' => Json::int($entry['appliedAtMs'])];
         }
 
         return [
-            'sequence' => Json::int($latest['sequence']), 'reputation' => Json::int($latest['reputation']),
-            'paid' => Json::int($latest['paid']), 'appliedAtMs' => $recent[0]['appliedAtMs'], 'recent' => $recent,
+            'sequence' => (int) $row['signal_sequence'], 'reputation' => (int) $row['reputation'],
+            'paid' => (int) $row['paid'], 'appliedAtMs' => (int) $row['applied_at_ms'], 'recent' => $recent,
         ];
     }
 
@@ -64,6 +66,7 @@ final class SignalService
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         try {
             return $db->transactional(function () use ($db, $userId, $captainId, $order, $key): array {
+                $standing = $this->standing($userId, lock: true);
                 $captain = $this->captains->lock($captainId, $userId) ?? throw new MarketRefusal('captain_unknown', 'Select your captain again.');
                 $account = $this->captains->account($userId);
                 if (null === $account || $account['suspended']) {
@@ -77,7 +80,6 @@ final class SignalService
 
                     return $stored['response'];
                 }
-                $standing = $this->standing($captainId);
                 if ($standing['sequence'] !== $order['sequence']) {
                     throw new MarketRefusal('standing_changed', 'Your standing changed. Check the latest terms.');
                 }
@@ -96,7 +98,15 @@ final class SignalService
                     $effects = $this->rules->signal($standing, $ms, $order['targetId'], $ship['faction'], $contact['range'], $order['action']);
                     $state = $this->captains->loadLocked($captain, $account['name']);
 
-                    return $this->market->settleSignal($state, $effects, $key, $now);
+                    $receipt = $this->market->settleSignal($state, $effects, $key, $now);
+                    $recent = [['targetId' => $order['targetId'], 'appliedAtMs' => $ms], ...$standing['recent']];
+                    $db->update('fleet_standing', [
+                        'signal_sequence' => $receipt['sequence'], 'reputation' => $receipt['reputation'],
+                        'paid' => $receipt['paid'], 'applied_at_ms' => $ms,
+                        'recent' => json_encode(\array_slice($recent, 0, $this->rules->historyLimit()), \JSON_THROW_ON_ERROR),
+                    ], ['user_id' => $userId]);
+
+                    return $receipt;
                 }
                 throw new MarketRefusal('out_of_range', 'That ship is no longer in sight.');
             });

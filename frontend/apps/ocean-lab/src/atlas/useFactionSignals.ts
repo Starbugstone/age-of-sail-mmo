@@ -3,6 +3,7 @@ import {
   allegiance,
   localStanding,
   readSignalReply,
+  readStanding,
   signalOffers,
   soloSignal,
   waitSeconds,
@@ -24,6 +25,7 @@ export function useFactionStanding(online: boolean, store: SoloStore) {
   const failure = ref('');
   let revision = 0;
   function update(value: Standing) {
+    if (standing.value && value.sequence < standing.value.sequence) return;
     ++revision;
     standing.value = value;
     failure.value = '';
@@ -31,7 +33,6 @@ export function useFactionStanding(online: boolean, store: SoloStore) {
   async function load() {
     const read = ++revision;
     failure.value = '';
-    standing.value = undefined;
     try {
       const current = online ? readSignalReply(await requestSignal()).standing : localStanding(store);
       if (read === revision) update(current);
@@ -39,7 +40,15 @@ export function useFactionStanding(online: boolean, store: SoloStore) {
       if (read === revision) failure.value = e instanceof Error ? e.message : 'Standing unavailable.';
     }
   }
-  return { standing, failure, load, update };
+  function sync(value: unknown) {
+    try {
+      const current = readStanding(value);
+      if (!standing.value || current.sequence > standing.value.sequence) update(current);
+    } catch {
+      failure.value = 'Could not read faction standing.';
+    }
+  }
+  return { standing, failure, load, update, sync };
 }
 
 export function useFactionSignals(
@@ -61,6 +70,12 @@ export function useFactionSignals(
   );
 
   onMounted(load);
+  watch(
+    () => standing.value?.sequence,
+    () => {
+      review.value = undefined;
+    },
+  );
   watch([() => target.value?.id, () => props.ship.epoch], () => {
     review.value = undefined;
     if (!retry.value) notice.value = '';

@@ -44,6 +44,7 @@
         <h2 id="captains-h">Captains</h2>
         <p>{{ captains.count }} of {{ captains.limit }} captain{{ captains.limit == 1 ? '' : 's' }}
             ({% if user.captainLimit is null %}global limit{% else %}own limit; the global limit is {{ global_captain_limit }}{% endif %}).</p>
+        <p>Fleet standing · {{ standing.label }} · Reputation {{ standing.reputation > 0 ? '+' : '' }}{{ standing.reputation }}</p>
         {% if captains.captains is empty %}
             <p class="muted">No captain yet.</p>
         {% else %}

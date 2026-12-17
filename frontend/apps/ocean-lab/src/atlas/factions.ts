@@ -71,7 +71,7 @@ export function waitSeconds(s: Standing, id: number, now: number) {
 function integer(value: unknown, min: number, max = Number.MAX_SAFE_INTEGER): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= min && value <= max;
 }
-function readStanding(value: unknown) {
+export function readStanding(value: unknown) {
   const s = value as Standing | undefined;
   if (
     !s ||

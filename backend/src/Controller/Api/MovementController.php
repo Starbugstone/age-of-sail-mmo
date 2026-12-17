@@ -7,6 +7,7 @@ namespace App\Controller\Api;
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
 use App\Entity\User;
+use App\Faction\SignalService;
 use App\Guest\GuestSession;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
@@ -72,9 +73,16 @@ final class MovementController
     }
 
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
-    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body): JsonResponse
+    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals): JsonResponse
     {
-        return $this->act($user, $request, fn (Actor $actor): array => $this->movement->sync($actor, $body->epoch, $body->town));
+        return $this->act($user, $request, function (Actor $actor) use ($body, $signals): array {
+            $reply = $this->movement->sync($actor, $body->epoch, $body->town);
+            if (null !== $actor->userId) {
+                $reply['standing'] = $signals->standing($actor->userId);
+            }
+
+            return $reply;
+        });
     }
 
     #[Route('/api/v1/movement/leave', name: 'api_movement_leave', methods: ['POST'])]

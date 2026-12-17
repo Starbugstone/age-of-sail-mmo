@@ -146,6 +146,7 @@ interface Callbacks {
   graphics(renderer: string): QualityPreset;
   bindAudio(audio: SeaAudio): void;
   report(value: Reading): void;
+  standing(value: unknown): void;
   visitors(players: RosterEntry[]): void;
   course(legs: readonly Vec2[], message: string): void;
   chart(): void;
@@ -920,6 +921,7 @@ export async function sail(
           confirmed = own;
           ui.visitors(entries.filter((e) => e.town?.port === dockedTown));
         },
+        onStanding: (value) => ui.standing(value),
         onSea(sea, at) {
           if (sea.refits) refit(sea.refits);
           dispatch(sea.merchants, at);
