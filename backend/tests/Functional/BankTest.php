@@ -1,0 +1,204 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Captain\CaptainRefusal;
+use App\Captain\CaptainRoster;
+use App\Economy\FleetBank;
+use App\Economy\LedgerAudit;
+use App\Market\MarketService;
+use App\Movement\Actor;
+use App\Movement\MovementService;
+use App\World\WorldMap;
+use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
+
+final class BankTest extends WebCase
+{
+    private const VENICE = 'gn-3164603';
+    private const JOIN = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
+    private const DEPOSIT = '/api/v1/bank/deposit';
+    private const ORDER = ['epoch' => 1, 'commandId' => 'bank-command-0001', 'amountMinor' => 101];
+
+    public function testBankRefusesGuestsSeaStaleHelmsOverdraftAndVoyages(): void
+    {
+        $this->postJson(self::DEPOSIT, self::ORDER);
+        self::assertResponseStatusCodeSame(401);
+        $this->client->loginUser($this->user('Banco'));
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $start = $this->json()['plan']['start'];
+        $this->postJson(self::DEPOSIT, self::ORDER);
+        self::assertSame('dock_required', $this->errorCode());
+        $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        foreach ([0, -1, 1.5, '100', 1000000000001] as $amount) {
+            $this->postJson(self::DEPOSIT, [...self::ORDER, 'amountMinor' => $amount]);
+            self::assertResponseStatusCodeSame(422);
+        }
+        $this->postJson(self::DEPOSIT, [...self::ORDER, 'epoch' => 2]);
+        self::assertSame('helm_required', $this->errorCode());
+        $this->postJson(self::DEPOSIT, [...self::ORDER, 'amountMinor' => 30001]);
+        self::assertSame('insufficient_balance', $this->errorCode());
+        $this->postJson(self::DEPOSIT, self::ORDER);
+        self::assertResponseIsSuccessful();
+        $result = $this->json();
+        $this->postJson(self::DEPOSIT, self::ORDER);
+        self::assertSame($result, $this->json());
+        $this->postJson(self::DEPOSIT, [...self::ORDER, 'amountMinor' => 102]);
+        self::assertSame('idempotency_conflict', $this->errorCode());
+        $order = [...self::ORDER, 'commandId' => 'bank-command-0002'];
+        $this->postJson('/api/v1/bank/withdraw', $order);
+        self::assertSame('bank_balance', $this->errorCode());
+        $this->postJson('/api/v1/bank/withdraw', [...$order, 'amountMinor' => 100]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, $this->json()['receipt']['balanceMinor']);
+        self::assertSame(29999, $this->json()['receipt']['purseMinor']);
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+        $this->db()->executeStatement("UPDATE fleet_bank_entry SET delta = -2 WHERE counterparty = 'sink:fee'");
+        self::assertNotEmpty(static::getContainer()->get(LedgerAudit::class)->checkAll());
+        $this->postJson('/api/v1/movement/voyage', ['epoch' => 1, 'commandId' => 'bank-voyage-0001', 'waypoints' => [['x' => $start['x'] + 1300, 'z' => $start['z'] - 750]]]);
+        self::assertResponseIsSuccessful();
+        $this->postJson(self::DEPOSIT, [...self::ORDER, 'commandId' => 'bank-command-0003']);
+        self::assertSame('helm_required', $this->errorCode());
+    }
+
+    public function testCommissionOnceAndKeepAdmiral(): void
+    {
+        $user = $this->user('First fleet');
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $a = $roster->commission($user, 'Forever', self::VENICE);
+        $commission = fn () => $roster->commission($user, 'Second', self::VENICE, commandId: 'paid-commission-01');
+        try {
+            $commission();
+            self::fail('Empty bank');
+        } catch (CaptainRefusal $e) {
+            self::assertStringContainsString('1500.00', $e->getMessage());
+        }
+        $this->fundBank($user, 150001);
+        $b = $commission();
+        self::assertSame($b, $commission());
+        self::assertSame(1, static::getContainer()->get(FleetBank::class)->balance((int) $user->getId()));
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
+        $this->postJson(self::DEPOSIT, self::ORDER);
+        self::assertSame('insufficient_balance', $this->errorCode());
+        $this->postJson('/api/v1/captain', ['look' => \App\Tests\Captains::LOOK]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(0, $this->json()['captain']['purseMinor']);
+        $roster->assertRetirable((int) $user->getId(), $b);
+        $this->expectException(CaptainRefusal::class);
+        $roster->assertRetirable((int) $user->getId(), $a);
+    }
+
+    public function testNoCounterInMinorPort(): void
+    {
+        $user = $this->user('Minor port');
+        $id = static::getContainer()->get(CaptainRoster::class)->ensureActive((int) $user->getId());
+        foreach (static::getContainer()->get(WorldMap::class)->region()['settlements'] as $port) {
+            if (2 === $port['rank']) {
+                $this->db()->update('captain', ['home_port' => $port['id']], ['id' => $id]);
+                $this->client->loginUser($user);
+                $this->postJson('/api/v1/movement/join', self::JOIN);
+                $this->postJson('/api/v1/movement/dock/'.$port['id'], ['epoch' => 1]);
+                self::assertResponseIsSuccessful();
+                $this->postJson(self::DEPOSIT, self::ORDER);
+                self::assertSame('no_bank', $this->errorCode());
+
+                return;
+            }
+        }
+        self::fail('Missing minor port');
+    }
+
+    public function testBothFactionsBankAtEveryHomePort(): void
+    {
+        $c = static::getContainer();
+        $roster = $c->get(CaptainRoster::class);
+        $movement = $c->get(MovementService::class);
+        $market = $c->get(MarketService::class);
+        self::assertSame(1, $c->get(FleetBank::class)->portRank);
+        self::assertCount(32, $roster->homePorts());
+        foreach ([-50, 50] as $rep) {
+            $user = $this->user($rep < 0 ? 'Pirate' : 'Merchant');
+            $uid = (int) $user->getId();
+            $id = $roster->ensureActive($uid);
+            $actor = Actor::captain($uid, $id);
+            $this->db()->insert('fleet_standing', ['user_id' => $uid, 'reputation' => $rep, 'signal_sequence' => 1, 'paid' => 0, 'recent' => '[]', 'applied_at_ms' => 0]);
+            foreach ($roster->homePorts() as $port) {
+                $town = $port['id'];
+                self::assertSame(1, $c->get(WorldMap::class)->settlement($town)['rank'] ?? null);
+                $this->db()->delete('movement_actor', ['captain_id' => $id]);
+                $this->db()->update('captain', ['home_port' => $town], ['id' => $id]);
+                $movement->join($actor, 'sea:mediterranean', 'hero-merchant');
+                $movement->dock($actor, 1, $town);
+                $market->bank($uid, $id, 'deposit', 'deposit-at-'.$town, 101, 1);
+                self::assertSame(0, $market->bank($uid, $id, 'withdraw', 'withdraw-at-'.$town, 100, 1)['balanceMinor']);
+            }
+        }
+    }
+
+    #[SkipDatabaseRollback]
+    public function testConcurrentCaptainsCannotOverdraw(): void
+    {
+        $db = $this->db();
+        $user = $this->user('Fleet race');
+        $id = (int) $user->getId();
+        try {
+            $roster = static::getContainer()->get(CaptainRoster::class);
+            $a = $roster->commission($user, 'Fleet first', 'gn-3164603');
+            $this->fundBank($user, 150101);
+            $b = $roster->commission($user, 'Fleet second', 'gn-3164603');
+            foreach ([$a, $b] as $captain) {
+                static::getContainer()->get(MovementService::class)->join(Actor::captain($id, $captain), 'sea:mediterranean', 'hero-merchant');
+                static::getContainer()->get(MovementService::class)->dock(Actor::captain($id, $captain), 1, self::VENICE);
+            }
+            $market = static::getContainer()->get(MarketService::class);
+            $db->beginTransaction();
+            $market->bank($id, $a, 'withdraw', 'bank-race-first-01', 100, 1);
+            $worker = <<<'WORKER'
+                require 'tests/bootstrap.php';
+                $kernel = new App\Kernel('test', true);
+                $kernel->boot();
+                $container = $kernel->getContainer()->get('test.service_container');
+                echo $container->get('doctrine.dbal.default_connection')->fetchOne('SELECT CONNECTION_ID()'), "\n";
+                try {
+                    $container->get(App\Market\MarketService::class)->bank((int) $argv[1], (int) $argv[2], 'withdraw', 'bank-race-second-2', 100, 1);
+                } catch (App\Market\MarketRefusal $e) {
+                    echo $e->reason;
+                }
+                WORKER;
+            $process = proc_open([PHP_BINARY, '-r', $worker, (string) $id, (string) $b], [1 => ['pipe', 'w']], $pipes);
+            self::assertIsResource($process);
+            try {
+                $connection = (int) fgets($pipes[1]);
+                $until = microtime(true) + 1;
+                do {
+                    $query = $db->fetchOne('SELECT INFO FROM information_schema.PROCESSLIST WHERE ID = ?', [$connection]);
+                    if (str_contains((string) $query, 'fleet_bank')) {
+                        break;
+                    }
+                    usleep(1000);
+                } while (microtime(true) < $until);
+                self::assertStringContainsString('fleet_bank', (string) $query);
+                $db->commit();
+                self::assertSame('bank_balance', stream_get_contents($pipes[1]));
+            } finally {
+                fclose($pipes[1]);
+                proc_close($process);
+            }
+            $balance = static::getContainer()->get(FleetBank::class)->balance($id);
+            self::assertSame(0, $balance);
+            $purses = (int) $db->fetchOne('SELECT SUM(purse_minor) FROM captain WHERE user_id = ?', [$id]);
+            $fees = (int) $db->fetchOne("SELECT -SUM(delta) FROM fleet_bank_entry WHERE user_id = ? AND counterparty = 'sink:fee'", [$id]);
+            self::assertSame(30101, $balance + $purses + $fees);
+        } finally {
+            if ($db->isTransactionActive()) {
+                $db->rollBack();
+            }
+            $db->delete('audit_event', ['subject_id' => $id]);
+            $db->delete('user_account', ['id' => $id]);
+        }
+    }
+}

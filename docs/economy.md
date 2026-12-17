@@ -274,7 +274,7 @@ Dock, go ashore and choose **Shipyard** at any Mediterranean port. The yard show
 
 The [captain selected in this tab](captains.md#tabs) owns the ship and its fittings. Each captain has a separate active hull, purchased items, purse and command history, even on a shared account. Neither fitting changes the 120,000 kg hold, the speed ceiling or cargo cost. The next sailing plan uses the new ratings. A voyage keeps the fittings it departed with, including when evaluated after a disconnect.
 
-Online, a [refit order](api.md#markets) takes the captain lock and reads the command receipt `FOR UPDATE` so a concurrent retry sees the previous commit. It then locks movement, owned items and cargo in that order. The server verifies the active lease, epoch and hull, a matching `town_walk.port`, and the usual quay checks including furled sails and stowed oars. It checks the item, ownership, price and purse itself. The first successful order can commission the captain with the usual separate 30,000 soldi grant and free brig. A refusal rolls that back too.
+Online, a [refit order](api.md#markets) takes the captain lock and reads the command receipt `FOR UPDATE` so a concurrent retry sees the previous commit. It then locks movement, owned items and cargo in that order. The server verifies the active lease, epoch and hull, a matching `town_walk.port`, and the usual quay checks including furled sails and stowed oars. It checks the item, ownership, price and purse itself. The first successful order can grant the free brig. Only the admiral receives the separate 30,000 soldi grant. A refusal rolls that back too.
 
 One transaction adds the item at its paid price to `captain_ship_item`, debits the purse, records a `refit` receipt and one matching negative silver line against `shipyard:<port>`, and updates the active movement row. No port stock is locked or changed. The [auditor](../backend/README.md#ledger-invariants) reconciles purchases at the historical price. **Retry order** sends the original command unchanged after lost confirmation. The same key and payload replay the receipt even after leaving port. Changing the payload conflicts. A fresh key for installed equipment is refused. Reopening the yard reads the current gear and purse.
 
@@ -447,6 +447,20 @@ When a world event changes a rate, advance using the previous rate until the eve
 ### Pricing
 
 Use the [order pricing](#order-pricing) rule above. Every order moves its line's price at once. The fill must stay within the captain's limit, with available inventory and port capacity checked separately. Purchases also require enough silver and free cargo mass. The same-port spread prevents a profit from immediate resale. Historic charts should distinguish observed trades from projected snapshots.
+
+### Fleet bank
+
+A player has one bank. Only silver moves between captains. Each captain keeps a separate purse, hold and entrepôt. Pirates and Merchants can both use all 32 rank-1 home ports. The chart labels them **Bank**. Dock and choose **Bank** ashore or from the berth menu.
+
+[Bank rules](../shared/data/economy/bank.json) set the port rank, withdrawal fee and commission cost. All amounts use integer minor coins. Deposits are free. To receive 101 coins, the captain pays 103 from the bank. The default fee is 100 basis points (1%), rounded up to a whole minor coin. A [new captain](captains.md) after the admiral costs 150000 minor coins (1,500 silver).
+
+**Requests.** A signed-in tab reads its purse, the bank balance, fee rate and last eight ledger lines with `GET /api/v1/bank`. Send `commandId`, `amountMinor` and the current helm `epoch` to `POST /api/v1/bank/deposit` or `POST /api/v1/bank/withdraw`. The usual captain header selects the tab's captain. The session supplies the account. Guests have no bank. There is no recipient field.
+
+**Locks.** Take only the rows needed, in this order. Lock `user_account` for commissioning, then `fleet_standing` for signals, then `fleet_bank` for bank movements. Next lock the owned captain, check the receipt, then lock movement, voyage, items and cargo in [trade order](../backend/README.md#lock-order). Bank transfers check the live lease, epoch, dock record and actual position at the quay under lock. A sailing voyage blocks the transfer. Commissioning locks the bank before inserting the captain. A second withdrawal waits for the bank lock and checks the remaining balance including its fee.
+
+**Ledger and recovery.** The purse line in `ledger_entry` and the opposite line in `fleet_bank_entry` share a receipt. The bank records fees and commissions as separate negative sink lines. Each bank line advances the account revision and records the resulting balance. Purses plus bank plus sinks stay constant across transfers and paid commissions. The admiral's first grant has its own receipt. A refusal rolls back the transaction. After a lost response retry the same command with the same fields. A matching receipt replays even after departure. Reusing the key with other fields fails. Read the statement again for current balances and UTC times.
+
+**Deployment.** Apply `Version20261217190000` before deploying the client, server and bank rules together. Existing purses stay unchanged. Banks start at zero. New accounts get a row on first use. Back up before rollback. Stop writes and revert the code first. The down migration drops the bank and its ledger, losing deposits and history. It leaves purse entries and action receipts in place. Restore a consistent backup to recover the balances.
 
 ### Authoritative trade
 

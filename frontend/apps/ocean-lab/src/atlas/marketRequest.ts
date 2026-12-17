@@ -33,9 +33,9 @@ export class OrderRefused extends Error {
   }
 }
 
-async function read<T>(
+export async function read<T>(
   path: string,
-  order?: Order | Refit | SignalOrder,
+  order?: Order | Refit | SignalOrder | { commandId: string; epoch: number; amountMinor: number },
   signal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<T> {

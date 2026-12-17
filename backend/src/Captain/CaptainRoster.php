@@ -6,6 +6,8 @@ namespace App\Captain;
 
 use App\Audit\AuditLog;
 use App\Audit\AuditType;
+use App\Economy\CommandKey;
+use App\Economy\FleetBank;
 use App\Entity\User;
 use App\Market\MarketRules;
 use App\Market\MarketService;
@@ -26,6 +28,7 @@ final class CaptainRoster
 
     public function __construct(
         private readonly CaptainStore $store,
+        private readonly FleetBank $bank,
         private readonly GameSettings $settings,
         private readonly WorldMap $world,
         private readonly CaptainCatalog $catalog,
@@ -85,7 +88,7 @@ final class CaptainRoster
      *
      * @throws CaptainRefusal
      */
-    public function commission(User $user, string $name, string $homePort, string $figure = 'male'): int
+    public function commission(User $user, string $name, string $homePort, string $figure = 'male', ?string $commandId = null): int
     {
         $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
         $name = trim((string) preg_replace('/\s+/u', ' ', $name));
@@ -99,10 +102,20 @@ final class CaptainRoster
             throw new CaptainRefusal('invalid_figure', 'Choose Female or Male.');
         }
         $look = [...MarketService::LOOK, 'female' => 'female' === $figure];
-        $id = $this->store->commission($userId, $name, $homePort, $this->limitFor($user), $look, MarketService::HULL, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
-        $this->audit->recordNow(AuditType::CAPTAIN_COMMISSIONED, $user, $user, ['captain' => $name, 'homePort' => $homePort]);
+        $key = CommandKey::of($commandId ?? bin2hex(random_bytes(16)), 'commission', compact('name', 'homePort', 'figure'));
+        [$id, $created] = $this->store->commission($this->bank, $key, $userId, $name, $homePort, $this->limitFor($user), $look, MarketService::HULL, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
+        if ($created) {
+            $this->audit->recordNow(AuditType::CAPTAIN_COMMISSIONED, $user, $user, ['captain' => $name, 'homePort' => $homePort]);
+        }
 
         return $id;
+    }
+
+    public function assertRetirable(int $userId, int $captainId): void
+    {
+        if (!$this->store->owns($captainId, $userId) || $this->store->admiral($userId) === $captainId) {
+            throw new CaptainRefusal('cannot_retire', 'The admiral cannot be retired.');
+        }
     }
 
     /** Switches the captain the account plays. False for a captain the account does not own. */
@@ -143,7 +156,7 @@ final class CaptainRoster
 
         $out = [];
         foreach ($captains as $c) {
-            $out[] = $this->card($c, $positions[$c['id']] ?? null, $active, $ports);
+            $out[] = $this->card($captains[0]['id'] === $c['id'], $c, $positions[$c['id']] ?? null, $active, $ports);
         }
 
         return ['active' => $active, 'limit' => $limit, 'count' => \count($captains), 'canCommission' => \count($captains) < $limit, 'captains' => $out];
@@ -160,7 +173,9 @@ final class CaptainRoster
         $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
         $active = $this->store->activeId($userId);
 
-        return array_map(fn (array $c): array => array_diff_key($this->card($c, null, $active, []), ['position' => true, 'where' => true]), $this->store->listForUser($userId));
+        $captains = $this->store->listForUser($userId);
+
+        return array_map(fn (array $c): array => array_diff_key($this->card($captains[0]['id'] === $c['id'], $c, null, $active, []), ['position' => true, 'where' => true]), $captains);
     }
 
     /**
@@ -180,7 +195,7 @@ final class CaptainRoster
         $pos = $this->movement->fleet([$captainId])[$captainId] ?? null;
         $ports = null === $pos ? [] : $this->world->region()['settlements'];
 
-        return [...$this->card($captain, $pos, $this->store->activeId($userId), $ports), 'look' => $captain['look']];
+        return [...$this->card($this->store->admiral($userId) === $captainId, $captain, $pos, $this->store->activeId($userId), $ports), 'look' => $captain['look']];
     }
 
     /**
@@ -190,7 +205,7 @@ final class CaptainRoster
      *
      * @return array<string, mixed>
      */
-    private function card(array $c, ?array $pos, ?int $active, array $ports): array
+    private function card(bool $admiral, array $c, ?array $pos, ?int $active, array $ports): array
     {
         $home = null === $c['homePort'] ? null : $this->world->settlement($c['homePort']);
         $near = null === $pos ? null : self::nearest($ports, $pos['x'], $pos['z']);
@@ -199,10 +214,11 @@ final class CaptainRoster
             'id' => $c['id'],
             'name' => $c['name'],
             'active' => $c['id'] === $active,
+            'admiral' => $admiral,
             'homePort' => $home['name'] ?? null,
             'hull' => $this->catalog->hull($c['activeHull'])['name'] ?? ucfirst(str_replace('-', ' ', $c['activeHull'])),
             'capacityKg' => $this->catalog->hull($c['activeHull'])['cargoCapacityKg'] ?? 0,
-            'purse' => $this->catalog->economy()->currency->format(0 === $c['revision'] ? $this->rules->grant() : $c['purseMinor']),
+            'purse' => $this->catalog->economy()->currency->format(0 === $c['revision'] && $admiral ? $this->rules->grant() : $c['purseMinor']),
             'commissioned' => $c['revision'] > 0,
             'createdAt' => $c['createdAt'],
             'position' => $pos,

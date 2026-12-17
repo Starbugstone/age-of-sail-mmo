@@ -37,6 +37,7 @@ final class CaptainDetailsTest extends WebCase
         $this->client->loginUser($owner);
         $roster = static::getContainer()->get(CaptainRoster::class);
         $first = $roster->commission($owner, 'First Mate', self::VENICE);
+        $this->fundBank($owner);
         $second = $roster->commission($owner, 'Second Mate', self::NAPLES, 'female');
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first];
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'], $pin);
@@ -132,7 +133,7 @@ final class CaptainDetailsTest extends WebCase
         self::assertMatchesRegularExpression('/Figure\s*Female/', $this->section($crawler, 'cd-look-h'));
         self::assertStringContainsString('Merchants · Neutral', $this->section($crawler, 'cd-standing-h'));
         self::assertStringContainsString('Reputation 0', $this->section($crawler, 'cd-standing-h'));
-        self::assertStringContainsString('paid at this captain’s first trade', $this->section($crawler, 'cd-ship-h'));
+        self::assertStringContainsString('Only the admiral receives a starting purse', $this->section($crawler, 'cd-ship-h'));
         self::assertStringContainsString('0 of 120 000 kg used', $this->section($crawler, 'cd-hold-h'));
         self::assertStringContainsString('The hold is empty.', $this->section($crawler, 'cd-hold-h'));
         self::assertStringContainsString('Nothing stored.', $this->section($crawler, 'cd-store-h'));
@@ -171,6 +172,7 @@ final class CaptainDetailsTest extends WebCase
 
         $roster = static::getContainer()->get(CaptainRoster::class);
         $first = $roster->commission($owner, 'Tetouan', self::VENICE);
+        $this->fundBank($owner);
         $second = $roster->commission($owner, 'Chefchaouen', self::NAPLES);
 
         $crawler = $this->client->request('GET', '/account');

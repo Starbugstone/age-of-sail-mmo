@@ -45,7 +45,7 @@ final class CaptainQuery
 
         return [
             'hold' => (object) $cargo['hold'],
-            'purse' => $cargo['purse'] ?? $this->rules->grant(),
+            'purse' => $cargo['purse'] ?? $this->store->startingGrant($userId, $captainId, $this->rules->grant()),
             'cost' => ['hold' => (object) $cargo['cost']],
         ];
     }

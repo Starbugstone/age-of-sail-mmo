@@ -1,3 +1,4 @@
+import bank from '@shared/data/economy/bank.json';
 import { feedingBout, fishingGrounds, offshoreGrounds, type Bank } from './fishing';
 import { fishingMarks, type FishingMark } from './fishingChart';
 import { towns } from './directory';
@@ -241,7 +242,13 @@ export function draw(
       (town ? place.rank > (s * east > 175 ? 4 : s * east > 115 ? 3 : s * east > 40 ? 2 : 1) : s * east < 100)
     )
       continue;
-    const name = miniature ? '' : town ? place.name : active ? 'Shore site' : '';
+    const name = miniature
+      ? ''
+      : town
+        ? place.name + (place.rank === bank.portRank ? ' · Bank' : '')
+        : active
+          ? 'Shore site'
+          : '';
     ctx.font = (active ? 'bold 16px' : town && place.rank === 1 ? 'bold 14px' : '13px') + ' Georgia';
     const length = name ? ctx.measureText(name).width : 0;
     const tx = x + length + 10 > w ? x - 8 - length : x + 8;

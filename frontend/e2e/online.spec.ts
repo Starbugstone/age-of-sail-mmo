@@ -526,12 +526,14 @@ async function signedInCaptain(
   const email = `gsea-${tag}@example.com`;
   const name = `Captain ${tag}`;
   const password = `harbour-${tag}-pass`;
-  expect(
-    (await page.request.post('/api/v1/auth/register', { data: { email, displayName: name, password } })).status(),
-  ).toBe(202);
-  await page.goto(await verifyPath(email));
-  await page.getByRole('button', { name: 'Confirm email address' }).click();
-  await expect(page.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
+  if (!process.env.FLEET_RUN || !tag.endsWith(process.env.FLEET_RUN)) {
+    expect(
+      (await page.request.post('/api/v1/auth/register', { data: { email, displayName: name, password } })).status(),
+    ).toBe(202);
+    await page.goto(await verifyPath(email));
+    await page.getByRole('button', { name: 'Confirm email address' }).click();
+    await expect(page.getByRole('heading', { name: 'Email confirmed' })).toBeVisible();
+  }
   expect((await page.request.post('/api/v1/auth/login', { data: { email, password } })).status()).toBe(200);
   await page.goto('/account/captains');
   await commissionCaptain(page, name, homePort);
@@ -547,7 +549,7 @@ async function commissionCaptain(page: Page, name: string, homePort: string): Pr
 }
 
 test('inspect either captain from the account or a shared berth without switching the default', async ({ browser }) => {
-  const tag = Date.now().toString(36).slice(-6);
+  const tag = 'info' + process.env.FLEET_RUN;
   const { page, name } = await signedInCaptain(browser, tag);
   const errors = consoleErrors(page);
   const mate = `Mate ${tag}`;
@@ -601,7 +603,7 @@ test('inspect either captain from the account or a shared berth without switchin
 
 test('sound preferences follow the account to a new browser session and a different captain', async ({ browser }) => {
   test.setTimeout(480_000);
-  const tag = Date.now().toString(36).slice(-6);
+  const tag = 'sound' + process.env.FLEET_RUN;
   const { page } = await signedInCaptain(browser, tag);
   const errors = consoleErrors(page);
   const menu = page.getByRole('dialog', { name: 'Sailing menu' });
@@ -653,7 +655,7 @@ test('sound preferences follow the account to a new browser session and a differ
 // journeys share, so their ships never compete for those journeys' nameplates.
 test('one account sails two captains in two tabs at once', async ({ browser }) => {
   test.setTimeout(600_000);
-  const tag = Date.now().toString(36).slice(-6);
+  const tag = 'tabs' + process.env.FLEET_RUN;
   const first = await signedInCaptain(browser, tag, 'Naples');
   const mate = `Mate ${tag}`;
   await commissionCaptain(first.page, mate, 'Naples');
@@ -694,7 +696,7 @@ test('one account sails two captains in two tabs at once', async ({ browser }) =
 
 test('journeys-factions shares tribute with another captain on the next sync', async ({ browser }) => {
   test.setTimeout(360_000);
-  const tag = Date.now().toString(36).slice(-6);
+  const tag = 'flag' + process.env.FLEET_RUN;
   const { page, name } = await signedInCaptain(browser, tag);
   const context = page.context();
   try {
@@ -730,7 +732,7 @@ test('journeys-factions shares tribute with another captain on the next sync', a
 // account, in the next tab, has their own chart, and nothing is kept in the browser.
 test('each captain keeps their own chart pins across a reload', async ({ browser }) => {
   test.setTimeout(600_000);
-  const tag = 'p' + Date.now().toString(36).slice(-5);
+  const tag = 'pins' + process.env.FLEET_RUN;
   const first = await signedInCaptain(browser, tag, 'Naples');
   const mate = `Mate ${tag}`;
   await commissionCaptain(first.page, mate, 'Naples');

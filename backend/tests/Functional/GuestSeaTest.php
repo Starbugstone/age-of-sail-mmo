@@ -103,6 +103,8 @@ final class GuestSeaTest extends WebCase
         self::assertTrue($this->json()['sea']['anchored']);
         $this->postJson('/api/v1/markets/gn-3164603', [...$epoch, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'haul', 'commandId' => 'order-fishing-guest-001']);
         self::assertResponseStatusCodeSame(401);
+        $this->postJson('/api/v1/bank/deposit', [...$epoch, 'commandId' => 'guest-deposit-001', 'amountMinor' => 100]);
+        self::assertResponseStatusCodeSame(401);
         $this->postJson('/api/v1/movement/anchor/up', $epoch);
         self::assertFalse($this->json()['anchored']);
         self::assertSame(0, $this->rows('captain'));

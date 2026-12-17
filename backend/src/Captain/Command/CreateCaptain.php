@@ -20,6 +20,10 @@ final class CreateCaptain implements Command
     public const KEY = 'server:create';
     public const COUNTERPARTY = 'grant:start';
 
+    public function __construct(private readonly bool $admiral = true)
+    {
+    }
+
     public function name(): string
     {
         return 'create';
@@ -27,7 +31,7 @@ final class CreateCaptain implements Command
 
     public function decide(CaptainState $state, CaptainCatalog $catalog, int $nowMs): Effects
     {
-        $grant = $catalog->startingPurseMinor();
+        $grant = $this->admiral ? $catalog->startingPurseMinor() : 0;
         $hull = $catalog->starterHull();
 
         return new Effects(

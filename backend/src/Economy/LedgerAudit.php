@@ -94,7 +94,7 @@ final class LedgerAudit
             $problems[] = \sprintf('invariant 7: ledger row %d (captain %d %s %s) balance_after %s, expected %s', $r['id'], $r['captain_id'], $r['account'], $r['asset'], $r['balance_after'], (int) $r['prev'] + (int) $r['delta']);
         }
 
-        array_push($problems, ...$this->marketOrders($from, $to), ...$this->items($from, $to), ...$this->sources($from, $to));
+        array_push($problems, ...$this->bank($from, $to), ...$this->marketOrders($from, $to), ...$this->items($from, $to), ...$this->sources($from, $to));
 
         foreach ($this->db->fetchAllAssociative('SELECT id, active_hull FROM captain WHERE id BETWEEN ? AND ?', [$from, $to]) as $r) {
             if (null === $this->catalog->hull((string) $r['active_hull'])) {
@@ -109,6 +109,39 @@ final class LedgerAudit
         foreach ($this->db->fetchAllAssociative('SELECT DISTINCT captain_id, commodity_id FROM captain_cargo WHERE captain_id BETWEEN ? AND ?', [$from, $to]) as $r) {
             if (null === $this->catalog->commodity((string) $r['commodity_id'])) {
                 $problems[] = \sprintf('catalogue: captain %d holds unknown commodity "%s"', $r['captain_id'], $r['commodity_id']);
+            }
+        }
+
+        return $problems;
+    }
+
+    /** @return list<string> */
+    private function bank(int $from, int $to): array
+    {
+        $problems = [];
+        foreach ($this->db->iterateAssociative(
+            "SELECT r.id, r.command, r.response, COUNT(b.revision) AS entries,
+                    SUM(IF(b.counterparty = 'purse', b.delta, 0)) AS transfer,
+                    SUM(IF(b.counterparty = 'sink:fee', b.delta, 0)) AS fee,
+                    SUM(IF(b.counterparty = 'sink:commission', b.delta, 0)) AS cost,
+                    SUM(IF(b.revision > 1 AND (prev.revision IS NULL OR CAST(b.balance_after AS SIGNED) <> CAST(prev.balance_after AS SIGNED) + b.delta), 1, 0)
+                      + IF(b.revision = f.revision AND b.balance_after <> f.balance_minor, 1, 0)) AS broken,
+                    (SELECT SUM(l.delta) FROM ledger_entry l WHERE l.receipt_id = r.id AND l.account = 'purse') AS purse
+             FROM action_receipt r JOIN captain c ON c.id = r.captain_id
+             LEFT JOIN fleet_bank_entry b ON b.receipt_id = r.id AND b.user_id = c.user_id
+             LEFT JOIN fleet_bank_entry prev ON prev.user_id = b.user_id AND prev.revision = b.revision - 1
+             LEFT JOIN fleet_bank f ON f.user_id = c.user_id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command IN ('deposit','withdraw','commission')
+             GROUP BY r.id, r.command, r.response", [$from, $to],
+        ) as $row) {
+            $receipt = json_decode((string) $row['response'], true, 32, \JSON_THROW_ON_ERROR);
+            $transfer = (int) ($receipt['amountMinor'] ?? 0) * ('deposit' === $row['command'] ? 1 : -1);
+            $fee = (int) ($receipt['feeMinor'] ?? 0);
+            $cost = (int) ($receipt['costMinor'] ?? 0);
+            if ((int) $row['broken'] || (int) $row['entries'] !== \count(array_filter([$transfer, $fee, $cost]))
+                || (int) $row['purse'] !== -$transfer || (int) $row['transfer'] !== $transfer
+                || (int) $row['fee'] !== -$fee || (int) $row['cost'] !== -$cost) {
+                $problems[] = 'Unbalanced bank receipt '.$row['id'];
             }
         }
 
@@ -202,6 +235,8 @@ final class LedgerAudit
              FROM ledger_entry l JOIN action_receipt r ON r.id = l.receipt_id
              WHERE l.captain_id BETWEEN ? AND ? AND NOT (
                   (l.account = 'purse' AND l.delta > 0 AND l.counterparty = 'grant:start' AND r.command = 'create')
+               OR (r.command IN ('deposit','withdraw') AND l.account = 'purse' AND l.counterparty = 'bank'
+                   AND EXISTS (SELECT 1 FROM fleet_bank_entry b WHERE b.receipt_id = r.id AND b.counterparty = 'purse' AND b.delta = -l.delta))
                OR (r.command = 'refit' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta < 0
                    AND l.counterparty = COALESCE(CONCAT('shipyard:', JSON_VALUE(r.response, '$.settlementId')), ''))
                OR (r.command = 'signal' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0

@@ -42,6 +42,11 @@ abstract class WebCase extends WebTestCase
         $this->client->request($method, $uri, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', ...$server], content: json_encode($body, \JSON_THROW_ON_ERROR));
     }
 
+    protected function fundBank(User $user, int $amount = 600000): void
+    {
+        $this->db()->executeStatement('INSERT INTO fleet_bank (user_id, balance_minor) VALUES (?, ?) ON DUPLICATE KEY UPDATE balance_minor = ?', [$user->getId(), $amount, $amount]);
+    }
+
     protected function db(): \Doctrine\DBAL\Connection
     {
         /** @var \Doctrine\DBAL\Connection */

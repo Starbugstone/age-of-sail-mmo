@@ -36,7 +36,12 @@ const MINUTE = 60_000;
 const suites: Project[] = [
   { name: 'smoke', testMatch: 'ocean-lab.spec.ts' },
   { name: 'health', testMatch: 'health.spec.ts', timeout: 3 * MINUTE },
-  { name: 'journeys', testMatch: /journeys(-[a-z]+)?\.spec\.ts$/, timeout: 5 * MINUTE },
+  {
+    name: 'journeys',
+    testIgnore: 'journeys-bank.spec.ts',
+    testMatch: /journeys(-[a-z]+)?\.spec\.ts$/,
+    timeout: 5 * MINUTE,
+  },
   { name: 'capture', testMatch: 'capture.spec.ts', timeout: 20 * MINUTE },
   { name: 'soak', testMatch: 'soak.spec.ts', timeout: 60 * MINUTE },
 ];
@@ -56,7 +61,7 @@ const fixtures =
         },
       ];
 // The online build needs the backend and Mailpit, so "all" (the demo suites) leaves it out.
-const online: Project = { name: 'online', testMatch: 'online.spec.ts', timeout: 3 * MINUTE };
+const online: Project = { name: 'online', testMatch: ['online.spec.ts', 'journeys-bank.spec.ts'], timeout: 3 * MINUTE };
 // The visual review (.claude/skills/ocean-lab-verify/journeys/visual-review.md) is run by review.sh:
 // it renders the same shots on two commits, each shot at two presets, which takes over an hour.
 // review.sh also runs this file and e2e/review/ inside the base commit's runner, so keep both free
