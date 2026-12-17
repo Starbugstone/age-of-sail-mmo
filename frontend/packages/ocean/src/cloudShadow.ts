@@ -79,11 +79,14 @@ export function cloudShadowEdge(cover: number, overcast: number): { from: number
 }
 
 /**
- * Share of the shade kept `distance` deck heights from the ship. Far out the deck curves down to
- * its horizon and the repeat of the tile would show, so the shadows fade out before then.
+ * Share of the shade kept `distance` deck heights from the ship. The ship is not shaded yet, so the
+ * water round it stays in the sun with it and the shadows begin a few hundred metres off. Far out
+ * the deck curves down to its horizon and the repeat of the tile would show, so they fade out
+ * again before then.
  */
 export function shadowRange(distance: number): number {
-  return 1 - ramp(look.range.fadeFromDeck, look.range.fadeToDeck, distance);
+  const { clearFromDeck, clearToDeck, fadeFromDeck, fadeToDeck } = look.range;
+  return ramp(clearFromDeck, clearToDeck, distance) * (1 - ramp(fadeFromDeck, fadeToDeck, distance));
 }
 
 /** Shade of a deck density between the two edges, as the shaders' smoothstep. */
@@ -158,9 +161,11 @@ vec2 shadowDeckPoint(vec2 ground,float height,vec2 reach){
 }
 float cloudShade(vec2 fromAnchor,float height,vec4 shadow,vec2 edge,vec2 shift){
   vec2 ground=fromAnchor*shadow.w;
-  float near=1.-smoothstep(${glsl(look.range.fadeFromDeck)},${glsl(look.range.fadeToDeck)},length(ground));
-  if(near<=0.) return 0.;
+  float span=length(ground);
+  float kept=smoothstep(${glsl(look.range.clearFromDeck)},${glsl(look.range.clearToDeck)},span)
+            *(1.-smoothstep(${glsl(look.range.fadeFromDeck)},${glsl(look.range.fadeToDeck)},span));
+  if(kept<=0.) return 0.;
   vec2 deck=shadowDeckPoint(ground,height*shadow.w,shadow.xy);
   float density=textureLod(cloudShadowMap,(deck-shift)/${glsl(PERIOD)}+.5,0.).r;
-  return shadow.z*near*smoothstep(edge.x,edge.y,density);
+  return shadow.z*kept*smoothstep(edge.x,edge.y,density);
 }`;

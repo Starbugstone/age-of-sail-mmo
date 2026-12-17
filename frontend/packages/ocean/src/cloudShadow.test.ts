@@ -270,26 +270,31 @@ describe('strength of the cloud shadows', () => {
     expect(cloudShade(0.95, broken)).toBe(1);
   });
 
-  it('fades out with distance from the ship, before the deck is seen edge-on', () => {
-    const { fadeFromDeck, fadeToDeck } = look.range;
+  it('leaves the water round the ship in the sun and fades out before the deck ends', () => {
+    const { clearFromDeck, clearToDeck, fadeFromDeck, fadeToDeck } = look.range;
+    expect(clearToDeck).toBeGreaterThan(clearFromDeck);
+    expect(fadeFromDeck).toBeGreaterThan(clearToDeck);
     expect(fadeToDeck).toBeGreaterThan(fadeFromDeck);
-    expect(shadowRange(0)).toBe(1);
+    // The ship is not shaded, so neither is the water it sails on.
+    expect(shadowRange(0)).toBe(0);
+    expect(shadowRange(clearFromDeck)).toBe(0);
+    expect(shadowRange(clearToDeck)).toBe(1);
     expect(shadowRange(fadeFromDeck)).toBe(1);
     expect(shadowRange(fadeToDeck)).toBe(0);
     expect(shadowRange(40)).toBe(0);
-    let last = 1;
-    for (let distance = 0; distance <= fadeToDeck + 1; distance += 0.05) {
+    let last = 0;
+    for (let distance = 0; distance <= fadeToDeck + 1; distance += 0.01) {
       const kept = shadowRange(distance);
-      expect(kept).toBeLessThanOrEqual(last);
-      expect(last - kept).toBeLessThan(0.05);
+      expect(kept).toBeGreaterThanOrEqual(0);
+      expect(kept).toBeLessThanOrEqual(1);
+      expect(Math.abs(kept - last)).toBeLessThan(0.06);
       last = kept;
     }
-    // The shader fades with the same two distances and skips its lookup beyond them.
-    expect(cloudShadowGLSL).toContain(
-      `float near=1.-smoothstep(${literal(fadeFromDeck)},${literal(fadeToDeck)},length(ground));`,
-    );
-    expect(cloudShadowGLSL).toContain('if(near<=0.) return 0.;');
-    expect(cloudShadowGLSL).toContain('return shadow.z*near*smoothstep(edge.x,edge.y,density);');
+    // The shader fades with the same four distances and skips its lookup outside them.
+    expect(cloudShadowGLSL).toContain(`float kept=smoothstep(${literal(clearFromDeck)},${literal(clearToDeck)},span)`);
+    expect(cloudShadowGLSL).toContain(`*(1.-smoothstep(${literal(fadeFromDeck)},${literal(fadeToDeck)},span));`);
+    expect(cloudShadowGLSL).toContain('if(kept<=0.) return 0.;');
+    expect(cloudShadowGLSL).toContain('return shadow.z*kept*smoothstep(edge.x,edge.y,density);');
   });
 
   it('publishes one reading a frame for the sea and the land', () => {
