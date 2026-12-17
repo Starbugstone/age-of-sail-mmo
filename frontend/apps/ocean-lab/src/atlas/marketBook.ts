@@ -30,6 +30,11 @@ export function marketMark(book: MarketBook, port: string, good: string) {
   const price = quote ? 'Buy ' + (quote.buy / 100).toFixed(2) + ' · Sell ' + (quote.sell / 100).toFixed(2) + ' · ' : '';
   return {
     color: { fresh: '#006247', recent: '#155187', old: '#914910', stale: '#792d48' }[level],
-    label: price + level + ' · ' + age({ ...entry, serverTimeMs: book.serverTimeMs }),
+    label:
+      (quote?.cause ? quote.cause + ' ' : '') +
+      price +
+      level +
+      ' · ' +
+      age({ ...entry, serverTimeMs: book.serverTimeMs }),
   };
 }

@@ -238,7 +238,7 @@ const buyRows = computed<BuyRow[]>(() => {
         id: c.id,
         name: c.name,
         role,
-        event: event ? eventNote(event, Date.now()) : null,
+        event: event ? eventNote(event, Date.now()) : (prices.cause ?? null),
         stock: stockText(prices.stockBand),
         buy: prices.buy,
         versus: versusAverage(prices, index.value[c.id]?.average),

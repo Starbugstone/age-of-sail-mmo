@@ -50,6 +50,7 @@ final class MovementService
         private readonly TownWalk $towns,
         private readonly OfflineSafety $safety,
         private readonly \App\Market\MarketBook $book,
+        private readonly \App\Market\MarketActivity $activity,
     ) {
     }
 
@@ -284,6 +285,7 @@ final class MovementService
                     $back = $now >= $start + $lane['trip'];
                     $port = $lane[$back ? 'b' : 'a'];
                     $departure = $start + ($back ? $lane['trip'] : 0);
+                    $this->activity->record($actor->userId, 'hail');
                     $answer = ['untilMs' => $now + 12000];
                     if ($pirate || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
                         return $answer;
@@ -304,6 +306,7 @@ final class MovementService
             if (null === $other || hypot($pose->x - $other->x, $pose->z - $other->z) > 1500) {
                 throw MovementException::of('out_of_range');
             }
+            $this->activity->record($actor->userId, 'hail');
             $this->store->hail($ship['id'], $target, $now + 12000);
 
             return ['untilMs' => $now + 12000];

@@ -76,7 +76,11 @@ final class MarketNotesTest extends WebCase
             self::assertSame($before, $book->entries($u));
         }
         $this->refused('note_price', fn () => $this->offer($seller, 10001));
-        $book->observe($seller->userId, self::PORT, self::NOW + 2);
+        $snapshot = $book->entries($seller->userId)[self::PORT]['snapshot'];
+        $grain = $snapshot['grain'];
+        $grain['quote']['cause'] = 'The fleet is buying biscuit.';
+        $snapshot['grain'] = $grain;
+        $book->write((int) $seller->userId, self::PORT, self::NOW + 2, 'hail', 'Swift', $snapshot);
         $order = $this->offer($seller);
         $this->db()->update('fleet_standing', ['reputation' => -1], ['user_id' => $seller->userId]);
         $this->refused('note_faction', fn () => $this->offer($seller));
@@ -89,6 +93,8 @@ final class MarketNotesTest extends WebCase
         self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM audit_event WHERE type='account.note_sale'"));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $entry = $book->entries($u)[self::PORT];
+        self::assertSame($snapshot, $entry['snapshot']);
+        self::assertSame(1, static::getContainer()->get(\App\Market\MarketActivity::class)->report($u, intdiv(self::NOW, 1000), 45)['note']);
         self::assertSame(['shared', 'Bianca', self::NOW + 2], [$entry['source'], $entry['sourceRef'] ?? null, $entry['observedAt']]);
     }
 
@@ -194,6 +200,22 @@ final class MarketNotesTest extends WebCase
         self::fail('Missing Venice merchant');
     }
 
+    public function testRumoursUseOnlyThisAccountsObservedStock(): void
+    {
+        $owner = (int) $this->user('Reader')->getId();
+        $other = (int) $this->user('Other')->getId();
+        $book = $this->book();
+        $port = $book->seeds(self::PORT)[1];
+        $book->observe($owner, $port, self::NOW);
+        $grain = $book->entries($owner)[$port]['snapshot']['grain'];
+        $grain['quote']['stockBand'] = 'scarce';
+        $grain['quote']['cause'] = 'The harvest failed.';
+        $book->write($owner, $port, self::NOW + 1, 'hail', 'Swift', ['grain' => $grain]);
+        $tavern = static::getContainer()->get(Tavern::class);
+        self::assertSame([], $tavern->hear(self::PORT, $other));
+        self::assertSame(['Piran was short of grain. The harvest failed.'], $tavern->hear(self::PORT, $owner));
+    }
+
     public function testTavernHasNoPrices(): void
     {
         $rules = new \App\Market\MarketRules(dirname(__DIR__, 3).'/shared/data');
@@ -269,6 +291,7 @@ final class MarketNotesTest extends WebCase
             }
             foreach ($actors as $actor) {
                 $db->delete('audit_event', ['subject_id' => $actor->userId]);
+                $db->delete('audit_event', ['actor_id' => $actor->userId, 'type' => 'market.activity']);
                 $db->delete('user_account', ['id' => $actor->userId]);
             }
             if (isset($one)) {

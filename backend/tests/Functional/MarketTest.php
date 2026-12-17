@@ -199,6 +199,38 @@ final class MarketTest extends WebCase
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
     }
 
+    public function testMarketReportCountsOnlyFillsAndFreezesObservationAge(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $start = $clock->now()->getTimestamp();
+        $user = $this->user('Reporter');
+        $account = (int) $user->getId();
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        static::getContainer()->get(\App\Market\MarketBook::class)->observe($account, 'gn-3164603', $start * 1000 - 86400000);
+        $this->client->request('GET', self::VENICE);
+        $this->client->request('GET', '/api/v1/markets/product/grain/survey');
+        $this->postJson(self::VENICE, self::BUY);
+        self::assertResponseIsSuccessful();
+        $this->postJson(self::VENICE, self::BUY);
+        $clock->sleep(1);
+        $this->postJson(self::VENICE, ['commodity' => 'grain', 'units' => 5, 'side' => 'sell', 'minTotal' => 1, 'epoch' => 1, 'commandId' => 'report-grain-sale-01']);
+        self::assertResponseIsSuccessful();
+        $activity = static::getContainer()->get(\App\Market\MarketActivity::class);
+        $report = $activity->report($account, $start, 45);
+        self::assertSame(0.5, $report['over24hShare']);
+        self::assertSame(0.5, $report['deskPerTrade']);
+        self::assertSame(0.5, $report['surveyPerTrade']);
+        self::assertSame(0.5, $report['lossShare']);
+        self::assertLessThan(0, $report['profitMinorPerHour']);
+        $activity->record($account, 'sell', 0, 100);
+        $activity->record($account, 'hail');
+        $later = $activity->report($account, $start, 30);
+        self::assertSame(1, $later['firstProfitSeconds']);
+        self::assertEquals(2, $later['hailsPerHour']);
+        self::assertSame(0, $activity->report($account, $start + 2, 45)['buy']);
+    }
+
     public function testOrdersAreLocalAtomicSharedAndReplayable(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');

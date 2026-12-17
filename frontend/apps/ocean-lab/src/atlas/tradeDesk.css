@@ -343,7 +343,11 @@
   background: #d990732b;
   color: var(--terra);
 }
+.trade-desk .name small:has(.event) {
+  white-space: normal;
+}
 .trade-desk .event {
+  display: block;
   margin-right: 0.3em;
   padding-inline-start: 0.35em;
   border-inline-start: 3px solid var(--brass);

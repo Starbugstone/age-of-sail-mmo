@@ -20,7 +20,7 @@ namespace App\Market;
  * Ticks are the half-hour market ticks (MarketRules::tick). "The shift at tick k" is the shift in
  * force during the half hour that starts at tick k.
  *
- * @phpstan-type Kind array{id:string,from:'made'|'traded',label:string,weight:int,goods:list<string>|null,targetPercent:int,valuePercent:int}
+ * @phpstan-type Kind array{id:string,from:'made'|'traded',label:string,cause:string,weight:int,goods:list<string>|null,targetPercent:int,valuePercent:int}
  * @phpstan-type Event array{key:string,region:string,kind:string,commodity:string,start:int,end:int,targetPercent:int,valuePercent:int}
  * @phpstan-type Shift array{target:int,value:int}
  * @phpstan-type Config array{seed:int,windowDays:int,chancePercent:int,startWithinTicks:int,minDurationTicks:int,maxDurationTicks:int,rampTicks:int,quietTicks:int,regions:list<array{id:string,name:string}>,kinds:list<Kind>}
@@ -210,6 +210,17 @@ final class RegionalEvents
         }
 
         return min($this->config['rampTicks'], $tick - $event['start'] + 1, $event['end'] - $tick);
+    }
+
+    public function cause(string $port, string $good, int $tick): ?string
+    {
+        $region = $this->region($port);
+        $event = null === $region ? null : $this->drawn($region, $this->window($region, $tick));
+        if (null === $event || $event['commodity'] !== $good || !$this->strength($event, $tick)) {
+            return null;
+        }
+
+        return $this->kind($event['kind'])['cause'] ?? null;
     }
 
     /**

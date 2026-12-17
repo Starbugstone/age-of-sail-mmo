@@ -112,6 +112,12 @@ final class MarketBookTest extends WebCase
         }
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
         self::assertSame([], $this->json()['board']['quotes']);
+        $this->client->request('GET', '/api/v1/markets/product/grain?ports=gn-3181402');
+        self::assertSame([], $this->json()['offers']);
+        $this->client->request('GET', '/api/v1/markets/gn-3181402/leads');
+        self::assertSame([], $this->json()['leads']['buy']);
+        $this->client->request('GET', '/api/v1/markets/history/grain?port=gn-3181402');
+        self::assertResponseStatusCodeSame(403);
         $clock->sleep(1);
         $this->dock();
         $this->client->request('GET', self::BOOK.'?port='.self::HOME);

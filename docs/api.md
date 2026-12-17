@@ -172,6 +172,8 @@ The book is always active online. Lines, remote quotes, product offers, survey o
 
 The island lab's `POST /api/v1/economy/{trades,transfers,shipyard/orders}`, `GET /api/v1/economy/receipts` and `POST /api/v1/captain/berth` were removed on 2026-12-13 ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)): they priced from the island price book and trusted a client-claimed berth, while debiting the same purse and hold as the quay markets. They now answer 404.
 
+A local line, book good, remote quote or product offer can include `cause`, a short server-supplied string describing the regional event at observation time. An absent field means no recorded explanation. Hails use the departure time and notes preserve the entire original snapshot. Clients must not substitute a current event. Stock rumours use this account's snapshots only.
+
 #### Remote boards
 
 A remote `GET /api/v1/markets/{port}` returns the same personal cargo, cost, purse, refits and empty news, with `stock: {}` and a `quotes` object keyed by commodity. Each quote has `buy`, `sell`, `stockBand` and `roomBand`: the observed next-unit prices and stock bands, with the observation stamp. Unknown ports return empty quotes. The response omits `lines` so it discloses neither the reserve nor the exact stock. This also applies to the board returned after an order, including a retry after departure. The original receipt stays intact.
@@ -216,7 +218,7 @@ Transactions, lock order, ledger invariants and failure cases: [backend README](
 The following endpoints require a signed-in account. Guests receive 401.
 
 - **Feed** `GET /api/v1/markets/moves` returns `{moves: [], mine, limits: {watch: 8, thresholdBp: 400}, serverTimeMs}`. The captain’s own watch list, cargo types, name and seen mark remain available. No away summary is sent, even with `?away=1`.
-- **Regional events** `GET /api/v1/markets/events`: `{events: [event], serverTimeMs}`, oldest first: every regional market event that has started and is in force or ended in the last 7 days. An event is `{key, kind, label, region, regionName, commodity, startMs, fullMs, easeMs, endMs, valuePercent, targetPercent, active}`: it ramps from `startMs` to full strength at `fullMs`, holds, and ramps back from `easeMs` to nothing at `endMs`. Nothing about an event is sent before it starts. Computed from the schedule, no database read; same token bucket. Ports map to `region` through `shared/data/economy/market-regions.json`, so a chart can annotate a port's history.
+- **Regional events** `GET /api/v1/markets/events` returns `{events: [], serverTimeMs}`. Numeric regional shifts could reveal changes outside the book. Nearby event rumours give only words.
 - **Watched goods** `PUT /api/v1/markets/watch {goods: [commodity]}`: replaces the list. At most 8 different known commodities (422 `invalid_watch` or `unknown_goods`); an empty list clears it. Answers `{mine}` without `away`.
 - **Seen mark** `POST /api/v1/markets/moves/seen {throughId}`: moves the mark to that entry. It never goes back and never passes the newest entry. Answers `{seenId}`.
 - **Errors**: 401 `unauthenticated`, 409 `captain_unknown` (the header names another account's captain), 409 `no_captain` (watch or seen without a captain), 422 `invalid_input` (unknown fields or a malformed body), 429 `rate_limited`.

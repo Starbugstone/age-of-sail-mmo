@@ -35,7 +35,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity)
     {
     }
 
@@ -422,6 +422,10 @@ final class MarketService
             $counterparty = 'market:'.$id;
             $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
+            $entry = $this->book->entries($userId, $id)[$id] ?? null;
+            $age = isset($entry['snapshot'][$commodity]) ? max(0, (int) $now->format('Uv') - $entry['observedAt']) : null;
+            $cost = $buy ? null : CostBasis::share($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $order['units']);
+            $this->activity->record($userId, $order['side'], $age, null === $cost ? null : $total - $cost);
             $this->moves->recordOrder($state->id, $result['receiptId'], $id, $commodity, $order['side'], $order['units'], $total, $line, $stock, $stock - $delta, $now);
             $basis = [['hold', $commodity, CostBasis::after($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $delta, $buy ? $total : 0)]];
             // merchant_flow holds the merchant units inside this stock, so a later read recovers only

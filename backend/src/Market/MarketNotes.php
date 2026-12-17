@@ -25,7 +25,7 @@ final class MarketNotes
     /** @var array{noteMaxPriceMinor:int,notesSoldPerDay:int,notesBoughtPerDay:int} */
     private array $rules;
 
-    public function __construct(string $sharedDataDir, private readonly Connection $db, private readonly SignalService $signals, private readonly CaptainStore $captains, private readonly MovementService $movement, private readonly MarketService $market, private readonly MarketBook $book, private readonly AuditLog $audit, private readonly ClockInterface $clock)
+    public function __construct(string $sharedDataDir, private readonly Connection $db, private readonly SignalService $signals, private readonly CaptainStore $captains, private readonly MovementService $movement, private readonly MarketService $market, private readonly MarketBook $book, private readonly AuditLog $audit, private readonly MarketActivity $activity, private readonly ClockInterface $clock)
     {
         $this->rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-book.json'), true, 8, JSON_THROW_ON_ERROR);
     }
@@ -118,6 +118,7 @@ final class MarketNotes
                     $this->countSale($peer, 'sold', $this->rules['notesSoldPerDay'], $ms);
                     $this->countSale($user, 'bought', $this->rules['notesBoughtPerDay'], $ms);
                 }
+                $this->activity->record($user, 'note');
                 $changed = $this->copy($peer, $user, $offer);
                 $this->db->update('fleet_standing', ['note_recipient' => null, 'note_offer' => null], ['user_id' => $peer]);
                 $details = ['offerId' => $offer['offerId'], 'seller' => $peer, 'buyer' => $user, 'priceMinor' => $price, 'entries' => $changed];

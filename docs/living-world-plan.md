@@ -226,14 +226,22 @@ Each account keeps one book. A captain who docks writes an exact snapshot of tha
 
 **Steps**
 
-1. Make every regional event visible as a cause: the book entry and the rumour say why a price moved (harvest, shipbuilding, raid, blockade).
-2. Check that online surveys and leads reveal only observed destinations.
+1. [x] Show the cause of each regional price shift in observed quotes and rumours.
+2. [x] Check that online surveys and leads reveal only observed destinations.
 3. Repeat the 45-minute protocol from phase 0 using the market book.
 
 **Checks**
 
 - Record the phase 0 metrics again.
 - Additional metrics: hails and notes per hour, and the share of trades made on information more than 24 h old.
+
+**Timed playtest report**
+
+For each signed-in player, record the UTC start in Unix seconds. After the run, use `bin/console app:market:report ACCOUNT START --minutes=45` and collect one sentence about route choice separately. Use the same timed window for all rates. No human baseline or repeat measurements are available yet.
+
+The report reads one account's `market.activity` audit records in the half-open interval, limited to 1–180 minutes and 5,000 rows. It refuses overflow. Normal audit retention applies. Successful board and lead GETs count as desk requests, targeted product and survey GETs as survey requests. Count successful hails including replies without news, and accepted notes including gifts once for the receiver. Trade and note records commit with their commands, so retries and refusals do not add fills. There are no frame or movement-sync writes.
+
+A trade is one buy or sell fill. Profit is realised sale proceeds less proportional hold cost in minor units. Unknown costs are counted separately and excluded from profit and loss counts. First profit is elapsed seconds to the first positive sale. Losses and observations strictly older than 24 hours are shares of all fills. Age uses the fleet snapshot for the traded port and good when the order executes, even at a live quay. Missing observations are counted separately. Empty denominators and an absent first profit return null.
 
 **Verifiable result** — Record player feedback and tune the availability and age of observations.
 

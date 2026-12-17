@@ -461,6 +461,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           <template v-else-if="prices">Buy {{ silver(prices.buy) }} · sell {{ silver(prices.sell) }} here</template>
           <template v-else>Not traded at {{ town.name }}</template>
         </p>
+        <p v-if="prices?.cause">{{ prices.cause }}</p>
       </div>
       <PinToggle v-if="prices" :good="good" :town="town" @notice="emit('notice', $event)" />
       <button v-if="sheet" type="button" class="shut" aria-label="Hide order slip" @click="emit('close')">
