@@ -69,11 +69,10 @@ describe('coastal trading', () => {
     // The first unit at the balanced stock costs the posted price; each unit taken raises the next.
     expect([quote(venice, 624, 'buy', 1), unitPrice(venice, 'buy', 624)]).toEqual([186, 186]);
     expect(quote(burano, 46, 'buy', 1)).toBeGreaterThan(quote(burano, 51, 'buy', 1)!);
-    // Burano's 51-sack grain line recovers four sacks a half-hour: a village's 2 per 40 of reserve,
-    // faster for the grain lane that calls there, rounded up.
-    expect(burano.flow).toBe(4);
-    expect(recover(burano, 41, 1)).toBe(45);
-    expect(recover(burano, 61, 1)).toBe(57);
+    // Burano's 342 daily grain calls raise recovery to six sacks per half-hour.
+    expect(burano.flow).toBe(6);
+    expect(recover(burano, 41, 1)).toBe(47);
+    expect(recover(burano, 61, 1)).toBe(55);
     expect(recover(burano, 41, 1000)).toBe(51);
   });
 

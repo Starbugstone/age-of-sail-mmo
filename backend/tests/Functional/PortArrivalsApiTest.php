@@ -46,9 +46,9 @@ final class PortArrivalsApiTest extends WebCase
         self::assertSame(['serverTimeMs' => self::T0, 'fromMs' => self::T0, 'untilMs' => self::T0 + 3_600_000, 'nextMs' => self::T0 + 600_000, 'windowMs' => 3_600_000, 'levels' => ['quiet', 'busy', 'crowded']], array_diff_key($board, ['ports' => 1]));
         /** @var array<string, array<string, mixed>> $ports */
         $ports = $board['ports'];
-        self::assertSame(['level' => 'crowded', 'npcTraders' => 14], $ports[self::VENICE]);
-        self::assertSame(['level' => 'quiet', 'npcTraders' => 7], $ports['gn-3176219']);
-        self::assertSame(['busy' => 226, 'crowded' => 104, 'quiet' => 668], self::levelCounts($ports));
+        self::assertSame(['level' => 'crowded', 'npcTraders' => 22], $ports[self::VENICE]);
+        self::assertSame(['level' => 'busy', 'npcTraders' => 9], $ports['gn-3176219']);
+        self::assertSame(['busy' => 284, 'crowded' => 256, 'quiet' => 457], self::levelCounts($ports));
         foreach ($ports as $entry) {
             self::assertSame(['level', 'npcTraders'], array_keys($entry), 'Each port carries a level and an NPC count, nothing else.');
             self::assertGreaterThan(0, $entry['npcTraders']);
@@ -94,7 +94,7 @@ final class PortArrivalsApiTest extends WebCase
 
         $this->client->loginUser($this->user('Fleet watcher'));
         $this->client->request('GET', '/api/v1/arrivals');
-        self::assertSame(['level' => 'crowded', 'npcTraders' => 15], $this->json()['ports'][self::VENICE], 'One more trader; a ship that does not trade is not counted.');
+        self::assertSame(['level' => 'crowded', 'npcTraders' => 23], $this->json()['ports'][self::VENICE], 'One more trader; a ship that does not trade is not counted.');
     }
 
     public function testTheBoardIsBuiltOncePerTickWithOneFleetRead(): void

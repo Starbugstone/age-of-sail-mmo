@@ -477,10 +477,10 @@ final class VoyageTest extends WebCase
     {
         $owner = $this->user('Adriatic Lookout');
         // Route zero, station one. The armed crew in slot six circles 160 m from here.
-        $epoch = $this->atSea($owner, 388889, 360984);
+        $epoch = $this->atSea($owner, 388166, 369017);
         $this->sync($owner, $epoch);
         self::assertSame(self::T0, $this->voyageRow($owner)['last_challenge_ms'] ?? null);
-        $this->setVoyage($owner, $epoch, [['x' => 389089, 'z' => 360984]]);
+        $this->setVoyage($owner, $epoch, [['x' => 388366, 'z' => 369017]]);
         self::assertResponseStatusCodeSame(409);
         self::assertSame('offline_encounter', $this->errorCode());
         self::assertSame(VoyageStore::IDLE, $this->voyageRow($owner)['status']);

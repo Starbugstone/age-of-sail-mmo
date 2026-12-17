@@ -108,7 +108,15 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
     faction === 'Pirates' ? patrolPose(route, id, ms) : merchantPose(route, ms);
   const sample: RemoteSample = {
     actorId: -id,
-    name: 'NPC · ' + (plan.npc?.name ?? registerName(plan.route, plan.slot, route.from, faction as Faction)),
+    name:
+      'NPC · ' +
+      (plan.npc?.name ??
+        registerName(
+          route.register?.seed ?? plan.route,
+          plan.slot,
+          route.register?.home ?? route.from,
+          faction as Faction,
+        )),
     kind: 'npc',
     hullId: plan.npc?.hullId ?? hullId,
     away: false,

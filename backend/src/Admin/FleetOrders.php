@@ -57,7 +57,7 @@ final class FleetOrders
         $name = mb_strtolower($query);
         if (str_contains($name, ' of ')) {
             foreach ($this->shipping->catalogue() as $route => $lane) {
-                if (!str_ends_with($name, ' of '.mb_strtolower($lane['from']))) {
+                if (!str_ends_with($name, ' of '.mb_strtolower($lane['register']['home'] ?? $lane['from']))) {
                     continue;
                 }
                 for ($slot = 0; $slot < $lane['count']; ++$slot) {
@@ -85,21 +85,28 @@ final class FleetOrders
         return $rows;
     }
 
-    /** Ships on each route after admin changes, indexed like the catalogue. Two grouped reads of the
+    /** Ships on each route after admin changes, indexed like the catalogue. Two reads of the
      * small assignment table: first edits retire built-in slots, open revisions add assigned ships.
      *
      * @return list<int>
      */
     public function counts(): array
     {
-        $counts = array_column($this->shipping->catalogue(), 'count');
-        $retired = $this->db->fetchAllKeyValue('SELECT original_route, COUNT(*) FROM merchant_assignment WHERE original_route IS NOT NULL GROUP BY original_route');
+        $lanes = $this->shipping->catalogue();
+        $counts = array_column($lanes, 'count');
+        // An edited ship can outlive a reduction in its original lane's complement.
+        foreach ($this->db->fetchFirstColumn('SELECT npc_id FROM merchant_assignment WHERE original_route IS NOT NULL') as $id) {
+            $route = intdiv((int) $id - 1, 128);
+            if (((int) $id - 1) % 128 < $lanes[$route]['count']) {
+                --$counts[$route];
+            }
+        }
         $assigned = $this->db->fetchAllKeyValue('SELECT route_id, COUNT(*) FROM merchant_assignment WHERE until_ms IS NULL AND route_id IS NOT NULL GROUP BY route_id');
         foreach ($counts as $route => $count) {
-            $counts[$route] = $count - (int) ($retired[$route] ?? 0) + (int) ($assigned[$route] ?? 0);
+            $counts[$route] = $count + (int) ($assigned[$route] ?? 0);
         }
 
-        return $counts;
+        return array_values($counts);
     }
 
     /** The latest revision of every ship an administrator created, edited or removed, newest first.

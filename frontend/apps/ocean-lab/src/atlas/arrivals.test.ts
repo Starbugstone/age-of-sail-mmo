@@ -73,7 +73,7 @@ describe('expected arrivals', () => {
   it('builds a solo board for the tick that holds now, with only ports that expect a trader', () => {
     const solo = soloArrivals(T0 + 123456);
     expect(solo).toMatchObject({ fromMs: T0, nextMs: T0 + arrivalRules.tickMs, untilMs: T0 + arrivalRules.windowMs });
-    expect(solo.ports[venice.id]).toEqual({ level: levelFor(parity.ports['gn-3164603']), npcTraders: 14 });
+    expect(solo.ports[venice.id]).toEqual({ level: levelFor(parity.ports['gn-3164603']), npcTraders: 22 });
     expect(Object.values(solo.ports).every((p) => p.npcTraders > 0)).toBe(true);
   });
 

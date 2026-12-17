@@ -378,7 +378,9 @@ Two browsers with added latency of 0, 150 and 400 ms: record how often a player 
 
 Added 2026-12-17 after the maintainer found the NPC fleet too generic and too local (admin **NPC fleet** chart).
 
-**What the data shows** (`shared/data/world/mediterranean/shipping.json`, built by `tools/world/mediterranean/shipping.mjs`):
+**Step 1 complete.** The [regenerated timetable](mediterranean.md#scheduled-shipping) has 1,047 shuttles and 37,172 ships. All major ports have service and 784 ports have multiple routes. Only Corinth–Isthmía exceeds the detour limit. Steps 2 onward remain open.
+
+**Before step 1** (`shared/data/world/mediterranean/shipping.json`, built by `tools/world/mediterranean/shipping.mjs`):
 
 - **One route per port, to its nearest neighbour.** The generator breaks out of its 12-neighbour loop after the first route. The 689 routes have a median length of 23 km, and no route joins two rank-1 ports.
 - **Half the ships sit on broken routes.** 212 routes are more than 3 times longer than the straight line between their ends: Fiumicino → Ostia is 253 km for 6 km, Marsaxlokk → Vittoriosa 468 km for 6 km. The fairway planner sends them on a long excursion and back, which draws the thick V-shaped spikes on the chart. The ship count grows with route length (`length / 310`, capped at 128), so these routes carry 26,079 of the 53,878 ships.
@@ -401,9 +403,9 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
 
 **Steps**
 
-1. **Fix the generator bugs.**
+1. **Fix the generator bugs (done).**
    - Drop or reroute any route whose path is more than 2.5 times its straight-line distance, unless the detour is real: Corinth → Isthmía must sail round the Peloponnese, since the canal opened in 1893. Keep a list of the real exceptions.
-   - Set the ship count from the rank of the two ports and the route tier, not from length.
+   - Set the ship count from both port ranks. Tier adjustments wait for step 2.
    - Remove the `break`, so ports get more than one route.
 2. **Three tiers** in the route data:
    - `coastal`: today's short hops, lateen craft, fewer ships per route.

@@ -83,7 +83,7 @@ final class MerchantFleet
             ...$company, 'id' => $id, 'route' => $route, 'slot' => $slot,
             'phase' => $pirate ? $id * 7919 : intdiv(2 * $lane['trip'] * $slot, $lane['count']) + $route * 7919,
             'trades' => !$pirate && 0 === $slot % 4, 'revision' => 0,
-            'name' => $this->registerName($route, $slot, $lane['from'], $company['faction']),
+            'name' => $this->registerName($lane['register']['seed'] ?? $route, $slot, $lane['register']['home'] ?? $lane['from'], $company['faction']),
             'fromMs' => 0, 'toMs' => PHP_INT_MAX,
         ];
     }
