@@ -378,7 +378,7 @@ Two browsers with added latency of 0, 150 and 400 ms: record how often a player 
 
 Added 2026-12-17 after the maintainer found the NPC fleet too generic and too local (admin **NPC fleet** chart).
 
-**Step 1 complete.** The [regenerated timetable](mediterranean.md#scheduled-shipping) has 1,047 shuttles and 37,172 ships. All major ports have service and 784 ports have multiple routes. Only Corinth–Isthmía exceeds the detour limit. Steps 2 onward remain open.
+**Steps 1 and 2 complete for shuttles.** The [timetable](mediterranean.md#scheduled-shipping) now has 1,048 coastal, 16 regional and 12 trunk routes with 37,140 ships. All major ports have service and 792 ports have multiple routes. Eighteen crossings reach at least 75 km offshore. Step 5 has begun with patrols on the new passages. Convoy formations, loops, cargo changes and seasons remain open.
 
 **Before step 1** (`shared/data/world/mediterranean/shipping.json`, built by `tools/world/mediterranean/shipping.mjs`):
 
@@ -407,10 +407,10 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
    - Drop or reroute any route whose path is more than 2.5 times its straight-line distance, unless the detour is real: Corinth → Isthmía must sail round the Peloponnese, since the canal opened in 1893. Keep a list of the real exceptions.
    - Set the ship count from both port ranks. Tier adjustments wait for step 2.
    - Remove the `break`, so ports get more than one route.
-2. **Three tiers** in the route data:
+2. **Three tiers (done for A–B services)** in the route data:
    - `coastal`: today's short hops, lateen craft, fewer ships per route.
    - `regional`: rank 1–2 ports within about 150–600 km.
-   - `trunk`: hand-listed long hauls between rank-1 ports (for example Venice–Alexandria, Marseille–Smyrna, Genoa–Palermo–Tunis, Istanbul–Alexandria, Barcelona–Naples, Livorno–Smyrna), carried by three-masted traders, some sailing in convoys of 3–5 with an armed escort.
+   - `trunk`: hand-listed long hauls between major ports (for example Venice–Alexandria, Marseille–Smyrna, Genoa–Palermo–Tunis, Istanbul–Alexandria, Barcelona–Naples, Livorno–Smyrna), carried by three-masted traders. Future work includes convoys of 3–5 with an armed escort.
 3. **Round trips.** A route becomes a list of stops with a stay at each (`stops: [{port, dwellMs}]`) that loops, instead of an A–B shuttle. Examples: a Levant caravane (Marseille → Malta → Alexandria → Sidon → Smyrna → Chios → Marseille), a grain circuit (Alexandria → Istanbul → Smyrna → Alexandria) and an Adriatic circuit (Venice → Ancona → Ragusa → Corfu → Venice). Movement stays closed form: a ship's position is still a pure function of time, its slot and the route timetable, so the server, the client and the admin chart agree without saving anything.
 4. **Cargo by trade.** Each tier or named trade carries what it historically did: grain to the capitals, Levant goods westward, salt, timber. This prepares [phase 6](#phase-6-prices-with-causes-and-the-fog-decision): a long-haul arrival can move a port's price for a reason a player can see.
 5. **Corsairs where they belong.** Place pirate patrols on the trunk lanes and near the Barbary coast and Malta channel, not evenly along every coast.

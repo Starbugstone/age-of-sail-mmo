@@ -79,6 +79,11 @@ final class MerchantFleet
         $company = $this->company($id);
         $pirate = 'Pirates' === $company['faction'];
 
+        if (!$pirate) {
+            $company['hullId'] = $lane['hullId'] ?? $company['hullId'];
+            $company['role'] = $lane['role'] ?? $company['role'];
+        }
+
         return [
             ...$company, 'id' => $id, 'route' => $route, 'slot' => $slot,
             'phase' => $pirate ? $id * 7919 : intdiv(2 * $lane['trip'] * $slot, $lane['count']) + $route * 7919,

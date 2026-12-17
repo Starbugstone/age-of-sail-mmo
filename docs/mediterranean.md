@@ -102,18 +102,23 @@ From `frontend/`, run `node ../tools/world/mediterranean/shipping.mjs` to rebuil
 
 A harbour can reach the basin yet have a poor route to its neighbour. The triangulation keeps selected gates near towns and across the sea, prunes terminal branches and bypasses degree-two gates. The planner connects an approach to up to six visible gates. When a direct leg hits land, the shortest path on that graph can join the two harbour branches far offshore. The simplifier only tries shortcuts between points already on the path. For example, the old Marsaxlokk departure passed a gate near (−96629, −407241) before returning to Malta. Changing the graph would also change player courses.
 
-Shipping instead measures every leg against the distance between the two approaches. Above 2.5 times that distance it tries one turn on either side of the direct line, first between approaches and then between the first and last harbour gates. A failed repair skips the pair. Only Corinth–Isthmía (gn-259289 and gn-261721) may sail farther, around the Peloponnese. On offshore bends with both legs at least 15 km, the generator also tries moving the bend closer to the chord. Every emitted leg must clear the original coast by 31 m.
+Shipping instead measures every leg against the distance between the two approaches. Above 2.5 times that distance it tries one turn on either side of the direct line, first between approaches and then between the first and last harbour gates. A failed repair skips the pair. Only Corinth–Isthmía (gn-259289 and gn-261721) may sail farther, around the Peloponnese. For crossings and routes with a leg over 15 km, four passes cut across the two arms of a bend, then remove redundant turns by line of sight. Each cut tries progressively smaller fractions of both arms down to 3%. This lets a route turn close to a real obstruction such as the Karpas peninsula without visiting a distant mesh junction. Every emitted leg must clear the original coast by 31 m.
 
-Tuning defaults use the nearest twelve approaches beyond 500 m in distance order. Each original registry block gets first choice from its home. Remaining towns fill vacant blocks then append routes. A town with only one call gets another attempt within 20 km. Each pair is unique in either direction and neither endpoint may exceed three routes. Each route starts with 28 ships and adds eight for each rank step above rank 4 at either end, capped at 44. Trip length still sets travel time. Cargo, slot phases and the client and server clocks are unchanged.
+Tuning defaults use the nearest twelve approaches beyond 500 m in distance order. Each original registry block gets first choice from its home. Remaining towns fill vacant blocks then append routes. A town with only one call gets another attempt within 20 km. Each pair is unique in either direction. A port can have up to three coastal routes. Two rank-4 ports share 27 ships, one rank step up gives 36 and two or more give 44. Built-in coastal merchants use lateen coasters and keep their company roles.
 
-| Snapshot | Routes | Ships | Median / p90 km | Ports with 0 / 1 / 2 / 3 / 4 routes | Tiles / route references |
+The [crossing list](../tools/world/mediterranean/crossings.json) appends Gibraltar–Tangier as a short coastal shuttle, then 16 regional services and 12 trunk services. Keep the order stable. These are design choices informed by the Levant trades, North African landfalls and Ottoman grain traffic, not a reconstruction of individual sailings. Regional services link rank 1–2 approaches 150–625 km apart, with 16 slots and merchant brigs. Trunks include the rank-2 Tuscan entrepôt Livorno and have 12 slots with three-masted merchants. Both tiers must sail within 1.6 times direct distance. Generation checks atlas ids, clear legs, the 37,172-ship budget and at least 12 distinct non-coastal routes with a leg midpoint clear of all shores by 75 km. The current count is 18. The maximum ratios are 1.156 regional and 1.247 trunk, rounded up.
+
+One in four slots still flies a pirate flag. On the new longer passages, two patrols watch the landfalls at 6% and 94% of the run, including Malta, Tripoli and Tunis. The others patrol offshore at halfway on trunks or 35% and 65% on regional services. Company, arms and pirate hulls follow the slot. Admin assignments retain their chosen hull and company role. Challenges and tolls are unchanged. Timetables still divide travel distance by 4.5 m/s and allow 25 seconds to turn around. Marseille–Alexandria takes about 162.5 real hours each way. Cargo rules and the phase formula stay the same, though changed counts and distances move departures.
+
+| Snapshot | Routes | Ships | Median / p90 km | Ports with 0 / 1 / 2 / 3 / 4+ routes | Tiles / route references |
 | --- | ---: | ---: | ---: | --- | ---: |
 | Before | 689 | 53,878 | 22.53 / 148.13 | 1 / 646 / 343 / 14 / 1 | 8,740 / 9,802 |
 | Step 1 | 1,047 | 37,172 | 19.57 / 61.40 | 3 / 218 / 476 / 308 / 0 | 6,476 / 9,002 |
+| Step 2 | 1,076 | 37,140 | 19.29 / 60.76 | 3 / 210 / 469 / 306 / 17 | 10,285 / 13,911 |
 
 All 32 rank-1 ports have traffic. Alghero, Crotone and Santiago de la Ribera lack a qualifying service in this pass. Lengths sum the actual line segments in chart metres.
 
-Local PHP 8.3.38 timings for `Shipping::nearbyFleet` in milliseconds follow. Both timetables used the same code, a warmed Symfony ArrayAdapter per timetable and a local MariaDB with no assignments. At each approach, alternate which timetable goes first, discard ten calls each and time 500 each at one-second intervals from 1800000000000 ms. Other checks were running on this machine. A smaller fleet can still put more ships in nearby tiles. These samples do not predict hosting capacity.
+Step 1 local PHP 8.3.38 timings for `Shipping::nearbyFleet` in milliseconds follow. Both timetables used the same code, a warmed Symfony ArrayAdapter per timetable and a local MariaDB with no assignments. At each approach, alternate which timetable goes first, discard ten calls each and time 500 each at one-second intervals from 1800000000000 ms. Other checks were running on this machine. A smaller fleet can still put more ships in nearby tiles. These samples do not predict hosting capacity.
 
 | Approach | Old median / p90 | New median / p90 |
 | --- | ---: | ---: |
@@ -123,7 +128,21 @@ Local PHP 8.3.38 timings for `Shipping::nearbyFleet` in milliseconds follow. Bot
 | Venice | 1.00 / 1.29 | 1.12 / 1.49 |
 | Marsaxlokk | 0.78 / 0.98 | 0.80 / 1.00 |
 
+Step 2 repeated the same comparison with the step 1 and step 2 data before restoring two coastal name seeds. The one-minute load average was 13.6–13.7 on eight logical CPUs during concurrent tests. Alexandria has the largest increase among these approaches. The serialized tile index grew from 110,393 to 180,409 bytes and the whole file from 606,556 to 739,502 bytes.
+
+| Approach | Step 1 median / p90 ms | Step 2 median / p90 ms |
+| --- | ---: | ---: |
+| Durrës | 0.51 / 0.60 | 0.57 / 0.67 |
+| Trogir | 0.71 / 0.98 | 0.73 / 0.97 |
+| Fiumicino | 0.91 / 1.29 | 0.86 / 1.31 |
+| Venice | 1.54 / 2.06 | 1.59 / 2.25 |
+| Marsaxlokk | 0.89 / 1.10 | 0.91 / 1.08 |
+| Alexandria | 0.66 / 1.01 | 1.06 / 1.48 |
+
 ### Registry continuity
+
+Step 2 retains all 1,047 step 1 endpoint pairs in order and reserves the retired coastal names when allocating seeds. The last merchant in each of 476 rank-4 pairs retires. No pirate slot retires. The 29 added blocks start at route 1047.
+
 
 `tools/world/mediterranean/registry.json` freezes the original 689 home ids in route order. Keep the order. The permanent number is still `128 * route + slot + 1`. Of the old blocks, 548 retain both endpoints. Six serve a different origin and keep their registered home for naming. A generated optional `register` gives both runtimes the same short home or alternate name seed when needed to fit the 48-character register and avoid duplicate names. A lane bookmark follows the block, so its destination can change.
 
