@@ -261,7 +261,7 @@ final class MovementService
         return $time;
     }
 
-    /** @return array{untilMs:int,news?:string} */
+    /** @return array{untilMs:int,news?:string,bookChange?:string} */
     public function hail(Actor $actor, int $epoch, int $target): array
     {
         $guests = $this->guardGuestPlay($actor);
@@ -291,7 +291,12 @@ final class MovementService
                     // Departure is constant for this leg. The strict upsert is also the replay guard.
                     $changed = $this->book->observe($actor->userId, $port, $departure, 'hail', true, $npc['name']);
 
-                    return $answer + ['news' => $changed ? 'Entered '.($this->world->settlement($port)['name'] ?? $port).' in the market book.' : 'No newer news.'];
+                    if (!$changed) {
+                        return $answer + ['news' => 'No newer news.'];
+                    }
+                    $label = 1 === $changed ? 'New entry' : 'Replaced entry';
+
+                    return $answer + ['bookChange' => $label, 'news' => $label.' · '.($this->world->settlement($port)['name'] ?? $port).' · '.$npc['name']];
                 }
                 throw MovementException::of('out_of_range');
             }

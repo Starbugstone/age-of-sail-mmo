@@ -9,10 +9,11 @@ type Offer = { offerId: string; seller: number; name: string; priceMinor: number
 const props = defineProps<{
   epoch?: number;
   town?: { id: string; name: string };
+  seaNews?: string[];
   bookChange?: string;
   initialRecipient?: string;
 }>();
-const emit = defineEmits<{ open: [boolean]; rumours: [string[]] }>();
+const emit = defineEmits<{ news: [string]; open: [boolean]; rumours: [string[]] }>();
 const dialog = ref<HTMLDialogElement>();
 const recipient = ref('');
 const port = ref(props.town?.id ?? '*');
@@ -43,7 +44,18 @@ async function refresh(order?: NoteOrder) {
     offers.value = news.offers;
     rumours.value = news.rumours;
     emit('rumours', news.rumours);
-    if (dialog.value?.open) book.value = await read<MarketBook>('market-book');
+    if (dialog.value?.open) {
+      const updated = await read<MarketBook>('market-book');
+      if (order && 'seller' in order && book.value) {
+        for (const [id, entry] of Object.entries(updated.entries)) {
+          const prior = book.value.entries[id];
+          if (entry.source === 'shared' && (!prior || prior.observedAt < entry.observedAt)) {
+            emit('news', (prior ? 'Replaced entry' : 'New entry') + ' · ' + townName(id) + ' · ' + entry.sourceRef);
+          }
+        }
+      }
+      book.value = updated;
+    }
   } catch (error) {
     if (error instanceof OrderRefused) pending.value = undefined;
     notice.value = error instanceof Error ? error.message : 'Try again.';
@@ -66,12 +78,17 @@ onMounted(() => {
   <button v-if="!town" @click="open">Market notes</button>
   <aside v-else-if="bookChange && !dialog?.open" aria-label="Docking news">
     <strong>{{ bookChange }} · {{ town.name }}</strong>
+    <div v-if="seaNews?.length">{{ seaNews.length }} updates brought ashore</div>
     <div v-if="rumours.length">{{ rumours[0] }}</div>
   </aside>
   <dialog ref="dialog" aria-label="Market notes" @keydown.stop @close="emit('open', false)">
     <button class="close" @click="dialog?.close()">Close notes</button>
     <h2>{{ town?.name ?? 'At sea' }} · News</h2>
     <p v-if="town">{{ bookChange }} · {{ town.name }} prices and stock</p>
+    <details v-if="seaNews?.length" open>
+      <summary>News brought ashore</summary>
+      <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
+    </details>
     <p v-for="line in rumours" :key="line">{{ line }}</p>
     <h3>Market notes</h3>
     <p>Meet at the same quay or within hail range. Only newer entries pass between allies.</p>

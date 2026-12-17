@@ -173,7 +173,13 @@ final class MarketNotesTest extends WebCase
             $back = self::NOW - $start >= $trip;
             $port = $entry['lane'][$back ? 'b' : 'a'];
             $this->db()->delete('market_book_entry', ['account_id' => $actor->userId]);
+            $signals = static::getContainer()->get(\App\Faction\SignalService::class);
+            $signals->standing((int) $actor->userId, true);
+            $this->db()->update('fleet_standing', ['reputation' => -1], ['user_id' => $actor->userId]);
             $movement->hail($actor, 1, $target);
+            self::assertSame([], $this->book()->entries($actor->userId));
+            $this->db()->update('fleet_standing', ['reputation' => 0], ['user_id' => $actor->userId]);
+            self::assertSame('New entry', $movement->hail($actor, 1, $target)['bookChange'] ?? null);
             $row = $this->book()->entries($actor->userId)[$port];
             self::assertSame('hail', $row['source']);
             self::assertSame($start + ($back ? $trip : 0), $row['observedAt']);

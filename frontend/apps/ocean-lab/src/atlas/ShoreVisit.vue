@@ -25,6 +25,7 @@ import { sunlight } from './sun';
 import { appearance } from './harbour';
 
 const props = defineProps<{
+  seaNews: string[];
   bookChange?: string;
   town: Town;
   visitors: RosterEntry[];
@@ -155,6 +156,7 @@ async function save() {
       :town="town"
       :epoch="ship.epoch"
       :book-change="bookChange"
+      :sea-news="seaNews"
       @rumours="rumours = $event"
       @open="banking = $event"
     />

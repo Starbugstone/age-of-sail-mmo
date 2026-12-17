@@ -18,7 +18,7 @@ const props = defineProps<{
   store: SoloStore;
   reputation: ReturnType<typeof useFactionStanding>;
 }>();
-const emit = defineEmits<{ close: []; follow: [number]; stop: [] }>();
+const emit = defineEmits<{ news: [string]; close: []; follow: [number]; stop: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<number | null>(props.initial);
 const target = computed(() => props.ship.contacts.find((c) => c.id === selected.value));
@@ -64,6 +64,7 @@ async function greet() {
   busy.value = true;
   try {
     const response = await hail(c.id, props.ship.epoch);
+    if (response.bookChange && response.news) emit('news', response.news);
     if (target.value?.id === c.id)
       report.value =
         c.kind === 'NPC'
@@ -86,6 +87,7 @@ function tip() {
       <MarketNotes
         v-if="online && !guest"
         :epoch="ship.epoch"
+        @news="emit('news', $event)"
         :initial-recipient="target?.kind === 'NPC' ? '' : target?.name"
       />
       <button autofocus @click="dialog?.close()">Close</button>
