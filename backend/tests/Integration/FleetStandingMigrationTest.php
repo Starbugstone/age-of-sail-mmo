@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration;
 
 use App\Migrations\Version20261217114110;
+use App\Migrations\Version20261217230000;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Schema\Schema;
@@ -30,10 +31,12 @@ final class FleetStandingMigrationTest extends KernelTestCase
             self::assertEqualsCanonicalizing(array_values(array_diff($tables, ['fleet_standing'])), $schema->listTableNames());
         } finally {
             if (!$schema->tablesExist(['fleet_standing'])) {
-                $up = new Version20261217114110($db, new NullLogger());
-                $up->up(new Schema());
-                foreach ($up->getSql() as $query) {
-                    $db->executeStatement($query->getStatement());
+                foreach ([Version20261217114110::class, Version20261217230000::class] as $migration) {
+                    $up = new $migration($db, new NullLogger());
+                    $up->up(new Schema());
+                    foreach ($up->getSql() as $query) {
+                        $db->executeStatement($query->getStatement());
+                    }
                 }
             }
         }

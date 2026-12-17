@@ -137,7 +137,7 @@ final class MarketNotesTest extends WebCase
             $book->observe($seller->userId, $port, self::NOW + 1);
         }
         $order = $this->offer($seller, 100, '*');
-        $book->observe($buyer->userId, end($ports), self::NOW + 2);
+        $book->observe($buyer->userId, $ports[3], self::NOW + 2);
         $before = $book->entries($buyer->userId);
         $notes = static::getContainer()->get(MarketNotes::class);
         $this->refused('note_stale', fn () => $notes->send((int) $buyer->userId, (int) $buyer->captainId, $order));
