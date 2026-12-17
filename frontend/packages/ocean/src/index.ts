@@ -3,3 +3,4 @@ export { createBuoyancy } from './buoyancy';
 export { createEnvironment, type EnvironmentOptions } from './sky';
 export { createOcean, type OceanOptions } from './ocean';
 export { createAnchorSpray } from './particles';
+export { landCloudShadow, type CloudShadowMode } from './landCloudShadow';

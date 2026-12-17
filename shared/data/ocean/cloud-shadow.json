@@ -1,0 +1,10 @@
+{
+  "about": "Shadows of the painted cloud deck on the sea and the land (docs/ocean-lab.md, Cloud shadows). Tuning defaults. sun: the shadows fade out as the sine of the sun's elevation falls from fadeToY to fadeFromY, and a low sun never throws a shadow further than maxReach deck heights from its cloud. overcast: the shadows fade as the grey deck closes between these overcast values, because everything is then in shade already. edge: the cloud density at which shade begins and is complete, as offsets from the two densities between which the sky draws the cloud's edge. tile: the size in texels of the deck laid out flat (frontend/packages/ocean/art/bake_cloud_shadow.py) and the blur in metres that softens the shadows; rerun the bake after changing either. range, in deck heights from the ship: no shadow falls within clearFromDeck and the shadows reach full strength at clearToDeck, because the ship itself is not shaded yet and would sail sunlit on dark water (set both to zero once ships take the shade); they fade out again between fadeFromDeck and fadeToDeck, before the deck's own horizon and before the repeat of the tile shows. sea and land: how much light a full shadow removes. direct is the sun's glitter and the light through the crests, body and sky multiply the water colour and its sky reflection, foam the whitecaps; land and foliage multiply the ground and tree colours.",
+  "sun": { "fadeFromY": 0.12, "fadeToY": 0.32, "maxReach": 3 },
+  "overcast": { "from": 0.2, "to": 0.6 },
+  "edge": { "from": 0.04, "to": -0.12 },
+  "tile": { "size": 128, "softM": 70 },
+  "range": { "clearFromDeck": 0.2, "clearToDeck": 0.5, "fadeFromDeck": 4, "fadeToDeck": 8 },
+  "sea": { "direct": 0.7, "body": [0.7, 0.75, 0.82], "sky": 0.12, "foam": 0.2 },
+  "land": { "ground": [0.66, 0.72, 0.82], "foliage": 0.3 }
+}
