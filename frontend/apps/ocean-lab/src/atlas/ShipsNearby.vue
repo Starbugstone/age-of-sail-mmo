@@ -87,8 +87,8 @@ function tip() {
       <MarketNotes
         v-if="online && !guest"
         :epoch="ship.epoch"
-        @news="emit('news', $event)"
         :initial-recipient="target?.kind === 'NPC' ? '' : target?.name"
+        @news="emit('news', $event)"
       />
       <button autofocus @click="dialog?.close()">Close</button>
     </header>
