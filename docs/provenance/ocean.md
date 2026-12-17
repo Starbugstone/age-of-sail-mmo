@@ -517,3 +517,42 @@ Medium returns early where the foam signal is zero, and that set is unchanged. T
 **Counters.** Draw calls, active meshes, meshes, materials and textures matched in 65 of the 66 pairs. The dusk view of Venice on High recorded 48 draw calls before and 47 after. Rendering the new build a second time gave 48 again and moved 0.34% of that view's pixels, so this count varies between runs of one build. The same repeat reproduced the far Breeze view on High with no pixel changed.
 
 **Not measured.** The review runs in software GL and records no frame time. The cost of this change on a real GPU has not been measured.
+
+## Cloud shadows and sheltered whitecaps, 17 December 2026
+
+The [cloud shadows and the sea room](../ocean-lab.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026) add one baked texture, shader arithmetic and one data file. No artwork was drawn.
+
+**The shadow tile.** `bake_cloud_shadow.py` reports how well the flat tile matches what the dome shows along the same rays, before the 70 m blur. The tile has a mean opacity of 0.51. Its mean step across the tile edge is 0.026, against 0.039 between neighbouring texels inside it, so the repeat has no seam.
+
+| Elevation of the view ray | Correlation with the dome |
+| --- | ---: |
+| 60–90° | 1.00 |
+| 40–60° | 0.99 |
+| 25–40° | 0.92 |
+| 12–25° | 0.79 |
+
+A first version read the shadows from the water's hemisphere lookup of the same atlas. A plot of that shade over the ground showed rays fanning out from the ship, because the lookup holds a view from below. It was replaced by the tile before any commit.
+
+**Matched views.** The visual review rendered 33 shots on Medium and High at 1600 × 900 in Docker Chromium with software GL, before (`559ce37`) and after (`4c29e1c`). All 66 pairs read back the same framing and none was refused. Differences are per-channel on a 0–255 scale.
+
+| Shot | Preset | Pixels changed (%) | Changed by more than 8 (%) | Mean difference |
+| --- | --- | ---: | ---: | ---: |
+| Venice, far zoom | Medium / High | 8.87 / 7.85 | 3.08 / 3.45 | 0.89 / 0.89 |
+| Dubrovnik approach | Medium / High | 11.53 / 12.64 | 7.88 / 7.97 | 1.63 / 1.69 |
+| Amalfi hills from offshore | Medium / High | 27.79 / 34.72 | 22.01 / 21.83 | 4.57 / 4.66 |
+| Amalfi headland | Medium / High | 10.52 / 22.15 | 9.55 / 10.25 | 2.74 / 3.13 |
+| Kotor, far zoom | Medium / High | 13.47 / 13.55 | 9.60 / 9.48 | 2.04 / 2.02 |
+| Breeze, far zoom | Medium / High | 13.22 / 9.87 | 4.28 / 5.04 | 0.68 / 0.64 |
+| Tyrrhenian | Medium / High | 4.11 / 2.73 | 1.02 / 1.12 | 0.17 / 0.16 |
+| Close chase, late afternoon | Medium / High | 2.13 / 1.81 | 0.86 / 0.88 | 0.16 / 0.16 |
+| Sunlit broadside | Medium / High | 1.94 / 1.52 | 0.63 / 0.66 | 0.10 / 0.09 |
+| Storm, reefed | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Storm, chase view | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Squall | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Night, calm | Medium / High | < 0.01 / 0 | 0 / 0 | 0 / 0 |
+
+The three storm pairs are identical on both presets, and so is the night pair on High. The night pair on Medium differs by one level in a few pixels. A review of the commit before (`dc5b786`), which shaded the water round the ship as well, changed 44–47% of the pixels of five close ship views by a mean of 1.3–8.7, because the sea beside the hull lost its sun glitter while the ship stayed sunlit. Keeping the water within 300 m of the ship in the sun brought those views back to the figures above.
+
+**Counters.** Every pair gained one texture, the shadow tile. Active meshes, meshes and materials matched in all 66 pairs, and draw calls in 64. The dusk view of Venice on High recorded 47 draw calls before and 48 after, and the far view of Venice on High 48 before and 47 after. The same far view recorded 48 on both sides in the review of the commit before, so this count varies between runs of one build, as noted for the breeze look above.
+
+**Not measured.** The review runs in software GL and records no frame time. The cost of this change on a real GPU has not been measured.
