@@ -104,6 +104,7 @@ export class MarineClimate {
     this.to = this.from = seaAtWind(initial);
     this.weather = { ...this.to };
     this.waves.configure(this.to, initial.wind, seed);
+    this.observe(initial, true);
   }
   set(env: EnvironmentState, immediate = false, seed = this.seed, effectiveSec = this.time): void {
     this.observe(env, immediate);

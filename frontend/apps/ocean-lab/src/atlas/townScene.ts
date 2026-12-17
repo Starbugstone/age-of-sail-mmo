@@ -127,25 +127,25 @@ export function preview(
   engine.runRenderLoop(() => {
     if (suspended) return;
     const dtSec = Math.min(0.06, engine.getDeltaTime() / 1000);
-    if (!reduced) timeSec += dtSec;
+    timeSec += dtSec;
     camera.position.set(
       Math.sin(yaw) * 78,
       Math.max(3, 25 - pitch * 31),
       (plan.rank < 3 ? -76 : -59) + Math.abs(yaw) * 14,
     );
     camera.setTarget(new Vector3(0, plan.rank === 1 ? 12 : 8, 24));
-    const ctx = { dtSec, timeSec, camera, reducedMotion: reduced, focus };
+    const ctx = { dtSec, timeSec: reduced ? 0 : timeSec, camera, reducedMotion: reduced, focus };
     const now = performance.now();
     if (now >= nextSun) {
       sky.setSun(sunAtPort());
       nextSun = now + 1000;
     }
-    sky.update(ctx);
+    sky.update({ ...ctx, timeSec });
     light.direction.scaleToRef(-105, light.position);
     light.position.z += 25;
     scene.fogDensity = 0.0036;
-    light.intensity = Math.min(1.12, light.intensity);
-    water.update(timeSec, camera.globalPosition, sky.directDaylight);
+    light.intensity *= 1 - 0.45 * sky.optics.day;
+    water.update(ctx.timeSec, camera.globalPosition, sky.directDaylight);
     ship?.applyPose({
       pos: { x: 0, z: -13 },
       headingRad: Math.PI / 2,

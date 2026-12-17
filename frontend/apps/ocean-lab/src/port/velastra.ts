@@ -81,7 +81,7 @@ function cameraObstacles(scene: Scene, plan?: Plan) {
 /** All decorations are local to this scene. The berth, cargo and hull remain owned by the lab. */
 export function buildVelastra(
   scene: Scene,
-  initial: EnvironmentState,
+  environment: () => EnvironmentState,
   hullId: string,
   damageFraction: () => number,
   reducedMotion = false,
@@ -89,8 +89,7 @@ export function buildVelastra(
   torre = false,
   harbour?: HarbourSetting,
 ) {
-  // Keep the hour and weather of arrival while the sailing clock is suspended.
-  const sky = createEnvironment(scene, { initial, sun: harbour?.sun() });
+  const sky = createEnvironment(scene, { initial: environment(), sun: harbour?.sun() });
   let nextSun = 0;
   sky.setQuality(quality);
   const light = sky.key;
@@ -178,7 +177,7 @@ export function buildVelastra(
   const lampEye = new Vector3(Infinity, 0, Infinity);
   const sites = [...town.sites];
   const distance = ([x, z]: readonly [number, number]) => (lampEye.x - x) ** 2 + (lampEye.z - z) ** 2;
-  let timeSec = 0;
+  let elapsed = 0;
   const focus = Vector3.Zero();
   const tick = scene.onBeforeRenderObservable.add(() => {
     const camera = scene.activeCamera;
@@ -194,10 +193,17 @@ export function buildVelastra(
     }
     camera.maxZ = Math.max(camera.maxZ, 30000);
     const dtSec = Math.min(0.1, scene.getEngine().getDeltaTime() / 1000);
-    if (!reducedMotion) timeSec += dtSec;
+    elapsed += dtSec;
+    const timeSec = reducedMotion ? 0 : elapsed;
     const ctx = { dtSec, timeSec, camera, reducedMotion, focus };
-    if (harbour && performance.now() >= nextSun) {
+    const now = performance.now();
+    const refresh = harbour && now >= nextSun;
+    if (refresh) {
       sky.setSun(harbour.sun());
+      sky.setEnvironment(environment());
+    }
+    sky.update({ ...ctx, timeSec: elapsed });
+    if (refresh) {
       lightLanterns();
       const level = sky.lampLevel;
       glow?.(level);
@@ -206,10 +212,10 @@ export function buildVelastra(
       for (const pool of pools) pool.intensity = level * 1.15;
       light.direction.scaleToRef(-60, light.position);
       light.position.z += 12;
-      nextSun = performance.now() + 1000;
+      nextSun = now + 1000;
     }
-    sky.update(ctx);
-    light.intensity = Math.min(1.13, light.intensity);
+    // Scale daytime exposure without clipping the change in sunlight under cloud.
+    light.intensity *= 1 - 0.45 * sky.optics.day;
     if (skylight) skylight.intensity = Math.min(0.68, Math.max(0.43, skylight.intensity));
     if (sky.isDark) scene.fogDensity = 0.018;
     else scene.fogDensity = 0.012;

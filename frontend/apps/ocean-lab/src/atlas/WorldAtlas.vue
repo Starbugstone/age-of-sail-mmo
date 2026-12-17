@@ -11,7 +11,7 @@ import {
   watch,
   defineAsyncComponent,
 } from 'vue';
-import { type Vec2, msToKnots, clamp } from '@aos/contracts';
+import { type EnvironmentState, type Vec2, msToKnots, clamp } from '@aos/contracts';
 import {
   panChart,
   transformChart,
@@ -98,7 +98,7 @@ const props = withDefaults(
 );
 const underWay = computed(() => props.online || props.sharedSea);
 const emit = defineEmits<{
-  ashore: [Town];
+  ashore: [Town, EnvironmentState];
   depart: [string];
   cargo: [number];
   back: [];
@@ -932,7 +932,7 @@ onBeforeUnmount(() => {
       :town="town"
       :utc-now="utcNow"
       :weather="report"
-      @ashore="emit('ashore', town)"
+      @ashore="emit('ashore', town, $event)"
     />
     <footer>
       <span v-if="visiting && report?.attribution"

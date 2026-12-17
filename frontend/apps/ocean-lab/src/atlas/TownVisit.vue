@@ -17,7 +17,7 @@ const props = defineProps<{
   };
 }>();
 const canvas = ref<HTMLCanvasElement>();
-const emit = defineEmits<{ ashore: [] }>();
+const emit = defineEmits<{ ashore: [EnvironmentState] }>();
 const ready = ref(false),
   error = ref('');
 const monument = landmarks[props.town.id];
@@ -73,7 +73,7 @@ onBeforeUnmount(() => world?.dispose());
     <div class="caption">
       <strong v-if="monument">{{ monument.name }}</strong>
       <span role="status">{{ error || (!ready ? 'Loading…' : 'Sea approach · Drag to turn') }}</span>
-      <button v-if="canLand" @click="emit('ashore')">Go ashore</button>
+      <button v-if="canLand" @click="emit('ashore', env)">Go ashore</button>
     </div>
   </section>
 </template>

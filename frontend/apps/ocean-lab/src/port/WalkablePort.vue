@@ -226,7 +226,7 @@ onMounted(() => {
     camera = new PortCamera(scene, surface);
     const town = buildVelastra(
       scene,
-      props.environment,
+      () => props.environment,
       props.hullId,
       () => props.damageFraction,
       props.reducedMotion,

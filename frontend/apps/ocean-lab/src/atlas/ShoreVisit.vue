@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watchPostEffect } from 'vue';
 import type { RosterEntry } from '@aos/net-sync';
-import type { QualityPreset, Vec2 } from '@aos/contracts';
+import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import brig from '@shared/data/ships/hero-merchant.json';
 import WalkablePort from '../port/WalkablePort.vue';
 import CaptainEditor from '../port/CaptainEditor.vue';
@@ -33,6 +33,7 @@ const props = defineProps<{
   quality: QualityPreset;
   utcNow: () => number;
   tour: boolean;
+  previewWeather?: EnvironmentState;
 }>();
 const emit = defineEmits<{
   board: [];
@@ -65,12 +66,17 @@ const sun = () =>
     props.town.pos,
     Math.atan2(props.town.landing.x - props.town.approach.x, props.town.landing.z - props.town.approach.z),
   );
-const env = computed(() => ({
-  wind: { fromRad: props.ship.windFromRad, speedMs: props.ship.windSpeedMs },
-  seaState: props.ship.seaState,
-  timeOfDayHours: sun().hour,
-  ...(props.ship.sky ? { sky: props.ship.sky } : {}),
-}));
+const env = computed(() => {
+  const timeOfDayHours = sun().hour;
+  if (props.tour && props.previewWeather) return { ...props.previewWeather, timeOfDayHours };
+  const { windFromRad, windSpeedMs, seaState, sky } = props.ship;
+  return {
+    wind: { fromRad: windFromRad, speedMs: windSpeedMs },
+    seaState,
+    timeOfDayHours,
+    ...(sky ? { sky } : {}),
+  };
+});
 const cargoPanel = computed(() => panel.value === 'market' || panel.value === 'inventory');
 function move(p: Vec2, heading: number) {
   position.value = p;

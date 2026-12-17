@@ -11,7 +11,7 @@ import {
   watch,
   provide,
 } from 'vue';
-import type { QualityPreset, Vec2 } from '@aos/contracts';
+import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import type { RosterEntry } from '@aos/net-sync';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
@@ -193,7 +193,7 @@ function changeQuality(choice: GraphicsChoice) {
   saveGraphics(choice);
 }
 const docked = shallowRef<Town>(),
-  ashore = shallowRef<Town>(),
+  ashore = shallowRef<{ town: Town; preview?: EnvironmentState }>(),
   docking = ref(false),
   dockError = ref('');
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -265,7 +265,7 @@ function undock() {
   menu.value = false;
   canvas.focus();
 }
-async function land(place: Town) {
+async function land(place: Town, preview?: EnvironmentState) {
   if (docking.value || !ship.value || !game) return;
   if (chart.value) toggleChart();
   menu.value = false;
@@ -290,7 +290,7 @@ async function land(place: Town) {
       docking.value = false;
     }
   }
-  ashore.value = place;
+  ashore.value = { town: place, preview };
   game.visit(online && docked.value?.id === place.id ? place.id : undefined);
   game.walk(berth);
 }
@@ -536,9 +536,10 @@ onBeforeUnmount(() => {
     </div>
     <ShoreVisit
       v-else-if="ashore && game"
-      :town="ashore"
+      :town="ashore.town"
       :visitors="visitors"
-      :tour="ashore.id !== docked?.id"
+      :tour="ashore.town.id !== docked?.id"
+      :preview-weather="ashore.preview"
       :ship="ship"
       :online="services"
       :shared-guest="guest && online"

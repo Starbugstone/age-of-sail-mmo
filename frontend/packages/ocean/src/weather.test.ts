@@ -38,7 +38,6 @@ describe('observedSky', () => {
 
   it('honours a clear sky in a strong wind (a mistral) instead of the storm preset', () => {
     const climate = new MarineClimate({ ...sea, seaState: 'storm', sky: { cloud: 0.05, rainMm: 0 } });
-    climate.set({ ...sea, seaState: 'storm', sky: { cloud: 0.05, rainMm: 0 } }, true);
     expect(climate.weather.overcast).toBe(0);
     expect(climate.weather.precipitation).toBe(0);
     // The sea is the one this wind raises without a reading.
@@ -49,6 +48,17 @@ describe('observedSky', () => {
 });
 
 describe('MarineClimate sky', () => {
+  it('opens a harbour under the observed sky and follows later readings without resetting the sea', () => {
+    const sky = { cloud: 1, rainMm: 2 };
+    const harbour = new MarineClimate({ ...sea, sky });
+    expect(harbour.weather).toMatchObject(observedSky(sky));
+    const height = harbour.weather.significantHeightM;
+    harbour.set({ ...sea, sky: { cloud: 0, rainMm: 0 } });
+    harbour.advance(tau);
+    expect(harbour.weather.overcast).toBeCloseTo(observedSky(sky).overcast / Math.E, 9);
+    expect(harbour.weather.significantHeightM).toBe(height);
+  });
+
   it('follows the sea-state preset until the first reading', () => {
     const climate = new MarineClimate(sea);
     climate.set({ ...sea, seaState: 'rough' }, true);
