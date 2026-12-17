@@ -1,4 +1,4 @@
-import { coastalMaterials } from './coastalMaterial';
+import { coastalAir, coastalMaterials } from './coastalMaterial';
 import { scatter } from './coastalScatter';
 import { nearElevation } from './coastalMesh';
 import { outskirts } from './outskirts';
@@ -14,7 +14,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, OceanSystem, QualityPreset, Vec2 } from '@aos/contracts';
 import { radius, side, step, type Terrain } from './relief';
 import { distance, ports } from './geography';
-import { createWaterfront } from './townScene';
+import { createWaterfront, fillLight } from './townScene';
 
 /** Keep the high-resolution seabed under the ship while the next patch is built off-thread. */
 export function createCoastline(
@@ -31,6 +31,8 @@ export function createCoastline(
   plaster.backFaceCulling = false;
   plaster.twoSidedLighting = true;
   plaster.diffuseTexture = limewash(scene);
+  // Towns fade into the distance with the hills they stand on.
+  coastalAir(plaster);
   const amber = new StandardMaterial('Distant lamplight', scene);
   amber.disableLighting = true;
   let quality: QualityPreset = 'medium';
@@ -121,6 +123,7 @@ export function createCoastline(
       setScatter?.(q);
     },
     update(p: Vec2, rebase = false) {
+      fillLight(plaster, lighting);
       if (rebase || !lastCheck || distance(lastCheck, p) > 80) {
         lastCheck = { ...p };
         for (const port of ports) {
@@ -142,6 +145,8 @@ export function createCoastline(
                 if (!ok) console.warn('Landmark unavailable', town.id);
               },
               lighting,
+              undefined,
+              coastalAir,
             ).waterfront;
             towns.set(town.id, root);
           }
