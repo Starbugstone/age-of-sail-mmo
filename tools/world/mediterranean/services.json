@@ -1,0 +1,58 @@
+{
+  "regional": [
+    ["Limassol", "Haifa"],
+    ["Palma", "Barcelona"],
+    ["Gibraltar", "Oran"],
+    ["Athens (Piraeus)", "Heraklion"],
+    ["Thessaloniki", "İzmir"],
+    ["Split", "Ancona"],
+    ["Antalya", "Rhodes"]
+  ],
+  "circuits": [
+    {
+      "name": "Levant caravane",
+      "calls": [
+        ["Marseille", "wine", 90000],
+        ["Valletta", "olive-oil", 45000],
+        ["Alexandria", "grain", 75000],
+        ["Sidon", "cotton", 60000],
+        ["İzmir", "silk", 60000],
+        ["Chios", "mastic", 45000]
+      ]
+    },
+    {
+      "name": "Grain circuit",
+      "calls": [
+        ["Alexandria", "grain", 90000],
+        ["Istanbul", "timber", 75000],
+        ["İzmir", "olive-oil", 45000]
+      ]
+    },
+    {
+      "name": "Adriatic circuit",
+      "calls": [
+        ["Venice", "glass", 90000],
+        ["Ancona", "wine", 45000],
+        ["Dubrovnik", "timber", 60000],
+        ["Corfu", "olive-oil", 45000]
+      ]
+    }
+  ],
+  "exports": {
+    "Trapani": "salt",
+    "Ibiza": "salt",
+    "Cagliari": "salt",
+    "Dubrovnik": "timber",
+    "Split": "timber",
+    "Antalya": "timber",
+    "Marseille": "wine",
+    "Barcelona": "wine",
+    "Valencia": "olive-oil",
+    "İzmir": "silk",
+    "Alexandria": "grain",
+    "Larnaca": "cotton",
+    "Beirut": "spices",
+    "Heraklion": "olive-oil",
+    "Palermo": "grain"
+  }
+}

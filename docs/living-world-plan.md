@@ -378,7 +378,7 @@ Two browsers with added latency of 0, 150 and 400 ms: record how often a player 
 
 Added 2026-12-17 after the maintainer found the NPC fleet too generic and too local (admin **NPC fleet** chart).
 
-**Steps 1 and 2 complete for shuttles.** The [timetable](mediterranean.md#scheduled-shipping) now has 1,048 coastal, 16 regional and 12 trunk routes with 37,140 ships. All major ports have service and 792 ports have multiple routes. Eighteen crossings reach at least 75 km offshore. Step 5 has begun with patrols on the new passages. Convoy formations, loops, cargo changes and seasons remain open.
+**Steps 1–5 complete.** The [timetable](mediterranean.md#scheduled-shipping) now has 1,048 coastal, 23 regional and 15 trunk routes, including three circuits. All 32 major ports have regional or trunk service. The fleet grew from 37,140 to 37,288 ships, with 659 corsairs on 80 routes. Tile keys grew from 10,285 to 12,227 (180,409 to 218,779 bytes). Paired local Alexandria median lookup time was 1.73 ms before and 1.97 ms after under concurrent checks. Shared fixtures cover 72 samples across all 36 circuit slots. The admin chart showed the closed Levant caravane and its 12 ships. Convoy formations remain open.
 
 **Before step 1** (`shared/data/world/mediterranean/shipping.json`, built by `tools/world/mediterranean/shipping.mjs`):
 
@@ -411,10 +411,10 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
    - `coastal`: today's short hops, lateen craft, fewer ships per route.
    - `regional`: rank 1–2 ports within about 150–600 km.
    - `trunk`: hand-listed long hauls between major ports (for example Venice–Alexandria, Marseille–Smyrna, Genoa–Palermo–Tunis, Istanbul–Alexandria, Barcelona–Naples, Livorno–Smyrna), carried by three-masted traders. Future work includes convoys of 3–5 with an armed escort.
-3. **Round trips.** A route becomes a list of stops with a stay at each (`stops: [{port, dwellMs}]`) that loops, instead of an A–B shuttle. Examples: a Levant caravane (Marseille → Malta → Alexandria → Sidon → Smyrna → Chios → Marseille), a grain circuit (Alexandria → Istanbul → Smyrna → Alexandria) and an Adriatic circuit (Venice → Ancona → Ragusa → Corfu → Venice). Movement stays closed form: a ship's position is still a pure function of time, its slot and the route timetable, so the server, the client and the admin chart agree without saving anything.
-4. **Cargo by trade.** Each tier or named trade carries what it historically did: grain to the capitals, Levant goods westward, salt, timber. This prepares [phase 6](#phase-6-prices-with-causes-and-market-book-tuning): a long-haul arrival can move a port's price for a reason a player can see.
-5. **Corsairs where they belong.** Place pirate patrols on the trunk lanes and near the Barbary coast and Malta channel, not evenly along every coast.
-6. **Seasons (optional).** Fewer long-haul departures from November to March, the old closed season.
+3. **Round trips (done).** A route becomes a list of stops with a stay at each (`stops: [{port, dwellMs}]`) that loops, instead of an A–B shuttle. Examples: a Levant caravane (Marseille → Malta → Alexandria → Sidon → Smyrna → Chios → Marseille), a grain circuit (Alexandria → Istanbul → Smyrna → Alexandria) and an Adriatic circuit (Venice → Ancona → Ragusa → Corfu → Venice). Movement stays closed form: a ship's position is still a pure function of time, its slot and the route timetable, so the server, the client and the admin chart agree without saving anything.
+4. **Cargo by trade (done).** Each tier or named trade carries what it historically did: grain to the capitals, Levant goods westward, salt, timber. This prepares [phase 6](#phase-6-prices-with-causes-and-market-book-tuning): a long-haul arrival can move a port's price for a reason a player can see.
+5. **Corsairs where they belong (done).** Place pirate patrols on the trunk lanes and near the Barbary coast and Malta channel, not evenly along every coast.
+6. **Seasons (optional, deferred).** Fewer long-haul departures from November to March, the old closed season. A calendar-aware clock needs matching arrival and supply windows across season boundaries without moving ships already at sea.
 
 **What depends on it**
 

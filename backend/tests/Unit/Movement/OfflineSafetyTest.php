@@ -28,13 +28,13 @@ final class OfflineSafetyTest extends TestCase
     {
         $dir = __DIR__.'/../../../../shared/data';
         $safety = new OfflineSafety($dir, new ChallengeWaters($dir, new MovementData($dir), new ArrayAdapter()));
-        $pose = new Pose(598710, -163445, 0, 0);
+        $pose = new Pose(110122, -209138, 0, 0);
         $ship = ['armed' => true, 'faction' => 'Pirates'];
         foreach ([[800, 'offline_encounter'], [800.01, 'offline_pursued'], [1500, 'offline_pursued'], [1500.01, 'offline_hostile'], [3000, 'offline_hostile'], [3000.01, null]] as [$range, $expected]) {
             $fleet = [['observer' => $pose, 'range' => $range, 'ship' => $ship]];
             self::assertSame($expected, $safety->refusal($fleet, 0, null, 0));
             self::assertNull($safety->refusal($fleet, -1, null, 0));
-            $fleet[0]['observer'] = new Pose(388166, 369017, 0, 0);
+            $fleet[0]['observer'] = new Pose(-237640, 831415, 0, 0);
             self::assertNull($safety->refusal($fleet, 0, null, 0));
             self::assertSame('offline_cooldown', $safety->refusal($fleet, 0, 1000, 120999));
         }

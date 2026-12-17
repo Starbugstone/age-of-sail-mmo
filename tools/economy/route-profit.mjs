@@ -234,7 +234,10 @@ function streamsAt(port) {
     for (let slot = 0; slot < lane.count; slot += 4) {
       const ship = route * 128 + slot + 1,
         phase = Math.floor((2 * lane.trip * slot) / lane.count) + route * 7919;
-      for (const [at, good, k, offset, sign] of [
+      for (const [at, good, k, offset, sign] of lane.stops?.flatMap((s, i) => [
+        [s.port, s.goods, 2 * i, phase - s.departMs, -1],
+        [s.port, lane.stops.at(i - 1).goods, 2 * i + 1, phase - s.departMs + s.dwellMs, 1],
+      ]) ?? [
         [lane.a, lane.outbound, 0, phase, -1],
         [lane.a, lane.inbound, 1, phase + 25000, 1],
         [lane.b, lane.inbound, 2, phase - lane.trip, -1],

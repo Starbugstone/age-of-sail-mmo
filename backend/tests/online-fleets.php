@@ -36,7 +36,7 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
     $db->executeStatement("INSERT INTO user_account (email, display_name, password, roles, created_at, email_verified_at) VALUES (?, ?, ?, '[]', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$email, 'Captain '.$tag, password_hash('harbour-'.$tag.'-pass', PASSWORD_BCRYPT)]);
     $userId = (int) $db->lastInsertId();
     $db->insert('fleet_bank', ['user_id' => $userId, 'balance_minor' => 'bank' === $case ? $second : 150000]);
-    // Raider 12559 circles the offshore toll fixture. Offline journeys start in the Ionian Sea.
+    // Raider 136459 circles the offshore toll fixture. Offline journeys start in the Ionian Sea.
     if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume'], true)) {
         $captains = new CaptainStore($db);
         $captains->seed($userId, MarketService::LOOK, MarketService::HULL, new DateTimeImmutable('now', new DateTimeZone('UTC')));
@@ -45,7 +45,7 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
         $store->withLockedRow($actor, static function (?array $row, int $id) use ($store, $userId, $case): void {
             $intent = Intent::hold(0);
             $t = time() * 1000 - 120000;
-            [$x, $z] = 'toll' === $case ? [598710, -163445] : ['watch' === $case ? 219400 : 219300, -55660];
+            [$x, $z] = 'toll' === $case ? [110122, -209138] : ['watch' === $case ? 219400 : 219300, -55660];
             $plan = new Plan($id, 'sea:mediterranean', 1, 1, $t, new Pose($x, $z, 0, 0), [], $t, 'open', ['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze'], $intent);
             $store->save([
                 'id' => $id, 'user_id' => $userId, 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null,

@@ -281,9 +281,10 @@ final class MovementService
                     $pirate = null !== $actor->userId && (int) $db->fetchOne('SELECT reputation FROM fleet_standing WHERE user_id = ?', [$actor->userId]) < 0;
                     $lane = $contact['lane'];
                     $start = $contact['plan']['startMs'];
-                    $back = $now >= $start + $lane['trip'];
-                    $port = $lane[$back ? 'b' : 'a'];
-                    $departure = $start + ($back ? $lane['trip'] : 0);
+                    $stops = Shipping::stops($lane);
+                    $origin = $stops[Shipping::leg($stops, $now - $start)];
+                    $port = $origin['port'];
+                    $departure = $start + $origin['departMs'];
                     $answer = ['untilMs' => $now + 12000];
                     if ($pirate || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
                         return $answer;

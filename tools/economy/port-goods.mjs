@@ -46,7 +46,7 @@ export function laneTraffic(shipping) {
   const calls = {};
   for (const lane of shipping.routes) {
     const perDay = (Math.ceil(lane.count / 4) * DAY_MS) / (2 * lane.trip);
-    for (const [port, goods] of [
+    for (const [port, goods] of lane.stops?.map((s, i) => [s.port, [s.goods, lane.stops.at(i - 1).goods]]) ?? [
       [lane.a, [lane.outbound, lane.inbound]],
       [lane.b, [lane.inbound, lane.outbound]],
     ])

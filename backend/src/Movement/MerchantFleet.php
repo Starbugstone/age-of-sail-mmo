@@ -18,6 +18,9 @@ final class MerchantFleet
 {
     public const CUSTOM_MIN = 1000000;
 
+    /** @var array<int,true> */
+    private array $patrolRoutes;
+
     /** @var Register */
     private array $register;
 
@@ -26,6 +29,9 @@ final class MerchantFleet
         /** @var Register $register */
         $register = Json::decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/merchants.json'));
         $this->register = $register;
+        /** @var list<int> $routes */
+        $routes = Json::decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/corsairs.json'));
+        $this->patrolRoutes = array_fill_keys($routes, true);
     }
 
     /** @return list<string> */
@@ -44,7 +50,7 @@ final class MerchantFleet
         $slot = ($id - 1) % 128;
         $index = ($id - 1 - 4 * intdiv($slot, 32)) % count($companies);
         $entry = $companies[$index];
-        if ($id >= self::CUSTOM_MIN && 'Pirates' === $entry['faction']) {
+        if (!isset($this->patrolRoutes[intdiv($id - 1, 128)]) && 'Pirates' === $entry['faction']) {
             $entry = $companies[$index - 1];
         }
 
