@@ -42,6 +42,8 @@ test('port names follow the waterfront, night sky, HUD and chart', async ({ page
 });
 
 test('visit the visible town, plot an approach and start another solo voyage', async ({ page }) => {
+  // Keep merchant calls and regional events in the same market tick from quote through resale.
+  await page.clock.setFixedTime(new Date('2026-12-16T13:10:00Z'));
   await page.goto('/?quality=low');
   const visit = page.getByRole('button', { name: 'Dock at Venice' });
   await expect(visit).toBeVisible({ timeout: 60000 });
@@ -126,7 +128,7 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await market.getByRole('button', { name: 'Best trip' }).click();
   await market.getByTestId('market-grain').click();
   await market.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
-  // Solo prices follow the real clock (merchants, regional events): read the quote off the button.
+  // Each sack moves the stock curve, so use the quoted order total to check the receipt and average.
   const total = async (button: Locator) => Math.round(Number((await button.textContent())!.split('·').pop()) * 100);
   const buyGrain = market.getByRole('button', { name: 'Buy Grain' });
   await expect(buyGrain).toHaveText(/^Buy 5 sacks · \d+\.\d\d$/);
