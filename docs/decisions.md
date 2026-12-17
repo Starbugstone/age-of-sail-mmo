@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Only newer market observations travel
+
+For each port, accept an NPC hail or player note only when its original `observed_at` is strictly newer than the receiver's observation, whatever the source. Keep a captain's own docking intact on ties. A whole-book gift copies just the newer ports. The buyer sees the ports and dates offered for silver. If any advertised entry would be skipped, refuse the sale before transferring silver.
+
 ## 2026-12-17 — Living-world direction, fleet bank and plan order
 
 The maintainer reviewed the game's direction in a brainstorming session. The [living-world plan](living-world-plan.md) sets out the phases, steps and checks. Every number is a tuning default.

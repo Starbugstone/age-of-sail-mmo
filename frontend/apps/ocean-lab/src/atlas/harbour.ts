@@ -32,6 +32,8 @@ async function call(path: string, method: string, data?: unknown) {
     look?: CaptainLook | null;
     captain?: { look: CaptainLook } | null;
     anchored?: boolean;
+    news?: string;
+    bookChange?: string;
     serverTimeMs?: number;
     board?: Board;
     receipt?: { appliedAtMs: number; readyMs: number | null; units: number };
@@ -44,6 +46,7 @@ async function call(path: string, method: string, data?: unknown) {
 export async function dock(port: string, epoch: number) {
   const result = await call('movement/dock/' + port, 'POST', { epoch });
   if (result.port !== port || result.epoch !== epoch) throw Error('The helm changed. Try docking again.');
+  return result.bookChange;
 }
 export const hail = (actor: number, epoch: number) => call('movement/hail/' + actor, 'POST', { epoch });
 const key = 'maestrale.wardrobe.v1';

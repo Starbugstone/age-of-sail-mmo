@@ -239,6 +239,13 @@ final class LedgerAudit
                    AND EXISTS (SELECT 1 FROM fleet_bank_entry b WHERE b.receipt_id = r.id AND b.counterparty = 'purse' AND b.delta = -l.delta))
                OR (r.command = 'refit' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta < 0
                    AND l.counterparty = COALESCE(CONCAT('shipyard:', JSON_VALUE(r.response, '$.settlementId')), ''))
+               OR (r.command = 'market_note' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver'
+                   AND ABS(l.delta) = JSON_VALUE(r.response, '$.priceMinor')
+                   AND EXISTS (SELECT 1 FROM ledger_entry n JOIN action_receipt a ON a.id = n.receipt_id
+                       WHERE n.captain_id = CAST(SUBSTRING(l.counterparty, 6) AS UNSIGNED)
+                         AND l.counterparty = CONCAT('note:', n.captain_id) AND n.counterparty = CONCAT('note:', l.captain_id)
+                         AND n.delta = -l.delta AND a.command = 'market_note'
+                         AND JSON_VALUE(a.response, '$.offerId') = JSON_VALUE(r.response, '$.offerId')))
                OR (r.command = 'toll' AND r.captain_id = l.captain_id AND l.delta < 0 AND l.counterparty = 'sink:toll'
                    AND ((l.account = 'purse' AND JSON_VALUE(r.response,'$.action') = 'pay' AND -l.delta = JSON_VALUE(r.response,'$.amountMinor'))
                      OR (l.account = 'hold' AND JSON_VALUE(r.response,'$.action') = 'cargo')))

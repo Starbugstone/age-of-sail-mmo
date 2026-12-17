@@ -6,6 +6,7 @@ import { challengeTarget, npcReply } from './encounters';
 import type { Faction } from './fleet';
 import { allegiance, hailRange, paidRemaining, playerFaction } from './factions';
 import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
+import MarketNotes from './MarketNotes.vue';
 import { hail } from './harbour';
 
 const props = defineProps<{
@@ -55,15 +56,19 @@ const hull = (id: string) =>
 async function greet() {
   const c = target.value;
   if (!c || busy.value || tooFar.value) return;
-  if (c.kind === 'NPC') {
+  if (c.kind === 'NPC' && !props.ship.epoch) {
     report.value = npcReply(c, flag.value, false);
     return;
   }
   if (!props.ship.epoch) return;
   busy.value = true;
   try {
-    await hail(c.id, props.ship.epoch);
-    if (target.value?.id === c.id) report.value = 'Greeting signalled to ' + c.name + '.';
+    const response = await hail(c.id, props.ship.epoch);
+    if (target.value?.id === c.id)
+      report.value =
+        c.kind === 'NPC'
+          ? [npcReply(c, flag.value, false), response.news].filter(Boolean).join(' ')
+          : 'Greeting signalled to ' + c.name + '.';
   } catch (e) {
     if (target.value?.id === c.id) report.value = e instanceof Error ? e.message : 'No reply.';
   } finally {
@@ -78,6 +83,11 @@ function tip() {
   <dialog ref="dialog" aria-label="Nearby ships" @close="emit('close')" @keydown.stop>
     <header>
       <h2>Nearby ships</h2>
+      <MarketNotes
+        v-if="online && !guest"
+        :epoch="ship.epoch"
+        :initial-recipient="target?.kind === 'NPC' ? '' : target?.name"
+      />
       <button autofocus @click="dialog?.close()">Close</button>
     </header>
     <section class="standing" aria-label="Your faction">

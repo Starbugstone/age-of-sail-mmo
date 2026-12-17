@@ -207,7 +207,7 @@ function changeQuality(choice: GraphicsChoice) {
   saveGraphics(choice);
 }
 const docked = shallowRef<Town>(),
-  ashore = shallowRef<{ town: Town; preview?: EnvironmentState }>(),
+  ashore = shallowRef<{ bookChange?: string; town: Town; preview?: EnvironmentState }>(),
   docking = ref(false),
   dockError = ref('');
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -282,6 +282,7 @@ function undock() {
   canvas.focus();
 }
 async function land(place: Town, preview?: EnvironmentState) {
+  let bookChange: string | undefined;
   if (docking.value || !ship.value || !game) return;
   if (chart.value) toggleChart();
   menu.value = false;
@@ -292,7 +293,7 @@ async function land(place: Town, preview?: EnvironmentState) {
     try {
       if (online) {
         if (!epoch) throw Error('Waiting for the shared sea.');
-        await dock(place.id, epoch);
+        bookChange = await dock(place.id, epoch);
       }
       if (epoch !== ship.value.epoch || town.value?.id !== place.id || dockingAdvice(ship.value))
         throw Error('The ship moved. Try docking again.');
@@ -306,7 +307,7 @@ async function land(place: Town, preview?: EnvironmentState) {
       docking.value = false;
     }
   }
-  ashore.value = { town: place, preview };
+  ashore.value = { town: place, preview, bookChange };
   game.visit(online && docked.value?.id === place.id ? place.id : undefined);
   game.walk(berth);
 }
@@ -557,6 +558,7 @@ onBeforeUnmount(() => {
     <ShoreVisit
       v-else-if="ashore && game"
       :town="ashore.town"
+      :book-change="ashore.bookChange"
       :visitors="visitors"
       :tour="ashore.town.id !== docked?.id"
       :preview-weather="ashore.preview"

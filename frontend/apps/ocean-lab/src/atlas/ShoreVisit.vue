@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import MarketNotes from './MarketNotes.vue';
 import FleetBank from './FleetBank.vue';
 import bank from '@shared/data/economy/bank.json';
 import { computed, ref, watchPostEffect } from 'vue';
@@ -24,6 +25,7 @@ import { sunlight } from './sun';
 import { appearance } from './harbour';
 
 const props = defineProps<{
+  bookChange?: string;
   town: Town;
   visitors: RosterEntry[];
   ship: Reading;
@@ -54,6 +56,8 @@ const draft = ref<CaptainLook | null>(null),
 const hasBank = computed(() => props.online && !props.sharedGuest && !props.tour && props.town.rank === bank.portRank);
 const counter = ref<InstanceType<typeof FleetBank>>();
 const banking = ref(false);
+const notes = ref<InstanceType<typeof MarketNotes>>();
+const rumours = ref<string[]>([]);
 const panel = ref<PortService>(),
   ordering = ref(false),
   dialog = ref<HTMLDialogElement>();
@@ -141,9 +145,19 @@ async function save() {
       @cancel-edit="closeEditor"
     >
       <template #bank
-        ><button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
+        ><button v-if="online && !sharedGuest && !tour" @click="notes?.open()">News &amp; notes</button>
+        <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
       >
     </WalkablePort>
+    <MarketNotes
+      v-if="online && !sharedGuest && !tour"
+      ref="notes"
+      :town="town"
+      :epoch="ship.epoch"
+      :book-change="bookChange"
+      @rumours="rumours = $event"
+      @open="banking = $event"
+    />
     <FleetBank v-if="hasBank" ref="counter" external-button :epoch="ship.epoch" @open="banking = $event" />
     <CaptainEditor
       v-if="draft"
@@ -197,7 +211,10 @@ async function save() {
           The {{ market.makes.map((id) => named(id).toLowerCase()).join(' and ') }} made here sells for far more where
           it is wanted.
         </p>
-        <ul v-if="gossip.length" class="gossip" data-testid="tavern-gossip">
+        <ul v-if="online && !tour">
+          <li v-for="line in rumours" :key="line">{{ line }}</li>
+        </ul>
+        <ul v-else-if="gossip.length" class="gossip" data-testid="tavern-gossip">
           <li v-for="g in gossip" :key="g.kind + g.port + g.commodity">
             {{
               g.kind === 'sell'
