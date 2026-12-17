@@ -273,6 +273,7 @@ watch(
             <div class="buy">
               <strong>Buy {{ silver(offer.buy) }}</strong>
               <small>Stock · {{ offer.stockBand }}</small
+              ><small v-if="offer.cause">{{ offer.cause }}</small
               ><small v-if="age(offer)">{{ age(offer) }}</small>
             </div>
             <div class="sell">

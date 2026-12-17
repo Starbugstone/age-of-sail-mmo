@@ -47,6 +47,8 @@ describe('regional market events', () => {
     expect(before.lines![e.commodity]).toEqual(profile(town).line(e.commodity));
     const during = soloMarket(store, town, undefined, at(e.start + 20), soloEvents);
     const line = during.lines![e.commodity]!;
+    expect(posted(during, e.commodity)?.cause).toBe(config.kinds.find((kind) => kind.id === e.kind)!.cause);
+    expect(posted(before, e.commodity)?.cause).toBeUndefined();
     expect(line.value).toBeGreaterThan(before.lines![e.commodity]!.value);
     expect(line.target).toBeLessThan(before.lines![e.commodity]!.target);
     // The untouched line's balance plus the merchant units of the moment, sized from the event line.

@@ -42,7 +42,7 @@ final class MarketNotesController
             $captain = $this->pin->fromRequest($request, $id) ?? $this->captains->activeId($id) ?? throw MovementException::of('not_joined');
             if ($get) {
                 $port = $movement->findCaptains([$captain])[$captain]['town_walk']['port'] ?? null;
-                $result = ['offers' => $this->notes->inbox($captain), 'rumours' => is_string($port) ? $tavern->hear($port) : []];
+                $result = ['offers' => $this->notes->inbox($captain), 'rumours' => is_string($port) ? $tavern->hear($port, $id) : []];
             } else {
                 $data = $request->toArray();
                 $commandId = CommandInput::commandKey($data['commandId'] ?? null);

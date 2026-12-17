@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace App\Market;
 
 /**
- * @phpstan-type Line array{target:int,value:int,flow:int,swing:int}
+ * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,cause?:string}
  * @phpstan-type Band 'scarce'|'low'|'plenty'
- * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band}
+ * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band,cause?:string}
  *
  * @phpstan-import-type Stream from MerchantSupply
  *
@@ -395,6 +395,7 @@ final class MarketRules
 
         return [
             'buy' => $this->unit($line, $stock, true), 'sell' => $this->unit($line, $stock, false),
+            ...array_intersect_key($line, ['cause' => true]),
             'stockBand' => $this->band($stock, $target), 'roomBand' => $this->band(2 * $target - $stock, $target),
         ];
     }

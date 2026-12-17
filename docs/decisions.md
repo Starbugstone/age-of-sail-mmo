@@ -6,6 +6,10 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Market explanations travel with the observation
+
+Store the text in the existing snapshot so a later event or copy edit cannot change a captain's news. Regional rumours may announce a cause without figures. Port stock reports come from the reader's book. The global events response stays empty alongside the moves feed. No schema change or backfill is needed. Older clients ignore the optional field.
+
 ## 2026-12-17 — Market book always on online, with no toggle
 
 Online captains use their fleet’s dated observations for remote prices. Guests use the session book. The standalone lab retains full information. There is no administrator or player switch. The API omits the redundant mode flag, so deploy the client and API together. Existing setting rows are ignored and old audit entries remain readable.

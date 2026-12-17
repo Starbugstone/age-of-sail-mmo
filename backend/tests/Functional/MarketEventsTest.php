@@ -101,13 +101,16 @@ final class MarketEventsTest extends WebCase
 
         $tick = $e['start'] + 20;
         $this->at($tick);
-        $this->client->loginUser($this->user('Event Trader'));
+        $user = $this->user('Event Trader');
+        $this->client->loginUser($user);
         $this->postJson('/api/v1/movement/join', self::JOIN);
         self::assertResponseIsSuccessful();
         $this->client->request('GET', self::BOARD);
         $board = $this->json()['board'];
         $line = $board['lines'][$good];
         self::assertSame($rules->lines(self::VENICE, 1, $tick)[$good], array_intersect_key($line, $calm));
+        $cause = $rules->events()->kind($e['kind'])['cause'] ?? self::fail('Missing cause');
+        self::assertSame($cause, $line['cause']);
         self::assertGreaterThan($calm['value'], $line['value']);
         self::assertSame($calm['flow'], $line['flow'], 'Recovery speed is kept.');
         $merchant = $this->merchant($good, $line, $tick);
@@ -136,6 +139,13 @@ final class MarketEventsTest extends WebCase
         $later = $e['end'] + 7;
         $this->at($later);
         $after = static::getContainer()->get(PortMarket::class)->listings(self::VENICE, 1);
+        self::assertArrayNotHasKey('cause', $after[$good]['line']);
+        $departure = $tick * 1800000;
+        static::getContainer()->get(\App\Market\MarketBook::class)->observe($user->getId(), self::VENICE, $departure, 'hail', true, 'Swift');
+        $this->client->request('GET', '/api/v1/market-book');
+        $entry = $this->json()['entries'][self::VENICE];
+        self::assertSame($departure, $entry['observedAt']);
+        self::assertSame($cause, $entry['goods'][$good]['cause']);
         $calmNow = $rules->lines(self::VENICE, 1, $later)[$good];
         self::assertSame($calm, $calmNow, 'The event is over.');
         self::assertSame(self::clamp($calm, $rules->advance(self::VENICE, 1, $good, (int) $row['units'] - (int) $row['merchant_flow'], $tick, $later) + $this->merchant($good, $calm, $later)), $after[$good]['stock']);
@@ -168,17 +178,7 @@ final class MarketEventsTest extends WebCase
         self::assertNotSame('', $event['regionName']);
 
         $this->client->request('GET', '/api/v1/markets/events');
-        $now = $this->json()['serverTimeMs'];
-        $listed = array_column($this->json()['events'], null, 'key');
-        self::assertArrayHasKey($e['key'], $listed);
-        foreach ($listed as $event) {
-            self::assertLessThanOrEqual($now, $event['startMs'], 'Nothing is told before it starts.');
-        }
-        $future = array_filter($this->rules()->events()->between($e['start'] + 4, $e['start'] + 48 * 10), static fn (array $x): bool => $x['start'] > $e['start'] + 3);
-        self::assertNotSame([], $future);
-        foreach ($future as $x) {
-            self::assertArrayNotHasKey($x['key'], $listed);
-        }
+        self::assertSame([], $this->json()['events']);
     }
 
     public function testTheIndexCacheFollowsTheShiftsInForce(): void

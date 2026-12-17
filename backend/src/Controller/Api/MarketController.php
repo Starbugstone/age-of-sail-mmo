@@ -30,6 +30,7 @@ final class MarketController
 {
     public function __construct(
         private readonly MarketService $service,
+        private readonly \App\Market\MarketActivity $activity,
         private readonly CaptainPin $pin,
         #[Target('coastal_market.limiter')] private readonly RateLimiterFactoryInterface $limiter,
     ) {
@@ -121,7 +122,16 @@ final class MarketController
         try {
             $captainId = $this->pin->fromRequest($request, $id);
 
-            return new JsonResponse($action($id, $captainId), headers: ['Cache-Control' => 'private, no-store']);
+            $result = $action($id, $captainId);
+            if ($request->isMethod('GET')) {
+                if (isset($result['board']) || isset($result['leads'])) {
+                    $this->activity->record($id, 'desk');
+                } elseif (isset($result['offers'])) {
+                    $this->activity->record($id, 'survey');
+                }
+            }
+
+            return new JsonResponse($result, headers: ['Cache-Control' => 'private, no-store']);
         } catch (CaptainRefusal $e) {
             return ApiError::response($e->codeName, $e->getMessage(), 409);
         } catch (MarketRefusal $e) {

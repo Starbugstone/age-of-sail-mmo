@@ -6,7 +6,15 @@ import portGoods from '@shared/data/economy/port-goods.json';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import type { Town } from './chart';
 import { soloMerchant } from './merchantSupply';
-import { regionOf, soloEvents, targetRange, quietTicks, type RegionalEvents, type Shift } from './regionalEvents';
+import {
+  kindOf,
+  regionOf,
+  soloEvents,
+  targetRange,
+  quietTicks,
+  type RegionalEvents,
+  type Shift,
+} from './regionalEvents';
 import type { SoloStore } from './soloStore';
 export { cargoCapacityKg };
 export type GoodClass = 'staple' | 'speciality' | 'luxury';
@@ -125,7 +133,7 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
   }
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }
-export type Line = ReturnType<ReturnType<typeof profile>['line']>;
+export type Line = ReturnType<ReturnType<typeof profile>['line']> & { cause?: string };
 
 /** Mirror MarketRules::shifted: the one place an event touches a line. Flow and swing are kept. */
 export function shifted(line: Line, shift: Shift): Line {
@@ -181,7 +189,7 @@ export function rest(town: Pick<Town, 'id' | 'rank'>, id: string, tick: number, 
   return advance(town, id, profile(town).line(id).target, 0, tick, undefined, events);
 }
 export type Band = 'plenty' | 'low' | 'scarce';
-export type PublicQuote = { buy: number; sell: number; stockBand: Band; roomBand: Band };
+export type PublicQuote = { cause?: string; buy: number; sell: number; stockBand: Band; roomBand: Band };
 export type Offer = Partial<Observation> & PublicQuote & { port: string };
 
 export function stockBand(units: number, target: number): Band {
@@ -196,6 +204,7 @@ export function stockBand(units: number, target: number): Band {
  */
 export function publicQuote(line: Line, stock: number): PublicQuote {
   return {
+    ...(line.cause ? { cause: line.cause } : {}),
     buy: unitPrice(line, 'buy', stock),
     sell: unitPrice(line, 'sell', stock),
     stockBand: stockBand(stock, line.target),
@@ -401,6 +410,13 @@ export function soloMarket(
     merchant[id] = listing.merchant;
   }
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
+  // Session guests trade on the demo schedule. Freeze their explanation at the same tick as the quote.
+  const region = regionOf(town.id);
+  for (const event of events.between(tick, tick + 1)) {
+    const line = lines[event.commodity];
+    const cause = kindOf(event.kind)?.cause;
+    if (line && event.region === region && cause) lines[event.commodity] = { ...line, cause };
+  }
   if (order) {
     const { commodity: id, side, units } = order;
     const current = stock[id]!;

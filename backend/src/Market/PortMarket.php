@@ -50,6 +50,11 @@ final class PortMarket
         ];
         $line = $policy($default);
         $tick = $this->rules->tick(intdiv($nowMs, 1000));
+        // Attach explanations at projection time. Future arrivals must use this same historical clock.
+        $cause = $this->rules->events()->cause($port, $key, $tick);
+        if (null !== $cause && !isset($row['reserve_units'], $row['base_minor'])) {
+            $line['cause'] = $cause;
+        }
         $merchant = $this->rules->merchant($line, $streams, $nowMs);
         $units = [] === $row
             ? $this->rules->rest($port, $rank, $key, $tick)
