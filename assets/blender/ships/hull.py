@@ -86,12 +86,15 @@ def grime(s, t, tint=1.0):
 
 def runs(rows, lod, coaster, rng):
     """The swatch for each run of planking from keel to sheer, the same on both sides."""
-    # One broad tarred wale under the painted strake. The medium hull has wider runs.
-    wale = ((0.62, 0.70), (0.68, 0.70))[lod]
+    # One broad tarred wale under the painted strake. The medium hull has wider runs, so its
+    # wale and paint start where they meet the close hull's to within a third of a run: the
+    # two hulls dissolve into each other, and a wale at two heights shows as a stippled band.
+    wale = ((0.62, 0.70), (0.62, 0.63))[lod]
+    paint = (0.69, 0.68)[lod]
     plan = []
     for k in range(rows):
         t0 = k / rows
-        if 0.69 < t0 < 0.81:
+        if paint < t0 < 0.81:
             plan.append("umber" if coaster else "blue")
         elif t0 < 0.28 or wale[0] < t0 < wale[1]:
             plan.append("pitch")
@@ -133,7 +136,7 @@ def distance_hull(h, glass):
         (0, "pitch"),
         (0.27, "pitch"),
         (0.50, "tide"),
-        (0.67, "strake"),
+        (0.625, "strake"),
         (0.74, "pitch"),
         (0.80, "gilt"),
         (0.96, "blue"),
