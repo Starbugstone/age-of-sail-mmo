@@ -52,6 +52,26 @@ final class SignalRulesTest extends TestCase
         self::assertSame('lateen-coaster', $pilot['hullId']);
     }
 
+    public function testCircuitsMatchSoloTraffic(): void
+    {
+        $fleet = new MerchantFleet(self::DATA, $this->createStub(Connection::class));
+        $shipping = new Shipping(self::DATA, new ArrayAdapter(), $fleet);
+        $lanes = $shipping->catalogue();
+        /** @var list<array{route:int,slot:int,now:int,startMs:int,x:float,z:float,goods:string,destination:string,moving:bool}> $samples */
+        $samples = json_decode((string) file_get_contents(self::DATA.'/world/mediterranean/circuit-parity.json'), true, flags: \JSON_THROW_ON_ERROR);
+        foreach ($samples as $sample) {
+            $lane = $lanes[$sample['route']];
+            $ship = $fleet->generated($sample['route'], $sample['slot'], $lane);
+            $pose = $shipping->position($lane, $ship, $sample['now']);
+            self::assertSame($sample['destination'], $pose['destination']);
+            self::assertSame($sample['goods'], $pose['goods']);
+            self::assertSame($sample['startMs'], $pose['startMs']);
+            self::assertSame($sample['moving'], $pose['knots'] > 0);
+            self::assertEqualsWithDelta($sample['x'], $pose['x'], 0.001);
+            self::assertEqualsWithDelta($sample['z'], $pose['z'], 0.001);
+        }
+    }
+
     public function testCrossingsMatchSoloTraffic(): void
     {
         $fleet = new MerchantFleet(self::DATA, $this->createStub(Connection::class));

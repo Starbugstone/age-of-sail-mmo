@@ -5,6 +5,7 @@ function clearOfLane({ x, z }, line, buffer) {
       [bx, bz] = line[i];
     const dx = bx - ax,
       dz = bz - az;
+    if (!dx && !dz) continue;
     const t = Math.max(
       0,
       Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)),
@@ -14,7 +15,7 @@ function clearOfLane({ x, z }, line, buffer) {
   return true;
 }
 
-export function assignPatrols(routes, tiles, coast, inChart) {
+export function assignPatrols(routes, tiles, coast, inChart, patrolRoutes) {
   function station(line, time, seed) {
     const i = line.findIndex((p) => p[2] >= time);
     const [ax, az, start] = line[i - 1],
@@ -58,7 +59,9 @@ export function assignPatrols(routes, tiles, coast, inChart) {
 
   for (const [index, route] of routes.entries()) {
     // One pirate per four registry slots. Even a short lane can receive a reassigned pirate.
-    const count = Math.max(1, Math.floor((route.count + 1) / 4));
+    const count = patrolRoutes.includes(index)
+      ? Math.floor((route.count + 1) / 4)
+      : 1;
     // Keep the middle watch offshore and the outer watches near the
     // landfalls, including the Barbary ports and the Malta channel.
     const watches =

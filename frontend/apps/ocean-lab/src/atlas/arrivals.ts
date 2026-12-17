@@ -1,3 +1,4 @@
+import { timetable, phaseMs } from './fleet';
 import rules from '@shared/data/economy/port-arrivals.json';
 import data from '@shared/data/world/mediterranean/shipping.json';
 
@@ -30,7 +31,7 @@ export interface ArrivalHint {
 
 const levels = [...rules.levels].sort((a, b) => a.from - b.from) as { id: ArrivalLevel; from: number }[];
 export const arrivalRules = { windowMs: rules.windowMs, tickMs: rules.tickMs };
-const TURNAROUND_MS = 25000;
+
 const LABELS: Record<ArrivalLevel, string> = { quiet: 'Quiet lane', busy: 'Busy lane', crowded: 'Crowded lane' };
 
 export function levelFor(due: number): ArrivalLevel {
@@ -43,13 +44,12 @@ export function levelFor(due: number): ArrivalLevel {
 export function countArrivals(from: number, to: number): Record<string, number> {
   const due: Record<string, number> = {};
   data.routes.forEach((lane, route) => {
-    const cycle = 2 * lane.trip;
+    const cycle = 2 * lane.trip,
+      stops = timetable(lane);
     for (let slot = 0; slot < lane.count; slot += 4) {
-      const phase = Math.floor((2 * lane.trip * slot) / lane.count) + route * 7919;
-      for (const [port, offset] of [
-        [lane.b, phase - lane.trip + TURNAROUND_MS],
-        [lane.a, phase + TURNAROUND_MS],
-      ] as const) {
+      const phase = phaseMs(route, slot, lane);
+      for (const { port, departMs, dwellMs } of stops) {
+        const offset = phase - departMs + dwellMs;
         due[port] = (due[port] ?? 0) + Math.floor((to + offset) / cycle) - Math.floor((from + offset) / cycle);
       }
     }

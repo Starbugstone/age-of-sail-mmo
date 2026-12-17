@@ -128,6 +128,10 @@ function label(text, x, y, size, cls, parent) {
 
 // --- Chart and route lines.
 
+function routeLabel(route) {
+  return route.circuit ?? `${route.from} ↔ ${route.to}`;
+}
+
 function drawChart(map, routes) {
   region = map.region;
   svg.replaceChildren();
@@ -156,7 +160,7 @@ function drawChart(map, routes) {
     const bucket = BUCKETS.find(([max]) => route.ships <= max)[1];
     const line = el('polyline', { points, class: `lane-line ${bucket}` }, layers.lanes);
     const hit = el('polyline', { points, class: 'lane-hit', 'data-route': route.id }, layers.hits);
-    el('title', {}, hit).textContent = `${route.from} ↔ ${route.to}: ${route.ships} ships`;
+    el('title', {}, hit).textContent = `${routeLabel(route)}: ${route.ships} ships`;
     lanes.set(route.id, { route, line });
   }
   fit();
@@ -227,7 +231,7 @@ function renderPanel(data) {
   if (panel.dataset.key !== key) {
     panel.dataset.key = key;
     rows.clear();
-    const h2 = html('h2', { id: 'route-title' }, `${data.from} ↔ ${data.to} · ${data.ships.length} ships`);
+    const h2 = html('h2', { id: 'route-title' }, `${routeLabel(data)} · ${data.ships.length} ships`);
     const links = html('p', { class: 'links compact', id: 'route-links' });
     html('a', { href: url(root.dataset.editUrl, { lane: data.route }) }, 'Create NPC on this route', links);
     html('a', { href: url(root.dataset.marketsUrl, { port: data.a }) }, `${data.from} market`, links);
@@ -323,7 +327,7 @@ function selectRoute(id, frameIt) {
     markers.clear();
     const lane = lanes.get(id).route;
     panel.dataset.key = '';
-    panel.replaceChildren(html('h2', { id: 'route-title' }, `${lane.from} ↔ ${lane.to}`), html('p', { class: 'muted' }, 'Loading ships…'));
+    panel.replaceChildren(html('h2', { id: 'route-title' }, routeLabel(lane)), html('p', { class: 'muted' }, 'Loading ships…'));
   }
   if (laneSelect && laneSelect.querySelector(`option[value="${id}"]`)) laneSelect.value = String(id);
   reframe = frameIt ? 'route' : null;

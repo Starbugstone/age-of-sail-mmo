@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
+import circuits from '@shared/data/world/mediterranean/circuit-parity.json';
 import crossings from '@shared/data/world/mediterranean/shipping-parity.json';
 import shipping from '@shared/data/world/mediterranean/shipping.json';
 import { ports, spawn } from './geography';
-import { company, sailDye } from './fleet';
+import { company, phaseMs, sailDye } from './fleet';
 import { soloTraffic, trafficSample } from './traffic';
 
 it('matches the server identities and preserves faction when the harbourmaster renames a ship', () => {
@@ -99,7 +100,24 @@ it('bounds generated shuttles, detours and fleet size while serving all major po
   const calls = new Map<string, number>();
   const pairs = new Set<string>();
   let total = 0;
-  for (const { a, b, line, count, tier } of shipping.routes) {
+  const major = new Set<string>();
+  for (const { a, b, line, count, tier, stops } of shipping.routes) {
+    total += count;
+    if (tier !== 'coastal') for (const id of stops?.map((s) => s.port) ?? [a, b]) major.add(id);
+    if (stops) {
+      expect(line.at(-1)!.slice(0, 2)).toEqual(line[0]!.slice(0, 2));
+      for (const [i, stop] of stops.entries()) {
+        const next = stops[i + 1];
+        const leg = line.filter(
+          (p) => p[2]! >= stop.departMs && p[2]! <= (next?.departMs ?? line.at(-1)![2]!) - (next ?? stops[0]!).dwellMs,
+        );
+        const gap = (p: number[], q: number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!);
+        expect(leg.slice(1).reduce((sum, p, j) => sum + gap(leg[j]!, p), 0)).toBeLessThanOrEqual(
+          2.5 * gap(leg[0]!, leg.at(-1)!),
+        );
+      }
+      continue;
+    }
     const pair = [a, b].sort().join('/');
     expect(pairs.has(pair)).toBe(false);
     pairs.add(pair);
@@ -110,13 +128,12 @@ it('bounds generated shuttles, detours and fleet size while serving all major po
     if (pair !== 'gn-259289/gn-261721')
       expect(length, pair).toBeLessThanOrEqual((tier === 'coastal' ? 2.5 : 1.6) * gap(line[0]!, line.at(-1)!));
     expect(count).toBeLessThanOrEqual(44);
-    total += count;
   }
-  for (const { town } of ports) if (town.rank === 1) expect(calls.has(town.id), town.name).toBe(true);
+  for (const { town } of ports) if (town.rank === 1) expect(major.has(town.id), town.name).toBe(true);
   expect(Math.max(...calls.values())).toBeLessThanOrEqual(3);
   expect([...calls.values()].filter((n) => n > 1).length).toBeGreaterThan(ports.length / 2);
-  expect(total).toBeLessThanOrEqual(37172);
-  expect(Object.keys(shipping.tiles).length).toBeLessThanOrEqual(11000);
+  expect(total).toBeLessThanOrEqual(38000);
+  expect(Object.keys(shipping.tiles).length).toBeLessThanOrEqual(12500);
 });
 
 it.each(crossings)('matches server crossing $route at sea', ({ route, startMs, x, z, hullId, role, destination }) => {
@@ -125,3 +142,17 @@ it.each(crossings)('matches server crossing $route at sea', ({ route, startMs, x
   expect(ship.x).toBeCloseTo(x, 3);
   expect(ship.z).toBeCloseTo(z, 3);
 });
+
+it.each(circuits)(
+  'matches circuit $route slot $slot at $now',
+  ({ route, slot, now, startMs, x, z, goods, destination, moving }) => {
+    const lane = shipping.routes[route]!;
+    if (company(route * 128 + slot + 1).faction === 'Merchants') {
+      expect(now - ((now + phaseMs(route, slot, lane)) % (2 * lane.trip))).toBe(startMs);
+    }
+    const ship = trafficSample({ route, slot, startMs }, { x: 0, z: 0 }, now);
+    expect(ship).toMatchObject({ moving, passage: { goods, destination } });
+    expect(ship.x).toBeCloseTo(x, 3);
+    expect(ship.z).toBeCloseTo(z, 3);
+  },
+);

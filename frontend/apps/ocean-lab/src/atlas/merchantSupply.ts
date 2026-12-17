@@ -1,3 +1,4 @@
+import { timetable, phaseMs } from './fleet';
 import rules from '@shared/data/economy/coastal-markets.json';
 import data from '@shared/data/world/mediterranean/shipping.json';
 import { fnv1a32 } from './fishing';
@@ -15,7 +16,7 @@ import { fnv1a32 } from './fishing';
 export type Stream = [number, number, number, number, number, number, number, number];
 
 export const merchantWindowMs = rules.merchants.windowSeconds * 1000;
-const TURNAROUND_MS = 25000;
+
 const FOREVER = Number.MAX_SAFE_INTEGER;
 
 /** The most a call carries: lotPercent of the line's target, rounded, at least one unit. */
@@ -51,18 +52,19 @@ export function portStreams(port: string): Record<string, Stream[]> {
   const calls = (data.calls as Record<string, number[]>)[port] ?? [];
   for (const route of calls) {
     const lane = data.routes[route]!;
-    const cycle = 2 * lane.trip;
+    const cycle = 2 * lane.trip,
+      stops = timetable(lane);
     for (let slot = 0; slot < lane.count; slot += 4) {
       // Same id and phase as MerchantFleet::generated and arrivals.ts.
       const ship = route * 128 + slot + 1,
-        phase = Math.floor((2 * lane.trip * slot) / lane.count) + route * 7919;
-      for (const [at, good, kind, offset, sign] of [
-        [lane.a, lane.outbound, 0, phase, -1],
-        [lane.a, lane.inbound, 1, phase + TURNAROUND_MS, 1],
-        [lane.b, lane.inbound, 2, phase - lane.trip, -1],
-        [lane.b, lane.outbound, 3, phase - lane.trip + TURNAROUND_MS, 1],
-      ] as const)
-        if (at === port) (streams[good] ??= []).push([ship, kind, offset, cycle, sign, 0, FOREVER, route]);
+        phase = phaseMs(route, slot, lane);
+      for (const [i, stop] of stops.entries()) {
+        if (stop.port !== port) continue;
+        const offset = phase - stop.departMs;
+        const previous = stops.at(i - 1)!;
+        (streams[stop.goods] ??= []).push([ship, 2 * i, offset, cycle, -1, 0, FOREVER, route]);
+        (streams[previous.goods] ??= []).push([ship, 2 * i + 1, offset + stop.dwellMs, cycle, 1, 0, FOREVER, route]);
+      }
     }
   }
   byPort.set(port, streams);

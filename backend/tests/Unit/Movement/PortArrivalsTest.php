@@ -90,23 +90,23 @@ final class PortArrivalsTest extends TestCase
         $shipping = new Shipping(self::dir(), $cache, $fleet);
         $lanes = $shipping->catalogue();
         $t0 = 1797163200000;
-        foreach ([0, 1, 345, \count($lanes) - 1] as $route) {
+        foreach ([0, 1, 345, ...array_keys(array_filter($lanes, static fn (array $lane) => isset($lane['stops'])))] as $route) {
             $lane = $lanes[$route];
             $ship = $fleet->generated($route, 4, $lane);
             $counted = PortArrivals::count([$route => $lane], [$ship], $t0, $t0 + 2 * $lane['trip']);
-            // Walk the same two round trips second by second through Shipping::position(): an
-            // arrival is the moment a moving ship stops at the end of its line.
-            $seen = [$lane['a'] => 0, $lane['b'] => 0];
+            // Walk one full cycle and count each transition from sailing to unloading.
+            $ports = array_column(Shipping::stops($lane), 'port', 'name');
+            $seen = array_fill_keys($ports, 0);
             $before = $shipping->position($lane, $ship, $t0);
             for ($t = $t0 + 1000; $t <= $t0 + 2 * $lane['trip']; $t += 1000) {
                 $now = $shipping->position($lane, $ship, $t);
                 if ($before['knots'] > 0 && 0.0 === $now['knots']) {
-                    $port = $now['destination'] === $lane['to'] ? $lane['b'] : $lane['a'];
+                    $port = $ports[$now['destination']];
                     ++$seen[$port];
                 }
                 $before = $now;
             }
-            self::assertSame(2, array_sum($seen), 'Route '.$route);
+            self::assertSame(\count($ports), array_sum($seen), 'Route '.$route);
             self::assertEquals($seen, $counted, 'Route '.$route);
         }
     }
