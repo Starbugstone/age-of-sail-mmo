@@ -6,6 +6,26 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Living-world direction, fleet bank and plan order
+
+The maintainer reviewed the game's direction in a brainstorming session. The [living-world plan](living-world-plan.md) sets out the phases, steps and checks. Every number is a tuning default.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Fleet model | The player is an admiral building a fleet. The account's first captain is the admiral and can never be retired. | Faction, reputation, market knowledge and the bank belong to the player. Each ship's captain keeps their own purse, hold and entrepôt. |
+| Faction standing | Per player, not per captain. Today's per-captain standing (`SignalService::standing`) is a bug. | [Phase 0](living-world-plan.md#phase-0-decisions-and-baseline): one standing row per account, account rows locked before captain rows, daily rewards per account, standings reset to neutral. |
+| Purse, hold, entrepôt | Stay per captain. | Pooling them would open exploits. Goods always travel by sea. |
+| Fleet bank | A per-player bank in major ports (the 32 rank-1 settlements). A docked captain in a live session can deposit or withdraw. Withdrawals pay a 1 % fee. No transfers between players and no bank for guests. Every bank town admits both factions, so there is no separate fence for pirates. | [Phase 1](living-world-plan.md#phase-1-fleet-bank-and-paid-commissioning). The fee removes silver from the economy. Major ports gain a role. |
+| Starting silver | Only the admiral receives the starting purse. Later captains are paid for from the bank. | Commissioning, depositing and retiring can no longer create silver. |
+| Pirate tolls | NPC pirates often demand silver for safe passage from Merchant ships sailing online. With too little silver aboard, they take cargo up to the minimum toll. | [Phase 3](living-world-plan.md#phase-3-pirate-tolls-on-silver-aboard). Silver aboard is at risk and banked silver is not, which gives merchants a reason to bank. |
+| Offline voyages | A ship on an offline voyage cannot be attacked. A ship in a fight, pursued, near a hostile ship or just out of combat cannot go offline. | [Phase 2](living-world-plan.md#phase-2-offline-voyages-are-safe). |
+| Market knowledge | A per-player market book of dated observations stored on the server, tested behind a flag. A new account knows its home port and 3 nearby ports. | [Phases 4–6](living-world-plan.md#phase-4-market-book-fog-of-markets), with an A/B playtest against full information before the decision to keep it. |
+| Selling information | Notes can be given or sold, only between players of the same faction. Sales have a price cap and daily limits on notes sold and bought. | [Phase 5](living-world-plan.md#phase-5-information-spreads). The limits make mule accounts harder. |
+| PvP | No real-time reflex PvP on shared hosting. A tactical 1v1 spike may follow the PvE encounter engine. Fleet battles need the push gateway and a separate decision. | Replaces "PvP is not a committed future feature" in [game-design.md](game-design.md) and the "no PvP" lines in [pve.md](pve.md) and AGENTS.md once phase 10 is reached. Until then alpha stays PvE. |
+| Kraken | A timed event run by the server, announced in advance, that several captains can fight at once. For now the reward is split equally among the captains in the fight when it ends, each share rounded up to a whole coin. Prototyped first in the lab. | [Phases 8–9](living-world-plan.md#phase-8-kraken-prototype-in-the-lab). |
+| Towns | Every town is generated from a code. The main ports are the 32 home ports a new captain chooses from. No port is the single main one. Each gets a hand-written override, built in batches. | [Track T](living-world-plan.md#track-t-town-codes-v2). |
+| Order | Fleet standing, the bank, offline safety and pirate tolls are built first, then the market book. | [Order](living-world-plan.md#order). [roadmap.md](roadmap.md) is superseded by the plan for these items. |
+
 ## 2026-12-17 — Scene light budget and analytic stern lanterns
 
 | Topic | Decision | Consequence |

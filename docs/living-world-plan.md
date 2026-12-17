@@ -1,0 +1,377 @@
+# Living-world plan: market knowledge, combat and towns
+
+Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorming session. Once it is approved it replaces the order in [roadmap.md](roadmap.md), which still describes the 12 December priorities. Every number is a tuning default.
+
+## Goals
+
+- A player logs in for 5 to 10 minutes, docks, trades on what their captains have learned and sends them on long voyages again.
+- Trading is a judgement on dated, partial information, not a lookup in a complete table. Talking to NPC ships and to other players is worth doing.
+- Merchants and pirates come into conflict. Cannon fights and PvE (kraken first) follow once ships can carry cannons.
+- Main ports are distinctive, and every other town is generated from a code.
+
+## Order
+
+| Phase | Deliverable                                                                    | Depends on |
+| ----- | ------------------------------------------------------------------------------ | ---------- |
+| 0     | Decisions recorded, fleet standing per player (bug fix), baseline playtest     | none       |
+| 1     | Fleet bank in major ports, paid commissioning of new captains                  | 0          |
+| 2     | Offline voyages cannot be attacked, rules for going offline                    | none       |
+| 3     | Pirate tolls on silver aboard (the reason to bank)                             | 1, 2       |
+| 4     | Market book: per-player knowledge, docking snapshots, map layer, behind a flag | 0          |
+| 5     | Information spreads: NPC hails, player notes with sale limits, rumours         | 4          |
+| 6     | Prices with causes, fog A/B playtest, keep-or-drop decision                    | 5          |
+| 7     | Cannons, powder and shot: equipment with weight and cost                       | none       |
+| 8     | Kraken prototype in the lab (local authority)                                  | 7          |
+| 9     | Server encounter engine and an announced group kraken                          | 2, 8       |
+| 10    | 1v1 PvP spike, gated on measurements                                           | 9          |
+| T     | Town codes v2 and main-port overrides (parallel track)                         | none       |
+
+Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 4–6 are the trading track. Phase 7 and track T can run alongside them in separate worktrees. Each phase ends with `make check` and `make backend-check` passing, plus the checks listed for that phase.
+
+---
+
+## Phase 0: decisions and baseline
+
+**Steps**
+
+1. Add entries to [decisions.md](decisions.md) (recorded on 2026-12-17, see [living-world direction](decisions.md#2026-12-17--living-world-direction-fleet-bank-and-plan-order)):
+   - PvP: no real-time reflex PvP on shared hosting. A tactical 1v1 spike is allowed after the PvE encounter engine. Fleet battles need the Oracle push gateway and a separate decision. Update the "no PvP" lines in [AGENTS.md](../AGENTS.md) and [pve.md](pve.md) to match.
+   - A ship on an offline voyage cannot be attacked (phase 2).
+   - The market book is per account, shared by its captains, and stored on the server (phase 4).
+   - Towns are generated from a code, and main ports add a hand-written override (track T).
+   - **The fleet bank** (phase 1) and **pirate tolls** (phase 3).
+   - **The fleet model**: the player is an admiral who builds a fleet. The account's first captain is the admiral, and later captains command the fleet's other ships. Faction and reputation belong to the player (the fleet), not to each captain.
+2. **Fix faction standing to be per player (bug).** Today `SignalService::standing()` reads the latest `signal` receipt of one captain and locks only that captain's row, so each captain has their own reputation and faction.
+   - Store standing per account: one `fleet_standing` row per user (reputation, paid today, sequence, last applied time), or read the receipts of all the account's captains as a single chain. The row is preferred, because reading the chain gets more expensive as the number of captains grows.
+   - Lock order for a signal: the account's standing row first, then the captain row. Two captains in two tabs signalling at once must not both read sequence N and write N + 1.
+   - The daily paid limit and the per-ship cooldown apply to the whole fleet, so extra captains don't multiply the rewards.
+   - Migration: nothing is released, so reset everyone to neutral rather than merge per-captain values. Write the rollback.
+   - Update [piracy.md](piracy.md), [captains.md](captains.md) and the captain dialog, which currently shows standing per captain.
+3. Mark [roadmap.md](roadmap.md) as superseded by this plan and correct its status table: accounts, shared markets, movement sync, offline voyages and weather exist.
+4. Run a baseline playtest of today's trading with full information, with at least 3 players and 45 minutes each. Record:
+   - time to the first profitable trade
+   - profit per hour of play
+   - share of trades sold at a loss
+   - number of trade-desk and survey requests per trade
+   - one sentence from each player on why they picked their route
+
+**Checks for the standing fix**
+
+- PHPUnit: a signal by captain B changes the standing captain A sees, on the same account.
+- PHPUnit (integration, two connections): two captains of one account signal at the same moment. One wins, the other gets `standing_changed`, and the sequence has no gap or duplicate.
+- PHPUnit: the daily paid limit is reached once per account, not once per captain.
+- PHPUnit: the migration's rollback restores the previous schema.
+- Online journey `journeys-factions`: two tabs with two captains, one demands tribute, and the other tab shows the new standing after its next sync.
+
+**Verifiable result**: the decision entries are merged to `develop`. Every captain of an account always shows the same faction and reputation. The baseline numbers are recorded as a table in this file, and phase 6 compares against them.
+
+---
+
+## Phase 1: fleet bank and paid commissioning
+
+Purse, hold and entrepôt stay **per captain**: pooling them would open exploits. Silver alone can move between captains, through a bank that belongs to the player ([decided](#answers-2026-12-17)). Goods still have to be carried by sea.
+
+**Steps**
+
+1. **Data definition.** `shared/data/economy/bank.json`: which ports have a bank (default: the 32 rank-1 settlements, the same list as the home ports; every bank town admits **both factions**, so Pirate players need no separate fence), the withdrawal fee (`withdrawFeeBp`, default 100 = 1 %, rounded up to a whole coin) and the cost of commissioning a captain (`commissionCostMinor`).
+2. **Storage.** Migration for `fleet_bank (user_id PK, balance_minor, revision)` with rollback. Balances are integers in minor units. Every movement writes ledger lines for both sides, and the fee goes to a sink line. Nothing is released, so existing captains keep their purses and every bank starts at zero.
+3. **Deposit and withdraw.** `POST /api/v1/bank/deposit` and `/withdraw` with `commandId` and `amountMinor`. Allowed only when all of these are true:
+   - the captain is the active captain of a live session (never a captain on an offline voyage)
+   - the captain is docked, checked under the movement row lock
+   - the port has a bank
+   - the amount is positive and no more than the purse (deposit) or the balance (withdrawal, fee included)
+4. **Locks.** Account-level rows first in a fixed order (fleet standing, then the bank), then the captain, then the existing trade order. Document the order in [economy.md](economy.md) next to the trade locks. Two tabs withdrawing at once must not overdraw the bank.
+5. **Starting silver and commissioning.** Only the admiral (the account's first captain) receives the starting purse. Each later captain costs `commissionCostMinor`, debited from the bank when commissioning. With too little in the bank, the commission is refused with the amount missing. This removes the commission, deposit and retire loop.
+6. **The admiral.** The account's first captain is the admiral and **can never be retired**. When retirement is built, it refuses the admiral, and the admiral cannot be transferred or replaced. Both factions can dock at every bank town: when port admission rules arrive, a rank-1 port never refuses either faction.
+7. **No transfers between players.** The bank has no endpoint that names another account. Guests have no bank.
+8. **Client.** A bank counter in major ports (ashore and in the port menu) shows the balance, the fee before confirming and the last movements. The chart marks ports with a bank, with a text label. `/account/captains` shows the bank balance and the cost of the next captain.
+
+**Checks**
+
+- PHPUnit unit: fee rounding at the edges (1 coin, amounts that are not a multiple of 100, the maximum balance).
+- PHPUnit integration (two connections): two captains of one account withdraw at the same moment. The bank never goes negative, and the ledger invariant holds (purses + bank + fees equal the total before).
+- PHPUnit: the same `commandId` retried returns the stored result and moves silver once.
+- PHPUnit functional: refusals when at sea, docked at a port without a bank, on an offline voyage, for a guest, and when the amount is too high.
+- PHPUnit: a second captain receives no starting purse, and commissioning debits the bank exactly once or is refused.
+- PHPUnit: a Pirate-faction player and a Merchant-faction player can both deposit and withdraw at every bank town. Every bank port is a rank-1 settlement.
+- PHPUnit: the admiral is the account's first captain, and any attempt to retire it is refused.
+- Online journey `journeys-bank`: captain A docks in Venice and deposits. Captain B, in another tab and docked in Genoa, withdraws. The balance and both purses match after reloading.
+
+**Verifiable result**: silver moves between one player's captains only through a bank, while docked in a major port, with a fee. Commissioning more captains no longer creates silver.
+
+---
+
+## Phase 2: offline voyages are safe
+
+**Steps**
+
+1. A ship whose voyage is in the offline state cannot be targeted by any encounter, hail demand, tribute or attack. Other players see it with an "under way, offline" marker.
+2. Going offline is refused when:
+   - the ship is in an encounter
+   - the ship is pursued
+   - a hostile ship is within `offlineHostileKm` (default 3 km)
+   - the ship has been in combat within the last `offlineCooldownS` (default 120 s)
+
+   The refusal says why.
+
+3. Coming back online during a voyage clears the protection at the next server sync.
+
+**Checks**
+
+- PHPUnit: each refusal reason, each at its boundary.
+- PHPUnit: an encounter command that targets an offline ship is rejected with no state change.
+- Online journey: start an offline voyage, then try to target the ship from a second browser, and confirm the action is unavailable.
+
+**Verifiable result**: no server path can damage, board or take cargo from a ship on an offline voyage, and closing the tab never escapes a fight.
+
+---
+
+## Phase 3: pirate tolls on silver aboard
+
+The reason to bank: pirates often demand silver for safe passage ([decided](#answers-2026-12-17)). Silver aboard is at risk, and silver in the bank is not.
+
+**Steps**
+
+1. **Data definition.** In [`factions.json`](../shared/data/economy/factions.json): `tollPercent` (default 20 % of the purse aboard), `tollMinMinor`, `tollMaxMinor`, `safePassageMs` (how long a paid patrol leaves the captain alone) and `tollChancePerChallenge`.
+2. **Demand.** When an NPC pirate patrol challenges a Merchant player's ship (the existing challenge range, 800 m), the server may attach a toll demand with a deadline. Only ships sailing online can receive one (phase 2). Pirate-faction players are never tolled by NPC pirates.
+3. **Answers.**
+   - **Pay**: silver moves from the purse aboard to a sink through the ledger, and that patrol gives safe passage for `safePassageMs`.
+   - **Refuse or run**: the existing challenge and pursuit rules in [piracy.md](piracy.md) apply. Real cannon fights come in phase 9.
+   - **No reply before the deadline** counts as a refusal.
+4. **An empty purse.** With less than `tollMinMinor` aboard, the patrol takes cargo up to that value instead, starting with the lightest valuable goods. Decided on 2026-12-17 ([answers](#answers-2026-12-17)).
+5. **Client.** A clear demand panel with the amount, the deadline and what refusing means. A line in the voyage log. The bank counter reminds the player how much silver is aboard before sailing.
+
+**Checks**
+
+- PHPUnit: the toll is computed from the purse **at the moment of the demand**, within the minimum and maximum. Paying twice under retry debits once. A payment after the deadline is refused.
+- PHPUnit: no demand for a ship on an offline voyage, for a docked ship, or for a Pirate-faction player. Safe passage blocks a new demand from the same patrol until it expires.
+- PHPUnit: the cargo fallback never takes more than the minimum value and keeps the hold consistent.
+- Online journey: sail past a patrol with silver aboard, get a demand, pay, and see the purse and the voyage log.
+
+**Verifiable result**: a merchant who sails with a full purse can lose part of it to pirates, a merchant who banked first cannot, and every toll is in the ledger.
+
+---
+
+## Phase 4: market book (fog of markets)
+
+Each account keeps one book. A captain who docks writes an exact snapshot of that port. When the flag is on, the trade desk, leads, product search and survey read the book instead of the live world. The market at the port where you are docked always shows live prices.
+
+**Steps**
+
+1. **Data definition.** `shared/data/economy/market-book.json` holds the flag defaults, the age bands for the map (fresh < 6 h, recent < 48 h, old < 14 days, stale beyond) and the source types (`docked`, `hail`, `shared`, `rumour`).
+2. **Storage.** Migration for `market_book_entry (account_id, port_id, observed_at, source, source_ref, snapshot JSON)`, unique on `(account_id, port_id)`. The snapshot holds buy, sell and stock band per listed good. Write the rollback.
+3. **Write rule.** Use an upsert that keeps the newer `observed_at`. Older information never overwrites newer, whichever captain or request arrives first. Document the lock: a single statement, no read-then-write.
+4. **Sources in this phase.**
+   - Docking (`/api/v1/movement/dock/{port}`) writes the snapshot inside the docking transaction.
+   - Arrival during an offline voyage: when catch-up materialises an arrival, write the snapshot **at the arrival time**, priced from the market state at that time (or the nearest half-hour tick).
+5. **Flag.** `GameSettings` gets `marketFog` (off, on), with an admin toggle and an audit event. With the flag off, behaviour is unchanged.
+6. **API.** `GET /api/v1/market-book` returns the whole book, or `?port=`. With the flag on, `leads`, `product`, `product/survey` and the trade desk rank only from the book, and every row carries `observedAt` and `source`.
+7. **Client.**
+   - A chart layer colours each port by the age band of its entry, with a text label (not colour alone).
+   - Filtering by good shows the price and its age ("timber 42 · 3 d · Bianca").
+   - The trade desk shows the age on each line.
+   - New-account seeding ([decided](#answers-2026-12-17)): the captain's home port plus 3 nearby ports of rank 1 or 2, marked `seeded`. Pick the nearest ones that are at least `seedSpacingKm` (default 50 km) from the home port and from each other, so the player doesn't get suburbs. With today's atlas this gives Venice → Piran, Pula, Rimini; Barcelona → Tarragona, Roses, Palma; Istanbul → Gemlik, Derince, Bandırma. A later captain's home port is added to the shared book the same way.
+
+**Checks**
+
+- PHPUnit unit: the upsert keeps the newest entry when an older and a newer observation arrive in either order.
+- PHPUnit integration: two captains of one account dock at the same port concurrently, leaving one row with the latest time.
+- PHPUnit integration: an offline voyage arriving at 14:05 server time while the account is signed out writes an entry with `observed_at` 14:05, and the book shows it at the next sign-in.
+- PHPUnit functional:
+  - With the flag on, `leads` never returns a port missing from the book, and never a price newer than the entry.
+  - Account A cannot read account B's book.
+  - Guests get a book that lasts only for the session and is never saved.
+- PHPUnit functional: with the flag off, the responses of `leads`, `product` and `survey` are byte-identical to the current tests.
+- PHPUnit: the seeding picks 3 ports that respect the spacing for each of the 32 home ports, and every pick is reachable by sea.
+- Vitest: age-band labelling at band edges and with a skewed clock (age uses server time).
+- Online journey (`make journeys-online`, new `journeys-market-book`): sign in, dock at port A, see A as fresh on the chart, see a port never visited as unknown, sail to B, dock, see both.
+
+**Verifiable result**: a captain in a fresh account can only trade on knowledge they have gathered, every price shown has an age and a source, and turning the flag off restores today's behaviour exactly.
+
+---
+
+## Phase 5: information spreads
+
+**Steps**
+
+1. **NPC hail.** Hailing an NPC merchant (`/api/v1/movement/hail/{target}`) adds that ship's last port of call to the book as `source: hail`, with `observed_at` set to when the ship left that port. A rival faction gives nothing, or a deliberately vague line. One entry per ship per voyage, so repeated hails give no extra information.
+2. **Player notes** ([decided](#answers-2026-12-17)). Two players docked in the same port, or within hail range at sea, can give or sell one port entry or the whole book, **only within the same faction**.
+   - The faction is that of each **player** (fleet standing from phase 0, with Pirates below zero reputation). It is checked when the offer is made and again when it is accepted, because standing can change in between.
+   - The receiver keeps the original `observed_at` and gets `source: shared` with the giver's display name.
+   - A sale moves silver between the two captains' purses through the ledger, with an idempotent command key. The seller's own book is unchanged.
+   - **Limits against mule accounts** ([decided](#answers-2026-12-17)), in `market-book.json`: a maximum price per note (`noteMaxPriceMinor`), a maximum number of notes **sold** per player per UTC day (`notesSoldPerDay`, default 10) and a maximum number **bought** per player per UTC day (`notesBoughtPerDay`, default 10). Giving a note for free has no silver limit. Every sale writes an audit event so administrators can spot a pattern.
+3. **Rumours.** The tavern in a port lists up to three rumours that give a direction without numbers ("Ragusa is short of timber"). They come from active [regional events](economy.md#regional-market-events) and stock bands within a radius. The text comes from templates in shared data. No LLM.
+4. **Client.** A news panel when docking: what the captain brought back, which entries are new or replaced, and the rumours heard.
+
+**Checks**
+
+- PHPUnit: a hail never writes an `observed_at` later than the NPC's departure from that port. A second hail on the same voyage writes nothing.
+- PHPUnit: a shared note never replaces a newer entry the receiver already has. A note bought with silver debits and credits once under retry (ledger invariant test).
+- PHPUnit: a sale above `noteMaxPriceMinor` is refused. The 11th sale of the UTC day is refused for the seller, and the 11th purchase for the buyer, even when the two captains belong to different players. Two sales racing at the limit leave the count exactly at the limit.
+- PHPUnit: an offer between a Merchant and a Pirate is refused. An offer accepted after the giver's standing flipped faction is refused, and no silver moves.
+- PHPUnit: a rumour never names a price, and only names an event that is active or due within 12 h.
+- Two-browser online journey: player A docks at C and shares C with player B, who sees C with A's name and A's time.
+
+**Verifiable result**: a player can plan a profitable trip to a port none of their captains has visited, using a hail or a note, and the chart shows where each piece of information came from.
+
+---
+
+## Phase 6: prices with causes and the fog decision
+
+**Steps**
+
+1. Make every regional event visible as a cause: the book entry and the rumour say why a price moved (harvest, shipbuilding, raid, blockade).
+2. Remove the global, omniscient views from the fog build: survey across the whole map and leads with no range limit.
+3. **A/B playtest**: the same players and the same 45-minute protocol as phase 0, once with `marketFog` on and once off, in alternating order.
+
+**Checks**
+
+- The phase 0 metrics, recorded again for both conditions.
+- Additional metrics: hails and notes per hour, and the share of trades made on information more than 24 h old.
+
+**Verifiable result and gate**: a decision entry that keeps, tunes or drops the fog, based on the recorded numbers and the players' sentences. If it is kept, the flag defaults to on and the full-information code paths are scheduled for removal.
+
+---
+
+## Phase 7: cannons as equipment
+
+**Steps**
+
+1. **Data definition.** `shared/data/ships/guns.json` defines gun types (for example 4-pounder and 6-pounder) with mass, cost, crew needed, range, reload and damage. Each hull gets gun slots per side.
+2. **Goods.** Powder and shot become trade goods in `goods.json`, made in specific regions. They have mass and are consumed when firing.
+3. **Fitting.** Buying and fitting guns happens at the shipyard on the server, through the ledger with an idempotent command. The loadout is stored per ship.
+4. **Physics.** Gun mass counts towards displacement and handling through the existing cargo-mass path, so a heavily armed ship is slower.
+5. **Visuals.** Gun ports and guns on the hull models, visible on other players' ships.
+
+**Checks**
+
+- PHPUnit: fitting a gun debits silver once under retry. Fitting beyond the slots or the crew limit is refused.
+- Vitest and the PHP parity replay (`tools/sailing/check-parity.mjs`): the same loadout gives the same speed in TypeScript and PHP. A full gun deck measurably reduces top speed against an empty one.
+- Journey `journeys-shipyard`: fit guns, reload the page, and the guns are still fitted and visible.
+
+**Verifiable result**: a captain can buy, fit and carry cannons and shot, can see the cost in speed and hold space, and the server owns all of it.
+
+---
+
+## Phase 8: kraken prototype in the lab
+
+This is a local prototype, like the existing pirate patrol, to test the feel before building server code. Direction ([answers](#answers-2026-12-17)): the kraken is a **timed event run by the server, announced in advance**, and **several captains can fight it at the same time**. The prototype tests the fight itself, starts from a URL parameter, and can add local AI ships to stand in for other captains so a group fight can be judged.
+
+**Steps**
+
+1. **Data definition.** `shared/data/pve/kraken.json` holds health, attacks, telegraph times (6–10 s), reload (8–15 s) and damage.
+2. **Actions.** Telegraphed attacks: tentacle grab, hull slam, dive. The player can brace, fire one side, steer away or repair. The ship has to be turned to bring its guns to bear.
+3. **Visuals and sound.** Rising water, tentacles, cannon flashes, damage to the hull and sails. All cosmetic, with reduced-motion support.
+4. **Results.** Retreat, sinking (a recoverable setback, as in the pirate recap) and a reward.
+
+**Checks**
+
+- Vitest: the encounter rules are deterministic from a seed (the same inputs give the same outcome), and no attack resolves before its telegraph ends.
+- Lab journey: start the encounter with a URL parameter, survive one telegraph by bracing, fire a broadside, retreat.
+- Frame-time measurement on the medium preset during the encounter, compared with open sea.
+
+**Verifiable result and gate**: a maintainer playtest decides whether the fight is fun at telegraph and reload times that short polling can carry. The tuned numbers are recorded.
+
+---
+
+## Phase 9: server encounter engine and an online kraken
+
+Build the design in [pve.md](pve.md#request-driven-encounter-simulation).
+
+**Steps**
+
+1. **Kraken as a timed event.** Kraken windows follow a deterministic schedule derived from a seed and UTC time, like the [regional market events](economy.md#regional-market-events): a sea area, a start time and a duration. Computing it costs nothing, and cron does not run the event.
+   - **Announced in advance**: `announceLeadMs` (default 6 h) before the start, a chart mark covers the area and taverns within a radius tell the rumour. Captains can choose to go, or to sail around.
+   - **One kraken, several captains**: every captain sailing online in the active area joins the same encounter, up to `maxParticipants` (default 4, from [pve.md](pve.md#deferred-encounter-example--kraken-outside-alpha)). Later arrivals wait outside the area or start a new encounter if the window allows. Each participant has one idempotent settlement. **The reward is split equally** among the captains still in the encounter when it ends, sunk ships included and captains who retreated excluded ([decided](#answers-2026-12-17), to be balanced later). Each share is **rounded up** to a whole coin, so nothing goes to a sink and the payout can exceed the reward by fewer coins than there are captains. The kraken reward creates silver anyway, so this only adds those few coins.
+   - Ships on an offline voyage never join (phase 2).
+2. Tables for encounter, participant, event, action receipt and settlement, with migrations and rollback.
+3. Actions are timestamped commands that the server resolves against the closed-form movement plans. Hits are never reported by the client.
+4. During an encounter, sync runs at `encounterPollMs` (default 1000 ms), folded into the normal sync.
+5. Settlement is idempotent per encounter and participant. Abandoned encounters are cleaned up by cron, but active play never depends on cron.
+
+**Checks**
+
+- PHPUnit: concurrent final hits, duplicate action ids, stale revisions, actions after the deadline, a disconnect mid-fight, forged damage. The reward is settled exactly once.
+- Load test on approved local conditions, then on the host: p95 request latency at 1 s polling with N simultaneous encounters, recorded as a table. Do not claim hosting capacity without it.
+- PHPUnit: an equal split among 3 captains of a reward that does not divide by 3 pays each the same amount rounded up (100 silver among 3 pays 34 each). A captain who retreated gets nothing. A retried settlement pays once.
+- PHPUnit: the kraken schedule is the same for every request at the same UTC time, and every window is announced at least `announceLeadMs` before it starts. Two captains entering an active area at once join the same single encounter. The participant cap holds under concurrent joins. An offline voyage crossing the window creates none.
+- Online journey: see the announcement on the chart, then two captains in two browsers fight the same kraken from start to settlement. Reloading mid-fight rejoins the same encounter.
+
+**Verifiable result and gate**: an announced kraken that several captains fight together, which cannot be cheated or double-paid, with measured latency. Players must see every telegraph before its deadline.
+
+---
+
+## Phase 10: 1v1 PvP spike (gated)
+
+Start only if phase 9's latency numbers leave headroom.
+
+**Steps**
+
+Two players engage by mutual consent or under a faction-war rule. Both ships move by server plans. Broadsides are resolved on the server at the firing time against both plans, with range and firing angle.
+
+**Checks**
+
+Two browsers with added latency of 0, 150 and 400 ms: record how often a player judges a hit or miss unfair, and the p95 time from command to visible result.
+
+**Verifiable result**: a decision entry: build PvP on short polling, wait for the push gateway, or drop it.
+
+---
+
+## Track T: town codes v2
+
+**Steps**
+
+1. **Code schema.** Extend the [district catalogue](mediterranean.md#waterfronts) beyond the street plan and seed:
+   - size tier
+   - culture and region palette
+   - harbour type (beach, mole, lagoon, fortified)
+   - slope
+   - landmark slots
+   - faction presence
+
+   The defaults are derived from the gazetteer, so every town has a valid code without manual work.
+
+2. **More plans.** Add plans beyond the six (`riva`, `crescent`, `courts`, `arsenal`, `bastion`, `steps`), starting with a lagoon plan and a hill-town plan.
+3. **Main ports** ([decided](#answers-2026-12-17)). The main ports are the **32 rank-1 settlements in the atlas**. They are already the only home ports a new captain can pick (`CaptainRoster::HOME_PORT_RANK`), so every player starts in one. Each gets a hand-written override file: a fixed landmark, chosen streets and a market character, generated on the same code.
+   - **There is no single main port** ([decided](#answers-2026-12-17)). The 32 are equal, because each is a start a player can choose. Overrides come in batches. The first batch proves the pipeline on a few ports with contrasting styles (for example a lagoon city, a hill harbour and a walled port), not on one favoured city. Each port is generated and walkable before its override.
+   - Guests choosing a start port: still to build, if wanted. On `develop`, `MovementService::spawnFor` still places every guest at the chart spawn.
+4. **Parity.** The client planner (`district.ts`) and the server validator (`TownDistrict.php`) keep the same integer draws for every new field that affects walls or obstacles.
+
+**Checks**
+
+- Parity test: for 200 sampled town codes, the client and server produce identical walls and obstacles.
+- PHPUnit: a walk that is valid in one plan is checked against the right plan for every new plan.
+- Journeys `journeys-port` and `journeys-quay` pass. A visual review (`make review`) of 6 representative towns: one per plan, plus the main ports of the first override batch. The captures stay in `frontend/lab-captures/`.
+
+**Verifiable result**: any town id renders a distinct, walkable town whose walls the server agrees with, and the two main ports are recognisable at a glance.
+
+---
+
+## Answers 2026-12-17
+
+| Question                                  | Answer                                                                                            | Where it changes the plan |
+| ----------------------------------------- | ------------------------------------------------------------------------------------------------- | ------------------------- |
+| What does a new account know?             | Its home port and a few nearby ports                                                              | Phase 4 seeding rule      |
+| Can notes be given or sold?               | Both, only between players of the same faction                                                    | Phase 5 player notes      |
+| Which main ports?                         | The 32 rank-1 home ports a new captain chooses from. No single main port                          | Track T                   |
+| How does the kraken appear?               | A timed event run by the server, announced in advance, fought by several captains at once         | Phases 8 and 9            |
+| Is the admiral special?                   | Yes: the admiral can never be retired                                                             | Phase 1                   |
+| Pirate toll on an empty purse             | The pirates take cargo up to the minimum toll                                                     | Phase 3                   |
+| Kraken rewards                            | Split equally among the captains in the fight when it ends, each share rounded up, balanced later | Phase 9                   |
+| Pirates and banks                         | Every bank town is open to both factions. No separate fence                                       | Phase 1                   |
+| Whose faction is it?                      | The player's: the first captain is the admiral of a fleet; per-captain standing is a bug          | Phase 0 standing fix      |
+| Are purse, hold and entrepôt per captain? | Yes, to avoid exploits. Silver moves between captains only through a per-player bank              | Phase 1                   |
+| Starting silver                           | Only the admiral receives it. Later captains are paid for from the bank                           | Phase 1                   |
+| Where are banks?                          | Major ports only, with a 1 % withdrawal fee; docked captains only                                 | Phase 1                   |
+| Why bank?                                 | Pirates often demand silver for safe passage                                                      | Phase 3                   |
+| Note sales                                | Per player, with a price cap and a daily limit on notes sold                                      | Phase 5                   |
+| What comes first?                         | Fleet standing, the bank and the related rules, before the market book                            | Order                     |
+| Guests choose a start port?               | Wanted; `develop` still puts every guest at the chart spawn                                       | Track T note              |
+
+## Open questions for the maintainer
+
+1. **Fleet size growing with progress.** The maintainer likes the idea but worries about balance and grind. Proposal, to decide before it is built (not part of phases 0–3):
+   - Grow the limit with **renown**, a fleet score that only goes up (voyages completed, distinct ports visited, trades, krakens fought), not with faction standing. Standing goes up and down and changes sign when a player switches faction, so a limit tied to it would take captains away.
+   - Base 3, with a 4th and 5th captain at renown levels a regular player reaches in about one and three weeks of short sessions, and a hard cap of 5 or 6 for server load and for fairness. Each captain is still paid for from the bank, so silver slows growth as well.
+   - Never remove a captain when a limit would fall. The player just cannot commission another.
+   - Validate with a small progression script beside [`tools/economy/route-profit.mjs`](../tools/economy/route-profit.mjs) and a playtest log before choosing the numbers. If it feels grindy, lower the thresholds rather than adding more steps.

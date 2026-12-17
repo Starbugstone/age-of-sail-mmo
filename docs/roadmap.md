@@ -1,5 +1,7 @@
 # Roadmap and acceptance gates
 
+**Superseded order, 17 December 2026.** The [living-world plan](living-world-plan.md) now sets what comes next: fleet standing per player, the fleet bank, safe offline voyages and pirate tolls first, then the market book, then combat ([decision](decisions.md#2026-12-17--living-world-direction-fleet-bank-and-plan-order)). The acceptance criteria below still apply to the ocean lab and the demo. Since 12 December the backend has gone past M0: accounts, several captains, shared markets, movement sync, offline voyages and real weather exist.
+
 **Current priority, 12 December 2026.** Finish the single-player gameplay demo before starting the MMO backend. Keep the ocean lab as a standalone test environment. (The lab has since become the [game client](client.md); its island region is kept as the [test fixture](island-fixture.md).) The existing milestones retain their original numbers. Estimates, playtest durations and capacity targets are tuning assumptions.
 
 | Order | State | Evidence needed to move on |
