@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { age } from './marketBook';
 import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { pinBookKey, type PinNotice } from './chartPins';
@@ -229,6 +230,11 @@ watch(
     if (!port) return;
     let live = true;
     cleanup(() => (live = false));
+    if (props.board.guestMarkets) {
+      otherBoard.value = props.board.guestMarkets[port.id];
+      if (!otherBoard.value) otherError.value = 'Unknown market';
+      return;
+    }
     const read = props.online ? requestMarket(port.id) : Promise.resolve().then(() => soloMarket(props.store, port));
     void read.then(
       (b) => live && (otherBoard.value = b),
@@ -520,9 +526,8 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ portName(b.port) }}</b
                   ><small
-                    >{{ b.km.toLocaleString('en') }} km<span class="rest">
-                      · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span
-                    ></small
+                    >{{ b.km.toLocaleString('en') }} km {{ age(b)
+                    }}<span class="rest"> · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span></small
                   ></span
                 >
                 <span class="p" :class="{ neg: (b.profit ?? 0) < 0 }">{{ signed(b.profit ?? b.proceeds) }}</span>
@@ -540,7 +545,8 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ other ? other.name : 'Other port…' }}</b
                   ><small v-if="otherDestination"
-                    >{{ otherDestination.km.toLocaleString('en') }} km<span class="rest">
+                    >{{ otherDestination.km.toLocaleString('en') }} km {{ age(otherBoard ?? undefined)
+                    }}<span class="rest">
                       · pays {{ silver(otherDestination.sell) }} · room {{ otherDestination.roomBand }}</span
                     ></small
                   ><small v-else-if="other && otherBoard">Doesn’t trade {{ lower }}</small
@@ -772,7 +778,12 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         <button v-if="showOnChart && destTown" type="button" @click="showOnChart(destTown)">
           Show {{ destTown.name }} on the chart
         </button>
-        <button v-if="online" type="button" :aria-label="'Price history of ' + good.name" @click="emit('history')">
+        <button
+          v-if="online && !board.marketFog"
+          type="button"
+          :aria-label="'Price history of ' + good.name"
+          @click="emit('history')"
+        >
           Price history
         </button>
         <button type="button" :aria-label="'Find ports for ' + good.name" @click="emit('find')">Find ports</button>

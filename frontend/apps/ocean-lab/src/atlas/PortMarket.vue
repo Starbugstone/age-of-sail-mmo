@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { age, type MarketBook } from './marketBook';
+import { guestMarkets } from './guestMarkets';
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town, ShipMark } from './chart';
 import { waterfront } from './chart';
@@ -30,7 +32,15 @@ import PriceHistory from './PriceHistory.vue';
 import MarketMovesTab from './MarketMovesTab.vue';
 import TradeLedger from './TradeLedger.vue';
 import OrderSlip from './OrderSlip.vue';
-import { HarbourBusy, newCommandId, OrderRefused, requestLeads, requestMarket, requestTrade } from './marketRequest';
+import {
+  read,
+  HarbourBusy,
+  newCommandId,
+  OrderRefused,
+  requestLeads,
+  requestMarket,
+  requestTrade,
+} from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 import { eventNote, parseEvents, soloTownEvents } from './eventNotes';
 import type { ArrivalBoard } from './arrivals';
@@ -73,6 +83,7 @@ const props = defineProps<{
   storage?: boolean;
   ship?: ShipMark;
   online: boolean;
+  sharedGuest?: boolean;
   store: SoloStore;
   showOnChart?: (town: Town) => void;
   /** Expected arrivals for the product search (docs/economy.md#expected-arrivals). */
@@ -101,7 +112,7 @@ const tabs = computed(() =>
       ['store', 'Entrepôt'],
       ['moves', 'Moves'],
     ] as const
-  ).filter(([id]) => id !== 'moves' || props.online),
+  ).filter(([id]) => id !== 'moves' || (props.online && !board.value?.marketFog)),
 );
 const tabList = ref<HTMLElement>();
 function tabKey(e: KeyboardEvent) {
@@ -207,13 +218,21 @@ const leads = useTradeLeads({
 watch(board, (b) => void leads.refresh(b));
 
 // Online the server sends the map index and the news; solo play surveys its own saved markets.
-const index = computed(() => board.value?.index?.goods ?? (props.online ? {} : soloIndex(props.store).goods));
+const index = computed(
+  () => board.value?.index?.goods ?? (props.online || board.value?.marketFog ? {} : soloIndex(props.store).goods),
+);
 const news = computed(
-  () => board.value?.news ?? (props.online || !board.value ? [] : nearbyNews(soloIndex(props.store), props.town)),
+  () =>
+    board.value?.news ??
+    (props.online || !board.value || board.value.marketFog ? [] : nearbyNews(soloIndex(props.store), props.town)),
 );
 // Regional events in force here: the server names them online, solo play draws the public schedule.
 const townEvents = computed(() =>
-  !board.value ? [] : props.online ? parseEvents(board.value.events) : soloTownEvents(props.town.id, Date.now()),
+  !board.value || board.value.marketFog
+    ? []
+    : props.online
+      ? parseEvents(board.value.events)
+      : soloTownEvents(props.town.id, Date.now()),
 );
 const clues = tradeClues(props.town);
 const rumours = computed(() => [
@@ -225,7 +244,7 @@ const rumours = computed(() => [
         : n.name + ' has a glut of ' + lower(n.commodity),
     km: n.km,
   })),
-  ...clues.map((c) => ({
+  ...(board.value?.marketFog ? [] : clues).map((c) => ({
     key: c.kind + c.port + c.commodity,
     text:
       c.kind === 'sell'
@@ -488,10 +507,29 @@ async function load(order?: Order, automatic = false) {
       ({ board: board.value, receipt } = await requestTrade(props.town.id, order));
       retry.value = undefined;
     } else {
-      const run = () => soloMarket(props.store, props.town, order);
+      const data = props.sharedGuest ? await read<MarketBook>('market-book') : undefined;
+      const markets = data?.marketFog ? guestMarkets(data, props.store) : undefined;
+      const run = () => soloMarket(props.store, props.town, order, markets ? data?.serverTimeMs : undefined);
       const next = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
       ({ receipt } = next);
-      board.value = next;
+      board.value =
+        markets && data
+          ? {
+              ...next,
+              marketFog: true,
+              guestMarkets: markets,
+              ...(atQuay.value
+                ? { source: 'docked', observedAt: data.serverTimeMs, serverTimeMs: data.serverTimeMs }
+                : {
+                    lines: undefined,
+                    stock: {},
+                    quotes: data.entries[props.town.id]?.goods ?? {},
+                    source: data.entries[props.town.id]?.source,
+                    observedAt: data.entries[props.town.id]?.observedAt,
+                    serverTimeMs: data.serverTimeMs,
+                  }),
+            }
+          : next;
     }
     emit('cargo', mass(board.value.hold));
     if (order) {
@@ -510,7 +548,11 @@ async function load(order?: Order, automatic = false) {
     else {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
-      if (order && (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)) {
+      if (
+        order &&
+        !board.value?.guestMarkets &&
+        (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)
+      ) {
         try {
           board.value = props.online ? await requestMarket(props.town.id) : soloMarket(props.store, props.town);
           const priced = order.side === 'buy' || order.side === 'sell';
@@ -590,12 +632,15 @@ const status = computed(
           ? 'Choose a stack to deposit or withdraw cargo.'
           : 'Read only away from the quay. Transfers open when moored.'
         : canTrade.value
-          ? 'Choose a good. Profits are estimates at today’s prices, before the voyage.'
+          ? board.value?.marketFog
+            ? 'Choose a good. Profits use the last observed prices.'
+            : 'Choose a good. Profits are estimates at today’s prices, before the voyage.'
           : 'Read only away from the quay. Plan a cargo now; trade when moored.'),
 );
 const surveyAge = (book: LeadBook | null) =>
   book && book.surveyAgeMs !== null ? book.surveyAgeMs + (Date.now() - book.readAtMs) : null;
 const fresh = computed(() => {
+  if (board.value?.marketFog) return age(board.value) || 'Unknown market · dock to record prices';
   if (tab.value === 'goods') return atQuay.value ? 'Local prices live' : 'Local prices posted';
   return freshness(atQuay.value, props.online ? surveyAge(leads.book.value) : null);
 });
@@ -608,7 +653,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
   <section
     ref="root"
     class="market trade-desk"
-    :class="{ transfers: storage, 'sheet-open': sheetOpen }"
+    :class="{ fog: board?.marketFog, transfers: storage, 'sheet-open': sheetOpen }"
     :aria-label="storage ? 'Cargo transfers' : 'Local market'"
   >
     <header class="top">
@@ -677,6 +722,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
       <div v-else class="desk" :class="{ sheet: sheetOpen }">
         <TradeLedger
           ref="ledger"
+          :observation="age(board)"
           :held="heldRows"
           :buy="buyRows"
           :selected="selection"
@@ -724,7 +770,15 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             @touch="pin"
             @notice="pinPressed"
           />
-          <p v-else class="empty">{{ board ? 'Nothing to trade here.' : 'Reading the market…' }}</p>
+          <p v-else class="empty">
+            {{
+              board?.marketFog && !board.source
+                ? 'Unknown market. Dock to learn its prices.'
+                : board
+                  ? 'Nothing to trade here.'
+                  : 'Reading the market…'
+            }}
+          </p>
         </aside>
       </div>
     </template>

@@ -54,5 +54,17 @@
             <button type="submit">Save captain limit</button>
         </form>
     </section>
+    <section class="panel">
+        <h2>Market book</h2>
+        <form method="post" action="{{ path('admin_settings_market_fog') }}" class="setting-form">
+            <fieldset>
+                <legend>Market fog</legend>
+                <label class="choice"><input type="radio" name="market_fog" value="on" {% if market_fog %}checked{% endif %}> On · Show observed prices</label>
+                <label class="choice"><input type="radio" name="market_fog" value="off" {% if not market_fog %}checked{% endif %}> Off · Show all markets</label>
+            </fieldset>
+            <input type="hidden" name="_token" value="{{ csrf_token('admin-settings') }}">
+            <button type="submit">Save market fog</button>
+        </form>
+    </section>
 </div>
 {% endblock %}

@@ -640,6 +640,35 @@ final class VoyageTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE id = ?', [$actorId]), 'Leaving ends the guest ship.');
     }
 
+    public function testOfflineArrivalRecordsTheQuayAtArrival(): void
+    {
+        // This passage takes 1,978.471 s in the fixture wind.
+        $this->clock->sleep(5521.529);
+        $user = $this->user('Book sailor');
+        $port = 'gn-2523620';
+        $town = static::getContainer()->get(\App\World\WorldMap::class)->settlement($port);
+        self::assertNotNull($town);
+        $q = $town['harbour'];
+        $epoch = $this->atSea($user, $q['x'] + 10000, $q['z'] - 10000);
+        $this->setVoyage($user, $epoch, [$q]);
+        self::assertResponseIsSuccessful();
+        $this->leave($user, $epoch);
+        $this->clock->sleep(3600);
+        // An edit after arrival must not appear in the delayed observation.
+        $market = static::getContainer()->get(\App\Market\PortMarket::class);
+        $items = $market->listings($port, $town['rank']);
+        $good = array_key_first($items);
+        self::assertNotNull($good);
+        $market->adjust($this->user('Stock keeper', true), $town, $good, 0, $items[$good]['stock'], 100, 100, 99999, 1, false);
+        $this->clock->sleep(3 * 3600);
+        $arrival = self::arr($this->join($user)['voyage']);
+        self::assertSame('arrived', $arrival['status']);
+        $this->client->request('GET', '/api/v1/market-book?port='.$port);
+        self::assertLessThan(90000, $this->json()['entries'][$port]['goods'][$good]['buy']);
+        self::assertSame($arrival['arrivedAtMs'], $this->json()['entries'][$port]['observedAt']);
+        self::assertSame(self::T0 + 7500000, $arrival['arrivedAtMs']);
+    }
+
     // ---------------------------------------------------------------- helpers
 
     /** A captain joined at rest at (x, z) in open water; returns the epoch. */

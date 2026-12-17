@@ -182,13 +182,13 @@ The maintainer decided on 2026-12-13 that anonymous visitors may play the online
 | `guest_capacity` | 503 | `app.guest.max_concurrent` guest ships (default 50, a tuning number in `backend/config/services.yaml`) already hold a live lease. `Retry-After: 30` |
 | `invalid_input` | 422 | A non-empty body: the server chooses the identity |
 
-**Access.** `security.yaml` stays default-deny under `/api/v1/`. One explicit rule admits the movement routes (`POST /api/v1/movement/(join|intent|sync|leave|voyage|dock/{port}|hail/{target})`) through the `SHARED_SEA` voter (the voyage route only to answer a guest 403 `registered_only` rather than a 401 that would sign the client out), which grants a signed-in account or a session holding a guest identity. Every other route still needs `ROLE_USER`, so a guest gets 401 from captain, market (`/api/v1/markets/{port}`) and presence endpoints. Guests trade at a local solo market in the browser, with nothing saved.
+**Access.** `security.yaml` stays default-deny under `/api/v1/`. One explicit rule admits the movement routes (`POST /api/v1/movement/(join|intent|sync|leave|voyage|dock/{port}|hail/{target})`) through the `SHARED_SEA` voter (the voyage route only to answer a guest 403 `registered_only` rather than a 401 that would sign the client out), which grants a signed-in account or a session holding a guest identity. The same voter admits `GET /api/v1/market-book` for the session. Other game routes still need `ROLE_USER`, so a guest gets 401 from captain, market (`/api/v1/markets/{port}`) and presence endpoints. Guests trade at a local solo market in the browser, with nothing saved.
 
 **Limits** (trial-account style, after WoW's Starter Edition and Guild Wars 2 free accounts: play freely, touch nothing that belongs to others):
 
 - **Guest limits.** A guest cannot interrupt a registered captain’s plan. A guest approaching another vessel can lose way under the same [contact rules](#ship-contact) as a captain.
 - **Lower rate limits**, keyed by the guest key: intents 6, then 3 per second (captains 8, then 4); sync, join and leave 8, then 4 per 10 s (captains 10, then 5). A well-behaved client sends at most 2.5 intents a second and one sync every 3 s.
-- **Nothing on the server but the ship.** Any catalogue hull, always an empty hold (`load_permille` 0); no captain, cargo, purse or loadout. Guests call no captain, market or presence endpoint.
+- **Temporary ship and book.** Any catalogue hull, always an empty hold (`load_permille` 0); no captain, cargo, purse or loadout. Guests read the session book and call no persistent economy endpoint. Logout clears the book.
 - **Bounded numbers.** The session cap above, plus a soft cap on first joins (two first joins at once may both pass: there is no global lock).
 
 **Removal.** A guest ship is deleted:
@@ -242,6 +242,8 @@ The "Names over ships" setting is a select in the game's conditions panel, shown
 The demo build (`npm run build:demo`) has no API client: the shared-sea module still loads only through the inline `import.meta.env.MODE` test in `mode.ts`, and the guest seam (`account/guestSea.ts`) lives in the online-only chunk.
 
 ## Offline voyages
+
+A returning captain records the [market book](economy.md#transactions-and-recovery) observation in the same transaction that materialises arrival. The evaluator supplies the final pose and arrival time. Observer polls and incomplete catch-up batches cannot update the account book.
 
 A captain can set a route and close the tab. The server works out where the ship is from the time that passed, when anyone asks: the captain on return, or another captain whose roster includes the ship. No daemon, cron or per-frame work moves it. Example: a route that takes 3 h, reopened after 2.5 h, still has about 30 minutes to go; reopened after 3 h or later, the ship lies at its waypoint at rest.
 

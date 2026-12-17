@@ -64,11 +64,21 @@ final class PortMarket
     }
 
     /** @return array<string,Listing> */
-    public function listings(string $port, int $rank): array
+    public function listings(string $port, int $rank, ?int $now = null, bool $historical = false): array
     {
-        $now = $this->nowMs();
+        $now ??= $this->nowMs();
         $streams = $this->shipping->streams([$port], $now - $this->rules->merchantWindowMs())[$port] ?? [];
-        $rows = array_column($this->db->fetchAllAssociative('SELECT * FROM port_stock WHERE settlement_id=?', [$port]), null, 'commodity_id');
+        // One indexed seek per touched good. The first later change holds the state at arrival.
+        $sql = $historical ? 'SELECT s.*, (SELECT previous_state FROM market_stock_change
+            WHERE port_id=BINARY s.settlement_id AND commodity_id=BINARY s.commodity_id AND changed_ms>?
+            ORDER BY changed_ms LIMIT 1) AS previous_state FROM port_stock s WHERE settlement_id=?'
+            : 'SELECT * FROM port_stock WHERE settlement_id=?';
+        $rows = [];
+        foreach ($this->db->iterateAssociative($sql, $historical ? [$now, $port] : [$port]) as $row) {
+            $rows[(string) $row['commodity_id']] = isset($row['previous_state'])
+                ? json_decode((string) $row['previous_state'], true, 8, \JSON_THROW_ON_ERROR)
+                : $row;
+        }
         $list = [];
         foreach ($this->rules->lines($port, $rank, $this->rules->tick(intdiv($now, 1000))) as $key => $default) {
             $list[$key] = $this->project($port, $rank, $key, $default, $rows[$key] ?? [], $now, $streams[$key] ?? []);
@@ -197,6 +207,9 @@ final class PortMarket
         if (false === $row) {
             throw new \LogicException('Missing stock.');
         }
+
+        $this->db->executeStatement('INSERT INTO market_stock_change (port_id,commodity_id,changed_ms,previous_state) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE changed_ms=changed_ms',
+            [$port, $key, $this->nowMs(), json_encode(0 === (int) $row['revision'] ? [] : $row, \JSON_THROW_ON_ERROR)]);
 
         return [$row, $now, $this->shipping->streams([$port], $now - $this->rules->merchantWindowMs())[$port][$key] ?? [], $default];
     }

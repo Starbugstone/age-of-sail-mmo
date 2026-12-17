@@ -1,0 +1,133 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Market;
+
+use App\Movement\Pose;
+use App\World\WorldMap;
+use Doctrine\DBAL\Connection;
+use Symfony\Component\HttpFoundation\RequestStack;
+
+/**
+ * @phpstan-import-type PublicQuote from MarketRules
+ * @phpstan-import-type Listing from MarketLeads
+ *
+ * @phpstan-type Entry array{observedAt:int,source:string,snapshot:array<string,array{quote:PublicQuote,listing:Listing}>}
+ */
+final class MarketBook
+{
+    public const SESSION = 'market_book';
+
+    public function __construct(
+        private readonly Connection $db,
+        private readonly PortMarket $market,
+        private readonly MarketRules $rules,
+        private readonly WorldMap $world,
+        private readonly RequestStack $requests,
+        private readonly string $sharedDataDir,
+    ) {
+    }
+
+    /** @return list<string> */
+    public function seeds(string $home): array
+    {
+        $spacing = 1000 * (int) json_decode((string) file_get_contents($this->sharedDataDir.'/economy/market-book.json'), true, 16, \JSON_THROW_ON_ERROR)['seedSpacingKm'];
+        $ports = array_column($this->world->region()['settlements'], null, 'id');
+        $distance = static fn (string $a, string $b): float => hypot($ports[$a]['pos']['x'] - $ports[$b]['pos']['x'], $ports[$a]['pos']['z'] - $ports[$b]['pos']['z']);
+        $near = [];
+        foreach ($ports as $id => $town) {
+            if ($town['rank'] <= 2) {
+                $near[$id] = $distance($home, $id);
+            }
+        }
+        asort($near);
+        $picked = [$home];
+        foreach ($near as $id => $km) {
+            foreach ($picked as $other) {
+                if ($distance($id, $other) < $spacing) {
+                    continue 2;
+                }
+            }
+            $picked[] = $id;
+            if (4 === \count($picked)) {
+                break;
+            }
+        }
+
+        return $picked;
+    }
+
+    public function arrival(int $account, Pose $pose, int $at): void
+    {
+        $nearest = 475;
+        $port = null;
+        foreach ($this->world->region()['settlements'] as $town) {
+            $distance = hypot($town['quay']['x'] - $pose->x, $town['quay']['z'] - $pose->z);
+            if ($distance < $nearest) {
+                $port = $town['id'];
+                $nearest = $distance;
+            }
+        }
+        if (null !== $port) {
+            $this->observe($account, $port, $at, historical: true);
+        }
+    }
+
+    public function observe(?int $account, string $port, int $at, string $source = 'docked', bool $historical = false): void
+    {
+        $town = $this->world->settlement($port) ?? throw new \LogicException('Unknown port');
+        $snapshot = [];
+        foreach ($this->market->listings($port, $town['rank'], $at, $historical) as $good => $item) {
+            $snapshot[$good] = ['quote' => $this->rules->publicQuote($item['line'], $item['stock']), 'listing' => ['line' => $item['line'], 'stock' => $item['stock']]];
+        }
+        if (null === $account) {
+            $session = $this->requests->getSession();
+            $book = $session->get(self::SESSION, []);
+            if (($book[$port]['observedAt'] ?? -1) < $at) {
+                $book[$port] = ['observedAt' => $at, 'source' => $source, 'snapshot' => $snapshot];
+                $session->set(self::SESSION, $book);
+            }
+
+            return;
+        }
+
+        // MariaDB evaluates assignments left to right. Compare against the old timestamp throughout.
+        $update = 'seeded' === $source ? 'port_id=port_id' : '
+            snapshot=IF(VALUES(observed_at)>observed_at,VALUES(snapshot),snapshot),
+            source=IF(VALUES(observed_at)>observed_at,VALUES(source),source),
+            source_ref=IF(VALUES(observed_at)>observed_at,VALUES(source_ref),source_ref),
+            observed_at=GREATEST(observed_at,VALUES(observed_at))';
+        $this->db->executeStatement('INSERT INTO market_book_entry (account_id,port_id,observed_at,source,snapshot)
+            VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE '.$update, [$account, $port, $at, $source, json_encode($snapshot, \JSON_THROW_ON_ERROR)]);
+    }
+
+    /** @return array<string,Entry> */
+    public function entries(?int $account, ?string $port = null): array
+    {
+        if (null === $account) {
+            /** @var array<string,Entry> $guest */
+            $guest = $this->requests->getSession()->get(self::SESSION, []);
+
+            return null === $port ? $guest : array_intersect_key($guest, [$port => true]);
+        }
+        $entries = [];
+        foreach ($this->db->iterateAssociative('SELECT port_id, observed_at, source, snapshot FROM market_book_entry WHERE account_id=?'.(null === $port ? '' : ' AND port_id=?'), null === $port ? [$account] : [$account, $port]) as $row) {
+            $entries[(string) $row['port_id']] = ['observedAt' => (int) $row['observed_at'], 'source' => (string) $row['source'], 'snapshot' => json_decode((string) $row['snapshot'], true, 16, \JSON_THROW_ON_ERROR)];
+        }
+
+        /** @var array<string,Entry> */
+        return $entries;
+    }
+
+    /** @return array<string,mixed> */
+    public function publicEntries(?int $account, ?string $port): array
+    {
+        $out = [];
+        foreach ($this->entries($account, $port) as $id => $entry) {
+            $out[$id] = ['observedAt' => $entry['observedAt'], 'source' => $entry['source'], 'goods' => array_map(static fn (array $item) => $item['quote'], $entry['snapshot'])];
+        }
+
+        return $out;
+    }
+}

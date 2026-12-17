@@ -26,7 +26,7 @@ $run = $argv[1];
 if (!preg_match('/^[a-f0-9]{10}$/D', $run)) {
     throw new InvalidArgumentException('Invalid journey id.');
 }
-foreach (['info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume'] as $case) {
+foreach (['book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume'] as $case) {
     $tag = $case.$run;
     $email = 'gsea-'.$tag.'@example.com';
     if ('clear' === $argv[2]) {
@@ -36,6 +36,9 @@ foreach (['info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watc
     $db->executeStatement("INSERT INTO user_account (email, display_name, password, roles, created_at, email_verified_at) VALUES (?, ?, ?, '[]', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$email, 'Captain '.$tag, password_hash('harbour-'.$tag.'-pass', PASSWORD_BCRYPT)]);
     $userId = (int) $db->lastInsertId();
     $db->insert('fleet_bank', ['user_id' => $userId, 'balance_minor' => 'bank' === $case ? $second : 150000]);
+    if ('book' === $case) {
+        $db->update('user_account', ['roles' => '["ROLE_ADMIN"]'], ['id' => $userId]);
+    }
     if ('toll' === $case) {
         // Start on Trogir's approach, inside the circuit of patrol 17187.
         $db->transactional(static function () use ($userId, $db): void {

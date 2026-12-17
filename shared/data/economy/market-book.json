@@ -1,0 +1,6 @@
+{
+  "marketFog": false,
+  "seedSpacingKm": 50,
+  "ageHours": { "fresh": 6, "recent": 48, "old": 336 },
+  "sources": ["docked", "seeded", "hail", "shared", "rumour"]
+}

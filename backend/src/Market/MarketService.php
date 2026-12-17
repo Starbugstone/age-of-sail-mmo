@@ -36,7 +36,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly \App\Settings\GameSettings $settings)
     {
     }
 
@@ -51,6 +51,49 @@ final class MarketService
         if (null === CommandInput::catalogId($commodity) || !$this->rules->known($commodity)) {
             throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
         }
+    }
+
+    /**
+     * @param non-empty-list<string>|null $ports
+     *
+     * @return list<array<string,mixed>>
+     */
+    public function productFor(int $user, ?int $captain, string $good, ?array $ports = null): array
+    {
+        if (!$this->settings->marketFog()) {
+            return null === $ports ? $this->surveyOffers($good) : $this->offers($good, $ports);
+        }
+        $this->requireCommodity($good);
+        $entries = $this->book->entries($user);
+        $captain ??= $this->captains->activeId($user);
+        $local = null === $captain ? null : ($this->movement->findCaptains([$captain])[$captain]['town_walk']['port'] ?? null);
+        $offers = [];
+        foreach ($ports ?? array_keys($entries) as $id) {
+            $entry = $entries[$id] ?? null;
+            $quote = $entry['snapshot'][$good]['quote'] ?? null;
+            if ($id === $local && $this->canInspect($captain, $this->port($id))) {
+                $listing = $this->market->listings($id, $this->port($id)['rank'])[$good] ?? null;
+                if (null !== $listing) {
+                    $offers[] = ['port' => $id, ...$this->rules->publicQuote($listing['line'], $listing['stock']), ...$this->stamp(null)];
+                }
+            } elseif (null !== $quote && null !== $entry) {
+                $offers[] = ['port' => $id, ...$quote, ...$this->stamp($entry)];
+            }
+        }
+
+        return $offers;
+    }
+
+    /**
+     * @param array{observedAt:int,source:string}|null $entry
+     *
+     * @return array{observedAt:int,source:string,serverTimeMs:int}
+     */
+    private function stamp(?array $entry): array
+    {
+        $now = (int) $this->clock->now()->format('Uv');
+
+        return ['observedAt' => $entry['observedAt'] ?? $now, 'source' => $entry['source'] ?? 'docked', 'serverTimeMs' => $now];
     }
 
     /** @return list<array{port:string,buy:int,sell:int,stockBand:Band,roomBand:Band}> */
@@ -121,16 +164,24 @@ final class MarketService
     {
         $port = $this->port($id);
 
-        $index = $this->index->snapshot();
-        $board = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port) {
+        $fog = $this->settings->marketFog();
+        $index = $fog ? null : $this->index->snapshot();
+        $board = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port, $fog) {
             $captainId ??= $this->captains->activeId($userId);
             $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
             $local = $this->canInspect($captainId, $port);
             $stock = $lines = $quotes = [];
-            foreach ($this->market->listings($id, $port['rank']) as $key => $listing) {
+            $entry = $fog && !$local ? ($this->book->entries($userId, $id)[$id] ?? null) : null;
+            $stamp = $fog && ($local || null !== $entry) ? $this->stamp($entry) : [];
+            if ($fog && !$local) {
+                foreach ($entry['snapshot'] ?? [] as $key => $item) {
+                    $quotes[$key] = [...$item['quote'], ...$stamp];
+                }
+            }
+            foreach ($fog && !$local ? [] : $this->market->listings($id, $port['rank']) as $key => $listing) {
                 if ($local) {
                     $stock[$key] = $listing['stock'];
-                    $lines[$key] = $listing['line'];
+                    $lines[$key] = [...$listing['line'], ...$stamp];
                 } else {
                     $quotes[$key] = $this->rules->publicQuote($listing['line'], $listing['stock']);
                 }
@@ -138,12 +189,17 @@ final class MarketService
             $cost = null === $captain ? ['hold' => [], 'entrepot' => []] : $this->captains->costs($captain->id);
 
             return [
+                ...($fog ? ['marketFog' => true, ...$stamp] : []),
                 'refits' => Refits::names(Refits::of($captain)),
                 'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()), 'stock' => (object) $stock,
                 ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
                 'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
             ];
         });
+
+        if (null === $index) {
+            return [...$board, 'news' => [], 'events' => []];
+        }
 
         // Regional events in force here, so the board can say why a price moved (docs/economy.md#regional-market-events).
         $region = $this->rules->events()->region($id);
@@ -163,12 +219,27 @@ final class MarketService
     public function leads(int $userId, ?int $captainId, string $id): array
     {
         $port = $this->port($id);
-        $survey = $this->index->destinations();
-        [$listings, $captain, $costs] = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port): array {
+        $entries = $this->settings->marketFog() ? $this->book->entries($userId) : null;
+        $survey = null === $entries ? $this->index->destinations() : ['tick' => $this->rules->tick($this->clock->now()->getTimestamp()), 'goods' => []];
+        if (null !== $entries) {
+            $towns = array_column($this->world->region()['settlements'], null, 'id');
+            foreach ($entries as $dest => $entry) {
+                $town = $towns[$dest];
+                foreach ($entry['snapshot'] as $good => ['listing' => $item]) {
+                    $line = $item['line'];
+                    $survey['goods'][$good][] = [$dest, $town['rank'], $town['pos']['x'], $town['pos']['z'], $line['target'], $line['value'], $line['flow'], $line['swing'], $item['stock']];
+                }
+            }
+        }
+        [$listings, $captain, $costs] = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port, $entries): array {
             $captainId ??= $this->captains->activeId($userId);
             $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
 
-            return [$this->market->listings($id, $port['rank']), $captain, null === $captain ? ['hold' => []] : $this->captains->costs($captain->id)];
+            $listings = null === $entries || $this->canInspect($captainId, $port)
+                ? $this->market->listings($id, $port['rank'])
+                : array_map(static fn (array $item) => $item['listing'], $entries[$id]['snapshot'] ?? []);
+
+            return [$listings, $captain, null === $captain ? ['hold' => []] : $this->captains->costs($captain->id)];
         });
         $hold = $captain->hold ?? [];
         $purse = $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant());
@@ -185,6 +256,16 @@ final class MarketService
         foreach ($hold as $good => $units) {
             if ($units > 0) {
                 $held[$good] = $this->leads->bestBuyers(['kind' => 'held', 'units' => $units, 'cost' => $costs['hold'][$good] ?? null], $this->candidates($survey, $good, $port));
+            }
+        }
+
+        if (null !== $entries) {
+            $stamp = fn (array $buyer): array => [...$buyer, ...$this->stamp($entries[$buyer['port']])];
+            foreach ($buy as $good => $buyers) {
+                $buy[$good] = array_map($stamp, $buyers);
+            }
+            foreach ($held as $good => $buyers) {
+                $held[$good] = array_map($stamp, $buyers);
             }
         }
 

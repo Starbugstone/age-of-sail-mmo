@@ -63,6 +63,9 @@ import {
   type ChartPin,
   type PinMark,
 } from './chartPins';
+import { marketMark, type MarketBook } from './marketBook';
+import { read } from './marketRequest';
+import { guestMarkets } from './guestMarkets';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
@@ -96,6 +99,22 @@ const props = withDefaults(
     focus: undefined,
   },
 );
+const knowledge = shallowRef<MarketBook>();
+const showBook = ref(true);
+const portMark = (id: string) =>
+  knowledge.value && showBook.value ? marketMark(knowledge.value, id, product.value) : undefined;
+onMounted(async () => {
+  if (!underWay.value) return;
+  try {
+    const data = await read<MarketBook>('market-book');
+    if (data.marketFog) {
+      if (!props.online) guestMarkets(data, props.store);
+      knowledge.value = data;
+    }
+  } catch {
+    // Navigation remains available while the book is offline.
+  }
+});
 const underWay = computed(() => props.online || props.sharedSea);
 const emit = defineEmits<{
   ashore: [Town, EnvironmentState];
@@ -353,6 +372,7 @@ function paint() {
         villages.value,
         !!zoomEnd,
         showFishing.value ? setGrounds : undefined,
+        knowledge.value && showBook.value ? portMark : undefined,
       );
   });
 }
@@ -559,7 +579,22 @@ watch(
   { immediate: true },
 );
 watch(town, refreshArrivals);
-watch([view, selected, showSites, showFishing, villages, visiting, marketOpen, () => props.ship], paint);
+watch(
+  [
+    knowledge,
+    showBook,
+    product,
+    view,
+    selected,
+    showSites,
+    showFishing,
+    villages,
+    visiting,
+    marketOpen,
+    () => props.ship,
+  ],
+  paint,
+);
 onMounted(() => {
   void prepareChart()
     .then(paint)
@@ -827,6 +862,7 @@ onBeforeUnmount(() => {
           {{ selected ? 'Plot approach' : freePin ? 'Sail to pin' : 'Sail to centre' }}
         </button>
         <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
+        <small v-if="town && portMark(town.id)">{{ portMark(town.id)?.label }}</small>
         <button v-if="town" @click="marketOpen = true">Market</button>
         <button v-if="town" @click="visiting = true">Explore in 3D</button>
         <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
@@ -880,6 +916,9 @@ onBeforeUnmount(() => {
         <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
         <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
       </div>
+      <label v-if="knowledge && list === 'towns'"
+        ><input v-model="showBook" type="checkbox" /> Market book · age at chart opening</label
+      >
       <small v-if="list === 'towns' && showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
       <small v-if="list === 'towns'">Nearest to {{ ship ? 'your ship' : 'chart centre' }} · straight line</small>
       <nav v-if="list === 'towns'" aria-label="Town directory">
@@ -892,6 +931,13 @@ onBeforeUnmount(() => {
           @click="select(t)"
         >
           <span>{{ t.name }} · {{ t.country }} · {{ portRange(metres) }}</span>
+          <small
+            v-if="portMark(t.id)"
+            :style="{ color: portMark(t.id)?.color }"
+            class="market-age"
+            data-testid="market-age"
+            >{{ portMark(t.id)?.label }}</small
+          >
           <small v-if="kind || t.rank === 4">{{
             [t.rank === 4 ? 'Village' : '', kind].filter(Boolean).join(' · ')
           }}</small>
@@ -913,6 +959,7 @@ onBeforeUnmount(() => {
       v-if="marketOpen && town"
       :town="town"
       :show-on-chart="showOnChart"
+      :shared-guest="sharedSea && !online"
       :online="online"
       :store="store"
       :ship="ship"
@@ -1226,6 +1273,12 @@ nav button {
   text-align: left;
   display: grid;
   gap: 0.25em;
+}
+.market-age {
+  justify-self: start;
+  background: #f5e6bf;
+  padding: 0.15em 0.4em;
+  border-radius: 0.2em;
 }
 /* Expected arrivals: the words carry the level; weight and a rule only reinforce them. */
 .lane[data-level='busy'],

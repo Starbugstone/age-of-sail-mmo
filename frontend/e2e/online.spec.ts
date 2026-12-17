@@ -7,7 +7,7 @@ const MAILPIT = process.env.MAILPIT_URL ?? 'http://127.0.0.1:8025';
 const LIGHT = '/?quality=low';
 /** All a guest voyage may call: its server identity and the shared sea (docs/movement-sync.md#guests). */
 const GUEST_API =
-  /^\/api\/v1\/(auth\/guest|movement\/(join|intent|sync|leave|anchor\/(down|up)|dock\/gn-\d+|hail\/\d+))$/;
+  /^\/api\/v1\/(auth\/guest|market-book|movement\/(join|intent|sync|leave|anchor\/(down|up)|dock\/gn-\d+|hail\/\d+))$/;
 /** Loading the Mediterranean coast in software WebGL under a loaded host. */
 const WORLD_MS = 180_000;
 

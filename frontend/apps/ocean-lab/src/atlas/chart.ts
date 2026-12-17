@@ -109,6 +109,7 @@ export function draw(
   markVillages = false,
   interacting = false,
   fishingLayer?: (marks: FishingMark[]) => void,
+  market?: (id: string) => { color: string; label: string } | undefined,
 ) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
@@ -492,6 +493,18 @@ export function draw(
     ctx.fill();
     ctx.stroke();
     ctx.restore();
+  }
+  if (market) {
+    for (const hit of hits) {
+      if (!('rank' in hit.place) || hit.square) continue;
+      const mark = market(hit.place.id);
+      if (!mark) continue;
+      ctx.beginPath();
+      ctx.arc(hit.x, hit.y, hit.radius + 1, 0, Math.PI * 2);
+      ctx.strokeStyle = mark.color;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   }
   ctx.restore();
   return hits;

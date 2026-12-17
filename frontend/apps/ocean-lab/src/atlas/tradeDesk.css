@@ -1477,3 +1477,8 @@
     transition: none !important;
   }
 }
+
+.trade-desk.fog .lead > span,
+.trade-desk.fog .price small {
+  white-space: normal;
+}

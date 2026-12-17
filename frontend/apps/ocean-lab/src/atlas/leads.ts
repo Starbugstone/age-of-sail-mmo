@@ -1,3 +1,4 @@
+import type { Observation } from './marketBook';
 import rules from '@shared/data/economy/coastal-markets.json';
 import { costShare, nthUnit, publicQuote, quote, type Band, type Line } from './markets';
 
@@ -19,7 +20,7 @@ export type Origin =
 export type Candidate = { port: string; km: number; listing: Listing };
 /** Units and the whole-sale proceeds at the buyer for that many, ascending. */
 export type Ladder = [units: number, proceeds: number][];
-export type Buyer = {
+export type Buyer = Partial<Observation> & {
   port: string;
   km: number;
   /** Posted price of the next unit sold there. */
