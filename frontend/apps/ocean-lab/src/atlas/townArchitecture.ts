@@ -1,5 +1,5 @@
 import { tau, type Masonry } from '../port/artMesh';
-import type { Palette } from './townStyles';
+import { occlusion, type Palette } from './townStyles';
 
 export const timber = 0x785034;
 export const iron = 0x382f2a;
@@ -19,6 +19,32 @@ export function panel(
   m.face(color, [a, y, z], [b, y, z], [b, y + height, z], [a, y + height, z], shade);
 }
 
+/** Heights and shades of a wall from its foot to its top: darker where it meets the ground
+ * and under the roof. `overhang` is a tiled roof; a flat one only has a lip. `below` carries
+ * the foot down a slope. */
+export function wallRungs(foot: number, top: number, overhang: boolean, below = foot) {
+  const reach = (top - foot) * 0.42;
+  const rungs: [number, number][] = [
+    [foot, occlusion.foot],
+    [foot + Math.min(occlusion.footHeight, reach), 1],
+    [top - Math.min(occlusion.eaveDepth, reach), 1],
+    [top, overhang ? occlusion.eave : occlusion.parapet],
+  ];
+  if (below < foot) rungs.unshift([below, occlusion.foot]);
+  return rungs;
+}
+
+/** A retaining wall under a terrace: shaded where the street below meets it, open to the
+ * sky at its top. `below` carries it into the ground. */
+export function bankRungs(below: number, foot: number, top: number): [number, number][] {
+  return [
+    [below, occlusion.foot],
+    [foot, occlusion.foot],
+    [foot + Math.min(occlusion.footHeight, (top - foot) * 0.42), 1],
+    [top, 1],
+  ];
+}
+
 export function arch(
   m: Masonry,
   x: number,
@@ -30,8 +56,13 @@ export function arch(
   steps: number,
 ) {
   const r = radius;
-  panel(m, iron, x, y, z, 2 * r, spring);
   const crown = y + spring;
+  // The opening is a lit floor under a dark vault, not one flat black.
+  const { arcade, arcadeFloor, arcadeVault } = occlusion;
+  const depth = (height: number) => arcadeFloor + ((arcadeVault - arcadeFloor) * (height - y)) / (spring + r);
+  const sill = depth(y),
+    head = depth(crown);
+  m.face(arcade, [x - r, y, z], [x + r, y, z], [x + r, crown, z], [x - r, crown, z], 1, [sill, sill, head, head]);
   const point = (angle: number, width: number, depth: number): [number, number, number] => [
     x + width * Math.cos(angle),
     crown + width * Math.sin(angle),
@@ -41,7 +72,12 @@ export function arch(
     const a = (i * Math.PI) / steps,
       b = ((i + 1) * Math.PI) / steps;
     const edge = r + (i * 2 + 1 === steps ? 0.3 : 0.2);
-    m.face(iron, [x, crown, z], point(a, r, 0), point(b, r, 0), [x, crown, z]);
+    m.face(arcade, [x, crown, z], point(a, r, 0), point(b, r, 0), [x, crown, z], 1, [
+      head,
+      depth(crown + r * Math.sin(a)),
+      depth(crown + r * Math.sin(b)),
+      head,
+    ]);
     m.face(stone, point(a, r, 0.17), point(a, edge, 0.17), point(b, edge, 0.17), point(b, r, 0.17), i % 2 ? 0.88 : 1);
     if (steps > 6) m.face(stone, point(b, r, 0.17), point(a, r, 0.17), point(a, r, 0), point(b, r, 0), 0.67);
   }
@@ -63,6 +99,8 @@ export function tiledRoof(m: Masonry, w: number, d: number, eave: number, color:
     peak = Math.max(0.35, half - d * 0.32);
   m.box(timber, 0, eave - 0.114, ridge, half * 2, 0.23, d + 0.59, 0.8);
   const strips = detail ? Math.ceil(w * 3.1) : 1;
+  // Tiles weather darker down the slope, where the rain carries the soot to the eave.
+  const slope = [occlusion.roofEave, occlusion.roofEave, 1, 1];
   for (const dir of [-1, 1]) {
     const edge = ridge + dir * (ridge + 0.36);
     for (let i = 0; i < strips; i++) {
@@ -76,6 +114,7 @@ export function tiledRoof(m: Masonry, w: number, d: number, eave: number, color:
         [peak * v, pitch, ridge],
         [peak * u, pitch, ridge],
         shade,
+        slope,
       );
       if (detail)
         m.face(
@@ -85,11 +124,20 @@ export function tiledRoof(m: Masonry, w: number, d: number, eave: number, color:
           [peak * u - dir * 0.036, pitch + 0.054, ridge],
           [peak * u, pitch + 0.012, ridge],
           shade * 1.28,
+          slope,
         );
     }
     const a = dir * half,
       b = dir * peak;
-    m.face(color, [a, eave, ridge - dir * (ridge + 0.36)], [a, eave, edge], [b, pitch, ridge], [b, pitch, ridge], 0.87);
+    m.face(
+      color,
+      [a, eave, ridge - dir * (ridge + 0.36)],
+      [a, eave, edge],
+      [b, pitch, ridge],
+      [b, pitch, ridge],
+      0.87,
+      slope,
+    );
   }
   m.box(color, 0, pitch, ridge, peak * 2 + 0.2, 0.19, 0.28, 1.26);
 }
@@ -193,7 +241,7 @@ export function belfry(
 ) {
   const stone = palette.stone;
   const top = base + h;
-  m.box(spire ? palette.plaster[1]! : stone, x, base + h / 2, z, w, h, w, 0.9);
+  m.walls(spire ? palette.plaster[1]! : stone, x, z, w, w, wallRungs(base, top, false), 0.9);
   for (const y of [base + h * 0.17, top - w, top]) m.box(stone, x, y, z, w * 1.16, w * 0.09, w * 1.16);
   for (let i = 0; i < 4; i++)
     m.place(x, z, (i * Math.PI) / 2, () => {

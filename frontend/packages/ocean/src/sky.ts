@@ -8,9 +8,11 @@ import { Scene } from '@babylonjs/core/scene';
 import { clamp, type EnvironmentState, type EnvironmentSystem } from '@aos/contracts';
 import sky from '@shared/data/ocean/sky.json';
 import { CloudDrift } from './cloudDrift';
+import { CloudShadows } from './cloudShadow';
 import { daylight, lampBrightness } from './daylight';
 import { MarineClimate } from './weather';
 import cloudsUrl from '../art/cloud-light.webp?url';
+import cloudShadowUrl from '../art/cloud-shadow.webp?url';
 
 export const skyUniforms = [
   'sunDir',
@@ -261,8 +263,12 @@ export function solarDirection(hour: number, out: Vector3): void {
 export class MarineOptics {
   readonly climate: MarineClimate;
   readonly drift = new CloudDrift();
+  /** Where the clouds shade the sea and the land this frame; the sea updates it. */
+  readonly cloudShadows = new CloudShadows();
   private readonly cloudShift = new Vector4();
   readonly cloudMap: Texture;
+  /** The same deck laid out flat, one repeating tile (art/bake_cloud_shadow.py): every cloud shadow reads it. */
+  readonly cloudShadowMap: Texture;
   readonly sun = new Vector3();
   readonly moon = new Vector3();
   readonly rainHaze = new Vector3();
@@ -273,6 +279,8 @@ export class MarineOptics {
     this.cloudMap = new Texture(cloudsUrl, scene);
     this.cloudMap.wrapV = Texture.CLAMP_ADDRESSMODE;
     this.cloudMap.anisotropicFilteringLevel = 1;
+    // Baked soft and read at its top level, also from vertex shaders: no mip chain.
+    this.cloudShadowMap = new Texture(cloudShadowUrl, scene, true, true, Texture.BILINEAR_SAMPLINGMODE);
     this.atHour(initial.timeOfDayHours);
   }
   atHour(hour: number, position?: SolarPosition) {
@@ -300,6 +308,10 @@ export class MarineOptics {
       .setFloat('cover', climate.weather.cloudCover)
       .setVector4('cloudShift', this.cloudShift)
       .setFloat('cloudBlend', drift.blend);
+  }
+  dispose() {
+    this.cloudMap.dispose();
+    this.cloudShadowMap.dispose();
   }
 }
 
@@ -420,7 +432,7 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     dispose() {
       dome.dispose();
       material.dispose();
-      cloudMap.dispose();
+      optics.dispose();
       hemi.dispose();
       key.dispose();
     },

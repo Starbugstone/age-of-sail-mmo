@@ -407,6 +407,7 @@ export async function startLab(
   window.addEventListener('keydown', startAudio, { once: true });
 
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, world.query);
+  const waterHeightsM: number[] = [];
   const draftM = (): number => currentDraft(hull, state.loadFraction);
   const navigable = (p: Vec2, heading: number): boolean => {
     const b = world.query.bounds;
@@ -856,17 +857,22 @@ export async function startLab(
     traffic.sampleMotion(sim.interpolation);
     ocean.advance(timeSec, motion.pos);
     const apparent = apparentWind(visualWind(), motion.headingRad, motion.speedMs);
-    const pose = buoyancy.step(dtSec, timeSec, {
-      waveYaw: !state.reducedMotion && !motion.anchor && !motion.mooredAt,
-      grounded: motion.grounded,
-      squatM: motion.squatM,
-      pos: motion.pos,
-      headingRad: motion.headingRad,
-      speedMs: motion.speedMs,
-      yawRateRadS: motion.yawRateRadS,
-      windHeelRad: windHeel(apparent, motion.sailFill),
-      loadFraction: state.loadFraction,
-    });
+    const pose = buoyancy.step(
+      dtSec,
+      timeSec,
+      {
+        waveYaw: !state.reducedMotion && !motion.anchor && !motion.mooredAt,
+        grounded: motion.grounded,
+        squatM: motion.squatM,
+        pos: motion.pos,
+        headingRad: motion.headingRad,
+        speedMs: motion.speedMs,
+        yawRateRadS: motion.yawRateRadS,
+        windHeelRad: windHeel(apparent, motion.sailFill),
+        loadFraction: state.loadFraction,
+      },
+      waterHeightsM,
+    );
     return contactMotion(pose, impacts, timeSec, state.reducedMotion);
   };
 
@@ -1161,6 +1167,7 @@ export async function startLab(
     audio.setNetSound('net-splash', !state.sim.paused && nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
     audio.setNetSound('net-haul', !state.sim.paused && nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
+      waterHeightsM: motion.mooredAt ? undefined : waterHeightsM,
       skipper,
       boarding: pirate.boardingParty(ship, fight, state.reducedMotion),
       damageFraction: wear,

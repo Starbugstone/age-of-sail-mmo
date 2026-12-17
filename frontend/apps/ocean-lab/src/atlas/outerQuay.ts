@@ -2,6 +2,7 @@ import type { Vec2 } from '@aos/contracts';
 import type { Masonry } from '../port/artMesh';
 import { nearElevation, radius, side, step } from './coastalMesh';
 import type { Terrain } from './relief';
+import { tideCourse, weed } from './tideLine';
 import { iron, timber } from './townArchitecture';
 import { lighter } from './townArt';
 import type { Palette } from './townStyles';
@@ -107,8 +108,8 @@ export function outerQuay(
         if (Math.abs(cross) < harbour.halfWidth - 2 && Math.abs(along) < 14) continue;
         const yaw = Math.atan2(nx, nz);
         m.place(u, v, yaw, () => {
-          m.box(p.slate, 0, -0.6, 1.86, length + 0.37, 3.52, 6.1, 0.78);
-          m.box(p.paving, 0, 0.74, -1.23, length + 0.15, 0.91, 0.5, 0.73 + seed * 0.22);
+          m.box(weed, 0, -0.6, 1.86, length + 0.37, 3.52, 6.1, 0.88);
+          tideCourse(m, p.paving, 0, 0.74, -1.23, length + 0.15, 0.91, 0.5, 0.73 + seed * 0.22);
           m.box(p.stone, 0, 1.23 + seed * 0.012, 1.77, length + 0.2, 0.21, 6.73, 0.77);
           if (length > 3.1) m.box(timber, 0, 0.26, -1.57, 0.41, 3.35, 0.42);
         });

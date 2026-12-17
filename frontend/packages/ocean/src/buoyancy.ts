@@ -204,7 +204,7 @@ export function createBuoyancy(
     setQuality(q) {
       select(hull?.physics?.tripodQualities?.includes(q) ? 'tripod' : 'waterplane');
     },
-    step(dt, t, input) {
+    step(dt, t, input, waterHeightsM) {
       if (sampler.resetSerial !== resetSerial) {
         resetSerial = sampler.resetSerial;
         fresh = true;
@@ -217,10 +217,15 @@ export function createBuoyancy(
         dz = 0,
         forwardDx = 0,
         forwardDz = 0;
+      // Only a full waterplane has probes on both sides at both ends.
+      // The player reuses this buffer even at zero speed, when spray is off.
+      if (waterHeightsM) waterHeightsM.length = plane === full ? points.length : 0;
       for (const [i, p] of points.entries()) {
         const x = input.pos.x + p.x * c + p.z * s,
           z = input.pos.z + p.z * c - p.x * s;
-        const y = (sampler.heightAt ? sampler.heightAt(x, z, t) : sampler.sample(x, z, t).height) - p.y;
+        const height = sampler.heightAt ? sampler.heightAt(x, z, t) : sampler.sample(x, z, t).height;
+        if (waterHeightsM?.length) waterHeightsM[i] = height;
+        const y = height - p.y;
         const row = plane.rows[i]!;
         h += y * row.h;
         dx += y * row.x;

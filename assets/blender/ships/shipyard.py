@@ -40,10 +40,11 @@ class Batch:
         self.uvs.extend(coords)
         self.smooth.append(smooth)
 
-    def quad(self, pts, region, rect=(0, 0, 1, 1)):
+    def quad(self, pts, region, rect=(0, 0, 1, 1), colors=(None,) * 4):
         a, b, c, d = rect
         self.face(
-            [self.vertex(p) for p in pts], [uv(region, u, v) for u, v in ((a, b), (c, b), (c, d), (a, d))]
+            [self.vertex(p, shade) for p, shade in zip(pts, colors)],
+            [uv(region, u, v) for u, v in ((a, b), (c, b), (c, d), (a, d))],
         )
 
     def rod(self, a, b, r, region, tip=None, sides=6, caps=True):
@@ -124,9 +125,11 @@ class Batch:
         mesh.polygons.foreach_set("use_smooth", self.smooth)
         layer = mesh.uv_layers.new(name="Shipwright UV")
         layer.uv.foreach_set("vector", [n for coords in self.uvs for n in coords])
-        if min(self.colors) < 0.999 or max(self.colors) > 1.001:
+        # A shade is one grey level or a linear RGB stain on the painted colour.
+        shades = [shade if isinstance(shade, tuple) else (shade,) * 3 for shade in self.colors]
+        if any(abs(n - 1) > 0.001 for shade in shades for n in shade):
             color = mesh.color_attributes.new(name="Contact shade", type="BYTE_COLOR", domain="POINT")
-            color.data.foreach_set("color", [n for shade in self.colors for n in (shade, shade, shade, 1)])
+            color.data.foreach_set("color", [n for shade in shades for n in (*shade, 1)])
         obj = bpy.data.objects.new(name, mesh)
         bpy.context.collection.objects.link(obj)
         # Bake dimensions into geometry so all rig nodes retain metre-scale transforms.

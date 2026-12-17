@@ -109,7 +109,8 @@ export type WindAssistMode = 'off' | 'animated' | 'static';
 export interface BuoyancySolver {
   setLayout?(layout: BuoyancyLayout): void;
   setQuality?(quality: QualityPreset): void;
-  step(dtSec: number, timeSec: number, input: BuoyancyInput): ShipPose;
+  /** Optional output in buoyancyPoints order, emptied for the tripod layout. */
+  step(dtSec: number, timeSec: number, input: BuoyancyInput, waterHeightsM?: number[]): ShipPose;
   reset(): void;
 }
 

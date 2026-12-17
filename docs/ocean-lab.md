@@ -91,9 +91,33 @@ La Perla compares open water with an active rescue at the same position. Its p95
 
 ## Verification
 
-The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land and hull contact, waypoints and chart, compass and HUD, quality presets, reduced motion, weather and weather transitions, sail cloth, shader/CPU wave agreement, wakes, cargo load, ship LOD, NPC traffic, sound, context loss, soak, profile export) and concept-art captures with side-by-side comparison sheets. Read its feature map before changing a package, and run the recipes your change touches.
+The project skill [`.claude/skills/ocean-lab-verify`](../.claude/skills/ocean-lab-verify/SKILL.md) is how a change to the lab is proved in the running app: start/doctor/stop scripts that let several git worktrees run their own lab side by side, journey recipes (helm, approaching land and hull contact, waypoints and chart, compass and HUD, quality presets, reduced motion, weather and weather transitions, sail cloth, shader/CPU wave agreement, wakes, cargo load, ship LOD, NPC traffic, sound, context loss, soak, profile export) concept-art captures with side-by-side comparison sheets and the [before/after visual review](#visual-review). Read its feature map before changing a package, and run the recipes your change touches.
 
 The lab exposes a client-only test surface for this: URL start parameters and `window.__aosLab.control` ([`control.ts`](../frontend/apps/ocean-lab/src/control.ts)), validated and bounded, including a pausable clock, `step(seconds)` that advances the simulation in whole fixed steps independent of rendering, and a read-only `inspect()` of render state (blended weather, ship LOD and attitude, cloth, particles, wakes, traffic). The lab has no backend, so this surface grants nothing; the game app must not reuse it, because the server will own position, weather and time there.
+
+### Visual review
+
+A change to how the game looks is approved by the maintainer from before/after pictures, so the pictures must differ only where the change differs. `review.sh <base-ref>` ([recipe](../.claude/skills/ocean-lab-verify/journeys/visual-review.md)) renders a fixed shot list ([`shots.json`](../frontend/e2e/review/shots.json): sea, ship, shore, town and land, in the island fixture and in the Mediterranean game) on the base commit and on the checkout, and compares a pair only when both sides read back the same framing.
+
+The island fixture is framed through its existing test surface. The Mediterranean game had none, and its picture depended on the wall clock: the sun, the town's lit windows and smoke, the weather fallback and the ship's saved position. It now has a capture hook, with these limits:
+
+| Rule | How |
+| --- | --- |
+| Development only | [`captureShot.ts`](../frontend/apps/ocean-lab/src/atlas/captureShot.ts) answers only under `import.meta.env.DEV`, and [`capture.ts`](../frontend/apps/ocean-lab/src/atlas/capture.ts) is imported dynamically behind the same constant, so a build contains neither. |
+| Solo only | Refused with `?mp=1` and whenever the game runs online. The server owns position, weather and time there, and the hook is not a way round it. |
+| No persistence | A shot uses an in-memory store. It reads no save and writes none, and records no sightings. |
+| Own clock | `utc` fixes the instant and `t` the simulation time; the game's clock is `utc + (time − t)`. Nothing in a shot reads `Date.now()`. |
+| Bounded input | Every parameter is validated against a range. An invalid shot, or a position where the brig cannot float, is refused with a message instead of being rendered somewhere else. |
+
+`window.__maestrale.capture` has three calls. `step(seconds)` waits until the coast tile under the ship has loaded, starts the hull's wave response again from that sea, then advances the simulation in whole fixed steps without drawing. `settled()` resolves once the scene has loaded, its mesh and draw counts have stopped changing and two full-resolution frames have been drawn; it then stops drawing, so the screenshot shows exactly that frame. `state()` reads back the pose, the hull's heave, pitch and roll, the camera, clock, environment, preset, render size and scene counters, which the runner stores beside the picture.
+
+Decisions:
+
+- **One harness for both sides.** The base commit is rendered in its own worktree and Compose project, with the checkout's shot list, runner and Playwright configuration mounted over its own. A change to a framing can therefore never look like a change to the game.
+- **Pairs are refused, not approximated.** Definitions, viewport and preset must be equal, and the read-back framing must agree to 10⁻⁶. A first trial showed why: stepping the ship before the coast tile had loaded put it on a different wave at Venice, moving the camera 6 cm and one mesh out of view. The check refused the pair and the hook was fixed to wait; the tolerance stayed. What the read-back does not cover (sail cloth phase, wake foam) is caught by rendering one commit twice: `review.sh HEAD` must report no change, and did find a second ordering fault in the runner that way.
+- **Captures are kept per commit** under the git-ignored `frontend/lab-captures/review/<sha>/`, so several slices cut from one base share its BEFORE. Uncommitted work is labelled `<sha>-dirty` and never reused.
+- **A base older than the hook** can frame only the island fixture. The run says so and pairs what it can.
+- **Counters, not timings.** The report shows draw calls, active meshes, meshes, materials and textures on both sides. The run uses software GL, so it records no frame time.
 
 ## Scope of the first lab region
 
@@ -268,6 +292,65 @@ The [19.7 m chop tile](../frontend/packages/ocean/src/windVisuals.ts) travels at
 The [shore shader](../frontend/packages/ocean/src/shoreWater.ts) uses the chart depth to reveal pale sand and darker rock shelves. High adds mottled light on the bed and uses wind direction against the local bed slope to vary exposure. Inside 3 m depth, the open-water breakers hand over to a spilling front and a later patch of draining wash. In Calm, gaps in that wash leave most of the waterline visible. At Velastra, compare Calm and Breeze from (82, 131) looking back at the beach, heading 100°, orbit 86°, zoom 0.235 at 14:15.
 
 The main opaque draw order is player, other opaque geometry, sky, then sea. The terrain colour pass drops rock deeper than the existing 4 m terrain cutoff. Depth from the ships, town and islands keeps covered pixels out of the expensive water pass. The sky has depth writes off and precedes the water because the outer grid reaches beyond the dome. The depth chart, navigation and buoyancy still use the full bed.
+
+### Breeze sea structure and the soft horizon, 16 December 2026
+
+A sailing breeze used to read as one even texture to a hard horizon line. The water shader now takes two weights in the `seaLook` uniform. [`seaLook()`](../frontend/packages/ocean/src/seaLook.ts) computes them on the CPU once a frame from the blended weather, and the thresholds live in `shared/data/ocean/sea-look.json`. Every new shader term multiplies one of the two weights. Where a weight is zero the shader computes what it did before.
+
+| Weight | Value | Zero when |
+| --- | --- | --- |
+| `seaLook.x`, breeze | daylight × rise over breaking 0.05–0.14 × fall over breaking 0.36–0.52 | night, a flat calm, rough sea and storm |
+| `seaLook.y`, clear air | daylight × (1 − rise over overcast 0.30–0.62) | night and a closed sky |
+
+Breeze at 13 kn has a breaking factor of 0.22 and gets the full weight. Calm at 9 kn (0.04), Rough at 24 kn (0.60) and Storm get none. All numbers below are tuning defaults.
+
+The breeze weight changes these existing terms:
+
+- **Broad faces.** Beyond the dense grid the 391 m swell sample gains slope (0.39 to 0.69) and the unresolved chop loses a quarter of its weight. The same sample's crest channel adds 0.60 to the facet that drives the distant light and dark, and the fixed air patches lose weight there (0.67 to 0.27). The gust shade already darkens those patches, so the light now travels with the swell.
+- **Calm and riffle.** Ripple strength outside a gust falls by 30%. Inside a gust it gains 0.55 and the gust shade deepens from 26% to 32%. The patches move downwind with the existing gust field.
+- **Sun path.** The glint brightens on the lit side of a swell facet and dims on its back, between 0.56 and 1.27 times, so the path breaks into bands without losing light overall. Aerated wake water dims the glint by up to 80%, which keeps a wake readable inside the path.
+- **Whitecap families.** The distant whitecaps and the resolved breakers gain up to ten times where the existing family field exceeds 0.62–0.74, the top fifth of the sea. A texture replay at breaking 0.22 puts foam stronger than 0.25 on 1.4% of open water, up from 0.02%. Foam stronger than 0.1 covers 2.8%, up from 1.2%. The rest stays unbroken.
+- **Low sun.** The existing light through compressed crests gains up to four times with the low-sun signal while the sun is visible. A steep sea already had this light. A breeze swell now shows it too.
+
+The clear-air weight scales a copy of the land's aerial veil: the same four distance bands as the terrain shader, times 0.85. It replaces 18% of the water colour with horizon air at 1,650 m, 31% at 3,000 m and 62% at 9,000 m. The veil multiplies the transmission that the weather haze already uses. Under Breeze visibility the combined haze at 5,100 m rises from 0.32 to 0.68. The bands and the scale are data in the same JSON file. The shader function and the CPU function `seaVeil()` are generated from them, and a test compares the two.
+
+**Cost.** Medium evaluates the veil per vertex and folds it into the haze it already interpolated. High and Low carry one more varying. No preset gains a texture lookup, a draw or a pass. The fragment terms reuse samples the shader already took. The set of pixels with any foam signal, which decides Medium's early return, does not change: 20.8% of open water in the same texture replay. The stricter set that reads the foam detail texture grows from 10.8% to 11.7%. Frame time on a real GPU has not been measured for this change. [Review numbers and whitecap coverage](provenance/ocean.md#breeze-sea-structure-and-the-soft-horizon-16-december-2026)
+
+**To check.** Run the [visual review](#visual-review) for `sea-breeze-far`, `tyrrhenian`, `sea-far`, `sea-sunset`, `sea-storm` and `sea-night` on Medium and High. In the first two, look for light and dark faces out to the haze, whitecaps in groups and a horizon that pales into the sky. In the two sunset shots the path should break into bands and the wake should cross it. The storm and night pairs should not differ from the previous commit. By hand, use the far-zoom pose above (Medium, Breeze, 13 kn from 244°, heading 250°, orbit 78°, zoom 1, hour 15). `seaLook.test.ts` covers the weights for each preset, their bounds, the veil's range and the agreement between the shader and CPU veil.
+
+### Cloud shadows and sheltered whitecaps, 17 December 2026
+
+Two changes to the daytime sea and coast. All numbers are tuning defaults in `shared/data/ocean/cloud-shadow.json` and `shared/data/ocean/sea-look.json`.
+
+**Cloud shadows.** The clouds of the painted deck now shade the sea and the hills below them, and the shadows drift with the clouds.
+
+- **Source.** The sky atlas is a view of the deck from below. Read as a shadow, it stretches every distant cloud into a ray that points away from the ship. `art/bake_cloud_shadow.py` therefore lays the same deck out flat: `cloud-shadow.webp` holds the atlas opacity over one repeating tile, 128 texels for 4,129 m, softened by 70 m. [How well the tile matches the dome](provenance/ocean.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026)
+- **Geometry.** [`cloudShadow.ts`](../frontend/packages/ocean/src/cloudShadow.ts) holds the lookup as GLSL and as plain functions. A point on the ground is shaded by the deck point that lies toward the sun from it, by the sun's slope times the height of the deck above that ground. A hillside 600 m up is therefore shaded nearer its cloud than the sea below. The lookup then subtracts the dome's drift (`CloudDrift`), so a shadow moves at the speed and heading of the cloud that throws it. The dome's two views of the drift differ by whole tiles, which the repeating texture reads alike, so one lookup is enough even while the dome cross-fades.
+- **Strength.** Daylight × the sun's height (the sine of its elevation rising from 0.12 to 0.32) × the open sky (overcast falling from 0.6 to 0.2). Breeze and Calm get full strength, Rough about a third, Storm none. At night, at a low sun and under a closed deck the strength is exactly zero and the shaders skip the lookup.
+- **Edges.** Shade begins and is complete at the two densities between which the dome draws a cloud's edge for the current cover, with a small offset. More cover shades more sea.
+- **What a full shadow removes.** On the sea: 70% of the sun's glitter and of the light through the crests, about a quarter of the water's own colour (× 0.70, 0.75, 0.82), 12% of the reflected sky and 20% of the foam light. The reflected clouds stay. On land: the ground keeps × 0.66, 0.72, 0.82 where a ridge has not shaded it already, and tree crowns lose 30%.
+- **Range.** No shadow falls within 300 m of the ship, and the shadows reach full strength 750 m off. They fade out again between 6 and 12 km from the ship, before the deck's own horizon and before the repeat of the tile shows.
+
+| Preset | Sea | Hill ground | Trees |
+| --- | --- | --- | --- |
+| Low | none | none | none |
+| Medium | one lookup a vertex | one lookup a vertex | one lookup a vertex |
+| High | one lookup a pixel | one lookup a pixel | one lookup a vertex |
+
+The cost is one more texture (128 × 128, 5.5 kB on disk) and the lookups in the table. No preset gains a draw call or a pass. Frame time on a real GPU has not been measured for this change.
+
+Limits, by design or for later:
+
+- Ships, towns and the island fixture's land (`packages/world`) are not shaded. A ship on shaded water would stay sunlit and the close views would lose their sun glitter, so the water within 300 m of the ship stays in the sun with it: a shadow that drifts over the ship opens round it. Set `range.clearFromDeck` and `range.clearToDeck` to zero once ships take the shade. A town or a quay further off can still stand sunlit on a shaded hill.
+- The shadows are anchored on the ship like the painted sky. They cross the sea with the wind aloft, but the ship does not sail through them by its own speed.
+- A session starts with the deck undrifted and the ship under the clear zenith of the atlas, so at a high sun the nearest shadows then lie about a kilometre off. They close in as the deck drifts.
+- One cloud pattern repeats every 4.1 km, as it does in the sky.
+
+**Sheltered whitecaps.** The breeze look raised whitecap families everywhere, including lagoons and harbour bays. The gain of the families now scales with the sea room, `seaRoomAt()` in [`seaLook.ts`](../frontend/packages/ocean/src/seaLook.ts): the coastal shelter value rising from 0.55 to 0.95 times the charted depth rising from 25 to 60 m. Both are values the vertex shader already has (the shelter from the phase texture, the depth from the shore tile), so no lookup is added. The Venice lagoon is charted 19–46 m deep and the bay of Dubrovnik 14–37 m, and both lose the grouped caps. Water outside the shore tile reads 80 m and keeps them, as does deep water off a steep coast. The plain crests of the breeze remain everywhere.
+
+In a breeze a whitecap is also torn by the foam detail the shader already samples: pockets and filaments open holes in it, so it reads as broken foam and not as a chalk stroke. The foam detail texture is still read twice.
+
+**To check.** Run the [visual review](#visual-review) for `venice-overview-far`, `dubrovnik-approach`, `hills`, `headland`, `amalfi-hills`, `sea-breeze-far`, `tyrrhenian`, `sea-storm` and `sea-night` on Medium and High. The lagoon and the bay should be free of white dashes, the open-sea caps should be lacy, and soft shade should lie on parts of the hills and of the distant sea. The storm and night pairs should not differ from the previous commit. The close ship views should keep their sun glitter beside the hull. The review stills let the deck drift for only 5–10 s. To see a shadow drift up to the ship and open round it, open the lab at `paused=1&t=100&sea=breeze&windFrom=315&windKn=13&sails=full&zoom=0.72&orbit=10&hour=14&heading=250&quality=high&hud=0` and compare stills after `control.step(10)` and `control.step(150)`. `cloudShadow.test.ts` covers the geometry against `cloudDrift.ts`, the strength for each preset, the clear water round the ship and the far range, and the number of lookups on each preset. `seaLook.test.ts` covers the sea room.
 
 ### Wake, light and spray
 

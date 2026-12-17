@@ -5,14 +5,16 @@ import { districts } from '../port/district';
 import { distance, ports } from './geography';
 import { radius } from './coastalMesh';
 import type { Terrain } from './relief';
-import { districtExtent, localStyle, styles, type Palette } from './townStyles';
-import { arch, belfry, cupola, cypress, flag, iron, panel, tiledRoof } from './townArchitecture';
+import { asleep, districtExtent, litRoom, localStyle, roofTone, styles, washTone, type Palette } from './townStyles';
+import { arch, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import { outerQuay } from './outerQuay';
 
 interface Site extends Vec2 {
   y: number;
   flat: boolean;
   r: number;
+  /** Chart position: the block a house belongs to must not change with the terrain tile. */
+  chart: Vec2;
 }
 
 interface Neighbourhood extends Vec2 {
@@ -73,7 +75,7 @@ function landmark(m: Masonry, p: Palette, lot: Site, kind: Landmark) {
       return;
     }
     const height = kind === 'dome' ? 12.4 + r * 4.5 : 15 + r * 5;
-    m.box(p.stone, 0, y + height / 2, 0, 13, height, 12, 0.9);
+    m.walls(p.stone, 0, 0, 13, 12, wallRungs(y, y + height, kind !== 'dome'), 0.9);
     for (const level of [5.1, height - 0.23]) m.box(p.stone, 0, y + level, 0, 13.77, 0.46, 12.8);
     for (let i = 0; i < 4; i++)
       m.place(0, 0, i * Math.PI * 0.5, () => {
@@ -90,7 +92,7 @@ function landmark(m: Masonry, p: Palette, lot: Site, kind: Landmark) {
       });
     if (kind === 'dome') cupola(m, p, 0, y + height, 0, 5.97, true);
     else {
-      m.place(0, -6, 0, () => tiledRoof(m, 13, 12, y + height, p.tiles, false));
+      m.place(0, -6, 0, () => tiledRoof(m, 13, 12, y + height, roofTone(p, 0, lot.chart.x, lot.chart.z), false));
       flag(m, 0, y + height + 3, 0, 1.61, p.banner);
     }
   });
@@ -111,15 +113,15 @@ function house(m: Masonry, glass: Masonry, p: Palette, lot: Site) {
     Number(r > 0.88 && variation < 0.66);
   const h = 3.1 * floors + 0.7,
     top = y + h;
-  const shade = 0.73 + 0.29 * variation;
+  const shade = (0.73 + 0.29 * variation) * washTone(0, lot.chart.x, lot.chart.z);
   const plaster = p.plaster[Math.floor(r * p.plaster.length) % p.plaster.length]!;
   const shutter = variation < 0.38 ? p.shutter : 0x503932;
   const flat = lot.flat || Math.abs(Math.sin(r * 592)) < p.flatRoof;
   const yaw = 0.21 * Math.sin(r * 82) + (variation > 0.62 ? Math.PI / 2 : 0);
-  const tile = r < 0.39 ? p.tiles : r < 0.63 ? 0xa05639 : r < 0.77 ? 0xb55e3d : 0x8e4633;
+  const tile = roofTone(p, 0, lot.chart.x, lot.chart.z);
   const roof = variation > 0.7 && floors > 1;
   m.place(x, z, yaw, () => {
-    m.box(plaster, 0, y + h / 2 - 2, 0, w, h + 4, l, shade);
+    m.walls(plaster, 0, 0, w, l, wallRungs(y + 0.45, top, !flat, y - 4), shade);
     m.box(p.slate, 0, y - 0.45, 0, w + 0.3, 1.8, l + 0.3, shade);
     if (flat) {
       m.box(p.stone, 0, top + 0.25, 0, w + 0.6, 0.5, l + 0.6, shade);
@@ -173,17 +175,18 @@ function house(m: Masonry, glass: Masonry, p: Palette, lot: Site) {
       });
     }
   });
+  // Some houses sleep. A lit front shows neighbouring windows of one room, where it used
+  // to light every other floor in one column, and never more windows than it lit then.
+  if (asleep(0, lot.chart.x, lot.chart.z)) return;
   for (let face = 0; face < 4; face++) {
     if (Math.sin(face * 9 + r * 11) < -0.26) continue;
     const span = face % 2 ? l : w;
     const bays = span > 10.2 ? 3 : 2;
     const front = -(face % 2 ? w : l) * 0.5 - 0.16;
+    const cap = floors > 1 ? (floors + (face % 2)) >> 1 : 1;
     glass.place(x, z, yaw + (face * Math.PI) / 2, () => {
-      for (let floor = 0; floor < floors; floor++) {
-        if ((floor + face) % 2 === 0 && floors > 1) continue;
-        const u = span * (((Math.floor(variation * bays) % bays) + 0.5) / bays - 0.5);
-        panel(glass, 0xfcbb69, u, y + floor * 3.1 + 1.06, front, 1.14, 1.17, shade);
-      }
+      for (const [floor, bay] of litRoom(0, lot.chart.x, lot.chart.z, floors, bays, cap, face))
+        panel(glass, 0xfcbb69, span * ((bay + 0.5) / bays - 0.5), y + floor * 3.1 + 1.06, front, 1.14, 1.17, shade);
     });
   }
 }
@@ -204,7 +207,14 @@ export function outskirts(scene: Scene, data: Pick<Terrain, 'center' | 'sites' |
   const m = new Masonry(),
     glass = new Masonry();
   for (let i = 0; i < sites.length; i += 5) {
-    const lot = { x: sites[i]!, z: sites[i + 1]!, y: sites[i + 2]!, flat: sites[i + 3] === 2, r: sites[i + 4]! };
+    const lot = {
+      x: sites[i]!,
+      z: sites[i + 1]!,
+      y: sites[i + 2]!,
+      flat: sites[i + 3] === 2,
+      r: sites[i + 4]!,
+      chart: { x: sites[i]! + center.x, z: sites[i + 1]! + center.z },
+    };
     const port = neighbours.reduce((a, b) => (distance(a, lot) < distance(b, lot) ? a : b));
     port.lots.push(lot);
   }

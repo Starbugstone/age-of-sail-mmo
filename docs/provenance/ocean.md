@@ -7,6 +7,7 @@ The cloud and water artwork was created for this project by the ocean implementa
 | `frontend/packages/ocean/art/cloud-light.webp` | `bake.py` in the same directory traces a seeded 3D density field and two light paths with NumPy, SciPy and Numba. Pillow writes the lossless WebP. | The three channels store opacity and premultiplied low-sun and overhead illumination across a hemisphere. Sky and water sample the same cloud deck. |
 | `frontend/packages/ocean/art/water-detail.png` | The same script filters independent periodic noise fields in frequency space using a fixed seed. | Two slope channels break up capillary highlights. The third channel varies crest and wake foam. |
 | `frontend/packages/ocean/art/reflected-clouds.webp` | `bake_sea.py` resamples the project cloud deck onto an octahedral hemisphere. | Filtered reflection of the same cloud deck at water vertices on Medium and at water fragments on High. |
+| `frontend/packages/ocean/art/cloud-shadow.webp` | `bake_cloud_shadow.py` reads the opacity channel of `cloud-light.webp` along the ray to each point of one deck tile, blends in the copies one tile away so the tile repeats, and blurs it by 70 m. No new artwork was drawn. | The deck seen from above, 128 × 128 texels for one 4,129 m tile: the cloud shadows on the sea and the hills. Rerun after re-baking the atlas or changing `tile` in `shared/data/ocean/cloud-shadow.json`. |
 | `shared/data/ocean/sky.json` (`deck`, `observed.coverCurve`) | `frontend/packages/ocean/art/measure_deck.py` measures `cloud-light.webp`: the deck height at which views shifted by one tile agree best, and the shader cover that matches each observed cloud fraction. | Numbers only, no image. Rerun after re-baking the atlas. |
 | `frontend/packages/ocean/art/wind-packets.webp` | The same script superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch, crossed by a rotated 391 m sample of the same tile. |
 | `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum with broad crossing angular lobes. RG stores slopes, B a multiscale foam envelope with a weak downwind bias and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
@@ -27,7 +28,7 @@ We compared the foam signal at 32,768 positions against the same positions shift
 
 We kept the middle treatment to retain more of the distant whitecaps. The [wind integrator](../../frontend/packages/ocean/src/windVisuals.ts) advances this optical layer at 2.21 m/s, using the representative wavelength of 19.7 m divided by 6.3 cycles. Previously its travel reached 7.23 m/s in Storm, nearly matching the longer packets. The change leaves the waves that support the ship alone.
 
-The [waterline sections](../../frontend/packages/ocean/src/wakeGeometry.ts) approximate the [shipyard hull](../../assets/blender/ships/hull.py). The surface follows the live pitch, roll, heave and turn. Wet timber uses recent immersion estimated from the ship pose. It can miss an individual crest. [Shallow water](../../frontend/packages/ocean/src/shoreWater.ts) uses the existing depth survey and light patterns. Spray sheets, spindrift and the broken edge of the surf all reuse the existing textures.
+The [waterline sections](../../frontend/packages/ocean/src/wakeGeometry.ts) approximate the [shipyard hull](../../assets/blender/ships/hull.py). The surface follows the live pitch, roll, heave and turn. On Medium and High the broken lip catches light where a wave strikes the hull, leaving the narrow shade visible in the gaps. The [wet timber](ships.md#geometry-and-rendering-budgets) retains recent immersion from buoyancy. [Shallow water](../../frontend/packages/ocean/src/shoreWater.ts) uses the existing depth survey and light patterns. Spray sheets, spindrift and the broken edge of the surf all reuse the existing textures.
 
 ### Reflections near the horizon
 
@@ -478,3 +479,80 @@ All four poses met the 1.5 ms allowance relative to integrated main. Close Breez
 Both Intel and Docker SwiftShader passed 600 CPU/GPU comparisons and restored the paused Storm image byte-for-byte after losing the context. At 0, 50, 100 and 200 m on the sloping bed mid-crossfade, Intel maximum analytic height errors were 0.064, 0.066, 0.031 and 0.031 mm. The corresponding RMS errors against the drawn triangles were 0.0023, 2.19, 2.36 and 2.14 cm. Across all samples the maximum analytic errors were 0.384 mm on Intel and 0.667 mm on SwiftShader.
 
 Nine sea journeys and the cross-preset horizontal motion check passed against the production bundle in Docker Chromium. The frontend check passed with 263 Vitest tests and both wildlife tooling tests. The opt-in wildlife CPU timing test was skipped. The production build passed. A second bake reproduced all three output textures byte-for-byte.
+
+## Breeze sea structure and the soft horizon, 16 December 2026
+
+The [breeze look](../ocean-lab.md#breeze-sea-structure-and-the-soft-horizon-16-december-2026) changes shader arithmetic and adds one data file. No artwork was added or re-baked.
+
+**Matched views.** The visual review rendered 33 shots on Medium and High at 1600 × 900 in Docker Chromium with software GL, before (`240cdd5`) and after (`559ce37`). All 66 pairs read back the same framing and none was refused. Differences are per-channel on a 0–255 scale.
+
+| Shot | Preset | Pixels changed (%) | Changed by more than 8 (%) | Mean difference |
+| --- | --- | ---: | ---: | ---: |
+| Breeze, far zoom | Medium / High | 77.4 / 78.4 | 15.3 / 23.4 | 4.05 / 4.85 |
+| Breeze, default sailing view | Medium / High | 62.2 / 62.2 | 12.1 / 15.5 | 3.63 / 4.07 |
+| Breeze, chase view | Medium / High | 53.3 / 53.4 | 1.7 / 4.9 | 1.17 / 1.61 |
+| Sunset, far zoom | Medium / High | 72.8 / 73.2 | 19.4 / 22.5 | 3.60 / 3.95 |
+| Sunset, chase view | Medium / High | 49.6 / 50.5 | 4.4 / 7.7 | 1.37 / 1.67 |
+| Venice, far zoom | Medium / High | 56.7 / 58.2 | 5.6 / 11.2 | 2.26 / 2.89 |
+| Storm, reefed | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Storm, hove to | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Squall | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Night, calm | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+
+The four storm and night pairs are identical on both presets. The dusk view of Venice, where a little daylight remains, changed by a mean of 0.31 on Medium and 0.51 on High. Before the constants were chosen, a build with every new coefficient at zero reproduced the base capture of the far Breeze view on Medium byte for byte.
+
+**Whitecap coverage.** A replay of the shader's family, crest and chop lookups over the packet and chop tiles gives the share of open water above each foam strength. It uses the top mip level and ignores the pixel footprint.
+
+| Breaking factor | Build | Any foam signal (%) | Above 0.01 (%) | Above 0.1 (%) | Above 0.25 (%) | Above 0.5 (%) |
+| ---: | --- | ---: | ---: | ---: | ---: | ---: |
+| 0.11 | Before | 20.8 | 0.1 | 0.00 | 0.00 | 0.00 |
+| 0.11 | After | 20.8 | 1.7 | 0.05 | 0.00 | 0.00 |
+| 0.22 | Before | 20.8 | 10.8 | 1.20 | 0.02 | 0.00 |
+| 0.22 | After | 20.8 | 11.7 | 2.75 | 1.38 | 0.84 |
+| 0.32 | Before | 20.8 | 13.9 | 5.13 | 1.26 | 0.06 |
+| 0.32 | After | 20.8 | 14.5 | 6.41 | 2.80 | 1.60 |
+
+Medium returns early where the foam signal is zero, and that set is unchanged. The foam detail lookup runs above 0.01. The family field that groups the whitecaps has its median at 0.48 and its 75th and 90th percentiles at 0.60 and 0.71, so the gain between 0.62 and 0.74 reaches about a fifth of the sea.
+
+**Counters.** Draw calls, active meshes, meshes, materials and textures matched in 65 of the 66 pairs. The dusk view of Venice on High recorded 48 draw calls before and 47 after. Rendering the new build a second time gave 48 again and moved 0.34% of that view's pixels, so this count varies between runs of one build. The same repeat reproduced the far Breeze view on High with no pixel changed.
+
+**Not measured.** The review runs in software GL and records no frame time. The cost of this change on a real GPU has not been measured.
+
+## Cloud shadows and sheltered whitecaps, 17 December 2026
+
+The [cloud shadows and the sea room](../ocean-lab.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026) add one baked texture, shader arithmetic and one data file. No artwork was drawn.
+
+**The shadow tile.** `bake_cloud_shadow.py` reports how well the flat tile matches what the dome shows along the same rays, before the 70 m blur. The tile has a mean opacity of 0.51. Its mean step across the tile edge is 0.026, against 0.039 between neighbouring texels inside it, so the repeat has no seam.
+
+| Elevation of the view ray | Correlation with the dome |
+| --- | ---: |
+| 60–90° | 1.00 |
+| 40–60° | 0.99 |
+| 25–40° | 0.92 |
+| 12–25° | 0.79 |
+
+A first version read the shadows from the water's hemisphere lookup of the same atlas. A plot of that shade over the ground showed rays fanning out from the ship, because the lookup holds a view from below. It was replaced by the tile before any commit.
+
+**Matched views.** The visual review rendered 33 shots on Medium and High at 1600 × 900 in Docker Chromium with software GL, before (`559ce37`) and after (`4c29e1c`). All 66 pairs read back the same framing and none was refused. Differences are per-channel on a 0–255 scale.
+
+| Shot | Preset | Pixels changed (%) | Changed by more than 8 (%) | Mean difference |
+| --- | --- | ---: | ---: | ---: |
+| Venice, far zoom | Medium / High | 8.87 / 7.85 | 3.08 / 3.45 | 0.89 / 0.89 |
+| Dubrovnik approach | Medium / High | 11.53 / 12.64 | 7.88 / 7.97 | 1.63 / 1.69 |
+| Amalfi hills from offshore | Medium / High | 27.79 / 34.72 | 22.01 / 21.83 | 4.57 / 4.66 |
+| Amalfi headland | Medium / High | 10.52 / 22.15 | 9.55 / 10.25 | 2.74 / 3.13 |
+| Kotor, far zoom | Medium / High | 13.47 / 13.55 | 9.60 / 9.48 | 2.04 / 2.02 |
+| Breeze, far zoom | Medium / High | 13.22 / 9.87 | 4.28 / 5.04 | 0.68 / 0.64 |
+| Tyrrhenian | Medium / High | 4.11 / 2.73 | 1.02 / 1.12 | 0.17 / 0.16 |
+| Close chase, late afternoon | Medium / High | 2.13 / 1.81 | 0.86 / 0.88 | 0.16 / 0.16 |
+| Sunlit broadside | Medium / High | 1.94 / 1.52 | 0.63 / 0.66 | 0.10 / 0.09 |
+| Storm, reefed | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Storm, chase view | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Squall | Medium / High | 0 / 0 | 0 / 0 | 0 / 0 |
+| Night, calm | Medium / High | < 0.01 / 0 | 0 / 0 | 0 / 0 |
+
+The three storm pairs are identical on both presets, and so is the night pair on High. The night pair on Medium differs by one level in a few pixels. A review of the commit before (`dc5b786`), which shaded the water round the ship as well, changed 44–47% of the pixels of five close ship views by a mean of 1.3–8.7, because the sea beside the hull lost its sun glitter while the ship stayed sunlit. Keeping the water within 300 m of the ship in the sun brought those views back to the figures above.
+
+**Counters.** Every pair gained one texture, the shadow tile. Active meshes, meshes and materials matched in all 66 pairs, and draw calls in 64. The dusk view of Venice on High recorded 47 draw calls before and 48 after, and the far view of Venice on High 48 before and 47 after. The same far view recorded 48 on both sides in the review of the commit before, so this count varies between runs of one build, as noted for the breeze look above.
+
+**Not measured.** The review runs in software GL and records no frame time. The cost of this change on a real GPU has not been measured.

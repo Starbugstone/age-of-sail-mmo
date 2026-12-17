@@ -98,6 +98,41 @@ function outcrop() {
   return shape;
 }
 
+/** Write the three basis columns into a fresh thin-instance matrix. */
+export function instanceAxes(matrix: Float32Array, m: number, data: Float32Array, i: number, rock: boolean) {
+  const width = data[i + 3]!,
+    height = data[i + 4]!,
+    angle = data[i + 5]!;
+  const cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  matrix[m] = matrix[m + 10] = width * cos;
+  matrix[m + 2] = width * sin;
+  matrix[m + 8] = -matrix[m + 2]!;
+  matrix[m + 5] = height;
+  if (!rock) return;
+
+  const tilt = data[i + 6]!,
+    depth = data[i + 7]!;
+  if (depth >= 0) {
+    // Loose shingle has a small random tilt along X.
+    matrix[m + 1] = width * tilt;
+    matrix[m + 8] = matrix[m + 8]! * depth;
+    matrix[m + 10] = matrix[m + 10]! * depth;
+    return;
+  }
+  // Ledges run along the contour (X). Rotate Z uphill and Y out of
+  // the slope, keeping a right angle even on a steep face.
+  const level = 1 / Math.sqrt(1 + tilt * tilt);
+  const rise = tilt * level;
+  const length = -depth * width;
+  matrix[m + 4] = height * rise * sin;
+  matrix[m + 5] = height * level;
+  matrix[m + 6] = -height * rise * cos;
+  matrix[m + 8] = -length * level * sin;
+  matrix[m + 9] = length * rise;
+  matrix[m + 10] = length * level * cos;
+}
+
 /** One thin-instance buffer per silhouette. The worker groups placements by
  * quality so switching presets only changes the number submitted. */
 export function scatter(parent: Mesh, terrain: Terrain, materials: ReturnType<typeof coastalMaterials>) {
@@ -123,19 +158,8 @@ export function scatter(parent: Mesh, terrain: Terrain, materials: ReturnType<ty
     const matrices = new Float32Array(data.length * 2);
     const styles = vegetation ? new Float32Array(data.length / 4) : undefined;
     for (let i = 0; i < data.length; i += 8) {
-      const m = i * 2,
-        width = data[i + 3]!,
-        angle = data[i + 5]!;
-      matrices[m] = matrices[m + 10] = width * Math.cos(angle);
-      matrices[m + 2] = width * Math.sin(angle);
-      matrices[m + 8] = -matrices[m + 2]!;
-      if (!vegetation) {
-        // Tilt and vary the depth of the rock's upper face along its strike.
-        matrices[m + 1] = width * data[i + 6]!;
-        matrices[m + 8] = matrices[m + 8]! * data[i + 7]!;
-        matrices[m + 10] = matrices[m + 10]! * data[i + 7]!;
-      }
-      matrices[m + 5] = data[i + 4]!;
+      const m = i * 2;
+      instanceAxes(matrices, m, data, i, !vegetation);
       matrices[m + 12] = data[i]!;
       matrices[m + 13] = data[i + 1]!;
       matrices[m + 14] = data[i + 2]!;

@@ -2,6 +2,7 @@ import type { QualityPreset } from '@aos/contracts';
 import { Masonry, tau } from '../port/artMesh';
 import { quayKit } from '../port/artQuay';
 import { randomFor, type Plan } from './town';
+import { tideCourse, weed } from './tideLine';
 import { flag, iron, timber } from './townArchitecture';
 import { streetBuildings } from './townFacades';
 import { hinterland, skyline } from './townSkyline';
@@ -154,8 +155,11 @@ function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
   const { palette: p, halfWidth, rank, jetty } = plan;
   const random = randomFor(plan.streets.seed ^ 0x70696572);
   for (let x = 1 - halfWidth; x < halfWidth; x += 2) {
-    for (let i = 0; i < 3; i++)
-      m.box(i === 2 ? p.slate : p.paving, x, -0.3 - i * 0.62, -5.07, 1.99, 0.594, 0.41, 0.8 + random() * 0.3);
+    // The sailing quay is raised 1.65 m above sea level. The second
+    // course starts 43 cm above the water and carries the salt crust.
+    m.box(p.paving, x, -0.3, -5.07, 1.99, 0.594, 0.41, 0.8 + random() * 0.3);
+    tideCourse(m, p.paving, x, -0.92, -5.07, 1.99, 0.594, 0.41, 0.8 + random() * 0.3);
+    m.box(weed, x, -1.54, -5.07, 1.99, 0.594, 0.41, 0.8 + random() * 0.3);
     if (Math.abs(x) > 32) m.box(p.stone, x, -0.04, -5.04, 1.99, 0.16, 0.63);
   }
   pier(m, jetty, random);

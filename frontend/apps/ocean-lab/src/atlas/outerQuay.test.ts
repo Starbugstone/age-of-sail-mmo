@@ -3,6 +3,7 @@ import { Masonry } from '../port/artMesh';
 import { radius, side, step } from './coastalMesh';
 import { outerQuay, shoreline } from './outerQuay';
 import { styles } from './townStyles';
+import { tideCourse } from './tideLine';
 
 it('joins the two halves of a sloping coast and always faces inland', () => {
   const a = { x: 0, z: 0, d: -2 };
@@ -48,4 +49,19 @@ it('keeps moorings near the coast and identical after moving the terrain tile', 
   expect(drift).toBeLessThan(0.001);
   expect(tip).toBeLessThan(-5);
   expect(tip).toBeGreaterThan(-10);
+});
+
+it('bakes weed and salt into the facing course within the six faces of one block', () => {
+  const m = new Masonry();
+  tideCourse(m, styles.lagoon.paving, 0, 0.74, -1.23, 4, 0.91, 0.5, 0.85);
+  const { positions, colors, indices } = m.data('render');
+  expect(indices).toHaveLength(36);
+  // Lower edge, top of weed, top of salt, dry stone.
+  expect(positions![1]).toBeCloseTo(0.285);
+  expect(positions![7]).toBeGreaterThan(0.4);
+  expect(positions![19]! - positions![7]!).toBeCloseTo(0.105);
+  expect(positions![31]).toBeCloseTo(1.195);
+  expect(colors![0]).toBeLessThan(colors![1]!);
+  expect(colors![1]).toBeLessThan(colors![33]!);
+  expect(colors![17]).toBeGreaterThan(colors![33]!);
 });

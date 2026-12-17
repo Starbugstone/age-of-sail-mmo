@@ -77,6 +77,8 @@ ${phaseGLSL}
 ${gridGLSL}
 
 const vec4 foamLag[${WAVE_COUNT}]=vec4[${WAVE_COUNT}](${foamLag.join(',')});
+// Open-water fraction of the last point evaluated: one in the open, less in the lee of dry ground.
+float shoreExposure=1.;
 void surfaceBandsAt(float seconds, vec2 p, float depth, float spacing, out vec3 offset, out vec3 normal, out vec3 crests) {
   offset = vec3(0.0);
   vec3 dx = vec3(1.,0.,0.), dz = vec3(0.,0.,1.);
@@ -85,6 +87,7 @@ void surfaceBandsAt(float seconds, vec2 p, float depth, float spacing, out vec3 
   float shoreBreak=0., missingVariance=0.; vec2 history=vec2(0.);
   vec4 phases,gx,gz;
   float exposure=phaseGroup(p,phases,gx,gz);
+  shoreExposure=exposure;
   float gain=clamp(pow(8./max(.5,depth),.25),1.,1.7);
   float breaker=min(gain,.33*max(0.,depth)/max(.00001,amplitudeSum));
   float lost=1.-breaker/gain;

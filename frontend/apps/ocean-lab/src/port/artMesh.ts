@@ -60,6 +60,8 @@ export class Masonry {
   private colors: number[] = [];
   private normals: number[] = [];
   private uv: number[] = [];
+  /** Sparse: quad number, then a shade for each of its four corners. */
+  private ramps: number[] = [];
 
   /** Place a group of details on a different facade without adding scene nodes. */
   place(x: number, z: number, yaw: number, draw: () => void, elevation = 0) {
@@ -83,7 +85,9 @@ export class Masonry {
     }
   }
 
-  face(color: number, a: Point, b: Point, c: Point, d: Point, shade = 1) {
+  /** `ramp` shades the four corners separately: occlusion painted into the colours,
+   * which costs nothing when the town is drawn. */
+  face(color: number, a: Point, b: Point, c: Point, d: Point, shade = 1, ramp?: readonly number[]) {
     const dx = b[0] - a[0],
       dy = b[1] - a[1],
       dz = b[2] - a[2];
@@ -103,6 +107,7 @@ export class Masonry {
     this.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
     this.uv.push(a[u] / 4, a[v] / 4, b[u] / 4, b[v] / 4, c[u] / 4, c[v] / 4, d[u] / 4, d[v] / 4);
     // Keep a single colour and normal per quad until the final buffers are allocated.
+    if (ramp) this.ramps.push(this.colors.length / 3, ramp[0]!, ramp[1]!, ramp[2]!, ramp[3]!);
     this.colors.push(r, g, blue);
     this.normals.push(nx / length, ny / length, nz / length);
   }
@@ -122,8 +127,45 @@ export class Masonry {
     this.face(color, [v, b, f], [v, b, k], [v, t, k], [v, t, f], shade);
   }
 
-  /** Turn a profile from bottom to top. Successive radii form steps, lips or a dome. */
-  turn(color: number, x: number, z: number, profile: [number, number][], sides = 12, shade = 1) {
+  /** Four walls and a lid, split at each rung `[height, shade]` from the ground up.
+   * A wall can then darken at its foot and under its eave without a second surface. */
+  walls(
+    color: number,
+    x: number,
+    z: number,
+    w: number,
+    l: number,
+    rungs: readonly (readonly [number, number])[],
+    shade = 1,
+  ) {
+    const u = x - w / 2,
+      v = x + w / 2,
+      f = z - l / 2,
+      k = z + l / 2;
+    for (let i = 1; i < rungs.length; i++) {
+      const [b, low] = rungs[i - 1]!,
+        [t, high] = rungs[i]!;
+      const ramp = [low, low, high, high];
+      this.face(color, [u, b, f], [v, b, f], [v, t, f], [u, t, f], shade, ramp);
+      this.face(color, [v, b, k], [u, b, k], [u, t, k], [v, t, k], shade, ramp);
+      this.face(color, [u, b, k], [u, b, f], [u, t, f], [u, t, k], shade, ramp);
+      this.face(color, [v, b, f], [v, b, k], [v, t, k], [v, t, f], shade, ramp);
+    }
+    const t = rungs.at(-1)![0];
+    this.face(color, [u, t, f], [v, t, f], [v, t, k], [u, t, k], shade);
+  }
+
+  /** Turn a profile from bottom to top. Successive radii form steps, lips or a dome.
+   * `ramp` gives each point of the profile its own shade. */
+  turn(
+    color: number,
+    x: number,
+    z: number,
+    profile: [number, number][],
+    sides = 12,
+    shade = 1,
+    ramp?: readonly number[],
+  ) {
     const point = (angle: number, [y, r]: [number, number]): Point => [
       x + Math.cos(angle) * r,
       y,
@@ -135,7 +177,8 @@ export class Masonry {
       for (let n = 1; n < profile.length; n++) {
         const lower = profile[n - 1]!,
           upper = profile[n]!;
-        this.face(color, point(a, lower), point(b, lower), point(b, upper), point(a, upper), shade);
+        const shades = ramp && [ramp[n - 1]!, ramp[n - 1]!, ramp[n]!, ramp[n]!];
+        this.face(color, point(a, lower), point(b, lower), point(b, upper), point(a, upper), shade, shades);
       }
     }
   }
@@ -158,6 +201,13 @@ export class Masonry {
         colors[k * 4 + 1] = this.colors[face + 1]!;
         colors[k * 4 + 2] = this.colors[face + 2]!;
         colors[k * 4 + 3] = 1;
+      }
+    }
+    for (let i = 0; i < this.ramps.length; i += 5) {
+      const first = this.ramps[i]! * 16;
+      for (let k = 0; k < 4; k++) {
+        const shade = this.ramps[i + 1 + k]!;
+        for (let at = first + k * 4; at < first + k * 4 + 3; at++) colors[at] = colors[at]! * shade;
       }
     }
     const data = new VertexData();

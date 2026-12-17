@@ -34,7 +34,7 @@ export const bedLightGLSL = `
     deep=shallowBody(deep,depth,view.y,rock,bed,shafts);`;
 
 export const shoreSurfGLSL = `
-  float surf=0.;
+  float surf=0., surfSignal=0.;
   if(dist<450. && depth<3. && depth>-.36){
     float reach=1.-smoothstep(350.,450.,dist);
     // The compression signal already includes lost wave height in the
@@ -48,7 +48,6 @@ export const shoreSurfGLSL = `
     float force=.12+.88*smoothstep(.04,.43,breaking);
     #ifdef WATER_HIGH
     // Depth increases seaward. A wind blowing up the slope feeds the break.
-    float onshore=-dot(bedGradient*shoreBounds.zw,windTo);
     force*=.54+.53*smoothstep(-.19,.16,onshore);
     #endif
     float lift=surfacePos.y/max(.55,depth);
@@ -66,4 +65,17 @@ export const shoreSurfGLSL = `
     float swash=edge*(.16+.86*spill+.41*drain);
     float lap=edge*(.13+.44*group)*(.22+.78*spill)*(.38+.62*broken);
     surf=reach*(lap+force*(.17+1.15*group)*(swash+1.25*breaker+spent));
+    // Keep the original bubble-detail lookup threshold even on brighter wash.
+    surfSignal=surf;
+    #ifndef WATER_LOW
+    // Broken tongues of wash collect on the windward side of a point.
+    // The lee keeps open gaps between the advancing and draining fronts.
+    #ifdef WATER_MEDIUM
+    float onshore=-dot(bedGradient*shoreBounds.zw,windTo);
+    #endif
+    float exposed=smoothstep(-.12,.22,onshore);
+    float tongue=smoothstep(.38,.69,.45*broken+.32*chop.b+.23*swell.g+.16*(drain-spill));
+    surf*=mix(.32,1.46,tongue)+.32*exposed;
+    surf+=reach*edge*exposed*tongue*(.23+.62*spill+.28*drain)*(.32+.68*force);
+    #endif
   }`;
