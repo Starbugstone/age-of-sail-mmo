@@ -16,7 +16,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | 0     | Decisions recorded, fleet standing per player (bug fix), baseline playtest     | none       |
 | 1     | [x] Fleet bank in major ports, paid commissioning of new captains              | 0          |
 | 2     | [x] Offline voyages cannot be attacked, rules for going offline                | none       |
-| 3     | Pirate tolls on silver aboard (the reason to bank)                             | 1, 2       |
+| 3     | [x] Pirate tolls on silver aboard (the reason to bank)                         | 1, 2       |
 | 4     | Market book: per-player knowledge, docking snapshots, map layer, behind a flag | 0          |
 | 5     | Information spreads: NPC hails, player notes with sale limits, rumours         | 4          |
 | 6     | Prices with causes, fog A/B playtest, keep-or-drop decision                    | 5          |
@@ -126,6 +126,8 @@ Purse, hold and entrepôt stay **per captain**: pooling them would open exploits
 ---
 
 ## Phase 3: pirate tolls on silver aboard
+
+- [x] [Shared sea tolls](piracy.md#pirate-tolls) use Phase 2 offline protection.
 
 The reason to bank: pirates often demand silver for safe passage ([decided](#answers-2026-12-17)). Silver aboard is at risk, and silver in the bank is not.
 

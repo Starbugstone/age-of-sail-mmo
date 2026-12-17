@@ -1,0 +1,170 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Captain\CaptainRoster;
+use App\Economy\LedgerAudit;
+use App\Faction\TollRules;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+final class TollTest extends WebCase
+{
+    use ClockSensitiveTrait;
+
+    private const API = '/api/v1/movement/';
+    private const JOIN = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
+
+    private function sail(): int
+    {
+        $user = $this->user('Trogir trader');
+        $id = static::getContainer()->get(CaptainRoster::class)->commission($user, 'Trogir trader', 'gn-3164603');
+        $this->db()->update('captain', ['home_port' => 'gn-3188763'], ['id' => $id]);
+        $this->client->loginUser($user);
+        $this->postJson(self::API.'join', self::JOIN);
+        self::assertResponseIsSuccessful();
+
+        return $id;
+    }
+
+    /** @return array<string,mixed>|null */
+    private function poll(int $epoch = 1): ?array
+    {
+        $this->postJson(self::API.'sync', ['epoch' => $epoch]);
+        self::assertResponseIsSuccessful();
+        $row = $this->json()['toll'] ?? null;
+
+        return is_array($row) ? $row : null;
+    }
+
+    /** @return array<string,mixed> */
+    private function payment(): array
+    {
+        $row = $this->poll();
+        self::assertNotNull($row);
+        self::assertSame('open', $row['status']);
+        self::assertSame(6000, $row['amountMinor']);
+
+        return ['epoch' => 1, 'commandId' => 'trogir-toll-test-1', 'action' => 'pay', 'targetId' => $row['targetId'], 'issuedMs' => $row['issuedMs']];
+    }
+
+    public function testPayOnceAndRejoin(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        $order = $this->payment();
+        $this->postJson(self::API.'factions/toll', $order);
+        self::assertResponseIsSuccessful();
+        $receipt = $this->json();
+        self::assertSame(24000, $receipt['purseMinor']);
+        $this->postJson(self::API.'factions/toll', $order);
+        self::assertSame($receipt, $this->json());
+        $this->postJson(self::API.'factions/toll', [...$order, 'action' => 'refuse']);
+        self::assertSame('idempotency_conflict', $this->errorCode());
+        $this->postJson(self::API.'factions/toll', [...$order, 'commandId' => 'trogir-toll-test-2']);
+        self::assertSame('toll_closed', $this->errorCode());
+        self::assertSame([-6000], array_map('intval', $this->db()->fetchFirstColumn("SELECT delta FROM ledger_entry WHERE counterparty='sink:toll'")));
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+        self::assertSame([$order['targetId']], $this->poll()['safe'] ?? null);
+        $clock->sleep(301);
+        $this->postJson(self::API.'join', self::JOIN);
+        $again = $this->poll(2);
+        self::assertSame($order['targetId'], $again['targetId'] ?? null);
+        self::assertSame(4800, $again['amountMinor'] ?? null);
+    }
+
+    public function testPurseChangesDoNotRepriceAnOpenDemand(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        $order = $this->payment();
+        $this->postJson(self::API.'factions', ['commandId' => 'report-during-toll', 'epoch' => 1, 'targetId' => $order['targetId'], 'action' => 'report', 'sequence' => 0]);
+        self::assertResponseIsSuccessful();
+        self::assertSame($order, $this->payment());
+        $this->postJson(self::API.'factions/toll', $order);
+        self::assertResponseIsSuccessful();
+        self::assertSame(24300, $this->json()['purseMinor']);
+    }
+
+    public function testRefusalClosesOnlyThisOffer(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        $order = $this->payment();
+        $this->postJson(self::API.'factions/toll', [...$order, 'action' => 'refuse']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(30000, $this->json()['purseMinor']);
+        self::assertNull($this->poll());
+        $this->postJson(self::API.'factions/toll', [...$order, 'commandId' => 'refused-toll-test-2']);
+        self::assertSame('toll_closed', $this->errorCode());
+    }
+
+    public function testPassingMerchantDoesNotCancelAnOpenQuote(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:01:50 UTC');
+        $this->sail();
+        $order = $this->payment();
+        // Five seconds later the timetable puts a merchant closer to the same patrol.
+        $clock->sleep(5);
+        self::assertSame($order, $this->payment());
+        $this->postJson(self::API.'factions/toll', $order);
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testLatePayment(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        $order = $this->payment();
+        $clock->sleep(46);
+        $this->postJson(self::API.'join', self::JOIN);
+        $this->postJson(self::API.'factions/toll', [...$order, 'epoch' => 2]);
+        self::assertSame('toll_closed', $this->errorCode());
+        self::assertSame(30000, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain'));
+    }
+
+    public function testDockedPirateAndOffline(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $id = $this->sail();
+        $this->postJson(self::API.'dock/gn-3188763', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        self::assertNull($this->poll());
+        $this->db()->executeStatement('UPDATE movement_actor SET town_walk = NULL');
+        $this->db()->executeStatement("INSERT INTO fleet_standing (user_id,reputation,paid,signal_sequence,applied_at_ms,recent) SELECT user_id,-1,0,0,0,'[]' FROM captain");
+        self::assertNull($this->poll());
+        $this->db()->executeStatement('UPDATE fleet_standing SET reputation = 0');
+        $this->moveToIonian((int) $this->db()->fetchOne('SELECT id FROM movement_actor'));
+        $this->postJson(self::API.'voyage', ['epoch' => 1, 'commandId' => 'trogir-voyage-111', 'waypoints' => [['x' => 369646, 'z' => -246343]], 'sails' => 'full']);
+        self::assertResponseIsSuccessful();
+        $this->postJson(self::API.'leave', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        self::assertNull(static::getContainer()->get(\App\Movement\MovementService::class)->tollPosition($id, 1));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM pirate_toll'));
+    }
+
+    public function testBoundsAndCargo(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $id = $this->sail();
+        $rules = static::getContainer()->get(TollRules::class);
+        self::assertSame([0, 500, 500, 6000, 10000], array_map($rules->quote(...), [499, 500, 501, 30004, 100000]));
+        $this->payment();
+        $db = $this->db();
+        $db->executeStatement('DELETE FROM pirate_toll');
+        $db->update('captain', ['purse_minor' => 499], ['id' => $id]);
+        foreach (['wine', 'fresh-fish'] as $good) {
+            $db->insert('captain_cargo', ['captain_id' => $id, 'commodity_id' => $good, 'units' => 5, 'cost_minor' => 1000, 'store' => 'hold']);
+        }
+        $row = $this->poll();
+        self::assertSame(435, $row['amountMinor'] ?? null);
+        self::assertSame('cargo', $row['status'] ?? null);
+        $this->poll();
+        self::assertSame(2, (int) $db->fetchOne("SELECT units FROM captain_cargo WHERE commodity_id='fresh-fish'"));
+        self::assertSame(400, (int) $db->fetchOne("SELECT cost_minor FROM captain_cargo WHERE commodity_id='fresh-fish'"));
+        self::assertSame(5, (int) $db->fetchOne("SELECT units FROM captain_cargo WHERE commodity_id='wine'"));
+        self::assertSame(499, (int) $db->fetchOne('SELECT purse_minor FROM captain'));
+        self::assertSame(-3, (int) $db->fetchOne("SELECT delta FROM ledger_entry WHERE counterparty='sink:toll'"));
+    }
+}

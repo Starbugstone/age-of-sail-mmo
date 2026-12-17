@@ -67,7 +67,7 @@ defineExpose({ open });
     <template v-if="statement">
       <p>
         Bank <strong>{{ silver(statement.balanceMinor) }}</strong> · Purse
-        <strong>{{ silver(statement.purseMinor) }}</strong>
+        <strong>{{ silver(statement.purseMinor) }}</strong> aboard. Pirates can demand a share when you sail.
       </p>
       <label
         >Amount in silver

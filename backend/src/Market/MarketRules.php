@@ -181,6 +181,11 @@ final class MarketRules
         return intdiv($seconds, $this->rules['tickSeconds']);
     }
 
+    public function baseMinor(string $id): int
+    {
+        return $this->goods[$id]['baseMinor'] ?? $this->rules['baseMinor'][$id] ?? 0;
+    }
+
     public function unitMassKg(string $id): int
     {
         return $this->mass[$id] ?? throw new \LogicException('Unknown cargo');

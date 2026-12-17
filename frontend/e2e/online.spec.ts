@@ -1214,3 +1214,25 @@ test('an offline voyage cannot be hailed by another browser', async ({ browser }
     await watcher.page.context().close();
   }
 });
+
+test('pirate toll at Trogir settles against silver aboard', async ({ browser }) => {
+  test.setTimeout(300_000);
+  const { page, name } = await signedInCaptain(browser, 'toll' + process.env.FLEET_RUN, null);
+  try {
+    const link = await page.getByRole('link', { name: 'Sail as ' + name }).getAttribute('href');
+    await page.goto(link + '&quality=low');
+    await liveOnSea(page);
+    const demand = page.getByRole('region', { name: 'Pirate toll' });
+    await expect(demand).toContainText('60.00 silver', { timeout: 150_000 });
+    await page.keyboard.press('w');
+    await expect(page.getByTestId('sail-setting')).toHaveText('reefed');
+    await demand.getByRole('button', { name: 'Pay toll' }).click();
+    const log = page.getByRole('region', { name: 'Voyage log' });
+    await expect(log).toContainText('Paid 60.00 silver');
+    await expect(log).toContainText('240.00 silver');
+    await page.keyboard.press('i');
+    await expect(page.getByRole('dialog')).toContainText('240.00 silver');
+  } finally {
+    await page.context().close();
+  }
+});

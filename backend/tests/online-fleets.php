@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Captain\CaptainStore;
+use App\Economy\FleetBank;
 use App\Kernel;
 use App\Market\MarketService;
 use App\Movement\Actor;
@@ -19,11 +20,13 @@ $kernel = new Kernel('dev', false);
 $kernel->boot();
 /** @var Connection $db */
 $db = $kernel->getContainer()->get('doctrine')->getConnection();
+// The transfer journey needs an empty bank after the second commission.
+$second = (new FleetBank($db, dirname(__DIR__, 2).'/shared/data'))->costFor(1);
 $run = $argv[1];
 if (!preg_match('/^[a-f0-9]{10}$/D', $run)) {
     throw new InvalidArgumentException('Invalid journey id.');
 }
-foreach (['info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'away', 'watch', 'hidden', 'resume'] as $case) {
+foreach (['info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume'] as $case) {
     $tag = $case.$run;
     $email = 'gsea-'.$tag.'@example.com';
     if ('clear' === $argv[2]) {
@@ -32,7 +35,14 @@ foreach (['info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'away', 'watch', 'hid
     }
     $db->executeStatement("INSERT INTO user_account (email, display_name, password, roles, created_at, email_verified_at) VALUES (?, ?, ?, '[]', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$email, 'Captain '.$tag, password_hash('harbour-'.$tag.'-pass', PASSWORD_BCRYPT)]);
     $userId = (int) $db->lastInsertId();
-    $db->insert('fleet_bank', ['user_id' => $db->lastInsertId(), 'balance_minor' => 150000]);
+    $db->insert('fleet_bank', ['user_id' => $userId, 'balance_minor' => 'bank' === $case ? $second : 150000]);
+    if ('toll' === $case) {
+        // Start on Trogir's approach, inside the circuit of patrol 17187.
+        $db->transactional(static function () use ($userId, $db): void {
+            (new CaptainStore($db))->seed($userId, MarketService::LOOK, MarketService::HULL, new DateTimeImmutable('now', new DateTimeZone('UTC')));
+            $db->update('captain', ['home_port' => 'gn-3188763'], ['user_id' => $userId]);
+        });
+    }
     // Venice is patrolled. Give the offline journeys a clear departure in the Ionian Sea.
     if (in_array($case, ['away', 'watch', 'hidden', 'resume'], true)) {
         $captains = new CaptainStore($db);

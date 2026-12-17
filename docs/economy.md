@@ -552,3 +552,11 @@ That earns 524 silver without casting nets. The largest load uses only 16.3% of 
 4. Track time to the first useful purchase, how often a player changes destination and whether fishing or a delivery helps after a loss. Check the effect of rewards and spending on the purse over repeated circuits.
 
 Record useful scenarios and expected outcomes in PHP fixtures. M1 must independently calculate prices, check the authoritative berth, apply stock and ledger changes atomically and return the same receipt on retry. Server fishing stock, regeneration and spoilage retain their separate design review.
+
+## Pirate toll settlement
+
+A signed-in movement sync checks its bounded local roster after the movement transaction commits. A possible challenge starts a separate transaction. The account lock order is fleet standing then bank, skipping the bank entirely for tolls. Next come the owned captain, receipt lookup, movement actor, voyage, captain/patrol row, assignment revision for a new demand, then items and cargo. The server rechecks standing, epoch, lease, docking, offline voyage and scheduled range under lock. A first grant precedes the quote. Concurrent syncs serialize on the captain and share one demand and chance roll until the next challenge. A busy poll can defer to the next sync.
+
+Payment has one negative purse line matching the quote. Seizure has one negative hold line per commodity, with proportional acquisition costs removed and the ship load recalculated. Both use `sink:toll`. An explicit refusal records a receipt without ledger entries. No response costs nothing. The transaction commits receipt, balances, ledger and patrol state together. A lost response can be replayed by command key even after rejoin. A new key cannot settle a closed demand. The latest outcomes also appear in captain history.
+
+Deploy migration `Version20261217210000` before enabling the server. To roll back, drain requests, restore the previous server and client and drop `pirate_toll` with the down migration. This forgets open demands and passage timers. Preserve receipts, ledger and balances, and retain the toll source rule in the auditor when checking historical movements.
