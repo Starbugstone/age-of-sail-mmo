@@ -27,7 +27,7 @@ final class BankTest extends WebCase
         self::assertResponseStatusCodeSame(401);
         $this->client->loginUser($this->user('Banco'));
         $this->postJson('/api/v1/movement/join', self::JOIN);
-        $start = $this->json()['plan']['start'];
+        $actorId = $this->json()['plan']['actorId'];
         $this->postJson(self::DEPOSIT, self::ORDER);
         self::assertSame('dock_required', $this->errorCode());
         $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
@@ -57,7 +57,8 @@ final class BankTest extends WebCase
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->db()->executeStatement("UPDATE fleet_bank_entry SET delta = -2 WHERE counterparty = 'sink:fee'");
         self::assertNotEmpty(static::getContainer()->get(LedgerAudit::class)->checkAll());
-        $this->postJson('/api/v1/movement/voyage', ['epoch' => 1, 'commandId' => 'bank-voyage-0001', 'waypoints' => [['x' => $start['x'] + 1300, 'z' => $start['z'] - 750]]]);
+        $this->moveToIonian($actorId);
+        $this->postJson('/api/v1/movement/voyage', ['epoch' => 1, 'commandId' => 'bank-voyage-0001', 'waypoints' => [['x' => 220600, 'z' => -56410]]]);
         self::assertResponseIsSuccessful();
         $this->postJson(self::DEPOSIT, [...self::ORDER, 'commandId' => 'bank-command-0003']);
         self::assertSame('helm_required', $this->errorCode());

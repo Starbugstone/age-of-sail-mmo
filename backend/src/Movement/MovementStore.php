@@ -125,7 +125,7 @@ final class MovementStore
         );
     }
 
-    /** A greeting needs just the recipient's live plan. Never take a second actor lock. */
+    /** A live lease excludes every protected offline voyage, even with a stale roster. Never take a second actor lock. */
     public function liveTarget(int $target, string $scene, int $now, bool $withGuests): ?Plan
     {
         $json = $this->db->fetchOne(

@@ -12,6 +12,7 @@ export type Contact = Vec2 & {
   name: string;
   kind: 'NPC' | 'Guest' | 'Captain';
   hullId: string;
+  offlineVoyage?: boolean;
   away: boolean;
   hailing: boolean;
   speed: number;
@@ -39,6 +40,7 @@ export function nearbyContacts(
       kind: c.kind === 'npc' ? 'NPC' : c.kind === 'guest' ? 'Guest' : 'Captain',
       hullId: c.hullId,
       speed: msToKnots(c.moving ? c.v : 0),
+      offlineVoyage: c.offlineVoyage ?? false,
       away: c.away,
       hailing: hailing(c.actorId),
     });

@@ -13,7 +13,7 @@ use Doctrine\DBAL\Connection;
  *
  * @phpstan-import-type Waypoint from VoyageCourse
  *
- * @phpstan-type VoyageRow array{actor_id: int, scene_id: string, rev: int, status: string, waypoints: list<Waypoint>, sails: string, hull_id: string, load_permille: int, refits: int, t0_ms: int, start_pose: Pose|null, checkpoint: VoyageCheckpoint|null, arrived_at_ms: int|null, plan_epoch: int, rev_base: int, rev_step: int, away_sailed_m: float, command_id: string, command_hash: string, command_answer: array<string, mixed>|null, visible_until_ms: int, min_x: int, max_x: int, min_z: int, max_z: int, updated_at_ms: int}
+ * @phpstan-type VoyageRow array{offline_refusal?:string|null,last_challenge_ms?:int|null,actor_id: int, scene_id: string, rev: int, status: string, waypoints: list<Waypoint>, sails: string, hull_id: string, load_permille: int, refits: int, t0_ms: int, start_pose: Pose|null, checkpoint: VoyageCheckpoint|null, arrived_at_ms: int|null, plan_epoch: int, rev_base: int, rev_step: int, away_sailed_m: float, command_id: string, command_hash: string, command_answer: array<string, mixed>|null, visible_until_ms: int, min_x: int, max_x: int, min_z: int, max_z: int, updated_at_ms: int}
  * @phpstan-type AwayCandidate array{voyage: VoyageRow, name: string, hullId: string, epoch: int, revision: int, plan: Plan, leaseUntilMs: int}
  */
 final class VoyageStore
@@ -145,6 +145,8 @@ final class VoyageStore
         }, array_values(Json::arr(json_decode((string) $r['waypoints'], true, 8, \JSON_THROW_ON_ERROR))));
 
         return [
+            'offline_refusal' => null === $r['offline_refusal'] ? null : (string) $r['offline_refusal'],
+            'last_challenge_ms' => null === $r['last_challenge_ms'] ? null : (int) $r['last_challenge_ms'],
             'actor_id' => (int) $r['actor_id'],
             'scene_id' => (string) $r['scene_id'],
             'rev' => (int) $r['rev'],

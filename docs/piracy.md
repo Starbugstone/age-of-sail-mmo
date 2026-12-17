@@ -23,6 +23,21 @@ The [generator](../tools/world/mediterranean/patrols.mjs) places a patrol circle
 
 Both the server and solo game check the access list for each signal against the current reputation before payment. The same policies can be assigned to future zones. `open` admits both factions, `merchantsOnly` requires a nonnegative score and `piratesOnly` requires a negative score. Unknown policies deny access. No current Mediterranean port or sea area is restricted. Future chart previews and server admission checks must use the same policy.
 
+### Offline departure
+
+**Nearby ships** marks protected ships **under way, offline**. You can follow their course. Hails require a live recipient, and faction orders including tribute require a negative NPC id matched to the server timetable. No shared-sea command boards, damages or loots another player. The island demo's combat and chase are local only.
+
+The shared sea has no persistent fight or pursuing NPC yet. For [offline safety](movement-sync.md#offline-safety), the server checks all scheduled ships in the local search before the ten-ship display limit. It uses the fleet's current rival faction, including Merchant crews when the captain flies Pirate colours. The [shared terms](../shared/data/economy/factions.json) set these defaults in priority order.
+
+| Refusal | Server observation |
+| --- | --- |
+| `offline_encounter` | Armed rival within challenge range (800 m inclusive). This conservative check applies even if another ship draws the visible warning. |
+| `offline_pursued` | Armed rival still within hail range (1,500 m inclusive). |
+| `offline_hostile` | Any rival within `offlineHostileKm` (3 km inclusive), including unarmed lookouts. |
+| `offline_cooldown` | Less than `offlineCooldownS` (120 s) since this ship's last observed armed challenge. At exactly 120 s the cooldown ends. |
+
+The challenge timestamp stands in for combat until encounters exist. The server samples it while the helm is live. Once a safe departure succeeds, passing patrols cannot start a challenge or restart the clock.
+
 ### Shared sea settlement
 
 Signed-in captains read `GET /api/v1/movement/factions` and send `POST` to the same path with only `commandId`, `epoch`, `sequence`, negative NPC `targetId` and `action` (`report`, `inform`, `warn` or `menace`). Use the tab's `X-Maestrale-Captain` pin. The response has the current standing and, for a successful order, the original receipt. After a lost reply retry the same order, even after rejoining. A reused key with changed fields or a new order with an old sequence fails. Signed-in movement sync replies include the fleet standing. An open dialog updates on the next sync. A new signal from another tab cancels an unconfirmed offer.

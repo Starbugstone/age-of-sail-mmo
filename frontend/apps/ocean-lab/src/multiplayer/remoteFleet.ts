@@ -41,6 +41,7 @@ import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
 export interface RemoteSample {
+  readonly offlineVoyage?: boolean;
   readonly actorId: number;
   readonly kind: ActorKind | 'npc';
   /** A disconnected captain whose ship keeps sailing its plan (offline voyages). */
