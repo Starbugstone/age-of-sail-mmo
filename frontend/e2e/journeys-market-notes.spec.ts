@@ -1,7 +1,11 @@
 import { test, expect, type Page } from '@playwright/test';
 import type { MarketBook } from '../apps/ocean-lab/src/atlas/marketBook';
 
-test('journeys-market-notes keeps the giver and docking time across two browsers', async ({ browser, page, baseURL }) => {
+test('journeys-market-notes keeps the giver and docking time across two browsers', async ({
+  browser,
+  page,
+  baseURL,
+}) => {
   test.setTimeout(600000);
   async function launch(tab: Page, role: string) {
     await tab.setViewportSize({ width: 980, height: 600 });
@@ -20,7 +24,7 @@ test('journeys-market-notes keeps the giver and docking time across two browsers
     return tag;
   }
   async function dock(tab: Page) {
-    await tab.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: 60000 });
+    await tab.getByRole('button', { name: 'Dock at Venice' }).press('Enter', { timeout: 60000 });
     await expect(tab.getByLabel('Docking news')).toContainText('Venice', { timeout: 90000 });
   }
   async function entry(tab: Page) {
