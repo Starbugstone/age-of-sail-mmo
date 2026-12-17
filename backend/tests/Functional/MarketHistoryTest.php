@@ -85,16 +85,16 @@ final class MarketHistoryTest extends WebCase
     {
         $clock = static::mockTime('2026-12-13 12:05:00 UTC');
         $tick = $this->rules()->tick($clock->now()->getTimestamp());
-        // Two jars short with two recovered per tick: the live price returns to the reserve in one step.
-        // Olive oil: no lane calls at Burano, so only recovery moves it.
-        self::assertArrayNotHasKey('olive-oil', $this->rules()->trade(self::BURANO)['traffic'] ?? []);
-        $this->stock(self::BURANO, 'olive-oil', units: 25, tick: $tick, reserve: 27, base: 512, recovery: 2);
+        // Two units short with two recovered per tick: the live price returns to the reserve in one step.
+        // Fresh fish: no lane calls at Burano, so only recovery moves it.
+        self::assertArrayNotHasKey('fresh-fish', $this->rules()->trade(self::BURANO)['traffic'] ?? []);
+        $this->stock(self::BURANO, 'fresh-fish', units: 25, tick: $tick, reserve: 27, base: 512, recovery: 2);
         $this->history()->record();
         $clock->sleep(1800);
         $this->history()->record();
         $clock->sleep(1800 * 10);
         $this->history()->record();
-        $burano = $this->db()->fetchFirstColumn("SELECT tick FROM market_history WHERE settlement_id = ? AND commodity_id = 'olive-oil' ORDER BY tick", [self::BURANO]);
+        $burano = $this->db()->fetchFirstColumn("SELECT tick FROM market_history WHERE settlement_id = ? AND commodity_id = 'fresh-fish' ORDER BY tick", [self::BURANO]);
         self::assertSame([$tick, $tick + 1], array_map('intval', $burano), 'Back at the reserve after one step, then nothing new.');
     }
 

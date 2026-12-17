@@ -53,7 +53,7 @@ final class FleetController extends AbstractController
         ]);
     }
 
-    /** Route lines and current ship counts for the chart. Static lines, two grouped count reads. */
+    /** Route lines and current ship counts for the chart. Static lines, two assignment reads. */
     #[Route('/routes.json', name: 'admin_fleet_routes', methods: ['GET'])]
     public function routes(Request $request): Response
     {

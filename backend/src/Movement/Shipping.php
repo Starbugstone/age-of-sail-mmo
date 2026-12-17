@@ -11,7 +11,7 @@ use Symfony\Contracts\Cache\CacheInterface;
  * @phpstan-import-type Stream from \App\Market\MerchantSupply
  *
  * @phpstan-type Contact array{range:float,plan:MerchantPlan,lane:Lane,ship:Vessel}
- * @phpstan-type Lane array{from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int,patrols:list<array{int,int,int}>}
+ * @phpstan-type Lane array{register?:array{seed:int,home:string},from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int,patrols:list<array{int,int,int}>}
  * @phpstan-type MerchantPlan array{route:int,slot:int,startMs:int,npc?:array{id:int,name:string,hullId:string}}
  */
 final class Shipping

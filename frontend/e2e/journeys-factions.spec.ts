@@ -6,14 +6,14 @@ test('a merchant captain can hail a hostile pirate, report the ship and keep the
   page,
 }) => {
   await page.addInitScript(() => {
-    Date.now = () => Date.UTC(2026, 11, 13, 12, 11, 50);
+    Date.now = () => Date.UTC(2026, 11, 13, 12, 22, 45);
   });
   await page.goto('/?quality=low');
   const nearby = page.getByRole('button', { name: /Nearby ships.*Pirates/ });
   const dialog = page.getByRole('dialog', { name: 'Nearby ships' });
   const standing = dialog.getByRole('region', { name: 'Your faction' });
   const confirm = dialog.getByRole('button', { name: 'Confirm signal' });
-  await page.getByRole('button', { name: /Vengeful Viper of Marghera challenges you/ }).click({ timeout: 120000 });
+  await page.getByRole('button', { name: /Crimson Raven of Marghera challenges you/ }).click({ timeout: 120000 });
   await expect(dialog).toContainText('Armed · Challenging you');
   await expect(standing).toContainText('Merchants · Neutral');
   await dialog.getByRole('button', { name: /^Pirates ·/ }).click();

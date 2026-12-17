@@ -96,6 +96,39 @@ Run `PROFILE_COURSES=1 npx vitest run apps/ocean-lab/src/atlas/navigation.test.t
 
 Set `REPLAY_LAGOON=1` for the longer fixed-step departure replay. With the solo starting wind and an empty brig, the pilot cleared seven intermediate marks out of Venice and reached the open Adriatic after 28,516 ticks at 30 Hz. The smallest centre-to-shore distance sampled every ten ticks was 52.1 m. The replay ends at the lagoon exit.
 
+## Scheduled shipping
+
+From `frontend/`, run `node ../tools/world/mediterranean/shipping.mjs` to rebuild the shuttles, calls, tiles and patrol circles together. Append `--check` to compare them byte for byte. After an intentional timetable change run `node ../tools/economy/port-goods.mjs` to refresh daily call counts, then regenerate the economy fixtures with `UPDATE_PARITY=1 npx vitest run arrivals.test.ts merchantSupply.test.ts tradeIndex.test.ts regionalEvents.test.ts leads.test.ts`. That run can report differences against fixtures loaded before the write. Rerun without the flag and check the same fixtures with PHPUnit.
+
+A harbour can reach the basin yet have a poor route to its neighbour. The triangulation keeps selected gates near towns and across the sea, prunes terminal branches and bypasses degree-two gates. The planner connects an approach to up to six visible gates. When a direct leg hits land, the shortest path on that graph can join the two harbour branches far offshore. The simplifier only tries shortcuts between points already on the path. For example, the old Marsaxlokk departure passed a gate near (−96629, −407241) before returning to Malta. Changing the graph would also change player courses.
+
+Shipping instead measures every leg against the distance between the two approaches. Above 2.5 times that distance it tries one turn on either side of the direct line, first between approaches and then between the first and last harbour gates. A failed repair skips the pair. Only Corinth–Isthmía (gn-259289 and gn-261721) may sail farther, around the Peloponnese. On offshore bends with both legs at least 15 km, the generator also tries moving the bend closer to the chord. Every emitted leg must clear the original coast by 31 m.
+
+Tuning defaults use the nearest twelve approaches beyond 500 m in distance order. Each original registry block gets first choice from its home. Remaining towns fill vacant blocks then append routes. A town with only one call gets another attempt within 20 km. Each pair is unique in either direction and neither endpoint may exceed three routes. Each route starts with 28 ships and adds eight for each rank step above rank 4 at either end, capped at 44. Trip length still sets travel time. Cargo, slot phases and the client and server clocks are unchanged.
+
+| Snapshot | Routes | Ships | Median / p90 km | Ports with 0 / 1 / 2 / 3 / 4 routes | Tiles / route references |
+| --- | ---: | ---: | ---: | --- | ---: |
+| Before | 689 | 53,878 | 22.53 / 148.13 | 1 / 646 / 343 / 14 / 1 | 8,740 / 9,802 |
+| Step 1 | 1,047 | 37,172 | 19.57 / 61.40 | 3 / 218 / 476 / 308 / 0 | 6,476 / 9,002 |
+
+All 32 rank-1 ports have traffic. Alghero, Crotone and Santiago de la Ribera lack a qualifying service in this pass. Lengths sum the actual line segments in chart metres.
+
+Local PHP 8.3.38 timings for `Shipping::nearbyFleet` in milliseconds follow. Both timetables used the same code, a warmed Symfony ArrayAdapter per timetable and a local MariaDB with no assignments. At each approach, alternate which timetable goes first, discard ten calls each and time 500 each at one-second intervals from 1800000000000 ms. Other checks were running on this machine. A smaller fleet can still put more ships in nearby tiles. These samples do not predict hosting capacity.
+
+| Approach | Old median / p90 | New median / p90 |
+| --- | ---: | ---: |
+| Durrës | 0.72 / 1.24 | 0.53 / 0.93 |
+| Trogir | 0.51 / 0.74 | 0.61 / 0.87 |
+| Fiumicino | 0.80 / 1.06 | 0.89 / 1.21 |
+| Venice | 1.00 / 1.29 | 1.12 / 1.49 |
+| Marsaxlokk | 0.78 / 0.98 | 0.80 / 1.00 |
+
+### Registry continuity
+
+`tools/world/mediterranean/registry.json` freezes the original 689 home ids in route order. Keep the order. The permanent number is still `128 * route + slot + 1`. Of the old blocks, 548 retain both endpoints. Six serve a different origin and keep their registered home for naming. A generated optional `register` gives both runtimes the same short home or alternate name seed when needed to fit the 48-character register and avoid duplicate names. A lane bookmark follows the block, so its destination can change.
+
+Deploy server, client and timetable together, refresh open charts and clear application caches on switch or rollback. Existing `merchant_assignment` revisions, removals and custom ids stand. An edited ship beyond its former lane's new count still sails on its assigned route. The admin total subtracts only retirements inside the new count. Unedited excess slots go inactive, so an old NPC link can report no active ship. Toll rows remain keyed to the same crew and expire normally. No database rewrite is needed. Before reverting to a shorter catalogue, check for assignments on appended routes and move those ships to retained routes through the admin register. Preserve history and take a database snapshot before rollout.
+
 ## Solar lighting
 
 The ship and town views use the same NOAA solar calculation as the server fixtures. The online ship uses the synchronised movement clock. The solo game and the brief period before synchronisation use the device UTC clock. At sea the game samples the ship’s current coordinates once per second and on repositioning. A visit uses the selected town’s coordinates and rotates the direction into local harbour axes. Weather changes leave the sun in place. The sky, sea, shadows and ship lights respond to the solar elevation. The moon remains an artistic approximation. The ship’s travel speed multiplier does not advance the day.

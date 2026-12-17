@@ -251,13 +251,13 @@ describe('merchant lookouts', () => {
   });
 
   it('keeps a merchant arriving at the Sète spawn clear through unloading and departure', () => {
-    const time = Date.parse('2026-06-15T10:00:00Z');
+    const time = Date.parse('2026-06-15T10:00:50.243Z');
     const port = ports.find((p) => p.town.id === 'gn-2974733')!;
     const me = { ...own(0, 0, port.headingRad), pos: port.town.approach };
     const plan = soloTraffic(me.pos, time)[0]!;
     const sample = (ms: number) => trafficSample(plan, { x: 0, z: 0 }, time + ms);
     const raw = sample(0);
-    expect(raw.actorId).toBe(-10037);
+    expect(raw.actorId).toBe(-10017);
     expect(distance(raw, me.pos)).toBeCloseTo(11.37, 2);
     expect(penetration(raw, me)).toBeGreaterThan(0);
     const pilots = new MerchantPilots(coast);

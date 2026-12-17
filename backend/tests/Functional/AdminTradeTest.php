@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Admin\FleetOrders;
 use App\Audit\AuditType;
 use App\Market\MarketRules;
 use App\Market\PortMarket;
@@ -65,7 +66,7 @@ final class AdminTradeTest extends WebCase
         self::assertResponseRedirects('/admin/fleet?lane=0');
         $this->client->request('GET', $url);
         $ships = $this->json()['ships'];
-        self::assertCount(128, $ships);
+        self::assertCount(self::getContainer()->get(Shipping::class)->catalogue()[0]['count'], $ships);
         self::assertSame($before['x'], $ships[0]['x']);
         self::assertSame('Sea Lark', $ships[0]['name']);
         $this->client->request('GET', '/admin/fleet?q='.rawurlencode('Salt Finch of Durrës'));
@@ -81,7 +82,7 @@ final class AdminTradeTest extends WebCase
         $this->client->submitForm('Save changes', ['lane' => '1']);
         self::assertResponseRedirects('/admin/fleet?lane=1');
         $this->client->request('GET', '/admin/fleet/positions.json?lane=0');
-        self::assertCount(127, $this->json()['ships']);
+        self::assertCount(\count($ships) - 1, $this->json()['ships']);
         $this->client->request('GET', $url);
         self::assertSame(1, $this->json()['route']);
         self::assertSame(1, $this->json()['ships'][0]['id']);
@@ -90,7 +91,7 @@ final class AdminTradeTest extends WebCase
         $this->client->request('GET', $url);
         self::assertTrue($this->json()['removed']);
         $this->client->request('GET', '/admin/fleet/positions.json?lane=0');
-        self::assertCount(127, $this->json()['ships']);
+        self::assertCount(\count($ships) - 1, $this->json()['ships']);
         self::assertSame(3, count(array_keys($this->auditTypes(), AuditType::ADMIN_FLEET, true)));
     }
 
@@ -126,6 +127,18 @@ final class AdminTradeTest extends WebCase
         $added = array_values(array_diff_key($actual, $baseline))[0];
         self::assertSame($now, $added[5]);
         self::assertSame($now + 30000, $added[6]);
+    }
+
+    public function testAnAssignedShipBeyondTheNewComplementStillCountsOnce(): void
+    {
+        $orders = self::getContainer()->get(FleetOrders::class);
+        $before = $orders->counts();
+        // The original Durrës roster ran through slot 127.
+        $this->db()->insert('merchant_assignment', ['npc_id' => 128, 'revision' => 1, 'original_route' => 0, 'route_id' => 1, 'name' => 'Sea Lark', 'hull_id' => 'hero-merchant', 'phase_ms' => 0, 'since_ms' => 0, 'trades' => 0]);
+        ++$before[1];
+        self::assertSame($before, $orders->counts());
+        self::assertSame('Sea Lark', $orders->find(128)['name'] ?? null);
+        self::assertCount($before[1], $orders->roster(1, 1797163200000));
     }
 
     public function testFleetChartCountsShipsPerRouteAndRegisterListsChanges(): void

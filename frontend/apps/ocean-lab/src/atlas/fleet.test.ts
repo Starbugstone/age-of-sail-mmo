@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import shipping from '@shared/data/world/mediterranean/shipping.json';
-import { spawn } from './geography';
+import { ports, spawn } from './geography';
 import { company, sailDye } from './fleet';
 import { soloTraffic, trafficSample } from './traffic';
 
@@ -82,8 +82,32 @@ it('puts both factions within hailing distance at the Venice start across a day'
 
 it('mixes roles and pirate silhouettes among the closest vessels in the Venice midday sample', () => {
   const now = Date.UTC(2026, 11, 13, 12);
-  const ships = soloTraffic(spawn.pos, now).map((plan) => trafficSample(plan, spawn.pos, now));
+  const position = { x: spawn.pos.x - 500, z: spawn.pos.z - 500 };
+  const ships = soloTraffic(position, now).map((plan) => trafficSample(plan, position, now));
   const pirates = ships.filter((ship) => ship.passage.faction === 'Pirates');
   expect(new Set(pirates.map((ship) => ship.hullId)).size).toBe(3);
   expect(new Set(ships.map((ship) => ship.passage.role)).size).toBeGreaterThanOrEqual(8);
+});
+
+it('bounds generated shuttles, detours and fleet size while serving all major ports', () => {
+  const calls = new Map<string, number>();
+  const pairs = new Set<string>();
+  let total = 0;
+  for (const { a, b, line, count } of shipping.routes) {
+    const pair = [a, b].sort().join('/');
+    expect(pairs.has(pair)).toBe(false);
+    pairs.add(pair);
+    for (const id of [a, b]) calls.set(id, (calls.get(id) ?? 0) + 1);
+    const gap = (p: number[], q: number[]) => Math.hypot(p[0]! - q[0]!, p[1]! - q[1]!);
+    const length = line.slice(1).reduce((sum, p, i) => sum + gap(line[i]!, p), 0);
+    // Corinth to Isthmía must go around the Peloponnese.
+    if (pair !== 'gn-259289/gn-261721') expect(length, pair).toBeLessThanOrEqual(2.5 * gap(line[0]!, line.at(-1)!));
+    expect(count).toBeLessThanOrEqual(44);
+    total += count;
+  }
+  for (const { town } of ports) if (town.rank === 1) expect(calls.has(town.id), town.name).toBe(true);
+  expect(Math.max(...calls.values())).toBeLessThanOrEqual(3);
+  expect([...calls.values()].filter((n) => n > 1).length).toBeGreaterThan(ports.length / 2);
+  expect(total).toBeLessThanOrEqual(53878);
+  expect(Object.keys(shipping.tiles).length).toBeLessThanOrEqual(8740);
 });
