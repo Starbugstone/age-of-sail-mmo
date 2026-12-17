@@ -138,8 +138,11 @@ e2e: init ## Run Playwright (E2E_SUITES, default smoke) against this project's l
 	$(LAB_UP)
 	$(DC) --profile lab --profile e2e run --rm --no-deps -e AOS_E2E_SUITES=$(E2E_SUITES) e2e npx playwright test $(E2E_ARGS)
 
-journeys: ## Ocean-lab journeys: helm, land, waypoints, presets, motion, weather, profile export
-	@$(MAKE) --no-print-directory e2e E2E_SUITES=journeys
+.PHONY: journeys-full
+journeys: ## Quick game and rendering checks, or selected journeys with E2E_ARGS="journeys-wind"
+journeys-full: ## All offline journeys, one full run at a time across checkouts
+journeys journeys-full:
+	@.claude/skills/ocean-lab-verify/scripts/run.sh $@ $(E2E_ARGS)
 
 journeys-online: lab-online migrate ## Online journeys (Playwright project online) against the local backend and Mailpit
 	$(DC) exec -T -u app php bin/console cache:pool:clear cache.rate_limiter

@@ -1,16 +1,16 @@
 # Journey: lab trading and fishing
 
-**Run:** `$S/run.sh journeys journeys-trade` (8 tests, stepped). Rules: `$S/unit.sh trade`;
-placement on the terrain: `$S/unit.sh --npm test:trade-tools`.
+Use the steps below for manual island checks. Run `$S/unit.sh trade` for rules and
+`$S/unit.sh --npm test:trade-tools` for placement on the terrain.
 **Relies on:** `@aos/trade-lab` (fixed prices, purse, hold, docking, cast and haul, save), the lab
 authority in `apps/ocean-lab/src/trade.ts` (reads pose, speed, anchor and time from the sim), Astra's
 harbours and berths (Velastra (125, 43) heading 90°, Torre Grigia (2123, −1395) heading 180°), the
 shared wildlife schedule for the tuna bout, and the data in `shared/data/economy/`. Decision
 2026-12-09 in docs/decisions.md.
-The real-clock midnight journey verifies ground movement and one haul from a saved cast. Use `fishing=fixture` only for the fixed-coordinate steps below.
+At midnight, verify ground movement and one haul from a saved cast. Use `fishing=fixture` only for the fixed-coordinate steps below.
 
 **Calibration:** (2026-12-09) the cast starts at a fractional sim time, so after `step(30)` the
-countdown on the `hud-haul` button reads 30 or 31 s (the journey matches `Haul in 0:3[01]`). The Banco is 80 m deep, past the
+countdown on the `hud-haul` button reads 30 or 31 s (the original journey matched `Haul in 0:3[01]`). The Banco is 80 m deep, past the
 40 m anchor cable, so the fishing step heaves to (sails furled, under 1 kn) instead of anchoring.
 Summer, hour 10, `t=3540` sits inside a scheduled bluefin-tuna bout at the Banco (3524–3732 s, pinned
 in `apps/ocean-lab/src/trade.test.ts`).
@@ -40,8 +40,8 @@ idempotency in the lab test, and the localStorage save is untrusted by design.
 
 ## Net on the water
 
-The Banco journey also checks the rendered cast, cork freeboard, spread, raised fish, working
-deckhand and stowed gear during cooldown. The fouling journey checks the trailing gear and its
+At the Banco, check the rendered cast, cork freeboard, spread, raised fish, working
+deckhand and stowed gear during cooldown. After fouling, check the trailing gear and its
 removal. Read `inspect().ship.net` after `nextFrames(1)`. The phase follows the clock even when
 the camera is too far away to draw the gear. An empty hold receipt has zero fish in the bunt.
 

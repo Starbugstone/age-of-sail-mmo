@@ -6,6 +6,7 @@
 # host-wide lock (env.sh, lock_lab_ports), so two starts never take the same port.
 #
 # Usage: lab-up.sh            (project and port resolved by env.sh)
+#        lab-up.sh --http-only (skip the 3D doctor when the next tests check readiness)
 #        lab-up.sh --recreate (replace this project's running lab container: a fresh Vite server)
 #        COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 lab-up.sh
 # --recreate is the cure for a dev server left stale by a large merge or branch switch: the page
@@ -13,9 +14,9 @@
 # It stops any suite running against this lab; it binds 127.0.0.1 like a normal start.
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 case "${1:-}" in
-  '') recreate="" ;;
+  ''|--http-only) recreate="" ;;
   --recreate) recreate=1 ;;
-  *) echo "usage: lab-up.sh [--recreate]" >&2; exit 2 ;;
+  *) echo "usage: lab-up.sh [--recreate|--http-only]" >&2; exit 2 ;;
 esac
 
 echo "checkout  $ROOT @ $(git rev-parse --short HEAD)"
@@ -52,5 +53,5 @@ if windows_reserved_port "$LAB_PORT"; then
 fi
 make --no-print-directory lab-up
 exec 9>&- # Docker has bound the port: let the next worktree choose.
-lab_wait
+if [ "${1:-}" != --http-only ]; then lab_wait; fi
 echo "Ready: http://127.0.0.1:$LAB_PORT/  (project $COMPOSE_PROJECT_NAME; stop with $SCRIPTS/down.sh)"

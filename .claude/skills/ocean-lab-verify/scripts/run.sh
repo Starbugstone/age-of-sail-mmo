@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Run Playwright suites against THIS checkout's lab (started if needed) in the Docker e2e runner.
 # Usage: run.sh <suite[,suite]> [playwright args...]
-#   suites: smoke | health | journeys | capture | soak | all
+#   suites: smoke | health | journeys | journeys-full | capture | soak | all
 #   e.g.  run.sh journeys -g 'approach land'
 #         SOAK_SIM_SEC=600 SOAK_WALL_SEC=600 run.sh soak
 # A full journeys suite holds a machine-wide lock (/tmp/aos-full-journeys.lock): one at a time.
@@ -9,29 +9,49 @@
 #           frontend/playwright-report/index.html, frontend/lab-captures/ (captures, soak report).
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 
-suite=${1:?usage: run.sh <smoke|health|journeys|capture|soak|all> [playwright args...]}
+suite=${1:?usage: run.sh <smoke|health|journeys|journeys-full|capture|soak|all> [playwright args...]}
 shift
-case ",$suite," in
-  *,smoke,* | *,health,* | *,journeys,* | *,capture,* | *,soak,* | *,all,*) ;;
-  *) echo "unknown suite '$suite' (smoke, health, journeys, capture, soak, all)" >&2; exit 2 ;;
-esac
-
-# Start through lab-up.sh (init, npm ci, port lock) rather than make's unlocked start.
-if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)" ]; then
-  "$SCRIPTS/lab-up.sh"
-  [ "$LAB_PORT_AUTO" != 1 ] || resolve_lab_port
-fi
-# A full journeys run (no file filter, no -g) takes 17 min on a quiet host and hours when several
-# run at once on the shared CPUs: only one at a time on the whole machine, the others wait in line.
-full=0
-case ",$suite," in *,journeys,* | *,all,*) full=1 ;; esac
+# Bare journeys is the quick local check. Keep file and title filters independent of
+# the quick tags, so an explicit selection can reach any journey.
+filtered=0
+list=0
+skip_value=0
 for a in "$@"; do
+  if [ "$skip_value" = 1 ]; then skip_value=0; continue; fi
   case "$a" in
-    --list) full=0 ;;
+    --list) list=1 ;;
+    -g|--grep|--grep=*|--test-list|--test-list=*|--last-failed|--only-changed*) filtered=1 ;;
+    --reporter|--add-reporter|--output|--workers|-j|--timeout|--global-timeout|--max-failures|--retries|--trace|--project|\
+    --repeat-each|--shard|--grep-invert|-G|--test-list-invert|--config|-c|--tsconfig|--last-failed-file|--browser) skip_value=1 ;;
     -*) ;;
-    *) full=0 ;; # a file filter or a -g pattern
+    *) filtered=1 ;;
   esac
 done
+full=0
+startup=()
+case ",$suite," in
+  ,journeys-full,) suite=journeys; full=1 ;;
+  ,journeys,)
+    if [ "$filtered" = 0 ]; then
+      suite=smoke,journeys
+      set -- --grep=@quick --max-failures=1 --global-timeout=300000 "$@"
+      startup=(--http-only) # Both quick tests already check scene readiness.
+    fi ;;
+  *,journeys,* | *,all,*) full=1 ;;
+  *,smoke,* | *,health,* | *,capture,* | *,soak,*) ;;
+  *) echo "unknown suite '$suite' (smoke, health, journeys, journeys-full, capture, soak, all)" >&2; exit 2 ;;
+esac
+
+# Listing tests needs neither a running lab nor a slot on the shared renderer.
+if [ "$list" = 1 ]; then
+  make --no-print-directory init
+  exec "${DC[@]}" --profile lab --profile e2e run --rm --no-deps -e AOS_E2E_SUITES="$suite" e2e npx --no-install playwright test "$@"
+fi
+# Start through lab-up.sh (init, npm ci, port lock) rather than make's unlocked start.
+if [ ! -f .docker/.env ] || [ -z "$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)" ]; then
+  "$SCRIPTS/lab-up.sh" "${startup[@]}"
+  [ "$LAB_PORT_AUTO" != 1 ] || resolve_lab_port
+fi
 if [ "$full" = 1 ]; then
   lock=/tmp/aos-full-journeys.lock
   exec 9>>"$lock"

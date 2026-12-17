@@ -66,7 +66,7 @@ The [local save](../frontend/packages/trade-lab/src/save.ts) now includes the ca
 - Test reload under way, at anchor, docked, mid-cast and after hauling. A valid cast can finish once. A real departure still fouls nets. Test corrupt data, old saves, blocked storage and reset. Reset must clear related voyage state without reviving an old reward.
 - Keep this data local and disposable. The future server supplies its own state on login and reconnect. Never import lab money, positions, discoveries or rewards into an account.
 
-The [continuous voyage test](../frontend/e2e/journeys-voyage.spec.ts) now runs alongside the smoke test in CI. See [coverage and remaining device checks](quality.md#gameplay-demo-coverage).
+Use this island voyage as a manual playtest. [CI checks the Mediterranean game](quality.md#browser-checks-in-ci). See [coverage and remaining device checks](quality.md#gameplay-demo-coverage).
 
 ## 2. Teach the first voyage
 

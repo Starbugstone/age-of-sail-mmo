@@ -14,7 +14,7 @@
 
 ## M0A — ocean laboratory
 
-The [lab](ocean-lab.md) now supports three hulls, assisted navigation, two working harbours, local trade and fishing. The original objective remains an enjoyable ten-minute sail without missions. Use the following criteria to close the remaining acceptance work and guard against regressions. Maintain the M0B voyage tests alongside these checks. Obtain maintainer approval before multiplying ship and port assets.
+The [lab](ocean-lab.md) now supports three hulls, assisted navigation, two working harbours, local trade and fishing. The original objective remains an enjoyable ten-minute sail without missions. Use the following criteria to close the remaining acceptance work and guard against regressions. Use the M0B voyage as a manual playtest alongside these checks. Obtain maintainer approval before multiplying ship and port assets.
 
 - Establish a reference look: painterly but grounded ship geometry, layered water to the horizon, foam/wake, sky, sun glitter, atmospheric lighting, a small coastal landmark and a coherent colour/material palette.
 - Implement a camera-centred ocean mesh/LOD, Gerstner swells and fine ripples with shared CPU/GPU wave definitions; stable damped multi-point buoyancy (heave, pitch, roll and heel), plausible hull waterline and cargo-dependent handling. No expensive fluid simulator.

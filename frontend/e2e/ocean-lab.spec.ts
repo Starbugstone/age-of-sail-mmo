@@ -1,6 +1,6 @@
 import { expect, test } from './support/lab';
 test.use({ viewport: { width: 920, height: 560 } });
-test('the game starts off Venice and responds to the helm', async ({ page }) => {
+test('the game starts off Venice and responds to the helm', { tag: '@quick' }, async ({ page }) => {
   const landmark = page.waitForResponse((r) => r.url().endsWith('/campanile.glb') && r.ok(), { timeout: 60000 });
   await page.goto('/?quality=low');
   await landmark;

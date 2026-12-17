@@ -8,7 +8,7 @@ Use the standalone ocean lab for the [current gameplay demo](../docs/gameplay-de
 make init     # creates .docker/.env with your UID/GID and random local passwords
 make install  # installs Composer and frontend dependencies
 make lab      # ocean laboratory only, no backend (foreground; make lab-up for background)
-make e2e      # Playwright smoke test (starts the lab if needed); make journeys|captures|soak for the rest
+make e2e      # Playwright smoke test (starts the lab if needed); make journeys for game and rendering, make journeys-full for all offline journeys
 make check    # lint, format check, typecheck and unit tests (see docs/quality.md)
 make help     # every target
 ```
@@ -45,7 +45,7 @@ The repository is mounted at `/app` in the PHP and Node containers, which run as
 
 ## Several checkouts side by side
 
-Each git worktree can run its own lab: give it its own Compose project and lab port.
+Give each worktree its own Compose project and lab port. `make journeys` and `make journeys-full` use the verification scripts. If you omit `COMPOSE_PROJECT_NAME`, they choose a project per worktree. Use `.claude/skills/ocean-lab-verify/scripts/down.sh` in that checkout to stop a lab they started.
 
 ```sh
 COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 make lab-up lab-wait   # in the worktree

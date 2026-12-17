@@ -8,8 +8,9 @@ import { defineConfig, type Project } from '@playwright/test';
 // - E2E_SERVE_BUILD=1: Playwright serves the built lab (`npm run build` first) with `vite preview`. Used by CI.
 // - otherwise the local dev server on http://127.0.0.1:5174 (`npm run dev:lab`).
 //
-// Suites (AOS_E2E_SUITES, comma-separated, default "smoke" so CI and `make e2e` stay fast):
-//   smoke     boot and helm smoke test (CI)
+// Suites (AOS_E2E_SUITES, comma-separated, default "smoke" for `make e2e`):
+//   smoke     boot and helm smoke test
+//   ci        standalone production demo checks (no island fixture build)
 //   health    readiness doctor used by `make lab-wait`
 //   journeys  feature journeys (.claude/skills/ocean-lab-verify/journeys/)
 //   capture   concept-art framings and comparison sheets (slow)
@@ -28,6 +29,9 @@ const requested = new Set(
     .map((s) => s.trim())
     .filter(Boolean),
 );
+// CI exercises the playable demo only. Both files already run in "all".
+const ciOnly = requested.has('ci');
+if (ciOnly && requested.size > 1) throw new Error('Use AOS_E2E_SUITES=ci on its own.');
 const MINUTE = 60_000;
 const suites: Project[] = [
   { name: 'smoke', testMatch: 'ocean-lab.spec.ts' },
@@ -36,10 +40,12 @@ const suites: Project[] = [
   { name: 'capture', testMatch: 'capture.spec.ts', timeout: 20 * MINUTE },
   { name: 'soak', testMatch: 'soak.spec.ts', timeout: 60 * MINUTE },
 ];
-// The old voyage and economy fixtures run in a separate test-only bundle.
+if (ciOnly) suites.push({ name: 'ci', testMatch: ['ocean-lab.spec.ts', 'journeys-shipyard.spec.ts'] });
+
+// Shared rendering and sailing tests still use a separate island fixture bundle.
 const fixtureDir = '../../lab-captures/fixture-build';
 const fixtures =
-  requested.has('smoke') && requested.size === 1
+  ciOnly || (requested.has('smoke') && requested.size === 1)
     ? []
     : [
         {

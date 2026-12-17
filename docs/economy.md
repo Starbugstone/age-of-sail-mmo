@@ -474,7 +474,7 @@ The design above is unchanged. Until the backend exists, the ocean lab carries a
 - Data: [`shared/data/economy/`](../shared/data/economy/) (`settlements.json`, `commodities.json`, `lab-trade.json`, `fishing-grounds.json`).
 - Rules: `@aos/trade-lab` ([`frontend/packages/trade-lab`](../frontend/packages/trade-lab/src/rules.ts)), pure TypeScript with no Babylon or DOM, unit-tested for integer arithmetic, conservation, no profit from a same-port round trip, hold capacity, docking, cast and haul timing, cooldown, caps, and save, load and reset.
 - Placement checks: [`tools/economy/placement.test.mjs`](../tools/economy/placement.test.mjs) (`npm run test:trade-tools`).
-- Browser journeys: [`frontend/e2e/journeys-trade.spec.ts`](../frontend/e2e/journeys-trade.spec.ts).
+- [Trade integration tests](../frontend/apps/ocean-lab/src/trade.test.ts) and [manual island checks](../.claude/skills/ocean-lab-verify/journeys/trade-fishing.md).
 
 The [daily draw](../frontend/packages/trade-lab/src/dailyFishing.ts) keeps each ground’s species, identity and casting radius. It uses a shared seed and UTC day to choose and offset an eligible centre from [surveyed water](../shared/data/economy/fishing-areas.json). The two alternating banks prevent consecutive days from reusing the same area. Each candidate allows for the loaded hull and excludes land, shallow water, landings, docks and the pirate patrol. The reef also has to be shallow enough for the anchor at the centre.
 

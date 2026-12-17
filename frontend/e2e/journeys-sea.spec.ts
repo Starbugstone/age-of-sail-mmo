@@ -205,7 +205,7 @@ test('cargo: a laden ship floats lower, gathers less way and turns slower', asyn
   expect((await labState(page)).loadFraction).toBe(0.25);
 });
 
-test('the first playable frame has water and a breeze sheds spray from both the sea and the bow', async ({ page }) => {
+test('first playable frame has water, hull and rig, then sea and bow spray', { tag: '@quick' }, async ({ page }) => {
   await page.setViewportSize({ width: 640, height: 360 });
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;

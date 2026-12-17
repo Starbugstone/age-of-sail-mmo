@@ -32,8 +32,7 @@ should stay within 2° of its previous direction.
 
 ## The island fixture lab
 
-**Run:** `$S/run.sh journeys journeys.spec.ts -g 'waypoints:|chart: pan'` (four tests; minutes under load), and
-`$S/run.sh journeys journeys-routes` for planned routes.
+**Run:** `$S/run.sh journeys journeys.spec.ts -g 'waypoints:|chart: pan'` (four tests).
 **Calibration (2026-12-07):** with x and z swapped in the HUD pick handler, the minimap check failed
 (waypoint 1791 m off). Passes on the fixed code.
 
@@ -75,7 +74,7 @@ Rerun one at a time when the load average is low: `$S/run.sh journeys -g 'click 
 
 ## Plan and sail a route
 
-Run `$S/run.sh journeys journeys-routes` and `$S/unit.sh route.test`.
+Run `$S/unit.sh route.test`. Check the island controls below manually. For the live game use `$S/run.sh journeys journeys-navigation`.
 
 | Action | Expected |
 | --- | --- |
