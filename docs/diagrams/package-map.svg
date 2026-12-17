@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="840" viewBox="0 0 1160 840" role="img" aria-labelledby="t d">
 <title id="t">Package and ownership map</title>
-<desc id="d">The ocean-lab app imports seven workspace packages through their entry points. Six packages (ui, audio, ships, world, ocean, sailing-model) may import only @aos/contracts, which imports no other workspace package. ESLint enforces these directions. Data lives in shared/data, Blender sources in assets/blender, runtime assets in the app's public folder. A future PHP backend, not yet scaffolded, will port the sailing model and contracts and read the same data.</desc>
+<desc id="d">The ocean-lab app imports seven workspace packages through their entry points. Six packages (ui, audio, ships, world, ocean, sailing-model) may import only @aos/contracts, which imports no other workspace package. ESLint enforces these directions. Data lives in shared/data, Blender sources in assets/blender, runtime assets in the app's public folder. The PHP backend plans movement from the same sailing model and contracts, reads the same data and checks parity with the TypeScript model.</desc>
 <defs>
 <style>
 .t{font:bold 22px Georgia,'Times New Roman',serif;fill:#2b2620}
@@ -25,7 +25,7 @@
 <rect width="1160" height="840" fill="#f3ead3"/>
 <rect x="10" y="10" width="1140" height="820" fill="none" stroke="#2b2620" stroke-width="2"/><rect x="15" y="15" width="1130" height="810" fill="none" stroke="#2b2620" stroke-width=".7"/>
 <text x="40" y="50" class="t">Package and ownership map</text>
-<text x="40" y="73" class="c">Who may import whom in frontend/, as enforced by ESLint; where data, Blender sources and the future PHP server sit.</text>
+<text x="40" y="73" class="c">Who may import whom in frontend/, as enforced by ESLint; where data, Blender sources and the PHP server sit.</text>
 
 <!-- App -->
 <rect x="180" y="92" width="630" height="118" class="b" stroke-width="2"/>
@@ -35,16 +35,16 @@
 <text x="196" y="178" class="s">May import every @aos package by its entry point. Babylon only by deep path, never the root.</text>
 <text x="196" y="196" class="s">Contains no package internals. No package may import it.</text>
 
-<!-- Future PHP -->
-<rect x="840" y="92" width="290" height="118" fill="url(#hatch)" stroke="#2b2620" stroke-width="1.3" stroke-dasharray="7 4"/>
+<!-- PHP backend -->
+<rect x="840" y="92" width="290" height="118" fill="url(#hatch)" stroke="#2b2620" stroke-width="1.3"/>
 <rect x="846" y="98" width="278" height="106" fill="#f3ead3" opacity=".88"/>
-<text x="854" y="114" class="h">Future PHP backend</text>
-<text x="854" y="129.5" class="s2">Not scaffolded: Symfony + MariaDB.</text>
-<text x="854" y="143" class="s2">Will port stepShip, contact and</text>
-<text x="854" y="156.5" class="s2">effectiveWind, contracts model.ts</text>
-<text x="854" y="170" class="s2">and math.ts; read shared/data; pass</text>
-<text x="854" y="183.5" class="s2">parity fixtures; replace the local</text>
-<text x="854" y="197" class="s2">simulator with server segments.</text>
+<text x="854" y="114" class="h">PHP backend <tspan class="m">backend/</tspan></text>
+<text x="854" y="129.5" class="s2">Symfony 7.4 + MariaDB: accounts,</text>
+<text x="854" y="143" class="s2">markets and movement sync. Plans</text>
+<text x="854" y="156.5" class="s2">ships from the hull polar, cargo and</text>
+<text x="854" y="170" class="s2">server wind (src/Movement); reads</text>
+<text x="854" y="183.5" class="s2">shared/data; tools/sailing checks</text>
+<text x="854" y="197" class="s2">parity with @aos/sailing-model.</text>
 
 <!-- Arrows app -> packages -->
 <path d="M192 210L118 268" class="a"/>
@@ -56,7 +56,7 @@
 <path d="M208 210V468" class="a"/>
 <text x="216" y="432" class="i">app →</text><text x="216" y="447" class="i">contracts</text>
 <path d="M1076 270V212" class="f"/>
-<text x="1084" y="236" class="i">future</text><text x="1084" y="251" class="i">port</text>
+<text x="1084" y="236" class="i">PHP</text><text x="1084" y="251" class="i">port</text>
 
 <!-- Packages -->
 <g>
@@ -124,7 +124,7 @@
 <text x="46" y="492" class="h">@aos/contracts <tspan class="m">frontend/packages/contracts</tspan> <tspan class="i">imports no other @aos package</tspan></text>
 <text x="46" y="514" class="s"><tspan class="mb">model.ts, math.ts</tspan>: units, angles, WindState, RegionalWeatherSnapshot,</text>
 <text x="46" y="531" class="s">HullDefinition, ShipMotionState, WorldQuery. Portable: no Babylon (not even types),</text>
-<text x="46" y="548" class="s">no DOM, no ./runtime. Future PHP parity.</text>
+<text x="46" y="548" class="s">no DOM, no ./runtime. PHP parity.</text>
 <text x="600" y="514" class="s"><tspan class="mb">footprint.ts, displacement.ts</tspan>: hull footprint probes, bedAt,</text>
 <text x="600" y="531" class="s">waterplane area and draft at cargo mass (ρ = 1025 kg/m³, g = 9.81).</text>
 <text x="600" y="548" class="s"><tspan class="mb">runtime.ts</tspan>: FrameContext, OceanSystem, ShipVisual, BuoyancySolver…</text>
@@ -172,7 +172,7 @@
 
 <!-- Legend -->
 <path d="M40 752H90" class="a"/><text x="100" y="756" class="s">allowed import, enforced by frontend/eslint.config.js (no-restricted-imports)</text>
-<path d="M40 772H90" class="f"/><text x="100" y="776" class="s">future, not built</text>
+<path d="M40 772H90" class="f"/><text x="100" y="776" class="s">ported to PHP, parity checked by tools/sailing</text>
 <path d="M40 792H90" class="f" style="stroke-dasharray:2 3"/><text x="100" y="796" class="s">generated file or asset written by a script</text>
 <text x="65" y="815" class="i2" text-anchor="middle">no Vue</text><text x="100" y="816" class="s">italic line in a package box: its extra lint limits</text>
 <text x="600" y="756" class="s"><tspan font-weight="bold">Lint rejects:</tspan> a package importing another package other than contracts;</text>

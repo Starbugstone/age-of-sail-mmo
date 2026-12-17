@@ -7,7 +7,7 @@ import type { CameraRig } from '../cameraRig';
 import type { CaptureShot } from './captureShot';
 
 /**
- * Drives the solo game for review captures (`window.__maestrale.capture`, docs/ocean-lab.md#visual-review).
+ * Drives the solo game for review captures (`window.__maestrale.capture`, docs/client.md#visual-review).
  * Loaded only by a dev server showing a capture shot; see captureShot.ts for what a shot may change.
  */
 export interface CaptureHost {

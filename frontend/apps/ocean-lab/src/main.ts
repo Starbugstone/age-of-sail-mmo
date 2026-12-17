@@ -14,7 +14,7 @@ const startWorld: StartWorld = (online) => {
   createApp(Mediterranean, { account: online?.account ?? null }).mount('#hud');
 };
 
-// The online build signs the captain in before the world loads (docs/ocean-lab.md#online-mode);
+// The online build signs the captain in before the world loads (docs/client.md#online-mode);
 // the demo build starts the Mediterranean at once.
 bootGame(startWorld, loadOnline).catch((err: unknown) => {
   console.error(err);

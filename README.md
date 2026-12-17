@@ -20,7 +20,7 @@ For [multiplayer sailing](docs/movement-sync.md), sign in on the same origin and
 
 The [old island demo](docs/gameplay-demo.md) remains a regression fixture for trading, fishing, contracts and PvE. Its local saves and those activities have no connection to Mediterranean voyages. Choose **Market** on the chart or during a visit, whose [trade desk](docs/economy.md#trade-desk) ranks each good by the buyer that pays most for it, with the profit per trip; **All goods** [finds a market for a product](docs/economy.md#find-a-market-for-a-product) with ports sorted by distance, buy price, sell price or gain over the local buy price. The town directory also lists the nearest ports first. [Pin](docs/chart-pins.md) towns, open water or a good at a listed town to find them again on the chart; each captain keeps their own pins. Furl sails and stow oars within 475 m of the quay to trade below 1 kn. Buy or sell in bulk at the posted unit price. Stock changes with each trade and prices adjust every half-hour. Online captains share [market stock](docs/economy.md) and keep their own purse, hold and cross-port entrepôt. Solo progress stays in this browser. Persistent docking and founding settlements remain future work.
 
-The [backend](backend/README.md) has email accounts, a player dashboard at `/account` and an admin panel with a live world view, and [deploys itself](docs/deployment.md) to the hosting account once CI passes. The hosted game opens on a sign-in front door; signed-in captains sail the shared sea and the server owns their purse and hold. An account can keep [several captains](docs/captains.md) (3 by default) and sail them one per browser tab, at the same time or while another is on a long voyage, from `/account/captains`, which charts where each one is. When an administrator allows it, visitors can also sail as guests: a voyage that is never saved, seen by other players with a GUEST tag ([online mode](docs/ocean-lab.md#online-mode)). The GitHub Pages demo stays offline ([online mode](docs/ocean-lab.md#online-mode)).
+The [backend](backend/README.md) has email accounts, a player dashboard at `/account` and an admin panel with a live world view, and [deploys itself](docs/deployment.md) to the hosting account once CI passes. The hosted game opens on a sign-in front door; signed-in captains sail the shared sea and the server owns their purse and hold. An account can keep [several captains](docs/captains.md) (3 by default) and sail them one per browser tab, at the same time or while another is on a long voyage, from `/account/captains`, which charts where each one is. When an administrator allows it, visitors can also sail as guests: a voyage that is never saved, seen by other players with a GUEST tag ([online mode](docs/client.md#online-mode)). The GitHub Pages demo stays offline ([online mode](docs/client.md#online-mode)).
 
 ## Vision
 
@@ -61,7 +61,11 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Chart pins](docs/chart-pins.md)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)
-- [Ocean laboratory: code layout and ownership](docs/ocean-lab.md)
+- [Game client: code layout and ownership](docs/client.md)
+- [Sea rendering](docs/sea-rendering.md)
+- [Navigation, HUD and sound](docs/navigation-and-hud.md)
+- [Rendering reviews and measurements](docs/rendering-measurements.md)
+- [Island test fixture](docs/island-fixture.md)
 - [Code quality gates: lint, formatting, CI](docs/quality.md)
 - [Maintainer decisions](docs/decisions.md)
 - [Local Docker environment](.docker/README.md)

@@ -1,5 +1,5 @@
 /**
- * URL parameters and validators for the lab's test/dev surface (docs/ocean-lab.md, "Test hooks").
+ * URL parameters and validators for the lab's test/dev surface (docs/island-fixture.md and docs/client.md, "Verification").
  * Client-only: the lab has no backend, so nothing here is ever trusted by a server. The future
  * game app must not reuse these parameters as gameplay input.
  *

@@ -29,7 +29,7 @@ recorded 0.39 mm on Intel UHD/D3D11 and 0.25 mm on SwiftShader (docs/provenance/
 
 ## Waves pass: crossing seas, breaking foam, crest light, storm haze (merged 2026-12-08, 69458d7)
 
-**What changed** (docs/ocean-lab.md, "Water under the hull and at the horizon"): twelve bands with
+**What changed** (docs/sea-rendering.md, "Water under the hull and at the horizon"): twelve bands with
 two crossing wind waves (25.1 and 33.6 m), a hull-centred grid with the full spectrum in the inner
 24 m and per-ring band filtering further out, a crest Jacobian for breaking lips and one second of
 residue, the seeded `foam.webp` breakup, crest transmission and widened glints, cloud light and

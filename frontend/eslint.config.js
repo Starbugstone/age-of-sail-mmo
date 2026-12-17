@@ -8,7 +8,7 @@ import tseslint from 'typescript-eslint';
 import aos from './eslint/aos-rules.js';
 
 // ---------------------------------------------------------------------------------------------
-// Architecture rules (docs/ocean-lab.md). ESLint does not merge options of the same rule across
+// Architecture rules (docs/client.md, "Packages"). ESLint does not merge options of the same rule across
 // config objects, so every package gets one complete `no-restricted-imports` list built here.
 // ---------------------------------------------------------------------------------------------
 

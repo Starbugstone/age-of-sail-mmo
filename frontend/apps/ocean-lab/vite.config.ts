@@ -35,7 +35,7 @@ const apiProxy: Record<string, ProxyOptions> | undefined = apiTarget
     }
   : undefined;
 
-// Build modes (docs/ocean-lab.md#online-mode). `npm run build` is the online game the host serves
+// Build modes (docs/client.md#online-mode). `npm run build` is the online game the host serves
 // beside its Symfony backend; `npm run build:demo` is the browser-only demo for GitHub Pages and CI.
 // A build must name one of them, so the host can never ship the demo by accident. `fixtures` is the
 // test-only bundle of the old island lab for the Playwright regression suites.

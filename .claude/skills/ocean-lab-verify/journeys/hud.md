@@ -15,7 +15,7 @@ This is touch emulation. Check physical safe areas separately.
 `$S/captures.sh -g 'navigation HUD'` for the 1280×720, 1920×1080 and 390×844 screenshots.
 **Source:** `apps/ocean-lab/src/LabHud.vue`, `HelmControls.vue`, `ChartPanel.vue`,
 `navigationPresentation.ts`, `packages/ui/src/CompassRose.vue`, `navigation.ts`; conventions in
-docs/ocean-lab.md ("Navigation display"). Journeys live in `frontend/e2e/journeys.spec.ts`
+docs/navigation-and-hud.md. Journeys live in `frontend/e2e/journeys.spec.ts`
 and `frontend/e2e/journeys-wind.spec.ts`.
 
 | Test (`-g`) | Proves |
@@ -45,7 +45,7 @@ cluster of more than five lines still finds space, and the real region stays apa
 across the zoom range, with panning only translating the labels.
 
 The minimap draws no place names (`labels` false in `LabHud.vue`). Not covered: names against
-the player marker or the waypoint diamond (docs/ocean-lab.md keeps a colliding waypoint name in the
+the player marker or the waypoint diamond (docs/navigation-and-hud.md keeps a colliding waypoint name in the
 tracker instead); check by eye on the captures.
 
 By eye in a real browser: legibility of the compass at night and in rain, the interface-scale

@@ -1,7 +1,7 @@
 import type { Account, ApiResult, SessionAnswer } from '@aos/game-api';
 
 /**
- * What the online build shows after `GET /api/v1/auth/session` (docs/ocean-lab.md#online-mode).
+ * What the online build shows after `GET /api/v1/auth/session` (docs/client.md#online-mode).
  * That endpoint always answers 200, so any other outcome means the harbour is closed. The online
  * build never falls back to the browser-only demo.
  */

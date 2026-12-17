@@ -2,7 +2,7 @@ import { knotsToMs, type SailPlan, type SeaStateId, type Vec2 } from '@aos/contr
 
 /**
  * A fixed framing of the solo Mediterranean game for before/after review captures
- * (docs/ocean-lab.md#visual-review). Read from the URL on a dev server only:
+ * (docs/client.md#visual-review). Read from the URL on a dev server only:
  *
  *   ?shot=1&pos=x,z&heading=deg&utc=ISO&t=sec&paused=1&zoom=&orbit=&sea=&windFrom=&windKn=&speedKn=&sails=&hud=0
  *

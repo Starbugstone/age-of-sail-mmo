@@ -1,6 +1,6 @@
 # Art direction, ocean rendering and sailing physics
 
-The hybrid art direction is approved. The [ocean lab](ocean-lab.md) records implemented features and measurements. Treat quality budgets and unbuilt port features below as proposals.
+The hybrid art direction is approved. The [game client](client.md), [sea rendering](sea-rendering.md) and [rendering measurements](rendering-measurements.md) docs record implemented features and measurements. Treat quality budgets and unbuilt port features below as proposals.
 
 ## 1. Visual identity: painterly maritime realism
 
@@ -175,7 +175,7 @@ This is not a final API contract or a trusted client input. The accepted horizon
 
 Illustrative allocation of graphics development effort: ocean and effects 30%, ships/physics/animation 25%, sky/weather/lighting 15%, ports/terrain 15%, characters/NPCs 10%, other VFX 5%. Sound design is integral to ocean/ship/atmosphere work. These are prioritisation guidelines, not time estimates or rendering budgets.
 
-Keep the standalone M0A lab for comparisons of water, rigging, cargo handling, camera, audio and navigation. The [roadmap](roadmap.md) retains the visual, CPU/GPU agreement and endurance checks. Focus additional ocean work on visible defects or measured costs. [WebGL 2 acceleration](ocean-lab.md#gpu-acceleration) is already in use.
+Keep the standalone M0A lab for comparisons of water, rigging, cargo handling, camera, audio and navigation. The [roadmap](roadmap.md) retains the visual, CPU/GPU agreement and endurance checks. Focus additional ocean work on visible defects or measured costs. [WebGL 2 acceleration](client.md#gpu-acceleration) is already in use.
 
 For [M0B](gameplay-demo.md), prioritise recognisable harbour silhouettes, activity at the quays, legible market and inventory controls, loading transitions and small-screen navigation. Prototype one coherent walkable Velastra with a reusable kit. Check scale from deck to street, landmark readability, character movement, reduced motion and keyboard focus when returning to the ship. Profile the approach and repeated scene changes before adding more towns or vessels.
 

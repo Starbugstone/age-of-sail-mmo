@@ -1,7 +1,7 @@
 # Journey: quality presets never change horizontal motion
 
 **Run:** `$S/run.sh journeys -g 'quality presets'` (about 20 s).
-**Why:** `AGENTS.md` and docs/ocean-lab.md: visual quality never changes speed, grounding or
+**Why:** `AGENTS.md` and docs/client.md: visual quality never changes speed, grounding or
 position. Any package whose `setQuality` touches the world query, hull data or load breaks this.
 **Calibration (2026-12-07):** with `setQuality('high')` changing the load, the poses differed and
 the journey failed. Passes on the fixed code.

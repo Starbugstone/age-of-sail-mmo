@@ -99,7 +99,7 @@ The bridge between the camera and hull omits redundant vertices whenever the rem
 
 Medium’s coarser 1.4 m hull spacing and 8.5 m outer spacing contribute to its frame-time saving. Its minimum and maximum vertex counts are 11.8% and 13.5% below the earlier Medium grid. Its minimum is 137 vertices below Low’s.
 
-One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add one draw for bow and stern spray, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. A 384-square RGBA8 wake texture spans 1,440 m. Red records surface foam and green selects a hull whose live pose places the waterline wash. Blue records entrained bubbles and alpha the diverging pressure ridge. During steady pursuit the mask repaints at about 10 Hz. Each source retains up to 183 stern samples. On High the player ship also renders into a planar reflection and a directional shadow map. Both reuse the animated ship meshes. There are no runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V. [Voyage-scaled lifetimes and current preset costs](../ocean-lab.md#water-review-9-december-2026)
+One opaque water draw and one sky draw share the main framebuffer. On Medium and High, wet weather adds one rain draw, each moving ship can add one draw for bow and stern spray, and breaking crests in a strong breeze can add one shared spray draw. Reduced motion suppresses airborne particles. A 384-square RGBA8 wake texture spans 1,440 m. Red records surface foam and green selects a hull whose live pose places the waterline wash. Blue records entrained bubbles and alpha the diverging pressure ridge. During steady pursuit the mask repaints at about 10 Hz. Each source retains up to 183 stern samples. On High the player ship also renders into a planar reflection and a directional shadow map. Both reuse the animated ship meshes. There are no runtime GPU readbacks. Static region elevation is sampled in the vertex shader. Until the world supplies its elevation texture, the lab samples its seabed query once onto a 256-square float grid. Both textures use increasing world Z for increasing V. [Voyage-scaled lifetimes and current preset costs](../rendering-measurements.md#water-review-9-december-2026)
 
 The WebGL probe compares actual displaced positions and analytic normals against inverse CPU queries. It covers four sea states, both coordinate signs, atlas edges, a synthetic float shore, clock rebases and context restoration. The analytic tolerance is 4 mm of height and 0.003 of Euclidean normal error. The half-blend fixture adds a spatially sloping bed, a large world origin and actual triangle interpolation across all three presets. A separate live check reads the camera and hull patch uniforms at both zoom extremes. [Distance-specific errors](#matched-views-and-shore-agreement)
 
@@ -482,7 +482,7 @@ Nine sea journeys and the cross-preset horizontal motion check passed against th
 
 ## Breeze sea structure and the soft horizon, 16 December 2026
 
-The [breeze look](../ocean-lab.md#breeze-sea-structure-and-the-soft-horizon-16-december-2026) changes shader arithmetic and adds one data file. No artwork was added or re-baked.
+The [breeze look](../sea-rendering.md#breeze-sea-structure-and-the-soft-horizon-16-december-2026) changes shader arithmetic and adds one data file. No artwork was added or re-baked.
 
 **Matched views.** The visual review rendered 33 shots on Medium and High at 1600 × 900 in Docker Chromium with software GL, before (`240cdd5`) and after (`559ce37`). All 66 pairs read back the same framing and none was refused. Differences are per-channel on a 0–255 scale.
 
@@ -520,7 +520,7 @@ Medium returns early where the foam signal is zero, and that set is unchanged. T
 
 ## Cloud shadows and sheltered whitecaps, 17 December 2026
 
-The [cloud shadows and the sea room](../ocean-lab.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026) add one baked texture, shader arithmetic and one data file. No artwork was drawn.
+The [cloud shadows and the sea room](../sea-rendering.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026) add one baked texture, shader arithmetic and one data file. No artwork was drawn.
 
 **The shadow tile.** `bake_cloud_shadow.py` reports how well the flat tile matches what the dome shows along the same rays, before the 70 m blur. The tile has a mean opacity of 0.51. Its mean step across the tile edge is 0.026, against 0.039 between neighbouring texels inside it, so the repeat has no seam.
 

@@ -1,5 +1,5 @@
 {
-  "$comment": "Fixed framings for the before/after visual review (docs/ocean-lab.md#visual-review). 'lab' shots open the island fixture with its test parameters; 'game' shots open the solo Mediterranean game through its dev-only capture hook (atlas/captureShot.ts). Crops are 1:1 rectangles of the capture, at most 780 px wide. Changing a shot changes its definition: an older capture of it no longer pairs.",
+  "$comment": "Fixed framings for the before/after visual review (docs/client.md#visual-review). 'lab' shots open the island fixture with its test parameters; 'game' shots open the solo Mediterranean game through its dev-only capture hook (atlas/captureShot.ts). Crops are 1:1 rectangles of the capture, at most 780 px wide. Changing a shot changes its definition: an older capture of it no longer pairs.",
   "viewport": {
     "width": 1600,
     "height": 900

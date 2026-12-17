@@ -79,7 +79,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/movement/hail/{target}` | `{epoch}` → `{untilMs}` for a live actor within 1,500 m. Only that recipient sees `hailing: true` for 12 seconds. |
 | POST | `/api/v1/movement/voyage` | Set, replace or cancel a voyage that sails on while the captain is offline (registered captains; a guest gets 403 `registered_only`): see [voyage](#voyage) |
 
-The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](ocean-lab.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false, "guestPlay": true}` or `{"authenticated": true, "user": {...}, "guestPlay": true}`).
+The links in emails open the account pages (`/verify-email`, `/reset-password`), not the API. Changing the password while signed in and **Sign out on all devices** are HTML forms on the [account dashboard](../backend/README.md#account-dashboard) (`/account`), not API endpoints. Both end the account's other sessions, so the game client then gets 401 `unauthenticated` and must sign in again. The online game build calls these endpoints through [`@aos/game-api`](client.md#online-mode); its boot reads `GET /api/v1/auth/session` (public, always 200: `{"authenticated": false, "guestPlay": true}` or `{"authenticated": true, "user": {...}, "guestPlay": true}`).
 
 **Guest play.** A visitor without an account may play the online build as a guest when `guestPlay` is `true`. Guest play runs in the browser with the demo rules, calls no captain, market, weather or presence endpoint and saves nothing on the server. On the shared sea a guest sails through the [movement endpoints](movement-sync.md#guests) with a server-chosen identity (`POST /api/v1/auth/guest`) and is shown to other players with its label and a GUEST tag. When `guestPlay` is `false` the game asks the visitor to sign in. The value is read at each request (one primary-key read): a change on `/admin/settings` applies to the next boot, and guest ships leave the shared sea within one sync (403 `guest_play_closed`).
 
@@ -245,7 +245,7 @@ A write locks the captain row and nothing else, and keeps the captain's `revisio
 
 ### Game client notes
 
-The online build ([online mode](ocean-lab.md#online-mode)) plays the Mediterranean game:
+The online build ([online mode](client.md#online-mode)) plays the Mediterranean game:
 
 - `GET /api/v1/auth/session` decides the first screen. Its `guestPlay` is read as on only when it is `true`; a failed check is Harbour closed, never a guest voyage. Sign-in, registration, password reset and sign-out go through `@aos/game-api`.
 - A signed-in captain joins `/api/v1/movement` and trades through `/api/v1/markets/{port}`. The client keeps no copy of the purse or hold; a 401 from the market opens the sign-in dialog over the running scene.

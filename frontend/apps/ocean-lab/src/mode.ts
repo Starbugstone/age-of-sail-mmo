@@ -1,5 +1,5 @@
 /**
- * Build mode (docs/ocean-lab.md#online-mode). `npm run build` and `npm run dev:online` are online:
+ * Build mode (docs/client.md#online-mode). `npm run build` and `npm run dev:online` are online:
  * the game needs its server and signs captains in. The demo build (`npm run build:demo`), plain
  * `vite` dev and Vitest are the browser-only demo.
  */

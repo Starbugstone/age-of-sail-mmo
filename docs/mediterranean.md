@@ -51,7 +51,7 @@ On phones, tap **☰** for the nearest town, **Dock**, **Nearby ships**, the min
 
 The compass stays north-up as the camera turns. The pale needle shows heading and the gold diamond marks the active waypoint. The blue arrow points downwind. Read **Wind from** for the source bearing, speed in knots and Beaufort force. The striped sector marks headings too close to the wind for the sails to drive the ship.
 
-Use **Settings** in the sailing menu to choose graphics quality or mute sound. **Automatic** uses the renderer reported by the active WebGL context before loading the ship. It recommends High on recognised capable hardware, Medium on unrecognised or masked adapters and Low on software renderers and known low-end hardware. This is a startup estimate. The [measured reference runs](ocean-lab.md#coastal-lighting-and-distance-checks-on-12-december-2026) cover Intel UHD and RTX 2060. Graphics choices stay in browser storage when available. `?quality=low|medium|high|auto` overrides that choice for the current launch. Graphics settings have no effect on navigation or the server.
+Use **Settings** in the sailing menu to choose graphics quality or mute sound. **Automatic** uses the renderer reported by the active WebGL context before loading the ship. It recommends High on recognised capable hardware, Medium on unrecognised or masked adapters and Low on software renderers and known low-end hardware. This is a startup estimate. The [measured reference runs](rendering-measurements.md#coastal-lighting-and-distance-checks-on-12-december-2026) cover Intel UHD and RTX 2060. Graphics choices stay in browser storage when available. `?quality=low|medium|high|auto` overrides that choice for the current launch. Graphics settings have no effect on navigation or the server.
 
 ## Waypoint estimates
 
@@ -191,7 +191,7 @@ Roofs and limewash vary by block. Houses in one 34 m square of the chart share a
 
 A backlit town used to turn grey, because a shaded wall received only the cool sky and sea term of the hemisphere light. `fillLight` adds the warm light of sunlit paving and sand (`bounce`) through the emissive colour of the existing town materials, which Babylon's standard material adds to the lighting before it multiplies by the wall's own colour. It scales with direct daylight, so it is absent at night, at dusk and under a storm deck. A sunlit face is already at full light and does not change. The walk keeps its own ambient term and shadow map.
 
-All of these values are tuning defaults, judged on the [before/after sheets](ocean-lab.md#visual-review) (`venice`, `dubrovnik-near`, `dubrovnik-approach`, `venice-dusk`). `townShade.test.ts` checks the bounds: corner shades, the bands of a wall, the arcade, the slope of a roof, the retaining walls, one tone per block, every roof between two colours of its own palette, and the fill by daylight.
+All of these values are tuning defaults, judged on the [before/after sheets](client.md#visual-review) (`venice`, `dubrovnik-near`, `dubrovnik-approach`, `venice-dusk`). `townShade.test.ts` checks the bounds: corner shades, the bands of a wall, the arcade, the slope of a roof, the retaining walls, one tone per block, every roof between two colours of its own palette, and the fill by daylight.
 
 ### Haze, lanes and lamplight
 

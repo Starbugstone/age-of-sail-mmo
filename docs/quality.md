@@ -15,7 +15,7 @@ From the repository root, with Docker only (no host Node needed):
 | `make journeys` | Two quick Playwright checks for game startup and rendering |
 | `make journeys E2E_ARGS="journeys-wind"` | Only the named journey file. Use `E2E_ARGS="-g 'ship LOD'"` for a single behaviour |
 | `make journeys-full` / `make captures` / `make soak` | All offline journeys, concept-art comparison sheets or a long-sail leak check |
-| `make review BASE=<ref>` | [Before/after visual review](ocean-lab.md#visual-review) of the fixed shot list against a base commit, for the maintainer to approve before a push |
+| `make review BASE=<ref>` | [Before/after visual review](client.md#visual-review) of the fixed shot list against a base commit, for the maintainer to approve before a push |
 
 From `frontend/` with Node 24:
 
@@ -66,7 +66,7 @@ For a cache check, open a build with the earlier models, visit the quay and save
 
 Run `php tools/economy/check-parity.php` at the repository root to compare the offline PHP draws with the same vectors used by Vitest.
 
-**Before closing M0B**, record a ten-minute real-time sail on both reference Windows PCs with wildlife, traffic and HUD enabled. Repeat across supported browsers and presets. Include a loaded passage, tacking, storm, night, zoom, docking and repeated port transitions. Record device, resolution, renderer, p50/p95/p99, spikes, memory, draw calls, asset download and load time. Test WebGL context recovery, keyboard focus, touch, reduced motion and legibility. Use a physical phone for mobile performance claims. The [short GPU runs](ocean-lab.md#gpu-acceleration) and software leak checks leave these device and endurance questions open.
+**Before closing M0B**, record a ten-minute real-time sail on both reference Windows PCs with wildlife, traffic and HUD enabled. Repeat across supported browsers and presets. Include a loaded passage, tacking, storm, night, zoom, docking and repeated port transitions. Record device, resolution, renderer, p50/p95/p99, spikes, memory, draw calls, asset download and load time. Test WebGL context recovery, keyboard focus, touch, reduced motion and legibility. Use a physical phone for mobile performance claims. The [short GPU runs](client.md#gpu-acceleration) and software leak checks leave these device and endurance questions open.
 
 Keep rendered evidence under the ignored `frontend/lab-captures/` directory. Record measurements, build and scenario as text in the repository. Keep links to local captures out of documentation.
 
@@ -105,7 +105,7 @@ A fresh Edge profile opened the local production build `index-DrBmF59R.js` with 
 
 ### Character and voyage checks on 12 December 2026
 
-The local build ran on Windows Edge with WebGL 2 and Intel UHD graphics. The browser loaded a copy of the demo under `/age-of-sail-mmo/`. The cache contained the captain, three hulls and crew texture from `09a74ba`. The unversioned build reused all five and showed the older skipper in blue despite a saved Bordeaux coat. With [asset revisions](ocean-lab.md#entering-port-after-an-update) the same profile fetched the five replacements, showed the saved outfit ashore and aboard and reused all five files on a third visit. This exercised the cache in a local browser. It did not publish a release or measure the Pages CDN.
+The local build ran on Windows Edge with WebGL 2 and Intel UHD graphics. The browser loaded a copy of the demo under `/age-of-sail-mmo/`. The cache contained the captain, three hulls and crew texture from `09a74ba`. The unversioned build reused all five and showed the older skipper in blue despite a saved Bordeaux coat. With [asset revisions](client.md#entering-port-after-an-update) the same profile fetched the five replacements, showed the saved outfit ashore and aboard and reused all five files on a third visit. This exercised the cache in a local browser. It did not publish a release or measure the Pages CDN.
 
 The three ships and their textures total 8,804,995 bytes on disk, up from 6,592,194. Entering port also loads the 1,918,600-byte captain, up from 1,026,112. These file sizes precede HTTP compression. Each port visit creates new scene objects and reuses the same immutable geometry for the residents.
 
@@ -167,7 +167,7 @@ Upgrading TypeScript past the range typescript-eslint supports breaks lint: chec
 
 ## Architecture rules enforced by lint
 
-These encode the package table in [ocean-lab.md](ocean-lab.md). Breaking one fails `npm run lint`.
+These encode the package table in [client.md](client.md#packages). Breaking one fails `npm run lint`.
 
 | Code | Rule |
 | --- | --- |

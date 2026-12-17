@@ -1,7 +1,7 @@
 /**
  * Where a solo voyage keeps its position, purse, hold and local market stock. The demo and the dev
  * server use the browser's localStorage; a guest voyage on the online build keeps them in this page
- * only, so a reload or leaving loses them (docs/ocean-lab.md#online-mode).
+ * only, so a reload or leaving loses them (docs/client.md#online-mode).
  */
 export interface SoloStore {
   getItem(key: string): string | null;

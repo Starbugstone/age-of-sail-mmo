@@ -1,4 +1,4 @@
-"""Bake the cloud deck seen from above, for the cloud shadows (docs/ocean-lab.md, Cloud shadows).
+"""Bake the cloud deck seen from above, for the cloud shadows (docs/sea-rendering.md, Cloud shadows).
 Run with uv run --with numpy --with scipy --with pillow python bake_cloud_shadow.py.
 
 cloud-light.webp is a view from below of a curved deck that repeats every tile (bake.py,

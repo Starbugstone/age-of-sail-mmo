@@ -1,0 +1,70 @@
+# Navigation, HUD and sound
+
+How the captain steers, plans a route and reads the ship: the compass, minimap and chart, waypoints and the pilot, the camera, the phone layout and the sound mix. The sailing rules behind the pilot are in [wind physics](wind-physics.md#9-tacking-navigation-and-waypoints). Instruments, waypoint estimates and coastal routing specific to the Mediterranean are in [the Mediterranean atlas](mediterranean.md#sailing-instruments-and-settings). The code lives in `@aos/ui` and the [client](client.md).
+
+## Leaving the berth
+
+A waypoint or active route planned at the berth takes effect on **Undock**. Without an order the ship stays furled. See the [departure test](gameplay-demo.md#planning-before-undocking).
+
+## Compass and charts
+
+The compass, minimap and chart all stay north-up. Camera orbit changes the view of the sea while the compass retains the same geographic reference as both maps. The pale needle is the ship's heading. The cyan arrow starts on the wind's **FROM** side and points inward along the flow. Text names the source and Beaufort force of the true wind. A gold diamond marks the waypoint bearing.
+
+| Quantity | Convention | Regression coverage |
+| --- | --- | --- |
+| World heading and compass needle | North is 0°, east 90°. The rose stays at 0° rotation and the needle turns clockwise. Display degrees round and wrap to `000°` at north. | [Compass journey](../frontend/e2e/journeys.spec.ts) |
+| SVG and canvas angles | Both draw in a right/down screen plane. North is negative screen y. SVG takes clockwise degrees and Canvas takes clockwise radians. A chart marker rotates by its bearing relative to the chart's up bearing. | [Compass journey](../frontend/e2e/journeys.spec.ts), [projection and marker alignment](../frontend/packages/ui/src/chart.test.ts) |
+| Wind FROM and flow TO | The flow bearing is FROM + 180°, wrapped once around the dial. Wind from 315° NW flows toward 135° SE. The striped sector stays centred on FROM. | [Compass journey](../frontend/e2e/journeys.spec.ts) |
+| Relative bearing | The shortest clockwise difference is positive to starboard. From 359° to 001° it is +2°, and the reverse is −2°. | [Compass geometry](../frontend/packages/ui/src/navigation.test.ts) |
+| No-go and points of sail | The last zero-speed angle of the active hull's polar is the inclusive edge of the striped sector. The current brig's half-angle is 36°. Outside it, the geometric true-wind bands start at 75° for beam reach, 105° for broad reach and 150° for running. The band between the no-go sector and beam reach is close-hauled. | [Both tacks at the boundaries](../frontend/packages/ui/src/navigation.test.ts), [hull sector and steering](../frontend/apps/ocean-lab/src/autopilot.test.ts) |
+
+## Waypoints and routes
+
+Click the scene to mark a waypoint on mean sea level at y = 0, or pick a point on either chart. On a scene click the lab checks the terrain height field and the active ship meshes along the ray before the water intersection. The waypoint must be inside the region, deep enough for the current draft and beyond the current arrival radius for a new single waypoint. The chart and wave-following chevrons show the direct bearing. Check the charted coast and shoals when choosing a waypoint.
+
+The helm assist samples each hull's polar at 0.1° intervals and chooses the angle that maximises upwind velocity made good, `polarFactor(θ) × cos θ`. For the merchant brig this is 56.3° off the true wind. A waypoint closer to the wind than that course prompts the tracker to show both tack headings. The assist alternates tacks on the layline and checks the turning footprint for shoals. Sail and rowing orders keep the pilot steering. A/D, the left and right arrow keys or the helm buttons clear the entire route, as do the tracker’s × button and Escape at sea. Anchoring or docking pauses navigation. An unreachable stop pauses the route with its reason, furls the sails and ships the oars. [Planner and recovery](wind-physics.md#9-tacking-navigation-and-waypoints)
+
+Shift-click or Shift+Enter appends a stop. The chart has an **Add stop** toggle for touch and a 12-stop limit. Numbered stops appear on both maps. Select a stop on the chart to drag or remove it. Select a stop in the toolbar and choose **Move stop** to place it at the chart's keyboard target. The chart joins the planned coordinates with straight lines and samples the hull footprint for the current draft at intervals of at most half a beam. A dashed leg and numbered warning indicate a direct line over land or shoal water. The pilot still checks its own course against terrain, and grounding physics still apply.
+
+On departure the pilot starts with a reef if the sails are down. It makes full sail after five seconds of clear conditions, reefs near landings, in a gale or on final approach, and can furl and row when the wind fails. It raises sail again in stages when wind returns. The crew can row straight out of a berth if the first turn under sail would cross the jetty. A manual sail or rowing order leaves steering active and overrides automatic trim for that leg. **Auto sails** hands trim back before the next leg. At anchor, weigh first to activate a single destination. A new route there starts paused.
+
+The tracker shows the current stop, its bearing and the sum of the remaining straight-line legs. The compass and 3D marker follow the current stop. At an intermediate stop the pilot starts a fresh TackPlanner for the next leg and keeps the sail plan. For a single waypoint or the last stop, the pilot furls early and ships the oars so the ship can coast to a stop. The tracker shows “Arrived” at rest and keeps the mark until cleared or replaced. Appending a stop then starts the new leg. Clearing a destination by hand preserves the current propulsion orders.
+
+The tracker shows the ship's current tack alongside “Autopilot” or “Auto-tacking” when the helm assist is active. The tracker exposes `money`, `cargo` and `crew` slots for game data.
+
+The ship and traffic readings refresh at 10 Hz. Chart canvases repaint on the next animation frame after the view, size or data changes. Picks use the current view in CSS pixels. The backing buffer scales with pixel density. The full chart draws the rhumb lines and windrose beneath the coast and relief. A town dot sits on land, the landing uses its world footprint and the offshore anchor keeps a navigable target. Chart labels include the controlling faction when the canvas is at least 480 CSS pixels wide. The accessible chart description always includes it. Each hatched fishing ring retains its true radius. If the fish glyph needs to sit outside, selecting it still marks the centre. It measures the painted text and halo in CSS pixels, leaves six pixels between place names and eases them back to their anchors as zoom opens up space. Including names outside the viewport keeps their offsets stable while panning. A waypoint name that would collide with a place name stays in the tracker, and its diamond stays on the chart. Drag or use arrow keys to pan the full chart. On the minimap, the arrow keys move the target. Enter places a waypoint on either chart.
+
+**Help** offers an interface scale and the wind-lines toggle. Wind lines start off. The toggle remembers an explicit choice and uses static marks under reduced motion. Chart, Help, Sound credits and Market are modal. Escape closes the active dialog from its controls or the chart canvas. Outside dialogs, Escape clears the waypoint when focus is outside form controls. Waypoint notices update a mounted status region and clear after six seconds or when the chart closes.
+
+## When the camera turns with the ship
+
+In the Mediterranean game the camera turns with the ship only under the manual helm at sailing distance: keys, touch helm or rudder, with no waypoint or autopilot course, and the camera closer than `OVERVIEW_DISTANCE_M`. While the pilot sails to a waypoint, or once the view is zoomed out, the camera keeps its yaw. It still follows the ship's position, and the captain can still drag to orbit. `cameraFollowsHeading` in [the camera rig](../frontend/apps/ocean-lab/src/cameraRig.ts) makes the decision, and `atlas/sailing.ts` applies it each frame.
+
+`OVERVIEW_DISTANCE_M` is about 94 m, the camera distance at zoom 0.32 where the low chase band ends. This is a tuning default. The game opens at zoom 0.19, about 65 m. Taking the helm back resumes heading follow with the existing smoothing: a 0.75 s time constant, or 2.5 s under reduced motion. Handing the helm to the pilot, or zooming out, holds the yaw the camera has at that moment, so the view never jumps. The island lab (`lab.ts`) leaves `followHeading` on, so its camera works as before. [The camera journey](../frontend/e2e/journeys-camera.spec.ts) drives a waypoint turn, a close manual turn and a zoomed-out manual turn in the game.
+
+## Phone layout and local feedback
+
+Local traffic and shoal contacts supply short HUD notices. The [visual response](../frontend/apps/ocean-lab/src/contactMotion.ts) adds damped motion to the render pose only. Reduced motion leaves the notice visible. The client never infers damage, rewards or server outcomes from this effect.
+
+On phones, **Chart** and **Menu** sit beside the current objective. A pennant marks the destination on the water. Use **Menu** for the ship’s ledger, contracts, piracy and help. Tap the compass to expand the sailing details and minimap controls. Closing the menu leaves the course intact.
+
+On arrival the HUD puts docking, fishing or rescue actions first. The mark and its clear button remain in **Menu**. During a pursuit on a short portrait screen, swipe the hull readings to see the rest of the report. The countdown and orders stay in place as you scroll.
+
+The [safe area](../frontend/apps/ocean-lab/src/safeArea.css) applies to controls and dialogs while the sea fills the screen. Some Android custom tabs report zero bottom inset when the system navigation buttons overlap the page. Android reserves the larger of 56 CSS pixels and the reported bottom inset. Browsers that already exclude the bar can show extra sea below the helm. The [compact layout](../frontend/apps/ocean-lab/src/mobileHud.css) starts at widths up to 720 CSS pixels and also covers landscape windows up to 1000 × 500.
+
+The [sailing camera](../frontend/apps/ocean-lab/src/cameraRig.ts) uses the space reserved for the closed instruments and helm. A resize observer measures that space on layout changes. The default opening view pulls back enough to see the coast above the sails. An explicit zoom takes precedence, and opening the instruments or rotating the phone preserves the chosen zoom. [Mediterranean phone journeys](../frontend/e2e/journeys-instruments.spec.ts) exercise touch input, viewport changes and menu focus.
+
+## Sound
+
+In the Mediterranean, **Settings** has **Mute sound**, **Master volume**, **Ambience** and **Effects**. **Town sound** toggles the same mute. Signed-in players keep the [mix on their account](api.md#account-sound) across captains, tabs and devices. The solo demo keeps the mix in this browser under `maestrale.mediterranean.solo.sound.v1`. With storage blocked, solo changes last for this page. Guest changes always last for this page only. Neither guests nor signed-in players read or write the solo mix.
+
+The game sets the mix before the first gesture starts Web Audio. A slider previews locally while you drag. Finishing the adjustment or toggling mute saves the change. One save runs at a time and the next carries the latest edits. The usual session checks pick up newer settings from other devices. If a save fails, the mix still works in this tab. **Retry save** in Settings lets you confirm the levels after a conflict. A fresh sign-in restores the server mix and discards pending edits from the previous session.
+
+- Decision (2026-12-07): recorded CC0 field recordings replace the synthesised layers where recordings sound better; the synthesised voices stay as the fallback before decoding finishes or when a file fails, so the game never goes silent or throws.
+- One data file, `frontend/packages/audio/src/sounds.ts`, drives the prepare script (`tools/audio/prepare-sailing-audio.mjs`), the engine and the **Sound credits** dialog in **Help**; [`docs/provenance/audio.md`](provenance/audio.md) lists every file and is checked against it by `apps/ocean-lab/src/audioAssets.test.ts`.
+- MP3 (44.1 kHz; 96 kbps stereo loops, 64 kbps mono wind and windlass loops and one-shots): every browser decodes it with `decodeAudioData`. Loops are seam-cross-faded offline; the engine also skips any MP3 priming a decoder leaves in (`loopBounds`). 32 files, 2.80 MiB in plain Git.
+- Loading is lazy: `start()` runs on the first pointer or key gesture, creates the `AudioContext` and fetches the files from the URL the app passes (`${BASE_URL}assets/audio/`).
+- Mix: `levels.ts` maps `SoundConditions` (apparent wind, speed, sea state, sail fill, shore proximity, camera closeness, optional storm intensity) to layer gains and one-shot rates; equal-power cross-fades calm↔rough sea and light↔strong wind. Pure and unit-tested; `writeLayerLevels` fills a preallocated object.
+- One-shots: a 4 Hz Poisson scheduler (rates adapt immediately), a minimum gap per kind, never the same variant twice running, random pitch ±6–10 %, gain and stereo position; a fixed pool of voices per kind is the voice budget (an event is skipped, not cut, when the pool is busy). Gulls scale with shore proximity; distant thunder only in a storm (its visual equivalent is still to do).
+- The effects bus also carries the commanded anchor sounds. The chain starts on release, the splash follows the water impact and the hand winch loops during weighing. Pausing the simulation silences these cues. Each resumes at its simulation-time offset.
+- The ambient and effects buses feed the master volume and compressor. Diagnostics shows both bus sliders and the recording load status.

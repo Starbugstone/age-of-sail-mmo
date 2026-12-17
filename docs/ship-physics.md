@@ -412,3 +412,11 @@ The lab takes a short history of contact events after the normal traffic and sea
 The [contact solver](../frontend/packages/sailing-model/src/contact.ts) marks a blocked pier movement for that tick. The HUD can then distinguish “Hull against the jetty” from “Keel scraping in shallow water” even after the ship clears the obstacle. Actual grounding takes priority. The pier flag stays out of the saved voyage.
 
 Reduced motion suppresses these offsets. The HUD still reports contact. The response never enters the horizontal simulation, checkpoint, docking checks or cargo state. A future client must reconcile predicted contacts against the server before showing persistent consequences.
+
+## References
+
+External material consulted for hull, rig and sea behaviour. A reference informs tuning and review. It is not a source of art or data, and nothing from it is copied into the game.
+
+| Reference | Useful for |
+| --- | --- |
+| Black Frigate, [“The Incredible Engineering of the Galleon”](https://www.youtube.com/watch?v=FF8fJJ6OV2A) (YouTube video) | How a large sailing ship is built and how it behaves under sail and at sea. Added by the maintainer as a reference for boat and sea physics: consult it when tuning buoyancy, heel, pitch and roll, the sail plans and the wave response. |

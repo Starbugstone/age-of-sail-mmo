@@ -70,7 +70,7 @@ A game shot whose position cannot float the brig is refused with a message. Chan
 definition makes its old captures unusable for pairing, which is intended.
 
 **The game's capture hook.** The Mediterranean game is framed through a development-only hook
-([design](../../../../docs/ocean-lab.md#visual-review)):
+([design](../../../../docs/client.md#visual-review)):
 `/?shot=1&pos=<x>,<z>&heading=<deg>&utc=<ISO instant>` plus optional `t`, `paused`, `zoom`,
 `orbit`, `sea`, `windFrom`, `windKn`, `speedKn`, `sails`, `hud=0`, and
 `window.__maestrale.capture` with `step(seconds)`, `settled()` and `state()`. It exists only in the
