@@ -22,14 +22,16 @@ test('wind: autopilot tacks to an upwind waypoint without grounding and yields t
     const s = (window as unknown as { __aosLab: LabHook }).__aosLab;
     const goal = { x: 0, z: -2000 };
     const tacks: number[] = [];
-    let side = 0;
+    // The pilot can switch to a direct course before the bow crosses the wind.
+    // A tack takes the bow through irons and out on the opposite side under sail.
     let grounded = false;
     let pose = s.control.pose();
     for (let i = 0; i < 1800 && s.ship.autopilot; i++) {
+      const side = s.ship.tack;
+      const inIrons = s.windCues.irons;
       pose = s.control.step(1);
-      const next = s.ship.autopilot?.tack ?? 0;
-      if (next && side && next !== side) tacks.push(pose.simTimeSec);
-      if (next) side = next;
+      const next = s.ship.tack;
+      if (inIrons && side && next && next !== side && pose.sails !== 'furled') tacks.push(pose.simTimeSec);
       grounded ||= pose.grounded || s.lastContact?.kind === 'grounding' || s.lastContact?.kind === 'refloat';
     }
     return {
