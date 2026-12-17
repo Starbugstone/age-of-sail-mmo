@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Market\MarketBook;
 use App\Market\MarketRules;
-use App\Market\MarketService;
 use App\Market\PortMarket;
 use App\World\WorldMap;
 use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
@@ -19,29 +19,28 @@ final class ProductMarketTest extends WebCase
     private const PRODUCT = '/api/v1/markets/product/';
     private const PORTS = ['gn-3181402', 'gn-3164603', 'gn-3173962', 'gn-2974733', 'gn-3176219', 'gn-3192224', 'gn-3165185', 'gn-745044'];
 
-    public function testPriceSortingReusesTheMarketSurveyAcrossProducts(): void
+    public function testPriceSortingUsesOnlyObservedPorts(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
         $url = self::PRODUCT.'glass/survey';
         $this->client->request('GET', $url);
         self::assertResponseStatusCodeSame(401);
-        $this->client->loginUser($this->user('Survey reader'));
+        $user = $this->user('Survey reader');
+        $this->client->loginUser($user);
+        $this->client->request('GET', $url);
+        self::assertSame([], $this->json()['offers']);
+        static::getContainer()->get(MarketBook::class)->observe($user->getId(), 'gn-3164603', 1797163200000);
         $this->client->request('GET', '/api/v1/markets/gn-3164603');
         self::assertResponseIsSuccessful();
         $venice = $this->json()['board']['quotes']['glass'];
         $this->client->request('GET', $url);
         self::assertResponseIsSuccessful();
         $offers = $this->json()['offers'];
-        self::assertGreaterThan(8, \count($offers));
+        self::assertCount(1, $offers);
         $byPort = array_column($offers, null, 'port');
         self::assertCount(\count($offers), $byPort);
         self::assertSame(['port' => 'gn-3164603', ...$venice], $byPort['gn-3164603']);
         self::assertArrayNotHasKey('gn-2974733', $byPort);
-        /** @var DebugDataHolder $holder */
-        $holder = static::getContainer()->get('doctrine.debug_data_holder');
-        $holder->reset();
-        self::assertNotEmpty(static::getContainer()->get(MarketService::class)->surveyOffers('grain'));
-        self::assertSame([], $holder->getData(), 'A second product reuses the survey without reading stock.');
         $this->client->request('GET', self::PRODUCT.'unknown/survey');
         self::assertResponseStatusCodeSame(422);
         self::assertSame('unknown_goods', $this->errorCode());
@@ -50,7 +49,8 @@ final class ProductMarketTest extends WebCase
     public function testTheWholePageMatchesPostedPricesAndBandsInRequestOrder(): void
     {
         $clock = static::mockTime('2026-12-13 12:28:20 UTC');
-        $this->client->loginUser($this->user('Market reader'));
+        $user = $this->user('Market reader');
+        $this->client->loginUser($user);
         /** @var MarketRules $rules */
         $rules = static::getContainer()->get(MarketRules::class);
         $tick = $rules->tick($clock->now()->getTimestamp());
@@ -66,6 +66,7 @@ final class ProductMarketTest extends WebCase
         /** @var WorldMap $world */
         $world = static::getContainer()->get(WorldMap::class);
         foreach (self::PORTS as $port) {
+            static::getContainer()->get(MarketBook::class)->observe($user->getId(), $port, (int) $clock->now()->format('Uv'));
             $this->client->request('GET', '/api/v1/markets/'.$port);
             self::assertResponseIsSuccessful();
             $board = $this->json()['board'];
@@ -79,7 +80,7 @@ final class ProductMarketTest extends WebCase
             // The public price is the next unit on the live curve, merchant calls included.
             self::assertSame($rules->unit($line, $stock, true), $board['quotes']['grain']['buy']);
             self::assertSame($rules->unit($line, $stock, false), $board['quotes']['grain']['sell']);
-            self::assertSame(['buy', 'sell', 'stockBand', 'roomBand'], array_keys($board['quotes']['grain']));
+            self::assertSame(['buy', 'sell', 'stockBand', 'roomBand', 'observedAt', 'source', 'serverTimeMs'], array_keys($board['quotes']['grain']));
             if ('gn-3164603' === $port) {
                 self::assertNotSame(0, $listing['merchant'], 'Merchants have called at Venice in the last three hours.');
                 self::assertSame($line['target'] + $listing['merchant'], $stock);
@@ -98,24 +99,14 @@ final class ProductMarketTest extends WebCase
 
         /** @var DebugDataHolder $holder */
         $holder = static::getContainer()->get('doctrine.debug_data_holder');
-        $stockReads = $fleetReads = 0;
         foreach ($holder->getData() as $queries) {
             foreach ($queries as $query) {
                 $sql = strtolower((string) $query['sql']);
                 self::assertStringNotContainsString('for update', $sql);
-                self::assertStringNotContainsString('from captain', $sql);
-                if (str_contains($sql, 'port_stock')) {
-                    ++$stockReads;
-                    self::assertStringContainsString('where', $sql);
-                    self::assertEqualsCanonicalizing(['grain', ...self::PORTS], array_values((array) $query['params']));
-                }
-                if (str_contains($sql, 'merchant_assignment')) {
-                    ++$fleetReads;
-                }
+                self::assertStringNotContainsString('port_stock', $sql);
+                self::assertStringNotContainsString('merchant_assignment', $sql);
             }
         }
-        self::assertSame(1, $stockReads);
-        self::assertSame(1, $fleetReads);
         self::assertSame($before, $this->db()->fetchAllAssociative('SELECT * FROM port_stock'));
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain'));
     }
@@ -123,7 +114,8 @@ final class ProductMarketTest extends WebCase
     public function testEmptyAndFullListingsQuoteTheEndsOfTheLiveCurveAndUnlistedPortsAreOmitted(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
-        $this->client->loginUser($this->user('Glass trader'));
+        $user = $this->user('Glass trader');
+        $this->client->loginUser($user);
         /** @var MarketRules $rules */
         $rules = static::getContainer()->get(MarketRules::class);
         $tick = $rules->tick($clock->now()->getTimestamp());
@@ -136,7 +128,9 @@ final class ProductMarketTest extends WebCase
                 'settlement_id' => $port, 'commodity_id' => 'glass', 'units' => $stock, 'tick' => $tick,
                 'price_stock' => 10, 'reserve_units' => 10, 'base_minor' => 100,
             ]);
-            $expected[] = ['port' => $port, 'buy' => $prices[$port][0], 'sell' => $prices[$port][1], 'stockBand' => 0 === $stock ? 'scarce' : 'plenty', 'roomBand' => 0 === $stock ? 'plenty' : 'scarce'];
+            $ms = (int) $clock->now()->format('Uv');
+            static::getContainer()->get(MarketBook::class)->observe($user->getId(), $port, $ms);
+            $expected[] = ['port' => $port, 'buy' => $prices[$port][0], 'sell' => $prices[$port][1], 'stockBand' => 0 === $stock ? 'scarce' : 'plenty', 'roomBand' => 0 === $stock ? 'plenty' : 'scarce', 'observedAt' => $ms, 'source' => 'docked', 'serverTimeMs' => $ms];
         }
         $this->client->request('GET', self::PRODUCT.'glass?ports=gn-3181402%2Cgn-2974733%2Cgn-3164603');
         self::assertResponseIsSuccessful();
@@ -154,8 +148,6 @@ final class ProductMarketTest extends WebCase
         self::assertResponseIsSuccessful();
         /** @var PortMarket $market */
         $market = static::getContainer()->get(PortMarket::class);
-        /** @var MarketRules $rules */
-        $rules = static::getContainer()->get(MarketRules::class);
         $this->client->request('GET', '/api/v1/markets/gn-3164603');
         self::assertSame(624 + $market->listings('gn-3164603', 1)['grain']['merchant'], $this->json()['board']['stock']['grain']);
         self::assertArrayHasKey('lines', $this->json()['board']);
@@ -163,13 +155,11 @@ final class ProductMarketTest extends WebCase
         $remote = $this->json()['board'];
         self::assertSame([], $remote['stock']);
         self::assertArrayNotHasKey('lines', $remote);
-        $burano = $market->listings('gn-3181402', 4)['grain'];
-        self::assertSame($rules->publicQuote($burano['line'], $burano['stock']), $remote['quotes']['grain']);
-        self::assertSame(['buy', 'sell', 'stockBand', 'roomBand'], array_keys($remote['quotes']['grain']));
+        self::assertSame([], $remote['quotes']);
         $clock->sleep(1800);
         $this->client->request('GET', '/api/v1/markets/gn-3164603');
         self::assertSame([], $this->json()['board']['stock']);
-        self::assertArrayHasKey('grain', $this->json()['board']['quotes']);
+        self::assertSame([], $this->json()['board']['quotes']);
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM port_stock'));
     }
 

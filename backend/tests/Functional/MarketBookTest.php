@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
-use App\Audit\AuditType;
 use App\Captain\CaptainRoster;
 use App\Market\MarketBook;
 use App\Movement\MovementData;
-use App\Settings\GameSettings;
 use App\World\WorldMap;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -57,7 +55,7 @@ final class MarketBookTest extends WebCase
         }
     }
 
-    public function testPrivateFrozenMarketsAndToggle(): void
+    public function testPrivateFrozenMarkets(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
         $user = $this->user('Marina', true);
@@ -65,16 +63,6 @@ final class MarketBookTest extends WebCase
         $this->client->loginUser($user);
         static::getContainer()->get(CaptainRoster::class)->commission($user, 'Marina', self::HOME);
         $paths = ['/api/v1/markets/'.self::HOME.'/leads', '/api/v1/markets/product/grain?ports='.self::HOME, '/api/v1/markets/product/grain/survey'];
-        $original = [];
-        foreach ($paths as $path) {
-            $this->client->request('GET', $path);
-            self::assertResponseIsSuccessful();
-            $original[$path] = $this->client->getResponse()->getContent();
-        }
-        $admin = $this->user('Market admin', true);
-        $settings = static::getContainer()->get(GameSettings::class);
-        $settings->setMarketFog(true, $admin);
-        self::assertContains(AuditType::SETTINGS_MARKET_FOG, $this->auditTypes());
         $this->client->request('GET', self::BOOK);
         $entries = $this->json()['entries'];
         self::assertCount(4, $entries);
@@ -100,11 +88,6 @@ final class MarketBookTest extends WebCase
         }
         $this->client->request('GET', '/api/v1/markets/gn-3181402');
         self::assertSame([], $this->json()['board']['quotes']);
-        static::getContainer()->get(GameSettings::class)->setMarketFog(false, $this->user('Second admin', true));
-        foreach ($paths as $path) {
-            $this->client->request('GET', $path);
-            self::assertSame($original[$path], $this->client->getResponse()->getContent());
-        }
         $clock->sleep(1);
         $this->dock();
         $this->client->request('GET', self::BOOK.'?port='.self::HOME);
@@ -130,7 +113,6 @@ final class MarketBookTest extends WebCase
         self::assertCount(8, $next);
         self::assertSame($first[self::HOME], $next[self::HOME]);
         $admin = $this->user('Harbour inspector', true);
-        $container->get(GameSettings::class)->setMarketFog(true, $admin);
         $market = $container->get(\App\Market\PortMarket::class);
         $port = 'gn-3128760';
         $line = $market->listings($port, 1)['grain'];

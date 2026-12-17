@@ -36,9 +36,6 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
     $db->executeStatement("INSERT INTO user_account (email, display_name, password, roles, created_at, email_verified_at) VALUES (?, ?, ?, '[]', UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$email, 'Captain '.$tag, password_hash('harbour-'.$tag.'-pass', PASSWORD_BCRYPT)]);
     $userId = (int) $db->lastInsertId();
     $db->insert('fleet_bank', ['user_id' => $userId, 'balance_minor' => 'bank' === $case ? $second : 150000]);
-    if ('book' === $case) {
-        $db->update('user_account', ['roles' => '["ROLE_ADMIN"]'], ['id' => $userId]);
-    }
     // Raider 12559 circles the offshore toll fixture. Offline journeys start in the Ionian Sea.
     if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume'], true)) {
         $captains = new CaptainStore($db);

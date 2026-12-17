@@ -12,8 +12,6 @@ use App\Entity\User;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
 use App\Http\JsonBody;
-use App\Market\HistoryRequest;
-use App\Market\MarketHistory;
 use App\Market\MarketRefusal;
 use App\Market\MarketService;
 use App\Market\OrderRequest;
@@ -32,7 +30,6 @@ final class MarketController
 {
     public function __construct(
         private readonly MarketService $service,
-        private readonly MarketHistory $history,
         private readonly CaptainPin $pin,
         #[Target('coastal_market.limiter')] private readonly RateLimiterFactoryInterface $limiter,
     ) {
@@ -53,7 +50,7 @@ final class MarketController
             return ApiError::response('busy', 'Please wait before refreshing.', 429);
         }
 
-        return new JsonResponse(['marketFog' => $settings->marketFog(), 'serverTimeMs' => (int) $clock->now()->format('Uv'), 'entries' => (object) $book->publicEntries($id, $port)], headers: ['Cache-Control' => 'private, no-store']);
+        return new JsonResponse(['serverTimeMs' => (int) $clock->now()->format('Uv'), 'entries' => (object) $book->publicEntries($id, $port)], headers: ['Cache-Control' => 'private, no-store']);
     }
 
     #[Route('/markets/product/{commodity}', name: 'api_market_product', methods: ['GET'])]
@@ -69,13 +66,9 @@ final class MarketController
     }
 
     #[Route('/markets/history/{commodity}', name: 'api_market_history', methods: ['GET'])]
-    public function history(#[CurrentUser] User $user, string $commodity, Request $request, \App\Settings\GameSettings $settings, #[MapQueryString] HistoryRequest $query = new HistoryRequest()): JsonResponse
+    public function history(): JsonResponse
     {
-        if ($settings->marketFog()) {
-            return ApiError::response('market_fog', 'Price history is unavailable while market fog is on.', 403);
-        }
-
-        return $this->respond($user, $request, fn () => ['history' => $this->history->series($commodity, $query->portId())]);
+        return ApiError::response('market_fog', 'Price history is unavailable in the market book.', 403);
     }
 
     #[Route('/markets/{port}/leads', name: 'api_market_leads', methods: ['GET'])]

@@ -79,7 +79,6 @@ const emit = defineEmits<{
   order: [side: 'buy' | 'sell', units: number, total: number];
   accept: [];
   change: [];
-  history: [];
   find: [];
   /** Close the sheet. */
   close: [];
@@ -777,14 +776,6 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
       <div class="secondary">
         <button v-if="showOnChart && destTown" type="button" @click="showOnChart(destTown)">
           Show {{ destTown.name }} on the chart
-        </button>
-        <button
-          v-if="online && !board.marketFog"
-          type="button"
-          :aria-label="'Price history of ' + good.name"
-          @click="emit('history')"
-        >
-          Price history
         </button>
         <button type="button" :aria-label="'Find ports for ' + good.name" @click="emit('find')">Find ports</button>
       </div>

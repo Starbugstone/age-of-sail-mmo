@@ -17,9 +17,9 @@ test('market ages use the server clock, even across a skewed clock or a future o
 
 test('chart names the giver at the original age', () => {
   const book = {
-    marketFog: true,
     serverTimeMs: 86400001,
     entries: { venice: { source: 'shared', sourceRef: 'Bianca', observedAt: 1, goods: {} } },
   };
   expect(marketMark(book, 'venice', '').label).toBe('recent · 1 d · shared · Bianca');
+  expect(marketMark(book, 'unvisited', 'grain').label).toBe('Unknown');
 });

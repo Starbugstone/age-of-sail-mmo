@@ -31,7 +31,6 @@ final class MarketMovesController
 {
     public function __construct(
         private readonly MarketMoves $moves,
-        private readonly \App\Settings\GameSettings $settings,
         private readonly CaptainStore $captains,
         private readonly CaptainPin $pin,
         private readonly RateLimits $limits,
@@ -39,7 +38,6 @@ final class MarketMovesController
     ) {
     }
 
-    /** `?away=1` adds the "while you were away" summary, which the game asks for once when it opens. */
     #[Route('/api/v1/markets/moves', name: 'api_market_moves', methods: ['GET'])]
     public function feed(#[CurrentUser] User $user, Request $request): JsonResponse
     {
@@ -50,18 +48,13 @@ final class MarketMovesController
         } catch (CaptainRefusal $e) {
             return ApiError::response($e->codeName, $e->getMessage(), 409);
         }
-        $fog = $this->settings->marketFog();
         $mine = null;
         if (null !== $captainId) {
             $mine = $this->moves->mine($captainId);
-            if (!$fog && '1' === $request->query->get('away')) {
-                $away = $this->moves->away($captainId, $mine['seenId'], array_values(array_unique([...$mine['carried'], ...$mine['watch']])));
-                $mine['away'] = ['entries' => $this->moves->present($away['entries'], $captainId), 'more' => $away['more']];
-            }
         }
 
         return new JsonResponse([
-            'moves' => $fog ? [] : $this->moves->present($this->moves->recent(), $captainId),
+            'moves' => [],
             'mine' => $mine,
             'limits' => ['watch' => MarketMoves::WATCH_LIMIT, 'thresholdBp' => MarketMoves::THRESHOLD_BP],
             'serverTimeMs' => (int) $this->clock->now()->format('Uv'),

@@ -36,9 +36,13 @@ final class MarketMovesTest extends WebCase
         self::assertSame(1, $this->moves());
 
         $this->client->request('GET', self::FEED);
-        $move = $this->json()['moves'][0];
+        self::assertSame([], $this->json()['moves']);
+        $feed = static::getContainer()->get(MarketMoves::class);
+        $move = $feed->present($feed->recent(), (int) $this->db()->fetchOne('SELECT id FROM captain'))[0];
         self::assertSame(['kind' => 'order', 'port' => 'gn-3164603', 'portName' => 'Venice', 'commodity' => 'grain', 'side' => 'buy', 'units' => 30, 'captain' => 'Grain Baron', 'own' => true], array_intersect_key($move, array_flip(['kind', 'port', 'portName', 'commodity', 'side', 'units', 'captain', 'own'])));
         self::assertGreaterThanOrEqual(MarketMoves::THRESHOLD_BP, $move['moveBp']);
+        self::assertNotNull($move['priceBefore']);
+        self::assertNotNull($move['priceAfter']);
         self::assertSame(MarketMoves::move($move['priceBefore'], $move['priceAfter']), $move['moveBp']);
         self::assertSame(1000 * (new \DateTimeImmutable('2026-12-15 12:00:00 UTC'))->getTimestamp(), $move['atMs']);
         self::assertSame(['watch' => 8, 'thresholdBp' => 400], $this->json()['limits']);
@@ -50,8 +54,8 @@ final class MarketMovesTest extends WebCase
 
         $this->client->loginUser($this->user('Onlooker'));
         $this->client->request('GET', self::FEED);
-        self::assertSame(['Grain Baron', false], [$this->json()['moves'][0]['captain'], $this->json()['moves'][0]['own']]);
-        self::assertNull($this->json()['mine'], 'An account without a captain reads the public feed only.');
+        self::assertSame([], $this->json()['moves']);
+        self::assertNull($this->json()['mine']);
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         self::assertNotNull($trader->getId());
     }
@@ -76,15 +80,13 @@ final class MarketMovesTest extends WebCase
         self::assertResponseStatusCodeSame(403);
 
         $this->client->request('GET', self::FEED);
-        self::assertNull($this->json()['moves'][0]['captain']);
+        self::assertSame([], $this->json()['moves']);
         self::assertNull($this->json()['mine']['name']);
         $this->client->loginUser($watcher);
         $this->client->request('GET', self::FEED.'?away=1');
-        self::assertNull($this->json()['moves'][0]['captain'], 'The public feed calls them a merchant.');
+        self::assertSame([], $this->json()['moves']);
         self::assertSame('Quay Watcher', $this->json()['mine']['name']);
-        $away = $this->json()['mine']['away']['entries'];
-        self::assertCount(1, $away);
-        self::assertNull($away[0]['captain'], 'So does the "while you were away" summary.');
+        self::assertArrayNotHasKey('away', $this->json()['mine']);
         self::assertNotNull($trader->getId());
     }
 
@@ -104,32 +106,31 @@ final class MarketMovesTest extends WebCase
         self::assertSame(0, $this->moves());
     }
 
-    public function testTheAwaySummaryStartsAfterTheSeenMarkAndSkipsOwnOrders(): void
+    public function testCarriedGoodsAndSeenMarksDoNotExposeAwayPrices(): void
     {
         $clock = static::mockTime('2026-12-15 12:00:00 UTC');
         $this->smallGrainLine();
         $watcher = $this->trader('Grain Watcher');
         $this->client->request('GET', self::FEED.'?away=1');
-        self::assertSame(['watch' => [], 'carried' => [], 'seenId' => null, 'name' => 'Grain Watcher', 'away' => ['entries' => [], 'more' => false]], $this->json()['mine']);
+        self::assertSame(['watch' => [], 'carried' => [], 'seenId' => null, 'name' => 'Grain Watcher'], $this->json()['mine']);
         // Carrying grain counts like watching it.
         $this->order('watcher-grain-order-1', 'buy', 5);
         $trader = $this->trader('Busy Factor');
         $this->order('busy-grain-order-0001', 'buy', 30);
         $this->client->request('GET', self::FEED.'?away=1');
-        self::assertSame([], $this->json()['mine']['away']['entries'], 'A captain never hears of their own order.');
+        self::assertArrayNotHasKey('away', $this->json()['mine']);
 
         $this->client->loginUser($watcher);
         $this->client->request('GET', self::FEED.'?away=1');
         self::assertSame(['grain'], $this->json()['mine']['carried']);
-        $entries = $this->json()['mine']['away']['entries'];
-        self::assertSame([['buy', 30, 'Busy Factor']], array_map(static fn (array $e): array => [$e['side'], $e['units'], $e['captain']], $entries));
-        $id = $entries[0]['id'];
+        self::assertArrayNotHasKey('away', $this->json()['mine']);
+        $id = (int) $this->db()->fetchOne('SELECT MAX(id) FROM market_move');
         $this->postJson(self::FEED.'/seen', ['throughId' => $id + 1000]);
         self::assertSame($id, $this->json()['seenId'], 'The mark never passes the newest entry.');
         $this->postJson(self::FEED.'/seen', ['throughId' => 1]);
         self::assertSame($id, $this->json()['seenId'], 'The mark never goes back.');
         $this->client->request('GET', self::FEED.'?away=1');
-        self::assertSame([], $this->json()['mine']['away']['entries']);
+        self::assertArrayNotHasKey('away', $this->json()['mine']);
 
         $clock->sleep(60);
         $this->client->loginUser($trader);
@@ -138,10 +139,9 @@ final class MarketMovesTest extends WebCase
         self::assertResponseIsSuccessful();
         $this->client->loginUser($watcher);
         $this->client->request('GET', self::FEED.'?away=1');
-        $entries = $this->json()['mine']['away']['entries'];
-        self::assertSame([['sell', 'Busy Factor']], array_map(static fn (array $e): array => [$e['side'], $e['captain']], $entries));
-        self::assertLessThanOrEqual(-MarketMoves::THRESHOLD_BP, $entries[0]['moveBp']);
-        self::assertCount(2, $this->json()['moves']);
+        self::assertArrayNotHasKey('away', $this->json()['mine']);
+        self::assertSame([], $this->json()['moves']);
+        self::assertSame(2, $this->moves());
     }
 
     public function testWatchedGoodsAreBoundedAndValidated(): void
@@ -179,8 +179,11 @@ final class MarketMovesTest extends WebCase
         }
         $this->client->loginUser($this->user('Old Salt'));
         $this->client->request('GET', self::FEED);
-        self::assertSame([900], array_column($this->json()['moves'], 'moveBp'), 'The public feed shows the last 24 hours.');
-        self::assertNull($this->json()['moves'][0]['side']);
+        self::assertSame([], $this->json()['moves']);
+        $feed = static::getContainer()->get(MarketMoves::class);
+        $recent = $feed->present($feed->recent(), null);
+        self::assertSame([900], array_column($recent, 'moveBp'));
+        self::assertNull($recent[0]['side']);
 
         $moves = static::getContainer()->get(MarketMoves::class);
         self::assertSame(2, $moves->prune(new \DateTimeImmutable('2026-12-15 12:00:00 UTC')));

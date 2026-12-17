@@ -205,22 +205,25 @@ final class MarketHistoryTest extends WebCase
 
         $this->client->loginUser($this->user('Chart Reader'));
         $this->client->request('GET', self::HISTORY.'grain?port='.self::BURANO);
-        self::assertResponseIsSuccessful();
-        $history = $this->json()['history'];
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('market_fog', $this->errorCode());
+        $history = $this->history()->series('grain', self::BURANO);
         self::assertCount($keep - 1, $history['points'], 'Points start at the oldest kept tick; the current tick is the live price.');
         self::assertSame($tick - $keep + 1, $history['from']);
         self::assertSame($tick - $keep + 1, $history['points'][0]['tick']);
         self::assertSame(['buy' => 200 + ($tick - $keep) % 7, 'sell' => 180, 'recorded' => true], $history['opening']);
         self::assertSame(['tick', 'atMs', 'buy', 'sell', 'bought', 'sold'], array_keys($history['points'][0]));
         self::assertSame($this->rules()->tickStartMs($history['points'][0]['tick']), $history['points'][0]['atMs']);
-        $this->client->request('GET', '/api/v1/markets/'.self::BURANO);
-        $board = $this->json()['board']['quotes']['grain'];
+        $listing = $this->market()->listings(self::BURANO, 4)['grain'];
+        $board = $this->rules()->publicQuote($listing['line'], $listing['stock']);
         self::assertSame(['tick' => $tick, 'atMs' => 1000 * $clock->now()->getTimestamp(), 'buy' => $board['buy'], 'sell' => $board['sell']], $history['live']);
         self::assertSame(1, $history['ports']);
 
-        $this->client->request('GET', self::HISTORY.'grain?port='.self::BURANO);
         /** @var DebugDataHolder $holder */
         $holder = static::getContainer()->get('doctrine.debug_data_holder');
+        $clock->sleep(61);
+        $holder->reset();
+        $this->history()->series('grain', self::BURANO);
         $reads = [];
         foreach ($holder->getData() as $queries) {
             foreach ($queries as $query) {
@@ -258,32 +261,14 @@ final class MarketHistoryTest extends WebCase
         self::assertSame([$tick - 1], array_column($history->series('grain', null)['points'], 'tick'));
     }
 
-    public function testTheEndpointRefusesBadInput(): void
+    public function testHistoryCannotRevealGlobalOrUnobservedPrices(): void
     {
         $this->client->loginUser($this->user('Curious Reader'));
-        foreach ([
-            'grain?port=gn-1,gn-2' => [422, 'invalid_port'],
-            'grain?port=venice' => [422, 'invalid_port'],
-            'grain?port[]=gn-3164603' => [422, 'invalid_port'],
-            'GRAIN' => [422, 'unknown_goods'],
-            'gold-bars' => [422, 'unknown_goods'],
-            'grain?port=gn-1' => [404, 'port_unknown'],
-        ] as $query => [$status, $code]) {
+        foreach (['grain', 'grain?port=gn-3164603', 'unknown'] as $query) {
             $this->client->request('GET', self::HISTORY.$query);
-            self::assertResponseStatusCodeSame($status, $query);
-            self::assertSame($code, $this->errorCode(), $query);
+            self::assertResponseStatusCodeSame(403);
+            self::assertSame('market_fog', $this->errorCode());
         }
-        $untraded = null;
-        foreach (static::getContainer()->get(WorldMap::class)->region()['settlements'] as $town) {
-            if (!isset($this->rules()->calmLines($town['id'], $town['rank'])['silk'])) {
-                $untraded = $town['id'];
-                break;
-            }
-        }
-        self::assertNotNull($untraded);
-        $this->client->request('GET', self::HISTORY.'silk?port='.$untraded);
-        self::assertResponseStatusCodeSame(409);
-        self::assertSame('not_traded', $this->errorCode());
     }
 
     private function history(?int $keep = null): MarketHistory
