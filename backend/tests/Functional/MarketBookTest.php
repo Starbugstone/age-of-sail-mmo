@@ -17,6 +17,30 @@ final class MarketBookTest extends WebCase
     private const HOME = 'gn-3164603';
     private const BOOK = '/api/v1/market-book';
 
+    public function testJournalCutoffAndLateArrival(): void
+    {
+        $now = static::mockTime('2026-12-17 12:00:00 UTC')->now();
+        $cutoff = (int) $now->modify('-14 days')->format('Uv');
+        foreach ([$cutoff - 1, $cutoff, $cutoff + 1] as $at) {
+            $this->db()->insert('market_stock_change', ['port_id' => self::HOME, 'commodity_id' => 'grain', 'changed_ms' => $at, 'previous_state' => '{}']);
+        }
+        $book = static::getContainer()->get(MarketBook::class);
+        self::assertSame(1, $book->pruneStockChanges($now));
+        self::assertSame([$cutoff, $cutoff + 1], array_map('intval', $this->db()->fetchFirstColumn('SELECT changed_ms FROM market_stock_change ORDER BY changed_ms')));
+        self::assertSame(0, $book->pruneStockChanges($now));
+
+        $id = $this->user('Late return')->getId();
+        self::assertNotNull($id);
+        $town = static::getContainer()->get(WorldMap::class)->settlement(self::HOME);
+        self::assertNotNull($town);
+        $quay = $town['quay'];
+        $pose = new \App\Movement\Pose($quay['x'], $quay['z'], 0, 0);
+        $book->arrival($id, $pose, $cutoff - 1);
+        self::assertSame([], $book->entries($id));
+        $book->arrival($id, $pose, $cutoff);
+        self::assertSame($cutoff, $book->entries($id)[self::HOME]['observedAt']);
+    }
+
     public function testEveryHomeHasThreeSpacedSeaPorts(): void
     {
         $book = static::getContainer()->get(MarketBook::class);

@@ -9,6 +9,7 @@ use Doctrine\ORM\Mapping as ORM;
 
 /** Written through DBAL. */
 #[ORM\Entity]
+#[ORM\Index(name: 'idx_stock_change_time', columns: ['changed_ms'])]
 class MarketStockChange
 {
     #[ORM\Id]

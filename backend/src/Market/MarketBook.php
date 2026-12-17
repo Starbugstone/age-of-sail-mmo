@@ -7,6 +7,7 @@ namespace App\Market;
 use App\Movement\Pose;
 use App\World\WorldMap;
 use Doctrine\DBAL\Connection;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -19,20 +20,35 @@ final class MarketBook
 {
     public const SESSION = 'market_book';
 
+    private readonly int $retentionMs;
+    private readonly int $spacingMetres;
+
     public function __construct(
         private readonly Connection $db,
         private readonly PortMarket $market,
         private readonly MarketRules $rules,
         private readonly WorldMap $world,
         private readonly RequestStack $requests,
-        private readonly string $sharedDataDir,
+        private readonly ClockInterface $clock,
+        string $sharedDataDir,
     ) {
+        $config = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-book.json'), true, 16, \JSON_THROW_ON_ERROR);
+        $this->retentionMs = 86_400_000 * (int) $config['stockChangeRetentionDays'];
+        $this->spacingMetres = 1000 * (int) $config['seedSpacingKm'];
+    }
+
+    /** One indexed batch per cron run. */
+    public function pruneStockChanges(\DateTimeImmutable $now): int
+    {
+        return (int) $this->db->executeStatement(
+            'DELETE FROM market_stock_change WHERE changed_ms < ? ORDER BY changed_ms LIMIT 5000',
+            [(int) $now->format('Uv') - $this->retentionMs],
+        );
     }
 
     /** @return list<string> */
     public function seeds(string $home): array
     {
-        $spacing = 1000 * (int) json_decode((string) file_get_contents($this->sharedDataDir.'/economy/market-book.json'), true, 16, \JSON_THROW_ON_ERROR)['seedSpacingKm'];
         $ports = array_column($this->world->region()['settlements'], null, 'id');
         $distance = static fn (string $a, string $b): float => hypot($ports[$a]['pos']['x'] - $ports[$b]['pos']['x'], $ports[$a]['pos']['z'] - $ports[$b]['pos']['z']);
         $near = [];
@@ -45,7 +61,7 @@ final class MarketBook
         $picked = [$home];
         foreach ($near as $id => $km) {
             foreach ($picked as $other) {
-                if ($distance($id, $other) < $spacing) {
+                if ($distance($id, $other) < $this->spacingMetres) {
                     continue 2;
                 }
             }
@@ -60,6 +76,10 @@ final class MarketBook
 
     public function arrival(int $account, Pose $pose, int $at): void
     {
+        // Older arrivals cannot be priced reliably once their stock history expires.
+        if ($at < (int) $this->clock->now()->format('Uv') - $this->retentionMs) {
+            return;
+        }
         $nearest = 475;
         $port = null;
         foreach ($this->world->region()['settlements'] as $town) {
