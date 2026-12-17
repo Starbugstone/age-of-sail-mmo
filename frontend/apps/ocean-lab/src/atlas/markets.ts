@@ -122,14 +122,18 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
       : tier.reserve;
     const premium = t.premium?.[id] ?? 0;
     const target = Math.max(2, Math.floor((reserve * (100 - bias + (code % 15) - 7)) / 100));
-    const value = Math.floor(((good?.baseMinor ?? prices[id]!) * (100 + bias + premium + (code % 11) - 5)) / 100);
+    const extra = town.rank === 1 ? Math.sign(bias) * rules.hub.extraBias : 0;
+    const swing = town.rank === 1 ? (bias ? rules.hub.tradeSwing : rules.hub.ordinarySwing) : tier.swing;
+    const value = Math.floor(
+      ((good?.baseMinor ?? prices[id]!) * (100 + bias + extra + premium + (code % 11) - 5)) / 100,
+    );
     // Recovery scales with the line (the tier flow at the tier reserve, a share of it for a small
     // line) and with its merchant traffic: recoveryCallsPerDay calls a day double it.
     const busy = rules.merchants.recoveryCallsPerDay,
       den = tier.reserve * busy;
     const flow = Math.max(1, Math.floor((tier.flow * target * (busy + (t.traffic?.[id] ?? 0)) + den - 1) / den));
     // One unit never moves the price by more than stepCapPercent: a line of a few units swings less than its tier.
-    return { target, value, flow, swing: Math.min(tier.swing, rules.stepCapPercent * target) };
+    return { target, value, flow, swing: Math.min(swing, rules.stepCapPercent * target) };
   }
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }

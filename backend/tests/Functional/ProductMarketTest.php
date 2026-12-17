@@ -122,7 +122,7 @@ final class ProductMarketTest extends WebCase
         $expected = [];
         // An empty village line posts the top of its curve and a full major-port line the bottom.
         // The reserve override below keeps the line's own swing: a village's 45% at Burano.
-        $prices = ['gn-3181402' => [155, 135], 'gn-3164603' => [88, 77]];
+        $prices = ['gn-3181402' => [155, 135], 'gn-3164603' => [71, 60]];
         foreach (['gn-3181402' => 0, 'gn-3164603' => 20] as $port => $stock) {
             $this->db()->insert('port_stock', [
                 'settlement_id' => $port, 'commodity_id' => 'glass', 'units' => $stock, 'tick' => $tick,

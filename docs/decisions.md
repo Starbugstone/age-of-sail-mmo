@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-17 — Slow freight and distinct hub prices
+
+[Track M](living-world-plan.md#track-m-living-market-equilibrium) gives compatible main-route cargo a lasting signed effect. Use paired manifests and a bounded three-day projection so local trades need only the local stock lock. Keep coastal traffic mean-neutral. Preserve the stored player balance separately to let heavy deliveries depress bids for hours. Rank-one ports have narrow ordinary curves and stronger producer discounts and buyer premiums. [Tuning and deployment](economy.md#merchant-supply) require no schema change.
+
+Fishing routes and food substitution follow separately. Player fishing already supplies fresh fish. NPC landings need scheduled ground visits and substitution needs consistent multi-row pricing. Keep age out of aggregate cargo until batches can survive storage and transfer.
+
 ## 2026-12-17 — Market explanations travel with the observation
 
 Store the text in the existing snapshot so a later event or copy edit cannot change a captain's news. Regional rumours may announce a cause without figures. Port stock reports come from the reader's book. The global events response stays empty alongside the moves feed. No schema change or backfill is needed. Older clients ignore the optional field.

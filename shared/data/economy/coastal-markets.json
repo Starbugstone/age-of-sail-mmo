@@ -14,6 +14,9 @@
     "gn-2470656": ["olive-oil", "wine"]
   },
   "stockBands": { "lowAtPercent": 25, "plentyAtPercent": 75 },
+  "hub": { "ordinarySwing": 9, "tradeSwing": 35, "extraBias": 12 },
+  "foodTrial": { "shortPercent": 25, "maxPremium": 60 },
+  "freight": { "regional": 6, "trunk": 24, "directMultiplier": 2, "peakHours": 24, "durationHours": 72, "capPercent": 20 },
   "merchants": { "windowSeconds": 10800, "lotPercent": 2, "recoveryCallsPerDay": 320 },
   "tickSeconds": 1800,
   "spread": 5,

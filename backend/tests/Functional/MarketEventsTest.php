@@ -89,6 +89,27 @@ final class MarketEventsTest extends WebCase
         static::mockTime(new \DateTimeImmutable('@'.($tick * 1800 + $seconds)));
     }
 
+    public function testShiftedReserveCapsEvenOverlappingFreight(): void
+    {
+        $rules = $this->rules();
+        $region = $rules->events()->region(self::VENICE);
+        $events = array_filter($rules->events()->between(self::DAY, self::DAY + 48 * 365), static fn (array $e): bool => $e['region'] === $region && 'grain' === $e['commodity'] && $e['targetPercent'] < 0);
+        self::assertNotEmpty($events);
+        $tick = array_values($events)[0]['start'] + 20;
+        $line = $rules->lines(self::VENICE, 1, $tick)['grain'];
+        self::assertLessThan($rules->calmLines(self::VENICE, 1)['grain']['target'], $line['target']);
+        $streams = static::getContainer()->get(Shipping::class)->streams([self::VENICE], 0);
+        foreach ($streams[self::VENICE]['grain'] as $call) {
+            if (1 === $call[4] && $call[3] > 72 * 3600000) {
+                $peak = 100 * $call[3] - $call[2] + 24 * 3600000;
+                self::assertSame(intdiv($line['target'], 5), $rules->merchant($line, array_fill(0, 50, $call), $peak));
+
+                return;
+            }
+        }
+        self::fail('Missing trunk arrival.');
+    }
+
     public function testAnEventMovesTheBoardAndAStockRowCrossesItsBoundaryExactly(): void
     {
         $rules = $this->rules();

@@ -26,6 +26,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | 10    | 1v1 PvP spike, gated on measurements                                           | 9          |
 | T     | Town codes v2 and main-port overrides (parallel track)                         | none       |
 | F     | NPC fleet: fix detour routes, add long hauls and round trips (parallel track)  | none       |
+| M     | Living market equilibrium, then fishing and food                               | F, 6       |
 
 Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 4–6 are the trading track. Phase 7 and track T can run alongside them in separate worktrees. Each phase ends with `make check` and `make backend-check` passing, plus the checks listed for that phase.
 
@@ -437,6 +438,37 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
 - Visual: the admin NPC fleet chart shows the trunk lines and no V-shaped spikes.
 
 **Verifiable result**: the chart shows short coastal traffic, regional lines and long trunk routes across open sea. Some ships sail multi-port loops that take hours of real time, and no route makes a pointless excursion.
+
+---
+
+## Track M: living market equilibrium
+
+**First slice.** Use Track F's timetable, including the closing leg of each circuit. Bake a manifest for both ends of a leg when both list its cargo and the local trade runs from a maker to a buyer, maker to ordinary stall or ordinary stall to buyer. Give the direct pairing twice the weight. Coastal craft and unmatched legs keep the three-hour fluctuations. No new listings or changes to expected arrival counts.
+
+For each matched trading call, gradually release the shipment into the buyer's stock or draw it from the seller's. Peak after 24 hours, then fade over 48 hours as the town consumes or replaces it. This triangular weight leaves a persistent signed average under regular service. Limit the net adjustment to a fifth of the current reserve. Project only this bounded history from the timetable at the observation time. Keep player balance recovery separate so repeated sales can fill the stall and depress the next bid for hours. Measure recovery against the moving no-player control.
+
+Rank-one hubs narrow ordinary swings to 9%. Deepen the existing price bias by 12 percentage points on each side of a trade and allow those lines to swing 35% with stock. Keep distance premiums, spread, small-line step limits, smaller towns and admin overrides. Regional events still shift reserve and value. Compare public-seed event ramps and calm periods on both engines.
+
+**Deterministic trial.** Run `node tools/economy/route-profit.mjs`. Its final table samples 14 days at half-hour intervals from the script's fixed start, with scheduled trading and calm regional conditions. All prices are soldi per unit. Mean freight is the stock difference from disabling matched legs, across all routes at that port. The dump sells three quarters of the reserve, rounded down, at the first sample. Recovery ends at the first tick with the same stock as an untouched twin.
+
+| Port | Good | Median buy / sell | Mean freight units | Sell range | Dump units | Bid before → after | Hours to recover |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Alexandria | grain | 145 / 130 | -142.7 | 128–132 | 553 | 131 → 99 | 7 |
+| Istanbul | grain | 247 / 223 | 60.8 | 213–230 | 355 | 223 → 162 | 5 |
+| Venice | grain | 186 / 167 | 10.0 | 166–169 | 468 | 167 → 156 | 5 |
+| Burano | grain | 153 / 136 | 0.0 | 129–145 | 38 | 136 → 90 | 3.5 |
+| Šibenik | fresh-fish | 114 / 101 | 0.0 | 94–108 | 69 | 101 → 67 | 4 |
+| Kalamata | fresh-fish | — / 386 | — | 386–386 | 48 | 386 → 185 | 5 |
+
+A single sack bought at Alexandria's median ask and sold at Istanbul's median bid leaves 78 soldi before sailing costs. The Istanbul dump cuts that bid by 61. Venice's ordinary grain varies by 3 soldi against 16 at Burano. These are tuning examples, with no passage time or other player traffic.
+
+Šibenik uses its existing fish export without new boats. Kalamata is a **design-only stress test** using `foodTrial` in `coastal-markets.json`. Consumption keeps all stores empty except for the dumped crates, which disappear at the local recovery rate. There is no ask at empty. The trial measures the marginal bid and excludes substitution dynamics and total sale proceeds.
+
+**Next slice, fishing and food.** The Mediterranean already has timed player casts at moving grounds, feeding bouts, and 25 kg fresh-fish crates. Schedule separate home–ground–home boats using surveyed routes, hold the chosen mark through the trip and land only on return. Do not count these as inter-port traders or debit player catches. Tie landings to the same season and ground abundance as casts. Test missed trips, midnight and reloads.
+
+Consume a ration budget per town per tick across listed grain, salted fish and fresh fish. Draw more from relatively full stores and redistribute unmet demand among available substitutes. A missing listing contributes neither supply nor need. Trial a premium when even the fullest store is below a quarter reserve, rising linearly to 60% at empty. Reprice as deliveries relieve hunger, including within a bulk sale. Lock the listed food rows in commodity order and advance together under the same receipt. Check split sales, concurrent deliveries, stale quotes and historical reads before enabling. Current hold and store totals have no age. Defer spoilage until server-owned batches preserve age through transfers, with salting and ledger sinks.
+
+Apply regional shifts once before calculating shortage. Phase 6 can record “Famished” or “Grain convoy overdue” in a snapshot when evidence supports it. An overdue convoy needs an explicit delayed service in the schedule. Never infer one from a quiet hour or refresh old notes from live conditions.
 
 ---
 

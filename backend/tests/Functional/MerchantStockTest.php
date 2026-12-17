@@ -50,6 +50,32 @@ final class MerchantStockTest extends WebCase
         $this->postJson(self::VENICE, ['commodity' => 'grain', 'units' => $units, 'side' => 'buy', 'maxTotal' => $this->rules()->limit($total, true), 'epoch' => 1, 'commandId' => $commandId, ...$extra]);
     }
 
+    public function testGrainCircuitHasPairedSlowFreight(): void
+    {
+        $shipping = static::getContainer()->get(Shipping::class);
+        $hour = 3600000;
+        $rules = $this->rules();
+        foreach ($shipping->catalogue() as $route => $lane) {
+            if (!isset($lane['stops']) || 'gn-361058' !== $lane['a']) {
+                continue;
+            }
+            $line = $rules->calmLines($lane['a'], 1)['grain'];
+            $streams = $shipping->streams([$lane['a'], $lane['b']], 0);
+            foreach ([$lane['a'] => -1, $lane['b'] => 1] as $port => $sign) {
+                $calls = array_values(array_filter($streams[$port]['grain'], static fn (array $s): bool => $s[7] === $route && $s[4] === $sign));
+                self::assertNotEmpty($calls);
+                $call = $calls[0];
+                $at = 100 * $call[3] - $call[2];
+                foreach ([0 => 0, 12 => 24, 24 => 48, 48 => 24, 72 => 0] as $hours => $units) {
+                    self::assertSame($sign * $units, $rules->merchant($line, [$call], $at + $hours * $hour));
+                }
+            }
+
+            return;
+        }
+        self::fail('Missing Alexandria grain circuit.');
+    }
+
     public function testTheServerCountsTheTimetableLikeTheBrowser(): void
     {
         /** @var array{windowMs:int,vectors:list<array{0:string,1:string,2:int,3:int,4:int}>} $parity */

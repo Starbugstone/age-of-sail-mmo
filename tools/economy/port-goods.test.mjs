@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { build, km, load, render } from './port-goods.mjs';
+import { build, km, load, manifest, render } from './port-goods.mjs';
 
 const sources = load();
 const table = build(sources);
@@ -51,4 +51,30 @@ test('a wanting town pays a premium that rises with its distance from the neares
   for (const t of sources.towns)
     assert.deepEqual(Object.keys(table[t.id].premium ?? {}).filter((id) => !table[t.id].wants.includes(id)), [], t.id);
   assert.ok(far > 100, 'some buyers are beyond wantFarKm');
+});
+
+test('freight pairs matching cargo across shuttles and the last leg home, excluding coastal calls', () => {
+  const town = { staples: ['grain', 'salt'], makes: [], wants: [] };
+  const ports = {
+    a: { ...town, export: 'grain', import: 'salt' },
+    b: { ...town, import: 'grain' },
+    c: { ...town, export: 'salt' },
+  };
+  const shuttle = { a: 'a', b: 'b', outbound: 'grain', inbound: 'salt' };
+  const stops = [
+    { port: 'a', goods: 'grain' },
+    { port: 'b', goods: 'glass' }, // No listing at either end.
+    { port: 'c', goods: 'salt' },
+  ];
+  const routes = [
+    { ...shuttle, tier: 'coastal' },
+    { ...shuttle, tier: 'regional' },
+    { stops, tier: 'trunk' },
+    { ...shuttle, tier: 'trunk', outbound: 'salt', inbound: 'grain' }, // Against both roles.
+  ];
+  const freight = { regional: 3, trunk: 8, directMultiplier: 2 };
+  assert.deepEqual(manifest(ports, { shipping: { routes }, markets: { freight } }), {
+    1: { 0: 6, 3: 6, 2: 3, 1: 3 },
+    2: { 0: 16, 3: 16, 4: 16, 1: 16 },
+  });
 });

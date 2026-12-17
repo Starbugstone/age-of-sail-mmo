@@ -4,7 +4,7 @@ import config from '@shared/data/economy/market-events.json';
 import parity from '@shared/data/economy/market-events-parity.json';
 import { towns } from './directory';
 import { advance, lineAt, posted, profile, quote, recover, rest, soloMarket, soloOffers, type Line } from './markets';
-import { soloMerchant } from './merchantSupply';
+import { merchantUnits, portStreams, soloMerchant } from './merchantSupply';
 import { memoryStore } from './soloStore';
 import { createRegionalEvents, regionOf, regionPorts, soloEvents as calmInTests } from './regionalEvents';
 
@@ -37,6 +37,24 @@ function portFor(region: string, good: string) {
 const clamp = (line: { target: number }, units: number) => Math.max(0, Math.min(2 * line.target, units));
 
 describe('regional market events', () => {
+  it('caps overlapping freight against the event reserve', () => {
+    const town = byId.get('gn-3164603')!;
+    const event = soloEvents
+      .between(DAY, DAY + 48 * 365)
+      .find((e) => e.region === regionOf(town.id) && e.commodity === 'grain' && e.targetPercent < 0)!;
+    const line = lineAt(town, 'grain', event.start + 20, soloEvents);
+    expect(line.target).toBeLessThan(profile(town).line('grain').target);
+    const call = portStreams(town.id).grain!.find((s) => s[4] === 1 && s[3] > 72 * 3600000)!;
+    const peak = 100 * call[3] - call[2] + 24 * 3600000;
+    expect(
+      merchantUnits(
+        Array.from({ length: 50 }, () => call),
+        line.target,
+        peak,
+      ),
+    ).toBe(Math.floor(line.target / 5));
+  });
+
   it('keeps unit tests calm and moves solo boards when events run', () => {
     expect(calmInTests.between(DAY, DAY + 48 * 60)).toEqual([]);
     const e = soloEvents.between(DAY, DAY + 48 * 10).find((x) => x.valuePercent > 0)!;

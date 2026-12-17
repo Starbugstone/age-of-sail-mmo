@@ -20,7 +20,17 @@ const laneLines = towns.flatMap((town) => {
     .map((id) => ({ town, port: town.id, id, line: market.line(id), streams: streams[id]! }));
 });
 // A busy major port, a regional port, a small town, villages and a port with an export lane.
-const PARITY_PORTS = ['gn-3164603', 'gn-3181402', 'gn-2509954', 'gn-3185728', 'gn-363243', 'gn-3183719'];
+const PARITY_PORTS = [
+  'gn-361058',
+  'gn-745044',
+  'gn-2470656',
+  'gn-3164603',
+  'gn-3181402',
+  'gn-2509954',
+  'gn-3185728',
+  'gn-363243',
+  'gn-3183719',
+];
 
 function vectors() {
   const out: [string, string, number, number, number][] = [];
@@ -86,7 +96,7 @@ describe('merchant supply', () => {
       const lot = merchantLot(line.target);
       for (let tick = 0; tick < 48; tick++) {
         const at = NOON + tick * TICK_MS;
-        const step = merchantUnits(streams, lot, at) - merchantUnits(streams, lot, at - 1);
+        const step = merchantUnits(streams, line.target, at) - merchantUnits(streams, line.target, at - 1);
         boundaries++;
         if (step !== 0) moved++;
         // One millisecond can hold one call landing and one leaving the window, nothing more.
@@ -96,23 +106,26 @@ describe('merchant supply', () => {
     expect(moved / boundaries).toBeLessThan(0.01);
   });
 
-  it('averages the target and stays bounded on every served line', () => {
+  it('bounds short-term noise and lasting freight on every served line', () => {
     let clamped = 0,
       samples = 0;
     for (const { line, streams } of laneLines) {
       const lot = merchantLot(line.target);
       // Calls in the window: at most one per stream per cycle, plus one at the window's edge.
-      const bound = streams.reduce((n, s) => n + lot * (Math.floor(merchantWindowMs / s[3]) + 1), 0);
+      const bound = streams.reduce(
+        (n, s) => n + lot * (Math.floor((rules.merchants.windowSeconds * 1000) / s[3]) + 1),
+        Math.floor((line.target * rules.freight.capPercent) / 100),
+      );
       let sum = 0;
       const n = 24;
       for (let i = 0; i < n; i++) {
-        const m = merchantUnits(streams, lot, NOON + i * 7 * 3600 * 1000 + i * 977);
+        const m = merchantUnits(streams, line.target, NOON + i * 7 * 3600 * 1000 + i * 977);
         expect(Math.abs(m)).toBeLessThanOrEqual(bound);
         sum += m;
         samples++;
         if (line.target + m < 0 || line.target + m > 2 * line.target) clamped++;
       }
-      // The town's own making and using cancels the calls on average.
+      // Only freight can sustain a directional shift.
       expect(Math.abs(sum / n)).toBeLessThan(Math.max(4 * lot, 0.25 * line.target));
     }
     expect(clamped / samples).toBeLessThan(0.001);
@@ -175,5 +188,20 @@ it('unloads the preceding cargo and loads the next one at every circuit stop, in
       expect(arrival?.slice(2, 4)).toEqual([offset + stop.dwellMs, 2 * lane.trip]);
       expect(departure?.slice(2, 4)).toEqual([offset, 2 * lane.trip]);
     }
+  }
+});
+
+it('ramps the same grain shipment out of Alexandria and into Istanbul over three days', () => {
+  const route = data.routes.findIndex((lane) => lane.stops && lane.a === 'gn-361058');
+  for (const [port, sign] of [
+    ['gn-361058', -1],
+    ['gn-745044', 1],
+  ] as const) {
+    const call = portStreams(port).grain!.find((s) => s[7] === route && s[4] === sign)!;
+    const at = 100 * call[3] - call[2];
+    const target = profile(byId.get(port)!).line('grain').target;
+    expect([0, 12, 24, 48, 72].map((h) => sign * merchantUnits([call], target, at + h * 3600000) || 0)).toEqual([
+      0, 24, 48, 24, 0,
+    ]);
   }
 });
