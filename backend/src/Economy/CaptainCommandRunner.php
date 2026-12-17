@@ -6,6 +6,7 @@ namespace App\Economy;
 
 use App\Captain\CaptainCatalog;
 use App\Captain\CaptainStore;
+use App\Captain\Command\CreateCaptain;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Clock\ClockInterface;
 
@@ -102,6 +103,9 @@ final class CaptainCommandRunner
         }
 
         $state = $this->store->loadLocked($captain, $account['name']);
+        if ($command instanceof CreateCaptain) {
+            $command = new CreateCaptain($this->store->admiral($userId) === $state->id);
+        }
         $decision = $command->decide($state, $this->catalog, $nowMs);
         if ($decision instanceof Rejection) {
             return new CommandOutcome($state, $decision);

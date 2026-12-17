@@ -14,7 +14,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | Phase | Deliverable                                                                    | Depends on |
 | ----- | ------------------------------------------------------------------------------ | ---------- |
 | 0     | Decisions recorded, fleet standing per player (bug fix), baseline playtest     | none       |
-| 1     | Fleet bank in major ports, paid commissioning of new captains                  | 0          |
+| 1     | [x] Fleet bank in major ports, paid commissioning of new captains              | 0          |
 | 2     | Offline voyages cannot be attacked, rules for going offline                    | none       |
 | 3     | Pirate tolls on silver aboard (the reason to bank)                             | 1, 2       |
 | 4     | Market book: per-player knowledge, docking snapshots, map layer, behind a flag | 0          |
@@ -63,6 +63,8 @@ Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 
 ---
 
 ## Phase 1: fleet bank and paid commissioning
+
+- [x] [Fleet bank](economy.md#fleet-bank) and [paid commissioning](captains.md). The default cost is 150000 minor coins (1,500 silver). Retirement has a domain guard and no endpoint.
 
 Purse, hold and entrepôt stay **per captain**: pooling them would open exploits. Silver alone can move between captains, through a bank that belongs to the player ([decided](#answers-2026-12-17)). Goods still have to be carried by sea.
 

@@ -35,7 +35,7 @@
             <dl class="facts">
                 <dt>Home port</dt><dd>{{ captain.homePort ?? 'None: the first captain starts off Venice' }}</dd>
                 <dt>Commissioned</dt><dd><time datetime="{{ captain.createdAt|date('c', 'UTC') }}">{{ captain.createdAt|date('j F Y', 'UTC') }}</time></dd>
-                <dt>Purse</dt><dd class="num">{{ captain.purse }}{% if not captain.commissioned %} <span class="muted">(paid at the first trade)</span>{% endif %}</dd>
+                <dt>Purse</dt><dd class="num">{{ captain.purse }}{% if captain.admiral and not captain.commissioned %} <span class="muted">(paid at the first trade)</span>{% endif %}</dd>
             </dl>
         </section>
 
@@ -67,7 +67,7 @@
             <dt>Hold</dt><dd class="num">{{ captain.capacityKg|number_format(0, '.', ' ') }} kg</dd>
         </dl>
         {% if sheet is null %}
-        <p class="muted">The {{ captain.hull|lower }} and the starting purse are paid at this captain’s first trade.</p>
+        <p class="muted">This captain starts with the {{ captain.hull|lower }}. Only the admiral receives a starting purse.</p>
         {% else %}
         <div class="table-wrap">
         <table>

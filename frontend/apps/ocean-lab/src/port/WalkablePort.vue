@@ -332,6 +332,7 @@ onBeforeUnmount(() => {
           ><small v-else>Held by {{ owner }}</small>
         </div>
         <div class="options">
+          <slot name="bank" />
           <button type="button" aria-label="Zoom out" @click="camera?.adjust(0.55)">−</button>
           <button type="button" aria-label="Zoom in" @click="camera?.adjust(-0.55)">+</button>
           <button type="button" :aria-pressed="!muted" aria-label="Town sound" @click="emit('mute')">
@@ -506,6 +507,7 @@ p {
   flex-wrap: wrap;
   justify-content: center;
 }
+.quay :slotted(button),
 .quay button {
   min-height: 40px;
   min-width: 40px;

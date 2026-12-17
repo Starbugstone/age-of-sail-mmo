@@ -22,7 +22,7 @@ final class ApiRouteScanTest extends WebCase
             // A sample value each placeholder's requirement accepts, so the route matches (e.g. port gn-1).
             $path = (string) preg_replace_callback('/\{([^}]+)\}/', static function (array $m) use ($route): string {
                 $requirement = $route->getRequirement($m[1]);
-                foreach (['1', 'gn-1', 'a', 'down', '0123456789abcdef0123456789abcdef'] as $sample) {
+                foreach (['1', 'gn-1', 'a', 'down', 'deposit', '0123456789abcdef0123456789abcdef'] as $sample) {
                     if (null === $requirement || 1 === preg_match('#^(?:'.$requirement.')$#', $sample)) {
                         return $sample;
                     }

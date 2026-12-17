@@ -334,7 +334,7 @@ final class CaptainsTest extends WebCase
         $this->client->request('GET', '/api/v1/captain/look', server: $tab);
         self::assertSame($look, $this->json()['look']);
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT SUM(revision) FROM captain'));
-        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt'));
+        self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt'));
 
         $join = $this->join($user, 'tab-outfit-001', $tab);
         $total = $this->quoteNow(self::VENICE, 'grain', 5);
@@ -409,6 +409,7 @@ final class CaptainsTest extends WebCase
 
     private function commission(User $user, string $name, string $port): void
     {
+        $this->fundBank($user);
         $this->client->loginUser($user);
         $crawler = $this->client->request('GET', '/account/captains');
         $token = $crawler->filter('input[name="_token"]')->attr('value');

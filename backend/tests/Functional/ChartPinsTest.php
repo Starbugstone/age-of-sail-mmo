@@ -82,6 +82,7 @@ final class ChartPinsTest extends WebCase
         $this->client->loginUser($owner);
         $roster = static::getContainer()->get(CaptainRoster::class);
         $first = $roster->commission($owner, 'First Chart', self::VENICE);
+        $this->fundBank($owner);
         $second = $roster->commission($owner, 'Second Chart', self::NAPLES);
         $tab = static fn (int $id): array => ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $id];
 

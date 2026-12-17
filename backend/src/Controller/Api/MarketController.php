@@ -4,11 +4,14 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
+use App\Captain\CaptainQuery;
 use App\Captain\CaptainRefusal;
 use App\Economy\CommandInput;
+use App\Economy\FleetBank;
 use App\Entity\User;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
+use App\Http\JsonBody;
 use App\Market\HistoryRequest;
 use App\Market\MarketHistory;
 use App\Market\MarketRefusal;
@@ -24,7 +27,7 @@ use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Security\Http\Attribute\CurrentUser;
 
-#[Route('/api/v1/markets', requirements: ['port' => 'gn-[0-9]{1,10}'])]
+#[Route('/api/v1', requirements: ['port' => 'gn-[0-9]{1,10}'])]
 final class MarketController
 {
     public function __construct(
@@ -35,40 +38,62 @@ final class MarketController
     ) {
     }
 
-    #[Route('/product/{commodity}', name: 'api_market_product', methods: ['GET'])]
+    #[Route('/markets/product/{commodity}', name: 'api_market_product', methods: ['GET'])]
     public function product(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] ProductRequest $query = new ProductRequest()): JsonResponse
     {
         return $this->respond($user, $request, fn () => ['offers' => $this->service->offers($commodity, $query->portIds())]);
     }
 
-    #[Route('/product/{commodity}/survey', name: 'api_market_product_survey', methods: ['GET'])]
+    #[Route('/markets/product/{commodity}/survey', name: 'api_market_product_survey', methods: ['GET'])]
     public function productSurvey(#[CurrentUser] User $user, string $commodity, Request $request): JsonResponse
     {
         return $this->respond($user, $request, fn () => ['offers' => $this->service->surveyOffers($commodity)]);
     }
 
-    #[Route('/history/{commodity}', name: 'api_market_history', methods: ['GET'])]
+    #[Route('/markets/history/{commodity}', name: 'api_market_history', methods: ['GET'])]
     public function history(#[CurrentUser] User $user, string $commodity, Request $request, #[MapQueryString] HistoryRequest $query = new HistoryRequest()): JsonResponse
     {
         return $this->respond($user, $request, fn () => ['history' => $this->history->series($commodity, $query->portId())]);
     }
 
-    #[Route('/{port}/leads', name: 'api_market_leads', methods: ['GET'])]
+    #[Route('/markets/{port}/leads', name: 'api_market_leads', methods: ['GET'])]
     public function leads(#[CurrentUser] User $user, string $port, Request $request): JsonResponse
     {
         return $this->respond($user, $request, fn (int $id, ?int $captainId) => ['leads' => $this->service->leads($id, $captainId, $port)]);
     }
 
-    #[Route('/{port}', name: 'api_market', methods: ['GET'])]
+    #[Route('/markets/{port}', name: 'api_market', methods: ['GET'])]
     public function view(#[CurrentUser] User $user, string $port, Request $request): JsonResponse
     {
         return $this->market($user, $port, $request);
     }
 
-    #[Route('/{port}', name: 'api_market_trade', methods: ['POST'])]
+    #[Route('/markets/{port}', name: 'api_market_trade', methods: ['POST'])]
     public function trade(#[CurrentUser] User $user, string $port, Request $request, #[MapRequestPayload] OrderRequest $body): JsonResponse
     {
         return $this->market($user, $port, $request, $body);
+    }
+
+    #[Route('/bank', methods: ['GET'])]
+    public function bank(#[CurrentUser] User $user, Request $request, FleetBank $bank, CaptainQuery $query): JsonResponse
+    {
+        return $this->respond($user, $request, fn (int $id, ?int $captain) => $bank->statement($id, $captain, $query));
+    }
+
+    #[Route('/bank/{side}', requirements: ['side' => 'deposit|withdraw'], methods: ['POST'])]
+    public function transfer(#[CurrentUser] User $user, Request $request, string $side): JsonResponse
+    {
+        return $this->respond($user, $request, function (int $id, ?int $captain) use ($request, $side) {
+            $body = JsonBody::object($request, ['commandId', 'amountMinor', 'epoch']);
+            $key = CommandInput::commandKey($body['commandId'] ?? null);
+            $amount = CommandInput::amountMinor($body['amountMinor'] ?? null);
+            $epoch = $body['epoch'] ?? null;
+            if (null === $key || null === $amount || !\is_int($epoch)) {
+                throw new MarketRefusal('invalid_order', 'Check the bank request.', 422);
+            }
+
+            return ['receipt' => $this->service->bank($id, $captain, $side, $key, $amount, $epoch)];
+        });
     }
 
     /** @param callable(int, ?int): array<string,mixed> $action */

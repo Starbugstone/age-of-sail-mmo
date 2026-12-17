@@ -146,7 +146,10 @@ journeys journeys-full:
 
 journeys-online: lab-online migrate ## Online journeys (Playwright project online) against the local backend and Mailpit
 	$(DC) exec -T -u app php bin/console cache:pool:clear cache.rate_limiter
-	$(DC) --profile lab --profile e2e run --rm --no-deps -e AOS_E2E_SUITES=online e2e npx playwright test $(E2E_ARGS)
+	@set -e; run=$$(openssl rand -hex 5); \
+	fixture() { $(DC) exec -T -u app php php tests/online-fleets.php "$$run" "$$1"; }; \
+	fixture seed; trap 'fixture clear' EXIT; \
+	$(DC) --profile lab --profile e2e run --rm --no-deps -e AOS_E2E_SUITES=online -e FLEET_RUN=$$run e2e npx playwright test $(E2E_ARGS)
 
 captures: ## Render the concept-art framings and comparison sheets into frontend/lab-captures/
 	@$(MAKE) --no-print-directory e2e E2E_SUITES=capture

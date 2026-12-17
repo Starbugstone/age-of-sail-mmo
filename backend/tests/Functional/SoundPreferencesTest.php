@@ -25,6 +25,7 @@ final class SoundPreferencesTest extends WebCase
         /** @var CaptainRoster $roster */
         $roster = static::getContainer()->get(CaptainRoster::class);
         $first = $roster->ensureActive($id);
+        $this->fundBank($user);
         $second = $roster->commission($user, 'Bea Rossi', 'gn-3164603');
         $this->sendJson('PUT', self::PATH, ['expectedUserId' => $id, ...self::MIX], ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first]);
         self::assertResponseStatusCodeSame(204);

@@ -33,6 +33,7 @@ final class InventoryTest extends WebCase
         $grant = static::getContainer()->get(MarketRules::class)->grant();
         $roster = static::getContainer()->get(CaptainRoster::class);
         $first = $roster->commission($owner, 'First Hold', 'gn-3164603');
+        $this->fundBank($owner);
         $second = $roster->commission($owner, 'Second Hold', 'gn-3164603');
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first];
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'], $pin);
@@ -46,7 +47,7 @@ final class InventoryTest extends WebCase
         $this->client->request('GET', self::PATH);
         self::assertResponseIsSuccessful();
         self::assertSame([], $this->json()['hold']);
-        self::assertSame($grant, $this->json()['purse']);
+        self::assertSame(0, $this->json()['purse']);
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT revision FROM captain WHERE id = ?', [$second]));
 
         $this->client->request('GET', self::PATH, server: $pin);

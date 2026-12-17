@@ -36,6 +36,9 @@ describe('captainFetch', () => {
 
   it.each([
     '/api/v1/movement/join',
+    '/api/v1/bank',
+    '/api/v1/bank/deposit',
+    '/api/v1/bank/withdraw',
     '/api/v1/markets/gn-3164603',
     '/api/v1/markets/product/grain?ports=gn-3181051%2Cgn-3181402',
     '/api/v1/captain/look',

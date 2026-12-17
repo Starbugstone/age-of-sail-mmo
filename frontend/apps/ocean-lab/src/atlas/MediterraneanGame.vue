@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FleetBank from './FleetBank.vue';
+import bank from '@shared/data/economy/bank.json';
 import {
   computed,
   defineAsyncComponent,
@@ -916,6 +918,7 @@ onBeforeUnmount(() => {
                 >Fitted · {{ ship.refits.map((id) => fittingNames[id]).join(' · ') }}</small
               >
             </div>
+            <FleetBank v-if="services && docked.rank === bank.portRank" :berth="docked.id" :epoch="ship.epoch" />
             <button @click="land(docked)">Go ashore</button><button @click="undock">Undock</button>
           </div>
           <div v-else class="orders" :inert="docking">

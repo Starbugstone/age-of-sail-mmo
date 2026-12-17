@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import FleetBank from './FleetBank.vue';
+import bank from '@shared/data/economy/bank.json';
 import { computed, ref, watchPostEffect } from 'vue';
 import type { RosterEntry } from '@aos/net-sync';
 import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
@@ -49,6 +51,9 @@ const draft = ref<CaptainLook | null>(null),
   preview = ref<CaptainPreview | null>(null),
   saving = ref(false),
   refusal = ref('');
+const hasBank = computed(() => props.online && !props.sharedGuest && !props.tour && props.town.rank === bank.portRank);
+const counter = ref<InstanceType<typeof FleetBank>>();
+const banking = ref(false);
 const panel = ref<PortService>(),
   ordering = ref(false),
   dialog = ref<HTMLDialogElement>();
@@ -119,7 +124,7 @@ async function save() {
       :owner="town.country"
       :muted="muted"
       :position="position"
-      :blocked="!!panel || !!draft"
+      :blocked="!!panel || !!draft || banking"
       :reduced-motion="reduced"
       :preview="draft && preview"
       :look="draft ?? look"
@@ -134,7 +139,12 @@ async function save() {
       @service="service"
       @customise="draft = { ...look }"
       @cancel-edit="closeEditor"
-    />
+    >
+      <template #bank
+        ><button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
+      >
+    </WalkablePort>
+    <FleetBank v-if="hasBank" ref="counter" external-button :epoch="ship.epoch" @open="banking = $event" />
     <CaptainEditor
       v-if="draft"
       v-model="draft"

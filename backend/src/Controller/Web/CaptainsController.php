@@ -7,6 +7,8 @@ namespace App\Controller\Web;
 use App\Captain\CaptainQuery;
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
+use App\Economy\CommandInput;
+use App\Economy\FleetBank;
 use App\Entity\User;
 use App\Http\RateLimits;
 use App\World\WorldMap;
@@ -32,7 +34,7 @@ final class CaptainsController extends AbstractController
 {
     private const CSRF_ID = 'captains';
 
-    public function __construct(private readonly CaptainRoster $roster, private readonly CaptainQuery $query)
+    public function __construct(private readonly CaptainRoster $roster, private readonly CaptainQuery $query, private readonly FleetBank $bank)
     {
     }
 
@@ -53,12 +55,12 @@ final class CaptainsController extends AbstractController
             'figure' => mb_substr($payload->getString('figure', 'male'), 0, 16),
         ];
         try {
-            $this->roster->commission($user, $input['name'], $input['homePort'], $input['figure']);
+            $this->roster->commission($user, $input['name'], $input['homePort'], $input['figure'], CommandInput::commandKey($payload->getString('commandId')));
         } catch (CaptainRefusal $e) {
             $field = match ($e->codeName) {
                 'invalid_home_port' => 'homePort',
                 'invalid_figure' => 'figure',
-                'captain_limit' => 'form',
+                'bank_short', 'captain_limit' => 'form',
                 default => 'name',
             };
 
@@ -159,6 +161,9 @@ final class CaptainsController extends AbstractController
             'user' => $user,
             'overview' => $overview,
             'standing' => $this->query->standing((int) $user->getId()),
+            'commandId' => bin2hex(random_bytes(16)),
+            'balance' => $this->bank->balance((int) $user->getId()),
+            'commissionCost' => $overview['count'] > 0 ? $this->bank->cost : 0,
             'ships' => $ships,
             'home_ports' => $this->roster->homePorts(),
             'input' => $input,

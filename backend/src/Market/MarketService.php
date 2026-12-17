@@ -9,12 +9,14 @@ use App\Captain\CaptainStore;
 use App\Economy\CommandInput;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
+use App\Economy\FleetBank;
 use App\Economy\ItemGrant;
 use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Movement\MovementData;
 use App\Movement\MovementStore;
 use App\Movement\Pose;
+use App\Movement\VoyageStore;
 use App\Shipyard\Refits;
 use App\World\WorldMap;
 use Doctrine\DBAL\Exception\RetryableException;
@@ -34,7 +36,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly MarketIndex $index, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages)
     {
     }
 
@@ -137,7 +139,7 @@ final class MarketService
 
             return [
                 'refits' => Refits::names(Refits::of($captain)),
-                'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->rules->grant(), 'stock' => (object) $stock,
+                'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()), 'stock' => (object) $stock,
                 ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
                 'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
             ];
@@ -169,7 +171,7 @@ final class MarketService
             return [$this->market->listings($id, $port['rank']), $captain, null === $captain ? ['hold' => []] : $this->captains->costs($captain->id)];
         });
         $hold = $captain->hold ?? [];
-        $purse = $captain->purseMinor ?? $this->rules->grant();
+        $purse = $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant());
         // The hold check of an order (execute()): the active hull's capacity, before the first order the starter hull's.
         $hull = $this->data->hull($captain->activeHull ?? self::HULL) ?? throw new \LogicException('Unknown hull.');
         $freeKg = $hull->cargoCapacityKg - $this->rules->mass($hold);
@@ -418,13 +420,74 @@ final class MarketService
         return $result['receipt'];
     }
 
+    /** @return array<string,mixed> */
+    public function bank(int $user, ?int $captainId, string $side, string $commandId, int $amount, int $epoch): array
+    {
+        if (!\in_array($side, ['deposit', 'withdraw'], true) || $amount <= 0 || $amount > Effects::MAX_BALANCE) {
+            throw new MarketRefusal('invalid_amount', 'Enter a positive amount.', 422);
+        }
+        $key = CommandKey::of($commandId, $side, ['amountMinor' => $amount, 'epoch' => $epoch]);
+        $db = $this->captains->connection();
+        $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
+        try {
+            return $db->transactional(function () use ($user, $captainId, $side, $key, $amount, $epoch): array {
+                $balance = $this->bank->lock($user);
+                $id = $captainId ?? $this->captains->activeId($user);
+                $captain = null === $id ? null : $this->captains->lock($id, $user);
+                $account = $this->captains->account($user);
+                if (null === $captain || null === $account || $account['suspended']) {
+                    throw new MarketRefusal('captain_unknown', 'Captain unavailable.', 403);
+                }
+                $previous = $this->captains->findReceipt($id, $key->commandId);
+                if (null !== $previous) {
+                    if (!hash_equals($previous['request_hash'], $key->requestHash)) {
+                        throw new MarketRefusal('idempotency_conflict', 'That command id has been used.');
+                    }
+
+                    return $previous['response'];
+                }
+                $ship = $this->movement->lock($id);
+                $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
+                $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+                $ms = (int) $now->format('Uv');
+                if (null === $ship || $ship['epoch'] !== $epoch || $ship['lease_until_ms'] <= $ms || $ship['scene_id'] !== $this->data->seaSceneId() || null !== $ship['removed_at_ms'] || VoyageStore::SAILING === ($voyage['status'] ?? null)) {
+                    throw new MarketRefusal('helm_required', 'Rejoin the ship and end any voyage.');
+                }
+                $port = $ship['town_walk']['port'] ?? null;
+                if (!\is_string($port) || !$this->atQuay($ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms'])), $this->port($port))) {
+                    throw new MarketRefusal('dock_required', 'Dock before banking.');
+                }
+                if ($this->port($port)['rank'] !== $this->bank->portRank) {
+                    throw new MarketRefusal('no_bank', 'This town has no bank.');
+                }
+                $state = $this->commission($this->captains->loadLocked($captain, $account['name']), $now);
+                $delta = 'withdraw' === $side ? $amount : -$amount;
+                $fee = 'withdraw' === $side ? $this->bank->fee($amount) : 0;
+                $after = $balance - $delta - $fee;
+                if ($after < 0 || $after > Effects::MAX_BALANCE) {
+                    throw new MarketRefusal('bank_balance', 'Check the bank balance including the fee.');
+                }
+                $effects = new Effects(purseDeltaMinor: $delta, receipt: ['settlementId' => $port, 'amountMinor' => $amount, 'feeMinor' => $fee, 'balanceMinor' => $after, 'purseMinor' => $state->purseMinor + $delta], ledger: [LedgerLine::silver($delta, 'bank')]);
+                $result = $this->apply($state, $effects, $key, $side, $now);
+                $this->bank->post($user, $result['receiptId'], -$delta, 'purse');
+                if ($fee > 0) {
+                    $this->bank->post($user, $result['receiptId'], -$fee, 'sink:fee');
+                }
+
+                return $result['receipt'];
+            });
+        } catch (RetryableException) {
+            throw new MarketRefusal('busy', 'Bank busy. Retry this command.', 503);
+        }
+    }
+
     private function commission(CaptainState $state, \DateTimeImmutable $now): CaptainState
     {
         if (0 !== $state->revision) {
             return $state;
         }
-        $grant = $this->rules->grant();
-        $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: [LedgerLine::silver($grant, 'grant:start')]);
+        $grant = $this->captains->startingGrant($state->userId, $state->id, $this->rules->grant());
+        $initial = new Effects(purseDeltaMinor: $grant, itemsAdded: [new ItemGrant(self::HULL, 0)], receipt: ['startingPurseMinor' => $grant, 'activeHull' => self::HULL], ledger: $grant > 0 ? [LedgerLine::silver($grant, 'grant:start')] : []);
 
         return $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
     }

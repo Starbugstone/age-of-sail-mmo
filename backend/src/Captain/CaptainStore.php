@@ -6,6 +6,7 @@ namespace App\Captain;
 
 use App\Economy\CommandKey;
 use App\Economy\Effects;
+use App\Economy\FleetBank;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
 
@@ -63,19 +64,36 @@ final class CaptainStore
      *
      * @param array<string, string|bool> $look
      *
+     * @return array{int, bool} captain id and whether this request created it
+     *
      * @throws CaptainRefusal
      */
-    public function commission(int $userId, string $name, string $homePort, int $limit, array $look, string $hull, \DateTimeImmutable $now): int
+    public function commission(FleetBank $bank, CommandKey $key, int $userId, string $name, string $homePort, int $limit, array $look, string $hull, \DateTimeImmutable $now): array
     {
-        return $this->db->transactional(function () use ($userId, $name, $homePort, $limit, $look, $hull, $now): int {
+        return $this->db->transactional(function () use ($bank, $key, $userId, $name, $homePort, $limit, $look, $hull, $now): array {
             if (false === $this->db->fetchOne('SELECT id FROM user_account WHERE id = ? FOR UPDATE', [$userId])) {
                 throw new CaptainRefusal('account_missing', 'This account no longer exists.');
             }
-            if ($this->count($userId) >= $limit) {
+            $previous = $this->db->fetchAssociative("SELECT r.captain_id, r.request_hash FROM captain c JOIN action_receipt r ON r.captain_id = c.id WHERE c.user_id = ? AND r.command_id = ? AND r.command = 'commission'", [$userId, $key->commandId]);
+            if (false !== $previous) {
+                if (!hash_equals($previous['request_hash'], $key->requestHash)) {
+                    throw new CaptainRefusal('idempotency_conflict', 'Reload the commission form.');
+                }
+
+                return [(int) $previous['captain_id'], false];
+            }
+            $count = $this->count($userId);
+            if ($count >= $limit) {
                 throw new CaptainRefusal('captain_limit', \sprintf('This account already has its %d captain%s.', $limit, 1 === $limit ? '' : 's'));
             }
             if ($this->nameTaken($name, $userId)) {
                 throw new CaptainRefusal('name_taken', 'Another captain already sails under that name.');
+            }
+            if ($count > 0) {
+                $missing = $bank->cost - $bank->lock($userId);
+                if ($missing > 0) {
+                    throw new CaptainRefusal('bank_short', \sprintf('Deposit %d.%02d more silver in the fleet bank.', intdiv($missing, 100), $missing % 100));
+                }
             }
             try {
                 $id = $this->insert($userId, $name, $homePort, $look, $hull, $now);
@@ -83,7 +101,12 @@ final class CaptainStore
                 throw new CaptainRefusal('name_taken', 'Another captain already sails under that name.');
             }
 
-            return $id;
+            $receipt = $this->insertReceipt($id, $key, 'commission', ['kind' => 'commission', 'commandId' => $key->commandId, 'captainId' => $id, 'costMinor' => $count > 0 ? $bank->cost : 0, 'appliedAtMs' => (int) $now->format('Uv'), 'revisionAfter' => 0], 0, $now);
+            if ($count > 0) {
+                $bank->post($userId, $receipt, -$bank->cost, 'sink:commission');
+            }
+
+            return [$id, true];
         });
     }
 
@@ -108,6 +131,18 @@ final class CaptainStore
         $id = $this->db->fetchOne('SELECT active_captain_id FROM user_account WHERE id = ?', [$userId]);
 
         return false === $id || null === $id ? null : (int) $id;
+    }
+
+    public function admiral(int $userId): ?int
+    {
+        $id = $this->db->fetchOne('SELECT MIN(id) FROM captain WHERE user_id = ?', [$userId]);
+
+        return null === $id ? null : (int) $id;
+    }
+
+    public function startingGrant(int $userId, ?int $captainId, int $grant): int
+    {
+        return ($captainId ?? $this->activeId($userId)) === $this->admiral($userId) ? $grant : 0;
     }
 
     public function owns(int $captainId, int $userId): bool
