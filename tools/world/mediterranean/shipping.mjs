@@ -94,75 +94,138 @@ try {
       if (pairs.has(pair) || calls[b.id]?.length >= 3) continue;
       const path = passage(a.approach, b.approach, pair);
       if (!path) continue;
-      const points = [a.approach, ...path];
-      // Pull offshore bends toward their chord, retaining both harbour legs.
-      for (let i = 1; i < points.length - 1; i++) {
-        const a = points[i - 1],
-          b = points[i],
-          c = points[i + 1];
-        if (Math.min(distance(a, b), distance(b, c)) < 15000) continue;
-        for (const t of [1, 0.875, 0.75, 0.5, 0.25]) {
-          const p = {
-            x: Math.round(b.x + t * ((a.x + c.x) / 2 - b.x)),
-            z: Math.round(b.z + t * ((a.z + c.z) / 2 - b.z)),
-          };
-          if (
-            distance(a, p) + distance(p, c) < distance(a, b) + distance(b, c) &&
-            coast.clearLeg(a, p, 31) &&
-            coast.clearLeg(p, c, 31)
-          ) {
-            points[i] = p;
-            break;
-          }
-        }
-      }
-      let length = 0;
-      const line = [[a.approach.x, a.approach.z, 0]];
-      const keys = new Set();
-      for (let i = 1; i < points.length; i++) {
-        const p = points[i - 1],
-          q = points[i],
-          d = distance(p, q);
-        if (!coast.clearLeg(p, q, 31)) throw Error(a.name);
-        for (let j = 0; j <= Math.ceil(d / 500); j++) {
-          const t = j / Math.ceil(d / 500);
-          keys.add(
-            Math.floor((p.x + (q.x - p.x) * t) / 5000) +
-              "," +
-              Math.floor((p.z + (q.z - p.z) * t) / 5000),
-          );
-        }
-        length += d;
-        line.push([q.x, q.z, Math.round(length)]);
-      }
-      pairs.add(pair);
-      const outbound = profile(a).supply;
-      const inbound =
-        profile(b).supply === outbound ? profile(a).demand : profile(b).supply;
-      // Each trip includes a 25 second turnaround at its destination.
-      const trip = Math.ceil(length / 4.5) * 1000 + 25000;
-      const count = Math.min(44, 28 + 8 * (8 - a.rank - b.rank));
-      const metres = line.at(-1)[2];
-      for (const point of line)
-        point[2] = Math.round((point[2] * (trip - 25000)) / metres);
-      if (line.some((p, i) => i > 0 && line[i - 1][2] >= p[2]))
-        throw Error("Non-increasing leg times for " + a.id);
-      routes[index] = {
-        a: a.id,
-        b: b.id,
-        from: a.name,
-        to: b.name,
-        outbound,
-        inbound,
-        line,
-        trip,
-        count,
-      };
-      for (const key of keys) (tiles[key] ??= []).push(index);
-      for (const id of [a.id, b.id]) (calls[id] ??= []).push(index);
+      addRoute(a, b, index, pair, path, "coastal");
       return true;
     }
     return false;
+  }
+
+  // Cut across both arms of a fairway dogleg. A gate can be far from
+  // land even when neither adjacent harbour can see the other directly.
+  function trim(points) {
+    const mix = (a, b, t) => ({
+      x: Math.round(a.x + t * (b.x - a.x)),
+      z: Math.round(a.z + t * (b.z - a.z)),
+    });
+    for (let i = 1; i < points.length - 1; i++) {
+      const a = points[i - 1],
+        b = points[i],
+        c = points[i + 1];
+      if (Math.min(distance(a, b), distance(b, c)) < 5000) continue;
+      for (const t of [
+        0.98, 0.94, 0.875, 0.75, 0.5, 0.25, 0.125, 0.0625, 0.03,
+      ]) {
+        const left = mix(b, a, t),
+          right = mix(b, c, t);
+        if (
+          distance(left, right) < 2 ||
+          !coast.clearLeg(left, right, 31) ||
+          !coast.clearLeg(a, left, 31) ||
+          !coast.clearLeg(right, c, 31)
+        )
+          continue;
+        points.splice(i, 1, left, right);
+        i++;
+        break;
+      }
+    }
+    for (let i = 0; i < points.length - 2; i++) {
+      for (let j = points.length - 1; j > i + 1; j--) {
+        if (coast.clearLeg(points[i], points[j], 31)) {
+          points.splice(i + 1, j - i - 1);
+          break;
+        }
+      }
+    }
+  }
+
+  const rigs = {
+    coastal: { hullId: "lateen-coaster" },
+    regional: { hullId: "hero-merchant", role: "Regional carrier" },
+    trunk: { hullId: "three-mast-trader", role: "Long-haul trader" },
+  };
+  let offshore = 0;
+  function addRoute(a, b, index, pair, path, tier) {
+    const points = [a.approach, ...path];
+    if (
+      tier !== "coastal" ||
+      points.some((p, i) => i && distance(points[i - 1], p) > 15000)
+    ) {
+      for (let pass = 0; pass < 4; pass++) trim(points);
+    }
+    let length = 0;
+    const line = [[a.approach.x, a.approach.z, 0]];
+    const keys = new Set();
+    for (let i = 1; i < points.length; i++) {
+      const p = points[i - 1],
+        q = points[i],
+        d = distance(p, q);
+      if (!coast.clearLeg(p, q, 31)) throw Error(a.name);
+      for (let j = 0; j <= Math.ceil(d / 500); j++) {
+        const t = j / Math.ceil(d / 500);
+        keys.add(
+          Math.floor((p.x + (q.x - p.x) * t) / 5000) +
+            "," +
+            Math.floor((p.z + (q.z - p.z) * t) / 5000),
+        );
+      }
+      length += d;
+      line.push([q.x, q.z, Math.round(length)]);
+    }
+    pairs.add(pair);
+    const outbound = profile(a).supply;
+    const inbound =
+      profile(b).supply === outbound ? profile(a).demand : profile(b).supply;
+    // Each trip includes a 25 second turnaround at its destination.
+    const trip = Math.ceil(length / 4.5) * 1000 + 25000;
+    const count =
+      tier === "trunk"
+        ? 12
+        : tier === "regional"
+          ? 16
+          : a.rank + b.rank === 8
+            ? 27
+            : Math.min(44, 28 + 8 * (8 - a.rank - b.rank));
+    if (tier !== "coastal") {
+      const gap = distance(a.approach, b.approach);
+      if (
+        length > 1.6 * gap ||
+        (tier === "regional" &&
+          (Math.max(a.rank, b.rank) > 2 || gap < 150000 || gap > 625000))
+      )
+        throw Error("Invalid passage " + pair);
+      // A disc centred halfway along a clear leg gives a conservative
+      // lower bound on distance to any shore, including small islands.
+      if (
+        points.some((q, i) => {
+          if (!i) return false;
+          const p = points[i - 1],
+            mid = { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 };
+          return coast.clearLeg(mid, mid, 75000);
+        })
+      )
+        offshore++;
+    }
+    const metres = line.at(-1)[2];
+    for (const point of line)
+      point[2] = Math.round((point[2] * (trip - 25000)) / metres);
+    if (line.some((p, i) => i > 0 && line[i - 1][2] >= p[2]))
+      throw Error("Non-increasing leg times for " + a.id);
+    routes[index] = {
+      a: a.id,
+      b: b.id,
+      from: a.name,
+      to: b.name,
+      outbound,
+      inbound,
+      line,
+      trip,
+      count,
+      tier,
+      ...rigs[tier],
+    };
+    for (const key of keys) (tiles[key] ??= []).push(index);
+    for (const id of [a.id, b.id]) (calls[id] ??= []).push(index);
   }
   const vacancies = [];
   for (const [index, id] of registry.entries())
@@ -176,6 +239,24 @@ try {
   for (const a of towns)
     if (calls[a.id]?.length === 1) connect(a, routes.length, 20000);
   if (vacancies.length) throw Error("Missing registry blocks");
+  const crossings = JSON.parse(
+    readFileSync(new URL("./crossings.json", import.meta.url)),
+  );
+  for (const tier of ["coastal", "regional", "trunk"]) {
+    for (const [from, to] of crossings[tier]) {
+      const a = byId.get(from),
+        b = byId.get(to);
+      const pair = [from, to].sort().join("/");
+      if (!a || !b || a === b || pairs.has(pair))
+        throw Error("Invalid crossing " + pair);
+      const { stops } = nav.plan(coast, a.approach, b.approach);
+      if (!stops) throw Error("Unreachable " + pair);
+      addRoute(a, b, routes.length, pair, stops, tier);
+    }
+  }
+  console.log({ offshore });
+  if (offshore < 12 || routes.reduce((sum, r) => sum + r.count, 0) > 37172)
+    throw Error("Shipping coverage or budget");
   // A reassigned block keeps its registered home. Multiple services can
   // now share a home, so choose a non-overlapping slice of the name book.
   const used = new Set();
@@ -188,7 +269,10 @@ try {
       ]).get(home) ?? home;
     for (let seed = index; ; seed++) {
       if (seed > index + 1000) throw Error("No names available at " + home);
-      const names = Array.from({ length: lane.count }, (_, slot) =>
+      // Reserve retired coastal names so later blocks keep their seeds.
+      const slots =
+        lane.tier === "coastal" ? Math.max(28, lane.count) : lane.count;
+      const names = Array.from({ length: slots }, (_, slot) =>
         registerName(
           seed,
           slot,

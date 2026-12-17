@@ -103,6 +103,7 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   const route = routes[plan.route]!;
   const id = plan.npc?.id ?? plan.route * 128 + plan.slot + 1;
   const { role, faction, hullId } = company(id);
+  const scheduledMerchant = !plan.npc && faction === 'Merchants';
   const ms = Math.max(0, now - plan.startMs);
   const { x, z, h, v, moving, berth, back } =
     faction === 'Pirates' ? patrolPose(route, id, ms) : merchantPose(route, ms);
@@ -118,7 +119,7 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
           faction as Faction,
         )),
     kind: 'npc',
-    hullId: plan.npc?.hullId ?? hullId,
+    hullId: plan.npc?.hullId ?? (scheduledMerchant ? route.hullId : hullId),
     away: false,
     x: x - origin.x,
     z: z - origin.z,
@@ -131,7 +132,7 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
     ...sample,
     berth: berth ? { x: berth[0]! - origin.x, z: berth[1]! - origin.z } : undefined,
     passage: {
-      role,
+      role: scheduledMerchant ? (route.role ?? role) : role,
       faction: faction as Faction,
       home: route.from,
       from: back ? route.to : route.from,
