@@ -127,6 +127,32 @@ describe('wildlife motion', () => {
       else expect(Math.abs(lead(a) - lead(b))).toBeLessThan(1);
     }
   });
+  it('keeps a full pod off both bows with an individual surface for every rider', () => {
+    const l = lab('medium', knotsToMs(6), () => -50);
+    const pod = event('striped-dolphin', 35, 0, 25);
+    l.motion.setEvents([pod], summer, 0);
+    l.motion.update(frame(0));
+    for (const t of [9, 11, 13, 15]) {
+      l.ship.headingRad = t / 12;
+      l.ship.pos.z = 3 * t;
+      l.motion.update(frame(t));
+      const { count, data, waterline } = l.draw(pod.speciesId);
+      expect(count).toBe(25);
+      const sx = Math.sin(l.ship.headingRad),
+        sz = Math.cos(l.ship.headingRad);
+      for (let i = 0; i < count; i++) {
+        const k = i * POSE_STRIDE;
+        const x = data[k]!,
+          z = data[k + 2]!;
+        const forward = x * sx + (z - l.ship.pos.z) * sz;
+        const starboard = x * sz - (z - l.ship.pos.z) * sx;
+        expect(waterline[i]).toBeCloseTo(l.height(x, z, t), 5);
+        expect(starboard * (i % 2 ? -1 : 1)).toBeGreaterThan(1.4);
+        if (forward < l.ship.hull.lengthM / 2 + 1.4) expect(Math.abs(starboard)).toBeGreaterThan(l.ship.hull.beamM / 2);
+      }
+    }
+  });
+
   it('replays the same UTC lane from different local animation clock origins', () => {
     const a = lab('low'),
       b = lab('high');
@@ -257,7 +283,7 @@ describe('wildlife motion', () => {
           const a = i * POSE_STRIDE,
             b = j * POSE_STRIDE;
           expect(Math.hypot(batch.data[a]! - batch.data[b]!, batch.data[a + 2]! - batch.data[b + 2]!)).toBeGreaterThan(
-            15,
+            20.4,
           );
         }
     }
@@ -268,23 +294,32 @@ describe('wildlife motion', () => {
     const shark = event('blue-shark', 42, 10, 1);
     l.motion.setEvents([shark], summer, 0);
     const batch = l.draw(shark.speciesId);
-    let pitch = 0;
+    let pitch = 0,
+      shallow = Infinity,
+      deep = -Infinity;
     for (let i = 0; i < 80; i++) {
       const t = i * 0.25;
       l.motion.update(frame(t));
       expect(batch.count).toBe(1);
       const depth = l.height(42, 10, t) - batch.data[1]!;
-      expect(depth).toBeGreaterThan(0.21);
-      expect(depth).toBeLessThan(0.45);
+      shallow = Math.min(shallow, depth);
+      deep = Math.max(deep, depth);
+      expect(batch.waterline[0]).toBeCloseTo(l.height(42, 10, t), 5);
+      // Even the smallest adult shows a fin, but the shoulders
+      // penetrate the surface only some of the time.
+      expect(depth).toBeGreaterThan(0.12);
+      expect(depth).toBeLessThan(0.28);
       pitch = Math.max(pitch, Math.abs(batch.data[4]!));
     }
     expect(pitch).toBeGreaterThan(0);
+    expect(shallow).toBeLessThan(0.17);
+    expect(deep).toBeGreaterThan(0.24);
     l.ship.pos.x = 27;
     l.motion.update(frame(19.9));
-    expect(l.height(42, 10, 19.9) - batch.data[1]!).toBeLessThan(0.26);
+    expect(l.height(42, 10, 19.9) - batch.data[1]!).toBeLessThan(0.28);
     l.ship.pos.x = 40;
     l.motion.update(frame(20));
-    expect(l.height(42, 10, 20) - batch.data[1]!).toBeGreaterThan(0.55);
+    expect(l.height(42, 10, 20) - batch.data[1]!).toBeGreaterThan(1.25);
   });
 
   it.each(['striped-dolphin', 'bottlenose-dolphin'])(
@@ -299,7 +334,10 @@ describe('wildlife motion', () => {
       const entries = new Uint8Array(13),
         exits = new Uint8Array(13),
         underwater = new Uint16Array(13);
-      for (let frameNumber = 0; frameNumber <= 300; frameNumber++) {
+      // Twelve seconds cover two or three of each individual's 4.4–5.6 s
+      // cycles, even if the recording starts mid-leap.
+      const lastExit = new Float64Array(13).fill(NaN);
+      for (let frameNumber = 0; frameNumber <= 720; frameNumber++) {
         const t = 20 + frameNumber / 60;
         l.motion.update(frame(t));
         expect(batch.count).toBe(13);
@@ -308,7 +346,8 @@ describe('wildlife motion', () => {
             d = batch.data;
           const clearance = d[k + 1]! - l.height(d[k]!, d[k + 2]!, t);
           expect(clearance).toBeGreaterThanOrEqual(-0.621);
-          expect(clearance).toBeLessThanOrEqual(0.581);
+          expect(clearance).toBeLessThanOrEqual(0.931);
+          expect(batch.waterline[i]).toBeCloseTo(l.height(d[k]!, d[k + 2]!, t), 5);
           expect(Math.abs(d[k + 4]!)).toBeLessThan(1);
           if (d[k + 7] === POSE_STATES.indexOf('swim')) {
             // The top of the dorsal fin is less than 0.62 m above the level body centre.
@@ -316,9 +355,15 @@ describe('wildlife motion', () => {
             expect(d[k + 4]).toBe(0);
             underwater[i] = underwater[i]! + 1;
           }
-          if (Number.isFinite(previous[i])) expect(Math.abs(clearance - previous[i]!)).toBeLessThan(0.05);
+          if (Number.isFinite(previous[i])) expect(Math.abs(clearance - previous[i]!)).toBeLessThan(0.054);
           if (previous[i]! < 0 && clearance >= 0) {
             expect(d[k + 4]).toBeGreaterThan(0.3);
+            if (Number.isFinite(lastExit[i])) {
+              const interval = t - lastExit[i]!;
+              expect(interval).toBeGreaterThan(4.3);
+              expect(interval).toBeLessThan(5.7);
+            }
+            lastExit[i] = t;
             exits[i] = exits[i]! + 1;
           }
           if (previous[i]! > 0 && clearance <= 0) {
@@ -328,9 +373,11 @@ describe('wildlife motion', () => {
           previous[i] = clearance;
         }
       }
-      expect([...exits]).toEqual(Array(13).fill(1));
-      expect([...entries]).toEqual(Array(13).fill(1));
-      expect(Math.min(...underwater)).toBeGreaterThan(210);
+      for (const counts of [exits, entries]) {
+        expect(Math.min(...counts)).toBe(2);
+        expect(Math.max(...counts)).toBe(3);
+      }
+      expect(Math.min(...underwater)).toBeGreaterThan(440);
     },
   );
 

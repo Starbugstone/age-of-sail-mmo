@@ -17,16 +17,16 @@ export const MESH_LEVELS = 3;
 
 /**
  * The near band: within it an animal is drawn with its close model, metres from the camera. It is
- * 60 m for every kind on every preset that has one, and never wider than the full-mesh distance of
- * the same preset. Low has none: its six draw calls go to the animals in view, not to a second
+ * wider for swimmers so a chase camera behind the stern keeps the painted bow riders in view.
+ * Low has none: its six draw calls go to the animals in view, not to a second
  * batch for the nearest of them. Medium has none on land, where it draws no full mesh either.
  * Tuning defaults: widen them only on measured cost.
  */
 const CLOSE_M = 60;
 export const CLOSE_RANGE_M: Readonly<Record<QualityPreset, Readonly<Record<AnimalKind, number>>>> = {
   low: { bird: 0, swimmer: 0, land: 0 },
-  medium: { bird: CLOSE_M, swimmer: CLOSE_M, land: 0 },
-  high: { bird: CLOSE_M, swimmer: CLOSE_M, land: CLOSE_M },
+  medium: { bird: CLOSE_M, swimmer: 90, land: 0 },
+  high: { bird: CLOSE_M, swimmer: 120, land: CLOSE_M },
 };
 
 /** Whether a preset draws close models at all: without a near band their files are never asked for. */

@@ -57,10 +57,10 @@ describe('wildlife budgets (review gate R6)', () => {
     expect(levelFor(WILDLIFE_BUDGETS.low, 'bird', 41)).toBe(LEVEL_IMPOSTOR);
   });
 
-  it('give the close model a 60 m band on Medium and High, and none on Low', () => {
+  it('keeps painted swimmers in view from the chase camera and skips close meshes on Low', () => {
     expect(CLOSE_RANGE_M.low).toEqual({ bird: 0, swimmer: 0, land: 0 });
-    expect(CLOSE_RANGE_M.medium).toEqual({ bird: 60, swimmer: 60, land: 0 });
-    expect(CLOSE_RANGE_M.high).toEqual({ bird: 60, swimmer: 60, land: 60 });
+    expect(CLOSE_RANGE_M.medium).toEqual({ bird: 60, swimmer: 90, land: 0 });
+    expect(CLOSE_RANGE_M.high).toEqual({ bird: 60, swimmer: 120, land: 60 });
     // The band lies inside the full mesh's, so a species without a file looks as it did before.
     for (const preset of PRESETS)
       for (const kind of ['bird', 'swimmer', 'land'] as const) {
@@ -68,8 +68,8 @@ describe('wildlife budgets (review gate R6)', () => {
         if (closeM > 0) expect(closeM, `${preset} ${kind}`).toBeLessThanOrEqual(WILDLIFE_BUDGETS[preset].full[kind]);
       }
     const high = WILDLIFE_BUDGETS.high;
-    expect(levelFor(high, 'swimmer', 60, 60)).toBe(LEVEL_CLOSE);
-    expect(levelFor(high, 'swimmer', 61, 60)).toBe(LEVEL_FULL);
+    expect(levelFor(high, 'swimmer', 120, CLOSE_RANGE_M.high.swimmer)).toBe(LEVEL_CLOSE);
+    expect(levelFor(high, 'swimmer', 121, CLOSE_RANGE_M.high.swimmer)).toBe(LEVEL_FULL);
     // No file, or no band: the full mesh, down to the camera itself.
     expect(levelFor(high, 'swimmer', 0)).toBe(LEVEL_FULL);
     expect(levelFor(WILDLIFE_BUDGETS.low, 'bird', 5, CLOSE_RANGE_M.low.bird)).toBe(LEVEL_FULL);
@@ -84,20 +84,19 @@ describe('wildlife budgets (review gate R6)', () => {
       plan.resolve(budget, true);
       expect(plan.kept).toBe(budget.animals);
       expect(plan.drawCalls).toBeLessThanOrEqual(budget.drawCalls);
-      let close = 0,
-        farthestClose = 0;
+      let close = 0;
       for (let n = 0; n < plan.kept; n++) {
         const i = plan.order[n]!;
         if (plan.level[i] === LEVEL_CLOSE) {
           close++;
-          farthestClose = Math.max(farthestClose, plan.distance[i]!);
+          const kind = KINDS[plan.species[i]!]!;
+          expect(plan.distance[i]!).toBeLessThanOrEqual(CLOSE_RANGE_M[preset][kind]);
         }
       }
       if (preset === 'low') expect(close).toBe(0);
       else {
         // The nearest animals are the ones that keep their batches, so the close models survive the cap.
         expect(close).toBeGreaterThan(0);
-        expect(farthestClose).toBeLessThanOrEqual(60);
       }
       expect(meshBatches(plan).size + 2).toBeGreaterThanOrEqual(plan.drawCalls);
     });

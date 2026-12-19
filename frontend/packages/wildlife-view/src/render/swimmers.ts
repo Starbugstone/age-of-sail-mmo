@@ -421,7 +421,7 @@ export const SPERM_WHALE: SwimmerSpec = {
     { z: 1.5, rx: 1.28, top: 1.19, bottom: 1.26, cy: 0 },
     { z: 0, rx: 1.16, top: 1.12, bottom: 1.18, cy: 0 },
     { z: -1.9, rx: 1.01, top: 1.09, bottom: 1.01, cy: 0 },
-    { z: -2.7, rx: 0.87, top: 1.23, bottom: 0.9, cy: 0 },
+    { z: -2.7, rx: 0.87, top: 1.38, bottom: 0.9, cy: 0 },
     ...WHALE_SECTIONS.slice(9).map(({ z, rx, top, bottom, cy }) => ({
       z: z * 0.75,
       rx: rx * 0.75,
@@ -453,9 +453,9 @@ export const SPERM_WHALE: SwimmerSpec = {
       outline: [
         [0, 0.04, -6.68],
         [side * 1.06, 0.04, -6.94],
-        [side * 2.02, 0.04, -7.52],
-        [side * 0.84, 0.04, -7.6],
-        [0, 0.04, -7.3],
+        [side * 2.36, 0.18, -7.52],
+        [side * 0.84, 0.04, -7.55],
+        [0, 0.04, -7.1],
       ],
       normal: [0, 1, 0],
       thickness: [0.1, 0.08, 0.01, 0.03, 0.065],
@@ -467,9 +467,9 @@ export const SPERM_WHALE: SwimmerSpec = {
 };
 
 /** Local dorsal tip used by the painted model, the range meshes and the wake test. */
-export const SHARK_DORSAL_Y = 0.376;
-export const SHARK_DORSAL_Z = -0.106;
-const SHARK_BLUE: Rgb = [0.075, 0.16, 0.26];
+export const SHARK_DORSAL_Y = 0.416;
+export const SHARK_DORSAL_Z = -0.15;
+const SHARK_BLUE: Rgb = [0.035, 0.14, 0.25];
 /** A slender, pointed blue shark. The dorsal and the long upper tail lobe break the surface. */
 export const BLUE_SHARK: SwimmerSpec = {
   half: 1.5,
@@ -488,17 +488,17 @@ export const BLUE_SHARK: SwimmerSpec = {
     { z: -1.21, rx: 0, top: 0, bottom: 0, cy: 0.15 },
   ],
   skin(_s, up) {
-    const flank = mixRgb([0.32, 0.5, 0.66], SHARK_BLUE, smooth(-0.12, 0.6, up));
+    const flank = mixRgb([0.32, 0.63, 0.74], SHARK_BLUE, smooth(0.06, 0.86, up));
     return mixRgb(flank, [0.86, 0.89, 0.89], smooth(-0.25, -0.65, up));
   },
   fins: [
     {
       outline: [
-        [0, 0.12, 0.24],
-        [0, 0.285, 0.075],
+        [0, 0.11, 0.263],
+        [0, 0.318, 0.086],
         [0, SHARK_DORSAL_Y, SHARK_DORSAL_Z],
-        [0, 0.257, -0.083],
-        [0, 0.14, -0.105],
+        [0, 0.264, -0.107],
+        [0, 0.11, -0.167],
       ],
       normal: [1, 0, 0],
       thickness: [0.022, 0.012, 0, 0.006, 0.016],

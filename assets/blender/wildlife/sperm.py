@@ -1,5 +1,6 @@
 """Sperm whale. A high, squared forehead overhangs the long recessed lower jaw."""
 
+from math import sin
 from mesh import clamp
 
 spout = (0.36, 1.31, 6.90)  # The loader mirrors file X into the game's port side.
@@ -24,9 +25,19 @@ def sculpt(m, pose):
         # Flatten crown and cheeks progressively as the brow becomes rectangular.
         square = clamp((p.z - 2.8) / 2.0)
         if square:
-            p.x += 0.21 * square * p.x * (1 - abs(p.x))
+            p.x += 0.33 * square * p.x * (1 - abs(p.x))
             d = p.y - 0.31
-            p.y += 0.20 * square * d * (1 - abs(d))
+            p.y += 0.32 * square * d * (1 - abs(d))
+        # Leather folds run around the barrel. They flatten at the jaw and
+        # tail stock, and wander across the spine rather than forming hoops.
+        fold = 6.7 * p.z + 1.8 * p.x + 0.9 * sin(1.7 * p.z + 3 * p.y)
+        gather = clamp((p.z + 6.5) / 2.5) * clamp((3.45 - p.z) / 1.9)
+        relief = gather * (0.015 * sin(fold) + 0.006 * sin(1.9 * fold + 2.7 * p.x))
+        p.x *= 1 + relief
+        p.y *= 1 + 0.74 * relief
+        # Raised left crown around the nostril, low trough running aft.
+        crown = clamp((p.y - 0.61) / 0.6) * clamp((p.z - 4.1) / 1.8)
+        p.y += crown * (0.059 * p.x - 0.047 * clamp(1 - 4.5 * abs(p.x + 0.05)))
         return p
 
     m.deform = forehead
@@ -41,8 +52,8 @@ def sculpt(m, pose):
     ], "pewter", sides=16, cuts=3, axial=True)
     # Low rounded hump followed by a row of smaller knuckles, each rooted in the back.
     for z, y, h, radius in [
-        (-2.77, 0.83, 0.52, 0.73), (-3.56, 0.78, 0.25, 0.39),
-        (-4.12, 0.66, 0.23, 0.32), (-4.59, 0.58, 0.20, 0.29),
+        (-2.77, 0.80, 0.62, 0.84), (-3.56, 0.78, 0.32, 0.42),
+        (-4.12, 0.66, 0.27, 0.34), (-4.59, 0.58, 0.23, 0.29),
         (-5.02, 0.51, 0.16, 0.26), (-5.41, 0.44, 0.13, 0.24),
     ]:
         m.loft([(0, y + h * t, z - radius * t * 0.19, radius * r, radius * r * 0.48)
@@ -62,11 +73,11 @@ def sculpt(m, pose):
         ], "charcoal", sides=14, cuts=3, across=(0, 0, 1))
         m.weight = lambda p: (0, clamp(abs(p.x) / 0.59), 0, 0)
         m.loft([
-            (side * 0.015, 0.00, -6.825, 0.34, 0.19), (side * 0.28, 0.02, -6.88, 0.58, 0.20),
-            (side * 0.66, 0.04, -6.78, 0.68, 0.18), (side * 1.21, 0.08, -6.92, 0.52, 0.12),
-            (side * 1.72, 0.11, -7.17, 0.34, 0.08), (side * 2.08, 0.13, -7.42, 0.14, 0.05),
-            (side * 2.20, 0.16, -7.55, 0.015, 0.01),
-        ], "charcoal", sides=16, cuts=3, across=(0, 0, 1))
+            (side * 0.012, 0.00, -6.78, 0.31, 0.19), (side * 0.28, 0.01, -6.88, 0.63, 0.20),
+            (side * 0.71, 0.04, -6.80, 0.73, 0.18), (side * 1.29, 0.10, -6.89, 0.60, 0.13),
+            (side * 1.81, 0.17, -7.09, 0.39, 0.09), (side * 2.19, 0.20, -7.35, 0.18, 0.05),
+            (side * 2.36, 0.18, -7.55, 0.012, 0.01),
+        ], "fluke", sides=16, cuts=3, across=(0, 0, 1))
         m.weight = lambda p: (0, 0, 0, 0)
     # Embed the outside rim in the curved brow. The joint marks the top of the lip.
     x, y, z = spout

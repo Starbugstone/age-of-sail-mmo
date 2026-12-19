@@ -33,13 +33,15 @@ for (const [id, pos, heading, utc, time] of [
       const { wildlife, sightings } = game.inspect();
       return {
         active: wildlife.activeMeshes,
+        errors: wildlife.assetErrors,
         finClearanceM: wildlife.finClearanceM,
         ids: sightings.map((s) => s.speciesId),
       };
     });
     expect(result.ids).toContain(id);
+    expect(result.errors).toEqual([]);
     expect(result.active[id]?.close).toBeGreaterThan(0);
-    if (id === 'blue-shark') expect(result.finClearanceM).toBeGreaterThan(0.08);
+    if (id === 'blue-shark') expect(result.finClearanceM).toBeGreaterThan(0.18);
     await page.screenshot({ path: 'lab-captures/med-wildlife/' + id + '.png' });
   });
 }

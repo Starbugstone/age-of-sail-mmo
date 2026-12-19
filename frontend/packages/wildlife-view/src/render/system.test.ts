@@ -402,7 +402,7 @@ describe('wildlife system', () => {
         const seen = view.inspect();
         expect(seen.animals).toBe(drawn);
         expect(seen.drawCalls).toBeLessThanOrEqual(drawn + 1);
-        if (seen.bursts > 0) blowing++;
+        if (seen.spouts > 0) blowing++;
         if (drawn) {
           highest = Math.max(highest, instance().y);
           lowest = Math.min(lowest, instance().y);
@@ -425,21 +425,28 @@ describe('wildlife system', () => {
 
   it('raises a sperm whale to blow, then lifts the flukes clear and submerges fully', () => {
     const { view, frame, instance } = single('sperm-whale', [500, -0.12, 400, 0, 0, 0, 0, POSE_STATES.indexOf('swim')]);
-    let highestTail = -Infinity,
+    let highBack = 0,
+      runoff = 0,
+      highestTail = -Infinity,
       deepestTail = Infinity,
       blows = 0;
     for (let t = 0; t < 23; t += 0.125) {
       view.update(frame(t));
       const { y, pitch, scale } = instance();
+      expect(scale * 15.1).toBeGreaterThan(18);
+      if (y + 1.24 * scale > 1.12) highBack++;
       const tail = y - Math.sin(pitch) * scale * 7.3;
       highestTail = Math.max(highestTail, tail);
       deepestTail = Math.min(deepestTail, tail);
-      if (view.inspect().bursts) {
+      if (tail > 1.7 && view.inspect().bursts > 0) runoff++;
+      if (view.inspect().spouts) {
         expect(pitch).toBeGreaterThan(-0.1);
         blows++;
       }
     }
     expect(blows).toBeGreaterThan(15);
+    expect(highBack * 0.125).toBeGreaterThan(4);
+    expect(runoff).toBeGreaterThan(4);
     expect(highestTail).toBeGreaterThan(1.7);
     expect(deepestTail).toBeLessThan(-1.6);
     view.dispose();
@@ -449,12 +456,14 @@ describe('wildlife system', () => {
     const top = sea.heightAt!(500, -200, 1);
     for (const [depth, wake] of [
       [0.24, 1],
-      [0.43, 0],
+      [0.42, 1],
+      [0.54, 0],
       [0.7, 0],
     ] as const) {
       const { view, frame } = single('blue-shark', [500, top - depth, -200, 0, 0, 0, 0, POSE_STATES.indexOf('swim')]);
       view.update(frame(1));
       expect(view.inspect().bursts).toBe(wake);
+      if (depth === 0.24) expect(view.inspect().finClearanceM).toBeGreaterThan(0.2);
       view.update(frame(1, true));
       expect(view.inspect().bursts).toBe(0);
       view.dispose();

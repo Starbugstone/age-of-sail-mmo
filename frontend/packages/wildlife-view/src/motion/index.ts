@@ -47,10 +47,11 @@ import {
   type WildlifeMotionOptions,
 } from '../pose';
 import { ShipCompany, createFishGlide, flightSpec, flyingFishGlide } from './company';
+import { ADULT_LENGTH_M, SIZE_VARIATION } from '../pelagic';
 
-// A five-second porpoising cycle with a short excursion through the waterline.
+// Individuals vary the time between leaps, but keep the same brief stroke through the surface.
 const DOLPHIN_PERIOD_SEC = 5;
-const DOLPHIN_STROKE_SEC = 1.35;
+const DOLPHIN_STROKE_SEC = 1.52;
 const DOLPHIN_SWIM_DEPTH_M = 0.62;
 const TAU = 2 * Math.PI;
 const swim = POSE_STATES.indexOf('swim'),
@@ -423,26 +424,28 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       g.rideStart === Infinity
     )
       g.rideStart = utc;
+    let riding = 0;
+    const sx = Math.sin(ship.headingRad),
+      sz = Math.cos(ship.headingRad);
     if (g.kind === 'dolphin' && Number.isFinite(g.rideStart) && !ctx.reducedMotion) {
       const age = utc - g.rideStart,
         duration = 30 + g.phase * 60;
-      const weight = smooth(age / 8) * smooth((duration - age) / 12);
-      const bx = ship.pos.x + Math.sin(ship.headingRad) * 16,
-        bz = ship.pos.z + Math.cos(ship.headingRad) * 16;
-      pos.x += (bx - pos.x) * weight;
-      pos.z += (bz - pos.z) * weight;
+      riding = smooth(age / 8) * smooth((duration - age) / 12);
+      const bow = (ship.hull?.lengthM ?? 27) / 2 + 5;
+      pos.x += (ship.pos.x + sx * bow - pos.x) * riding;
+      pos.z += (ship.pos.z + sz * bow - pos.z) * riding;
       pos.headingRad +=
-        Math.atan2(Math.sin(ship.headingRad - pos.headingRad), Math.cos(ship.headingRad - pos.headingRad)) * weight;
+        Math.atan2(Math.sin(ship.headingRad - pos.headingRad), Math.cos(ship.headingRad - pos.headingRad)) * riding;
     }
     // A small meander about the shared lane. Derive yaw from its tangent so the
     // snout leads the body through each turn, without moving the scheduled track.
     const shark = g.species.id === 'blue-shark';
     const turn = TAU * (utc / 19 + g.phase);
     if (shark && !ctx.reducedMotion && g.event.track.kind === 'lane') {
-      const sway = 0.6 * Math.sin(turn);
+      const sway = 1.25 * Math.sin(turn);
       pos.x += Math.cos(pos.headingRad) * sway;
       pos.z -= Math.sin(pos.headingRad) * sway;
-      pos.headingRad += Math.atan2(0.6 * (TAU / 19) * Math.cos(turn), Math.max(0.7, g.event.track.speedMs));
+      pos.headingRad += Math.atan2(1.25 * (TAU / 19) * Math.cos(turn), Math.max(0.7, g.event.track.speedMs));
     }
     const bird = g.kind === 'bird',
       grounded = g.kind === 'land' || g.kind === 'seal';
@@ -455,7 +458,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       lastSampledIndex = -2;
     const aquatic = !bird && !grounded;
     if (aquatic && samplesUsed >= cap) return;
-    const centreHeight = aquatic ? sample(pos.x, pos.z, t) : 0;
+    const centreHeight = aquatic && riding === 0 ? sample(pos.x, pos.z, t) : 0;
     const count = Math.min(
       flightLine ? Math.min(6, g.event.count) : g.event.count,
       budget.animals - animals,
@@ -463,16 +466,35 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     );
     const n = ctx.reducedMotion && bird ? Math.ceil(count / 2) : count;
     const whales = g.species.behaviours.includes('blow');
+    const dolphin = g.kind === 'dolphin';
+    const maxLength = (ADULT_LENGTH_M[g.species.id] ?? 2.2) * (1 + SIZE_VARIATION);
     for (let i = 0; i < n; i++) {
-      const clock = g.kind === 'dolphin' ? utc / DOLPHIN_PERIOD_SEC : t / 9;
-      const f = (clock + g.phase + i * 0.381966) % 1,
-        phase = f < 0 ? f + 1 : f;
+      const period = dolphin ? DOLPHIN_PERIOD_SEC + 0.6 * Math.sin(TAU * g.phase + 2.4 * i) : 9;
+      const clock = dolphin ? (utc - g.event.startUtcSec) / period : t / period;
+      const stroke = clock + g.phase + i * 0.381966;
+      const phase = stroke - Math.floor(stroke);
       // Whales need a clear fluke span. Followers hold station off opposite
       // quarters instead of occupying the same water as the leader.
-      const spacing = whales ? (i === 0 ? 0 : 13 + 3 * i) : Math.min(9, Math.sqrt(i) * 2.5);
+      const spacing = whales ? Math.ceil(i / 2) * (maxLength + 1.5) : Math.min(9, Math.sqrt(i) * 2.5);
       const angle = whales ? pos.headingRad + (i % 2 ? 2.2 : -2.2) : i * 2.39996 + g.phase * TAU;
-      const x = flightLine ? pos.x - i * stepX : pos.x + Math.sin(angle) * spacing,
+      let x = flightLine ? pos.x - i * stepX : pos.x + Math.sin(angle) * spacing,
         z = flightLine ? pos.z - i * stepZ : pos.z + Math.cos(angle) * spacing;
+      let heading = pos.headingRad;
+      if (riding > 0) {
+        // Pair off on either bow. Outer riders drop back and weave just outside
+        // the bow wave, leaving the view down the bowsprit clear.
+        const side = i % 2 ? -1 : 1;
+        const rank = Math.floor(i / 2);
+        const arc = TAU * (utc / 7.5 + i * 0.382 + g.phase);
+        const row = rank % 4;
+        const aft = 3.65 * row + 1.25 * Math.sin(arc) + 0.6 * side;
+        const offset = row === 0 ? 2.1 : (ship.hull?.beamM ?? 7.1) / 2 + 2.4 + (row - 1) * 1.8;
+        const across = side * (offset + 4.1 * Math.floor(rank / 4) + 0.65 * Math.cos(arc));
+        x += (pos.x + sz * across - sx * aft - x) * riding;
+        z += (pos.z - sx * across - sz * aft - z) * riding;
+        const speed = ship.speedMs - 1.25 * (TAU / 7.5) * Math.cos(arc);
+        heading -= riding * side * Math.atan2(0.65 * (TAU / 7.5) * Math.sin(arc), Math.max(1, speed));
+      }
       const bed = world.elevationAt(x, z);
       if (x < world.bounds.minX || x >= world.bounds.maxX || z < world.bounds.minZ || z >= world.bounds.maxZ) continue;
       if (
@@ -526,22 +548,22 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         if (bed >= -0.4) continue;
         // Each dolphin crosses its own waterline. When its sample cannot be paid for,
         // omit that individual instead of reusing a neighbouring crest or trough.
-        const dolphin = g.kind === 'dolphin';
-        if (dolphin && i > 0 && samplesUsed >= cap) break;
+        if (dolphin && (i > 0 || riding > 0) && samplesUsed >= cap) break;
         const surface =
-          i && (dolphin || distance < budget.full.swimmer) && samplesUsed < cap ? sample(x, z, t) : centreHeight;
+          (i || riding > 0) && (dolphin || distance < budget.full.swimmer) && samplesUsed < cap
+            ? sample(x, z, t)
+            : centreHeight;
+        g.batch.waterline[g.batch.count] = surface;
         if (dolphin && bed + 0.15 > surface - DOLPHIN_SWIM_DEPTH_M) continue;
         y = surface - 0.12;
         let gap = distance;
-        if ((whales || shark) && ship.hull) {
+        if ((whales || shark || dolphin) && ship.hull) {
           // Project this animal's length onto the ship's axes. Only the local
           // surfacing changes, so captains still share the scheduled track.
           const dx = x - ship.pos.x,
             dz = z - ship.pos.z;
-          const sx = Math.sin(ship.headingRad),
-            sz = Math.cos(ship.headingRad);
-          const angle = pos.headingRad - ship.headingRad;
-          const half = shark ? 1.6 : g.species.id === 'fin-whale' ? 10.7 : 8.1;
+          const angle = heading - ship.headingRad;
+          const half = maxLength / 2;
           const fore = Math.abs(dx * sx + dz * sz) - ship.hull.lengthM / 2 - half * Math.abs(Math.cos(angle));
           const side = Math.abs(dx * sz - dz * sx) - ship.hull.beamM / 2 - half * Math.abs(Math.sin(angle));
           gap = Math.hypot(Math.max(0, fore), Math.max(0, side));
@@ -554,10 +576,11 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
             y -= 5 * avoid;
           }
         } else if (shark) {
-          // The back stays below the skin of the water. As a ship closes the
-          // shark eases away under it, disappearing completely at close range.
+          // The shoulders occasionally part the surface. The two fins remain
+          // the high points. Inside a boat length the shark can sound clear.
           const retreat = smooth((8 - gap) / 7);
-          const depth = 0.216 + 0.018 * (1 + Math.cos(turn)) + 0.46 * retreat;
+          const skim = ctx.reducedMotion ? 0 : 0.055 * Math.cos(3 * turn) + 0.019 * Math.sin(turn);
+          const depth = 0.203 + skim + 1.18 * retreat;
           if (bed + 0.2 > surface - depth) continue;
           y = surface - depth;
           if (distance < budget.full.swimmer && samplesUsed + 2 <= cap) {
@@ -566,20 +589,29 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
             const slope = (sample(x + dx, z + dz, t) - sample(x - dx, z - dz, t)) / 2.3;
             pitch = Math.atan(Math.max(-0.3, Math.min(0.3, slope)));
           }
-          if (!ctx.reducedMotion) roll = Math.sin(turn) * 0.08;
+          if (!ctx.reducedMotion) roll = Math.sin(turn) * 0.15 + 0.035 * Math.sin(5 * turn);
         } else if (dolphin) {
           y = surface - DOLPHIN_SWIM_DEPTH_M;
-          const progress = (phase * DOLPHIN_PERIOD_SEC) / DOLPHIN_STROKE_SEC;
+          const progress = (phase * period) / DOLPHIN_STROKE_SEC;
           if (progress < 1) {
             // A raised cosine joins level swimming with zero velocity at both ends.
             // Pitch follows its vertical derivative through emergence, crest and re-entry.
-            const rise = ctx.reducedMotion ? 0.72 : 1.2;
+            // Change the height and bank between strokes, while the animal
+            // is level below the surface. No new random state on replay.
+            const variation = 2.4 * Math.floor(stroke) + g.phase * TAU;
+            const rise = ctx.reducedMotion ? 0.72 : 1.37 + 0.18 * Math.sin(5.1 * i + variation);
             y += 0.5 * rise * (1 - Math.cos(TAU * progress));
             const verticalMs = (Math.PI * rise * Math.sin(TAU * progress)) / DOLPHIN_STROKE_SEC;
             const forwardMs = g.event.track.kind === 'lane' ? g.event.track.speedMs : 0;
-            pitch = Math.atan2(verticalMs, Math.max(2, forwardMs));
+            pitch = Math.atan2(verticalMs, Math.max(2.8, forwardMs, ship.speedMs * riding));
+            if (!ctx.reducedMotion) roll = 0.23 * Math.sin(i * 3.82 + variation) * Math.sin(Math.PI * progress) ** 2;
             progressInPose = progress;
             state = leap;
+          }
+          if (gap < 1.6 && ship.hull) {
+            const duck = smooth(1 - gap / 1.6);
+            y += (surface - 1.85 - y) * duck;
+            pitch *= 1 - duck;
           }
         }
         if (g.event.leavesAtUtcSec !== undefined) {
@@ -590,13 +622,14 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         y = Math.max(bed + 0.15, y);
       }
       const slot = g.batch.count++;
+      if (g.batch.diveTracks) g.batch.diveTracks[slot] = g.event.track;
       g.batch.restSurface[slot] = support;
       const offset = slot * POSE_STRIDE,
         data = g.batch.data;
       data[offset] = x;
       data[offset + 1] = y;
       data[offset + 2] = z;
-      data[offset + 3] = pos.headingRad;
+      data[offset + 3] = heading;
       data[offset + 4] = pitch;
       data[offset + 5] = roll;
       data[offset + 6] = progressInPose;

@@ -1,4 +1,4 @@
-import type { QualityPreset, Vec2, WaveSampler, WildlifeSystem, WorldQuery } from '@aos/contracts';
+import type { QualityPreset, Vec2, WaveSampler, WildlifeEvent, WildlifeSystem, WorldQuery } from '@aos/contracts';
 
 /**
  * Internal seam between `motion/` (positions from events, terrain and the wave sampler) and
@@ -52,6 +52,10 @@ export interface PoseBatch {
   readonly data: Float32Array;
   /** One REST_SURFACE value per slot, written alongside the pose each frame. */
   readonly restSurface: Uint8Array;
+  /** Height of each swimmer's sampled wave, shared with the renderer and its spray. */
+  readonly waterline: Float32Array;
+  /** Sperm whales only. Reconstruct the fluke's entry point even on a stepped frame. */
+  readonly diveTracks?: WildlifeEvent['track'][];
 }
 
 export function createPoseBatch(speciesId: string, capacity: number): PoseBatch {
@@ -61,6 +65,8 @@ export function createPoseBatch(speciesId: string, capacity: number): PoseBatch 
     capacity,
     data: new Float32Array(capacity * POSE_STRIDE),
     restSurface: new Uint8Array(capacity),
+    waterline: new Float32Array(capacity),
+    diveTracks: speciesId === 'sperm-whale' ? new Array<WildlifeEvent['track']>(capacity) : undefined,
   };
 }
 

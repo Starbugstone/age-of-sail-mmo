@@ -3,6 +3,7 @@
  * and the priority used when a budget forces a choice. Ids match shared/data/wildlife/species.json.
  */
 import type { WildlifeLodKind as AnimalKind } from '@aos/contracts';
+import { ADULT_LENGTH_M } from '../pelagic';
 import type { MotionClass, MotionParams } from './animation';
 import type { AssetRules } from './asset';
 import { GULL, SHEARWATER, buildBird, type BirdSpec } from './birds';
@@ -88,6 +89,8 @@ export interface SpeciesVisual {
   readonly cycleHz: number;
   /** Body length, metres. */
   readonly lengthM: number;
+  /** Scale from the authored length to the nominal adult length, at every mesh level. */
+  readonly adultScale?: number;
   /** Edge of the impostor card, metres. */
   readonly cardSizeM: number;
   /** Atlas cells: moving (top view for birds, side view for swimmers) and at rest. */
@@ -202,6 +205,7 @@ export function buildCatalogue(): Catalogue {
       params,
       cycleHz,
       lengthM,
+      adultScale: (ADULT_LENGTH_M[id] ?? lengthM) / lengthM,
       cardSizeM,
       cell: side,
       restCell: rest,
@@ -233,7 +237,7 @@ export function buildCatalogue(): Catalogue {
       'bottlenose-dolphin',
       [buildDolphin(DOLPHIN_LODS[0]), buildDolphin(DOLPHIN_LODS[1])],
       DOLPHIN_LENGTH_M,
-      { shape: [DOLPHIN_LENGTH_M, 2.4, DOLPHIN_FLUKE_Z, 0], motion: [0.075, 0.5, 0.115, 0] },
+      { shape: [DOLPHIN_LENGTH_M, 2.4, DOLPHIN_FLUKE_Z, 0], motion: [0.075, 0.5, 0.115, 0], shallows: true },
       1.4,
       0.4,
       { splashes: true },
@@ -252,12 +256,12 @@ export function buildCatalogue(): Catalogue {
         blow: {
           periodSec: 20,
           surfaceSec: 7,
-          // Between blows the back is half a metre under; at the top of a surfacing it stands 0.8 m out.
           cruiseM: WHALE_BACK_M + 0.4,
-          riseM: 1.3,
+          riseM: 1.62,
           radiusM: 1.5,
           heightM: 6,
           aheadM: WHALE_BLOWHOLE_Z,
+          upM: 0.85,
           rangeM: 3000,
         },
       },
@@ -381,7 +385,7 @@ export function buildCatalogue(): Catalogue {
       'striped-dolphin',
       [buildDolphin(DOLPHIN_LODS[0], true), buildDolphin(DOLPHIN_LODS[1], true)],
       DOLPHIN_LENGTH_M,
-      { shape: [DOLPHIN_LENGTH_M, 2.4, DOLPHIN_FLUKE_Z, 0], motion: [0.075, 0.5, 0.115, 0] },
+      { shape: [DOLPHIN_LENGTH_M, 2.4, DOLPHIN_FLUKE_Z, 0], motion: [0.075, 0.5, 0.115, 0], shallows: true },
       1.4,
       0.4,
       { splashes: true },
@@ -391,9 +395,9 @@ export function buildCatalogue(): Catalogue {
       'blue-shark',
       [buildSwimmer(BLUE_SHARK, 0), buildSwimmer(BLUE_SHARK, 1)],
       3,
-      { shape: [3, 2.8, -0.94, 1], motion: [0.08, 0, 0, 0] },
+      { shape: [3, 2.8, -0.94, 1], motion: [0.1, 0, 0, 0], shallows: true },
       0.85,
-      0.3,
+      0.43,
       { splashes: true },
       { boundM: 1.7, atlas: [704, 544, 320, 192], triangles: [3000, 800, 270] },
     ),
@@ -410,7 +414,7 @@ export function buildCatalogue(): Catalogue {
           periodSec: 23,
           surfaceSec: 10,
           cruiseM: 1.8,
-          riseM: 1.25,
+          riseM: 1.77,
           radiusM: 1.3,
           heightM: 4,
           aheadM: 6.9,

@@ -121,7 +121,10 @@ export function createTurntable(canvas: HTMLCanvasElement, assets?: AssetSource)
   const focus = new Vector3();
   const flat = (): number => 0;
   /** Metres between neighbours in a row: room for the animal's own length or span. */
-  const spacing = (row: number): number => Math.max(SPACING_M, 1.15 * (renderer.species[row]?.cardSizeM ?? 0));
+  const spacing = (row: number): number => {
+    const species = renderer.species[row];
+    return Math.max(SPACING_M, 1.15 * (species?.cardSizeM ?? 0) * (species?.adultScale ?? 1));
+  };
 
   /** Poses the one row a view looks at: the others would stand in its background. */
   function pose(timeSec: number, shown: number): void {

@@ -9,12 +9,13 @@
  * - bird: cycle (0–1), flap amount (0 glide … 1 full beat), pose (0 spread … 1 second pose … 2
  *   third pose), and walk (legs stride with the cycle)
  * - swimmer: cycle (0–1), stroke amount, arch (1 rolled over the surface, negative: ends raised),
- *   hauled out (0 … 1 second pose)
+ *   hauled out (0 … 1 second pose) or the sampled waterline for shallow swimmers
  * - walker: cycle (0–1), stride amount, graze (0 head up … 1 second pose, muzzle down), and the
  *   ground under the feet (`packGround`)
  * - impostor: wing bend (radians), atlas cell, unused, unused
  */
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import { Material } from '@babylonjs/core/Materials/material';
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
@@ -42,6 +43,8 @@ export function packGround(ahead: number, right: number): number {
 
 /** Shape and motion constants for one material; see the shader for each class's meaning. */
 export interface MotionParams {
+  /** Show the top layer of this swimmer through the water using its own animated geometry. */
+  readonly shallows?: boolean;
   readonly shape: readonly [number, number, number, number];
   readonly motion: readonly [number, number, number, number];
 }
@@ -84,7 +87,9 @@ const BIRD_NORMAL = `
 `;
 const SWIMMER = `
   // Hauled out: the body as it lies on the rock. The arch still lifts the head and the hind flippers.
-  positionUpdated=mix(positionUpdated,wildRest,wildPose.w);
+  #ifndef AOS_WILD_SHALLOWS
+    positionUpdated=mix(positionUpdated,wildRest,wildPose.w);
+  #endif
   float along=wildAnim.x;
   float cycle=6.2831853*wildPose.x+wildShape.y*along;
   // The stroke grows from the flippers to the flukes; the arch drops both ends for a roll or a leap.
@@ -95,15 +100,42 @@ const SWIMMER = `
   float sweep=wildShape.x*stroke*sin(cycle);
   positionUpdated.x+=wildShape.w*sweep;
   positionUpdated.y+=(1.-wildShape.w)*sweep-wildShape.x*arch*along*along;
-  wildTurn=2.*((1.-wildShape.w)*stroke*wildShape.y*cos(cycle)-2.*arch*along);
+  // Differentiate the growing stroke as well as its travelling phase. The
+  // reflection now follows the swept caudal fin as it crosses the sun.
+  wildTurn=2.*(stroke*wildShape.y*cos(cycle)-1.6*wildPose.y*wildMotion.x*aft*sin(cycle)-2.*arch*along);
   // Flukes pitch a quarter cycle ahead of the tail stock.
   float pitch=wildAnim.y*wildPose.y*wildMotion.y*cos(cycle);
   positionUpdated.y+=(wildShape.z-positionUpdated.z)*pitch;
   wildTurn-=pitch;
 `;
 const SWIMMER_NORMAL = `
-  normalUpdated=mix(normalUpdated,wildRestN,wildPose.w);
-  normalUpdated=normalize(vec3(normalUpdated.x,normalUpdated.y,normalUpdated.z-wildTurn*normalUpdated.y));
+  #ifndef AOS_WILD_SHALLOWS
+    normalUpdated=mix(normalUpdated,wildRestN,wildPose.w);
+  #endif
+  normalUpdated=normalize(vec3(normalUpdated.xy,normalUpdated.z-wildTurn*mix(normalUpdated.y,normalUpdated.x,wildShape.w)));
+`;
+
+// Keep the skinned silhouette, UVs and tail stroke at their projected positions
+// through the opaque sea. Pull only the depth test towards the eye for the top
+// layer of water, capped so a swell or the hull can still hide the swimmer.
+const SHALLOW_VERTEX = `
+  #ifdef AOS_WILD_SHALLOWS
+    vec3 ray=vEyePosition.xyz-finalWorld[3].xyz;
+    float reach=max(.01,length(ray));
+    float angle=clamp(ray.y/reach,0.,1.);
+    float flank=wildShape.w;
+    float wave=wildPose.w+flank*finalWorld[2].y*positionUpdated.z;
+    float transmission=smoothstep(.04,.31,angle)*(1.-smoothstep(68.,115.,reach));
+    vWildWater=vec3(wave-worldPos.y,transmission,flank);
+    float bias=min(2.1,.60/max(.08,angle))*transmission;
+    vec4 shifted=viewProjection*vec4(worldPos.xyz+ray*min(.24,bias/reach),1.);
+    gl_Position.z=shifted.z*gl_Position.w/max(.001,shifted.w);
+    // Refraction at small creases of the moving sea. Taper it all the way
+    // out where the fin and back emerge.
+    float bend=transmission*smoothstep(0.,.32,vWildWater.x);
+    vec2 ripple=sin(worldPos.xz*vec2(8.7,14.4)+worldPos.zx*vec2(5.3,-4.8));
+    gl_Position.xy+=bend*vec2(.018,.034)*ripple;
+  #endif
 `;
 const WALKER = `
   positionUpdated=mix(positionUpdated,wildRest,wildPose.z);
@@ -181,6 +213,32 @@ const SHEEN = `
     float wildRim=1.-max(dot(wildN,viewDirectionW),0.);
     float wildSky=max(wildN.y,0.);
     color.rgb+=wildEye.w*(.8*wildRim*wildRim*wildRim*(.4+.6*wildSky)+.3*wildSky*wildSky*wildSky*wildSky)*vFogColor;
+    vec3 halfLight=normalize(viewDirectionW+wildKey.xyz);
+    float streak=pow(max(0.,dot(wildN,halfLight)),46.);
+    color.rgb+=wildEye.w*streak*(1.-wildKey.w)*vFogColor;
+  #endif
+  #ifdef AOS_WILD_SHALLOWS
+    float under=vWildWater.x;
+    float through=vWildWater.y;
+    float shark=vWildWater.z;
+    // Narrow, uneven waterline. The deeper flank loses warm light first and
+    // the reflected sky takes over when seen at a shallow angle.
+    float fold=sin(dot(vPositionW.xz,vec2(4.7,9.3))+1.2*sin(dot(vPositionW.xz,vec2(16.2,-4.))));
+    float wet=smoothstep(-.018,.044,under+.015*fold);
+    float clear=1.-smoothstep(.045,.65,under+.045*fold);
+    float light=dot(color.rgb,vec3(.25,.55,.2));
+    vec3 blue=vec3(.03,.18,.24)+vec3(.25,.42,.46)*light;
+    float caustic=(.5+.5*fold)*(.45+.55*max(0.,wildN.y));
+    vec3 layer=mix(color.rgb*vec3(.54,.91,.94),blue,.48+.14*caustic);
+    layer+=vec3(.06,.14,.12)*caustic*(.55+.45*shark);
+    #ifdef FOG
+      layer*=min(1.,.12+1.55*vFogColor.g);
+      float crest=1.-smoothstep(.008,.045+fwidth(under),abs(under+.019*fold));
+      color.rgb+=vFogColor*crest*(.18+.16*fold)*through;
+    #endif
+    color.rgb=mix(color.rgb,layer,wet);
+    color.a*=mix(1.,through*clear*mix(.56,.72,shark)*(.85+.15*fold),wet);
+    if(color.a<.02) discard;
   #endif
 `;
 
@@ -208,7 +266,20 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
     private readonly atlas: BaseTexture | null = null,
   ) {
     // Babylon caches the compiled effect by defines; each class has its own attributes and code.
-    super(material, 'Wildlife motion', 303, { [`AOS_WILD_${motionClass.toUpperCase()}`]: true }, true, true);
+    super(
+      material,
+      'Wildlife motion',
+      303,
+      {
+        [`AOS_WILD_${motionClass.toUpperCase()}`]: true,
+        AOS_WILD_SHALLOWS: !!params.shallows,
+      },
+      true,
+      true,
+    );
+    if (params.shallows) {
+      material.transparencyMode = Material.MATERIAL_ALPHABLEND;
+    }
   }
 
   /** Camera position and the angle one pixel subtends, for the impostors' minimum size. */
@@ -265,6 +336,9 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
     if (stage === 'vertex')
       return {
         CUSTOM_VERTEX_DEFINITIONS: `
+          #ifdef AOS_WILD_SHALLOWS
+            varying vec3 vWildWater;
+          #endif
           attribute vec4 ${ANIM_KIND}; attribute vec4 ${POSE_KIND};
           ${card ? '' : `attribute vec3 ${REST_KIND}; attribute vec3 ${REST_NORMAL_KIND};`}
           ${c === 'bird' ? `attribute vec3 ${PERCH_KIND}; attribute vec3 ${PERCH_NORMAL_KIND};` : ''}
@@ -273,12 +347,19 @@ export class WildlifeMotionPlugin extends MaterialPluginBase {
           c === 'bird' ? BIRD : c === 'swimmer' ? SWIMMER : c === 'walker' ? WALKER : IMPOSTOR,
         CUSTOM_VERTEX_UPDATE_NORMAL:
           c === 'bird' ? BIRD_NORMAL : c === 'swimmer' ? SWIMMER_NORMAL : c === 'walker' ? WALKER_NORMAL : '',
+        CUSTOM_VERTEX_MAIN_END: c === 'swimmer' ? SHALLOW_VERTEX : '',
       };
     if (stage !== 'fragment') return {};
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: card
         ? 'uniform sampler2D wildAtlas; varying vec2 vWildUV; varying float vWildCut;'
-        : '',
+        : c === 'swimmer'
+          ? `
+          #ifdef AOS_WILD_SHALLOWS
+            varying vec3 vWildWater;
+          #endif
+        `
+          : '',
       // A card has no useful normal of its own: light it from above and from the viewer's side.
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: card
         ? `

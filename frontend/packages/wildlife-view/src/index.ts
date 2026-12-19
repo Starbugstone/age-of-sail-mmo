@@ -88,6 +88,7 @@ export interface WildlifeInspection {
   readonly posed: number;
   readonly impostors: number;
   readonly bursts: number;
+  readonly spouts: number;
   readonly finClearanceM: number;
   /** Animals in range that the animal cap left out. */
   readonly culled: number;
@@ -243,6 +244,7 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
         posed: motion.animals,
         impostors: stats.impostors,
         bursts: stats.bursts,
+        spouts: stats.spouts,
         finClearanceM: stats.finClearanceM,
         culled: stats.culled,
         unknown: stats.unknown,
