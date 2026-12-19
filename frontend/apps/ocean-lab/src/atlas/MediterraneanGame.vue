@@ -157,8 +157,15 @@ const phone = matchMedia(
 );
 const compact = ref(phone.matches);
 const menu = ref(false);
+const helmMinimized = ref(false);
+const minimized = computed(() => compact.value && helmMinimized.value && !menu.value);
+const helmToggle = ref<HTMLButtonElement>();
 const menuButton = ref<HTMLButtonElement>();
 const tools = ref<HTMLDivElement>();
+function toggleHelm() {
+  game?.steer(0);
+  helmMinimized.value = !helmMinimized.value;
+}
 async function openMenu(wind = false) {
   game?.steer(0);
   menu.value = true;
@@ -176,7 +183,8 @@ function resizeHud() {
 }
 function closeMenu() {
   menu.value = false;
-  menuButton.value?.focus({ preventScroll: true });
+  if (minimized.value) void nextTick(() => helmToggle.value?.focus({ preventScroll: true }));
+  else menuButton.value?.focus({ preventScroll: true });
 }
 const geo = computed(() => (ship.value ? coordinates(ship.value.pos) : null));
 const town = computed(() => ship.value?.nearby.town);
@@ -318,6 +326,7 @@ async function land(place: Town, preview?: EnvironmentState) {
       if (epoch !== ship.value.epoch || town.value?.id !== place.id || dockingAdvice(ship.value))
         throw Error('The ship moved. Try docking again.');
       game.moor();
+      helmMinimized.value = false;
       docked.value = place;
     } catch (e) {
       dockError.value = e instanceof Error ? e.message : 'Could not dock. Try again.';
@@ -558,7 +567,7 @@ onBeforeUnmount(() => {
   <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
   <main
     class="sailing"
-    :class="{ online, compact, expanded: menu }"
+    :class="{ online, compact, expanded: menu, minimized }"
     :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
     aria-label="Mediterranean sailing"
   >
@@ -602,6 +611,8 @@ onBeforeUnmount(() => {
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
       <MobileTools
         v-if="compact"
+        v-show="!minimized"
+        id="ship-shortcuts"
         :docked="!!docked"
         :contacts="ship.contacts.length"
         :pirates="pirates"
@@ -631,6 +642,42 @@ onBeforeUnmount(() => {
           <span class="menu-title">{{ menu ? 'Close' : 'Menu' }}</span>
         </button>
       </MobileTools>
+      <button
+        v-if="compact"
+        v-show="!menu"
+        ref="helmToggle"
+        type="button"
+        class="helm-toggle"
+        aria-controls="sailing-helm ship-shortcuts"
+        :aria-expanded="!minimized"
+        :aria-label="minimized ? 'Show command panel' : 'Minimize command panel'"
+        :title="minimized ? 'Show command panel' : 'Minimize command panel'"
+        :aria-description="
+          minimized ? ship.message || (pirates ? shipsLabel : ship.target ? 'Pilot active' : undefined) : undefined
+        "
+        @click="toggleHelm"
+      >
+        <svg
+          viewBox="0 0 32 32"
+          width="32"
+          height="32"
+          aria-hidden="true"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <g v-if="minimized">
+            <circle cx="16" cy="16" r="10" />
+            <path d="M16 2v28M2 16h28M6 6l20 20M6 26 26 6" />
+            <circle cx="16" cy="16" r="3" fill="var(--sea-ink)" />
+          </g>
+          <path v-else d="m8 11 8 8 8-8M8 24h16" />
+        </svg>
+        <span v-if="minimized && (ship.message || pirates)" class="flag" aria-hidden="true">!</span>
+        <span v-else-if="minimized && ship.target" class="flag" aria-hidden="true">◆</span>
+      </button>
       <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
         <section v-show="expanded" class="location plaque" :data-port="town?.id">
           <span v-if="compact" class="sea-label">{{ ship.seaBasin }}</span>
@@ -955,7 +1002,7 @@ onBeforeUnmount(() => {
             <span>{{ action.label }}</span>
           </button>
         </div>
-        <section v-show="!menu" class="helm plaque" aria-label="Helm">
+        <section v-show="!menu && !minimized" id="sailing-helm" class="helm plaque" aria-label="Helm">
           <Teleport to="#mobile-course" :disabled="!compact">
             <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
               <span>{{ ship.awayNote }}</span>

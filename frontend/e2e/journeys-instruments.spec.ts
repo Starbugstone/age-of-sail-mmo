@@ -25,6 +25,8 @@ test('phone sailing keeps just the helm, dial and menu over the water', async ({
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const menu = button('Sailing menu');
   const compass = button('Compass and wind');
+  const minimize = button('Minimize command panel');
+  const restore = button('Show command panel');
   await expect(menu).toBeVisible({ timeout: 80000 });
   const readings = page.getByTestId('hud-wind');
   const map = page.getByTestId('minimap');
@@ -90,6 +92,17 @@ test('phone sailing keeps just the helm, dial and menu over the water', async ({
       expect(await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight - 90)?.id)).toBe(
         'renderCanvas',
       );
+    await expect(minimize).toHaveAttribute('aria-expanded', 'true');
+    await minimize.tap();
+    await expect(restore).toHaveAttribute('aria-expanded', 'false');
+    await expect(restore).toBeInViewport({ ratio: 1 });
+    await expect(page.getByRole('region', { name: 'Helm' })).toBeHidden();
+    await expect(page.getByRole('navigation', { name: 'Ship controls' })).toBeHidden();
+    await expect(quickDock).toBeVisible();
+    await expect(compass).toBeVisible();
+    await restore.tap();
+    await expect(menu).toBeVisible();
+    await expect(controls).toHaveCount(6);
     await compass.tap();
     await expect(quickDock).toBeHidden();
     await expect(readings).toBeInViewport();
@@ -98,8 +111,8 @@ test('phone sailing keeps just the helm, dial and menu over the water', async ({
     await expect(menu).toBeFocused();
     await expect(quickDock).toBeVisible();
   }
-  // Dock directly from the mobile quick-action button without opening the menu,
-  // and verify the split landscape helm lets a docked captain return to sea.
+  // Boarding restores the berth controls even after docking with the helm minimized.
+  await minimize.tap();
   await visit.tap();
   await page.getByTestId('port-board').tap({ timeout: 60000 });
   await button('Undock').tap({ timeout: 60000 });
@@ -119,11 +132,19 @@ test('phone sailing keeps just the helm, dial and menu over the water', async ({
   await menu.tap();
   const inset = map.locator('canvas');
   const box = (await inset.boundingBox())!;
-  await inset.tap({ position: { x: box.width * (0.5 + 942 / 3400), y: box.height / 2 + (825 * box.width) / 3400 } });
+  // Open water southeast of Venice, inside the shorter portrait inset.
+  await inset.tap({ position: { x: box.width * 0.75, y: box.height * 0.75 } });
   await expect(map).toBeHidden();
   const eta = page.getByTestId('waypoint-eta');
   await expect(page.getByTestId('compass-waypoint')).toBeVisible({ timeout: 15000 });
   await expect(eta).toBeHidden();
+  await minimize.tap();
+  await expect(page.getByTestId('compass-waypoint')).toBeVisible();
+  await compass.tap();
+  await expect(eta).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(restore).toBeFocused();
+  await restore.press('Enter');
   await menu.tap();
   await expect(eta).toBeVisible();
   await page.keyboard.press('Escape');

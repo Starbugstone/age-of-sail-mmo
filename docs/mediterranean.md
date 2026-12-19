@@ -59,7 +59,9 @@ Open-sea and coastal passages run deterministic **Mediterranean wildlife** (`@ao
 
 On desktop, **Menu** beside the town name opens coordinates, landmarks, fishing, account links, weather credits and settings. The ship icon and count open **Nearby ships**. The compass and wind stay in view.
 
-On phones, tap **☰** for the nearest town, **Dock**, **Nearby ships**, the minimap, **Open chart**, waypoint details and **Settings**. Tap the compass to go straight to the wind readings. A diamond on the menu button marks an active course. An exclamation mark means an order needs attention. Tap outside the menu, tap **×** or press Escape to return to the helm without changing the course. The bottom controls split into two groups in landscape to leave the ship in view.
+On phones, tap the **down arrow** beside **Menu** to minimize the command panel. Tap the **ship’s wheel** at the bottom right to restore it. The compass and quick actions for fishing, docking and rowing clear stay available. Minimizing keeps the pilot on course and leaves lines in the water. Boarding after docking restores the berth controls.
+
+Tap **Menu** for the nearest town, **Dock**, **Nearby ships**, the minimap, **Open chart**, waypoint details and **Settings**. Tap the compass to go straight to the wind readings. A diamond on the menu button or wheel marks an active course. An exclamation mark signals a message or nearby pirates. Tap outside the menu, tap **×** or press Escape to return to the helm without changing the course. The bottom controls split into two groups in landscape to leave the ship in view.
 
 The compass stays north-up as the camera turns. The pale needle shows heading and the gold diamond marks the active waypoint. The blue arrow points downwind. Read **Wind from** for the source bearing, speed in knots and Beaufort force. The striped sector marks headings too close to the wind for the sails to drive the ship.
 
