@@ -1,0 +1,37 @@
+{
+  "plan": "riva",
+  "mirror": false,
+  "style": "courtyard",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "level",
+  "fronts": ["garden", "depot"],
+  "paint": {
+    "shutter": "#1d727b",
+    "banner": "#c45927",
+    "tiles": "#c98749",
+    "copper": "#347e85"
+  },
+  "landmark": {
+    "mesh": "qaitbay",
+    "name": "Citadel of Qaitbay",
+    "x": -3,
+    "z": 62,
+    "scale": 1.91,
+    "yaw": 0.27,
+    "base": 7.3,
+    "viewY": 12
+  },
+  "quay": "Citadel Quay",
+  "street": "Cotton Walk",
+  "market": {
+    "name": "Mariam",
+    "place": "Cotton exchange",
+    "good": "cotton",
+    "greetings": [
+      "The bales at the front came downriver. Mind the twine, it bites harder than it looks.",
+      "Those four towers make a fine mark for a helmsman. I steer by the smell of the dye pots.",
+      "We sew a different stitch for each shipper. Look here, three little waves for my uncle."
+    ]
+  }
+}

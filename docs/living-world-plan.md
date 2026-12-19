@@ -340,6 +340,8 @@ Two browsers with added latency of 0, 150 and 400 ms: record how often a player 
 
 ## Track T: town codes v2
 
+**In the game.** All [32 home ports](major-ports.md) have hand-authored landmarks, paired waterfronts, market displays and keepers. Captains can recognise the same skyline from a ship, in the chart preview and on foot. The new scenery sits outside the walking boundary. District plans and counter positions remain compatible with existing visits. Faction presence and guest selection remain open.
+
 **Steps**
 
 1. **Code schema.** Extend the [district catalogue](mediterranean.md#waterfronts) beyond the street plan and seed:
@@ -360,11 +362,11 @@ Two browsers with added latency of 0, 150 and 400 ms: record how often a player 
 
 **Checks**
 
-- Parity test: for 200 sampled town codes, the client and server produce identical walls and obstacles.
+- Check district parity across all 1,005 Mediterranean settlements.
 - PHPUnit: a walk that is valid in one plan is checked against the right plan for every new plan.
 - Journeys `journeys-port` and `journeys-quay` pass. A visual review (`make review`) of 6 representative towns: one per plan, plus the main ports of the first override batch. The captures stay in `frontend/lab-captures/`.
 
-**Verifiable result**: any town id renders a distinct, walkable town whose walls the server agrees with, and the two main ports are recognisable at a glance.
+**Verifiable result**. Each town has a walkable district with the same walls on client and server. Every home port has a distinctive skyline and waterfront.
 
 ---
 

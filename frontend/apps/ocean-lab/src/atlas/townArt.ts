@@ -1,5 +1,6 @@
 import type { QualityPreset } from '@aos/contracts';
 import { Masonry, tau } from '../port/artMesh';
+import type { Frontage } from '../port/district';
 import { quayKit } from '../port/artQuay';
 import { randomFor, type Plan } from './town';
 import { tideCourse, weed } from './tideLine';
@@ -106,7 +107,11 @@ export function lighter(m: Masonry, cloth: number, sail: boolean) {
   flag(m, 0.31, 6.56, 0, 0.46, cloth);
 }
 
-function pier(m: Masonry, x: number, random: () => number) {
+/** Cargo hoists by the warehouses, shelter over the market goods and a
+ * signal mast at the fort. All fit on the same nine-metre landing. */
+function pier(m: Masonry, x: number, random: () => number, plan: Plan) {
+  const front: Frontage | undefined = plan.fronts?.[x < 0 ? 0 : 1];
+  const p = plan.palette;
   m.place(x, 0, 0, () => {
     m.box(timber, 0, -0.51, -9.6, 7.2, 0.51, 9.3);
     for (let i = 0; i < 23; i++) m.box(0xae744a, 0, -0.15, -5.24 - 0.4 * i, 7.4, 0.22, 0.39, 0.82 + random() * 0.33);
@@ -128,6 +133,91 @@ function pier(m: Masonry, x: number, random: () => number) {
         m.box(0xa37042, s * 2.35, 0.66, z, 1.61, 1.35, 1.4, 0.8 + random() * 0.4);
         for (const band of [-0.54, 0.54]) m.box(iron, s * 2.35 + band, 0.65, z, 0.11, 1.38, 1.43);
       }
+    }
+    if (front === 'souk' || front === 'garden' || front === 'han') {
+      const cloth = front === 'garden' ? p.shutter : p.banner;
+      for (const s of [-1, 1]) {
+        for (const z of [-5.7, -12.1]) m.box(timber, s * 3.18, 1.88, z, 0.14, 3.8, 0.14);
+        m.box(timber, s * 3.19, 3.65, -8.9, 0.26, 0.23, 7.36);
+        const hem = (j: number, t: number): [number, number, number] => [
+          s * t * 3.56,
+          5.63 - 2.14 * t - 0.38 * Math.sin(t * Math.PI),
+          -12.72 + j * 0.69,
+        ];
+        for (let i = 0; i < 11; i++)
+          for (let j = 0; j < 4; j++)
+            m.face(
+              i % 2 ? 0xf9dfaa : cloth,
+              hem(i, j / 4),
+              hem(i + 1, j / 4),
+              hem(i + 1, (j + 1) / 4),
+              hem(i, (j + 1) / 4),
+            );
+      }
+      for (const z of [-5.71, -12.12]) m.box(timber, 0, 2.8, z, 0.15, 5.61, 0.15);
+      m.box(timber, 0, 5.59, -8.91, 0.23, 0.22, 7.83);
+      return;
+    }
+    if (front === 'rampart' || front === 'mills' || front === 'stoa') {
+      m.turn(
+        p.stone,
+        0,
+        -10.9,
+        [
+          [0, 1.08],
+          [0.41, 1.06],
+          [0.55, 0.65],
+          [1.55, 0.49],
+          [1.72, 0.82],
+          [1.86, 0.82],
+          [1.86, 0],
+        ],
+        10,
+      );
+      m.box(timber, 0, 4.7, -10.9, 0.21, 6.03, 0.21);
+      m.box(timber, 0, 6.56, -10.9, 4.6, 0.18, 0.18);
+      for (const s of [-1, 1]) {
+        m.face(iron, [s * 2.2, 6.6, -10.91], [0, 7.75, -10.91], [0, 7.69, -10.91], [s * 2.2, 6.54, -10.91]);
+        m.face(
+          s > 0 ? p.shutter : p.banner,
+          [s * 2.06, 6.46, -10.95],
+          [s * 0.52, 6.46, -10.95],
+          [s * 0.57, 4.91, -11.19],
+          [s * 2.1, 4.6, -11.25],
+        );
+      }
+      flag(m, 0, 7.37, -10.9, 0.79, p.banner);
+      return;
+    }
+    if (front === 'palazzo') {
+      for (const s of [-1, 1])
+        for (const z of [-6.6, -12.8]) {
+          for (let j = 0; j < 8; j++) {
+            const y = 0.74 * j - 0.08;
+            m.turn(
+              j % 2 ? p.banner : 0xffe6ad,
+              3.28 * s,
+              z,
+              [
+                [y, 0.24],
+                [y + 0.74, 0.24],
+              ],
+              8,
+            );
+          }
+          m.turn(
+            0xecaf53,
+            3.28 * s,
+            z,
+            [
+              [5.83, 0.24],
+              [6.06, 0.32],
+              [6.41, 0.03],
+            ],
+            8,
+          );
+        }
+      return;
     }
     m.turn(timber, 0, -10, [
       [0, 0.72],
@@ -173,8 +263,8 @@ function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
     if (Math.abs(x) > 32) m.box(p.stone, x, -0.04, -5.04, 1.99, 0.16, 0.63);
   }
   if (plan.harbour === 'beach') slipway(m, plan);
-  else pier(m, jetty, random);
-  if (rank < 3) pier(m, -jetty * 1.58, random);
+  else pier(m, jetty, random, plan);
+  if (rank < 3) pier(m, -jetty * 1.58, random, plan);
   const sign = Math.sign(jetty);
   for (let i = 0; i < 6 - rank; i++) {
     const x = i === 0 ? -sign * 25 : i === 1 ? sign * 41 : i === 2 ? -sign * 62 : i === 3 ? sign * 66 : -sign * 80;

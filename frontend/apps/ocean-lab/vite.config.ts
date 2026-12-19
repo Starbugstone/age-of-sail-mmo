@@ -6,10 +6,15 @@ import { defineConfig, type ProxyOptions } from 'vite';
 
 // Vite copies public/ unchanged. Fingerprint the models and their external atlases at startup.
 const assets = new URL('./public/assets/', import.meta.url);
-const ships = readdirSync(new URL('ships/', assets)).filter((name) => /\.(glb|png)$/.test(name));
+const models = ['ships/', 'world/landmarks/', 'kraken/'].flatMap((folder) =>
+  readdirSync(new URL(folder, assets))
+    .filter((name) => /\.(glb|png)$/.test(name))
+    .map((name) => folder + name),
+);
 const modelHashes = Object.fromEntries(
-  ['captain.glb', ...ships].map((name) => {
-    const file = new URL(name === 'captain.glb' ? name : `ships/${name}`, assets);
+  ['captain.glb', ...models].map((path) => {
+    const file = new URL(path, assets);
+    const name = path.slice(path.lastIndexOf('/') + 1);
     return [name, hash('sha256', readFileSync(file)).slice(0, 16)];
   }),
 );

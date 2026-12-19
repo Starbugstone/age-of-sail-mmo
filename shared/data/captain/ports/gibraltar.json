@@ -1,0 +1,37 @@
+{
+  "plan": "arsenal",
+  "mirror": false,
+  "style": "ochre",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "steep",
+  "fronts": ["rampart", "sheds"],
+  "paint": {
+    "shutter": "#28506c",
+    "banner": "#923422",
+    "tiles": "#b97143",
+    "copper": "#48635e"
+  },
+  "landmark": {
+    "mesh": "homage",
+    "name": "Tower of Homage",
+    "x": 1,
+    "z": 56,
+    "scale": 1.83,
+    "yaw": -0.21,
+    "base": 10.3,
+    "viewY": 15.6
+  },
+  "quay": "Rock Quay",
+  "street": "Oil Carriers’ Stair",
+  "market": {
+    "name": "Leonor",
+    "place": "Oil jars",
+    "good": "olive-oil",
+    "greetings": [
+      "Secure your jars below the neck. A gust through the Strait can put a jar on its side before you’ve blinked.",
+      "The tower throws a long shadow, but this shop has the coolest corner on the Rock.",
+      "My father swore by rope handles. I still have the jar he proved it with."
+    ]
+  }
+}

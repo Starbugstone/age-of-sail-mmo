@@ -1,0 +1,37 @@
+{
+  "plan": "courts",
+  "mirror": false,
+  "style": "straits",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "steep",
+  "fronts": ["han", "garden"],
+  "paint": {
+    "shutter": "#664533",
+    "banner": "#9e2f35",
+    "tiles": "#99452f",
+    "copper": "#4d877a"
+  },
+  "landmark": {
+    "mesh": "sophia",
+    "name": "Hagia Sophia",
+    "x": -1,
+    "z": 59,
+    "scale": 1.68,
+    "yaw": 0.37,
+    "base": 8.7,
+    "viewY": 16
+  },
+  "quay": "Quay of the Horn",
+  "street": "Lantern Street",
+  "market": {
+    "name": "Emine",
+    "place": "Fish barrels",
+    "good": "salted-fish",
+    "greetings": [
+      "There are four minarets to steer by. The smell of salt fish will take you the last few yards.",
+      "The boatmen want fish at sunrise and the cooks want it by dusk. I want a chair between the two.",
+      "We cut the staves to fit the boatmen’s little craft. A great ship can take a row of them."
+    ]
+  }
+}

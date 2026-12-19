@@ -5,7 +5,14 @@
   "civic": "loggia",
   "harbour": "lagoon",
   "slope": "level",
-  "landmark": { "mesh": "campanile", "name": "St Mark’s Campanile", "x": 11, "z": 59, "viewY": 18 },
+  "fronts": ["palazzo", "customs"],
+  "landmark": {
+    "mesh": "campanile",
+    "name": "St Mark’s Campanile",
+    "x": 11,
+    "z": 59,
+    "viewY": 19.2
+  },
   "quay": "Riva degli Schiavoni",
   "street": "Calle dei Vetrai",
   "bridge": "Ponte dei Vetrai",

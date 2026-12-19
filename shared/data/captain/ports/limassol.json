@@ -1,0 +1,38 @@
+{
+  "plan": "courts",
+  "mirror": true,
+  "counters": ["tavern", "inventory", "market"],
+  "style": "island",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "rolling",
+  "fronts": ["sheds", "depot"],
+  "paint": {
+    "shutter": "#2f6576",
+    "banner": "#a84831",
+    "tiles": "#ac4e2e",
+    "copper": "#5d8a75"
+  },
+  "landmark": {
+    "mesh": "kolossi",
+    "name": "Kolossi Castle",
+    "x": -3,
+    "z": 56,
+    "scale": 1.66,
+    "yaw": 0.19,
+    "base": 7,
+    "viewY": 13
+  },
+  "quay": "Millers’ Quay",
+  "street": "Cane Street",
+  "market": {
+    "name": "Marina",
+    "place": "Sugar scales",
+    "good": "sugar",
+    "greetings": [
+      "That square keep stands over the old mill. My grandfather still calls the whole hill the Sugar Loaf.",
+      "Wrap the loaves twice. The sea will take her share if you give her half a chance.",
+      "I can tell a sugar boat by the crowd of children at her mooring."
+    ]
+  }
+}

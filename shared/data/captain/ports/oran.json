@@ -1,0 +1,38 @@
+{
+  "plan": "riva",
+  "mirror": true,
+  "counters": ["market", "tavern", "inventory"],
+  "style": "courtyard",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "steep",
+  "fronts": ["rampart", "garden"],
+  "paint": {
+    "shutter": "#344955",
+    "banner": "#ae4a2d",
+    "tiles": "#b66a43",
+    "copper": "#50776b"
+  },
+  "landmark": {
+    "mesh": "santa-cruz",
+    "name": "Fort of Santa Cruz",
+    "x": 1,
+    "z": 60,
+    "scale": 1.71,
+    "yaw": -0.24,
+    "base": 8,
+    "viewY": 16
+  },
+  "quay": "Aïdour Steps",
+  "street": "Tanners’ Rise",
+  "market": {
+    "name": "Safiya",
+    "place": "Leather market",
+    "good": "leather",
+    "greetings": [
+      "See that fort above us? I’ve shod half the feet that climb to it.",
+      "Feel the grain along this edge. It bends both ways without a crack.",
+      "A wet belt will stretch in a gale. A dry one keeps your knife where you left it."
+    ]
+  }
+}

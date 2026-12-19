@@ -1,0 +1,38 @@
+{
+  "plan": "courts",
+  "mirror": false,
+  "counters": ["inventory", "tavern", "market"],
+  "style": "courtyard",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "level",
+  "fronts": ["souk", "depot"],
+  "paint": {
+    "shutter": "#176876",
+    "banner": "#bd6232",
+    "tiles": "#b96f3b",
+    "copper": "#418469"
+  },
+  "landmark": {
+    "mesh": "sfax",
+    "name": "Great Mosque of Sfax",
+    "x": 2,
+    "z": 57,
+    "scale": 1.81,
+    "yaw": 0.27,
+    "base": 6.2,
+    "viewY": 14
+  },
+  "quay": "Salt Gate Quay",
+  "street": "Basket Weavers’ Walk",
+  "market": {
+    "name": "Farid",
+    "place": "Date sellers’ court",
+    "good": "dates",
+    "greetings": [
+      "Count the steps of the square minaret from here. I tried counting them inside and lost my place.",
+      "There’s a leaf folded over every basket. Lift a corner and try one.",
+      "My family gathers the fruit. The wasps take charge of the inspection."
+    ]
+  }
+}

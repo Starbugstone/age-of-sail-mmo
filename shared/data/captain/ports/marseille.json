@@ -1,0 +1,37 @@
+{
+  "plan": "arsenal",
+  "mirror": false,
+  "style": "riviera",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "rolling",
+  "fronts": ["depot", "sheds"],
+  "paint": {
+    "shutter": "#365c82",
+    "banner": "#b33f29",
+    "tiles": "#af6341",
+    "copper": "#668371"
+  },
+  "landmark": {
+    "mesh": "if",
+    "name": "Château d’If",
+    "x": -2,
+    "z": 62,
+    "scale": 1.38,
+    "yaw": 0.2,
+    "base": 7.5,
+    "viewY": 13
+  },
+  "quay": "Quai des Savonniers",
+  "street": "Rue des Cuves",
+  "market": {
+    "name": "Étienne",
+    "place": "Soap makers’ court",
+    "good": "soap",
+    "greetings": [
+      "The mistral dries the soap beautifully. It also blows my tally sheets straight into the basin.",
+      "My stamp goes on every cake while it’s soft. Try to rub it off if you like.",
+      "One bar for the laundry, one for your hands. Keep a third for after you’ve handled the anchor."
+    ]
+  }
+}

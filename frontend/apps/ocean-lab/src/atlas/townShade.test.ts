@@ -225,8 +225,8 @@ describe('the town seen from the sea', () => {
       const quads = colors.length / 16;
       // A banded wall has seven quads more than the box it replaced and eight shaded ones; a
       // tiled roof shades the four quads it already had. So the shaded share also bounds how
-      // much the mesh grew. Measured with district v2, Venice has 23,861 quads,
-      // Dubrovnik 24,339, Genoa 24,704 and Sète 17,745.
+      // much the mesh grew. Measured with the main-port profiles, Venice has
+      // 23,827 quads, Dubrovnik 24,099, Genoa 24,580 and Sète 17,745.
       expect(shaded).toBeGreaterThan(500);
       expect(shaded / quads).toBeLessThan(0.1);
       expect(quads, id).toBeLessThan(25000);

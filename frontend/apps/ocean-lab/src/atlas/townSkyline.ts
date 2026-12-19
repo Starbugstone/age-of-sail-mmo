@@ -3,6 +3,7 @@ import { arch, bankRungs, belfry, cupola, cypress, flag, iron, panel, tiledRoof,
 import { randomFor, type Plan } from './town';
 import { bankTone, litRuns, litWindows, occlusion, roofTone, sightline, washTone } from './townStyles';
 import { harbourGate, hillside, ramparts } from './townHarbour';
+import { waterfrontFront } from './townFronts';
 
 function bastion(m: Masonry, plan: Plan, x: number, z: number, r: number, h: number) {
   const { stone, slate, banner, copper } = plan.palette;
@@ -246,14 +247,18 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
     const support = dir * (halfWidth - 8);
     if (rank < 4) {
       const gap = Math.min(38, halfWidth - 50);
-      if (gate) {
+      const front = plan.fronts?.[dir < 0 ? 0 : 1];
+      if (gate || front === 'rampart') {
         ramparts(m, plan, dir, gap);
         bastion(m, plan, dir * (34 + gap - 0.44), 2.06, 4.52, 10.76);
-      } else customsHouse(m, glass, plan, dir * (34 + gap / 2), 1.3 + random() * 3, gap, 0, random);
+      } else if (front && front !== 'customs') waterfrontFront(m, glass, plan, front, dir * (34 + gap / 2), detail);
+      else customsHouse(m, glass, plan, dir * (34 + gap / 2), 1.3 + random() * 3, gap, 0, random);
       if (rank === 1) {
         const x = dir * (halfWidth - 25);
         terraceHouse(m, glass, plan, x, 0, 1.31, 13, 9, random);
-        belfry(m, p, x, 0, 13.96, 4.64, 19 + random() * 10, plan.style !== 'courtyard' && dir === hillSide);
+        if (front === 'garden' || front === 'mills' || front === 'souk' || front === 'stoa')
+          cypress(m, x, 0, 13.96, 12 + random() * 5, 0.88);
+        else belfry(m, p, x, 0, 13.96, 4.64, 19 + random() * 10, plan.style !== 'courtyard' && dir === hillSide);
       }
       if (dir === Math.sign(plan.jetty) || rank === 1) bastion(m, plan, support, 1.3, 6.12, 7.8 + random() * 2);
       else belfry(m, p, support, 0, 4.4, 4.84, 15, false);
@@ -354,7 +359,10 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
       arch(m, hall + i * 2.91, y + 6.05, z - 6.08, 0.79, 2.5, p.stone, 5);
       panel(m, p.shutter, hall + i * 2.91, y + 10.92, z - 6.08, 1.11, 1.8);
     }
-    cupola(m, p, hall, y + 14, z, 6, true);
+    if (plan.fronts && (plan.harbour === 'fortified' || plan.style === 'riviera')) {
+      m.place(hall, z - 6, 0, () => tiledRoof(m, 15, 12, y + 14.2, p.tiles, false));
+      flag(m, hall, y + 17.18, z, 1.42, p.banner);
+    } else cupola(m, p, hall, y + 14, z, 6, true);
     belfry(m, p, hall + hillSide * 10.46, y, z - 1.2, 4.7, 17.1 + random() * 5, plan.style !== 'courtyard');
   }
 }

@@ -1,0 +1,37 @@
+{
+  "plan": "crescent",
+  "mirror": false,
+  "style": "ochre",
+  "civic": "dome",
+  "harbour": "mole",
+  "slope": "steep",
+  "fronts": ["palazzo", "depot"],
+  "paint": {
+    "shutter": "#255852",
+    "banner": "#bd3826",
+    "tiles": "#b64725",
+    "copper": "#4e8873"
+  },
+  "landmark": {
+    "mesh": "nuovo",
+    "name": "Castel Nuovo",
+    "x": 1,
+    "z": 62,
+    "scale": 1.83,
+    "yaw": 0.18,
+    "base": 9.6,
+    "viewY": 13
+  },
+  "quay": "Castle Basin",
+  "street": "Coral Lane",
+  "market": {
+    "name": "Caterina",
+    "place": "Coral cutters’ arcade",
+    "good": "coral",
+    "greetings": [
+      "The castle has its marble arch. My father could carve the same curve in a piece of coral no bigger than your thumb.",
+      "Turn that branch over. The colour runs right through it.",
+      "I sort the broken pieces for beads. Even a poor branch can make a fine necklace."
+    ]
+  }
+}

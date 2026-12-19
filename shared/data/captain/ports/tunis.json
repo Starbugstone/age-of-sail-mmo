@@ -1,0 +1,37 @@
+{
+  "plan": "courts",
+  "mirror": false,
+  "style": "courtyard",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "level",
+  "fronts": ["souk", "han"],
+  "paint": {
+    "shutter": "#156a67",
+    "banner": "#b14830",
+    "tiles": "#2b7658",
+    "copper": "#4a9472"
+  },
+  "landmark": {
+    "mesh": "yussef-dey",
+    "name": "Yussef Dey Mosque",
+    "x": 0,
+    "z": 57,
+    "scale": 1.55,
+    "yaw": -0.24,
+    "base": 6.9,
+    "viewY": 14
+  },
+  "quay": "Lagoon Quay",
+  "street": "Oil Merchants’ Lane",
+  "market": {
+    "name": "Aïcha",
+    "place": "Oil merchants’ court",
+    "good": "olive-oil",
+    "greetings": [
+      "The little green roof beside the tower gave me the colour for my shutters.",
+      "Our press turns slowly. Even the donkey knows there’s no sense in hurrying good oil.",
+      "I seal each jar myself. If you see two thumbprints, my grandson has been helping."
+    ]
+  }
+}

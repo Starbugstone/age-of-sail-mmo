@@ -5,7 +5,14 @@
   "civic": "loggia",
   "harbour": "mole",
   "slope": "steep",
-  "landmark": { "mesh": "lanterna", "name": "Lanterna", "x": 0, "z": 57 },
+  "fronts": ["palazzo", "sheds"],
+  "landmark": {
+    "mesh": "lanterna",
+    "name": "Lanterna",
+    "x": 0,
+    "z": 56,
+    "viewY": 15
+  },
   "quay": "Porto Antico",
   "street": "Salita del Molo",
   "market": {

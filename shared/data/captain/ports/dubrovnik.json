@@ -5,7 +5,13 @@
   "civic": "tower",
   "harbour": "fortified",
   "slope": "steep",
-  "landmark": { "mesh": "minceta", "name": "Minčeta Tower", "x": -6, "z": 60 },
+  "fronts": ["rampart", "rampart"],
+  "landmark": {
+    "mesh": "minceta",
+    "name": "Minčeta Tower",
+    "x": -6,
+    "z": 60
+  },
   "quay": "Old Port",
   "street": "Salt Gate",
   "market": {

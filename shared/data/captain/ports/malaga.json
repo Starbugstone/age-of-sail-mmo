@@ -1,0 +1,37 @@
+{
+  "plan": "steps",
+  "mirror": false,
+  "style": "ochre",
+  "civic": "belfry",
+  "harbour": "fortified",
+  "slope": "steep",
+  "fronts": ["garden", "mills"],
+  "paint": {
+    "shutter": "#346052",
+    "banner": "#ad382b",
+    "tiles": "#b05b32",
+    "copper": "#68835e"
+  },
+  "landmark": {
+    "mesh": "alcazaba",
+    "name": "Alcazaba",
+    "x": 2,
+    "z": 55,
+    "scale": 1.96,
+    "yaw": 0.21,
+    "base": 11.3,
+    "viewY": 13
+  },
+  "quay": "Alcazaba Steps",
+  "street": "Street of the Pans",
+  "market": {
+    "name": "Inés",
+    "place": "Salt pans",
+    "good": "salt",
+    "greetings": [
+      "The wall goes up the hill in steps. So do my mules, whether I ask them to or not.",
+      "Loose salt for the pickle vats, fine salt for the galley. Both go under cover.",
+      "Take the shady path by the wall. It adds a few steps and saves a whole skin of water."
+    ]
+  }
+}

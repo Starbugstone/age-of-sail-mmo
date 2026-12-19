@@ -1,0 +1,37 @@
+{
+  "plan": "crescent",
+  "mirror": true,
+  "style": "island",
+  "civic": "belfry",
+  "harbour": "mole",
+  "slope": "steep",
+  "fronts": ["stoa", "sheds"],
+  "paint": {
+    "shutter": "#215c89",
+    "banner": "#407685",
+    "tiles": "#b76640",
+    "copper": "#39748e"
+  },
+  "landmark": {
+    "mesh": "parthenon",
+    "name": "Acropolis of Athens",
+    "x": -1,
+    "z": 62,
+    "scale": 1.83,
+    "yaw": -0.4,
+    "base": 11.6,
+    "viewY": 14
+  },
+  "quay": "Piraeus Steps",
+  "street": "The Olive Walk",
+  "market": {
+    "name": "Eleni",
+    "place": "Olive court",
+    "good": "olive-oil",
+    "greetings": [
+      "Count the columns if you like. I have quite enough to do counting jars.",
+      "Bread, oil and a place out of the sun. That’s as grand a meal as I need.",
+      "Rest the jars on straw, Captain. Stone against clay is a tune I never want to hear again."
+    ]
+  }
+}

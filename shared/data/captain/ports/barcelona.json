@@ -1,0 +1,37 @@
+{
+  "plan": "riva",
+  "mirror": false,
+  "style": "ochre",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "rolling",
+  "fronts": ["sheds", "customs"],
+  "paint": {
+    "shutter": "#395d47",
+    "banner": "#a82e24",
+    "tiles": "#b95935",
+    "copper": "#4e7a70"
+  },
+  "landmark": {
+    "mesh": "mar",
+    "name": "Santa Maria del Mar",
+    "x": 2,
+    "z": 58,
+    "scale": 1.8,
+    "yaw": -0.25,
+    "base": 7,
+    "viewY": 15
+  },
+  "quay": "Quay of the Porters",
+  "street": "Fishmongers’ Lane",
+  "market": {
+    "name": "Joana",
+    "place": "Fish auction",
+    "good": "fresh-fish",
+    "greetings": [
+      "Keep a hand on your basket. The gulls have learnt every rule of this auction except the one about paying.",
+      "When the bells at Santa Maria ring, the porters put down their loads for a breath.",
+      "Hold a fish to the light and turn it slowly. That flash on the scales tells you plenty."
+    ]
+  }
+}

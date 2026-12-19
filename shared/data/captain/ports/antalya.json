@@ -1,0 +1,37 @@
+{
+  "plan": "steps",
+  "mirror": false,
+  "style": "straits",
+  "civic": "tower",
+  "harbour": "mole",
+  "slope": "steep",
+  "fronts": ["han", "sheds"],
+  "paint": {
+    "shutter": "#217884",
+    "banner": "#b34429",
+    "tiles": "#9e492d",
+    "copper": "#397d72"
+  },
+  "landmark": {
+    "mesh": "yivli",
+    "name": "Yivli Minaret",
+    "x": -3,
+    "z": 54,
+    "scale": 1.65,
+    "yaw": -0.42,
+    "base": 8,
+    "viewY": 16
+  },
+  "quay": "Fluted Tower Quay",
+  "street": "Barrel Makers’ Steps",
+  "market": {
+    "name": "Hasan",
+    "place": "Fish salters’ yard",
+    "good": "salted-fish",
+    "greetings": [
+      "Eight ribs on the red tower. I used to count them while my father packed the barrels.",
+      "Salt goes between every layer. Leave a gap and your nose will tell you where it is.",
+      "The cooper works next door. Give a hoop a knock and he’ll come out to see who did it."
+    ]
+  }
+}

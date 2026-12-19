@@ -1,0 +1,37 @@
+{
+  "plan": "steps",
+  "mirror": true,
+  "style": "courtyard",
+  "civic": "dome",
+  "harbour": "mole",
+  "slope": "level",
+  "fronts": ["souk", "garden"],
+  "paint": {
+    "shutter": "#2f7771",
+    "banner": "#9d4c30",
+    "tiles": "#b47248",
+    "copper": "#4a8f7e"
+  },
+  "landmark": {
+    "mesh": "sidi-ghazi",
+    "name": "Garden of Sidi Ibn Ghazi",
+    "x": 0,
+    "z": 59,
+    "scale": 1.71,
+    "yaw": -0.22,
+    "base": 7.2,
+    "viewY": 12
+  },
+  "quay": "Date Palm Landing",
+  "street": "Lane of the Wells",
+  "market": {
+    "name": "Khadija",
+    "place": "Date baskets",
+    "good": "dates",
+    "greetings": [
+      "That white dome catches the light across the palms. It guides my sons home after dusk.",
+      "Two dates for the journey. Close your fist before the little ones see.",
+      "Good dates make a poor cargo for a hungry crew. Count your baskets when you reach the next port."
+    ]
+  }
+}

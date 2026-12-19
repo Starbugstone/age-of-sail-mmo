@@ -6,6 +6,19 @@ import { townArt } from './townArt';
 
 const planFor = (id: string) => townPlan(atlas.towns.find((t) => t.id === id)!);
 
+it('keeps every home port within the sailing mesh budget', { timeout: 30000 }, () => {
+  const over = [];
+  for (const town of atlas.towns.filter((t) => t.rank === 1)) {
+    const plan = townPlan(town);
+    const art = townArt(plan, 'sea');
+    const quads = art.buildings.indices!.length / 6;
+    if (quads >= 25000) over.push([town.name, quads]);
+    expect(art.buildings.positions!.every(Number.isFinite), town.name).toBe(true);
+    expect(art.sites, town.name).toHaveLength(2 * plan.houses.length);
+  }
+  expect(over).toEqual([]);
+});
+
 it('keeps the same lamps and streets as detail increases, and only caches the last town', { timeout: 30000 }, () => {
   const venice = planFor('gn-3164603');
   const sailing = townArt(venice, 'sea');

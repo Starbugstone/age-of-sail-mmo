@@ -1,0 +1,37 @@
+{
+  "plan": "bastion",
+  "mirror": true,
+  "style": "ochre",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "rolling",
+  "fronts": ["depot", "palazzo"],
+  "paint": {
+    "shutter": "#2d6764",
+    "banner": "#b33b28",
+    "tiles": "#ab5b35",
+    "copper": "#356e6f"
+  },
+  "landmark": {
+    "mesh": "serranos",
+    "name": "Serranos Towers",
+    "x": -3,
+    "z": 54,
+    "scale": 1.89,
+    "yaw": -0.24,
+    "base": 8.7,
+    "viewY": 14
+  },
+  "quay": "Saffron Quay",
+  "street": "The Silk Walk",
+  "market": {
+    "name": "Vicent",
+    "place": "Saffron scales",
+    "good": "saffron",
+    "greetings": [
+      "Look closely at the scales. Even the wind is too heavy when I weigh saffron.",
+      "One pouch of this can colour every pot between here and the twin towers.",
+      "A cook bought a pinch for his wedding feast. His mother came back for a handful."
+    ]
+  }
+}

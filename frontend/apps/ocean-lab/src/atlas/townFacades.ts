@@ -3,6 +3,7 @@ import type { Masonry } from '../port/artMesh';
 import type { quayKit } from '../port/artQuay';
 import { arch, belfry, cupola, flag, iron, panel, tiledRoof, timber, wallRungs } from './townArchitecture';
 import { randomFor, type House, type Plan } from './town';
+import { wares } from './townWares';
 import { litWindows, roofTone, washTone } from './townStyles';
 
 type Quay = ReturnType<typeof quayKit>;
@@ -32,122 +33,6 @@ function shadeCloth(m: Masonry, span: number, cloth: number) {
     const x = s * span * 0.48;
     m.box(timber, x, 1.52, -0.65, 0.12, 3.04, 0.12);
     m.face(timber, [x, 1.87, -0.65], [x, 2.52, -1.87], [x, 2.59, -1.84], [x, 2.02, -0.65]);
-  }
-}
-
-function wares(m: Masonry, good: NonNullable<Plan['market']>['good'], x: number) {
-  if (good === 'glass') {
-    for (let i = -2; i <= 2; i++) {
-      const u = x + i * 0.278;
-      const z = i % 2 ? -0.62 : -0.34;
-      const glass = i % 2 ? 0x318e9a : i ? 0x39739b : 0xbc512e;
-      m.turn(
-        glass,
-        u,
-        z,
-        [
-          [0.88, 0.104],
-          [0.915, 0.04],
-          [1.01, 0.025],
-          [1.065, 0.105],
-          [1.14, 0.122],
-          [1.24, 0.095],
-        ],
-        9,
-      );
-      m.turn(
-        0xf6d492,
-        u,
-        z,
-        [
-          [1.23, 0.102],
-          [1.25, 0.106],
-          [1.256, 0.09],
-        ],
-        9,
-      );
-      panel(m, 0xace2da, u - 0.058, 1.08, z - 0.102, 0.016, 0.082);
-    }
-  } else if (good === 'wine') {
-    for (let i = -1; i <= 1; i++) {
-      const u = x + i * 0.46;
-      m.turn(
-        0x714225,
-        u,
-        -0.48,
-        [
-          [0.88, 0.18],
-          [1.16, 0.227],
-          [1.44, 0.18],
-          [1.44, 0],
-        ],
-        10,
-      );
-      for (const [y, r] of [
-        [0.94, 0.201],
-        [1.16, 0.233],
-        [1.37, 0.201],
-      ] as const)
-        m.turn(
-          iron,
-          u,
-          -0.48,
-          [
-            [y - 0.018, r],
-            [y + 0.018, r],
-          ],
-          10,
-        );
-      m.turn(
-        0xb78a58,
-        u,
-        -0.48,
-        [
-          [1.44, 0.04],
-          [1.51, 0.04],
-          [1.51, 0],
-        ],
-        7,
-      );
-    }
-  } else {
-    for (const dx of [-0.36, 0.36]) {
-      m.turn(
-        0xcb9e66,
-        x + dx,
-        -0.47,
-        [
-          [0.88, 0.234],
-          [1.01, 0.325],
-          [1.24, 0.26],
-          [1.31, 0.308],
-          [1.32, 0.26],
-        ],
-        13,
-      );
-      m.turn(
-        0xffefd7,
-        x + dx,
-        -0.47,
-        [
-          [1.25, 0.27],
-          [1.35, 0.256],
-          [1.48, 0.08],
-          [1.49, 0],
-        ],
-        11,
-      );
-      m.turn(
-        0xab7038,
-        x + dx,
-        -0.47,
-        [
-          [1.19, 0.285],
-          [1.23, 0.284],
-        ],
-        13,
-      );
-    }
   }
 }
 

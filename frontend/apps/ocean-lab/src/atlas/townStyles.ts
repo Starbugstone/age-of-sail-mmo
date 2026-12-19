@@ -1,4 +1,5 @@
 import type { Style } from '../port/district';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 
 export interface Palette {
   plaster: number[];
@@ -134,6 +135,15 @@ export const bankStone = 0.5;
 /** Light a wall in shade takes from sunlit paving, sand and sea, as a share of full sun.
  * Warm, so a backlit town keeps its limewash colours and does not turn grey. */
 export const bounce = { r: 0.18, g: 0.125, b: 0.055 };
+
+/** Fill shaded walls with the light of sunlit paving. It fades as the lamps come on. */
+export function fillLight(
+  paint: StandardMaterial,
+  lighting: { readonly lampLevel: number; readonly directDaylight?: number },
+) {
+  const sun = (lighting.directDaylight ?? 0) * (1 - lighting.lampLevel);
+  paint.emissiveColor.set(bounce.r * sun, bounce.g * sun, bounce.b * sun);
+}
 
 /** One block of roofs was laid together and has weathered together. Each entry is a share
  * of the blocks and how far their tiles have moved from the regional tile colour towards

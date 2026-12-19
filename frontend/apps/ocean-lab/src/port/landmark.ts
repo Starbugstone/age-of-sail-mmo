@@ -2,9 +2,11 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import type { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { modelUrl } from '../modelAssets';
 
 /** A glTF file stores vertex colours as linear light. The town's materials paint with
  * display values, as `Masonry` does, so a monument drawn as it is stored comes out far too
@@ -24,14 +26,14 @@ export function placeLandmark(
   waterfront: TransformNode,
   paint: StandardMaterial,
   name: string | undefined,
-  seat: { x: number; y: number; z: number; scale: number },
+  seat: { x: number; y: number; z: number; scale: number; yaw?: number },
   loaded: (ok: boolean) => void,
   shadows?: ShadowGenerator,
   /** At sea: stands the monument in the same air as the town. */
   air?: (material: StandardMaterial) => void,
 ) {
   if (name) {
-    void LoadAssetContainerAsync(import.meta.env.BASE_URL + 'assets/world/landmarks/' + name + '.glb', scene)
+    void LoadAssetContainerAsync(modelUrl(import.meta.env.BASE_URL + 'assets/world/landmarks/' + name + '.glb'), scene)
       .then((kit) => {
         if (scene.isDisposed || waterfront.isDisposed()) {
           kit.dispose();
@@ -59,6 +61,7 @@ export function placeLandmark(
         const root = kit.meshes[0]!;
         root.parent = waterfront;
         root.position.set(seat.x, seat.y, seat.z);
+        if (seat.yaw) root.rotate(Vector3.Up(), seat.yaw);
         root.scaling.scaleInPlace(seat.scale);
         shadows?.addShadowCaster(monument, false);
         loaded(true);

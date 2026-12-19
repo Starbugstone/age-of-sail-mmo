@@ -7,6 +7,7 @@ import { angleDelta, clamp, type Vec2 } from '@aos/contracts';
 import { berth, type Stop } from './paths';
 
 const walkFov = 0.9;
+const lowestArm = -0.07;
 
 /** Wardrobe insets in CSS pixels, measured when the panel changes size. */
 export interface CaptainPreview {
@@ -39,7 +40,7 @@ export class PortCamera {
 
   orbit(dx: number, dy: number) {
     this.yaw += dx * 0.006;
-    this.pitch = clamp(this.pitch + dy * 0.005, -0.07, 1.1);
+    this.pitch = clamp(this.pitch + dy * 0.005, -0.48, 1.1);
   }
 
   adjust(delta: number) {
@@ -109,8 +110,11 @@ export class PortCamera {
     this.portraitProgress = 0;
     const reset = this.changed;
     camera.fov = walkFov;
-    const c = Math.cos(this.pitch);
-    const direction = this.eye.set(-Math.sin(this.yaw) * c, Math.sin(this.pitch), -Math.cos(this.yaw) * c);
+    // Let a captain look up a tall tower. Once the arm is near the paving
+    // tilt the lens, keeping the collision ray and the camera above ground.
+    const arm = Math.max(lowestArm, this.pitch);
+    const c = Math.cos(arm);
+    const direction = this.eye.set(-Math.sin(this.yaw) * c, Math.sin(arm), -Math.cos(this.yaw) * c);
     const targetY = 1.27;
     if (
       this.changed ||
@@ -134,7 +138,9 @@ export class PortCamera {
         ? this.reach
         : this.reach - (this.reach - previous) * Math.exp(-dt * 8);
     direction.scaleAndAddToRef(distance, camera.position.copyFrom(ray.origin));
-    camera.setTarget(ray.origin);
+    const aim = this.eye.copyFrom(ray.origin);
+    if (this.pitch < arm) aim.y += distance * c * (Math.tan(arm) - Math.tan(this.pitch));
+    camera.setTarget(aim);
     return distance;
   }
 }

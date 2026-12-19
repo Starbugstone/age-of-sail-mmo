@@ -1,0 +1,37 @@
+{
+  "plan": "bastion",
+  "mirror": true,
+  "style": "island",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "rolling",
+  "fronts": ["rampart", "mills"],
+  "paint": {
+    "shutter": "#355746",
+    "banner": "#a52b23",
+    "tiles": "#b15934",
+    "copper": "#3e8679"
+  },
+  "landmark": {
+    "mesh": "marine-gate",
+    "name": "Marine Gate",
+    "x": 4,
+    "z": 55,
+    "scale": 1.84,
+    "yaw": 0.16,
+    "base": 9,
+    "viewY": 13
+  },
+  "quay": "Mill Quay",
+  "street": "Gate Street",
+  "market": {
+    "name": "Nikolas",
+    "place": "Grain scales",
+    "good": "grain",
+    "greetings": [
+      "Weigh the grain before it goes to the mill. Flour has a way of getting into the wind.",
+      "Those sails ashore do just as much work as yours. I’ve yet to see one leave the harbour.",
+      "Walk between the towers with a sack on your back and you’ll be glad to see my bench."
+    ]
+  }
+}

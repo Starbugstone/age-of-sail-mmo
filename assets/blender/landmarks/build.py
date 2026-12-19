@@ -1,61 +1,46 @@
 """Blender 5.2 background build of the miniature skyline kit. Dimensions in town metres."""
-import bpy
 import math
+import sys
 from math import cos, sin, tau
 from pathlib import Path
-from random import Random
+
+import bpy
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).parent))
+from details import trim
+from islands import islands
+from keeps import strongholds
+from kit import (
+    box,
+    brick,
+    face,
+    gold,
+    lead,
+    make_mesh,
+    marble,
+    recess,
+    rng,
+    stone,
+    tile,
+    turn,
+)
+from sanctuaries import sanctuaries
 
 root = Path(__file__).resolve().parents[3]
 output = root / "frontend/apps/ocean-lab/public/assets/world/landmarks"
 output.mkdir(exist_ok=True)
 bpy.ops.wm.read_factory_settings(use_empty=True)
-stone, marble, brick, lead, tile, recess, gold = (0xe4c28e, 0xffebc3, 0xb46748, 0x52686c, 0x913e29, 0x372c29, 0xe7a542)
-verts, faces, colors = [], [], []
-rng = Random(1650)
 
 
-def face(col, *points):
-    faces.append(tuple(range(len(verts), len(verts) + len(points))))
-    verts.extend(points)
-    brightness = rng.uniform(.86, 1)
-    colors.append(tuple(brightness * ((col >> shift) & 255) / 255 for shift in (16, 8, 0)) + (1,))
-
-
-def box(col, x, y, z, w, d, h, a=0):
-    def corner(i, j, k):
-        return x + i*w/2*cos(a) - j*d/2*sin(a), y + i*w/2*sin(a) + j*d/2*cos(a), z + h*k
-    rings = [[corner(i,j,k) for i,j in [(-1,-1),(1,-1),(1,1),(-1,1)]] for k in (0,1)]
-    face(col, *reversed(rings[0]))
-    face(col, *rings[1])
-    for i in range(4):
-        face(col, rings[0][i-1], rings[0][i], rings[1][i], rings[1][i-1])
-
-
-def turn(col, x, y, z, r, h, top=None, n=24):
-    top = r if top is None else top
-    def point(i, radius, height):
-        return (x + radius*cos(i*tau/n), y + radius*sin(i*tau/n), height)
-    for i in range(n):
-        face(col, point(i,r,z), point(i+1,r,z), point(i+1,top,z+h), point(i,top,z+h))
-    face(col, *(point(i,top,z+h) for i in range(n)))
-
-
-def finish(name, lean=0):
-    mesh = bpy.data.meshes.new(name)
-    mesh.from_pydata([(x + z*lean, y, z) for x,y,z in verts], [], faces)
-    assert not mesh.validate(), name
-    color = mesh.color_attributes.new(name="Limewash", type='BYTE_COLOR', domain='CORNER')
-    for poly, value in zip(mesh.polygons, colors):
-        for i in poly.loop_indices:
-            color.data[i].color_srgb = value
-    obj = bpy.data.objects.new(name, mesh)
-    bpy.context.collection.objects.link(obj)
-    mesh.calc_loop_triangles()
-    print(name, len(mesh.loop_triangles), "triangles")
-    verts.clear()
-    faces.clear()
-    colors.clear()
-
+def finish(name, lean=0, wash=False):
+    # The historic kit has a common stream of limewash tints. New relief
+    # should never shift the colours of all the original buildings after it.
+    state = rng.getstate()
+    rng.seed(name)
+    detailed = trim(name)
+    rng.setstate(state)
+    make_mesh(name, lean, detailed or wash)
 
 def arcade(z, radius, count, h, ry=None):
     ry = ry or radius
@@ -173,7 +158,7 @@ def tower(x,y,r,h,col):
                 box(recess,x+r*cos(a),y+r*sin(a),z,.1,.23,1.09,a)
 
 for name in ['qaitbay','nuovo']:
-    col = stone if name=='qaitbay' else 0xa68263
+    col = 0xffe6ae if name=='qaitbay' else 0x806454
     box(col,0,0,0,20,16,11)
     for s in [-1,1]:
         for i in range(-9,10):
@@ -359,8 +344,19 @@ for name in ['mar','john','nicola']:
     portal(0,9.6,3.65,2.64)
     finish(name)
 
+# New geometry has its own seeds. Rebuilding one city must preserve neighbouring GLBs.
+strongholds(finish)
+islands(finish)
+sanctuaries(finish)
+
 # Independent files keep unrelated skylines out of the visitor's scene.
+requested = set(sys.argv[sys.argv.index('--') + 1:]) if '--' in sys.argv else set()
+unknown = requested.difference(bpy.context.scene.objects.keys())
+if unknown:
+    raise ValueError(f'No such landmark: {unknown}')
 for obj in bpy.context.scene.objects:
+    if requested and obj.name not in requested:
+        continue
     obj.select_set(True)
     bpy.ops.export_scene.gltf(filepath=str(output / (obj.name + '.glb')), export_format='GLB',
                               use_selection=True, export_materials='NONE',

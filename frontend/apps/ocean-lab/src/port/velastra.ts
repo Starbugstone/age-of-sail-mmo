@@ -19,6 +19,7 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { placeLandmark } from './landmark';
 import { lanterns } from './lanterns';
 import type { Plan } from '../atlas/town';
+import { fillLight } from '../atlas/townStyles';
 export interface HarbourSetting {
   sun: () => { hour: number; x: number; y: number; z: number };
   plan: Plan;
@@ -217,7 +218,12 @@ export function buildVelastra(
     // Scale daytime exposure without clipping the change in sunlight under cloud.
     light.intensity *= 1 - 0.45 * sky.optics.day;
     if (skylight) skylight.intensity = Math.min(0.68, Math.max(0.43, skylight.intensity));
-    if (sky.isDark) scene.fogDensity = 0.018;
+    if (harbour?.plan.fronts) {
+      // The landmark terrace sits another street behind the nearest shops.
+      // Keep the windows readable from the quay in daylight.
+      fillLight(mat, sky);
+      scene.fogDensity = 0.018 - 0.012 * sky.optics.day;
+    } else if (sky.isDark) scene.fogDensity = 0.018;
     else scene.fogDensity = 0.012;
     water.update(timeSec, camera.globalPosition, sky.directDaylight);
     if (!ship) return;

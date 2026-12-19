@@ -1,0 +1,37 @@
+{
+  "plan": "bastion",
+  "mirror": false,
+  "style": "adriatic",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "steep",
+  "fronts": ["stoa", "palazzo"],
+  "paint": {
+    "shutter": "#3a5e55",
+    "banner": "#99482e",
+    "tiles": "#a54c35",
+    "copper": "#587873"
+  },
+  "landmark": {
+    "mesh": "split",
+    "name": "Diocletian’s Palace",
+    "x": 1,
+    "z": 57,
+    "scale": 1.63,
+    "yaw": -0.16,
+    "base": 8,
+    "viewY": 16
+  },
+  "quay": "Palace Quay",
+  "street": "Joiners’ Street",
+  "market": {
+    "name": "Luka",
+    "place": "Timber yard",
+    "good": "timber",
+    "greetings": [
+      "The palace is stone, but somebody has to make the doors.",
+      "I take my measure twice. The shipwright opposite takes it a third time and pays me for two.",
+      "That straight length will do for an oar. Leave the crooked one for a knee in the hull."
+    ]
+  }
+}

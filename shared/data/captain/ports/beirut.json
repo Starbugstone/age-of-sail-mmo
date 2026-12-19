@@ -1,0 +1,38 @@
+{
+  "plan": "crescent",
+  "mirror": false,
+  "counters": ["inventory", "tavern", "market"],
+  "style": "courtyard",
+  "civic": "dome",
+  "harbour": "mole",
+  "slope": "rolling",
+  "fronts": ["han", "souk"],
+  "paint": {
+    "shutter": "#2c6e67",
+    "banner": "#b7522d",
+    "tiles": "#c77946",
+    "copper": "#528277"
+  },
+  "landmark": {
+    "mesh": "omari",
+    "name": "Great Omari Mosque",
+    "x": 0,
+    "z": 57,
+    "scale": 1.73,
+    "yaw": 0.19,
+    "base": 7.7,
+    "viewY": 15
+  },
+  "quay": "Silk Quay",
+  "street": "Street of the Dyers",
+  "market": {
+    "name": "Noura",
+    "place": "Silk arcade",
+    "good": "silk",
+    "greetings": [
+      "A skein in daylight, Captain. Never judge a dyer’s work by lamplight.",
+      "My daughter turns the wheel, I guide the thread. The cat would dearly love a turn.",
+      "See the round stone walls beside the minaret? Our vats stand on the shady side."
+    ]
+  }
+}

@@ -1,0 +1,38 @@
+{
+  "plan": "arsenal",
+  "mirror": false,
+  "counters": ["tavern", "market", "inventory"],
+  "style": "courtyard",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "rolling",
+  "fronts": ["souk", "rampart"],
+  "paint": {
+    "shutter": "#246465",
+    "banner": "#b64627",
+    "tiles": "#a85331",
+    "copper": "#40796a"
+  },
+  "landmark": {
+    "mesh": "saraya",
+    "name": "Red Castle",
+    "x": 1,
+    "z": 58,
+    "scale": 1.85,
+    "yaw": -0.28,
+    "base": 7.6,
+    "viewY": 13
+  },
+  "quay": "Red Castle Quay",
+  "street": "Palm Court",
+  "market": {
+    "name": "Salim",
+    "place": "Fruit exchange",
+    "good": "dates",
+    "greetings": [
+      "The castle goes redder as the sun goes down. These dates do much the same as they ripen.",
+      "My mother taught me to plait the lids. She still comes by to test every knot.",
+      "Pack the heavy baskets below. A crushed date makes a fine sweet and an awful mess."
+    ]
+  }
+}

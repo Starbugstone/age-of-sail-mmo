@@ -1,0 +1,37 @@
+{
+  "plan": "arsenal",
+  "mirror": true,
+  "style": "ochre",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "rolling",
+  "fronts": ["mills", "customs"],
+  "paint": {
+    "shutter": "#236068",
+    "banner": "#b96b2c",
+    "tiles": "#ad603b",
+    "copper": "#578275"
+  },
+  "landmark": {
+    "mesh": "la-seu",
+    "name": "La Seu",
+    "x": -3,
+    "z": 58,
+    "scale": 1.56,
+    "yaw": 0.35,
+    "base": 8.2,
+    "viewY": 15
+  },
+  "quay": "Cathedral Steps",
+  "street": "Lane of the Salt Baskets",
+  "market": {
+    "name": "Bartomeu",
+    "place": "Salt baskets",
+    "good": "salt",
+    "greetings": [
+      "The great rose looks small from a ship. Stand under it once and you’ll see what a ship looks like from heaven.",
+      "I count the baskets as they come. My niece counts them as they go. Between us we manage.",
+      "Lay an old sail under the load. A single torn sack can season a whole deck."
+    ]
+  }
+}

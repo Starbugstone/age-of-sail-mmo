@@ -1,0 +1,38 @@
+{
+  "plan": "crescent",
+  "mirror": false,
+  "counters": ["tavern", "inventory", "market"],
+  "style": "ochre",
+  "civic": "tower",
+  "harbour": "fortified",
+  "slope": "steep",
+  "fronts": ["depot", "mills"],
+  "paint": {
+    "shutter": "#284e4a",
+    "banner": "#a93e2c",
+    "tiles": "#b86a39",
+    "copper": "#437479"
+  },
+  "landmark": {
+    "mesh": "elefante",
+    "name": "Torre dell’Elefante",
+    "x": 2,
+    "z": 59,
+    "scale": 1.69,
+    "yaw": 0.29,
+    "base": 9.3,
+    "viewY": 15
+  },
+  "quay": "Cork Quay",
+  "street": "Elephant Stair",
+  "market": {
+    "name": "Gavina",
+    "place": "Cork cutters’ yard",
+    "good": "cork",
+    "greetings": [
+      "You’ll find an elephant on the tower if you look high enough. He’s lighter on his feet than he looks.",
+      "Cut a stopper across the grain and it crumbles. Here, try the spring in this one.",
+      "None of my cargo has ever sunk. Getting it back once it floats away is the trick."
+    ]
+  }
+}

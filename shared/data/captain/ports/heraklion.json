@@ -1,0 +1,37 @@
+{
+  "plan": "arsenal",
+  "mirror": false,
+  "style": "island",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "rolling",
+  "fronts": ["sheds", "rampart"],
+  "paint": {
+    "shutter": "#265573",
+    "banner": "#99472a",
+    "tiles": "#ae673a",
+    "copper": "#4f8391"
+  },
+  "landmark": {
+    "mesh": "koules",
+    "name": "Koules Fortress",
+    "x": -2,
+    "z": 59,
+    "scale": 1.75,
+    "yaw": 0.22,
+    "base": 10.6,
+    "viewY": 12
+  },
+  "quay": "Quay of the Lion",
+  "street": "Oil Press Row",
+  "market": {
+    "name": "Manolis",
+    "place": "Press yard",
+    "good": "olive-oil",
+    "greetings": [
+      "Look for the stone lion over the water. My jars have a smaller one pressed into the clay.",
+      "It takes four of us to work the press and one thirsty lamp to undo an evening’s labour.",
+      "The best part of the day is bread dipped in the first oil from the press."
+    ]
+  }
+}

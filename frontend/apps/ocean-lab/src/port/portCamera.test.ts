@@ -30,6 +30,24 @@ function setup(width: number, height: number) {
 }
 
 it.each([
+  [390, 844],
+  [1440, 810],
+])('sees the Campanile from the berth at %i × %i with both feet on the quay', (width, height) => {
+  const { rig, projectWorld } = setup(width, height);
+  rig.adjust(4);
+  rig.orbit(0, -180);
+  for (let i = 0; i < 2; i++) {
+    rig.follow(berth, null, 1 / 30, true);
+    expect(rig.camera.position.y).toBeGreaterThan(0.6);
+    const tip = projectWorld(11, 62, 59);
+    expect(tip.y).toBeGreaterThan(0);
+    expect(tip.y).toBeLessThan(height);
+    expect(tip.x).toBeLessThan(width);
+    expect(tip.x).toBeGreaterThan(0);
+  }
+});
+
+it.each([
   [1600, 900, 2.7, 30],
   [1600, 900, 4.5, 10],
   [390, 844, 4.5, 60],

@@ -2,6 +2,7 @@ import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { portrait } from '../portrait';
 import { FigureMesh, type Binding } from './figureMesh';
 import { chin, forward, type FigureRig } from './figureRig';
+import type { MarketGood } from './district';
 
 type Garb = 'coat' | 'waistcoat' | 'apron' | 'smith';
 type Hat = 'straw' | 'felt' | 'cap' | 'kerchief' | 'bare';
@@ -57,7 +58,22 @@ export const stallholders = {
   glass: { ...townsfolk[2]!, hat: 'kerchief', coat: '#186670', sash: '#d8ab56', variant: 13 },
   wine: { ...townsfolk[1]!, hat: 'cap', coat: '#823244', sash: '#d7ac61', variant: 14 },
   salt: { ...townsfolk[0]!, hat: 'felt', coat: '#224764', sash: '#c54a34', variant: 15 },
-} satisfies Record<string, Dress>;
+  sugar: { ...townsfolk[5]!, hat: 'straw', coat: '#2c6579', sash: '#c66039', variant: 16 },
+  leather: { ...townsfolk[3]!, beard: false, hat: 'kerchief', coat: '#754431', sash: '#378169', variant: 17 },
+  cotton: { ...townsfolk[7]!, hat: 'kerchief', coat: '#418084', sash: '#eeca86', variant: 18 },
+  'fresh-fish': { ...townsfolk[5]!, hat: 'straw', coat: '#315f55', sash: '#c55f29', variant: 19 },
+  'salted-fish': { ...townsfolk[8]!, hat: 'cap', coat: '#38566d', sash: '#c58e45', variant: 20 },
+  saffron: { ...townsfolk[1]!, hat: 'felt', coat: '#a44a28', sash: '#ffbc3d', variant: 21 },
+  soap: { ...townsfolk[3]!, hat: 'bare', coat: '#384d7b', sash: '#b0b998', variant: 22 },
+  'olive-oil': { ...townsfolk[4]!, beard: false, hat: 'kerchief', coat: '#536441', sash: '#c1ae61', variant: 23 },
+  grain: { ...townsfolk[6]!, beard: false, hat: 'straw', coat: '#85552f', sash: '#d8b576', variant: 24 },
+  timber: { ...townsfolk[8]!, hat: 'bare', coat: '#724232', sash: '#ae733f', variant: 25 },
+  cork: { ...townsfolk[6]!, beard: false, hat: 'cap', coat: '#773b29', sash: '#dcab70', variant: 26 },
+  coral: { ...townsfolk[1]!, beard: false, hat: 'kerchief', coat: '#973e30', sash: '#ff9168', variant: 27 },
+  silk: { ...townsfolk[7]!, hat: 'felt', coat: '#386859', sash: '#d7be59', variant: 28 },
+  dates: { ...townsfolk[5]!, hat: 'kerchief', coat: '#9a5237', sash: '#57a090', variant: 29 },
+  figs: { ...townsfolk[0]!, hat: 'straw', coat: '#5d4b68', sash: '#ac8742', variant: 30 },
+} satisfies Record<MarketGood, Dress>;
 const blend = (value: number) => Math.min(1, Math.max(0, value));
 type Limb = FigureRig['limbs'][number];
 

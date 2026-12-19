@@ -1,0 +1,38 @@
+{
+  "plan": "riva",
+  "mirror": true,
+  "counters": ["tavern", "inventory", "market"],
+  "style": "straits",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "steep",
+  "fronts": ["depot", "han"],
+  "paint": {
+    "shutter": "#406357",
+    "banner": "#ae3827",
+    "tiles": "#b85931",
+    "copper": "#58897c"
+  },
+  "landmark": {
+    "mesh": "kadifekale",
+    "name": "Kadifekale",
+    "x": 0,
+    "z": 57,
+    "scale": 1.78,
+    "yaw": -0.19,
+    "base": 7.8,
+    "viewY": 15
+  },
+  "quay": "Fig Quay",
+  "street": "Hill of the Baskets",
+  "market": {
+    "name": "Kemal",
+    "place": "Fig drying court",
+    "good": "figs",
+    "greetings": [
+      "The walls climb the hill like a laden donkey. A few steps, then a pause to look at the sea.",
+      "Turn a fig once as it dries and twice before you buy it.",
+      "My sister keeps the drying mats on the roof. I keep the ladder out of reach of my boys."
+    ]
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "plan": "steps",
+  "mirror": false,
+  "style": "island",
+  "civic": "dome",
+  "harbour": "fortified",
+  "slope": "steep",
+  "fronts": ["rampart", "depot"],
+  "paint": {
+    "shutter": "#326050",
+    "banner": "#b03024",
+    "tiles": "#c4834b",
+    "copper": "#5c826b"
+  },
+  "landmark": {
+    "mesh": "john",
+    "name": "St John’s Co-Cathedral",
+    "x": 2,
+    "z": 59,
+    "scale": 1.94,
+    "yaw": -0.21,
+    "base": 10,
+    "viewY": 14
+  },
+  "quay": "Quay of the Knights",
+  "street": "Carpenters’ Rise",
+  "market": {
+    "name": "Pawlu",
+    "place": "Shipwrights’ timber",
+    "good": "timber",
+    "greetings": [
+      "We haul the planks uphill in pairs. A sailor who can keep time on the oars is welcome on the rope.",
+      "Follow the bells to the church. Follow the sound of the saw to find me again.",
+      "Tap the end and listen. A sound plank rings. My neighbour keeps trying to tune them."
+    ]
+  }
+}

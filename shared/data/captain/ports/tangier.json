@@ -1,0 +1,37 @@
+{
+  "plan": "arsenal",
+  "mirror": false,
+  "style": "courtyard",
+  "civic": "loggia",
+  "harbour": "fortified",
+  "slope": "steep",
+  "fronts": ["rampart", "souk"],
+  "paint": {
+    "shutter": "#245280",
+    "banner": "#b25423",
+    "tiles": "#387458",
+    "copper": "#35806e"
+  },
+  "landmark": {
+    "mesh": "tangier-kasbah",
+    "name": "Kasbah of Tangier",
+    "x": -1,
+    "z": 56,
+    "scale": 1.89,
+    "yaw": 0.23,
+    "base": 9.2,
+    "viewY": 14
+  },
+  "quay": "Strait Landing",
+  "street": "Leather Workers’ Lane",
+  "market": {
+    "name": "Idris",
+    "place": "Saddlers’ yard",
+    "good": "leather",
+    "greetings": [
+      "That pale fort watches two seas. My brother watches one sea and lets me mind the shop.",
+      "I keep the thicker hides for harness. A sailor generally wants something softer on the palms.",
+      "A strip from this edge will patch your boot. The middle will make another pair."
+    ]
+  }
+}

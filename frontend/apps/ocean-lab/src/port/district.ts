@@ -11,7 +11,30 @@ const civicNames: Record<Civic, string> = {
   loggia: 'Loggia',
   dome: 'Great hall',
 };
+type Counter = 'market' | 'inventory' | 'tavern';
 const shops: Use[] = ['market', 'inventory', 'tavern'];
+
+export type Frontage =
+  'sheds' | 'depot' | 'garden' | 'souk' | 'rampart' | 'customs' | 'mills' | 'palazzo' | 'stoa' | 'han';
+export type MarketGood =
+  | 'glass'
+  | 'wine'
+  | 'salt'
+  | 'cotton'
+  | 'leather'
+  | 'sugar'
+  | 'fresh-fish'
+  | 'salted-fish'
+  | 'saffron'
+  | 'soap'
+  | 'olive-oil'
+  | 'grain'
+  | 'timber'
+  | 'cork'
+  | 'coral'
+  | 'silk'
+  | 'dates'
+  | 'figs';
 
 export interface Plot extends Vec2 {
   width: number;
@@ -27,17 +50,30 @@ export interface Canal {
 
 export interface Configuration {
   plan?: string;
+  counters?: [Counter, Counter, Counter];
   seed?: number;
   mirror?: boolean;
   style?: Style;
   civic?: Civic;
   harbour?: 'lagoon' | 'mole' | 'fortified' | 'beach';
   slope?: 'level' | 'rolling' | 'steep';
-  landmark?: { mesh: string; name: string; x: number; z: number; viewY?: number };
+  /** From port to starboard as seen by an arriving captain. */
+  fronts?: [Frontage, Frontage];
+  paint?: { shutter: string; banner: string; tiles: string; copper: string };
+  landmark?: {
+    mesh: string;
+    name: string;
+    x: number;
+    z: number;
+    viewY?: number;
+    scale?: number;
+    yaw?: number;
+    base?: number;
+  };
   quay?: string;
   street?: string;
   bridge?: string;
-  market?: { name: string; place: string; good: 'glass' | 'wine' | 'salt'; greetings: string[] };
+  market?: { name: string; place: string; good: MarketGood; greetings: string[] };
 }
 
 export interface District extends StreetPlan {
@@ -93,9 +129,10 @@ export function districtFor(id: string): District {
   // explicitly chosen plan's doors as authored. Vary their order elsewhere.
   const order = Math.floor(seed / (2 * rotation.length));
   function service(use?: Use) {
-    if (!use || config?.plan) return use;
+    if (!use) return use;
     const i = shops.indexOf(use);
     if (i < 0) return use;
+    if (config?.plan) return config.counters?.[i] ?? use;
     return shops[(order + (order % 2 ? i : 2 - i)) % shops.length];
   }
   // TownWalk replays the same three integer draws per plot. Art uses a separate stream.

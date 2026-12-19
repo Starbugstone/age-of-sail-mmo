@@ -9,6 +9,8 @@ for (const [name, quay, place, keeper] of [
   ['Venice', 'Riva degli Schiavoni', 'Glass arcade', 'Livia'],
   ['Genoa', 'Porto Antico', 'Vintners’ court', 'Battista'],
   ['Dubrovnik', 'Old Port', 'Salt exchange', 'Mara'],
+  ['Haifa', 'Carmel Landing', 'Salt sellers’ shade', 'Yusuf'],
+  ['Palermo', 'Granary Quay', 'Granary court', 'Rosalia'],
 ] as const) {
   test('walk from the quay to market and hear the local keeper in ' + name, async ({ page }) => {
     test.setTimeout(9 * 60_000);

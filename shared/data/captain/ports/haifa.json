@@ -1,0 +1,38 @@
+{
+  "plan": "arsenal",
+  "mirror": true,
+  "counters": ["inventory", "market", "tavern"],
+  "style": "courtyard",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "steep",
+  "fronts": ["garden", "stoa"],
+  "paint": {
+    "shutter": "#476d53",
+    "banner": "#ba5832",
+    "tiles": "#b9673b",
+    "copper": "#488975"
+  },
+  "landmark": {
+    "mesh": "carmel",
+    "name": "Elijah’s Cave on Mount Carmel",
+    "x": 0,
+    "z": 61,
+    "scale": 1.7,
+    "yaw": 0.11,
+    "base": 7.6,
+    "viewY": 15
+  },
+  "quay": "Carmel Landing",
+  "street": "Pilgrims’ Steps",
+  "market": {
+    "name": "Yusuf",
+    "place": "Salt sellers’ shade",
+    "good": "salt",
+    "greetings": [
+      "That dark opening in the rock is the cave. Take a skin of water if you mean to climb.",
+      "Sea salt catches the light on my sleeves. My children say I bring the stars home.",
+      "There’s room for you under my awning. The salt can stand the sun a little longer."
+    ]
+  }
+}

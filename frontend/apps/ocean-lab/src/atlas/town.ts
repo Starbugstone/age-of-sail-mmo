@@ -5,27 +5,13 @@ import { timetable, type Faction } from './fleet';
 import { regionOf } from './regionalEvents';
 import { districtExtent, localStyle, styles } from './townStyles';
 import type { Town } from './chart';
+// Secondary landmarks live here. Every home port names its own in its shared profile.
 export const landmarks: Record<string, { mesh: string; name: string }> = {
-  'gn-255274': { mesh: 'parthenon', name: 'Acropolis of Athens' },
-  'gn-361058': { mesh: 'qaitbay', name: 'Citadel of Qaitbay' },
-  'gn-745044': { mesh: 'sophia', name: 'Hagia Sophia' },
   'gn-3192224': { mesh: 'arena', name: 'Pula Arena' },
-  'gn-734077': { mesh: 'white-tower', name: 'White Tower' },
-  'gn-3172394': { mesh: 'nuovo', name: 'Castel Nuovo' },
-  'gn-2509954': { mesh: 'serranos', name: 'Serranos Towers' },
-  'gn-400666': { mesh: 'marine-gate', name: 'Marine Gate' },
   'gn-2523083': { mesh: 'maniace', name: 'Castello Maniace' },
-  'gn-2995469': { mesh: 'if', name: 'Château d’If' },
-  'gn-261745': { mesh: 'koules', name: 'Koules Fortress' },
   'gn-2473493': { mesh: 'monastir', name: 'Ribat of Monastir' },
   'gn-2464915': { mesh: 'sousse', name: 'Ribat of Sousse' },
-  'gn-2411585': { mesh: 'homage', name: 'Tower of Homage' },
-  'gn-2514256': { mesh: 'alcazaba', name: 'Alcazaba' },
   'gn-324190': { mesh: 'kizil', name: 'Red Tower' },
-  'gn-323777': { mesh: 'yivli', name: 'Yivli Minaret' },
-  'gn-3190261': { mesh: 'split', name: 'Diocletian’s Palace' },
-  'gn-3128760': { mesh: 'mar', name: 'Santa Maria del Mar' },
-  'gn-2562305': { mesh: 'john', name: 'St John’s Co-Cathedral' },
   'gn-3182351': { mesh: 'nicola', name: 'Basilica of Saint Nicholas' },
 };
 for (const [id, port] of Object.entries(districts.ports)) {
@@ -74,6 +60,7 @@ export function townCode(town: Town) {
     style,
     harbour,
     slope,
+    fronts: profile?.fronts,
     factions,
     landmark: landmarks[town.id],
     quay: profile?.quay,
@@ -86,7 +73,18 @@ export function townCode(town: Town) {
 export function townPlan(town: Town) {
   const code = townCode(town);
   const { streets, rank, style, slope } = code;
-  const palette = styles[style];
+  const profile = districts.ports[town.id];
+  const paint = profile?.paint;
+  const tint = (hex: string) => Number.parseInt(hex.slice(1), 16);
+  const palette = paint
+    ? {
+        ...styles[style],
+        shutter: tint(paint.shutter),
+        banner: tint(paint.banner),
+        tiles: tint(paint.tiles),
+        copper: tint(paint.copper),
+      }
+    : styles[style];
   const random = randomFor(streets.seed ^ 0x65616c);
   const houses = streets.plots.map((plot) => {
     const civic = plot.use === 'chapel';
@@ -106,13 +104,14 @@ export function townPlan(town: Town) {
   const jetty = Math.sign(houses.find((h) => h.use === 'shipyard')!.x) * 29;
   const { terraces, halfWidth } = districtExtent(rank);
   const rise = slope === 'level' ? 0.64 : slope === 'rolling' ? 2.45 : streets.name === 'hill' ? 5.85 : 3.65;
-  const fixed = districts.ports[town.id]?.landmark;
+  const fixed = profile?.landmark;
   const seat = {
     x: fixed?.x ?? (random() < 0.5 ? 4 : -4),
     z: fixed?.z ?? 59,
     viewY: fixed?.viewY ?? (rank === 1 ? 12 : 8),
-    y: rise * 2,
-    scale: rank === 1 ? 1.53 : 1.24,
+    y: fixed?.base ?? rise * 2,
+    scale: fixed?.scale ?? (rank === 1 ? 1.53 : 1.24),
+    yaw: fixed?.yaw ?? 0,
   };
   return { ...code, houses, palette, jetty, terraces, halfWidth, rise, seat };
 }
