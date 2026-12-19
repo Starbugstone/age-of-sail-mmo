@@ -217,7 +217,8 @@ function turn(e: PointerEvent, direction: number) {
 }
 .danger {
   color: #ffe7c0;
-  background: linear-gradient(150deg, #873726, #52201c);
+  /* Drawing a new gradient stalled the first attack warning in Edge. */
+  background: #712c21;
   border-color: #ffbf77;
 }
 .console {
