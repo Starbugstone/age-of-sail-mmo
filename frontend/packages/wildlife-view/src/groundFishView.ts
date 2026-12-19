@@ -120,22 +120,26 @@ export class GroundFishView {
       const { x: gx, z: gz } = ground.centre;
       if (left <= 0 || Math.hypot(eye.x - gx, eye.z - gz) - ground.radiusM > GROUND_FISH_RANGE_M) continue;
       const reef = ground.form === 'school';
-      // A real feeding bout draws nearby tuna shallower and towards the working birds.
-      let gather = 0,
-        boilRadius = 0,
-        bx = 0,
-        bz = 0;
-      if (!reef && frame.boils)
-        for (const boil of frame.boils) {
-          if (boil.strength <= gather || Math.hypot(boil.x - gx, boil.z - gz) > ground.radiusM) continue;
-          gather = boil.strength;
-          boilRadius = boil.radiusM;
-          bx = boil.x;
-          bz = boil.z;
-        }
       schools.select(pos.x, pos.z, plan.schools);
       for (let p = 0; p < schools.count && left > 0; p++) {
         const patch = schools.patch(p);
+        // Only local schools gather. A second boil kilometres along a lane
+        // must never pull these fish across the traveller's field of view.
+        let gather = 0,
+          boilRadius = 0,
+          bx = 0,
+          bz = 0;
+        if (!reef && frame.boils)
+          for (const boil of frame.boils) {
+            if (boil.strength <= gather || Math.hypot(boil.x - gx, boil.z - gz) > ground.radiusM) continue;
+            const distance = Math.hypot(boil.x - patch.x, boil.z - patch.z);
+            const strength = boil.strength * (ground.patches ? Math.min(1, (240 - distance) / 120) : 1);
+            if (strength <= gather) continue;
+            gather = strength;
+            boilRadius = boil.radiusM;
+            bx = boil.x;
+            bz = boil.z;
+          }
         const shift = 0.8 * gather * (1 - 17 / Math.max(17, Math.hypot(bx - patch.x, bz - patch.z)));
         const cx = patch.x + shift * (bx - patch.x);
         const cz = patch.z + shift * (bz - patch.z);

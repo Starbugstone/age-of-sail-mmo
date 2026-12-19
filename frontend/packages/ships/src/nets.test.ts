@@ -224,6 +224,16 @@ it.each([brig, trader, coaster])(
         net.update(ctx, quality, 0, { kind: 'cooldown' });
         expect(scene.meshes.every((m) => !m.isEnabled())).toBe(true);
       }
+      // A moving tow should not carry a school of leaping fish and their splashes.
+      for (let t = 0; t < 4; t += 0.1) {
+        net.update({ ...ctx, reducedMotion: false, timeSec: t }, 'high', 0, {
+          ...out,
+          bout: true,
+          elapsedSec: 120,
+          fullInSec: 0,
+        });
+        expect(net.inspect().fishCount).toBe(0);
+      }
       const tail = () => net.inspect().floats[(NET_FLOATS - 1) / 2]!;
       net.update(ctx, 'medium', Math.PI - 0.1, out);
       root.position.set(45, 0, -17);

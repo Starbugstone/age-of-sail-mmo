@@ -1,4 +1,4 @@
-import type { Vec2 } from '@aos/contracts';
+import { scheduleHash, type Vec2 } from '@aos/contracts';
 import type { NetReading } from '@aos/ships';
 import type { FishGround } from '@aos/wildlife-view';
 import banks from '@shared/data/world/mediterranean/banks.json';
@@ -243,44 +243,49 @@ export function isLampOpen(ground: Pick<Bank, 'x' | 'z' | 'nightOnly'>, ms: numb
 }
 
 /**
- * Nearby resident fish grounds in local scene coordinates around `origin`.
- * Large offshore zones and trolling lanes anchor a local patch disc near the ship/origin
- * so swimming schools appear anywhere inside a 1.5 km shoal or 20 km lane.
+ * Cache a window of fixed schools around the viewer. The ship can travel 320 m
+ * before refreshing, fish show to 420 m, and the rest allows for their turns.
+ * World cell coordinates own both the patch position and the animation seed.
  */
+function offshorePatches(bank: Bank, id: string, origin: Vec2, focus: Vec2, reef: boolean) {
+  const spacing = reef ? 32 : 40;
+  const reach = reef ? 9 : 14;
+  const span = Math.ceil(800 / spacing);
+  const cx = Math.floor(focus.x / spacing);
+  const cz = Math.floor(focus.z / spacing);
+  const patches = [];
+  for (let j = cz - span; j <= cz + span; j++) {
+    for (let i = cx - span; i <= cx + span; i++) {
+      const seed = scheduleHash(`${id}/${i}/${j}`);
+      const x = (i + 0.2 + 0.6 * ((seed & 65535) / 65536)) * spacing;
+      const z = (j + 0.2 + 0.6 * ((seed >>> 16) / 65536)) * spacing;
+      if (distanceToGround(bank, { x, z }) + reach + 3 > bank.radiusM) continue;
+      patches.push({ seed, reach, x: x - origin.x, z: z - origin.z });
+    }
+  }
+  return patches;
+}
+
+/** Nearby resident fish grounds in local scene coordinates around `origin`. */
 export function nearbyFishGrounds(origin: Vec2, ms: number, rangeM = 12000, focus: Vec2 = origin): FishGround[] {
   const today = ensureDay(ms);
   const local: FishGround[] = [];
   for (const bank of cachedAll) {
-    const closest = closestPointOnGround(bank, focus);
-    const d = distance(closest, focus);
-    if (d > rangeM + bank.radiusM) continue;
+    const gap = distanceToGround(bank, focus) - bank.radiusM;
+    if (gap > rangeM || (bank.offshore && gap > 800)) continue;
     const isSchool = bank.kind === 'bank' || bank.kind === 'lamp';
-    if (bank.offshore && (bank.kind === 'trolling-lane' || bank.radiusM > 450)) {
-      // Place a rich 380 m local fish zone centred at the point closest to the ship (clamped inside the ground).
-      const clampedRadius = Math.min(380, bank.radiusM);
-      let cx = closest.x;
-      let cz = closest.z;
-      if (bank.kind !== 'trolling-lane' && d > 0) {
-        const pull = Math.min(d, Math.max(0, bank.radiusM - clampedRadius));
-        cx = bank.x + ((focus.x - bank.x) * pull) / d;
-        cz = bank.z + ((focus.z - bank.z) * pull) / d;
-      }
-      local.push({
-        id: `${bank.id}:${today}`,
-        speciesId: isSchool ? 'reef-fish' : 'bluefin-tuna',
-        form: isSchool ? 'school' : 'pelagic',
-        centre: { x: cx - origin.x, z: cz - origin.z },
-        radiusM: clampedRadius,
-      });
-    } else {
-      local.push({
-        id: bank.offshore ? `${bank.id}:${today}` : `${bank.port}:${today}`,
-        speciesId: isSchool ? 'reef-fish' : 'bluefin-tuna',
-        form: isSchool ? 'school' : 'pelagic',
-        centre: { x: bank.x - origin.x, z: bank.z - origin.z },
-        radiusM: bank.radiusM,
-      });
-    }
+    const id = `${bank.offshore ? bank.id : bank.port}:${today}`;
+    const ground: FishGround = {
+      id,
+      speciesId: isSchool ? 'reef-fish' : 'bluefin-tuna',
+      form: isSchool ? 'school' : 'pelagic',
+      centre: { x: bank.x - origin.x, z: bank.z - origin.z },
+      radiusM: bank.radiusM + (bank.from && bank.to ? Math.max(distance(bank, bank.from), distance(bank, bank.to)) : 0),
+    };
+    if (bank.offshore) {
+      const patches = offshorePatches(bank, id, origin, focus, isSchool);
+      if (patches.length) local.push({ ...ground, patches });
+    } else local.push(ground);
   }
   return local;
 }

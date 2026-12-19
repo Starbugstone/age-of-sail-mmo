@@ -195,7 +195,9 @@ export function createNetView(
             size,
             0.16 * beat + 0.32 * Math.sin(a),
           );
-        } else if (!ctx.reducedMotion && detail !== 'low' && phase.phase !== 'cast') {
+        } else if (!phase.towed && !ctx.reducedMotion && detail !== 'low' && phase.phase !== 'cast') {
+          // A stationary seine can show fish breaking inside it. A moving tow
+          // only carries the catch on haul, leaving feeding fish on their ground.
           const arc = fishBreach(ctx.timeSec, i);
           if (arc.splash >= 1) continue;
           const p = rim[(i * 7 + 3) % count]!;

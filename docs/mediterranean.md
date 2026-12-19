@@ -32,6 +32,8 @@ The Mediterranean has **188 coastal reefs** and **75 offshore grounds**. The nea
 - **Night lamp grounds (`lamp`, 500–600 m radius):** Sheltered offshore grounds active from **dusk to dawn** (NOAA solar elevation ≤ 6°), fished hove-to or at anchor for 4–7 crates; they rest in bright daylight.
 - **Coastal reefs (`reef`, 220 m radius)** rotate between three charted positions at UTC midnight. Anchor inside the circle for 2–4 crates. The chart shows the depth for that day.
 
+Schools turn over fixed patches of the charted ground. During a feeding bout, the fish, birds and white water drift together around the same sites for all passing crews. A long trolling lane has several sites. The whole lane receives the catch bonus, even when the nearest birds are out of sight. The stern gear trails a wake and shows the catch as you haul.
+
 Choose **Find nearest fishing ground** or **Find nearest offshore ground** on the chart, or open **Menu** to plot either directly. The chart legend identifies each fishing method. The chart and minimap draw the same daily circles and corridors. Local **taverns** also report nearby offshore runs and active feeding bouts. After 60 seconds you can haul, reaching full catch at 120 seconds, followed by five minutes of drying time. Every town that buys fresh fish accepts all five catches. Select the catch in your hold at the market to see the total, including the bonus. Offshore species come only from fishing.
 
 | Ground | Catch | Extra silver per 25 kg crate |

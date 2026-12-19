@@ -11,7 +11,7 @@ import {
 } from '@aos/contracts';
 import roster from '@shared/data/wildlife/species.json';
 import weatherDefaults from '@shared/data/ocean/weather.json';
-import { closestPointOnGround, distanceToGround, feedingBout, offshoreGrounds, seaBasinAt } from './fishing';
+import { distanceToGround, feedingBout, offshoreGrounds, seaBasinAt } from './fishing';
 import type { Coast } from './geography';
 
 const speciesMap = new Map<string, WildlifeSpeciesDefinition>(
@@ -97,36 +97,32 @@ export function mediterraneanWildlifeEvents(
       if (g.cueSpeciesId !== 'bluefin-tuna') continue;
       if (distanceToGround(g, shipPos) > g.radiusM + 1800) continue;
       if (!feedingBout(g, ms)) continue;
-      const anchor = closestPointOnGround(g, shipPos);
-      // Place the boil clearly inside the ground near the player's part of the zone.
-      const h = scheduleHash(`med/boil/${g.id}/${boutWin}`);
-      const angle = ((h % 360) * Math.PI) / 180;
-      const offsetR = Math.min(g.radiusM * 0.42, 70 + ((h >>> 8) % 110));
-      let bx = anchor.x + Math.sin(angle) * offsetR;
-      let bz = anchor.z + Math.cos(angle) * offsetR;
-      if (g.kind !== 'trolling-lane') {
-        const dx = shipPos.x - g.x;
-        const dz = shipPos.z - g.z;
-        const d = Math.hypot(dx, dz);
-        if (d > 120 && d <= g.radiusM) {
-          // Bias boil towards the captain's side of a large 1.5 km shoal so it's readable on entry!
-          const pull = Math.min(d - 95, Math.max(0, g.radiusM - 180));
-          bx = g.x + (dx / d) * pull + Math.sin(angle) * 55;
-          bz = g.z + (dz / d) * pull + Math.cos(angle) * 55;
-        }
+      // Fixed feeding sites from the middle out to both ends of a long lane.
+      // Passing ships only affect visibility. Motion adds the same slow drift for everyone.
+      const dx = g.from && g.to ? g.to.x - g.from.x : 0;
+      const dz = g.from && g.to ? g.to.z - g.from.z : 0;
+      const half = Math.ceil(Math.hypot(dx, dz) / (2 * 1900));
+      for (let i = -half; i <= half; i++) {
+        const key = `med/boil/${g.id}/${boutWin}` + (i ? `/${i}` : '');
+        const h = scheduleHash(key);
+        const angle = ((h % 360) * Math.PI) / 180;
+        const offsetR = Math.min(g.radiusM * 0.42, 70 + ((h >>> 8) % 110));
+        const t = half ? i / (2 * half) : 0;
+        const bx = g.x + t * dx + Math.sin(angle) * offsetR;
+        const bz = g.z + t * dz + Math.cos(angle) * offsetR;
+        if (Math.hypot(bx - shipPos.x, bz - shipPos.z) > tunaDef.sightingRadiusM * visScale) continue;
+        const start = boutWin * 900;
+        events.push({
+          key,
+          speciesId: 'bluefin-tuna',
+          layer: 'site',
+          siteId: g.id,
+          startUtcSec: start,
+          endUtcSec: start + 900,
+          count: 35 + (h % 35),
+          track: { kind: 'loiter', centre: { x: bx - origin.x, z: bz - origin.z }, radiusM: 0, periodSec: 0 },
+        });
       }
-      if (Math.hypot(bx - shipPos.x, bz - shipPos.z) > tunaDef.sightingRadiusM * visScale) continue;
-      const start = boutWin * 900;
-      events.push({
-        key: `med/boil/${g.id}/${boutWin}`,
-        speciesId: 'bluefin-tuna',
-        layer: 'site',
-        siteId: g.id,
-        startUtcSec: start,
-        endUtcSec: start + 900,
-        count: 35 + (h % 35),
-        track: { kind: 'loiter', centre: { x: bx - origin.x, z: bz - origin.z }, radiusM: 0, periodSec: 0 },
-      });
     }
   }
 

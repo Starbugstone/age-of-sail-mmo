@@ -17,6 +17,8 @@ export interface FishGround {
   readonly form: GroundFishForm;
   readonly centre: { readonly x: number; readonly z: number };
   readonly radiusM: number;
+  /** Optional fixed schools inside this bounding circle for extended fishing areas. */
+  readonly patches?: Patch[];
 }
 
 /** Individual fish count against the same budget on both grounds. */
@@ -50,6 +52,7 @@ export interface Patch {
  * Constructed once, bounded even on a larger map.
  */
 export function groundPatches(ground: FishGround): Patch[] {
+  if (ground.patches) return ground.patches;
   const seed = groundSeed(ground.id);
   const patches: Patch[] = [];
   const reef = ground.form === 'school';
