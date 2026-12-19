@@ -3,7 +3,16 @@ import type { CaptureControl } from '../apps/ocean-lab/src/atlas/capture';
 import { test, expect } from './support/lab';
 
 const portrait = { width: 390, height: 844 };
-test.use({ viewport: portrait, isMobile: true, hasTouch: true });
+test.use({
+  viewport: portrait,
+  isMobile: true,
+  hasTouch: true,
+  // Keep SwiftShader for WebGL. Compositing the port canvas behind a phone
+  // dialog on the same renderer can stall screenshot readback for minutes.
+  launchOptions: async ({ launchOptions }, use) => {
+    await use({ ...launchOptions, args: [...(launchOptions.args ?? []), '--disable-gpu-compositing'] });
+  },
+});
 
 test.skip(process.env.E2E_SERVE_BUILD === '1', 'Uses the dev-only capture clock');
 
@@ -232,8 +241,6 @@ test('port shortcuts open the tavern and shipyard', async ({ page }) => {
   const shot = await startAtVenice(page);
   await page.getByTestId('quick-dock').tap();
   await expect(page.getByTestId('port-market')).toBeVisible({ timeout: 60000 });
-  await expect(page.locator('[data-captain-ready="true"]')).toBeVisible({ timeout: 90000 });
-  await shot('07-venice');
   for (const [id, file] of [
     ['tavern', '11-tavern'],
     ['shipyard', '12-yard'],
@@ -241,7 +248,12 @@ test('port shortcuts open the tavern and shipyard', async ({ page }) => {
     await page.getByTestId('port-' + id).tap({ timeout: 45000 });
     const back = page.getByRole('button', { name: 'Back to town' });
     await expect(back).toBeVisible({ timeout: 90000 });
+    if (id === 'tavern') await expect(page.getByTestId('tavern-gossip')).toContainText('Venetian glass');
     await shot(file);
     await back.tap();
+    await expect(page.getByTestId('port-market')).toBeVisible({ timeout: 60000 });
   }
+  // Capture the loaded quay on return so the first tap can happen while the town is loading.
+  await expect(page.locator('[data-captain-ready="true"]')).toBeVisible({ timeout: 90000 });
+  await shot('07-venice');
 });
