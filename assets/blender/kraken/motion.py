@@ -6,7 +6,7 @@ Curvature travels along each chain, with weight transferred across the body.
 """
 
 from functools import lru_cache
-from math import cos, radians, sin, sqrt, tanh, tau
+from math import cos, degrees, radians, sin, sqrt, tanh, tau
 
 import numpy as np
 
@@ -385,9 +385,9 @@ def joint(pair, side, u, t):
     # Drag on the wet side counters the rotation of the crown. The lighter
     # distal third trails its base and can turn through a much smaller radius.
     _, (nod, turn, bank), *_ = body(t)
-    a = radians(yaw)
+    bearing = radians(yaw)
     wet = rise(0, 0.35, u) * (1 - 0.7 * cast)
-    pitch -= 40 * wet * (nod * cos(a) + side * bank * sin(a))
+    pitch -= 40 * wet * (nod * cos(bearing) + side * bank * sin(bearing))
     yaw -= 26 * side * turn * wet
     # Each arm gathers and releases at its own speed. The small residual
     # drift is continuous through the submerged loop and the brief pauses.
@@ -409,15 +409,17 @@ def joint(pair, side, u, t):
         pitch = mix(pitch, profile((-15, 8, 21, 29, 39, 43, 47, 45, 57, 73, 115, 176, 232), u), probe)
         pitch -= 24 * pulse(0.18, 1.0, 1.24, 1.92, t - 0.047 * u) * rise(0.8, 0.35, u)
     if hero:
-        # Send a bend down the arm in both planes and turn the cups to face
-        # the water. The hook opens as it lands, then re-closes on the pull.
+        # The hook opens as it lands, then re-closes on the pull.
         lash = pulse(16.34, 16.97, 17.46, 17.91, release)
         travel = rise(16.53, 17.61, release)
         pitch += lash * (19 * sin(tau * (u - 0.04 - 0.095 * travel)) + 5 * cos(tau * 1.5 * u))
         pitch += pulse(17.14, 17.53, 17.66, 18.05, release) * (0.93 - 20 * rise(0.81, 0.985, u))
         yaw += lash * 9 * cos(tau * 0.5 * u)
         yaw += 23 * sin(tau * (u + 0.045)) * pulse(16.42, 16.91, 17.03, 17.4, t)
-        roll += 132 * pulse(15.81, 17.04, 18.04, 19.64, t - 0.27 * u)
+    # Roll about the ventral face. Counter the crown's tilt along each arm
+    # and keep the loaded wrist at its authored contact angle through the slap.
+    tilt = degrees(side * bank * cos(bearing) - nod * sin(bearing))
+    roll = mix(36 * tanh(roll / 64) + tilt, 48 - roll, cast)
     if pair == 2 and side > 0:
         # Retain this hook above the diving mantle for one last beat.
         pitch += 11 * pulse(23.0, 24.91, 25.79, 26.82, t - 0.25 * u) * rise(0.05, 0.4, u)
@@ -427,13 +429,37 @@ def joint(pair, side, u, t):
     s = radians(effort * sweep)
     forward = (side * sin(b) * cos(a), sin(a), -cos(b) * cos(a))
     lateral = (side * cos(b), 0, sin(b))
-    inside = (-side * sin(b) * sin(a), cos(a), cos(b) * sin(a))
+    underside = (side * sin(b) * sin(a), -cos(a), -cos(b) * sin(a))
     axis = tuple(f * cos(s) + l * sin(s) for f, l in zip(forward, lateral))
     cup = tuple(
         n * cos(c) - (l * cos(s) - f * sin(s)) * sin(c)
-        for n, l, f in zip(inside, lateral, forward)
+        for n, l, f in zip(underside, lateral, forward)
     )
     return axis, cup
+
+
+def spread_roll(axis, cup, side, turn):
+    """Distribute a turn along the wrist without pinching the skin."""
+    # Carry the previous sucker normal around the bend without twisting it.
+    # Only the remaining angle is roll about the length of the arm.
+    def dot(a, b):
+        return (a * b).sum(axis=-1)
+
+    a, b = axis[:, :-1], axis[:, 1:]
+    carried = cup[:, :-1] - (a + b) * (dot(cup[:, :-1], b) / (1 + dot(a, b)))[..., None]
+    lateral = side * np.cross(axis, cup)
+    twist = np.arctan2(-dot(carried, lateral[:, 1:]), dot(carried, cup[:, 1:]))
+    roll = np.pad(np.cumsum(twist, axis=1), ((0, 0), (1, 0)))
+
+    # Let neighbouring links share the turn, at most 27 degrees per link.
+    # Favour the inside of a tight curl without unwinding the whole arm.
+    links = np.arange(axis.shape[1])
+    limit = radians(27) * np.abs(links[:, None] - links)
+    target = (roll - np.radians(turn))[:, :, None]
+    outer = (target - limit).max(axis=1)
+    inner = (target + limit).min(axis=1)
+    change = (mix(outer, inner, 2 / 3) - roll)[..., None]
+    cup[:] = cup * np.cos(change) + lateral * np.sin(change)
 
 
 class Arm:
@@ -454,6 +480,43 @@ class Arm:
         self.omega = (19 - 10 * self.u)[:, None, None]
         self.free = np.array([rise(0.06, 0.57, u) for u in self.u])[:, None, None]
         self.previous = None
+
+    def perform(self, frames):
+        """Bake the whole take so the wrist can start to roll before a tight turn."""
+        poses = np.array([self.pose(*frame) for frame in frames])
+        axis, cup = poses[:, :, 0], poses[:, :, 1]
+
+        def span(start, end):
+            return np.array([rise(start, end, u) for u in self.u])
+
+        def during(a, b, c, d):
+            return np.array([pulse(a, b, c, d, t) for _, _, t in frames])[:, None]
+
+        # Turn the palm into the hook as the tip folds back over itself.
+        # Measure after drag and the crown's tilt, in the sea's frame.
+        up = np.array([rotation[1] for _, rotation, _ in frames])
+        facing = (cup * up[:, None]).sum(axis=2)
+        # Spread a smaller turn over the short palps' fourteen links.
+        limit = 150 if self.pair == 0 else 165
+        turn = np.clip(105 * (1 + facing), 0, limit) * span(0.57, 0.86)
+        if self.pair == 1 and self.side > 0:
+            # The scout surfaces with its hook already tucked.
+            turn = mix(turn, 142 * span(0.38, 0.8), during(0.3, 1.46, 3.38, 4.21))
+        if self.pair == 2 and self.side > 0:
+            # Counter the roll of the diving mantle all the way to the elbow.
+            hook = 145 * span(0.4, 0.84) + 32 * span(0, 0.3) * span(0.76, 0.38)
+            turn = mix(turn, hook, during(22.7, 24.3, 25.79, 26.9))
+
+        # Symmetric easing lets the wrist anticipate a bend without delaying
+        # contact. Leave the striking arm's loaded grip exactly as authored.
+        window = np.hanning(17)
+        window /= window.sum()
+        turn = np.stack([np.convolve(column, window, mode="same") for column in turn.T], axis=1)
+        turn *= during(0.2, 1.12, 26.8, 27.8)
+        if self.pair == 1 and self.side < 0:
+            turn *= 1 - during(16.6, 17.34, 18.3, 18.9)
+        spread_roll(axis, cup, self.side, turn)
+        return poses
 
     def pose(self, pos, rotation, t):
         aim = np.array([joint(self.pair, self.side, u, t) for u in self.u])

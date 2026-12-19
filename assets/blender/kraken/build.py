@@ -94,7 +94,7 @@ def armature():
 
 def keyframes(rig):
     tracks = {bone.name: [] for bone in rig.pose.bones}
-    arms = [Arm(pair, side) for pair in range(len(ARMS)) for side in (-1, 1)]
+    frames = []
     translations = {ROOT: []}
     scales = []
     for side in (-1, 1):
@@ -121,11 +121,13 @@ def keyframes(rig):
         tracks[ROOT].append(Euler(rotation, "XYZ").to_quaternion())
         tracks[MANTLE].append(Quaternion((1, 0, 0), mantle))
         tracks[JAW].append(Quaternion((1, 0, 0), -jaw))
-        frame = np.array(tracks[ROOT][-1].to_matrix())
-        for arm in arms:
+        frames.append((pos, np.array(tracks[ROOT][-1].to_matrix()), t))
+    arms = [Arm(pair, side) for pair in range(len(ARMS)) for side in (-1, 1)]
+    for arm in arms:
+        for pose in arm.perform(frames):
             previous = Quaternion()
-            for i, (axis, inside) in enumerate(arm.pose(pos, frame, t)):
-                up, back = Vector(axis), -Vector(inside)
+            for i, (axis, cup) in enumerate(pose):
+                up, back = Vector(axis), -Vector(cup)
                 q = Matrix((up.cross(back), up, back)).transposed().to_quaternion()
                 rel = previous.rotation_difference(q)
                 values = tracks[arm_name(arm.pair, arm.side, i)]

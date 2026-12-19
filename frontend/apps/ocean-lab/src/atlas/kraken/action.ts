@@ -97,7 +97,7 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
   function drawBack(amount: number, strain: number) {
     const body = crown.rotationQuaternion!;
     const rotation = shoulder.node.rotationQuaternion!;
-    Quaternion.RotationYawPitchRollToRef(0.55 * amount + 0.05 * strain, -0.075 * amount + 0.032 * strain, 0, turn);
+    Quaternion.RotationYawPitchRollToRef(0.24 * amount + 0.05 * strain, -0.35 * amount + 0.032 * strain, 0, turn);
     body.conjugateToRef(inverse);
     inverse.multiplyToRef(turn, swivel);
     swivel.multiplyInPlace(body);
@@ -126,17 +126,18 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
         const u = i / (hunter.length - 1);
         const fold = progress - 0.6 * u * progress * (1 - progress);
         Quaternion.SlerpToRef(q, current, smooth(fold), current);
-        // A tug travels down the caught arm. Twist consecutive sections
-        // in opposite directions to keep the hook loaded under the ship.
+        // Counter the shoulder's twist at the elbow so the tug never
+        // rolls the underside of the loaded arm up through the surface.
         const tug = gripTug(age - 0.55 * u);
         const twist = (tug - gripTug(age - 0.55 * u - 0.38)) * load;
-        const bend = 0.031 * twist * Math.sin(2 * Math.PI * u);
+        const phase = 2 * Math.PI * u;
+        const bend = 0.031 * twist * Math.sin(phase);
         // The elbow bows between pulls. Follow the turn of the suckers
         // and reverse the bend before it reaches the submerged wrist.
         const bow = i <= 12 ? 0.088 * Math.cos(((i - 0.5) * Math.PI) / 6) * (1 - tug) * load : 0;
         const axis = Math.min(0.82, i * 0.2);
         Quaternion.RotationYawPitchRollToRef(
-          0.048 * twist,
+          0.048 * twist * Math.cos(phase),
           bend + bow * Math.cos(axis),
           -0.5 * bend - bow * Math.sin(axis),
           turn,

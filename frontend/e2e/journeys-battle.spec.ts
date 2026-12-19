@@ -121,9 +121,13 @@ test('phone broadside frees a caught brig before the hook resurfaces', async ({ 
   await page.keyboard.up('KeyA');
   const approach = await read(page, 8);
   expect(approach.battle).toMatchObject({ warning: 'grab', side: 'starboard', canFire: true });
+  // The outer arm sweeps past the old portrait edge before the hook lands.
+  const windup = await read(page, 4.5);
+  expect(windup.creature.phase).toBe('windup');
+  expect(windup.camera.radiusM).toBeGreaterThan(approach.camera.radiusM * 1.15);
   // Let the hook take the strain. This is late enough that the unrestrained
   // animation would already have raised the wrist above the surface.
-  const held = await read(page, approach.battle.impactSec + 4);
+  const held = await read(page, windup.battle.impactSec + 4);
   expect(held.battle.grip).toBeGreaterThan(0);
   expect(held.creature.strikerM).toBeLessThan(-1);
   expect(held.camera.radiusM).toBeGreaterThan(approach.camera.radiusM * 1.15);

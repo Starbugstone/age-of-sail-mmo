@@ -76,14 +76,16 @@ export function createFight(
       const aspect = innerWidth / innerHeight;
       const portrait = clamp((1.42 - aspect) / 0.82, 0, 1);
       const away = clamp((range - 80) / 135, 0, 1);
-      // On a narrow screen, ease back as the arm takes the strain. Keep
-      // the returning hook and the brig in shot throughout the wide sweep.
-      let room = 0;
-      if (portrait && battle.hold && !rig.reducedMotion) {
+      // The arms spread wide at the breach and again before contact. Move
+      // closer only while they gather, keeping the whole return arc in shot.
+      let room = portrait * (1 - away);
+      if (room && !rig.reducedMotion) {
         const stage = battle.staging();
-        const age = battle.time - battle.hold.start;
-        const u = clamp(Math.min(age / 1.65, (27.8 - stage.second) / 3.4), 0, 1);
-        room = portrait * (1 - away) * u * u * (3 - 2 * u);
+        // On escape the animation cuts to the dive. Ease out from the last
+        // view instead of jumping to the wide shot on the deciding tick.
+        const t = stage.exitFrom ?? stage.second;
+        const u = clamp(Math.min(1 - Math.abs(t - 9.6) / 4.5, 1 - stage.exitAge / 1.5), 0, 1);
+        room *= 1 - 0.58 * u * u * (3 - 2 * u);
       }
       const short = innerHeight <= 520;
       const gap = (0.98 - 0.47 * portrait) * (1 - away * 0.68);
@@ -92,12 +94,12 @@ export function createFight(
       const radius =
         Math.max(short ? 88 : 67, portrait * 116, 60 / Math.max(0.39, aspect)) +
         Math.min(43, Math.max(0, range - 45) * 0.68);
-      camera.radius = radius * (1 + 0.22 * room) * Math.exp((rig.zoom - 0.11) * 2.65);
+      camera.radius = radius * (1 + 0.36 * room) * Math.exp((rig.zoom - 0.11) * 2.65);
       // In portrait, put the horizon below both the status and the warning.
       camera.beta = 1.235 + 0.09 * portrait + 0.07 * away * (1 - 0.78 * portrait);
       camera.fov = 0.86;
       // The near ship must stay above the two rows of helm orders.
-      const offset = clamp((33 - portrait * 11) / Math.max(1, range), 0, 0.44) + 0.105 * room;
+      const offset = clamp((33 - portrait * 11) / Math.max(1, range), 0, 0.44) + 0.17 * room;
       const lift = short ? -6 : 3.1 - portrait * 4.5;
       rig.focus.set(pos.x + x * offset, lift + heave * 0.14, pos.z + z * offset);
       camera.target.copyFrom(rig.focus);

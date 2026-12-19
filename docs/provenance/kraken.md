@@ -18,6 +18,10 @@ The game loads the single resulting `frontend/apps/ocean-lab/public/assets/krake
 - The mantle expands before the lunge and contracts during the dive. Four rays per fin carry a sweep from the base to the trailing edge. The jaw hinges open. Each iris retracts slightly as two lids close against the spray.
 - `build.py` bakes the 28-second `Soundings` action at 24 samples per second, with 673 keys including both endpoints. Babylon interpolates joint rotations between keys. The model uses metres, Y up and the face towards negative Z.
 
+In the arm's local frame, +Y points along the limb and −Z points between the sucker rows. On an outstretched arm the dark hide faces up and the cups face the sea. As the tip folds back, the wrist rolls the cups into the bend. The first searching hook and the last trailing hook start that turn before they break the surface. The strike holds its contact angle through the catch.
+
+Blender measures the roll after applying drag and the tilt of the head. It carries the face direction around each bend, then distributes any remaining twist along the wrist with a limit of 27° per link. This preserves the joint positions at the authored keys and the timing of the splash. During a live grab, the elbow counters the shoulder twist to keep the rows underneath between tugs.
+
 ## What to look for
 
 Open `?practice=sighting` to watch or `?practice=kraken` to fight. On the Vite development server a reproducible view is `?shot=1&kraken=1&hud=0&quality=medium&pos=-186847,802618&heading=0&zoom=0.11&orbit=7&sea=breeze&utc=2026-06-15T12:52:00Z&t=15`. Set `t` in seconds or add `&paused=0` to let the clock run.
@@ -44,7 +48,9 @@ The first breach is 36 m ahead and 22 m to starboard of the starting pose. A pas
 
 An unbraced grab holds the hook below the keel for up to five sailing seconds. The shoulder turns against the roll of the crown so the other seven arms keep swimming. The shoulder and the brig take the strain together at 0.72 and 3.25 seconds into the hold, even when the attack speeds up. Each pull sends a twist down the arm over 0.55 seconds. The elbow bows between pulls and straightens under tension. The bend reverses before the submerged wrist to keep the hook in place. The brig dips toward the creature and springs upright from its current angle on release. The recorded attitude includes both the sea motion and the pull.
 
-A cannon hit frees the brig on the simulation tick where the shot lands. The shoulder follows a curve through the rig’s 19.1 s recoil pose to avoid a sudden reversal as the two end rotations cross half a turn. It sweeps outward below the water before the tip lifts, keeping the returning hook clear of the eye from the helm. Even an immediate interruption gives the arm time to reach the outward pose at 20.2 s. Joint rotations preserve the length of the arm segments. The portrait camera eases back during a hold to fit the returning arm and the brig.
+A cannon hit frees the brig on the simulation tick where the shot lands. The shoulder follows a curve through the rig’s 19.1 s recoil pose to avoid a sudden reversal as the two end rotations cross half a turn. It sweeps outward below the water before the tip lifts, keeping the returning hook clear of the eye from the helm. Even an immediate interruption gives the arm time to reach the outward pose at 20.2 s. Joint rotations preserve the length of the arm segments.
+
+The portrait camera frames the spread arms and the brig at the breach. It moves closer while the arms gather and eases back before the strike, leaving room for the returning hook. Reduced motion keeps the wide view throughout.
 
 ### Ocean contact
 
@@ -60,9 +66,13 @@ The slap samples successive wrist crossings at 60 Hz. The spray moves along the 
 
 The focused Vitest suite loads the real GLB in Babylon. It checks weights, eight moving chains, the searching arm, the sweep of the hood, blinking, breathing, impact, the trailing hook, reduced motion and cleanup. It compares all joint transforms at the two ends of the take and samples hold and release at 60 Hz, including a late interruption, an enraged pass and a winning shot. Tests check clearance from both the body and the camera’s line of sight to the eye. A direct seek and a continuous replay must produce identical spray origins. The focused browser journeys check the rendered silhouette, a phone broadside, a braced hit, repair, shooting free of the hook, sailing clear, sinking and restart.
 
-The Blender study sampled the deformed mesh at all 673 keys with a minimum clearance of about 3.17 m against a stationary hull proxy. This does not guarantee clearance for a moving brig. The portrait sighting widens on the backswing. A projection test checks the right arm against the bowsprit at every key from 20 to 22 s in landscape and portrait.
+The orientation test measures the skinned cup vertices in Babylon and checks that the first and last hooks face into their bends. A separate replay found the rows underneath in all 18,481 sampled sections across the 673 keys and all 46,247 sampled sections at 60 Hz. Each sample uses cup vertices with more than half their weight on a joint at least 0.2 m above still water. The arm must reach outward within 30° of horizontal, with a tangent projection of at least 0.3 along the horizontal reach from the shoulder.
 
-An independent Babylon replay at 60 Hz placed `Hunter.L.21` about 9.54 m to starboard and 6.54 m ahead of the start at 17.45 s, within 0.1 m of still water. Its downward speed peaked at 60.28 m/s at 17.40 s. The mantle crossed the surface at 24.40 s and the final guard joint at 25.82 s. The mesh still broke the surface at 25.96 s and was wholly submerged by 26 s.
+Compared with the previous take, the 148 arm joints stayed within 0.04 mm of their original positions at the authored keys. At 60 Hz the largest difference between keys was 5.7 cm at the submerged scouting tip. The striking tip matched its previous position exactly at 17.45 s.
+
+The deformed mesh cleared a stationary hull proxy by at least 3.17 m across all 673 keys. This does not guarantee clearance for a moving brig. The portrait sighting widens on the backswing. A projection test checks the right arm against the bowsprit at every key from 20 to 22 s in landscape and portrait.
+
+An independent Babylon replay at 60 Hz placed `Hunter.L.21` about 9.54 m to starboard and 6.54 m ahead of the start at 17.45 s, within 0.1 m of still water. Its downward speed peaked at 60.28 m/s at 17.40 s. The mantle crossed the surface at 24.40 s and the final guard joint at 25.82 s. The mesh still broke the surface at 25.92 s and was wholly submerged by 26 s.
 
 The same replay sampled all eight arms at 1,681 instants, including both ends of the loop. Each segment kept its length within 0.03 mm. From seconds 3 to 25, the distance from the base to the tip of the right hunting arm varied from 12.95 to 28.85 m as it folded and unrolled.
 

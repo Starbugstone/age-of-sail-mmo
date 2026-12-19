@@ -72,6 +72,75 @@ async function rehearsal(engine: NullEngine, battle?: Battle) {
   return { scene, kraken, skin, origin, focus, sample, effects, onImpact };
 }
 
+// The rig's local +Y runs along an arm. The centre of its two rows of cups faces -Z.
+const suckerFace = new Vector3(0, 0, -1);
+
+it('keeps the skinned suckers under each outstretched arm from breach through the last dive', async () => {
+  const engine = new NullEngine();
+  try {
+    const { kraken, skin, sample } = await rehearsal(engine);
+    const cups = skin.find((mesh) => mesh.material?.name === 'Suckers')!;
+    const skeleton = cups.skeleton!;
+    const joints = cups.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
+    const weights = cups.getVerticesData(VertexBuffer.MatricesWeightsKind)!;
+    const nodes = new Map(skeleton.bones.map((bone) => [bone.name, bone.getTransformNode()!]));
+    const sections = skeleton.bones.map((bone) => ({ node: nodes.get(bone.name)!, offsets: [] as number[] }));
+    // Measure the animated vertices assigned predominantly to each bone.
+    for (let i = 0; i < weights.length; i++) {
+      if (weights[i]! > 0.5) sections[joints[i]!]!.offsets.push(3 * Math.floor(i / 4));
+    }
+
+    const seen = new Set<string>();
+    for (const t of [3.8, 4.35, 6.75, 7.36, 232 / 24, 12.5, 16.3, 17.4, 17.58, 20.2, 21.3, 23.3, 24.8]) {
+      sample(t);
+      skeleton.prepare(true);
+      const positions = cups.getPositionData(true)!;
+      const world = cups.computeWorldMatrix(true);
+      for (const { node, offsets } of sections) {
+        if (!offsets.length) continue;
+        const joint = node.computeWorldMatrix(true).getTranslation();
+        const tangent = node.getDirection(Vector3.Up());
+        // A curled tip can legitimately expose its underside as it doubles back.
+        const arm = node.name.slice(0, -3);
+        const shoulder = nodes.get(arm + '.00')!;
+        const reach = joint.subtract(shoulder.getAbsolutePosition());
+        reach.y = 0;
+        if (joint.y < 0.2 || Math.abs(tangent.y) > 0.5 || Vector3.Dot(reach.normalize(), tangent) < 0.3) continue;
+        const centre = Vector3.Zero();
+        for (const offset of offsets) centre.addInPlace(Vector3.FromArray(positions, offset));
+        const radial = Vector3.TransformCoordinates(centre.scale(1 / offsets.length), world).subtract(joint);
+        radial.subtractInPlace(tangent.scale(Vector3.Dot(radial, tangent)));
+        expect(radial.normalize().y, `${node.name} at ${t}s`).toBeLessThan(0);
+        seen.add(arm);
+      }
+    }
+    expect(seen.size).toBe(8);
+
+    // When the tip folds back, the suckers belong on the inside of the bend.
+    // A half turn applied uniformly along the arm would invert these hooks.
+    for (const [t, arm, first, last] of [
+      [1.8, 'Hunter.R', 13, 19],
+      [3.2, 'Hunter.R', 13, 19],
+      [25.6, 'Guard.R', 11, 15],
+    ] as const) {
+      sample(t);
+      const joint = (i: number) => nodes.get(arm + '.' + String(i).padStart(2, '0'))!;
+      joint(last + 1).computeWorldMatrix(true);
+      for (let i = first; i <= last; i++) {
+        const bend = joint(i + 1)
+          .getDirection(Vector3.Up())
+          .subtract(joint(i - 1).getDirection(Vector3.Up()));
+        const face = joint(i).getDirection(suckerFace);
+        expect(Vector3.Dot(face, bend.normalize()), `${arm}.${i} at ${t}s`).toBeGreaterThan(0);
+        expect(face.y).toBeLessThan(0.35);
+      }
+    }
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
 it('gathers and unrolls all eight arms independently without stretching the links', async () => {
   const engine = new NullEngine();
   try {
@@ -426,9 +495,14 @@ it('holds the hook below the keel until release and withdraws smoothly, includin
       const shoulder = joint('Hunter.L.00').getAbsolutePosition();
       const elbow = joint('Hunter.L.06').getAbsolutePosition().subtract(shoulder);
       const wrist = joint('Hunter.L.12').getAbsolutePosition().subtract(shoulder);
-      return Vector3.Cross(elbow, wrist.normalize()).length();
+      wrist.normalize();
+      return { distance: Vector3.Cross(elbow, wrist).length(), lift: elbow.y - Vector3.Dot(elbow, wrist) * wrist.y };
     };
-    expect(flex(1.7) - Math.max(flex(0.72), flex(3.25))).toBeGreaterThan(0.8);
+    const first = flex(0.72);
+    const between = flex(1.7);
+    const second = flex(3.25);
+    expect(between.distance - Math.max(first.distance, second.distance)).toBeGreaterThan(0.8);
+    expect(between.lift - Math.max(first.lift, second.lift)).toBeGreaterThan(0.8);
     // Include a late interruption where the shoulder crosses half a turn,
     // a normal hold and the latest possible release on an enraged pass.
     for (const [until, victory] of [
@@ -441,6 +515,8 @@ it('holds the hook below the keel until release and withdraws smoothly, includin
     ] as const) {
       let prior = at(17.46, until, victory);
       let longestStep = 0,
+        highestGrip = -1,
+        highestRecovery = -1,
         bodyGap = Infinity,
         sightlineGap = Infinity;
       for (let i = 1; i <= Math.ceil((Math.max(20.3, until + 1.6) - 17.46) * 60); i++) {
@@ -449,15 +525,27 @@ it('holds the hook below the keel until release and withdraws smoothly, includin
         if (t > 17.7 && t <= until) expect(point.y).toBeLessThan(-1);
         longestStep = Math.max(longestStep, Vector3.Distance(prior, point));
         prior = point;
-        if (t <= until) continue;
+        if (t <= until) {
+          for (const node of arm) {
+            if (node.getAbsolutePosition().y >= -0.3) {
+              highestGrip = Math.max(highestGrip, node.getDirection(suckerFace).y);
+            }
+          }
+          continue;
+        }
         const view = eye.computeWorldMatrix(true).getTranslation().subtract(camera).normalize();
         for (const node of arm) {
           const p = node.getAbsolutePosition();
+          if (p.y > 0 && Math.abs(node.getDirection(Vector3.Up()).y) < 0.71) {
+            highestRecovery = Math.max(highestRecovery, node.getDirection(suckerFace).y);
+          }
           for (const centre of head) bodyGap = Math.min(bodyGap, Vector3.Distance(p, centre.getAbsolutePosition()));
           if (p.y > 0) sightlineGap = Math.min(sightlineGap, Vector3.Cross(p.subtract(camera), view).length());
         }
       }
       expect(longestStep).toBeLessThan(1.05);
+      expect(highestGrip).toBeLessThan(-0.35);
+      expect(highestRecovery).toBeLessThan(0.25);
       expect(bodyGap).toBeGreaterThan(10);
       expect(sightlineGap).toBeGreaterThan(2.4);
       expect(Number.isFinite(sightlineGap)).toBe(true);
