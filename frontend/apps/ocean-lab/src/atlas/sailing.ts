@@ -1292,7 +1292,8 @@ export async function sail(
     const terrainReady = (terrainBuilt = coast.update(m.pos, rebase));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
-    kraken?.displace(timeSec, reducedMotion);
+    const pull = fight?.pull();
+    kraken?.displace(timeSec, reducedMotion, pull);
     const sailing = sailingWind(wind);
     const apparent = apparentWind(sailing, m.headingRad, m.speedMs);
     const pose = (attitude = buoyancy.step(
@@ -1340,7 +1341,7 @@ export async function sail(
     }
     environment.update(ctx);
     ship.applyPose(
-      fight ? fight.pose(pose) : gunnery ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) } : pose,
+      fight ? fight.pose(pose, pull) : gunnery ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) } : pose,
     );
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);

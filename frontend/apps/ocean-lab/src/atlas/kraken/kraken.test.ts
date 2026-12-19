@@ -197,18 +197,22 @@ it('stages the breach, coiled strike, trailing hook and submerged loop in the ex
   }
 });
 
+function stationaryBrig() {
+  return {
+    pos: { x: -260000, z: 730000 },
+    headingRad: 0,
+    speedMs: 0,
+    yawRateRadS: 0,
+    sails: 'furled' as const,
+    sailFill: 0,
+    grounded: false,
+  };
+}
+
 it('turns the submerged rig for the next attack and releases a grab without skipping a pose', async () => {
   const engine = new NullEngine();
   try {
-    const ship = {
-      pos: { x: -260000, z: 730000 },
-      headingRad: 0,
-      speedMs: 0,
-      yawRateRadS: 0,
-      sails: 'furled' as const,
-      sailFill: 0,
-      grounded: false,
-    };
+    const ship = stationaryBrig();
     const battle = new Battle(ship);
     const { kraken, sample, skin } = await rehearsal(engine, battle);
     const wrist = skin[0]!.skeleton!.bones.find((bone) => bone.name === 'Hunter.L.21')!.getTransformNode()!;
@@ -241,6 +245,59 @@ it('turns the submerged rig for the next attack and releases a grab without skip
       sample(battle.time);
       const leaving = point();
       expect(Vector3.Distance(leaving, at(20.82 + exitAge, 13))).toBeLessThan(0.04);
+    }
+    pose.mockRestore();
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('holds the hook below the keel until release and withdraws smoothly, including on a winning hit', async () => {
+  const engine = new NullEngine();
+  try {
+    const battle = new Battle(stationaryBrig());
+    const { kraken, sample, skin } = await rehearsal(engine, battle);
+    const joint = (name: string) => skin[0]!.skeleton!.bones.find((bone) => bone.name === name)!.getTransformNode()!;
+    const tip = joint('Hunter.L.21'),
+      free = joint('Hunter.R.21');
+    const stage = { ...battle.staging(), kind: 'grab' as const };
+    const pose = vi.spyOn(battle, 'staging');
+    function at(t: number, until: number, victory = false) {
+      const after = victory ? Math.max(0, t - until) : 0;
+      pose.mockReturnValue({
+        ...stage,
+        second: after ? 20.82 + after : t,
+        holdUntil: until,
+        exitFrom: after ? until : undefined,
+        exitAge: after,
+      });
+      sample(t);
+      return tip.computeWorldMatrix(true).getTranslation();
+    }
+    at(18.5, 23.35);
+    const start = free.computeWorldMatrix(true).getTranslation();
+    at(21.3, 23.35);
+    expect(Vector3.Distance(start, free.computeWorldMatrix(true).getTranslation())).toBeGreaterThan(1);
+    // Include a late interruption where the shoulder crosses half a turn,
+    // a normal hold and the latest possible release on an enraged pass.
+    for (const [until, victory] of [
+      [17.55, false],
+      [19.1, true],
+      [21.58, false],
+      [22.08, false],
+      [23.35, false],
+    ] as const) {
+      let prior = at(17.46, until, victory);
+      let longestStep = 0;
+      for (let i = 1; i <= Math.ceil((until + 1.6 - 17.46) * 60); i++) {
+        const t = 17.46 + i / 60;
+        const point = at(t, until, victory);
+        if (t > 17.7 && t <= until) expect(point.y).toBeLessThan(-1);
+        longestStep = Math.max(longestStep, Vector3.Distance(prior, point));
+        prior = point;
+      }
+      expect(longestStep).toBeLessThan(1.05);
     }
     pose.mockRestore();
     kraken.dispose();

@@ -18,12 +18,23 @@ export function hasSlap(s: Stage | undefined) {
   );
 }
 
-/** Hold the hook after the whole wrist enters. The initial crossings and
- * ballistic spray stay in real time. Only the submerged recovery slows. */
+const submerged = IMPACT_SEC + 0.25;
+const letGo = 1.55;
+
+/** Enter the hook at the original rate and come to rest below the surface. */
+function hooked(t: number) {
+  return submerged + 0.53 * (1 - Math.exp(-(t - submerged) / 0.53));
+}
+
+/** Keep spray and sound on the wrist clock. An actual catch lasts five
+ * sailing seconds unless broken, regardless of the pace of this pass. */
 export function wristTime(stage: Stage | undefined, t: number) {
-  const submerged = IMPACT_SEC + 0.25;
-  if (!stage || stage.kind !== 'grab' || !hasSlap(stage) || stage.exitFrom !== undefined || t <= submerged || t >= 23)
-    return t;
+  if (!stage || stage.kind !== 'grab' || !hasSlap(stage) || stage.exitFrom !== undefined || t <= submerged) return t;
+  if (stage.holdUntil !== undefined) {
+    const hook = hooked(t);
+    return hook + (t - hook) * smooth((t - Math.max(submerged, stage.holdUntil)) / letGo);
+  }
+  if (t >= 23) return t;
   const slow = submerged + (t - submerged) * 0.21;
   const lift = IMPACT_SEC + 2.82;
   const held = slow + (t - slow) * smooth((t - lift) / (23 - lift));
@@ -41,7 +52,49 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
     });
   const transition = pool(),
     finish = pool();
-  function blend(buffer: typeof transition, to: number, amount: number) {
+  const hunter = transition.filter(({ node }) => node.name.startsWith('Hunter.L.'));
+  const shoulder = hunter.find(({ node }) => node.name === 'Hunter.L.00')!;
+  const crown = transition.find(({ node }) => node.name === 'Crown')!.node;
+  const direction = Quaternion.Identity();
+  const inverse = Quaternion.Identity();
+  // Guide the shoulder through its authored snatch. The two end poses alone
+  // cross a half turn during the dive, flipping the shortest rotation.
+  const guide = Quaternion.Identity(),
+    arc = Quaternion.Identity(),
+    first = Quaternion.Identity(),
+    last = Quaternion.Identity();
+  seek(19.1);
+  const snatch = shoulder.node.rotationQuaternion!.clone();
+  crown.rotationQuaternion!.multiplyToRef(snatch, guide);
+
+  function sweep(from: Quaternion, via: Quaternion, to: Quaternion, t: number) {
+    Quaternion.SlerpToRef(from, via, t, first);
+    Quaternion.SlerpToRef(via, to, t, last);
+    Quaternion.SlerpToRef(first, last, t, to);
+  }
+
+  // Keep the striking arm down while the body rolls and the other seven
+  // arms keep swimming. Counter the crown's changing rotation at the root
+  // of the arm. Only joint rotations change, never the length of a link.
+  function grip(t: number, until: number) {
+    seek(hooked(t));
+    for (const { node, q } of hunter) q.copyFrom(node.rotationQuaternion!);
+    crown.rotationQuaternion!.multiplyToRef(shoulder.q, direction);
+    seek(t);
+    crown.rotationQuaternion!.conjugateToRef(inverse);
+    inverse.multiplyToRef(direction, shoulder.q);
+    const recovery = smooth((t - until) / letGo);
+    for (const { node, q } of hunter) {
+      const current = node.rotationQuaternion!;
+      if (node !== shoulder.node) {
+        Quaternion.SlerpToRef(q, current, recovery, current);
+        continue;
+      }
+      inverse.multiplyToRef(guide, arc);
+      sweep(q, arc, current, recovery);
+    }
+  }
+  function blend(buffer: typeof transition, to: number, amount: number, release = false) {
     if (amount <= 0) return;
     if (amount >= 1) return seek(to);
     for (const { node, pos, scale, q } of buffer) {
@@ -54,10 +107,16 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
       Vector3.LerpToRef(pos, node.position, amount, node.position);
       Vector3.LerpToRef(scale, node.scaling, amount, node.scaling);
       const rotation = node.rotationQuaternion;
-      if (rotation) Quaternion.SlerpToRef(q, rotation, amount, rotation);
+      if (!rotation) continue;
+      if (release && node === shoulder.node) sweep(q, snatch, rotation, amount);
+      else Quaternion.SlerpToRef(q, rotation, amount, rotation);
     }
   }
   function take(s: Stage, t: number) {
+    if (s.holdUntil !== undefined && t > submerged) {
+      const release = Math.max(submerged, s.holdUntil);
+      if (t < release + letGo) return grip(t, release);
+    }
     if (s.kind === 'dive' && t > 10 && t < 21.5) {
       const a = 10 + (t - 10) * 0.47;
       const b = 21.5 - (21.5 - t) * 0.36;
@@ -82,7 +141,7 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
     else if (s.exitAge >= 1.55) seek(s.second);
     else {
       take({ ...s, exitFrom: undefined }, s.exitFrom);
-      blend(finish, s.second, smooth(s.exitAge / 1.55));
+      blend(finish, s.second, smooth(s.exitAge / 1.55), s.holdUntil !== undefined);
     }
   };
 }

@@ -15,6 +15,7 @@ import { recoil } from '../../battleStaging';
 import { createShot } from '../gunnery/broadside';
 import { battery } from '../gunnery/drill';
 import { Battle, type Order } from './battle';
+import { hullPull, type HullPull } from './grip';
 
 /** Track the fight in a moving shot. The heading of the camera never affects aim.
  * Ease the focus onto a new bearing during the Kraken's underwater turn. */
@@ -36,6 +37,10 @@ export function createFight(
     fz = battle.anchor.z;
   return {
     battle,
+    pull(): HullPull {
+      if (!battle.hold || rig.reducedMotion) return;
+      return hullPull(battle.hold, battle.time, battle.anchor, ship.spec, origin);
+    },
     read: () => battle.read(),
     setQuality(q: QualityPreset) {
       low = q === 'low';
@@ -88,7 +93,7 @@ export function createFight(
       rig.focus.set(pos.x + x * offset, lift + heave * 0.14, pos.z + z * offset);
       camera.target.copyFrom(rig.focus);
     },
-    pose(pose: ShipPose): ShipPose {
+    pose(pose: ShipPose, pull: HullPull): ShipPose {
       const first = battle.salvo[0];
       const roll = first
         ? recoil(battle.time - first.fired, ((first.side === 'starboard' ? -1 : 1) * battle.salvo.length) / 6)
@@ -97,9 +102,9 @@ export function createFight(
       const sink = battle.outcome === 'sunk' ? clamp(battle.aftermath / 5, 0, 1) : 0;
       return {
         ...pose,
-        rollRad: pose.rollRad + heel - 0.1 * battle.wear - sink * 0.61,
-        heaveM: pose.heaveM - 0.54 * battle.wear - 18 * sink * sink,
-        pitchRad: pose.pitchRad + sink * 0.45,
+        rollRad: pose.rollRad + heel - 0.1 * battle.wear - sink * 0.61 + (pull?.roll ?? 0),
+        heaveM: pose.heaveM - 0.54 * battle.wear - 18 * sink * sink + (pull?.heave ?? 0),
+        pitchRad: pose.pitchRad + sink * 0.45 + (pull?.pitch ?? 0),
       };
     },
     update(ctx: FrameContext) {

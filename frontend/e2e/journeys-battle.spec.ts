@@ -109,6 +109,30 @@ test('idle reduced-motion brig takes the same blows, sinks and can try again', a
   expect((await read(page)).battle).toMatchObject({ outcome: null, hull: 100, wave: 1, shot: 60 });
 });
 
+test('phone broadside frees a caught brig before the hook resurfaces', async ({ page }) => {
+  test.setTimeout(240000);
+  await page.routeWebSocket(/\?token=/, () => undefined);
+  await page.goto('/?practice=kraken&quality=medium&shot=1');
+  await page.waitForFunction(() => '__maestrale' in window, null, { timeout: 90000 });
+  await read(page, 29);
+  await page.keyboard.down('KeyA');
+  await read(page, 2);
+  await page.keyboard.up('KeyA');
+  const approach = await read(page, 8);
+  expect(approach.battle).toMatchObject({ warning: 'grab', side: 'starboard', canFire: true });
+  // Let the hook take the strain. This is late enough that the unrestrained
+  // animation would already have raised the wrist above the surface.
+  const held = await read(page, approach.battle.impactSec + 4);
+  expect(held.battle.grip).toBeGreaterThan(0);
+  expect(held.creature.strikerM).toBeLessThan(-1);
+  await expect(page.getByRole('status')).toContainText('Caught');
+  await page.getByRole('button', { name: 'Fire starboard', exact: true }).tap();
+  const freed = await read(page, 0.8);
+  expect(freed.battle).toMatchObject({ broken: true, grip: 0, hits: 3, hull: 57 });
+  await expect(page.getByRole('status')).toContainText('Grip broken');
+  expect((await read(page, 1)).creature.strikerM).toBeGreaterThan(0);
+});
+
 test.describe('landscape phone', () => {
   test.use({ viewport: { width: 740, height: 360 }, deviceScaleFactor: 2 });
   test('settles the hit even when the small warm-up frame sees one more mesh', async ({ page }) => {

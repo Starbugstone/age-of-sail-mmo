@@ -7,6 +7,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import { clamp, type FrameContext, type QualityPreset, type Vec2, type WaveSampler } from '@aos/contracts';
 
 import { IMPACT_SEC, PLUNGE_SEC } from './choreography';
+import type { HullPull } from './grip';
 
 const RING = 8;
 const CONTACTS = 16;
@@ -176,6 +177,7 @@ export function createWash(
   // Sample each part of the wrist as it meets still water, before orienting
   // the root. The sheet stays at those contacts even as the arm retracts.
   const wrist = WRIST.map((i) => bones.get('Hunter.L.' + String(i).padStart(2, '0'))!);
+  const hunter = arms.find((arm) => arm.includes(wrist[0]!))!;
   const falling = wrist.map(() => ({ x: 0, z: 0, time: Infinity, speed: 0 }));
   const stroke = new Array<number>(WRIST.length * 4).fill(0);
   const last = wrist.map(() => ({ x: 0, y: 0, z: 0 }));
@@ -232,8 +234,8 @@ export function createWash(
       t: number,
       slap: boolean,
       plunge: Vec2,
-      wristSec: number,
-      wristRate: number,
+      armClock: { second: number; rate: number; caught: boolean },
+      pull: HullPull,
     ) {
       count = 0;
       time = ctx.timeSec;
@@ -260,13 +262,31 @@ export function createWash(
       const centreX = (head.x + (hood.x - head.x) * weight) * (1 - settle) + (root.position.x + plunge.x) * settle;
       const centreZ = (head.z + (hood.z - head.z) * weight) * (1 - settle) + (root.position.z + plunge.z) * settle;
       for (let j = 0; j < RING; j++) {
+        // While the arm is under the keel, lend every other mantle probe
+        // to the breaking crest that runs from the wrist to the rail.
+        const borrow = pull && !calm && j % 2 ? clamp(pull.froth * 5, 0, 1) : 0;
+        if (pull && borrow > 0.5) {
+          const u = (j - 1) / RING;
+          const crest = pull.age - (1 - u) * 0.4;
+          const rush = pulse(crest, 0.32, 0.35);
+          const wash = (1 - 0.68 * u) * pull.froth * clamp(crest / 0.24, 0, 1) * (2 * borrow - 1);
+          stamp(
+            j,
+            pull.x + u * pull.dx,
+            pull.z + u * pull.dz,
+            3.95 - u + 0.83 * rush,
+            wash * (0.91 + 0.36 * rush),
+            wash * (0.6 + 0.25 * rush),
+          );
+          continue;
+        }
         const angle = (j * 2 * Math.PI) / RING;
         stamp(
           j,
           centreX + ring * Math.sin(angle),
           centreZ + ring * Math.cos(angle),
           3.7 + 2.34 * surge + spread * 1.1,
-          force,
+          force * (1 - 2 * borrow),
           strength,
         );
       }
@@ -287,7 +307,9 @@ export function createWash(
           if (Math.abs(probe.y) > 4) continue;
           // A slow graze leaves just a surface boil. Airborne drops require
           // this joint to be moving through its own local waterline.
-          const local = calm ? 0 : clamp((verticalSpeed(node, wristSec) * wristRate - 1.4) * 0.046, 0, 0.38);
+          const independent = armClock.caught && arm !== hunter;
+          const speed = independent ? verticalSpeed(node, t) : verticalSpeed(node, armClock.second) * armClock.rate;
+          const local = calm ? 0 : clamp((speed - 1.4) * 0.046, 0, 0.38);
           stamp(i * 2 + half + RING, probe.x, probe.z, half ? 2.75 : 4.12, 0.87, local, probe.y);
         }
       }

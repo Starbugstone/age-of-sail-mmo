@@ -8,6 +8,7 @@ import type { LabSystem, QualityPreset, Vec2, WaveSampler } from '@aos/contracts
 import { modelUrl } from '../../modelAssets';
 import { choreography, cycleTime, CYCLE_SEC, IMPACT_SEC, PLUNGE_SEC, lair, fromRig } from './choreography';
 import type { Battle } from './battle';
+import type { HullPull } from './grip';
 import { createWash } from './wash';
 import type { SurfacePulses } from '@aos/ocean';
 import { displace } from './surge';
@@ -40,7 +41,7 @@ export interface KrakenInspection extends ReturnType<typeof choreography> {
 
 export interface Kraken extends LabSystem {
   inspect(): KrakenInspection;
-  displace(t: number, reduced: boolean): void;
+  displace(t: number, reduced: boolean, pull?: HullPull): void;
 }
 
 /** The rig follows either the isolated viewer clock or a fixed-step battle. */
@@ -105,7 +106,8 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
   seek(0);
   let second = 0;
   let timeSec = 0;
-  let previousWrist = 0;
+  let surfaced = false;
+  let pull: HullPull;
   function clearance(node: TransformNode) {
     node.computeWorldMatrix(true);
     const p = node.getAbsolutePosition();
@@ -113,7 +115,8 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
   }
   let quality = options.quality;
   return {
-    displace(t, reduced) {
+    displace(t, reduced, load) {
+      pull = reduced ? undefined : load;
       const stage = options.battle?.staging();
       if (stage && stage.anchor !== anchor) {
         anchor = stage.anchor;
@@ -134,6 +137,9 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
         stage ? (previousDive ?? null) : t >= CYCLE_SEC ? local.plunge : null,
         hasSlap(stage),
       );
+      // The breach wave has died out by the time the wrist can reach the
+      // ship. Use its slot for the trough beside the loaded gunwale.
+      if (pull) options.pulses.set(0, pull.x, pull.z, 1.7, -0.46 * pull.froth);
     },
     setQuality(q) {
       quality = q;
@@ -163,7 +169,16 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
       const slap = hasSlap(stage);
       const wrist = wristTime(stage, second);
       const rate = (wrist - wristTime(stage, second - 1 / 60)) * 60;
-      wash.update(ctx, quality, second, slap, local.plunge, wrist, rate);
+      const release = stage?.holdUntil;
+      wash.update(
+        ctx,
+        quality,
+        second,
+        slap,
+        local.plunge,
+        { second: wrist, rate, caught: release !== undefined },
+        pull,
+      );
       const noCast = (!slap || stage?.kind === 'grab') && second > 13 && second < 21.8;
       runoff.update(root, second, quality, !!ctx.reducedMotion || noCast, ctx.lampLevel ?? 0);
       mantle.computeWorldMatrix(true);
@@ -173,13 +188,19 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
         for (let i = 0; i < casting.length; i++) options.pulses.cast(i, casting[i]!.getAbsolutePosition(), light);
       }
       options.pulses?.shade(body.x, body.z, 14, Math.max(0, Math.min(1, (body.y + 10) / 9)));
+      // On a catch the striking arm has its own recovery. Sound the first
+      // upward crossing of the actual wave, even if the hook dips again.
+      if (second < previous) surfaced = false;
+      const emerged = release !== undefined ? second >= release && clearance(tip) >= 0 : wrist >= 18.63;
       if (!ctx.reducedMotion && second > previous && second - previous < 0.5) {
         if (previous < 2.32 && second >= 2.32) options.onImpact?.('breach');
         else if (slap && previous < IMPACT_SEC && second >= IMPACT_SEC) options.onImpact?.('ram');
-        else if (slap && previousWrist < 18.63 && wrist >= 18.63) options.onImpact?.('splash');
-        else if (previous < PLUNGE_SEC && second >= PLUNGE_SEC) options.onImpact?.('plunge');
+        else {
+          if (slap && !surfaced && emerged) options.onImpact?.('splash');
+          if (previous < PLUNGE_SEC && second >= PLUNGE_SEC) options.onImpact?.('plunge');
+        }
       }
-      previousWrist = wrist;
+      surfaced ||= emerged;
     },
     inspect() {
       const strikerM = clearance(tip);

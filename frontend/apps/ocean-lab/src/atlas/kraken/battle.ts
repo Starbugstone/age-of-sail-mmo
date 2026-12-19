@@ -14,6 +14,14 @@ const bearing = (a: Vec2, b: Vec2) => Math.atan2(b.x - a.x, b.z - a.z);
 const compass = (a: number) => Math.round(wrapAngle(a) * degrees) % 360;
 const secondsLeft = (end: number, now: number) => Math.max(0, Math.ceil(end - now));
 
+export interface Hold {
+  position: Vec2;
+  headingRad: number;
+  wrist: Vec2;
+  start: number;
+  until: number;
+}
+
 interface Pass {
   anchor: Breach;
   target: Vec2;
@@ -26,6 +34,7 @@ interface Pass {
   resolved: boolean;
   broken: boolean;
   releasedAt?: number;
+  hold?: Hold;
 }
 
 function pass(anchor: Breach, kind: Attack, starts: number, speed: number, furious: boolean): Pass {
@@ -62,7 +71,6 @@ export class Battle {
   private repairUntil = 0;
   private braceUntil = 0;
   private braceReady = 0;
-  private gripUntil = 0;
   private landed = 0;
   private message = '';
   private noticeUntil = 0;
@@ -96,6 +104,12 @@ export class Battle {
   }
   get wear() {
     return 1 - this.hull / tuning.ship.hull;
+  }
+  get hold(): Readonly<Hold> | undefined {
+    return this.course.hold;
+  }
+  private get gripUntil() {
+    return this.hold?.until ?? 0;
   }
   private get warning() {
     return !this.outcome && !this.course.resolved && this.time >= this.course.warn;
@@ -135,6 +149,7 @@ export class Battle {
       exitFrom: withdraw && last >= 1.6 ? last : undefined,
       exitAge: this.aftermath,
       releasedAt: this.course.releasedAt,
+      holdUntil: this.hold ? (this.hold.until - this.course.starts) * this.course.speed : undefined,
       recoil: this.recoil(),
       waterSec: withdraw ? (last < 1.6 ? CYCLE_SEC + 10 : 20.82 + this.aftermath) : this.second,
     };
@@ -244,6 +259,7 @@ export class Battle {
     this.noticeUntil = this.time + 3;
   }
   private finish(result: Outcome) {
+    if (this.course.hold && this.gripped) this.course.hold.until = this.time;
     this._outcome = result;
     this.resolvedAt = this.time;
   }
@@ -255,7 +271,7 @@ export class Battle {
       this.lastHit = this.time;
       if (!this.strength) return this.finish('victory');
       if (this.course.kind === 'grab' && (this.warning || this.gripped)) {
-        this.gripUntil = 0;
+        if (this.course.hold) this.course.hold.until = this.time;
         this.course.releasedAt ??= this.second;
         this.course.broken = true;
         this.notice('Grip broken');
@@ -276,7 +292,15 @@ export class Battle {
     const loss = this.bracing ? Math.ceil(damage / 4) : damage;
     this.hull = Math.max(0, this.hull - loss);
     this.lastBlow = this.time;
-    if (attack.kind === 'grab' && !this.bracing) this.gripUntil = this.time + tuning.gripSec;
+    if (attack.kind === 'grab' && !this.bracing && this.hull > 0) {
+      attack.hold = {
+        position: { ...this.ship.pos },
+        headingRad: this.ship.headingRad,
+        wrist: attack.target,
+        start: this.time,
+        until: this.time + tuning.gripSec,
+      };
+    }
     const text = this.repairing ? 'Repair interrupted' : this.bracing ? 'Braced' : 'Hull hit';
     this.repairUntil = 0;
     this.notice(text + ' · −' + loss);
@@ -304,6 +328,9 @@ export class Battle {
       return this.outcome === 'sunk' ? { ...before, sails: 'furled', sailFill: 0, speedMs: 0, yawRateRadS: 0 } : next;
     }
     this.ship = this.clearance(before, next);
+    // Pivoting still works under the hook. Freeze the last contact when
+    // the ship breaks free so the residual foam cannot follow the helm.
+    if (this.course.hold && this.gripped) this.course.hold.headingRad = this.ship.headingRad;
     this.resolveShots();
     if (this.outcome) return this.ship;
     if (distance(this.ship.pos, this.centre) >= tuning.escapeRadiusM) {

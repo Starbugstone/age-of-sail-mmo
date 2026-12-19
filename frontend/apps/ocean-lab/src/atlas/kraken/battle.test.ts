@@ -4,6 +4,7 @@ import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
 import tuning from '@shared/data/pve/kraken.json';
 import { Battle, type BattleReading } from './battle';
 import { IMPACT_SEC } from './choreography';
+import { hullPull } from './grip';
 import { battery } from '../gunnery/drill';
 
 const atRest: ShipMotionState = {
@@ -102,6 +103,7 @@ describe('Kraken hunting grounds', () => {
     expect(battle.order('repair')).toBe(true);
     s = run(s.impactSec + 0.1);
     expect(s).toMatchObject({ hull: 57, repairs: 3, repair: 0, grip: 5 });
+    expect(battle.hold!.until - battle.hold!.start).toBeCloseTo(5);
     expect(run(1, 0, 'full').edge).toBe(s.edge);
     expect(run(5).grip).toBe(0);
     s = run(21);
@@ -111,6 +113,41 @@ describe('Kraken hunting grounds', () => {
     expect(run(120)).toMatchObject({ outcome: 'sunk', hull: 0, prize: 0 });
     expect(battle.order('repair')).toBe(false);
     expect(run(100).edge).toBeGreaterThan(600);
+  });
+  it('only catches an unbraced ship and leaves the wash at its last held position', () => {
+    const braced = rehearsal();
+    braced.run(braced.run(40).impactSec - 1);
+    expect(braced.battle.order('brace')).toBe(true);
+    expect(braced.run(2).grip).toBe(0);
+    expect(braced.battle.hold).toBeUndefined();
+    const { battle, run } = rehearsal();
+    const warning = run(40);
+    run(warning.impactSec + 0.1);
+    const heading = battle.hold!.headingRad;
+    run(4.95, 1);
+    expect(battle.hold!.headingRad).not.toBe(heading);
+    const contact = { ...battle.hold! };
+    const free = run(0.9, -1, 'full');
+    expect(free.grip).toBe(0);
+    expect(battle.hold).toEqual(contact);
+  });
+  it('loads the rail facing the Kraken and rebounds from the actual load on release', () => {
+    const position = atRest.pos;
+    const wrist = { x: position.x + 10, z: position.z };
+    const contact = { position, headingRad: 0, wrist, start: 1, until: 1.75 };
+    const pull = (headingRad: number, now: number, origin = position) =>
+      hullPull({ ...contact, headingRad }, now, wrist, conditions.hull, origin);
+    const caught = pull(0, 1.75)!;
+    expect(caught.roll).toBeGreaterThan(0.18);
+    expect(caught.heave).toBeLessThan(-0.5);
+    expect(caught.x).toBe(conditions.hull.beamM / 2);
+    expect(caught.x + caught.dx).toBe(10);
+    expect(pull(Math.PI, 1.75)!.roll).toBeCloseTo(-caught.roll);
+    expect(pull(Math.PI / 2, 1.75)!.pitch).toBeLessThan(0);
+    expect(pull(0, 1.75, { x: position.x - 600, z: position.z })!.x).toBeCloseTo(caught.x + 600);
+    expect(pull(0, 1.7501)!.roll).toBeCloseTo(caught.roll, 5);
+    expect(pull(0, 2.65)!.roll).toBeLessThan(0);
+    expect(pull(0, 3.2)).toBeUndefined();
   });
   it.each(['during the warning', 'while held'])('breaks a grab with a broadside %s', (timing) => {
     const { battle, run } = rehearsal();
@@ -126,6 +163,8 @@ describe('Kraken hunting grounds', () => {
     expect(battle.order('fire')).toBe(true);
     expect(run(0.2).broken).toBe(false);
     expect(run(0.6)).toMatchObject({ broken: true, grip: 0, hits: 3, canBrace: false });
+    if (caught) expect(battle.staging().holdUntil).toBeCloseTo(battle.staging().releasedAt!);
+    else expect(battle.hold).toBeUndefined();
     expect(battle.staging().recoil).toBeGreaterThan(0.5);
     expect(run(8)).toMatchObject({ grip: 0, hull: caught ? 57 : 75 });
     expect(battle.staging().recoil).toBe(0);
