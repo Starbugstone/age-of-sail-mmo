@@ -9,7 +9,7 @@ use Psr\Clock\ClockInterface;
 
 final class Tavern
 {
-    /** @var array{food:array{harbourKm:int,urgentPercent:int,warningPercent:int,warningHours:int,urgentHours:int,hours:int,maxPorts:int,tavernLimit:int},radiusKm:int,active:string,due:string,short:string,glut:string} */
+    /** @var array{food:array{harbourKm:int,urgentPercent:int,warningPercent:int,warningHours:int,urgentHours:int,hours:int,maxPorts:int,tavernLimit:int},radiusKm:int,properNames:list<string>,articleRegions:list<string>,forecasts:array<string,string>,active:list<string>,due:list<string>,short:list<string>,glut:list<string>} */
     private array $templates;
 
     public function __construct(string $sharedDataDir, private readonly MarketBook $book, private readonly WorldMap $world, private readonly ClockInterface $clock, private readonly MarketRules $rules, private readonly PortMarket $market)
@@ -39,13 +39,31 @@ final class Tavern
                 }
                 $kind = 'scarce' === $quote['stockBand'] ? 'short' : ('scarce' === $quote['roomBand'] ? 'glut' : null);
                 if (null !== $kind) {
-                    $lines[] = strtr($this->templates[$kind], ['{town}' => $town['name'], '{good}' => strtolower($this->rules->name($good))]).(isset($quote['cause']) ? ' '.$quote['cause'] : '');
+                    $words = $this->wording($this->templates[$kind], $port, $tick, count($lines));
+                    $lines[] = strtr($words, ['{town}' => $town['name'], '{good}' => $this->good($good, $this->rules)]).(isset($quote['cause']) ? ' '.$quote['cause'] : '');
                     break;
                 }
             }
         }
 
         return array_slice($lines, 0, 3);
+    }
+
+    /**
+     * Give each speaker in a round a different line. No account data enters the choice.
+     *
+     * @param list<string> $choices
+     */
+    private function wording(array $choices, string $port, int $tick, int $speaker): string
+    {
+        return $choices[(crc32($port) + $tick + $speaker) % count($choices)];
+    }
+
+    private function good(string $id, MarketRules $rules): string
+    {
+        $name = $rules->name($id);
+
+        return in_array($id, $this->templates['properNames'], true) ? $name : lcfirst($name);
     }
 
     /**
@@ -134,11 +152,13 @@ final class Tavern
                 $pos = $this->world->settlement($id)['pos'] ?? null;
                 if (null !== $pos && hypot($here['x'] - $pos['x'], $here['z'] - $pos['z']) <= 1000 * $this->templates['radiusKm']) {
                     $kind = $rules->events()->kind($event['kind']);
-                    $lines[] = strtr($this->templates[$event['start'] > $tick ? 'due' : 'active'], [
-                        '{region}' => $rules->events()->regionName($event['region']),
-                        '{event}' => strtolower($kind['label'] ?? $event['kind']),
+                    $choices = $this->templates[$event['start'] > $tick ? 'due' : 'active'];
+                    $article = in_array($event['region'], $this->templates['articleRegions'], true) ? 'the ' : '';
+                    $lines[] = strtr($this->wording($choices, $port, $tick, count($lines)), [
+                        '{region}' => $article.$rules->events()->regionName($event['region']),
+                        '{event}' => $this->templates['forecasts'][$event['kind']] ?? lcfirst($kind['label'] ?? $event['kind']),
                         '{cause}' => $kind['cause'] ?? '',
-                        '{good}' => strtolower($this->rules->name($event['commodity'])),
+                        '{good}' => $this->good($event['commodity'], $rules),
                     ]);
                     break;
                 }

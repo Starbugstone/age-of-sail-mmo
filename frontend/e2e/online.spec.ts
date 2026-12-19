@@ -1,3 +1,4 @@
+import { expectCrewGreeting } from './support/hails';
 import type { MarketBook } from '../apps/ocean-lab/src/atlas/marketBook';
 import type { SailingInspection } from '../apps/ocean-lab/src/atlas/sailing';
 import { test, expect, type Browser, type ConsoleMessage, type Page } from '@playwright/test';
@@ -882,7 +883,7 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
     .first()
     .click({ timeout: WORLD_MS });
   await ships.getByRole('button', { name: 'Hail', exact: true }).click();
-  await expect(ships.getByRole('status')).toContainText('Fair winds');
+  await expectCrewGreeting(ships);
   await ships.getByRole('button', { name: 'Ask about trade' }).click();
   await expect(ships.getByRole('status')).toContainText('prices');
   await ships.getByRole('button', { name: 'Follow', exact: true }).click();

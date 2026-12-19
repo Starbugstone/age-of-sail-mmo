@@ -21,6 +21,12 @@ Recovery reads cover three food lines per selected town. Remote relief requires 
 
 Solo and shared guests use their own private economy's timetable and relief records. Their log shows the current local storm when observed. It makes no claim about merchant delays elsewhere. A town preview never issues a local report. Older saves without recovery records work as before.
 
+## What the crews say
+
+The tavern keeper draws on local goods and daylight when you open the tavern. Each tip in a round uses a different turn of phrase. The harbour master keeps the same wording as a report ages. On the shared sea, [tavern rumours](../shared/data/economy/rumours.json) rotate with the market tick and keep the original cause of an observed shortage or surplus.
+
+A [crew’s greeting](../shared/data/world/mediterranean/merchants.json) follows its displayed role, vessel and departure. Hailing the same ship again on that leg cannot refresh its market observation. Rivals withhold cargo and passage details. The choice of words uses no player identity or private prices.
+
 ## Persistence and rollback
 
 Apply `App\Migrations\Version20261219100000` before deploying the publishers. It adds nullable `port_stock.relief_at_ms`. Existing rows begin with no claim about historical relief. On a food sale the server checks the pre-sale Famished quote and the post-sale stock against the configured shortage threshold. The crossing updates the sold line under the existing ordered food-row locks in the same transaction as settlement and its ledger entry. A failed sale rolls back the timestamp. A replay returns the original receipt without a second publication or ledger movement. Concurrent deliveries see the preceding committed stock. Routine restocking and administrative edits do not create a relief story.

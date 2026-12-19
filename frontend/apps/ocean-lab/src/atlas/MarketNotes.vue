@@ -110,7 +110,9 @@ onMounted(() => {
   >
     <strong v-if="bookChange">{{ bookChange }} · {{ town.name }}</strong>
     <div v-if="seaNews?.length">{{ seaNews.length }} updates brought ashore</div>
-    <div v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{ bulletin(reports[0]) }}</div>
+    <div v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">
+      {{ bulletin(reports[0], 0, town.id) }}
+    </div>
     <div v-else-if="reports.length">Food shortages reported · Ask at the tavern</div>
     <div v-else-if="rumours.length && !log?.arrivals.length">{{ rumours[0] }}</div>
     <HarbourLine v-if="log" :news="log" />
@@ -123,7 +125,7 @@ onMounted(() => {
       <summary>News brought ashore</summary>
       <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
     </details>
-    <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index) }}</p>
+    <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index, town?.id) }}</p>
     <PortBulletin v-if="log" :news="log" />
     <p v-for="line in rumours" :key="line">{{ line }}</p>
     <h3>Market notes</h3>

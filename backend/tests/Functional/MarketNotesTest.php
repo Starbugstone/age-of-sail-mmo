@@ -313,7 +313,12 @@ final class MarketNotesTest extends WebCase
         $book->write($owner, $port, self::NOW + 1, 'hail', 'Swift', ['grain' => $grain]);
         $tavern = static::getContainer()->get(Tavern::class);
         self::assertSame([], $tavern->hear(self::PORT, $other));
-        self::assertSame(['Piran was short of grain. The harvest failed.'], $tavern->hear(self::PORT, $owner));
+        $heard = $tavern->hear(self::PORT, $owner);
+        self::assertCount(1, $heard);
+        self::assertStringContainsString('Piran', $heard[0]);
+        self::assertStringContainsString('grain', $heard[0]);
+        self::assertMatchesRegularExpression('/short of|shortage of|running low on|hard to find/', $heard[0]);
+        self::assertStringEndsWith(' The harvest failed.', $heard[0]);
     }
 
     public function testTavernHasNoPrices(): void

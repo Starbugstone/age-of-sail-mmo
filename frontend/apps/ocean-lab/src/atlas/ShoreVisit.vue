@@ -18,8 +18,7 @@ import { berth, nearbyStop, type PortService } from '../port/paths';
 import PortMarket from './PortMarket.vue';
 import PortShipyard from './PortShipyard.vue';
 import type { Refit } from './shipyard';
-import { commodities, profile } from './markets';
-import { tavernSeaTip } from './fishing';
+import { tavernTalk } from './portTalk';
 import { tradeClues } from './tradeIndex';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
@@ -66,6 +65,8 @@ const rumours = ref<string[]>([]);
 const panel = ref<PortService>(),
   ordering = ref(false),
   dialog = ref<HTMLDialogElement>();
+// A return to the same quay can fall in the same watch. Start each shore visit on its arrival minute.
+const conversation = ref({ at: 0, visit: Math.floor(props.utcNow() / 60000) });
 const journal = inject(foodNewsKey, null);
 const reports = ref<FoodReport[]>([]);
 const log = ref<PortNews | null>(null);
@@ -88,20 +89,17 @@ onMounted(() => {
   if (!props.online && !props.tour) refreshLocal();
 });
 watch(panel, (open) => {
-  if (open !== 'tavern' || props.tour) return;
+  if (open !== 'tavern') return;
+  conversation.value = { at: props.utcNow(), visit: conversation.value.visit + 1 };
+  if (props.tour) return;
   if (props.online) {
     receive(reports.value);
     void notes.value?.refresh();
   } else refreshLocal();
 });
 const plan = townPlan(props.town);
-const market = profile(props.town);
-const supply = commodities.find((c) => c.id === market.supply)!;
-const demand = commodities.find((c) => c.id === market.demand)!;
-const seaRumour = computed(() => tavernSeaTip(props.town.approach, props.utcNow()));
-const named = (id: string) => commodities.find((c) => c.id === id)!.name;
-// Tavern talk: where this town's goods sell dear and where its wants come cheap.
-const gossip = props.online || props.sharedGuest ? [] : tradeClues(props.town).slice(0, 4);
+const clues = props.online || props.sharedGuest ? [] : tradeClues(props.town).slice(0, 4);
+const talk = computed(() => tavernTalk(props.town, clues, conversation.value.at, conversation.value.visit));
 const sun = () =>
   sunlight(
     props.utcNow(),
@@ -187,7 +185,9 @@ async function save() {
       class="food-notice"
       aria-label="Docking news"
     >
-      <span v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{ bulletin(reports[0]) }}</span>
+      <span v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{
+        bulletin(reports[0], 0, town.id)
+      }}</span>
       <span v-else-if="reports.length">Food shortages reported · Ask at the tavern</span>
       <HarbourLine v-if="log" :news="log" />
     </aside>
@@ -250,7 +250,7 @@ async function save() {
         <h2>{{ town.name }} · Tavern</h2>
         <div v-if="reports.length" class="food-talk" data-testid="tavern-food">
           <strong>Food shortages · marked on your chart</strong>
-          <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index) }}</p>
+          <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index, town.id) }}</p>
           <small>Another ship may have reached them already.</small>
         </div>
         <PortBulletin
@@ -259,24 +259,14 @@ async function save() {
           :storm-source="!online && ship.seaState === 'storm' && !ship.stale ? ship.source : undefined"
           :guest="sharedGuest"
         />
-        <p>
-          “You’ll find {{ supply.name.toLowerCase() }} on the outward ships. Ask what the merchants are paying for
-          {{ demand.name.toLowerCase() }} before you unload.”
-        </p>
-        <p v-if="market.makes.length">
-          The {{ market.makes.map((id) => named(id).toLowerCase()).join(' and ') }} made here sells for far more where
-          it is wanted.
-        </p>
+        <p>{{ talk.advice }}</p>
+        <p v-if="talk.speciality">“{{ talk.speciality }}”</p>
         <ul v-if="online && !tour">
           <li v-for="line in rumours" :key="line">{{ line }}</li>
         </ul>
-        <ul v-else-if="gossip.length" class="gossip" data-testid="tavern-gossip">
-          <li v-for="g in gossip" :key="g.kind + g.port + g.commodity">
-            {{
-              g.kind === 'sell'
-                ? '“' + g.name + ' pays well for ' + named(g.commodity).toLowerCase() + '.”'
-                : '“' + named(g.commodity) + ' comes cheap from ' + g.name + '.”'
-            }}
+        <ul v-else-if="talk.gossip.length" class="gossip" data-testid="tavern-gossip">
+          <li v-for="g in talk.gossip" :key="g.kind + g.port + g.commodity">
+            {{ g.text }}
             <small>{{ g.km.toLocaleString('en') }} km</small>
           </li>
         </ul>
@@ -284,7 +274,7 @@ async function save() {
           The market’s trade desk names the ports that pay most for each cargo. The entrepôt can keep cargo for
           collection at another port.
         </p>
-        <p data-testid="tavern-sea-rumour">{{ seaRumour }}</p>
+        <p data-testid="tavern-sea-rumour">{{ talk.sea }}</p>
         <p v-if="plan.landmark">Look for {{ plan.landmark?.name }} above the harbour.</p>
       </template>
       <PortShipyard

@@ -1,4 +1,7 @@
 import terms from '@shared/data/economy/factions.json';
+import { hails } from '@shared/data/world/mediterranean/merchants.json';
+import { inSentence, phrase } from './dialogue';
+import { fnv1a32 } from './fishing';
 import { company, type Faction } from './fleet';
 import type { Vec2 } from '@aos/contracts';
 import { distance, loadedCoast, ports } from './geography';
@@ -57,22 +60,80 @@ export function guestMerchantNews(ship: Contact, player: Faction | undefined) {
   return ship.kind === 'NPC' && ship.passage?.faction === 'Merchants' && player === 'Merchants';
 }
 
+const greetings = new Map(Object.entries(hails));
+
+// Rivals get no interpolated details, even when asked directly about trade.
+function refusal(faction: Faction, threat: boolean, seed: number) {
+  if (faction === 'Pirates')
+    return threat
+      ? phrase(seed, [
+          'Strike those guild colours! We’ve guns enough to make you.',
+          'Hands off those signal flags. Our guns are trained on the guild pennant.',
+          'Run back to the guild while you’ve still a mast to carry sail.',
+          'Haul down that guild flag or we’ll shoot it down for you.',
+        ])
+      : phrase(seed, [
+          'Save your breath, guild spy. You’ll get no word from us.',
+          'Put that glass away. The guild pays you to count our buttons now?',
+          'Let the guild find its own news. Off with you!',
+          'Turn about. We’ve nothing to say to a guild informer.',
+        ]);
+  return threat
+    ? phrase(seed, [
+        'Sheer off, pirate! Come nearer and we’ll fire!',
+        'Gunners, stand by. Keep clear of the convoy, pirate.',
+        'One more ship’s length and you’ll hear our guns. Sheer off!',
+        'Keep your black flag beyond our bows or take a broadside.',
+      ])
+    : phrase(seed, [
+        'Thieves! We’ll tell you nothing. Keep clear!',
+        'You can put away that black flag. We know a pirate when we see one.',
+        'No word for pirates from this deck. Sheer off!',
+        'My orders are to keep these papers out of pirate hands. Stand clear.',
+        'Take your questions elsewhere, pirate. Our mouths are shut.',
+      ]);
+}
+
 export function npcReply(ship: Contact, player: Faction | undefined, trade: boolean, exposed: boolean) {
   const trip = ship.passage;
   if (!player || ship.kind !== 'NPC' || !trip || ship.range > terms.rangeM) return '';
-  const crew = company(-ship.id);
-  if (player !== trip.faction) {
-    if (trip.faction === 'Pirates')
-      return crew.armed && exposed
-        ? '“Strike your colours, guild dog! Your silver or your ship!”'
-        : '“Off with you, guild spy! You’ll get no word from us.”';
-    return crew.armed && exposed
-      ? '“Sheer off, pirate! Come nearer and we’ll fire!”'
-      : '“Thieves! We’ll tell you nothing. Keep clear!”';
+  const seed = fnv1a32(`${ship.id}/${trip.departedAt ?? 0}`);
+  if (player !== trip.faction) return `“${refusal(trip.faction, company(-ship.id).armed && exposed, seed)}”`;
+  if (!trade) return `“${phrase(seed, greetings.get(trip.role) ?? ['Fair winds, Captain.'])}”`;
+  if (trip.faction === 'Pirates') {
+    const watch =
+      trip.role === 'Lookout'
+        ? `I’ve my glass on the approaches to ${trip.home}.`
+        : trip.role === 'Prize runner'
+          ? `We’re keeping out of sight of the clerks at ${trip.home}.`
+          : `We patrol off ${trip.home}.`;
+    return phrase(seed, [
+      `“${watch} Have a look at prices there before the convoy puts in.”`,
+      `“${watch} Check the quay prices before a convoy changes the reckoning.”`,
+      `“Ask about prices in ${trip.home} before the convoy arrives. We’ll keep watch offshore.”`,
+      `“We’re cruising off ${trip.home}. Get the prices ashore before the convoy beats you to it.”`,
+    ]);
   }
-  if (!trade) return '“Fair winds! ' + crew.hail + '”';
-  const cargo = goodsById.get(trip.goods)?.name.toLowerCase();
-  return trip.faction === 'Pirates'
-    ? '“On patrol off ' + trip.home + '. Check prices there before the convoy arrives.”'
-    : '“We’re carrying ' + cargo + ' to ' + trip.destination + '. Check the current prices before you buy.”';
+  const cargo = inSentence(trip.goods, goodsById.get(trip.goods)?.name ?? 'freight');
+  const port = trip.destination;
+  const manifest: Record<string, string> = {
+    'Mail packet': `Besides the post, we’ve ${cargo} for ${port}.`,
+    'Convoy escort': `We carry freight as well as guns. This time it’s ${cargo} for ${port}.`,
+    'Guild factor': `My ledger shows ${cargo} consigned to ${port}.`,
+    'Harbour pilot': `I know the soundings at ${port}. We’re taking ${cargo} in there.`,
+    Chandler: `We’ll put in at ${port} with ${cargo}. How are your stores?`,
+    'Bulk trader': `That weight in our hold is ${cargo}, bound for ${port}.`,
+    'Fishing tender': `No time to mend nets. We’ve ${cargo} to land at ${port}.`,
+    Provisioner: `The purser has ${cargo} down for ${port}.`,
+    'Regional carrier': `Next call, ${port}. We’ll put the ${cargo} ashore there.`,
+    'Long-haul trader': `It’s a long way to carry ${cargo}, but our orders say ${port}.`,
+  };
+  const load = manifest[trip.role] ?? `We’ve ${cargo} aboard for ${port}.`;
+  return phrase(seed, [
+    `“${load} Check today’s prices before you buy.”`,
+    `“Bound for ${port} with ${cargo}. I’d ask about prices again before parting with silver.”`,
+    `“${load} Get fresh prices before you take on a load.”`,
+    `“We took on ${cargo} at ${trip.from} for ${port}. Mind you check the prices before you buy.”`,
+    `“${load} Hear the latest prices before you strike a bargain.”`,
+  ]);
 }

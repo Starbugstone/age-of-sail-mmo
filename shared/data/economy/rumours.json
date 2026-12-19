@@ -2,8 +2,38 @@
   "radiusKm": 300,
   "food": { "harbourKm": 500, "urgentPercent": 10, "warningPercent": 50, "warningHours": 6, "hours": 12, "urgentHours": 24, "maxPorts": 48, "tavernLimit": 2 },
   "traffic": { "hours": 6, "lateMinutes": 15, "deliveries": 2, "reliefHours": 24, "recoveries": 2, "alerts": 2 },
-  "active": "{region} reports word of {good}. {cause}",
-  "due": "Word from {region} warns of {event} affecting {good} soon.",
-  "short": "{town} was short of {good}.",
-  "glut": "{town} had a surplus of {good}."
+  "properNames": ["glass", "marble", "leather", "carpets", "mastic", "shrieking-eels"],
+  "articleRegions": ["iberia", "barbary", "tyrrhenian", "italian-adriatic", "dalmatia", "greece", "levant"],
+  "forecasts": {
+    "harvest-failure": "a harvest failure",
+    "bumper-harvest": "a bumper harvest",
+    "storm": "gales that could shut the harbours",
+    "blockade": "a blockade",
+    "shipbuilding": "new orders from the shipyards",
+    "fishing-season": "a rich fishing season"
+  },
+  "active": [
+    "“Trading in {good}? There’s word from {region}. {cause}”",
+    "“Ask the crews back from {region} about {good}. {cause}”",
+    "“Here’s what we hear from {region} about {good}. {cause}”",
+    "“Keep an eye on the trade in {good} around {region}. {cause}”"
+  ],
+  "due": [
+    "“Watch the trade in {good} around {region}. They expect {event} soon.”",
+    "“Word from {region} is they expect {event} before long. Ask what that means for {good}.”",
+    "“Bound for {region} with {good}? They’re expecting {event} soon.”",
+    "“I’d check again before loading {good}. They expect {event} soon around {region}.”"
+  ],
+  "short": [
+    "{town} was short of {good}.",
+    "The stalls at {town} were running low on {good}.",
+    "The last word from {town} was of a shortage of {good}.",
+    "It was hard to find {good} on the quay at {town}."
+  ],
+  "glut": [
+    "{town} had a surplus of {good}.",
+    "They had more than enough {good} at {town}.",
+    "The last word from {town} was of a glut of {good}.",
+    "They had {good} to spare on the quay at {town}."
+  ]
 }

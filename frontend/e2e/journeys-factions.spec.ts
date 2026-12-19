@@ -1,3 +1,4 @@
+import { expectCrewGreeting } from './support/hails';
 import { expect, test } from './support/lab';
 
 test.use({ viewport: { width: 1100, height: 720 } });
@@ -78,13 +79,13 @@ test('demanding tribute reverses both crews’ responses while the dialog is ope
   await expect(dialog).not.toContainText('Passage ·');
   await expect(dialog.getByRole('button', { name: /Signal safe passage/ })).toHaveCount(0);
   await hail.click();
-  await expect(reply).toContainText(/Thieves|Sheer off/);
+  await expect(reply).toContainText(/Thieves|[Pp]irate|Sheer off|black flag/);
   await dialog
     .getByRole('button', { name: /NPC · Pirates/ })
     .first()
     .click();
   await hail.click();
-  await expect(reply).toContainText('Fair winds');
+  await expectCrewGreeting(dialog);
   await trade.click();
   await expect(reply).toContainText('prices');
   await expect(dialog.getByRole('button', { name: /Sell convoy route/ })).toBeVisible();

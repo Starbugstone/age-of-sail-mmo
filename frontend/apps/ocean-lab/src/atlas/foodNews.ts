@@ -5,6 +5,8 @@ import { foodDelays } from '@shared/data/economy/market-events.json';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { tickSeconds } from '@shared/data/economy/coastal-markets.json';
 import { towns } from './directory';
+import { phrase, watchNumber } from './dialogue';
+import { fnv1a32 } from './fishing';
 import type { Town } from './chart';
 import type { MarketBook } from './marketBook';
 import { soloFood, soloStocks } from './markets';
@@ -64,13 +66,43 @@ export function reliefPassage(
   );
 }
 
-export function bulletin(report: FoodReport, index = 0) {
+export function bulletin(report: FoodReport, index = 0, here = report.port) {
   const name = byId.get(report.port)?.name ?? report.port;
-  if (report.severity === 'warning') return '“The carts are late in ' + name + '. Food is running low.”';
-  if (report.source === 'harbour') return 'Harbour master · ' + name + ' is nearly out of food. Relief ships needed.';
-  if (report.source === 'hail') return '“' + name + ' was famished when we sailed.”';
-  if (index % 2) return '“They’re down to their last provisions in ' + name + '. They’ll pay well for grain.”';
-  return '“Take your catch to ' + name + '. Word is they’re going hungry.”';
+  const seed = fnv1a32(here) + watchNumber(report.observedAt) + index;
+  if (report.severity === 'warning')
+    return phrase(seed, [
+      `“The carts are late in ${name}. Food is running low.”`,
+      `“They’re still waiting for the food carts at ${name}. There’s little left in store.”`,
+      `“Word from ${name} is the food carts are overdue. Provisions are running low.”`,
+    ]);
+  if (report.source === 'harbour')
+    return (
+      'Harbour master · ' +
+      phrase(seed, [
+        `${name} is nearly out of food. Relief ships needed.`,
+        `Food ships needed at ${name}. Stores nearly empty.`,
+        `Urgent relief for ${name}. Hardly any food left.`,
+        `Send provisions to ${name}. Food is nearly gone.`,
+      ])
+    );
+  if (report.source === 'hail')
+    return phrase(seed, [
+      `“${name} was famished when we sailed.”`,
+      `“When we cast off from ${name}, people there were going hungry.”`,
+      `“There was famine at ${name} when we left the quay.”`,
+    ]);
+  if (report.severity === 'severe')
+    return phrase(seed, [
+      `“They’re down to their last provisions in ${name}. There’s barely a meal left.”`,
+      `“Bad news from ${name}. They’ve next to nothing left to eat.”`,
+      `“Can you spare room for food? The stores in ${name} are nearly bare.”`,
+    ]);
+  return phrase(seed, [
+    `“Word from ${name} is they’re going hungry. Have you room for provisions?”`,
+    `“If you’ve food to spare, think of ${name}. There’s famine there.”`,
+    `“They tell me there’s famine in ${name}. A boatload of fish would be welcome.”`,
+    `“Heard about ${name}? People are going hungry there.”`,
+  ]);
 }
 
 // These are chart annotations only. A newer observation can contradict a report.

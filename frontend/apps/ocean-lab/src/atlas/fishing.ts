@@ -5,6 +5,7 @@ import banks from '@shared/data/world/mediterranean/banks.json';
 import catalog from '@shared/data/world/mediterranean/fishing-grounds.json';
 import { fishing } from '@shared/data/economy/lab-trade.json';
 import { maxDepthM } from '@shared/data/sailing/anchor.json';
+import { phrase, watchNumber } from './dialogue';
 import { distance, ports } from './geography';
 import { sunlight } from './sun';
 
@@ -366,31 +367,42 @@ function compassDirection(from: Vec2, to: Vec2): string {
 }
 
 /** Local tavern sea & fishing rumour pointing captains to real offshore waters. */
-export function tavernSeaTip(pos: Vec2, ms: number): string {
+export function tavernSeaTip(pos: Vec2, ms: number, visit = 0): string {
   const g = nearestOffshoreGround(pos, ms);
   const nm = (g.range / 1852).toFixed(g.range < 18520 ? 1 : 0);
-  const dir = compassDirection(pos, g);
-  const bout = feedingBout(g, ms);
-  const lampOpen = isLampOpen(g, ms);
+  const dir = compassDirection(pos, closestPointOnGround(g, pos));
+  const mark = `${g.name} (${nm} nm ${dir}${g.kind === 'shoal' ? ', ' + g.sea : ''})`;
+  const seed = fnv1a32(`${pos.x}/${pos.z}/${g.id}`) + watchNumber(ms) + visit;
   if (g.kind === 'trolling-lane') {
-    const run = bout
-      ? 'Birds are working the water along it right now.'
-      : 'Keep 2 knots or more on the log and trail your lines.';
-    return `Captains report pelagic runs along the ${g.name} (${nm} nm ${dir}). ${run}`;
+    const tip = phrase(seed, [
+      `“For swordfish I’d try the ${mark}. Trail your lines at ${TROLL_MIN_SPEED_KN} knots or more.`,
+      `“Keep at least ${TROLL_MIN_SPEED_KN} knots on the log and trail a line along the ${mark} for swordfish.`,
+      `“See the ${mark} on your chart? That’s swordfish water. Trail lines at ${TROLL_MIN_SPEED_KN} knots or more.`,
+    ]);
+    return tip + (feedingBout(g, ms) ? ' Birds are working the water there now.”' : '”');
   }
   if (g.kind === 'shoal') {
-    const run = bout
-      ? 'A tuna boil is active there now — heave to under furled sails for a bumper haul.'
-      : 'Heave to under furled sails anywhere inside the wide shoal — no anchor needed.';
-    return `Big tuna are schooling out on ${g.name} (${nm} nm ${dir}, ${g.sea}). ${run}`;
+    const lead = phrase(seed, [
+      `I’d set my nets for tuna on the ${mark}.`,
+      `For bluefin, try the ${mark}.`,
+      `Know the ${mark}? That’s where we fish for tuna.`,
+    ]);
+    const bout = feedingBout(g, ms) ? ' The water’s boiling with them now.' : '';
+    return `“${lead}${bout} Furl sails and stow the oars. Heave to below 1 kn, no anchor needed.”`;
   }
   if (g.kind === 'bank') {
-    return `Soundings hold ${g.depthM} m out on ${g.name} (${nm} nm ${dir}) — wide enough to anchor offshore and work the nets.`;
+    return phrase(seed, [
+      `“My lead line reads ${g.depthM} m on the ${mark}. Drop anchor there for sea bream.”`,
+      `“For sea bream, anchor in ${g.depthM} m on the ${mark}. That’s where I’d set my nets.”`,
+      `“Try the ${mark}. We sound ${g.depthM} m over the bank. Anchor before you fish.”`,
+    ]);
   }
-  const lampNote = lampOpen
-    ? 'The lamps are drawing dense schools tonight.'
-    : 'Wait for dusk before lighting the lamps there.';
-  return `Local boats work ${g.name} (${nm} nm ${dir}) after sundown. ${lampNote}`;
+  const light = isLampOpen(g, ms) ? 'You can fish there now, until dawn.' : 'Wait for dusk and fish until dawn.';
+  return phrase(seed, [
+    `“Heave to by the ${mark} for Shrieking Eels. ${light}”`,
+    `“The eel boats work the ${mark}. ${light} Heave to before you set the net.”`,
+    `“After Shrieking Eels? Heave to at the ${mark}. ${light}”`,
+  ]);
 }
 
 // Replaying markets must never replace today's chart or a player's active cast.

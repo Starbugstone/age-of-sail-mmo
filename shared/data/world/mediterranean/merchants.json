@@ -25,17 +25,103 @@
   ],
   "pirateEmblems": ["Jackal", "Fang", "Wraith", "Skull", "Viper", "Reaver", "Raven", "Shark"],
   "companies": [
-    { "role": "Market carrier", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.98, 0.79, 0.51], "hail": "The quays pay for news before they pay for salt." },
-    { "role": "Mail packet", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.55, 0.79, 1], "hail": "Letters under seal. We keep to the post road, even at night." },
-    { "role": "Lookout", "armed": false, "faction": "Pirates", "hullId": "lateen-coaster", "dye": [0.44, 0.29, 0.26], "hail": "Keep your flag low. We pay for the sailing times of laden ships." },
-    { "role": "Convoy escort", "armed": true, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.45, 0.65, 0.84], "hail": "The convoy is forming. Report any black colours you see." },
-    { "role": "Guild factor", "armed": false, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.99, 0.92, 0.73], "hail": "Every lot in our hold is already promised to a buyer." },
-    { "role": "Harbour pilot", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.49, 0.8, 0.71], "hail": "Mind the shoals. Follow our stern to stay in the fairway." },
-    { "role": "Raider", "armed": true, "faction": "Pirates", "hullId": "hero-merchant", "dye": [1, 0.98, 0.87], "hail": "A warning to the guild will cost you our friendship." },
-    { "role": "Chandler", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [1, 0.67, 0.37], "hail": "Fresh rope and canvas for the fleet. Are the lanes clear?" },
-    { "role": "Bulk trader", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.74, 0.81, 0.94], "hail": "Deep in the water today. We could use another pair of eyes." },
-    { "role": "Fishing tender", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.59, 0.88, 0.56], "hail": "Look for birds working the water above a shoal." },
-    { "role": "Prize runner", "armed": true, "faction": "Pirates", "hullId": "three-mast-trader", "dye": [0.74, 0.48, 0.49], "hail": "The guild would like its cargo back. We would rather sell it." },
-    { "role": "Provisioner", "armed": false, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.88, 0.68, 0.52], "hail": "Our stores will feed a whole convoy. Signal if you spot a raider." }
-  ]
+    { "role": "Market carrier", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.98, 0.79, 0.51] },
+    { "role": "Mail packet", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.55, 0.79, 1] },
+    { "role": "Lookout", "armed": false, "faction": "Pirates", "hullId": "lateen-coaster", "dye": [0.44, 0.29, 0.26] },
+    { "role": "Convoy escort", "armed": true, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.45, 0.65, 0.84] },
+    { "role": "Guild factor", "armed": false, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.99, 0.92, 0.73] },
+    { "role": "Harbour pilot", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.49, 0.8, 0.71] },
+    { "role": "Raider", "armed": true, "faction": "Pirates", "hullId": "hero-merchant", "dye": [1, 0.98, 0.87] },
+    { "role": "Chandler", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [1, 0.67, 0.37] },
+    { "role": "Bulk trader", "armed": false, "faction": "Merchants", "hullId": "hero-merchant", "dye": [0.74, 0.81, 0.94] },
+    { "role": "Fishing tender", "armed": false, "faction": "Merchants", "hullId": "lateen-coaster", "dye": [0.59, 0.88, 0.56] },
+    { "role": "Prize runner", "armed": true, "faction": "Pirates", "hullId": "three-mast-trader", "dye": [0.74, 0.48, 0.49] },
+    { "role": "Provisioner", "armed": false, "faction": "Merchants", "hullId": "three-mast-trader", "dye": [0.88, 0.68, 0.52] }
+  ],
+  "hails": {
+    "Market carrier": [
+      "Give us a little room to come about. We’ve a whole market under these hatches.",
+      "A quiet crossing makes a poor tale but a good day’s trade.",
+      "My mate can tell a port by the smell of its quay. I go by the asking price.",
+      "I’d sooner lose an hour at sea than a morning haggling over a short measure."
+    ],
+    "Mail packet": [
+      "I bring a bag full of letters and the first thing they ask is what I’ve heard.",
+      "There’s a wedding in this bag, unless I’ve guessed wrong about the ribbon.",
+      "The seals are dry and the post is safe. How fares your passage?",
+      "My passengers weigh less than a gull. All paper and sealing wax."
+    ],
+    "Lookout": [
+      "Keep your voice down. I’m counting topsails.",
+      "No need to wave. I knew your canvas before I saw your colours.",
+      "Take the other side of the horizon, will you? I’ve only the one glass.",
+      "Show me a ship’s waterline and I’ll tell you how full her hold is."
+    ],
+    "Convoy escort": [
+      "Your colours are known to us. Leave a ship’s length for the next in line.",
+      "Keep a weather eye out. Give us a signal if you see black colours.",
+      "I count masts every time I turn. One straggler can keep us out all night.",
+      "Pass clear of our bows, Captain. A laden ship is slow to answer the helm."
+    ],
+    "Guild factor": [
+      "If you’ve a figure in mind, say whether it includes the freight.",
+      "My clerk says the books balance. I’ll sleep once I’ve counted the bales.",
+      "A sound seal and an honest weight. That’s half a bargain struck.",
+      "I like a captain who reads the small hand at the foot of the bill."
+    ],
+    "Harbour pilot": [
+      "Trust the lead line, Captain. A fair colour on the water can deceive you.",
+      "Watch the set of the current past the harbour mouth.",
+      "Leave room to turn before you shorten sail. That’s my rule at a strange quay.",
+      "I’d take a good pair of eyes at the bow over a dozen hands shouting aft."
+    ],
+    "Raider": [
+      "Your flag buys you a civil answer. Keep our business out of the guild hall.",
+      "We know your colours. Keep your powder dry and your counsel to yourself.",
+      "A little quieter, friend. A lookout can hear a hail a long way off.",
+      "Make your turn wide, friend. I like a clear sea between me and a broadside."
+    ],
+    "Chandler": [
+      "How’s that running rigging wearing? Salt will find every weak strand.",
+      "A spare length of good hemp earns its passage in the first hard blow.",
+      "I can hear a dry block squeal at half a mile. A little tallow works wonders.",
+      "Mind the stitching on the leeches of your sails. The edges go first."
+    ],
+    "Bulk trader": [
+      "I measure a harbour by the water under my keel.",
+      "Give us sea room, Captain. A full hold takes some stopping.",
+      "My mate shifts a single sack and then walks the deck to judge our trim.",
+      "The last few inches of draught are the dearest to bring home."
+    ],
+    "Fishing tender": [
+      "Watch for birds dropping to the water. They spot a shoal before we do.",
+      "A net tears in a moment. Ask my hands how long it takes to mend one.",
+      "If you see the water break in little silver flashes, have your nets ready.",
+      "I know a dozen good knots. By the end of a haul the net knows a dozen more."
+    ],
+    "Prize runner": [
+      "The guild would like its cargo back. I’d like a buyer who asks fewer questions.",
+      "A fine coat of paint covers a great many old names.",
+      "You haven’t seen us, friend. Least of all if a clerk comes asking.",
+      "I keep a spare flag and a short memory. Both have served me well."
+    ],
+    "Provisioner": [
+      "You can reason with a captain. Try reasoning with a hungry crew.",
+      "Biscuit above the waterline, fresh water under lock. That’s how I sail.",
+      "Ask a cook how far a ship can sail. He’ll count the barrels before he answers.",
+      "The purser counts rations. I count the days until the next fresh loaf."
+    ],
+    "Regional carrier": [
+      "I know every harbour bell along this coast. It’s the names of the clerks I can’t keep straight.",
+      "By the time I’ve learned the price at one quay it’s time to ask at the next.",
+      "A short leg between ports leaves a long evening for the tally book.",
+      "We call at so many quays that even the ropes have their favourite bollards."
+    ],
+    "Long-haul trader": [
+      "Land smells of woodsmoke long before you can pick out a roof.",
+      "After a long crossing I’d trade my best sea story for bread still warm from the oven.",
+      "I’ve mended that topsail twice and still have half a sailmaker’s palm to wear out.",
+      "The first thing I ask after a long passage is what’s changed at the market."
+    ]
+  }
 }

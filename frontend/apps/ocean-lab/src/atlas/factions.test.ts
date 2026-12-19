@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { hails } from '@shared/data/world/mediterranean/merchants.json';
 import { captainFetch, CAPTAIN_HEADER } from '../account/captainPin';
 import { findTowns } from './directory';
 import {
@@ -85,13 +86,14 @@ it('denies trade advice in both directions, including direct requests and missin
     expect(guestMerchantNews(ship, friend)).toBe(friend === 'Merchants');
     expect(guestMerchantNews(ship, rival)).toBe(false);
     expect(guestMerchantNews(ship, undefined)).toBe(false);
-    expect(npcReply(ship, friend, false, true)).toContain('Fair winds');
-    expect(npcReply(ship, friend, true, true)).toContain(ship.passage!.destination);
+    const trip = ship.passage!;
+    expect(hails[trip.role as keyof typeof hails]).toContain(npcReply(ship, friend, false, true).slice(1, -1));
+    expect(npcReply(ship, friend, true, true)).toContain(friend === 'Pirates' ? trip.home : trip.destination);
     expect(npcReply(ship, undefined, true, true)).toBe('');
     expect(npcReply({ ...ship, range: 1501 }, friend, true, true)).toBe('');
     const reply = npcReply(ship, rival, false, true);
     expect(npcReply(ship, rival, false, false)).not.toMatch(/silver|fire/);
-    expect(reply).toMatch(/guild dog|Thieves/);
+    expect(reply).toMatch(friend === 'Pirates' ? /guild/ : /Thieves|[Pp]irate|Sheer off|black flag/);
     expect(reply).not.toContain(ship.passage!.destination);
     expect(npcReply(ship, rival, true, true)).toBe(reply);
   }
