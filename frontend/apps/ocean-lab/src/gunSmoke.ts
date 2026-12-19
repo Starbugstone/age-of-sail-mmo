@@ -25,7 +25,7 @@ export interface GunSmoke {
 }
 
 /** One billboard draw per volley: a brief flash at each gun, then smoke that swells and drifts downwind. */
-export function createGunSmoke(scene: Scene, name: string) {
+export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
   const mesh = new Mesh(name, scene);
   const positions: number[] = [];
   const indices: number[] = [];
@@ -57,11 +57,42 @@ export function createGunSmoke(scene: Scene, name: string) {
       uniform mat4 viewProjection;
       uniform vec3 emitter, eye;
       uniform vec2 outward, along, drift;
-      uniform float seconds, spread, reach;
+      uniform float seconds, spread, reach, powder;
       varying vec2 uv; varying float alpha, heat, shade;
+      #ifdef SINGLE_GUN
+      varying float shard;
+      #endif
       float hash(float n){return fract(sin(n*37.217)*4387.132);}
       void main(){
         float id=position.z, a=hash(id), b=hash(id+11.), c=hash(id+23.);
+        #ifdef SINGLE_GUN
+        // The range already staggers its guns. Form a hot jet followed by eddies of smoke.
+        float t=seconds-.08*b;
+        float age=max(t,0.);
+        float life=clamp(t/mix(.45+.8*c,2.4+1.6*c,powder),0.,1.);
+        float push=1.-exp(-8.*age);
+        float plume=(.32+.68*c)*reach*push;
+        vec3 p=emitter;
+        p.xz+=outward*plume+along*(a-.5)*(spread+push*(1.+3.*life))+drift*age;
+        p.y+=push*(.35+2.25*b)+age*(.5+1.15*c);
+        float r=(.68+3.1*sqrt(life))*(.48+.85*hash(id+51.));
+        float angle=6.28*a+.65*age;
+        shard=(1.-step(.5,powder))*step(.46,b);
+        vec2 halfSize=vec2(r);
+        if(shard>.5){
+          p.xz=emitter.xz+age*(outward*(2.+6.*c)+along*(a-.5)*16.);
+          p.y=emitter.y+age*(3.+7.*b-9.8*age);
+          halfSize=vec2(.17+.34*c,.05+.04*a);
+          angle+=age*8.;
+        }
+        uv=position.xy;
+        vec2 offset=mat2(cos(angle),sin(angle),-sin(angle),cos(angle))*(uv*halfSize);
+        p+=normalize(cross(vec3(0.,1.,0.),eye-p))*offset.x+vec3(0.,offset.y,0.);
+        alpha=smoothstep(0.,.024,t)*(1.-life)*(1.-.6*life)*mix(.28,.62,powder);
+        if(shard>.5)alpha=smoothstep(0.,.03,t)*(1.-smoothstep(.55,1.,age));
+        heat=1.-smoothstep(.10,.30,t);
+        shade=.58+.42*a;
+        #else
         // Guns along the side fire in a ragged ripple, not all at once.
         float t=seconds-.3*b;
         float life=clamp(t/(2.6+1.7*c),0.,1.);
@@ -76,20 +107,36 @@ export function createGunSmoke(scene: Scene, name: string) {
         alpha=step(0.,t)*smoothstep(0.,.009,life)*(1.-life)*(1.-life)*.8;
         heat=1.-smoothstep(0.,.16,t);
         shade=.55+.45*a;
+        #endif
         gl_Position=viewProjection*vec4(p,1.);
       }`,
       fragmentSource: `precision highp float;
       varying vec2 uv; varying float alpha, heat, shade;
       uniform float light, powder;
+      #ifdef SINGLE_GUN
+      varying float shard;
+      #endif
       void main(){
         float soft=max(0.,1.-dot(uv,uv));
+        #ifdef SINGLE_GUN
+        if(shard>.5){
+          gl_FragColor=vec4(vec3(.68,.4,.19)*shade*light,alpha*step(.08,soft));
+          return;
+        }
+        soft*=.86+.14*sin(uv.x*10.+shade)*cos(uv.y*8.-shade);
+        vec3 smoke=mix(vec3(.48,.35,.23),vec3(.94,.93,.92),powder)*shade*light;
+        vec3 flame=mix(vec3(1.48,.44,.08),vec3(1.8,1.33,.79),soft*heat);
+        gl_FragColor=vec4(mix(smoke,flame,heat*powder),alpha*soft*soft*(1.+2.*heat*powder));
+        #else
         vec3 smoke=mix(vec3(.2,.17,.14),vec3(.9,.89,.86),powder)*shade*light;
         vec3 colour=mix(smoke,vec3(1.7,.83,.3),heat*powder);
         gl_FragColor=vec4(colour,alpha*soft*soft*(1.+2.5*heat*powder));
+        #endif
       }`,
     },
     {
       attributes: ['position'],
+      defines: singleGun ? ['#define SINGLE_GUN'] : [],
       uniforms: [
         'viewProjection',
         'emitter',

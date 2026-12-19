@@ -646,3 +646,7 @@ The maintainer delegated these to a panel of three agents (Fable, Astra, Opus). 
 ## 2026-12-13 · One geographic sailing scene
 
 Use [the Mediterranean](mediterranean.md) for all game builds, movement, presence and administration. Keep the two-island prototype as an isolated regression fixture. Never convert its local wallet or position into an online voyage. The browser shifts its rendering origin around the ship while physics and server plans retain absolute metres. A bounded rolling mesh avoids loading a detailed seabed for the whole basin. Local elevation, quays and scenery can change independently of the server land polygons.
+
+## 2026-12-19 · Practice at sea
+
+The [gun deck](armament.md#gunnery-practice) and [Kraken sighting](provenance/kraken.md) use the Mediterranean renderer with a fixed, disposable ship. A new tab keeps practice input and its clock separate from the captain's voyage. The online account gate still applies. No movement lease, guest berth, ledger entry, saved score or network tick is needed. The equipped muzzle positions and gun catalogue are shared. Damage is local to the targets. Any future persistent fight needs server resolution and a replay-safe settlement before it can consume cargo or pay rewards.

@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import type { QualityPreset } from '@aos/contracts';
 import type { SoundSettings } from '@aos/game-api';
 import type { SessionState } from '../account/session';
+import PracticeLinks from './PracticeLinks.vue';
 import WeatherSource from './WeatherSource.vue';
 import { CompassRose } from '@aos/ui';
 import type { Reading } from './sailing';
@@ -72,6 +73,7 @@ defineExpose({ openSettings, closeSettings });
       <WeatherSource :online="online" :source="ship.source" :stale="ship.stale" />
       <button aria-haspopup="dialog" @click="openSettings">Settings</button>
     </footer>
+    <PracticeLinks v-if="compact && !collapsed" />
     <slot v-if="compact && !collapsed"></slot>
     <dialog ref="settings" aria-labelledby="settings-title" @keydown.stop @close="emit('settings', false)">
       <header>
@@ -82,6 +84,7 @@ defineExpose({ openSettings, closeSettings });
         <slot name="details"></slot>
         <slot></slot>
       </template>
+      <PracticeLinks v-if="!compact" />
       <form method="dialog">
         <h3 v-if="!compact">Settings</h3>
         <label for="quality">Graphics quality</label>

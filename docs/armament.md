@@ -9,7 +9,27 @@ Dock at a Mediterranean town, go ashore and choose **Shipyard**. Each purchase f
 
 The brig has three stations on each side and 20 gunners. Two heavy pairs leave too few gunners for a third pair. One heavy and two light pairs fit, occupying 5,040 kg and leaving 114,960 kg for cargo. In the yard's reference conditions the brig goes from 12.44 kn empty to 12.36 kn with this battery and no cargo. Use an extra light pair in place of the heavy one to carry another 720 kg. Guns affect turning, acceleration and sailing speed through the existing load calculation. Boarding, joining again and continuing a saved voyage keep the weight.
 
-The [gun catalogue](../shared/data/ships/guns.json) lists single-gun values, separate from the island demo's old cannons outfit. The lateen coaster has one station per side and six gunners. The three-masted trader has four stations per side and 28 gunners. The current Mediterranean shipyard serves captains sailing the brig. The catalogue also defines the next hulls' limits. All figures are tuning defaults. The range, reload and damage fields are reserved for future encounters. Powder and round shot are ordinary cargo. There is no firing or ammunition consumption yet.
+The [gun catalogue](../shared/data/ships/guns.json) lists single-gun values, separate from the island demo's old cannons outfit. The lateen coaster has one station per side and six gunners. The three-masted trader has four stations per side and 28 gunners. The current Mediterranean shipyard serves captains sailing the brig. The catalogue also defines the next hulls' limits. All figures are tuning defaults. Powder and round shot remain ordinary cargo on a voyage.
+
+## Gunnery practice
+
+Choose **Menu** → **Gunnery practice** from the helm or open `?practice=guns`. The practice brig pivots under oars in open water. The coloured pennants and circles mark four moored targets. The aim is to disable each one before spending 18 rounds. Sink the hulk or strike its sail. The two numbers show how much damage each part can still take.
+
+| Action | Touch or mouse | Keyboard |
+| --- | --- | --- |
+| Select an intact target | Arrows beside the name | Q or E |
+| Centre the camera | Tap the target name | |
+| Bring the nearer battery to bear | Hold a curved arrow | A or D, left or right arrow |
+| Aim at hull or sail | Hull or Sail | 1 or 2 |
+| Fire the indicated side | Fire | F |
+| Hide or restore controls | Eye | H |
+| Instructions and restart | Question mark | ? |
+
+Wait for the bearing cue and let the turn settle. **Fire wide** orders a shot at the edge of the crew's traverse. Each gun spends one ball and one powder charge on the order, even if it misses. Solid dots indicate loaded guns, rings show a reload and dashes mean the target is out of reach. Each station reloads independently. Try the port guns on Mistral while the starboard crew reloads after Sirocco. Only the 6-pounder reaches Tramontana at 475 m.
+
+The [practice manifest](../shared/data/pve/gunnery.json) sets the initial position, loadout, target bearings and ranges. The [drill](../frontend/apps/ocean-lab/src/atlas/gunnery/drill.ts) uses the fitted gun catalogue, bearing, turn rate and a deterministic scatter sequence. Guns fire in order. The score changes as shots reach the target. Reframing the camera or changing graphics quality cannot alter the shot. The [woodwork and canvas](../frontend/apps/ocean-lab/src/atlas/gunnery/hulk.ts) are original procedural meshes and painted textures. Muzzle positions come from the ship's fitted hardpoints. The effects use the existing credited recordings and sea spray.
+
+Practice starts fresh in memory. Restarting or closing it discards the drill. The online build retains the normal entry screen, then skips voyage allocation and market requests in the practice tab. The original voyage follows the usual [offline rules](movement-sync.md#offline-voyages). Practice gives no rewards and cannot fire into the shared sea.
 
 ## Orders and recovery
 
@@ -24,3 +44,5 @@ This change uses existing columns. Deploy matching server and client versions to
 ## Verification
 
 Run the focused shipyard and refit PHPUnit tests, the shipyard, inventory and protocol Vitest tests, and `node tools/sailing/check-parity.mjs`. The latter compares 1,500 movement checkpoints across the three hulls, including a brig with the full mixed battery. The browser check `make journeys E2E_ARGS=journeys-shipyard` buys a pair in Venice at phone width, boards and reloads, then checks the station count and remaining silver.
+
+`make journeys E2E_ARGS=journeys-gunnery` exercises both sides at phone width, in-flight input, hull and sail damage, restart and isolation from the saved voyage. The focused drill tests check the full course, ammunition exhaustion, partial reloads, limited range and arrival timing.

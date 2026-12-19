@@ -1,5 +1,11 @@
 import type { Session } from './account/session';
 
+/** Entry to an isolated scene can never request a captain's voyage or a guest berth. */
+export function practiceKind(search: string) {
+  const kind = new URLSearchParams(search).get('practice');
+  return kind === 'guns' || kind === 'kraken' ? kind : null;
+}
+
 /**
  * Who is sailing in the online build: a signed-in captain, or a guest whose voyage lives in this page
  * only. Code that joins shared services (the multiplayer sea) reads this rather than the session.

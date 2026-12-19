@@ -1,0 +1,15 @@
+{
+  "position": { "x": -177600, "z": 788800 },
+  "headingDegrees": 0,
+  "utc": "2026-06-15T14:40:00Z",
+  "ship": { "pairs": ["gun-4-1", "gun-6-2", "gun-4-3"], "charges": 18, "shot": 18 },
+  "layDegrees": 6,
+  "rippleSec": 0.13,
+  "flightMps": 115,
+  "targets": [
+    { "name": "Sirocco", "colour": "#b43622", "bearingDegrees": 90, "distanceM": 78, "hull": 12, "sail": 8 },
+    { "name": "Mistral", "colour": "#1a6382", "bearingDegrees": -66, "distanceM": 125, "hull": 12, "sail": 8 },
+    { "name": "Levante", "colour": "#c47b15", "bearingDegrees": 61, "distanceM": 194, "hull": 12, "sail": 8 },
+    { "name": "Tramontana", "colour": "#275949", "bearingDegrees": -129, "distanceM": 475, "hull": 6, "sail": 4 }
+  ]
+}

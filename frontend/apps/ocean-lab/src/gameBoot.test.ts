@@ -1,10 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { bootGame } from './gameBoot';
+import { bootGame, practiceKind } from './gameBoot';
 import { loadCaptainMenu, loadOnline, ONLINE } from './mode';
 
 afterEach(() => vi.restoreAllMocks());
 
 describe('bootGame', () => {
+  it('only selects a local scene for a recognised practice link', () => {
+    expect(practiceKind('?practice=guns&pos=0,0')).toBe('guns');
+    expect(practiceKind('?practice=kraken')).toBe('kraken');
+    expect(practiceKind('?practice=online')).toBeNull();
+    expect(practiceKind('?captain=1')).toBeNull();
+  });
   it('runs Vitest as the demo build, with no online code to load', () => {
     expect(ONLINE).toBe(false);
     expect(loadOnline).toBeNull();

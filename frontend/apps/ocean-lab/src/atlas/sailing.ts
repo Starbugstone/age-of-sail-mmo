@@ -25,7 +25,7 @@ import {
 } from '@aos/contracts';
 import type { SeaState, RosterEntry } from '@aos/net-sync';
 import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
-import { createEnvironment, createOcean, createBuoyancy } from '@aos/ocean';
+import { createEnvironment, createOcean, createBuoyancy, SurfacePulses } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
   LocalShipSimulator,
@@ -97,6 +97,9 @@ import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 import type { CaptureShot } from './captureShot';
 import type { CaptureControl } from './capture';
+import type { KrakenInspection } from './kraken';
+import type { RangeReading } from './gunnery/drill';
+import type { Practice } from './gunnery/practice';
 
 export interface Reading extends Passage {
   /** Observed sky over the ship; absent while the sky follows the sea state. */
@@ -188,6 +191,8 @@ export interface SailingInspection {
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
+  kraken: KrakenInspection | null;
+  gunnery: RangeReading | null;
   sightings: readonly SeaSighting[];
 }
 const harbours = ports.map((p) => ({ name: p.town.name, pos: p.town.approach }));
@@ -232,14 +237,17 @@ export async function sail(
   store: SoloStore,
   voyages = online,
   requested: CaptureShot | null = null,
+  practice?: Practice,
 ) {
+  if (practice && (online || voyages)) throw Error('Practice requires a separate local voyage.');
   // A constant null in a build, so the bundler drops every capture branch below.
   const shot = import.meta.env.DEV && !online ? requested : null;
+  const setup = practice?.scene ?? shot;
   const world = await loadCoast();
-  if (shot && !navigable(world, shot.pos, shot.headingRad))
-    throw new Error(`Capture shot refused: the brig cannot float at ${shot.pos.x},${shot.pos.z}.`);
-  const start = shot ? { pos: { ...shot.pos }, headingRad: shot.headingRad } : startPosition(online, world, store);
-  let refits: Refit[] = online ? [] : savedRefits(store);
+  if (setup && !navigable(world, setup.pos, setup.headingRad))
+    throw new Error(`Capture shot refused: the brig cannot float at ${setup.pos.x},${setup.pos.z}.`);
+  const start = setup ? { pos: { ...setup.pos }, headingRad: setup.headingRad } : startPosition(online, world, store);
+  let refits: Refit[] = online ? [] : (practice?.refits ?? savedRefits(store));
   let hull = fittedBrig(refits);
   function refit(installed: readonly Refit[]) {
     // A sync already in flight can predate the purchase. Refits are permanent.
@@ -263,10 +271,10 @@ export async function sail(
   if (!online) cargo(savedCargoKg(store));
   const sim = new LocalShipSimulator({
     ...start,
-    speedMs: shot?.speedMs ?? 0,
+    speedMs: setup?.speedMs ?? 0,
     yawRateRadS: 0,
-    sails: shot?.sails ?? 'furled',
-    sailFill: shot?.speedMs ? 1 : 0,
+    sails: setup?.sails ?? 'furled',
+    sailFill: setup?.speedMs ? 1 : 0,
     grounded: false,
   });
   const engine = new Engine(canvas, true, { stencil: true, powerPreference: 'high-performance' }, false);
@@ -288,35 +296,56 @@ export async function sail(
   const rig = new CameraRig(scene, canvas);
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
   rig.reducedMotion = reducedMotion;
-  rig.zoom = shot?.zoom ?? 0.19;
-  rig.orbitOffset = shot?.orbitRad ?? 0.14;
+  rig.zoom = setup?.zoom ?? 0.19;
+  rig.orbitOffset = setup?.orbitRad ?? 0.14;
   scene.activeCamera = rig.camera;
-  let sunUtc = shot?.utcMs ?? Date.now();
+  let sunUtc = setup?.utcMs ?? Date.now();
   let sun = sunlight(sunUtc, start.pos);
   const environment = createEnvironment(scene, {
     sun,
     initial: {
-      wind: { fromRad: shot?.windFromRad ?? start.headingRad + 1.7, speedMs: shot?.windSpeedMs ?? 6.5 },
-      seaState: shot?.sea ?? 'breeze',
+      wind: { fromRad: setup?.windFromRad ?? start.headingRad + 1.7, speedMs: setup?.windSpeedMs ?? 6.5 },
+      seaState: setup?.sea ?? 'breeze',
       timeOfDayHours: sun.hour,
     },
   });
-  const ocean = createOcean(scene, { environment });
+  const sighting =
+    practice?.kind === 'kraken' ||
+    (!practice && import.meta.env.DEV && shot && new URLSearchParams(location.search).get('kraken') === '1');
+  const pulses = sighting ? new SurfacePulses() : undefined;
+  const ocean = createOcean(scene, { environment, pulses });
   const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
+  const audio = createSeaAudio({ assetBaseUrl: assetBaseUrl + 'audio/', primeGuns: practice?.kind === 'guns' });
+  ui.bindAudio(audio);
+  const kraken = pulses
+    ? await (
+        await import('./kraken')
+      ).createKraken(scene, {
+        assetBaseUrl,
+        sampler: ocean.sampler,
+        pulses,
+        quality,
+        origin,
+        start,
+        onImpact: (kind) => audio.impact(kind),
+      })
+    : null;
   ship.setGunPairs(gunPairs(refits));
   const bower = createBower(ship, ocean.sampler);
   const net = createFishingNet(ship, ocean.sampler);
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, localWorld);
   const waterHeightsM: number[] = [];
-  const audio = createSeaAudio({ assetBaseUrl: assetBaseUrl + 'audio/' });
-  ui.bindAudio(audio);
+  const gunnery =
+    practice?.kind === 'guns'
+      ? (await import('./gunnery/range')).createRange(scene, ship, ocean.sampler, audio, rig, practice.marker)
+      : null;
   const listeners = new AbortController();
   const unlock = () => audio.start();
   for (const name of ['keydown', 'pointerdown'])
-    window.addEventListener(name, unlock, { once: true, signal: listeners.signal });
+    window.addEventListener(name, unlock, { capture: !!practice, once: true, signal: listeners.signal });
   function order(mesh: AbstractMesh) {
     if (mesh === ocean.surface) return 3;
     if (mesh === environment.dome) return 2;
@@ -537,6 +566,7 @@ export async function sail(
     }
   }
   function sails(value: SailPlan) {
+    if (practice) return;
     if (anchored()) return notify('Weigh anchor to sail.');
     manual();
     helm.sails = value;
@@ -808,6 +838,7 @@ export async function sail(
   const helm = new HelmKeyboard(
     window,
     (action) => {
+      if (practice) return;
       if (action === 'chart') ui.chart();
       if (action === 'escape') cancel();
       if (action === 'row') row();
@@ -817,7 +848,7 @@ export async function sail(
     sails,
     cancel,
   );
-  helm.sails = shot?.sails ?? 'furled';
+  helm.sails = setup?.sails ?? 'furled';
   const plotting = 'Plotting a safe course…';
   function notify(text: string) {
     message = text;
@@ -879,7 +910,7 @@ export async function sail(
     canvas,
     rig,
     (x, y, append) => {
-      if (!ui.atHelm() || ui.covered()) return;
+      if (practice || !ui.atHelm() || ui.covered()) return;
       const ray = scene.createPickingRay(x, y, Matrix.Identity(), rig.camera);
       const t = -ray.origin.y / ray.direction.y;
       if (t > 0 && t < 12000)
@@ -1052,7 +1083,8 @@ export async function sail(
       })
     : null;
   // A capture shot keeps its own clock: the UTC asked for, moving only with simulation time.
-  const utcNow = () => (shot ? shot.utcMs + (timeSec - shot.timeSec) * 1000 : (session?.serverNowMs() ?? Date.now()));
+  const utcNow = () =>
+    setup ? setup.utcMs + (timeSec - setup.timeSec) * 1000 : (session?.serverNowMs() ?? Date.now());
   const renderScale = (q: QualityPreset) =>
     q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio);
   function setQuality(q: QualityPreset) {
@@ -1061,13 +1093,13 @@ export async function sail(
       merchants.setQuality(q);
     }
     engine.setHardwareScalingLevel(renderScale(q));
-    rig.setDeckView(ship.spec, q);
+    if (!practice) rig.setDeckView(ship.spec, q);
     buoyancy.setQuality?.(q);
-    for (const s of [environment, ocean, coast, ship, session, wildlife]) s?.setQuality(q);
+    for (const s of [environment, ocean, coast, ship, session, wildlife, kraken, gunnery]) s?.setQuality(q);
   }
   setQuality(quality);
   function save() {
-    if (online || shot) return;
+    if (online || shot || practice) return;
     const { pos, headingRad } = sim.authoritative();
     try {
       if (navigable(world, pos, headingRad)) store.setItem(saveKey, JSON.stringify({ pos, headingRad }));
@@ -1090,12 +1122,14 @@ export async function sail(
   let last = performance.now(),
     lastHud = 0,
     lastSave = 0,
-    timeSec = shot?.timeSec ?? 0,
+    timeSec = setup?.timeSec ?? 0,
     attitude: ShipPose | null = null,
     rudder = 0,
     terrainBuilt = false;
   /** One pass of the game loop. `draw` is false only while a capture steps the simulation. */
-  function frame(now: number, dtSec: number, draw: boolean) {
+  function frame(now: number, frameSec: number, draw: boolean) {
+    // Pausing a sighting holds the sea and skeleton, while the camera remains interactive.
+    const dtSec = practice?.paused() ? 0 : frameSec;
     if (!joined || (!online && ui.covered() && !walking) || document.hidden) {
       waypoint.project(false);
       portNames.hide();
@@ -1127,7 +1161,7 @@ export async function sail(
     const lifting = weighing();
     const voyageOrder = route && !paused ? session?.voyageHelm() : null;
     const utc = utcNow();
-    if (!online && (forceSnap || now >= nextFleet)) {
+    if (!online && !practice && (forceSnap || now >= nextFleet)) {
       nextFleet = now + 3000;
       dispatch(soloTraffic(sim.authoritative().pos, utc), utc);
     }
@@ -1197,7 +1231,7 @@ export async function sail(
         const next = stepShip(
           before,
           { rudder: input, sails: helm.sails, rowing },
-          recovery || pivot ? { ...cond, backOars: !rowing } : cond,
+          recovery || pivot || gunnery ? { ...cond, backOars: !rowing } : cond,
           FIXED_STEP_SEC,
         );
         if (online) return next;
@@ -1231,6 +1265,7 @@ export async function sail(
     const terrainReady = (terrainBuilt = coast.update(m.pos, rebase));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
+    kraken?.displace(timeSec, reducedMotion);
     const sailing = sailingWind(wind);
     const apparent = apparentWind(sailing, m.headingRad, m.speedMs);
     const pose = (attitude = buoyancy.step(
@@ -1251,14 +1286,15 @@ export async function sail(
     ));
     const nets = drawGear(utc, rebase);
     rig.towSpread = 'towed' in nets && nets.towed ? netPose(nets).spread : 0;
-    rig.advanceZoom(dtSec);
+    rig.advanceZoom(frameSec);
     rig.followHeading = cameraFollowsHeading({
       manualHelm: route === null,
       autopilotActive: course !== null,
       waypointActive: route !== null,
       distanceM: rig.distanceM,
     });
-    rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
+    if (practice) practice.frame(rig, frameSec, pose.heaveM, timeSec, gunnery?.mark());
+    else rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     const ctx: FrameContext = {
       dtSec,
       timeSec,
@@ -1275,7 +1311,7 @@ export async function sail(
       environment.setSun(sun);
     }
     environment.update(ctx);
-    ship.applyPose(pose);
+    ship.applyPose(gunnery ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) } : pose);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
@@ -1296,7 +1332,7 @@ export async function sail(
     });
     session?.update(ctx, sailing, environment.isDark, ui.covered() ? 'off' : ui.nameplates());
     audio.setNetSound('net-splash', nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
-    if (rebase || now >= nextNets) {
+    if (!practice && (rebase || now >= nextNets)) {
       nextNets = now + 3000;
       fishers = nearbyFishingTrips(m.pos, utc, netPlans);
       reconcileFleet(utc);
@@ -1345,6 +1381,8 @@ export async function sail(
     }
     if (!ui.covered()) {
       wildlife.update(ctx);
+      kraken?.update(ctx);
+      gunnery?.update(ctx, m.headingRad, m.yawRateRadS);
       if (draw) scene.render();
     }
     const showMarks = !ui.covered() && !ui.hidden();
@@ -1467,7 +1505,7 @@ export async function sail(
     const now = performance.now(),
       dtSec = Math.min(0.2, (now - last) / 1000);
     last = now;
-    frame(now, dtSec, true);
+    frame(now, practice && (!ready || !terrainBuilt) ? 0 : dtSec, true);
   });
   void Promise.all([ocean.firstDraw, waitForShipDraw(ship)]).then(() => {
     ready = true;
@@ -1505,6 +1543,8 @@ export async function sail(
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
+      kraken: kraken?.inspect() ?? null,
+      gunnery: gunnery?.read() ?? null,
       sightings: sightings.entries(),
     };
   }
@@ -1514,6 +1554,14 @@ export async function sail(
   };
   return {
     utcNow,
+    gunnery,
+    kraken,
+    resetDrill() {
+      if (!gunnery) return;
+      helm.buttonRudder = 0;
+      sim.reset({ ...sim.authoritative(), headingRad: start.headingRad, yawRateRadS: 0 });
+      gunnery.reset(start.headingRad);
+    },
     recover,
     escort,
     dress(look: CaptainLook) {
@@ -1603,6 +1651,8 @@ export async function sail(
       bower.dispose();
       net.dispose();
       wildlife.dispose();
+      kraken?.dispose();
+      gunnery?.dispose();
       audio.dispose();
       ship.dispose();
       ocean.dispose();

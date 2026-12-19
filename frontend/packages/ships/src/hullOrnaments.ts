@@ -5,7 +5,7 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { attachOrnaments } from './shipDetail';
-import type { ShipVisual, Vec3 } from '@aos/contracts';
+import type { ShipVisual, ShipVisualSpec, Vec3 } from '@aos/contracts';
 
 // Plank heights sampled from hull.py's deck_surface after the shipyard scales each hull.
 // The brig has a companionway to starboard. The trader has a mizzen aft of the wheel.
@@ -75,7 +75,7 @@ function workshop({ root, spec }: Mount, gilded: boolean) {
       [0.82, 0.11, 1.04, '#111921'],
       [1.45, 0.26, 1.08, '#19242a'],
       [1.61, 0.14, 1.12, trim],
-      [1.69, 0.035, 0.83, '#080e15'],
+      [muzzleOffset, 0.035, 0.83, '#080e15'],
     ] as const) {
       if (fitted && offset < 1) continue;
       const relief = CreateCylinder(
@@ -102,6 +102,16 @@ function workshop({ root, spec }: Mount, gilded: boolean) {
   return { model, merge, finish, scale, scene, paint, trim };
 }
 
+const batterySlots = [1, 2, 0, 3];
+const muzzleOffset = 1.69;
+
+/** Ship-local end of the actual barrel, using the same station order as the shipwright. */
+export function gunMuzzle(spec: ShipVisualSpec, station: number, side: -1 | 1): Vec3 {
+  const point = spec.anchors['ornament' + batterySlots[station - 1]]!;
+  const scale = spec.beamM / 8;
+  return { x: side * (point.x + muzzleOffset * scale), y: point.y + 0.12 * scale, z: point.z };
+}
+
 // Use the shipwright's paired hardpoints, starting amidships. All the ports,
 // hinged lids, hoops and muzzles on an equipped hull share a single draw.
 export function createBattery(ship: Mount) {
@@ -117,7 +127,7 @@ export function createBattery(ship: Mount) {
     dispose();
     if (!count) return true;
     const { model, merge, scale, finish } = workshop(ship, false);
-    for (const slot of [1, 2, 0, 3].slice(0, count)) {
+    for (const slot of batterySlots.slice(0, count)) {
       const point = ship.spec.anchors['ornament' + slot]!;
       for (const side of [-1, 1]) model((side * point.x) / scale, point.y / scale + 0.12, point.z / scale, side, true);
     }

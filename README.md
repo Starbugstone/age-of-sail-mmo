@@ -20,7 +20,9 @@ Looking for a relief run? Dock and listen for urgent news from the **harbour mas
 
 Watch for **Food carts are late** at the market. If every local staple runs low, the town becomes **Famished** and pays extra for fresh fish, salted fish or grain it trades. Check the total before unloading. Every crate or sack delivered can lower the next bid, even for a different food.
 
-While ashore, visit the [harbour master's log](docs/living-reports.md) in the tavern for inbound cargo, delayed ships, storm warnings and recent food deliveries. At the [shipyard](docs/armament.md), compare the crew and hold space a pair of guns would take before fitting it. Powder and round shot are trade goods. Firing is still to come.
+While ashore, visit the [harbour master's log](docs/living-reports.md) in the tavern for inbound cargo, delayed ships, storm warnings and recent food deliveries. At the [shipyard](docs/armament.md), compare the crew and hold space a pair of guns would take before fitting it. Powder and round shot are trade goods.
+
+Open the sailing **Menu** and choose [**Gunnery practice**](docs/armament.md#gunnery-practice) to fire at moored targets, or [**Kraken sighting**](docs/provenance/kraken.md) to watch the creature surface and strike. Each opens a separate ship in a new tab. Your cargo, purse and fitted guns stay with your captain.
 
 The [multiplayer economy trial](docs/multiplayer-economy-trial.md) reproduces 30 days of competition for the same cargo and fishing grounds, including a village buyout test.
 

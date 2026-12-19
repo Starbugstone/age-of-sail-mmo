@@ -32,6 +32,8 @@ export interface SeaAudioOptions {
    * `${import.meta.env.BASE_URL}assets/audio/`). Without it only the synthesised voices play.
    */
   readonly assetBaseUrl?: string;
+  /** Fetch the firing and impact transients while the range loads. Playback still needs a gesture. */
+  readonly primeGuns?: boolean;
   /** Defaults to the shipped manifest; tests may pass a subset. */
   readonly sounds?: readonly SoundFile[];
 }
@@ -180,6 +182,20 @@ export function loopBounds(data: Float32Array, sampleRate: number): { startSec: 
 
 export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   const sounds = options.sounds ?? SAILING_SOUNDS;
+  async function recording(base: string, file: string) {
+    const r = await fetch(base + file);
+    if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`);
+    return r.arrayBuffer();
+  }
+  const primed = new Map<string, Promise<ArrayBuffer | null>>();
+  if (options.primeGuns && options.assetBaseUrl) {
+    for (const file of ['canvas-5.mp3', 'thunder-4.mp3', 'anchor-splash.mp3', 'creak-1.mp3']) {
+      primed.set(
+        file,
+        recording(options.assetBaseUrl, file).catch(() => null),
+      );
+    }
+  }
   let ctx: AudioContext | null = null;
   let master: GainNode | null = null;
   const buses: Record<AudioBus, GainNode | null> = { ambient: null, effects: null };
@@ -228,6 +244,15 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   let score: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
   let music: AudioBuffer | undefined;
   const clips = new Map<string, AudioBuffer>();
+  // The firing order can itself be the gesture that starts Web Audio. Keep only
+  // the first report until the attack decodes, never past the closest impact.
+  let fireUntil = 0;
+  function flushFire() {
+    if (!fireUntil || ctx?.state !== 'running' || !buses.effects) return;
+    if (loading && (!clips.has('thunder-4.mp3') || !clips.has('canvas-5.mp3'))) return;
+    if (performance.now() < fireUntil && !muted) playImpact(ctx, buses.effects, clips, 'fire');
+    fireUntil = 0;
+  }
   const shots: Record<OneShotKind, AudioBuffer[]> = {
     creak: [],
     'creak-heavy': [],
@@ -451,13 +476,12 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     let pending = sounds.length;
     const settle = (): void => {
       if (--pending === 0) loading = false;
+      flushFire();
     };
     for (const s of sounds) {
-      void fetch(base + s.file)
-        .then((r) => {
-          if (!r.ok) throw new Error(`${s.file}: HTTP ${r.status}`);
-          return r.arrayBuffer();
-        })
+      const request = primed.get(s.file);
+      primed.delete(s.file);
+      void (request ? request.then((bytes) => bytes ?? recording(base, s.file)) : recording(base, s.file))
         .then((bytes) => c.decodeAudioData(bytes))
         .then((buffer) => {
           if (ctx !== c) return; // disposed meanwhile
@@ -608,7 +632,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     },
     start() {
       if (!ctx) build();
-      if (ctx?.state === 'suspended') void ctx.resume();
+      if (ctx?.state === 'suspended') void ctx.resume().then(flushFire);
     },
     update(conditions) {
       if (!ctx) return;
@@ -643,6 +667,11 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       score = { source, gain };
     },
     impact(kind) {
+      if (kind === 'fire' && !muted && ctx && loading && (!clips.has('thunder-4.mp3') || !clips.has('canvas-5.mp3'))) {
+        fireUntil = performance.now() + 450;
+        return;
+      }
+      fireUntil = 0;
       if (ctx?.state === 'running' && !muted && buses.effects) playImpact(ctx, buses.effects, clips, kind);
     },
     fishSplash(slash) {
@@ -679,6 +708,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       glide(master?.gain, muted ? 0 : volume);
     },
     setMuted(m) {
+      if (m) fireUntil = 0;
       muted = m;
       glide(master?.gain, muted ? 0 : volume);
     },
@@ -701,6 +731,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       return { recordings, loaded, failed, total };
     },
     dispose() {
+      fireUntil = 0;
+      primed.clear();
       if (ticker) clearInterval(ticker);
       ticker = null;
       for (const s of sources) s.stop();

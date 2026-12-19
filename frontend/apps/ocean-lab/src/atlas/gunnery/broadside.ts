@@ -1,0 +1,120 @@
+import type { Scene } from '@babylonjs/core/scene';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
+import { clamp, type FrameContext, type ShipVisual, type WaveSampler } from '@aos/contracts';
+import { createAnchorSpray } from '@aos/ocean';
+import { gunMuzzle } from '@aos/ships';
+import { createGunSmoke, GUN_SMOKE_SEC } from '../../gunSmoke';
+import { targets, type Round } from './drill';
+
+/** Each gun has a bounded pool of one shot. The reload is much longer than the effects. */
+export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
+  const smoke = createGunSmoke(scene, 'Cannon smoke', true);
+  const debris = createGunSmoke(scene, 'Splinter cloud', true);
+  const spray = createAnchorSpray(scene);
+  const ball = CreateSphere('Round shot', { diameter: 0.39, segments: 4 }, scene);
+  const iron = new StandardMaterial('Iron in flight', scene);
+  iron.diffuseColor.set(0.038, 0.031, 0.024);
+  iron.specularColor.set(0.4, 0.33, 0.21);
+  ball.material = iron;
+  ball.isPickable = false;
+  ball.setEnabled(false);
+  const muzzle = new Vector3(),
+    end = new Vector3();
+  let active: Round | undefined;
+  let left = false;
+  function setRound(shot?: Round) {
+    if (left) {
+      smoke.update(null, muzzle, { x: 0, z: 0 }, 1, false);
+      debris.update(null, muzzle, { x: 0, z: 0 }, 1, false);
+      spray.update(null, muzzle, 0, 1, false);
+    }
+    active = shot;
+    left = false;
+    ball.setEnabled(false);
+  }
+  function launch(shot: Round) {
+    const mount = gunMuzzle(ship.spec, shot.station, shot.side === 'starboard' ? 1 : -1);
+    Vector3.TransformCoordinatesFromFloatsToRef(mount.x, mount.y, mount.z, ship.root.computeWorldMatrix(true), muzzle);
+    const mark = targets[shot.target]!;
+    if (shot.hit) {
+      const depth = shot.aim === 'sail' ? 1.15 : 2.64;
+      end.set(
+        mark.x + shot.offset * Math.cos(mark.bearing) - depth * Math.sin(mark.bearing),
+        shot.aim === 'sail' ? 6.9 : 1.55,
+        mark.z - shot.offset * Math.sin(mark.bearing) - depth * Math.cos(mark.bearing),
+      );
+    } else {
+      end.set(Math.sin(shot.course) * mark.distanceM, 0, Math.cos(shot.course) * mark.distanceM);
+    }
+    end.y += water.sample(end.x, end.z, shot.arrives).height;
+    left = true;
+  }
+  function update(ctx: FrameContext, low: boolean) {
+    const s = active;
+    if (!s || ctx.timeSec < s.fired) return;
+    if (ctx.timeSec > s.arrives + GUN_SMOKE_SEC) return setRound();
+    const eye = ctx.camera.globalPosition;
+    if (!left) launch(s);
+    const t = ctx.timeSec - s.fired,
+      age = ctx.timeSec - s.arrives;
+    const wind = ctx.wind;
+    const drift = wind
+      ? { x: -0.32 * wind.speedMs * Math.sin(wind.fromRad), z: -0.32 * wind.speedMs * Math.cos(wind.fromRad) }
+      : { x: 0, z: 0 };
+    const out = { x: Math.sin(s.course), z: Math.cos(s.course) },
+      along = { x: out.z, z: -out.x };
+    smoke.update(
+      {
+        at: muzzle,
+        out,
+        along,
+        age: t,
+        spreadM: 0.6,
+        reachM: ctx.reducedMotion ? 3.2 : 8.6,
+        powder: ctx.reducedMotion ? 0.75 : 1,
+      },
+      eye,
+      drift,
+      1,
+      low,
+    );
+    ball.setEnabled(age < 0);
+    if (age < 0) {
+      const progress = clamp(t / (s.arrives - s.fired), 0, 1);
+      const arc = Math.min(19, (s.arrives - s.fired) ** 2 * 1.22);
+      Vector3.LerpToRef(muzzle, end, progress, ball.position);
+      ball.position.y += 4 * arc * progress * (1 - progress);
+    }
+    debris.update(
+      s.hit && age >= 0
+        ? { at: end, out: { x: -out.x, z: -out.z }, along, age, spreadM: 1.1, reachM: 3.1, powder: 0 }
+        : null,
+      eye,
+      drift,
+      1,
+      low,
+    );
+    const splash = !s.hit || s.aim === 'hull';
+    spray.update(
+      splash && age >= 0 && age < 0.83
+        ? { kind: 'impact', age, at: { x: end.x, y: end.y - (s.hit ? 1.45 : 0), z: end.z } }
+        : null,
+      eye,
+      s.hit ? 3.15 : 4.7,
+      1,
+      low,
+    );
+  }
+  return {
+    setRound,
+    update,
+    dispose() {
+      smoke.dispose();
+      spray.dispose();
+      debris.dispose();
+      ball.dispose(false, true);
+    },
+  };
+}

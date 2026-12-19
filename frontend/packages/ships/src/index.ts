@@ -362,4 +362,4 @@ export function createFishingNet(ship: ShipVisual, waves: WaveSampler) {
 }
 export { netPose, type NetReading } from './nets';
 export type NetInspection = ReturnType<ReturnType<typeof createFishingNet>['inspect']>;
-export { createHullOrnaments } from './hullOrnaments';
+export { createHullOrnaments, gunMuzzle } from './hullOrnaments';

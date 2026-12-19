@@ -1,6 +1,6 @@
 import { createApp, watch } from 'vue';
 import { createGameApi } from '@aos/game-api';
-import type { OnlineWorld, StartWorld } from '../gameBoot';
+import { practiceKind, type OnlineWorld, type StartWorld } from '../gameBoot';
 import AccountGate from './AccountGate.vue';
 import { captainChoice } from './captainChoice';
 import { CAPTAIN_PARAM, CAPTAIN_PIN_KEY, captainFetch } from './captainPin';
@@ -87,6 +87,7 @@ function takeDoorView(page: Window): DoorView | undefined {
  * (its market and purse stay in this page).
  */
 export function startOnline(start: StartWorld, page: Window = window): Session {
+  const practice = practiceKind(page.location.search);
   const storage = browserStorage(page);
   const initialView = takeDoorView(page);
   const urlCaptain = takeParam(page, CAPTAIN_PARAM);
@@ -122,6 +123,14 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
     () => session.state.phase,
     (phase) => {
       const user = session.state.user;
+      // Respect the same front door as a voyage. These local scenes need the
+      // account's sound settings only, so never claim a ship or request a guest.
+      if (practice) {
+        if (phase === 'signed-in' && user)
+          start(world({ kind: 'captain', userId: user.id, captainId: null, displayName: user.displayName }));
+        if (phase === 'guest') start(world({ kind: 'guest', label: null }));
+        return;
+      }
       if (phase === 'signed-in' && user) {
         // The Mediterranean game caches no captain: clear any the island lab's retired online client left behind.
         forgetCaptains(storage);

@@ -252,7 +252,7 @@ A trade is one buy or sell fill. Profit is realised sale proceeds less proportio
 
 ## Phase 7: cannons as equipment
 
-The [shipyard and cargo slice](armament.md) covers paired guns, regional powder and shot, crew and capacity checks, sailing effects and visible guns for live and away ships. Firing and expenditure of ammunition remain part of future encounters.
+The [shipyard and cargo slice](armament.md) covers paired guns, regional powder and shot, crew and capacity checks, sailing effects and visible guns for live and away ships. [Gunnery practice](armament.md#gunnery-practice) now exercises two batteries against four moored targets. A persistent encounter still needs server-side orders, ammunition settlement and damage.
 
 **Steps**
 
@@ -273,6 +273,8 @@ The [shipyard and cargo slice](armament.md) covers paired guns, regional powder 
 ---
 
 ## Phase 8: kraken prototype in the lab
+
+**Available now.** **Kraken sighting** in the sailing menu opens the [model and animation](provenance/kraken.md) on an isolated sea. The 28-second loop shows emergence, warning, strike, grasp and dive. Pause to inspect it. The creature has no combat state yet. The next playable step is to connect the local gun deck to a telegraphed attack and a defensive response.
 
 This is a local prototype, like the existing pirate patrol, to test the feel before building server code. Direction ([answers](#answers-2026-12-17)): the kraken is a **timed event run by the server, announced in advance**, and **several captains can fight it at the same time**. The prototype tests the fight itself, starts from a URL parameter, and can add local AI ships to stand in for other captains so a group fight can be judged.
 

@@ -1,9 +1,9 @@
-import { createApp } from 'vue';
+import { createApp, defineAsyncComponent } from 'vue';
 import './safeArea.css';
 import Mediterranean from './atlas/MediterraneanGame.vue';
 import './atlas/mobileProposal.css';
 import './atlas/mobileMarket.css';
-import { bootGame, type StartWorld } from './gameBoot';
+import { bootGame, practiceKind, type StartWorld } from './gameBoot';
 import { loadOnline } from './mode';
 
 // Custom tabs can overlay Android navigation buttons without reporting an inset.
@@ -13,7 +13,9 @@ let started = false;
 const startWorld: StartWorld = (online) => {
   if (started) return;
   started = true;
-  createApp(Mediterranean, { account: online?.account ?? null }).mount('#hud');
+  const kind = practiceKind(location.search);
+  const view = kind ? defineAsyncComponent(() => import('./atlas/gunnery/PracticeView.vue')) : Mediterranean;
+  createApp(view, { account: online?.account ?? null, ...(kind ? { kind } : {}) }).mount('#hud');
 };
 
 // The online build signs the captain in before the world loads (docs/client.md#online-mode);
