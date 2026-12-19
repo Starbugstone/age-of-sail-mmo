@@ -82,7 +82,7 @@ describe('the wildlife asset loader', () => {
     await loadWildlifeAssets(renderer(), { baseUrl: '/b/' }).done;
     // No atlas: no model could be painted, so no model is fetched.
     expect(asked).toEqual(['/b/wildlife.png']);
-    expect(SHIPPED_SPECIES).toHaveLength(8);
+    expect(SHIPPED_SPECIES).toHaveLength(11);
   });
 
   it('leaves every species procedural when the atlas cannot be had', async () => {

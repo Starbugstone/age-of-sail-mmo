@@ -21,12 +21,15 @@ export const BURST_SPOUT = 2;
  * slope. The scene has no shadow maps, and without it nothing says what the animal stands on.
  */
 export const BURST_SHADOW = 3;
+export const BURST_WAKE = 4;
 
 export class SprayPool {
   readonly mesh: Mesh;
   private readonly material: ShaderMaterial;
   /** x, y, z, progress (0–1) per burst. */
   private readonly burst = new Float32Array(MAX_BURSTS * 4);
+  /** Horizontal displacement of the top of a slanted plume, in world metres. */
+  private readonly drift = new Float32Array(MAX_BURSTS * 2);
   /** Radius (m), height (m), kind, seed per burst. */
   private readonly form = new Float32Array(MAX_BURSTS * 4);
   count = 0;
@@ -59,7 +62,7 @@ export class SprayPool {
       scene,
       {
         vertexSource: `precision highp float; attribute vec3 position;
-        uniform mat4 viewProjection; uniform vec3 eye; uniform vec4 burst[${MAX_BURSTS}]; uniform vec4 form[${MAX_BURSTS}];
+        uniform mat4 viewProjection; uniform vec3 eye; uniform vec4 burst[${MAX_BURSTS}]; uniform vec4 form[${MAX_BURSTS}]; uniform vec2 drift[${MAX_BURSTS}];
         varying vec2 uv; varying float alpha; varying float haze; varying float shade;
         uniform float fogDensity; uniform float pixelAngle;
         float hash(float n){return fract(sin(n*37.217)*4387.132);}
@@ -70,7 +73,7 @@ export class SprayPool {
           float q=b.w, seed=id+f.w*91.7;
           float turn=6.2831853*hash(seed);
           vec3 p=b.xyz; float size; shade=0.;
-          if(f.z>2.5){
+          if(f.z>2.5 && f.z<3.9){
             // Shadow: the first quad of the burst, laid on the ground along the animal. burst.w is
             // the darkness, form.x the half-length, form.y the half-width, the kind's fraction the
             // rise of the ground ahead and the seed its rise to the right and the heading.
@@ -86,7 +89,23 @@ export class SprayPool {
             gl_Position=viewProjection*vec4(p,1.);
             return;
           }
-          if(f.z<.5){
+          if(f.z>3.9){
+            // Four overlapping strips on either side of the fin. Lay them on
+            // the local slope and let the width breathe with the tail stroke.
+            float rank=(floor(mod(id,${PUFFS}.0)*.5)+.5)*.25;
+            float side=mod(id,2.)*2.-1.;
+            vec2 forward=drift[slot];
+            float aft=rank*1.52+uv.y*.42;
+            float width=.095+.055*rank+.014*sin(6.2831853*(q-rank));
+            float across=side*(.04+aft*.29)+width*uv.x;
+            p.xz+=vec2(forward.y,-forward.x)*across-forward*aft;
+            p.y+=.037-aft*f.y;
+            alpha=f.x*(1.-rank*.82)*.85;
+            float reachW=distance(p,eye)*fogDensity;
+            haze=exp(-reachW*reachW);
+            gl_Position=viewProjection*vec4(p,1.);
+            return;
+          }else if(f.z<.5){
             // Thrown water: out along a ring, up on a ballistic arc, gone as it falls back.
             float reach=f.x*(.25+.75*hash(seed+7.))*q;
             p.xz+=vec2(sin(turn),cos(turn))*reach;
@@ -107,6 +126,7 @@ export class SprayPool {
             float rank=(mod(id,${PUFFS}.0)+hash(seed+13.))/${PUFFS}.0;
             float up=1.-(1.-min(1.,q*5.))*(1.-min(1.,q*5.));
             p.xz+=vec2(sin(turn),cos(turn))*f.x*.3*rank*(.3+q);
+            p.xz+=drift[slot]*rank*up;
             p.y+=f.y*rank*up*(1.+.15*q);
             size=f.x*(.22+.5*rank)*(.7+.6*q);
             alpha=(1.-q)*(1.-q)*mix(.62,.34,rank)*step(rank,up+.1);
@@ -129,7 +149,7 @@ export class SprayPool {
       },
       {
         attributes: ['position'],
-        uniforms: ['viewProjection', 'eye', 'burst', 'form', 'light', 'fogColor', 'fogDensity', 'pixelAngle'],
+        uniforms: ['viewProjection', 'eye', 'burst', 'form', 'drift', 'light', 'fogColor', 'fogDensity', 'pixelAngle'],
         needAlphaBlending: true,
       },
     );
@@ -174,8 +194,21 @@ export class SprayPool {
   }
 
   /** Ignored once the pool is full: nearer animals are written first. */
-  add(x: number, y: number, z: number, progress: number, radiusM: number, heightM: number, kind: number, seed: number) {
+  add(
+    x: number,
+    y: number,
+    z: number,
+    progress: number,
+    radiusM: number,
+    heightM: number,
+    kind: number,
+    seed: number,
+    dx = 0,
+    dz = 0,
+  ) {
     if (this.count >= MAX_BURSTS || progress <= 0 || progress >= 1) return;
+    this.drift[2 * this.count] = dx;
+    this.drift[2 * this.count + 1] = dz;
     const k = this.count++ * 4;
     this.burst[k] = x;
     this.burst[k + 1] = y;
@@ -197,6 +230,7 @@ export class SprayPool {
       .setVector3('eye', eye)
       // Babylon passes the array straight to uniform4fv, which takes a Float32Array without converting.
       .setArray4('burst', this.burst as unknown as number[])
+      .setArray2('drift', this.drift as unknown as number[])
       .setArray4('form', this.form as unknown as number[])
       .setFloat('light', light)
       .setColor3('fogColor', scene.fogColor)

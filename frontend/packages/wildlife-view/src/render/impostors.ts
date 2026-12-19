@@ -8,7 +8,7 @@ import type { ModelData } from './model';
 
 export const CELL_PX = 64;
 export const ATLAS_COLUMNS = 8;
-export const ATLAS_ROWS = 2;
+export const ATLAS_ROWS = 3;
 
 /** `front-perch` is the third pose seen from in front: a card that stands up and faces the viewer. */
 export type ImpostorView = 'top' | 'side' | 'side-rest' | 'front-perch';

@@ -66,6 +66,8 @@ export interface WildlifeOptions extends WildlifeMotionOptions {
 export interface WildlifeInspection {
   /** Animals drawn in the last frame, after the preset's cap. */
   readonly animals: number;
+  /** Mesh instances by species, without the shared distant silhouettes or fishing grounds. */
+  readonly activeMeshes: Readonly<Record<string, { close: number; total: number }>>;
   /** Wave samples motion and rendering took in the last frame, and the preset's allowance for both. */
   readonly samplesUsed: number;
   readonly sampleBudget: number;
@@ -86,6 +88,7 @@ export interface WildlifeInspection {
   readonly posed: number;
   readonly impostors: number;
   readonly bursts: number;
+  readonly finClearanceM: number;
   /** Animals in range that the animal cap left out. */
   readonly culled: number;
   /** Animals posed for a species with no model yet. */
@@ -231,6 +234,7 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
       const { stats } = renderer;
       return {
         animals: stats.animals + (groundFish?.animals ?? 0),
+        activeMeshes: renderer.activeMeshes(),
         samplesUsed: samples.used,
         sampleBudget: WILDLIFE_BUDGETS[quality].waveSamples,
         drawCalls: stats.drawCalls + (groundFish?.drew ? 1 : 0),
@@ -239,6 +243,7 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
         posed: motion.animals,
         impostors: stats.impostors,
         bursts: stats.bursts,
+        finClearanceM: stats.finClearanceM,
         culled: stats.culled,
         unknown: stats.unknown,
         close: stats.close,

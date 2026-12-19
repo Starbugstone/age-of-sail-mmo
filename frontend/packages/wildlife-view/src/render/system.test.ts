@@ -423,9 +423,83 @@ describe('wildlife system', () => {
     }
   });
 
+  it('raises a sperm whale to blow, then lifts the flukes clear and submerges fully', () => {
+    const { view, frame, instance } = single('sperm-whale', [500, -0.12, 400, 0, 0, 0, 0, POSE_STATES.indexOf('swim')]);
+    let highestTail = -Infinity,
+      deepestTail = Infinity,
+      blows = 0;
+    for (let t = 0; t < 23; t += 0.125) {
+      view.update(frame(t));
+      const { y, pitch, scale } = instance();
+      const tail = y - Math.sin(pitch) * scale * 7.3;
+      highestTail = Math.max(highestTail, tail);
+      deepestTail = Math.min(deepestTail, tail);
+      if (view.inspect().bursts) {
+        expect(pitch).toBeGreaterThan(-0.1);
+        blows++;
+      }
+    }
+    expect(blows).toBeGreaterThan(15);
+    expect(highestTail).toBeGreaterThan(1.7);
+    expect(deepestTail).toBeLessThan(-1.6);
+    view.dispose();
+  });
+
+  it('draws a wake only where the dorsal fin crosses the sea', () => {
+    const top = sea.heightAt!(500, -200, 1);
+    for (const [depth, wake] of [
+      [0.24, 1],
+      [0.43, 0],
+      [0.7, 0],
+    ] as const) {
+      const { view, frame } = single('blue-shark', [500, top - depth, -200, 0, 0, 0, 0, POSE_STATES.indexOf('swim')]);
+      view.update(frame(1));
+      expect(view.inspect().bursts).toBe(wake);
+      view.update(frame(1, true));
+      expect(view.inspect().bursts).toBe(0);
+      view.dispose();
+      engine?.dispose();
+    }
+  });
+
+  it('keeps the shark tail upright under the lateral stroke at both procedural levels', () => {
+    const shark = visualOf('blue-shark');
+    expect(shark.params.shape[3]).toBe(1);
+    expect(shark.params.motion[1]).toBe(0);
+    for (const model of shark.lods) {
+      for (let i = 1; i < model.anim.length; i += 4) expect(model.anim[i]).toBe(0);
+    }
+  });
+
+  it.each(PRESETS)('draws all scheduled Mediterranean dolphins, whales and sharks on %s', (quality) => {
+    const { scene, frame } = stage();
+    const view = createWildlife(scene, { world, sampler: sea, quality, ship, environment, fixture: false });
+    for (const id of ['striped-dolphin', 'bottlenose-dolphin', 'sperm-whale', 'fin-whale', 'blue-shark']) {
+      const event: WildlifeEvent = {
+        key: id,
+        speciesId: id,
+        layer: id.includes('whale') ? 'zone' : 'cell',
+        startUtcSec: 0,
+        endUtcSec: 600,
+        count: 1,
+        track: { kind: 'loiter', centre: { x: 520, z: -175 }, radiusM: 0, periodSec: 0 },
+      };
+      view.setEvents([event], { seaState: 'breeze', visibilityM: 12500, dayPhase: 'day', season: 'summer' }, 100);
+      // Outside the first four seconds of a flying-fish burst, which has its own motion.
+      view.update(frame(10));
+      expect(view.inspect().unknown, id).toBe(0);
+      const mesh = scene.getMeshByName('wildlife ' + id + ' 0') as Mesh;
+      expect(mesh.isEnabled(), id).toBe(true);
+      expect(mesh.thinInstanceCount, id).toBe(1);
+      expect(view.inspect().activeMeshes[id]).toEqual({ total: 1, close: 0 });
+      expect(view.inspect().drawCalls).toBeLessThanOrEqual(WILDLIFE_BUDGETS[quality].drawCalls);
+    }
+    view.dispose();
+  });
+
   it('skips a species it has no model for and says so', () => {
     const { scene, frame } = stage();
-    const whales = createPoseBatch('sperm-whale', 2);
+    const whales = createPoseBatch('unmodelled-whale', 2);
     whales.count = 2;
     whales.data.set([500, 0, -180, 0, 0, 0, 0, 0], 0);
     whales.data.set([510, 0, -180, 0, 0, 0, 0, 0], POSE_STRIDE);

@@ -34,6 +34,9 @@ describe('wildlife models', () => {
     expect(visual('goat').footing!.liftM + 0.15).toBeCloseTo(0.7, 1);
     expect(extent(visual('monk-seal').lods[0], 2)).toBeCloseTo(2.42, 1);
     expect(extent(visual('fin-whale').lods[0], 2)).toBeCloseTo(20.1, 1);
+    expect(extent(visual('sperm-whale').lods[0], 2)).toBeCloseTo(15.1, 1);
+    expect(extent(visual('blue-shark').lods[0], 2)).toBeCloseTo(3, 2);
+    expect(visual('striped-dolphin').lods[0].colors).not.toEqual(visual('bottlenose-dolphin').lods[0].colors);
     // Atlantic bluefin tuna: a two-metre fish, about a quarter as deep as it is long.
     expect(extent(visual('bluefin-tuna').lods[0], 2)).toBeCloseTo(2, 2);
     expect(extent(visual('bluefin-tuna').lods[0], 0)).toBeCloseTo(0.66, 1);
@@ -44,6 +47,9 @@ describe('wildlife models', () => {
     const caps: Record<string, number> = {
       goat: 600,
       'fin-whale': 2500,
+      'sperm-whale': 2500,
+      'striped-dolphin': 800,
+      'blue-shark': 800,
       'monk-seal': 800,
       'bottlenose-dolphin': 800,
       'bluefin-tuna': 800,
@@ -64,6 +70,18 @@ describe('wildlife models', () => {
       'bluefin-tuna': [
         [282, 192],
         [114, 108],
+      ],
+      'striped-dolphin': [
+        [318, 196],
+        [102, 88],
+      ],
+      'sperm-whale': [
+        [312, 186],
+        [120, 90],
+      ],
+      'blue-shark': [
+        [294, 212],
+        [138, 134],
       ],
       'bottlenose-dolphin': [
         [318, 196],

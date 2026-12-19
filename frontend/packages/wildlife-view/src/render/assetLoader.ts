@@ -20,6 +20,9 @@ export const SHIPPED_SPECIES: readonly string[] = [
   'monk-seal',
   'goat',
   'fin-whale',
+  'striped-dolphin',
+  'blue-shark',
+  'sperm-whale',
 ];
 
 export interface AssetSource {

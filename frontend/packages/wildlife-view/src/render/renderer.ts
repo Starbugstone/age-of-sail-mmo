@@ -57,8 +57,9 @@ import {
 } from './budget';
 import { ATLAS_COLUMNS, ATLAS_ROWS, CELL_PX, cardGeometry, paintAtlas, type AtlasCell } from './impostors';
 import { keyShade } from './lighting';
-import type { ModelData } from './model';
-import { BURST_BLOW, BURST_SPLASH, BURST_SPOUT, SprayPool } from './spray';
+import type { ModelData, Point } from './model';
+import { BURST_BLOW, BURST_SPLASH, BURST_SPOUT, BURST_WAKE, SprayPool } from './spray';
+import { SHARK_DORSAL_Y, SHARK_DORSAL_Z } from './swimmers';
 import { writePoseMatrix } from './transform';
 import { buildCatalogue, type Blow, type SpeciesVisual } from './visuals';
 
@@ -182,6 +183,8 @@ export interface RenderStats {
   drawCalls: number;
   impostors: number;
   bursts: number;
+  /** Positive height of a nearby shark's dorsal tip above the local water sample. */
+  finClearanceM: number;
   /** Animals posed for a species this renderer has no model for. */
   unknown: number;
   /** Animals in range that the animal cap left out. */
@@ -230,6 +233,7 @@ export class WildlifeRenderer {
     drawCalls: 0,
     impostors: 0,
     bursts: 0,
+    finClearanceM: 0,
     unknown: 0,
     culled: 0,
     close: 0,
@@ -268,8 +272,8 @@ export class WildlifeRenderer {
   private readonly cells: AtlasCell[];
   /** The impostor atlas as painted: a loaded species' cells are repainted in place. */
   private readonly cardPixels: Uint8Array;
-  /** Where each species' blow leaves the head, metres ahead of the origin. */
-  private readonly blowAheadM: Float32Array;
+  /** Local joint coordinates, replaced when a painted whale arrives. */
+  private readonly blowholes: Point[];
   private disposed = false;
   private readonly impostors: Batch;
   private readonly impostorPlugin: WildlifeMotionPlugin;
@@ -294,7 +298,7 @@ export class WildlifeRenderer {
     this.plan = new DrawPlan(CANDIDATES, this.species.length);
     this.closeReady = new Uint8Array(this.species.length);
     this.claimed = new Uint8Array(this.species.length);
-    this.blowAheadM = Float32Array.from(this.species, (visual) => visual.blow?.aheadM ?? 0);
+    this.blowholes = this.species.map(({ blow }) => [-(blow?.leftM ?? 0), blow?.upM ?? 0, blow?.aheadM ?? 0]);
     this.species.forEach((visual, s) => {
       this.index.set(visual.id, s);
       const material = new StandardMaterial(`wildlife ${visual.id}`, scene);
@@ -556,7 +560,7 @@ export class WildlifeRenderer {
     if (repaint) this.repaintCards();
     else this.cardsStale = true;
     const blowhole = asset.joints.blowhole;
-    if (blowhole) this.blowAheadM[v] = blowhole[2];
+    if (blowhole) this.blowholes[v] = blowhole;
     this.assets.loaded.push(id);
   }
 
@@ -592,6 +596,7 @@ export class WildlifeRenderer {
     const reduced = !!ctx.reducedMotion;
     plan.reset();
     stats.unknown = 0;
+    stats.finClearanceM = 0;
     let sprayWanted = false,
       far = 0;
     for (let s = 0; s < sources.length; s++) {
@@ -731,17 +736,27 @@ export class WildlifeRenderer {
           blend = 1 - Math.min(1, 1.5 * Math.max(0, Math.sin((Math.PI * look) / 0.2)) * (look < 0.2 ? 1 : 0));
           cycle = ctx.timeSec * 0.45 * pace + OFFSET[own]!;
         }
-      } else if (blow && (pose === SWIM || pose === SURFACE)) {
+      } else if (blow && (pose === SWIM || pose === SURFACE || pose === DIVE)) {
         // A whale travels with its back just under, and comes up to blow on its own clock unless
         // motion times the surfacing. It rises level, blows, then rolls its back over and down.
         const turn = fract(ctx.timeSec / blow.periodSec + OFFSET[own]!) * (blow.periodSec / blow.surfaceSec);
         breath = pose === SURFACE ? phase : turn < 1 ? turn : -1;
         amount = 0.6;
         height -= blow.cruiseM * size;
+        const show = pose === DIVE ? 1 - phase : 1;
         if (breath >= 0) {
-          height += blow.riseM * size * Math.sin(Math.PI * breath);
+          const rise = Math.sin(Math.PI * breath);
+          height += show * blow.riseM * size * (blow.flukeDive ? rise * rise : rise);
           blend = breath > 0.35 ? Math.sin((Math.PI * (breath - 0.35)) / 0.65) : 0;
           tilt += 0.05 * Math.cos(Math.PI * breath);
+          if (blow.flukeDive) {
+            // Tip the head under as the back rolls, then let the flukes follow it down.
+            const dive = Math.max(0, (breath - 0.55) / 0.45);
+            tilt *= rise;
+            tilt -= (reduced ? 0.24 : 0.63) * Math.sin(Math.PI * dive) ** 2;
+          }
+          tilt *= show;
+          blend *= show;
         }
       } else if (visual.breaks) {
         // A fish of a boil thrashes whenever it shows, and bends a little over the top of a leap.
@@ -759,8 +774,10 @@ export class WildlifeRenderer {
         amount = 0.5;
         blend = Math.sin(Math.PI * phase);
       } else if (pose === LEAP) {
-        amount = 0.35;
-        blend = 0.45;
+        // The spine and tail stroke join level swimming continuously at both ends.
+        const arch = Math.sin(Math.PI * phase) ** 2;
+        amount = 1 - 0.65 * arch;
+        blend = 0.45 * arch;
       } else if (pose === DIVE) {
         amount = 0.8;
         blend = 0.3;
@@ -834,18 +851,20 @@ export class WildlifeRenderer {
       const length = visual.lengthM * size;
       const seed = slot + plan.source[c]! * 31;
       if (blow) {
-        if (breath >= 0)
+        if (breath >= 0 && pose !== DIVE)
           this.spout(
             blow,
-            this.blowAheadM[v]!,
+            this.blowholes[v]!,
             x,
-            y,
+            blow.flukeDive ? height : y,
             z,
             fx,
             fz,
             size,
             breath,
             seed + Math.floor(ctx.timeSec / blow.periodSec),
+            tilt,
+            blend * visual.params.motion[2] * visual.lengthM,
           );
         continue;
       }
@@ -866,6 +885,22 @@ export class WildlifeRenderer {
         continue;
       }
       if (!visual.splashes) continue;
+      if (visual.id === 'blue-shark') {
+        // A thin V at the dorsal fin, only while it actually pierces this wave.
+        if (pose !== SWIM || reduced || !samples.take()) continue;
+        const along = size * (SHARK_DORSAL_Z * Math.cos(pitch) - SHARK_DORSAL_Y * Math.cos(roll) * Math.sin(pitch));
+        const right = size * SHARK_DORSAL_Y * Math.sin(roll);
+        const finX = x + fx * along + fz * right;
+        const finZ = z + fz * along - fx * right;
+        const top = surfaceAt(finX, finZ);
+        const tip =
+          height + size * (SHARK_DORSAL_Y * Math.cos(roll) * Math.cos(pitch) + SHARK_DORSAL_Z * Math.sin(pitch));
+        const breaks = Math.min(1, (tip - top) / 0.12);
+        if (breaks <= 0) continue;
+        stats.finClearanceM = Math.max(stats.finClearanceM, tip - top);
+        this.spray.add(finX, top, finZ, 0.01 + 0.98 * cycle, breaks, Math.tan(pitch), BURST_WAKE, seed, fx, fz);
+        continue;
+      }
       if (visual.breaks) {
         // The water level comes back out of the break's own shape: no sample is spent on it.
         if (pose === LEAP) {
@@ -980,7 +1015,7 @@ export class WildlifeRenderer {
         const heading = this.farBlows[f + 3]!;
         this.spout(
           blow,
-          this.blowAheadM[whale]!,
+          this.blowholes[whale]!,
           this.farBlows[f]!,
           this.farBlows[f + 1]!,
           this.farBlows[f + 2]!,
@@ -1042,7 +1077,7 @@ export class WildlifeRenderer {
    */
   private spout(
     blow: Blow,
-    aheadM: number,
+    joint: Point,
     x: number,
     y: number,
     z: number,
@@ -1051,18 +1086,45 @@ export class WildlifeRenderer {
     size: number,
     breath: number,
     seed: number,
+    tilt?: number,
+    archM = 0,
   ): void {
-    const ahead = aheadM * size;
+    // At range only the plume is visible. Up close anchor it to the pitched,
+    // arching forehead, including the port offset of a sperm whale's blowhole.
+    const leaning = blow.leftM !== undefined;
+    const rise = joint[1] - archM * (joint[2] / 7.55) ** 2;
+    const ahead = size * (leaning && tilt !== undefined ? joint[2] * Math.cos(tilt) - rise * Math.sin(tilt) : joint[2]);
+    const up = leaning && tilt !== undefined ? size * (joint[2] * Math.sin(tilt) + rise * Math.cos(tilt)) : 0.2;
+    const drift = leaning ? blow.heightM * size : 0;
     this.spray.add(
-      x + fx * ahead,
-      y + 0.2,
-      z + fz * ahead,
+      x + fx * ahead + fz * joint[0] * size,
+      y + up,
+      z + fz * ahead - fx * joint[0] * size,
       (breath - 0.2) / 0.36,
       blow.radiusM * size,
       blow.heightM * size,
       BURST_SPOUT,
       seed & 255,
+      drift * (fx * 0.82 - fz * 0.55),
+      drift * (fz * 0.82 + fx * 0.55),
     );
+  }
+
+  /** Counts from the enabled Babylon mesh batches. Range cards share a single batch. */
+  activeMeshes(): Record<string, { close: number; total: number }> {
+    const active: Record<string, { close: number; total: number }> = {};
+    for (let v = 0; v < this.species.length; v++) {
+      let total = 0,
+        close = 0;
+      for (let level = 0; level < MESH_LEVELS; level++) {
+        const batch = this.batches[v * MESH_LEVELS + level];
+        if (!batch?.mesh.isEnabled()) continue;
+        total += batch.mesh.thinInstanceCount;
+        if (level === LEVEL_CLOSE) close += batch.mesh.thinInstanceCount;
+      }
+      if (total) active[this.species[v]!.id] = { total, close };
+    }
+    return active;
   }
 
   /** Takes the scene's key light off the animals as it sets (lighting.ts). */

@@ -13,6 +13,8 @@ import type { ModelData } from './model';
 import { HERON, HERON_STANDS_M, HERON_STRIDE_M, SHAG } from './shorebirds';
 import {
   BLUEFIN,
+  BLUE_SHARK,
+  SPERM_WHALE,
   FIN_WHALE,
   SEAL,
   SEAL_LENGTH_M,
@@ -63,6 +65,10 @@ export interface Blow {
   readonly radiusM: number;
   readonly heightM: number;
   readonly aheadM: number;
+  /** The sperm whale blows from high on the left of the forehead and dives flukes up. */
+  readonly leftM?: number;
+  readonly upM?: number;
+  readonly flukeDive?: boolean;
   /** The spout is drawn out to this distance even when the whale itself is not. */
   readonly rangeM: number;
 }
@@ -371,6 +377,51 @@ export function buildCatalogue(): Catalogue {
         joints: ['hip.fl', 'hip.fr', 'hip.hl', 'hip.hr'],
       },
     },
+    swimmer(
+      'striped-dolphin',
+      [buildDolphin(DOLPHIN_LODS[0], true), buildDolphin(DOLPHIN_LODS[1], true)],
+      DOLPHIN_LENGTH_M,
+      { shape: [DOLPHIN_LENGTH_M, 2.4, DOLPHIN_FLUKE_Z, 0], motion: [0.075, 0.5, 0.115, 0] },
+      1.4,
+      0.4,
+      { splashes: true },
+      { boundM: 1.25, atlas: [384, 544, 320, 192], triangles: [3000, 800, 270] },
+    ),
+    swimmer(
+      'blue-shark',
+      [buildSwimmer(BLUE_SHARK, 0), buildSwimmer(BLUE_SHARK, 1)],
+      3,
+      { shape: [3, 2.8, -0.94, 1], motion: [0.08, 0, 0, 0] },
+      0.85,
+      0.3,
+      { splashes: true },
+      { boundM: 1.7, atlas: [704, 544, 320, 192], triangles: [3000, 800, 270] },
+    ),
+    swimmer(
+      'sperm-whale',
+      [buildSwimmer(SPERM_WHALE, 0), buildSwimmer(SPERM_WHALE, 1)],
+      15.1,
+      { shape: [15.1, 1.6, WHALE_FLUKE_Z * 0.75, 0], motion: [0.012, 0.3, 0.035, 0] },
+      0.22,
+      0.35,
+      {
+        splashes: false,
+        blow: {
+          periodSec: 23,
+          surfaceSec: 10,
+          cruiseM: 1.8,
+          riseM: 1.25,
+          radiusM: 1.3,
+          heightM: 4,
+          aheadM: 6.9,
+          rangeM: 2500,
+          leftM: 0.36,
+          upM: 1.31,
+          flukeDive: true,
+        },
+      },
+      { boundM: 8.6, atlas: [0, 736, 1024, 288], triangles: [8000, 2500, 830] },
+    ),
   ];
   return { species, cells };
 }

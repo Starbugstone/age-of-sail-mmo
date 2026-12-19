@@ -58,3 +58,30 @@ it('emits honest tuna boils matching feedingBout and open-sea wildlife clear of 
   expect(obs.notice?.text).toContain('tuna boil');
   expect(tracker.entries().some((s) => s.speciesId === 'bluefin-tuna')).toBe(true);
 });
+
+it.each([
+  ['striped-dolphin', -222901, 820434, '08:54:30'],
+  ['blue-shark', -198014, 767091, '12:34:00'],
+  ['sperm-whale', -217996, 810493, '09:33:00'],
+] as const)('reports a real %s encounter and preserves its bearing across a rebase', (id, x, z, time) => {
+  const ms = Date.parse('2026-07-01T' + time + 'Z');
+  const ship = { x, z };
+  const report = (origin: { x: number; z: number }) => {
+    const events = mediterraneanWildlifeEvents(coast, ship, origin, ms / 1000, wildlifeConditions(ms, 'breeze', 11));
+    const tracker = createSeaSightings();
+    const seen = tracker.observe(events, ship, 0, origin, ms / 1000);
+    expect(seen.notice?.speciesId).toBe(id);
+    return seen.notice?.text;
+  };
+  expect(report(ship)).toEqual(report({ x: x + 1200, z: z - 800 }));
+  for (const [season, sea, hour] of [
+    ['winter', 'breeze', 12],
+    ['summer', 'storm', 12],
+    ['summer', 'breeze', 23],
+  ] as const) {
+    const cond = { ...wildlifeConditions(ms, sea, hour), season };
+    const seen = mediterraneanWildlifeEvents(coast, ship, ship, ms / 1000, cond);
+    if (sea === 'storm') expect(seen).toEqual([]);
+    if (id === 'blue-shark') expect(seen.some((e) => e.speciesId === id)).toBe(false);
+  }
+});

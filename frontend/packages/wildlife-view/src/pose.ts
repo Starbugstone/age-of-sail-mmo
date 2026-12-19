@@ -72,6 +72,8 @@ export interface WildlifeMotionOptions {
     readonly pos: Vec2;
     readonly headingRad: number;
     readonly speedMs: number;
+    /** Hull footprint for cosmetic swimmers that dive beneath the player. */
+    readonly hull?: { readonly lengthM: number; readonly beamM: number };
   };
 }
 

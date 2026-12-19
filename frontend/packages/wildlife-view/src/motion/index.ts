@@ -434,6 +434,16 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       pos.headingRad +=
         Math.atan2(Math.sin(ship.headingRad - pos.headingRad), Math.cos(ship.headingRad - pos.headingRad)) * weight;
     }
+    // A small meander about the shared lane. Derive yaw from its tangent so the
+    // snout leads the body through each turn, without moving the scheduled track.
+    const shark = g.species.id === 'blue-shark';
+    const turn = TAU * (utc / 19 + g.phase);
+    if (shark && !ctx.reducedMotion && g.event.track.kind === 'lane') {
+      const sway = 0.6 * Math.sin(turn);
+      pos.x += Math.cos(pos.headingRad) * sway;
+      pos.z -= Math.sin(pos.headingRad) * sway;
+      pos.headingRad += Math.atan2(0.6 * (TAU / 19) * Math.cos(turn), Math.max(0.7, g.event.track.speedMs));
+    }
     const bird = g.kind === 'bird',
       grounded = g.kind === 'land' || g.kind === 'seal';
     const resting =
@@ -452,12 +462,15 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       g.batch.capacity - g.batch.count,
     );
     const n = ctx.reducedMotion && bird ? Math.ceil(count / 2) : count;
+    const whales = g.species.behaviours.includes('blow');
     for (let i = 0; i < n; i++) {
       const clock = g.kind === 'dolphin' ? utc / DOLPHIN_PERIOD_SEC : t / 9;
       const f = (clock + g.phase + i * 0.381966) % 1,
         phase = f < 0 ? f + 1 : f;
-      const spacing = i === 0 ? 0 : Math.min(9, Math.sqrt(i) * 2.5);
-      const angle = i * 2.39996 + g.phase * TAU;
+      // Whales need a clear fluke span. Followers hold station off opposite
+      // quarters instead of occupying the same water as the leader.
+      const spacing = whales ? (i === 0 ? 0 : 13 + 3 * i) : Math.min(9, Math.sqrt(i) * 2.5);
+      const angle = whales ? pos.headingRad + (i % 2 ? 2.2 : -2.2) : i * 2.39996 + g.phase * TAU;
       const x = flightLine ? pos.x - i * stepX : pos.x + Math.sin(angle) * spacing,
         z = flightLine ? pos.z - i * stepZ : pos.z + Math.cos(angle) * spacing;
       const bed = world.elevationAt(x, z);
@@ -470,6 +483,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         continue;
       let support: RestSurface = REST_SURFACE.none;
       let y: number,
+        progressInPose = phase,
         pitch = 0,
         roll = 0,
         state = swim;
@@ -518,7 +532,42 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
           i && (dolphin || distance < budget.full.swimmer) && samplesUsed < cap ? sample(x, z, t) : centreHeight;
         if (dolphin && bed + 0.15 > surface - DOLPHIN_SWIM_DEPTH_M) continue;
         y = surface - 0.12;
-        if (dolphin) {
+        let gap = distance;
+        if ((whales || shark) && ship.hull) {
+          // Project this animal's length onto the ship's axes. Only the local
+          // surfacing changes, so captains still share the scheduled track.
+          const dx = x - ship.pos.x,
+            dz = z - ship.pos.z;
+          const sx = Math.sin(ship.headingRad),
+            sz = Math.cos(ship.headingRad);
+          const angle = pos.headingRad - ship.headingRad;
+          const half = shark ? 1.6 : g.species.id === 'fin-whale' ? 10.7 : 8.1;
+          const fore = Math.abs(dx * sx + dz * sz) - ship.hull.lengthM / 2 - half * Math.abs(Math.cos(angle));
+          const side = Math.abs(dx * sz - dz * sx) - ship.hull.beamM / 2 - half * Math.abs(Math.sin(angle));
+          gap = Math.hypot(Math.max(0, fore), Math.max(0, side));
+        }
+        if (whales && ship.hull) {
+          const avoid = smooth((10 - gap) / 7.5);
+          if (avoid > 0) {
+            state = dive;
+            progressInPose = avoid;
+            y -= 5 * avoid;
+          }
+        } else if (shark) {
+          // The back stays below the skin of the water. As a ship closes the
+          // shark eases away under it, disappearing completely at close range.
+          const retreat = smooth((8 - gap) / 7);
+          const depth = 0.216 + 0.018 * (1 + Math.cos(turn)) + 0.46 * retreat;
+          if (bed + 0.2 > surface - depth) continue;
+          y = surface - depth;
+          if (distance < budget.full.swimmer && samplesUsed + 2 <= cap) {
+            const dx = Math.sin(pos.headingRad) * 1.15;
+            const dz = Math.cos(pos.headingRad) * 1.15;
+            const slope = (sample(x + dx, z + dz, t) - sample(x - dx, z - dz, t)) / 2.3;
+            pitch = Math.atan(Math.max(-0.3, Math.min(0.3, slope)));
+          }
+          if (!ctx.reducedMotion) roll = Math.sin(turn) * 0.08;
+        } else if (dolphin) {
           y = surface - DOLPHIN_SWIM_DEPTH_M;
           const progress = (phase * DOLPHIN_PERIOD_SEC) / DOLPHIN_STROKE_SEC;
           if (progress < 1) {
@@ -529,11 +578,13 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
             const verticalMs = (Math.PI * rise * Math.sin(TAU * progress)) / DOLPHIN_STROKE_SEC;
             const forwardMs = g.event.track.kind === 'lane' ? g.event.track.speedMs : 0;
             pitch = Math.atan2(verticalMs, Math.max(2, forwardMs));
+            progressInPose = progress;
             state = leap;
           }
         }
         if (g.event.leavesAtUtcSec !== undefined) {
           y -= smooth((utc - g.event.leavesAtUtcSec) / 20) * 4;
+          if (whales) progressInPose = 1;
           state = dive;
         }
         y = Math.max(bed + 0.15, y);
@@ -548,7 +599,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       data[offset + 3] = pos.headingRad;
       data[offset + 4] = pitch;
       data[offset + 5] = roll;
-      data[offset + 6] = phase;
+      data[offset + 6] = progressInPose;
       data[offset + 7] = state;
       animals++;
     }

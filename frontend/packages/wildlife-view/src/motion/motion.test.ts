@@ -24,7 +24,7 @@ const frame = (t: number, reducedMotion = false) =>
   ({ timeSec: t, dtSec: 1 / 60, reducedMotion, camera: { globalPosition: { x: 0, z: 0 } } }) as FrameContext;
 function lab(q: QualityPreset, speed = 0, elevationAt: (x: number, z: number) => number = () => -2) {
   let sampled = 0;
-  const ship = { pos: { x: 0, z: 0 }, headingRad: 0, speedMs: speed };
+  const ship = { pos: { x: 0, z: 0 }, headingRad: 0, speedMs: speed, hull: { lengthM: 27, beamM: 7.1 } };
   const height = (x: number, z: number, t: number) => Math.sin(x / 12 + t) * Math.cos(z / 17);
   const motion = createWildlifeMotion({
     quality: q,
@@ -225,49 +225,114 @@ describe('wildlife motion', () => {
     expect(rock.restSurface[0]).toBe(REST_SURFACE.none);
   });
 
-  it('crosses each dolphin’s sampled surface nose-up and nose-down in a bounded stroke', () => {
-    // At 650 m a group-centre sample can lie on the opposite side of the wave.
-    const l = lab('low', 0, () => -40);
-    const pod = event('bottlenose-dolphin', 650, 20, 18);
-    l.motion.setEvents([pod], summer, 20);
-    const batch = l.draw(pod.speciesId);
-    const previous = new Float64Array(13).fill(NaN);
-    const entries = new Uint8Array(13),
-      exits = new Uint8Array(13),
-      underwater = new Uint16Array(13);
-    for (let frameNumber = 0; frameNumber <= 300; frameNumber++) {
-      const t = 20 + frameNumber / 60;
-      l.motion.update(frame(t));
-      expect(batch.count).toBe(13);
-      for (let i = 0; i < batch.count; i++) {
-        const k = i * POSE_STRIDE,
-          d = batch.data;
-        const clearance = d[k + 1]! - l.height(d[k]!, d[k + 2]!, t);
-        expect(clearance).toBeGreaterThanOrEqual(-0.621);
-        expect(clearance).toBeLessThanOrEqual(0.581);
-        expect(Math.abs(d[k + 4]!)).toBeLessThan(1);
-        if (d[k + 7] === POSE_STATES.indexOf('swim')) {
-          // The top of the dorsal fin is less than 0.62 m above the level body centre.
-          expect(clearance).toBeCloseTo(-0.62, 5);
-          expect(d[k + 4]).toBe(0);
-          underwater[i] = underwater[i]! + 1;
-        }
-        if (Number.isFinite(previous[i])) expect(Math.abs(clearance - previous[i]!)).toBeLessThan(0.05);
-        if (previous[i]! < 0 && clearance >= 0) {
-          expect(d[k + 4]).toBeGreaterThan(0.3);
-          exits[i] = exits[i]! + 1;
-        }
-        if (previous[i]! > 0 && clearance <= 0) {
-          expect(d[k + 4]).toBeLessThan(-0.3);
-          entries[i] = entries[i]! + 1;
-        }
-        previous[i] = clearance;
-      }
-    }
-    expect([...exits]).toEqual(Array(13).fill(1));
-    expect([...entries]).toEqual(Array(13).fill(1));
-    expect(Math.min(...underwater)).toBeGreaterThan(210);
+  it('ducks under the stern before surfacing again clear of the hull', () => {
+    const l = lab('high', 0, () => -50);
+    const whale = event('sperm-whale', -11, 3, 1);
+    l.ship.headingRad = Math.PI / 2;
+    l.motion.setEvents([whale], summer, 0);
+    l.motion.update(frame(0));
+    const data = l.draw(whale.speciesId).data;
+    expect(data[7]).toBe(POSE_STATES.indexOf('dive'));
+    expect(data[1]!).toBeLessThan(l.height(-11, 3, 0) - 5);
+    l.ship.pos.x = 50;
+    l.motion.update(frame(1));
+    expect(data[7]).toBe(POSE_STATES.indexOf('swim'));
+    expect(data[0]).toBe(-11);
+    expect(data[1]).toBeCloseTo(l.height(-11, 3, 1) - 0.12, 5);
   });
+
+  it('holds a group of whales clear of one another while turning', () => {
+    const l = lab('medium', 0, () => -300);
+    const pod: WildlifeEvent = {
+      ...event('sperm-whale', 0, 0, 3),
+      track: { kind: 'loiter', centre: { x: 0, z: 0 }, radiusM: 180, periodSec: 180 },
+    };
+    l.motion.setEvents([pod], summer, 0);
+    for (const t of [0, 30, 65, 123]) {
+      l.motion.update(frame(t));
+      const batch = l.draw(pod.speciesId);
+      expect(batch.count).toBe(3);
+      for (let i = 0; i < 3; i++)
+        for (let j = 0; j < i; j++) {
+          const a = i * POSE_STRIDE,
+            b = j * POSE_STRIDE;
+          expect(Math.hypot(batch.data[a]! - batch.data[b]!, batch.data[a + 2]! - batch.data[b + 2]!)).toBeGreaterThan(
+            15,
+          );
+        }
+    }
+  });
+
+  it('follows wave slope at the shark’s dorsal fin and ducks under a passing hull', () => {
+    const l = lab('low', 0, () => -30);
+    const shark = event('blue-shark', 42, 10, 1);
+    l.motion.setEvents([shark], summer, 0);
+    const batch = l.draw(shark.speciesId);
+    let pitch = 0;
+    for (let i = 0; i < 80; i++) {
+      const t = i * 0.25;
+      l.motion.update(frame(t));
+      expect(batch.count).toBe(1);
+      const depth = l.height(42, 10, t) - batch.data[1]!;
+      expect(depth).toBeGreaterThan(0.21);
+      expect(depth).toBeLessThan(0.45);
+      pitch = Math.max(pitch, Math.abs(batch.data[4]!));
+    }
+    expect(pitch).toBeGreaterThan(0);
+    l.ship.pos.x = 27;
+    l.motion.update(frame(19.9));
+    expect(l.height(42, 10, 19.9) - batch.data[1]!).toBeLessThan(0.26);
+    l.ship.pos.x = 40;
+    l.motion.update(frame(20));
+    expect(l.height(42, 10, 20) - batch.data[1]!).toBeGreaterThan(0.55);
+  });
+
+  it.each(['striped-dolphin', 'bottlenose-dolphin'])(
+    'crosses each %s sampled surface nose-up and nose-down in a bounded stroke',
+    (id) => {
+      // At 650 m a group-centre sample can lie on the opposite side of the wave.
+      const l = lab('low', 0, () => -40);
+      const pod = event(id, 650, 20, 18);
+      l.motion.setEvents([pod], summer, 20);
+      const batch = l.draw(pod.speciesId);
+      const previous = new Float64Array(13).fill(NaN);
+      const entries = new Uint8Array(13),
+        exits = new Uint8Array(13),
+        underwater = new Uint16Array(13);
+      for (let frameNumber = 0; frameNumber <= 300; frameNumber++) {
+        const t = 20 + frameNumber / 60;
+        l.motion.update(frame(t));
+        expect(batch.count).toBe(13);
+        for (let i = 0; i < batch.count; i++) {
+          const k = i * POSE_STRIDE,
+            d = batch.data;
+          const clearance = d[k + 1]! - l.height(d[k]!, d[k + 2]!, t);
+          expect(clearance).toBeGreaterThanOrEqual(-0.621);
+          expect(clearance).toBeLessThanOrEqual(0.581);
+          expect(Math.abs(d[k + 4]!)).toBeLessThan(1);
+          if (d[k + 7] === POSE_STATES.indexOf('swim')) {
+            // The top of the dorsal fin is less than 0.62 m above the level body centre.
+            expect(clearance).toBeCloseTo(-0.62, 5);
+            expect(d[k + 4]).toBe(0);
+            underwater[i] = underwater[i]! + 1;
+          }
+          if (Number.isFinite(previous[i])) expect(Math.abs(clearance - previous[i]!)).toBeLessThan(0.05);
+          if (previous[i]! < 0 && clearance >= 0) {
+            expect(d[k + 4]).toBeGreaterThan(0.3);
+            exits[i] = exits[i]! + 1;
+          }
+          if (previous[i]! > 0 && clearance <= 0) {
+            expect(d[k + 4]).toBeLessThan(-0.3);
+            entries[i] = entries[i]! + 1;
+          }
+          previous[i] = clearance;
+        }
+      }
+      expect([...exits]).toEqual(Array(13).fill(1));
+      expect([...entries]).toEqual(Array(13).fill(1));
+      expect(Math.min(...underwater)).toBeGreaterThan(210);
+    },
+  );
 
   it('lowers leap arcs under reduced motion and empties the ambient sky in a storm', () => {
     const l = lab('high'),

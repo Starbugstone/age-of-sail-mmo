@@ -12,10 +12,13 @@ sys.path.insert(0, str(HERE))
 sys.dont_write_bytecode = True
 from atlas import paint
 from mesh import Skin
-import birds, gull, shag, shearwater, heron, cetaceans, dolphin, whale, seal, goat
+import birds, gull, shag, shearwater, heron, cetaceans, dolphin, whale, seal, goat, striped, sperm, shark
 
 PUBLIC = HERE.parents[2] / "frontend/apps/ocean-lab/public/assets/wildlife"
 SPECS = {
+    "striped-dolphin": (cetaceans.cetacean, striped, ()),
+    "blue-shark": (shark.sculpt, None, ()),
+    "sperm-whale": (sperm.sculpt, None, ()),
     "yellow-legged-gull": (birds.bird, gull, ("rest",)),
     "mediterranean-shag": (birds.bird, shag, ("rest", "perch")),
     "bottlenose-dolphin": (cetaceans.cetacean, dolphin, ()),
@@ -85,6 +88,12 @@ def joint_positions(name, spec):
         }
     if name == "monk-seal":
         return {"fluke": (0, -0.021 * 2.42, -0.337 * 2.42 + 0.064)}
+    if name == "striped-dolphin":
+        return {"fluke": (0, 0, -0.98)}
+    if name == "blue-shark":
+        return {"fluke": (0, 0, -0.94)}
+    if name == "sperm-whale":
+        return {"fluke": (0, 0, -6.825), "blowhole": sperm.spout}
     shift = 0.017 if name == "bottlenose-dolphin" else -0.034
     joints = {"fluke": (0, s.fluke[0][1] * s.length, s.fluke[0][2] * s.length + shift)}
     if name == "fin-whale":

@@ -54,6 +54,15 @@ describe('the shipped wildlife files (docs/wildlife.md §9.7)', () => {
       expect([full, simple]).toEqual([undefined, undefined]);
       // The pivots the shader bends about are finite numbers taken from the file's joints.
       for (const value of asset.shape) expect(Number.isFinite(value)).toBe(true);
+      if (id === 'blue-shark') {
+        expect(asset.shape[3]).toBe(1);
+        for (let i = 1; i < close.anim.length; i += 4) expect(close.anim[i]).toBe(0);
+      }
+      if (id === 'sperm-whale') {
+        expect(asset.joints.blowhole?.[0]).toBeLessThan(0);
+        expect(asset.joints.blowhole?.[1]).toBeGreaterThan(1);
+        expect(asset.joints.blowhole?.[2]).toBeCloseTo(6.9, 1);
+      }
       // Held poses are there with their own normals, and each differs from the cycle's base pose.
       for (const pose of visual.asset.poses) {
         const [positions, normals] =

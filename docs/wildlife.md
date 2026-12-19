@@ -96,7 +96,7 @@ Plausible for a Mediterranean coast in the age of sail. Group sizes are the sche
 | Striped dolphin | Point of interest · occasional · cell | 6–25 | Travels along lanes, porpoising and leaping. Rides the bow of the viewer's ship for 30–90 s when it passes within 150 m at 4 kn or more. At night in summer and autumn it shows as luminous streaks (bioluminescence) | Dawn–dusk, and night at the night factor · calm, breeze, rough · all year |
 | Fin whale | Point of interest · rare · zone | 1–2 | Slow travel on deep lanes; a blow every 15–25 s visible to 3 km; shallow dives; a breach in one event in five | Dawn, day · calm, breeze · spring, summer |
 | Sperm whale | Point of interest · rare · zone | 1–3 | Lies at the surface like a log; angled blow; fluke-up dive. Needs 200 m of water, so it is absent from the 80 m lab shelf and kept for deeper regions | Day · calm, breeze · all year |
-| Blue shark | Point of interest · occasional (low weight) · cell | 1 | Dorsal and tail fins cut the surface in a slow 40–120 m circle; sinks away when a ship passes within 30 m. Never a hazard (§7) | Day · calm, breeze · summer, autumn |
+| Blue shark | Point of interest · occasional (low weight) · cell | 1 | Weaves along a shared lane or circles a local mark. A thin wake follows the exposed dorsal fin. Dives as the gap to the hull falls below 8 m. Never a hazard (§7) | Day · calm, breeze · summer, autumn |
 | Ocean sunfish | Point of interest · occasional · cell | 1–2 | Basks flat at the surface, fin flopping | Day · calm · spring, summer |
 | Loggerhead turtle | Point of interest · occasional · cell | 1 | Basks, lifts its head to breathe every 20–40 s, dives when a ship comes within 60 m | Day · calm, breeze · summer |
 | Bluefin tuna | Future fishing cue · occasional · cell | 20–80 | A boil: churned water, fish leaping, shearwaters and gulls diving on it, visible from 1.5 km by the birds. Once fishing exists it appears only at fishing grounds (§8) | Dawn, day, dusk · calm, breeze · spring, summer |
@@ -283,7 +283,7 @@ The renderer draws each species as thin instances and blends poses per instance 
 **Files**
 
 - The build writes one `frontend/apps/ocean-lab/public/assets/wildlife/<species-id>.glb` per species and one shared `wildlife.png` beside them.
-- Species ids are the ones in `shared/data/wildlife/species.json`: `yellow-legged-gull`, `scopolis-shearwater`, `mediterranean-shag`, `grey-heron`, `bottlenose-dolphin`, `monk-seal`, `fin-whale`, `goat`.
+- Species ids are the ones in `shared/data/wildlife/species.json`: `yellow-legged-gull`, `scopolis-shearwater`, `mediterranean-shag`, `grey-heron`, `bottlenose-dolphin`, `monk-seal`, `fin-whale`, `goat`, `striped-dolphin`, `blue-shark`, `sperm-whale`.
 - Until a file arrives, and if it fails to load or breaks this contract, the renderer keeps its procedural mesh for that species.
 - A glb is binary glTF 2.0 with one buffer. No Draco, meshopt or quantization extensions, no skins, no animations, no cameras or lights. Materials and embedded images are ignored, so embed none.
 
@@ -302,6 +302,9 @@ The renderer draws each species as thin instances and blends poses per instance 
 | Bottlenose dolphin | 2.22 m | | 1.25 m |
 | Mediterranean monk seal | 2.42 m | | 1.35 m |
 | Fin whale | 20.1 m | | 10.5 m |
+| Striped dolphin | 2.2 m | | 1.25 m |
+| Blue shark | 3.0 m | | 1.70 m |
+| Sperm whale | 15.1 m | | 8.60 m |
 | Goat | 1.17 m | 0.70 m at the shoulder | 1.30 m |
 
 Sizes are held within 3%. The bound is a radius: every vertex of every pose lies within that distance of the origin. The renderer culls and sizes impostor cards by it. Each `POSITION` accessor also carries its `min` and `max`, as glTF requires.
@@ -313,7 +316,7 @@ The origin is the point motion places. It depends on the pose, and each pose is 
 | Pose | Origin |
 | --- | --- |
 | Flying (base pose of every bird) | Centre of mass: on the midline, at mid-height of the trunk, between the wing roots |
-| Swimming (base pose of the dolphin, seal and whale) | On the midline, on the body's long axis, halfway between the nose and the tail tip |
+| Swimming (base pose of dolphins, seals, sharks and whales) | On the midline, on the body's long axis, halfway between the nose and the tail tip |
 | Floating (`rest` of the gull, shearwater and shag) | On the water: y = 0 is the waterline, and x = z = 0 is under the middle of the body |
 | Standing, walking, perched or hauled out (the goat's base pose, `rest` of the heron and the seal, `perch` of the shag) | On the ground: y = 0 is the ground, and x = z = 0 is midway between the feet, or under the middle of the belly for the seal |
 
@@ -338,10 +341,10 @@ Where an optional level is missing, the procedural mesh of that level stays. A f
 | --- | --- | --- | --- |
 | Gull, shearwater, shag | 1,500 | 300 | 100 |
 | Grey heron | 2,000 | 300 | 100 |
-| Bottlenose dolphin | 3,000 | 800 | 270 |
+| Both dolphins and the blue shark | 3,000 | 800 | 270 |
 | Monk seal | 3,000 | 800 | 270 |
 | Goat | 3,000 | 600 | 200 |
-| Fin whale | 8,000 | 2,500 | 830 |
+| Fin and sperm whales | 8,000 | 2,500 | 830 |
 
 A level has no more vertices in the file than triangles, so keep UV seams and hard edges few. Every level of a species has the same poses, weights and joints. The draw-call caps stay at 6, 12 and 20: the renderer's draw plan decides which levels are drawn.
 
@@ -390,7 +393,8 @@ A joint is an empty at the scene root named `<species-id>.joint.<name>`, with a 
 | --- | --- |
 | Every bird | `shoulder`, `wrist`: the left wing's, in the base pose |
 | Dolphin, seal, whale | `fluke`: where the flukes or hind flippers hinge on the tail stock |
-| Fin whale | `blowhole` |
+| Blue shark | `fluke` marks the tail stock. The upright tail follows the lateral wave with zero fluke pitch. |
+| Fin and sperm whales | `blowhole` |
 | Goat | `hip.fl`, `hip.fr`, `hip.hl`, `hip.hr`: the top of each leg, fore and hind, left and right |
 
 **Atlas**
@@ -408,7 +412,10 @@ A joint is an empty at the scene root named `<species-id>.joint.<name>`, with a 
 | Scopoli's shearwater | 256, 352, 256, 192 |
 | Mediterranean shag | 512, 352, 256, 192 |
 | Grey heron | 768, 352, 256, 192 |
-| Reserved for the rest of the roster | 0, 544, 1024, 480 |
+| Reserved for bluefin tuna | 0, 544, 384, 192 |
+| Striped dolphin | 384, 544, 320, 192 |
+| Blue shark | 704, 544, 320, 192 |
+| Sperm whale | 0, 736, 1024, 288 |
 
 - How the islands lie inside a rectangle is the modeller's choice. That gives a gull about 5 mm a texel and the whale about 2 cm, against 13 mm a pixel for an animal 15 m from the lab camera.
 - Colour is the animal’s albedo. At midday the lab’s sun and sky can light an upward-facing surface to about 2.3 times its painted value. The renderer applies the shared atlas at unit gain and uses the species’ native wet sheen. Keep cast shadows and sunlight out of the paint. Brushwork follows the ships’ atlas; soft occlusion can describe the joins beneath wings and between legs.

@@ -332,7 +332,7 @@ export async function sail(
     sampler: ocean.sampler,
     world: localWorld,
     quality,
-    ship: () => ({ pos: local, headingRad: sim.current().headingRad, speedMs: sim.current().speedMs }),
+    ship: () => ({ pos: local, headingRad: sim.current().headingRad, speedMs: sim.current().speedMs, hull: ship.spec }),
     environment: () => environment.environment,
     churn: (slot, x, z, radiusM, strength) => ocean.setChurn?.(slot, x, z, radiusM, strength),
     assets: { baseUrl: assetBaseUrl + 'wildlife/' },

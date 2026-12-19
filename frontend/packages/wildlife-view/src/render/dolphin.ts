@@ -78,12 +78,17 @@ export const DOLPHIN_LENGTH_M = 2 * HALF;
 /** The flukes hinge here, metres ahead of the origin. */
 export const DOLPHIN_FLUKE_Z = -0.98;
 
-export function buildDolphin(lod: DolphinLod): ModelData {
+function stripedSkin(s: Section, up: number): Rgb {
+  const stripe = 1 - smooth(0.03, 0.32, Math.abs(up + 0.25 * smooth(0.7, -0.7, s.z)));
+  return mixRgb(skin(s, up), [0.08, 0.14, 0.21], stripe);
+}
+
+export function buildDolphin(lod: DolphinLod, striped = false): ModelData {
   const b = new ModelBuilder();
   b.loft(
     lod.sections.map((i) => SECTIONS[i]!),
     lod.sides,
-    skin,
+    striped ? stripedSkin : skin,
     (s) => [s.z / HALF, 0, 0, 0],
   );
   const back = (z: number): number => {

@@ -407,3 +407,157 @@ export const BLUEFIN: SwimmerSpec = {
     { sides: 6, sections: [0, 2, 3, 4, 6, 8, 10, 11] },
   ],
 };
+
+/** Sperm whale: a raised, blunt forehead, a low hump instead of the fin and broad flukes.
+ * Reuse the fin whale's tapered tail, scaled to a 15 m animal. */
+export const SPERM_WHALE: SwimmerSpec = {
+  half: 7.5,
+  sections: [
+    { z: 7.5, rx: 0, top: 0, bottom: 0, cy: 0.3 },
+    { z: 7.4, rx: 0.76, top: 0.92, bottom: 0.83, cy: 0.3 },
+    { z: 7.0, rx: 1.06, top: 1.12, bottom: 1.18, cy: 0.25 },
+    { z: 5.3, rx: 1.22, top: 1.28, bottom: 1.27, cy: 0.12 },
+    { z: 3.5, rx: 1.28, top: 1.24, bottom: 1.29, cy: 0.04 },
+    { z: 1.5, rx: 1.28, top: 1.19, bottom: 1.26, cy: 0 },
+    { z: 0, rx: 1.16, top: 1.12, bottom: 1.18, cy: 0 },
+    { z: -1.9, rx: 1.01, top: 1.09, bottom: 1.01, cy: 0 },
+    { z: -2.7, rx: 0.87, top: 1.23, bottom: 0.9, cy: 0 },
+    ...WHALE_SECTIONS.slice(9).map(({ z, rx, top, bottom, cy }) => ({
+      z: z * 0.75,
+      rx: rx * 0.75,
+      top: top * 0.75,
+      bottom: bottom * 0.75,
+      cy: cy * 0.75,
+    })),
+  ],
+  skin(s, up) {
+    return mixRgb([0.19, 0.21, 0.23], [0.48, 0.5, 0.51], smooth(-0.4, -0.95, up) * smooth(0, 7, s.z));
+  },
+  fins: [
+    ...pair((side) => ({
+      // Short paddles start behind the jaw. Keep both roots well inside the chest.
+      outline: [
+        [side * 0.92, -0.55, 2.85],
+        [side * 1.53, -0.78, 2.44],
+        [side * 1.68, -0.85, 1.76],
+        [side * 1.42, -0.76, 1.55],
+        [side * 0.92, -0.55, 2.1],
+      ],
+      normal: [side * 0.38, 0.92, 0],
+      thickness: [0.09, 0.09, 0.045, 0.04, 0.08],
+      colour: WHALE_FLANK,
+      flukes: 0,
+    })),
+    ...pair((side) => ({
+      // Broad triangular blades with a notch at the centre.
+      outline: [
+        [0, 0.04, -6.68],
+        [side * 1.06, 0.04, -6.94],
+        [side * 2.02, 0.04, -7.52],
+        [side * 0.84, 0.04, -7.6],
+        [0, 0.04, -7.3],
+      ],
+      normal: [0, 1, 0],
+      thickness: [0.1, 0.08, 0.01, 0.03, 0.065],
+      colour: WHALE_BACK,
+      flukes: 1,
+    })),
+  ],
+  lods: [FIN_WHALE.lods[0], { sides: 6, sections: [0, 1, 2, 3, 5, 7, 8, 9, 11, 13] }],
+};
+
+/** Local dorsal tip used by the painted model, the range meshes and the wake test. */
+export const SHARK_DORSAL_Y = 0.376;
+export const SHARK_DORSAL_Z = -0.106;
+const SHARK_BLUE: Rgb = [0.075, 0.16, 0.26];
+/** A slender, pointed blue shark. The dorsal and the long upper tail lobe break the surface. */
+export const BLUE_SHARK: SwimmerSpec = {
+  half: 1.5,
+  sections: [
+    { z: 1.5, rx: 0, top: 0, bottom: 0, cy: 0 },
+    { z: 1.3, rx: 0.1, top: 0.065, bottom: 0.05, cy: 0 },
+    { z: 1.1, rx: 0.155, top: 0.12, bottom: 0.095, cy: 0 },
+    { z: 0.8, rx: 0.19, top: 0.17, bottom: 0.15, cy: 0 },
+    { z: 0.45, rx: 0.21, top: 0.19, bottom: 0.18, cy: 0 },
+    { z: 0.15, rx: 0.19, top: 0.18, bottom: 0.16, cy: 0 },
+    { z: -0.13, rx: 0.16, top: 0.16, bottom: 0.14, cy: 0 },
+    { z: -0.5, rx: 0.11, top: 0.12, bottom: 0.1, cy: 0 },
+    { z: -0.75, rx: 0.07, top: 0.085, bottom: 0.065, cy: 0 },
+    { z: -0.94, rx: 0.042, top: 0.06, bottom: 0.05, cy: 0 },
+    { z: -1.09, rx: 0.03, top: 0.045, bottom: 0.04, cy: 0.03 },
+    { z: -1.21, rx: 0, top: 0, bottom: 0, cy: 0.15 },
+  ],
+  skin(_s, up) {
+    const flank = mixRgb([0.32, 0.5, 0.66], SHARK_BLUE, smooth(-0.12, 0.6, up));
+    return mixRgb(flank, [0.86, 0.89, 0.89], smooth(-0.25, -0.65, up));
+  },
+  fins: [
+    {
+      outline: [
+        [0, 0.12, 0.24],
+        [0, 0.285, 0.075],
+        [0, SHARK_DORSAL_Y, SHARK_DORSAL_Z],
+        [0, 0.257, -0.083],
+        [0, 0.14, -0.105],
+      ],
+      normal: [1, 0, 0],
+      thickness: [0.022, 0.012, 0, 0.006, 0.016],
+      colour: SHARK_BLUE,
+      flukes: 0,
+    },
+    ...pair((side) => ({
+      outline: [
+        [side * 0.14, -0.07, 0.79],
+        [side * 0.47, -0.13, 0.51],
+        [side * 0.78, -0.18, 0.08],
+        [side * 0.44, -0.14, 0.3],
+        [side * 0.15, -0.09, 0.53],
+      ],
+      normal: [side * 0.15, 0.99, 0],
+      thickness: [0.018, 0.01, 0, 0.006, 0.015],
+      colour: SHARK_BLUE,
+      flukes: 0,
+    })),
+    // Low second dorsal and anal fins just ahead of the tail stock.
+    ...pair((side) => ({
+      outline: [
+        [0, side * 0.07, -0.67],
+        [0, side * 0.13, -0.76],
+        [0, side * 0.165, -0.82],
+        [0, side * 0.09, -0.8],
+        [0, side * 0.045, -0.83],
+      ],
+      normal: [1, 0, 0],
+      thickness: [0.009, 0.006, 0, 0.003, 0.006],
+      colour: SHARK_BLUE,
+      flukes: 0,
+    })),
+    ...pair((side) => ({
+      outline: [
+        [side * 0.07, -0.07, -0.33],
+        [side * 0.17, -0.1, -0.46],
+        [side * 0.21, -0.12, -0.57],
+        [side * 0.14, -0.09, -0.53],
+        [side * 0.065, -0.06, -0.52],
+      ],
+      normal: [side * 0.3, 0.95, 0],
+      thickness: [0.01, 0.006, 0, 0.003, 0.007],
+      colour: SHARK_BLUE,
+      flukes: 0,
+    })),
+    ...pair((lobe) => ({
+      outline: [
+        [0, 0, -0.91],
+        [0, 0.22 * lobe, -1.16],
+        [0, lobe > 0 ? 0.386 : -0.231, lobe > 0 ? -1.5 : -1.3],
+        [0, 0.16 * lobe, -1.22],
+        [0, 0, -1.1],
+      ],
+      normal: [1, 0, 0],
+      thickness: [0.02, 0.01, 0, 0.004, 0.016],
+      colour: SHARK_BLUE,
+      flukes: 0,
+    })),
+  ],
+  lods: [BLUEFIN.lods[0], { sides: 6, sections: [0, 2, 3, 4, 6, 8, 9, 10, 11] }],
+};

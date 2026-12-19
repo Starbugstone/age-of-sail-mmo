@@ -4,6 +4,12 @@ import numpy as np
 
 # sRGB pigment ranges. Light and wet sky reflection are applied by the scene.
 SWATCHES = {
+    "indigo": ("132337", "273c58", "skin"),
+    "silver": ("788c9e", "b2bfc7", "skin"),
+    "cobalt": ("14314c", "28638b", "skin"),
+    "bluegrey": ("365370", "608ca6", "skin"),
+    "charcoal": ("272a31", "46464a", "skin"),
+    "pewter": ("484a50", "716e6e", "skin"),
     "ivory": ("9d9c94", "cdcac1", "feather"),
     "mantle": ("505760", "7a828b", "feather"),
     "slate": ("353c47", "545e66", "feather"),
@@ -51,6 +57,9 @@ SWATCHES = {
 # Pixel rectangles in the shipped atlas, with an independent palette for each animal.
 BIRD_SKIN = "ivory mantle flight white-tip ochre horn eye amber lip red"
 RECT = {
+    "striped-dolphin": (384, 544, 320, 192, "indigo flank milk fin lip eye"),
+    "blue-shark": (704, 544, 320, 192, "cobalt bluegrey silver milk lip eye"),
+    "sperm-whale": (0, 736, 1024, 288, "charcoal pewter lip eye milk fin"),
     "fin-whale": (0, 0, 1024, 160, "whaleback whaleside pleat fin milk lip eye"),
     "bottlenose-dolphin": (0, 160, 384, 192, "dorsal flank milk fin lip eye"),
     "monk-seal": (384, 160, 384, 192, "seal seal-light seal-dark muzzle horn eye"),
@@ -162,6 +171,31 @@ def coat(name, x, y, wash, wing):
                     fade(0.64, 0.83, x) * fade(0.16, 0.29, height) * (1 - fade(0.48, 0.62, height)),
                 )
             grain += 0.013 * np.cos(100 * x + 17 * abs(height)) * (1 - fade(0.66, 0.93, x))
+    elif name == "striped-dolphin":
+        # A pale shoulder flame cuts into the cape. Two dark lines fork near the eye,
+        # one to the tail stock, the shorter one down to the leading edge of the flipper.
+        cape = 0.23 + 0.43 * np.exp(-((x - 0.45) / 0.13) ** 2)
+        base = glaze(swatch("milk"), "flank", fade(-0.49, 0.15, height))
+        base = glaze(base, "indigo", fade(cape - 0.09, cape + 0.04, height))
+        flame = 0.1 + 0.38 * np.exp(-((x - 0.45) / 0.14) ** 2)
+        base = glaze(base, "silver", fade(0.20, 0.03, abs(height - flame)) * fade(0.27, 0.49, x))
+        mask = fade(0.10, 0.45, x) * fade(0.76, 0.59, x)
+        line = 0.12 - 0.46 * np.sin(4.5 * (0.57 - x))
+        fork = fade(0.19, 0.04, abs(height - 0.11 - 7 * (x - 0.56))) * fade(0.43, 0.55, x) * fade(0.58, 0.54, x)
+        stripe = fade(0.13, 0.04, abs(height - line))
+        base = glaze(base, "indigo", mask * np.maximum(stripe, fork))
+    elif name == "blue-shark":
+        base = glaze(swatch("milk"), "bluegrey", fade(-0.54, -0.23, height + 0.07 * np.cos(13 * x)))
+        base = glaze(base, "cobalt", fade(-0.10, 0.40, height))
+        grain += 0.032 * np.exp(-((height - 0.14 - 0.06 * np.sin(8 * x)) / 0.1) ** 2)
+    elif name == "sperm-whale":
+        base = glaze(swatch("pewter"), "charcoal", fade(-0.92, 0.24, height))
+        # Uneven corrugations across the flanks fade into smoother skin on the forehead.
+        folds = 115 * x + 3 * height + 1.65 * np.sin(32 * x + 5 * height)
+        grain += (0.026 * np.sin(folds) + 0.012 * np.sin(2 * folds)) * fade(0.68, 0.49, x)
+        for u, h in ((0.58, 0.15), (0.53, 0.36), (0.68, -0.26), (0.37, 0.03)):
+            ring = np.hypot((x - u) * 5, (height - h) * 0.55)
+            grain += 0.056 * np.exp(-((ring - 0.046) / 0.011) ** 2)
     elif name in ("bottlenose-dolphin", "fin-whale"):
         whale = name == "fin-whale"
         base = glaze(

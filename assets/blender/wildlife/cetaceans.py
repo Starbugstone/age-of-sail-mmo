@@ -1,7 +1,7 @@
 """Hydrodynamic sections, falcate appendages and paired notched flukes in the animal's long axis."""
 
 from math import sin, pi
-from mesh import clamp
+from mesh import clamp, fair
 
 
 def cetacean(m, pose, s):
@@ -56,7 +56,11 @@ def cetacean(m, pose, s):
         mouth = [
             (side * body(y * L, z * L), y * L, z * L, r * L, r * L * 0.6) for x, y, z, r in s.mouth
         ]
-        m.loft(mouth, "lip", sides=5, cuts=2, across=(0, 1, 0))
+        if s.name == "striped":
+            # Keep the seam on the surface through the sharp bend at the melon.
+            mouth = [(side * (body(y, z) + 0.0004), y, z, w, d)
+                     for _, y, z, w, d in fair(mouth, 2)]
+        m.loft(mouth, "lip", sides=5, cuts=1 if s.name == "striped" else 2, across=(0, 1, 0))
     x0, y0, z0 = s.spout
     for side in (-1, 1) if whale else (0,):
         # Paired rorqual openings; a single crescent in the dolphin's melon.
