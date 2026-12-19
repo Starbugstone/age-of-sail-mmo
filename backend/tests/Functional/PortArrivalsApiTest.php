@@ -97,17 +97,18 @@ final class PortArrivalsApiTest extends WebCase
         self::assertSame(['level' => 'crowded', 'npcTraders' => 23], $this->json()['ports'][self::VENICE], 'One more trader; a ship that does not trade is not counted.');
     }
 
-    public function testTheBoardIsBuiltOncePerTickWithOneFleetRead(): void
+    public function testTheBoardReadsClocksAndAssignmentsOncePerTick(): void
     {
         $arrivals = self::getContainer()->get(PortArrivals::class);
         $holder = $this->debugData();
         $holder->reset();
         $first = $arrivals->board(self::T0 + 1000);
         self::assertSame($first, $arrivals->board(self::T0 + 599_999));
-        self::assertCount(1, $this->queries($holder, ''), 'One read of merchant_assignment per tick, nothing else.');
+        self::assertCount(2, $this->queries($holder, ''));
+        self::assertCount(1, $this->queries($holder, 'npc_passage'));
         self::assertStringContainsString('merchant_assignment', $this->queries($holder)[0]);
         $arrivals->board(self::T0 + 600_000);
-        self::assertCount(2, $this->queries($holder, ''));
+        self::assertCount(4, $this->queries($holder, ''));
     }
 
     public function testAPlayerVoyageToAPortChangesNothingAndNamesNoOne(): void

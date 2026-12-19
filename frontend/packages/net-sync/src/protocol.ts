@@ -209,6 +209,9 @@ export interface IntentResponse {
 }
 
 export interface MerchantPlan {
+  sampleMs?: number;
+  pace?: number;
+  departedAt?: number;
   npc?: { id: number; name: string; hullId: string };
   route: number;
   slot: number;
@@ -220,6 +223,7 @@ export interface SeaState {
   castMs: number | null;
   readyMs: number | null;
   merchants: MerchantPlan[];
+  fishing?: { port: string; tick: number; legMs: number }[];
 }
 export interface SyncResponse {
   standing?: unknown;
@@ -488,8 +492,22 @@ function parseSea(value: unknown): SeaState {
     anchored: boolean(sea, 'anchored', 'sync.sea'),
     castMs: sea.castMs === null ? null : integer(sea, 'castMs', 'sync.sea', 0),
     readyMs: sea.readyMs === null ? null : integer(sea, 'readyMs', 'sync.sea', 0),
+    ...(sea.fishing === undefined
+      ? {}
+      : {
+          fishing: array(sea.fishing, 'sync.sea.fishing', 162).map((item) => {
+            const boat = object(item, 'fishing');
+            return {
+              port: string(boat, 'port', 'fishing'),
+              tick: integer(boat, 'tick', 'fishing', 0),
+              legMs: integer(boat, 'legMs', 'fishing', 1),
+            };
+          }),
+        }),
     merchants: array(sea.merchants, 'sync.sea.merchants', 10).map((item) => {
       const p = object(item, 'merchant');
+      const pace = p.pace === undefined ? undefined : integer(p, 'pace', 'merchant', 0);
+      if (pace !== undefined && pace > 120) throw new ProtocolError('merchant.pace', 'excessive speed');
       const npc = p.npc === undefined ? undefined : object(p.npc, 'merchant.npc');
       return {
         ...(npc
@@ -501,6 +519,13 @@ function parseSea(value: unknown): SeaState {
               },
             }
           : {}),
+        ...(pace === undefined
+          ? {}
+          : {
+              pace,
+              sampleMs: integer(p, 'sampleMs', 'merchant', 0),
+              departedAt: integer(p, 'departedAt', 'merchant'),
+            }),
         route: integer(p, 'route', 'merchant', 0),
         slot: integer(p, 'slot', 'merchant', 0),
         startMs: integer(p, 'startMs', 'merchant'),

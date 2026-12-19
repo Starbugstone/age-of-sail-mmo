@@ -76,6 +76,7 @@ final class FleetOrders
     public function roster(int $route, int $now): array
     {
         $lane = $this->shipping->catalogue()[$route] ?? throw new \DomainException('Choose a charted route.');
+        $this->shipping->prepare([$route], $now);
         $rows = [];
         foreach ($this->fleet->schedule([$route => $lane]) as $ship) {
             $rows[] = [...$ship, ...$this->shipping->position($lane, $ship, $now)];

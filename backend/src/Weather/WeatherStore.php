@@ -17,7 +17,7 @@ final class WeatherStore
 {
     private const INSERT_CHUNK = 100;
 
-    public function __construct(private readonly Connection $db)
+    public function __construct(private readonly Connection $db, private readonly ?\App\Movement\FleetWeather $fleet = null)
     {
     }
 
@@ -148,6 +148,8 @@ final class WeatherStore
                     $params,
                 );
             }
+
+            $this->fleet?->publish($effective, $rows);
 
             return ['revision' => $revision, 'effectiveAtMs' => $effective];
         });

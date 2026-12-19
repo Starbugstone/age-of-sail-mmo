@@ -380,6 +380,7 @@ export async function sail(
   }
   let nextFleet = 0;
   let fishers: ReturnType<typeof nearbyFishingTrips> = [];
+  let netPlans: Parameters<typeof nearbyFishingTrips>[2] = online ? [] : undefined;
   let nextNets = 0;
   function reconcileFleet(now: number) {
     merchants.reconcile([
@@ -940,6 +941,8 @@ export async function sail(
         onStanding: (value, toll) => ui.standing(value, toll),
         onSea(sea, at) {
           if (sea.refits) refit(sea.refits);
+          netPlans = sea.fishing;
+          nextNets = 0;
           dispatch(sea.merchants, at);
           syncGear(sea, at);
         },
@@ -1278,7 +1281,7 @@ export async function sail(
     audio.setNetSound('net-splash', nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
     if (rebase || now >= nextNets) {
       nextNets = now + 3000;
-      fishers = nearbyFishingTrips(m.pos, utc);
+      fishers = nearbyFishingTrips(m.pos, utc, netPlans);
       reconcileFleet(utc);
     }
     const traffic: RemoteSample[] = fleet.map((s) => localShip(fendOff(world, s, m, hull)));

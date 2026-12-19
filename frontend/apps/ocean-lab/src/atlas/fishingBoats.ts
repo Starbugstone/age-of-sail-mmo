@@ -13,13 +13,13 @@ export const fishingHome = (port: string) => !!boats[port];
 const tickMs = tickSeconds * 1000;
 const soak = fishing.maxCastSec * 1000;
 
-export function fishingTrip(port: string, tick: number) {
+export function fishingTrip(port: string, tick: number, legMs?: number) {
   const boat = boats[port];
   if (!boat || (tick - boat.phase) % boat.period !== 0) return;
-  const landing = tick * tickMs;
-  const leg = boat.legSec * 1000;
-  const cast = landing - leg - soak;
-  const departure = cast - leg;
+  const departure = tick * tickMs - 2 * boat.legSec * 1000 - soak;
+  const leg = legMs ?? boat.legSec * 1000;
+  const cast = departure + leg;
+  const landing = cast + soak + leg;
   if (departure < 0) return;
   const index = Math.floor(departure / 86400000) % boat.paths.length;
   const mark = departureMark(boat.ground, index);
@@ -39,12 +39,14 @@ type Trip = NonNullable<ReturnType<typeof fishingTrip>>;
 const homes = ports.flatMap(({ town }, i) =>
   boats[town.id] ? [{ port: town.id, name: town.name, actorId: -fishingActorBase - i, boat: boats[town.id]! }] : [],
 );
-export function nearbyFishingTrips(pos: Vec2, now: number) {
+export function nearbyFishingTrips(pos: Vec2, now: number, plans?: { port: string; tick: number; legMs: number }[]) {
   const active = [];
   for (const { port, name, actorId, boat } of homes) {
-    const tick = boat.phase + Math.ceil((now / tickMs - boat.phase) / boat.period) * boat.period;
-    const trip = fishingTrip(port, tick);
-    if (!trip || now < trip.departure) continue;
+    const issued = plans?.find((p) => p.port === port);
+    if (plans && !issued) continue;
+    const tick = issued?.tick ?? boat.phase + Math.ceil((now / tickMs - boat.phase) / boat.period) * boat.period;
+    const trip = fishingTrip(port, tick, issued?.legMs);
+    if (!trip || now < trip.departure || now >= trip.landing) continue;
     const path = trip.path.map(([x, z]) => ({ x: x!, z: z! }));
     const length = path.reduce((sum, p, i) => (i ? sum + distance(path[i - 1]!, p) : 0), 0);
     const plan = { trip, path, length, name, actorId };

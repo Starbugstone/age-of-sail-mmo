@@ -121,7 +121,9 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   const id = plan.npc?.id ?? plan.route * 128 + plan.slot + 1;
   const { role, faction, hullId } = company(id);
   const scheduledMerchant = !plan.npc && faction === 'Merchants';
-  const ms = Math.max(0, now - plan.startMs);
+  const sampleMs = plan.sampleMs ?? now;
+  const scale = (plan.pace ?? 100) / 100;
+  const ms = Math.max(0, sampleMs - plan.startMs + Math.floor((now - sampleMs) * scale));
   const { x, z, h, v, moving, berth, back } =
     faction === 'Pirates' ? patrolPose(route, id, ms) : merchantPose(route, ms);
   const stops = route.stops;
@@ -146,8 +148,8 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
     x: x - origin.x,
     z: z - origin.z,
     h,
-    v,
-    moving,
+    v: v * scale,
+    moving: moving && scale > 0,
     opacity: 1,
   };
   return {
@@ -158,7 +160,7 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
       faction: faction as Faction,
       home: route.from,
       port: originStop?.port ?? (back ? route.b : route.a),
-      departedAt: plan.startMs + (ms - elapsed) + (originStop?.departMs ?? (back ? route.trip : 0)),
+      departedAt: plan.departedAt ?? plan.startMs + (ms - elapsed) + (originStop?.departMs ?? (back ? route.trip : 0)),
       from: originStop?.name ?? (back ? route.to : route.from),
       destination:
         faction === 'Pirates'

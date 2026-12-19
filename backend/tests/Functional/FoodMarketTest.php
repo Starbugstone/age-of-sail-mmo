@@ -23,7 +23,7 @@ final class FoodMarketTest extends WebCase
     use ClockSensitiveTrait;
     private const PORT = 'gn-3164603';
 
-    public function testSupplyUsesThePublishedWindAtTheScheduledCall(): void
+    public function testFishingDeparturesUsePublishedLocalWeather(): void
     {
         $container = static::getContainer();
         $town = $container->get(WorldMap::class)->settlement(self::PORT);
@@ -40,12 +40,12 @@ final class FoodMarketTest extends WebCase
                 'wind_speed_ms' => 14.0, 'gust_ms' => null, 'sea_state' => $state, 'cloud_cover' => null, 'precipitation_mm' => null, 'source' => 'fixture', 'stale' => 3 === $i,
             ]]);
         }
-        $wait = $container->get(SupplyWeather::class)->delays([self::PORT], $first + 5400000)[self::PORT];
-        self::assertSame(0, $wait($first - 1));
-        self::assertSame(10800000, $wait($first));
-        self::assertSame(3600000, $wait($first + 1800000));
-        self::assertSame(0, $wait($first + 3600000));
-        self::assertSame(0, $wait($first + 5400000));
+        $pace = $container->get(SupplyWeather::class)->departures([self::PORT], $first + 5400000)[self::PORT];
+        self::assertSame(100, $pace($first - 1));
+        self::assertSame(0, $pace($first));
+        self::assertSame(0, $pace($first + 1800000));
+        self::assertSame(110, $pace($first + 3600000));
+        self::assertSame(100, $pace($first + 5400000));
     }
 
     public function testAnEarlyWarningPrecedesFamineAndNeverGrantsAPrice(): void

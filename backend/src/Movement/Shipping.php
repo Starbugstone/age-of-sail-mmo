@@ -13,11 +13,11 @@ use Symfony\Contracts\Cache\CacheInterface;
  * @phpstan-type Contact array{observer:Pose,range:float,plan:MerchantPlan,lane:Lane,ship:Vessel}
  * @phpstan-type Stop array{port:string,name:string,goods:string,dwellMs:int,departMs:int}
  * @phpstan-type Lane array{name?:string,stops?:list<Stop>,tier?:string,hullId?:string,role?:string,register?:array{seed:int,home:string},from:string,to:string,a:string,b:string,outbound:string,inbound:string,line:list<array{int,int,int}>,trip:int,count:int,patrols:list<array{int,int,int}>}
- * @phpstan-type MerchantPlan array{route:int,slot:int,startMs:int,npc?:array{id:int,name:string,hullId:string}}
+ * @phpstan-type MerchantPlan array{route:int,slot:int,startMs:int,sampleMs?:int,pace?:int,departedAt?:int,npc?:array{id:int,name:string,hullId:string}}
  */
 final class Shipping
 {
-    public function __construct(private readonly string $sharedDataDir, private readonly CacheInterface $cache, private readonly MerchantFleet $fleet)
+    public function __construct(private readonly string $sharedDataDir, private readonly CacheInterface $cache, private readonly MerchantFleet $fleet, private readonly ?FleetArchive $archive = null)
     {
     }
 
@@ -78,12 +78,46 @@ final class Shipping
         return $i;
     }
 
+    /** @param list<int> $routes */
+    public function prepare(array $routes, int $now): void
+    {
+        $this->archive?->load($routes, $now);
+    }
+
+    /** @param list<int> $routes
+     * @return array<string,PassageClock>
+     */
+    public function clocks(array $routes, int $from, int $to): array
+    {
+        return $this->archive?->history($routes, $from, $to) ?? [];
+    }
+
+    /** @param Lane $lane
+     * @param Vessel $ship
+     *
+     * @return array{x:float,z:float,heading:float,knots:float,destination:string,goods:string,startMs:int,sampleMs?:int,pace?:int,departedAt?:int}
+     */
+    public function position(array $lane, array $ship, int $now): array
+    {
+        [$at, $frame] = $this->archive?->frame($ship['route']) ?? [0, []];
+        $state = $frame[$ship['id']] ?? null;
+        if (!$state || $state[3] !== $ship['revision']) {
+            return self::pose($lane, $ship, $now);
+        }
+        [$progress, $pace, $departure] = FleetWeather::sample($lane, $ship, $now, $at, $state);
+        $pose = self::pose($lane, $ship, $progress);
+        $pose['startMs'] += $now - $progress;
+        $pose['knots'] *= $pace / 100;
+
+        return $pose + ['sampleMs' => $now, 'pace' => $pace, 'departedAt' => $departure];
+    }
+
     /** @param Lane $lane
      * @param Vessel $ship
      *
      * @return array{x:float,z:float,heading:float,knots:float,destination:string,goods:string,startMs:int}
      */
-    public function position(array $lane, array $ship, int $now): array
+    public static function pose(array $lane, array $ship, int $now): array
     {
         if ('Pirates' === $ship['faction']) {
             // Use the original registry slot even after a reassignment. Mirror atlas/traffic.ts.
@@ -154,11 +188,18 @@ final class Shipping
         $z = (int) floor($pose->z / 5000);
         $ships = [];
         $lanes = $this->routes($x.','.$z, $x, $z);
+        $this->prepare(array_keys($lanes), $now);
         foreach ($this->fleet->schedule($lanes) as $ship) {
             $pos = $this->position($lanes[$ship['route']], $ship, $now);
+            if ('Pirates' === $ship['faction'] && 0 === ($pos['pace'] ?? 100)) {
+                continue;
+            }
             $range = hypot($pos['x'] - $pose->x, $pos['z'] - $pose->z);
             if ($range <= 3200) {
                 $plan = ['route' => $ship['route'], 'slot' => $ship['slot'], 'startMs' => $pos['startMs']];
+                if (isset($pos['pace'], $pos['sampleMs'], $pos['departedAt'])) {
+                    $plan += ['sampleMs' => $pos['sampleMs'], 'pace' => $pos['pace'], 'departedAt' => $pos['departedAt']];
+                }
                 if ($ship['revision']) {
                     $plan['npc'] = ['id' => $ship['id'], 'name' => $ship['name'], 'hullId' => $ship['hullId']];
                 }
@@ -182,7 +223,7 @@ final class Shipping
      *
      * @return array<string,array<string,list<Stream>>> port → good → streams
      */
-    public function streams(?array $ports, int $since): array
+    public function streams(?array $ports, int $since, ?int $now = null): array
     {
         if (null === $ports) {
             $lanes = $this->catalogue();
@@ -194,12 +235,14 @@ final class Shipping
         }
         $wanted = null === $ports ? null : array_flip($ports);
         $streams = [];
+        $clocks = null === $now ? [] : $this->clocks(array_keys($lanes), $since, $now);
         foreach ($this->fleet->schedule($lanes, $since) as $ship) {
             if (!$ship['trades'] || $ship['toMs'] <= $since) {
                 continue;
             }
             $route = $ship['route'];
             $lane = $lanes[$route];
+            $clock = $clocks[$ship['id'].'/'.$ship['revision']] ?? null;
             $trip = $lane['trip'];
             $phase = $ship['phase'];
             $stops = self::stops($lane);
@@ -208,8 +251,8 @@ final class Shipping
                 if (null === $wanted || isset($wanted[$port])) {
                     $offset = $phase - $stop['departMs'];
                     $incoming = $stops[$i - 1] ?? $stops[count($stops) - 1];
-                    $streams[$port][$stop['goods']][] = [$ship['id'], 2 * $i, $offset, 2 * $trip, -1, $ship['fromMs'], $ship['toMs'], $route];
-                    $streams[$port][$incoming['goods']][] = [$ship['id'], 2 * $i + 1, $offset + $stop['dwellMs'], 2 * $trip, 1, $ship['fromMs'], $ship['toMs'], $route];
+                    $streams[$port][$stop['goods']][] = [$ship['id'], 2 * $i, $offset, 2 * $trip, -1, $ship['fromMs'], $ship['toMs'], $route, $clock];
+                    $streams[$port][$incoming['goods']][] = [$ship['id'], 2 * $i + 1, $offset + $stop['dwellMs'], 2 * $trip, 1, $ship['fromMs'], $ship['toMs'], $route, $clock];
                 }
             }
         }

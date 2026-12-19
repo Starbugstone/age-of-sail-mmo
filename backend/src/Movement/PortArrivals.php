@@ -49,21 +49,20 @@ final class PortArrivals
 
     /**
      * Every port with at least one trader due in the window that starts at the current tick.
-     * Built once per tick and shared by every caller; the only database read is the fleet
-     * assignment table, through MerchantFleet::schedule().
+     * Built once per tick and shared by every caller; using the latest known sailing pace at the opening bell.
      *
      * @return Board
      */
     public function board(int $nowMs): array
     {
         $from = intdiv($nowMs, $this->tickMs) * $this->tickMs;
-        $key = 'port_arrivals_'.md5($this->rulesPath.filemtime($this->rulesPath).filemtime($this->shippingPath).'@'.$from);
+        $key = 'weather_arrivals_'.md5($this->rulesPath.filemtime($this->rulesPath).filemtime($this->shippingPath).'@'.$from);
 
         /** @var Board */
         return $this->cache->get($key, function (ItemInterface $item) use ($from): array {
             $item->expiresAfter(intdiv($this->tickMs, 1000) + 60);
             $lanes = $this->shipping->catalogue();
-            $counts = self::count($lanes, $this->fleet->schedule($lanes, $from), $from, $from + $this->windowMs);
+            $counts = self::count($lanes, $this->fleet->schedule($lanes, $from), $from, $from + $this->windowMs, $this->shipping->clocks(array_keys($lanes), $from, $from));
             ksort($counts);
             $ports = [];
             foreach ($counts as $port => $due) {
@@ -100,12 +99,13 @@ final class PortArrivals
      * Count arrivals in (from, to] at the start of each dwell. Assigned ships count only
      * during their assignment. A home arrival uses the upcoming departure as cycle origin.
      *
-     * @param array<int,Lane>  $lanes
-     * @param iterable<Vessel> $ships
+     * @param array<int,Lane>            $lanes
+     * @param iterable<Vessel>           $ships
+     * @param array<string,PassageClock> $clocks
      *
      * @return array<string,int>
      */
-    public static function count(array $lanes, iterable $ships, int $from, int $to): array
+    public static function count(array $lanes, iterable $ships, int $from, int $to, array $clocks = []): array
     {
         $due = [];
         foreach ($ships as $ship) {
@@ -115,6 +115,9 @@ final class PortArrivals
             if (!$ship['trades'] || null === $lane || $stop <= $start) {
                 continue;
             }
+            $clock = $clocks[$ship['id'].'/'.$ship['revision']] ?? null;
+            $start = $clock?->at($start) ?? $start;
+            $stop = $clock?->at($stop) ?? $stop;
             $trip = $lane['trip'];
             $cycle = 2 * $trip;
             foreach (array_reverse(Shipping::stops($lane)) as $stopAt) {

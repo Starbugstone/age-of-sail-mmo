@@ -27,19 +27,26 @@ $emptyAssignments = new class extends Connection {
     }
 };
 $rules = new MarketRules($dir, is_numeric($argv[1] ?? null) ? (int) $argv[1] : null);
-$voyages = in_array('--voyages', $argv, true);
+$both = in_array('--both', $argv, true);
+$voyages = $both || in_array('--voyages', $argv, true);
 $windows = $episodes = $urgent = [];
 $urgentThreshold = json_decode(file_get_contents($dir.'/economy/rumours.json'), true, flags: JSON_THROW_ON_ERROR)['food']['urgentPercent'] / 100;
 $delays = json_decode(file_get_contents($dir.'/economy/market-events.json'), true, flags: JSON_THROW_ON_ERROR)['foodDelays'];
 $stillHungry = array_fill_keys([2, 4, 6, 8, 12, 24], 0);
 $eligible = $stillHungry;
-$shipping = new Shipping($dir, new ArrayAdapter(), new MerchantFleet($dir, $emptyAssignments));
+$fleet = new MerchantFleet($dir, $emptyAssignments);
+$shipping = new Shipping($dir, new ArrayAdapter(), $fleet);
 $atlas = json_decode(file_get_contents($dir.'/world/mediterranean/atlas.json'), true, flags: JSON_THROW_ON_ERROR);
 $tuning = json_decode(file_get_contents($dir.'/economy/coastal-markets.json'), true, flags: JSON_THROW_ON_ERROR);
 $threshold = $tuning['foodTrial']['shortPercent'] / 100;
 $first = $rules->tick(strtotime('2026-12-15 00:00:00 UTC'));
 $end = $first + 14 * 48;
 $streams = $shipping->streams(null, $rules->tickStartMs($first) - $rules->merchantWindowMs());
+$forecast = null;
+if (in_array('--weather', $argv, true)) {
+    require __DIR__.'/weather-trial.php';
+    $forecast = weatherTrial($dir, $fleet, $shipping->catalogue(), $rules->tickStartMs($first) - $rules->merchantWindowMs(), $rules->tickStartMs($end), $streams);
+}
 $counts = array_fill($first, $end - $first, 0);
 $durations = [];
 $byRank = array_fill(1, 4, 0);
@@ -48,7 +55,9 @@ $relief = [4 => 0, 12 => 0];
 $trials = 0;
 $subsequent = [0 => 0, 4 => 0, 12 => 0];
 $samples = $low = $empty = $affected = $fish = 0;
-foreach ($atlas['towns'] as ['id' => $port, 'rank' => $rank]) {
+foreach ($atlas['towns'] as $town) {
+    ['id' => $port, 'rank' => $rank] = $town;
+    $weather = $forecast ? $forecast($town) : null;
     $history = [];
     $rows = [];
     $deliveries = [];
@@ -56,7 +65,7 @@ foreach ($atlas['towns'] as ['id' => $port, 'rank' => $rank]) {
     $start = null;
     $hit = false;
     for ($tick = $first; $tick < $end; ++$tick) {
-        $food = $rules->food($port, $rank, $tick, $rows);
+        $food = $rules->food($port, $rank, $tick, $rows, $weather);
         $lines = $rules->lines($port, $rank, $tick);
         $ms = $rules->tickStartMs($tick);
         $fullest = 0;
@@ -79,7 +88,7 @@ foreach ($atlas['towns'] as ['id' => $port, 'rank' => $rank]) {
             $subsequent[0] += (int) ($fullest < $threshold);
             foreach ($deliveries as $crates => $saved) {
                 $best = 0;
-                foreach ($rules->food($port, $rank, $tick, $saved) as $good => $units) {
+                foreach ($rules->food($port, $rank, $tick, $saved, $weather) as $good => $units) {
                     $deliveries[$crates][$good] = compact('units', 'tick');
                     $best = max($best, ($units + $merchant[$good]) / $lines[$good]['target']);
                 }
@@ -145,15 +154,17 @@ $middle = intdiv(count($durations), 2);
 $median = $durations ? ($durations[$middle] + $durations[count($durations) - 1 - $middle]) / 2 : null;
 
 if ($voyages) {
-    echo json_encode(compact('first', 'end', 'windows', 'urgent'), JSON_THROW_ON_ERROR);
-    exit;
+    fwrite(STDOUT, json_encode(compact('first', 'end', 'windows', 'urgent'), JSON_THROW_ON_ERROR));
+    if (!$both) {
+        exit;
+    }
 }
 foreach ($episodes as $type => $lengths) {
     sort($lengths);
     $mid = intdiv(count($lengths), 2);
     $episodes[$type] = ['count' => count($lengths), 'medianHours' => ($lengths[$mid] + $lengths[count($lengths) - 1 - $mid]) / 2];
 }
-echo json_encode([
+fwrite($both ? STDERR : STDOUT, json_encode([
     'episodesByDisruption' => $episodes,
     'eligible' => $eligible, 'stillFamished' => $stillHungry,
     'samples' => $samples, 'belowHalf' => $low, 'famished' => array_sum($counts), 'empty' => $empty,
@@ -163,4 +174,4 @@ echo json_encode([
     'concurrent' => [min($counts), round(array_sum($counts) / count($counts), 1), max($counts)],
     'completeEpisodes' => count($durations), 'medianHours' => $median,
     'maxHours' => $durations ? max($durations) : null,
-], JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR)."\n";
+], JSON_PRETTY_PRINT|JSON_THROW_ON_ERROR)."\n");

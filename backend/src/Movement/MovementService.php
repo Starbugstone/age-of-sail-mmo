@@ -51,6 +51,8 @@ final class MovementService
         private readonly OfflineSafety $safety,
         private readonly \App\Market\MarketBook $book,
         private readonly \App\Market\MarketActivity $activity,
+        private readonly \App\Market\FishingBoats $boats,
+        private readonly \App\Market\SupplyWeather $weather,
     ) {
     }
 
@@ -285,7 +287,7 @@ final class MovementService
                     $stops = Shipping::stops($lane);
                     $origin = $stops[Shipping::leg($stops, $now - $start)];
                     $port = $origin['port'];
-                    $departure = $start + $origin['departMs'];
+                    $departure = $contact['plan']['departedAt'] ?? ($start + $origin['departMs']);
                     $this->activity->record($actor->userId, 'hail');
                     $answer = ['untilMs' => $now + 12000];
                     if ($pirate || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
@@ -498,6 +500,7 @@ final class MovementService
             'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => array_column(array_slice($fleet, 0, 10), 'plan')],
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
+        $answer['sea']['fishing'] = $this->boats->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, $this->weather);
         $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);
         if (isset($row['town_walk']['look'])) {
             $answer['town'] = $row['town_walk'];

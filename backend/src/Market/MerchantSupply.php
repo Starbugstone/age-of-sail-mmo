@@ -9,7 +9,7 @@ namespace App\Market;
  * Other calls contribute short-lived lots less their expected value.
  * Mirrored in atlas/merchantSupply.ts and tools/economy/route-profit.mjs.
  *
- * @phpstan-type Stream array{0:int,1:int,2:int,3:int,4:int,5:int,6:int,7:int}
+ * @phpstan-type Stream array{0:int,1:int,2:int,3:int,4:int,5:int,6:int,7:int,8?:\App\Movement\PassageClock|null}
  *                      ship, kind (0 home departure, 1 home arrival, 2 far departure, 3 far arrival),
  *                      offset (a call happens when time + offset is a multiple of the cycle),
  *                      cycle (ms), sign (−1 departure, +1 arrival), from and to (ms the ship trades), route
@@ -24,26 +24,26 @@ final class MerchantSupply
 
     /**
      * @param array<int,array<int,int>> $manifest paired shipment sizes by route and call kind
-     * @param callable(int):int|null    $delay    unloading delay in ms at the scheduled call
      * @param iterable<Stream>          $streams  the trading-call streams of one good at one port
      */
-    public static function units(iterable $streams, int $lot, int $nowMs, int $windowMs, array $manifest = [], int $peak = 0, int $duration = 0, int $cap = 0, ?callable $delay = null): int
+    public static function units(iterable $streams, int $lot, int $nowMs, int $windowMs, array $manifest = [], int $peak = 0, int $duration = 0, int $cap = 0): int
     {
         $sum = $freight = 0;
         /** @var array<int,array{0:int,1:int}> $expected per route: signed lot-milliseconds and cycle */
         $expected = [];
-        foreach ($streams as [$ship, $kind, $offset, $cycle, $sign, $fromMs, $toMs, $route]) {
+        foreach ($streams as $stream) {
+            $clock = $stream[8] ?? null;
+            [$ship, $kind, $offset, $cycle, $sign, $fromMs, $toMs, $route] = $stream;
             $units = $manifest[$route][$kind] ?? 0;
             $span = $units ? $duration : $windowMs;
-            $wait = $sign > 0 ? $delay : null;
-            $from = max($nowMs - $span - ($wait ? SupplyWeather::STORM_MS : 0), $fromMs);
+            $from = max($nowMs - $span, $fromMs);
             $to = min($nowMs, $toMs);
             if ($to <= $from) {
                 continue;
             }
-            for ($k = self::floorDiv($from + $offset, $cycle) + 1, $last = self::floorDiv($to + $offset, $cycle); $k <= $last; ++$k) {
+            for ($k = self::floorDiv(($clock?->at($from) ?? $from) + $offset, $cycle) + 1, $last = self::floorDiv(($clock?->at($to) ?? $to) + $offset, $cycle); $k <= $last; ++$k) {
                 $call = $k * $cycle - $offset;
-                $age = $nowMs - $call - ($wait ? $wait($call) : 0);
+                $age = $nowMs - ($clock?->crossing($call) ?? $call);
                 if ($age < 0 || $age >= $span) {
                     continue;
                 }
@@ -57,11 +57,7 @@ final class MerchantSupply
             if ($units) {
                 continue;
             }
-            // Keep the normal expected volume, even while actual cargo is waiting.
-            $from = max($nowMs - $span, $fromMs);
-            if ($to <= $from) {
-                continue;
-            }
+            // Normal expected volume remains a wall-time baseline.
             $expected[$route] = [($expected[$route][0] ?? 0) + $sign * ($to - $from) * $lot, $cycle];
         }
         $mean = 0;

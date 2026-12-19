@@ -46,18 +46,35 @@ final class FoodStoresTest extends TestCase
         self::assertSame([0, 0, 0], array_values($rules->food($port, 1, $start + 7, $rows)));
     }
 
-    public function testStormLandsTheOriginalCatchExactlyOnceEvenAcrossACheckpoint(): void
+    public function testLightWindReservesTheNextSlotAndLandsOnceAtTheFirstBellAfterReturn(): void
+    {
+        $boats = new FishingBoats(self::DIR, new MovementData(self::DIR));
+        $port = 'gn-3164603';
+        $slot = 998501;
+        $slow = static fn (int $at): int => 65;
+        $trip = $boats->trip($port, $slot, $slow);
+        self::assertNotNull($trip);
+        self::assertSame($boats->trip($port, $slot, null)['departure'] ?? null, $trip['departure']);
+        self::assertGreaterThan($slot * 1800000, $trip['return']);
+        self::assertNull($boats->trip($port, $slot + 6, $slow));
+        $bell = (int) ceil($trip['return'] / 1800000);
+        for ($tick = $slot; $tick <= $slot + 6; ++$tick) {
+            self::assertSame($bell === $tick ? $trip['units'] : 0, $boats->landing($port, $tick, $tick * 1800000, $slow));
+        }
+    }
+
+    public function testStormCancelsOneFishingTripAcrossACheckpoint(): void
     {
         $rules = new MarketRules(self::DIR);
         $start = 998496;
         $rows = array_fill_keys(FoodStores::IDS, ['units' => 0, 'tick' => $start, 'reserve_units' => 100, 'recovery_units' => 0]);
-        $storm = static fn (int $at): int => $at === $rules->tickStartMs($start + 5) ? 10800000 : 0;
-        // The delayed catch and the following fair-weather trip both land at tick 11.
+        $storm = static fn (int $at): int => $at < $rules->tickStartMs($start + 5) ? 0 : 100;
+        // Only the next fair-weather trip lands at tick 11.
         foreach ([5, 6, 10, 11, 12] as $offset) {
             $tick = $start + $offset;
             $stocks = $rules->food('gn-3164603', 1, $tick, $rows, $storm);
             self::assertSame(match ($offset) {
-                11 => 8, 12 => 5, default => 0,
+                11 => 4, 12 => 1, default => 0,
             }, $stocks['fresh-fish']);
             foreach ($stocks as $good => $units) {
                 $rows[$good]['units'] = $units;

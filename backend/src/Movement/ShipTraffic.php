@@ -44,7 +44,7 @@ final class ShipTraffic
             }
         }
         foreach ($this->shipping->nearbyFleet($path->start, $at) as $merchant) {
-            if ($merchant['range'] > $reach + 5 * $seconds) {
+            if ($merchant['range'] > $reach + 6 * $seconds) {
                 break;
             }
             $target = $this->data->hull($merchant['ship']['hullId']);

@@ -406,11 +406,11 @@ final class MarketRules
      * Untouched stores warm up for a day before any delay that can still affect them.
      *
      * @param array<string,array<string,mixed>> $rows
-     * @param callable(int):int|null            $unloadingDelay
+     * @param callable(int):int|null            $weather
      *
      * @return array<string,int>
      */
-    public function food(string $port, int $rank, int $tick, array $rows, ?callable $unloadingDelay = null): array
+    public function food(string $port, int $rank, int $tick, array $rows, ?callable $weather = null): array
     {
         $base = $this->calmLines($port, $rank);
         $region = $this->events->region($port);
@@ -495,14 +495,7 @@ final class MarketRules
             }
             if (isset($lines['fresh-fish']) && $this->boats->serves($port)) {
                 $landing = $this->tickStartMs($at + 1);
-                $catch = 0;
-                foreach ($unloadingDelay ? [0, SupplyWeather::HEADWIND_MS, SupplyWeather::STORM_MS] : [0] as $wait) {
-                    $scheduled = $landing - $wait;
-                    $unitsDue = $this->boats->landing($port, $this->tick(intdiv($scheduled, 1000)), $scheduled);
-                    if ($unitsDue && (!$unloadingDelay || $unloadingDelay($scheduled) === $wait)) {
-                        $catch += $unitsDue;
-                    }
-                }
+                $catch = $this->boats->landing($port, $at + 1, $landing, $weather);
                 $units['fresh-fish'] = min(2 * $lines['fresh-fish']['target'], $units['fresh-fish'] + $catch);
             }
         }
@@ -657,11 +650,10 @@ final class MarketRules
     /**
      * Merchant units on this line at `nowMs`, from the trading calls of its good at its port.
      *
-     * @param Line                   $line
-     * @param iterable<Stream>       $streams
-     * @param callable(int):int|null $unloadingDelay
+     * @param Line             $line
+     * @param iterable<Stream> $streams
      */
-    public function merchant(array $line, iterable $streams, int $nowMs, ?callable $unloadingDelay = null): int
+    public function merchant(array $line, iterable $streams, int $nowMs): int
     {
         $noise = $this->rules['merchants'];
         $freight = $this->rules['freight'];
@@ -669,7 +661,7 @@ final class MarketRules
         return MerchantSupply::units(
             $streams, MerchantSupply::lot($line['target'], $noise['lotPercent']), $nowMs, $noise['windowSeconds'] * 1000,
             $this->freight, $freight['peakHours'] * 3600000, $freight['durationHours'] * 3600000,
-            intdiv($line['target'] * $freight['capPercent'], 100), $unloadingDelay,
+            intdiv($line['target'] * $freight['capPercent'], 100),
         );
     }
 

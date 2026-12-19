@@ -156,3 +156,15 @@ it.each(circuits)(
     expect(ship.z).toBeCloseTo(z, 3);
   },
 );
+
+it('interpolates pace from the server sample without moving a storm-bound ship', () => {
+  const plan = { route: 229, slot: 21, startMs: 1000, sampleMs: 11000, departedAt: 500 };
+  const held = trafficSample({ ...plan, pace: 0 }, spawn.pos, 31000);
+  expect(held).toEqual(trafficSample({ ...plan, pace: 0 }, spawn.pos, 11000));
+  expect(held).toMatchObject({ moving: false, v: 0, passage: { departedAt: 500 } });
+  const slow = trafficSample({ ...plan, pace: 55 }, spawn.pos, 31000);
+  const expected = trafficSample(plan, spawn.pos, 22000);
+  expect(slow.x).toBeCloseTo(expected.x);
+  expect(slow.z).toBeCloseTo(expected.z);
+  expect(slow.v).toBeCloseTo(expected.v * 0.55);
+});

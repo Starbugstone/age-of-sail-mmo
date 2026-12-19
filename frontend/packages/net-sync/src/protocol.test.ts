@@ -148,6 +148,23 @@ describe('response parsers', () => {
       expect(() => parseSyncResponse({ ...body, sea: { ...sea, refits } })).toThrow(ProtocolError);
   });
 
+  it('keeps the weather sample and fishing plan together and bounds speed', () => {
+    const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster: [] };
+    const merchant = { route: 0, slot: 2, startMs: T0, sampleMs: T0 + 500, pace: 0, departedAt: T0 };
+    const sea = {
+      anchored: false,
+      castMs: null,
+      readyMs: null,
+      merchants: [merchant],
+      fishing: [{ port: 'venice', tick: 100, legMs: 1350000 }],
+    };
+    expect(parseSyncResponse({ ...body, sea }).sea).toEqual(sea);
+    for (const pace of [-1, 121])
+      expect(() => parseSyncResponse({ ...body, sea: { ...sea, merchants: [{ ...merchant, pace }] } })).toThrow(
+        ProtocolError,
+      );
+  });
+
   it('accepts assigned merchant identities and rejects unknown hulls', () => {
     const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster: [] };
     const npc = { id: 1200000, name: 'West Petrel', hullId: 'lateen-coaster' };

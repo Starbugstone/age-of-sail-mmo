@@ -38,6 +38,13 @@ it('matches fourteen days of server landings including closed lamp trips and fee
 it('keeps the departure mark and returns along the same surveyed path through midnight', () => {
   const tick = parity.first + 5;
   const trip = fishingTrip(venice.id, tick)!;
+  const slower = fishingTrip(venice.id, tick, trip.leg + 60000)!;
+  expect(slower.departure).toBe(trip.departure);
+  expect(slower.landing).toBe(trip.landing + 120000);
+  expect(nearbyFishingTrips(trip.mark, trip.cast, [])).toEqual([]);
+  expect(nearbyFishingTrips(trip.mark, slower.cast, [{ port: venice.id, tick, legMs: slower.leg }])[0]?.trip).toEqual(
+    slower,
+  );
   const mark = (time: number) => fishingGrounds(time).find((g) => g.id === trip.mark.id)!;
   // Find a crossing with a different mark on the day of arrival.
   const crossing = Object.keys(boats)

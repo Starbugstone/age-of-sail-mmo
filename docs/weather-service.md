@@ -239,6 +239,14 @@ The [movement planner](movement-sync.md#planner-server) takes its wind from `App
 
 The TypeScript side still needs its share of the roadmap fixtures (240° at 18 kn → 9.26 m/s and Beaufort 5 in the browser). The browser tests replay the solar elevation fixture.
 
+### NPC passage history
+
+Apply migration `Version20261219090000` before updating the application and cron. Each publication uses the existing locked weather revision and the same database transaction. A failure rolls back both the snapshots and the new fleet positions. The publisher reads the active assignments and writes compressed blocks of 16 lanes to `npc_passage`. The live roster stores each ship's sailing time, speed percentage, last departure and assignment revision. Reassigning a ship gives it a new schedule. Each carrier clock is keyed by both ship and revision so an earlier assignment can still explain an older delivery.
+
+Movement sync fetches the latest roster blocks for nearby lanes. The last five publications retain the full roster. For market queries the archive keeps a separate nine-byte entry per trading ship per publication, with 64-bit big-endian sailing milliseconds and a one-byte speed percentage. All ships in an unchanged block share its frame strings in memory. Publication prunes up to 5,000 old blocks per refresh while retaining the 14-day journal horizon plus 72 hours of freight history and one preceding anchor. No ledger, wallet or inventory writes occur here. There is no additional scheduled task.
+
+For rollback stop the new publisher, restore the previous application and run the migration down. Dropping this derived history restores scheduled fleet positions. Current projected quotes can shift. Stored observations, orders and ledger entries survive. A later upgrade starts new clocks from the ordinary timetable.
+
 ### Sky on the client
 
 The painted sky follows the observed cloud cover and rain. It is visual only: no movement, economy or wind rule reads these values.
