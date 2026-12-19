@@ -85,6 +85,7 @@ import {
   type WildlifeNotice,
 } from './medWildlife';
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
+import { gunPairs, armamentKg } from './armament';
 import { fittedBrig, savedRefits, type Refit } from './shipyard';
 import type { SoloStore } from './soloStore';
 
@@ -244,6 +245,7 @@ export async function sail(
     if (installed.every((id) => refits.includes(id))) return;
     refits = [...new Set([...refits, ...installed])];
     hull = fittedBrig(refits);
+    ship.setGunPairs(gunPairs(refits));
   }
   let epoch: number | undefined;
   let skipper = resolveLook(starterLook);
@@ -255,7 +257,7 @@ export async function sail(
   let outfit = starterLook;
   let loadFraction = 0;
   function cargo(kg: number) {
-    loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, kg / cargoCapacityKg)) : 0;
+    loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, (kg + armamentKg(refits)) / cargoCapacityKg)) : 0;
   }
   if (!online) cargo(savedCargoKg(store));
   const sim = new LocalShipSimulator({
@@ -303,6 +305,7 @@ export async function sail(
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
+  ship.setGunPairs(gunPairs(refits));
   const bower = createBower(ship, ocean.sampler);
   const net = createFishingNet(ship, ocean.sampler);
   const buoyancy = createBuoyancy(ship.spec, ocean.sampler, hull, localWorld);
@@ -941,6 +944,7 @@ export async function sail(
         onStanding: (value, toll) => ui.standing(value, toll),
         onSea(sea, at) {
           if (sea.refits) refit(sea.refits);
+          if (voyages && sea.loadPermille !== undefined) loadFraction = sea.loadPermille / 1000;
           netPlans = sea.fishing;
           nextNets = 0;
           dispatch(sea.merchants, at);

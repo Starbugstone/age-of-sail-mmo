@@ -6,6 +6,7 @@ namespace App\Captain;
 
 use App\Economy\CommandInput;
 use App\Economy\Rules\EconomyCatalogue;
+use App\Shipyard\Guns;
 
 /**
  * The shared data definitions the server rules read (../shared/data, the same files the game
@@ -39,6 +40,7 @@ final class CaptainCatalog
 
     /** @var Data|null */
     private ?array $data = null;
+    private ?Guns $guns = null;
     private ?EconomyCatalogue $economy = null;
     private ?string $rulesVersion = null;
     /** @var array<string, Commodity>|null */
@@ -105,15 +107,26 @@ final class CaptainCatalog
         return $this->data()['hulls'][$id] ?? null;
     }
 
+    public function guns(): Guns
+    {
+        return $this->guns ??= new Guns($this->sharedDataDir);
+    }
+
+    /** @param list<string> $items */
+    public function cargoCapacityKg(string $hull, array $items): int
+    {
+        return max(0, ($this->hull($hull)['cargoCapacityKg'] ?? 0) - $this->guns()->mass($items));
+    }
+
     /** Price of a hull or outfit in soldi, or null for an unknown item. */
     public function itemPrice(string $id): ?int
     {
-        return $this->economy()->itemPrice($id);
+        return $this->economy()->itemPrice($id) ?? $this->guns()->price($id);
     }
 
     public function itemName(string $id): string
     {
-        return $this->hull($id)['name'] ?? $this->data()['refits'][$id] ?? ucfirst(str_replace('-', ' ', $id));
+        return $this->hull($id)['name'] ?? $this->data()['refits'][$id] ?? $this->guns()->name($id) ?? ucfirst(str_replace('-', ' ', $id));
     }
 
     /** @return array<string,string> fish cargo ids and names, including the ordinary reef catch */
@@ -200,7 +213,7 @@ final class CaptainCatalog
     {
         $hulls = [];
         foreach ($this->rulesFiles() as $relative) {
-            if (!str_starts_with($relative, 'ships/')) {
+            if ('ships/guns.json' === $relative || !str_starts_with($relative, 'ships/')) {
                 continue;
             }
             $ship = $this->json($relative);

@@ -11,7 +11,7 @@ use App\Shipyard\Refits;
 /** An uncommissioned player can trial a hull. Commissioned ships resume with real cargo. */
 final class TrialShipLoadout implements ShipLoadout
 {
-    public function __construct(private readonly MovementData $data, private readonly CaptainStore $captains, private readonly MarketRules $rules)
+    public function __construct(private readonly MovementData $data, private readonly CaptainStore $captains, private readonly MarketRules $rules, private readonly Refits $fittings)
     {
     }
 
@@ -24,6 +24,6 @@ final class TrialShipLoadout implements ShipLoadout
             return null;
         }
 
-        return new Loadout($hull, (int) round($this->rules->mass($state->hold ?? []) * 1000 / $hull->cargoCapacityKg), $refits);
+        return new Loadout($hull, (int) round(($this->rules->mass($state->hold ?? []) + $this->fittings->mass($state)) * 1000 / $hull->cargoCapacityKg), $refits);
     }
 }

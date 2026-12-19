@@ -34,6 +34,10 @@ class PortStock
     #[ORM\Column(options: ['default' => 0])]
     private int $revision = 0;
 
+    /** Last sale on this line that lifted all-staple famine. No captain or price. */
+    #[ORM\Column(type: 'bigint', nullable: true)]
+    private ?int $reliefAtMs = null;
+
     private function __construct()
     {
     }

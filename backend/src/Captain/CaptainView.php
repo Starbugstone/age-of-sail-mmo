@@ -29,7 +29,7 @@ final class CaptainView
             'ship' => [
                 'activeHull' => $s->activeHull,
                 'owned' => array_keys($s->items),
-                'capacityKg' => $catalog->hull($s->activeHull)['cargoCapacityKg'] ?? 0,
+                'capacityKg' => $catalog->cargoCapacityKg($s->activeHull, array_keys($s->items)),
                 'holdMassKg' => $catalog->holdMassKg($s->hold),
             ],
             'hold' => (object) $s->hold,

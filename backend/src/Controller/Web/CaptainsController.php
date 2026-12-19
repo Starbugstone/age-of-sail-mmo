@@ -55,12 +55,12 @@ final class CaptainsController extends AbstractController
             'figure' => mb_substr($payload->getString('figure', 'male'), 0, 16),
         ];
         try {
-            $this->roster->commission($user, $input['name'], $input['homePort'], $input['figure'], CommandInput::commandKey($payload->getString('commandId')));
+            $this->roster->commission($user, $input['name'], $input['homePort'], $input['figure'], CommandInput::commandKey($payload->getString('commandId')), $payload->getInt('expectedCost', -1));
         } catch (CaptainRefusal $e) {
             $field = match ($e->codeName) {
                 'invalid_home_port' => 'homePort',
                 'invalid_figure' => 'figure',
-                'bank_short', 'captain_limit' => 'form',
+                'bank_short', 'price_changed', 'captain_limit' => 'form',
                 default => 'name',
             };
 

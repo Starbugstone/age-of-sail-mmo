@@ -140,6 +140,36 @@ describe('response parsers', () => {
     expect(() => parseIntentResponse({ ...body, outcome: 'maybe' })).toThrow(ProtocolError);
   });
 
+  it('bounds local displacement, gun stations and distant battery counts', () => {
+    const sea = {
+      anchored: false,
+      castMs: null,
+      readyMs: null,
+      merchants: [],
+      loadPermille: 42,
+      refits: ['sweeps', 'gun-4-1', 'gun-6-2', 'gun-4-3'],
+    };
+    const body = {
+      serverTimeMs: T0,
+      leaseUntilMs: T0 + 35000,
+      nextPollMs: 3000,
+      plan,
+      wind,
+      sea,
+      roster: [{ ...makeEntry(2), gunPairs: 3 }],
+    };
+    expect(parseSyncResponse(body)).toMatchObject({ sea, roster: [{ gunPairs: 3 }] });
+    for (const override of [
+      { loadPermille: 1001 },
+      { loadPermille: -1 },
+      { refits: ['gun-6-5'] },
+      { refits: ['gun-6-1', 'gun-4-1'] },
+    ]) {
+      expect(() => parseSyncResponse({ ...body, sea: { ...sea, ...override } })).toThrow(ProtocolError);
+    }
+    expect(() => parseSyncResponse({ ...body, roster: [{ ...makeEntry(2), gunPairs: 5 }] })).toThrow(ProtocolError);
+  });
+
   it('accepts installed gear only once per known refit', () => {
     const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster: [] };
     const sea = { anchored: false, castMs: null, readyMs: null, merchants: [], refits: ['sweeps', 'canvas'] };

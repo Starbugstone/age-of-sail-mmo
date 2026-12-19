@@ -804,7 +804,13 @@ onBeforeUnmount(() => {
         @compare="compareCourse"
         @mine="updateMine"
       />
-      <SeaInventory v-if="inventoryOpen" :online="services" :store="store" @close="inventoryOpen = false" />
+      <SeaInventory
+        v-if="inventoryOpen"
+        :refits="ship?.refits ?? []"
+        :online="services"
+        :store="store"
+        @close="inventoryOpen = false"
+      />
       <ShipsNearby
         v-if="contactsOpen"
         :ship="ship"

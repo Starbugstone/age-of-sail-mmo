@@ -3,7 +3,7 @@ import { bulletin, foodNewsKey, merchantReport, foodLabel } from './foodNews';
 import { computed, ref, watch, onMounted, inject } from 'vue';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
-import { allowsChallenge, challengeTarget, npcReply } from './encounters';
+import { allowsChallenge, challengeTarget, guestMerchantNews, npcReply } from './encounters';
 import type { Faction } from './fleet';
 import { allegiance, hailRange, paidRemaining, playerFaction } from './factions';
 import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
@@ -71,9 +71,9 @@ function localReport(port?: string, at?: number) {
 async function greet() {
   const c = target.value;
   if (!c || busy.value || tooFar.value) return;
-  if (c.kind === 'NPC' && !props.ship.epoch) {
+  if (c.kind === 'NPC' && (!props.ship.epoch || (props.guest && !guestMerchantNews(c, flag.value)))) {
     report.value = npcReply(c, flag.value, false, exposed.value);
-    if (ally.value && c.passage?.faction === 'Merchants')
+    if (!props.ship.epoch && ally.value && c.passage?.faction === 'Merchants')
       report.value += localReport(c.passage.port, c.passage.departedAt);
     return;
   }

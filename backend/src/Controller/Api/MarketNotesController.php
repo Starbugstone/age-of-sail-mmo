@@ -13,6 +13,7 @@ use App\Http\CaptainPin;
 use App\Http\RateLimits;
 use App\Market\MarketNotes;
 use App\Market\MarketRefusal;
+use App\Market\PortNews;
 use App\Market\Tavern;
 use App\Movement\MovementException;
 use App\Movement\MovementStore;
@@ -33,7 +34,7 @@ final class MarketNotesController
     }
 
     #[Route(methods: ['GET', 'POST'])]
-    public function exchange(#[CurrentUser] User $user, Request $request, MovementStore $movement, Tavern $tavern, \Psr\Clock\ClockInterface $clock): JsonResponse
+    public function exchange(#[CurrentUser] User $user, Request $request, MovementStore $movement, Tavern $tavern, PortNews $news, \Psr\Clock\ClockInterface $clock): JsonResponse
     {
         $id = $user->getId() ?? throw new \LogicException('Account required.');
         $get = $request->isMethod('GET');
@@ -45,6 +46,7 @@ final class MarketNotesController
                 $ship = $movement->findCaptains([$captain])[$captain] ?? null;
                 $port = $ship && $ship['lease_until_ms'] > $now ? ($ship['town_walk']['port'] ?? null) : null;
                 $result = ['offers' => $this->notes->inbox($captain), 'rumours' => is_string($port) ? $tavern->hear($port, $id) : [],
+                    'bulletin' => is_string($port) ? $news->issue($port, $id, $now) : null,
                     'reports' => is_string($port) ? $tavern->foodReports($port, $now) : [], 'serverTimeMs' => $now];
             } else {
                 $data = $request->toArray();

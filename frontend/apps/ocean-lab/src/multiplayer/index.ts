@@ -275,6 +275,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         away: entry.away ?? false,
         name: entry.name,
         hullId: entry.hullId,
+        gunPairs: entry.gunPairs ?? 0,
         x: pose.x - (host.origin?.x ?? 0),
         z: pose.z - (host.origin?.z ?? 0),
         h: pose.h,

@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import MarketNotes from './MarketNotes.vue';
+import HarbourLine from './HarbourLine.vue';
+import PortBulletin from './PortBulletin.vue';
+import { localBulletin, type PortBulletin as PortNews } from './portNews';
 import FleetBank from './FleetBank.vue';
 import bank from '@shared/data/economy/bank.json';
 import { bulletin, foodNewsKey, shoreReports, type FoodReport } from './foodNews';
@@ -65,6 +68,16 @@ const panel = ref<PortService>(),
   dialog = ref<HTMLDialogElement>();
 const journal = inject(foodNewsKey, null);
 const reports = ref<FoodReport[]>([]);
+const log = ref<PortNews | null>(null);
+function receiveLog(news: PortNews | null) {
+  log.value = news;
+  if (news) journal?.recover(news.relief, news.issuedAt);
+}
+function refreshLocal() {
+  const now = props.utcNow();
+  receiveLog(localBulletin(props.town, props.store, now));
+  receive(shoreReports(props.town, props.store, now), now);
+}
 function receive(news: FoodReport[], now = props.utcNow()) {
   if (props.tour) return;
   reports.value = news;
@@ -72,14 +85,14 @@ function receive(news: FoodReport[], now = props.utcNow()) {
   journal?.update(heard, now, props.town.id);
 }
 onMounted(() => {
-  if (!props.online && !props.tour) receive(shoreReports(props.town, props.store, props.utcNow()));
+  if (!props.online && !props.tour) refreshLocal();
 });
 watch(panel, (open) => {
   if (open !== 'tavern' || props.tour) return;
   if (props.online) {
     receive(reports.value);
     void notes.value?.refresh();
-  } else receive(shoreReports(props.town, props.store, props.utcNow()));
+  } else refreshLocal();
 });
 const plan = townPlan(props.town);
 const market = profile(props.town);
@@ -169,9 +182,14 @@ async function save() {
         <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
       >
     </WalkablePort>
-    <aside v-if="!online && reports.length && !panel && !draft" class="food-notice" aria-label="Docking news">
+    <aside
+      v-if="!online && (reports.length || log?.arrivals.length || log?.relief.length) && !panel && !draft"
+      class="food-notice"
+      aria-label="Docking news"
+    >
       <span v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{ bulletin(reports[0]) }}</span>
-      <span v-else>Food shortages reported · Ask at the tavern</span>
+      <span v-else-if="reports.length">Food shortages reported · Ask at the tavern</span>
+      <HarbourLine v-if="log" :news="log" />
     </aside>
     <MarketNotes
       v-if="online && !sharedGuest && !tour"
@@ -181,6 +199,7 @@ async function save() {
       :book-change="bookChange"
       :sea-news="seaNews"
       @rumours="rumours = $event"
+      @bulletin="receiveLog"
       @reports="receive"
       @open="banking = $event"
     />
@@ -234,6 +253,12 @@ async function save() {
           <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index) }}</p>
           <small>Another ship may have reached them already.</small>
         </div>
+        <PortBulletin
+          v-if="log && !tour"
+          :news="log"
+          :storm-source="!online && ship.seaState === 'storm' && !ship.stale ? ship.source : undefined"
+          :guest="sharedGuest"
+        />
         <p>
           “You’ll find {{ supply.name.toLowerCase() }} on the outward ships. Ask what the merchants are paying for
           {{ demand.name.toLowerCase() }} before you unload.”

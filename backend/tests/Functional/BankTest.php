@@ -54,6 +54,11 @@ final class BankTest extends WebCase
         self::assertResponseIsSuccessful();
         self::assertSame(0, $this->json()['receipt']['balanceMinor']);
         self::assertSame(29999, $this->json()['receipt']['purseMinor']);
+        $this->client->request('GET', '/api/v1/bank');
+        self::assertResponseIsSuccessful();
+        $statement = $this->json();
+        self::assertIsInt($statement['serverTimeMs']);
+        self::assertMatchesRegularExpression('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}/', $statement['recent'][0]['created_at']);
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->db()->executeStatement("UPDATE fleet_bank_entry SET delta = -2 WHERE counterparty = 'sink:fee'");
         self::assertNotEmpty(static::getContainer()->get(LedgerAudit::class)->checkAll());
@@ -62,6 +67,52 @@ final class BankTest extends WebCase
         self::assertResponseIsSuccessful();
         $this->postJson(self::DEPOSIT, [...self::ORDER, 'commandId' => 'bank-command-0003']);
         self::assertSame('helm_required', $this->errorCode());
+    }
+
+    public function testTwoFormsCannotCommissionAtAnUnseenPrice(): void
+    {
+        $user = $this->user('Concurrent fleet');
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $roster->commission($user, 'Admiral', self::VENICE);
+        $this->fundBank($user, 150000);
+        $this->client->loginUser($user);
+        $forms = [];
+        foreach (['First mate', 'Second mate'] as $name) {
+            $page = $this->client->request('GET', '/account/captains');
+            $form = $page->filter('form[action="/account/captains"]')->form();
+            self::assertSame('50000', $form->getValues()['expectedCost']);
+            $forms[] = $form->setValues(['name' => $name, 'homePort' => self::VENICE]);
+        }
+        $this->client->submit($forms[0]);
+        self::assertResponseRedirects();
+        $this->client->submit($forms[0]);
+        self::assertResponseRedirects();
+        $this->client->submit($forms[1]);
+        self::assertResponseStatusCodeSame(422);
+        self::assertSelectorTextContains('[role="alert"]', 'fee has changed');
+        self::assertSame(100000, static::getContainer()->get(FleetBank::class)->balance((int) $user->getId()));
+        self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$user->getId()]));
+    }
+
+    public function testBankAuditCatchesOpeningCreditAndMissingTail(): void
+    {
+        $user = $this->user('Balance checks');
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
+        $audit = static::getContainer()->get(LedgerAudit::class);
+        $this->fundBank($user, 0);
+        self::assertSame([], $audit->checkAll());
+        $this->postJson(self::DEPOSIT, self::ORDER);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], $audit->checkAll());
+        $where = ['user_id' => $user->getId()];
+        $this->db()->executeStatement('UPDATE fleet_bank_entry SET balance_after = balance_after + 800 WHERE user_id = ?', [$user->getId()]);
+        $this->db()->executeStatement('UPDATE fleet_bank SET balance_minor = balance_minor + 800 WHERE user_id = ?', [$user->getId()]);
+        self::assertNotEmpty($audit->checkAll());
+        $this->db()->executeStatement('UPDATE fleet_bank_entry SET balance_after = balance_after - 800 WHERE user_id = ?', [$user->getId()]);
+        $this->db()->update('fleet_bank', ['balance_minor' => 101, 'revision' => 20], $where);
+        self::assertStringContainsString('Unbalanced fleet bank', implode(' ', $audit->checkAll()));
     }
 
     public function testCommissionOnceAndKeepAdmiral(): void

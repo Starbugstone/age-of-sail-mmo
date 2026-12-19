@@ -14,7 +14,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
  * @phpstan-type MovementRow array{town_walk?:array<string,mixed>|null,id: int, user_id: int|null, captain_id?: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, refits?: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, cast_ground?:string|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
- * @phpstan-type Candidate array{town:array<string,mixed>|null,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: Plan, hailing: bool}
+ * @phpstan-type Candidate array{town:array<string,mixed>|null,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, refits:int, plan: Plan, hailing: bool}
  */
 final class MovementStore
 {
@@ -163,7 +163,7 @@ final class MovementStore
     public function liveInScene(string $sceneId, int $nowMs, int $exceptActorId, bool $withGuests): array
     {
         $rows = $this->db->fetchAllAssociative(
-            'SELECT m.id, m.town_walk, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.plan, COALESCE(c.name, u.display_name) AS display_name
+            'SELECT m.id, m.town_walk, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.refits, m.plan, COALESCE(c.name, u.display_name) AS display_name
              FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id LEFT JOIN captain c ON c.id = m.captain_id
              WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.($withGuests ? '' : ' AND m.guest_key IS NULL').'
              ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
@@ -171,6 +171,7 @@ final class MovementStore
         );
 
         return array_map(static fn (array $r): array => [
+            'refits' => (int) $r['refits'],
             'town' => null === $r['town_walk'] ? null : Json::decode((string) $r['town_walk']),
             'hailing' => (int) $r['hail_target'] === $exceptActorId && (int) $r['hail_until_ms'] > $nowMs,
             'actorId' => (int) $r['id'],

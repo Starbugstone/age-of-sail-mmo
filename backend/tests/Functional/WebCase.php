@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Captain\CaptainStore;
+use App\Economy\CommandKey;
+use App\Economy\FleetBank;
 use App\Entity\User;
 use App\Tests\Factory;
 use Symfony\Bundle\FrameworkBundle\KernelBrowser;
@@ -40,6 +43,28 @@ abstract class WebCase extends WebTestCase
     protected function sendJson(string $method, string $uri, array $body, array $server = []): void
     {
         $this->client->request($method, $uri, server: ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', ...$server], content: json_encode($body, \JSON_THROW_ON_ERROR));
+    }
+
+    /** Seed a fresh fleet with a matching test grant, purse transfer and bank statement. */
+    protected function depositFixture(User $user, int $admiral, int $amount = 600000): void
+    {
+        $store = static::getContainer()->get(CaptainStore::class);
+        $bank = static::getContainer()->get(FleetBank::class);
+        $id = (int) $user->getId();
+        $now = new \DateTimeImmutable('now', new \DateTimeZone('UTC'));
+        $bank->lock($id);
+        foreach (['create' => $amount, 'deposit' => -$amount] as $command => $delta) {
+            $key = CommandKey::of('fixture-bank-'.$command, $command, []);
+            $receipt = $store->insertReceipt($admiral, $key, $command, ['amountMinor' => $amount], 0, $now);
+            $this->db()->insert('ledger_entry', [
+                'captain_id' => $admiral, 'receipt_id' => $receipt, 'account' => 'purse', 'asset' => 'silver',
+                'delta' => $delta, 'balance_after' => max(0, $delta), 'counterparty' => $delta > 0 ? 'grant:start' : 'bank',
+                'occurred_at' => $now->format('Y-m-d H:i:s'),
+            ]);
+            if ('deposit' === $command) {
+                $bank->post($id, $receipt, $amount, 'purse');
+            }
+        }
     }
 
     protected function fundBank(User $user, int $amount = 600000): void

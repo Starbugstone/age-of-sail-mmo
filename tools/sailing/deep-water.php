@@ -230,11 +230,23 @@ $weather = data('ocean/weather.json')['passageSpeedFactor'];
 $ports = array_column(data('economy/settlements.json')['settlements'], null, 'id');
 $hulls = [];
 foreach (glob(__DIR__ . '/../../shared/data/ships/*.json') as $path) {
+    if (basename($path) === 'guns.json') {
+        continue;
+    }
     $hull = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);
     $hulls[$hull['id']] = $hull;
 }
 $result = [];
 foreach ($request['trials'] as $trial) {
+    if (isset($trial['battery'])) {
+        $guns = data('ships/guns.json')['guns'];
+        $kg = 0;
+        foreach ($trial['battery'] as $pair) {
+            [, $calibre] = explode('-', $pair);
+            $kg += 2 * $guns[$calibre]['massKg'];
+        }
+        $trial['loadFraction'] = $kg / $hulls[$trial['hull']]['cargoCapacityKg'];
+    }
     $result[] = replay($trial, $request['orders'], $hulls[$trial['hull']], $weather[$trial['seaState']], $voyage, $gear, $ports);
 }
 echo json_encode($result, JSON_THROW_ON_ERROR), PHP_EOL;

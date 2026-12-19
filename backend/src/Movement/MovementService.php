@@ -29,7 +29,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Waypoint from VoyageCourse
  * @phpstan-import-type VoyageAnswer from VoyageKeeper
  *
- * @phpstan-type RosterEntry array{town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
+ * @phpstan-type RosterEntry array{gunPairs?:int,town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
  */
 final class MovementService
 {
@@ -100,6 +100,11 @@ final class MovementService
             $lease = $now + $tuning->leaseMs;
             $course = null !== $voyage && $resume ? VoyageStore::course($voyage) : null;
             if (null !== $row && null !== $voyage && null !== $course && VoyageStore::SAILING === $voyage['status'] && null !== $voyage['checkpoint']) {
+                // A route may have left and re-entered a trolling lane while nobody
+                // observed the intervening legs. A new lease cannot certify that soak.
+                if ($row['lease_until_ms'] <= $now) {
+                    $row['cast_ms'] = $row['cast_ground'] = null;
+                }
                 [$next, $voyage] = $this->rejoinVoyage($row, $voyage, $course, $epoch, $joinId, $now, $lease);
                 if (null !== $next) {
                     $voyage = $this->clearance($next, $voyage, $now, true);
@@ -501,6 +506,7 @@ final class MovementService
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
         $answer['sea']['fishing'] = $this->boats->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, $this->weather);
+        $answer['sea']['loadPermille'] = $row['load_permille'];
         $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);
         if (isset($row['town_walk']['look'])) {
             $answer['town'] = $row['town_walk'];
@@ -800,6 +806,56 @@ final class MovementService
         ];
 
         return [$next, $voyage];
+    }
+
+    /**
+     * Sample the pilot even when the last plan sent to the browser ended a step ago.
+     * The caller holds the actor and voyage locks.
+     *
+     * @param MovementRow    $row
+     * @param VoyageRow|null $voyage
+     */
+    public function tradingPose(array $row, ?array $voyage, int $now): Pose
+    {
+        return $this->currentPose($voyage, $row, $now)[0];
+    }
+
+    /**
+     * A haul or seizure changes the pilot's inputs halfway through a leg. Keep the
+     * old course up to this instant and start a new revision for the remaining marks.
+     * Both rows are already locked before inventory changes in the same transaction.
+     */
+    public function changeLoad(int $captain, int $load, int $refits, int $now): void
+    {
+        $row = $this->store->lock($captain);
+        if (null === $row || ($load === $row['load_permille'] && $refits === ($row['refits'] ?? 0))) {
+            return;
+        }
+        $voyage = $this->voyages->lock($row['id']);
+        $row['load_permille'] = $load;
+        $row['refits'] = $refits;
+        if (null !== $voyage && VoyageStore::SAILING === $voyage['status']) {
+            [$pose, $state] = $this->currentPose($voyage, $row, $now);
+            if (null === $state || !$state->complete) {
+                throw MovementException::of('not_joined');
+            }
+            if ($state->sailing()) {
+                $marks = array_slice($voyage['waypoints'], $state->index);
+                if (!$marks) {
+                    throw new \LogicException('A sailing course needs a destination.');
+                }
+                $course = new VoyageCourse($row['id'], $row['scene_id'], $voyage['rev'] + 1, $now, $pose, $marks, $voyage['sails'], $row['hull_id'], $load, $refits);
+                $cp = VoyageCheckpoint::start($course);
+                $rev = max($row['revision'], VoyageKeeper::planRev($voyage, $state->checkpoint)) + 1;
+                $plan = $this->keeper->evaluator()->plan($course, $cp, $row['epoch'], $rev, $row['intent_seq']);
+                $row = [...$row, 'revision' => $rev, 'intent' => $plan->intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'updated_at_ms' => $now];
+                $voyage = [...$voyage, 'rev' => $course->rev, 'waypoints' => $marks, 'start_pose' => $pose, 't0_ms' => $now,
+                    'load_permille' => $load, 'refits' => $refits, 'checkpoint' => $cp, 'plan_epoch' => $row['epoch'],
+                    'rev_base' => $rev, 'rev_step' => 0, 'away_sailed_m' => 0.0];
+                $this->voyages->save($this->keeper->withExtent($voyage, $row, $now));
+            }
+        }
+        $this->store->save($row);
     }
 
     /**
@@ -1110,7 +1166,8 @@ final class MovementService
             if ($distance <= $tuning->interestRadiusM) {
                 $visit = $candidate['town'];
                 $town = isset($row['town_walk']['look'],$visit['look']) && $row['town_walk']['port'] === $visit['port'] ? ['town' => $visit] : [];
-                $near[] = [0, $distance, $candidate['actorId'], ['actorId' => $candidate['actorId'], 'kind' => $candidate['kind'], 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $candidate['plan']->toArray(false)] + $town + ($candidate['hailing'] ? ['hailing' => true] : [])];
+                $pairs = Refits::gunPairs($candidate['refits']);
+                $near[] = [0, $distance, $candidate['actorId'], ['actorId' => $candidate['actorId'], 'kind' => $candidate['kind'], 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $candidate['plan']->toArray(false)] + $town + ($pairs ? ['gunPairs' => $pairs] : []) + ($candidate['hailing'] ? ['hailing' => true] : [])];
             }
         }
         $budget = $tuning->voyageRosterStepsPerSync;
@@ -1125,7 +1182,8 @@ final class MovementService
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
             if ($distance <= $tuning->interestRadiusM) {
                 $actorId = $candidate['voyage']['actor_id'];
-                $near[] = [1, $distance, $actorId, ['actorId' => $actorId, 'kind' => Actor::CAPTAIN, 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $plan->toArray(false), 'away' => true] + ($protected ? ['offlineVoyage' => true] : [])];
+                $pairs = Refits::gunPairs($candidate['refits']);
+                $near[] = [1, $distance, $actorId, ['actorId' => $actorId, 'kind' => Actor::CAPTAIN, 'name' => $candidate['name'], 'hullId' => $candidate['hullId'], 'plan' => $plan->toArray(false), 'away' => true] + ($pairs ? ['gunPairs' => $pairs] : []) + ($protected ? ['offlineVoyage' => true] : [])];
             }
         }
         usort($near, static fn (array $a, array $b): int => [$a[0], $a[1], $a[2]] <=> [$b[0], $b[1], $b[2]]);

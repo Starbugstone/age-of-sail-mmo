@@ -1,4 +1,5 @@
-import { cargoCapacityKg, cargoGoods, mass, type Commodity, type Manifest } from './markets';
+import { availableKg } from './armament';
+import { cargoGoods, mass, type Commodity, type Manifest } from './markets';
 
 export type Location = 'hold' | 'entrepot';
 export const slotsPerPage = 18;
@@ -25,9 +26,9 @@ export function inventoryPage(items: Manifest['hold'], requested: number) {
   return { page, pages, total, stacks };
 }
 
-export function transferLimit(cargo: Pick<Manifest, Location>, from: Location, item: Commodity) {
+export function transferLimit(cargo: Pick<Manifest, Location | 'refits'>, from: Location, item: Commodity) {
   const available = cargo[from]?.[item.id] ?? 0;
-  const room = from === 'hold' ? available : Math.floor((cargoCapacityKg - mass(cargo.hold)) / item.unitMassKg);
+  const room = from === 'hold' ? available : Math.floor((availableKg(cargo) - mass(cargo.hold)) / item.unitMassKg);
   // CommandInput::QUANTITY_MAX applies even when light cargo fills hundreds of stacks.
   return Math.max(0, Math.min(available, room, 10_000));
 }

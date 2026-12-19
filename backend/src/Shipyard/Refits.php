@@ -15,7 +15,13 @@ final class Refits
 {
     public const SWEEPS = 1;
     public const CANVAS = 2;
-    private const FLAGS = ['sweeps' => self::SWEEPS, 'canvas' => self::CANVAS];
+    private const FLAGS = [
+        'sweeps' => self::SWEEPS, 'canvas' => self::CANVAS,
+        'gun-4-1' => 4, 'gun-6-1' => 8,
+        'gun-4-2' => 16, 'gun-6-2' => 32,
+        'gun-4-3' => 64, 'gun-6-3' => 128,
+        'gun-4-4' => 256, 'gun-6-4' => 512,
+    ];
 
     public function __construct(private readonly CaptainCatalog $catalog)
     {
@@ -37,6 +43,16 @@ final class Refits
         return array_keys(array_filter(self::FLAGS, static fn (int $bit): bool => 0 !== ($flags & $bit)));
     }
 
+    public static function gunPairs(int $flags): int
+    {
+        return count(self::names($flags & ~(self::SWEEPS | self::CANVAS)));
+    }
+
+    public function mass(?CaptainState $captain): int
+    {
+        return $this->catalog->guns()->mass(array_keys($captain->items ?? []));
+    }
+
     public function purchase(CaptainState $captain, string $port, string $item, int $total): Effects
     {
         if (!self::known($item)) {
@@ -45,6 +61,7 @@ final class Refits
         if ($captain->owns($item)) {
             throw new MarketRefusal('already_fitted', 'Already fitted. Refresh the shipyard.');
         }
+        $this->catalog->guns()->check($captain->activeHull, array_keys($captain->items), $item);
         $price = $this->catalog->itemPrice($item);
         if (null === $price || $price <= 0 || $price !== $total) {
             throw new MarketRefusal('price_changed', 'Refit price changed. Reload the game for current prices.');

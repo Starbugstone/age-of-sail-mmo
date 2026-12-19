@@ -60,6 +60,82 @@ final class VoyageTest extends WebCase
         $this->clock = static::mockTime('2026-12-13 12:00:00 UTC');
     }
 
+    public function testTrollingHaulChangesThePilotLoadAndSurvivesRejoin(): void
+    {
+        $owner = $this->user('Swordfish skipper');
+        $epoch = $this->atSea($owner, -186846, 802618);
+        $actor = $this->actorId($owner);
+        $this->setVoyage($owner, $epoch, [['x' => -170179, 'z' => 794825]]);
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(15);
+        $order = ['commodity' => 'fresh-fish', 'units' => 1, 'epoch' => $epoch, 'side' => 'cast', 'commandId' => 'trolling-cast-01'];
+        $this->postJson('/api/v1/markets/gn-3174742', $order);
+        self::assertResponseIsSuccessful();
+        for ($i = 0; $i < 9; ++$i) {
+            $this->clock->sleep(10);
+            $this->sync($owner, $epoch);
+        }
+        $this->postJson('/api/v1/markets/gn-3174742', [...$order, 'side' => 'haul', 'commandId' => 'trolling-haul-01']);
+        self::assertResponseIsSuccessful();
+        $course = $this->course($owner);
+        self::assertSame(2, $course->rev);
+        self::assertGreaterThan(0, $course->loadPermille);
+        self::assertSame($course->loadPermille, (int) $this->db()->fetchOne('SELECT load_permille FROM movement_actor WHERE id = ?', [$actor]));
+        $this->clock->sleep(90);
+        $joined = $this->join($owner);
+        $expected = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $course->t0 + 90000);
+        self::assertSame($expected->pose->toArray(), self::arr(self::arr($joined['plan'])['start']));
+    }
+
+    public function testAnUnobservedTrollingExcursionCannotPreserveSoakTime(): void
+    {
+        $owner = $this->user('Trolling captain');
+        $epoch = $this->atSea($owner, -186846, 802618);
+        $actor = $this->actorId($owner);
+        $this->db()->update('movement_actor', ['cast_ms' => self::T0, 'cast_ground' => 'lane-venice-istria'], ['id' => $actor]);
+        $this->setVoyage($owner, $epoch, [['x' => -186846, 'z' => 799618], ['x' => -186846, 'z' => 802618]]);
+        self::assertResponseIsSuccessful();
+        self::assertSame(self::T0, (int) $this->db()->fetchOne('SELECT cast_ms FROM movement_actor WHERE id = ?', [$actor]));
+        $this->clock->sleep(3600);
+        $join = $this->join($owner);
+        self::assertSame('arrived', self::arr($join['voyage'])['status']);
+        self::assertNull($this->db()->fetchOne('SELECT cast_ms FROM movement_actor WHERE id = ?', [$actor]));
+    }
+
+    public function testCargoSeizureStartsANewCourseAtTheOldPilotPose(): void
+    {
+        $owner = $this->user('Loaded trader');
+        $epoch = self::int($this->join($owner)['epoch']);
+        $actor = $this->actorId($owner);
+        $captain = (int) $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE id = ?', [$actor]);
+        $this->postJson('/api/v1/markets/gn-3164603', ['commodity' => 'grain', 'units' => 5, 'side' => 'buy', 'maxTotal' => 1500, 'epoch' => $epoch, 'commandId' => 'load-before-passage']);
+        self::assertResponseIsSuccessful();
+        $this->moveToIonian($actor);
+        $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        self::assertResponseIsSuccessful();
+        $old = $this->course($owner);
+        $this->clock->sleep(8);
+        $then = self::T0 + 8000;
+        $expected = $this->evaluator()->at($old, VoyageCheckpoint::start($old), $then);
+        $container = static::getContainer();
+        $store = $container->get(\App\Captain\CaptainStore::class);
+        $locked = $store->lock($captain, (int) $owner->getId());
+        self::assertNotNull($locked);
+        $state = $store->loadLocked($locked, 'Loaded trader');
+        $loss = $container->get(\App\Faction\TollRules::class)->seizure($state->hold, 'Pirates');
+        $container->get(\App\Market\MarketService::class)->settleToll($state, $loss, \App\Economy\CommandKey::of('server:toll:test', 'toll', []), $this->clock->now());
+        $course = $this->course($owner);
+        self::assertSame($old->rev + 1, $course->rev);
+        self::assertSame($then, $course->t0);
+        self::assertSame($expected->pose->toArray(), $course->start->toArray());
+        self::assertLessThan($old->loadPermille, $course->loadPermille);
+        self::assertSame($course->loadPermille, (int) $this->db()->fetchOne('SELECT load_permille FROM movement_actor WHERE id = ?', [$actor]));
+        $this->clock->sleep(900);
+        $joined = $this->join($owner);
+        $expected = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $then + 900000);
+        self::assertSame($expected->pose->toArray(), self::arr(self::arr($joined['plan'])['start']));
+    }
+
     public function testAThreeHourVoyageIsWhereTheTimeAwayPutsIt(): void
     {
         $user = $this->user('Zheng Yi Sao');

@@ -10,6 +10,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import { STOWED_SWEEPS } from '@aos/contracts';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
+import { createBattery } from './hullOrnaments';
 import { createShipDetail } from './shipDetail';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { createSmoulder } from './smoulder';
@@ -247,6 +248,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     let smoulder: ReturnType<typeof createSmoulder> | undefined;
     let trim: ReturnType<typeof trimCloth> | undefined;
     let brightness = 0;
+    const battery = createBattery({ root, spec });
     const turn = Quaternion.Identity();
     const up = Vector3.Up();
     return {
@@ -255,6 +257,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       get damageFraction() {
         return cloth?.damage ?? 0;
       },
+      setGunPairs: battery.setGunPairs,
       inspectCrew: () => crew.inspect(),
       get pose() {
         return currentPose;
@@ -334,6 +337,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         }
       },
       dispose() {
+        battery.dispose();
         smoulder?.dispose();
         sweeps?.dispose();
         assets.dispose();

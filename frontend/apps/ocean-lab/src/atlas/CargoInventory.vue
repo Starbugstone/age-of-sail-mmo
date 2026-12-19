@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import CargoSlots from '../CargoSlots.vue';
 import { inventoryPage, slotsPerPage, transferLimit, type Location } from './inventory';
-import { cargoCapacityKg, costRecorded, mass, paidEach, type Manifest } from './markets';
+import { availableKg, armamentKg } from './armament';
+import { costRecorded, mass, paidEach, type Manifest } from './markets';
 
 const props = defineProps<{
   cargo: Manifest;
@@ -14,6 +15,7 @@ const emit = defineEmits<{ transfer: [commodity: string, side: 'store' | 'withdr
 const selected = ref('');
 const pages = ref({ hold: 0, entrepot: 0 });
 const quantity = ref<number | string>(1);
+const cargoCapacityKg = computed(() => availableKg(props.cargo));
 const weight = computed(() => mass(props.cargo.hold));
 const format = (n: number) => n.toLocaleString('en');
 const panels = computed(() => {
@@ -86,6 +88,7 @@ watch(
         <div v-if="panel.where === 'hold'" class="load">
           <span>{{ format(weight) }} / {{ format(cargoCapacityKg) }} kg</span>
           <span>{{ format(cargoCapacityKg - weight) }} kg free</span>
+          <span v-if="armamentKg(cargo.refits)">Guns use {{ format(armamentKg(cargo.refits)) }} kg</span>
           <meter :max="cargoCapacityKg" :value="weight" aria-label="Hold weight in kilograms"></meter>
         </div>
         <p v-else class="shared">Your private store, available at every port.</p>

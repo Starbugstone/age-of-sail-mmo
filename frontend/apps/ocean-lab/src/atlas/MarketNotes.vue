@@ -1,4 +1,8 @@
 <script setup lang="ts">
+import { useReportTime } from './reportTime';
+import HarbourLine from './HarbourLine.vue';
+import PortBulletin from './PortBulletin.vue';
+import type { PortBulletin as PortNews } from './portNews';
 import { bulletin, type FoodReport } from './foodNews';
 import { onMounted, ref } from 'vue';
 import { noteMaxPriceMinor } from '@shared/data/economy/market-book.json';
@@ -14,7 +18,13 @@ const props = defineProps<{
   bookChange?: string;
   initialRecipient?: string;
 }>();
-const emit = defineEmits<{ news: [string]; open: [boolean]; rumours: [string[]]; reports: [FoodReport[], number?] }>();
+const emit = defineEmits<{
+  news: [string];
+  open: [boolean];
+  rumours: [string[]];
+  bulletin: [PortNews | null];
+  reports: [FoodReport[], number?];
+}>();
 const dialog = ref<HTMLDialogElement>();
 const recipient = ref('');
 const port = ref(props.town?.id ?? '*');
@@ -23,11 +33,13 @@ const book = ref<MarketBook>();
 const offers = ref<Offer[]>([]);
 const rumours = ref<string[]>([]);
 const reports = ref<FoodReport[]>([]);
+const log = ref<PortNews | null>(null);
 const busy = ref(false);
 const notice = ref('');
 const pending = ref<NoteOrder>();
 const townName = (id: string) => towns.find((t) => t.id === id)?.name ?? id;
-const stamp = (ms: number) => new Date(ms).toISOString().replace('T', ' ').replace('Z', ' UTC');
+const issued = ref<number>();
+const { age: stamp } = useReportTime(() => issued.value);
 
 async function refresh(order?: NoteOrder) {
   if (busy.value) return;
@@ -42,10 +54,17 @@ async function refresh(order?: NoteOrder) {
         ? 'Updated entries · ' + result.entries
         : 'Offer sent. Ask the other captain to refresh.';
     }
-    const news = await read<{ offers: Offer[]; rumours: string[]; reports?: FoodReport[]; serverTimeMs?: number }>(
-      'market-notes',
-    );
+    const news = await read<{
+      offers: Offer[];
+      rumours: string[];
+      reports?: FoodReport[];
+      serverTimeMs?: number;
+      bulletin?: PortNews | null;
+    }>('market-notes');
+    issued.value = news.serverTimeMs;
     offers.value = news.offers;
+    log.value = news.bulletin && news.bulletin.port === props.town?.id ? news.bulletin : null;
+    emit('bulletin', log.value);
     rumours.value = news.rumours;
     reports.value = news.reports ?? [];
     emit('reports', reports.value, news.serverTimeMs);
@@ -61,6 +80,7 @@ async function refresh(order?: NoteOrder) {
         }
       }
       book.value = updated;
+      issued.value = updated.serverTimeMs;
     }
   } catch (error) {
     if (error instanceof OrderRefused) pending.value = undefined;
@@ -82,12 +102,18 @@ onMounted(() => {
 </script>
 <template>
   <button v-if="!town" @click="open">Market notes</button>
-  <aside v-else-if="bookChange && !dialog?.open" aria-label="Docking news">
-    <strong>{{ bookChange }} · {{ town.name }}</strong>
+  <aside
+    v-else-if="
+      town && (bookChange || log?.arrivals.length || log?.storms.length || log?.relief.length) && !dialog?.open
+    "
+    aria-label="Docking news"
+  >
+    <strong v-if="bookChange">{{ bookChange }} · {{ town.name }}</strong>
     <div v-if="seaNews?.length">{{ seaNews.length }} updates brought ashore</div>
     <div v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{ bulletin(reports[0]) }}</div>
     <div v-else-if="reports.length">Food shortages reported · Ask at the tavern</div>
-    <div v-else-if="rumours.length">{{ rumours[0] }}</div>
+    <div v-else-if="rumours.length && !log?.arrivals.length">{{ rumours[0] }}</div>
+    <HarbourLine v-if="log" :news="log" />
   </aside>
   <dialog ref="dialog" aria-label="Market notes" @keydown.stop @close="emit('open', false)">
     <button class="close" @click="dialog?.close()">Close notes</button>
@@ -98,6 +124,7 @@ onMounted(() => {
       <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
     </details>
     <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index) }}</p>
+    <PortBulletin v-if="log" :news="log" />
     <p v-for="line in rumours" :key="line">{{ line }}</p>
     <h3>Market notes</h3>
     <p>Meet at the same quay or within hail range. Only newer entries pass between allies.</p>

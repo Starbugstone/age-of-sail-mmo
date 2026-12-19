@@ -14,6 +14,26 @@ use PHPUnit\Framework\TestCase;
 
 final class RefitsTest extends TestCase
 {
+    public function testFullBrigBatteryUsesCrewAndCargoAndLowersTopSpeed(): void
+    {
+        $yard = new Refits(Captains::catalog());
+        $data = new MovementData(\dirname(__DIR__, 4).'/shared/data');
+        $captain = Captains::state(30000);
+        foreach (['gun-4-1' => 6400, 'gun-6-2' => 9600, 'gun-4-3' => 6400] as $item => $price) {
+            $captain = $yard->purchase($captain, 'gn-3164603', $item, $price)->applyTo($captain);
+        }
+        self::assertSame(5040, $yard->mass($captain));
+        self::assertSame(3, Refits::gunPairs(Refits::of($captain)));
+        $hull = $data->hull($captain->activeHull);
+        self::assertNotNull($hull);
+        $speed = Sailing::passageTarget($hull, $data->voyage(), $yard->mass($captain) / $hull->cargoCapacityKg, 10, 'breeze', 'full', 0.65);
+        self::assertEqualsWithDelta(6.356480849, $speed, 1e-8);
+        self::assertLessThan(Sailing::passageTarget($hull, $data->voyage(), 0, 10, 'breeze', 'full', 0.65), $speed);
+        $this->expectException(MarketRefusal::class);
+        $this->expectExceptionMessage('station');
+        $yard->purchase($captain, 'gn-3164603', 'gun-4-4', 6400);
+    }
+
     public function testOneDebitPerFittingAndIndependentEffectsOnTheBrig(): void
     {
         $yard = new Refits(Captains::catalog());

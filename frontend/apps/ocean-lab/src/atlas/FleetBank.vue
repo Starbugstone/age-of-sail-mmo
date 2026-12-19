@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useReportTime } from './reportTime';
 import { computed, ref } from 'vue';
 import { dock } from './harbour';
 import { newCommandId, OrderRefused, read } from './marketRequest';
@@ -6,6 +7,7 @@ import { newCommandId, OrderRefused, read } from './marketRequest';
 const props = defineProps<{ epoch: number | undefined; berth?: string; externalButton?: boolean }>();
 const emit = defineEmits<{ open: [boolean] }>();
 type Statement = {
+  serverTimeMs: number;
   balanceMinor: number;
   purseMinor: number;
   withdrawFeeBp: number;
@@ -14,6 +16,7 @@ type Statement = {
 type Transfer = { side: 'deposit' | 'withdraw'; commandId: string; epoch: number; amountMinor: number };
 const dialog = ref<HTMLDialogElement>();
 const statement = ref<Statement>();
+const { age } = useReportTime(() => statement.value?.serverTimeMs);
 const pending = ref<{ transfer: Transfer; berth?: string }>();
 const amount = ref('');
 const busy = ref(false);
@@ -97,11 +100,11 @@ defineExpose({ open });
           Withdraw
         </button>
       </div>
-      <h3>Recent movements · UTC</h3>
+      <h3>Recent movements</h3>
       <p v-if="!statement.recent.length">No movements yet.</p>
       <ol>
         <li v-for="(line, i) in statement.recent" :key="i">
-          {{ line.created_at }} · {{ line.captain }} ·
+          {{ age(Date.parse(line.created_at.replace(' ', 'T') + 'Z')) }} · {{ line.captain }} ·
           {{
             line.counterparty === 'sink:fee'
               ? 'Fee'

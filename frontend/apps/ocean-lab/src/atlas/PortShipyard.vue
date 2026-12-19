@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import { msToKnots } from '@aos/contracts';
-import { currentDraft } from '@aos/sailing-model';
+import { armamentKg, brigBattery, fittingProblem, gunCrew, gunPairs, pairs } from './armament';
+import { currentDraft, passageTarget, polarFactor } from '@aos/sailing-model';
 import { newCommandId, OrderRefused, requestMarket } from './marketRequest';
 import {
   fittedBrig,
@@ -36,6 +37,29 @@ const busy = ref(false),
 const hull = computed(() => fittedBrig(board.value?.refits ?? []));
 const stock = fittedBrig([]),
   equipped = fittedBrig(fittings);
+const mounted = computed(() => pairs.filter((p) => board.value?.refits.includes(p.id)));
+const gunKg = computed(() => armamentKg(board.value?.refits));
+const loadKg = computed(() => gunKg.value + (board.value?.cargoKg ?? 0));
+const nextStation = computed(() => gunPairs(board.value?.refits ?? []) + 1);
+const battery = computed(() =>
+  pairs
+    .filter((p) => p.station === nextStation.value && p.station <= brigBattery.slotsPerSide)
+    .map((p) => ({ ...p, problem: board.value ? fittingProblem(board.value.refits, board.value.cargoKg, p.id) : '' })),
+);
+function speed(kg: number) {
+  const ship = hull.value;
+  const target = passageTarget(
+    {
+      hull: ship,
+      wind: { fromRad: Math.PI / 2, speedMs: 10 },
+      seaState: 'breeze',
+      loadFraction: kg / ship.cargoCapacityKg,
+    },
+    'full',
+    polarFactor(ship, Math.PI / 2),
+  );
+  return msToKnots(target).toFixed(2) + ' kn';
+}
 const silver = (n: number) => (n / 100).toFixed(2) + ' silver';
 const rowing = (ship: typeof stock) => msToKnots(ship.rowingSpeedMs).toFixed(2) + ' kn';
 const acceleration = (ship: typeof stock) => ship.accelTimeSec.toFixed(2) + ' s';
@@ -89,6 +113,7 @@ function fit(item: Refit) {
     error.value ||
     !board.value ||
     board.value.refits.includes(item) ||
+    fittingProblem(board.value.refits, board.value.cargoKg, item) ||
     board.value.purse < prices[item]
   )
     return;
@@ -113,6 +138,14 @@ onMounted(() => load());
             d="M38 17h30l6 19H31q10-10 7-19ZM29 41h48l4 30H23q9-15 6-30ZM90 28h26l5 15H85q7-7 5-15ZM84 48h38l5 23H78q8-11 6-23Z"
           />
         </g>
+        <circle
+          v-for="pair in mounted"
+          :key="pair.id"
+          :cx="53 + 21 * (pair.station - 1)"
+          cy="85"
+          r="3"
+          fill="#141414"
+        />
         <path
           v-if="board?.refits.includes('sweeps')"
           d="M50 85 34 100m31-15-16 15m31-15-16 15m31-15-16 15m31-15-16 15"
@@ -127,12 +160,11 @@ onMounted(() => load());
         </p>
         <p>
           Hold <template v-if="board">{{ board.cargoKg.toLocaleString('en') }} / </template
-          >{{ hull.cargoCapacityKg.toLocaleString('en') }} kg
+          >{{ (hull.cargoCapacityKg - gunKg).toLocaleString('en') }} kg
         </p>
         <p>
           Draft
-          <template v-if="board"
-            >{{ currentDraft(hull, board.cargoKg / hull.cargoCapacityKg).toFixed(2) }} m now · </template
+          <template v-if="board">{{ currentDraft(hull, loadKg / hull.cargoCapacityKg).toFixed(2) }} m now · </template
           >{{ hull.draftLoadedM }} m laden
         </p>
       </div>
@@ -166,7 +198,40 @@ onMounted(() => load());
         <span v-else>{{ silver(prices[id]) }}</span>
       </article>
     </div>
-    <small>Permanent fittings · Ratings shown for an empty brig. Cargo slows acceleration.</small>
+    <div class="battery">
+      <h3>Gun deck</h3>
+      <p v-if="board" data-testid="gun-stations">
+        {{ mounted.length }} / {{ brigBattery.slotsPerSide }} pairs · {{ gunCrew(board.refits) }} /
+        {{ brigBattery.gunCrew }} gunners · {{ gunKg.toLocaleString('en') }} kg fitted
+      </p>
+      <p v-if="mounted.length">{{ mounted.map((p) => p.gun.name).join(' · ') }}</p>
+      <small
+        >Each permanent fitting adds one cannon per side. Weight reduces hold space and speed. Firing is
+        unavailable.</small
+      >
+    </div>
+    <div v-if="battery.length" class="offers">
+      <article v-for="pair in battery" :key="pair.id">
+        <h3>{{ pair.gun.name }} pair</h3>
+        <p>{{ pair.crew }} gunners · {{ pair.massKg.toLocaleString('en') }} kg</p>
+        <p>{{ pair.gun.rangeM }} m range · {{ pair.gun.reloadSec }} s reload</p>
+        <strong v-if="!pair.problem" class="rating">{{ speed(loadKg) }} → {{ speed(loadKg + pair.massKg) }}</strong>
+        <template v-if="board && !inspection">
+          <button :disabled="busy || !!error || board.purse < pair.price || !!pair.problem" @click="fit(pair.id)">
+            Fit {{ pair.gun.name }} pair · <span>{{ silver(pair.price) }}</span>
+          </button>
+          <small v-if="pair.problem">{{ pair.problem }}</small>
+          <small v-else-if="board.purse < pair.price">{{ silver(pair.price - board.purse) }} short</small>
+          <small v-else>{{ silver(board.purse - pair.price) }} left after fitting</small>
+        </template>
+        <span v-else>{{ silver(pair.price) }}</span>
+      </article>
+    </div>
+    <p v-else class="installed">All gun stations fitted.</p>
+    <small
+      >Gun speeds assume current cargo and a 10 m/s beam wind under full sail. Oar and canvas ratings assume an empty
+      brig.</small
+    >
   </section>
 </template>
 <style scoped>
@@ -210,6 +275,13 @@ svg {
 [role='alert'] {
   color: #ffc5a4;
   margin-bottom: 0.6em;
+}
+.battery {
+  display: grid;
+  gap: 0.3em;
+  margin: 1em 0 0.6em;
+  border-top: 1px solid #b996617a;
+  padding-top: 0.8em;
 }
 .offers {
   display: grid;

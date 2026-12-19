@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { availableKg } from './armament';
 import { stockId, catchBonus } from './fishCatch';
 import { age } from './marketBook';
 import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue';
@@ -8,7 +9,6 @@ import PinToggle from './PinToggle.vue';
 import { towns } from './directory';
 import { ladderProceeds, townKm, type Buyer } from './leads';
 import {
-  cargoCapacityKg,
   boardLine,
   costShare,
   lotLimits,
@@ -103,7 +103,7 @@ const stock = computed(() => (line.value ? (props.board.stock[stockId(id.value)]
 const prices = computed(() => posted(props.board, id.value));
 const held = computed(() => props.board.hold[id.value] ?? 0);
 const cost = computed(() => props.board.cost?.hold[id.value] ?? null);
-const freeKg = computed(() => Math.max(0, cargoCapacityKg - mass(props.board.hold)));
+const freeKg = computed(() => Math.max(0, availableKg(props.board) - mass(props.board.hold)));
 /** The lead buyer for the chosen destination, if it is one. */
 const chosenLead = computed(() => props.buyers.find((b) => b.port === choice.value) ?? null);
 /**

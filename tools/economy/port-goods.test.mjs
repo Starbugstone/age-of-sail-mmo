@@ -78,3 +78,17 @@ test('freight pairs matching cargo across shuttles and the last leg home, exclud
     2: { 0: 16, 3: 16, 4: 16, 1: 16 },
   });
 });
+
+test('naval stores add regional makers and independent major port orders without displacing existing cargo', () => {
+  const ordinary = build({ ...sources, catalogue: { ...sources.catalogue, goods: sources.catalogue.goods.filter((g) => !g.supplyRanks) } });
+  for (const { id, rank } of sources.towns) {
+    for (const role of ['makes', 'wants']) {
+      assert.deepEqual(table[id][role].filter((g) => g !== 'powder' && g !== 'shot'), ordinary[id][role], id);
+    }
+    if (rank > 1) assert.ok(!table[id].wants.some((g) => g === 'powder' || g === 'shot'));
+  }
+  assert.ok(table['gn-3164603'].makes.includes('shot'));
+  assert.ok(table['gn-3164603'].wants.includes('powder'));
+  assert.ok(table['gn-3128760'].makes.includes('powder'));
+  assert.ok(table['gn-3128760'].wants.includes('shot'));
+});

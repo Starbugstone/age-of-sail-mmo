@@ -1,7 +1,9 @@
 import { expect, test } from './support/lab';
 
 test.use({ viewport: { width: 1100, height: 720 } });
-test('a solo captain refits the brig in Venice, boards it, and keeps both fittings after reload', async ({ page }) => {
+test('a solo captain refits the brig in Venice, boards it, and keeps refits and paired guns after reload', async ({
+  page,
+}) => {
   // Two sea and town loads with software WebGL on a shared runner.
   test.setTimeout(9 * 60_000);
   const yard = page.getByRole('dialog', { name: 'shipyard' });
@@ -27,6 +29,10 @@ test('a solo captain refits the brig in Venice, boards it, and keeps both fittin
   await yard.getByRole('button', { name: 'Fit light canvas · 85.00 silver' }).click();
   await expect(yard.getByRole('status')).toContainText('Light canvas fitted for 85.00 silver');
   await expect(yard).toContainText('Purse 160.00 silver');
+  await yard.getByRole('button', { name: 'Fit 4-pounder pair · 64.00 silver' }).click();
+  await expect(yard.getByTestId('gun-stations')).toContainText('1 / 3 pairs · 6 / 20 gunners · 1,440 kg fitted');
+  await expect(yard).toContainText('Purse 96.00 silver');
+  await expect.poll(() => yard.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await yard.getByRole('button', { name: 'Back to town' }).click();
   await page.getByTestId('port-board').click();
   await expect(page.getByText('Fitted · Long sweeps · Light canvas')).toBeVisible({ timeout: 90000 });
@@ -34,8 +40,9 @@ test('a solo captain refits the brig in Venice, boards it, and keeps both fittin
   await page.setViewportSize({ width: 1100, height: 720 });
   await page.reload();
   await dock();
-  await expect(yard).toContainText('Purse 160.00 silver');
+  await expect(yard).toContainText('Purse 96.00 silver');
+  await expect(yard.getByTestId('gun-stations')).toContainText('1 / 3 pairs · 6 / 20 gunners · 1,440 kg fitted');
   await expect(yard.getByText('✓ Fitted')).toHaveCount(2);
-  await expect(yard.getByRole('button', { name: /^Fit / })).toHaveCount(0);
+  await expect(yard.getByRole('button', { name: /^Fit (long sweeps|light canvas)/ })).toHaveCount(0);
   await page.screenshot({ path: 'lab-captures/shipyard/venice-fitted.png' });
 });

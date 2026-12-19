@@ -71,6 +71,7 @@
     {% if overview.canCommission %}
     {% if errors.form is defined %}<p class="notice error" role="alert">{{ errors.form }}</p>{% endif %}
     <form method="post" action="{{ path('app_captains_commission') }}" class="stack" novalidate>
+        <input type="hidden" name="expectedCost" value="{{ commissionCost }}">
         <input type="hidden" name="commandId" value="{{ commandId }}">
         <label>Captain's name
             <span class="hint">3 to 24 letters, numbers, spaces, apostrophes and hyphens. Other players see this name on your ship.</span>

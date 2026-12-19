@@ -91,9 +91,9 @@ final class MarketController
     }
 
     #[Route('/bank', methods: ['GET'])]
-    public function bank(#[CurrentUser] User $user, Request $request, FleetBank $bank, CaptainQuery $query): JsonResponse
+    public function bank(#[CurrentUser] User $user, Request $request, FleetBank $bank, CaptainQuery $query, \Psr\Clock\ClockInterface $clock): JsonResponse
     {
-        return $this->respond($user, $request, fn (int $id, ?int $captain) => $bank->statement($id, $captain, $query));
+        return $this->respond($user, $request, fn (int $id, ?int $captain) => $bank->statement($id, $captain, $query) + ['serverTimeMs' => (int) $clock->now()->format('Uv')]);
     }
 
     #[Route('/bank/{side}', requirements: ['side' => 'deposit|withdraw'], methods: ['POST'])]

@@ -118,12 +118,17 @@ final class FoodMarketTest extends WebCase
         $receipt = $this->json()['receipt'];
         $after = $market->listings(self::PORT, 1);
         self::assertSame(25, $after['grain']['stock']);
+        $relief = static fn () => static::getContainer()->get(\App\Market\PortNews::class)->issue(self::PORT, (int) $first->getId(), (int) $clock->now()->format('Uv'))['relief'];
+        $news = [['port' => self::PORT, 'good' => 'grain', 'observedAt' => (int) $clock->now()->format('Uv')]];
+        self::assertSame($news, $relief());
+        $clock->sleep(1);
         self::assertArrayNotHasKey('cause', $after['fresh-fish']['line']);
         foreach (FoodStores::IDS as $id) {
             self::assertSame($before[$id]['revision'] + 1, $after[$id]['revision']);
         }
         $this->postJson('/api/v1/markets/'.self::PORT, $grain);
         self::assertSame($receipt, $this->json()['receipt']);
+        self::assertSame($news, $relief());
         $this->client->loginUser($second);
         $this->postJson('/api/v1/markets/'.self::PORT, $sale);
         self::assertSame('price_changed', $this->errorCode());

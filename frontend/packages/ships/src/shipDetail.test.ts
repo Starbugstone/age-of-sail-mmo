@@ -5,7 +5,7 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createHullOrnaments } from './hullOrnaments';
+import { createBattery, createHullOrnaments } from './hullOrnaments';
 import { createShipDetail, shipLodCoverage } from './shipDetail';
 import brig from './specs/hero-merchant.json';
 
@@ -123,4 +123,30 @@ it('skips missing close meshes, honours Low and keeps traffic at one active leve
     expect(traffic.hulls.findIndex((mesh) => mesh.isEnabled())).toBe(distance < 68 ? 0 : distance < 175 ? 1 : 2);
   }
   expect(traffic.material.pluginManager?.getPlugin('Ship detail')).toBeFalsy();
+});
+
+it('fits matched gun ports on both sides, shares one draw and releases replaced gear', () => {
+  const { scene, root, detail } = fixture(true);
+  detail.update(40, 'high', true);
+  const battery = createBattery({ root, spec: brig });
+  const materials = scene.materials.length;
+  expect(battery.setGunPairs(0)).toBe(false);
+  expect(battery.setGunPairs(1)).toBe(true);
+  const first = scene.getMeshByName('Fitted broadside')!;
+  const bounds = first.getBoundingInfo().boundingBox;
+  expect(bounds.minimum.x).toBeLessThan(-brig.beamM / 2);
+  expect(bounds.maximum.x).toBeCloseTo(-bounds.minimum.x);
+  const vertices = first.getTotalVertices();
+  expect(battery.setGunPairs(1)).toBe(false);
+  expect(battery.setGunPairs(3)).toBe(true);
+  expect(first.isDisposed()).toBe(true);
+  const full = scene.getMeshByName('Fitted broadside')!;
+  expect(full.getTotalVertices()).toBe(vertices * 3);
+  expect(full.parent).toBe(root);
+  expect(full.isEnabled()).toBe(true);
+  detail.update(400, 'high', true);
+  expect(full.isEnabled()).toBe(false);
+  battery.dispose();
+  expect(scene.getMeshByName('Fitted broadside')).toBeNull();
+  expect(scene.materials).toHaveLength(materials);
 });

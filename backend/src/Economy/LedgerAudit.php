@@ -126,7 +126,8 @@ final class LedgerAudit
                     SUM(IF(b.counterparty = 'purse', b.delta, 0)) AS transfer,
                     SUM(IF(b.counterparty = 'sink:fee', b.delta, 0)) AS fee,
                     SUM(IF(b.counterparty = 'sink:commission', b.delta, 0)) AS cost,
-                    SUM(IF(b.revision > 1 AND (prev.revision IS NULL OR CAST(b.balance_after AS SIGNED) <> CAST(prev.balance_after AS SIGNED) + b.delta), 1, 0)
+                    SUM(IF(b.revision = 1 AND CAST(b.balance_after AS SIGNED) <> b.delta, 1, 0)
+                      + IF(b.revision > 1 AND (prev.revision IS NULL OR CAST(b.balance_after AS SIGNED) <> CAST(prev.balance_after AS SIGNED) + b.delta), 1, 0)
                       + IF(b.revision = f.revision AND b.balance_after <> f.balance_minor, 1, 0)) AS broken,
                     (SELECT SUM(l.delta) FROM ledger_entry l WHERE l.receipt_id = r.id AND l.account = 'purse') AS purse
              FROM action_receipt r JOIN captain c ON c.id = r.captain_id
@@ -145,6 +146,16 @@ final class LedgerAudit
                 || (int) $row['fee'] !== -$fee || (int) $row['cost'] !== -$cost) {
                 $problems[] = 'Unbalanced bank receipt '.$row['id'];
             }
+        }
+        // Check the header even when its revision has no corresponding receipt.
+        foreach ($this->db->fetchFirstColumn(
+            'SELECT DISTINCT f.user_id FROM captain c JOIN fleet_bank f ON f.user_id = c.user_id
+             LEFT JOIN fleet_bank_entry last_entry ON last_entry.user_id = f.user_id
+               AND last_entry.revision = (SELECT MAX(e.revision) FROM fleet_bank_entry e WHERE e.user_id = f.user_id)
+             WHERE c.id BETWEEN ? AND ? AND (f.revision <> COALESCE(last_entry.revision, 0)
+                OR f.balance_minor <> COALESCE(last_entry.balance_after, 0))', [$from, $to],
+        ) as $user) {
+            $problems[] = 'Unbalanced fleet bank for account '.$user;
         }
 
         return $problems;

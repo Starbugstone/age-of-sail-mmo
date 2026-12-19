@@ -6,7 +6,7 @@ import { OrderRefused, requestInventory } from './marketRequest';
 import CargoInventory from './CargoInventory.vue';
 import { isTradeShortcut } from '../input';
 
-const props = defineProps<{ online: boolean; store: SoloStore }>();
+const props = defineProps<{ online: boolean; store: SoloStore; refits?: readonly string[] }>();
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const cargo = shallowRef<Manifest>();
@@ -46,7 +46,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut, true));
       <span v-if="cargo">{{ (cargo.purse / 100).toFixed(2) }} silver</span>
       <button autofocus @click="dialog?.close()">Close <kbd>Esc</kbd></button>
     </header>
-    <CargoInventory v-if="cargo" :cargo="cargo" />
+    <CargoInventory v-if="cargo" :cargo="online ? { ...cargo, refits: [...(refits ?? [])] } : cargo" />
     <p v-else role="status">{{ error || 'Reading cargo…' }}</p>
     <footer>
       <span>Visit the entrepôt ashore to transfer cargo.</span>

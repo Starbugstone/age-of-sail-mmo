@@ -1,3 +1,4 @@
+import { armamentKg, fittingProblem, pairs, type GunPair } from './armament';
 import { HULLS } from '@aos/sailing-model';
 import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
 import yard from '@shared/data/economy/lab-shipyard.json';
@@ -5,9 +6,17 @@ import { goodsById, soloTradeKey } from './markets';
 import type { SoloStore } from './soloStore';
 
 export const fittings = ['sweeps', 'canvas'] as const;
-export type Refit = (typeof fittings)[number];
-export const fittingNames = yard.refitNames;
-export const prices = { sweeps: yard.outfits.sweeps, canvas: yard.outfits.canvas };
+export type Refit = (typeof fittings)[number] | GunPair;
+export const fittingNames = {
+  ...yard.refitNames,
+  ...Object.fromEntries(pairs.map((p) => [p.id, p.gun.name + ' pair · station ' + p.station])),
+} as Record<Refit, string>;
+export const prices = {
+  sweeps: yard.outfits.sweeps,
+  canvas: yard.outfits.canvas,
+  ...Object.fromEntries(pairs.map((p) => [p.id, p.price])),
+} as Record<Refit, number>;
+const available = [...fittings, ...pairs.map((p) => p.id)];
 export type Shipyard = { purse: number; cargoKg: number; refits: Refit[] };
 type Receipt = { commandId: string; port: string; item: Refit; total: number };
 export type RefitOrder = ReturnType<typeof refitOrder>;
@@ -33,7 +42,7 @@ function amount(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 1e12;
 }
 function fitting(v: unknown): v is Refit {
-  return fittings.some((item) => item === v);
+  return available.some((item) => item === v);
 }
 function receipt(v: unknown): v is Receipt {
   return (
@@ -46,7 +55,7 @@ export function readShipyard(board: unknown): Shipyard {
   const { refits } = board;
   if (
     !Array.isArray(refits) ||
-    refits.length > fittings.length ||
+    refits.length > available.length ||
     !refits.every(fitting) ||
     new Set(refits).size !== refits.length
   )
@@ -57,7 +66,11 @@ export function readShipyard(board: unknown): Shipyard {
     if (!good || !amount(units)) throw Error('Could not read the hold.');
     cargoKg += good.unitMassKg * units;
   }
-  if (cargoKg > brig.cargoCapacityKg) throw Error('The saved cargo exceeds hold capacity.');
+  for (const [index, item] of refits.entries()) {
+    const problem = fittingProblem(refits.slice(0, index), cargoKg, item);
+    if (problem) throw Error(problem);
+  }
+  if (cargoKg + armamentKg(refits) > brig.cargoCapacityKg) throw Error('The saved cargo exceeds hold capacity.');
   return { purse: board.purse, cargoKg, refits };
 }
 
@@ -75,7 +88,7 @@ export function soloShipyard(store: SoloStore, dockedPort?: string, order?: Refi
   const save: unknown = raw === null ? { purse: startingPurseMinor, hold: {}, markets: {} } : JSON.parse(raw);
   if (!record(save) || !record(save.markets)) throw Error('Could not read the solo trade save.');
   const receipts = save.shipyard ?? [];
-  if (!Array.isArray(receipts) || receipts.length > fittings.length || !receipts.every(receipt))
+  if (!Array.isArray(receipts) || receipts.length > available.length || !receipts.every(receipt))
     throw Error('Could not read the shipyard receipts.');
   const state = readShipyard({ ...save, refits: receipts.map((r) => r.item) });
   if (!order) return state;
@@ -96,6 +109,8 @@ export function soloShipyard(store: SoloStore, dockedPort?: string, order?: Refi
     return state;
   }
   if (state.refits.includes(item)) throw Error('Already fitted. Refresh the shipyard.');
+  const problem = fittingProblem(state.refits, state.cargoKg, item);
+  if (problem) throw Error(problem);
   if (total !== prices[item]) throw Error('Refit price changed. Refresh the shipyard.');
   if (state.purse < total) throw Error('Not enough silver for this refit.');
   const purse = state.purse - total;

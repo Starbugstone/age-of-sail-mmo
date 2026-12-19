@@ -114,6 +114,7 @@ export interface TownOrder extends Omit<TownPose, 'x' | 'z'> {
   path: VoyageWaypoint[];
 }
 export interface RosterEntry {
+  gunPairs?: number;
   town?: TownPose;
   /** The movement actor id. Not an account id. */
   actorId: number;
@@ -218,7 +219,8 @@ export interface MerchantPlan {
   startMs: number;
 }
 export interface SeaState {
-  refits?: ('sweeps' | 'canvas')[];
+  refits?: ('sweeps' | 'canvas' | `gun-${4 | 6}-${1 | 2 | 3 | 4}`)[];
+  loadPermille?: number;
   anchored: boolean;
   castMs: number | null;
   readyMs: number | null;
@@ -396,12 +398,15 @@ function parseTown(value: unknown, path: string): TownPose {
 export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry {
   const o = object(value, path);
   const name = string(o, 'name', path);
+  const pairs = o.gunPairs === undefined ? undefined : integer(o, 'gunPairs', path, 0);
+  if (pairs !== undefined && pairs > 4) throw new ProtocolError(path + '.gunPairs', 'too many gun stations');
   if (name.length > MAX_ACTOR_NAME_LENGTH) {
     throw new ProtocolError(`${path}.name`, `longer than ${MAX_ACTOR_NAME_LENGTH} characters`);
   }
   return {
     actorId: integer(o, 'actorId', path),
     kind: oneOf(o, 'kind', path, ACTOR_KINDS),
+    ...(pairs === undefined ? {} : { gunPairs: pairs }),
     name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),
@@ -482,13 +487,18 @@ function parseSea(value: unknown): SeaState {
   const refits =
     sea.refits === undefined
       ? undefined
-      : array(sea.refits, 'sync.sea.refits', 2).map((id) => {
-          if (id !== 'sweeps' && id !== 'canvas') throw new ProtocolError('sync.sea.refits', 'unknown refit');
-          return id;
+      : array(sea.refits, 'sync.sea.refits', 6).map((id) => {
+          if (id !== 'sweeps' && id !== 'canvas' && (typeof id !== 'string' || !/^gun-[46]-[1-4]$/.test(id)))
+            throw new ProtocolError('sync.sea.refits', 'unknown refit');
+          return id as NonNullable<SeaState['refits']>[number];
         });
-  if (refits && new Set(refits).size !== refits.length) throw new ProtocolError('sync.sea.refits', 'duplicate refit');
+  const load = sea.loadPermille === undefined ? undefined : integer(sea, 'loadPermille', 'sync.sea', 0);
+  if (load !== undefined && load > 1000) throw new ProtocolError('sync.sea.loadPermille', 'load exceeds capacity');
+  if (refits && new Set(refits.map((id) => (id.startsWith('gun-') ? id.slice(-1) : id))).size !== refits.length)
+    throw new ProtocolError('sync.sea.refits', 'duplicate refit');
   return {
     ...(refits && { refits }),
+    ...(load === undefined ? {} : { loadPermille: load }),
     anchored: boolean(sea, 'anchored', 'sync.sea'),
     castMs: sea.castMs === null ? null : integer(sea, 'castMs', 'sync.sea', 0),
     readyMs: sea.readyMs === null ? null : integer(sea, 'readyMs', 'sync.sea', 0),

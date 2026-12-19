@@ -17,6 +17,9 @@ use Symfony\Contracts\Cache\CacheInterface;
  */
 final class Shipping
 {
+    /** @var array{routes:list<Lane>,calls:array<string,list<int>>,tiles:array<string,list<int>>}|null */
+    private ?array $index = null;
+
     public function __construct(private readonly string $sharedDataDir, private readonly CacheInterface $cache, private readonly MerchantFleet $fleet, private readonly ?FleetArchive $archive = null)
     {
     }
@@ -26,9 +29,10 @@ final class Shipping
     {
         $path = $this->sharedDataDir.'/world/mediterranean/shipping.json';
 
-        return $this->cache->get('shipping_'.md5($path.filemtime($path).$key), static function () use ($path, $key, $x, $z) {
+        return $this->cache->get('shipping_'.md5($path.filemtime($path).$key), function () use ($path, $key, $x, $z) {
             /** @var array{routes:list<Lane>,calls:array<string,list<int>>,tiles:array<string,list<int>>} $data */
-            $data = Json::decode((string) file_get_contents($path));
+            $data = $this->index ?? Json::decode((string) file_get_contents($path));
+            $this->index = $data;
             $ids = $data['calls'][$key] ?? [];
             if (null !== $x && null !== $z) {
                 for ($i = $x - 1; $i <= $x + 1; ++$i) {
@@ -40,6 +44,12 @@ final class Shipping
 
             return array_intersect_key($data['routes'], array_flip($ids));
         });
+    }
+
+    /** @return array<int,Lane> */
+    public function callingAt(string $port): array
+    {
+        return $this->routes($port);
     }
 
     /** @return list<Lane> */

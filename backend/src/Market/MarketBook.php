@@ -78,10 +78,6 @@ final class MarketBook
 
     public function arrival(int $account, Pose $pose, int $at): void
     {
-        // Older arrivals cannot be priced reliably once their stock history expires.
-        if ($at < (int) $this->clock->now()->format('Uv') - $this->retentionMs) {
-            return;
-        }
         $nearest = 475;
         $port = null;
         foreach ($this->world->region()['settlements'] as $town) {
@@ -99,22 +95,27 @@ final class MarketBook
     public function observe(?int $account, string $port, int $at, string $source = 'docked', bool $historical = false, ?string $ref = null): int
     {
         $town = $this->world->settlement($port) ?? throw new \LogicException('Unknown port');
-        $snapshot = [];
-        foreach ($this->market->listings($port, $town['rank'], $at, $historical) as $good => $item) {
-            $snapshot[$good] = ['quote' => $this->rules->publicQuote($item['line'], $item['stock']), 'listing' => ['line' => $item['line'], 'stock' => $item['stock']]];
+        // Both long weather holds and late offline arrivals can outlive the stock journal.
+        if ($historical && $at < (int) $this->clock->now()->format('Uv') - $this->retentionMs) {
+            return 0;
         }
         if (null === $account) {
             $session = $this->requests->getSession();
             $book = $session->get(self::SESSION, []);
             if (($book[$port]['observedAt'] ?? -1) < $at) {
                 $bookBefore = $book[$port] ?? null;
-                $book[$port] = ['observedAt' => $at, 'source' => $source, 'sourceRef' => $ref, 'snapshot' => $snapshot];
+                $book[$port] = ['observedAt' => $at, 'source' => $source, 'sourceRef' => $ref];
                 $session->set(self::SESSION, $book);
 
                 return isset($bookBefore) ? 2 : 1;
             }
 
             return 0;
+        }
+
+        $snapshot = [];
+        foreach ($this->market->listings($port, $town['rank'], $at, $historical) as $good => $item) {
+            $snapshot[$good] = ['quote' => $this->rules->publicQuote($item['line'], $item['stock']), 'listing' => ['line' => $item['line'], 'stock' => $item['stock']]];
         }
 
         return $this->write($account, $port, $at, $source, $ref, $snapshot);
@@ -141,7 +142,10 @@ final class MarketBook
             /** @var array<string,Entry> $guest */
             $guest = $this->requests->getSession()->get(self::SESSION, []);
 
-            return null === $port ? $guest : array_intersect_key($guest, [$port => true]);
+            // Discard any persistent-market snapshots left by an older guest session.
+            $selected = null === $port ? $guest : array_intersect_key($guest, [$port => true]);
+
+            return array_map(static fn (array $entry) => [...$entry, 'snapshot' => []], $selected);
         }
         $entries = [];
         foreach ($this->db->iterateAssociative('SELECT port_id, observed_at, source, source_ref, snapshot FROM market_book_entry WHERE account_id=?'.(null === $port ? '' : ' AND port_id=?'), null === $port ? [$account] : [$account, $port]) as $row) {
@@ -158,6 +162,11 @@ final class MarketBook
         $out = [];
         foreach ($this->entries($account, $port) as $id => $entry) {
             $out[$id] = ['observedAt' => $entry['observedAt'], 'source' => $entry['source'], 'sourceRef' => $entry['sourceRef'] ?? null, 'goods' => array_map(static fn (array $item) => $item['quote'], $entry['snapshot'])];
+            if (null === $account) {
+                $out[$id]['goods'] = (object) [];
+
+                continue;
+            }
             // Classify only the frozen observation. Never ask the current market about a remote town.
             $food = array_intersect_key($entry['snapshot'], array_flip(FoodStores::IDS));
             foreach ($food as $item) {

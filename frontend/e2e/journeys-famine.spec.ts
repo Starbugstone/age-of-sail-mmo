@@ -8,6 +8,8 @@ test('hear of a food shortage ashore, find it on the chart and plot a relief run
   await page.getByRole('button', { name: 'Dock at Venice' }).press('Enter', { timeout: 90000 });
   await expect(page.getByTestId('harbour-report')).toContainText('Sućuraj', { timeout: 60000 });
   await page.getByTestId('port-tavern').press('Enter', { timeout: 60000 });
+  await expect(page.getByTestId('harbour-log')).toContainText('Expected in', { timeout: 90000 });
+  await expect(page.getByTestId('harbour-log')).not.toContainText(/UTC|2026|Dec/);
   await expect(page.getByTestId('tavern-food')).toContainText('Lido di Jesolo', { timeout: 90000 });
   await page.screenshot({ path: 'lab-captures/atlas/shortage-tavern.png' });
   await page.getByRole('button', { name: 'Back to town' }).click();

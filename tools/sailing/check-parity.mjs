@@ -77,6 +77,14 @@ const trials = Object.keys(HULLS).flatMap((hull) =>
     ].map((weather) => ({ hull, loadFraction, ...weather })),
   ),
 );
+// A brig with two light pairs and one heavy pair, including the crew limit.
+const { armamentKg } = await loadSchedule('/apps/ocean-lab/src/atlas/armament.ts');
+const battery = ['gun-4-1', 'gun-6-2', 'gun-4-3'];
+const brig = 'hero-merchant';
+const loaded = armamentKg(battery) / HULLS[brig].cargoCapacityKg;
+for (const trial of trials.filter((t) => t.hull === brig && t.loadFraction === 0)) {
+  trials.push({ ...trial, battery, loadFraction: loaded });
+}
 const reference = JSON.parse(
   execFileSync('php', [fileURLToPath(new URL('deep-water.php', import.meta.url))], {
     input: JSON.stringify({ trials, orders }),

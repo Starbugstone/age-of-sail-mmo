@@ -136,6 +136,8 @@ export interface ShipVisual {
   /** Last pose applied to the hull. Undefined before the first frame. */
   readonly pose?: ShipPose | undefined;
   readonly damageFraction: number;
+  /** Render the mounted broadside. Returns true if the fitted meshes changed. */
+  setGunPairs(pairs: number): boolean;
   inspectCrew(): CrewInspection;
   applyPose(pose: ShipPose): void;
   /** After relocation, start the next rig update with fresh sail trim and waterline marks. */

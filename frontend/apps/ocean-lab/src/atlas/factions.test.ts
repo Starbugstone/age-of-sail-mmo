@@ -14,7 +14,7 @@ import {
   waitSeconds,
   type SignalOrder,
 } from './factions';
-import { challengeTarget, npcReply } from './encounters';
+import { challengeTarget, guestMerchantNews, npcReply } from './encounters';
 import { requestSignal } from './marketRequest';
 import { landFish, quote, soloInventory, soloMarket, soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
@@ -82,6 +82,9 @@ it('denies trade advice in both directions, including direct requests and missin
   for (const ship of [pirate, contact(21)]) {
     const friend = ship.passage!.faction;
     const rival = friend === 'Merchants' ? 'Pirates' : 'Merchants';
+    expect(guestMerchantNews(ship, friend)).toBe(friend === 'Merchants');
+    expect(guestMerchantNews(ship, rival)).toBe(false);
+    expect(guestMerchantNews(ship, undefined)).toBe(false);
     expect(npcReply(ship, friend, false, true)).toContain('Fair winds');
     expect(npcReply(ship, friend, true, true)).toContain(ship.passage!.destination);
     expect(npcReply(ship, undefined, true, true)).toBe('');

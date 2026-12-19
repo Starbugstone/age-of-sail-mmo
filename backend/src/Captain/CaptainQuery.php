@@ -147,7 +147,7 @@ final class CaptainQuery
         return [
             'name' => $state->name,
             'purse' => $money($state->purseMinor),
-            'hull' => ['name' => $itemName($state->activeHull), 'capacityKg' => $this->catalog->hull($state->activeHull)['cargoCapacityKg'] ?? 0],
+            'hull' => ['name' => $itemName($state->activeHull), 'capacityKg' => $this->catalog->cargoCapacityKg($state->activeHull, array_keys($state->items))],
             'items' => array_map(fn (array $i): array => [
                 'name' => $itemName($i['itemId']),
                 'kind' => $economy->isHull($i['itemId']) ? 'Hull' : 'Outfit',

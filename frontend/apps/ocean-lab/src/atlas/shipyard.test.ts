@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { ShipMotionState } from '@aos/contracts';
-import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
+import { FIXED_STEP_SEC, HULLS, stepShip, passageTarget } from '@aos/sailing-model';
+import { armamentKg, gunCrew, availableKg } from './armament';
+import { transferLimit } from './inventory';
 import { arrivalTimes } from './arrival';
 import { findTowns } from './directory';
-import { landFish, quote, soloMarket, soloTradeKey } from './markets';
+import { landFish, quote, lotLimits, goodsById, soloMarket, soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
 import { fittedBrig, readShipyard, refitOrder, savedRefits, soloShipyard, type Refit } from './shipyard';
 
@@ -13,6 +15,60 @@ const sweeps = refitOrder('venice-sweeps-001', 0, 'sweeps');
 const canvas = refitOrder('venice-canvas-001', 0, 'canvas');
 
 describe('Mediterranean shipyards', () => {
+  it('mounts guns once per side and applies matching displacement to a full battery', () => {
+    const store = memoryStore();
+    const fit = (id: Refit) => soloShipyard(store, venice.id, refitOrder('gun-fitting-' + id, 0, id));
+    expect(fit('gun-4-1').purse).toBe(23600);
+    expect(fit('gun-4-1').purse).toBe(23600);
+    expect(() => fit('gun-6-1')).toThrow(/station/);
+    fit('gun-6-2');
+    expect(() => fit('gun-6-3')).toThrow(/gunners/);
+    const battery = fit('gun-4-3');
+    expect(battery.purse).toBe(7600);
+    expect(savedRefits(store)).toEqual(['gun-4-1', 'gun-6-2', 'gun-4-3']);
+    expect(armamentKg(battery.refits)).toBe(5040);
+    expect(gunCrew(battery.refits)).toBe(20);
+    expect(availableKg(soloMarket(store, venice))).toBe(114960);
+    expect(() => fit('gun-4-4')).toThrow(/station/);
+    const hull = fittedBrig(battery.refits);
+    const conditions = {
+      hull,
+      wind: { fromRad: Math.PI / 2, speedMs: 10 },
+      loadFraction: armamentKg(battery.refits) / hull.cargoCapacityKg,
+    };
+    expect(passageTarget(conditions, 'full', 0.65)).toBeCloseTo(6.356480849, 8);
+    expect(passageTarget(conditions, 'full', 0.65)).toBeLessThan(
+      passageTarget({ ...conditions, loadFraction: 0 }, 'full', 0.65),
+    );
+  });
+
+  it('reserves the same gun weight for orders, storage transfers and fresh catches', () => {
+    const store = memoryStore();
+    store.setItem(
+      soloTradeKey,
+      JSON.stringify({ purse: 30000, hold: { grain: 2371 }, entrepot: { grain: 5 }, markets: {} }),
+    );
+    const fit = (id: Refit) => soloShipyard(store, venice.id, refitOrder('gun-fitting-' + id, 0, id));
+    expect(() => fit('gun-6-1')).toThrow(/Unload/);
+    expect(fit('gun-4-1').cargoKg).toBe(118550);
+    const board = soloMarket(store, venice);
+    const grain = goodsById.get('grain')!;
+    expect(transferLimit(board, 'entrepot', grain)).toBe(0);
+    expect(lotLimits(board, board.lines!.grain!, grain)).toMatchObject({ buy: 0, withdraw: 0 });
+    const before = store.getItem(soloTradeKey);
+    expect(() => landFish(store, 1)).toThrow(/space/);
+    expect(() =>
+      soloMarket(store, venice, {
+        side: 'withdraw',
+        commodity: 'grain',
+        units: 1,
+        commandId: 'withdraw-grain-001',
+        epoch: 0,
+      }),
+    ).toThrow(/cargo/);
+    expect(store.getItem(soloTradeKey)).toBe(before);
+  });
+
   it('uses the same trade purse, preserves costs, and replays purchases without debiting twice', ({
     onTestFinished,
   }) => {

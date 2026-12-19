@@ -51,6 +51,12 @@ export function challengeTarget(source: Contact, nearby: readonly Contact[], pla
   return target;
 }
 
+// Only allied merchants can give a shared guest a dated market observation.
+// Guest standing lives in this page, so hostile greetings stay local.
+export function guestMerchantNews(ship: Contact, player: Faction | undefined) {
+  return ship.kind === 'NPC' && ship.passage?.faction === 'Merchants' && player === 'Merchants';
+}
+
 export function npcReply(ship: Contact, player: Faction | undefined, trade: boolean, exposed: boolean) {
   const trip = ship.passage;
   if (!player || ship.kind !== 'NPC' || !trip || ship.range > terms.rangeM) return '';

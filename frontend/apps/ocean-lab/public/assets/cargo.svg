@@ -260,4 +260,20 @@
     </g>
     <path d="M32 12 35 9 38 13M31 40l2-4" stroke="#fff5c3" fill="none" stroke-width="2.6"/>
   </symbol>
+  <symbol id="powder" viewBox="0 0 64 64">
+    <use href="#cask"/>
+    <path d="M12 24Q31 31 50 24V41Q31 48 12 41Z" fill="#792c20" stroke="#43281c" stroke-width="2"/>
+    <path d="M31 28l2 5 5-2-3 5 4 3-6-1-2 5-2-5-6 1 4-3-3-5 5 2Z" fill="#ffd47f"/>
+    <ellipse cx="35" cy="12" rx="5" ry="3" fill="#443124" stroke="#f4be69"/>
+  </symbol>
+  <symbol id="shot" viewBox="0 0 64 64">
+    <path d="M4 35L25 25 60 33 60 48 39 58 4 50Z" fill="url(#oak)" stroke="#442b20" stroke-width="2"/>
+    <g stroke="#111a24" stroke-width="2">
+      <g fill="#283542"><circle cx="23" cy="26" r="10"/><circle cx="43" cy="26" r="10"/><circle cx="33" cy="14" r="10"/></g>
+      <g fill="#36444f"><circle cx="14" cy="36" r="10"/><circle cx="33" cy="37" r="10"/><circle cx="51" cy="35" r="10"/></g>
+    </g>
+    <path d="M17 25q0-5 5-5m15 5q0-5 5-5m-15-7q0-5 5-5M8 35q0-5 5-5m14 6q0-5 5-5m13 3q0-5 5-5" fill="none" stroke="#c1d0d5" stroke-width="3" stroke-linecap="round"/>
+    <path d="M4 41l35 6 21-8v10l-21 9-35-7Z" fill="url(#oak)" stroke="#442b20" stroke-width="2"/>
+    <path d="M10 43v8m24-4v9m20-14v9" stroke="#45352b" stroke-width="3"/>
+  </symbol>
 </svg>

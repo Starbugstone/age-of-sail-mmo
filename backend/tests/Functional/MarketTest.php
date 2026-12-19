@@ -53,6 +53,28 @@ final class MarketTest extends WebCase
         return static::getContainer()->get(PortMarket::class)->listings('gn-3164603', 1)[$good]['merchant'];
     }
 
+    public function testAmmunitionCanBeBoughtAndStoredAtTheQuayWithoutDuplicateCharges(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Arsenal factor'));
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        foreach (['powder', 'shot'] as $good) {
+            $before = $this->board();
+            $order = [...self::BUY, 'commodity' => $good, 'units' => 2, 'commandId' => 'buy-venice-ammo-'.$good, 'maxTotal' => $this->limit($before, $good, true, 2)];
+            $this->postJson(self::VENICE, $order);
+            self::assertResponseIsSuccessful();
+            $paid = $this->json()['receipt']['total'];
+            $this->postJson(self::VENICE, $order);
+            $after = $this->board();
+            self::assertSame($before['stock'][$good] - 2, $after['stock'][$good]);
+            self::assertSame(2, $after['hold'][$good]);
+            self::assertSame($before['purse'] - $paid, $after['purse']);
+            $this->postJson(self::VENICE, [...self::STORE, 'units' => 1, 'commodity' => $good, 'commandId' => 'store-venice-ammo-'.$good]);
+            self::assertResponseIsSuccessful();
+            self::assertSame(1, $this->board()['entrepot'][$good]);
+        }
+    }
+
     public function testMerchantCallsAreRealStockProjectedOnceOnBoardsAndLockedOrders(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');

@@ -19,6 +19,95 @@ final class ShipyardTest extends WebCase
     private const SWEEPS = ['commandId' => 'venice-sweeps-001', 'epoch' => 1, 'commodity' => 'sweeps', 'side' => 'refit', 'units' => 1, 'total' => 5500];
     private const CANVAS = ['commandId' => 'venice-canvas-001', 'epoch' => 1, 'commodity' => 'canvas', 'side' => 'refit', 'units' => 1, 'total' => 8500];
 
+    public function testGunPairsChargeOnceAndCarryThroughRejoinRosterAndVoyage(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $owner = $this->user('Gun captain');
+        $this->client->loginUser($owner);
+        $this->dock();
+        $order = [...self::SWEEPS, 'commandId' => 'armament-guns-001', 'commodity' => 'gun-6-1', 'total' => 9600];
+        $this->postJson(self::VENICE, [...$order, 'total' => 6400]);
+        self::assertSame('price_changed', $this->errorCode());
+        $this->postJson(self::VENICE, $order);
+        self::assertResponseIsSuccessful();
+        $receipt = $this->json()['receipt'];
+        $this->postJson(self::VENICE, $order);
+        self::assertSame($receipt, $this->json()['receipt']);
+        self::assertSame(20400, $this->json()['board']['purse']);
+        self::assertSame(18, (int) $this->db()->fetchOne('SELECT load_permille FROM movement_actor'));
+        $this->postJson(self::VENICE, [...$order, 'commandId' => 'armament-guns-002', 'commodity' => 'gun-6-2']);
+        self::assertResponseIsSuccessful();
+        $this->postJson(self::VENICE, [...$order, 'commandId' => 'armament-guns-003', 'commodity' => 'gun-6-3']);
+        self::assertSame('gun_crew', $this->errorCode());
+        $this->postJson(self::VENICE, [...$order, 'commandId' => 'armament-guns-004', 'commodity' => 'gun-4-1', 'total' => 6400]);
+        self::assertSame('gun_station', $this->errorCode());
+        self::assertSame(115680, self::getContainer()->get(CaptainRoster::class)->summaries($owner)[0]['capacityKg']);
+        self::assertSame([30000, -9600, -9600], array_map('intval', $this->db()->fetchFirstColumn('SELECT delta FROM ledger_entry ORDER BY id')));
+        self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
+
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $actor = $this->json()['plan']['actorId'];
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 2]);
+        self::assertSame(36, $this->json()['sea']['loadPermille']);
+        self::assertSame(['gun-6-1', 'gun-6-2'], $this->json()['sea']['refits']);
+        $this->moveToIonian($actor);
+        $this->postJson('/api/v1/movement/voyage', ['epoch' => 2, 'commandId' => 'armed-brig-voyage', 'waypoints' => [['x' => 220600, 'z' => -56410]]]);
+        self::assertResponseIsSuccessful();
+        $row = self::getContainer()->get(VoyageStore::class)->find($actor);
+        self::assertNotNull($row);
+        self::assertSame(36, VoyageStore::course($row)?->loadPermille);
+        self::assertSame(2, Refits::gunPairs($row['refits']));
+
+        $this->client->loginUser($this->user('Vigilant observer'));
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->moveToIonian($this->json()['plan']['actorId']);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        $roster = array_column($this->json()['roster'], null, 'actorId');
+        self::assertSame(2, $roster[$actor]['gunPairs'] ?? null);
+        self::assertArrayNotHasKey('loadPermille', $roster[$actor]);
+    }
+
+    public function testGunPairsRemainVisibleWhenALeaseExpiresAtTheYard(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Ship at rest'));
+        $this->dock();
+        $this->postJson(self::VENICE, [...self::SWEEPS, 'commandId' => 'armament-yard-away', 'commodity' => 'gun-4-1', 'total' => 6400]);
+        self::assertResponseIsSuccessful();
+        // An idle voyage predates the fitting. Observers still see the current ship.
+        $actor = (int) $this->db()->fetchOne('SELECT id FROM movement_actor');
+        $clock->sleep(60);
+        $this->client->loginUser($this->user('Approaching ship'));
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        $roster = array_column($this->json()['roster'], null, 'actorId');
+        self::assertTrue($roster[$actor]['away'] ?? false);
+        self::assertSame(1, $roster[$actor]['gunPairs'] ?? null);
+    }
+
+    public function testOverloadedFittingRollsBackPurchaseAndReceipt(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Loaded trader'));
+        $this->dock();
+        $this->postJson(self::VENICE, ['commandId' => 'grain-before-guns', 'epoch' => 1, 'side' => 'buy', 'commodity' => 'grain', 'units' => 1, 'maxTotal' => 300]);
+        self::assertResponseIsSuccessful();
+        $before = $this->json()['board']['purse'];
+        $this->db()->update('captain_cargo', ['units' => 2399], ['commodity_id' => 'grain']);
+        $order = [...self::SWEEPS, 'commandId' => 'fitting-when-full', 'commodity' => 'gun-4-1', 'total' => 6400];
+        $this->postJson(self::VENICE, $order);
+        self::assertSame('hold_full', $this->errorCode());
+        self::assertSame($before, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain'));
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command='refit'"));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT refits FROM movement_actor'));
+        $this->db()->update('captain_cargo', ['units' => 1], ['commodity_id' => 'grain']);
+        $this->postJson(self::VENICE, $order);
+        self::assertResponseIsSuccessful();
+        self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
     public function testTheFirstRefitGrantsOnceAndChangesManualAndOfflinePlans(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
@@ -135,7 +224,7 @@ final class ShipyardTest extends WebCase
         $owner = $this->user('Two masters');
         $roster = self::getContainer()->get(CaptainRoster::class);
         $first = $roster->commission($owner, 'First master', 'gn-3164603');
-        $this->fundBank($owner);
+        $this->depositFixture($owner, $first);
         $second = $roster->commission($owner, 'Second master', 'gn-3164603');
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first];
         $otherPin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $second];

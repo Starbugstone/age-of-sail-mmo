@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "note": "Mediterranean speciality and luxury goods, traded only where tools/economy/port-goods.mjs lists them (port-goods.json). Origins are gameplay regions in degrees, not historical production claims. baseMinor is the map-wide value of one unit in soldi; reservePercent scales the tier reserve, and makerReserve multiplies it again where the good is made (absent: 1). A wanting town pays wantBias at wantDistanceKm from the nearest maker, rising in a straight line to wantFarBias at wantFarKm. The seven staples stay in commodities.json and coastal-markets.json.",
+  "note": "Mediterranean speciality and luxury goods, traded only where tools/economy/port-goods.mjs lists them (port-goods.json). Origins are gameplay regions in degrees, not historical production claims. baseMinor is the map-wide value of one unit in soldi; reservePercent scales the tier reserve, and makerReserve multiplies it again where the good is made (absent: 1). A wanting town pays wantBias at wantDistanceKm from the nearest maker, rising in a straight line to wantFarBias at wantFarKm. supplyRanks adds independent naval supply orders at those tiers. The seven staples stay in commodities.json and coastal-markets.json.",
   "produceBias": 35,
   "wantBias": 45,
   "wantDistanceKm": 350,
@@ -406,6 +406,42 @@
           "lon": [25.8, 26.2],
           "countries": ["GR"]
         }
+      ]
+    },
+    {
+      "id": "powder",
+      "name": "Gunpowder",
+      "unit": "keg",
+      "unitPlural": "kegs",
+      "unitMassKg": 25,
+      "stackLimit": 16,
+      "class": "speciality",
+      "baseMinor": 480,
+      "reservePercent": 12,
+      "makerReserve": 2,
+      "supplyRanks": [1],
+      "origins": [
+        { "region": "Catalonia", "lat": [41.1, 41.7], "lon": [1.8, 2.6] },
+        { "region": "Gulf of Tunis", "lat": [36.6, 37.1], "lon": [10.0, 10.6] },
+        { "region": "Bosphorus", "lat": [40.8, 41.3], "lon": [28.6, 29.4] }
+      ]
+    },
+    {
+      "id": "shot",
+      "name": "Round shot",
+      "unit": "crate",
+      "unitPlural": "crates",
+      "unitMassKg": 50,
+      "stackLimit": 16,
+      "class": "speciality",
+      "baseMinor": 360,
+      "reservePercent": 16,
+      "makerReserve": 2,
+      "supplyRanks": [1],
+      "origins": [
+        { "region": "Venetian lagoon", "lat": [45.15, 45.65], "lon": [12.0, 12.75] },
+        { "region": "Bay of Algiers", "lat": [36.5, 36.95], "lon": [2.8, 3.4] },
+        { "region": "Thermaic Gulf", "lat": [40.3, 40.8], "lon": [22.7, 23.2] }
       ]
     }
   ]

@@ -15,9 +15,9 @@ const quarterdeck: Record<string, Vec3 & { scale: number }> = {
   'lateen-coaster': { x: 0, y: 1.989, z: -2.95, scale: 0.32 },
 };
 
-/** Painted silhouettes for the lab camera. Only the decorative trim is a purchase. */
-export function createHullOrnaments({ root, spec }: Pick<ShipVisual, 'root' | 'spec'>, gilded = false) {
-  const mount = quarterdeck[spec.id]!;
+type Mount = Pick<ShipVisual, 'root' | 'spec'>;
+
+function workshop({ root, spec }: Mount, gilded: boolean) {
   const scene = root.getScene();
   const parts: Mesh[] = [];
   const scale = spec.beamM / 8;
@@ -32,7 +32,7 @@ export function createHullOrnaments({ root, spec }: Pick<ShipVisual, 'root' | 's
     mesh.setVerticesData(VertexBuffer.ColorKind, colors);
     parts.push(mesh);
   }
-  function model(x: number, y: number, z: number, side: number) {
+  function model(x: number, y: number, z: number, side: number, fitted = false) {
     const base = CreateBox(
       'oxblood timber',
       { width: side ? 0.72 : 1.45, height: side ? 1.35 : 0.82, depth: side ? 1.45 : 1.6 },
@@ -40,6 +40,21 @@ export function createHullOrnaments({ root, spec }: Pick<ShipVisual, 'root' | 's
     );
     base.position.set(x, y - (side ? 0.22 : 0.54), z);
     paint(base, gilded ? '#be7337' : '#793720');
+    if (fitted) {
+      const port = CreateBox('gun port', { width: 0.14, height: 1.04, depth: 1.18 }, scene);
+      port.position.set(x + side * 0.37, y, z);
+      paint(port, '#170f0b');
+      const lid = CreateBox('raised shutter', { width: 0.82, height: 0.12, depth: 1.31 }, scene);
+      lid.position.set(x + side * 0.65, y + 0.69, z);
+      lid.rotation.z = side * 0.33;
+      paint(lid, '#9b4e2c');
+      for (const dz of [-0.46, 0.46]) {
+        const hinge = CreateBox('shutter strap', { width: 0.84, height: 0.15, depth: 0.09 }, scene);
+        hinge.position.set(lid.position.x, lid.position.y, z + dz);
+        hinge.rotation.z = lid.rotation.z;
+        paint(hinge, '#362f29');
+      }
+    }
     if (!side) {
       const collar = CreateBox('painted edge', { width: 1.55, height: 0.12, depth: 1.69 }, scene);
       collar.position.set(x, y - 0.39, z);
@@ -62,7 +77,12 @@ export function createHullOrnaments({ root, spec }: Pick<ShipVisual, 'root' | 's
       [1.61, 0.14, 1.12, trim],
       [1.69, 0.035, 0.83, '#080e15'],
     ] as const) {
-      const relief = CreateCylinder('iron', { height: width, diameter, tessellation: 12 }, scene);
+      if (fitted && offset < 1) continue;
+      const relief = CreateCylinder(
+        'iron',
+        { height: width, diameter: fitted ? diameter * 0.57 : diameter, tessellation: 12 },
+        scene,
+      );
       if (side) relief.rotation.z = Math.PI / 2;
       else relief.rotation.x = Math.PI / 2;
       relief.position.set(x + side * offset, y, z + (side ? 0 : offset));
@@ -79,6 +99,40 @@ export function createHullOrnaments({ root, spec }: Pick<ShipVisual, 'root' | 's
     mesh.material = finish;
     return mesh;
   }
+  return { model, merge, finish, scale, scene, paint, trim };
+}
+
+// Use the shipwright's paired hardpoints, starting amidships. All the ports,
+// hinged lids, hoops and muzzles on an equipped hull share a single draw.
+export function createBattery(ship: Mount) {
+  let pairs = 0;
+  let battery: Mesh | undefined;
+  function dispose() {
+    battery?.dispose(false, true);
+    battery = undefined;
+    pairs = 0;
+  }
+  function setGunPairs(count: number) {
+    if (pairs === count) return false;
+    dispose();
+    if (!count) return true;
+    const { model, merge, scale, finish } = workshop(ship, false);
+    for (const slot of [1, 2, 0, 3].slice(0, count)) {
+      const point = ship.spec.anchors['ornament' + slot]!;
+      for (const side of [-1, 1]) model((side * point.x) / scale, point.y / scale + 0.12, point.z / scale, side, true);
+    }
+    battery = merge('Fitted broadside');
+    attachOrnaments(ship.root, finish, [battery]);
+    pairs = count;
+    return true;
+  }
+  return { setGunPairs, dispose };
+}
+
+/** Painted silhouettes for the lab camera. Only the decorative trim is a purchase. */
+export function createHullOrnaments({ root, spec }: Pick<ShipVisual, 'root' | 'spec'>, gilded = false) {
+  const mount = quarterdeck[spec.id]!;
+  const { model, merge, finish, scale, scene, paint, trim } = workshop({ root, spec }, gilded);
   const bow = spec.anchors.cathead!;
   for (const side of [-1, 1]) {
     for (const [name, point] of Object.entries(spec.anchors)) {

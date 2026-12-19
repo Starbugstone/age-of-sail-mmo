@@ -28,6 +28,8 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | F     | NPC fleet: fix detour routes, add long hauls and round trips (parallel track)  | none       |
 | M     | Living market equilibrium, then fishing and food                               | F, 6       |
 
+See the [integration review](living-world-review.md) for confirmed defects, regression tests and open balance questions.
+
 Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 4–6 are the trading track. Phase 7 and track T can run alongside them in separate worktrees. Each phase ends with `make check` and `make backend-check` passing, plus the checks listed for that phase.
 
 ---
@@ -250,6 +252,8 @@ A trade is one buy or sell fill. Profit is realised sale proceeds less proportio
 
 ## Phase 7: cannons as equipment
 
+The [shipyard and cargo slice](armament.md) covers paired guns, regional powder and shot, crew and capacity checks, sailing effects and visible guns for live and away ships. Firing and expenditure of ammunition remain part of future encounters.
+
 **Steps**
 
 1. **Data definition.** `shared/data/ships/guns.json` defines gun types (for example 4-pounder and 6-pounder) with mass, cost, crew needed, range, reload and damage. Each hull gets gun slots per side.
@@ -442,6 +446,8 @@ Added 2026-12-17 after the maintainer found the NPC fleet too generic and too lo
 ---
 
 ## Track M: living market equilibrium
+
+See the [multiplayer simulation](multiplayer-economy-trial.md) for route saturation, food buyouts, recovery and local workload measurements. The [harbour log](living-reports.md) reports expected cargo, overdue ships, storms and relief while ashore.
 
 **First slice.** Use Track F's timetable, including the closing leg of each circuit. Bake a manifest for both ends of a leg when both list its cargo and the local trade runs from a maker to a buyer, maker to ordinary stall or ordinary stall to buyer. Give the direct pairing twice the weight. Coastal craft and unmatched legs keep the three-hour fluctuations. No new listings or changes to expected arrival counts.
 

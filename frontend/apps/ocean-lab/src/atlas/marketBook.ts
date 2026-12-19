@@ -22,7 +22,8 @@ export function age(row?: Partial<Observation>) {
   const hours = Math.max(0, row.serverTimeMs - row.observedAt) / 3600000;
   const text =
     hours < 1 ? Math.floor(hours * 60) + ' min' : hours < 24 ? Math.floor(hours) + ' h' : Math.floor(hours / 24) + ' d';
-  return text + ' · ' + row.source + (row.sourceRef ? ' · ' + row.sourceRef : '');
+  const estimate = row.source === 'hail' && hours >= 7 * 24 ? ' · fishing weather uncertain' : '';
+  return text + estimate + ' · ' + row.source + (row.sourceRef ? ' · ' + row.sourceRef : '');
 }
 
 export function marketMark(book: MarketBook, port: string, good: string) {

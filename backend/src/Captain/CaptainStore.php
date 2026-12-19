@@ -68,9 +68,9 @@ final class CaptainStore
      *
      * @throws CaptainRefusal
      */
-    public function commission(FleetBank $bank, CommandKey $key, int $userId, string $name, string $homePort, int $limit, array $look, string $hull, \DateTimeImmutable $now): array
+    public function commission(FleetBank $bank, CommandKey $key, int $userId, string $name, string $homePort, int $limit, array $look, string $hull, ?int $expectedCost, \DateTimeImmutable $now): array
     {
-        return $this->db->transactional(function () use ($bank, $key, $userId, $name, $homePort, $limit, $look, $hull, $now): array {
+        return $this->db->transactional(function () use ($bank, $key, $userId, $name, $homePort, $limit, $look, $hull, $expectedCost, $now): array {
             if (false === $this->db->fetchOne('SELECT id FROM user_account WHERE id = ? FOR UPDATE', [$userId])) {
                 throw new CaptainRefusal('account_missing', 'This account no longer exists.');
             }
@@ -90,6 +90,9 @@ final class CaptainStore
                 throw new CaptainRefusal('name_taken', 'Another captain already sails under that name.');
             }
             $cost = $bank->costFor($count);
+            if (null !== $expectedCost && $cost !== $expectedCost) {
+                throw new CaptainRefusal('price_changed', 'The commissioning fee has changed. Check the new price before ordering.');
+            }
             if ($cost > 0) {
                 $missing = $cost - $bank->lock($userId);
                 if ($missing > 0) {
@@ -211,12 +214,12 @@ final class CaptainStore
      * The account's captains, oldest first, with their ship rows (no locks). Read-only, for the
      * captains page.
      *
-     * @return list<array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, actorId: int|null}>
+     * @return list<array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, refits: int, actorId: int|null}>
      */
     public function listForUser(int $userId): array
     {
         return array_map(self::listed(...), $this->db->fetchAllAssociative(
-            'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, m.id AS actor_id
+            'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, m.id AS actor_id, m.refits
              FROM captain c JOIN user_account u ON u.id = c.user_id LEFT JOIN movement_actor m ON m.captain_id = c.id
              WHERE c.user_id = ? ORDER BY c.id',
             [$userId],
@@ -227,12 +230,12 @@ final class CaptainStore
      * One captain of the account as listForUser() gives it, with its look, or null for a captain
      * of another account or none. One plain read: the ownership check is in the WHERE clause.
      *
-     * @return array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, actorId: int|null, look: array<string, string|bool>}|null
+     * @return array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, refits: int, actorId: int|null, look: array<string, string|bool>}|null
      */
     public function oneForUser(int $userId, int $captainId): ?array
     {
         $row = $this->db->fetchAssociative(
-            'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, c.look, m.id AS actor_id
+            'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, c.look, m.id AS actor_id, m.refits
              FROM captain c JOIN user_account u ON u.id = c.user_id LEFT JOIN movement_actor m ON m.captain_id = c.id
              WHERE c.id = ? AND c.user_id = ?',
             [$captainId, $userId],
@@ -501,7 +504,7 @@ final class CaptainStore
     /**
      * @param array<string, mixed> $r
      *
-     * @return array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, actorId: int|null}
+     * @return array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, refits: int, actorId: int|null}
      */
     private static function listed(array $r): array
     {
@@ -513,6 +516,7 @@ final class CaptainStore
             'purseMinor' => (int) $r['purse_minor'],
             'activeHull' => (string) $r['active_hull'],
             'createdAt' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
+            'refits' => (int) $r['refits'],
             'actorId' => null === $r['actor_id'] ? null : (int) $r['actor_id'],
         ];
     }

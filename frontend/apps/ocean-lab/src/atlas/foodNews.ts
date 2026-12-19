@@ -110,9 +110,15 @@ export function currentReports(heard: FoodReport[], now: number, book?: MarketBo
 export function foodJournal(store: SoloStore, scope: string) {
   const key = 'maestrale.food-news.v1.' + scope;
   let heard: FoodReport[] = [];
+  const relief = new Map<string, number>();
   try {
     const saved: unknown = JSON.parse(store.getItem(key) ?? '[]');
     if (Array.isArray(saved)) heard = saved as FoodReport[];
+    const cleared: unknown = JSON.parse(store.getItem(key + '.relief') ?? '{}');
+    if (cleared && typeof cleared === 'object') {
+      for (const [port, at] of Object.entries(cleared))
+        if (byId.has(port) && typeof at === 'number' && Number.isSafeInteger(at)) relief.set(port, at);
+    }
   } catch {
     /* Browser storage is optional. */
   }
@@ -126,7 +132,27 @@ export function foodJournal(store: SoloStore, scope: string) {
       /* Keep this voyage in memory. */
     }
   }
-  return { update, read: (now: number, book?: MarketBook) => currentReports(heard, now, book) };
+  // The market book stays frozen even after a harbour master reports relief.
+  // Remember the sale time so only an older chart warning is retired.
+  function recover(news: { port: string; observedAt: number }[], now: number) {
+    for (const [port, at] of relief) if (!recent(at, now, 'severe')) relief.delete(port);
+    for (const { port, observedAt } of news) {
+      if (byId.has(port) && recent(observedAt, now, 'severe') && observedAt > (relief.get(port) ?? -1))
+        relief.set(port, observedAt);
+    }
+    try {
+      store.setItem(key + '.relief', JSON.stringify(Object.fromEntries(relief)));
+    } catch {
+      /* Keep this voyage in memory. */
+    }
+  }
+  function read(now: number, book?: MarketBook) {
+    const reports = currentReports(heard, now, book);
+    for (const [port, at] of relief)
+      if (recent(at, now, 'severe') && (reports.get(port)?.observedAt ?? Infinity) < at) reports.delete(port);
+    return reports;
+  }
+  return { update, recover, read };
 }
 export const foodNewsKey: InjectionKey<ReturnType<typeof foodJournal>> = Symbol('food news');
 

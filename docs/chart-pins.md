@@ -39,7 +39,7 @@ Select a pin on the chart, in the **Pins here** row of its town or in the **Pins
 
 - eight **marks**, each with its name: Pin, Alert, Favourite, Bargain, Anchorage, Route, Hazard and Scout;
 - a **note** of up to 60 characters, saved when you press Enter or leave the field;
-- **Goods**, closed until you open it: the icon of any of the 23 goods instead of a mark. For a pin that shows a good it reads "Good · Wine";
+- **Goods**, closed until you open it: the icon of any of the 25 goods instead of a mark. For a pin that shows a good it reads "Good · Wine";
 - **Remove pin**. After a removal the details box offers **Undo** until the next pin action.
 
 Each choice is saved as you make it. With a pin on open chart selected, **Sail to pin** plots a course to it; for a town's pin, use **Plot approach** as for any town.

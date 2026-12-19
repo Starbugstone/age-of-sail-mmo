@@ -35,6 +35,9 @@ final class MarketBookTest extends WebCase
         self::assertNotNull($town);
         $quay = $town['quay'];
         $pose = new \App\Movement\Pose($quay['x'], $quay['z'], 0, 0);
+        foreach ([350, 480] as $hours) {
+            self::assertSame(0, $book->observe($id, self::HOME, $cutoff + (336 - $hours) * 3600000, 'hail', true, 'Windbound'));
+        }
         $book->arrival($id, $pose, $cutoff - 1);
         self::assertSame([], $book->entries($id));
         $book->arrival($id, $pose, $cutoff);
@@ -165,6 +168,8 @@ final class MarketBookTest extends WebCase
         $this->dock();
         $this->client->request('GET', self::BOOK);
         self::assertSame('docked', $this->json()['entries'][self::HOME]['source']);
+        self::assertSame([], $this->json()['entries'][self::HOME]['goods']);
+        self::assertArrayNotHasKey('severeFood', $this->json()['entries'][self::HOME]);
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM market_book_entry'));
         $this->postJson('/api/v1/auth/logout', []);
         $this->postJson('/api/v1/auth/guest', []);
@@ -193,11 +198,15 @@ final class MarketBookTest extends WebCase
         $this->client->loginUser($user);
         $this->client->request('GET', '/api/v1/market-notes');
         self::assertSame([], $this->json()['reports']);
+        self::assertNull($this->json()['bulletin']);
         $clock->sleep(1);
         $this->dock();
         $this->client->request('GET', '/api/v1/market-notes');
         self::assertResponseIsSuccessful();
         $now = (int) $clock->now()->format('Uv');
+        self::assertSame(self::HOME, $this->json()['bulletin']['port']);
+        self::assertSame($now, $this->json()['bulletin']['issuedAt']);
+        self::assertNotEmpty($this->json()['bulletin']['arrivals']);
         self::assertSame([
             ['port' => 'gn-3181402', 'observedAt' => $now, 'source' => 'harbour', 'severity' => 'severe'],
             ['port' => 'gn-3181051', 'observedAt' => $now, 'source' => 'tavern'],
@@ -212,6 +221,7 @@ final class MarketBookTest extends WebCase
         $clock->sleep(600);
         $this->client->request('GET', '/api/v1/market-notes');
         self::assertSame([], $this->json()['reports']);
+        self::assertNull($this->json()['bulletin']);
     }
 
     private function dock(): void

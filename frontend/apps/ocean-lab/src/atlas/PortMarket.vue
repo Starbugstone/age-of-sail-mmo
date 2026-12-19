@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { availableKg } from './armament';
 import { age, type MarketBook } from './marketBook';
 import { stockId } from './fishCatch';
 import { guestMarkets } from './guestMarkets';
@@ -11,7 +12,6 @@ import {
   commodities,
   cargoGoods,
   boardLine,
-  cargoCapacityKg,
   costRecorded,
   costShare,
   goodsById,
@@ -227,7 +227,7 @@ const rangeKm = computed(() => leads.book.value?.rangeKm ?? 1500);
 const buyRows = computed<BuyRow[]>(() => {
   const b = board.value;
   if (!b) return [];
-  const free = cargoCapacityKg - mass(b.hold);
+  const free = availableKg(b) - mass(b.hold);
   const rows = commodities.flatMap((c) => {
     const prices = posted(b, c.id);
     if (!prices) return [];
@@ -404,7 +404,8 @@ function tween(source: () => number | undefined) {
 }
 const purseShown = tween(() => board.value?.purse);
 const loadKg = computed(() => (board.value ? mass(board.value.hold) : 0));
-const freeShown = tween(() => (board.value ? cargoCapacityKg - loadKg.value : undefined));
+const cargoCapacityKg = computed(() => availableKg(board.value ?? {}));
+const freeShown = tween(() => (board.value ? cargoCapacityKg.value - loadKg.value : undefined));
 
 const retry = shallowRef<Order>();
 /** The order a refusal re-quoted: Accept resends its units at the new total. */

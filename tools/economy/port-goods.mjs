@@ -91,16 +91,20 @@ export function build({ towns, markets, catalogue, shipping }) {
     const count = catalogue.staplesByRank[town.rank - 1];
     const listed = new Set([...keep, ...extra.slice(0, Math.max(0, count - keep.size))]);
     const makes = makesOf(town);
-    const wants = catalogue.goods
+    const eligible = catalogue.goods
       .filter(
         (g) =>
           !makes.includes(g.id) &&
           (g.class !== 'luxury' || town.rank <= 2) &&
           origin[g.id].every((o) => km(o, town) >= catalogue.wantDistanceKm),
-      )
+      );
+    const wants = eligible
+      .filter((g) => !g.supplyRanks)
       .map((g) => g.id)
       .sort(byOrder(town.id + '/want'))
       .slice(0, catalogue.wantsByRank[town.rank - 1]);
+    // Naval supply contracts do not replace a buyer for a pre-existing cargo.
+    for (const good of eligible) if (good.supplyRanks?.includes(town.rank)) wants.push(good.id);
     const row = {
       export: exp,
       import: imp,

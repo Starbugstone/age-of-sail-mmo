@@ -102,7 +102,7 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 | --- | --- | --- |
 | POST `/api/v1/movement/join` | `{sceneId, hullId, joinId?, resumeEpoch?}` | `{serverTimeMs, epoch, leaseUntilMs, nextPollMs, plan, voyage?}` |
 | POST `/api/v1/movement/intent` | `{epoch, seq, headingDeg, sails, rowing, stopAt?}` | `{outcome: "accepted" \| "stale", serverTimeMs, leaseUntilMs, plan}`. Cancels a voyage. |
-| POST `/api/v1/movement/sync` | `{epoch, town?}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan, away?, town?}], town?, voyage?}` |
+| POST `/api/v1/movement/sync` | `{epoch, town?}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan, gunPairs?, away?, town?}], town?, voyage?}` |
 | POST `/api/v1/movement/leave` | `{epoch}` | `{serverTimeMs}`. A cleared voyage sails on. An unsafe departure returns 409 and keeps the lease. A ship without a voyage stops. A guest's ship is deleted. |
 | POST `/api/v1/movement/voyage` | `{epoch, commandId, waypoints: [{x, z}], sails}` or `{epoch, commandId, cancel: true}` | `{serverTimeMs, leaseUntilMs, plan, voyage}`. Registered captains only. See [offline voyages](#offline-voyages). |
 
@@ -144,6 +144,12 @@ The browser applies arrival only once the plan has ended at the matching active 
 `actorId` is the movement actor's own id (`movement_actor.id`), not an account id. Rows that existed before guests keep `id = user_id`, so plans already sent keep their actorId.
 
 **Ship and cargo.** An uncommissioned player can trial a catalogue hull. The first successful Mediterranean trade commissions the starter brig. On join, the server checks the commissioned hull and loads the weight of the captain’s cargo under the movement lock. A [quayside trade](economy.md) updates the load for subsequent plans in the same transaction. The current short plan keeps its original load. Guests sail any catalogue hull with an empty hold; the server keeps no cargo or loadout for them and refuses them at quayside markets ([guests](#guests)).
+
+### Ship load changes at sea
+
+The owner sees `sea.refits` and `sea.loadPermille`. The latter includes cargo and installed guns. Nearby captains see only the optional `gunPairs` count. Both live and away ships use the actor's current fittings, including purchases since the previous voyage.
+
+A trolling haul or pirate seizure may change the load while the pilot is sailing. The same transaction holds the captain, movement actor and voyage locks before inventory. The pilot evaluates the old course to the instant of the change, then starts a new course revision at that position, heading and speed with the remaining waypoints. Progress now measures the remaining course. The lease and order receipt stay unchanged. Old cached checkpoints belong to the previous revision. Replaying a receipt cannot restart the course again. If a cast spans an unobserved voyage after lease expiry, the returning captain must cast again.
 
 ## Storage, locks and failure cases
 

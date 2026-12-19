@@ -1,0 +1,11 @@
+{
+  "guns": {
+    "4": { "name": "4-pounder", "massKg": 720, "priceMinor": 3200, "crew": 3, "rangeM": 450, "reloadSec": 22, "damage": 4 },
+    "6": { "name": "6-pounder", "massKg": 1080, "priceMinor": 4800, "crew": 4, "rangeM": 550, "reloadSec": 30, "damage": 6 }
+  },
+  "hulls": {
+    "hero-merchant": { "slotsPerSide": 3, "gunCrew": 20 },
+    "lateen-coaster": { "slotsPerSide": 1, "gunCrew": 6 },
+    "three-mast-trader": { "slotsPerSide": 4, "gunCrew": 28 }
+  }
+}

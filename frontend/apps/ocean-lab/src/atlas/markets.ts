@@ -6,6 +6,7 @@ import { foodDelays } from '@shared/data/economy/market-events.json';
 import { commodities as staples } from '@shared/data/economy/commodities.json';
 import catalogue from '@shared/data/economy/goods.json';
 import portGoods from '@shared/data/economy/port-goods.json';
+import { availableKg } from './armament';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import { catches, catchBonus, offshoreCargo, stockId } from './fishCatch';
 import type { GroundKind } from './fishing';
@@ -79,8 +80,10 @@ export type Board = Partial<Observation> & {
   events?: unknown;
 };
 type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
+  shipyard?: { item: string }[];
   /** The stock after the last order, its tick, and the merchant units inside it (absent before #30: none). */
   markets: Record<string, { units: number; tick: number; merchant?: number }>;
+  relief?: Record<string, { good: string; observedAt: number }>;
   cost?: Costs;
 };
 export type Trade = {
@@ -375,12 +378,17 @@ export function mass(hold: Quantities) {
   return cargoGoods.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
 }
 export const soloTradeKey = 'maestrale.solo.trade.v1';
-export type Manifest = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
+export type Manifest = Pick<Board, 'hold' | 'purse' | 'entrepot' | 'refits'> & {
   cost?: Pick<Costs, 'hold'> & Partial<Pick<Costs, 'entrepot'>>;
 };
+function mounted(save?: Saved | null) {
+  const refits = save?.shipyard?.map((row) => row.item).filter((id) => id.startsWith('gun-'));
+  return refits?.length ? { refits } : {};
+}
 export function soloInventory(store: SoloStore): Manifest {
   const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
   return {
+    ...mounted(save),
     hold: save?.hold ?? {},
     purse: save?.purse ?? rules.startingPurseMinor,
     cost: { hold: save?.cost?.hold ?? {} },
@@ -585,10 +593,17 @@ export function soloMarket(
     } else cost.hold[id] = costAfter(was('hold'), heldBefore, delta, side === 'buy' ? total : 0);
     save.purse += side === 'buy' ? -total : total;
     save.hold[id] = (save.hold[id] ?? 0) + delta;
-    if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > cargoCapacityKg)
+    if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > availableKg(mounted(save)))
       throw Error('Check your silver and cargo.');
     if (!transfer) {
       stock[key] = current - delta;
+      if (
+        side === 'sell' &&
+        lines[key]?.cause === 'Famished' &&
+        100 * stock[key] >= rules.foodTrial.shortPercent * lines[key].target
+      ) {
+        (save.relief ??= {})[town.id] = { good: key, observedAt: now };
+      }
       for (const k of food[key] ? Object.keys(food) : [key])
         save.markets[town.id + '/' + k] = { units: stock[k]!, tick, merchant: merchant[k]! };
     }
@@ -600,6 +615,7 @@ export function soloMarket(
   return {
     lines,
     entrepot: save.entrepot ?? {},
+    ...mounted(save),
     hold: save.hold,
     purse: save.purse,
     stock,
@@ -628,7 +644,7 @@ export function soloStocks(store: SoloStore): Saved['markets'] {
 export function lotLimits(board: Board, line: Line, item: (typeof commodities)[number]) {
   const stock = board.stock[stockId(item.id)] ?? line.target;
   const held = board.hold[item.id] ?? 0;
-  const space = Math.max(0, Math.floor((cargoCapacityKg - mass(board.hold)) / item.unitMassKg));
+  const space = Math.max(0, Math.floor((availableKg(board) - mass(board.hold)) / item.unitMassKg));
   const buy = affordable(line, stock, board.purse, space);
   return {
     buy,
@@ -650,7 +666,7 @@ export function landFish(store: SoloStore, units: number, kind: GroundKind = 're
   save.cost ??= { hold: {}, entrepot: {} };
   save.cost.hold[id] = costAfter(save.cost.hold[id] ?? (held ? null : 0), held, units, 0);
   const kg = mass(save.hold);
-  if (kg > cargoCapacityKg) throw Error('Insufficient cargo space.');
+  if (kg > availableKg(mounted(save))) throw Error('Insufficient cargo space.');
   store.setItem(soloTradeKey, JSON.stringify(save));
   return kg;
 }

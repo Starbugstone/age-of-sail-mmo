@@ -47,7 +47,7 @@ The [waterfront cache](../../frontend/apps/ocean-lab/src/port/waterfront.ts) kee
 
 The scene reuses the lab’s [sky](ocean.md) and [ship models](ships.md). While the captain walks ashore, the moored ship keeps the deck watch and an empty helm. The wheel or tiller shares a mesh with the skipper. The [crew loader](../../frontend/packages/ships/src/crewView.ts) keeps just the helm and post triangles in the port copy at both levels of detail. [Import tests](../../frontend/packages/ships/src/ashore.test.ts) check the selection against the geometry of all three hulls.
 
-The [cargo sprite](../../frontend/apps/ocean-lab/public/assets/cargo.svg) contains original SVG drawings keyed by commodity ID. It serves the island and Mediterranean inventories. The fish crate and sixteen regional goods use hand-drawn paths, wood grain, fabric, glass and other motifs in the same file. Four original offshore catch icons reuse the wooden crate with hand-drawn sea bream, tuna, swordfish and eel silhouettes. All 27 icons ship in a single sprite.
+The [cargo sprite](../../frontend/apps/ocean-lab/public/assets/cargo.svg) contains original SVG drawings keyed by commodity ID, including a powder keg and a pyramid of round shot. It serves the island and Mediterranean inventories. The fish crate and sixteen regional goods use hand-drawn paths, wood grain, fabric, glass and other motifs in the same file. Four original offshore catch icons reuse the wooden crate with hand-drawn sea bream, tuna, swordfish and eel silhouettes. All 27 icons ship in a single sprite.
 
 ## Mediterranean districts
 

@@ -529,6 +529,14 @@ final class MarketRules
         return $list;
     }
 
+    /** @param Line $before */
+    public function endsFamine(array $before, int $stockAfter): bool
+    {
+        // Famished already proves every substitute was under the threshold.
+        return 'Famished' === ($before['cause'] ?? null)
+            && 100 * $stockAfter >= $before['target'] * $this->rules['foodTrial']['shortPercent'];
+    }
+
     /**
      * The order total for the units occupying stock slots lo..hi, rounded once against the
      * captain: buys up, sales down. Slot b is the unit that moves the pricing stock between b − 1

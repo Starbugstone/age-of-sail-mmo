@@ -41,6 +41,7 @@ import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
 export interface RemoteSample {
+  readonly gunPairs?: number;
   readonly offlineVoyage?: boolean;
   readonly actorId: number;
   readonly kind: ActorKind | 'npc';
@@ -190,6 +191,7 @@ export class RemoteFleet {
       if (!visual || !ship.buoyancy) continue;
       visual.root.setEnabled(ship.visible);
       if (!ship.visible) continue;
+      if (visual.setGunPairs(sample.gunPairs ?? 0)) ship.appliedOpacity = -1;
       const sails: SailPlan = ship.speedMs > SAILING_SPEED_MS ? 'full' : 'furled';
       const sailFill = sails === 'full' ? 1 : 0;
       const apparent = apparentWind(wind, ship.headingRad, ship.speedMs);

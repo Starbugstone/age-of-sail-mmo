@@ -43,7 +43,7 @@ final class FactionTest extends WebCase
         $user = $this->user('Canal scout');
         $roster = static::getContainer()->get(CaptainRoster::class);
         $id = $roster->commission($user, 'Canal scout', 'gn-3164603');
-        $this->fundBank($user);
+        $this->depositFixture($user, $id);
         $roster->commission($user, 'Other skipper', 'gn-3164603');
         $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $id];
         $this->client->loginUser($user);
@@ -87,7 +87,7 @@ final class FactionTest extends WebCase
         self::assertSame($first['receipt'], $this->json()['receipt']);
         self::assertSame(2, $this->json()['standing']['sequence']);
         self::assertSame(30600, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$id]));
-        self::assertSame(3, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
+        self::assertSame(5, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->client->loginUser($this->user('Foreign skipper'));
         $this->postJson(self::API, $order, $pin);
@@ -190,7 +190,7 @@ final class FactionTest extends WebCase
         $this->client->loginUser($user);
         $roster = static::getContainer()->get(CaptainRoster::class);
         $mate = $roster->commission($user, 'Other scout', 'gn-3164603');
-        $this->fundBank($user);
+        $this->depositFixture($user, $mate);
         $scout = $roster->commission($user, 'Adriatic scout', 'gn-3164603');
         $actions = ['menace', 'menace', 'inform', 'inform', 'inform', 'inform', 'report', 'report'];
         $silver = [300, 300, 500, 500, 500, 500, 0, 300];
@@ -214,7 +214,7 @@ final class FactionTest extends WebCase
         $this->client->request('GET', self::API);
         self::assertSame(-40, $this->json()['standing']['reputation']);
         self::assertSame(2900, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$scout]));
-        self::assertSame(8, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
+        self::assertSame(10, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM ledger_entry'));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->client->request('GET', '/account');
         self::assertSelectorTextContains('section[aria-labelledby="captain-h"]', 'Reported a pirate (+15 reputation)');

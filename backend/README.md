@@ -148,7 +148,7 @@ Every writer, present or future, takes locks in this order:
 
 0. `user_account`, only when creating a captain ([several captains](../docs/captains.md#locks)). Every other transaction reads it without a lock. Next come `fleet_standing` for signals and tolls and `fleet_bank` for bank operations.
 1. `captain` rows, by `captain.id` ascending when there are several.
-2. The captain's `movement_actor` row. Tolls then lock the voyage, patrol row and assignment revision for a new demand. [Faction signals](../docs/piracy.md#shared-sea-settlement) then lock the voyage and verify the target's latest `merchant_assignment` revision under lock.
+2. The captain's `movement_actor` row. Market orders, transfers, fishing, refits and bank transactions lock `movement_voyage` next. Tolls then lock the voyage, patrol row and assignment revision for a new demand. [Faction signals](../docs/piracy.md#shared-sea-settlement) then lock the voyage and verify the target's latest `merchant_assignment` revision under lock.
 3. `captain_ship_item`.
 4. `captain_cargo`, hold before entrepot, commodity ascending.
 5. Shared economy rows (`port_stock`), by natural key.
@@ -171,6 +171,8 @@ Every writer, present or future, takes locks in this order:
 | 7 | each `balance_after` = previous `balance_after` + `delta` per captain, account and asset |
 
 The island-lab receipt kinds (`trade`, `yard`) no longer have invariants of their own: no endpoint writes them, so any such ledger line is reported under invariant 5. They never reached a deployed database (`develop` and `main` never had the island endpoints).
+
+The fleet bank opens at zero. Revision one must equal its delta. Every later entry must have a predecessor and its balance must reflect the change. The latest revision and balance must match the bank header independently of receipt checks. A bank with no entries must have revision zero and a zero balance. Deposits and withdrawals offset the purse, and fees and paid commissions are separate sinks.
 
 The audit also lists hull, item and commodity ids that the shared data no longer defines.
 
@@ -215,7 +217,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Lock order
 
-Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `user_account` (only to create a captain: a first one, or one more under the account's [captain limit](../docs/captains.md#locks); an account deletion locks it first too), `fleet_standing` (signals and tolls), `fleet_bank` (transfers and paid commissions), `captain` (the lock root of a captain's mutations; an account may have several and requests act on its active one), `movement_actor`, `movement_voyage`, `pirate_toll` (tolls), `merchant_assignment` (signals and new tolls), `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement, berth, items, cargo and stock ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). A [chart pin](../docs/chart-pins.md#storage-and-concurrency) write locks the captain row and nothing else. Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
+Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `user_account` (only to create a captain: a first one, or one more under the account's [captain limit](../docs/captains.md#locks); an account deletion locks it first too), `fleet_standing` (signals and tolls), `fleet_bank` (transfers and paid commissions), `captain` (the lock root of a captain's mutations; an account may have several and requests act on its active one), `movement_actor`, `movement_voyage`, `pirate_toll` (tolls), `merchant_assignment` (signals and new tolls), `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement actor, voyage, items, cargo and stock in commodity order ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). A [chart pin](../docs/chart-pins.md#storage-and-concurrency) write locks the captain row and nothing else. Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
 
 ## Migrations and rollback
 

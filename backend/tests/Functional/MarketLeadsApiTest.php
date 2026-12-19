@@ -133,7 +133,7 @@ final class MarketLeadsApiTest extends WebCase
         self::assertSame($destinations, $index->destinations());
         self::assertSame(1, $this->surveys($holder), 'An admin edit drops both; one survey refills them.');
         // Every listed line on the map, by good.
-        self::assertSame(6840, array_sum(array_map(\count(...), $destinations['goods'])));
+        self::assertSame(6923, array_sum(array_map(\count(...), $destinations['goods'])));
         // The next tick surveys once more and replaces both entries: one key per kind, not per tick.
         static::mockTime('2026-12-13 12:30:00 UTC');
         $holder->reset();

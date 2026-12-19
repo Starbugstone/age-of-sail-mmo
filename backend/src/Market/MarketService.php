@@ -14,6 +14,7 @@ use App\Economy\ItemGrant;
 use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Movement\MovementData;
+use App\Movement\MovementService;
 use App\Movement\MovementStore;
 use App\Movement\Pose;
 use App\Movement\VoyageStore;
@@ -35,7 +36,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity)
     {
     }
 
@@ -217,7 +218,7 @@ final class MarketService
         $purse = $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant());
         // The hold check of an order (execute()): the active hull's capacity, before the first order the starter hull's.
         $hull = $this->data->hull($captain->activeHull ?? self::HULL) ?? throw new \LogicException('Unknown hull.');
-        $freeKg = $hull->cargoCapacityKg - $this->rules->mass($hold);
+        $freeKg = $hull->cargoCapacityKg - $this->rules->mass($hold) - $this->refits->mass($captain);
         $buy = $held = [];
         foreach ($listings as $good => $listing) {
             // Max buy, as lotLimits() in markets.ts: what the purse affords within the free hold and the stock.
@@ -340,6 +341,7 @@ final class MarketService
             return $previous['response'];
         }
         $ship = $this->movement->lock($captain['id']);
+        $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
         $state = $this->captains->loadLocked($captain, $account['name']);
         $id = $port['id'];
         $commodity = $order['commodity'];
@@ -348,7 +350,7 @@ final class MarketService
         if (null === $ship || $ship['scene_id'] !== $this->data->seaSceneId() || $ship['lease_until_ms'] <= $ms || $ship['epoch'] !== $order['epoch'] || $ship['hull_id'] !== $state->activeHull) {
             throw new MarketRefusal('helm_required', 'Rejoin the ship at this harbour.');
         }
-        $pose = $ship['plan']->evaluate(min($ms, $ship['plan_end_ms']));
+        $pose = $this->pilot->tradingPose($ship, $voyage, $ms);
         $fishing = in_array($order['side'], ['cast', 'haul'], true);
         if (!$fishing && !$this->atQuay($ship, $pose, $port)) {
             throw new MarketRefusal('not_at_quay', 'Stop at this harbour with sails furled and oars stowed.');
@@ -360,7 +362,7 @@ final class MarketService
         if ('refit' === $order['side']) {
             $effects = $this->refits->purchase($state, $id, $commodity, $order['total'] ?? 0);
             $result = $this->apply($state, $effects, $key, 'refit', $now);
-            $db->update('movement_actor', ['refits' => Refits::of($result['state'])], ['id' => $ship['id']]);
+            $this->updateLoad($result['state'], $now);
 
             return $result['receipt'];
         }
@@ -466,14 +468,18 @@ final class MarketService
             // merchant_flow holds the merchant units inside this stock, so a later read recovers only
             // the balance and adds the merchant units of its own moment (PortMarket::project).
             // price_stock is no longer read; it keeps the live stock so a rolled-back release resumes from it.
-            $db->update('port_stock', ['units' => $stock - $delta, 'price_stock' => $stock - $delta, 'tick' => $listing['tick'], 'merchant_flow' => $listing['merchant'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $stockId]);
+            $changes = ['units' => $stock - $delta, 'price_stock' => $stock - $delta, 'tick' => $listing['tick'], 'merchant_flow' => $listing['merchant'], 'revision' => $listing['revision'] + 1];
+            if (!$buy && $this->rules->endsFamine($line, $stock - $delta)) {
+                $changes['relief_at_ms'] = (int) $this->clock->now()->format('Uv');
+            }
+            $db->update('port_stock', $changes, ['settlement_id' => $id, 'commodity_id' => $stockId]);
         }
         foreach ($basis as [$store, $good, $cost]) {
             if (($result['state']->cargo($store)[$good] ?? 0) > 0) {
                 $this->captains->setCost($state->id, $store, $good, $cost);
             }
         }
-        $this->updateLoad($result['state']);
+        $this->updateLoad($result['state'], $now);
 
         return $result['receipt'];
     }
@@ -550,14 +556,14 @@ final class MarketService
         return $this->apply($state, $initial, CommandKey::of('server:create', 'create', []), 'create', $now)['state'];
     }
 
-    private function updateLoad(CaptainState $state): void
+    private function updateLoad(CaptainState $state, \DateTimeImmutable $now): void
     {
-        $kg = $this->rules->mass($state->hold);
+        $kg = $this->rules->mass($state->hold) + $this->refits->mass($state);
         $hull = $this->data->hull($state->activeHull);
         if (null === $hull || $kg > $hull->cargoCapacityKg) {
             throw new MarketRefusal('hold_full', 'Insufficient cargo space.');
         }
-        $this->captains->connection()->update('movement_actor', ['load_permille' => (int) round(1000 * $kg / $hull->cargoCapacityKg)], ['captain_id' => $state->id]);
+        $this->pilot->changeLoad($state->id, (int) round(1000 * $kg / $hull->cargoCapacityKg), Refits::of($state), (int) $now->format('Uv'));
     }
 
     /** Caller holds the captain and inventory locks.
@@ -568,7 +574,7 @@ final class MarketService
         $costs = $this->captains->costs($state->id);
         $result = $this->apply($state, $effects, $key, 'toll', $now);
         if ($effects->cargoDeltas) {
-            $this->updateLoad($result['state']);
+            $this->updateLoad($result['state'], $now);
         }
         foreach ($effects->cargoDeltas['hold'] ?? [] as $id => $delta) {
             $this->captains->setCost($state->id, 'hold', $id, CostBasis::after($costs['hold'][$id] ?? null, $state->hold[$id], $delta));

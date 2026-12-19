@@ -13,6 +13,7 @@ use App\Market\MarketRules;
 use App\Market\MarketService;
 use App\Movement\MovementService;
 use App\Settings\GameSettings;
+use App\Shipyard\Refits;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
 
@@ -88,7 +89,7 @@ final class CaptainRoster
      *
      * @throws CaptainRefusal
      */
-    public function commission(User $user, string $name, string $homePort, string $figure = 'male', ?string $commandId = null): int
+    public function commission(User $user, string $name, string $homePort, string $figure = 'male', ?string $commandId = null, ?int $expectedCost = null): int
     {
         $userId = $user->getId() ?? throw new \LogicException('Only stored accounts have captains.');
         $name = trim((string) preg_replace('/\s+/u', ' ', $name));
@@ -102,8 +103,8 @@ final class CaptainRoster
             throw new CaptainRefusal('invalid_figure', 'Choose Female or Male.');
         }
         $look = [...MarketService::LOOK, 'female' => 'female' === $figure];
-        $key = CommandKey::of($commandId ?? bin2hex(random_bytes(16)), 'commission', compact('name', 'homePort', 'figure'));
-        [$id, $created] = $this->store->commission($this->bank, $key, $userId, $name, $homePort, $this->limitFor($user), $look, MarketService::HULL, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
+        $key = CommandKey::of($commandId ?? bin2hex(random_bytes(16)), 'commission', compact('name', 'homePort', 'figure', 'expectedCost'));
+        [$id, $created] = $this->store->commission($this->bank, $key, $userId, $name, $homePort, $this->limitFor($user), $look, MarketService::HULL, $expectedCost, $this->clock->now()->setTimezone(new \DateTimeZone('UTC')));
         if ($created) {
             $this->audit->recordNow(AuditType::CAPTAIN_COMMISSIONED, $user, $user, ['captain' => $name, 'homePort' => $homePort]);
         }
@@ -199,7 +200,7 @@ final class CaptainRoster
     }
 
     /**
-     * @param array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable}                $c
+     * @param array{id: int, name: string, homePort: string|null, revision: int, purseMinor: int, activeHull: string, createdAt: \DateTimeImmutable, refits: int}   $c
      * @param array{x: float, z: float, h: float, moving: bool, live: bool, voyage: string|null}|null                                                               $pos
      * @param list<array{id: string, name: string, rank: int, pos: array{x: float, z: float}, harbour: array{x: float, z: float}, quay: array{x: float, z: float}}> $ports
      *
@@ -217,7 +218,7 @@ final class CaptainRoster
             'admiral' => $admiral,
             'homePort' => $home['name'] ?? null,
             'hull' => $this->catalog->hull($c['activeHull'])['name'] ?? ucfirst(str_replace('-', ' ', $c['activeHull'])),
-            'capacityKg' => $this->catalog->hull($c['activeHull'])['cargoCapacityKg'] ?? 0,
+            'capacityKg' => $this->catalog->cargoCapacityKg($c['activeHull'], Refits::names($c['refits'])),
             'purse' => $this->catalog->economy()->currency->format(0 === $c['revision'] && $admiral ? $this->rules->grant() : $c['purseMinor']),
             'commissioned' => $c['revision'] > 0,
             'createdAt' => $c['createdAt'],

@@ -417,7 +417,7 @@ final class CaptainsTest extends WebCase
         $this->client->loginUser($user);
         $crawler = $this->client->request('GET', '/account/captains');
         $token = $crawler->filter('input[name="_token"]')->attr('value');
-        $this->client->request('POST', '/account/captains', ['name' => $name, 'homePort' => $port, '_token' => $token]);
+        $this->client->request('POST', '/account/captains', ['name' => $name, 'homePort' => $port, '_token' => $token, 'expectedCost' => $crawler->filter('input[name="expectedCost"]')->count() ? $crawler->filter('input[name="expectedCost"]')->attr('value') : -1]);
     }
 
     private function sail(User $user, int $captainId, bool $stay = false): void
