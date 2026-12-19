@@ -67,8 +67,10 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
     });
   const transition = pool(),
     finish = pool();
-  const hunter = transition.filter(({ node }) => node.name.startsWith('Hunter.L.'));
-  const shoulder = hunter.find(({ node }) => node.name === 'Hunter.L.00')!;
+  const hunter = transition
+    .filter(({ node }) => node.name.startsWith('Hunter.L.'))
+    .sort((a, b) => a.node.name.localeCompare(b.node.name));
+  const shoulder = hunter[0]!;
   const crown = transition.find(({ node }) => node.name === 'Crown')!.node;
   const direction = Quaternion.Identity();
   const inverse = Quaternion.Identity();
@@ -111,19 +113,31 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
     seek(t);
     crown.rotationQuaternion!.conjugateToRef(inverse);
     inverse.multiplyToRef(direction, shoulder.q);
-    const recovery = smooth((t - until) / recoveryDuration(until));
-    for (const { node, q } of hunter) {
+    const progress = clamp((t - until) / recoveryDuration(until), 0, 1);
+    const recovery = smooth(progress);
+    const age = (Math.min(t, until) - (s.holdFrom ?? IMPACT_SEC)) / s.pace;
+    const load = smooth((t - submerged) / 0.36) * (1 - recovery);
+    for (let i = 0; i < hunter.length; i++) {
+      const { node, q } = hunter[i]!;
       const current = node.rotationQuaternion!;
       if (node !== shoulder.node) {
-        Quaternion.SlerpToRef(q, current, recovery, current);
+        // The elbow recovers first. The fold reaches the hook a quarter
+        // second later, with both ends settling back onto the same take.
+        const u = i / (hunter.length - 1);
+        const fold = progress - 0.6 * u * progress * (1 - progress);
+        Quaternion.SlerpToRef(q, current, smooth(fold), current);
+        // A tug travels down the caught arm. Twist consecutive sections
+        // in opposite directions to keep the hook loaded under the ship.
+        const twist = (gripTug(age - 0.55 * u) - gripTug(age - 0.55 * u - 0.38)) * load;
+        const bend = 0.031 * twist * Math.sin(2 * Math.PI * u);
+        Quaternion.RotationYawPitchRollToRef(0.048 * twist, bend, -0.5 * bend, turn);
+        current.multiplyInPlace(turn);
         continue;
       }
       inverse.multiplyToRef(guide, arc);
       sweep(q, arc, current, recovery);
     }
-    const age = (Math.min(t, until) - (s.holdFrom ?? IMPACT_SEC)) / s.pace;
-    const strain = gripTug(age) * smooth((t - submerged) / 0.36) * (1 - recovery);
-    drawBack(4 * recovery * (1 - recovery), strain);
+    drawBack(4 * recovery * (1 - recovery), gripTug(age) * load);
   }
   function blend(buffer: typeof transition, to: number, amount: number, release = false) {
     if (amount <= 0) return;

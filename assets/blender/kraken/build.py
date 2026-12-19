@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Euler, Matrix, Quaternion, Vector
 
 HERE = Path(__file__).resolve().parent
@@ -23,6 +24,7 @@ from motion import (
     SECONDS,
     TIP,
     TIP_ORIGIN,
+    Arm,
     arm_name,
     body,
     close_lids,
@@ -30,7 +32,6 @@ from motion import (
     fin,
     fin_name,
     hood,
-    joint,
     lid_name,
     reach,
 )
@@ -93,6 +94,7 @@ def armature():
 
 def keyframes(rig):
     tracks = {bone.name: [] for bone in rig.pose.bones}
+    arms = [Arm(pair, side) for pair in range(len(ARMS)) for side in (-1, 1)]
     translations = {ROOT: []}
     scales = []
     for side in (-1, 1):
@@ -119,20 +121,18 @@ def keyframes(rig):
         tracks[ROOT].append(Euler(rotation, "XYZ").to_quaternion())
         tracks[MANTLE].append(Quaternion((1, 0, 0), mantle))
         tracks[JAW].append(Quaternion((1, 0, 0), -jaw))
-        for pair, arm in enumerate(ARMS):
-            count = arm[5]
-            for side in (-1, 1):
-                previous = Quaternion()
-                for i in range(count):
-                    axis, inside = joint(pair, side, reach((i + 0.5) / count), t)
-                    up, back = Vector(axis), -Vector(inside)
-                    q = Matrix((up.cross(back), up, back)).transposed().to_quaternion()
-                    rel = previous.rotation_difference(q)
-                    values = tracks[arm_name(pair, side, i)]
-                    if values and values[-1].dot(rel) < 0:
-                        rel.negate()
-                    values.append(rel)
-                    previous = q
+        frame = np.array(tracks[ROOT][-1].to_matrix())
+        for arm in arms:
+            previous = Quaternion()
+            for i, (axis, inside) in enumerate(arm.pose(pos, frame, t)):
+                up, back = Vector(axis), -Vector(inside)
+                q = Matrix((up.cross(back), up, back)).transposed().to_quaternion()
+                rel = previous.rotation_difference(q)
+                values = tracks[arm_name(arm.pair, arm.side, i)]
+                if values and values[-1].dot(rel) < 0:
+                    rel.negate()
+                values.append(rel)
+                previous = q
     action = bpy.data.actions.new("Soundings")
     slot = action.slots.new("OBJECT", rig.name)
     strip = action.layers.new("Choreography").strips.new(type="KEYFRAME")

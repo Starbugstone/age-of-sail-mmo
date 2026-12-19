@@ -1,4 +1,4 @@
-/** Recorded layers, in seconds. All sources already ship in the sailing mix.
+/** Recorded layers from the sound manifest, in seconds.
  * Offset is in the source, duration and delay in playback time. */
 type Layer = readonly [file: string, offset: number, duration: number, rate: number, gain: number, delay: number];
 export const impacts = {
@@ -31,6 +31,25 @@ export const impacts = {
     ['anchor-splash.mp3', 0.12, 2.18, 0.63, 1.23, 0.08],
     ['surf.mp3', 7.6, 2.27, 0.95, 1.28, 0.46],
     ['groan-1.mp3', 0.18, 2.08, 0.58, 0.71, 0.71],
+  ],
+  // The throat starts first. A much slower, higher rasp cuts through the
+  // surf only as the mandible opens all the way. Leave a gap before impact.
+  'kraken-call': [
+    ['kraken-rattle.mp3', 0.14, 2.11, 1.08, 0.68, 0],
+    ['kraken-throat.mp3', 0.012, 1.78, 0.76, 0.92, 0.08],
+    ['kraken-bark.mp3', 0.025, 1.27, 0.56, 0.85, 0.28],
+  ],
+  'kraken-screech': [
+    ['kraken-throat.mp3', 0.01, 2.16, 0.61, 1.16, 0],
+    ['kraken-cry.mp3', 0.025, 2.13, 0.975, 1.01, 0.055],
+    ['kraken-rasp.mp3', 0.008, 1.46, 0.43, 0.76, 0.54],
+    ['kraken-bark.mp3', 1.404, 1.08, 0.61, 0.73, 1.06],
+  ],
+  'kraken-snarl': [
+    ['kraken-rattle.mp3', 0.2, 2.17, 0.93, 1, 0],
+    ['kraken-bark.mp3', 1.42, 1.33, 0.52, 1.05, 0.035],
+    ['kraken-inhale.mp3', 0.04, 1.93, 1.045, 1.03, 0.19],
+    ['kraken-rasp.mp3', 0.82, 1.22, 0.56, 0.73, 0.84],
   ],
   plunge: [
     ['bow-wash.mp3', 8, 2.68, 0.57, 1.99, 0],
@@ -94,20 +113,32 @@ export function playImpact(
   bus: AudioNode,
   clips: ReadonlyMap<string, AudioBuffer>,
   kind: Impact,
+  pace = 1,
+  strength = 1,
 ) {
   const now = ctx.currentTime;
-  for (const [file, offset, duration, rate, level, delay] of impacts[kind]) {
+  for (const [file, offset, length, rate, volume, delay] of impacts[kind]) {
     const buffer = clips.get(file);
     if (!buffer) continue;
     const source = ctx.createBufferSource();
     source.buffer = buffer;
-    source.playbackRate.value = rate;
+    source.playbackRate.value = rate * pace;
     const gain = ctx.createGain();
-    const start = now + delay;
+    const start = now + delay / pace;
+    const duration = length / pace;
+    const level = volume * strength;
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(level, start + 0.005);
-    gain.gain.setValueAtTime(level, start + duration * 0.24);
-    gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    if (kind.startsWith('kraken-')) {
+      // Keep the rise and fall of the actual breath. A short impact
+      // envelope would cut the cry off before its loudest syllable.
+      gain.gain.linearRampToValueAtTime(level, start + duration * 0.1);
+      gain.gain.setValueAtTime(level, start + duration * 0.79);
+      gain.gain.linearRampToValueAtTime(0, start + duration);
+    } else {
+      gain.gain.linearRampToValueAtTime(level, start + 0.005);
+      gain.gain.setValueAtTime(level, start + duration * 0.24);
+      gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
+    }
     source.connect(gain).connect(bus);
     source.start(start, offset);
     source.stop(start + duration);

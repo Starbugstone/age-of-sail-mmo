@@ -8,7 +8,24 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
   `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each credited source, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
 - `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- Format: MP3, because every browser's `decodeAudioData` accepts it. The ambience engine skips any MP3 priming or padding a browser leaves in the decoded buffer (`loopBounds` in `seaAudio.ts`), so loops stay seamless. Total 3.64 MiB for 39 files; loops are 96 kbps stereo (sea, bow wash, surf, tuna boil) or 64 kbps mono (wind, market and windlass), one-shots 64 kbps mono.
+- The 45 MP3 files occupy 3,969,197 bytes (3.79 MiB). The ambience engine skips MP3 priming or padding left in the decoded buffer (`loopBounds` in `seaAudio.ts`) so loops stay seamless. Sea, bow wash, surf and tuna boil use 96 kbps stereo. Wind, market, windlass and most short effects use 64 kbps mono.
+
+## Kraken voice
+
+The six clips below use five [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) recordings, checked on 2026-12-19. They occupy 149,160 bytes at 96 kbps mono. The table gives source times and measured loudness after encoding. The manifest records each source checksum, filter and fade.
+
+| Clip | Recording and recordist | Source time (s) | LUFS |
+| --- | --- | ---: | ---: |
+| `kraken-throat.mp3` | [Creature Throat Growl 1_3](https://freesound.org/people/Joao_Janz/sounds/483823/) by Joao_Janz | 0–1.40 | −21.4 |
+| `kraken-rattle.mp3` | [Voice_Monster_Rattle_Mono.wav](https://freesound.org/people/Nox_Sound/sounds/496080/) by Nox_Sound | 3.80–6.46 | −22.4 |
+| `kraken-cry.mp3` | [Screeching Inhale Pack 01](https://freesound.org/people/FuzzyTuesday/sounds/737561/) by FuzzyTuesday | 27.72–29.86 | −21.4 |
+| `kraken-inhale.mp3` | [Screeching Inhale Pack 01](https://freesound.org/people/FuzzyTuesday/sounds/737561/) by FuzzyTuesday | 9.10–11.21 | −21.4 |
+| `kraken-bark.mp3` | [Lobo Marino Grunendo - Growling Sea Lion](https://freesound.org/people/Diim_1/sounds/849186/) by Diim_1 | 0.70–2.88 | −22.4 |
+| `kraken-rasp.mp3` | [Macaw Screech](https://freesound.org/people/loganzsound/sounds/875521/) by loganzsound | 0–1.56 | −23.4 |
+
+The rising call layers a rattle, a low growl and a slowed sea lion bark. A different breath leads each attack, with a slowed macaw rasp near the peak. The [mix](../../frontend/packages/audio/src/combat.ts) leaves a gap for the sound of the slap or grab. Playback speeds up with the attack and falls away as the brig sails clear. The effects volume and master mute apply.
+
+The fight and sighting prefetch these six clips. Playback begins after a gesture. Ordinary voyages and the gun range skip these files. The sound lab loads every recording for its decode and credit checks.
 
 ## Boarding
 

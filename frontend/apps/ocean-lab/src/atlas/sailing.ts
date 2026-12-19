@@ -314,7 +314,7 @@ export async function sail(
   const sighting =
     practice?.kind === 'kraken' ||
     practice?.kind === 'sighting' ||
-    (!practice && import.meta.env.DEV && shot && new URLSearchParams(location.search).get('kraken') === '1');
+    (!practice && import.meta.env.DEV && shot !== null && new URLSearchParams(location.search).get('kraken') === '1');
   const pulses = sighting ? new SurfacePulses() : undefined;
   const ocean = createOcean(scene, { environment, pulses });
   const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
@@ -324,6 +324,7 @@ export async function sail(
   const audio = createSeaAudio({
     assetBaseUrl: assetBaseUrl + 'audio/',
     primeGuns: practice?.kind === 'guns' || practice?.kind === 'kraken',
+    kraken: sighting,
   });
   ui.bindAudio(audio);
   const fight =
@@ -350,7 +351,7 @@ export async function sail(
         quality,
         origin,
         start,
-        onImpact: (kind) => audio.impact(kind),
+        onImpact: (kind, pace, strength) => audio.impact(kind, pace, strength),
       })
     : null;
   ship.setGunPairs(gunPairs(refits));
@@ -363,9 +364,11 @@ export async function sail(
       ? (await import('./gunnery/range')).createRange(scene, ship, ocean.sampler, audio, rig, practice.marker)
       : null;
   const listeners = new AbortController();
-  const unlock = () => audio.start();
-  for (const name of ['keydown', 'pointerdown'])
-    window.addEventListener(name, unlock, { capture: !!practice, once: true, signal: listeners.signal });
+  if (!practice) {
+    const unlock = () => audio.start();
+    for (const name of ['keydown', 'pointerdown'])
+      window.addEventListener(name, unlock, { once: true, signal: listeners.signal });
+  }
   function order(mesh: AbstractMesh) {
     if (mesh === ocean.surface) return 3;
     if (mesh === environment.dome) return 2;

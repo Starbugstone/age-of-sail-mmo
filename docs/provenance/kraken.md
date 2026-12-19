@@ -14,7 +14,7 @@ The game loads the single resulting `frontend/apps/ocean-lab/public/assets/krake
 
 - `sculpt.py` builds the fluted hood, swept ear fins, continuous folds from the brows into the face, layered eye rims, articulated beak, eight tapered arms and 332 raised cups with recessed centres. The cup bases use the same neighbouring joint weights as the surrounding arm. Shorter links near each tip preserve the curl.
 - `pigment.py` paints a seeded 1,536 × 1,536 sRGB atlas. Deep violet washes under the mantle, coral streaks, ochre rings, pale cup rims and radial amber irises keep the face and the inward side of each arm legible against blue water. A second 768 × 768 linear texture varies roughness across ridges and creases, so the wet highlights move as the surface turns.
-- `motion.py` gives each arm its own series of bends, headings and cup rotations. Each joint follows the shoulder with a delay proportional to distance along the arm. The delay shortens during the strike. The chains keep their length as the body rolls, and the tips curl on shorter radii than the heavy bases.
+- `motion.py` sets each arm’s general direction and the delay from shoulder to tip. The delay shortens during the strike. In `contractions.py`, bends travel in both directions along individual arms. A short arm can draw back from the tip while a wide arm sculls outward. A second bend turns the cups sideways and lets the tip curl back on itself. Blender bakes the rotations with the lengths of the segments fixed.
 - The mantle expands before the lunge and contracts during the dive. Four rays per fin carry a sweep from the base to the trailing edge. The jaw hinges open. Each iris retracts slightly as two lids close against the spray.
 - `build.py` bakes the 28-second `Soundings` action at 24 samples per second, with 673 keys including both endpoints. Babylon interpolates joint rotations between keys. The model uses metres, Y up and the face towards negative Z.
 
@@ -24,15 +24,17 @@ Open `?practice=sighting` to watch or `?practice=kraken` to fight. On the Vite d
 
 | Seconds | Action |
 | --- | --- |
-| 0–5 | The bend of one searching arm surfaces just before its tip at 1.6 s. The hood breaks through at 2.3 s and sweeps towards the ship. The eyes clear the water around 2.95 s. |
+| 0–5 | The bend of one searching arm surfaces at 1.54 s, just before its tip at 1.61 s. The hood breaks through at 2.3 s and sweeps towards the ship. The eyes clear the water around 2.95 s. The beak opens with a low, rattling call at 3.72 s. |
 | 5–10 | The creature settles, changes the angle of its gaze, blinks and probes with alternate arms. |
-| 10–16.5 | The head dips. One shoulder drops as the opposite arm coils into an S, lifting the tip more than 22 m above still water. |
+| 10–16.5 | The head dips. One shoulder drops as the opposite arm coils into an S, lifting the tip more than 22 m above still water. The screech begins at 15.12 s. |
 | 16.5–17.75 | The body drives forward. The arm uncurls and hits the water off the bow at 17.45 s. |
 | 17.75–19.25 | The arm follows through more than 7 m below the surface. It emerges tip first around 18.6 s and hooks back towards the body. |
 | 19.25–22.5 | The arms take up the recoil in succession as the body rolls back. |
-| 22.5–28 | The mantle fills, narrows and rolls away. The eyes close before the head dives at about 24.4 s. One last curled tip trails until 25.93 s. Both ends of the loop are below water. |
+| 22.5–28 | The mantle fills, narrows and rolls away. The eyes close before the head dives at about 24.4 s. One last curled tip trails until about 26 s. Both ends of the loop are below water. |
 
 The timings use a level sea. Waves can hide or reveal the tips a little earlier. Reduced motion stays within 6.62–6.88 s of the watching pose, without the strike, airborne spray or spreading waves. During a fight this pose still submerges between attacks. The written warning, impact and damage continue on the combat clock.
+
+Tap the sea or the speaker to hear the [recorded voice](audio.md#kraken-voice). The grab has a shorter, raspier warning. The diving surge skips the attack cry. Each call follows the pass clock and fades with distance. Holding a pose, seeking across a cue or watching with reduced motion does not trigger a call.
 
 ## Rendering and verification
 
@@ -40,7 +42,7 @@ The first breach is 36 m ahead and 22 m to starboard of the starting pose. A pas
 
 ### Catch and release
 
-An unbraced grab holds the hook below the keel for up to five sailing seconds. The shoulder turns against the roll of the crown so the other seven arms keep swimming. The shoulder and the brig take the strain together at 0.72 and 3.25 seconds into the hold, even when the attack speeds up. The brig dips toward the creature and springs upright from its current angle on release. The recorded attitude includes both the sea motion and the pull.
+An unbraced grab holds the hook below the keel for up to five sailing seconds. The shoulder turns against the roll of the crown so the other seven arms keep swimming. The shoulder and the brig take the strain together at 0.72 and 3.25 seconds into the hold, even when the attack speeds up. Each pull sends a twist down the arm over 0.55 seconds. The brig dips toward the creature and springs upright from its current angle on release. The recorded attitude includes both the sea motion and the pull.
 
 A cannon hit frees the brig on the simulation tick where the shot lands. The shoulder follows a curve through the rig’s 19.1 s recoil pose to avoid a sudden reversal as the two end rotations cross half a turn. It sweeps outward below the water before the tip lifts, keeping the returning hook clear of the eye from the helm. Even an immediate interruption gives the arm time to reach the outward pose at 20.2 s. Joint rotations preserve the length of the arm segments. The portrait camera eases back during a hold to fit the returning arm and the brig.
 
@@ -58,6 +60,8 @@ The slap samples successive wrist crossings at 60 Hz. The spray moves along the 
 
 The focused Vitest suite loads the real GLB in Babylon. It checks weights, eight moving chains, the searching arm, the sweep of the hood, blinking, breathing, impact, the trailing hook, reduced motion and cleanup. It compares all joint transforms at the two ends of the take and samples hold and release at 60 Hz, including a late interruption, an enraged pass and a winning shot. Tests check clearance from both the body and the camera’s line of sight to the eye. A direct seek and a continuous replay must produce identical spray origins. The focused browser journeys check the rendered silhouette, a phone broadside, a braced hit, repair, shooting free of the hook, sailing clear, sinking and restart.
 
-The Blender study sampled the deformed mesh at all 673 keys with at least 1.58 m of clearance against a stationary hull proxy. This does not guarantee clearance for a moving brig. An independent Babylon replay at 60 Hz placed `Hunter.L.21` about 9.54 m to starboard and 6.54 m ahead of the start at 17.45 s, within 0.1 m of still water. Its downward speed peaked at 60.28 m/s at 17.40 s. The mantle crossed the surface at 24.40 s and the final guard joint at 25.93 s.
+The Blender study sampled the deformed mesh at all 673 keys with a minimum clearance of about 1.80 m against a stationary hull proxy. This does not guarantee clearance for a moving brig. An independent Babylon replay at 60 Hz placed `Hunter.L.21` about 9.54 m to starboard and 6.54 m ahead of the start at 17.45 s, within 0.1 m of still water. Its downward speed peaked at 60.28 m/s at 17.40 s. The mantle crossed the surface at 24.40 s and the final guard joint at 25.82 s. The mesh still broke the surface at 25.96 s and was wholly submerged by 26 s.
 
-Two runs each of open sea and the opening fight used local headless Edge, WebGL 2, an RTX 2060, Medium and 1,440 × 900. Each recorded 28.2 seconds of animation frame intervals after startup. Both scenes used the same starting position, heading, breeze and furled sails. The ordinary open-sea scene retained its own camera and traffic. The order was sea, fight, fight, sea. The two sea runs collected 3,934 and 4,023 intervals. The two fights collected 4,037 and 4,061. All four had a median of 6.9 ms and a 95th percentile of 7.1 ms. These are browser frame intervals on one desktop at its display cadence. They do not measure headroom or physical phone performance. A separate 1,920 × 1,080 High replay checked all 840 poses of the sighting at 30 Hz against simulation time.
+The same replay sampled all eight arms at 1,681 instants, including both ends of the loop. Each segment kept its length within 0.03 mm. From seconds 3 to 25, the distance from the base to the tip of the right hunting arm varied from 12.6 to 28.85 m as it folded and unrolled.
+
+Two runs of the production build with sound enabled reached 57 seconds of combat in headless Edge on an RTX 2060 with WebGL 2 and Medium graphics. The drawing buffers were 1,440 × 900 and 375 × 690. The slap, hold and recovery contributed 2,424 and 2,418 animation frame intervals respectively. In each phase the median was 6.9 ms and the 95th percentile was 7.0 ms. These are browser frame intervals at the desktop display cadence. They do not measure rendering headroom or physical phone performance. A separate 1,920 × 1,080 High replay checked all 840 poses of the sighting at 30 Hz against simulation time.

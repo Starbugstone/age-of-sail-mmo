@@ -22,7 +22,11 @@ interface Options {
   quality: QualityPreset;
   origin: Vec2;
   start: { pos: Vec2; headingRad: number };
-  onImpact?: (kind: 'splash' | 'ram' | 'breach' | 'plunge') => void;
+  onImpact?: (
+    kind: 'splash' | 'ram' | 'breach' | 'plunge' | 'kraken-call' | 'kraken-screech' | 'kraken-snarl',
+    pace?: number,
+    strength?: number,
+  ) => void;
   pulses?: SurfacePulses;
   battle?: Battle;
   sun?: () => { x: number; y: number; z: number };
@@ -153,7 +157,8 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
       second = !ctx.reducedMotion && stage ? stage.second : cycleTime(timeSec, ctx.reducedMotion);
       const x = anchor.x - options.origin.x;
       const z = anchor.z - options.origin.z;
-      const visible = Math.hypot(x - ctx.focus.x, z - ctx.focus.z) < (quality === 'low' ? 500 : 1000);
+      const distance = Math.hypot(x - ctx.focus.x, z - ctx.focus.z);
+      const visible = distance < (quality === 'low' ? 500 : 1000);
       root.setEnabled(visible);
       if (!visible) {
         wash.mesh.setEnabled(false);
@@ -199,6 +204,14 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
           ? (stage?.exitFrom !== undefined || second >= release) && clearance(tip) >= 0
           : wrist >= 18.63;
       if (!ctx.reducedMotion && second > previous && second - previous < 0.5) {
+        // The beak opens twice. Follow the pass clock, so even a faster
+        // attack takes a breath and falls silent just before contact.
+        if (stage?.exitFrom === undefined) {
+          const voice = Math.min(1, 62 / Math.max(1, distance));
+          if (previous < 3.72 && second >= 3.72) options.onImpact?.('kraken-call', stage?.pace, voice);
+          if (slap && previous < 15.12 && second >= 15.12)
+            options.onImpact?.(stage?.kind === 'grab' ? 'kraken-snarl' : 'kraken-screech', stage?.pace, voice);
+        }
         if (previous < 2.32 && second >= 2.32) options.onImpact?.('breach');
         else if (slap && previous < IMPACT_SEC && second >= IMPACT_SEC) options.onImpact?.('ram');
         else {

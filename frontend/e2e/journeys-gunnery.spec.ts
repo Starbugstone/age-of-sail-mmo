@@ -20,8 +20,11 @@ test('phone gun deck spends only practice shot and brings both batteries to bear
   test.setTimeout(300000);
   await page.routeWebSocket(/\?token=/, () => undefined);
   const api: string[] = [];
+  const voices: string[] = [];
   page.on('request', (req) => {
-    if (new URL(req.url()).pathname.startsWith('/api/')) api.push(req.url());
+    const path = new URL(req.url()).pathname;
+    if (path.startsWith('/api/')) api.push(req.url());
+    if (path.includes('/audio/kraken-')) voices.push(path);
   });
   const save = 'maestrale.mediterranean.solo.v1';
   await page.addInitScript((key) => localStorage.setItem(key, 'reserved voyage'), save);
@@ -60,4 +63,5 @@ test('phone gun deck spends only practice shot and brings both batteries to bear
   expect((await read(page)).range).toMatchObject({ heading: 0, down: 0, shot: 18, hits: 0 });
   expect(await page.evaluate((key) => localStorage.getItem(key), save)).toBe('reserved voyage');
   expect(api).toEqual([]);
+  expect(voices).toEqual([]);
 });

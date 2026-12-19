@@ -75,3 +75,55 @@ test('reduced motion keeps the Kraken watching at the time of the strike', async
   expect(await pose(page)).toMatchObject({ phase: 'idle', visible: true });
   expect(await surface(page, 'gentle')).toBeGreaterThan(180);
 });
+
+test('the first tap enables the Kraken’s voice and mute suppresses the next cry', async ({ page }) => {
+  // Follow actual response bytes through decoding to a playing source.
+  // A successful prefetch alone does not mean the creature made a sound.
+  type AudioProbe = { decoded: string[]; played: string[] };
+  await page.addInitScript(() => {
+    const probe: AudioProbe = { decoded: [], played: [] };
+    Object.assign(window, { voiceProbe: probe });
+    const files = new WeakMap<ArrayBuffer | AudioBuffer, string>();
+    const bytes = Response.prototype.arrayBuffer;
+    Response.prototype.arrayBuffer = async function () {
+      const data = await bytes.call(this);
+      if (this.url.includes('/audio/kraken-')) files.set(data, this.url.split('/').pop()!);
+      return data;
+    };
+    const decode = BaseAudioContext.prototype.decodeAudioData;
+    BaseAudioContext.prototype.decodeAudioData = async function (data, ...callbacks) {
+      const name = files.get(data);
+      const clip = await decode.call(this, data, ...callbacks);
+      if (name) {
+        files.set(clip, name);
+        probe.decoded.push(name);
+      }
+      return clip;
+    };
+    const play = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      play.apply(this, args);
+      const name = this.buffer && files.get(this.buffer);
+      if (name && this.context.state === 'running') probe.played.push(name);
+    };
+  });
+  const read = () => page.evaluate(() => (window as unknown as { voiceProbe: AudioProbe }).voiceProbe);
+  await page.goto('/?practice=sighting&quality=low&shot=1');
+  await page.waitForFunction(() => '__maestrale' in window);
+  await pose(page);
+  const sound = (name: string) => page.getByRole('button', { name, exact: true });
+  await sound('Enable sound').click();
+  await expect(sound('Mute sound')).toBeVisible();
+  await expect.poll(async () => (await read()).decoded.length).toBe(6);
+  await pose(page, 3.65);
+  await pose(page, 0.15);
+  expect((await read()).played).toContain('kraken-rattle.mp3');
+  await sound('Mute sound').click();
+  await pose(page, 11.2);
+  await pose(page, 0.2);
+  expect((await read()).played).not.toContain('kraken-cry.mp3');
+  await sound('Enable sound').click();
+  await pose(page, 27.8);
+  await pose(page, 0.2);
+  expect((await read()).played.filter((file) => file === 'kraken-cry.mp3')).toHaveLength(1);
+});

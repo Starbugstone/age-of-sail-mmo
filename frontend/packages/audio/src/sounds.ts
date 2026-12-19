@@ -13,7 +13,7 @@ export type LoopKind =
 export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder' | 'fish-splash';
 export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
 export type DeckSound = AnchorSound | 'oar-stroke';
-export type SoundKind = LoopKind | OneShotKind | DeckSound | 'combat-music' | 'boarding-voices';
+export type SoundKind = LoopKind | OneShotKind | DeckSound | 'combat-music' | 'boarding-voices' | 'kraken-voice';
 
 export const LOOP_KINDS: readonly LoopKind[] = [
   'market',
@@ -73,6 +73,46 @@ const CC0 = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publi
 const BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' } as const;
 
 export const SOUND_SOURCES = {
+  'fs-483823': {
+    title: 'Creature Throat Growl 1_3',
+    author: 'Joao_Janz',
+    page: 'https://freesound.org/people/Joao_Janz/sounds/483823/',
+    download: 'https://cdn.freesound.org/previews/483/483823_9961300-hq.ogg',
+    sha256: 'eb255ac997861b38072351ca10f73481bd993bc5de284462e539b93f1d972657',
+    ...CC0,
+  },
+  'fs-496080': {
+    title: 'Voice_Monster_Rattle_Mono.wav',
+    author: 'Nox_Sound',
+    page: 'https://freesound.org/people/Nox_Sound/sounds/496080/',
+    download: 'https://cdn.freesound.org/previews/496/496080_9250976-hq.ogg',
+    sha256: '6daeef8032526a3c68c0ce0e298137b38747db73a4b6304ed7fe7fe29a9466de',
+    ...CC0,
+  },
+  'fs-737561': {
+    title: 'Screeching Inhale Pack 01',
+    author: 'FuzzyTuesday',
+    page: 'https://freesound.org/people/FuzzyTuesday/sounds/737561/',
+    download: 'https://cdn.freesound.org/previews/737/737561_14598169-hq.ogg',
+    sha256: '750b8869ac677deb6607e55db5843c60594e579781ed82653f31288e053253e1',
+    ...CC0,
+  },
+  'fs-849186': {
+    title: 'Lobo Marino Grunendo - Growling Sea Lion',
+    author: 'Diim_1',
+    page: 'https://freesound.org/people/Diim_1/sounds/849186/',
+    download: 'https://cdn.freesound.org/previews/849/849186_18601704-hq.ogg',
+    sha256: 'c4b3e88a4c6c35fec3d502c4a483b2927b3090cf9415dfccb0405a5da5536156',
+    ...CC0,
+  },
+  'fs-875521': {
+    title: 'Macaw Screech',
+    author: 'loganzsound',
+    page: 'https://freesound.org/people/loganzsound/sounds/875521/',
+    download: 'https://cdn.freesound.org/previews/875/875521_16682330-hq.ogg',
+    sha256: 'b7da73f08a05cc2d920fb18479a77f3ee1dc2840266431369e06fea2bf84462f',
+    ...CC0,
+  },
   'star-ninjas': {
     title: 'Crowd Shouting/Speaking Ambience',
     author: 'StarNinjas',
@@ -303,7 +343,7 @@ const loop = (
 
 const shot = (
   file: string,
-  kind: OneShotKind | Exclude<DeckSound, 'windlass'>,
+  kind: OneShotKind | Exclude<DeckSound, 'windlass'> | 'kraken-voice',
   source: SoundSourceId,
   trim: { start: number; duration: number } | undefined,
   filter: string,
@@ -319,7 +359,7 @@ const shot = (
   lufs,
   fade,
   channels: 1,
-  kbps: 64,
+  kbps: kind === 'kraken-voice' ? 96 : 64,
   note,
 });
 
@@ -330,6 +370,66 @@ const THUNDER = 'highpass=f=30,lowpass=f=5000';
 const FISH_SPLASH = 'highpass=f=120,lowpass=f=9000';
 
 export const SAILING_SOUNDS: readonly SoundFile[] = [
+  shot(
+    'kraken-throat.mp3',
+    'kraken-voice',
+    'fs-483823',
+    { start: 0, duration: 1.4 },
+    'pan=mono|c0=0.5*c0+0.5*c1,highpass=f=78,lowpass=f=3800',
+    -21,
+    { in: 0.015, out: 0.12 },
+    'The low pulse beneath the Kraken’s open beak. Slowed and filtered.',
+  ),
+  shot(
+    'kraken-rattle.mp3',
+    'kraken-voice',
+    'fs-496080',
+    { start: 3.8, duration: 2.66 },
+    'highpass=f=115,lowpass=f=5600',
+    -22,
+    { in: 0.04, out: 0.17 },
+    'A rattling breath as the hood rises. Second take with the ends softened.',
+  ),
+  shot(
+    'kraken-cry.mp3',
+    'kraken-voice',
+    'fs-737561',
+    { start: 27.72, duration: 2.14 },
+    'highpass=f=160,lowpass=f=5500,equalizer=f=2900:t=q:w=1:g=-3',
+    -21,
+    { in: 0.025, out: 0.16 },
+    'The long rising cry before the slap. A single breath with the high edge softened.',
+  ),
+  shot(
+    'kraken-inhale.mp3',
+    'kraken-voice',
+    'fs-737561',
+    { start: 9.1, duration: 2.11 },
+    'highpass=f=160,lowpass=f=5500,equalizer=f=2900:t=q:w=1:g=-3',
+    -21,
+    { in: 0.025, out: 0.14 },
+    'A second, shorter cry for the grasping arm. Trimmed and filtered.',
+  ),
+  shot(
+    'kraken-bark.mp3',
+    'kraken-voice',
+    'fs-849186',
+    { start: 0.7, duration: 2.18 },
+    'pan=mono|c0=0.5*c0+0.5*c1,highpass=f=85,lowpass=f=3900',
+    -22,
+    { in: 0.024, out: 0.09 },
+    'Two short sea lion calls, folded to mono and pitched down in the throat of the creature.',
+  ),
+  shot(
+    'kraken-rasp.mp3',
+    'kraken-voice',
+    'fs-875521',
+    { start: 0, duration: 1.56 },
+    'highpass=f=900,lowpass=f=5700,equalizer=f=2800:t=q:w=1:g=-3',
+    -23,
+    { in: 0.015, out: 0.105 },
+    'Two macaw cries slowed to a coarse overtone at the height of the screech.',
+  ),
   {
     file: 'boarding.mp3',
     kind: 'boarding-voices',

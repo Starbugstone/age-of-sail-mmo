@@ -51,6 +51,8 @@ Run the focused shipyard and refit PHPUnit tests, the shipyard, inventory and pr
 
 Choose **Menu** → **Fight the Kraken** or open `?practice=kraken`. The brig starts about 42 m from the creature, sails furled. It carries three guns on each side and 60 rounds for the fight. Drag to look around. The camera follows the creature independently of your heading.
 
+Tap the sea or the speaker to hear the Kraken. A low call accompanies the rise. Listen for a rising screech before a slam or a shorter snarl before a grab. The dive has no attack cry. The on-screen warning and countdown remain available with sound off or reduced motion on.
+
 - **Fire.** Hold a curved arrow or A or D to pivot. Wait for the gold fire control, then tap it or press F. Only loaded guns in range will fire. At close range a full broadside takes 14 of the Kraken’s 182 strength. The two 4-pounders on each side reload in 22 seconds and the 6-pounder in 30. Swing the other side into line while they reload.
 - **Defend.** A warning names the attack and counts down to impact. Sail clear of the threatened water or brace with B in the last five seconds. Bracing cuts the damage to one quarter, rounded up. An unbraced grab holds the brig for five seconds. A hit during the warning or hold breaks the grip.
 - **Repair.** R orders a patch. Keep clear of the next strike for seven seconds to restore up to 24 hull. A hit interrupts the work and leaves the kit available. The brig carries three kits. A crew busy bracing or repairing cannot work the guns.

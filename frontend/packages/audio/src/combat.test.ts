@@ -13,3 +13,20 @@ it('builds short, distinct combat effects entirely from the credited library', (
     }
   }
 });
+
+it('keeps the Kraken’s calls inside the recorded breaths and leaves room for the hit', () => {
+  const voices = SAILING_SOUNDS.filter((s) => s.kind === 'kraken-voice');
+  const lengths = new Map(voices.map((s) => [s.file, s.trim!.duration]));
+  const used = new Set<string>();
+  for (const [effect, layers] of Object.entries(impacts)) {
+    for (const [file, offset, duration, rate, , delay] of layers) {
+      expect(lengths.has(file)).toBe(effect.startsWith('kraken-'));
+      if (!lengths.has(file)) continue;
+      used.add(file);
+      // Changing the pass speed scales both clocks together.
+      expect(offset + duration * rate, file).toBeLessThanOrEqual(lengths.get(file)!);
+      expect(delay + duration, effect).toBeLessThan(17.45 - 15.12);
+    }
+  }
+  expect(used).toEqual(new Set(lengths.keys()));
+});

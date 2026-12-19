@@ -50,6 +50,7 @@ async function rehearsal(engine: NullEngine, battle?: Battle) {
   const origin = { ...start.pos };
   const sampler = { sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) };
   const effects: string[] = [];
+  const onImpact = vi.fn((effect: string, _pace?: number, _strength?: number) => effects.push(effect));
   const kraken = await createKraken(scene, {
     assetBaseUrl: 'assets/',
     quality: 'medium',
@@ -57,7 +58,7 @@ async function rehearsal(engine: NullEngine, battle?: Battle) {
     origin,
     start,
     battle,
-    onImpact: (effect) => effects.push(effect),
+    onImpact,
   });
   const skin = scene.meshes.filter((m) => m.skeleton);
   const focus = Vector3.Zero();
@@ -66,8 +67,65 @@ async function rehearsal(engine: NullEngine, battle?: Battle) {
     kraken.update({ timeSec, dtSec: 0, camera, focus, reducedMotion });
     return kraken.inspect();
   };
-  return { scene, kraken, skin, origin, focus, sample, effects };
+  return { scene, kraken, skin, origin, focus, sample, effects, onImpact };
 }
+
+it('gathers and unrolls all eight arms independently without stretching the links', async () => {
+  const engine = new NullEngine();
+  try {
+    const { kraken, skin, sample } = await rehearsal(engine);
+    const skeleton = skin[0]!.skeleton!;
+    const chain = (name: string) =>
+      skeleton.bones
+        .filter((b) => b.name.startsWith(name + '.'))
+        .sort((a, b) => a.name.localeCompare(b.name))
+        .map((b) => b.getTransformNode()!);
+    const arms = ['Palp', 'Hunter', 'Guard', 'Crest'].flatMap((name) => [chain(name + '.L'), chain(name + '.R')]);
+    const point = (index: number) => arms[index]!.at(-1)!.computeWorldMatrix(true).getTranslation();
+    sample(3.25);
+    expect(point(0).y).toBeGreaterThan(2);
+    expect(point(1).y).toBeLessThan(-5);
+    sample(19.2);
+    expect(point(0).y).toBeLessThan(-5);
+    expect(point(1).y).toBeGreaterThan(2);
+    const lengths = arms.map(() => [] as number[]);
+    const reach = arms.map(() => [] as number[]);
+    let stretch = 0;
+    for (let t = 3; t < 25; t += 0.25) {
+      sample(t);
+      arms.forEach((arm, i) => {
+        const tip = point(i);
+        reach[i]!.push(Vector3.Distance(arm[0]!.getAbsolutePosition(), tip));
+        for (let j = 1; j < arm.length; j++) {
+          const length = Vector3.Distance(arm[j - 1]!.getAbsolutePosition(), arm[j]!.getAbsolutePosition());
+          lengths[i]![j] ??= length;
+          stretch = Math.max(stretch, Math.abs(length - lengths[i]![j]!));
+        }
+      });
+    }
+    expect(stretch).toBeLessThan(0.001);
+    for (const distances of reach) expect(Math.max(...distances) - Math.min(...distances)).toBeGreaterThan(3);
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('calls with the opening jaw and cries once before the strike, never on a seek or a quiet pose', async () => {
+  const engine = new NullEngine();
+  try {
+    const { kraken, effects, sample } = await rehearsal(engine);
+    for (const t of [3.7, 3.74, 3.74, 4, 15.1, 15.13, 15.13, 17.4, 17.46]) sample(t);
+    expect(effects).toEqual(['kraken-call', 'kraken-screech', 'ram']);
+    effects.length = 0;
+    for (const t of [2, 4, 16, 16.2, 22]) sample(t);
+    for (const t of [3.7, 3.74, 15.1, 15.13]) sample(t, true);
+    expect(effects).toEqual([]);
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
 
 it('loads the shipped rig, moves all eight arms on the game clock and leaves no running animation', async () => {
   const engine = new NullEngine();
@@ -213,6 +271,40 @@ function stationaryBrig() {
     grounded: false,
   };
 }
+
+it('matches a grab’s faster breath to the pass, attenuates it at sea and cancels an interrupted threat', async () => {
+  const engine = new NullEngine();
+  try {
+    const battle = new Battle(stationaryBrig());
+    const { kraken, sample, onImpact, focus } = await rehearsal(engine, battle);
+    const stage = { ...battle.staging(), kind: 'grab' as const, pace: 1.15 };
+    const pose = vi.spyOn(battle, 'staging');
+    focus.x = 270;
+    for (const second of [15.1, 15.14]) {
+      pose.mockReturnValue({ ...stage, second });
+      sample(second);
+    }
+    expect(onImpact).toHaveBeenCalledOnce();
+    expect(onImpact).toHaveBeenCalledWith('kraken-snarl', stage.pace, expect.any(Number));
+    expect(onImpact.mock.calls[0]![2]).toBeLessThan(0.3);
+    onImpact.mockClear();
+    for (const pass of [
+      { ...stage, kind: 'dive' as const },
+      { ...stage, releasedAt: 14.5 },
+      { ...stage, exitFrom: 14.8 },
+    ]) {
+      for (const second of [15.1, 15.14]) {
+        pose.mockReturnValue({ ...pass, second });
+        sample(second);
+      }
+    }
+    expect(onImpact).not.toHaveBeenCalled();
+    pose.mockRestore();
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
 
 it('turns the submerged rig for the next attack and releases a grab without skipping a pose', async () => {
   const engine = new NullEngine();

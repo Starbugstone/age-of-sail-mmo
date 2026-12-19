@@ -37,6 +37,9 @@ const firing = computed(() => status.value?.state === 'firing');
 const defeated = computed(() => status.value?.broken && !firing.value);
 const { sound, bindAudio } = useSound(props.account, props.account ? undefined : browserStore());
 const muted = ref(sound.value.muted);
+const soundButton = ref<HTMLButtonElement>();
+const started = ref(false);
+const silent = computed(() => muted.value || !started.value);
 const abort = new AbortController();
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const noMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -73,8 +76,16 @@ function refresh() {
   const creature = game?.kraken?.inspect();
   if (creature) phase.value = creature.label;
 }
+// Preview and combat can start before the browser permits playback. If
+// the speaker is the first gesture, its click should enable sound once.
+function unlock(event?: Event) {
+  if (!audio || (event?.target instanceof Node && soundButton.value?.contains(event.target))) return;
+  audio.start();
+  started.value = audio.started;
+}
 function toggleSound() {
-  muted.value = !muted.value;
+  muted.value = !silent.value;
+  if (!muted.value) unlock();
   audio?.setMuted(muted.value);
 }
 function showHelp() {
@@ -149,6 +160,8 @@ function lostHelm() {
 }
 
 onMounted(async () => {
+  for (const name of ['pointerdown', 'keydown'])
+    window.addEventListener(name, unlock, { capture: true, signal: abort.signal });
   window.addEventListener('keydown', key, { signal: abort.signal });
   window.addEventListener('blur', lostHelm, { signal: abort.signal });
   const practice = practiceScene(props.kind, mark.value!, () => paused.value);
@@ -225,14 +238,15 @@ onBeforeUnmount(() => {
       <nav class="panel" aria-label="Practice controls">
         <button type="button" aria-label="Instructions" title="Instructions" @click="showHelp">?</button>
         <button
+          ref="soundButton"
           type="button"
-          :aria-label="muted ? 'Enable sound' : 'Mute sound'"
-          :title="muted ? 'Enable sound' : 'Mute sound'"
+          :aria-label="silent ? 'Enable sound' : 'Mute sound'"
+          :title="silent ? 'Enable sound' : 'Mute sound'"
           @click="toggleSound"
         >
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M3 9h4l5-4v14l-5-4H3Z" />
-            <path v-if="muted" d="m16 9 6 6m0-6-6 6" />
+            <path v-if="silent" d="m16 9 6 6m0-6-6 6" />
             <path v-else d="M16 8q4 4 0 8m3-11q7 7 0 14" />
           </svg>
         </button>
@@ -343,7 +357,7 @@ onBeforeUnmount(() => {
       </section>
       <div v-else-if="!guns && !battle" class="deck tools panel">
         <button @click="paused = !paused">{{ paused ? 'Resume' : 'Pause' }}</button>
-        <span>Drag to orbit · Zoom to inspect</span>
+        <span>{{ !started && !muted ? 'Tap the sea for sound' : 'Drag to orbit · Zoom to inspect' }}</span>
       </div>
     </template>
     <button v-else-if="!capturing" type="button" class="restore panel" aria-label="Show controls" @click="toggleHud">

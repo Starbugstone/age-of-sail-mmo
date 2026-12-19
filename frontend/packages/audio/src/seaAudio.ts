@@ -34,6 +34,9 @@ export interface SeaAudioOptions {
   readonly assetBaseUrl?: string;
   /** Fetch the firing and impact transients while the range loads. Playback still needs a gesture. */
   readonly primeGuns?: boolean;
+  /** Fetch creature calls early for a sighting, omit them on regular voyages.
+   * Left unset in the sound lab, which loads every credited recording. */
+  readonly kraken?: boolean;
   /** Defaults to the shipped manifest; tests may pass a subset. */
   readonly sounds?: readonly SoundFile[];
 }
@@ -81,12 +84,13 @@ export interface SeaAudio {
   setAnchorSound(kind: AnchorSound, elapsed: number | null): void;
   setOarSound(elapsed: number | null): void;
   setNetSound(kind: 'net-splash' | 'net-haul', elapsed: number | null): void;
+  /** Match the attack speed and distance when playing a creature call. */
+  impact(kind: Impact, pace?: number, strength?: number): void;
   /**
    * One fish of the boil falling back into the water, at the level of the last `update()`; a slash
    * is lighter than a leap. Silent when no boil is heard, when muted, and inside the one-shot's own
    * minimum gap, so it may be called for every fall.
    */
-  impact(kind: Impact): void;
   fishSplash(slash: boolean): void;
   /** What is sounding, for the verification recipes: not for the frame loop. */
   inspect(): SeaAudioInspection;
@@ -181,15 +185,18 @@ export function loopBounds(data: Float32Array, sampleRate: number): { startSec: 
 }
 
 export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
-  const sounds = options.sounds ?? SAILING_SOUNDS;
+  const manifest = options.sounds ?? SAILING_SOUNDS;
+  const sounds = options.kraken === false ? manifest.filter((s) => s.kind !== 'kraken-voice') : manifest;
   async function recording(base: string, file: string) {
     const r = await fetch(base + file);
     if (!r.ok) throw new Error(`${file}: HTTP ${r.status}`);
     return r.arrayBuffer();
   }
   const primed = new Map<string, Promise<ArrayBuffer | null>>();
-  if (options.primeGuns && options.assetBaseUrl) {
-    for (const file of ['canvas-5.mp3', 'thunder-4.mp3', 'anchor-splash.mp3', 'creak-1.mp3']) {
+  if (options.assetBaseUrl && (options.primeGuns || options.kraken)) {
+    const files = options.primeGuns ? ['canvas-5.mp3', 'thunder-4.mp3', 'anchor-splash.mp3', 'creak-1.mp3'] : [];
+    if (options.kraken) for (const s of sounds) if (s.kind === 'kraken-voice') files.push(s.file);
+    for (const file of files) {
       primed.set(
         file,
         recording(options.assetBaseUrl, file).catch(() => null),
@@ -495,7 +502,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
           )
             tackleBuffers.set(s.kind, buffer);
           else if ((LOOP_KINDS as readonly string[]).includes(s.kind)) startLoop(s.kind as LoopKind, buffer);
-          else if (s.kind !== 'boarding-voices') shots[s.kind as OneShotKind].push(buffer);
+          else if ((ONE_SHOT_KINDS as readonly string[]).includes(s.kind)) shots[s.kind as OneShotKind].push(buffer);
           if (s.kind === 'anchor-splash') tackleBuffers.set('net-splash', buffer);
           if (s.file === 'creak-2.mp3') tackleBuffers.set('net-haul', buffer);
           loaded++;
@@ -666,13 +673,14 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       source.start(now, source.loopStart);
       score = { source, gain };
     },
-    impact(kind) {
+    impact(kind, pace, strength) {
       if (kind === 'fire' && !muted && ctx && loading && (!clips.has('thunder-4.mp3') || !clips.has('canvas-5.mp3'))) {
         fireUntil = performance.now() + 450;
         return;
       }
       fireUntil = 0;
-      if (ctx?.state === 'running' && !muted && buses.effects) playImpact(ctx, buses.effects, clips, kind);
+      if (ctx?.state === 'running' && !muted && buses.effects)
+        playImpact(ctx, buses.effects, clips, kind, pace, strength);
     },
     fishSplash(slash) {
       if (!ctx || ctx.state !== 'running' || muted || !haveLevels) return;

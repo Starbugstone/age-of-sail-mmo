@@ -8,6 +8,10 @@ Curvature travels along each chain, with weight transferred across the body.
 from functools import lru_cache
 from math import cos, radians, sin, sqrt, tanh, tau
 
+import numpy as np
+
+from contractions import contraction
+
 FPS = 24
 SECONDS = 28
 ROOT = "Crown"
@@ -128,8 +132,12 @@ def body(t):
     breath = sin(6 * p + 0.62)
     pos = (x + 0.12 * sin(5 * p), y + 0.27 * breath, z)
     tilt = (pitch + 1.3 * breath, yaw + 1.4 * sin(4 * p), bank + 1.6 * sin(5 * p + 0.41))
-    jaw = 3 + 2.1 * breath + 10 * pulse(3.2, 4.65, 5.15, 6.1, t)
-    jaw += 28 * pulse(14, 16.21, 17.28, 17.97, t) + 13 * pulse(18.5, 20.26, 20.51, 22.1, t)
+    # Two distinct breaths. The short throat call catches on the way up.
+    # Open wide on the cry, with a second push before the arm lands.
+    jaw = 3 + 2.1 * breath + 18 * pulse(3.45, 4.23, 4.78, 5.78, t)
+    jaw -= 4 * pulse(4.44, 4.65, 4.71, 5.06, t)
+    jaw += 32 * pulse(14.55, 15.92, 17.07, 17.6, t) - 6 * pulse(16.06, 16.36, 16.46, 16.82, t)
+    jaw += 13 * pulse(18.5, 20.26, 20.51, 22.1, t)
     return pos, tuple(radians(v) for v in tilt), radians(mantle), radians(jaw)
 
 
@@ -186,6 +194,9 @@ def close_lids(side, t):
 # limb. Changes in curvature over the last few knots curl the tapered ends.
 CURVES = {
     "sink": (-26, -43, -48, -44, -30, -22, -16, -24, -45, -76, -116, -145, -168),
+    "scull": (-26, -36, -34, -18, 8, 24, 21, 12, -9, -15, 3, 43, 102),
+    "skim": (-26, -19, -10, 5, 15, 14, 8, 4, 17, 47, 98, 171, 230),
+    "unroll": (-18, 4, 32, 54, 60, 42, 3, -29, -53, -32, 0, 17, 21),
     "dip": (-26, -30, -23, -11, 9, 31, 33, 24, 6, -25, -46, -16, 53),
     "trail": (-26, -23, -8, 16, 24, 12, -7, -22, -18, 8, 51, 92, 161),
     "feeler": (-21, -19, 2, 23, 40, 35, 18, -6, -12, 5, 49, 122, 207),
@@ -218,11 +229,11 @@ CURVES = {
 SCORE = {
     "Palp.L": (
         (0, "dip", 26, 13, 16),
-        (3.4, "trail", 25, 42, 26),
-        (5.4, "curl", 32, 7, 9),
-        (7.5, "feeler", 17, 35, 34),
-        (9.5, "wave", 24, 56, 2),
-        (11.4, "dip", 27, 10, 9),
+        (3.4, "skim", 25, 42, 26),
+        (5.4, "bow", 32, 7, 9),
+        (7.5, "feeler", 13, 28, 34),
+        (9.5, "wave", 12, 19, 2),
+        (11.4, "scull", 27, 10, 9),
         (13.5, "curl", 26, 6, 26),
         (15.2, "bow", 18, 46, 9),
         (16.6, "sink", 17, 5, 39),
@@ -234,17 +245,17 @@ SCORE = {
     ),
     "Palp.R": (
         (0, "paddle", 20, 43, 20),
-        (2.9, "feeler", 30, 22, -4),
-        (4.1, "bow", 24, 7, 22),
-        (5.8, "trail", 22, 53, 24),
+        (3.4, "sink", 30, 22, -4),
+        (4.94, "bow", 24, 7, 22),
+        (6.6, "scull", 22, 53, 24),
         (8.3, "curl", 32, 36, -8),
         (10.4, "bow", 27, 13, 26),
         (13.5, "wave", 31, 54, 30),
-        (15.6, "dip", 22, 40, 13),
-        (16.9, "curl", 35, 6, 18),
+        (15.6, "scull", 22, 40, 13),
+        (16.9, "feeler", 35, 6, 18),
         (18.5, "feeler", 16, 29, 39),
         (20.6, "wave", 23, 53, 11),
-        (22.6, "paddle", 25, 14, 24),
+        (22.6, "sink", 25, 14, 24),
         (26.6, "paddle", 20, 43, 20),
     ),
     "Hunter.L": (
@@ -266,9 +277,9 @@ SCORE = {
         (18.39, "hook", 40, -7, 42),
         (19.1, "snatch", 51, 13, 69),
         (20.8, "feeler", 79, 44, 43),
-        (22.1, "bow", 64, 26, 21),
-        (23.7, "wave", 55, 61, 44),
-        (25.5, "hook", 53, 66, 34),
+        (22.1, "bow", 72, 31, 21),
+        (23.7, "wave", 71, 72, 44),
+        (25.5, "hook", 65, 75, 34),
         (26.83, "brace", 60, 86, 20),
     ),
     "Hunter.R": (
@@ -276,10 +287,10 @@ SCORE = {
         (1.9, "reach", 63, 68, 45),
         (3.88, "raised", 64, 42, 49),
         (5.82, "feeler", 57, 13, 56),
-        (7.5, "draw", 68, 37, 35),
-        (9.8, "lift", 65, 53, 18),
+        (7.28, "unroll", 68, 37, 35),
+        (9.97, "lift", 65, 53, 18),
         (11.8, "drape", 57, 84, 38),
-        (13.6, "paddle", 67, 39, 62),
+        (13.6, "scull", 67, 39, 62),
         (15.4, "dip", 54, 45, 33),
         (16.94, "drape", 68, 26, 46),
         (18.45, "tuck", 73, 48, 57),
@@ -290,11 +301,11 @@ SCORE = {
     ),
     "Guard.L": (
         (0, "trail", 96, 119, 38),
-        (3.55, "bow", 103, 83, 27),
-        (5.48, "dip", 89, 102, 35),
+        (3.72, "scull", 103, 83, 27),
+        (5.68, "skim", 89, 102, 35),
         (8.55, "reach", 102, 132, 52),
         (10.9, "wave", 125, 101, 33),
-        (13.62, "bow", 100, 88, 48),
+        (13.62, "scull", 100, 88, 48),
         (15.76, "brace", 96, 79, 22),
         (17.85, "raised", 98, 61, 39),
         (20.34, "wave", 116, 144, 61),
@@ -305,12 +316,13 @@ SCORE = {
         (0, "paddle", 97, 73, 30),
         (2.7, "trail", 84, 101, 26),
         (4.74, "wave", 104, 115, 42),
-        (7.1, "dip", 97, 77, 51),
-        (9.67, "bow", 90, 89, 29),
+        (6.83, "scull", 97, 77, 51),
+        (8.52, "scull", 104, 87, 42),
+        (10.02, "unroll", 90, 89, 29),
         (11.95, "curl", 108, 136, 18),
         (14.2, "reach", 102, 91, 59),
         (16.43, "feeler", 111, 128, 36),
-        (18.12, "brace", 89, 107, 17),
+        (18.12, "brace", 104, 118, 17),
         (20.6, "raised", 96, 70, 25),
         (22.7, "reach", 98, 126, 60),
         (24.98, "last", 80, 72, 48),
@@ -318,14 +330,14 @@ SCORE = {
     ),
     "Crest.L": (
         (0, "brace", 139, 147, 55),
-        (2.9, "bow", 139, 165, 49),
-        (4.25, "crest", 153, 124, 39),
-        (6.4, "raised", 143, 113, 45),
+        (3.23, "scull", 139, 165, 49),
+        (4.79, "feeler", 153, 124, 39),
+        (6.41, "raised", 143, 113, 45),
         (8.52, "feeler", 131, 100, 51),
         (12.3, "dip", 149, 143, 32),
         (15.83, "reach", 154, 133, 64),
         (17.2, "raised", 142, 111, 53),
-        (19.14, "brace", 147, 164, 45),
+        (19.14, "sink", 147, 164, 45),
         (21.1, "draw", 145, 124, 65),
         (23.92, "paddle", 157, 146, 34),
         (26.4, "brace", 139, 147, 55),
@@ -334,12 +346,12 @@ SCORE = {
         (0, "trail", 153, 127, 40),
         (3.68, "tucking", 145, 129, 38),
         (7.78, "reach", 150, 148, 62),
-        (10.31, "dip", 138, 127, 48),
+        (10.31, "scull", 138, 127, 48),
         (12.3, "raised", 149, 102, 67),
-        (15.48, "crest", 140, 131, 56),
-        (17.32, "wave", 144, 123, 18),
+        (15.48, "reach", 149, 138, 56),
+        (17.32, "unroll", 144, 123, 18),
         (19.6, "raised", 145, 117, 43),
-        (22.15, "bow", 131, 152, 34),
+        (22.15, "scull", 131, 152, 34),
         (24.18, "curl", 151, 105, 66),
         (26.46, "trail", 153, 127, 40),
     ),
@@ -375,13 +387,19 @@ def joint(pair, side, u, t):
     wet = rise(0, 0.35, u) * (1 - 0.7 * cast)
     pitch -= 40 * wet * (nod * cos(a) + side * bank * sin(a))
     yaw -= 26 * side * turn * wet
-    wave = sin(6 * p - 8 * u + phase)
+    # Each arm gathers and releases at its own speed. The small residual
+    # drift is continuous through the submerged loop and the brief pauses.
+    bend, sweep, twist = contraction(name, u, t)
+    effort = pulse(0.7, 2.8, 25.3, 27.1, t)
+    if hero:
+        effort *= 1 - pulse(14.55, 16.03, 18.96, 20.48, t)
+    wave = sin((6 if hero else 4 + pair + side) * p - 8 * u + phase)
     drift = cos(4 * p - 5 * u + phase * 0.6)
-    whip = sin(9 * p - 12 * u + 2 * phase)
+    whip = sin((9 if hero else 9 + pair * side) * p - 12 * u + 2 * phase)
     flex = 1 - 0.86 * cast
-    pitch += flex * ((5 + 6 * u) * wave + 4 * drift + (4 + 24 * u**3) * whip)
-    yaw += flex * (8 * wave + (4 + 8 * u) * sin(3 * p + 6 * u + phase) + 10 * whip * u**2)
-    roll += 20 * sin(5.5 * u - 3 * p + phase) + 13 * drift + 7 * whip
+    pitch += effort * bend + flex * (1 - 0.48 * effort) * ((5 + 6 * u) * wave + 4 * drift + (4 + 24 * u**3) * whip)
+    yaw += flex * (1 - 0.58 * effort) * (8 * wave + (4 + 8 * u) * sin(3 * p + 6 * u + phase) + 10 * whip * u**2)
+    roll += effort * twist + 20 * sin(5.5 * u - 3 * p + phase) + 13 * drift + 7 * whip
     if pair == 1 and side > 0:
         # Lift the bow of an already curled arm through the water. Its
         # descending point follows a fraction later.
@@ -402,10 +420,67 @@ def joint(pair, side, u, t):
         # Retain this hook above the diving mantle for one last beat.
         pitch += 11 * pulse(23.0, 24.91, 25.79, 26.82, t - 0.25 * u) * rise(0.05, 0.4, u)
     a, b, c = radians(pitch), radians(yaw), radians(roll)
-    axis = (side * sin(b) * cos(a), sin(a), -cos(b) * cos(a))
-    cup = (
-        -side * sin(b) * sin(a) * cos(c) - side * cos(b) * sin(c),
-        cos(a) * cos(c),
-        cos(b) * sin(a) * cos(c) - sin(b) * sin(c),
+    # A turn in the local bend plane keeps working as the wrist passes
+    # through vertical, where a change of heading alone has no effect.
+    s = radians(effort * sweep)
+    forward = (side * sin(b) * cos(a), sin(a), -cos(b) * cos(a))
+    lateral = (side * cos(b), 0, sin(b))
+    inside = (-side * sin(b) * sin(a), cos(a), cos(b) * sin(a))
+    axis = tuple(f * cos(s) + l * sin(s) for f, l in zip(forward, lateral))
+    cup = tuple(
+        n * cos(c) - (l * cos(s) - f * sin(s)) * sin(c)
+        for n, l, f in zip(inside, lateral, forward)
     )
     return axis, cup
+
+
+class Arm:
+    """Follow a moving bend in world space, once per Blender key.
+
+    The tips lag a turn of the head. Under water a moving length trails
+    the flow and settles with little rebound. In air the same hook can
+    overshoot and curl back. Only the tangent and the face of the cups
+    are filtered, so even the longest arm cannot stretch.
+    """
+
+    def __init__(self, pair, side):
+        x, y, z, length, _, count = ARMS[pair]
+        self.pair, self.side = pair, side
+        self.base = np.array((x * side, y, z))
+        self.u = reach((np.arange(count) + 0.5) / count)
+        self.lengths = length * np.diff(reach(np.arange(count + 1) / count))[:, None]
+        self.omega = (19 - 10 * self.u)[:, None, None]
+        self.free = np.array([rise(0.06, 0.57, u) for u in self.u])[:, None, None]
+        self.previous = None
+
+    def pose(self, pos, rotation, t):
+        aim = np.array([joint(self.pair, self.side, u, t) for u in self.u])
+        target = aim @ rotation.T
+        span = self.lengths * target[:, 0]
+        mid = pos + rotation @ self.base + np.cumsum(span, axis=0) - 0.5 * span
+        if self.previous is None:
+            self.previous = mid
+            self.frame = target.copy()
+            self.velocity = np.zeros_like(target)
+
+        wet = np.clip(0.5 - mid[:, 1:2] / 4, 0, 1)
+        wet = wet * wet * (3 - 2 * wet)
+        speed = (mid - self.previous) * FPS
+        self.previous = mid
+        flow = speed / np.sqrt(64 + (speed * speed).sum(axis=1, keepdims=True))
+        target[:, 0] -= 0.22 * wet * flow
+        drag = 0.63 + 0.36 * wet[:, :, None]
+        self.velocity += self.omega * (self.omega * (target - self.frame) - 2 * drag * self.velocity) / FPS
+        self.frame += self.velocity / FPS
+
+        # Enter and leave the take submerged, and hand the striking arm
+        # to its precisely timed lash and the in-game catch while loaded.
+        blend = pulse(1.7, 3.65, 24.7, 26.65, t)
+        if self.pair == 1 and self.side < 0:
+            blend *= 1 - pulse(14.55, 16.03, 18.96, 20.48, t)
+        local = mix(aim, self.frame @ rotation, self.free * blend)
+        axis, cup = local[:, 0], local[:, 1]
+        axis /= np.linalg.norm(axis, axis=1, keepdims=True)
+        cup -= (axis * cup).sum(axis=1, keepdims=True) * axis
+        cup /= np.linalg.norm(cup, axis=1, keepdims=True)
+        return local
