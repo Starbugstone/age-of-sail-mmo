@@ -1,6 +1,6 @@
 import type { Observation } from './marketBook';
 import rules from '@shared/data/economy/coastal-markets.json';
-import { costShare, nthUnit, publicQuote, quote, type Band, type Line } from './markets';
+import { availableUnits, costShare, nthUnit, publicQuote, quote, type Band, type Line } from './markets';
 
 /**
  * Trade leads: where a good bought here, or a stack already aboard, sells for the most. One pure
@@ -8,8 +8,8 @@ import { costShare, nthUnit, publicQuote, quote, type Band, type Line } from './
  * play and the online endpoint rank the same buyers for the same inputs. Integers only, in soldi.
  *
  * The destination is priced along its own curve (a big sale earns less per unit) and capped by
- * the room left below twice its reserve. The quantity is the most units for which the last unit
- * still pays (`profitableUnits` in markets.ts): the n-th unit's resale price beats its cost here.
+ * the room left below twice its reserve. New purchases leave room for competing deliveries. Held cargo
+ * keeps the full quantity whose last unit still pays.
  */
 export const leadRules = rules.leads;
 
@@ -26,8 +26,10 @@ export type Buyer = Partial<Observation> & {
   /** Posted price of the next unit sold there. */
   sell: number;
   roomBand: Band;
-  /** The quantity the lead proposes: the last unit that still pays. */
+  /** The quantity the lead proposes. */
   units: number;
+  /** Last profitable unit at observation time. Older books omit this. */
+  profitableUnits?: number;
   /** What those units cost here, or what was paid for them; null when the stack's cost is unrecorded. */
   cost: number | null;
   proceeds: number;
@@ -54,14 +56,17 @@ function costOf(origin: Origin, n: number): number | null {
   return costShare(origin.cost, origin.units, n);
 }
 function originCap(origin: Origin) {
-  return origin.kind === 'buy' ? Math.min(origin.cap, origin.listing.stock) : origin.units;
+  return origin.kind === 'buy'
+    ? Math.min(origin.cap, availableUnits(origin.listing.line, origin.listing.stock))
+    : origin.units;
 }
 
 /** Ladder quantities: 1, 2, 5, 10, 20, 50 … up to the cap, plus the proposed quantity and the cap. */
-export function ladderUnits(cap: number, units: number): number[] {
+export function ladderUnits(cap: number, units: number, profitableUnits = 0): number[] {
   const set = new Set<number>();
   for (let step = 1; step <= cap; step *= 10) for (const k of [1, 2, 5]) if (k * step <= cap) set.add(k * step);
   if (units >= 1) set.add(units);
+  if (profitableUnits >= 1) set.add(profitableUnits);
   if (cap >= 1) set.add(cap);
   return [...set].sort((a, b) => a - b);
 }
@@ -96,6 +101,12 @@ export function evaluate(origin: Origin, buyer: Candidate): Buyer | null {
     else hi = m - 1;
   }
   if (lo < 1) return null;
+  const profitableUnits = lo;
+  if (origin.kind === 'buy') {
+    const here = origin.listing.line.target;
+    if (Math.min(here, line.target) * rules.thinMarketRatio <= Math.max(here, line.target))
+      lo = Math.ceil(lo / rules.suggestedLoadDivisor);
+  }
   const proceeds = quote(line, stock, 'sell', lo)!;
   const cost = origin.kind === 'held' && origin.cost === null ? null : costOf(origin, lo);
   const posted = publicQuote(line, stock);
@@ -105,11 +116,12 @@ export function evaluate(origin: Origin, buyer: Candidate): Buyer | null {
     sell: posted.sell,
     roomBand: posted.roomBand,
     units: lo,
+    profitableUnits,
     cost,
     proceeds,
     profit: cost === null ? null : proceeds - cost,
     cap,
-    ladder: ladderUnits(cap, lo).map((n) => [n, quote(line, stock, 'sell', n)!]),
+    ladder: ladderUnits(cap, lo, profitableUnits).map((n) => [n, quote(line, stock, 'sell', n)!]),
   };
 }
 

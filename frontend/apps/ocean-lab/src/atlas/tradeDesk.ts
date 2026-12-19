@@ -156,7 +156,7 @@ export function buyerDestination(b: Buyer): Destination {
     roomBand: b.roomBand,
     proceeds: (n) => ladderProceeds(b.ladder, n),
     cap: b.cap,
-    best: b.units,
+    best: b.profitableUnits ?? b.units,
     estimate: false,
     leadCost: b.cost === null ? null : { units: b.units, cost: b.cost },
   };

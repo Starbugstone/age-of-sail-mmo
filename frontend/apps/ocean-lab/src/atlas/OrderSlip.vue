@@ -120,16 +120,17 @@ const limits = computed(() =>
   line.value
     ? lotLimits(props.board, line.value, props.good)
     : {
-        buy: prices.value
-          ? Math.max(
-              0,
-              serverPriced.value,
-              Math.min(
-                Math.floor(props.board.purse / prices.value.buy),
-                Math.floor(freeKg.value / props.good.unitMassKg),
-              ),
-            )
-          : 0,
+        buy:
+          prices.value && !prices.value.residentsOnly
+            ? Math.max(
+                0,
+                serverPriced.value,
+                Math.min(
+                  Math.floor(props.board.purse / prices.value.buy),
+                  Math.floor(freeKg.value / props.good.unitMassKg),
+                ),
+              )
+            : 0,
         sell: held.value,
       },
 );
@@ -149,9 +150,9 @@ const nthCost = (n: number) => (line.value ? nthUnit(line.value, stock.value, 'b
 const proceedsHere = (n: number) =>
   line.value ? quote(line.value, stock.value, 'sell', n) : prices.value ? prices.value.sell * n : null;
 
-const canBuy = computed(() => !!prices.value && !bonus.value);
+const canBuy = computed(() => !!prices.value && !prices.value.residentsOnly && !bonus.value);
 const canSell = computed(() => !!prices.value && held.value > 0);
-const side = ref<'buy' | 'sell'>(props.group === 'held' && canSell.value ? 'sell' : 'buy');
+const side = ref<'buy' | 'sell'>((props.group === 'held' || !canBuy.value) && canSell.value ? 'sell' : 'buy');
 /** Any edit of the order withdraws a pending re-quote: Accept must never send something else. */
 function edited() {
   emit('touch');
@@ -320,7 +321,10 @@ const best = computed(() => {
   return profitableUnits(max.value, (n) => ({ cost: average, gain: nthUnit(l, s, 'sell', n) }));
 });
 const suggested = computed(() =>
-  Math.max(1, Math.min(Math.max(1, max.value), side.value === 'sell' ? max.value : (best.value ?? 1))),
+  Math.max(
+    1,
+    Math.min(Math.max(1, max.value), side.value === 'sell' ? max.value : (chosenLead.value?.units ?? best.value ?? 1)),
+  ),
 );
 const qty = computed(() => typedUnits(qtyText.value, suggested.value));
 const valid = computed(() => qty.value >= 1 && qty.value <= max.value);
@@ -416,6 +420,7 @@ const warnings = computed(() => {
 });
 const invalidReason = computed(() => {
   if (valid.value) return '';
+  if (side.value === 'buy' && prices.value?.residentsOnly) return 'Only deliveries are open for this food.';
   if (max.value < 1)
     return side.value === 'buy'
       ? props.board.purse < (prices.value?.buy ?? 0)
@@ -461,10 +466,15 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
             >{{ unitsOf(held) }} aboard ·
             {{ cost === null ? 'cost unknown' : 'paid ' + silver(Math.round(cost / held)) + ' each' }}</template
           >
+          <template v-else-if="prices?.residentsOnly">Sell {{ silver(prices.sell) }} here</template>
           <template v-else-if="prices">Buy {{ silver(prices.buy) }} · sell {{ silver(prices.sell) }} here</template>
           <template v-else>Not traded at {{ town.name }}</template>
         </p>
         <p v-if="bonus">Fresh fish price + {{ silver(bonus) }} silver per crate</p>
+        <p v-if="prices?.residentsOnly">All remaining food of this kind is for residents.</p>
+        <p v-else-if="line?.residentReserve && !bonus">
+          The village keeps {{ unitsOf(line.residentReserve) }} for residents.
+        </p>
         <p v-if="prices?.cause">{{ prices.cause }}</p>
       </div>
       <PinToggle v-if="prices && !bonus" :good="good" :town="town" @notice="emit('notice', $event)" />
@@ -596,6 +606,9 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
             </template>
           </div>
         </fieldset>
+        <p v-if="chosenLead && best && suggested < best" class="hint">
+          Suggested {{ unitsOf(suggested) }} in case other ships unload first. Best uses the last known prices.
+        </p>
         <p v-if="!leadList.length" class="empty">
           No port within reach pays more than {{ town.name }} charges. Choose another port to compare.
         </p>

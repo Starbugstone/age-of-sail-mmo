@@ -59,8 +59,13 @@ foreach ($food as $good => $units) {
 
 $case = run(2);
 check($case === run(2), 'Replay diverged');
+foreach ($case['buyouts'] as $town => $runs) {
+    $rich = $runs[10];
+    check($rich['kg'] > 0, "Surplus unavailable in $town");
+    check(0 === $rich['emptyBells'] && 0 === $rich['extraFamishedBells'], "Stock denial in $town");
+}
 foreach ($case['fleets'] as $result) {
     check($result['orders'] > 0 && $result['groups']['fisher']['caught'] > 0, 'No player activity');
     check($result['opening'] + $result['sales'] - $result['purchases'] === $result['closing'], 'Silver imbalance');
 }
-echo "Purse, hold, competing orders, food substitution, projection, ledger and two-day replay passed.\n";
+echo "Purse, hold, competing orders, village reserves, food substitution, projection, ledger and two-day replay passed.\n";

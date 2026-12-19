@@ -190,6 +190,8 @@ For exact stock the tab’s captain needs a live helm at this quay, stopped belo
 
 Both requests require a signed-in account and share the market rate limit and optional captain-pin check. An invalid port list returns 422 `invalid_ports`, an unknown good returns 422 `unknown_goods` and any unknown port rejects the page with 404 `port_unknown`.
 
+A village food line can include `residentReserve`. The physical stock remains visible at the quay. Purchases can take at most `max(0, stock - residentReserve)`. The public stock band reflects that surplus and `residentsOnly: true` marks a closed buy side. Deliveries still use physical capacity. An excessive purchase returns `price_changed` with `available` measured in tradable units.
+
 #### Trade leads
 
 `GET /api/v1/markets/{port}/leads` answers "where does each good sell for the most" for the signed-in captain at that port ([trade leads](economy.md#trade-leads)). It is read-only and can be called anywhere, like a board. Response:
@@ -197,13 +199,13 @@ Both requests require a signed-in account and share the market rate limit and op
 ```json
 {"leads": {"port": "gn-3164603", "tick": 998142, "surveyedAtMs": 1797161400000, "serverTimeMs": 1797162210000,
   "limits": {"rangeKm": 1500, "evaluate": 40, "nearby": 10, "keep": 3},
-  "buy":  {"glass": [{"observedAt": 1797161400000, "source": "docked", "serverTimeMs": 1797162210000, "port": "gn-2995469", "km": 655, "sell": 1346, "roomBand": "plenty", "units": 44, "cost": 29763, "proceeds": 57581, "profit": 27818, "cap": 44, "ladder": [[1, 1346], [2, 2692], [5, 6716], [10, 13389], [20, 26600], [44, 57581]]}]},
-  "held": {"olive-oil": [{"observedAt": 1797161400000, "source": "docked", "serverTimeMs": 1797162210000, "port": "gn-3190261", "km": 419, "sell": 300, "roomBand": "plenty", "units": 60, "cost": 11520, "proceeds": 17799, "profit": 6279, "cap": 60, "ladder": [[1, 300], [2, 599], [5, 1499], [10, 2995], [20, 5978], [50, 14861], [60, 17799]]}]}}}
+  "buy":  {"glass": [{"observedAt": 1797161400000, "source": "docked", "serverTimeMs": 1797162210000, "port": "gn-2512989", "km": 1071, "sell": 1576, "roomBand": "plenty", "units": 11, "profitableUnits": 44, "cost": 7104, "proceeds": 17104, "profit": 10000, "cap": 44, "ladder": [[1, 1576], [2, 3149], [5, 7840], [10, 15571], [11, 17104], [20, 30707], [44, 65259]]}]},
+  "held": {"olive-oil": [{"observedAt": 1797161400000, "source": "docked", "serverTimeMs": 1797162210000, "port": "gn-3190261", "km": 419, "sell": 300, "roomBand": "plenty", "units": 60, "profitableUnits": 60, "cost": 11520, "proceeds": 17799, "profit": 6279, "cap": 60, "ladder": [[1, 300], [2, 599], [5, 1499], [10, 2995], [20, 5978], [50, 14861], [60, 17799]]}]}}}
 ```
 
 - `buy` has one entry per good listed at `{port}`: buying here at observed stock (live at the quay), capped like **Max buy** by the captain's purse, free hold (the active hull's capacity) and the stock. `held` has one entry per good in the captain's hold, priced against its recorded cost (`cost` and `profit` are null when the stack's cost is unrecorded). A good can appear in both. An empty list means no buyer in range pays. Before the first order the captain has the starting purse and an empty hold, so `held` is `{}`.
 - Each list is the `keep` most profitable buyers, then the best silver per km if it is not already among them. Buyers are other towns that list the good within `rangeKm` straight-line km of the quay (settlement positions), shortlisted as the `evaluate` dearest posted sell prices above the first unit's cost plus the `nearby` nearest of those. Limits are the tuning defaults in `coastal-markets.json` (`leads`).
-- `units` is the quantity whose last unit still pays (sold along the buyer's curve, capped by its room below twice its reserve). `sell` and `roomBand` are what the buyer's board posts for one unit; `sell` equals the first rung. `ladder` gives the whole-sale proceeds at 1, 2, 5, 10… units up to `cap`, plus `units`; clients read other quantities on the straight line between rungs, which is never above the real proceeds. Prices are soldi.
+- `profitableUnits` is the last unit whose observed resale price still covers its cost with a positive margin. For unpriced cargo it is the full saleable amount. The suggested `units` equals that amount except for purchases between markets where the larger target is at least three times the smaller. Those suggest a quarter, rounded up. Cost, proceeds, profit and ranking refer to the suggestion. `sell` and `roomBand` are what the buyer's board posts for one unit; `sell` equals the first rung. `ladder` gives the whole-sale proceeds at 1, 2, 5, 10… units up to `cap`, plus `units` and `profitableUnits`. Clients read other quantities on the straight line between rungs, which is never above the real proceeds. Prices are soldi.
 - Each buyer uses its own observation time. The survey tick dates the request window only.
 - Same session, captain header, rate limit and captain-pin check as the board. Errors: 401 `unauthenticated`, 404 `port_unknown`, 409 `captain_unknown`, 429 `rate_limited`.
 

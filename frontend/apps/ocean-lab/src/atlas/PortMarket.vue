@@ -235,7 +235,10 @@ const buyRows = computed<BuyRow[]>(() => {
     const event = townEvents.value.find((e) => e.commodity === c.id && e.active);
     const lead = pickLead(leads.book.value?.buy[c.id], sort.value);
     const affordable =
-      b.purse >= prices.buy && free >= c.unitMassKg && (b.lines?.[c.id] ? (b.stock[c.id] ?? 1) > 0 : true);
+      !prices.residentsOnly &&
+      b.purse >= prices.buy &&
+      free >= c.unitMassKg &&
+      (b.lines?.[c.id] ? (b.stock[c.id] ?? 1) > 0 : true);
     return [
       {
         id: c.id,
@@ -243,12 +246,12 @@ const buyRows = computed<BuyRow[]>(() => {
         role,
         event:
           prices.cause === 'Famished' ? prices.cause : event ? eventNote(event, Date.now()) : (prices.cause ?? null),
-        stock: stockText(prices.stockBand),
+        stock: prices.residentsOnly ? 'Reserved' : stockText(prices.stockBand),
         buy: prices.buy,
         versus: versusAverage(prices, index.value[c.id]?.average),
         lead,
         leadName: lead ? portName(lead.port) : '',
-        note: noLeadNote(role, rangeKm.value, affordable, c.unit),
+        note: prices.residentsOnly ? 'Kept for residents' : noLeadNote(role, rangeKm.value, affordable, c.unit),
       },
     ];
   });

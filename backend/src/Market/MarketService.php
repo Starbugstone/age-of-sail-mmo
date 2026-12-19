@@ -446,7 +446,10 @@ final class MarketService
             $total = $this->rules->quote($this->rules->cargoLine($line, $commodity), $stock, $buy, $order['units']);
             if (null === $total) {
                 // Never fill fewer units than asked: say how many the quay can take now.
-                $available = max(0, $buy ? $stock : 2 * $line['target'] - $stock);
+                $available = max(0, $buy ? MarketRules::available($line, $stock) : 2 * $line['target'] - $stock);
+                if ($buy && isset($line['residentReserve'])) {
+                    throw new MarketRefusal('price_changed', 'The village keeps food for residents. Only '.$available.' available to buy.', extra: ['available' => $available]);
+                }
                 throw new MarketRefusal('price_changed', ($buy ? 'Only '.$available.' left to buy.' : 'The market can take only '.$available.' more.').' Check the new quote.', extra: ['available' => $available]);
             }
             // A limit order: any better total fills, a worse one only up to the limit the captain sent.

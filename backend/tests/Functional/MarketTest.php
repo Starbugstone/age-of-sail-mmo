@@ -53,6 +53,40 @@ final class MarketTest extends WebCase
         return static::getContainer()->get(PortMarket::class)->listings('gn-3164603', 1)[$good]['merchant'];
     }
 
+    public function testVillageKeepsFoodForResidentsAcrossBuyersButAcceptsRelief(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $town = static::getContainer()->get(\App\World\WorldMap::class)->settlement('gn-3181402');
+        self::assertNotNull($town);
+        $buyers = [$this->user('Village trader'), $this->user('Second trader')];
+        foreach ($buyers as $user) {
+            $this->client->loginUser($user);
+            $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+            $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', CAST(? AS DOUBLE), '$.start.z', CAST(? AS DOUBLE), '$.legs', JSON_ARRAY()) WHERE user_id = ?", [$town['quay']['x'], $town['quay']['z'], $user->getId()]);
+        }
+        $board = $this->board(self::BURANO);
+        $grain = $board['lines']['grain'];
+        $reserve = (int) ceil(0.4 * $grain['target']);
+        self::assertSame($reserve, $grain['residentReserve']);
+        $units = $board['stock']['grain'] - $reserve;
+        self::assertGreaterThan(0, $units);
+        $buy = [...self::BUY, 'units' => $units, 'maxTotal' => $this->limit($board, 'grain', true, $units)];
+        $this->postJson(self::BURANO, $buy);
+        self::assertResponseIsSuccessful();
+        $receipt = $this->json()['receipt'];
+        $this->postJson(self::BURANO, $buy);
+        self::assertSame($receipt, $this->json()['receipt']);
+        $this->client->loginUser($buyers[0]);
+        $this->postJson(self::BURANO, [...self::BUY, 'units' => 1]);
+        self::assertSame('price_changed', $this->errorCode());
+        self::assertSame(0, $this->json()['error']['available']);
+        self::assertSame($reserve, $this->board(self::BURANO)['stock']['grain']);
+        $this->client->loginUser($buyers[1]);
+        $this->postJson(self::BURANO, ['side' => 'sell', 'epoch' => 1, 'commodity' => 'grain', 'units' => 1, 'minTotal' => 1, 'commandId' => 'return-one-sack-01']);
+        self::assertResponseIsSuccessful();
+        self::assertSame($reserve + 1, $this->board(self::BURANO)['stock']['grain']);
+    }
+
     public function testAmmunitionCanBeBoughtAndStoredAtTheQuayWithoutDuplicateCharges(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');

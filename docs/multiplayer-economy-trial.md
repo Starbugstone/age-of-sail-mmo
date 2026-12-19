@@ -17,7 +17,7 @@ The [runner](../tools/economy/multiplayer-trial.php) emits deterministic JSON in
 - Each ten captains include two Venice–Campalto traders, two Valencia–Oran traders and one trader each on Barcelona–Badalona, Naples–Torre Annunziata, Benicàssim–Oropesa del Mar and Alexandria–Al Burj. One fisher works Venice and one Alexandria. One of the Valencia traders starts with ten times the normal purse. The other nine each receive the usual 30,000 soldi. The 100-captain comparison gives everyone the normal purse while preserving all itineraries and action ordering.
 - [Market projection](../tools/economy/multiplayer/Market.php) uses the server's event seed, listing rules, half-hour recovery, food consumption and substitution, local boats, weather-adjusted commercial deliveries and bulk pricing. An order saves the stock less its merchant contribution. A food order advances the entire substitution group. No ship reserves space or a price at its next port.
 - The [sea model](../tools/economy/multiplayer/Sea.php) uses the reproducible [six-hour fronts](../tools/economy/weather-trial.php) from the food trial, covering all trading calls at the selected ports. The same weather drives players and NPCs. Player travel follows surveyed paths in an unmodified 120,000 kg capacity brig. The server pilot selects sailing, reefing, rowing or tacking using actual load and wind at every path segment and bell. Trading resumes on the first bell at or after arrival. This approximates a passage without simulating acceleration, collisions, shore manoeuvres or manual steering.
-- [Traders](../tools/economy/multiplayer/Fleet.php) know both current boards. They choose the single load with the highest quoted margin among quantities whose last rounded bid beats its ask, constrained by cash, hold weight, available stock and buyer capacity. They sail empty if nothing qualifies. At arrival they sell at the actual price, including losses, keeping any excess aboard and retrying next bell. A sale uses proportional acquisition cost. This is a fixed-route crowding test. Human traders could diversify, rely on stale reports, or decline the voyage.
+- [Traders](../tools/economy/multiplayer/Fleet.php) know both current boards. They compare the suggested loads using the same rule as the trade desk. They first find the last profitable unit within the purse, hold, exportable stock and buyer capacity. When one stall’s target is at least three times the other’s, they take a quarter of that quantity, rounded up. They pick the cargo with the highest margin for that load. They sail empty if nothing qualifies. At arrival they sell at the actual price, including losses, keeping any excess aboard and retrying next bell. A sale uses proportional acquisition cost. This is a fixed-route crowding test. Human traders could diversify, rely on stale reports, or decline the voyage.
 - Fishers sail to the daily coastal reef, try four full two-minute casts with five minutes between casts and return to sell at home. They check the ground at each cast, including after midnight. A catch enters the books on return and costs zero. Coastal fishing has no offshore bonus. Extra casts, refits, guns, bank fees, tolls, player-to-player payments and other purchases outside the market are excluded.
 
 ## Route saturation and coastal fishing
@@ -26,26 +26,28 @@ All profits below are realised over 30 days, in soldi. Per departure includes em
 
 | Captains | Merchant departures | Loaded | Profit per merchant departure | Mean per merchant | Mean per fisher |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 7,198 | 91.8% | 906.8 | 815,897 | 1,605,434 |
-| 50 | 33,159 | 61.8% | 150.4 | 124,669 | 1,478,258 |
-| 100 | 64,588 | 45.9% | 46.3 | 37,340 | 745,281 |
+| 10 | 7,198 | 100.0% | 1,004.0 | 903,351 | 1,605,426 |
+| 50 | 35,901 | 86.5% | 162.3 | 145,712 | 1,474,984 |
+| 100 | 70,651 | 62.2% | 56.2 | 49,615 | 743,238 |
 
 Without players, 34 of the 17,280 port observations were Famished. With ordinary trading, none of these twelve quays registered Famished after a bell in any of the four runs. These are actively served corridors. This result cannot predict shortages at all 1,005 towns.
 
-The 50-captain fleet earned more total profit than the 100-captain fleet. A trader on Venice–Campalto earned 61,438 on average in the smallest run and **lost 15,770** in the largest. With 100 captains, Barcelona–Badalona still returned 181,016 per merchant and Valencia–Oran returned 81,800. Crowding can reverse the best choice of route even with accurate information at departure. The 100-captain fleet bought 5,684 powder kegs and 1,986 units of shot under the naval supply listings.
+Before tuning, 45.9% of merchant departures carried cargo at 100 captains. The new defaults raised that to 62.2%, reduced sales at a loss from 12,065 to 11,592 and lifted mean realised profit per merchant from 37,340 to 49,615. Venice–Campalto still lost 1,850 per merchant, down from a loss of 15,770. The 100-captain fleet earned less in total than the 50-captain fleet.
 
-Fishers earned 83.3% of fleet profit at 100 captains. Their 7,241 departures came with 13,530 half-hour waits because the stalls could not take the whole catch. Their return per departure held up better than the number of trips. The trial rewards captains who can tend nets around the clock. Test realistic session lengths and merchants who switch routes before changing catch payouts.
+Quarter loads on every route raised the loaded share to 74.8% with 100 captains, but cut mean Valencia–Oran profit at ten captains from 1,108,576 to 580,227. The threefold threshold preserves that route’s original return in the small fleet. Alexandria still drops from 698,015 to 606,291 in that run. The threshold measures how different the two markets are in size. It cannot tell how many players are sailing there. Larger manual orders remain possible, so actual congestion depends on how captains respond.
+
+Fishers earned 78.9% of fleet profit at 100 captains. Their 7,221 departures came with 13,572 half-hour waits because the stalls could not take the whole catch. Test realistic session lengths and merchants who switch routes before changing catch payouts.
 
 ## Silver and concentration
 
 | Captains | Opening purse total | Sales credited | Purchases debited | Closing purse total | Unsold cost | Realised profit | Top 10% share at close |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 10 | 570,000 | 50,856,305 | 41,335,988 | 10,090,317 | 217,724 | 9,738,041 | 25.15% |
-| 50 | 2,850,000 | 95,075,158 | 75,712,478 | 22,212,680 | 406,648 | 19,769,328 | 33.99% |
-| 100 | 5,700,000 | 104,064,672 | 86,739,096 | 23,025,576 | 567,264 | 17,892,840 | 34.81% |
-| 100 equal purses | 3,000,000 | 102,778,912 | 85,210,405 | 20,568,507 | 306,056 | 17,874,563 | 39.35% |
+| 10 | 570,000 | 46,944,791 | 36,720,934 | 10,793,857 | 213,800 | 10,437,657 | 28.18% |
+| 50 | 2,850,000 | 90,671,436 | 70,563,754 | 22,957,682 | 470,634 | 20,578,316 | 32.68% |
+| 100 | 5,700,000 | 100,337,032 | 82,038,618 | 23,998,414 | 535,518 | 18,833,932 | 33.45% |
+| 100 equal purses | 3,000,000 | 99,051,272 | 80,509,927 | 21,541,345 | 274,310 | 18,815,655 | 37.62% |
 
-The 100-captain market added 17,325,576 spendable soldi. Opening cash plus sales minus purchases equals closing cash. Including unsold cargo at acquisition cost reconciles the difference to realised profit. This measures the player side of market payments. The hypothetical starting purses are excluded from net creation, and the trial cannot establish game-wide inflation without other spending.
+The 100-captain market added 18,298,414 spendable soldi. Opening cash plus sales minus purchases equals closing cash. Including unsold cargo at acquisition cost reconciles the difference to realised profit. This measures the player side of market payments. The hypothetical starting purses are excluded from net creation, and the trial cannot establish game-wide inflation without other spending.
 
 The top decile is selected by closing cash plus unsold cost. Its members can differ from the initially wealthy group. With extra capital, the ten designated Valencia captains earned 96,477 each versus 69,450 for the same captains in the equal-purse run, up 38.9%. Yet total fleet profit grew by only 0.1%. The starting capital mattered much more to those traders than to aggregate production.
 
@@ -55,16 +57,16 @@ The [separate buyout trial](../tools/economy/multiplayer/Buyouts.php) puts one c
 
 | Town | Empty bells, 30,000 purse | Empty bells, 300,000 purse | Spent from larger purse | Recovery, larger purse |
 | --- | ---: | ---: | ---: | ---: |
-| Benicàssim | 6 | 48 | 116,499 | 7.5 h |
-| Sant Antoni de Portmany | 8 | 48 | 92,608 | 10.5 h |
-| Los Alcázares | 0 | 48 | 192,513 | 8.5 h |
+| Benicàssim | 0 | 0 | 53,224 | 4 h |
+| Sant Antoni de Portmany | 0 | 0 | 43,015 | 6 h |
+| Los Alcázares | 0 | 0 | 87,465 | 5 h |
 | Venice | 0 | 0 | 299,886 | 0 h |
 
-**One well-funded buyer can keep every listed food empty at the sampled village bells.** The most cargo needed was 26,835 kg. All 48 village shortage readings in each wealthy run were additional to the untouched control. Venice never became Famished. Merchants can still arrive between bells. These observations establish the ability to deny stock at sampled times, without establishing that resale or price manipulation would earn a profit. The villages recovered naturally once purchases stopped.
+Before the reserve, the wealthy buyer emptied every listed food on all 48 bells in each village. With 40% of each food target set aside for residents, none of those purchases triggered an additional Famished reading. Residents can still consume the reserve. Events and delayed deliveries can still cause shortages.
 
 ## Execution cost and scope
 
-Two local PHP 8.3.6 CLI runs with a 512 MiB limit produced byte-identical JSON. The complete comparison took 89.72 and 121.51 seconds, both peaking at 50.0 MiB of PHP allocation on a development machine with other checks running. Both runs included the no-player control, four trading fleets and the buyout cases. They ran in one process with no live accounts or network traffic. HTTP latency, database lock contention and shared-host capacity require separate measurement.
+The local CLI runner measures elapsed time and peak allocation on each invocation. It runs the no-player control, four trading fleets and the buyouts in one process with no live accounts or network traffic. HTTP latency, database lock contention and shared-host capacity require separate measurement.
 
 ## Local database workload
 

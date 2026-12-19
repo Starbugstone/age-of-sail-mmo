@@ -5,17 +5,17 @@ declare(strict_types=1);
 namespace App\Market;
 
 /**
- * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,cause?:string,bonusMinor?:int,substituteBp?:int}
+ * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,cause?:string,bonusMinor?:int,substituteBp?:int,residentReserve?:int}
  *
  * @phpstan-import-type Listing from PortMarket as PortMarketListing
  *
  * @phpstan-type Band 'scarce'|'low'|'plenty'
- * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band,cause?:string}
+ * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band,cause?:string,residentsOnly?:bool}
  *
  * @phpstan-import-type Stream from MerchantSupply
  *
  * @phpstan-type Leads array{rangeKm:int,evaluate:int,nearby:int,keep:int}
- * @phpstan-type Rules array{foodTrial:array{shortPercent:int,maxPremium:int,rationPercent:int},hub:array{ordinarySwing:int,tradeSwing:int,extraBias:int},freight:array{peakHours:int,durationHours:int,capPercent:int},stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
+ * @phpstan-type Rules array{foodTrial:array{shortPercent:int,maxPremium:int,rationPercent:int,villageReservePercent:int},hub:array{ordinarySwing:int,tradeSwing:int,extraBias:int},freight:array{peakHours:int,durationHours:int,capPercent:int},stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,suggestedLoadDivisor:int,thinMarketRatio:int,leads:Leads}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int,makerReserve?:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>,premium?:array<string,int>}
  */
@@ -210,6 +210,17 @@ final class MarketRules
     public function leads(): array
     {
         return $this->rules['leads'];
+    }
+
+    /** A relatively small stall at either end makes a route easy to exhaust. Advice only. */
+    public function suggestedLoad(int $profitableUnits, int $originTarget, int $buyerTarget): int
+    {
+        if (min($originTarget, $buyerTarget) * $this->rules['thinMarketRatio'] > max($originTarget, $buyerTarget)) {
+            return $profitableUnits;
+        }
+        $divisor = $this->rules['suggestedLoadDivisor'];
+
+        return intdiv($profitableUnits + $divisor - 1, $divisor);
     }
 
     public function grant(): int
@@ -506,7 +517,7 @@ final class MarketRules
     /** @param array<string,PortMarketListing> $list
      * @return array<string,PortMarketListing>
      */
-    public function priceFood(array $list): array
+    public function priceFood(array $list, int $rank): array
     {
         $ratios = [];
         foreach (FoodStores::IDS as $id) {
@@ -517,6 +528,10 @@ final class MarketRules
         foreach ($list as $id => $item) {
             if (!isset($ratios[$id])) {
                 continue;
+            }
+            // Keep physical stock intact for consumption, substitution and incoming relief.
+            if (4 === $rank) {
+                $list[$id]['line']['residentReserve'] = intdiv($item['line']['target'] * $this->rules['foodTrial']['villageReservePercent'] + 99, 100);
             }
             $other = $ratios;
             unset($other[$id]);
@@ -600,7 +615,8 @@ final class MarketRules
         return [
             'buy' => $this->unit($line, $stock, true), 'sell' => $this->unit($line, $stock, false),
             ...array_intersect_key($line, ['cause' => true]),
-            'stockBand' => $this->band($stock, $target), 'roomBand' => $this->band(2 * $target - $stock, $target),
+            ...(isset($line['residentReserve']) && $stock <= $line['residentReserve'] ? ['residentsOnly' => true] : []),
+            'stockBand' => $this->band(self::available($line, $stock), $target), 'roomBand' => $this->band(2 * $target - $stock, $target),
         ];
     }
 
@@ -633,6 +649,14 @@ final class MarketRules
         return $units + ($diff <=> 0) * min(abs($diff), max(0, $ticks) * $line['flow']);
     }
 
+    /** Units a trader can load after the village has set aside provisions.
+     * @param Line $line
+     */
+    public static function available(array $line, int $stock): int
+    {
+        return max(0, $stock - ($line['residentReserve'] ?? 0));
+    }
+
     /**
      * Total of an order priced along the curve from the live stock, or null when the stock or the
      * market's capacity cannot fill it. Merchant deliveries are stock like any other
@@ -642,7 +666,7 @@ final class MarketRules
      */
     public function quote(array $line, int $stock, bool $buy, int $units): ?int
     {
-        if ($units < 1 || ($buy && isset($line['bonusMinor'])) || ($buy ? $stock < $units : $stock + $units > 2 * $line['target'])) {
+        if ($units < 1 || ($buy && isset($line['bonusMinor'])) || ($buy ? self::available($line, $stock) < $units : $stock + $units > 2 * $line['target'])) {
             return null;
         }
 

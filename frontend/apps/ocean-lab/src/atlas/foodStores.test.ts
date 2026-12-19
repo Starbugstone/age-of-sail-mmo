@@ -9,7 +9,19 @@ import { fishingGrounds } from './fishing';
 import { guestMarkets, guestOffers } from './guestMarkets';
 import { createRegionalEvents } from './regionalEvents';
 import { memoryStore } from './soloStore';
-import { posted, quote, soloFood, soloMarket, soloOffers, soloStocks, soloTradeKey, unitPrice } from './markets';
+import {
+  affordable,
+  nthUnit,
+  posted,
+  priceHolds,
+  quote,
+  soloFood,
+  soloMarket,
+  soloOffers,
+  soloStocks,
+  soloTradeKey,
+  unitPrice,
+} from './markets';
 
 const tickMs = tickSeconds * 1000;
 const venice = towns.find((t) => t.id === 'gn-3164603')!;
@@ -92,6 +104,36 @@ it('redistributes shortages, eases each sale and protects purchases against drai
     for (let i = 1; i < units; i++)
       expect(quote(line, 0, 'sell', i)! + quote(line, i, 'sell', units - i)!).toBeLessThanOrEqual(total);
   }
+});
+
+it('protects the last village rations across split orders without inventing supplies', () => {
+  const town = towns.find((t) => t.id === 'gn-3181402')!;
+  const store = memoryStore();
+  const now = parity.first * tickMs;
+  const board = soloMarket(store, town, undefined, now);
+  const line = board.lines!.grain!;
+  const stock = board.stock.grain!;
+  const keep = Math.ceil(line.target * 0.4);
+  const units = stock - keep;
+  expect(units).toBeGreaterThan(0);
+  expect(affordable(line, stock, board.purse, stock)).toBe(units);
+  expect(priceHolds(line, keep, 'buy', stock)).toBe(0);
+  expect(nthUnit(line, stock, 'buy', units + 1)).toBeNull();
+  const order = {
+    side: 'buy' as const,
+    epoch: 1,
+    commandId: 'village-buy',
+    commodity: 'grain',
+    units,
+    maxTotal: board.purse,
+  };
+  const after = soloMarket(store, town, order, now);
+  expect(after.stock.grain).toBe(keep);
+  expect(posted(after, 'grain')?.residentsOnly).toBe(true);
+  expect(() => soloMarket(store, town, { ...order, units: 1 }, now)).toThrow();
+  expect(soloMarket(store, town, undefined, now).stock.grain).toBe(keep);
+  expect(quote(line, 0, 'sell', 1)).toBeGreaterThan(0);
+  expect(soloMarket(store, venice, undefined, now).lines!.grain!.residentReserve).toBeUndefined();
 });
 
 it('saves all substitutes together, refuses stale limits and freezes a guest observation', () => {

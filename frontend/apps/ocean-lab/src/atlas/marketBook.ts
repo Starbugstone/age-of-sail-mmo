@@ -31,7 +31,12 @@ export function marketMark(book: MarketBook, port: string, good: string) {
   if (!entry) return { color: '#655f55', label: 'Unknown' };
   const level = band((book.serverTimeMs - entry.observedAt) / 3600000);
   const quote = entry.goods[good];
-  const price = quote ? 'Buy ' + (quote.buy / 100).toFixed(2) + ' · Sell ' + (quote.sell / 100).toFixed(2) + ' · ' : '';
+  const price = quote
+    ? (quote.residentsOnly ? 'Reserved for residents' : 'Buy ' + (quote.buy / 100).toFixed(2)) +
+      ' · Sell ' +
+      (quote.sell / 100).toFixed(2) +
+      ' · '
+    : '';
   return {
     color: { fresh: '#006247', recent: '#155187', old: '#914910', stale: '#792d48' }[level],
     label:

@@ -74,6 +74,9 @@ function parseBuyer(v: unknown): Buyer | null {
     sell: b.sell,
     roomBand: b.roomBand,
     units: b.units,
+    ...(isInt(b.profitableUnits) && b.profitableUnits >= b.units && b.profitableUnits <= b.cap
+      ? { profitableUnits: b.profitableUnits }
+      : {}),
     cost: b.cost,
     proceeds: b.proceeds,
     profit: b.profit,

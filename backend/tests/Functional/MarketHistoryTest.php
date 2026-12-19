@@ -39,7 +39,8 @@ final class MarketHistoryTest extends WebCase
         $moved = [];
         $map = new MapAverage();
         foreach ($this->market()->publicQuotes($this->ports()) as ['port' => $port, 'commodity' => $id, 'quote' => $quote, 'default' => $default]) {
-            if ($quote !== $default) {
+            // Setting food aside changes the tradable band even when both prices stay flat.
+            if ($quote['buy'] !== $default['buy'] || $quote['sell'] !== $default['sell']) {
                 $moved[] = $port.'/'.$id;
             }
             $map->add($id, $this->rules()->side($port, $id), ['buy' => $quote['buy'], 'sell' => $quote['sell'], 'defaultBuy' => $default['buy'], 'defaultSell' => $default['sell']]);

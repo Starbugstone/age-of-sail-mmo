@@ -15,7 +15,7 @@
   },
   "stockBands": { "lowAtPercent": 25, "plentyAtPercent": 75 },
   "hub": { "ordinarySwing": 9, "tradeSwing": 35, "extraBias": 12 },
-  "foodTrial": { "shortPercent": 25, "maxPremium": 60, "rationPercent": 1 },
+  "foodTrial": { "shortPercent": 25, "maxPremium": 60, "rationPercent": 1, "villageReservePercent": 40 },
   "freight": { "regional": 6, "trunk": 24, "directMultiplier": 2, "peakHours": 24, "durationHours": 72, "capPercent": 20 },
   "merchants": { "windowSeconds": 10800, "lotPercent": 2, "recoveryCallsPerDay": 320 },
   "tickSeconds": 1800,
@@ -23,5 +23,7 @@
   "stepCapPercent": 5,
   "orderTolerancePercent": 2,
   "startingPurseMinor": 30000,
+  "suggestedLoadDivisor": 4,
+  "thinMarketRatio": 3,
   "leads": { "rangeKm": 1500, "evaluate": 40, "nearby": 10, "keep": 3 }
 }

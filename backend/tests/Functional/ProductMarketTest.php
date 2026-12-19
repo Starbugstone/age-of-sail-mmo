@@ -80,7 +80,9 @@ final class ProductMarketTest extends WebCase
             // The public price is the next unit on the live curve, merchant calls included.
             self::assertSame($rules->unit($line, $stock, true), $board['quotes']['grain']['buy']);
             self::assertSame($rules->unit($line, $stock, false), $board['quotes']['grain']['sell']);
-            self::assertSame(['buy', 'sell', 'stockBand', 'roomBand', 'observedAt', 'source', 'serverTimeMs'], array_keys($board['quotes']['grain']));
+            $reserved = 4 === $town['rank'] && $stock <= (int) ceil(0.4 * $line['target']);
+            self::assertSame($reserved, $board['quotes']['grain']['residentsOnly'] ?? false);
+            self::assertSame(['buy', 'sell', ...($reserved ? ['residentsOnly'] : []), 'stockBand', 'roomBand', 'observedAt', 'source', 'serverTimeMs'], array_keys($board['quotes']['grain']));
             if ('gn-3164603' === $port) {
                 self::assertNotSame(0, $listing['merchant'], 'Merchants have called at Venice in the last three hours.');
                 self::assertSame($line['target'] + $listing['merchant'], $stock);

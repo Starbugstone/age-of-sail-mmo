@@ -11,8 +11,8 @@ namespace App\Market;
  * same buyers for the same inputs. Pure and integer-only, in soldi.
  *
  * The destination is priced along its own curve (a big sale earns less per unit) and capped by
- * the room left below twice its reserve. The quantity is the most units for which the last unit
- * still pays: the n-th unit's resale price beats its cost here.
+ * the room left below twice its reserve. New orders between very different-sized markets use a
+ * smaller suggestion. The ladder retains the last unit whose resale price beats its cost here.
  *
  * @phpstan-import-type Line from MarketRules
  * @phpstan-import-type Band from MarketRules
@@ -22,7 +22,7 @@ namespace App\Market;
  * @phpstan-type Origin array{kind:'buy',listing:Listing,cap:int}|array{kind:'held',units:int,cost:int|null}
  * @phpstan-type Candidate array{port:string,km:int,listing:Listing}
  * @phpstan-type Ladder list<array{0:int,1:int}>
- * @phpstan-type Buyer array{port:string,km:int,sell:int,roomBand:Band,units:int,cost:int|null,proceeds:int,profit:int|null,cap:int,ladder:Ladder}
+ * @phpstan-type Buyer array{port:string,km:int,sell:int,roomBand:Band,units:int,profitableUnits:int,cost:int|null,proceeds:int,profit:int|null,cap:int,ladder:Ladder}
  */
 final class MarketLeads
 {
@@ -49,7 +49,7 @@ final class MarketLeads
      */
     public function affordable(array $line, int $stock, int $purse, int $cap): int
     {
-        return self::largest(max(0, min($cap, $stock)), fn (int $n): bool => $this->rules->quote($line, $stock, true, $n) <= $purse);
+        return self::largest(max(0, min($cap, MarketRules::available($line, $stock))), fn (int $n): bool => $this->rules->quote($line, $stock, true, $n) <= $purse);
     }
 
     /**
@@ -57,7 +57,7 @@ final class MarketLeads
      *
      * @return list<int>
      */
-    public static function ladderUnits(int $cap, int $units): array
+    public static function ladderUnits(int $cap, int $units, int $profitableUnits = 0): array
     {
         $set = [];
         for ($step = 1; $step <= $cap; $step *= 10) {
@@ -69,6 +69,9 @@ final class MarketLeads
         }
         if ($units >= 1) {
             $set[$units] = true;
+        }
+        if ($profitableUnits >= 1) {
+            $set[$profitableUnits] = true;
         }
         if ($cap >= 1) {
             $set[$cap] = true;
@@ -124,17 +127,21 @@ final class MarketLeads
         if ($lo < 1) {
             return null;
         }
+        $profitableUnits = $lo;
+        if ('buy' === $origin['kind']) {
+            $lo = $this->rules->suggestedLoad($profitableUnits, $origin['listing']['line']['target'], $line['target']);
+        }
         $proceeds = (int) $this->rules->quote($line, $stock, false, $lo);
         $cost = 'held' === $origin['kind'] && null === $origin['cost'] ? null : $this->costOf($origin, $lo);
         $posted = $this->rules->publicQuote($line, $stock);
         $ladder = [];
-        foreach (self::ladderUnits($cap, $lo) as $n) {
+        foreach (self::ladderUnits($cap, $lo, $profitableUnits) as $n) {
             $ladder[] = [$n, (int) $this->rules->quote($line, $stock, false, $n)];
         }
 
         return [
             'port' => $buyer['port'], 'km' => $buyer['km'], 'sell' => $posted['sell'], 'roomBand' => $posted['roomBand'],
-            'units' => $lo, 'cost' => $cost, 'proceeds' => $proceeds, 'profit' => null === $cost ? null : $proceeds - $cost,
+            'units' => $lo, 'profitableUnits' => $profitableUnits, 'cost' => $cost, 'proceeds' => $proceeds, 'profit' => null === $cost ? null : $proceeds - $cost,
             'cap' => $cap, 'ladder' => $ladder,
         ];
     }
@@ -226,7 +233,7 @@ final class MarketLeads
      */
     private function nthUnit(array $line, int $stock, bool $buy, int $n): ?int
     {
-        if ($buy ? $stock < $n : $stock + $n > 2 * $line['target']) {
+        if ($buy ? MarketRules::available($line, $stock) < $n : $stock + $n > 2 * $line['target']) {
             return null;
         }
 
@@ -266,7 +273,7 @@ final class MarketLeads
     /** @param Origin $origin */
     private static function originCap(array $origin): int
     {
-        return 'buy' === $origin['kind'] ? min($origin['cap'], $origin['listing']['stock']) : $origin['units'];
+        return 'buy' === $origin['kind'] ? min($origin['cap'], MarketRules::available($origin['listing']['line'], $origin['listing']['stock'])) : $origin['units'];
     }
 
     /** @param Buyer $b */

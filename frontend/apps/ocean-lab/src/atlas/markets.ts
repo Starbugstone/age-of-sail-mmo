@@ -153,6 +153,7 @@ export type Line = ReturnType<ReturnType<typeof profile>['line']> & {
   cause?: string;
   bonusMinor?: number;
   substituteBp?: number;
+  residentReserve?: number;
 };
 
 /** Mirror MarketRules::shifted: the one place an event touches a line. Flow and swing are kept. */
@@ -209,8 +210,19 @@ export function rest(town: Pick<Town, 'id' | 'rank'>, id: string, tick: number, 
   return advance(town, id, profile(town).line(id).target, 0, tick, undefined, events);
 }
 export type Band = 'plenty' | 'low' | 'scarce';
-export type PublicQuote = { cause?: string; buy: number; sell: number; stockBand: Band; roomBand: Band };
+export type PublicQuote = {
+  residentsOnly?: boolean;
+  cause?: string;
+  buy: number;
+  sell: number;
+  stockBand: Band;
+  roomBand: Band;
+};
 export type Offer = Partial<Observation> & PublicQuote & { port: string };
+
+export function availableUnits(line: Line, stock: number) {
+  return Math.max(0, stock - (line.residentReserve ?? 0));
+}
 
 export function stockBand(units: number, target: number): Band {
   const { lowAtPercent, plentyAtPercent } = rules.stockBands;
@@ -227,7 +239,8 @@ export function publicQuote(line: Line, stock: number): PublicQuote {
     ...(line.cause ? { cause: line.cause } : {}),
     buy: unitPrice(line, 'buy', stock),
     sell: unitPrice(line, 'sell', stock),
-    stockBand: stockBand(stock, line.target),
+    ...(line.residentReserve && stock <= line.residentReserve ? { residentsOnly: true } : {}),
+    stockBand: stockBand(availableUnits(line, stock), line.target),
     roomBand: stockBand(2 * line.target - stock, line.target),
   };
 }
@@ -314,7 +327,11 @@ export function paidEach(cost: number | null | undefined, units: number) {
 /** Mirror MarketRules::quote: the order priced along the curve from the live stock, or null if it cannot fill. */
 export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
   if (side === 'buy' && line.bonusMinor) return null;
-  if (!Number.isSafeInteger(units) || units < 1 || (side === 'buy' ? stock < units : stock + units > 2 * line.target))
+  if (
+    !Number.isSafeInteger(units) ||
+    units < 1 ||
+    (side === 'buy' ? availableUnits(line, stock) < units : stock + units > 2 * line.target)
+  )
     return null;
   return side === 'buy' ? series(line, stock - units + 1, stock, true) : series(line, stock + 1, stock + units, false);
 }
@@ -340,7 +357,10 @@ function largest(hi: number, ok: (n: number) => boolean) {
 /** Units a purse can buy from this stock, at most `cap`: exact, since a larger order never costs less. */
 export function affordable(line: Line, stock: number, purse: number, cap: number) {
   if (line.bonusMinor) return 0;
-  return largest(Math.max(0, Math.min(cap, stock)), (n) => quote(line, stock, 'buy', n)! <= purse);
+  return largest(
+    Math.max(0, Math.min(cap, availableUnits(line, stock))),
+    (n) => quote(line, stock, 'buy', n)! <= purse,
+  );
 }
 /**
  * How many units, at most `cap`, still trade at the posted unit price on average: the order total
@@ -348,7 +368,7 @@ export function affordable(line: Line, stock: number, purse: number, cap: number
  */
 export function priceHolds(line: Line, stock: number, side: 'buy' | 'sell', cap: number) {
   if (side === 'buy' && line.bonusMinor) return 0;
-  const room = side === 'buy' ? stock : 2 * line.target - stock;
+  const room = side === 'buy' ? availableUnits(line, stock) : 2 * line.target - stock;
   const posted = unitPrice(line, side, stock);
   return largest(Math.max(0, Math.min(cap, room)), (n) => {
     const total = quote(line, stock, side, n)!;
@@ -371,7 +391,7 @@ export function profitableUnits(cap: number, next: (n: number) => { cost: number
 /** The n-th unit of an order at its own rounded price, or null past the stock or capacity. */
 export function nthUnit(line: Line, stock: number, side: 'buy' | 'sell', n: number) {
   if (side === 'buy' && line.bonusMinor) return null;
-  if (side === 'buy' ? stock < n : stock + n > 2 * line.target) return null;
+  if (side === 'buy' ? availableUnits(line, stock) < n : stock + n > 2 * line.target) return null;
   return unitPrice(line, side, side === 'buy' ? stock - n + 1 : stock + n - 1);
 }
 export function mass(hold: Quantities) {
@@ -488,7 +508,12 @@ export function soloFood(town: Quay, saved: Stocks, now: number, events: Regiona
     stock[id] = Math.max(0, Math.min(2 * line.target, units[id]! + merchant[id]));
   }
   regionalCause(lines, region, tick, events);
-  priceFood(lines, stock, delays.some(([start, end]) => start <= tick && tick < end) ? market.supply : undefined);
+  priceFood(
+    lines,
+    stock,
+    town.rank,
+    delays.some(([start, end]) => start <= tick && tick < end) ? market.supply : undefined,
+  );
   return Object.fromEntries(
     ids.map((id) => [id, { line: lines[id]!, stock: stock[id]!, merchant: merchant[id]!, tick }]),
   );
@@ -611,7 +636,12 @@ export function soloMarket(
   }
   // A delivery can end a shortage and reveal the underlying regional event again.
   regionalCause(lines, regionOf(town.id), tick, events);
-  priceFood(lines, stock, events.foodDelays(town.id, town.rank, tick, tick + 1).length ? market.supply : undefined);
+  priceFood(
+    lines,
+    stock,
+    town.rank,
+    events.foodDelays(town.id, town.rank, tick, tick + 1).length ? market.supply : undefined,
+  );
   return {
     lines,
     entrepot: save.entrepot ?? {},

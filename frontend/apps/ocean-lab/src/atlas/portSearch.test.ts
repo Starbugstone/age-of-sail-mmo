@@ -97,9 +97,10 @@ describe('nearest markets', () => {
       const line = posted.lines!.grain!;
       expect(offers[i]).toEqual({
         port: town.id,
+        ...(town.rank === 4 && posted.stock.grain! <= Math.ceil(0.4 * line.target) ? { residentsOnly: true } : {}),
         buy: unitPrice(line, 'buy', posted.stock.grain),
         sell: unitPrice(line, 'sell', posted.stock.grain),
-        stockBand: stockBand(posted.stock.grain!, line.target),
+        stockBand: stockBand(Math.max(0, posted.stock.grain! - (line.residentReserve ?? 0)), line.target),
         roomBand: stockBand(line.target * 2 - posted.stock.grain!, line.target),
       });
     }

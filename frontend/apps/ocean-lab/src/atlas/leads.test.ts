@@ -46,7 +46,7 @@ describe('ladder', () => {
 });
 
 describe('evaluate', () => {
-  it('stops at the last unit that pays and prices the whole sale on the buyer’s curve', () => {
+  it('prices the full profitable quantity on similarly sized markets', () => {
     const origin: Origin = { kind: 'buy', listing: at('Venice', 'salt'), cap: 239 };
     const b = evaluate(origin, candidate('Palermo', 'salt', 819))!;
     // Brute force: no other quantity earns more than one silver above the proposal (rounding).
@@ -58,9 +58,29 @@ describe('evaluate', () => {
           quote(origin.listing.line, origin.listing.stock, 'buy', n)!,
       );
     expect(b.profit).toBeGreaterThan(0);
-    expect(best - b.profit!).toBeLessThanOrEqual(100);
+    const n = b.profitableUnits!;
+    expect(b.units).toBe(n);
+    expect(b.proceeds).toBe(quote(at('Palermo', 'salt').line, at('Palermo', 'salt').stock, 'sell', b.units));
+    expect(
+      best - (ladderProceeds(b.ladder, n) - quote(origin.listing.line, origin.listing.stock, 'buy', n)!),
+    ).toBeLessThanOrEqual(100);
     expect(b.proceeds - b.cost!).toBe(b.profit);
     expect(b.ladder.at(-1)![0]).toBe(b.cap);
+  });
+  it('leaves room on thin routes in both directions and keeps the full profitable rung', () => {
+    for (const [here, there] of [
+      [100, 300],
+      [300, 100],
+      [100, 299],
+    ]) {
+      const line = { target: here!, value: 100, flow: 1, swing: 15 };
+      const buyer = { port: 'gn-1', km: 9, listing: { line: { ...line, target: there!, value: 500 }, stock: there! } };
+      const b = evaluate({ kind: 'buy', cap: 33, listing: { line, stock: here! } }, buyer)!;
+      expect(b.profitableUnits).toBe(33);
+      expect(b.units).toBe(there === 299 ? 33 : 9);
+      expect(b.ladder.map(([n]) => n)).toEqual(expect.arrayContaining([b.units, 33]));
+      expect(evaluate({ kind: 'held', units: 33, cost: 3300 }, buyer)?.units).toBe(33);
+    }
   });
   it('is capped by the buyer’s room and by the stack aboard', () => {
     const full = candidate('Split', 'glass', 419);

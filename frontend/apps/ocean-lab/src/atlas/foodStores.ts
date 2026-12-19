@@ -38,12 +38,13 @@ export function consume(units: Stock, lines: Record<string, Line>, need: number)
   }
 }
 
-export function priceFood(lines: Record<string, Line>, stock: Stock, localExportDuringDelay?: string) {
+export function priceFood(lines: Record<string, Line>, stock: Stock, rank: number, localExportDuringDelay?: string) {
   const ids = foods.filter((id) => lines[id]);
   const ratio = (id: string) => Math.floor((10000 * stock[id]!) / lines[id]!.target);
   for (const id of ids) {
     const line = lines[id]!;
     const other = Math.max(0, ...ids.filter((k) => k !== id).map(ratio));
+    if (rank === 4) line.residentReserve = Math.ceil((line.target * foodTrial.villageReservePercent) / 100);
     line.substituteBp = other;
     if (Math.max(other, ratio(id)) < foodTrial.shortPercent * 100) line.cause = 'Famished';
     else {

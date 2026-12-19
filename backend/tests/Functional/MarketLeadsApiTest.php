@@ -19,7 +19,7 @@ final class MarketLeadsApiTest extends WebCase
 
     private const VENICE = 'gn-3164603';
     private const LEADS = '/api/v1/markets/gn-3164603/leads';
-    private const BUYER = ['port', 'km', 'sell', 'roomBand', 'units', 'cost', 'proceeds', 'profit', 'cap', 'ladder', 'observedAt', 'source', 'serverTimeMs'];
+    private const BUYER = ['port', 'km', 'sell', 'roomBand', 'units', 'profitableUnits', 'cost', 'proceeds', 'profit', 'cap', 'ladder', 'observedAt', 'source', 'serverTimeMs'];
 
     /** @return array<string, mixed> */
     private function leads(string $uri = self::LEADS): array
@@ -53,6 +53,8 @@ final class MarketLeadsApiTest extends WebCase
         self::assertLessThanOrEqual(4, \count($glass));
         $best = $glass[0];
         self::assertSame(self::BUYER, array_keys($best));
+        self::assertLessThanOrEqual($best['profitableUnits'], $best['units']);
+        self::assertContains($best['profitableUnits'], array_column($best['ladder'], 0));
         self::assertGreaterThan(0, $best['profit']);
         self::assertSame($best['proceeds'] - $best['cost'], $best['profit']);
         self::assertLessThanOrEqual($rules->grant(), $best['cost'], 'Capped like Max buy by the starting purse.');
@@ -98,6 +100,7 @@ final class MarketLeadsApiTest extends WebCase
         self::assertNotEmpty($held);
         foreach ($held as $b) {
             self::assertSame(self::BUYER, array_keys($b));
+            self::assertSame($b['profitableUnits'], $b['units']);
             self::assertLessThanOrEqual(10, $b['cap']);
             self::assertSame(intdiv($total * $b['units'], 10), $b['cost'], 'Its share of the recorded cost.');
             self::assertSame($b['proceeds'] - $b['cost'], $b['profit']);

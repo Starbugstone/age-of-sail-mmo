@@ -13,6 +13,7 @@ final class Market
 {
     private array $balances = [];
     private array $boards = [];
+    private array $ranks = [];
     public int $orders = 0;
     public int $paid = 0;
     public int $received = 0;
@@ -40,7 +41,8 @@ final class Market
             $stock = max(0, min(2 * $line['target'], $units + $merchant));
             $list[$id] = compact('line', 'stock', 'merchant');
         }
-        $this->boards[$port] = $this->rules->priceFood($list);
+        $this->ranks[$port] = $rank;
+        $this->boards[$port] = $this->rules->priceFood($list, $rank);
     }
 
     public function board(string $port): array
@@ -59,7 +61,7 @@ final class Market
     public function affordable(string $port, string $id, int $cash, int $freeKg): int
     {
         ['line' => $line, 'stock' => $stock] = $this->boards[$port][$id];
-        $hi = min($stock, intdiv($freeKg, $this->rules->unitMassKg($id)));
+        $hi = min(MarketRules::available($line, $stock), intdiv($freeKg, $this->rules->unitMassKg($id)));
         $lo = 0;
         while ($lo < $hi) {
             $q = intdiv($lo + $hi + 1, 2);
@@ -74,7 +76,7 @@ final class Market
     }
 
     /** Compare one-cargo loads at today's prices, without reserving the far stall.
-     * Stop at the last unit whose rounded bid still beats its rounded ask. */
+     * Use the same suggested share of profitable units as the trade desk. */
     public function choose(string $from, string $to, int $cash, int $freeKg): ?array
     {
         $best = null;
@@ -97,6 +99,7 @@ final class Market
                 }
             }
             if ($lo > 0) {
+                $lo = $this->rules->suggestedLoad($lo, $a['line']['target'], $b['line']['target']);
                 $margin = $this->rules->quote($b['line'], $b['stock'], false, $lo)
                     - $this->rules->quote($a['line'], $a['stock'], true, $lo);
                 if ($margin > $profit) {
@@ -135,7 +138,7 @@ final class Market
                 unset($list[$key]['line']['cause']);
             }
         }
-        $this->boards[$port] = $food ? $this->rules->priceFood($list) : $list;
+        $this->boards[$port] = $food ? $this->rules->priceFood($list, $this->ranks[$port]) : $list;
 
         return $total;
     }

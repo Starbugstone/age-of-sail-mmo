@@ -69,7 +69,7 @@ final class PortMarket
             $list[$key] = ['line' => $line, 'stock' => max(0, min(2 * $line['target'], $units + $merchant)), 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'merchant' => $merchant];
         }
 
-        return $this->rules->priceFood($list);
+        return $this->rules->priceFood($list, $rank);
     }
 
     // Retain assignments whose last cargo can still be unloading, even after reassignment.

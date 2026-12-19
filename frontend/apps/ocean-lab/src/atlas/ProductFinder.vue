@@ -77,7 +77,9 @@ const rows = computed(() =>
 );
 const error = ref('');
 const local = computed(() => posted(props.board, product.value));
-const localBuy = computed(() => (props.board.stock[product.value] === 0 ? null : (local.value?.buy ?? null)));
+const localBuy = computed(() =>
+  local.value?.residentsOnly || props.board.stock[product.value] === 0 ? null : (local.value?.buy ?? null),
+);
 watch(localBuy, (buy) => {
   if (buy === null && order.value === 'difference') order.value = 'nearest';
 });
@@ -259,7 +261,8 @@ watch(
           </div>
           <template v-if="offer">
             <div class="buy">
-              <strong>Buy {{ silver(offer.buy) }}</strong>
+              <strong v-if="offer.residentsOnly">Kept for residents</strong>
+              <strong v-else>Buy {{ silver(offer.buy) }}</strong>
               <small>Stock · {{ offer.stockBand }}</small
               ><small v-if="offer.cause">{{ offer.cause }}</small
               ><small v-if="age(offer)">{{ age(offer) }}</small>
