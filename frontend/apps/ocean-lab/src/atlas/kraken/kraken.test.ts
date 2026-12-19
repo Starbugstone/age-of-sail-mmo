@@ -5,12 +5,14 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
+import { CameraRig } from '../../cameraRig';
 import { choreography, cycleTime, fromRig, lair } from './choreography';
 import { createKraken } from './index';
 import { Battle } from './battle';
 import { actionPlayer } from './action';
 import { createRecovery, MAX_SHEDS } from './recovery';
 import { runoffOpacity } from './runoff';
+import { sightingView } from './sighting';
 
 // Replace HTTP only. Babylon still parses the exported animation, atlas and skin.
 vi.mock(import('@babylonjs/core/Loading/sceneLoader'), async (original) => {
@@ -191,6 +193,40 @@ it('loads the shipped rig, moves all eight arms on the game clock and leaves no 
     expect(scene.animationGroups).toHaveLength(0);
     expect(scene.skeletons).toHaveLength(0);
     expect(scene.transformNodes).toHaveLength(0);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('keeps the returning wrist clear of the bowsprit in both sighting views', async () => {
+  const engine = new NullEngine();
+  try {
+    const { scene, kraken, skin, sample } = await rehearsal(engine);
+    const rig = new CameraRig(scene, { addEventListener: () => undefined } as unknown as HTMLCanvasElement);
+    rig.zoom = 0.11;
+    rig.orbitOffset = Math.PI / 36;
+    const wrist = skin[0]!
+      .skeleton!.bones.filter((bone) => bone.name.startsWith('Hunter.R.'))
+      .map((bone) => bone.getTransformNode()!);
+    expect(wrist).toHaveLength(22);
+    // Both ends of the brig's projecting spar, in the starting ship frame.
+    const bow = [new Vector3(0, 5.62, 19.02), new Vector3(0, 6.18, 20.47)];
+    for (let frame = 20 * 24; frame <= 22 * 24; frame++) {
+      const t = frame / 24;
+      sample(t);
+      for (const aspect of [16 / 9, 390 / 844]) {
+        sightingView(rig, 1 / 24, 0, aspect, t);
+        const view = rig.camera.getViewMatrix(true);
+        const bearing = (point: Vector3) => {
+          const eye = Vector3.TransformCoordinates(point, view);
+          return eye.x / eye.z;
+        };
+        const spar = Math.max(...bow.map(bearing));
+        const arm = Math.min(...wrist.map((node) => bearing(node.computeWorldMatrix(true).getTranslation())));
+        expect(arm - spar, `at ${t}s, aspect ${aspect}`).toBeGreaterThan(0.01);
+      }
+    }
+    kraken.dispose();
   } finally {
     engine.dispose();
   }
@@ -383,6 +419,16 @@ it('holds the hook below the keel until release and withdraws smoothly, includin
     const start = free.computeWorldMatrix(true).getTranslation();
     at(21.3, 23.35);
     expect(Vector3.Distance(start, free.computeWorldMatrix(true).getTranslation())).toBeGreaterThan(1);
+    // Measure the elbow's distance from the shoulder-to-wrist line so
+    // rolling the whole body cannot pass for flexing the loaded arm.
+    const flex = (age: number) => {
+      at(17.45 + age * stage.pace, 23.35);
+      const shoulder = joint('Hunter.L.00').getAbsolutePosition();
+      const elbow = joint('Hunter.L.06').getAbsolutePosition().subtract(shoulder);
+      const wrist = joint('Hunter.L.12').getAbsolutePosition().subtract(shoulder);
+      return Vector3.Cross(elbow, wrist.normalize()).length();
+    };
+    expect(flex(1.7) - Math.max(flex(0.72), flex(3.25))).toBeGreaterThan(0.8);
     // Include a late interruption where the shoulder crosses half a turn,
     // a normal hold and the latest possible release on an enraged pass.
     for (const [until, victory] of [

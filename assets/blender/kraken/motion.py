@@ -294,8 +294,10 @@ SCORE = {
         (15.4, "dip", 54, 45, 33),
         (16.94, "drape", 68, 26, 46),
         (18.45, "tuck", 73, 48, 57),
-        (20.2, "brace", 54, 29, 16),
-        (21.9, "dip", 67, 51, 28),
+        # Scull back towards the flank as the other arm releases. Turning
+        # the wrist out keeps the returning tip clear of the brig's bow.
+        (20.2, "scull", 52, 175, 16),
+        (21.9, "dip", 55, 174, 28),
         (23.8, "paddle", 73, 75, 50),
         (26.66, "dip", 60, 59, 45),
     ),
