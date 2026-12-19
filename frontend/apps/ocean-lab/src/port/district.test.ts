@@ -1,10 +1,44 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
+import parity from '@shared/data/captain/district-parity.json';
 import { districtFor, districts } from './district';
 import { berth, clearStreet, nearbyStop, stops, validPortPosition, walkRoute } from './paths';
 import { promenades } from './promenades';
+import { Walk } from './walk';
 
 describe('the walkable Mediterranean', () => {
+  it('matches the server’s walls, shopkeepers and street fixtures in every town', () => {
+    // Keep in sync with TownWalkTest. Merchants are visited in service order
+    // here and plot order on the server. Compare sorted positions in mm.
+    const hash = createHash('sha256');
+    const mm = (value: number) => Math.round(value * 1000);
+    const ids = atlas.towns.map((t) => t.id).sort();
+    expect(ids).toHaveLength(parity.towns);
+    for (const id of ids) {
+      const district = districtFor(id);
+      const walls = district.walls.map(({ left, right, front, back }) => [left, right, front, back].map(mm));
+      const circles = district.obstacles.map(({ x, z, r }) => [x, z, r].map(mm));
+      circles.sort((a, b) => a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!);
+      hash.update(JSON.stringify([id, walls, circles]) + '\n');
+    }
+    expect(hash.digest('hex')).toBe(parity.millimetresSha256);
+  });
+  it('uses both bridges, keeps feet dry on mirrored canals and recovers obsolete saves', () => {
+    for (const id of Object.keys(districts.ports)) {
+      const plan = districtFor(id);
+      if (!plan.canal) continue;
+      const across = Math.sign(plan.canal.x) * 12;
+      for (const z of [3, 17]) expect(clearStreet({ x: 0, z }, { x: across, z }, plan), id).toBe(true);
+      for (const z of [-2, 1.49, 4.51, 15.49, 18.51]) {
+        expect(clearStreet({ x: 0, z }, { x: across, z }, plan), id).toBe(false);
+      }
+      const invalid = new Walk({ x: plan.canal.x, z: -2 }, plan);
+      expect(invalid.p).toEqual({ x: berth.x, z: berth.z });
+      const saved = { x: plan.canal.x, z: 17 };
+      expect(new Walk(saved, plan).p).toEqual(saved);
+    }
+  });
   it('only configures real ports, unique patterns and known services', () => {
     const ids = new Set(atlas.towns.map((t) => t.id));
     const names = new Set(districts.plans.map((p) => p.name));

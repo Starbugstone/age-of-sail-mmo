@@ -6,27 +6,33 @@ namespace App\Movement;
 
 /**
  * @phpstan-type Plot array{x:int,z:int,width:int,depth:int,use?:string}
- * @phpstan-type Pattern array{name:string,plots:list<Plot>,trees:list<array{int,int}>,fountain:array{int,int}}
- * @phpstan-type Options array{plan?:string,seed?:int,mirror?:bool}
+ * @phpstan-type Canal array{x:int,width:int,bridges:list<array{int,int}>}
+ * @phpstan-type Pattern array{name:string,plots:list<Plot>,trees:list<array{int,int}>,fountain:array{int,int},canal?:Canal}
+ * @phpstan-type Options array{plan?:string,seed?:int,mirror?:bool,profile?:string}
  */
 final readonly class TownDistrict
 {
     /** @param list<array{float,float,float,float}> $walls
      * @param list<array{float,float,float}> $circles
      */
-    private function __construct(private array $walls, private array $circles)
+    private function __construct(public array $walls, public array $circles)
     {
     }
 
     public static function forPort(string $sharedDataDir, string $port): self
     {
-        /** @var array{plans:list<Pattern>,ports:array<string,Options>} $catalogue */
+        /** @var array{plans:list<Pattern>,ports:array<string,Options>,defaultPlans:non-empty-list<string>} $catalogue */
         $catalogue = json_decode((string) file_get_contents($sharedDataDir.'/captain/districts.json'), true, 8, JSON_THROW_ON_ERROR);
-        $plans = $catalogue['plans'];
+        $rotation = $catalogue['defaultPlans'];
         $options = $catalogue['ports'][$port] ?? [];
+        if (isset($options['profile'])) {
+            /** @var Options $options */
+            $options = json_decode((string) file_get_contents($sharedDataDir.'/captain/ports/'.$options['profile'].'.json'), true, 8, JSON_THROW_ON_ERROR);
+        }
         $seed = $options['seed'] ?? (int) substr($port, 3);
-        $pattern = isset($options['plan']) ? array_column($plans, null, 'name')[$options['plan']] : $plans[$seed % count($plans)];
-        $mirror = $options['mirror'] ?? (1 === intdiv($seed, count($plans)) % 2);
+        $name = $options['plan'] ?? $rotation[$seed % count($rotation)];
+        $pattern = array_column($catalogue['plans'], null, 'name')[$name];
+        $mirror = $options['mirror'] ?? (1 === intdiv($seed, count($rotation)) % 2);
         $sign = $mirror ? -1 : 1;
         // The browser consumes the same high three bits for each inset in port/district.ts.
         $draw = static function () use (&$seed): int {
@@ -46,6 +52,17 @@ final readonly class TownDistrict
             if (isset($plot['use']) && 'chapel' !== $plot['use']) {
                 $circles[] = [$x + 0.74, $z - 1.75 + 0.34, 0.54];
             }
+        }
+        if (isset($pattern['canal'])) {
+            $canal = $pattern['canal'];
+            $left = $sign * $canal['x'] - $canal['width'] / 2 - 0.5;
+            $right = $sign * $canal['x'] + $canal['width'] / 2 + 0.5;
+            $front = -5.0;
+            foreach ($canal['bridges'] as [$start, $end]) {
+                $walls[] = [$left, $right, $front, $start + 0.5];
+                $front = $end - 0.5;
+            }
+            $walls[] = [$left, $right, $front, 27.0];
         }
         foreach ($pattern['trees'] as [$x, $z]) {
             $circles[] = [$sign * $x, $z, 1.45];

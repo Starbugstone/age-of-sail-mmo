@@ -133,7 +133,7 @@ export function preview(
       Math.max(3, 25 - pitch * 31),
       (plan.rank < 3 ? -76 : -59) + Math.abs(yaw) * 14,
     );
-    camera.setTarget(new Vector3(0, plan.rank === 1 ? 12 : 8, 24));
+    camera.setTarget(new Vector3(0, plan.seat.viewY, 24));
     const ctx = { dtSec, timeSec: reduced ? 0 : timeSec, camera, reducedMotion: reduced, focus };
     const now = performance.now();
     if (now >= nextSun) {

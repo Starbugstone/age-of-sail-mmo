@@ -9,7 +9,7 @@ import { chin, figureRig } from './figureRig';
 import { merchants, stops, validPortPosition } from './paths';
 import { createPeople } from './people';
 import { PortCamera } from './portCamera';
-import { townsfolk, townsperson } from './townsfolk';
+import { stallholders, townsfolk, townsperson } from './townsfolk';
 
 describe('quayside figures', () => {
   let scene: Scene;
@@ -18,7 +18,8 @@ describe('quayside figures', () => {
   });
   afterEach(() => scene.getEngine().dispose());
 
-  it.each(townsfolk)('builds $variant with valid faces, indices and joint weights', (outfit) => {
+  const outfits = [...townsfolk, ...Object.values(stallholders)];
+  it.each(outfits)('builds $variant with valid faces, indices and joint weights', (outfit) => {
     const rig = figureRig(scene, outfit.build);
     const data = townsperson(outfit, rig);
     const p = data.positions!,

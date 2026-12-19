@@ -35,3 +35,26 @@ it('extends the city silhouette with rank, preserving the smaller lagoon towns',
   expect(city.halfWidth).toBeGreaterThan(village.halfWidth);
   expect(city.streets.name).not.toBe(village.streets.name);
 });
+
+it('cuts through both quay slabs and lays a deck at each walkable bridge on either bank', () => {
+  for (const id of ['gn-3164603', 'gn-3178784']) {
+    const plan = planFor(id);
+    const { x } = plan.streets.canal!;
+    for (const mode of ['sea', 'high'] as const) {
+      const p = townArt(plan, mode).buildings.positions!;
+      // Masonry emits four unshared vertices per face. Check for a horizontal
+      // surface at foot height over the middle of the waterway.
+      const covered = (z: number) => {
+        for (let i = 0; i < p.length; i += 12) {
+          const y = p[i + 1]!;
+          if (Math.abs(y) > 0.08 || p[i + 4] !== y || p[i + 7] !== y || p[i + 10] !== y) continue;
+          const xs = [p[i]!, p[i + 3]!, p[i + 6]!, p[i + 9]!];
+          const zs = [p[i + 2]!, p[i + 5]!, p[i + 8]!, p[i + 11]!];
+          if (Math.min(...xs) <= x && Math.max(...xs) >= x && Math.min(...zs) <= z && Math.max(...zs) >= z) return true;
+        }
+        return false;
+      };
+      expect([-2, 3, 10, 17, 23].map(covered), id + ' ' + mode).toEqual([false, true, false, true, false]);
+    }
+  }
+});

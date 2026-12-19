@@ -12,12 +12,11 @@ import { merchants as islandMerchants, type StreetPlan } from './paths';
 import { promenades } from './promenades';
 import { chin, figureRig, stride } from './figureRig';
 import { swatch } from './finish';
-import { townsfolk, townsperson } from './townsfolk';
+import { stallholders, townsfolk, townsperson } from './townsfolk';
 
 const figureHeight = 1.85;
 
-function resident(scene: Scene, wool: StandardMaterial, index: number) {
-  const dress = townsfolk[index]!;
+function resident(scene: Scene, wool: StandardMaterial, dress: (typeof townsfolk)[number]) {
   const rig = figureRig(scene, dress.build);
   const mesh = new Mesh('Velastra • shopkeeper', scene);
   townsperson(dress, rig).applyToMesh(mesh);
@@ -75,6 +74,7 @@ export function createPeople(
   utcNow?: () => number,
   townId = '',
   streets?: StreetPlan,
+  marketGood?: keyof typeof stallholders,
 ) {
   const merchants = streets?.merchants ?? islandMerchants;
   const shade = new StandardMaterial('contact shadow', scene);
@@ -101,7 +101,8 @@ export function createPeople(
   marker.setEnabled(false);
   const residents: { mesh: Mesh; feet: Mesh }[] = [];
   function addResident(index: number, label: string) {
-    const person = { ...resident(scene, wool, index), feet: contact.clone(label) };
+    const dress = index === 0 && marketGood ? stallholders[marketGood] : townsfolk[index]!;
+    const person = { ...resident(scene, wool, dress), feet: contact.clone(label) };
     shadows.addShadowCaster(person.mesh, false);
     residents.push(person);
     return person;

@@ -199,29 +199,37 @@ describe('roofs and limewash by block', () => {
 
 describe('the town seen from the sea', () => {
   it('builds the same colours every time, within bounds, in a mesh that has not grown much', { timeout: 30000 }, () => {
-    for (const id of ['gn-3164603', 'gn-3201047', 'gn-2974733']) {
+    for (const id of ['gn-3164603', 'gn-3201047', 'gn-3176219', 'gn-2974733']) {
       const plan = planFor(id);
       const art = townArt(plan, 'sea').buildings;
       const again = townArt(planFor(id), 'sea').buildings;
       expect(again.colors).toEqual(art.colors);
       expect(again.positions).toEqual(art.positions);
       const colors = art.colors as Float32Array;
-      let shaded = 0;
+      let shaded = 0,
+        minimum = Infinity,
+        peakColour = 0,
+        peakAlpha = 0;
       for (let i = 0; i < colors.length; i += 16) {
         for (let k = 0; k < 16; k++) {
-          expect(colors[i + k]).toBeGreaterThanOrEqual(0);
-          expect(colors[i + k]).toBeLessThanOrEqual(k % 4 === 3 ? 1 : 1.6);
+          const value = colors[i + k]!;
+          minimum = Math.min(minimum, value);
+          if (k % 4 === 3) peakAlpha = Math.max(peakAlpha, value);
+          else peakColour = Math.max(peakColour, value);
         }
         if (colors[i] !== colors[i + 8]) shaded++;
       }
+      expect(minimum, id).toBeGreaterThanOrEqual(0);
+      expect(peakColour, id).toBeLessThanOrEqual(1.6);
+      expect(peakAlpha, id).toBeLessThanOrEqual(1);
       const quads = colors.length / 16;
       // A banded wall has seven quads more than the box it replaced and eight shaded ones; a
       // tiled roof shades the four quads it already had. So the shaded share also bounds how
-      // much the mesh grew. Measured on 2026-12-16: Venice 23,128 quads (1,743 shaded),
-      // Dubrovnik 22,981 (1,761), Sète 18,753 (1,418).
+      // much the mesh grew. Measured with district v2, Venice has 23,861 quads,
+      // Dubrovnik 24,339, Genoa 24,704 and Sète 17,745.
       expect(shaded).toBeGreaterThan(500);
       expect(shaded / quads).toBeLessThan(0.1);
-      expect(quads).toBeLessThan(25000);
+      expect(quads, id).toBeLessThan(25000);
     }
   });
 

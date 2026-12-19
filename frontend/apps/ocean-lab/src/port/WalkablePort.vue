@@ -48,6 +48,7 @@ const signs = ref<HTMLDivElement | null>(null);
 const failed = ref(false);
 const message = ref('');
 const streets = props.harbour?.plan.streets;
+const neighbourhood = props.harbour?.plan;
 const stops =
   streets?.stops ??
   destinations.map((stop) => (props.torre && stop.id === 'chapel' ? { ...stop, label: 'Watchtower' } : stop));
@@ -158,11 +159,13 @@ function openEditor() {
 
 function districtName(p: Vec2) {
   if (streets) {
+    const { canal } = streets;
+    if (canal && Math.abs(p.x - canal.x) <= canal.width / 2) return neighbourhood?.bridge ?? 'Canal bridge';
     const nearest = stops.find((s) => Math.hypot(s.x - p.x, s.z - p.z) < 5);
-    if (nearest?.id === 'market') return 'Market square';
+    if (nearest?.id === 'market') return neighbourhood?.market?.place ?? 'Market square';
     if (nearest?.id === 'shipyard') return 'Shipyard';
     if (nearest?.id === 'chapel') return nearest.label;
-    return p.z > 6 ? 'Old town' : 'Old harbour';
+    return p.z > 6 ? (neighbourhood?.street ?? 'Old town') : (neighbourhood?.quay ?? 'Old harbour');
   }
   return p.z > 14 ? 'Market square' : p.z > 6 ? 'Old town' : p.x > 16 ? 'Shipyard' : 'Old harbour';
 }
@@ -261,6 +264,7 @@ onMounted(() => {
       props.harbour?.utcNow,
       streets?.id,
       streets,
+      neighbourhood?.market?.good,
     );
     const visitors = createVisitors(scene, town.shadows, labels.value!, props.quality, streets);
     const project = projectSigns(scene, surface, signs.value!, stops);
@@ -371,6 +375,7 @@ onBeforeUnmount(() => {
             <kbd class="desktop">E</kbd>
             <span class="desktop">{{ near.label }}</span>
             <span class="desktop"> · </span>
+            <span v-if="near.id === 'market' && neighbourhood?.market">{{ neighbourhood.market.name }} · </span>
           </template>
           <template v-if="!message && !target">
             <span class="desktop">WASD to walk · Shift to run · </span>Drag to look · Tap to walk

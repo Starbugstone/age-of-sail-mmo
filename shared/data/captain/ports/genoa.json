@@ -1,0 +1,21 @@
+{
+  "plan": "hill",
+  "mirror": false,
+  "style": "riviera",
+  "civic": "loggia",
+  "harbour": "mole",
+  "slope": "steep",
+  "landmark": { "mesh": "lanterna", "name": "Lanterna", "x": 0, "z": 57 },
+  "quay": "Porto Antico",
+  "street": "Salita del Molo",
+  "market": {
+    "name": "Battista",
+    "place": "Vintners’ court",
+    "good": "wine",
+    "greetings": [
+      "My sons roll the casks down those stairs. The empty ones go back up on my shoulders.",
+      "I sent a boy up to the lantern with a jug. He’s been admiring the view since noon.",
+      "Give that cask a tap. Hear how little room I’ve left for air?"
+    ]
+  }
+}

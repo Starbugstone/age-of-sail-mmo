@@ -6,13 +6,21 @@ import { tideCourse, weed } from './tideLine';
 import { flag, iron, timber } from './townArchitecture';
 import { streetBuildings } from './townFacades';
 import { hinterland, skyline } from './townSkyline';
+import { canalWorks } from './townCanal';
+import { harbourWalls, slipway } from './townHarbour';
 
 function paving(m: Masonry, plan: Plan) {
   const { streets, palette: p } = plan;
   const random = randomFor(streets.seed ^ 0x726f7365);
   const old = plan.style === 'adriatic' || plan.style === 'lagoon';
   // Dark lime mortar in the joints, under the dressed surface.
-  m.face(p.slate, [-33, -0.015, -5], [33, -0.015, -5], [33, -0.015, 27.5], [-33, -0.015, 27.5], 0.81);
+  const { canal } = streets;
+  const left = canal ? canal.x - canal.width / 2 : 33;
+  const right = canal ? canal.x + canal.width / 2 : 33;
+  const bed = (a: number, b: number) =>
+    m.face(p.slate, [a, -0.015, -5], [b, -0.015, -5], [b, -0.015, 27.5], [a, -0.015, 27.5], 0.81);
+  bed(-33, left);
+  if (canal) bed(right, 33);
   for (let row = 0; row < 65; row++) {
     const z = -4.75 + row * 0.5;
     let x = -33 - (row % 2) * 0.43;
@@ -29,11 +37,11 @@ function paving(m: Masonry, plan: Plan) {
         ? Math.abs(((center + 64 + z) % 8) - 4) < 0.46 || Math.abs(((center + 64 - z) % 8) - 4) < 0.46
         : row % 11 === 8;
       const paint = kerb ? p.slate : rib ? p.stone : p.paving;
-      const a = x + 0.008,
-        b = x + w - 0.009;
+      const a = x >= left ? Math.max(right, x + 0.008) : x + 0.008,
+        b = x >= left ? x + w - 0.009 : Math.min(left, x + w - 0.009);
       const lo = z - 0.242,
         hi = z + 0.242;
-      if (distance > -0.6) m.face(paint, [a, 0, lo], [b, 0, lo], [b, 0, hi], [a, 0, hi], shade);
+      if (distance > -0.6 && b > a) m.face(paint, [a, 0, lo], [b, 0, lo], [b, 0, hi], [a, 0, hi], shade);
       x += w;
     }
   }
@@ -154,7 +162,9 @@ function pier(m: Masonry, x: number, random: () => number) {
 function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
   const { palette: p, halfWidth, rank, jetty } = plan;
   const random = randomFor(plan.streets.seed ^ 0x70696572);
+  const canal = plan.streets.canal;
   for (let x = 1 - halfWidth; x < halfWidth; x += 2) {
+    if (canal && Math.abs(x - canal.x) < canal.width / 2) continue;
     // The sailing quay is raised 1.65 m above sea level. The second
     // course starts 43 cm above the water and carries the salt crust.
     m.box(p.paving, x, -0.3, -5.07, 1.99, 0.594, 0.41, 0.8 + random() * 0.3);
@@ -162,7 +172,8 @@ function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
     m.box(weed, x, -1.54, -5.07, 1.99, 0.594, 0.41, 0.8 + random() * 0.3);
     if (Math.abs(x) > 32) m.box(p.stone, x, -0.04, -5.04, 1.99, 0.16, 0.63);
   }
-  pier(m, jetty, random);
+  if (plan.harbour === 'beach') slipway(m, plan);
+  else pier(m, jetty, random);
   if (rank < 3) pier(m, -jetty * 1.58, random);
   const sign = Math.sign(jetty);
   for (let i = 0; i < 6 - rank; i++) {
@@ -181,12 +192,14 @@ export function townArt(plan: Plan, quality: QualityPreset | 'sea') {
     glass = new Masonry();
   const density = quality === 'high' ? 1 : quality === 'medium' ? 0.64 : quality === 'low' ? 0.29 : 0.035;
   const quay = quayKit(m, randomFor(plan.streets.seed ^ 0x6f6c6976), density);
-  skyline(m, glass, plan);
+  skyline(m, glass, plan, detail);
+  harbourWalls(m, plan);
   workingQuay(m, plan, detail);
   if (detail) {
     hinterland(m, plan);
-    quay.landing();
+    quay.landing(plan.streets.canal);
   }
+  if (plan.streets.canal) canalWorks(m, plan.streets.canal, plan.palette, detail);
   quay.fountain(plan.streets.fountain.x, plan.streets.fountain.z);
   for (const tree of plan.streets.trees) quay.olive(tree.x, tree.z);
   const sites = streetBuildings(m, glass, quay, plan, detail);

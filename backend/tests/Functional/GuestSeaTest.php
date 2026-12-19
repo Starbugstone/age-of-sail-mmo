@@ -173,6 +173,18 @@ final class GuestSeaTest extends WebCase
         $order['town']['path'] = [['x' => 8, 'z' => 12]];
         $this->postJson($sync, $order);
         self::assertEqualsWithDelta(1.2, $this->json()['town']['z'], 0.0001);
+        // A straight jump across the Venetian canal fails even with a clear destination.
+        $this->clock->sleep(4);
+        $order['town']['path'] = [['x' => 12, 'z' => 1.2]];
+        $this->postJson($sync, $order);
+        self::assertEquals(0, $this->json()['town']['x']);
+        // The same guest may reach the opposite bank over the near bridge.
+        $this->clock->sleep(4);
+        $order['town']['path'] = [['x' => 0, 'z' => 3], ['x' => 12, 'z' => 3]];
+        $this->postJson($sync, $order);
+        self::assertResponseIsSuccessful();
+        self::assertEquals(12, $this->json()['town']['x']);
+        self::assertEquals(3, $this->json()['town']['z']);
         $this->postJson($sync, ['epoch' => 1]);
         $this->as($two);
         $this->postJson($sync, $order);

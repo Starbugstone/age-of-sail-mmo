@@ -1,0 +1,21 @@
+{
+  "plan": "gate",
+  "mirror": false,
+  "style": "adriatic",
+  "civic": "tower",
+  "harbour": "fortified",
+  "slope": "steep",
+  "landmark": { "mesh": "minceta", "name": "Minčeta Tower", "x": -6, "z": 60 },
+  "quay": "Old Port",
+  "street": "Salt Gate",
+  "market": {
+    "name": "Mara",
+    "place": "Salt exchange",
+    "good": "salt",
+    "greetings": [
+      "Weigh the salt before the fog rolls in. I’ve no wish to charge you for a cupful of fog.",
+      "Keep those sacks off the wet planks. The sea’s had this salt once already.",
+      "I know every porter at the Salt Gate by the way he knots a sack."
+    ]
+  }
+}

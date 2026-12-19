@@ -3,6 +3,7 @@ import MarketNotes from './MarketNotes.vue';
 import HarbourLine from './HarbourLine.vue';
 import PortBulletin from './PortBulletin.vue';
 import { localBulletin, type PortBulletin as PortNews } from './portNews';
+import { phrase } from './dialogue';
 import FleetBank from './FleetBank.vue';
 import bank from '@shared/data/economy/bank.json';
 import { bulletin, foodNewsKey, shoreReports, type FoodReport } from './foodNews';
@@ -260,6 +261,11 @@ async function save() {
           :guest="sharedGuest"
         />
         <p>{{ talk.advice }}</p>
+        <p v-if="plan.market" data-testid="market-keeper">
+          <strong>{{ plan.market.name }} · {{ plan.market.place }}</strong
+          ><br />
+          “{{ phrase(conversation.visit, plan.market.greetings) }}”
+        </p>
         <p v-if="talk.speciality">“{{ talk.speciality }}”</p>
         <ul v-if="online && !tour">
           <li v-for="line in rumours" :key="line">{{ line }}</li>

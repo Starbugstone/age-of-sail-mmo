@@ -2,6 +2,7 @@ import { tau, type Masonry } from '../port/artMesh';
 import { arch, bankRungs, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import { randomFor, type Plan } from './town';
 import { bankTone, litRuns, litWindows, occlusion, roofTone, sightline, washTone } from './townStyles';
+import { harbourGate, hillside, ramparts } from './townHarbour';
 
 function bastion(m: Masonry, plan: Plan, x: number, z: number, r: number, h: number) {
   const { stone, slate, banner, copper } = plan.palette;
@@ -205,7 +206,7 @@ export function rowLanes(random: () => number, lots: number, span: number, start
   return open;
 }
 
-function edgeWall(m: Masonry, plan: Plan, length: number) {
+function edgeWall(m: Masonry, plan: Plan, length: number, detail: boolean) {
   if (length < 0.24) return;
   const p = plan.palette;
   const height = 4.2;
@@ -215,26 +216,40 @@ function edgeWall(m: Masonry, plan: Plan, length: number) {
   const n = Math.floor(length / 3.75);
   for (let i = 0; i < n; i++) {
     const x = length * ((i + 0.5) / n - 0.5);
-    arch(m, x, 0, -0.11, 1.13, 2.17, p.stone, 9);
+    arch(m, x, 0, -0.11, 1.13, 2.17, p.stone, detail ? 9 : 3);
     panel(m, 0x63442b, x, 0, -0.13, 2.18, 2.09);
+    if (!detail) continue;
     for (let j = -4; j <= 4; j++) panel(m, 0x7d5633, x + j * 0.24, 0, -0.15, 0.21, 2.11, 0.79 + 0.19 * Math.sin(i + j));
     for (const y of [0.35, 1.72]) panel(m, iron, x, y, -0.18, 2.07, 0.11);
   }
 }
 
-export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
+export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
   const { halfWidth, rank, streets, palette: p } = plan;
   const random = randomFor(streets.seed ^ 0x62726964);
   const hillSide = plan.jetty > 0 ? -1 : 1;
   const hall = hillSide * (halfWidth - 21);
   const hillRow = plan.terraces - 2;
-  m.box(p.paving, 0, -1.62, 17, halfWidth * 2, 3.18, 44);
+  const hill = streets.name === 'hill';
+  const gate = streets.name === 'gate';
+  const { canal } = streets;
+  if (canal) {
+    // Keep a gap through to the basin water, including under both bridge decks.
+    for (const dir of [-1, 1]) {
+      const width = halfWidth - dir * canal.x - canal.width / 2;
+      m.box(p.paving, dir * (halfWidth - width / 2), -1.62, 17, width, 3.18, 44);
+    }
+    m.box(p.paving, canal.x, -1.62, 33, canal.width, 3.18, 12);
+  } else m.box(p.paving, 0, -1.62, 17, halfWidth * 2, 3.18, 44);
   for (const dir of [-1, 1]) {
-    m.place(dir * 31.95, 11, (dir * Math.PI) / 2, () => edgeWall(m, plan, 31.6));
+    m.place(dir * 31.95, 11, (dir * Math.PI) / 2, () => edgeWall(m, plan, 31.6, detail));
     const support = dir * (halfWidth - 8);
     if (rank < 4) {
       const gap = Math.min(38, halfWidth - 50);
-      customsHouse(m, glass, plan, dir * (34 + gap / 2), 1.3 + random() * 3, gap, 0, random);
+      if (gate) {
+        ramparts(m, plan, dir, gap);
+        bastion(m, plan, dir * (34 + gap - 0.44), 2.06, 4.52, 10.76);
+      } else customsHouse(m, glass, plan, dir * (34 + gap / 2), 1.3 + random() * 3, gap, 0, random);
       if (rank === 1) {
         const x = dir * (halfWidth - 25);
         terraceHouse(m, glass, plan, x, 0, 1.31, 13, 9, random);
@@ -255,15 +270,22 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
   let begin = -32;
   for (const h of plan.houses.filter((h) => h.z + h.depth > 26.9).sort((a, b) => a.x - b.x)) {
     const end = h.x - h.width / 2;
-    m.place((begin + end) / 2, 26.94, 0, () => edgeWall(m, plan, end - begin));
+    if ((hill || gate) && begin < 0 && end > 0) {
+      const gap = hill ? 3.6 : 8.2;
+      m.place((begin - gap) / 2, 26.94, 0, () => edgeWall(m, plan, -gap - begin, detail));
+      m.place((end + gap) / 2, 26.94, 0, () => edgeWall(m, plan, end - gap, detail));
+      if (hill) hillside(m, plan, detail);
+      else harbourGate(m, plan);
+    } else m.place((begin + end) / 2, 26.94, 0, () => edgeWall(m, plan, end - begin, detail));
     begin = h.x + h.width / 2;
   }
-  m.place((begin + 32) / 2, 26.94, 0, () => edgeWall(m, plan, 32 - begin));
+  m.place((begin + 32) / 2, 26.94, 0, () => edgeWall(m, plan, 32 - begin, detail));
   for (let row = 0; row < plan.terraces; row++) {
     const front = 34 + row * 14;
     const height = plan.rise * (row + 1);
     const width = halfWidth - row * 3;
-    const center = plan.landmark && front < 85 ? 34 : 5;
+    // Keep the fixed landmark's base clear, then resume the climbing streets behind it.
+    const center = plan.landmark && front < (hill ? 62 : 85) ? 34 : 5;
     const lanesAbove: Record<number, number[]> = { [-1]: [], 1: [] };
     for (const dir of [-1, 1]) {
       const shelf = width - center;
@@ -314,10 +336,13 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan) {
       }
   }
   if (plan.landmark) {
-    m.walls(bankTone(p), 0, 62, 68, 56, bankRungs(-3.2, 0, plan.seat.y - 0.68));
-    m.box(p.stone, 0, plan.seat.y - 0.34, 62, 68.2, 0.68, 56.2);
-    for (let i = -3; i <= 3; i++)
-      if (i !== 0) cypress(m, i * 9.68, plan.seat.y, 36.4, 6.5 + random() * 7, 0.86 + random() * 0.25);
+    const front = hill ? 49 : 34;
+    const z = (front + 90) / 2;
+    m.walls(bankTone(p), 0, z, 68, 90 - front, bankRungs(-3.2, 0, plan.seat.y - 0.68));
+    m.box(p.stone, 0, plan.seat.y - 0.34, z, 68.2, 0.68, 90.2 - front);
+    if (!hill)
+      for (let i = -3; i <= 3; i++)
+        if (i !== 0) cypress(m, i * 9.68, plan.seat.y, 36.4, 6.5 + random() * 7, 0.86 + random() * 0.25);
   }
   if (rank < 4) {
     const z = 41 + hillRow * 14;

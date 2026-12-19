@@ -112,8 +112,9 @@ export function quay(m: Masonry, random: () => number, leafDensity: number, torr
 
 export function quayKit(m: Masonry, random: () => number, leafDensity: number) {
   const vary = (amount = 0.1) => 1 + (random() - 0.5) * amount * 2;
-  function landing() {
+  function landing(canal?: { x: number; width: number }) {
     for (let x = -32; x <= 32; x += 2) {
+      if (canal && Math.abs(x - canal.x) <= canal.width / 2) continue;
       m.box(stone, x, -0.32, -4.88, 1.98, 0.59, 0.56, vary());
       if (x % 4) {
         m.turn(

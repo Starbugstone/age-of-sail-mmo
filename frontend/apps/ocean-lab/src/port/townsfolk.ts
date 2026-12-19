@@ -52,6 +52,12 @@ const leather = '#56352b',
   brass = '#e3b260',
   linen = '#f1dfbf',
   oak = '#392529';
+
+export const stallholders = {
+  glass: { ...townsfolk[2]!, hat: 'kerchief', coat: '#186670', sash: '#d8ab56', variant: 13 },
+  wine: { ...townsfolk[1]!, hat: 'cap', coat: '#823244', sash: '#d7ac61', variant: 14 },
+  salt: { ...townsfolk[0]!, hat: 'felt', coat: '#224764', sash: '#c54a34', variant: 15 },
+} satisfies Record<string, Dress>;
 const blend = (value: number) => Math.min(1, Math.max(0, value));
 type Limb = FigureRig['limbs'][number];
 

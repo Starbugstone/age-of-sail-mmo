@@ -3,10 +3,40 @@ import { describe, expect, it } from 'vitest';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import base from '@shared/data/world/weather-regions.json';
 import supplemental from '@shared/data/world/mediterranean/weather.json';
-import { townPlan, landmarks } from './town';
+import goods from '@shared/data/economy/port-goods.json';
+import { townCode, townPlan, landmarks } from './town';
 import { validPortPosition } from '../port/paths';
 
 describe('Mediterranean ports', () => {
+  it('derives a full, stable code from every entry in the gazetteer', () => {
+    const codes = atlas.towns.map(townCode);
+    expect(new Set(codes.map((c) => c.harbour))).toEqual(new Set(['mole', 'beach', 'lagoon', 'fortified']));
+    expect(new Set(codes.map((c) => c.slope))).toEqual(new Set(['level', 'rolling', 'steep']));
+    expect(new Set(codes.map((c) => c.factions.length))).toEqual(new Set([1, 2]));
+    for (const [i, town] of atlas.towns.entries()) {
+      const code = codes[i]!;
+      expect(code.version).toBe(2);
+      expect(code.culture).toBe(town.country);
+      expect(code.rank).toBe(town.rank);
+      expect(code.region).toBeTruthy();
+      expect(code.style).toBeTruthy();
+      expect(code.streets.id).toBe(town.id);
+      expect(code.factions[0]).toBe('Merchants');
+    }
+  });
+  it('appoints a local producer or exporter at the market of each authored home port', () => {
+    const featured = atlas.towns.map(townCode).filter((p) => p.market);
+    expect(featured).toHaveLength(3);
+    expect(new Set(featured.map((p) => p.streets.name))).toEqual(new Set(['hill', 'lagoon', 'gate']));
+    for (const port of featured) {
+      expect(port.rank).toBe(1);
+      const here = goods.towns[port.streets.id as keyof typeof goods.towns];
+      expect([here.export, ...here.makes]).toContain(port.market!.good);
+      expect(port.landmark?.name).toBeTruthy();
+      expect(port.quay && port.street && port.market?.name && port.market?.place).toBeTruthy();
+      expect(new Set(port.market!.greetings).size).toBeGreaterThanOrEqual(3);
+    }
+  });
   it('checks the dedicated weather stations and every landmark a real town', () => {
     const ids = new Set(atlas.towns.map((t) => t.id));
     const stations = new Set([...base.regions, ...supplemental].filter((r) => r.kind === 'port').map((r) => r.id));

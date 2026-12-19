@@ -35,7 +35,123 @@ function shadeCloth(m: Masonry, span: number, cloth: number) {
   }
 }
 
-function counter(m: Masonry, quay: Quay, h: House, random: () => number) {
+function wares(m: Masonry, good: NonNullable<Plan['market']>['good'], x: number) {
+  if (good === 'glass') {
+    for (let i = -2; i <= 2; i++) {
+      const u = x + i * 0.278;
+      const z = i % 2 ? -0.62 : -0.34;
+      const glass = i % 2 ? 0x318e9a : i ? 0x39739b : 0xbc512e;
+      m.turn(
+        glass,
+        u,
+        z,
+        [
+          [0.88, 0.104],
+          [0.915, 0.04],
+          [1.01, 0.025],
+          [1.065, 0.105],
+          [1.14, 0.122],
+          [1.24, 0.095],
+        ],
+        9,
+      );
+      m.turn(
+        0xf6d492,
+        u,
+        z,
+        [
+          [1.23, 0.102],
+          [1.25, 0.106],
+          [1.256, 0.09],
+        ],
+        9,
+      );
+      panel(m, 0xace2da, u - 0.058, 1.08, z - 0.102, 0.016, 0.082);
+    }
+  } else if (good === 'wine') {
+    for (let i = -1; i <= 1; i++) {
+      const u = x + i * 0.46;
+      m.turn(
+        0x714225,
+        u,
+        -0.48,
+        [
+          [0.88, 0.18],
+          [1.16, 0.227],
+          [1.44, 0.18],
+          [1.44, 0],
+        ],
+        10,
+      );
+      for (const [y, r] of [
+        [0.94, 0.201],
+        [1.16, 0.233],
+        [1.37, 0.201],
+      ] as const)
+        m.turn(
+          iron,
+          u,
+          -0.48,
+          [
+            [y - 0.018, r],
+            [y + 0.018, r],
+          ],
+          10,
+        );
+      m.turn(
+        0xb78a58,
+        u,
+        -0.48,
+        [
+          [1.44, 0.04],
+          [1.51, 0.04],
+          [1.51, 0],
+        ],
+        7,
+      );
+    }
+  } else {
+    for (const dx of [-0.36, 0.36]) {
+      m.turn(
+        0xcb9e66,
+        x + dx,
+        -0.47,
+        [
+          [0.88, 0.234],
+          [1.01, 0.325],
+          [1.24, 0.26],
+          [1.31, 0.308],
+          [1.32, 0.26],
+        ],
+        13,
+      );
+      m.turn(
+        0xffefd7,
+        x + dx,
+        -0.47,
+        [
+          [1.25, 0.27],
+          [1.35, 0.256],
+          [1.48, 0.08],
+          [1.49, 0],
+        ],
+        11,
+      );
+      m.turn(
+        0xab7038,
+        x + dx,
+        -0.47,
+        [
+          [1.19, 0.285],
+          [1.23, 0.284],
+        ],
+        13,
+      );
+    }
+  }
+}
+
+function counter(m: Masonry, quay: Quay, h: House, random: () => number, market: Plan['market']) {
   const { use, width: w } = h;
   for (const dir of [-1, 1]) {
     const x = dir * (w / 2 - 1.11);
@@ -73,7 +189,9 @@ function counter(m: Masonry, quay: Quay, h: House, random: () => number) {
       m.box(0xc39561, x, 0.8, -0.48, 1.57, 0.16, 0.75);
       for (let j = 0; j < 3; j++) m.box(0xc28b51, x, 0.15 + j * 0.24, -0.85, 1.46, 0.18, 0.07);
       for (const side of [-1, 1]) m.box(timber, x + side * 0.65, 0.44, -0.88, 0.08, 0.81, 0.09);
-      if (use === 'market') {
+      if (use === 'market' && market) {
+        wares(m, market.good, x);
+      } else if (use === 'market') {
         for (let i = 0; i < 19; i++)
           m.turn(
             dir === 1 ? 0x8caa52 : 0xf59a23,
@@ -269,7 +387,7 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
         });
       }
       if (detail) {
-        counter(m, quay, h, random);
+        counter(m, quay, h, random, plan.market);
         if (!h.gallery) {
           const side = h.seed % 2 ? 1 : -1;
           for (let i = 0; i < 28; i++) {

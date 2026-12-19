@@ -1,0 +1,22 @@
+{
+  "plan": "lagoon",
+  "mirror": false,
+  "style": "lagoon",
+  "civic": "loggia",
+  "harbour": "lagoon",
+  "slope": "level",
+  "landmark": { "mesh": "campanile", "name": "St Mark’s Campanile", "x": 11, "z": 59, "viewY": 18 },
+  "quay": "Riva degli Schiavoni",
+  "street": "Calle dei Vetrai",
+  "bridge": "Ponte dei Vetrai",
+  "market": {
+    "name": "Livia",
+    "place": "Glass arcade",
+    "good": "glass",
+    "greetings": [
+      "A twist of straw between the goblets, Captain. They’ll sing instead of cracking.",
+      "Hold the blue one up to the sun. That’s the colour of the lagoon before a storm.",
+      "Count the glasses again once you’re over the bridge. My nephew’s always losing one to the canal."
+    ]
+  }
+}

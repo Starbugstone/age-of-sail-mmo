@@ -246,17 +246,29 @@ The overview and fallback terrain use [NOAA NGDC ETOPO1 ice surface relief](http
 
 The harbour, directory preview and walk use the same [district catalogue](../shared/data/captain/districts.json). Each place id selects a street plan, which side faces the yard and a sequence of building setbacks. The resulting market, store, tavern, yard, civic building, fountain, trees and open streets stay in the same places at every graphics setting. Larger towns extend past the walkable district in terraces of houses, harbour works and civic buildings. The additional terraces are scenery. These are compact interpretations of historic ports.
 
-To change one location, edit its entry in `ports` using the atlas id. Venice uses the following settings.
+[Town codes](../frontend/apps/ocean-lab/src/atlas/town.ts) use the settlement rank, country, trade region and id in the gazetteer. The regional [colour scheme](../frontend/apps/ocean-lab/src/atlas/townStyles.ts), harbour type and slope control plaster, tile, shore works and the rise of each terrace. A small fishing beach has a timber slip and drying nets. A mole has a working crane. Lagoon settlements have low terraces, and fortified ports have parapets. A second lookout pennant marks ports on corsair routes. This describes scheduled traffic independently of a captain’s faction, nearby ships or control of a town.
 
-```json
-{
-  "gn-3164603": { "plan": "riva", "mirror": false, "style": "lagoon", "civic": "loggia" }
-}
-```
+The first three of the 32 rank-one home ports have individual [profiles](../shared/data/captain/ports). The other 29 use the same generator and remain available as starts. Open a port on the chart and choose **Explore in 3D** to see its skyline. Dock to walk through the district, visit the market and hear the local stallholder’s story in the tavern.
 
-All options are independent. Omit an entry to use the numeric GeoNames id as the seed, or supply an unsigned 32-bit `seed` to vary a particular town. The six initial plans are `riva`, `crescent`, `courts`, `arsenal`, `bastion` and `steps`. Pick a regional [colour scheme](../frontend/apps/ocean-lab/src/atlas/townStyles.ts) with `style`. The `civic` roof can be a `loggia`, `belfry`, `tower` or `dome`. To add a street plan, give it a unique name, a fountain and trees as `[x,z]` pairs, and rectangular lots. Each lot uses metres from the middle of the quay, with `x` at the centre, `z` at the seaward door and `depth` measured inland. Assign one lot each to `market`, `inventory`, `tavern`, `shipyard` and `chapel` (the civic building). Empty lots with no `use` become houses. Keep the berth and shop approaches open. Adding or reordering plans changes the choices for ports without an explicit plan.
+| Home port | What to look for | Local market |
+| --- | --- | --- |
+| [Venice](../shared/data/captain/ports/venice.json) | St Mark’s Campanile, two crossings, striped mooring posts and covered gondolas | Livia’s coloured glass across the canal |
+| [Genoa](../shared/data/captain/ports/genoa.json) | A wide stair rising from the end of the walk towards the Lanterna | Battista’s casks of wine |
+| [Dubrovnik](../shared/data/captain/ports/dubrovnik.json) | Minčeta Tower, crenellated sea walls and the timber doors of the Salt Gate | Mara’s sacks of salt |
 
-The [client planner](../frontend/apps/ocean-lab/src/port/district.ts) and [server validator](../backend/src/Movement/TownDistrict.php) use the same three integer draws per lot. Decoration has its own sequence. PHP rebuilds the walls and circular obstacles from the server's docked port and checks every walking segment under the existing movement lock. A visitor caught inside a rebuilt block resumes at the berth. Deploy or roll back the catalogue with both programs. No database rows or town-specific scene files are required. Run `district.test.ts` to check layout uniqueness and access to every service across the atlas, and `TownWalkTest.php` to check the Sète and Venice routes against the server.
+The keepers, street layouts and lines of dialogue are original game details. The landmarks reuse the [original miniature skyline models](#landmarks). The bridges, boats, markets, stairs, gates and walls are procedural masonry in the existing town material batches. The rails at the end of the Genoese street and the closed Dubrovnik gates bound the playable area. The Venetian bridges are walkable. Canals are local details of the pedestrian district. The sea chart, boat clearances, quay radius, stock and prices are independent of these decorations.
+
+### Setting up a town
+
+Edit `ports` in the catalogue by atlas id. A short entry can give a plan, seed, mirror, style, civic roof, harbour or slope directly. For a detailed home port use a profile reference such as `"gn-3164603": { "profile": "venice" }`. Both programs resolve that file from the catalogue. Give the profile the same options as a short entry, a named landmark and its local `x` and `z`, the names of the quay and street, and a `market` with a keeper, place, local good and greeting. An optional `viewY` sets the directory camera’s target height for a tall landmark.
+
+The seed defaults to the numeric GeoNames id. An explicit `seed` is an unsigned 32-bit integer. The `defaultPlans` list fixes the order of the original six plans (`riva`, `crescent`, `courts`, `arsenal`, `bastion`, `steps`). It also sets the repeat period for mirroring and shop assignments. Adding a named pattern leaves existing towns in place. The first release assigns `lagoon` to four ports, `hill` to eight and `gate` to two. The other 991 ports keep their previous footprints. A `civic` roof can be a `loggia`, `belfry`, `tower` or `dome`.
+
+Each pattern needs a unique name, a fountain and trees as `[x,z]` pairs, and rectangular lots. Use metres from the middle of the quay, with `x` at the centre, `z` at the seaward door and `depth` measured inland. Assign one lot each to `market`, `inventory`, `tavern`, `shipyard` and `chapel` (the civic building). Unassigned lots become houses. Keep the berth and shop approaches open. A canal cuts the paving and the supporting quay along its length. Its bridge intervals give the near and far edges of the decks along `z`. Each four-metre bridge has three clear metres between the two half-metre margins.
+
+The [client planner](../frontend/apps/ocean-lab/src/port/district.ts) and [server validator](../backend/src/Movement/TownDistrict.php) use the same three integer draws per lot. Decoration has its own sequence. PHP rebuilds the walls and circular obstacles from the server’s docked port and checks every walking segment under the existing movement lock. A visitor caught in a rebuilt block or canal resumes at the berth. Deploy or roll back the catalogue and its profiles with both programs. No database migration is needed.
+
+`district.test.ts` checks reachability and shares a [geometry checksum](../shared/data/captain/district-parity.json) with `TownWalkTest.php`. Both sort all town ids as strings, then encode one compact JSON array per line with a final newline. The fields are the id, walls in plot then canal order, and circles sorted numerically by centre and radius. Each wall records left, right, front and back in millimetres. Each circle records x, z and radius in millimetres. For an intentional layout change compare both SHA-256 results and update the fixture once they agree. `GuestSeaTest` verifies that the server refuses a short cut through the water and accepts a route over a bridge. `journeys-districts` walks to each featured market and tavern and returns aboard.
 
 An explicit `plan` preserves the shop assignments in the catalogue. Otherwise the three commercial counters can trade places while keeping their attendant clearances. Outside the walkable streets, the [coastal districts](../frontend/apps/ocean-lab/src/atlas/outskirts.ts) reserve dry lots for larger towers, domes and halls. In larger ports, [quay walls](../frontend/apps/ocean-lab/src/atlas/outerQuay.ts) follow the waterline on the same triangles that draw the near shore. On the quay and outer harbour arms, the lower courses carry a dark weed stain with a thin salt crust above it. The facing stones use three strips of vertex colour on the seaward side in place of a single face and the hidden back and underside. The batch, triangle count and textures stay the same. Stages, pilings and small boats use positions fixed to the chart grid. These are visual details with no effect on navigable depth or docking. The directory preview and walk use a painted backdrop for the hills beyond the town.
 
@@ -282,6 +294,8 @@ A glTF file stores vertex colours as linear light, and the town materials paint 
 
 These are tuning defaults too, judged on `venice`, `venice-dusk`, `venice-overview-far`, `dubrovnik-approach`, `dubrovnik-near` and `amalfi-approach`. `townAtSea.test.ts` checks that the haze reads no texture and that the plugin adds nothing else, the width, count and stagger of the lanes and that they add no masonry, that lit windows touch and stay under their cap, that dark houses group by block, that a public front is lit by the room, and the colour encoding.
 
+### Landmarks
+
 The first skyline set takes approximately 1650 as its visual reference. The original Blender script uses geometry and vertex colour, with no imported imagery or models. Rebuild with Blender 5.2 using `blender --background --factory-startup --python-exit-code 1 --python assets/blender/landmarks/build.py`. The game uses 24 individual GLBs at 24 ports. The Pisa tower stays out of the coastal district because it lies well inland. Each visit loads only its own skyline.
 
 | Port | Landmark |
@@ -300,7 +314,7 @@ The first skyline set takes approximately 1650 as its visual reference. The orig
 | Monastir and Sousse | The [Monastir](https://www.discovertunisia.com/en/around-monastir) and [Sousse](https://whc.unesco.org/en/list/498/) ribats |
 | Alanya and Antalya | [Red Tower](https://www.ktb.gov.tr/EN-36067/where-to-visit.html) and [Yivli Minaret](https://whc.unesco.org/en/tentativelists/6119/) |
 
-For another landmark, add its named mesh to the Blender build and map the town id in `atlas/town.ts`. Check the silhouette from sea and from the quay. Scale and placement are for visibility within the miniature. Many towns still need individual landmark research and modelling.
+For another landmark, add its named mesh to the Blender build and select it in the port profile or map its town id in `atlas/town.ts`. Check the silhouette from sea and from the quay. Scale and placement are for visibility within the miniature. Many towns still need individual landmark research and modelling.
 
 ## Verification
 
