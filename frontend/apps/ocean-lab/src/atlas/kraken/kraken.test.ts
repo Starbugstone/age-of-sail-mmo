@@ -1,0 +1,185 @@
+import { readFileSync } from 'node:fs';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Scene } from '@babylonjs/core/scene';
+import { expect, it, vi } from 'vitest';
+import { choreography, cycleTime, lair } from './choreography';
+import { createKraken } from './index';
+
+// Replace HTTP only. Babylon still parses the exported animation, atlas and skin.
+vi.mock(import('@babylonjs/core/Loading/sceneLoader'), async (original) => {
+  const loader = await original();
+  return {
+    ...loader,
+    LoadAssetContainerAsync(path, scene) {
+      expect(path).toBe('assets/kraken/kraken.glb');
+      const data = readFileSync(new URL('../../../public/assets/kraken/kraken.glb', import.meta.url));
+      return loader.LoadAssetContainerAsync(new Uint8Array(data), scene, { pluginExtension: '.glb' });
+    },
+  };
+});
+
+it('anchors off the starboard bow even when the ship starts facing east', () => {
+  const pos = { x: -12, z: 21 };
+  expect(lair({ pos, headingRad: 0 })).toMatchObject({ x: 10, z: 57 });
+  const east = lair({ pos, headingRad: Math.PI / 2 });
+  expect(east.x).toBeCloseTo(24);
+  expect(east.z).toBeCloseTo(-1);
+});
+
+it('allows a full windup, loops cleanly and holds the watching pose for reduced motion', () => {
+  expect(choreography(cycleTime(10))).toMatchObject({ phase: 'windup', durationSec: 6.5, phaseSec: 0 });
+  expect(choreography(cycleTime(16.49)).phase).toBe('windup');
+  expect(choreography(cycleTime(16.5)).phase).toBe('strike');
+  expect(choreography(cycleTime(84))).toEqual(choreography(0));
+  const quiet = Array.from({ length: 56 }, (_, i) => cycleTime(i, true));
+  expect(quiet.every((time) => choreography(time).phase === 'idle')).toBe(true);
+  expect(Math.max(...quiet) - Math.min(...quiet)).toBeLessThan(0.3);
+});
+
+async function rehearsal(engine: NullEngine) {
+  const scene = new Scene(engine);
+  const camera = new FreeCamera('Observer', new Vector3(0, 0, -38), scene);
+  const start = { pos: { x: -260000, z: 730000 }, headingRad: 0 };
+  const origin = { ...start.pos };
+  const sampler = { sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) };
+  const kraken = await createKraken(scene, { assetBaseUrl: 'assets/', quality: 'medium', sampler, origin, start });
+  const skin = scene.meshes.filter((m) => m.skeleton);
+  const focus = Vector3.Zero();
+  const sample = (timeSec: number, reducedMotion = false) => {
+    kraken.update({ timeSec, dtSec: 0, camera, focus, reducedMotion });
+    return kraken.inspect();
+  };
+  return { scene, kraken, skin, origin, focus, sample };
+}
+
+it('loads the shipped rig, moves all eight arms on the game clock and leaves no running animation', async () => {
+  const engine = new NullEngine();
+  try {
+    const { scene, kraken, skin, origin, focus, sample } = await rehearsal(engine);
+    expect(skin.map((m) => m.material?.name).sort()).toEqual(['Amber', 'Mantle', 'Suckers']);
+    for (const mesh of skin) {
+      const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind)!;
+      const joints = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
+      expect(joints.every((j) => Number.isInteger(j) && j >= 0 && j < mesh.skeleton!.bones.length)).toBe(true);
+      let maxError = 0;
+      for (let i = 0; i < weights.length; i += 4)
+        maxError = Math.max(maxError, Math.abs(1 - weights[i]! - weights[i + 1]! - weights[i + 2]! - weights[i + 3]!));
+      expect(maxError).toBeLessThan(0.0001);
+      expect(mesh.getVerticesData(VertexBuffer.NormalKind)!.every(Number.isFinite)).toBe(true);
+      expect(mesh.getVerticesData(VertexBuffer.UVKind)!.every((u) => u >= 0 && u <= 1)).toBe(true);
+    }
+    const skeleton = skin[0]!.skeleton!;
+    const tips = skeleton.bones
+      .filter((b) => /^(Palp|Hunter|Guard|Crest)\.[LR]\.10$/.test(b.name))
+      .map((b) => b.getTransformNode()!);
+    expect(tips).toHaveLength(8);
+    const first = sample(0);
+    expect(first).toMatchObject({ visible: false, phase: 'emerge', foamSites: 0 });
+    expect(first.triangles).toBeLessThan(60000);
+    expect(first.bones).toBeLessThan(176);
+    const idle = sample(6);
+    expect(idle).toMatchObject({ visible: true, phase: 'idle' });
+    expect(idle.mantleM).toBeGreaterThan(12);
+    expect(idle.foamSites).toBeGreaterThan(6);
+    const watch = tips.map((t) => t.computeWorldMatrix(true).getTranslation());
+    const warning = sample(16.4);
+    expect(warning.strikerM).toBeGreaterThan(22);
+    expect(
+      tips.every((tip, i) => Vector3.Distance(tip.computeWorldMatrix(true).getTranslation(), watch[i]!) > 0.4),
+    ).toBe(true);
+    const hit = sample(17.8);
+    expect(hit.strikerM).toBeLessThan(-1);
+    expect(hit.foamSites).toBeGreaterThan(10);
+    expect(sample(18.9).strikerM).toBeGreaterThan(2);
+    expect(sample(27.9).visible).toBe(false);
+    expect(sample(28)).toEqual(first);
+    expect(sample(34)).toEqual(idle);
+    const foam = scene.getMeshByName('Kraken wash')!;
+    const strokes = foam.subMeshes[0]!.indexCount;
+    kraken.setQuality('low');
+    sample(16);
+    expect(foam.subMeshes[0]!.indexCount).toBeLessThan(strokes);
+    expect(sample(17.8, true).phase).toBe('idle');
+    expect(foam.subMeshes[0]!.indexCount).toBe(28 * 6);
+    origin.x += 567;
+    focus.x -= 567;
+    expect(sample(6)).toEqual(idle);
+    expect(tips[0]!.computeWorldMatrix(true).getTranslation().x).toBeCloseTo(watch[0]!.x - 567);
+    focus.x = 1200;
+    expect(sample(6)).toMatchObject({ visible: false, foamSites: 0 });
+    kraken.dispose();
+    expect(scene.meshes).toHaveLength(0);
+    expect(scene.animationGroups).toHaveLength(0);
+    expect(scene.skeletons).toHaveLength(0);
+    expect(scene.transformNodes).toHaveLength(0);
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('stages the breach, coiled strike, trailing hook and submerged loop in the exported action', async () => {
+  const engine = new NullEngine();
+  try {
+    const { scene, kraken, skin, sample } = await rehearsal(engine);
+    const skeleton = skin[0]!.skeleton!;
+    const joint = (name: string) => skeleton.bones.find((bone) => bone.name === name)!.getTransformNode()!;
+    const at = (name: string) => joint(name).computeWorldMatrix(true).getTranslation();
+
+    // The searching arm breaks the water before the head. The hood then
+    // sweeps towards the ship, covering more than a body width before the crest.
+    const scout = sample(1.95);
+    expect(scout.visible).toBe(true);
+    expect(scout.mantleM).toBeLessThan(-2);
+    expect(at('Hunter.R.21').y).toBeGreaterThan(5);
+    sample(2.4);
+    const breach = at('HoodTip');
+    sample(4.2);
+    expect(breach.x - at('HoodTip').x).toBeGreaterThan(12);
+    expect(breach.z - at('HoodTip').z).toBeGreaterThan(3);
+
+    sample(6);
+    const open = joint('Upper.R').position.clone();
+    const inhale = joint('Mantle').scaling.x;
+    sample(8.05);
+    expect(Vector3.Distance(open, joint('Upper.R').position)).toBeGreaterThan(0.5);
+    expect(Math.abs(inhale - joint('Mantle').scaling.x)).toBeGreaterThan(0.03);
+
+    // The thin end lands first. The wrist follows through into the water
+    // well clear of the stationary hull, then emerges in front of the body.
+    expect(sample(17.4).strikerM).toBeGreaterThan(1);
+    expect(Math.abs(sample(17.45).strikerM)).toBeLessThan(0.5);
+    const strike = at('Hunter.L.21');
+    expect(strike.x).toBeGreaterThan(6);
+    expect(strike.x).toBeLessThan(11);
+    expect(strike.z).toBeGreaterThan(2);
+    expect(strike.z).toBeLessThan(7);
+    expect(at('Hunter.L.12').y).toBeGreaterThan(0.5);
+    expect(sample(17.8).strikerM).toBeLessThan(-5);
+    expect(sample(18.9).strikerM).toBeGreaterThan(5);
+
+    sample(23);
+    const turn = at('HoodTip');
+    const last = sample(25.35);
+    expect(last.visible).toBe(true);
+    expect(last.mantleM).toBeLessThan(-4);
+    expect(at('HoodTip').x - turn.x).toBeGreaterThan(12);
+    expect(at('Guard.R.16').y).toBeGreaterThan(1);
+    expect(at('Hunter.R.21').y).toBeLessThan(-4);
+
+    // Bypass the wrapping clock to compare the two baked endpoints directly.
+    const action = scene.animationGroups[0]!;
+    const pose = (frame: number) => {
+      action.goToFrame(frame);
+      return skeleton.bones.flatMap((bone) => Array.from(bone.getTransformNode()!.computeWorldMatrix(true).asArray()));
+    };
+    const first = pose(action.from);
+    const end = pose(action.to);
+    expect(Math.max(...first.map((value, i) => Math.abs(value - end[i]!)))).toBeLessThan(0.0001);
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});

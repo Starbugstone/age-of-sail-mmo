@@ -9,6 +9,7 @@ import { horizonGLSL } from './sky';
 import { kelvinSpread, lanternRangeSquared, wakeTexelM, waterline } from './wakeGeometry';
 import { chopTileM, packetTileM, rippleTileM, swellTileM } from './windVisuals';
 import { waveGLSL } from './waves';
+import { pulseGLSL } from './surfacePulses';
 
 // GLSL ES requires a floating-point literal even when a tuning value is an integer.
 function glslFloat(value: number) {
@@ -81,6 +82,7 @@ float crestLip(float fold,float front,float threshold,float breaking){
 }`;
 
 export const waterVertex = `precision highp float;
+${pulseGLSL}
 attribute vec3 position;
 uniform vec4 bowPose, bowAttitude;
 uniform vec3 bowDimensions;
@@ -119,6 +121,9 @@ ${seaVeilGLSL}
 ${seaRoomGLSL}
 
 void main(){
+  #ifdef LOCAL_SURGE
+  surge=vec3(0.);
+  #endif
   vec3 vertex=gridVertex(position.xz);
   vec2 local=vertex.xy, p=gridCentre+local;
   eyeLocal=local-eyeOffset;
@@ -152,6 +157,9 @@ void main(){
   vec3 crests;
   surfaceBands(local,waveDepth,spacing,displacement,normal,crests);
   surfacePos=vec3(p.x,0.,p.y)+displacement;
+  #ifdef LOCAL_SURGE
+  addSurge(surfacePos,normal);
+  #endif
   // White horses need sea room: the shelter the swell already reads, and the depth under it.
   seaRoom=seaRoomAt(shoreExposure,seabedDepth);
   #ifndef WATER_LOW
@@ -232,6 +240,9 @@ void main(){
 
 export const waterFragment = `precision highp float;
 precision highp int;
+#ifdef LOCAL_SURGE
+varying vec3 surge;
+#endif
 ${spumeGLSL}
 ${crestFoamGLSL}
 uniform float amplitudeSum,surfPhase,breaking,visibility,windStrength,patchContrast,spumeStrength,rainAmount;
@@ -690,10 +701,20 @@ ${bedLightGLSL}
   float spillPatch=smoothstep(.032,.105,collapse)*runs*fragments*stormWeight;
   breakUp+=.62*spillPatch*(.38+.62*section);
   lip*=breakUp*(.86+.14*stormWeight);
+  #ifdef LOCAL_SURGE
+  // Redistribute the existing lace and reflection along advancing wave fronts.
+  hullShade=max(hullShade,surge.y*.92);
+  waterlineShade=max(waterlineShade,surge.y*.68);
+  lip+=smoothstep(.17,.95,surge.x+.14*tear)*(.41+.95*runs+.54*fragments);
+  lip+=min(1.05,surge.z)*(.12+.96*fragments)*(.35+1.15*section);
+  #endif
   float spilling=breakUp*smoothstep(.075,.52,breaking)*(1.-smoothstep(.11,.72,footprintWidth));
   float rim=spilling*smoothstep(-.025,.009,collapse)*(1.-smoothstep(.012,.065,collapse));
   rim*=.50+.32*stormWeight;
   float boil=spilling*smoothstep(-.074,.039,collapse)*smoothstep(-.14,.12,front+.06)*(.67+.41*runs);
+  #ifdef LOCAL_SURGE
+  boil+=surge.z*(.6+.89*fragments);
+  #endif
   // Unresolved slope energy supplies distant wind breaks, clustered by the broad air field.
   #ifdef WATER_MEDIUM
   float unresolved=missingVariance;

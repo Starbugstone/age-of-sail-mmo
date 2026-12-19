@@ -42,6 +42,7 @@ import {
   waterline,
 } from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
+import type { SurfacePulses } from './surfacePulses';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
 import { seaLook } from './seaLook';
@@ -49,6 +50,7 @@ import { createShipLight } from './shipLight';
 
 export interface OceanOptions {
   readonly environment: EnvironmentSystem;
+  readonly pulses?: SurfacePulses;
 }
 export interface LabOcean extends OceanSystem {
   readonly surface: Mesh;
@@ -74,7 +76,7 @@ function defineQuality(material: ShaderMaterial, quality: QualityPreset) {
     .setDefine('WATER_MEDIUM', quality === 'medium');
 }
 
-export function createOcean(scene: Scene, { environment: env }: OceanOptions): LabOcean {
+export function createOcean(scene: Scene, { environment: env, pulses }: OceanOptions): LabOcean {
   const shared = 'optics' in env && env.optics instanceof MarineOptics ? env.optics : undefined;
   const optics = shared ?? new MarineOptics(scene, env.environment);
   const climate = optics.climate,
@@ -124,6 +126,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
         'rainAmount',
         'breaking',
         'windStrength',
+        ...(pulses ? ['fronts', 'immersed'] : []),
       ],
       samplers: [
         'phaseMap',
@@ -140,6 +143,15 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       ],
     },
   );
+  if (pulses) {
+    material.setDefine('LOCAL_SURGE', true);
+    material.onBindObservable.add(() => {
+      material
+        .getEffect()
+        .setFloatArray4('fronts', pulses.fronts)
+        .setFloat4('immersed', pulses.body[0]!, pulses.body[1]!, pulses.body[2]!, pulses.body[3]!);
+    });
+  }
   water.material = material;
   let hasDrawn = false;
   const firstDraw = new Promise<void>((resolve, reject) => {
@@ -279,6 +291,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
     }
     // Keep define order identical to meshQuality so Babylon reuses this
     // program. Only the live High preset allocates a mirror and shadow map.
+    if (pulses) variant.setDefine('LOCAL_SURGE', true);
     variant.setDefine('SHIP_LIGHT', q === 'high' && !!focusShip);
     defineQuality(variant, q);
     if (variant.isReady(water)) return meshQuality(q);
@@ -299,7 +312,7 @@ export function createOcean(scene: Scene, { environment: env }: OceanOptions): L
       focusShip = { root, key };
       updateShipLight();
     },
-    sampler: waves,
+    sampler: pulses?.over(waves) ?? waves,
     advance(timeSec, focus) {
       waves.footprint.recenter(quality, focus.x, focus.z);
       climate.advance(timeSec);
