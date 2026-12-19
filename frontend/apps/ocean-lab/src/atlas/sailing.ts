@@ -11,6 +11,7 @@ import {
   knotsToMs,
   angleDelta,
   msToKnots,
+  STOWED_SWEEPS,
   sweepsOrdered,
   type QualityPreset,
   type Vec2,
@@ -1142,6 +1143,8 @@ export async function sail(
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
           rowing: boolean | undefined;
+        const auto = !online && route && !paused && planner.propulsion !== 'manual';
+        let blocked = false;
         if (recovery) {
           const delta = angleDelta(before.headingRad, recovery.heading);
           input = Math.max(-1, Math.min(1, delta * 4));
@@ -1175,6 +1178,7 @@ export async function sail(
             course = cmd.courseRad;
             helm.sails = cmd.sails;
           } else if (!session?.voyageActive && (cmd.unreachable || cmd.arrived)) {
+            blocked = cmd.unreachable;
             if (cmd.unreachable) following = null;
             clearCourse();
             message = cmd.arrived ? 'At destination' : 'Course blocked. Plot a closer waypoint.';
@@ -1198,6 +1202,15 @@ export async function sail(
         );
         if (online) return next;
         secondsAgo -= FIXED_STEP_SEC;
+        // Match a server voyage's emergency stop. A blocked pilot must not
+        // hand an uncrewed ship back to inertia and drift into a shoal.
+        if (auto && (blocked || next.grounded || next.scraping)) {
+          following = null;
+          clearCourse();
+          helm.sails = 'furled';
+          message = 'Course blocked. Plot a closer waypoint.';
+          return { ...before, speedMs: 0, yawRateRadS: 0, sails: 'furled', rowing: STOWED_SWEEPS };
+        }
         const checked = soloContact(world, before, next, hull, fleet, secondsAgo);
         if (checked !== next) contactUntil = timeSec + 2;
         return checked;

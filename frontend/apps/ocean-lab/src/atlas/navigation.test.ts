@@ -1,4 +1,5 @@
 import { HULLS, stepShip, FIXED_STEP_SEC } from '@aos/sailing-model';
+import { turnHelm } from '@aos/ships';
 import type { ShipMotionState, Vec2 } from '@aos/contracts';
 import { TackPlanner, bestUpwindAngle } from '../autopilot';
 import { readFileSync } from 'node:fs';
@@ -97,6 +98,68 @@ it.each([
   },
   30000,
 );
+it('refuses a course when the moving brig cannot turn clear of the Sète breakwater', () => {
+  const pos = { x: -991053.206, z: 601098.969 };
+  const stop = { x: -991014, z: 601007 };
+  const hull = HULLS['hero-merchant']!;
+  const ship: ShipMotionState = {
+    pos,
+    headingRad: (251.501 * Math.PI) / 180,
+    speedMs: 5,
+    yawRateRadS: 0,
+    sailFill: 1,
+    sails: 'full',
+    grounded: false,
+  };
+  const cond = { world: sea, hull, loadFraction: 1, wind: { fromRad: 0, speedMs: 11 }, seaState: 'breeze' as const };
+  const pilot = new TackPlanner(bestUpwindAngle(hull));
+  expect(pilot.sailLeg(ship, stop, cond, 0, true).unreachable).toBe(true);
+});
+
+it('corrects the loaded brig under sweeps on the plotted Barcelona to Valencia approach', () => {
+  const plan = lanes.plan(sea, port('Barcelona'), port('Valencia'));
+  if ('error' in plan) throw new Error(plan.error);
+  // Begin 900 m before the bend with way on, heading into a headwind.
+  const [from, bend, next] = plan.stops.slice(8, 11) as [Vec2, Vec2, Vec2];
+  const headingRad = Math.atan2(bend.x - from.x, bend.z - from.z);
+  const hull = HULLS['hero-merchant']!;
+  const cond = {
+    world: sea,
+    hull,
+    loadFraction: 1,
+    wind: { fromRad: headingRad + 0.12, speedMs: 11 },
+    seaState: 'breeze' as const,
+  };
+  let ship: ShipMotionState = {
+    pos: { x: bend.x - 900 * Math.sin(headingRad), z: bend.z - 900 * Math.cos(headingRad) },
+    headingRad,
+    speedMs: 5,
+    yawRateRadS: 0,
+    sailFill: 1,
+    sails: 'full',
+    grounded: false,
+  };
+  let adjusted = false;
+  let rudder = 0;
+  let tick = 0;
+  for (const stop of [bend, next]) {
+    const pilot = new TackPlanner(bestUpwindAngle(hull));
+    for (;;) {
+      const now = ++tick * FIXED_STEP_SEC;
+      const cmd = pilot.sailLeg(ship, stop, cond, now, stop === next);
+      if (cmd.unreachable || ship.scraping || ship.grounded || now > 600)
+        throw new Error('Pilot failed at ' + JSON.stringify({ now, ship, stop }));
+      if (cmd.arrived) break;
+      adjusted ||= cmd.rowing === true && cmd.sails === 'furled' && Math.abs(cmd.bearingRad - cmd.courseRad) > 0.1;
+      rudder = turnHelm(rudder, cmd.rudder, FIXED_STEP_SEC);
+      ship = stepShip(ship, { ...cmd, rudder }, cond, FIXED_STEP_SEC);
+    }
+  }
+  expect(adjusted).toBe(true);
+  expect(distance(ship.pos, next)).toBeLessThan(5);
+  expect(ship.speedMs).toBeLessThanOrEqual(0.05);
+}, 30000);
+
 it.runIf(process.env.REPLAY_LAGOON === '1')(
   'sails the plotted lagoon exit under the starting breeze',
   () => {

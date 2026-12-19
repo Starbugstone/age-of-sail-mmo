@@ -20,7 +20,7 @@ final class Planner
     ) {
     }
 
-    public function plan(int $t0, Pose $start, Intent $intent, Hull $hull, float $loadFraction, Wind $wind, int $leaseUntilMs): PlannedPath
+    public function plan(int $t0, Pose $start, Intent $intent, Hull $hull, float $loadFraction, Wind $wind, int $leaseUntilMs, bool $coastingAlongBank = false): PlannedPath
     {
         $start = $start->rounded();
         [$limitMs, $end] = $this->limit($t0, $leaseUntilMs);
@@ -81,7 +81,9 @@ final class Planner
 
         $path = new PlannedPath($t0, $start, $legs, $t0 + Trajectory::durationMs($legs), $end);
 
-        return $this->clipAtCoast($path, $hull, $intent->rowing);
+        // Shipping the oars to brake on a narrow approach must preserve
+        // the same hull fit. clipAtCoast still enforces the rowing speed cap.
+        return $this->clipAtCoast($path, $hull, $intent->rowing || $coastingAlongBank);
     }
 
     /**
@@ -97,10 +99,33 @@ final class Planner
         return $leaseUntilMs <= $open ? [$leaseUntilMs, PlannedPath::LEASE] : [$open, PlannedPath::OPEN];
     }
 
-    /** Cuts the plan back to the last sample before it enters a coastline ring or the edge margin. */
-    private function clipAtCoast(PlannedPath $path, Hull $hull, bool $rowing): PlannedPath
+    /** Check the unpowered continuation with the same coast and close-rowing margins. */
+    public function canStop(Pose $p, Hull $hull, float $coastSec, bool $rowing): bool
     {
-        if ($this->farFromEverything($path, $hull)) {
+        if ($p->v <= $this->tuning->stopSpeedMs) {
+            return true;
+        }
+        // A straight coast to rest fits in a disc centred halfway along the
+        // run. Its radius stays within the local chart cache even at full speed.
+        $half = 0.5 * $this->voyage->groundScale * $coastSec * $p->v;
+        $x = $p->x + $half * sin($p->h);
+        $z = $p->z + $half * cos($p->h);
+        $radius = $half + $hull->shoreClearanceM;
+        if ($this->coast->edgeRoom($x, $z) >= $half && $this->coast->clearance($x, $z, $radius) >= $radius) {
+            return true;
+        }
+        $ms = (int) ceil(1000 * $coastSec * log($p->v / $this->tuning->stopSpeedMs));
+        $coast = Leg::rounded($ms, 0.0, 0.0, $coastSec, $this->voyage->groundScale);
+        $path = new PlannedPath(0, $p, [$coast], $ms, PlannedPath::OPEN);
+
+        return $this->clipAtCoast($path, $hull, $rowing, true)->endMs === $ms;
+    }
+
+    /** Cuts the plan back to the last sample before it enters a coastline ring or the edge margin. */
+    private function clipAtCoast(PlannedPath $path, Hull $hull, bool $rowing, bool $continuation = false): PlannedPath
+    {
+        // A braking continuation starts at a checked water sample and has already tested its reach.
+        if (!$continuation && $this->farFromEverything($path, $hull)) {
             return $path;
         }
         $topSpeed = $path->start->v;
@@ -112,7 +137,7 @@ final class Planner
         $stepMs = max(1, min($this->tuning->coastSampleMs, (int) floor($this->tuning->coastSampleMaxM / max(1e-9, $topWorldSpeed) * 1000)));
         // A saved ship inside the margin can always turn or move outwards.
         $room = $this->coast->clearance($path->start->x, $path->start->z, $hull->shoreClearanceM);
-        $lastRoom = null === $this->coast->check($path->start->x, $path->start->z) ? $room : 0.0;
+        $lastRoom = $continuation || null === $this->coast->check($path->start->x, $path->start->z) ? $room : 0.0;
         $previous = $path->t0;
         $t = $path->t0;
         while ($t < $path->endMs) {

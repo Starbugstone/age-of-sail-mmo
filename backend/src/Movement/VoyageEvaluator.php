@@ -202,7 +202,7 @@ final class VoyageEvaluator
             $at->t + Trajectory::durationMs($legs),
             $ended->sailing() ? PlannedPath::OPEN : self::endReason($ended),
             $wind->toArray(),
-            new Intent($intentSeq, $heading, $first->rowing ? 'furled' : ($first->legs[0]->drive ?? $course->sails), $first->rowing),
+            new Intent($intentSeq, $heading, $first->rowing ? 'furled' : ($first->legs[0]->drive ?? 'furled'), $first->rowing),
         );
     }
 
@@ -275,34 +275,61 @@ final class VoyageEvaluator
             $intent = $this->pilot->order($course, $index, $p, $hull, $w, $close || $channelAhead);
             $starting = $t < $departureEnd && 'full' === $intent->sails;
             $intent = $approach->trim($intent, $p, $final ? $distance : INF, $starting, $close);
+            $until = $starting ? min($nextT, $departureEnd) : $nextT;
+            $bearing = atan2($wp['x'] - $p->x, $wp['z'] - $p->z);
+            // Judge every trial only up to the next mark or rig change. Even
+            // an open turn must leave enough room for the ship to lose way.
+            $alternatives = null;
+            $braking = false;
+            while (true) {
+                $coastingAlongBank = $final && $close && 'furled' === $intent->sails && !$intent->rowing;
+                $path = $planner->plan($t, $p, $intent, $hull, $load, $w, $until, $coastingAlongBank);
+                $hitMs = $final ? null : $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
+                $keepMs = $hitMs;
+                $directTurn = 0.0 !== ($path->legs[0]->w ?? 0.0) && abs(Sailing::angleDelta($bearing, deg2rad($intent->headingDeg))) < 1e-4;
+                if (null === $hitMs && $corrections < 32 && ($final || $directTurn)) {
+                    $keepMs = $approach->changeMs($p, $path->legs, $intent, $distance, $final);
+                }
+                $run = null === $keepMs || $t + $keepMs >= $path->endMs ? $path->legs : self::truncate($path->legs, $keepMs);
+                // Trajectory::evaluate reports rest when a network plan ends.
+                // A voyage carries its physical speed into the following step.
+                $after = self::fold($p, $run);
+                if ($braking) {
+                    break;
+                }
+                $clipped = CoastGuard::COAST === $path->end || CoastGuard::EDGE === $path->end;
+                $cutShort = null !== $keepMs && $t + $keepMs < $path->endMs;
+                if ((!$clipped || $cutShort) && $planner->canStop($after, $hull, $approach->coastSec, $intent->rowing || $coastingAlongBank)) {
+                    break;
+                }
+                // Once the last mark is inside the run-out, another powered
+                // trial would have passed its own braking point before it starts.
+                $alternatives ??= $this->pilot->corrections($intent, $course, $index, $p,
+                    !$final || !$approach->brakingDistanceReached($p, $distance));
+                // With no safe powered turn, furl and coast to the last safe sample.
+                $braking = [] === $alternatives;
+                $intent = array_shift($alternatives) ?? Intent::hold($p->h);
+            }
+            if (null === $hitMs && null !== $keepMs) {
+                ++$corrections;
+            }
             $wind ??= $w;
             $heading ??= $intent->headingDeg;
             $firstRowing ??= $intent->rowing;
-            $until = $starting ? min($nextT, $departureEnd) : $nextT;
-            $path = $planner->plan($t, $p, $intent, $hull, $load, $w, $until);
-            $hitMs = $final ? null : $this->closestApproach($p, $path->legs, $wp, $arriveM, $hull);
-            $keepMs = $hitMs;
-            // A wide arc can leave the original bearing well clear of a nearby
-            // mark. Sight it again after the turn, without interrupting a tack.
-            if (null === $hitMs && $corrections < 32 && ($final || 0.0 !== ($path->legs[0]->w ?? 0.0))) {
-                $bearing = atan2($wp['x'] - $p->x, $wp['z'] - $p->z);
-                if ($final || abs(Sailing::angleDelta($bearing, deg2rad($intent->headingDeg))) < 1e-4) {
-                    $keepMs = $approach->changeMs($p, $path->legs, $intent, $distance, $final);
-                    ++$corrections;
-                }
-            }
-            $run = null === $keepMs ? $path->legs : self::truncate($path->legs, $keepMs);
             if ([] !== $run) {
                 $run[0] = $run[0]->withDrive($intent->rowing ? 'oars' : $intent->sails);
             }
             $runMs = Trajectory::durationMs($run);
             $sailed += self::distance($p, $run, $runMs);
-            $p = self::fold($p, $run);
+            // A ship that just shed way in open water gets a fresh turn
+            // from rest. Stop retrying if it was already at rest and blocked.
+            $blockedAtRest = $braking && $p->v <= $tuning->stopSpeedMs;
+            $p = $after;
             $t += $runMs;
             $legs = [...$legs, ...$run];
             if (null !== $hitMs) {
                 $passes[] = ['atMs' => $t, 'index' => ++$index];
-            } elseif (0 === $runMs || ($t === $path->endMs && \in_array($path->end, [CoastGuard::COAST, CoastGuard::EDGE], true))) {
+            } elseif (0 === $runMs || $blockedAtRest || ($t === $path->endMs && \in_array($path->end, [CoastGuard::COAST, CoastGuard::EDGE], true))) {
                 $end = [VoyageCheckpoint::STOPPED, CoastGuard::EDGE === $path->end ? CoastGuard::EDGE : CoastGuard::COAST];
             }
         }

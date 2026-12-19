@@ -6,7 +6,15 @@ import {
   type Vec2,
   type WorldQuery,
 } from '@aos/contracts';
-import { HULLS, effectiveWind, FIXED_STEP_SEC, passageTarget, polarFactor, stepShip } from '@aos/sailing-model';
+import {
+  currentDraft,
+  HULLS,
+  effectiveWind,
+  FIXED_STEP_SEC,
+  passageTarget,
+  polarFactor,
+  stepShip,
+} from '@aos/sailing-model';
 import { arrivalRadiusM, bestUpwindAngle, MAX_TACK_SEC, MIN_TACK_SEC, TackPlanner } from './autopilot';
 import voyage from '@shared/data/sailing/voyage.json';
 
@@ -145,6 +153,76 @@ it('tacks before the dwell when its turning footprint approaches a shoal', () =>
   }
   expect(switched).not.toBeNull();
   expect(switched!).toBeLessThan(MIN_TACK_SEC);
+});
+
+it('takes the clear board in coastal water and keeps sail through the turn', () => {
+  const world: WorldQuery = { bounds, signedDistance: (x) => x - 165, elevationAt: (x) => (x > 165 ? 0 : -40) };
+  const cond = { ...base, world };
+  const pilot = new TackPlanner(angle);
+  let ship = { ...start(angle), speedMs: 3 };
+  for (let tick = 0; tick < 10 / FIXED_STEP_SEC; tick++) {
+    const cmd = pilot.sailLeg(ship, { x: 0, z: 1500 }, cond, tick * FIXED_STEP_SEC, false);
+    if (cmd.unreachable || cmd.tack !== -1 || cmd.rowing || cmd.sails === 'furled')
+      throw new Error('Lost the safe tack at tick ' + tick);
+    ship = stepShip(ship, cmd, cond, FIXED_STEP_SEC);
+  }
+  expect(ship.grounded).toBe(false);
+});
+
+it('lets the sweeps catch water before hoisting again at a channel boundary', () => {
+  const pilot = new TackPlanner(angle);
+  const target = { x: 1800, z: 0 };
+  let ship = start(Math.PI / 2);
+  for (let second = 0; second <= 5; second++) {
+    const world: WorldQuery = { bounds, signedDistance: () => (second === 0 ? -94 : -96), elevationAt: () => -40 };
+    const cmd = pilot.sailLeg(ship, target, { ...base, world }, second, true);
+    if (second < 5) {
+      expect(cmd.sails).toBe('furled');
+      expect(cmd.rowing).toBe(true);
+    } else {
+      expect(ship.rowing?.phase).toBe('rowing');
+      expect(cmd.sails).toBe('reefed');
+    }
+    for (let i = 0; i < 1 / FIXED_STEP_SEC; i++) ship = stepShip(ship, cmd, { ...base, world }, FIXED_STEP_SEC);
+  }
+});
+
+it('keeps steerage on a right-angle departure beyond the opposed-sweep margin', () => {
+  const world: WorldQuery = { bounds, signedDistance: () => -150, elevationAt: () => -40 };
+  const cond = { ...base, world };
+  const pilot = new TackPlanner(angle);
+  let ship = start(Math.PI);
+  for (let tick = 0; tick < 20 / FIXED_STEP_SEC; tick++) {
+    const cmd = pilot.sailLeg(ship, { x: 1800, z: 0 }, cond, tick * FIXED_STEP_SEC, true);
+    ship = stepShip(ship, cmd, cond, FIXED_STEP_SEC);
+  }
+  expect(ship.pos.x).toBeGreaterThan(20);
+});
+
+it('ships the oars at the stopping point even during a coastal correction', () => {
+  const pilot = new TackPlanner(angle);
+  const ship = { ...start(Math.PI / 2), speedMs: 3 };
+  const world: WorldQuery = {
+    bounds,
+    signedDistance: () => -300,
+    elevationAt: (x) => (x > 145 && x < 170 ? 0 : -40),
+  };
+  const correcting = pilot.steer(ship, { x: 350, z: 0 }, { ...base, world }, 0);
+  expect(correcting).toMatchObject({ unreachable: false, sails: 'furled', rowing: true });
+  const braking = pilot.steerToStop(ship, { x: 65, z: 0 }, { ...base, world }, 0.1);
+  expect(pilot.onFinalApproach).toBe(true);
+  expect(braking).toMatchObject({ unreachable: false, sails: 'furled', rowing: false });
+});
+
+it('judges a shoal at the final stop using the stationary draft while coasting', () => {
+  const draft = currentDraft(hull, base.loadFraction);
+  const world: WorldQuery = { bounds, signedDistance: () => -100, elevationAt: (x) => (x > 110 ? -draft - 0.32 : -40) };
+  const ship = { ...start(Math.PI / 2), speedMs: 5 };
+  const pilot = new TackPlanner(angle);
+  const cmd = pilot.sailLeg(ship, { x: 130, z: 0 }, { ...base, world }, 0, true);
+  expect(pilot.onFinalApproach).toBe(true);
+  expect(cmd.unreachable).toBe(false);
+  expect(cmd.rowing).toBe(false);
 });
 
 it('reports a deep waypoint unreachable when neither turn has room', () => {

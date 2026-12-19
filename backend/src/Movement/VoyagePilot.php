@@ -93,6 +93,16 @@ final class VoyagePilot
         $dz = $wp['z'] - $p->z;
         $bearing = atan2($dx, $dz);
         $helm = static fn (float $heading, string $sails): Intent => new Intent(0, round(rad2deg(Sailing::wrap($heading)), 4), $sails, 'furled' === $sails);
+        // A departure can swing through a bank beside the leg, even when the
+        // bearing itself is clear. Line up before gathering way. Inside a
+        // channel Planner already pivots on opposed sweeps at low speed.
+        if ($p->v < 0.8 && abs(Sailing::angleDelta($p->h, $bearing)) > deg2rad($this->tuning->channelTurnDeg)) {
+            $reach = $this->tuning->channelLookAheadM;
+            $bank = $this->data->coastGuard()->clearance($p->x, $p->z, $reach);
+            if ($bank < $reach) {
+                return new Intent(0, round(rad2deg(Sailing::wrap($bearing)), 4), 'furled', $bank < $this->tuning->channelShoreM);
+            }
+        }
         if ($channel) {
             return $helm($bearing, 'furled');
         }
@@ -130,6 +140,33 @@ final class VoyagePilot
         }
 
         return $direct;
+    }
+
+    /**
+     * Steer towards the validated leg, coasting inside the stopping distance.
+     * Prefer the smaller turn for each pair of offsets.
+     *
+     * @return list<Intent>
+     */
+    public function corrections(Intent $preferred, VoyageCourse $course, int $index, Pose $p, bool $rowing): array
+    {
+        $orders = [];
+        $wp = $course->waypoints[$index];
+        $prev = $course->waypoints[$index - 1] ?? $course->start->toArray();
+        $axis = atan2($wp['x'] - $prev['x'], $wp['z'] - $prev['z']);
+        $dx = $wp['x'] - $p->x;
+        $dz = $wp['z'] - $p->z;
+        $back = max(0.0, $dx * sin($axis) + $dz * cos($axis) - $this->tuning->channelShoreM);
+        $aim = atan2($dx - $back * sin($axis), $dz - $back * cos($axis));
+        $side = Sailing::angleDelta($aim, $p->h) < 0 ? -1 : 1;
+        foreach ([0, 10, -10, 20, -20, 35, -35, 55, -55, 75, -75] as $offset) {
+            $heading = round(rad2deg(Sailing::wrap($aim + deg2rad($offset * $side))), 4);
+            if ($preferred->rowing !== $rowing || $preferred->headingDeg !== $heading) {
+                $orders[] = new Intent(0, $heading, 'furled', $rowing);
+            }
+        }
+
+        return $orders;
     }
 
     /**

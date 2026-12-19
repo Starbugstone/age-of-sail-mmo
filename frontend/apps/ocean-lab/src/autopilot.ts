@@ -155,6 +155,15 @@ function clearAt(ship: ShipMotionState, cond: SailingConditions, draft: number):
   return depth - draft - squatAt(ship.speedMs, depth, draft) >= 0.25;
 }
 
+// Opposed sweeps have purchase only in the same confined waters as stepShip.
+// Elsewhere keep pulling so the rudder has steerage.
+function pivotFirst(ship: ShipMotionState, cond: SailingConditions, course: number): boolean {
+  return (
+    Math.abs(angleDelta(ship.headingRad, course)) > (movement.channelTurnDeg * Math.PI) / 180 &&
+    (cond.world?.signedDistance?.(ship.pos.x, ship.pos.z) ?? -Infinity) > -movement.channelShoreM
+  );
+}
+
 /** Forecast the turning hull and its run-out in open-water motion; sample clearance at each pose. */
 function clearCourse(
   ship: ShipMotionState,
@@ -163,6 +172,7 @@ function clearCourse(
   waypoint: Vec2,
   rowing?: boolean,
   departing = false,
+  pivot = false,
 ): boolean {
   if (!cond.world) return true;
   const draft = currentDraft(cond.hull, cond.loadFraction);
@@ -172,10 +182,15 @@ function clearCourse(
   const dt = Math.min(1, cond.hull.beamM / (2 * VOYAGE_SCALE * Math.max(ship.speedMs, cond.hull.maxSpeedMs)));
   const horizon = 12 + (2 * (1 + 0.27 * cond.loadFraction)) / cond.hull.maxYawRateRadS;
   for (let t = 0; t < horizon; t += dt) {
+    const turning = pivot && pivotFirst(forecast, cond, course);
     forecast = stepShip(
       forecast,
-      { rudder: helmRudder(forecast.headingRad, forecast.yawRateRadS, course), sails: ship.sails, rowing },
-      deep,
+      {
+        rudder: helmRudder(forecast.headingRad, forecast.yawRateRadS, course),
+        sails: ship.sails,
+        rowing: turning ? false : rowing,
+      },
+      turning ? { ...deep, backOars: true } : deep,
       dt,
     );
     if (!clearAt(forecast, cond, draft)) return false;
@@ -209,6 +224,9 @@ export interface TackCommand extends AutopilotCommand {
 
 /** One instance per active waypoint. Decisions use simulation seconds and survive gust changes. */
 export class TackPlanner {
+  private correction?: number;
+  private correctUntil = -Infinity;
+  private rowUntil = -Infinity;
   private side: -1 | 0 | 1 = 0;
   private since = 0;
   private checkAt = -Infinity;
@@ -246,6 +264,7 @@ export class TackPlanner {
     this.pulling = false;
     this.slowerSince = undefined;
     this.channel = false;
+    this.rowUntil = -Infinity;
   }
 
   private stalled(distanceM: number, now: number): boolean {
@@ -271,9 +290,10 @@ export class TackPlanner {
   ): SailPlan {
     const { hull, world, wind } = cond;
     this.gale = galeWind(wind.speedMs, this.gale);
-    this.channel = inChannel(world, ship.pos, waypoint);
     const bearing = vectorToHeading(waypoint.x - ship.pos.x, waypoint.z - ship.pos.z);
     const speeds = passageSpeeds(cond, this.gale ? 'reefed' : 'full', bearing, this.angle, stopDistance);
+    this.channel = inChannel(world, ship.pos, waypoint);
+    if (this.channel) this.rowUntil = now + SAIL_CHANGE_SEC;
     this.sailDirect = !speeds.tack;
     // Ignore brief lulls while sailing. Return to sail as soon as it wins again.
     const bestSpeed = Math.max(...hull.polar.speedFactor) * wind.speedMs;
@@ -281,13 +301,12 @@ export class TackPlanner {
     const slower = !calm && this.propulsion !== 'calm' && speeds.sailing < speeds.rowing;
     this.slowerSince = slower ? (this.slowerSince ?? now) : undefined;
     this.pulling =
-      this.channel ||
+      now < this.rowUntil ||
       (this.slowerSince !== undefined &&
         (this.pulling || ship.speedMs < STOP_SPEED_MS || now - this.slowerSince >= SAIL_CHANGE_SEC));
     if (this.pulling) {
       this.pending = null;
       this.avoidUntil = -Infinity;
-      this.departure = null;
       return 'furled';
     }
     // Compare the best possible point of sail with the sweeps, independent of heading.
@@ -341,6 +360,32 @@ export class TackPlanner {
       : this.steer(ship, waypoint, cond, now, undefined, rowing);
   }
 
+  /** Try the direct course under oars, then the smallest safe offset. */
+  private rowClear(
+    ship: ShipMotionState,
+    waypoint: Vec2,
+    cond: SailingConditions,
+    bearing: number,
+    now: number,
+  ): boolean {
+    const approach = { ...ship, sails: 'furled' as const };
+    const side = angleDelta(bearing, ship.headingRad) < 0 ? -1 : 1;
+    for (const offset of [0, 10, -10, 20, -20, 35, -35, 55, -55]) {
+      const heading = wrapAngle(bearing + (offset * side * Math.PI) / 180);
+      if (clearCourse(approach, cond, heading, waypoint, true, false, true)) {
+        this.correction = heading;
+        this.correctUntil = now + SAIL_CHANGE_SEC;
+        this.side = 0;
+        this.pending = null;
+        this.avoidUntil = -Infinity;
+        this.pulling = true;
+        this.rowUntil = now + SAIL_CHANGE_SEC;
+        return true;
+      }
+    }
+    return false;
+  }
+
   /** Only fixed final destinations brake. */
   steerToStop(
     ship: ShipMotionState,
@@ -358,6 +403,8 @@ export class TackPlanner {
     // Keep steering while coasting, even if the mark is now inside the no-go sector.
     if (!this.braking) {
       this.braking = true;
+      // The final coast takes priority over an earlier rowing correction.
+      this.correction = undefined;
       this.checkAt = -Infinity;
     }
     const direct = steerToWaypoint(ship.pos, ship.headingRad, ship.yawRateRadS, waypoint, cond.wind, 0, STOP_RADIUS_M);
@@ -377,19 +424,32 @@ export class TackPlanner {
     let unreachable = false;
     if (now >= this.checkAt && !arrived) {
       this.checkAt = now + 1;
+      if (now >= this.correctUntil || direct.arrived) this.correction = undefined;
+      const course = this.correction ?? direct.courseRad;
       unreachable =
         this.stalled(distanceM, now) ||
-        !clearAt({ ...approach, pos: waypoint }, cond, currentDraft(cond.hull, cond.loadFraction)) ||
-        !clearCourse(approach, cond, direct.courseRad, waypoint, rowing);
+        !clearAt({ ...approach, pos: waypoint, speedMs: 0 }, cond, currentDraft(cond.hull, cond.loadFraction)) ||
+        (!clearCourse(
+          approach,
+          cond,
+          course,
+          waypoint,
+          this.correction === undefined ? rowing : true,
+          false,
+          this.correction !== undefined,
+        ) &&
+          !(cond.world?.signedDistance && this.rowClear(ship, waypoint, cond, direct.bearingRad, now)));
     }
+    const courseRad = this.correction ?? direct.courseRad;
     return {
       ...direct,
+      courseRad,
       arrived,
-      rudder: direct.arrived ? 0 : direct.rudder,
+      rudder: direct.arrived ? 0 : helmRudder(ship.headingRad, ship.yawRateRadS, courseRad),
       tack: 0,
       unreachable,
       sails: 'furled',
-      rowing,
+      rowing: this.correction === undefined ? rowing : !direct.arrived && !pivotFirst(ship, cond, courseRad),
     };
   }
 
@@ -406,6 +466,7 @@ export class TackPlanner {
       this.departure = null;
       this.checkAt = -Infinity;
     }
+    if ((now >= this.checkAt && now >= this.correctUntil) || this.manualSails) this.correction = undefined;
     const underOars = ship.sails === 'furled' && (sweepOrder ?? sweepsOrdered(ship.rowing));
     const close = this.channel && !this.manualSails;
     const holdDirect = underOars || (!this.manualSails && this.sailDirect);
@@ -425,8 +486,7 @@ export class TackPlanner {
     let rowing = this.departure ? true : sweepOrder;
     // Turn with opposing sweeps first. Pulling immediately would carry the
     // stern around a wide arc and can wedge a departing ship against its quay.
-    if (close && Math.abs(angleDelta(ship.headingRad, direct.bearingRad)) > (movement.channelTurnDeg * Math.PI) / 180)
-      rowing = false;
+    if (close && !this.departure && pivotFirst(ship, cond, direct.bearingRad)) rowing = false;
     const stalled = this.stalled(direct.distanceM, now);
     const tackCourse = (side: number) => wrapAngle(wind.fromRad + side * this.angle);
     const course = () =>
@@ -451,15 +511,24 @@ export class TackPlanner {
           this.since = now;
         }
       }
-      const endpoint = { ...ship, pos: waypoint, headingRad: direct.bearingRad };
+      // Judge the waypoint at approach speed. Squat at today's cruising
+      // speed need not rule out a charted shoal that is safe under oars.
+      const endpoint = {
+        ...ship,
+        pos: waypoint,
+        headingRad: direct.bearingRad,
+        speedMs: this.manualSails ? ship.speedMs : 0,
+      };
       unreachable = !clearAt(endpoint, cond, currentDraft(cond.hull, cond.loadFraction)) || stalled;
-      const preferred = course();
+      const preferred = this.correction ?? course();
       const departing = this.departure;
       if (departing) {
         this.departure = null;
         rowing = sweepOrder ?? false;
       }
-      if (!unreachable && !clearCourse(ship, cond, preferred, waypoint, rowing, !!departing)) {
+      const pivot = close || this.correction !== undefined;
+      if (!unreachable && !clearCourse(ship, cond, preferred, waypoint, pivot ? true : rowing, !!departing, pivot)) {
+        this.correction = undefined;
         // A headwind can leave the ship pivoting in place, swinging its stern into the
         // jetty. The 5.3 m gap to the landing exceeds the coaster's beam.
         const alongside =
@@ -468,27 +537,38 @@ export class TackPlanner {
           (ship.sails !== 'furled' || sweepOrder) &&
           (cond.world?.distanceToLanding?.(ship.pos.x, ship.pos.z) ?? Infinity) < Math.max(6, cond.hull.beamM);
         const run = departing ?? (alongside ? { heading: ship.headingRad, until: now + 30 } : null);
-        if (run && now < run.until && clearCourse(ship, cond, run.heading, waypoint, true)) {
+        if (run && now < run.until && clearCourse(ship, cond, run.heading, waypoint, true, true)) {
           this.departure = run;
           rowing = true;
         } else {
-          // On a direct reach the safer escape may be a small turn on the current tack.
-          const first = this.side === 0 ? headingSide : this.side === 1 ? -1 : 1;
-          const candidates: readonly (-1 | 1)[] = [first, first === 1 ? -1 : 1];
-          const safe = candidates.find((side) => {
-            const escape = tackCourse(side);
-            return Math.abs(angleDelta(preferred, escape)) > 1e-6 && clearCourse(ship, cond, escape, waypoint, rowing);
-          });
-          if (safe === undefined) unreachable = true;
-          else {
-            this.side = safe;
-            this.since = now;
-            this.avoidUntil = now + MIN_TACK_SEC;
-          }
+          // A wide tack can take us away from a nearby mark. Keep rowing
+          // in a channel, but try the opposite board first when beating.
+          const coastal = !this.manualSails && !!cond.world?.signedDistance;
+          const tryOars = () => coastal && this.rowClear(ship, waypoint, cond, direct.bearingRad, now);
+          const tryBoard = () => {
+            if (coastal && underOars) return false;
+            const first = this.side === 0 ? headingSide : this.side === 1 ? -1 : 1;
+            const candidates: readonly (-1 | 1)[] = [first, first === 1 ? -1 : 1];
+            for (const side of candidates) {
+              const escape = tackCourse(side);
+              if (Math.abs(angleDelta(preferred, escape)) > 1e-6 && clearCourse(ship, cond, escape, waypoint, rowing)) {
+                this.side = side;
+                this.since = now;
+                this.avoidUntil = now + MIN_TACK_SEC;
+                return true;
+              }
+            }
+            return false;
+          };
+          unreachable = direct.mustTack ? !tryBoard() && !tryOars() : !tryOars() && !tryBoard();
         }
       }
     }
-    const courseRad = this.departure?.heading ?? course();
+    const courseRad = this.correction ?? this.departure?.heading ?? course();
+    if (this.correction !== undefined) {
+      rowing = !pivotFirst(ship, cond, courseRad);
+      ship = { ...ship, sails: 'furled' };
+    }
     return {
       ...direct,
       tack: this.side,

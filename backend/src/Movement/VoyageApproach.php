@@ -7,7 +7,7 @@ namespace App\Movement;
 /** Time the same changes of sail as the local pilot, inside a server voyage step. */
 final class VoyageApproach
 {
-    private readonly float $coastSec;
+    public readonly float $coastSec;
     private readonly float $reefAtM;
 
     public function __construct(
@@ -27,11 +27,16 @@ final class VoyageApproach
         return $this->voyage->groundScale * $this->coastSec * max(0.0, $speed - $this->tuning->stopSpeedMs);
     }
 
+    /** A diversion on the last leg must also respect the stopping point. */
+    public function brakingDistanceReached(Pose $p, float $distance): bool
+    {
+        return $distance <= max($this->tuning->stopRadiusM, $this->runOut($p->v) + 0.1);
+    }
+
     public function trim(Intent $order, Pose $p, float $distance, bool $starting, bool $channel): Intent
     {
         if ($distance <= $this->reefAtM) {
             $turn = abs(Sailing::angleDelta($p->h, deg2rad($order->headingDeg)));
-            $short = $distance - $this->runOut($p->v);
             // Within the stopping distance, take all way off. Leave the helm alone
             // inside the circle so a slight overrun doesn't spin the ship around.
             if ($distance <= $this->tuning->stopRadiusM) {
@@ -39,7 +44,7 @@ final class VoyageApproach
             }
             // The channel planner already pivots on opposed sweeps before pulling.
             $lineUp = !$channel && $distance <= $this->runOut($this->hull->maxSpeedMs) && $turn > M_PI / 12;
-            if ($short <= 0.1 || $lineUp) {
+            if ($this->brakingDistanceReached($p, $distance) || $lineUp) {
                 return new Intent(0, $order->headingDeg, 'furled', false);
             }
             // A turn can shorten the coast. Finish the last few metres under sweeps.
@@ -64,7 +69,8 @@ final class VoyageApproach
     {
         $total = Trajectory::durationMs($legs);
         $reach = $total / 1000 * $this->voyage->groundScale * max($p->v, $this->hull->maxSpeedMs);
-        if (0 === $total || $distance > $reach + ($final ? $this->reefAtM : 0)) {
+        $liningUp = 'furled' === $order->sails && !$order->rowing && $p->v < 0.8;
+        if (0 === $total || (!$liningUp && $distance > $reach + ($final ? $this->reefAtM : 0))) {
             return $total;
         }
         $coasting = $final && 'furled' === $order->sails && !$order->rowing;
@@ -79,6 +85,13 @@ final class VoyageApproach
             $turnMs += $leg->ms;
         }
         if ($turnMs > 0) {
+            // While slowing down, repeatedly re-aiming at the same mark can
+            // produce ever smaller turns. Check the coast through one full
+            // sample before steering again. A stationary pivot still ends on time.
+            if ($coasting && $p->v > $this->tuning->stopSpeedMs) {
+                $turnMs = max($turnMs, $this->tuning->coastSampleMs);
+            }
+
             return min($total, $turnMs);
         }
         if (!$final || $coasting) {

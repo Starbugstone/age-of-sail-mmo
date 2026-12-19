@@ -6,6 +6,7 @@ namespace App\Tests\Unit\Movement;
 
 use App\Movement\CoastGuard;
 use App\Movement\Intent;
+use App\Movement\MovementData;
 use App\Movement\MovementException;
 use App\Movement\MovementWind;
 use App\Movement\Plan;
@@ -120,16 +121,133 @@ final class HarbourPilotTest extends TestCase
         $this->sail(new Pose($last['x'], $last['z'], $heading, 0), $inward, false);
     }
 
+    public function testThePilotLinesUpBeforeGatheringWayAndCorrectsDriftAtAHeadland(): void
+    {
+        // The straight legs pass validation, but the original wide turns
+        // stopped at the coast off Istanbul and on approach to Valencia.
+        $this->sail(new Pose(1224321, 333960, -M_PI / 4, 0), [
+            ['x' => 1225316, 'z' => 333876],
+        ], false);
+        $this->sail(new Pose(-1342958, 163797, -2.2205105668876253, 0), [
+            ['x' => -1343445, 'z' => 163427],
+            ['x' => -1342979, 'z' => 162578],
+        ], false);
+    }
+
+    public function testFastOpenApproachShedsWayBeforeTheBarcelonaBend(): void
+    {
+        $data = MovementFixtures::data();
+        $hull = $data->hull('hero-merchant') ?? throw new \LogicException();
+        $pilot = $this->pilot($data);
+        $start = new Pose(-1124581, 375624, 2.1546293923, 0);
+        $route = [
+            ['x' => -1124248.0, 'z' => 375404.0],
+            ['x' => -1124252.0, 'z' => 374790.0],
+        ];
+        $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $start, $route, 'full', $hull->id, 1000);
+        // Under sail the unblocked first step used to leave 3.53 m/s of
+        // momentum towards the quay, too much to clear it on the next turn.
+        $step = $pilot->step($course, VoyageCheckpoint::start($course));
+        self::assertSame('reefed', $step->legs[0]->drive);
+        self::assertSame('oars', $step->legs[1]->drive);
+        self::assertLessThan($hull->rowingSpeedMs, $step->next->pose->v);
+        self::assertSame(0, $step->next->index);
+        $this->sail($start, $route, false);
+    }
+
+    public function testAStationaryTurnOffSeteResumesDriveBeforeTheNextStep(): void
+    {
+        $data = MovementFixtures::data();
+        $start = new Pose(-991532, 600334, deg2rad(155), 0);
+        $route = [['x' => $start->x, 'z' => $start->z - 5000]];
+        $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $start, $route, 'full', 'hero-merchant', 1000);
+        $step = $this->pilot($data)->step($course, VoyageCheckpoint::start($course));
+        self::assertSame('furled', $step->legs[0]->drive);
+        self::assertGreaterThan(50.0, $step->next->sailedM);
+    }
+
+    public function testShippingTheOarsKeepsTheSameClearanceAlongTheSeteBreakwater(): void
+    {
+        $data = MovementFixtures::data();
+        $pilot = $this->pilot($data);
+        $heading = deg2rad(161.501);
+        $start = new Pose(-991079.858, 601178.629, $heading, 0.3);
+        $route = [['x' => $start->x + 100 * sin($heading), 'z' => $start->z + 100 * cos($heading)]];
+        $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $start, $route, 'full', 'hero-merchant', 1000);
+        // Reapplying a powered correction at the braking point used to
+        // generate 32 consecutive one-millisecond legs and overshoot the mark.
+        $step = $pilot->step($course, VoyageCheckpoint::start($course));
+        self::assertSame(['oars', 'furled'], array_map(static fn ($leg) => $leg->drive, $step->legs));
+        self::assertLessThan(100.0, $step->next->sailedM);
+        $finish = $pilot->step($course, $step->next);
+        self::assertSame(VoyageCheckpoint::ARRIVED, $finish->next->status);
+        self::assertEqualsWithDelta(100, $finish->next->sailedM, 1);
+    }
+
+    public function testABrigCanStillTurnWhileBrakingIntoBeirut(): void
+    {
+        $this->sail(new Pose(1799288, -456124, -1.1071487177940904, 5), [
+            ['x' => 1799212.0, 'z' => -456086.0],
+        ], false);
+    }
+
+    public function testEmergencyBrakingPreservesMomentumToTheLastClearSample(): void
+    {
+        $data = MovementFixtures::data();
+        $pilot = $this->pilot($data);
+        $start = new Pose(-1124216.21, 375383, 2.1546293923, 3.535);
+        $route = [['x' => -1124252.0, 'z' => 374790.0]];
+        $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $start, $route, 'full', 'hero-merchant', 1000);
+        $cp = VoyageCheckpoint::start($course);
+        $step = $pilot->step($course, $cp);
+        self::assertSame(VoyageCheckpoint::STOPPED, $step->next->status);
+        self::assertSame('furled', $step->legs[0]->drive);
+        self::assertGreaterThan(0.0, $step->next->sailedM);
+        $moving = $pilot->plan($course, $cp, 1, 1, 1)->evaluate($cp->t + 500);
+        self::assertGreaterThan(0.0, $moving->v);
+        self::assertLessThan($start->v, $moving->v);
+        $p = $step->next->pose;
+        self::assertGreaterThanOrEqual(30.0, $data->coastGuard()->clearance($p->x, $p->z, 50.0));
+    }
+
+    public function testAnUnavoidableBankHoldsAtTheLastVerifiedPose(): void
+    {
+        $data = MovementFixtures::data();
+        $hull = $data->hull('hero-merchant') ?? throw new \LogicException();
+        $pilot = $this->pilot($data);
+        // Already moving straight at the breakwater when the new course is set.
+        $start = new Pose(-991053.206, 601098.969, deg2rad(251.501), 5);
+        $route = (new StraightRouteLegs($data))->route($start, [['x' => -991014.0, 'z' => 601007.0]], $hull);
+        $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $start, $route, 'full', $hull->id, 1000);
+        $from = VoyageCheckpoint::start($course);
+        $step = $pilot->step($course, $from);
+        self::assertSame(VoyageCheckpoint::STOPPED, $step->next->status);
+        self::assertSame(CoastGuard::COAST, $step->next->end);
+        self::assertSame([], $step->legs);
+        $plan = $pilot->plan($course, $from, 1, 1, 1);
+        self::assertSame('furled', $plan->intent->sails);
+        self::assertFalse($plan->intent->rowing);
+        self::assertSame(0.0, $step->next->pose->v);
+        self::assertSame($start->x, $step->next->pose->x);
+        self::assertSame($start->z, $step->next->pose->z);
+    }
+
+    private function pilot(MovementData $data): VoyageEvaluator
+    {
+        $db = $this->createStub(Connection::class);
+        $db->method('fetchAllAssociative')->willReturn([]);
+        $weather = new RegionalWeather(new WeatherRegions(MovementFixtures::sharedDataDir()), new WeatherStore($db), 1000);
+
+        return new VoyageEvaluator($data, new MovementWind($data, $weather));
+    }
+
     /** @param non-empty-list<array{x: float,z: float}> $outward */
     private function sail(Pose $start, array $outward, bool $departing): void
     {
         $data = MovementFixtures::data();
         $guard = $data->coastGuard();
         $hull = $data->hull('hero-merchant') ?? throw new \LogicException();
-        $db = $this->createStub(Connection::class);
-        $db->method('fetchAllAssociative')->willReturn([]);
-        $weather = new RegionalWeather(new WeatherRegions(MovementFixtures::sharedDataDir()), new WeatherStore($db), 1000);
-        $pilot = new VoyageEvaluator($data, new MovementWind($data, $weather));
+        $pilot = $this->pilot($data);
         $route = (new StraightRouteLegs($data))->route($start, $outward, $hull);
         $course = new VoyageCourse(1, $data->seaSceneId(), 1, MovementFixtures::T0, $start, $route, 'full', $hull->id, 1000);
         $cp = VoyageCheckpoint::start($course);

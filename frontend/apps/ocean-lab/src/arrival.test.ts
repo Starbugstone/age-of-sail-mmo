@@ -43,12 +43,14 @@ it.each([
   { offset: 28, speedMs: 8 },
   { offset: 0, speedMs: 0 },
   { offset: 0, speedMs: 8, resume: true },
-])('rows clear of the jetty before turning %o', ({ offset, speedMs, resume }) => {
+  { offset: 0, speedMs: 8, coastal: true },
+])('rows clear of the jetty before turning %o', ({ offset, speedMs, resume, coastal }) => {
   const pilot = new TackPlanner(bestUpwindAngle(base.hull));
   const target = { x: -900, z: -1200 };
   const world = {
     bounds: { minX: -2000, maxX: 2000, minZ: -2000, maxZ: 2000 },
     elevationAt: () => -20,
+    signedDistance: coastal ? () => -150 : undefined,
     obstructionAt: (x: number, z: number) => (Math.abs(x) <= 18 && z >= 5.3 && z <= 10.7 ? 1 : -Infinity),
     distanceToLanding: (x: number, z: number) => Math.hypot(Math.max(0, Math.abs(x) - 18), 5.3 - z),
   };
