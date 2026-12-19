@@ -223,7 +223,9 @@ describe('coastal trading', () => {
     // merchant has called at the epoch; by then the calls of the last half-hour are on the stalls.
     clock.mockReturnValue(1800000);
     const next = soloMarket(store, town);
-    expect(next.stock.grain).toBe(line.target - 100 + line.flow + soloMerchant(town.id, 'grain', line.target, 1800000));
+    expect(next.stock.grain).toBe(
+      line.target - 100 + line.flow - 5 + soloMerchant(town.id, 'grain', line.target, 1800000),
+    );
     expect(quote(next.lines!.grain!, next.stock.grain!, 'buy', 1)).toBe(unitPrice(line, 'buy', next.stock.grain));
   });
 

@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted } from 'vue';
+import { bulletin, foodNewsKey, merchantReport, foodLabel } from './foodNews';
+import { computed, ref, watch, onMounted, inject } from 'vue';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
 import { allowsChallenge, challengeTarget, npcReply } from './encounters';
@@ -58,17 +59,30 @@ watch([selected, flag, () => target.value?.id], () => {
 onMounted(() => dialog.value?.showModal());
 const hull = (id: string) =>
   id === 'lateen-coaster' ? 'Lateen coaster' : id === 'three-mast-trader' ? 'Three-masted trader' : 'Brig';
+const journal = inject(foodNewsKey, null);
+function localReport(port?: string, at?: number) {
+  if (!port || at === undefined) return '';
+  const now = props.ship.utcMs;
+  const news = merchantReport(props.store, port, at, now);
+  if (!news) return '';
+  journal?.update([news], now);
+  return ' ' + bulletin(news) + ' ' + foodLabel(news, now);
+}
 async function greet() {
   const c = target.value;
   if (!c || busy.value || tooFar.value) return;
   if (c.kind === 'NPC' && !props.ship.epoch) {
     report.value = npcReply(c, flag.value, false, exposed.value);
+    if (ally.value && c.passage?.faction === 'Merchants')
+      report.value += localReport(c.passage.port, c.passage.departedAt);
     return;
   }
   if (!props.ship.epoch) return;
   busy.value = true;
   try {
     const response = await hail(c.id, props.ship.epoch);
+    if (props.guest && response.news && response.departure)
+      response.news += localReport(response.departure.port, response.departure.observedAt);
     if (response.bookChange && response.news) emit('news', response.news);
     if (target.value?.id === c.id)
       report.value =

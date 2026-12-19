@@ -14,7 +14,7 @@ type Statement = {
 type Transfer = { side: 'deposit' | 'withdraw'; commandId: string; epoch: number; amountMinor: number };
 const dialog = ref<HTMLDialogElement>();
 const statement = ref<Statement>();
-const pending = ref<Transfer>();
+const pending = ref<{ transfer: Transfer; berth?: string }>();
 const amount = ref('');
 const busy = ref(false);
 const notice = ref('');
@@ -26,16 +26,21 @@ const silver = (n: number) => (n / 100).toFixed(2) + ' silver';
 
 async function refresh(side?: Transfer['side']) {
   if (busy.value) return;
-  const retry = !!pending.value;
   if (side && props.epoch)
-    pending.value = { side, epoch: props.epoch, commandId: newCommandId(), amountMinor: minor.value };
+    pending.value = {
+      transfer: { side, epoch: props.epoch, commandId: newCommandId(), amountMinor: minor.value },
+      berth: props.berth,
+    };
   busy.value = true;
   notice.value = '';
   try {
     if (pending.value) {
-      const { side, ...body } = pending.value;
-      // Boarding clears the server's town visit. Confirm the berth again from the port menu.
-      if (props.berth && !retry) await dock(props.berth, body.epoch);
+      const { side, ...body } = pending.value.transfer;
+      // Once docked, retry only the transfer so a lost receipt can be recovered after the helm expires.
+      if (pending.value.berth) {
+        await dock(pending.value.berth, body.epoch);
+        pending.value.berth = undefined;
+      }
       await read('bank/' + side, body);
       pending.value = undefined;
       amount.value = '';

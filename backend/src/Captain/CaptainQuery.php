@@ -125,7 +125,7 @@ final class CaptainQuery
 
             return [
                 'name' => $commodity['name'] ?? $id,
-                'units' => self::quantity($id, $units),
+                'units' => $this->quantity($id, $units),
                 'massKg' => $units * ($commodity['unitMassKg'] ?? 0),
                 // The dashboard skips the cost query. Only the detail sheet can
                 // distinguish an unrecorded price from one we haven't looked up.
@@ -161,15 +161,15 @@ final class CaptainQuery
             'entrepotSlots' => $slots,
             'receipts' => array_map(fn (array $r): array => [
                 'at' => $r['createdAt'],
-                'action' => self::action($r['command'], $r['response'], $name, $port, $itemName),
+                'action' => $this->action($r['command'], $r['response'], $name, $port, $itemName),
                 'silver' => 0 === $r['silverDeltaMinor'] ? '—' : ($r['silverDeltaMinor'] > 0 ? '+' : '−').$money(abs($r['silverDeltaMinor'])),
             ], $this->store->receiptsOf($state->id, null, self::RECEIPTS)),
         ];
     }
 
-    private static function quantity(string $id, int $units): int|string
+    private function quantity(string $id, int $units): int|string
     {
-        return 'fresh-fish' === $id ? $units.(1 === $units ? ' crate' : ' crates') : $units;
+        return isset($this->catalog->fish()[$id]) ? $units.(1 === $units ? ' crate' : ' crates') : $units;
     }
 
     /**
@@ -178,12 +178,20 @@ final class CaptainQuery
      * @param \Closure(string): string $port
      * @param \Closure(string): string $itemName
      */
-    private static function action(string $command, array $r, \Closure $name, \Closure $port, \Closure $itemName): string
+    private function action(string $command, array $r, \Closure $name, \Closure $port, \Closure $itemName): string
     {
         $str = static fn (string $k): string => \is_scalar($r[$k] ?? null) ? (string) $r[$k] : '';
 
+        $fish = $str('commodity') ?: 'fresh-fish';
+
         return match ($command) {
             'create' => 'Captain commissioned',
+            'commission' => 'Commissioned captain',
+            'deposit' => '' !== $str('settlementId') ? 'Deposited to fleet bank at '.$port($str('settlementId')) : 'Deposited to fleet bank',
+            'withdraw' => '' !== $str('settlementId') ? 'Withdrew from fleet bank at '.$port($str('settlementId')) : 'Withdrew from fleet bank',
+            'market_note' => isset($r['entries'])
+                ? \sprintf('Exchanged market notes (%d %s)', (int) $str('entries'), 1 === (int) $str('entries') ? 'port' : 'ports')
+                : 'Offered market notes',
             'toll' => match ($str('action')) {
                 'cargo' => 'Lost cargo to '.$str('patrol'),
                 'pay' => 'Paid pirate toll to '.$str('patrol'),
@@ -198,9 +206,9 @@ final class CaptainQuery
             }, (int) $str('change')),
             'fishing' => 'cast' === $str('side')
                 ? ('' !== $str('groundName') ? 'Cast nets at '.$str('groundName') : 'Cast nets')
-                : 'Hauled '.self::quantity('fresh-fish', (int) $str('units')).' of fresh fish'.('' !== $str('groundName') ? ' at '.$str('groundName') : ''),
-            'market' => \sprintf('%s %s %s at %s', 'buy' === $str('side') ? 'Bought' : 'Sold', self::quantity($str('commodity'), (int) $str('units')), ('fresh-fish' === $str('commodity') ? 'of ' : '').mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
-            'transfer' => \sprintf('store' === $str('side') ? 'Stored %s %s%s in the entrepôt at %s' : 'Took %s %s%s from the entrepôt at %s', self::quantity($str('commodity'), (int) $str('units')), 'fresh-fish' === $str('commodity') ? 'of ' : '', mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
+                : 'Hauled '.$this->quantity($fish, (int) $str('units')).' of '.mb_strtolower($name($fish)).('' !== $str('groundName') ? ' at '.$str('groundName') : ''),
+            'market' => \sprintf('%s %s %s at %s', 'buy' === $str('side') ? 'Bought' : 'Sold', $this->quantity($str('commodity'), (int) $str('units')), (isset($this->catalog->fish()[$str('commodity')]) ? 'of ' : '').mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
+            'transfer' => \sprintf('store' === $str('side') ? 'Stored %s %s%s in the entrepôt at %s' : 'Took %s %s%s from the entrepôt at %s', $this->quantity($str('commodity'), (int) $str('units')), isset($this->catalog->fish()[$str('commodity')]) ? 'of ' : '', mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
             'refit' => \sprintf('Fitted %s at %s', mb_strtolower($itemName($str('itemId'))), $port($str('settlementId'))),
             default => ucfirst($command),
         };

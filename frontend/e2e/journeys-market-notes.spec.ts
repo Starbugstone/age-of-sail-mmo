@@ -50,8 +50,8 @@ test('journeys-market-notes keeps the giver and docking time across two browsers
     await receiver.getByText('News & notes', { exact: true }).click();
     const notes = receiver.getByRole('dialog', { name: 'Market notes' });
     await notes.getByText('Accept gift').click();
-    await expect(notes).toContainText('shared Captain ' + giver, { timeout: 30000 });
-    expect(await entry(receiver)).toEqual({ ...original, source: 'shared', sourceRef: 'Captain ' + giver });
+    await expect(notes).toContainText('shared ' + giver, { timeout: 30000 });
+    expect(await entry(receiver)).toEqual({ ...original, source: 'shared', sourceRef: giver });
   } finally {
     await other.close();
   }

@@ -1,6 +1,12 @@
 {
   "version": 1,
   "note": "Lab test commodities (docs/decisions.md 2026-12-09). unitMassKg is the mass of one traded unit in the hold; it drives the hull's cargo load fraction.",
+  "offshoreCatches": {
+    "bank": { "id": "sea-bream", "name": "Sea bream", "bonusMinor": 25 },
+    "shoal": { "id": "bluefin-tuna", "name": "Bluefin tuna", "bonusMinor": 50 },
+    "trolling-lane": { "id": "swordfish", "name": "Swordfish", "bonusMinor": 100 },
+    "lamp": { "id": "shrieking-eels", "name": "Shrieking Eels", "bonusMinor": 150 }
+  },
   "commodities": [
     {
       "id": "grain",

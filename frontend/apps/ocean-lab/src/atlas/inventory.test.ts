@@ -2,13 +2,18 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { inventoryPage, transferLimit } from './inventory';
 import {
-  commodities,
+  cargoGoods,
+  boardLine,
+  posted,
+  lotLimits,
   costAfter,
   costRecorded,
   goodsById,
   landFish,
   mass,
+  nthUnit,
   paidEach,
+  priceHolds,
   quote,
   soloInventory,
   soloMarket,
@@ -37,6 +42,50 @@ describe('Mediterranean inventory', () => {
     const next = soloMarket(store, port, { ...transfer, side: 'withdraw', commandId: 'reload' });
     expect(next.hold).toEqual(before.hold);
     expect(next.cost?.hold).toEqual(before.cost?.hold);
+  });
+  it('keeps harder catches separate and adds their bonuses to the same live fish quote', () => {
+    const store = memoryStore();
+    const port = findTowns('Venice')[0]!;
+    const now = Date.UTC(2026, 11, 13, 20);
+    const fish = [
+      ['reef', 'fresh-fish', 0],
+      ['bank', 'sea-bream', 25],
+      ['shoal', 'bluefin-tuna', 50],
+      ['trolling-lane', 'swordfish', 100],
+      ['lamp', 'shrieking-eels', 150],
+    ] as const;
+    for (const [kind] of fish) landFish(store, 4, kind);
+    const manifest = soloInventory(store);
+    expect(mass(manifest.hold)).toBe(500);
+    expect(inventoryPage(manifest.hold, 0).stacks.map((s) => s.item.id)).toEqual(fish.map(([, id]) => id));
+    const initial = soloMarket(store, port, undefined, now);
+    const start = initial.stock['fresh-fish']!;
+    let previous = 0;
+    for (const [, id, bonus] of fish) {
+      const line = boardLine(initial, id)!;
+      const price = quote(line, start, 'sell', 3)!;
+      expect(price).toBeGreaterThan(previous);
+      previous = price;
+      expect(posted(initial, id)!.sell).toBe(posted(initial, 'fresh-fish')!.sell + bonus);
+      expect(manifest.cost!.hold[id]).toBe(0);
+      const order = { commodity: id, units: 3, epoch: 0, commandId: 'fish-sale' };
+      if (bonus) {
+        expect(lotLimits(initial, line, goodsById.get(id)!)).toMatchObject({ buy: 0, sell: 4 });
+        expect(priceHolds(line, start, 'buy', 1)).toBe(0);
+        expect(nthUnit(line, start, 'buy', 1)).toBeNull();
+        expect(() => soloMarket(store, port, { ...order, side: 'buy', maxTotal: 9999 }, now)).toThrow(/does not trade/);
+      }
+      const before = soloMarket(store, port, undefined, now);
+      const stock = before.stock['fresh-fish']!;
+      const total = quote(before.lines!['fresh-fish']!, stock, 'sell', 3)! + 3 * bonus;
+      const sell = { ...order, side: 'sell' as const, minTotal: total };
+      expect(() => soloMarket(store, port, { ...sell, minTotal: total + 1 }, now)).toThrow(/limit/);
+      const after = soloMarket(store, port, sell, now);
+      expect(after.purse).toBe(before.purse + total);
+      expect(after.hold[id]).toBe(1);
+      expect(after.stock['fresh-fish']).toBe(stock + 3);
+    }
+    expect(soloMarket(store, port, undefined, now).stock['fresh-fish']).toBe(start + 15);
   });
   it('shows an unrecorded paid price as zero without writing it back', () => {
     const store = memoryStore();
@@ -153,6 +202,6 @@ describe('Mediterranean inventory', () => {
   it('has a named square icon for every traded good', () => {
     const sprite = readFileSync(new URL('../../public/assets/cargo.svg', import.meta.url), 'utf8');
     const icons = Array.from(sprite.matchAll(/<symbol id="([^"]+)"/g), (m) => m[1]);
-    expect(icons.sort()).toEqual(commodities.map((c) => c.id).sort());
+    expect(icons.sort()).toEqual(cargoGoods.map((c) => c.id).sort());
   });
 });

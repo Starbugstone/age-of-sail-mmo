@@ -5,14 +5,17 @@ declare(strict_types=1);
 namespace App\Market;
 
 /**
- * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,cause?:string}
+ * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,cause?:string,bonusMinor?:int,substituteBp?:int}
+ *
+ * @phpstan-import-type Listing from PortMarket as PortMarketListing
+ *
  * @phpstan-type Band 'scarce'|'low'|'plenty'
  * @phpstan-type PublicQuote array{buy:int,sell:int,stockBand:Band,roomBand:Band,cause?:string}
  *
  * @phpstan-import-type Stream from MerchantSupply
  *
  * @phpstan-type Leads array{rangeKm:int,evaluate:int,nearby:int,keep:int}
- * @phpstan-type Rules array{hub:array{ordinarySwing:int,tradeSwing:int,extraBias:int},freight:array{peakHours:int,durationHours:int,capPercent:int},stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
+ * @phpstan-type Rules array{foodTrial:array{shortPercent:int,maxPremium:int,rationPercent:int},hub:array{ordinarySwing:int,tradeSwing:int,extraBias:int},freight:array{peakHours:int,durationHours:int,capPercent:int},stockBands:array{lowAtPercent:int,plentyAtPercent:int},merchants:array{windowSeconds:int,lotPercent:int,recoveryCallsPerDay:int},tiers:list<array{name:string,reserve:int,swing:int,flow:int}>,baseMinor:array<string,int>,tickSeconds:int,spread:int,stepCapPercent:int,orderTolerancePercent:int,startingPurseMinor:int,leads:Leads}
  * @phpstan-type Good array{id:string,name:string,unitMassKg:int,class:string,baseMinor:int,reservePercent:int,makerReserve?:int}
  * @phpstan-type Trade array{export:string,import:string,staples:list<string>,makes:list<string>,wants:list<string>,traffic?:array<string,int>,premium?:array<string,int>}
  */
@@ -29,6 +32,10 @@ final class MarketRules
     private array $mass = [];
     /** @var array<string,string> */
     private array $names = [];
+    /** @var array<string,string> ground kind to cargo id */
+    private array $catches = ['reef' => 'fresh-fish'];
+    /** @var array<string,int> extra soldi per crate, only for caught cargo */
+    private array $bonuses = [];
     /** @var array<string,Good> speciality and luxury goods, in catalogue order after the staples */
     private array $goods = [];
     /** @var array<string,Trade> */
@@ -38,6 +45,7 @@ final class MarketRules
     private int $produceBias;
     private int $wantBias;
     private string $version;
+    private FishingBoats $boats;
     private RegionalEvents $events;
     /** @var array<string,array<string,Line>> lines before events, by port and rank */
     private array $base = [];
@@ -53,7 +61,8 @@ final class MarketRules
         /** @var Rules $rules */
         $rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/coastal-markets.json'), true, 32, \JSON_THROW_ON_ERROR);
         $this->rules = $rules;
-        /** @var array{commodities:list<array{id:string,name:string,unitMassKg:int}>} $data */
+        $this->boats = new FishingBoats($sharedDataDir, new \App\Movement\MovementData($sharedDataDir));
+        /** @var array{commodities:list<array{id:string,name:string,unitMassKg:int}>,offshoreCatches:array<string,array{id:string,name:string,bonusMinor:int}>} $data */
         $data = json_decode((string) file_get_contents($sharedDataDir.'/economy/commodities.json'), true, 32, \JSON_THROW_ON_ERROR);
         foreach ($data['commodities'] as $c) {
             $this->mass[$c['id']] = $c['unitMassKg'];
@@ -68,6 +77,18 @@ final class MarketRules
             $this->mass[$good['id']] = $good['unitMassKg'];
             $this->names[$good['id']] = $good['name'];
         }
+        $previous = 0;
+        foreach (['bank', 'shoal', 'trolling-lane', 'lamp'] as $kind) {
+            $catch = $data['offshoreCatches'][$kind];
+            $id = $catch['id'];
+            if (isset($this->mass[$id]) || $catch['bonusMinor'] <= $previous) {
+                throw new \LogicException('Each harder ground needs a distinct catch and a larger sale bonus.');
+            }
+            $this->catches[$kind] = $id;
+            $this->mass[$id] = $this->mass['fresh-fish'];
+            $this->names[$id] = $catch['name'];
+            $previous = $this->bonuses[$id] = $catch['bonusMinor'];
+        }
         $this->produceBias = $goods['produceBias'];
         $this->wantBias = $goods['wantBias'];
         /** @var array{towns:array<string,Trade>,freight:array<int,array<int,int>>} $ports */
@@ -76,7 +97,8 @@ final class MarketRules
         $this->freight = $ports['freight'];
         $events = (string) file_get_contents($sharedDataDir.'/economy/market-events.json').file_get_contents($sharedDataDir.'/economy/market-regions.json');
         $this->events = new RegionalEvents($sharedDataDir, $marketEventSeed, $marketEvents);
-        $this->version = substr(md5($catalogue.$table.$events.json_encode($this->rules, \JSON_THROW_ON_ERROR).($marketEventSeed ?? 'public').($marketEvents ? '' : 'calm')), 0, 12);
+        $routes = file_get_contents($sharedDataDir.'/world/mediterranean/fishing-boats.json').file_get_contents($sharedDataDir.'/world/mediterranean/fishing-grounds.json').file_get_contents($sharedDataDir.'/economy/lab-trade.json');
+        $this->version = substr(md5($routes.json_encode($data['offshoreCatches'], \JSON_THROW_ON_ERROR).$catalogue.$table.$events.json_encode($this->rules, \JSON_THROW_ON_ERROR).($marketEventSeed ?? 'public').($marketEvents ? '' : 'calm')), 0, 12);
     }
 
     /** The container's factory: the schedule seed from MARKET_EVENT_SEED (see eventSeed()). */
@@ -127,6 +149,27 @@ final class MarketRules
     public function known(string $id): bool
     {
         return isset($this->mass[$id]);
+    }
+
+    public function catchId(string $kind): string
+    {
+        return $this->catches[$kind] ?? throw new \LogicException('Unknown fishing ground kind.');
+    }
+
+    /** Offshore catches sell into the same stock as ordinary fish. */
+    public function stockId(string $id): string
+    {
+        return isset($this->bonuses[$id]) ? 'fresh-fish' : $id;
+    }
+
+    /**
+     * @param Line $line
+     *
+     * @return Line
+     */
+    public function cargoLine(array $line, string $id): array
+    {
+        return isset($this->bonuses[$id]) ? [...$line, 'bonusMinor' => $this->bonuses[$id]] : $line;
     }
 
     public function name(string $id): string
@@ -186,7 +229,9 @@ final class MarketRules
 
     public function baseMinor(string $id): int
     {
-        return $this->goods[$id]['baseMinor'] ?? $this->rules['baseMinor'][$id] ?? 0;
+        $stock = $this->stockId($id);
+
+        return ($this->goods[$stock]['baseMinor'] ?? $this->rules['baseMinor'][$stock] ?? 0) + ($this->bonuses[$id] ?? 0);
     }
 
     public function unitMassKg(string $id): int
@@ -357,6 +402,141 @@ final class MarketRules
     }
 
     /**
+     * Start untouched food together, injecting each old independent balance at its own tick.
+     * Untouched stores warm up for a day before any delay that can still affect them.
+     *
+     * @param array<string,array<string,mixed>> $rows
+     * @param callable(int):int|null            $unloadingDelay
+     *
+     * @return array<string,int>
+     */
+    public function food(string $port, int $rank, int $tick, array $rows, ?callable $unloadingDelay = null): array
+    {
+        $base = $this->calmLines($port, $rank);
+        $region = $this->events->region($port);
+        $units = $start = [];
+        foreach (FoodStores::IDS as $id) {
+            if (!isset($base[$id])) {
+                continue;
+            }
+            $units[$id] = $base[$id]['target'];
+            if (!empty($rows[$id])) {
+                $start[$id] = min($tick, max($tick - self::MAX_CATCHUP_TICKS, (int) ($rows[$id]['tick'] ?? $tick)));
+            }
+        }
+        if (!$units) {
+            return [];
+        }
+        $from = $start ? min($start) : $tick;
+        $warm = !$start || count($start) < count($units) || max($start) !== $from;
+        if ($warm) {
+            $from = max(0, $from - 48);
+        }
+        $ramp = $this->events->recoveryTicks();
+        $delays = $this->events->foodDelays($port, $rank, $from - $ramp, $tick + 1);
+        if ($warm && $delays) {
+            $from = max(0, min($from, $delays[0][0] - 48));
+        }
+        $export = $this->trade($port)['export'];
+        $delay = 0;
+        $changes = $lines = [];
+        foreach ($units as $id => $balance) {
+            $changes[$id] = array_flip($this->events->changes($region, $id, $from, $tick));
+        }
+        $steady = !$delays && !$start && !$this->boats->serves($port) && !array_filter($changes);
+        for ($at = $from; $at <= $tick; ++$at) {
+            $before = $units;
+            $reserve = 0;
+            foreach ($units as $id => $balance) {
+                $active = isset($start[$id]) && $start[$id] <= $at;
+                $row = $active ? $rows[$id] : [];
+                if (($start[$id] ?? null) === $at) {
+                    $units[$id] = (int) $row['units'] - (int) ($row['merchant_flow'] ?? 0);
+                }
+                if ($at < $tick) {
+                    if ($at === $from || isset($changes[$id][$at]) || ($start[$id] ?? null) === $at) {
+                        $line = $this->shifted($base[$id], $this->events->shift($region, $id, $at));
+                        $lines[$id] = FoodStores::policy($line, $row);
+                    }
+                    $reserve += $lines[$id]['target'];
+                }
+            }
+            if ($at === $tick) {
+                break;
+            }
+            if (isset($delays[$delay]) && $at >= $delays[$delay][1] + $ramp) {
+                ++$delay;
+            }
+            $elapsed = isset($delays[$delay]) && $at >= $delays[$delay][0] ? $at - $delays[$delay][1] : $ramp;
+            $late = $elapsed < 0;
+            $need = intdiv($reserve * $this->rules['foodTrial']['rationPercent'] + 99, 100);
+            if ($late && 100 * array_sum($units) < $reserve * $this->rules['foodTrial']['shortPercent']) {
+                // Spread partial rations across UTC ticks, including villages eating one unit.
+                $scaled = $need * $this->events->emergencyRationPercent();
+                $need = intdiv(($at + 1) * $scaled, 100) - intdiv($at * $scaled, 100);
+                // Household stores cover the last rations. Never create tradable stock.
+                $need = min($need, max(0, array_sum($units) - intdiv($reserve * $this->events->subsistencePercent(), 100)));
+            }
+            $units = FoodStores::consume($units, $lines, $need);
+            foreach ($lines as $id => $line) {
+                // Only upward replenishment from the hinterland stops. Local production and
+                // explicit admin rates continue, as do fishing and scheduled sea freight.
+                if ($elapsed < $ramp && $id !== $export && $units[$id] < $line['target']
+                    && !(isset($rows[$id]['recovery_units'], $start[$id]) && $start[$id] <= $at)) {
+                    if ($late) {
+                        continue;
+                    }
+                    $line['flow'] = max(1, intdiv($line['flow'] * ($elapsed + 1), $ramp));
+                }
+                $units[$id] = $this->recover($line, $units[$id], 1);
+            }
+            if ($steady && $units === $before) {
+                break;
+            }
+            if (isset($lines['fresh-fish']) && $this->boats->serves($port)) {
+                $landing = $this->tickStartMs($at + 1);
+                $catch = 0;
+                foreach ($unloadingDelay ? [0, SupplyWeather::HEADWIND_MS, SupplyWeather::STORM_MS] : [0] as $wait) {
+                    $scheduled = $landing - $wait;
+                    $unitsDue = $this->boats->landing($port, $this->tick(intdiv($scheduled, 1000)), $scheduled);
+                    if ($unitsDue && (!$unloadingDelay || $unloadingDelay($scheduled) === $wait)) {
+                        $catch += $unitsDue;
+                    }
+                }
+                $units['fresh-fish'] = min(2 * $lines['fresh-fish']['target'], $units['fresh-fish'] + $catch);
+            }
+        }
+
+        return $units;
+    }
+
+    /** @param array<string,PortMarketListing> $list
+     * @return array<string,PortMarketListing>
+     */
+    public function priceFood(array $list): array
+    {
+        $ratios = [];
+        foreach (FoodStores::IDS as $id) {
+            if (isset($list[$id])) {
+                $ratios[$id] = intdiv(10000 * $list[$id]['stock'], $list[$id]['line']['target']);
+            }
+        }
+        foreach ($list as $id => $item) {
+            if (!isset($ratios[$id])) {
+                continue;
+            }
+            $other = $ratios;
+            unset($other[$id]);
+            $list[$id]['line']['substituteBp'] = $other ? max($other) : 0;
+            if (max($ratios) < 100 * $this->rules['foodTrial']['shortPercent']) {
+                $list[$id]['line']['cause'] = 'Famished';
+            }
+        }
+
+        return $list;
+    }
+
+    /**
      * The order total for the units occupying stock slots lo..hi, rounded once against the
      * captain: buys up, sales down. Slot b is the unit that moves the pricing stock between b − 1
      * and b; it is priced at the midpoint, value × (1 + swing% × (target − b + ½) / target), so a
@@ -374,7 +554,24 @@ final class MarketRules
         $den = 20000 * $target;
         $scaled = $line['value'] * $slots * (100 + ($buy ? 1 : -1) * $this->rules['spread']);
 
-        return intdiv($scaled + ($buy ? $den - 1 : 0), $den);
+        // A purchase crosses the worst possible bid for that slot even if another food
+        // is subsequently removed. A sale gets only the shortage left by all substitutes.
+        if (isset($line['substituteBp'])) {
+            $food = $this->rules['foodTrial'];
+            $threshold = $food['shortPercent'] * 100;
+            $other = $buy ? 0 : $line['substituteBp'];
+            for ($slot = $lo; $slot <= $hi; ++$slot) {
+                $full = max($other, intdiv(10000 * ($slot - 1), $target));
+                if ($full >= $threshold) {
+                    break;
+                }
+                $premium = intdiv(100 * $food['maxPremium'] * ($threshold - $full), $threshold);
+                $price = $line['value'] * (200 * $target + $line['swing'] * (2 * ($target - $slot) + 1)) * (100 + ($buy ? 1 : -1) * $this->rules['spread']);
+                $scaled += intdiv($price * $premium, 10000);
+            }
+        }
+
+        return intdiv($scaled + ($buy ? $den - 1 : 0), $den) + ($buy ? 0 : $n * ($line['bonusMinor'] ?? 0));
     }
 
     /**
@@ -444,7 +641,7 @@ final class MarketRules
      */
     public function quote(array $line, int $stock, bool $buy, int $units): ?int
     {
-        if ($units < 1 || ($buy ? $stock < $units : $stock + $units > 2 * $line['target'])) {
+        if ($units < 1 || ($buy && isset($line['bonusMinor'])) || ($buy ? $stock < $units : $stock + $units > 2 * $line['target'])) {
             return null;
         }
 
@@ -460,10 +657,11 @@ final class MarketRules
     /**
      * Merchant units on this line at `nowMs`, from the trading calls of its good at its port.
      *
-     * @param Line             $line
-     * @param iterable<Stream> $streams
+     * @param Line                   $line
+     * @param iterable<Stream>       $streams
+     * @param callable(int):int|null $unloadingDelay
      */
-    public function merchant(array $line, iterable $streams, int $nowMs): int
+    public function merchant(array $line, iterable $streams, int $nowMs, ?callable $unloadingDelay = null): int
     {
         $noise = $this->rules['merchants'];
         $freight = $this->rules['freight'];
@@ -471,7 +669,7 @@ final class MarketRules
         return MerchantSupply::units(
             $streams, MerchantSupply::lot($line['target'], $noise['lotPercent']), $nowMs, $noise['windowSeconds'] * 1000,
             $this->freight, $freight['peakHours'] * 3600000, $freight['durationHours'] * 3600000,
-            intdiv($line['target'] * $freight['capPercent'], 100),
+            intdiv($line['target'] * $freight['capPercent'], 100), $unloadingDelay,
         );
     }
 

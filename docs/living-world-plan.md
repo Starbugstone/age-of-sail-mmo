@@ -204,7 +204,7 @@ Each account keeps one book. A captain who docks writes an exact snapshot of tha
 1. **NPC hail.** Hailing an NPC merchant (`/api/v1/movement/hail/{target}`) adds that ship's last port of call to the book as `source: hail`, with `observed_at` set to when the ship left that port. A rival faction gives nothing, or a deliberately vague line. One entry per ship per voyage, so repeated hails give no extra information.
 2. **Player notes** ([decided](#answers-2026-12-17)). Two players docked in the same port, or within hail range at sea, can give or sell one port entry or the whole book, **only within the same faction**.
    - The faction is that of each **player** (fleet standing from phase 0, with Pirates below zero reputation). It is checked when the offer is made and again when it is accepted, because standing can change in between.
-   - The receiver keeps the original `observed_at` and gets `source: shared` with the giver's display name.
+   - The receiver keeps the original `observed_at` and gets `source: shared` with the giving captain’s name (the account display name for unnamed captains).
    - A sale moves silver between the two captains' purses through the ledger, with an idempotent command key. The seller's own book is unchanged.
    - **Limits against mule accounts** ([decided](#answers-2026-12-17)), in `market-book.json`: a maximum price per note (`noteMaxPriceMinor`), a maximum number of notes **sold** per player per UTC day (`notesSoldPerDay`, default 10) and a maximum number **bought** per player per UTC day (`notesBoughtPerDay`, default 10). Giving a note for free has no silver limit. Every sale writes an audit event so administrators can spot a pattern.
 3. **Rumours.** The tavern in a port lists up to three rumours that give a direction without numbers ("Ragusa is short of timber"). They come from active [regional events](economy.md#regional-market-events) and stock bands within a radius. The text comes from templates in shared data. No LLM.
@@ -449,7 +449,7 @@ For each matched trading call, gradually release the shipment into the buyer's s
 
 Rank-one hubs narrow ordinary swings to 9%. Deepen the existing price bias by 12 percentage points on each side of a trade and allow those lines to swing 35% with stock. Keep distance premiums, spread, small-line step limits, smaller towns and admin overrides. Regional events still shift reserve and value. Compare public-seed event ramps and calm periods on both engines.
 
-**Deterministic trial.** Run `node tools/economy/route-profit.mjs`. Its final table samples 14 days at half-hour intervals from the script's fixed start, with scheduled trading and calm regional conditions. All prices are soldi per unit. Mean freight is the stock difference from disabling matched legs, across all routes at that port. The dump sells three quarters of the reserve, rounded down, at the first sample. Recovery ends at the first tick with the same stock as an untouched twin.
+**Earlier trial without local boats or substitution.** Run `node tools/economy/route-profit.mjs`. Its final table samples 14 days at half-hour intervals from the script's fixed start, with scheduled trading and calm regional conditions. All prices are soldi per unit. Mean freight is the stock difference from disabling matched legs, across all routes at that port. The dump sells three quarters of the reserve, rounded down, at the first sample. Recovery ends at the first tick with the same stock as an untouched twin.
 
 | Port | Good | Median buy / sell | Mean freight units | Sell range | Dump units | Bid before → after | Hours to recover |
 | --- | --- | --- | --- | --- | --- | --- | --- |
@@ -462,13 +462,49 @@ Rank-one hubs narrow ordinary swings to 9%. Deepen the existing price bias by 12
 
 A single sack bought at Alexandria's median ask and sold at Istanbul's median bid leaves 78 soldi before sailing costs. The Istanbul dump cuts that bid by 61. Venice's ordinary grain varies by 3 soldi against 16 at Burano. These are tuning examples, with no passage time or other player traffic.
 
-Šibenik uses its existing fish export without new boats. Kalamata is a **design-only stress test** using `foodTrial` in `coastal-markets.json`. Consumption keeps all stores empty except for the dumped crates, which disappear at the local recovery rate. There is no ask at empty. The trial measures the marginal bid and excludes substitution dynamics and total sale proceeds.
+In that earlier model Šibenik uses its existing fish export. Kalamata is a **design-only stress test** using `foodTrial` in `coastal-markets.json`. Consumption keeps all stores empty except for the dumped crates, which disappear at the local recovery rate. There is no ask at empty. The trial measures the marginal bid and excludes substitution dynamics and total sale proceeds.
 
-**Next slice, fishing and food.** The Mediterranean already has timed player casts at moving grounds, feeding bouts, and 25 kg fresh-fish crates. Schedule separate home–ground–home boats using surveyed routes, hold the chosen mark through the trip and land only on return. Do not count these as inter-port traders or debit player catches. Tie landings to the same season and ground abundance as casts. Test missed trips, midnight and reloads.
+**Fishing and food implemented.** [Town food and local boats](economy.md#fishing-boats-and-town-food) now use the shared fishing calendar, grouped food projection and marginal sale prices. Spoilage remains deferred until server-owned batches preserve age through transfers, with salting and ledger sinks. No convoy delay is inferred from a quiet hour.
 
-Consume a ration budget per town per tick across listed grain, salted fish and fresh fish. Draw more from relatively full stores and redistribute unmet demand among available substitutes. A missing listing contributes neither supply nor need. Trial a premium when even the fullest store is below a quarter reserve, rising linearly to 60% at empty. Reprice as deliveries relieve hunger, including within a bulk sale. Lock the listed food rows in commodity order and advance together under the same receipt. Check split sales, concurrent deliveries, stale quotes and historical reads before enabling. Current hold and store totals have no age. Defer spoilage until server-owned batches preserve age through transfers, with salting and ledger sinks.
+**Measured trial.** Run `php tools/economy/food-trial.php` with backend dependencies installed. Add `--write` to update the shared parity vectors. Over 14 UTC days from 15 December 2026 the 162 boats completed 31,814 trips and landed 131,395 crates. Daylight cancelled 463 lamp trips. PHP and TypeScript check the daily totals by ground type and the balances of seven towns starting empty, with the public regional schedule. These are simulated deliveries before stall capacity limits. Saving balances at four starting ticks and advancing another 17 ticks matched a direct projection in all 4,020 town samples.
 
-Apply regional shifts once before calculating shortage. Phase 6 can record “Famished” or “Grain convoy overdue” in a snapshot when evidence supports it. An overdue convoy needs an explicit delayed service in the schedule. Never infer one from a quiet hour or refresh old notes from live conditions.
+**Natural shortages.** In the original trial, automatic replenishment outpaced meals at every town. None of the 675,360 observations qualified as Famished. The [local cart delays and rationing rules](economy.md#fishing-boats-and-town-food) give towns time to draw down real stocks while boats and merchants continue trading.
+
+Run `php tools/economy/food-balance.php` with backend dependencies installed. The trial samples all 1,005 towns every half hour over the same 14 days. It carries town balances forward from untouched stores and adds scheduled merchant traffic at observation time. There are no player orders, custom assignments or admin overrides. Durations exclude episodes already under way at the start or still open at the end.
+
+| Schedule | Towns affected | Famished at once (min / mean / max) | Complete shortages | Median duration | Longest |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Public seed | 274 | 9 / 19.3 / 32 | 467 | 8 h | 87.5 h |
+| Seed 81 (pass `81` to the script) | 255 | 5 / 18.4 / 32 | 413 | 10 h | 88.5 h |
+
+With the public seed, 12,990 observations (1.92%) qualified as Famished. Only two had no food left. All the affected towns traded fresh fish. Rank 4 accounted for 10,565 famished observations and rank 1 had none. Six hours after a qualifying observation, 8,934 of 12,710 towns were still Famished (70.3%). After twelve hours, 5,809 of 12,373 were (46.9%). Each denominator excludes arrivals beyond the trial. A long shortage contributes more observations than a short one.
+
+**Duration by disruption.** A shortage starts when every listed staple drops below a quarter reserve. It ends as soon as one reaches a quarter. The 326 episodes starting during local interruptions of at most 42 hours or outside an interruption had a median duration of 5 h 45 min. The 124 episodes starting during longer town interruptions had a median of 21 h 15 min. The 17 starting during regional interruptions had a median of 73 hours. The old schedule had an overall median of five hours. Slowing the recovery ramp further from six to nine hours created extra brief episodes and lowered the overall median to 7 h 30 min, so the trial retains six hours.
+
+**Relief passages.** Run `php tools/economy/food-balance.php --voyages | node tools/economy/relief-voyages.mjs` with frontend dependencies installed. The trial uses the game's `arrivalTimes` for a half-loaded brig leaving a major port from rest, following shortest-distance paths along surveyed two-port shipping lanes without stopping. It includes ordinary observations within 300 km and severe ones within 500 km, using the straight-line report radius. Each departure starts on a qualifying half-hour and uses the last half-hour sample at arrival. There were 279 distinct origin and destination pairs. The wind stays at 6.5 m/s relative to the overall bearing, so the angle changes on individual legs.
+
+| Wind at departure relative to destination | Median passage per route | Still Famished on arrival | Still Famished if the passage fits the report lifetime |
+| --- | ---: | ---: | ---: |
+| Across the beam | 11 h 34 min | 7,237 / 11,899 (60.8%) | 5,901 / 7,307 (80.8%) |
+| Headwind | 17 h 32 min | 5,815 / 11,792 (49.3%) | 4,520 / 6,402 (70.6%) |
+
+These figures measure feasible departures under a fixed wind on known lanes. They include detours through intermediate ports and can be longer than a captain's own course. They assume immediate knowledge of each eligible shortage and scheduled NPC landings. They exclude tavern sampling limits, loading time, changing weather, historical weather delays and rival players. The chart gives a direct estimate until the captain plots a course. Neither report lifetime nor ETA reserves a price.
+
+A single coastal catch (four crates) would have cleared the Famished label immediately in 4,648 of 12,990 observations (35.8%). Twelve crates would have done so in 11,789 (90.8%). The tool also replays one delivery on the first Famished tick and follows the town through twelve hours after the carts return. Across 275 complete trials the towns spent 9,842 subsequent half-hours Famished without help, 8,987 after four crates and 6,789 after twelve. A shipment can help even if the town later runs short again.
+
+At Beni Saf the fish bid rose from 135 soldi when the carts fell behind to 237 at 19:00 UTC on 17 December. The market had 11 crates of fish and 10 sacks of grain left. Selling 12 ordinary crates then pays 2,435 soldi and cuts the next bid to 178. Alternatively, 16 sacks of grain lift the shortage through the end of the delay. With no player delivery the market recovers on its own.
+
+**Empty-stall stress test.** At Kalamata's empty fresh fish stall, the reserve was 64 crates and both substitutes were empty. The trial varied a single delivery at the opening tick, before commercial stock and with no catch bonus. All prices are soldi.
+
+| Crates delivered | Total paid | Next bid per crate |
+| ---: | ---: | ---: |
+| 0 | 0 | 386 |
+| 1 | 386 | 376 |
+| 5 | 1,826 | 333 |
+| 10 | 3,389 | 281 |
+| 16 | 4,932 | 223 |
+| 24 | 6,683 | 213 |
+| 48 | 11,486 | 185 |
 
 ---
 

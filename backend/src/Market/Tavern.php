@@ -9,10 +9,10 @@ use Psr\Clock\ClockInterface;
 
 final class Tavern
 {
-    /** @var array{radiusKm:int,active:string,due:string,short:string,glut:string} */
+    /** @var array{food:array{harbourKm:int,urgentPercent:int,warningPercent:int,warningHours:int,urgentHours:int,hours:int,maxPorts:int,tavernLimit:int},radiusKm:int,active:string,due:string,short:string,glut:string} */
     private array $templates;
 
-    public function __construct(string $sharedDataDir, private readonly MarketBook $book, private readonly WorldMap $world, private readonly ClockInterface $clock, private readonly MarketRules $rules)
+    public function __construct(string $sharedDataDir, private readonly MarketBook $book, private readonly WorldMap $world, private readonly ClockInterface $clock, private readonly MarketRules $rules, private readonly PortMarket $market)
     {
         $this->templates = json_decode((string) file_get_contents($sharedDataDir.'/economy/rumours.json'), true, 8, JSON_THROW_ON_ERROR);
     }
@@ -33,6 +33,10 @@ final class Tavern
             }
             foreach ($entry['snapshot'] as $good => $item) {
                 $quote = $item['quote'];
+                // Dated food reports have their own presentation. Never repeat an old famine as fresh gossip.
+                if ('Famished' === ($quote['cause'] ?? null)) {
+                    continue;
+                }
                 $kind = 'scarce' === $quote['stockBand'] ? 'short' : ('scarce' === $quote['roomBand'] ? 'glut' : null);
                 if (null !== $kind) {
                     $lines[] = strtr($this->templates[$kind], ['{town}' => $town['name'], '{good}' => strtolower($this->rules->name($good))]).(isset($quote['cause']) ? ' '.$quote['cause'] : '');
@@ -42,6 +46,82 @@ final class Tavern
         }
 
         return array_slice($lines, 0, 3);
+    }
+
+    /**
+     * One bounded batch for a verified shore visit. Prefer towns with disrupted supplies,
+     * but also sample neighbouring markets where captains may have emptied the stalls.
+     *
+     * @return list<array{port:string,observedAt:int,source:string,severity?:string}>
+     */
+    public function foodReports(string $port, int $now): array
+    {
+        $config = $this->templates['food'];
+        $towns = $this->world->settlements();
+        $here = $towns[$port]['pos'] ?? throw new MarketRefusal('port_unknown', 'Unknown port.');
+        $tick = $this->rules->tick(intdiv($now, 1000));
+        $range = $priority = [];
+        foreach ($towns as $id => $town) {
+            $metres = hypot($town['pos']['x'] - $here['x'], $town['pos']['z'] - $here['z']);
+            if ($id === $port || $metres > 1000 * $config['harbourKm']) {
+                continue;
+            }
+            $range[$id] = $metres;
+            $late = $this->rules->events()->foodDelays($id, $town['rank'], $tick - 2, $tick + 1);
+            $priority[$id] = $metres + ($late ? 0 : 1000 * $config['harbourKm']);
+        }
+        asort($priority);
+        $ranks = [];
+        foreach (array_slice($priority, 0, $config['maxPorts'], true) as $id => $score) {
+            $ranks[$id] = $towns[$id]['rank'];
+        }
+        $urgent = $local = $warnings = [];
+        foreach ($this->market->batch('grain', $ranks, $now) as $id => $items) {
+            $fullest = 0;
+            $famished = true;
+            $disrupted = false;
+            foreach ($items as $item) {
+                $cause = $item['line']['cause'] ?? null;
+                $famished = $famished && 'Famished' === $cause;
+                $disrupted = $disrupted || $this->rules->events()->foodDelayCause() === $cause;
+                $fullest = max($fullest, 100 * $item['stock'] / $item['line']['target']);
+            }
+            if (!$items) {
+                continue;
+            }
+            if (!$famished) {
+                if ($disrupted && $fullest < $config['warningPercent'] && $range[$id] <= 1000 * $this->templates['radiusKm']) {
+                    $warnings[$id] = $range[$id];
+                }
+                continue;
+            }
+            if ($fullest < $config['urgentPercent']) {
+                $urgent[$id] = $range[$id];
+            }
+            if ($range[$id] <= 1000 * $this->templates['radiusKm']) {
+                $local[$id] = $range[$id];
+            }
+        }
+        asort($urgent);
+        asort($local);
+        asort($warnings);
+        $reports = [];
+        $nearest = array_key_first($urgent);
+        if (null !== $nearest) {
+            $reports[] = ['port' => $nearest, 'observedAt' => $now, 'source' => 'harbour', 'severity' => 'severe'];
+            unset($local[$nearest]);
+        }
+        foreach (array_slice($local + $warnings, 0, $config['tavernLimit'], true) as $id => $metres) {
+            $report = ['port' => $id, 'observedAt' => $now, 'source' => 'tavern'];
+            if (isset($warnings[$id])) {
+                $report['severity'] = 'warning';
+            } elseif (isset($urgent[$id])) {
+                $report['severity'] = 'severe';
+            }
+            $reports[] = $report;
+        }
+
+        return $reports;
     }
 
     /** @return list<string> */

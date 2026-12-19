@@ -1,9 +1,21 @@
+import { foods } from './foodStores';
 import { shallowRef, ref } from 'vue';
 import rules from '@shared/data/economy/coastal-markets.json';
 import type { Town } from './chart';
 import { towns } from './directory';
 import { bestBuyers, candidatesFor, leadRules, type Buyer, type Listing } from './leads';
-import { goodsById, lotLimits, soloListing, soloStocks, soloTradeKey, trade, type Board } from './markets';
+import { stockId } from './fishCatch';
+import {
+  cargoLine,
+  goodsById,
+  lotLimits,
+  soloFood,
+  soloListing,
+  soloStocks,
+  soloTradeKey,
+  trade,
+  type Board,
+} from './markets';
 import type { SoloStore } from './soloStore';
 
 /**
@@ -51,7 +63,12 @@ function parseBuyer(v: unknown): Buyer | null {
   return {
     port: b.port,
     ...(isInt(b.observedAt) && isInt(b.serverTimeMs) && typeof b.source === 'string'
-      ? { observedAt: b.observedAt, serverTimeMs: b.serverTimeMs, source: b.source }
+      ? {
+          observedAt: b.observedAt,
+          serverTimeMs: b.serverTimeMs,
+          source: b.source,
+          ...(typeof b.sourceRef === 'string' ? { sourceRef: b.sourceRef } : {}),
+        }
       : {}),
     km: b.km,
     sell: b.sell,
@@ -107,11 +124,12 @@ const listings = new Map<string, { sig: string; listing: Listing }>();
 function cachedListing(town: Town, id: string, saved: ReturnType<typeof soloStocks>, now: number): Listing {
   const key = town.id + '/' + id;
   const record = saved[key];
-  const sig = tickOf(now) + ':' + (record ? record.units + '/' + record.tick + '/' + (record.merchant ?? 0) : '-');
+  const sig =
+    tickOf(now) + ':' + JSON.stringify(foods.includes(id) ? foods.map((k) => saved[town.id + '/' + k]) : record);
   const hit = listings.get(key);
   if (hit?.sig === sig) return hit.listing;
   if (listings.size > 40000) listings.clear();
-  const { line, stock } = soloListing(town, id, record, now);
+  const { line, stock } = foods.includes(id) ? soloFood(town, saved, now)[id]! : soloListing(town, id, record, now);
   const listing = { line, stock };
   listings.set(key, { sig, listing });
   return listing;
@@ -134,16 +152,20 @@ export async function soloLeadBook(
   const markets = board.guestMarkets;
   if (!markets && memo?.key === key) return memo.book;
   const saved = soloStocks(store);
-  const candidates = (id: string) =>
-    candidatesFor(
+  const candidates = (cargo: string) => {
+    const id = stockId(cargo);
+    return candidatesFor(
       here,
       towns,
       (t) => (markets ? !!markets[t.id]?.lines?.[id] : listsGood(t, id)),
-      (t) =>
-        markets
+      (t) => {
+        const { line, stock } = markets
           ? { line: markets[t.id]!.lines![id]!, stock: markets[t.id]!.stock[id]! }
-          : cachedListing(t, id, saved, now),
+          : cachedListing(t, id, saved, now);
+        return { line: cargoLine(line, cargo), stock };
+      },
     );
+  };
   const buy: Record<string, Buyer[]> = {},
     held: Record<string, Buyer[]> = {};
   let started = performance.now();
@@ -152,11 +174,12 @@ export async function soloLeadBook(
     await pause();
     started = performance.now();
   };
-  for (const [id, line] of Object.entries(board.lines ?? {})) {
+  const origin = board.lines ? board : (markets?.[here.id] ?? board);
+  for (const [id, line] of Object.entries(origin.lines ?? {})) {
     const good = goodsById.get(id);
     if (!good) continue;
-    const stock = board.stock[id] ?? line.target;
-    const cap = lotLimits(board, line, good).buy;
+    const stock = origin.stock[id] ?? line.target;
+    const cap = lotLimits({ ...board, stock: origin.stock }, line, good).buy;
     buy[id] = cap < 1 ? [] : bestBuyers({ kind: 'buy', listing: { line, stock }, cap }, candidates(id));
     await breathe();
   }
@@ -169,8 +192,8 @@ export async function soloLeadBook(
   if (markets) {
     for (const list of [...Object.values(buy), ...Object.values(held)]) {
       for (const buyer of list) {
-        const { observedAt, source, serverTimeMs } = markets[buyer.port]!;
-        Object.assign(buyer, { observedAt, source, serverTimeMs });
+        const { observedAt, source, sourceRef, serverTimeMs } = markets[buyer.port]!;
+        Object.assign(buyer, { observedAt, source, serverTimeMs, ...(sourceRef ? { sourceRef } : {}) });
       }
     }
   } else memo = { key, book };

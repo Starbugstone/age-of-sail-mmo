@@ -1,3 +1,5 @@
+import { fishingActorBase } from '../multiplayer/rosterView';
+import { fishingSample, nearbyFishingTrips } from './fishingBoats';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import '@babylonjs/core/Culling/ray';
 import { Engine } from '@babylonjs/core/Engines/engine';
@@ -57,6 +59,7 @@ import { Navigator } from './navigator';
 import { clearDeparture, editCourse } from './navigation';
 import { createCoastline } from './coastline';
 import { PortNameplates } from './portNameplates';
+import { catches } from './fishCatch';
 import { fishingOrder, orderAnchor } from './harbour';
 import {
   TROLL_MIN_SPEED_KN,
@@ -174,6 +177,7 @@ export interface SailingInspection {
   speedKn: number;
   target: Vec2 | null;
   legs: Vec2[];
+  fishingBoats: ReturnType<RemoteFleet['inspect']>;
   merchants: Pick<Contact, 'id' | 'x' | 'z' | 'speed' | 'name' | 'hullId' | 'passage'>[];
   utcMs: number;
   seaBasin: string;
@@ -375,9 +379,17 @@ export async function sail(
     return { ...shown, x: shown.x - origin.x, z: shown.z - origin.z };
   }
   let nextFleet = 0;
+  let fishers: ReturnType<typeof nearbyFishingTrips> = [];
+  let nextNets = 0;
+  function reconcileFleet(now: number) {
+    merchants.reconcile([
+      ...lanes.map((lane) => trafficSample(lane, origin, now)),
+      ...fishers.map((plan) => fishingSample(plan, now)),
+    ]);
+  }
   function dispatch(plans: typeof lanes, now: number) {
     lanes = plans.filter(validMerchant);
-    merchants.reconcile(lanes.map((lane) => trafficSample(lane, origin, now)));
+    reconcileFleet(now);
   }
   let contacts: Contact[] = [],
     following: number | null = null,
@@ -532,6 +544,7 @@ export async function sail(
   let held = false,
     busy = false,
     lastOrder = 0;
+  let soloCastGround: string | undefined;
   let towCast: number | null = null;
   let hauled: { id: number; at: number; units: number } | undefined;
   let cast: number | null = null,
@@ -651,7 +664,8 @@ export async function sail(
           ' s'
         : 'Haul ' +
           catchSize(nets.elapsedSec, activeGround ?? bank, bout) +
-          ' crates of fresh fish' +
+          ' crates of ' +
+          catches[(activeGround ?? bank).kind].name.toLowerCase() +
           (bout ? ' (boil!)' : '') +
           (nets.fullInSec > 0 ? ' · full in ' + Math.ceil(nets.fullInSec) + ' s' : '')
       : nets.kind === 'cooldown'
@@ -705,6 +719,7 @@ export async function sail(
     if (cast === null && (readyAt ?? 0) > now) return;
     const previous = cast;
     const setting = cast === null;
+    if (!voyages && !setting && active.id !== soloCastGround) return notify('Return to the original fishing ground.');
     const bout = feedingBout(active, when);
     let units = setting ? 0 : catchSize((now - cast!) / 1000, active, bout);
     if (!setting && !units) return;
@@ -720,9 +735,10 @@ export async function sail(
         cargo(mass(board.hold));
       } else {
         if (!setting) {
-          const kg = landFish(store, units);
+          const kg = landFish(store, units, active.kind);
           if (!online) cargo(kg);
         }
+        soloCastGround = setting ? active.id : undefined;
         cast = setting ? now : null;
         readyAt = setting ? null : now + dryingMs;
       }
@@ -733,7 +749,7 @@ export async function sail(
           ? active.kind === 'trolling-lane'
             ? `Lines trailing along ${active.name}.`
             : `Nets out on ${active.name}.`
-          : `Hauled ${units} crates of fresh fish${bout ? ' (feeding bout!)' : ''}.`,
+          : `Hauled ${units} crates of ${catches[active.kind].name.toLowerCase()}${bout ? ' (feeding bout!)' : ''}.`,
       );
     } catch (error) {
       notify(error instanceof Error ? error.message : 'Check the nets.');
@@ -1260,7 +1276,13 @@ export async function sail(
     });
     session?.update(ctx, sailing, environment.isDark, ui.covered() ? 'off' : ui.nameplates());
     audio.setNetSound('net-splash', nets.kind === 'out' ? nets.elapsedSec - 0.4 : null);
-    const traffic = fleet.map((s) => localShip(fendOff(world, s, m, hull)));
+    if (rebase || now >= nextNets) {
+      nextNets = now + 3000;
+      fishers = nearbyFishingTrips(m.pos, utc);
+      reconcileFleet(utc);
+    }
+    const traffic: RemoteSample[] = fleet.map((s) => localShip(fendOff(world, s, m, hull)));
+    for (const plan of fishers) traffic.push(localShip(fendOff(world, fishingSample(plan, utc), m, hull)));
     merchants.update(ctx, traffic, sailing, environment.isDark, ui.covered() || ui.hidden() ? 'off' : ui.nameplates());
     ocean.update(ctx, wake);
     if (rebase || now - lastHud > 200) {
@@ -1269,7 +1291,7 @@ export async function sail(
     }
     if (!voyages && cast !== null) {
       const castGround = groundAt(m.pos, cast);
-      if (!castGround) {
+      if (!castGround || castGround.id !== soloCastGround) {
         cast = null;
         notify('Left the fishing ground — nets fouled.');
       } else if (castGround.method === 'hove-to' && (helm.sails !== 'furled' || sweepsOrdered(m.rowing))) {
@@ -1455,6 +1477,7 @@ export async function sail(
             bout: feedingBout(active, cast ?? utc),
           }
         : null,
+      fishingBoats: merchants.inspect().filter((s) => s.actorId <= -fishingActorBase),
       merchants: contacts
         .filter((c) => c.kind === 'NPC')
         .map(({ id, x, z, speed, name, hullId, passage }) => ({ id, x, z, speed, name, hullId, passage })),

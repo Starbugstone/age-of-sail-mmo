@@ -4,7 +4,10 @@ import type { PublicQuote } from './markets';
 export type Observation = { observedAt: number; source: string; sourceRef?: string | null; serverTimeMs: number };
 export type MarketBook = {
   serverTimeMs: number;
-  entries: Record<string, Omit<Observation, 'serverTimeMs'> & { goods: Record<string, PublicQuote> }>;
+  entries: Record<
+    string,
+    Omit<Observation, 'serverTimeMs'> & { goods: Record<string, PublicQuote>; severeFood?: boolean }
+  >;
 };
 
 export function band(hours: number) {

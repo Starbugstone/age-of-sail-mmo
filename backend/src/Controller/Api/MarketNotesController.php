@@ -33,7 +33,7 @@ final class MarketNotesController
     }
 
     #[Route(methods: ['GET', 'POST'])]
-    public function exchange(#[CurrentUser] User $user, Request $request, MovementStore $movement, Tavern $tavern): JsonResponse
+    public function exchange(#[CurrentUser] User $user, Request $request, MovementStore $movement, Tavern $tavern, \Psr\Clock\ClockInterface $clock): JsonResponse
     {
         $id = $user->getId() ?? throw new \LogicException('Account required.');
         $get = $request->isMethod('GET');
@@ -41,8 +41,11 @@ final class MarketNotesController
         try {
             $captain = $this->pin->fromRequest($request, $id) ?? $this->captains->activeId($id) ?? throw MovementException::of('not_joined');
             if ($get) {
-                $port = $movement->findCaptains([$captain])[$captain]['town_walk']['port'] ?? null;
-                $result = ['offers' => $this->notes->inbox($captain), 'rumours' => is_string($port) ? $tavern->hear($port, $id) : []];
+                $now = (int) $clock->now()->format('Uv');
+                $ship = $movement->findCaptains([$captain])[$captain] ?? null;
+                $port = $ship && $ship['lease_until_ms'] > $now ? ($ship['town_walk']['port'] ?? null) : null;
+                $result = ['offers' => $this->notes->inbox($captain), 'rumours' => is_string($port) ? $tavern->hear($port, $id) : [],
+                    'reports' => is_string($port) ? $tavern->foodReports($port, $now) : [], 'serverTimeMs' => $now];
             } else {
                 $data = $request->toArray();
                 $commandId = CommandInput::commandKey($data['commandId'] ?? null);

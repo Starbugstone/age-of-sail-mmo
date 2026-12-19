@@ -62,14 +62,24 @@ final class MarketService
         $this->requireCommodity($good);
         $entries = $this->book->entries($user);
         $captain ??= $this->captains->activeId($user);
-        $local = null === $captain ? null : ($this->movement->findCaptains([$captain])[$captain]['town_walk']['port'] ?? null);
+        $live = $this->liveShip($captain);
+        $catalogue = $this->world->settlements();
+        $scan = $ports ?? array_keys($entries);
+        if (null === $ports && null !== $live) {
+            // Search static quay positions only. Unknown remote ports never trigger a stock read.
+            foreach ($catalogue as $id => $port) {
+                if (!isset($entries[$id]) && $this->atQuay($live[0], $live[1], $port)) {
+                    $scan[] = $id;
+                }
+            }
+        }
         $offers = [];
-        foreach ($ports ?? array_keys($entries) as $id) {
-            $this->port($id);
+        foreach ($scan as $id) {
+            $port = $catalogue[$id] ?? throw new MarketRefusal('port_unknown', 'Unknown port.', 404);
             $entry = $entries[$id] ?? null;
             $quote = $entry['snapshot'][$good]['quote'] ?? null;
-            if ($id === $local && $this->canInspect($captain, $this->port($id))) {
-                $listing = $this->market->listings($id, $this->port($id)['rank'])[$good] ?? null;
+            if (null !== $live && $this->atQuay($live[0], $live[1], $port)) {
+                $listing = $this->market->listings($id, $port['rank'])[$good] ?? null;
                 if (null !== $listing) {
                     $offers[] = ['port' => $id, ...$this->rules->publicQuote($listing['line'], $listing['stock']), ...$this->stamp(null)];
                 }
@@ -82,15 +92,38 @@ final class MarketService
     }
 
     /**
-     * @param array{observedAt:int,source:string}|null $entry
+     * @param array{observedAt:int,source:string,sourceRef?:?string}|null $entry
      *
-     * @return array{observedAt:int,source:string,serverTimeMs:int}
+     * @return array{observedAt:int,source:string,sourceRef?:string,serverTimeMs:int}
      */
     private function stamp(?array $entry): array
     {
         $now = (int) $this->clock->now()->format('Uv');
+        $stamp = ['observedAt' => $entry['observedAt'] ?? $now, 'source' => $entry['source'] ?? 'docked'];
+        if (isset($entry['sourceRef'])) {
+            $stamp['sourceRef'] = $entry['sourceRef'];
+        }
+        $stamp['serverTimeMs'] = $now;
 
-        return ['observedAt' => $entry['observedAt'] ?? $now, 'source' => $entry['source'] ?? 'docked', 'serverTimeMs' => $now];
+        return $stamp;
+    }
+
+    /**
+     * @return array{MovementRow, Pose}|null
+     */
+    private function liveShip(?int $captainId): ?array
+    {
+        if (null === $captainId) {
+            return null;
+        }
+        // A read must never take the helm or advance an offline voyage.
+        $ship = $this->movement->findCaptains([$captainId])[$captainId] ?? null;
+        $ms = (int) $this->clock->now()->format('Uv');
+        if (null === $ship || $ship['scene_id'] !== $this->data->seaSceneId() || $ship['lease_until_ms'] <= $ms) {
+            return null;
+        }
+
+        return [$ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms']))];
     }
 
     /**
@@ -108,15 +141,9 @@ final class MarketService
     /** @param Settlement $port */
     private function canInspect(?int $captainId, array $port): bool
     {
-        if (null === $captainId) {
-            return false;
-        }
-        // A read must never take the helm or advance an offline voyage.
-        $ship = $this->movement->findCaptains([$captainId])[$captainId] ?? null;
-        $ms = (int) $this->clock->now()->format('Uv');
+        $live = $this->liveShip($captainId);
 
-        return null !== $ship && $ship['scene_id'] === $this->data->seaSceneId() && $ship['lease_until_ms'] > $ms
-            && $this->atQuay($ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms'])), $port);
+        return null !== $live && $this->atQuay($live[0], $live[1], $port);
     }
 
     /** @return array<string,mixed> */
@@ -173,7 +200,7 @@ final class MarketService
             $town = $towns[$dest];
             foreach ($entry['snapshot'] as $good => ['listing' => $item]) {
                 $line = $item['line'];
-                $survey['goods'][$good][] = [$dest, $town['rank'], $town['pos']['x'], $town['pos']['z'], $line['target'], $line['value'], $line['flow'], $line['swing'], $item['stock']];
+                $survey['goods'][$good][] = [$dest, $town['rank'], $town['pos']['x'], $town['pos']['z'], $line['target'], $line['value'], $line['flow'], $line['swing'], $item['stock'], $line['substituteBp'] ?? null];
             }
         }
         [$listings, $captain, $costs] = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port, $entries): array {
@@ -232,13 +259,17 @@ final class MarketService
     {
         $range = $this->leads->limits()['rangeKm'];
         $out = [];
-        foreach ($survey['goods'][$good] ?? [] as [$port, , $x, $z, $target, $value, $flow, $swing, $basis]) {
+        foreach ($survey['goods'][$this->rules->stockId($good)] ?? [] as [$port, , $x, $z, $target, $value, $flow, $swing, $basis, $substituteBp]) {
             if ($port === $here['id']) {
                 continue;
             }
             $km = MarketLeads::km($here['pos']['x'], $here['pos']['z'], $x, $z);
             if ($km <= $range) {
-                $out[] = ['port' => $port, 'km' => $km, 'listing' => ['line' => ['target' => $target, 'value' => $value, 'flow' => $flow, 'swing' => $swing], 'stock' => $basis]];
+                $line = compact('target', 'value', 'flow', 'swing');
+                if (null !== $substituteBp) {
+                    $line['substituteBp'] = $substituteBp;
+                }
+                $out[] = ['port' => $port, 'km' => $km, 'listing' => ['line' => $this->rules->cargoLine($line, $good), 'stock' => $basis]];
             }
         }
 
@@ -263,7 +294,8 @@ final class MarketService
             'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market',
         };
         // Cargo moves to and from the entrepôt anywhere; only goods the town trades can be bought or sold.
-        $listed = isset($this->rules->lines($id, $port['rank'], $this->rules->tick($this->clock->now()->getTimestamp()))[$order['commodity']]);
+        $stockId = $this->rules->stockId($order['commodity']);
+        $listed = ('buy' !== $order['side'] || $stockId === $order['commodity']) && isset($this->rules->lines($id, $port['rank'], $this->rules->tick($this->clock->now()->getTimestamp()))[$stockId]);
         if ('market' === $kind && !$listed) {
             throw new MarketRefusal('not_traded', $port['name'].' does not trade '.$this->rules->name($order['commodity']).'.', 409);
         }
@@ -368,7 +400,9 @@ final class MarketService
             $units = $setting ? 0 : $this->data->catchUnits($ground, $ms - $cast, $bout);
             $ready = $setting ? null : $ms + 1000 * $rules['cooldownSec'];
             $db->update('movement_actor', ['cast_ms' => $setting ? $ms : null, 'cast_ground' => $setting ? $ground['id'] : null, 'fish_ready_ms' => $ready], ['id' => $ship['id']]);
+            $commodity = $this->rules->catchId($ground['kind']);
             $receipt = [
+                'commodity' => $commodity,
                 'side' => $order['side'],
                 'settlementId' => $id,
                 'groundId' => $ground['id'],
@@ -378,10 +412,10 @@ final class MarketService
                 'units' => $units,
                 'readyMs' => $ready,
             ];
-            $effects = new Effects(cargoDeltas: $setting ? [] : ['hold' => ['fresh-fish' => $units]], receipt: $receipt, ledger: $setting ? [] : [new LedgerLine('hold', 'fresh-fish', $units, 'fishing')]);
+            $effects = new Effects(cargoDeltas: $setting ? [] : ['hold' => [$commodity => $units]], receipt: $receipt, ledger: $setting ? [] : [new LedgerLine('hold', $commodity, $units, 'fishing')]);
             $result = $this->apply($state, $effects, $key, 'fishing', $now);
-            $held = $state->hold['fresh-fish'] ?? 0;
-            $basis = [['hold', 'fresh-fish', CostBasis::after($costs['hold']['fresh-fish'] ?? null, $held, $units, 0)]];
+            $held = $state->hold[$commodity] ?? 0;
+            $basis = [['hold', $commodity, CostBasis::after($costs['hold'][$commodity] ?? null, $held, $units, 0)]];
         } elseif (in_array($order['side'], ['store', 'withdraw'], true)) {
             $delta = 'store' === $order['side'] ? -$order['units'] : $order['units'];
             $effects = new Effects(
@@ -402,11 +436,12 @@ final class MarketService
                 throw new \LogicException('A market order needs a listed line.');
             }
             // The line in force when the row is locked, so an event ramp crossing a tick boundary between the check and the lock prices on the current half hour.
-            $listing = $this->market->lock($id, $port['rank'], $commodity);
+            $stockId = $this->rules->stockId($commodity);
+            $listing = $this->market->lock($id, $port['rank'], $stockId);
             $stock = $listing['stock'];
             $line = $listing['line'];
             $buy = 'buy' === $order['side'];
-            $total = $this->rules->quote($line, $stock, $buy, $order['units']);
+            $total = $this->rules->quote($this->rules->cargoLine($line, $commodity), $stock, $buy, $order['units']);
             if (null === $total) {
                 // Never fill fewer units than asked: say how many the quay can take now.
                 $available = max(0, $buy ? $stock : 2 * $line['target'] - $stock);
@@ -423,15 +458,15 @@ final class MarketService
             $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
             $entry = $this->book->entries($userId, $id)[$id] ?? null;
-            $age = isset($entry['snapshot'][$commodity]) ? max(0, (int) $now->format('Uv') - $entry['observedAt']) : null;
+            $age = isset($entry['snapshot'][$stockId]) ? max(0, (int) $now->format('Uv') - $entry['observedAt']) : null;
             $cost = $buy ? null : CostBasis::share($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $order['units']);
             $this->activity->record($userId, $order['side'], $age, null === $cost ? null : $total - $cost);
-            $this->moves->recordOrder($state->id, $result['receiptId'], $id, $commodity, $order['side'], $order['units'], $total, $line, $stock, $stock - $delta, $now);
+            $this->moves->recordOrder($state->id, $result['receiptId'], $id, $stockId, $order['side'], $order['units'], $total, $line, $stock, $stock - $delta, $now);
             $basis = [['hold', $commodity, CostBasis::after($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $delta, $buy ? $total : 0)]];
             // merchant_flow holds the merchant units inside this stock, so a later read recovers only
             // the balance and adds the merchant units of its own moment (PortMarket::project).
             // price_stock is no longer read; it keeps the live stock so a rolled-back release resumes from it.
-            $db->update('port_stock', ['units' => $stock - $delta, 'price_stock' => $stock - $delta, 'tick' => $listing['tick'], 'merchant_flow' => $listing['merchant'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $commodity]);
+            $db->update('port_stock', ['units' => $stock - $delta, 'price_stock' => $stock - $delta, 'tick' => $listing['tick'], 'merchant_flow' => $listing['merchant'], 'revision' => $listing['revision'] + 1], ['settlement_id' => $id, 'commodity_id' => $stockId]);
         }
         foreach ($basis as [$store, $good, $cost]) {
             if (($result['state']->cargo($store)[$good] ?? 0) > 0) {

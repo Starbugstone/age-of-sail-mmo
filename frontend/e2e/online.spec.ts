@@ -1,3 +1,4 @@
+import type { MarketBook } from '../apps/ocean-lab/src/atlas/marketBook';
 import type { SailingInspection } from '../apps/ocean-lab/src/atlas/sailing';
 import { test, expect, type Browser, type ConsoleMessage, type Page } from '@playwright/test';
 
@@ -180,107 +181,70 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   expect(after.board.hold.grain).toBe((before.board.hold.grain ?? 0) + 5);
   expect(after.board.purse).toBeLessThan(before.board.purse);
   await expect(purseText(page)).toHaveText(`${(after.board.purse / 100).toFixed(2)} silver`);
-  // Only Venice's own goods, priced against the server's map average, with the price paid for the hold.
+  // The trade desk shows live Venice prices and the recorded cost, without global prices.
   const grain = market(page).getByTestId('cargo-grain');
   const paid = Math.round(after.board.cost!.hold.grain! / after.board.hold.grain!);
   await expect(grain.getByTestId('paid-hold')).toHaveText(`Paid ${(paid / 100).toFixed(2)} each`);
-  await expect(market(page).getByTestId('market-grain').getByTestId('versus-average')).toContainText(
-    /map average of \d+\.\d\d/,
-  );
+  await expect(market(page).getByTestId('market-grain')).toContainText('docked');
+  await expect(market(page).getByTestId('versus-average')).toHaveCount(0);
   await expect(market(page).getByTestId('market-glass')).toContainText('Made here');
-  // Trade leads come from the server's survey: the glass row names its most profitable buyer.
-  type Lead = { km: number; units: number; profit: number | null; proceeds: number };
-  const { leads } = (await (await page.request.get(marketPath + '/leads')).json()) as {
-    leads: { buy: Record<string, Lead[]> };
-  };
-  const value = (l: Lead) => l.profit ?? l.proceeds;
-  const glassLead = [...leads.buy.glass!].sort((a, b) => value(b) - value(a) || a.km - b.km)[0]!;
-  await expect(market(page).getByTestId('market-glass')).toContainText(glassLead.units.toLocaleString('en') + ' → ');
-  await expect(market(page).getByTestId('market-glass')).toContainText(glassLead.km.toLocaleString('en') + ' km');
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
-  await expect(market(page).getByTestId('market-rumours')).toContainText('Word on the quay');
-  expect(after.board.index!.goods.glass!.ports).toBeGreaterThan(1);
+  await expect(market(page).getByTestId('market-rumours')).toHaveCount(0);
+  expect(after.board.index).toBeUndefined();
+  await expect(market(page).getByRole('button', { name: 'Price history of Grain' })).toHaveCount(0);
+  expect((await page.request.get('/api/v1/markets/history/grain')).status()).toBe(403);
 
-  // The price history opens from the board and ends at this port's live public price.
-  const historyAnswer = page.waitForResponse(
-    (r) => new URL(r.url()).pathname === '/api/v1/markets/history/grain' && new URL(r.url()).search !== '',
-  );
-  await market(page).getByRole('button', { name: 'Price history of Grain' }).click();
-  const { history } = (await (await historyAnswer).json()) as {
-    history: { port: string; ports: number; live: { buy: number; sell: number } };
+  // The captain's seeded book determines which destinations can appear, including after sorting.
+  const { entries } = (await (await page.request.get('/api/v1/market-book')).json()) as MarketBook;
+  const { leads } = (await (await page.request.get(marketPath + '/leads')).json()) as {
+    leads: { buy: Record<string, { port: string; source: string }[]> };
   };
-  expect(history.port).toBe(marketPath.split('/').pop());
-  expect(history.ports).toBe(1);
-  const chart = market(page).getByRole('region', { name: 'Price history' });
-  await expect(chart.getByRole('heading', { level: 3 })).toHaveText('Grain at Venice');
-  await expect(chart).toContainText('Buy ' + (history.live.buy / 100).toFixed(2));
-  await expect(chart).toContainText('Sell ' + (history.live.sell / 100).toFixed(2));
-  await chart.getByRole('group', { name: /^Grain at Venice\./ }).focus();
-  await page.keyboard.press('End');
-  await expect(chart.locator('figcaption')).toContainText(
-    'Live price now · Buy ' + (history.live.buy / 100).toFixed(2) + ' · Sell ' + (history.live.sell / 100).toFixed(2),
-  );
-  const mapAnswer = page.waitForResponse((r) => r.url().endsWith('/api/v1/markets/history/grain'));
-  await chart.getByRole('radio', { name: 'Map average' }).check();
-  expect((await mapAnswer).status()).toBe(200);
-  await expect(chart.getByRole('heading', { level: 3 })).toContainText(/Grain · map average of \d+ towns/);
-  await chart.getByRole('button', { name: '‹ Back' }).click();
-  await expect(grain).toBeVisible();
-
-  // The product search reads only the visible page. It uses this captain's actual paid cost.
-  const calls = apiCalls(page);
-  const offersAnswer = page.waitForResponse(
-    (response) => new URL(response.url()).pathname === '/api/v1/markets/product/grain',
-  );
+  for (const buyer of Object.values(leads.buy).flat()) expect(buyer.source).toBe(entries[buyer.port]!.source);
+  const surveyPath = '/api/v1/markets/product/grain/survey';
+  const survey = page.waitForResponse((response) => new URL(response.url()).pathname === surveyPath);
   await market(page).getByRole('button', { name: 'Find ports for Grain' }).click();
-  const reply = await offersAnswer;
+  const reply = await survey;
   expect(reply.status()).toBe(200);
   expect(reply.request().headers()['x-maestrale-captain']).toMatch(/^[1-9]\d*$/);
   const { offers } = (await reply.json()) as {
-    offers: { port: string; buy: number; sell: number; stockBand: string; roomBand: string }[];
+    offers: { port: string; buy: number; sell: number; stockBand: string; roomBand: string; source: string }[];
   };
-  expect(offers).toHaveLength(8);
-  const campalto = offers[0]!;
-  expect(campalto.port).toBe('gn-3181051');
-  const first = market(page).getByRole('listitem').first();
-  await expect(first).toContainText('Campalto');
-  await expect(first).toContainText('Buy ' + (campalto.buy / 100).toFixed(2));
-  await expect(first).toContainText('Sell ' + (campalto.sell / 100).toFixed(2));
-  expect(Object.keys(campalto).sort()).toEqual(['buy', 'port', 'roomBand', 'sell', 'stockBand']);
-  await expect(first).toContainText('Stock · ' + campalto.stockBand);
-  await expect(first).toContainText('Room · ' + campalto.roomBand);
-  await expect(first).toContainText(((campalto.sell - paid) / 100).toFixed(2) + ' vs paid');
-  expect(calls.filter((path) => path.startsWith('/api/v1/markets/'))).toEqual(['/api/v1/markets/product/grain']);
+  expect(offers.map((offer) => offer.port).sort()).toEqual(
+    Object.keys(entries)
+      .filter((port) => entries[port]!.goods.grain)
+      .sort(),
+  );
+  const others = offers.filter(({ port }) => !marketPath.endsWith('/' + port));
+  expect(others.length).toBeGreaterThan(0);
+  const rows = market(page).getByRole('listitem');
+  await expect(rows).toHaveCount(others.length);
+  for (const offer of others) {
+    const row = market(page).locator(`[data-port="${offer.port}"]`);
+    await expect(row).toContainText('Buy ' + (offer.buy / 100).toFixed(2));
+    await expect(row).toContainText('Sell ' + (offer.sell / 100).toFixed(2));
+    await expect(row).toContainText('Stock · ' + offer.stockBand);
+    await expect(row).toContainText('Room · ' + offer.roomBand);
+    await expect(row).toContainText(entries[offer.port]!.source);
+    await expect(row).toContainText(((offer.sell - paid) / 100).toFixed(2) + ' vs paid');
+  }
   const sorts = market(page).getByRole('group', { name: 'Sort ports' });
-  const sort = (name: string) => sorts.getByRole('button', { name: 'Sort by ' + name });
-  const surveyPath = '/api/v1/markets/product/grain/survey';
-  const survey = page.waitForResponse((response) => new URL(response.url()).pathname === surveyPath);
-  await sort('lowest buy price first').click();
-  const { offers: surveyed } = (await (await survey).json()) as { offers: typeof offers };
-  const others = surveyed.filter(({ port }) => !marketPath.endsWith('/' + port));
-  const lowest = Math.min(...others.map((offer) => offer.buy));
-  const highest = Math.max(...others.map((offer) => offer.sell));
-  await expect(first).toContainText('Buy ' + (lowest / 100).toFixed(2));
-  await expect(first).toContainText('vs paid');
-  await market(page).getByLabel('Next ports').click();
-  await sort('best gain over the local buy price first').click();
-  await expect(first).toContainText('Sell ' + (highest / 100).toFixed(2));
-  await expect(first).toContainText('vs here');
-  expect(calls.filter((path) => path === surveyPath)).toHaveLength(1);
-  await sort('nearest first').click();
-  await expect(first).toContainText('vs paid');
-  const publicPrices = page.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/markets/' + campalto.port);
-  await first.getByRole('button', { name: 'Compare resale at Campalto' }).click();
-  const { board: remote } = (await (await publicPrices).json()) as {
+  await sorts.getByRole('button', { name: 'Sort by lowest buy price first' }).click();
+  await expect(rows.first()).toContainText('Buy ' + (Math.min(...others.map((o) => o.buy)) / 100).toFixed(2));
+  await sorts.getByRole('button', { name: 'Sort by best gain over the local buy price first' }).click();
+  await expect(rows.first()).toContainText('Sell ' + (Math.max(...others.map((o) => o.sell)) / 100).toFixed(2));
+  await expect(rows.first()).toContainText('vs here');
+  const remoteId = (await rows.first().getAttribute('data-port'))!;
+  const { board: remote } = (await (await page.request.get('/api/v1/markets/' + remoteId)).json()) as {
     board: { stock: Record<string, number>; lines?: unknown; quotes: { grain: { sell: number } } };
   };
   expect(remote.stock).toEqual({});
   expect(remote.lines).toBeUndefined();
-  expect(remote.quotes.grain.sell).toBe(campalto.sell);
-  // Back on the trade desk, the order slip compares the resale at Campalto (posted price online).
-  const slip = market(page).getByRole('complementary', { name: 'Order slip' });
-  await expect(slip.getByRole('radio', { name: /Campalto/ })).toBeChecked();
-  await expect(slip).toContainText('every unit at the posted price there');
+  expect(remote.quotes.grain.sell).toBe(entries[remoteId]!.goods.grain!.sell);
+  await rows
+    .first()
+    .getByRole('button', { name: /Compare resale at/ })
+    .click();
+  await expect(market(page).getByRole('complementary', { name: 'Order slip' })).toBeVisible();
 
   // Reload: the server answers the same purse and hold; nothing of the captain is kept in the browser.
   await page.reload();
@@ -436,18 +400,22 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   expect(Math.abs(paid - quoted)).toBeLessThanOrEqual(Math.floor(quoted / 50));
   await expect(receipt).toContainText(`(avg ${(paid / 2500).toFixed(2)}).`);
   await expect(purseText(page)).not.toHaveText(start ?? '');
-  // The solo board surveys its own map: average labels, the price paid and the quay's trade links.
+  // Only Venice has been observed. The guest still sees their own fill and live local quote.
   await expect(market(page).getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText(
     `Paid ${(Math.round(paid / 25) / 100).toFixed(2)} each`,
   );
-  // The average follows the clock too: about 1.86 at rest.
-  await expect(market(page).getByTestId('market-grain').getByTestId('versus-average')).toContainText(
-    /map average of 1\.[89]\d/,
-  );
+  await expect(market(page).getByTestId('versus-average')).toHaveCount(0);
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
-  await expect(market(page).getByTestId('market-rumours')).toContainText('fetches a high price at');
-  await market(page).getByTestId('market-rumours').locator('summary').click();
-  await page.screenshot({ path: 'lab-captures/atlas/market-regional-goods.png' });
+  await expect(market(page).getByTestId('market-rumours')).toHaveCount(0);
+  const localBuy = await market(page).getByTestId('market-grain').locator('.price b').textContent();
+  await market(page).getByRole('button', { name: 'Find ports for Grain' }).click();
+  await expect(market(page)).toContainText('Venice · Buy ' + localBuy);
+  await expect(market(page)).toContainText('No matching ports');
+  await expect(market(page).getByRole('listitem')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Back to town' }).click();
+  await page.getByTestId('port-tavern').click();
+  await expect(page.getByTestId('tavern-sea-rumour')).toBeVisible({ timeout: WORLD_MS });
+  await expect(page.getByTestId('tavern-gossip')).toHaveCount(0);
   await expect(warning).toBeVisible();
   await page.evaluate(() => window.dispatchEvent(new Event('pagehide')));
   expect(await gameKeys(page)).toEqual([]);

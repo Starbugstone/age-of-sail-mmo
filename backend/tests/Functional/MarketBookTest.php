@@ -172,6 +172,48 @@ final class MarketBookTest extends WebCase
         self::assertSame([], $this->json()['entries']);
     }
 
+    public function testShoreReportsRevealUnobservedShortagesWithoutGivingQuotes(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $user = $this->user('Navigator');
+        $admin = $this->user('Storekeeper', true);
+        $container = static::getContainer();
+        $container->get(CaptainRoster::class)->commission($user, 'Navigator', self::HOME);
+        $market = $container->get(\App\Market\PortMarket::class);
+        $set = static function (string $id, int $amount) use ($market, $admin): void {
+            foreach (\App\Market\FoodStores::IDS as $good) {
+                $item = $market->listings($id, 4)[$good] ?? null;
+                if ($item) {
+                    $market->adjust($admin, ['id' => $id, 'rank' => 4], $good, $item['revision'], $item['stock'], $amount, 100, 200, 0, false);
+                }
+            }
+        };
+        $set('gn-3181402', 9);
+        $set('gn-3181051', 10);
+        $this->client->loginUser($user);
+        $this->client->request('GET', '/api/v1/market-notes');
+        self::assertSame([], $this->json()['reports']);
+        $clock->sleep(1);
+        $this->dock();
+        $this->client->request('GET', '/api/v1/market-notes');
+        self::assertResponseIsSuccessful();
+        $now = (int) $clock->now()->format('Uv');
+        self::assertSame([
+            ['port' => 'gn-3181402', 'observedAt' => $now, 'source' => 'harbour', 'severity' => 'severe'],
+            ['port' => 'gn-3181051', 'observedAt' => $now, 'source' => 'tavern'],
+        ], $this->json()['reports']);
+        $this->client->request('GET', self::BOOK);
+        self::assertArrayNotHasKey('gn-3181402', $this->json()['entries']);
+        $this->client->request('GET', '/api/v1/markets/product/grain?ports=gn-3181051');
+        self::assertSame([], $this->json()['offers']);
+        $this->db()->update('port_stock', ['units' => 25], ['settlement_id' => 'gn-3181402', 'commodity_id' => 'grain']);
+        $this->client->request('GET', '/api/v1/market-notes');
+        self::assertSame(['gn-3181051'], array_column($this->json()['reports'], 'port'));
+        $clock->sleep(600);
+        $this->client->request('GET', '/api/v1/market-notes');
+        self::assertSame([], $this->json()['reports']);
+    }
+
     private function dock(): void
     {
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);

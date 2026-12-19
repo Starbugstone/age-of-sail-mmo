@@ -47,7 +47,7 @@ let cachedDay = -1;
 let cachedOffshore: Bank[] = [];
 let cachedAll: Bank[] = [];
 
-function buildGrounds(today: number): void {
+function buildGrounds(today: number) {
   const offshore: Bank[] = [];
   for (const raw of catalog.grounds as readonly CatalogGround[]) {
     if (raw.kind === 'trolling-lane' && 'from' in raw && 'to' in raw && raw.from && raw.to) {
@@ -115,15 +115,16 @@ function buildGrounds(today: number): void {
       offshore: false,
     };
   });
-  cachedOffshore = offshore;
-  cachedAll = [...offshore, ...coastal];
+  return { offshore, all: [...offshore, ...coastal] };
 }
 
 function ensureDay(ms: number): number {
   const today = Math.floor(ms / 86400000);
   if (today !== cachedDay) {
     cachedDay = today;
-    buildGrounds(today);
+    const grounds = buildGrounds(today);
+    cachedOffshore = grounds.offshore;
+    cachedAll = grounds.all;
   }
   return today;
 }
@@ -390,4 +391,15 @@ export function tavernSeaTip(pos: Vec2, ms: number): string {
     ? 'The lamps are drawing dense schools tonight.'
     : 'Wait for dusk before lighting the lamps there.';
   return `Local boats work ${g.name} (${nm} nm ${dir}) after sundown. ${lampNote}`;
+}
+
+// Replaying markets must never replace today's chart or a player's active cast.
+const tripMarks = new Map<number, Map<string, Bank>>();
+export function departureMark(id: string, index: number) {
+  let marks = tripMarks.get(index);
+  if (!marks) {
+    marks = new Map(buildGrounds(index).all.map((g) => [g.id, g]));
+    tripMarks.set(index, marks);
+  }
+  return marks.get(id);
 }

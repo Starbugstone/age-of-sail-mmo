@@ -10,7 +10,6 @@ use App\Entity\User;
 use App\Movement\Shipping;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
-use Doctrine\DBAL\ParameterType;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -22,45 +21,61 @@ use Psr\Clock\ClockInterface;
  */
 final class PortMarket
 {
-    public function __construct(private readonly Connection $db, private readonly MarketRules $rules, private readonly Shipping $shipping, private readonly ClockInterface $clock, private readonly AuditLog $audit)
+    /** Transaction-local marker beyond any supported UTC date. Replaced before commit. */
+    private const NEW_ROW = 4294967295;
+
+    public function __construct(private readonly Connection $db, private readonly MarketRules $rules, private readonly Shipping $shipping, private readonly ClockInterface $clock, private readonly AuditLog $audit, private readonly ?SupplyWeather $weather = null)
     {
     }
 
     /**
-     * The line's stock at `nowMs`: the stored balance (stock less the merchant units it held when
-     * written) recovered toward the line in force on each half hour, crossing any regional event
-     * boundary exactly (MarketRules::advance), plus the merchant units now, clamped to the stalls'
-     * capacity. An untouched line (`$row` empty) starts from MarketRules::rest(). Pure: reads never
-     * write, and writing the projection changes nothing a later read sees (recovery by whole ticks
-     * composes; MerchantSupply depends only on time and the line in force).
+     * A single clock and one set of balances for both quotes and writes. The merchant
+     * overlay is added only after the town has advanced its own stores.
      *
-     * @param Line                $default the line in force now
-     * @param array<string,mixed> $row     empty for a line no trade or admin has touched
-     * @param iterable<Stream>    $streams the trading calls of this good at this port
+     * @param array<string,array<string,mixed>>    $rows
+     * @param array<string,list<Stream>>           $streams
+     * @param array<string,\Closure(int):int>|null $delays
      *
-     * @return Listing
+     * @return array<string,Listing>
      */
-    private function project(string $port, int $rank, string $key, array $default, array $row, int $nowMs, iterable $streams): array
+    private function project(string $port, int $rank, array $rows, int $nowMs, array $streams, ?string $only = null, ?array $delays = null): array
     {
-        $policy = static fn (array $line): array => [
-            'target' => (int) ($row['reserve_units'] ?? $line['target']),
-            'value' => (int) ($row['base_minor'] ?? $line['value']),
-            'flow' => (int) ($row['recovery_units'] ?? $line['flow']),
-            'swing' => $line['swing'],
-        ];
-        $line = $policy($default);
         $tick = $this->rules->tick(intdiv($nowMs, 1000));
-        // Attach explanations at projection time. Future arrivals must use this same historical clock.
-        $cause = $this->rules->events()->cause($port, $key, $tick);
-        if (null !== $cause && !isset($row['reserve_units'], $row['base_minor'])) {
-            $line['cause'] = $cause;
+        $delays ??= $this->weather?->delays([$port], $nowMs);
+        $wait = $delays[$port] ?? null;
+        $food = null === $only || in_array($only, FoodStores::IDS, true) ? $this->rules->food($port, $rank, $tick, $rows, $wait) : [];
+        $late = $food && $this->rules->events()->foodDelays($port, $rank, $tick, $tick + 1);
+        $list = [];
+        foreach ($this->rules->lines($port, $rank, $tick) as $key => $default) {
+            if (null !== $only && $key !== $only && !isset($food[$key])) {
+                continue;
+            }
+            $row = $rows[$key] ?? [];
+            $policy = static function (array $line) use ($row): array {
+                /** @var Line $line */
+                return FoodStores::policy($line, $row);
+            };
+            $line = $policy($default);
+            $cause = $this->rules->events()->cause($port, $key, $tick);
+            if (null !== $cause && !isset($row['reserve_units'], $row['base_minor'])) {
+                $line['cause'] = $cause;
+            } elseif ($late && isset($food[$key]) && !isset($row['recovery_units']) && $key !== $this->rules->trade($port)['export']) {
+                $line['cause'] = $this->rules->events()->foodDelayCause();
+            }
+            $merchant = $this->rules->merchant($line, $streams[$key] ?? [], $nowMs, $wait);
+            $units = $food[$key] ?? ([] === $row
+                ? $this->rules->rest($port, $rank, $key, $tick)
+                : $this->rules->advance($port, $rank, $key, (int) $row['units'] - (int) ($row['merchant_flow'] ?? 0), (int) ($row['tick'] ?? $tick), $tick, $policy));
+            $list[$key] = ['line' => $line, 'stock' => max(0, min(2 * $line['target'], $units + $merchant)), 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'merchant' => $merchant];
         }
-        $merchant = $this->rules->merchant($line, $streams, $nowMs);
-        $units = [] === $row
-            ? $this->rules->rest($port, $rank, $key, $tick)
-            : $this->rules->advance($port, $rank, $key, (int) $row['units'] - (int) ($row['merchant_flow'] ?? 0), (int) ($row['tick'] ?? $tick), $tick, $policy);
 
-        return ['line' => $line, 'stock' => max(0, min(2 * $line['target'], $units + $merchant)), 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'merchant' => $merchant];
+        return $this->rules->priceFood($list);
+    }
+
+    // Retain assignments whose last cargo can still be unloading, even after reassignment.
+    private function earliestCall(int $now): int
+    {
+        return $now - $this->rules->merchantWindowMs() - SupplyWeather::STORM_MS;
     }
 
     private function nowMs(): int
@@ -72,7 +87,7 @@ final class PortMarket
     public function listings(string $port, int $rank, ?int $now = null, bool $historical = false): array
     {
         $now ??= $this->nowMs();
-        $streams = $this->shipping->streams([$port], $now - $this->rules->merchantWindowMs())[$port] ?? [];
+        $streams = $this->shipping->streams([$port], $this->earliestCall($now))[$port] ?? [];
         // One indexed seek per touched good. The first later change holds the state at arrival.
         $sql = $historical ? 'SELECT s.*, (SELECT previous_state FROM market_stock_change
             WHERE port_id=BINARY s.settlement_id AND commodity_id=BINARY s.commodity_id AND changed_ms>?
@@ -84,12 +99,8 @@ final class PortMarket
                 ? json_decode((string) $row['previous_state'], true, 8, \JSON_THROW_ON_ERROR)
                 : $row;
         }
-        $list = [];
-        foreach ($this->rules->lines($port, $rank, $this->rules->tick(intdiv($now, 1000))) as $key => $default) {
-            $list[$key] = $this->project($port, $rank, $key, $default, $rows[$key] ?? [], $now, $streams[$key] ?? []);
-        }
 
-        return $list;
+        return $this->project($port, $rank, $rows, $now, $streams);
     }
 
     /**
@@ -101,24 +112,40 @@ final class PortMarket
      */
     public function product(string $commodity, array $ranks): array
     {
-        if (!$ranks) {
-            return [];
-        }
-        $now = $this->nowMs();
-        $tick = $this->rules->tick(intdiv($now, 1000));
-        $ports = array_keys($ranks);
-        $streams = $this->shipping->streams($ports, $now - $this->rules->merchantWindowMs());
-        $rows = array_column($this->db->fetchAllAssociative(
-            'SELECT * FROM port_stock WHERE commodity_id = ? AND settlement_id IN (?)',
-            [$commodity, $ports], [ParameterType::STRING, ArrayParameterType::STRING]
-        ), null, 'settlement_id');
         $list = [];
-        foreach ($ranks as $id => $rank) {
-            $default = $this->rules->lines($id, $rank, $tick)[$commodity] ?? throw new \LogicException('Not listed: '.$commodity);
-            $list[$id] = $this->project($id, $rank, $commodity, $default, $rows[$id] ?? [], $now, $streams[$id][$commodity] ?? []);
+        foreach ($this->batch($commodity, $ranks, $this->nowMs()) as $id => $items) {
+            $list[$id] = $items[$commodity] ?? throw new \LogicException('Not listed: '.$commodity);
         }
 
         return $list;
+    }
+
+    /**
+     * Food projections always include every listed substitute, even at ports without grain.
+     *
+     * @param array<string,int> $ranks
+     *
+     * @return \Generator<string,array<string,Listing>>
+     */
+    public function batch(string $commodity, array $ranks, int $now): \Generator
+    {
+        if (!$ranks) {
+            return;
+        }
+        $ports = array_keys($ranks);
+        $streams = $this->shipping->streams($ports, $this->earliestCall($now));
+        $rows = [];
+        $goods = in_array($commodity, FoodStores::IDS, true) ? FoodStores::IDS : [$commodity];
+        foreach ($this->db->iterateAssociative(
+            'SELECT * FROM port_stock WHERE commodity_id IN (?) AND settlement_id IN (?)',
+            [$goods, $ports], [ArrayParameterType::STRING, ArrayParameterType::STRING]
+        ) as $row) {
+            $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
+        }
+        $delays = $this->weather?->delays($ports, $now);
+        foreach ($ranks as $id => $rank) {
+            yield $id => $this->project($id, $rank, $rows[$id] ?? [], $now, $streams[$id] ?? [], $commodity, $delays);
+        }
     }
 
     /**
@@ -133,15 +160,14 @@ final class PortMarket
     public function survey(array $ports): \Generator
     {
         $now = $this->nowMs();
-        $tick = $this->rules->tick(intdiv($now, 1000));
-        $streams = $this->shipping->streams(null, $now - $this->rules->merchantWindowMs());
+        $streams = $this->shipping->streams(null, $this->earliestCall($now));
         $rows = [];
         foreach ($this->db->iterateAssociative('SELECT settlement_id, commodity_id, units, tick, merchant_flow, reserve_units, base_minor, recovery_units FROM port_stock') as $row) {
             $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
         }
+        $delays = $this->weather?->delays(array_column($ports, 'id'), $now);
         foreach ($ports as $port) {
-            foreach ($this->rules->lines($port['id'], $port['rank'], $tick) as $key => $default) {
-                $listing = $this->project($port['id'], $port['rank'], $key, $default, $rows[$port['id']][$key] ?? [], $now, $streams[$port['id']][$key] ?? []);
+            foreach ($this->project($port['id'], $port['rank'], $rows[$port['id']] ?? [], $now, $streams[$port['id']] ?? [], null, $delays) as $key => $listing) {
                 yield ['port' => $port['id'], 'commodity' => $key, 'line' => $listing['line'], 'basis' => $listing['stock']];
             }
         }
@@ -161,19 +187,31 @@ final class PortMarket
     public function publicQuotes(array $ports, ?string $commodity = null): \Generator
     {
         $now = $this->nowMs();
-        $tick = $this->rules->tick(intdiv($now, 1000));
         // One port reads only its own routes; more read the whole timetable once.
-        $streams = $this->shipping->streams(\count($ports) <= 1 ? array_column($ports, 'id') : null, $now - $this->rules->merchantWindowMs());
+        $streams = $this->shipping->streams(\count($ports) <= 1 ? array_column($ports, 'id') : null, $this->earliestCall($now));
         $rows = [];
-        $sql = 'SELECT * FROM port_stock'.(null === $commodity ? '' : ' WHERE commodity_id = ?');
-        foreach ($this->db->iterateAssociative($sql, null === $commodity ? [] : [$commodity]) as $row) {
+        $goods = in_array($commodity, FoodStores::IDS, true) ? FoodStores::IDS : [$commodity];
+        $where = $params = [];
+        if (1 === count($ports)) {
+            $where[] = 'settlement_id IN (?)';
+            $params[] = [$ports[0]['id']];
+        }
+        if (null !== $commodity) {
+            $where[] = 'commodity_id IN (?)';
+            $params[] = $goods;
+        }
+        $sql = 'SELECT * FROM port_stock'.($where ? ' WHERE '.implode(' AND ', $where) : '');
+        foreach ($this->db->iterateAssociative($sql, $params, array_fill(0, count($params), ArrayParameterType::STRING)) as $row) {
             $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
         }
+        $delays = $this->weather?->delays(array_column($ports, 'id'), $now);
         foreach ($ports as $port) {
-            $lines = $this->rules->lines($port['id'], $port['rank'], $tick);
+            $lines = $this->project($port['id'], $port['rank'], $rows[$port['id']] ?? [], $now, $streams[$port['id']] ?? [], $commodity, $delays);
             $calm = $this->rules->calmLines($port['id'], $port['rank']);
-            foreach (null === $commodity ? $lines : array_intersect_key($lines, [$commodity => true]) as $key => $default) {
-                $listing = $this->project($port['id'], $port['rank'], $key, $default, $rows[$port['id']][$key] ?? [], $now, $streams[$port['id']][$key] ?? []);
+            foreach ($lines as $key => $listing) {
+                if (null !== $commodity && $commodity !== $key) {
+                    continue;
+                }
                 yield [
                     'port' => $port['id'], 'commodity' => $key,
                     'quote' => $this->rules->publicQuote($listing['line'], $listing['stock']),
@@ -183,40 +221,48 @@ final class PortMarket
         }
     }
 
-    /**
-     * Lock one line's stock row for an order or an admin edit, creating it at the untouched
-     * line's stock first.
-     *
-     * @return Listing
-     */
+    /** @return Listing */
     public function lock(string $port, int $rank, string $key): array
     {
-        [$row, $now, $streams, $default] = $this->lockRow($port, $rank, $key);
-
-        return $this->project($port, $rank, $key, $default, $row, $now, $streams);
+        return $this->lockRows($port, $rank, $key)[0];
     }
 
     /**
-     * Lock one stock row, creating it first at the untouched line's stock (its calm target
-     * advanced through any regional event) so creating a row never moves a price.
+     * Called inside the order/admin transaction. Even first inserts acquire the same
+     * lexical locks. Timestamp after waiting, then journal and advance every sibling.
+     * The caller writes the requested line or rolls back the entire group.
      *
-     * @return array{0:array<string,mixed>,1:int,2:list<Stream>,3:Line}
+     * @return array{Listing,int,list<Stream>}
      */
-    private function lockRow(string $port, int $rank, string $key): array
+    private function lockRows(string $port, int $rank, string $key): array
     {
+        $lines = $this->rules->calmLines($port, $rank);
+        if (!isset($lines[$key])) {
+            throw new \DomainException('Unknown commodity.');
+        }
+        $keys = in_array($key, FoodStores::IDS, true) ? array_intersect(FoodStores::IDS, array_keys($lines)) : [$key];
+        $rows = [];
+        foreach ($keys as $id) {
+            $this->db->executeStatement('INSERT INTO port_stock (settlement_id,commodity_id,units,tick) VALUES (?,?,0,?) ON DUPLICATE KEY UPDATE units=units', [$port, $id, self::NEW_ROW]);
+            $row = $this->db->fetchAssociative('SELECT * FROM port_stock WHERE settlement_id=? AND commodity_id=? FOR UPDATE', [$port, $id]);
+            if (false === $row) {
+                throw new \LogicException('Missing stock.');
+            }
+            $rows[$id] = self::NEW_ROW === (int) $row['tick'] ? [] : $row;
+        }
         $now = $this->nowMs();
-        $tick = $this->rules->tick(intdiv($now, 1000));
-        $default = $this->rules->lines($port, $rank, $tick)[$key] ?? throw new \DomainException('Unknown commodity.');
-        $this->db->executeStatement('INSERT INTO port_stock (settlement_id,commodity_id,units,tick) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE units=units', [$port, $key, $this->rules->rest($port, $rank, $key, $tick), $tick]);
-        $row = $this->db->fetchAssociative('SELECT * FROM port_stock WHERE settlement_id=? AND commodity_id=? FOR UPDATE', [$port, $key]);
-        if (false === $row) {
-            throw new \LogicException('Missing stock.');
+        $streams = $this->shipping->streams([$port], $this->earliestCall($now))[$port] ?? [];
+        $list = $this->project($port, $rank, $rows, $now, $streams, $key);
+        foreach ($rows as $id => $row) {
+            $this->db->executeStatement('INSERT INTO market_stock_change (port_id,commodity_id,changed_ms,previous_state) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE changed_ms=changed_ms',
+                [$port, $id, $now, json_encode($row, \JSON_THROW_ON_ERROR)]);
+            if ($id !== $key) {
+                $item = $list[$id];
+                $this->db->update('port_stock', ['units' => $item['stock'], 'price_stock' => $item['stock'], 'tick' => $item['tick'], 'merchant_flow' => $item['merchant'], 'revision' => $item['revision'] + 1], ['settlement_id' => $port, 'commodity_id' => $id]);
+            }
         }
 
-        $this->db->executeStatement('INSERT INTO market_stock_change (port_id,commodity_id,changed_ms,previous_state) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE changed_ms=changed_ms',
-            [$port, $key, $this->nowMs(), json_encode(0 === (int) $row['revision'] ? [] : $row, \JSON_THROW_ON_ERROR)]);
-
-        return [$row, $now, $this->shipping->streams([$port], $now - $this->rules->merchantWindowMs())[$port][$key] ?? [], $default];
+        return [$list[$key], $now, $streams[$key] ?? []];
     }
 
     /** @param array{id:string,rank:int} $port */
@@ -230,17 +276,17 @@ final class PortMarket
             throw new \DomainException('Check the figures. Stock cannot exceed twice the reserve and recovery cannot exceed the reserve.');
         }
         $this->db->transactional(function () use ($admin, $id, $rank, $key, $revision, $seen, $stock, $target, $price, $recovery, $reset) {
-            [$row, $now, $streams, $default] = $this->lockRow($id, $rank, $key);
-            $old = $this->project($id, $rank, $key, $default, $row, $now, $streams);
-            // A reset returns the line to an untouched one: its calm target advanced through any event.
-            $rest = $this->rules->rest($id, $rank, $key, $old['tick']);
+            [$old, $now, $streams] = $this->lockRows($id, $rank, $key);
+            $default = $old['line'];
+            $wait = $this->weather?->delays([$id], $now)[$id] ?? null;
+            $rest = $reset ? ($this->rules->food($id, $rank, $old['tick'], [], $wait)[$key] ?? $this->rules->rest($id, $rank, $key, $old['tick'])) : 0;
             if ($revision !== $old['revision'] || $seen !== $old['stock']) {
                 throw new \DomainException('This market changed. Review the current stock and try again.');
             }
             // The stock the admin sets includes the merchant units of this moment, sized for the new
             // reserve, so the next read shows exactly that stock. A reset starts from the default
             // reserve and adds the merchant units like an untouched line.
-            $merchant = $reset ? 0 : $this->rules->merchant(['target' => $target, 'value' => $price, 'flow' => $recovery, 'swing' => $default['swing']], $streams, $now);
+            $merchant = $reset ? 0 : $this->rules->merchant(['target' => $target, 'value' => $price, 'flow' => $recovery, 'swing' => $default['swing']], $streams, $now, $wait);
             $values = [
                 'revision' => $revision + 1, 'units' => $reset ? $rest : $stock, 'tick' => $old['tick'],
                 // price_stock is no longer read; it keeps the live stock so a rolled-back release resumes from it.

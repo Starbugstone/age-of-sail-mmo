@@ -223,9 +223,10 @@ final class MarketHistory
             [$from, $to],
         );
         foreach ($rows as $row) {
-            $pair = $out[(string) $row['port']][(string) $row['commodity']] ?? [0, 0];
+            $stockId = $this->rules->stockId((string) $row['commodity']);
+            $pair = $out[(string) $row['port']][$stockId] ?? [0, 0];
             $pair['buy' === $row['side'] ? 0 : 1] += (int) $row['units'];
-            $out[(string) $row['port']][(string) $row['commodity']] = $pair;
+            $out[(string) $row['port']][$stockId] = $pair;
         }
 
         return $out;

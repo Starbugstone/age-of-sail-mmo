@@ -107,6 +107,34 @@
     <use href="#fish" transform="translate(4 3) rotate(-8 25 25) scale(.77)"/>
     <path d="M4 27H50V31H4Z" fill="#e7ac5b" stroke="#57321e" stroke-width="1.4"/>
   </symbol>
+  <symbol id="sea-bream" viewBox="0 0 64 64">
+    <use href="#crate"/>
+    <g transform="rotate(-16 32 25)">
+      <path d="M4 23Q12 10 26 10L32 5L43 14L48 20L59 13L56 23L59 33L47 26Q22 45 4 23Z" fill="url(#scales)" stroke="#16384a" stroke-width="1.8"/>
+      <path d="M19 13Q25 23 18 31M27 12L30 21M35 14L38 20" fill="none" stroke="#286076" stroke-width="2"/>
+      <circle cx="13" cy="21" r="3" fill="#192932" stroke="#ffdb61" stroke-width="2"/>
+    </g>
+  </symbol>
+  <symbol id="bluefin-tuna" viewBox="0 0 64 64">
+    <use href="#crate"/>
+    <path d="M2 25Q9 15 21 15L26 6L34 16L48 21L59 11L56 23L60 35L48 26Q21 39 2 25Z" fill="url(#scales)" stroke="#12304c" stroke-width="1.8"/>
+    <path d="M3 24Q17 5 48 22Q20 18 3 24M18 22L37 20L22 27Z" fill="#1c486b"/>
+    <circle cx="10" cy="23" r="2" fill="#17253d" stroke="#f4dd97"/>
+  </symbol>
+  <symbol id="swordfish" viewBox="0 0 64 64">
+    <use href="#crate"/>
+    <g transform="rotate(-20 32 23)">
+      <path d="M1 22L18 19L27 15L35 5L34 16L51 21L61 12L58 23L61 34L51 25Q31 34 17 23Z" fill="url(#scales)" stroke="#183451" stroke-linejoin="round" stroke-width="2"/>
+      <path d="M27 23L44 20L31 26Z" fill="#29517b"/>
+      <circle cx="22" cy="21" r="2" fill="#152030" stroke="#f4dd97"/>
+    </g>
+  </symbol>
+  <symbol id="shrieking-eels" viewBox="0 0 64 64">
+    <use href="#crate"/>
+    <path d="M5 9Q27 3 24 20C21 33 12 35 27 30C43 25 30 7 50 6Q60 5 62 16Q46 9 46 25C46 41 3 49 8 31L14 18L4 18L15 14Z" fill="#8176ad" stroke="#241f41" stroke-width="2"/>
+    <path d="M11 18L17 17C17 23 2 40 22 36Q40 32 41 21Q43 8 54 11" fill="none" stroke="#c5e1db" stroke-width="2"/>
+    <circle cx="18" cy="11" r="2.4" fill="#ffe584" stroke="#29263f"/>
+  </symbol>
   <symbol id="salted-fish" viewBox="0 0 64 64">
     <use href="#cask" transform="translate(0 11) scale(1 .82)"/>
     <path d="M16 21L24 15L37 14L46 21Z" fill="#eee7d2"/>

@@ -23,7 +23,7 @@ namespace App\Market;
  * @phpstan-type Kind array{id:string,from:'made'|'traded',label:string,cause:string,weight:int,goods:list<string>|null,targetPercent:int,valuePercent:int}
  * @phpstan-type Event array{key:string,region:string,kind:string,commodity:string,start:int,end:int,targetPercent:int,valuePercent:int}
  * @phpstan-type Shift array{target:int,value:int}
- * @phpstan-type Config array{seed:int,windowDays:int,chancePercent:int,startWithinTicks:int,minDurationTicks:int,maxDurationTicks:int,rampTicks:int,quietTicks:int,regions:list<array{id:string,name:string}>,kinds:list<Kind>}
+ * @phpstan-type Config array{foodDelays:array{windowTicks:int,startWithinTicks:int,minTicks:int,maxTicks:int,chanceByRank:list<int>,extensionPercent:int,extensionTicks:int,regionalPeriod:int,regionalPercent:int,regionalTicks:int,recoveryTicks:int,subsistencePercent:int,rationPercent:int,cause:string},seed:int,windowDays:int,chancePercent:int,startWithinTicks:int,minDurationTicks:int,maxDurationTicks:int,rampTicks:int,quietTicks:int,regions:list<array{id:string,name:string}>,kinds:list<Kind>}
  */
 final class RegionalEvents
 {
@@ -127,6 +127,84 @@ final class RegionalEvents
     private function windowTicks(): int
     {
         return $this->config['windowDays'] * self::TICKS_PER_DAY;
+    }
+
+    /**
+     * Late inland deliveries, independent of the regional price draws. Stagger towns over the
+     * whole window and leave time for ordinary recovery before another delay can start.
+     *
+     * @return list<array{int,int}> half-open intervals overlapping [from,to)
+     */
+    public function foodDelays(string $port, int $rank, int $from, int $to): array
+    {
+        $c = $this->config['foodDelays'];
+        $chance = $c['chanceByRank'][$rank - 1];
+        if (!$this->enabled || !$chance || $from >= $to) {
+            return [];
+        }
+        $key = 'food/'.$this->seed.'/'.$port;
+        $period = $c['windowTicks'];
+        $phase = self::hash($key.'/phase') % $period;
+        $first = $phase + (int) floor(($from - $phase) / $period) * $period;
+        // A shared regional interruption replaces nearby local draws. Include neighbours
+        // outside the query so a one-tick read and a full replay always agree.
+        $disruptions = $delays = [];
+        $region = 'relief/'.$this->seed.'/'.($this->ports[$port] ?? $port);
+        $cycle = $c['regionalPeriod'];
+        $offset = self::hash($region) % $cycle;
+        $buffer = $c['regionalTicks'] + 96 + $c['maxTicks'] + $c['extensionTicks'];
+        for ($start = $offset + (int) floor(($from - $buffer - $offset) / $cycle) * $cycle; $start < $to + $buffer; $start += $cycle) {
+            if (self::hash($key.'/regional/'.$start) % 100 >= $c['regionalPercent']) {
+                continue;
+            }
+            $end = $start + $c['regionalTicks'];
+            $disruptions[] = [$start, $end];
+            if ($start < $to && $end > $from) {
+                $delays[] = [$start, $end];
+            }
+        }
+        for ($window = $first; $window < $to; $window += $period) {
+            $draw = $key.'/'.$window;
+            if (self::hash($draw.'/chance') % 100 >= $chance) {
+                continue;
+            }
+            $start = $window + self::hash($draw.'/start') % $c['startWithinTicks'];
+            $end = $start + $c['minTicks'] + self::hash($draw.'/length') % ($c['maxTicks'] - $c['minTicks'] + 1);
+            if (self::hash($draw.'/prolonged') % 100 < $c['extensionPercent']) {
+                $end += $c['extensionTicks'];
+            }
+            foreach ($disruptions as [$onset, $finish]) {
+                if ($end + 96 > $onset && $start < $finish + 96) {
+                    continue 2;
+                }
+            }
+            if ($start < $to && $end > $from) {
+                $delays[] = [$start, $end];
+            }
+        }
+        sort($delays);
+
+        return $delays;
+    }
+
+    public function recoveryTicks(): int
+    {
+        return $this->config['foodDelays']['recoveryTicks'];
+    }
+
+    public function subsistencePercent(): int
+    {
+        return $this->config['foodDelays']['subsistencePercent'];
+    }
+
+    public function emergencyRationPercent(): int
+    {
+        return $this->config['foodDelays']['rationPercent'];
+    }
+
+    public function foodDelayCause(): string
+    {
+        return $this->config['foodDelays']['cause'];
     }
 
     /** Days by which this region's windows are offset, so regions do not all turn over together. */

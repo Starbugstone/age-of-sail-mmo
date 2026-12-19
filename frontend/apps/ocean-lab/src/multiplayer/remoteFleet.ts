@@ -36,7 +36,7 @@ import {
   type NameplateCandidate,
   type NameplateFilter,
 } from './nameplates';
-import { planViews, quantizedOpacity, VISIBLE_RANGE_M, type WantedShip } from './rosterView';
+import { fishingActorBase, planViews, quantizedOpacity, VISIBLE_RANGE_M, type WantedShip } from './rosterView';
 import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
@@ -234,7 +234,7 @@ export class RemoteFleet {
     let best = touch ? 36 : 24,
       id: number | undefined;
     for (const ship of this.ships.values()) {
-      if (!ship.visible || !ship.pose) continue;
+      if (!ship.visible || !ship.pose || ship.actorId <= -fishingActorBase) continue;
       if (!ship.label.hidden) {
         const rect = ship.label.getBoundingClientRect();
         if (
@@ -290,7 +290,8 @@ export class RemoteFleet {
   }
 
   private add({ actorId, hullId }: WantedShip): void {
-    const npc = actorId < 0 ? company(-actorId) : undefined;
+    const fishing = actorId <= -fishingActorBase;
+    const npc = actorId < 0 ? company(-actorId, fishing ? false : undefined) : undefined;
     const pirate = npc?.faction === 'Pirates';
     const label = document.createElement('div');
     label.className = 'mp-captain-label';
@@ -302,7 +303,7 @@ export class RemoteFleet {
     labelName.className = 'mp-name';
     const labelTag = document.createElement('span');
     labelTag.className = 'mp-guest-tag';
-    labelTag.textContent = npc ? (pirate ? 'PIRATE' : 'MERCHANT') : GUEST_TAG;
+    labelTag.textContent = fishing ? 'FISHING' : npc ? (pirate ? 'PIRATE' : 'MERCHANT') : GUEST_TAG;
     labelTag.hidden = true;
     const labelAway = document.createElement('span');
     labelAway.className = 'mp-away';

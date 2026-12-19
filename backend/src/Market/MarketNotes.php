@@ -101,7 +101,7 @@ final class MarketNotes
                 }
                 $state = $this->market->commission($this->captains->loadLocked($rows[$id], $names[$user]), $now);
                 if (isset($order['recipient'])) {
-                    $offerId = $this->offer($user, $id, $peer, $other, $names[$user], $order['port'], $order['priceMinor'], $ms);
+                    $offerId = $this->offer($user, $id, $peer, $other, $state->name, $order['port'], $order['priceMinor'], $ms);
 
                     return $this->market->settleNote($state, $key, 0, $other, compact('offerId'), $now);
                 }
@@ -122,6 +122,7 @@ final class MarketNotes
                 $changed = $this->copy($peer, $user, $offer);
                 $this->db->update('fleet_standing', ['note_recipient' => null, 'note_offer' => null], ['user_id' => $peer]);
                 $details = ['offerId' => $offer['offerId'], 'seller' => $peer, 'buyer' => $user, 'priceMinor' => $price, 'entries' => $changed];
+                $receipt = $this->market->settleNote($state, $key, -$price, $other, $details, $now);
                 if ($price) {
                     $seller = $this->market->commission($this->captains->loadLocked($rows[$other], $names[$peer]), $now);
                     $credit = CommandKey::of('server:note:'.$offer['offerId'], 'market_note', $details);
@@ -129,7 +130,7 @@ final class MarketNotes
                     $this->audit->recordNow(AuditType::NOTE_SALE, context: $details + ['sellerCaptain' => $other, 'buyerCaptain' => $id]);
                 }
 
-                return $this->market->settleNote($state, $key, -$price, $other, $details, $now);
+                return $receipt;
             });
         } catch (RetryableException) {
             throw new MarketRefusal('busy', 'Market busy. Retry this command.', 503);

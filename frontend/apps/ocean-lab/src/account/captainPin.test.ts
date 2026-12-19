@@ -41,6 +41,8 @@ describe('captainFetch', () => {
     '/api/v1/bank/withdraw',
     '/api/v1/markets/gn-3164603',
     '/api/v1/markets/product/grain?ports=gn-3181051%2Cgn-3181402',
+    '/api/v1/market-notes',
+    '/api/v1/market-notes?port=gn-3164603',
     '/api/v1/captain/look',
     '/api/v1/captain/inventory',
     '/api/v1/captain/pins',
@@ -55,6 +57,8 @@ describe('captainFetch', () => {
 
   it.each([
     '/api/v1/captains',
+    '/api/v1/market-book',
+    '/api/v1/market-notes/extra',
     '/api/v1/captain/guide',
     '/api/v1/captain/lookalike',
     '/api/v1/captain/pinsetter',

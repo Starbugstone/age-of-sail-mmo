@@ -43,6 +43,8 @@ final class CaptainCatalog
     private ?string $rulesVersion = null;
     /** @var array<string, Commodity>|null */
     private ?array $goods = null;
+    /** @var array<string,string>|null */
+    private ?array $fish = null;
 
     public function __construct(private readonly string $sharedDataDir)
     {
@@ -114,8 +116,20 @@ final class CaptainCatalog
         return $this->hull($id)['name'] ?? $this->data()['refits'][$id] ?? ucfirst(str_replace('-', ' ', $id));
     }
 
+    /** @return array<string,string> fish cargo ids and names, including the ordinary reef catch */
+    public function fish(): array
+    {
+        if (null === $this->fish) {
+            /** @var array<string,array{id:string,name:string}> $catches */
+            $catches = $this->json('economy/commodities.json')['offshoreCatches'];
+            $this->fish = ['fresh-fish' => 'Fresh fish', ...array_column($catches, 'name', 'id')];
+        }
+
+        return $this->fish;
+    }
+
     /**
-     * A staple from commodities.json or a Mediterranean regional good from goods.json.
+     * A staple, offshore catch or Mediterranean regional good.
      *
      * @return Commodity|null
      */
@@ -124,6 +138,11 @@ final class CaptainCatalog
         $c = $this->economy()->commodity($id);
         if (null !== $c) {
             return ['id' => $c->id, 'name' => $c->name, 'unitMassKg' => $c->unitMassKg, 'stackLimit' => $c->stackLimit];
+        }
+        if (isset($this->fish()[$id])) {
+            $crate = $this->economy()->commodity('fresh-fish') ?? throw new \LogicException('Missing fresh fish.');
+
+            return ['id' => $id, 'name' => $this->fish()[$id], 'unitMassKg' => $crate->unitMassKg, 'stackLimit' => $crate->stackLimit];
         }
         if (null === $this->goods) {
             /** @var array{goods: list<Commodity>} $data */

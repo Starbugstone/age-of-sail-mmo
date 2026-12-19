@@ -3,6 +3,7 @@ import { towns } from './directory';
 import { bestBuyers, candidatesFor, ladderProceeds } from './leads';
 import { HarbourBusy, OrderRefused, requestLeads } from './marketRequest';
 import { goodsById, lotLimits, profile, quote, soloListing, soloMarket, soloStocks, soloTradeKey } from './markets';
+import { guestMarkets, guestOffers } from './guestMarkets';
 import { memoryStore } from './soloStore';
 import { parseLeads, soloLeadBook, useTradeLeads, type LeadBook } from './tradeLeads';
 
@@ -68,6 +69,24 @@ describe('online leads', () => {
     expect(book.buy.glass![0]).toMatchObject({ port: 'gn-2995469', units: 44, profit: 27818 });
     expect(ladderProceeds(book.buy.glass![0]!.ladder, 44)).toBe(57581);
     expect(book.held['olive-oil']![0]).toMatchObject({ cost: null, profit: null, proceeds: 17799 });
+  });
+  it('preserves observation attribution (sourceRef) on parsed buyers', () => {
+    const tagged = structuredClone(answer) as unknown as {
+      leads: { buy: { glass: Record<string, unknown>[] } };
+    };
+    Object.assign(tagged.leads.buy.glass[0]!, {
+      observedAt: 1797161400000,
+      serverTimeMs: 1797162210000,
+      source: 'hail',
+      sourceRef: 'San Marco',
+    });
+    const book = parseLeads(tagged, 5)!;
+    expect(book.buy.glass![0]).toMatchObject({
+      observedAt: 1797161400000,
+      serverTimeMs: 1797162210000,
+      source: 'hail',
+      sourceRef: 'San Marco',
+    });
   });
   it('drops malformed buyers and unknown goods, and refuses what is not a lead book', () => {
     const bad = structuredClone(answer) as unknown as { leads: Record<string, Record<string, unknown[]>> };
@@ -175,8 +194,8 @@ describe('solo leads', () => {
       soloTradeKey,
       JSON.stringify({
         purse: 30000,
-        hold: { salt: 40, 'fresh-fish': 6 },
-        cost: { hold: { salt: 4000 }, entrepot: {} },
+        hold: { salt: 40, 'fresh-fish': 6, 'shrieking-eels': 6 },
+        cost: { hold: { salt: 4000, 'shrieking-eels': 0 }, entrepot: {} },
         markets: {},
       }),
     );
@@ -188,6 +207,17 @@ describe('solo leads', () => {
       expect(b.profit).toBeNull();
     }
     for (const b of book.held.salt ?? []) expect(b.profit).toBe(b.proceeds - b.cost!);
+    expect(book.buy['shrieking-eels']).toBeUndefined();
+    expect(book.held['shrieking-eels']?.length).toBeGreaterThan(0);
+    for (const b of book.held['shrieking-eels']!) {
+      const { line, stock } = soloListing(
+        towns.find((t) => t.id === b.port)!,
+        'fresh-fish',
+        undefined,
+        now,
+      );
+      expect(b.profit).toBe(quote(line, stock, 'sell', b.units)! + 150 * b.units);
+    }
     // Same quay, tick and save: the memo answers without recomputing.
     expect(await soloLeadBook(store, sete, board, now + 1000)).toBe(book);
   });
@@ -206,5 +236,40 @@ describe('solo leads', () => {
     const book = await soloLeadBook(store, venice, after, now);
     expect(book).not.toBe(before);
     expect(Object.keys(book.held)).toEqual(['grain']);
+  });
+  it('computes buy leads on remote observed ports for shared guests and preserves sourceRef', async () => {
+    const store = memoryStore();
+    const venice = byName('Venice');
+    const trieste = byName('Trieste');
+    const data = {
+      serverTimeMs: now,
+      entries: {
+        [venice.id]: { observedAt: now - 60000, source: 'docked' as const, sourceRef: null, goods: {} },
+        [trieste.id]: { observedAt: now - 120000, source: 'hail' as const, sourceRef: 'La Speranza', goods: {} },
+      },
+    };
+    const markets = guestMarkets(data, store);
+    expect(guestOffers(markets, 'grain')).toContainEqual(
+      expect.objectContaining({ port: trieste.id, source: 'hail', sourceRef: 'La Speranza' }),
+    );
+    const remoteBoard = {
+      hold: {},
+      purse: 30000,
+      stock: {},
+      lines: undefined,
+      quotes: data.entries[venice.id]!.goods,
+      guestMarkets: markets,
+      observedAt: data.entries[venice.id]!.observedAt,
+      source: data.entries[venice.id]!.source,
+      serverTimeMs: now,
+    };
+    const book = await soloLeadBook(store, venice, remoteBoard, now);
+    const buyers = Object.values(book.buy).flat();
+    expect(buyers.length).toBeGreaterThan(0);
+    for (const buyer of buyers) {
+      expect(buyer.port).toBe(trieste.id);
+      expect(buyer.source).toBe('hail');
+      expect(buyer.sourceRef).toBe('La Speranza');
+    }
   });
 });

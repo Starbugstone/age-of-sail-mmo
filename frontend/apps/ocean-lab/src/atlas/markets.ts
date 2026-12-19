@@ -1,9 +1,14 @@
+import { foods, consume, priceFood } from './foodStores';
+import { fishingHome, fishingTrip } from './fishingBoats';
 import type { Observation } from './marketBook';
 import rules from '@shared/data/economy/coastal-markets.json';
+import { foodDelays } from '@shared/data/economy/market-events.json';
 import { commodities as staples } from '@shared/data/economy/commodities.json';
 import catalogue from '@shared/data/economy/goods.json';
 import portGoods from '@shared/data/economy/port-goods.json';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
+import { catches, catchBonus, offshoreCargo, stockId } from './fishCatch';
+import type { GroundKind } from './fishing';
 import type { Town } from './chart';
 import { soloMerchant } from './merchantSupply';
 import {
@@ -22,7 +27,7 @@ export type Commodity = Pick<
   (typeof staples)[number],
   'id' | 'name' | 'unit' | 'unitPlural' | 'unitMassKg' | 'stackLimit'
 > & { class: GoodClass };
-/** Every good a hold can carry: the seven staples, then the regional specialities and luxuries. */
+/** Goods available for purchase: the seven staples, then the regional specialities and luxuries. */
 export const commodities: Commodity[] = [
   ...staples.map((c) => ({ ...c, class: 'staple' as const })),
   ...catalogue.goods.map(({ id, name, unit, unitPlural, unitMassKg, stackLimit, class: kind }) => ({
@@ -35,7 +40,11 @@ export const commodities: Commodity[] = [
     class: kind as GoodClass,
   })),
 ];
-export const goodsById = new Map(commodities.map((c) => [c.id, c]));
+export const cargoGoods: Commodity[] = [
+  ...commodities,
+  ...offshoreCargo.map((c) => ({ ...c, class: 'speciality' as const })),
+];
+export const goodsById = new Map(cargoGoods.map((c) => [c.id, c]));
 export type Side = 'buy' | 'sell' | 'store' | 'withdraw';
 /** A buy carries the most it may cost, a sale the least it may earn; transfers carry neither (docs/api.md#markets). */
 export type Order = {
@@ -137,7 +146,11 @@ export function profile(town: Pick<Town, 'id' | 'rank'>) {
   }
   return { tier, supply: t.export, demand: t.import, makes: t.makes, wants: t.wants, goods, line };
 }
-export type Line = ReturnType<ReturnType<typeof profile>['line']> & { cause?: string };
+export type Line = ReturnType<ReturnType<typeof profile>['line']> & {
+  cause?: string;
+  bonusMinor?: number;
+  substituteBp?: number;
+};
 
 /** Mirror MarketRules::shifted: the one place an event touches a line. Flow and swing are kept. */
 export function shifted(line: Line, shift: Shift): Line {
@@ -215,9 +228,21 @@ export function publicQuote(line: Line, stock: number): PublicQuote {
     roomBand: stockBand(2 * line.target - stock, line.target),
   };
 }
+// The town buys offshore catches into its ordinary fish stock. The bonus belongs to the cargo.
+export function cargoLine(line: Line, id: string): Line {
+  const bonusMinor = catchBonus(id);
+  return bonusMinor ? { ...line, bonusMinor } : line;
+}
+export function boardLine(board: Board, id: string) {
+  const line = board.lines?.[stockId(id)];
+  return line && cargoLine(line, id);
+}
 export function posted(board: Board, id: string): PublicQuote | undefined {
-  const line = board.lines?.[id];
-  return line ? publicQuote(line, board.stock[id] ?? line.target) : board.quotes?.[id];
+  const key = stockId(id);
+  const line = boardLine(board, id);
+  if (line) return publicQuote(line, board.stock[key] ?? line.target);
+  const q = board.quotes?.[key];
+  return q && key !== id ? { ...q, sell: q.sell + catchBonus(id) } : q;
 }
 
 export function recover(line: Line, units: number, ticks: number) {
@@ -236,8 +261,20 @@ function series(line: Line, lo: number, hi: number, buying: boolean) {
     n = BigInt(hi - lo + 1);
   const slots = n * (200n * target + swing * (2n * target + 1n)) - swing * n * BigInt(lo + hi);
   const den = 20000n * target;
-  const scaled = BigInt(line.value) * slots * (100n + (buying ? spread : -spread));
-  return Number((scaled + (buying ? den - 1n : 0n)) / den);
+  const factor = BigInt(line.value) * (100n + (buying ? spread : -spread));
+  let scaled = factor * slots;
+  if (line.substituteBp !== undefined) {
+    const { shortPercent, maxPremium } = rules.foodTrial;
+    const threshold = shortPercent * 100;
+    for (let slot = lo; slot <= hi; slot++) {
+      const full = Math.max(buying ? 0 : line.substituteBp, Math.floor((10000 * (slot - 1)) / line.target));
+      if (full >= threshold) break;
+      const premium = Math.floor((100 * maxPremium * (threshold - full)) / threshold);
+      const price = factor * (200n * target + swing * (2n * (target - BigInt(slot)) + 1n));
+      scaled += (price * BigInt(premium)) / 10000n;
+    }
+  }
+  return Number((scaled + (buying ? den - 1n : 0n)) / den) + (buying ? 0 : Number(n) * (line.bonusMinor ?? 0));
 }
 /** Posted price of the next unit at this live stock. */
 export function unitPrice(line: Line, side: 'buy' | 'sell', basis = line.target) {
@@ -273,6 +310,7 @@ export function paidEach(cost: number | null | undefined, units: number) {
 }
 /** Mirror MarketRules::quote: the order priced along the curve from the live stock, or null if it cannot fill. */
 export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: number) {
+  if (side === 'buy' && line.bonusMinor) return null;
   if (!Number.isSafeInteger(units) || units < 1 || (side === 'buy' ? stock < units : stock + units > 2 * line.target))
     return null;
   return side === 'buy' ? series(line, stock - units + 1, stock, true) : series(line, stock + 1, stock + units, false);
@@ -298,6 +336,7 @@ function largest(hi: number, ok: (n: number) => boolean) {
 }
 /** Units a purse can buy from this stock, at most `cap`: exact, since a larger order never costs less. */
 export function affordable(line: Line, stock: number, purse: number, cap: number) {
+  if (line.bonusMinor) return 0;
   return largest(Math.max(0, Math.min(cap, stock)), (n) => quote(line, stock, 'buy', n)! <= purse);
 }
 /**
@@ -305,6 +344,7 @@ export function affordable(line: Line, stock: number, purse: number, cap: number
  * stays within n × the posted price (buy) or reaches it (sale).
  */
 export function priceHolds(line: Line, stock: number, side: 'buy' | 'sell', cap: number) {
+  if (side === 'buy' && line.bonusMinor) return 0;
   const room = side === 'buy' ? stock : 2 * line.target - stock;
   const posted = unitPrice(line, side, stock);
   return largest(Math.max(0, Math.min(cap, room)), (n) => {
@@ -327,11 +367,12 @@ export function profitableUnits(cap: number, next: (n: number) => { cost: number
 }
 /** The n-th unit of an order at its own rounded price, or null past the stock or capacity. */
 export function nthUnit(line: Line, stock: number, side: 'buy' | 'sell', n: number) {
+  if (side === 'buy' && line.bonusMinor) return null;
   if (side === 'buy' ? stock < n : stock + n > 2 * line.target) return null;
   return unitPrice(line, side, side === 'buy' ? stock - n + 1 : stock + n - 1);
 }
 export function mass(hold: Quantities) {
-  return commodities.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
+  return cargoGoods.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
 }
 export const soloTradeKey = 'maestrale.solo.trade.v1';
 export type Manifest = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
@@ -352,6 +393,98 @@ export function savedCargoKg(store: SoloStore) {
     return 0;
   }
 }
+type Stocks = Saved['markets'];
+type Quay = Pick<Town, 'id' | 'rank'>;
+
+/** Freeze the explanation at the quote tick. Famished takes precedence when food is repriced. */
+function regionalCause(lines: Record<string, Line>, region: string | null, tick: number, events: RegionalEvents) {
+  const event = events.active(region, tick);
+  if (!event) return;
+  const cause = kindOf(event.kind)?.cause;
+  const line = lines[event.commodity];
+  if (line && cause) lines[event.commodity] = { ...line, cause };
+}
+
+/** Reconstruct the listed stores as one group, including pre-group saves with different ticks. */
+export function soloFood(town: Quay, saved: Stocks, now: number, events: RegionalEvents = soloEvents) {
+  const tick = Math.floor(now / 1000 / rules.tickSeconds);
+  const market = profile(town);
+  const region = regionOf(town.id);
+  const ids = foods.filter((id) => market.goods.includes(id));
+  const units: Quantities = {},
+    base: Record<string, Line> = {},
+    lines: Record<string, Line> = {},
+    start: Quantities = {};
+  for (const id of ids) {
+    base[id] = market.line(id);
+    units[id] = base[id].target;
+    const row = saved[town.id + '/' + id];
+    if (row) start[id] = Math.min(tick, Math.max(tick - maxCatchupTicks, row.tick));
+  }
+  const ticks = Object.values(start);
+  let from = Math.min(tick, ...ticks);
+  const warm = ticks.length < ids.length || Math.max(...ticks) > from;
+  if (warm) from = Math.max(0, from - 48);
+  const delays = events.foodDelays(town.id, town.rank, from - foodDelays.recoveryTicks, tick + 1);
+  if (warm && delays[0]) from = Math.max(0, Math.min(from, delays[0][0] - 48));
+  let delay = 0;
+  const changes = Object.fromEntries(ids.map((id) => [id, new Set(events.changes(region, id, from, tick))]));
+  const steady = !delays.length && !ticks.length && !fishingHome(town.id) && ids.every((id) => !changes[id]!.size);
+  for (let at = from; at <= tick; at++) {
+    let reserve = 0;
+    for (const id of ids) {
+      if (start[id] === at) {
+        const row = saved[town.id + '/' + id]!;
+        units[id] = row.units - (row.merchant ?? 0);
+      }
+      if (at === from || changes[id]!.has(at)) lines[id] = shifted(base[id]!, events.shift(region, id, at));
+      reserve += lines[id]!.target;
+    }
+    if (at === tick) break;
+    if (delays[delay] && at >= delays[delay]![1] + foodDelays.recoveryTicks) delay++;
+    const elapsed = delays[delay] && at >= delays[delay]![0] ? at - delays[delay]![1] : foodDelays.recoveryTicks;
+    const late = elapsed < 0;
+    let need = Math.ceil((reserve * rules.foodTrial.rationPercent) / 100);
+    if (late && 100 * ids.reduce((n, id) => n + units[id]!, 0) < reserve * rules.foodTrial.shortPercent) {
+      const scaled = need * foodDelays.rationPercent;
+      need = Math.floor(((at + 1) * scaled) / 100) - Math.floor((at * scaled) / 100);
+      need = Math.min(
+        need,
+        Math.max(
+          0,
+          ids.reduce((n, id) => n + units[id]!, 0) - Math.floor((reserve * foodDelays.subsistencePercent) / 100),
+        ),
+      );
+    }
+    consume(units, lines, need);
+    for (const id of ids) {
+      let line = lines[id]!;
+      if (elapsed < foodDelays.recoveryTicks && id !== market.supply && units[id]! < line.target) {
+        if (late) continue;
+        line = { ...line, flow: Math.max(1, Math.floor((line.flow * (elapsed + 1)) / foodDelays.recoveryTicks)) };
+      }
+      units[id] = recover(line, units[id]!, 1);
+    }
+    if (steady && at === from && ids.every((id) => units[id] === base[id]!.target)) break;
+    if (lines['fresh-fish'])
+      units['fresh-fish'] = Math.min(
+        2 * lines['fresh-fish'].target,
+        units['fresh-fish']! + (fishingTrip(town.id, at + 1)?.units ?? 0),
+      );
+  }
+  const stock: Quantities = {},
+    merchant: Quantities = {};
+  for (const id of ids) {
+    const line = (lines[id] = shifted(base[id]!, events.shift(region, id, tick)));
+    merchant[id] = soloMerchant(town.id, id, line.target, now);
+    stock[id] = Math.max(0, Math.min(2 * line.target, units[id]! + merchant[id]));
+  }
+  regionalCause(lines, region, tick, events);
+  priceFood(lines, stock, delays.some(([start, end]) => start <= tick && tick < end) ? market.supply : undefined);
+  return Object.fromEntries(
+    ids.map((id) => [id, { line: lines[id]!, stock: stock[id]!, merchant: merchant[id]!, tick }]),
+  );
+}
 /**
  * Mirror PortMarket::project: the saved balance (stock less the merchant units it held) recovered
  * toward the line in force on each half hour, through the public event schedule (an untouched line
@@ -364,6 +497,7 @@ export function soloListing(
   now: number,
   events: RegionalEvents = soloEvents,
 ) {
+  if (foods.includes(id)) return soloFood(town, at ? { [town.id + '/' + id]: at } : {}, now, events)[id]!;
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
   const line = lineAt(town, id, tick, events);
   const merchant = soloMerchant(town.id, id, line.target, now);
@@ -385,7 +519,9 @@ export function soloOffers(
   for (const town of towns) {
     const market = profile(town);
     if (!market.goods.includes(id)) continue;
-    const { line, stock } = soloListing(town, id, saved[town.id + '/' + id], now, events);
+    const { line, stock } = foods.includes(id)
+      ? soloFood(town, saved, now, events)[id]!
+      : soloListing(town, id, saved[town.id + '/' + id], now, events);
     offers.push({ port: town.id, ...publicQuote(line, stock) });
   }
   return offers;
@@ -407,30 +543,26 @@ export function soloMarket(
   const lines: Record<string, Line> = {};
   const merchant: Quantities = {};
   let receipt: Receipt | undefined;
+  const food = soloFood(town, save.markets, now, events);
   for (const id of market.goods) {
-    const listing = soloListing(town, id, save.markets[town.id + '/' + id], now, events);
+    const listing = food[id] ?? soloListing(town, id, save.markets[town.id + '/' + id], now, events);
     lines[id] = listing.line;
     stock[id] = listing.stock;
     merchant[id] = listing.merchant;
   }
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
-  // Session guests trade on the demo schedule. Freeze their explanation at the same tick as the quote.
-  const region = regionOf(town.id);
-  for (const event of events.between(tick, tick + 1)) {
-    const line = lines[event.commodity];
-    const cause = kindOf(event.kind)?.cause;
-    if (line && event.region === region && cause) lines[event.commodity] = { ...line, cause };
-  }
   if (order) {
     const { commodity: id, side, units } = order;
-    const current = stock[id]!;
+    const key = stockId(id);
+    const current = stock[key]!;
     const transfer = side === 'store' || side === 'withdraw';
     const good = goodsById.get(id);
     if (!good || !Number.isSafeInteger(units) || units < 1 || units > Math.floor(cargoCapacityKg / good.unitMassKg))
       throw Error('Invalid lot.');
-    if (!transfer && !lines[id]) throw Error(town.name + ' does not trade ' + good.name + '.');
+    if (!transfer && (!lines[key] || (side === 'buy' && key !== id)))
+      throw Error(town.name + ' does not trade ' + good.name + '.');
     // The same limit order as MarketService: a better total fills, a worse one only up to the limit.
-    const total = transfer ? 0 : quote(lines[id]!, current, side, units);
+    const total = transfer ? 0 : quote(cargoLine(lines[key]!, id), current, side, units);
     if (total === null) throw Error('Not enough stock or room for ' + units + '. Check the new quote.');
     if (side === 'buy' ? total > (order.maxTotal ?? 0) : side === 'sell' && total < (order.minTotal ?? Infinity))
       throw Error('The price moved beyond your limit. Check the new quote.');
@@ -456,11 +588,15 @@ export function soloMarket(
     if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > cargoCapacityKg)
       throw Error('Check your silver and cargo.');
     if (!transfer) {
-      stock[id] = current - delta;
-      save.markets[town.id + '/' + id] = { units: stock[id], tick, merchant: merchant[id]! };
+      stock[key] = current - delta;
+      for (const k of food[key] ? Object.keys(food) : [key])
+        save.markets[town.id + '/' + k] = { units: stock[k]!, tick, merchant: merchant[k]! };
     }
     store.setItem(soloTradeKey, JSON.stringify(save));
   }
+  // A delivery can end a shortage and reveal the underlying regional event again.
+  regionalCause(lines, regionOf(town.id), tick, events);
+  priceFood(lines, stock, events.foodDelays(town.id, town.rank, tick, tick + 1).length ? market.supply : undefined);
   return {
     lines,
     entrepot: save.entrepot ?? {},
@@ -490,7 +626,7 @@ export function soloStocks(store: SoloStore): Saved['markets'] {
 
 /** Max buy, Max sell and the transfer limits, solved exactly from purse, hold space and stock. */
 export function lotLimits(board: Board, line: Line, item: (typeof commodities)[number]) {
-  const stock = board.stock[item.id] ?? line.target;
+  const stock = board.stock[stockId(item.id)] ?? line.target;
   const held = board.hold[item.id] ?? 0;
   const space = Math.max(0, Math.floor((cargoCapacityKg - mass(board.hold)) / item.unitMassKg));
   const buy = affordable(line, stock, board.purse, space);
@@ -502,16 +638,17 @@ export function lotLimits(board: Board, line: Line, item: (typeof commodities)[n
   };
 }
 
-export function landFish(store: SoloStore, units: number) {
+export function landFish(store: SoloStore, units: number, kind: GroundKind = 'reef') {
+  const { id } = catches[kind];
   const save: Saved = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
     hold: {},
     markets: {},
   };
-  const held = save.hold['fresh-fish'] ?? 0;
-  save.hold['fresh-fish'] = held + units;
+  const held = save.hold[id] ?? 0;
+  save.hold[id] = held + units;
   save.cost ??= { hold: {}, entrepot: {} };
-  save.cost.hold['fresh-fish'] = costAfter(save.cost.hold['fresh-fish'] ?? (held ? null : 0), held, units, 0);
+  save.cost.hold[id] = costAfter(save.cost.hold[id] ?? (held ? null : 0), held, units, 0);
   const kg = mass(save.hold);
   if (kg > cargoCapacityKg) throw Error('Insufficient cargo space.');
   store.setItem(soloTradeKey, JSON.stringify(save));

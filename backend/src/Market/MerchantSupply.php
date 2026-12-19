@@ -24,23 +24,30 @@ final class MerchantSupply
 
     /**
      * @param array<int,array<int,int>> $manifest paired shipment sizes by route and call kind
+     * @param callable(int):int|null    $delay    unloading delay in ms at the scheduled call
      * @param iterable<Stream>          $streams  the trading-call streams of one good at one port
      */
-    public static function units(iterable $streams, int $lot, int $nowMs, int $windowMs, array $manifest = [], int $peak = 0, int $duration = 0, int $cap = 0): int
+    public static function units(iterable $streams, int $lot, int $nowMs, int $windowMs, array $manifest = [], int $peak = 0, int $duration = 0, int $cap = 0, ?callable $delay = null): int
     {
         $sum = $freight = 0;
         /** @var array<int,array{0:int,1:int}> $expected per route: signed lot-milliseconds and cycle */
         $expected = [];
         foreach ($streams as [$ship, $kind, $offset, $cycle, $sign, $fromMs, $toMs, $route]) {
             $units = $manifest[$route][$kind] ?? 0;
-            $from = max($nowMs - ($units ? $duration : $windowMs), $fromMs);
+            $span = $units ? $duration : $windowMs;
+            $wait = $sign > 0 ? $delay : null;
+            $from = max($nowMs - $span - ($wait ? SupplyWeather::STORM_MS : 0), $fromMs);
             $to = min($nowMs, $toMs);
             if ($to <= $from) {
                 continue;
             }
             for ($k = self::floorDiv($from + $offset, $cycle) + 1, $last = self::floorDiv($to + $offset, $cycle); $k <= $last; ++$k) {
+                $call = $k * $cycle - $offset;
+                $age = $nowMs - $call - ($wait ? $wait($call) : 0);
+                if ($age < 0 || $age >= $span) {
+                    continue;
+                }
                 if ($units) {
-                    $age = $nowMs + $offset - $k * $cycle;
                     [$n, $d] = $age < $peak ? [$age, $peak] : [$duration - $age, $duration - $peak];
                     $freight += $sign * intdiv($units * $n + intdiv($d, 2), $d);
                     continue;
@@ -48,6 +55,11 @@ final class MerchantSupply
                 $sum += $sign * (self::fnv1a32($ship.'/'.$kind.'/'.$k) % ($lot + 1));
             }
             if ($units) {
+                continue;
+            }
+            // Keep the normal expected volume, even while actual cargo is waiting.
+            $from = max($nowMs - $span, $fromMs);
+            if ($to <= $from) {
                 continue;
             }
             $expected[$route] = [($expected[$route][0] ?? 0) + $sign * ($to - $from) * $lot, $cycle];

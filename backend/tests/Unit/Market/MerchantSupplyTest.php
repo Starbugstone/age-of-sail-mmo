@@ -15,6 +15,18 @@ final class MerchantSupplyTest extends TestCase
 {
     private const HOUR = 3600000;
 
+    public function testWeatherShiftsTheWholeFreightCurveEvenAfterTheShipLeavesService(): void
+    {
+        $h = self::HOUR;
+        $arrival = [[1, 1, 0, 100 * $h, 1, 99 * $h, 101 * $h, 0]];
+        $departure = [[1, 1, 0, 100 * $h, -1, 99 * $h, 101 * $h, 0]];
+        $storm = static fn (int $at): int => $at === 100 * $h ? 3 * $h : 0;
+        foreach ([101 => 0, 103 => 0, 104 => 10, 105 => 20, 106 => 10, 107 => 0] as $hour => $amount) {
+            self::assertSame($amount, MerchantSupply::units($arrival, 1, $hour * $h, $h, [[1 => 20]], 2 * $h, 4 * $h, 100, $storm));
+        }
+        self::assertSame(-20, MerchantSupply::units($departure, 1, 102 * $h, $h, [[1 => 20]], 2 * $h, 4 * $h, 100, $storm));
+    }
+
     public function testLotsAreTwoPercentOfTheLineAndAtLeastOneUnit(): void
     {
         self::assertSame([1, 1, 2, 12, 200], [MerchantSupply::lot(2, 2), MerchantSupply::lot(20, 2), MerchantSupply::lot(80, 2), MerchantSupply::lot(600, 2), MerchantSupply::lot(10000, 2)]);

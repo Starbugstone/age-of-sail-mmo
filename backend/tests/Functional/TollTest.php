@@ -152,6 +152,14 @@ final class TollTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM pirate_toll'));
     }
 
+    public function testOffshoreCatchesHaveCatalogueValueAndKeepTheirSpecies(): void
+    {
+        $rules = static::getContainer()->get(TollRules::class);
+        $effects = $rules->seizure(['fresh-fish' => 2, 'shrieking-eels' => 3, 'bluefin-tuna' => 2], 'Patrol');
+        self::assertSame(['hold' => ['shrieking-eels' => -1, 'bluefin-tuna' => -1]], $effects->cargoDeltas);
+        self::assertSame(490, $effects->receipt['amountMinor'] ?? null);
+    }
+
     public function testBoundsAndCargo(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');

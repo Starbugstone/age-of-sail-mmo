@@ -26,13 +26,23 @@ Merchants look ahead and usually steer around a crossing. Leave room to pass the
 
 The Mediterranean has **188 coastal reefs** and **75 offshore grounds**. The nearest edge of a fishing area stays at least 5 km from every town, quay, landing and approach. Sail out before casting. From Sète the daily reef is about 5.5 km from the approach.
 
-- **Open-sea shoals (`shoal`, 1.35–1.8 km radius):** Deep pelagic tuna zones that rotate daily across open water. Furl sails, stow oars and slow below 1 kn to fish **hove-to** with no anchor needed (3–6 crates of `fresh-fish`). Scheduled 15-minute **feeding bouts** spawn honest tuna boils with circling birds and churned ocean foam for a **×1.5** haul (up to 9 crates). Making way or leaving the shoal abandons the catch.
+- **Open-sea shoals (`shoal`, 1.35–1.8 km radius):** Deep pelagic tuna zones that rotate daily across open water. Furl sails, stow oars and slow below 1 kn to fish **hove-to** with no anchor needed (3–6 crates of bluefin tuna). Scheduled 15-minute **feeding bouts** spawn honest tuna boils with circling birds and churned ocean foam for a **×1.5** haul (up to 9 crates). Making way or leaving the shoal abandons the catch.
 - **Offshore shallow banks (`bank`, 700–1,050 m radius):** Placed on real NOAA ETOPO1 shelves ≤ 40 m deep far from shore. Both client and server allow **anchoring** directly over charted offshore banks for steady 3–5 crate hauls amid resident reef-fish schools.
 - **Pelagic trolling lanes (`trolling-lane`, 29.8–45.3 km long and 1.7–2.1 km wide)** cross straits and open water. Keep sailing at **2 kn or more** without anchoring and choose **Trail lines** while staying inside the corridor (2–5 crates, ×1.5 during feeding bouts). Two ropes pay a tapered net out over the stern. Watch its corks follow your turns and haul the pocket back over the stern when the catch is ready.
 - **Night lamp grounds (`lamp`, 500–600 m radius):** Sheltered offshore grounds active from **dusk to dawn** (NOAA solar elevation ≤ 6°), fished hove-to or at anchor for 4–7 crates; they rest in bright daylight.
 - **Coastal reefs (`reef`, 220 m radius)** rotate between three charted positions at UTC midnight. Anchor inside the circle for 2–4 crates. The chart shows the depth for that day.
 
-Choose **Find nearest fishing ground** or **Find nearest offshore ground** on the chart, or open **Menu** to plot either directly. The chart legend identifies each fishing method. The chart and minimap draw the same daily circles and corridors. Local **taverns** also report nearby offshore runs and active feeding bouts. After 60 seconds you can haul, reaching full catch at 120 seconds, followed by five minutes of drying time. **Fresh fish** sells at quay markets.
+Choose **Find nearest fishing ground** or **Find nearest offshore ground** on the chart, or open **Menu** to plot either directly. The chart legend identifies each fishing method. The chart and minimap draw the same daily circles and corridors. Local **taverns** also report nearby offshore runs and active feeding bouts. After 60 seconds you can haul, reaching full catch at 120 seconds, followed by five minutes of drying time. Every town that buys fresh fish accepts all five catches. Select the catch in your hold at the market to see the total, including the bonus. Offshore species come only from fishing.
+
+| Ground | Catch | Extra silver per 25 kg crate |
+| --- | --- | ---: |
+| Coastal reef | Fresh fish | 0.00 |
+| Shallow bank | Sea bream | +0.25 |
+| Open-sea shoal | Bluefin tuna | +0.50 |
+| Trolling lane | Swordfish | +1.00 |
+| Night lamp ground | Shrieking Eels | +1.50 |
+
+Harder catches always earn more for the same lot at the same market price. For example, if the town offers 8 silver for seven crates of fresh fish, it pays 18.50 for seven crates of Shrieking Eels. Feeding bouts increase the number of crates, and every extra crate earns the same [species bonus](economy.md#fishing-bonuses).
 
 Open-sea and coastal passages run deterministic **Mediterranean wildlife** (`@aos/wildlife-view`): bow-riding striped and bottlenose dolphins, shearwaters, gulls, rare fin and sperm whales, ocean sunfish, turtles, sharks, and honest tuna boils over active offshore shoals and trolling lanes. Sightings announce bearing callouts at the helm and record in the **Sea log** in the sailing menu, while the HUD names the current sea basin offshore.
 

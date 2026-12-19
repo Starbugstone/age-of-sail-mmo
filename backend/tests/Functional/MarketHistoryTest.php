@@ -138,6 +138,21 @@ final class MarketHistoryTest extends WebCase
         ) ?: []));
     }
 
+    public function testCatchSalesCountTowardFreshFishVolumeOnlyOnce(): void
+    {
+        static::mockTime('2026-12-13 12:40:00 UTC');
+        $captain = $this->captain();
+        foreach (['fresh-fish' => 3, 'bluefin-tuna' => 4, 'shrieking-eels' => 7] as $id => $units) {
+            $this->receipt($captain, 'sell', $id, $units, '2026-12-13 12:30:00');
+        }
+        $this->receipt($captain, 'haul', 'bluefin-tuna', 4, '2026-12-13 12:10:00', 'fishing');
+        $this->history()->record();
+        self::assertSame([
+            ['settlement_id' => MarketHistory::MAP, 'sold_units' => 14],
+            ['settlement_id' => self::VENICE, 'sold_units' => 14],
+        ], $this->rows('settlement_id, sold_units', "commodity_id = 'fresh-fish' AND sold_units > 0"));
+    }
+
     public function testASkippedTickChainsTheReceiptWindowAndLeavesNoRows(): void
     {
         $clock = static::mockTime('2026-12-13 12:05:00 UTC');

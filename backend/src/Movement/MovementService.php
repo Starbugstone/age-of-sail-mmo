@@ -262,7 +262,7 @@ final class MovementService
         return $time;
     }
 
-    /** @return array{untilMs:int,news?:string,bookChange?:string} */
+    /** @return array{untilMs:int,news?:string,bookChange?:string,departure?:array{port:string,observedAt:int}} */
     public function hail(Actor $actor, int $epoch, int $target): array
     {
         $guests = $this->guardGuestPlay($actor);
@@ -299,7 +299,19 @@ final class MovementService
                     }
                     $label = 1 === $changed ? 'New entry' : 'Replaced entry';
 
-                    return $answer + ['bookChange' => $label, 'news' => $label.' · '.($this->world->settlement($port)['name'] ?? $port).' · '.$npc['name']];
+                    $news = $label.' · '.($this->world->settlement($port)['name'] ?? $port).' · '.$npc['name'];
+                    // Only describe the accepted observation. A guest has different, local stocks.
+                    if (null !== $actor->userId) {
+                        $entry = $this->book->entries($actor->userId, $port)[$port];
+                        foreach ($entry['snapshot'] as $item) {
+                            if ('Famished' === ($item['quote']['cause'] ?? null)) {
+                                $news .= ' · Famished when we left, '.intdiv(max(0, $now - $departure), 60000).' min ago.';
+                                break;
+                            }
+                        }
+                    }
+
+                    return $answer + ['bookChange' => $label, 'news' => $news, 'departure' => ['port' => $port, 'observedAt' => $departure]];
                 }
                 throw MovementException::of('out_of_range');
             }

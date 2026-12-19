@@ -1,5 +1,6 @@
 {
   "radiusKm": 300,
+  "food": { "harbourKm": 500, "urgentPercent": 10, "warningPercent": 50, "warningHours": 6, "hours": 12, "urgentHours": 24, "maxPorts": 48, "tavernLimit": 2 },
   "active": "{region} reports word of {good}. {cause}",
   "due": "Word from {region} warns of {event} affecting {good} soon.",
   "short": "{town} was short of {good}.",

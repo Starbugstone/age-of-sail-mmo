@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { stockId, catchBonus } from './fishCatch';
 import { age } from './marketBook';
 import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
@@ -8,6 +9,7 @@ import { towns } from './directory';
 import { ladderProceeds, townKm, type Buyer } from './leads';
 import {
   cargoCapacityKg,
+  boardLine,
   costShare,
   lotLimits,
   mass,
@@ -95,8 +97,9 @@ const unitsOf = (n: number) => n.toLocaleString('en') + ' ' + (n === 1 ? props.g
 const lower = computed(() => props.good.name.toLowerCase());
 
 // The local market: the live curve when the board has it (at the quay, or any solo board), else posted prices.
-const line = computed(() => props.board.lines?.[id.value]);
-const stock = computed(() => (line.value ? (props.board.stock[id.value] ?? line.value.target) : 0));
+const bonus = computed(() => catchBonus(id.value));
+const line = computed(() => boardLine(props.board, id.value));
+const stock = computed(() => (line.value ? (props.board.stock[stockId(id.value)] ?? line.value.target) : 0));
 const prices = computed(() => posted(props.board, id.value));
 const held = computed(() => props.board.hold[id.value] ?? 0);
 const cost = computed(() => props.board.cost?.hold[id.value] ?? null);
@@ -146,7 +149,7 @@ const nthCost = (n: number) => (line.value ? nthUnit(line.value, stock.value, 'b
 const proceedsHere = (n: number) =>
   line.value ? quote(line.value, stock.value, 'sell', n) : prices.value ? prices.value.sell * n : null;
 
-const canBuy = computed(() => !!prices.value);
+const canBuy = computed(() => !!prices.value && !bonus.value);
 const canSell = computed(() => !!prices.value && held.value > 0);
 const side = ref<'buy' | 'sell'>(props.group === 'held' && canSell.value ? 'sell' : 'buy');
 /** Any edit of the order withdraws a pending re-quote: Accept must never send something else. */
@@ -461,9 +464,10 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           <template v-else-if="prices">Buy {{ silver(prices.buy) }} · sell {{ silver(prices.sell) }} here</template>
           <template v-else>Not traded at {{ town.name }}</template>
         </p>
+        <p v-if="bonus">Fresh fish price + {{ silver(bonus) }} silver per crate</p>
         <p v-if="prices?.cause">{{ prices.cause }}</p>
       </div>
-      <PinToggle v-if="prices" :good="good" :town="town" @notice="emit('notice', $event)" />
+      <PinToggle v-if="prices && !bonus" :good="good" :town="town" @notice="emit('notice', $event)" />
       <button v-if="sheet" type="button" class="shut" aria-label="Hide order slip" @click="emit('close')">
         <span aria-hidden="true">✕</span>
       </button>
@@ -695,7 +699,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
       <template v-if="compact">
         <details v-if="holds" class="holds" data-testid="price-holds">
           <summary>
-            Posted price holds for {{ holds.buy.toLocaleString('en') }} bought ·
+            Posted price holds for <template v-if="!bonus">{{ holds.buy.toLocaleString('en') }} bought ·</template>
             {{ holds.sell.toLocaleString('en') }} sold
           </summary>
           <p>
@@ -726,7 +730,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         <template v-if="!compact">
           <details v-if="holds" class="holds" data-testid="price-holds">
             <summary>
-              Posted price holds for {{ holds.buy.toLocaleString('en') }} bought ·
+              Posted price holds for <template v-if="!bonus">{{ holds.buy.toLocaleString('en') }} bought ·</template>
               {{ holds.sell.toLocaleString('en') }} sold
             </summary>
             <p>
@@ -778,7 +782,9 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         <button v-if="showOnChart && destTown" type="button" @click="showOnChart(destTown)">
           Show {{ destTown.name }} on the chart
         </button>
-        <button type="button" :aria-label="'Find ports for ' + good.name" @click="emit('find')">Find ports</button>
+        <button type="button" :aria-label="'Find ports for ' + good.name" @click="emit('find')">
+          {{ bonus ? 'Find fresh fish ports' : 'Find ports' }}
+        </button>
       </div>
     </template>
   </div>

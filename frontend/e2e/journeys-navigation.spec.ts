@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test';
+import grounds from '../../shared/data/world/mediterranean/fishing-grounds.json' with { type: 'json' };
 import banks from '../../shared/data/world/mediterranean/banks.json' with { type: 'json' };
 import type { SailingInspection as Inspection } from '../apps/ocean-lab/src/atlas/sailing';
 import { test, expect } from './support/lab';
@@ -305,4 +306,68 @@ test('drop anchor on a daily fishing ground, haul once and weigh anchor', async 
   await page.clock.setFixedTime(noon + 131000);
   await page.getByRole('button', { name: 'Weigh', exact: true }).click({ timeout: 60000 });
   await expect(page.getByRole('button', { name: 'Anchor', exact: true })).toBeVisible({ timeout: 150000 });
+});
+
+test('night lamp catch survives reload and sells at the normal Venice fish market', async ({ page }) => {
+  const night = Date.parse('2026-12-13T20:00:00Z');
+  await page.clock.setFixedTime(night);
+  const lamp = grounds.grounds.find((g) => g.kind === 'lamp')!;
+  const spots = lamp.spots!;
+  await page.addInitScript(
+    (pos) => {
+      // Return to the starter quay after the haul, keeping the trade save.
+      const key = 'maestrale.mediterranean.solo.v1';
+      if (localStorage.getItem('maestrale.solo.trade.v1')) localStorage.removeItem(key);
+      else localStorage.setItem(key, JSON.stringify({ pos, headingRad: 0 }));
+    },
+    spots[Math.floor(night / 86400000) % spots.length],
+  );
+  await page.goto('/?quality=low');
+  await expect(page.getByTestId('active-ground')).toContainText('Shrieking Eels · +1.50 silver per crate', {
+    timeout: 90000,
+  });
+  const fish = page.getByTestId('fish-action');
+  await fish.click();
+  await expect(fish).toContainText('Nets soaking', { timeout: 20000 });
+  await page.clock.setFixedTime(night + 121000);
+  await expect(fish).toContainText('Haul 7 crates of shrieking eels', { timeout: 30000 });
+  await fish.click();
+  await expect(fish).toContainText('Nets drying', { timeout: 20000 });
+  await page.reload();
+  await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: 90000 });
+  await page.getByTestId('port-market').click({ timeout: 90000 });
+  const market = page.getByRole('region', { name: 'Local market' });
+  await market.getByTestId('cargo-shrieking-eels').click({ timeout: 60000 });
+  const slip = market.getByRole('complementary', { name: 'Order slip' });
+  await expect(slip).toContainText('Fresh fish price + 1.50 silver per crate');
+  await expect(slip.getByRole('button', { name: 'Buy · load' })).toBeDisabled();
+  await page.screenshot({ path: 'lab-captures/atlas/eel-sale.png' });
+  await slip.getByRole('button', { name: 'Sell Shrieking Eels' }).click();
+  await expect(market.locator('.receipt [role="status"]')).toContainText('Sold 7 crates of shrieking eels');
+  await expect(market.getByTestId('cargo-shrieking-eels')).toHaveCount(0);
+});
+
+test('Venice fishing boat leaves and returns without joining commercial calls', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-12-13T09:04:24Z'));
+  await page.addInitScript(() =>
+    localStorage.setItem(
+      'maestrale.mediterranean.solo.v1',
+      JSON.stringify({ pos: { x: -232997, z: 827240 }, headingRad: 2.05 }),
+    ),
+  );
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 80000 });
+  const boat = async () => (await inspect(page)).fishingBoats.find((b) => b.name.includes('Venice') && b.visible);
+  await expect.poll(boat, { timeout: 60000 }).toBeTruthy();
+  const outward = (await boat())!;
+  expect(outward.speedMs).toBeGreaterThan(0);
+  await page.screenshot({ path: 'lab-captures/atlas/fishing-out.png' });
+  await page.clock.setFixedTime(new Date('2026-12-13T11:29:36Z'));
+  await expect.poll(async () => (await boat())?.headingDeg, { timeout: 60000 }).toBeGreaterThan(180);
+  const inward = (await boat())!;
+  expect(inward.actorId).toBe(outward.actorId);
+  expect(inward.x).toBeCloseTo(outward.x);
+  expect(inward.z).toBeCloseTo(outward.z);
+  expect((await inspect(page)).merchants.some((m) => m.name === outward.name)).toBe(false);
+  await page.screenshot({ path: 'lab-captures/atlas/fishing-home.png' });
 });

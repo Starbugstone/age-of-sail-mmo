@@ -1,4 +1,4 @@
-import { cargoCapacityKg, commodities, mass, type Commodity, type Manifest } from './markets';
+import { cargoCapacityKg, cargoGoods, mass, type Commodity, type Manifest } from './markets';
 
 export type Location = 'hold' | 'entrepot';
 export const slotsPerPage = 18;
@@ -6,7 +6,7 @@ export type Stack = { item: Commodity; count: number; index: number };
 
 /** A stack is a view of one total, never an item ID sent to the server. */
 export function inventoryPage(items: Manifest['hold'], requested: number) {
-  const lots = commodities.map((item) => {
+  const lots = cargoGoods.map((item) => {
     const value = items[item.id] ?? 0;
     const units = Number.isSafeInteger(value) && value > 0 ? value : 0;
     return { item, units, slots: Math.ceil(units / item.stackLimit) };

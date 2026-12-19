@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { bulletin, type FoodReport } from './foodNews';
 import { onMounted, ref } from 'vue';
 import { noteMaxPriceMinor } from '@shared/data/economy/market-book.json';
 import { towns } from './directory';
@@ -13,7 +14,7 @@ const props = defineProps<{
   bookChange?: string;
   initialRecipient?: string;
 }>();
-const emit = defineEmits<{ news: [string]; open: [boolean]; rumours: [string[]] }>();
+const emit = defineEmits<{ news: [string]; open: [boolean]; rumours: [string[]]; reports: [FoodReport[], number?] }>();
 const dialog = ref<HTMLDialogElement>();
 const recipient = ref('');
 const port = ref(props.town?.id ?? '*');
@@ -21,6 +22,7 @@ const amount = ref(0);
 const book = ref<MarketBook>();
 const offers = ref<Offer[]>([]);
 const rumours = ref<string[]>([]);
+const reports = ref<FoodReport[]>([]);
 const busy = ref(false);
 const notice = ref('');
 const pending = ref<NoteOrder>();
@@ -40,9 +42,13 @@ async function refresh(order?: NoteOrder) {
         ? 'Updated entries · ' + result.entries
         : 'Offer sent. Ask the other captain to refresh.';
     }
-    const news = await read<{ offers: Offer[]; rumours: string[] }>('market-notes');
+    const news = await read<{ offers: Offer[]; rumours: string[]; reports?: FoodReport[]; serverTimeMs?: number }>(
+      'market-notes',
+    );
     offers.value = news.offers;
     rumours.value = news.rumours;
+    reports.value = news.reports ?? [];
+    emit('reports', reports.value, news.serverTimeMs);
     emit('rumours', news.rumours);
     if (dialog.value?.open) {
       const updated = await read<MarketBook>('market-book');
@@ -69,7 +75,7 @@ function open() {
   emit('open', true);
   if (!pending.value) void refresh();
 }
-defineExpose({ open });
+defineExpose({ open, refresh });
 onMounted(() => {
   if (props.town) void refresh();
 });
@@ -79,7 +85,9 @@ onMounted(() => {
   <aside v-else-if="bookChange && !dialog?.open" aria-label="Docking news">
     <strong>{{ bookChange }} · {{ town.name }}</strong>
     <div v-if="seaNews?.length">{{ seaNews.length }} updates brought ashore</div>
-    <div v-if="rumours.length">{{ rumours[0] }}</div>
+    <div v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{ bulletin(reports[0]) }}</div>
+    <div v-else-if="reports.length">Food shortages reported · Ask at the tavern</div>
+    <div v-else-if="rumours.length">{{ rumours[0] }}</div>
   </aside>
   <dialog ref="dialog" aria-label="Market notes" @keydown.stop @close="emit('open', false)">
     <button class="close" @click="dialog?.close()">Close notes</button>
@@ -89,6 +97,7 @@ onMounted(() => {
       <summary>News brought ashore</summary>
       <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
     </details>
+    <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index) }}</p>
     <p v-for="line in rumours" :key="line">{{ line }}</p>
     <h3>Market notes</h3>
     <p>Meet at the same quay or within hail range. Only newer entries pass between allies.</p>

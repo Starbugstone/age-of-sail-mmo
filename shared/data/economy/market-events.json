@@ -10,6 +10,22 @@
   "rampTicks": 12,
   "quietTicks": 48,
   "tradedPercent": 20,
+  "foodDelays": {
+    "windowTicks": 240,
+    "startWithinTicks": 48,
+    "minTicks": 40,
+    "maxTicks": 84,
+    "chanceByRank": [0, 23, 40, 40],
+    "extensionPercent": 24,
+    "extensionTicks": 32,
+    "regionalPeriod": 1344,
+    "regionalPercent": 7,
+    "regionalTicks": 206,
+    "recoveryTicks": 12,
+    "subsistencePercent": 7,
+    "rationPercent": 50,
+    "cause": "Food carts are late"
+  },
   "regions": [
     { "id": "iberia", "name": "Iberian coast" },
     { "id": "barbary", "name": "Barbary coast" },

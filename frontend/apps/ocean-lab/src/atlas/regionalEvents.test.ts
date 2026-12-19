@@ -76,7 +76,7 @@ describe('regional market events', () => {
     expect(offer.buy).toBe(posted(during, e.commodity)!.buy);
     // Calm for other goods of the same board.
     for (const id of Object.keys(during.lines!))
-      if (id !== e.commodity) expect(during.lines![id]).toEqual(before.lines![id]);
+      if (id !== e.commodity) expect(during.lines![id]).toMatchObject(profile(town).line(id));
 
     // A purchase mid-event keeps the merchant units of its moment; after the event the balance
     // crosses the ramp down exactly and the calm line's merchant units of the new moment are added.

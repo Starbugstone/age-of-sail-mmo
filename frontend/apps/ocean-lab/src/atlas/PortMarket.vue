@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { age, type MarketBook } from './marketBook';
+import { stockId } from './fishCatch';
 import { guestMarkets } from './guestMarkets';
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town, ShipMark } from './chart';
@@ -8,6 +9,8 @@ import { portsByDistance } from './portSearch';
 import type { SoloStore } from './soloStore';
 import {
   commodities,
+  cargoGoods,
+  boardLine,
   cargoCapacityKg,
   costRecorded,
   costShare,
@@ -127,7 +130,7 @@ function show(id: Tab) {
   sheet.value = false;
 }
 function findPorts(id: string) {
-  finderGood.value = id;
+  finderGood.value = stockId(id);
   show('goods');
 }
 
@@ -238,7 +241,8 @@ const buyRows = computed<BuyRow[]>(() => {
         id: c.id,
         name: c.name,
         role,
-        event: event ? eventNote(event, Date.now()) : (prices.cause ?? null),
+        event:
+          prices.cause === 'Famished' ? prices.cause : event ? eventNote(event, Date.now()) : (prices.cause ?? null),
         stock: stockText(prices.stockBand),
         buy: prices.buy,
         versus: versusAverage(prices, index.value[c.id]?.average),
@@ -253,18 +257,19 @@ const buyRows = computed<BuyRow[]>(() => {
 const heldRows = computed<HeldRow[]>(() => {
   const b = board.value;
   if (!b) return [];
-  return commodities.flatMap((c) => {
+  return cargoGoods.flatMap((c) => {
     const units = b.hold[c.id] ?? 0;
     if (units < 1) return [];
     const recorded = costRecorded(b.cost?.hold[c.id]);
     const cost = recorded ? b.cost!.hold[c.id]! : null;
     const prices = posted(b, c.id);
-    const line = b.lines?.[c.id];
+    const line = boardLine(b, c.id);
     // Selling here: what this quay can take now, along its curve when the board has it.
     let here: HeldRow['here'] = null;
     if (prices) {
       const n = line ? Math.min(units, lotLimits(b, line, c).sell) : units;
-      const proceeds = n < 1 ? 0 : line ? (quote(line, b.stock[c.id] ?? line.target, 'sell', n) ?? 0) : prices.sell * n;
+      const proceeds =
+        n < 1 ? 0 : line ? (quote(line, b.stock[stockId(c.id)] ?? line.target, 'sell', n) ?? 0) : prices.sell * n;
       const paid = costShare(cost, units, n);
       here = { units: n, proceeds, profit: paid === null ? null : proceeds - paid };
     }
@@ -419,7 +424,7 @@ function receiptText(order: Order, filled: number | undefined) {
   const item = goodsById.get(order.commodity)!;
   const transfer = order.side === 'store' || order.side === 'withdraw';
   const label =
-    transfer || item.id === 'fresh-fish'
+    transfer || stockId(item.id) === 'fresh-fish'
       ? (order.units === 1 ? item.unit : item.unitPlural) + ' of ' + item.name.toLowerCase()
       : '× ' + item.name;
   const text = verb + ' ' + order.units + ' ' + label;
@@ -489,6 +494,7 @@ async function load(order?: Order, automatic = false) {
                     stock: {},
                     quotes: data.entries[props.town.id]?.goods ?? {},
                     source: data.entries[props.town.id]?.source,
+                    sourceRef: data.entries[props.town.id]?.sourceRef ?? null,
                     observedAt: data.entries[props.town.id]?.observedAt,
                     serverTimeMs: data.serverTimeMs,
                   }),
@@ -520,14 +526,14 @@ async function load(order?: Order, automatic = false) {
         try {
           board.value = props.online ? await requestMarket(props.town.id) : soloMarket(props.store, props.town);
           const priced = order.side === 'buy' || order.side === 'sell';
-          const line = board.value.lines?.[order.commodity];
+          const line = boardLine(board.value, order.commodity);
           const total =
             e instanceof OrderRefused
               ? e.refusal.total
               : priced && line
                 ? (quote(
                     line,
-                    board.value.stock[order.commodity] ?? line.target,
+                    board.value.stock[stockId(order.commodity)] ?? line.target,
                     order.side as 'buy' | 'sell',
                     order.units,
                   ) ?? undefined)

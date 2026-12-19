@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { guestOffers } from './guestMarkets';
 import { age } from './marketBook';
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
@@ -127,20 +128,7 @@ watch(
     async function loadPrices() {
       try {
         const offers = props.board.guestMarkets
-          ? Object.entries(props.board.guestMarkets).flatMap(([port, board]) => {
-              const quote = posted(board, id);
-              return quote
-                ? [
-                    {
-                      port,
-                      ...quote,
-                      source: board.source,
-                      observedAt: board.observedAt,
-                      serverTimeMs: board.serverTimeMs,
-                    },
-                  ]
-                : [];
-            })
+          ? guestOffers(props.board.guestMarkets, id)
           : props.online
             ? await requestOffers(id, entries?.map(({ town }) => town.id) ?? 'survey', controller.signal)
             : soloOffers(

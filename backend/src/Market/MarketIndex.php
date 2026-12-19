@@ -19,7 +19,7 @@ use Symfony\Component\Lock\LockFactory;
  *
  * The same pass keeps, under its own cache key, every listed line by good with its town's rank,
  * position and pricing stock: the destinations trade leads price against (docs/economy.md#trade-leads).
- * Each is a packed tuple [port, rank, x, z, target, value, flow, swing, basis], about half the size
+ * Each is a packed tuple [port, rank, x, z, target, value, flow, swing, basis, substituteBp], about half the size
  * of keyed arrays (about 0.8 MB serialized for the 6,840 lines of the 2026-12 map). Either cache
  * missing builds both from one survey, so a tick is surveyed once. Each kind has one cache key,
  * overwritten by the next tick's survey, so the cache does not grow with uptime.
@@ -27,7 +27,7 @@ use Symfony\Component\Lock\LockFactory;
  * @phpstan-type Notable array{port:string,name:string,x:float,z:float,commodity:string,kind:'short'|'glut',ratio:int}
  * @phpstan-type Index array{tick:int,goods:array<string,array{average:int,ports:int}>,notable:list<Notable>}
  * @phpstan-type News array{port:string,name:string,commodity:string,kind:'short'|'glut',km:int}
- * @phpstan-type Destination array{0:string,1:int,2:float,3:float,4:int,5:int,6:int,7:int,8:int}
+ * @phpstan-type Destination array{0:string,1:int,2:float,3:float,4:int,5:int,6:int,7:int,8:int,9:?int}
  * @phpstan-type Destinations array{tick:int,goods:array<string,list<Destination>>}
  */
 final class MarketIndex
@@ -177,7 +177,7 @@ final class MarketIndex
             $average->add($id, $this->rules->side($port, $id), ['mid' => $this->rules->mid($line, $basis)]);
             $ratio = intdiv(100 * $basis + intdiv($line['target'], 2), $line['target']);
             $pos = $towns[$port]['pos'];
-            $lines[$id][] = [$port, $towns[$port]['rank'], $pos['x'], $pos['z'], $line['target'], $line['value'], $line['flow'], $line['swing'], $basis];
+            $lines[$id][] = [$port, $towns[$port]['rank'], $pos['x'], $pos['z'], $line['target'], $line['value'], $line['flow'], $line['swing'], $basis, $line['substituteBp'] ?? null];
             $town = ['port' => $port, 'name' => $towns[$port]['name'], 'x' => $pos['x'], 'z' => $pos['z'], 'commodity' => $id];
             if ($ratio <= self::SHORT) {
                 $short[$id][] = [...$town, 'kind' => 'short', 'ratio' => $ratio];

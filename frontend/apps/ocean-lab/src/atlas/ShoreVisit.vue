@@ -2,7 +2,8 @@
 import MarketNotes from './MarketNotes.vue';
 import FleetBank from './FleetBank.vue';
 import bank from '@shared/data/economy/bank.json';
-import { computed, ref, watchPostEffect } from 'vue';
+import { bulletin, foodNewsKey, shoreReports, type FoodReport } from './foodNews';
+import { computed, inject, ref, watchPostEffect, watch, onMounted } from 'vue';
 import type { RosterEntry } from '@aos/net-sync';
 import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import brig from '@shared/data/ships/hero-merchant.json';
@@ -62,6 +63,24 @@ const rumours = ref<string[]>([]);
 const panel = ref<PortService>(),
   ordering = ref(false),
   dialog = ref<HTMLDialogElement>();
+const journal = inject(foodNewsKey, null);
+const reports = ref<FoodReport[]>([]);
+function receive(news: FoodReport[], now = props.utcNow()) {
+  if (props.tour) return;
+  reports.value = news;
+  const heard = banking.value || panel.value === 'tavern' ? news : news.filter((r) => r.source === 'harbour');
+  journal?.update(heard, now, props.town.id);
+}
+onMounted(() => {
+  if (!props.online && !props.tour) receive(shoreReports(props.town, props.store, props.utcNow()));
+});
+watch(panel, (open) => {
+  if (open !== 'tavern' || props.tour) return;
+  if (props.online) {
+    receive(reports.value);
+    void notes.value?.refresh();
+  } else receive(shoreReports(props.town, props.store, props.utcNow()));
+});
 const plan = townPlan(props.town);
 const market = profile(props.town);
 const supply = commodities.find((c) => c.id === market.supply)!;
@@ -69,7 +88,7 @@ const demand = commodities.find((c) => c.id === market.demand)!;
 const seaRumour = computed(() => tavernSeaTip(props.town.approach, props.utcNow()));
 const named = (id: string) => commodities.find((c) => c.id === id)!.name;
 // Tavern talk: where this town's goods sell dear and where its wants come cheap.
-const gossip = tradeClues(props.town).slice(0, 4);
+const gossip = props.online || props.sharedGuest ? [] : tradeClues(props.town).slice(0, 4);
 const sun = () =>
   sunlight(
     props.utcNow(),
@@ -150,6 +169,10 @@ async function save() {
         <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
       >
     </WalkablePort>
+    <aside v-if="!online && reports.length && !panel && !draft" class="food-notice" aria-label="Docking news">
+      <span v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{ bulletin(reports[0]) }}</span>
+      <span v-else>Food shortages reported · Ask at the tavern</span>
+    </aside>
     <MarketNotes
       v-if="online && !sharedGuest && !tour"
       ref="notes"
@@ -158,6 +181,7 @@ async function save() {
       :book-change="bookChange"
       :sea-news="seaNews"
       @rumours="rumours = $event"
+      @reports="receive"
       @open="banking = $event"
     />
     <FleetBank v-if="hasBank" ref="counter" external-button :epoch="ship.epoch" @open="banking = $event" />
@@ -205,6 +229,11 @@ async function save() {
       </PortMarket>
       <template v-else-if="panel === 'tavern'">
         <h2>{{ town.name }} · Tavern</h2>
+        <div v-if="reports.length" class="food-talk" data-testid="tavern-food">
+          <strong>Food shortages · marked on your chart</strong>
+          <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index) }}</p>
+          <small>Another ship may have reached them already.</small>
+        </div>
         <p>
           “You’ll find {{ supply.name.toLowerCase() }} on the outward ships. Ask what the merchants are paying for
           {{ demand.name.toLowerCase() }} before you unload.”
@@ -250,6 +279,24 @@ async function save() {
   </div>
 </template>
 <style scoped>
+.food-notice,
+.food-talk {
+  color: #ffedc7;
+  background: #102633f2;
+  padding: 0.65rem 0.85rem;
+  border-left: 3px solid #e6b968;
+}
+.food-notice {
+  position: absolute;
+  top: 5rem;
+  left: 1rem;
+  pointer-events: none;
+  max-width: min(24rem, 75vw);
+}
+.food-talk strong {
+  color: #ffda98;
+}
+
 .shore {
   position: absolute;
   inset: 0;

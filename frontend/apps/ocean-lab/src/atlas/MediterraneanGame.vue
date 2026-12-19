@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { foodJournal, foodNewsKey } from './foodNews';
 import { useToll } from './useToll';
 import FleetBank from './FleetBank.vue';
 import terms from '@shared/data/economy/factions.json';
@@ -36,6 +37,7 @@ import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
 import { useSound } from './useSound';
 import { tradeSoundKey } from './tradeSound';
+import { catchLabel } from './fishCatch';
 import { groundKindLabel } from './fishing';
 import { browserStore, memoryStore } from './soloStore';
 import { captureShot, wantsCaptureShot } from './captureShot';
@@ -86,6 +88,19 @@ const services = online && !guest;
 // A review capture (dev server, solo) keeps everything in this page and leaves the real save alone.
 const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
 const store = guest || capturing ? memoryStore() : browserStore();
+// Shore reports are private chart annotations. Keep shared play out of the solo save.
+function journalStorage() {
+  if (!services) return store;
+  try {
+    return identity?.kind === 'captain' ? window.sessionStorage : memoryStore();
+  } catch {
+    return memoryStore();
+  }
+}
+provide(
+  foodNewsKey,
+  foodJournal(journalStorage(), identity?.kind === 'captain' ? 'account-' + identity.userId : 'local'),
+);
 // Online build only: the demo bundle never loads account code (mode.ts).
 const CaptainMenu =
   props.account?.identity.kind === 'captain' && loadCaptainMenu && defineAsyncComponent(loadCaptainMenu);
@@ -687,6 +702,7 @@ onBeforeUnmount(() => {
             </button>
             <div v-if="ship.activeGround" class="ground-banner" data-testid="active-ground">
               <strong>{{ ship.activeGround.name }} · {{ groundKindLabel(ship.activeGround.kind) }}</strong>
+              <small>{{ catchLabel(ship.activeGround.kind) }}</small>
               <small v-if="ship.fishBout" class="bout-pill">Birds working · ×1.5 catch</small>
             </div>
             <small v-if="ship.fishHint">{{ ship.fishHint }}</small>

@@ -36,6 +36,7 @@ import {
   type Town,
   type Site,
 } from './chart';
+import { catchLabel } from './fishCatch';
 import type { FishingMark } from './fishingChart';
 import { groundKindLabel, groundMethodHint, nearestOffshoreGround } from './fishing';
 import { chartMarker } from './chartMarker';
@@ -63,6 +64,7 @@ import {
   type ChartPin,
   type PinMark,
 } from './chartPins';
+import { currentReports, foodLabel, foodNewsKey, reliefPassage, reportAge } from './foodNews';
 import { marketMark, type MarketBook } from './marketBook';
 import { read } from './marketRequest';
 import { guestMarkets } from './guestMarkets';
@@ -100,6 +102,29 @@ const props = withDefaults(
   },
 );
 const knowledge = shallowRef<MarketBook>();
+const journal = inject(foodNewsKey, null);
+const hungryOnly = ref(false);
+const reportTime = ref(props.utcNow?.() ?? Date.now());
+let receivedAt = performance.now();
+const timer = window.setInterval(() => {
+  reportTime.value = knowledge.value
+    ? knowledge.value.serverTimeMs + performance.now() - receivedAt
+    : (props.utcNow?.() ?? Date.now());
+}, 60000);
+onBeforeUnmount(() => clearInterval(timer));
+const foodReports = computed(() => {
+  const now = reportTime.value;
+  const reports = journal?.read(now, knowledge.value) ?? currentReports([], now, knowledge.value);
+  return new Map(
+    [...reports].map(([id, r]) => [
+      id,
+      {
+        label: foodLabel(r, now) + reliefPassage(r, now, props.passage, props.ship?.legs, props.voyageSeconds),
+        age: reportAge(r, now),
+      },
+    ]),
+  );
+});
 const showBook = ref(true);
 const portMark = (id: string) =>
   knowledge.value && showBook.value ? marketMark(knowledge.value, id, product.value) : undefined;
@@ -108,6 +133,8 @@ onMounted(async () => {
   try {
     const data = await read<MarketBook>('market-book');
     if (!props.online) guestMarkets(data, props.store);
+    receivedAt = performance.now();
+    reportTime.value = data.serverTimeMs;
     knowledge.value = data;
   } catch {
     // Navigation remains available while the book is offline.
@@ -175,6 +202,28 @@ const freePin = computed(() => (pin.value && !pin.value.port ? { x: pin.value.x,
 /** The pin removed last, until the next pin action: Undo puts it back. */
 const removed = shallowRef<ChartPin>();
 const size = shallowRef({ w: 0, h: 0 });
+const foodMarks = computed(() => {
+  const { w, h } = size.value;
+  if (!w || !h || placing.value) return [];
+  return [...foodReports.value].flatMap(([id, { label, age }]) => {
+    const place = towns.find((t) => t.id === id);
+    if (!place) return [];
+    const { x, y } = worldToCanvas(place.pos, view.value, w, h);
+    const showAge = town.value === place || view.value.spanM < 250000;
+    const inset = showAge ? 52 : 15;
+    return x < 0 || x > w || y < 0 || y > h
+      ? []
+      : [
+          {
+            place,
+            age: showAge ? age : '',
+            x: clamp(x, inset, w - inset),
+            y: clamp(y - 22, 15, h - 15),
+            title: place.name + ' · ' + label,
+          },
+        ];
+  });
+});
 const pinSize = computed(() => pinScale(view.value.spanM));
 const marks = computed(() => {
   const { w, h } = size.value;
@@ -258,10 +307,13 @@ function cancelPlacing(e: KeyboardEvent) {
 }
 const filtered = computed(() =>
   matchingPorts(nearest.value, search.value, product.value).filter(
-    ({ town }) => (!monuments.value || landmarks[town.id]) && (!villages.value || town.rank === 4),
+    ({ town }) =>
+      (!hungryOnly.value || foodReports.value.has(town.id)) &&
+      (!monuments.value || landmarks[town.id]) &&
+      (!villages.value || town.rank === 4),
   ),
 );
-watch([product, search, monuments, villages], () => {
+watch([product, search, monuments, villages, hungryOnly], () => {
   pageSize.value = 60;
 });
 const gesture = new PointerGesture();
@@ -295,11 +347,11 @@ function fishingTitle(mark: FishingMark) {
   if (mark.count > 1) return 'Zoom to ' + mark.count + ' fishing grounds';
   const b = mark.bank;
   if (!b.offshore) {
-    return `Plot fishing ground near ${portNames.get(b.port)} · Reef (${b.radiusM} m) · ${groundMethodHint(b)}`;
+    return `Plot fishing ground near ${portNames.get(b.port)} · Reef (${b.radiusM} m) · ${groundMethodHint(b)} · ${catchLabel(b.kind)}`;
   }
   const boutText = mark.bout ? ' · Birds working now' : '';
   const lampText = b.nightOnly ? (mark.lampOpen ? ' · Active now' : ' · Opens at dusk') : '';
-  return `Plot ${b.name} · ${groundKindLabel(b.kind)} (${formatSize(b.radiusM)}) · ${groundMethodHint(b)}${boutText}${lampText}`;
+  return `Plot ${b.name} · ${groundKindLabel(b.kind)} (${formatSize(b.radiusM)}) · ${groundMethodHint(b)} · ${catchLabel(b.kind)}${boutText}${lampText}`;
 }
 function markBadge(mark: FishingMark) {
   if (mark.count > 1) return String(mark.count);
@@ -394,10 +446,12 @@ function showOnChart(place: Town) {
     canvas.value?.focus();
   });
 }
+const directory = ref<HTMLElement>();
 function select(place: Town | Site) {
   selected.value = place;
   pinId.value = undefined;
   if ('pos' in place) {
+    if (foodReports.value.has(place.id) && directory.value) directory.value.scrollTop = 0;
     const p = waterfront(place),
       c = place.pos;
     const aspect = canvas.value!.clientWidth / Math.max(1, canvas.value!.clientHeight);
@@ -723,6 +777,21 @@ onBeforeUnmount(() => {
         </svg>
         <span v-if="markBadge(mark)">{{ markBadge(mark) }}</span>
       </button>
+      <button
+        v-for="mark in foodMarks"
+        :key="mark.place.id"
+        class="food-mark"
+        :style="{ left: mark.x + 'px', top: mark.y + 'px' }"
+        :title="mark.title"
+        :aria-label="mark.title"
+        @click="select(mark.place)"
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+          <path d="M2 12h20c-1 5-4 8-10 8S3 17 2 12ZM8 20h8v2H8zM10.5 1h3l-.5 6h-2Z" />
+          <circle cx="12" cy="9.5" r="1.25" />
+        </svg>
+        <span v-if="mark.age">{{ mark.age }}</span>
+      </button>
       <ChartPins
         v-if="marks.length"
         :marks="marks"
@@ -755,7 +824,7 @@ onBeforeUnmount(() => {
       </aside>
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
     </div>
-    <div v-show="!visiting && !marketOpen" class="directory">
+    <div v-show="!visiting && !marketOpen" ref="directory" class="directory">
       <details v-if="legs.length > 1" class="itinerary">
         <summary>{{ legs.length }} waypoints · Est. {{ times.at(-1) }}</summary>
         <small
@@ -789,6 +858,9 @@ onBeforeUnmount(() => {
         <span
           >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
           {{ geo.lon < 0 ? 'W' : 'E' }}</span
+        >
+        <small v-if="town && foodReports.has(town.id)" class="food-label"
+          >{{ foodReports.get(town.id)?.label }} · Supplies may have arrived</small
         >
         <small v-if="offlineStatus" data-testid="offline-status">{{ offlineStatus }}</small>
         <small v-if="ship?.target && passage" data-testid="active-eta"
@@ -914,6 +986,9 @@ onBeforeUnmount(() => {
         <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
         <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
       </div>
+      <label v-if="list === 'towns' && (foodReports.size || hungryOnly)" class="food-label">
+        <input v-model="hungryOnly" type="checkbox" /> Food reports · {{ foodReports.size }}
+      </label>
       <label v-if="knowledge && list === 'towns'"
         ><input v-model="showBook" type="checkbox" /> Market book · age at chart opening</label
       >
@@ -929,6 +1004,7 @@ onBeforeUnmount(() => {
           @click="select(t)"
         >
           <span>{{ t.name }} · {{ t.country }} · {{ portRange(metres) }}</span>
+          <small v-if="foodReports.has(t.id)" class="food-label">{{ foodReports.get(t.id)?.label }}</small>
           <small
             v-if="portMark(t.id)"
             :style="{ color: portMark(t.id)?.color }"
@@ -1141,6 +1217,41 @@ canvas:focus-visible {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+button.food-mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0;
+  background: #882e1f;
+  border: 2px solid #fff0c1;
+  color: #fff0c1;
+  border-radius: 16px;
+  font:
+    bold 12px Georgia,
+    serif;
+  white-space: nowrap;
+  box-shadow: 0 2px 4px #40221288;
+}
+button.food-mark span {
+  padding: 0 7px 0 3px;
+}
+button.food-mark:has(span) {
+  padding-left: 5px;
+}
+button.food-mark:hover,
+button.food-mark:focus-visible {
+  background: #561b12;
+  color: #fff0c1;
+  outline: 2px solid #542815;
+}
+.atlas .food-label {
+  color: #ffc286;
 }
 button.fish-mark {
   position: absolute;

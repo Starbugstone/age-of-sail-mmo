@@ -10,7 +10,7 @@ export function useToll() {
   const notice = ref('');
   const sending = ref(false);
   const failure = ref('');
-  let settled = 0;
+  const settled = new Map<number, number>();
   let retry = '';
 
   function sync(value: unknown) {
@@ -22,19 +22,19 @@ export function useToll() {
       !row ||
       typeof row.name !== 'string' ||
       !row.issuedMs ||
-      row.issuedMs <= settled ||
-      ![row.targetId, row.issuedMs, row.deadlineMs, row.amountMinor].every(Number.isSafeInteger)
+      ![row.targetId, row.issuedMs, row.deadlineMs, row.amountMinor].every(Number.isSafeInteger) ||
+      row.issuedMs <= (settled.get(row.targetId!) ?? 0)
     )
       return;
     const current = row as Demand;
     if (row.status === 'open') {
       demand.value = current;
-      if (previous?.issuedMs !== current.issuedMs) {
+      if (previous?.targetId !== current.targetId || previous?.issuedMs !== current.issuedMs) {
         failure.value = '';
         retry = newCommandId();
       }
     } else if (row.status === 'cargo' || row.status === 'paid') {
-      settled = current.issuedMs;
+      settled.set(current.targetId, current.issuedMs);
       notice.value =
         row.status === 'cargo'
           ? current.name + ' took cargo worth ' + silver(current.amountMinor) + '.'
@@ -55,9 +55,10 @@ export function useToll() {
         targetId: current.targetId,
         issuedMs: current.issuedMs,
       });
-      settled = current.issuedMs;
-      if (demand.value?.issuedMs === settled) demand.value = undefined;
-      if (action === 'pay') safe.value.push(current.targetId);
+      settled.set(current.targetId, current.issuedMs);
+      if (demand.value?.targetId === current.targetId && demand.value?.issuedMs === current.issuedMs)
+        demand.value = undefined;
+      if (action === 'pay' && !safe.value.includes(current.targetId)) safe.value.push(current.targetId);
       notice.value =
         action === 'pay'
           ? 'Paid ' +

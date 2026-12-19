@@ -1,0 +1,395 @@
+{
+    "first": 998496,
+    "days": 14,
+    "crates": [
+        {
+            "coastal": 8460,
+            "shoal": 51,
+            "bank": 425,
+            "lamp": 427
+        },
+        {
+            "coastal": 8444,
+            "shoal": 57,
+            "bank": 425,
+            "lamp": 476
+        },
+        {
+            "coastal": 8488,
+            "shoal": 54,
+            "bank": 425,
+            "lamp": 434
+        },
+        {
+            "coastal": 8444,
+            "shoal": 54,
+            "bank": 425,
+            "lamp": 455
+        },
+        {
+            "coastal": 8472,
+            "shoal": 54,
+            "bank": 425,
+            "lamp": 441
+        },
+        {
+            "coastal": 8480,
+            "shoal": 54,
+            "bank": 430,
+            "lamp": 434
+        },
+        {
+            "coastal": 8448,
+            "shoal": 54,
+            "bank": 420,
+            "lamp": 448
+        },
+        {
+            "coastal": 8468,
+            "shoal": 57,
+            "bank": 420,
+            "lamp": 434
+        },
+        {
+            "coastal": 8460,
+            "shoal": 51,
+            "bank": 420,
+            "lamp": 455
+        },
+        {
+            "coastal": 8468,
+            "shoal": 45,
+            "bank": 435,
+            "lamp": 434
+        },
+        {
+            "coastal": 8484,
+            "shoal": 57,
+            "bank": 425,
+            "lamp": 441
+        },
+        {
+            "coastal": 8452,
+            "shoal": 51,
+            "bank": 420,
+            "lamp": 455
+        },
+        {
+            "coastal": 8456,
+            "shoal": 48,
+            "bank": 435,
+            "lamp": 420
+        },
+        {
+            "coastal": 8464,
+            "shoal": 57,
+            "bank": 410,
+            "lamp": 469
+        }
+    ],
+    "stores": {
+        "gn-3164603": {
+            "0": {
+                "fresh-fish": 0,
+                "grain": 0,
+                "salted-fish": 0
+            },
+            "1": {
+                "fresh-fish": 29,
+                "grain": 48,
+                "salted-fish": 46
+            },
+            "5": {
+                "fresh-fish": 133,
+                "grain": 210,
+                "salted-fish": 204
+            },
+            "11": {
+                "fresh-fish": 286,
+                "grain": 454,
+                "salted-fish": 441
+            },
+            "24": {
+                "fresh-fish": 564,
+                "grain": 624,
+                "salted-fish": 606
+            },
+            "48": {
+                "fresh-fish": 564,
+                "grain": 624,
+                "salted-fish": 606
+            },
+            "101": {
+                "fresh-fish": 568,
+                "grain": 624,
+                "salted-fish": 606
+            },
+            "672": {
+                "fresh-fish": 564,
+                "grain": 624,
+                "salted-fish": 606
+            }
+        },
+        "gn-261604": {
+            "0": {
+                "fresh-fish": 0,
+                "grain": 0,
+                "salted-fish": 0
+            },
+            "1": {
+                "fresh-fish": 5,
+                "grain": 11,
+                "salted-fish": 4
+            },
+            "5": {
+                "fresh-fish": 25,
+                "grain": 48,
+                "salted-fish": 19
+            },
+            "11": {
+                "fresh-fish": 53,
+                "grain": 98,
+                "salted-fish": 38
+            },
+            "24": {
+                "fresh-fish": 64,
+                "grain": 98,
+                "salted-fish": 77
+            },
+            "48": {
+                "fresh-fish": 64,
+                "grain": 98,
+                "salted-fish": 78
+            },
+            "101": {
+                "fresh-fish": 64,
+                "grain": 98,
+                "salted-fish": 78
+            },
+            "672": {
+                "fresh-fish": 64,
+                "grain": 98,
+                "salted-fish": 78
+            }
+        },
+        "gn-3178784": {
+            "0": {
+                "fresh-fish": 0,
+                "grain": 0
+            },
+            "1": {
+                "fresh-fish": 5,
+                "grain": 8
+            },
+            "5": {
+                "fresh-fish": 21,
+                "grain": 36
+            },
+            "11": {
+                "fresh-fish": 52,
+                "grain": 78
+            },
+            "24": {
+                "fresh-fish": 83,
+                "grain": 96
+            },
+            "48": {
+                "fresh-fish": 90,
+                "grain": 96
+            },
+            "101": {
+                "fresh-fish": 83,
+                "grain": 96
+            },
+            "672": {
+                "fresh-fish": 83,
+                "grain": 96
+            }
+        },
+        "gn-3176982": {
+            "0": {
+                "fresh-fish": 0,
+                "grain": 0,
+                "salted-fish": 0
+            },
+            "1": {
+                "fresh-fish": 2,
+                "grain": 2,
+                "salted-fish": 2
+            },
+            "5": {
+                "fresh-fish": 13,
+                "grain": 7,
+                "salted-fish": 8
+            },
+            "11": {
+                "fresh-fish": 20,
+                "grain": 14,
+                "salted-fish": 18
+            },
+            "24": {
+                "fresh-fish": 40,
+                "grain": 28,
+                "salted-fish": 37
+            },
+            "48": {
+                "fresh-fish": 40,
+                "grain": 28,
+                "salted-fish": 37
+            },
+            "101": {
+                "fresh-fish": 40,
+                "grain": 28,
+                "salted-fish": 37
+            },
+            "672": {
+                "fresh-fish": 26,
+                "grain": 19,
+                "salted-fish": 25
+            }
+        },
+        "gn-3181402": {
+            "0": {
+                "fresh-fish": 0,
+                "grain": 0,
+                "salted-fish": 0
+            },
+            "1": {
+                "fresh-fish": 2,
+                "grain": 6,
+                "salted-fish": 3
+            },
+            "5": {
+                "fresh-fish": 10,
+                "grain": 22,
+                "salted-fish": 15
+            },
+            "11": {
+                "fresh-fish": 22,
+                "grain": 46,
+                "salted-fish": 33
+            },
+            "24": {
+                "fresh-fish": 28,
+                "grain": 51,
+                "salted-fish": 41
+            },
+            "48": {
+                "fresh-fish": 28,
+                "grain": 51,
+                "salted-fish": 41
+            },
+            "101": {
+                "fresh-fish": 28,
+                "grain": 51,
+                "salted-fish": 41
+            },
+            "672": {
+                "fresh-fish": 28,
+                "grain": 51,
+                "salted-fish": 41
+            }
+        },
+        "gn-2504581": {
+            "0": {
+                "fresh-fish": 0,
+                "grain": 0
+            },
+            "61": {
+                "fresh-fish": 78,
+                "grain": 74
+            },
+            "104": {
+                "fresh-fish": 35,
+                "grain": 31
+            },
+            "134": {
+                "fresh-fish": 11,
+                "grain": 10
+            },
+            "138": {
+                "fresh-fish": 9,
+                "grain": 8
+            },
+            "164": {
+                "fresh-fish": 63,
+                "grain": 62
+            },
+            "672": {
+                "fresh-fish": 78,
+                "grain": 74
+            }
+        },
+        "gn-146214": {
+            "0": {
+                "fresh-fish": 0,
+                "grain": 0,
+                "salted-fish": 0
+            },
+            "273": {
+                "fresh-fish": 269,
+                "grain": 172,
+                "salted-fish": 234
+            },
+            "352": {
+                "fresh-fish": 269,
+                "grain": 49,
+                "salted-fish": 85
+            },
+            "353": {
+                "fresh-fish": 269,
+                "grain": 48,
+                "salted-fish": 83
+            },
+            "401": {
+                "fresh-fish": 269,
+                "grain": 184,
+                "salted-fish": 234
+            },
+            "672": {
+                "fresh-fish": 269,
+                "grain": 184,
+                "salted-fish": 234
+            }
+        }
+    },
+    "line": {
+        "target": 64,
+        "value": 176,
+        "flow": 5,
+        "swing": 45,
+        "substituteBp": 0
+    },
+    "sales": [
+        [
+            1,
+            386,
+            376
+        ],
+        [
+            5,
+            1826,
+            333
+        ],
+        [
+            10,
+            3389,
+            281
+        ],
+        [
+            16,
+            4932,
+            223
+        ],
+        [
+            24,
+            6683,
+            213
+        ],
+        [
+            48,
+            11486,
+            185
+        ]
+    ]
+}

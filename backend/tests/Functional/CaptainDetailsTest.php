@@ -57,6 +57,14 @@ final class CaptainDetailsTest extends WebCase
             "INSERT INTO action_receipt (captain_id, command_id, command, request_hash, response, revision_after, created_at) VALUES (?, 'details-signal-0001', 'signal', ?, ?, 4, '2026-12-13 11:45:00')",
             [$first, random_bytes(32), json_encode(['action' => 'warn', 'change' => 10, 'sequence' => 1, 'reputation' => 10, 'paid' => 1, 'appliedAtMs' => 1797162300000, 'targetId' => 7], \JSON_THROW_ON_ERROR)],
         );
+        $db->executeStatement(
+            "INSERT INTO action_receipt (captain_id, command_id, command, request_hash, response, revision_after, created_at) VALUES (?, 'details-bank-000001', 'deposit', ?, ?, 5, '2026-12-13 11:46:00')",
+            [$first, random_bytes(32), json_encode(['settlementId' => self::VENICE, 'amountMinor' => 500, 'feeMinor' => 0, 'balanceMinor' => 500, 'purseMinor' => 29500], \JSON_THROW_ON_ERROR)],
+        );
+        $db->executeStatement(
+            "INSERT INTO action_receipt (captain_id, command_id, command, request_hash, response, revision_after, created_at) VALUES (?, 'details-note-000001', 'market_note', ?, ?, 6, '2026-12-13 11:47:00')",
+            [$first, random_bytes(32), json_encode(['offerId' => 'abc', 'seller' => 2, 'buyer' => 1, 'priceMinor' => 100, 'entries' => 2], \JSON_THROW_ON_ERROR)],
+        );
         $db->insert('fleet_standing', ['user_id' => $owner->getId(), 'reputation' => 10, 'paid' => 1, 'signal_sequence' => 1, 'applied_at_ms' => 1797162300000, 'recent' => '[]']);
         $before = $this->state($owner);
 
@@ -97,6 +105,8 @@ final class CaptainDetailsTest extends WebCase
         self::assertSame(['Grain 2 100 '.$this->silver(intdiv($stored + 1, 2))], $this->rows($crawler, 'cd-store-h'));
 
         $log = $this->section($crawler, 'cd-log-h');
+        self::assertStringContainsString('Exchanged market notes (2 ports)', $log);
+        self::assertStringContainsString('Deposited to fleet bank at Venice', $log);
         self::assertStringContainsString('Signalled safe passage (+10 reputation)', $log);
         self::assertStringContainsString('Stored 2 grain in the entrepôt at Venice', $log);
         self::assertStringContainsString('Bought 5 grain at Venice', $log);

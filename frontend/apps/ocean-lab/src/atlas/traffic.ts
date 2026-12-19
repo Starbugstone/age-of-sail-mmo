@@ -7,7 +7,16 @@ import type { MerchantPlan } from '@aos/net-sync';
 import { distance, type Coast } from './geography';
 
 export type Contact = Vec2 & {
-  passage?: { home: string; from: string; destination: string; goods: string; faction: Faction; role: string };
+  passage?: {
+    port?: string;
+    departedAt?: number;
+    home: string;
+    from: string;
+    destination: string;
+    goods: string;
+    faction: Faction;
+    role: string;
+  };
   id: number;
   name: string;
   kind: 'NPC' | 'Guest' | 'Captain';
@@ -148,6 +157,8 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
       role: scheduledMerchant ? (route.role ?? role) : role,
       faction: faction as Faction,
       home: route.from,
+      port: originStop?.port ?? (back ? route.b : route.a),
+      departedAt: plan.startMs + (ms - elapsed) + (originStop?.departMs ?? (back ? route.trip : 0)),
       from: originStop?.name ?? (back ? route.to : route.from),
       destination:
         faction === 'Pirates'

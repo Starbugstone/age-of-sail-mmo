@@ -131,6 +131,99 @@ final class MarketNotesTest extends WebCase
         self::assertSame(1, $accept($u, $id, $this->offer($third, 0))['entries']);
     }
 
+    public function testInsufficientBuyerPurseRollsBackNoteSaleWithoutAuditOrLedger(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $seller = $this->sailor('Bianca');
+        $buyerUser = $this->user('Receiver');
+        $this->fundBank($buyerUser);
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $roster->commission($buyerUser, 'Admiral Receiver', self::PORT);
+        // Second captain starts with an empty purse (0 minor).
+        $secondId = $roster->commission($buyerUser, 'Broke Mate', self::PORT);
+        $buyer = Actor::captain((int) $buyerUser->getId(), $secondId);
+        static::getContainer()->get(MovementService::class)->join($buyer, 'sea:mediterranean', 'hero-merchant');
+
+        $book = $this->book();
+        $book->observe($seller->userId, self::PORT, self::NOW + 5);
+        $before = $book->entries($buyerUser->getId());
+        $notes = static::getContainer()->get(MarketNotes::class);
+        $offerReceipt = $notes->send((int) $seller->userId, (int) $seller->captainId, [
+            'commandId' => bin2hex(random_bytes(12)), 'epoch' => 1, 'recipient' => 'Broke Mate', 'priceMinor' => 100, 'port' => self::PORT,
+        ]);
+        $order = ['commandId' => bin2hex(random_bytes(12)), 'epoch' => 1, 'seller' => (int) $seller->captainId, 'offerId' => $offerReceipt['offerId']];
+
+        $purses = fn () => $this->db()->fetchAllKeyValue('SELECT id, purse_minor FROM captain ORDER BY id');
+        $balances = $purses();
+        $this->refused('insufficient_balance', fn () => $notes->send((int) $buyer->userId, (int) $buyer->captainId, $order));
+        self::assertSame($balances, $purses());
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt WHERE command_id IN (?, ?)', [$order['commandId'], 'server:note:'.$offerReceipt['offerId']]));
+        self::assertSame($before, $book->entries($buyerUser->getId()));
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE counterparty LIKE 'note:%'"));
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM audit_event WHERE type = 'account.note_sale'"));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(note_counts) FROM fleet_standing'));
+        self::assertCount(1, $notes->inbox($secondId), 'Failed payment must leave the offer open.');
+    }
+
+    public function testNamedCaptainNotePreservesSourceRefAcrossMarketEndpoints(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $sellerUser = $this->user('Fleet Owner');
+        $this->fundBank($sellerUser);
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $roster->commission($sellerUser, 'Fleet Owner', self::PORT);
+        $secondId = $roster->commission($sellerUser, 'Second Scout', self::PORT);
+        $seller = Actor::captain((int) $sellerUser->getId(), $secondId);
+        static::getContainer()->get(MovementService::class)->join($seller, 'sea:mediterranean', 'hero-merchant');
+
+        $buyerUser = $this->user('Note Reader');
+        $buyerId = $roster->commission($buyerUser, 'Note Reader', self::PORT);
+        $buyer = Actor::captain((int) $buyerUser->getId(), $buyerId);
+        static::getContainer()->get(MovementService::class)->join($buyer, 'sea:mediterranean', 'hero-merchant');
+
+        $remote = 'gn-3181402';
+        $this->book()->observe($sellerUser->getId(), $remote, self::NOW + 10);
+        $notes = static::getContainer()->get(MarketNotes::class);
+        $offerReceipt = $notes->send((int) $seller->userId, (int) $seller->captainId, [
+            'commandId' => bin2hex(random_bytes(12)), 'epoch' => 1, 'recipient' => 'Note Reader', 'priceMinor' => 0, 'port' => $remote,
+        ]);
+        $inbox = $notes->inbox($buyerId);
+        self::assertSame('Second Scout', $inbox[0]['name']);
+
+        $notes->send((int) $buyer->userId, (int) $buyer->captainId, [
+            'commandId' => bin2hex(random_bytes(12)), 'epoch' => 1, 'seller' => $secondId, 'offerId' => $offerReceipt['offerId'],
+        ]);
+
+        $this->client->loginUser($buyerUser);
+        $this->client->request('GET', '/api/v1/markets/'.$remote);
+        self::assertResponseIsSuccessful();
+        $board = $this->json()['board'];
+        self::assertSame('Second Scout', $board['sourceRef'] ?? null);
+        self::assertSame('Second Scout', $board['quotes']['grain']['sourceRef'] ?? null);
+
+        $this->client->request('GET', '/api/v1/markets/product/grain?ports='.$remote);
+        self::assertResponseIsSuccessful();
+        self::assertSame('Second Scout', $this->json()['offers'][0]['sourceRef'] ?? null);
+
+        $this->client->request('GET', '/api/v1/markets/product/grain/survey');
+        self::assertResponseIsSuccessful();
+        $byPort = array_column($this->json()['offers'], null, 'port');
+        self::assertSame('Second Scout', $byPort[$remote]['sourceRef'] ?? null);
+
+        $this->client->request('GET', '/api/v1/markets/'.self::PORT.'/leads');
+        self::assertResponseIsSuccessful();
+        $foundRef = false;
+        foreach ($this->json()['leads']['buy'] as $buyers) {
+            foreach ($buyers as $candidate) {
+                if ($remote === $candidate['port']) {
+                    self::assertSame('Second Scout', $candidate['sourceRef'] ?? null);
+                    $foundRef = true;
+                }
+            }
+        }
+        self::assertTrue($foundRef, 'Shared remote port should carry sourceRef in trade leads.');
+    }
+
     public function testPaidBundleRollsBackWhenBuyerDocksAfterOffer(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
@@ -185,7 +278,14 @@ final class MarketNotesTest extends WebCase
             $movement->hail($actor, 1, $target);
             self::assertSame([], $this->book()->entries($actor->userId));
             $this->db()->update('fleet_standing', ['reputation' => 0], ['user_id' => $actor->userId]);
-            self::assertSame('New entry', $movement->hail($actor, 1, $target)['bookChange'] ?? null);
+            $departure = $start + ($back ? $trip : 0);
+            foreach (\App\Market\FoodStores::IDS as $good) {
+                $this->db()->insert('port_stock', ['settlement_id' => $port, 'commodity_id' => $good, 'tick' => intdiv($departure, 1800000), 'units' => 0, 'reserve_units' => 100, 'recovery_units' => 0]);
+            }
+            $reply = $movement->hail($actor, 1, $target);
+            self::assertSame('New entry', $reply['bookChange'] ?? null);
+            self::assertSame(['port' => $port, 'observedAt' => $departure], $reply['departure'] ?? null);
+            self::assertStringContainsString('Famished when we left', $reply['news'] ?? '');
             $row = $this->book()->entries($actor->userId)[$port];
             self::assertSame('hail', $row['source']);
             self::assertSame($start + ($back ? $trip : 0), $row['observedAt']);

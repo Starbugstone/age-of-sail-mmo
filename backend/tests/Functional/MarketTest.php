@@ -102,7 +102,7 @@ final class MarketTest extends WebCase
         $board = $this->board();
         $grain = $board['lines']['grain'];
         // Venice's 169 grain calls a day raise its recovery from 32 to 48 sacks a half-hour.
-        self::assertSame(['target' => 624, 'value' => 177, 'flow' => 48, 'swing' => 9, 'observedAt' => 1797163200000, 'source' => 'docked', 'serverTimeMs' => 1797163200000], $grain);
+        self::assertSame(['target' => 624, 'value' => 177, 'flow' => 48, 'swing' => 9, 'substituteBp' => 10000, 'observedAt' => 1797163200000, 'source' => 'docked', 'serverTimeMs' => 1797163200000], $grain);
         $s = $board['stock']['grain'];
         $first = (int) $rules->quote($grain, $s, true, 70);
         self::assertGreaterThan(70 * $rules->unit($grain, $s, true), $first, 'Seventy sacks pay more than seventy at the posted price.');
@@ -123,12 +123,12 @@ final class MarketTest extends WebCase
         $this->postJson(self::VENICE, [...$order, 'units' => $s - 139, 'maxTotal' => 10 ** 8, 'commandId' => 'too-many-sacks-01']);
         self::assertSame('price_changed', $this->errorCode());
         self::assertSame($s - 140, $this->json()['error']['available']);
-        // Half an hour later 48 sacks have come back, and the merchant units are those of the new moment.
+        // Half an hour later the town ate five sacks and 48 have come back, and the merchant units are those of the new moment.
         $then = $this->merchant('grain');
         $clock->sleep(1800);
         $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
         $board = $this->board();
-        $recovered = $s - 140 - $then + 48 + $this->merchant('grain');
+        $recovered = $s - 140 - $then - 5 + 48 + $this->merchant('grain');
         self::assertSame($recovered, $board['stock']['grain']);
         self::assertSame($rules->unit($grain, $recovered, true), $rules->quote($grain, $recovered, true, 1));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
@@ -301,7 +301,7 @@ final class MarketTest extends WebCase
         $this->client->request('GET', self::VENICE);
         // Reads project without writing: recovered to the target, plus the merchant units of this moment.
         self::assertSame(624 + $this->merchant('grain'), $this->json()['board']['stock']['grain']);
-        self::assertSame($s - 5, (int) $db->fetchOne('SELECT units FROM port_stock'));
+        self::assertSame($s - 5, (int) $db->fetchOne("SELECT units FROM port_stock WHERE commodity_id='grain'"));
         $this->postJson(self::VENICE, [...$sell, 'commandId' => 'order-venice-grain-004']);
         self::assertSame('helm_required', $this->errorCode());
         /** @var LedgerAudit $audit */

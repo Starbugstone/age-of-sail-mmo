@@ -163,6 +163,32 @@ final class ProductMarketTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM port_stock'));
     }
 
+    public function testHoveToAtUnobservedQuayReturnsLiveQuoteOnProductAndSurvey(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->client->loginUser($this->user('Hove-to surveyor'));
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        self::assertResponseIsSuccessful();
+        // Captain is hove-to at Venice (gn-3164603) without walking ashore or having book entries.
+        $this->client->request('GET', self::PRODUCT.'grain?ports=gn-3164603,gn-3181402');
+        self::assertResponseIsSuccessful();
+        $offers = $this->json()['offers'];
+        self::assertCount(1, $offers);
+        self::assertSame('gn-3164603', $offers[0]['port']);
+        self::assertSame('docked', $offers[0]['source']);
+
+        $this->client->request('GET', self::PRODUCT.'grain/survey');
+        self::assertResponseIsSuccessful();
+        self::assertSame($offers, $this->json()['offers']);
+
+        // After the helm lease expires, the unobserved quay is no longer live.
+        $clock->sleep(1800);
+        $this->client->request('GET', self::PRODUCT.'grain?ports=gn-3164603');
+        self::assertSame([], $this->json()['offers']);
+        $this->client->request('GET', self::PRODUCT.'grain/survey');
+        self::assertSame([], $this->json()['offers']);
+    }
+
     public function testAvailabilityThresholdsApplyToBothSidesOfTheMarket(): void
     {
         $rules = static::getContainer()->get(MarketRules::class);

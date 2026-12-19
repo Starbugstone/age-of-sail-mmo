@@ -1,0 +1,31 @@
+import { test, expect } from './support/lab';
+
+test.use({ viewport: { width: 980, height: 600 } });
+test('hear of a food shortage ashore, find it on the chart and plot a relief run', async ({ page }) => {
+  test.setTimeout(7 * 60000);
+  await page.clock.setFixedTime(new Date('2026-12-26T13:00:00Z'));
+  await page.goto('/?quality=low');
+  await page.getByRole('button', { name: 'Dock at Venice' }).press('Enter', { timeout: 90000 });
+  await expect(page.getByTestId('harbour-report')).toContainText('Sućuraj', { timeout: 60000 });
+  await page.getByTestId('port-tavern').press('Enter', { timeout: 60000 });
+  await expect(page.getByTestId('tavern-food')).toContainText('Lido di Jesolo', { timeout: 90000 });
+  await page.screenshot({ path: 'lab-captures/atlas/shortage-tavern.png' });
+  await page.getByRole('button', { name: 'Back to town' }).click();
+  await page.getByTestId('port-board').press('Enter');
+  await page.getByRole('button', { name: 'Undock' }).press('Enter', { timeout: 90000 });
+  await page.keyboard.press('m');
+  const chart = page.getByRole('region', { name: 'Mediterranean atlas' });
+  await chart.getByRole('checkbox', { name: /Food reports/ }).check();
+  const directory = chart.getByRole('navigation', { name: 'Town directory' });
+  await expect(directory.getByRole('button')).toHaveCount(3);
+  await directory.getByRole('button', { name: /Lido di Jesolo/ }).click();
+  await expect(chart.locator('.details')).toContainText('Famished · Tavern · just now');
+  await expect(chart.locator('.details')).toContainText('Fresh report · Direct sail');
+  const mark = chart.getByRole('button', { name: /Lido di Jesolo · Famished · Tavern/ });
+  await expect(mark).toBeVisible();
+  await mark.click();
+  await expect(chart.locator('.details .food-label')).toBeInViewport();
+  await page.screenshot({ path: 'lab-captures/atlas/shortage-chart.png' });
+  await chart.getByRole('button', { name: 'Plot approach' }).click();
+  await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 60000 });
+});

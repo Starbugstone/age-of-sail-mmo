@@ -84,11 +84,16 @@ final class WorldMap
     /** @return Settlement|null */
     public function settlement(string $id): ?array
     {
+        return $this->settlements()[$id] ?? null;
+    }
+
+    /** @return array<string, Settlement> */
+    public function settlements(): array
+    {
         $file = $this->path('world/mediterranean/atlas.json');
         $key = 'ports_'.md5($file.'|'.(string) filemtime($file));
-        $ports = $this->cache->get($key, fn () => array_column($this->region()['settlements'], null, 'id'));
 
-        return $ports[$id] ?? null;
+        return $this->cache->get($key, fn () => array_column($this->region()['settlements'], null, 'id'));
     }
 
     /**

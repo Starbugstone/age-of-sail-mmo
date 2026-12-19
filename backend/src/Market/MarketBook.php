@@ -22,6 +22,7 @@ final class MarketBook
 
     private readonly int $retentionMs;
     private readonly int $spacingMetres;
+    private readonly int $urgentPercent;
 
     public function __construct(
         private readonly Connection $db,
@@ -34,6 +35,7 @@ final class MarketBook
     ) {
         $config = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-book.json'), true, 16, \JSON_THROW_ON_ERROR);
         $this->retentionMs = 86_400_000 * (int) $config['stockChangeRetentionDays'];
+        $this->urgentPercent = json_decode((string) file_get_contents($sharedDataDir.'/economy/rumours.json'), true, 16, \JSON_THROW_ON_ERROR)['food']['urgentPercent'];
         $this->spacingMetres = 1000 * (int) $config['seedSpacingKm'];
     }
 
@@ -156,6 +158,17 @@ final class MarketBook
         $out = [];
         foreach ($this->entries($account, $port) as $id => $entry) {
             $out[$id] = ['observedAt' => $entry['observedAt'], 'source' => $entry['source'], 'sourceRef' => $entry['sourceRef'] ?? null, 'goods' => array_map(static fn (array $item) => $item['quote'], $entry['snapshot'])];
+            // Classify only the frozen observation. Never ask the current market about a remote town.
+            $food = array_intersect_key($entry['snapshot'], array_flip(FoodStores::IDS));
+            foreach ($food as $item) {
+                $stall = $item['listing'];
+                if ('Famished' !== ($item['quote']['cause'] ?? null) || 100 * $stall['stock'] >= $this->urgentPercent * $stall['line']['target']) {
+                    continue 2;
+                }
+            }
+            if ($food) {
+                $out[$id]['severeFood'] = true;
+            }
         }
 
         return $out;

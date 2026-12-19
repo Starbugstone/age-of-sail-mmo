@@ -56,6 +56,40 @@ export function createRegionalEvents(seed: number = config.seed, enabled = true)
   const windowOf = (region: string, tick: number) => Math.floor((tick - phase(region) * TICKS_PER_DAY) / windowTicks);
   const windowStart = (region: string, w: number) => w * windowTicks + phase(region) * TICKS_PER_DAY;
 
+  // Regional interruptions replace nearby local draws. Mirror RegionalEvents::foodDelays.
+  function foodDelays(port: string, rank: number, from: number, to: number) {
+    const c = config.foodDelays;
+    const chance = c.chanceByRank[rank - 1]!;
+    const delays: [number, number][] = [];
+    if (!enabled || !chance || from >= to) return delays;
+    const key = 'food/' + seed + '/' + port;
+    const phase = scheduleHash(key + '/phase') % c.windowTicks;
+    const first = phase + Math.floor((from - phase) / c.windowTicks) * c.windowTicks;
+    const disruptions: [number, number][] = [];
+    const offset = scheduleHash('relief/' + seed + '/' + (regionOf(port) ?? port)) % c.regionalPeriod;
+    const buffer = c.regionalTicks + 96 + c.maxTicks + c.extensionTicks;
+    for (
+      let start = offset + Math.floor((from - buffer - offset) / c.regionalPeriod) * c.regionalPeriod;
+      start < to + buffer;
+      start += c.regionalPeriod
+    ) {
+      if (scheduleHash(key + '/regional/' + start) % 100 >= c.regionalPercent) continue;
+      const end = start + c.regionalTicks;
+      disruptions.push([start, end]);
+      if (start < to && end > from) delays.push([start, end]);
+    }
+    for (let window = first; window < to; window += c.windowTicks) {
+      const draw = key + '/' + window;
+      if (scheduleHash(draw + '/chance') % 100 >= chance) continue;
+      const start = window + (scheduleHash(draw + '/start') % c.startWithinTicks);
+      let end = start + c.minTicks + (scheduleHash(draw + '/length') % (c.maxTicks - c.minTicks + 1));
+      if (scheduleHash(draw + '/prolonged') % 100 < c.extensionPercent) end += c.extensionTicks;
+      if (disruptions.some(([onset, finish]) => end + 96 > onset && start < finish + 96)) continue;
+      if (start < to && end > from) delays.push([start, end]);
+    }
+    return delays.sort((a, b) => a[0] - b[0]);
+  }
+
   /** The event drawn for one window of a region, from the seed, the region and the window's first UTC date. */
   function drawn(region: string, w: number): MarketEvent | null {
     const memo = region + '/' + w;
@@ -109,6 +143,11 @@ export function createRegionalEvents(seed: number = config.seed, enabled = true)
     return Math.min(config.rampTicks, tick - e.start + 1, e.end - tick);
   }
 
+  function active(region: string | null, tick: number) {
+    const event = region === null ? null : drawn(region, windowOf(region, tick));
+    return event && event.start <= tick && tick < event.end ? event : null;
+  }
+
   function shift(region: string | null, good: string, tick: number): Shift {
     const e = region === null ? null : drawn(region, windowOf(region, tick));
     if (!e || e.commodity !== good) return calm;
@@ -151,7 +190,7 @@ export function createRegionalEvents(seed: number = config.seed, enabled = true)
     return events.sort((a, b) => a.start - b.start || (a.region < b.region ? -1 : a.region > b.region ? 1 : 0));
   }
 
-  return { drawn, strength, shift, changes, settled, between };
+  return { drawn, active, strength, shift, changes, settled, between, foodDelays };
 }
 export type RegionalEvents = ReturnType<typeof createRegionalEvents>;
 

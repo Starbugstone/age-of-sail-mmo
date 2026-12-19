@@ -4,7 +4,17 @@ import { soloEvents, type RegionalEvents } from './regionalEvents';
 import { distance } from './geography';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
-import { mid, profile, soloListing, soloStocks, trade, type IndexEntry, type Line, type News } from './markets';
+import {
+  mid,
+  profile,
+  soloFood,
+  soloListing,
+  soloStocks,
+  trade,
+  type IndexEntry,
+  type Line,
+  type News,
+} from './markets';
 
 // Mirror MarketIndex: a pricing stock at or below 75% of the reserve is a shortage, 125% a glut.
 export const SHORT = 75,
@@ -77,8 +87,9 @@ export function* survey(
   events: RegionalEvents = soloEvents,
 ) {
   for (const town of towns) {
+    const food = soloFood(town, saved, now, events);
     for (const id of profile(town).goods) {
-      const { line, stock } = soloListing(town, id, saved[town.id + '/' + id], now, events);
+      const { line, stock } = food[id] ?? soloListing(town, id, saved[town.id + '/' + id], now, events);
       yield { port: town.id, commodity: id, line, basis: stock };
     }
   }

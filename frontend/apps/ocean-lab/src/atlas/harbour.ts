@@ -33,6 +33,7 @@ async function call(path: string, method: string, data?: unknown) {
     captain?: { look: CaptainLook } | null;
     anchored?: boolean;
     news?: string;
+    departure?: { port: string; observedAt: number };
     bookChange?: string;
     serverTimeMs?: number;
     board?: Board;

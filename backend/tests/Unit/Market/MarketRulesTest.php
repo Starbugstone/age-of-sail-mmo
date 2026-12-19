@@ -44,6 +44,29 @@ final class MarketRulesTest extends TestCase
         return 100 * (int) $rules->quote($line, $line['target'], true, $units) / ($units * $rules->unit($line, $line['target'], true)) - 100;
     }
 
+    public function testHarderCatchesAlwaysPayMoreOnTheSameFishCurve(): void
+    {
+        $rules = new MarketRules(self::dir());
+        $line = ['target' => 100, 'value' => 10, 'flow' => 1, 'swing' => 45];
+        foreach ([0, 100, 193] as $stock) {
+            $previous = 0;
+            foreach (['reef' => 0, 'bank' => 25, 'shoal' => 50, 'trolling-lane' => 100, 'lamp' => 150] as $kind => $bonus) {
+                $id = $rules->catchId($kind);
+                self::assertSame('fresh-fish', $rules->stockId($id));
+                self::assertSame(25, $rules->unitMassKg($id));
+                $offer = $rules->cargoLine($line, $id);
+                $total = $rules->quote($offer, $stock, false, 7);
+                self::assertSame($rules->quote($line, $stock, false, 7) + 7 * $bonus, $total);
+                self::assertGreaterThan($previous, $total);
+                self::assertNull($rules->quote($offer, 194, false, 7));
+                if ($bonus > 0) {
+                    self::assertNull($rules->quote($offer, 100, true, 1));
+                }
+                $previous = $total;
+            }
+        }
+    }
+
     public function testOneUnitNeverMovesAPriceMoreThanTheStepCap(): void
     {
         $rules = new MarketRules(self::dir(), null, false);

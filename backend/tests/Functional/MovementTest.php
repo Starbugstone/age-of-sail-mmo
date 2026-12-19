@@ -144,7 +144,7 @@ final class MovementTest extends WebCase
         $shoalGround = $data->offshoreGroundAt(new Pose($sp['x'], $sp['z'], 0, 0), self::T0);
         self::assertNotNull($shoalGround);
         $expectedBout = $data->feedingBout($shoalGround, self::T0);
-        self::assertSame($expectedBout ? 9 : 6, $this->json()['board']['hold']['fresh-fish']);
+        self::assertSame($expectedBout ? 9 : 6, $this->json()['board']['hold']['bluefin-tuna']);
 
         // 2. Offshore shallow bank: real ETOPO1 <= 40 m bank allows anchoring far from shore!
         $bank = $byKind['bank'];
@@ -159,6 +159,11 @@ final class MovementTest extends WebCase
         $bankMarket = '/api/v1/markets/'.(string) $bank['nearestPort'];
         $this->postJson($bankMarket, [...$cast, 'commandId' => 'offshore-bank-cast']);
         self::assertResponseIsSuccessful();
+
+        $this->clock->sleep(60);
+        $this->postJson($bankMarket, [...$cast, 'side' => 'haul', 'commandId' => 'offshore-bank-haul']);
+        self::assertResponseIsSuccessful();
+        self::assertSame(3, $this->json()['board']['hold']['sea-bream']);
 
         // 3. Trolling lane: refuses stopped ship, succeeds while sailing >= 2 kn!
         $lane = $byKind['trolling-lane'];
@@ -191,7 +196,7 @@ final class MovementTest extends WebCase
         $this->clock->sleep(90);
         $this->postJson($laneMarket, [...$cast, 'side' => 'haul', 'commandId' => 'lane-moving-haul']);
         self::assertResponseIsSuccessful();
-        self::assertGreaterThanOrEqual(3, $this->json()['board']['hold']['fresh-fish']);
+        self::assertGreaterThanOrEqual(3, $this->json()['board']['hold']['swordfish']);
 
         // 4. Night lamp ground: midday refuses with daylight_only
         $lamp = $byKind['lamp'];
@@ -203,6 +208,49 @@ final class MovementTest extends WebCase
         $this->seed($u4, $lp['x'], $lp['z'], $nowMs + 300000);
         $this->postJson('/api/v1/markets/'.(string) $lamp['nearestPort'], [...$cast, 'commandId' => 'offshore-lamp-day-001']);
         self::assertSame('daylight_only', $this->errorCode());
+
+        $this->clock->sleep(8 * 3600);
+        $night = (int) $this->clock->now()->format('Uv');
+        $this->seed($u4, $lp['x'], $lp['z'], $night + 300000);
+        $lampMarket = '/api/v1/markets/'.(string) $lamp['nearestPort'];
+        $this->postJson($lampMarket, [...$cast, 'commandId' => 'offshore-lamp-night']);
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(121);
+        $haul = [...$cast, 'side' => 'haul', 'commandId' => 'offshore-lamp-haul'];
+        $this->postJson($lampMarket, [...$haul, 'commodity' => 'shrieking-eels']);
+        self::assertSame('invalid_order', $this->errorCode());
+        $this->postJson($lampMarket, $haul);
+        self::assertResponseIsSuccessful();
+        $this->postJson($lampMarket, $haul);
+        self::assertSame('shrieking-eels', $this->json()['receipt']['commodity']);
+        self::assertSame(['shrieking-eels' => 7], $this->json()['board']['hold']);
+        self::assertSame(0, $this->json()['board']['cost']['hold']['shrieking-eels']);
+
+        $port = static::getContainer()->get(\App\World\WorldMap::class)->settlement('gn-3164603');
+        self::assertNotNull($port);
+        $quay = $port['quay'];
+        $this->seed($u4, $quay['x'], $quay['z'], $night + 300000);
+        $venice = '/api/v1/markets/gn-3164603';
+        $order = ['commodity' => 'shrieking-eels', 'units' => 3, 'epoch' => 1];
+        $this->postJson($venice, [...$order, 'side' => 'buy', 'maxTotal' => 9999, 'commandId' => 'order-buy-night-eels']);
+        self::assertSame('not_traded', $this->errorCode());
+        $this->postJson($venice, [...$order, 'side' => 'store', 'commandId' => 'store-night-eels']);
+        self::assertSame(3, $this->json()['board']['entrepot']['shrieking-eels']);
+        $this->postJson($venice, [...$order, 'side' => 'withdraw', 'commandId' => 'withdraw-night-eels']);
+        $board = $this->json()['board'];
+        $stock = $board['stock']['fresh-fish'];
+        $ordinary = static::getContainer()->get(\App\Market\MarketRules::class)->quote($board['lines']['fresh-fish'], $stock, false, 3);
+        $price = $ordinary + 3 * 150;
+        $sale = [...$order, 'side' => 'sell', 'minTotal' => $price, 'commandId' => 'order-sell-night-eels'];
+        $this->postJson($venice, [...$sale, 'minTotal' => $price + 1]);
+        self::assertSame('price_changed', $this->errorCode());
+        $this->postJson($venice, $sale);
+        self::assertResponseIsSuccessful();
+        $this->postJson($venice, $sale);
+        self::assertSame($price, $this->json()['receipt']['total']);
+        self::assertSame($board['purse'] + $price, $this->json()['board']['purse']);
+        self::assertSame(['shrieking-eels' => 4], $this->json()['board']['hold']);
+        self::assertSame($stock + 3, $this->json()['board']['stock']['fresh-fish']);
 
         self::assertSame([], static::getContainer()->get(\App\Economy\LedgerAudit::class)->checkAll());
     }
