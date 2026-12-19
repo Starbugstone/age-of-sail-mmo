@@ -199,6 +199,9 @@ test('fishing zones stay visible across zoom levels and plot the marked water', 
   await expect(ground).toBeVisible();
   await page.screenshot({ path: 'lab-captures/port-marks/fishing-phone.png' });
   await ground.click();
+  await expect(chart).toHaveAttribute('data-page', 'route');
+  await expect(chart.getByTestId('active-eta')).toHaveCount(0);
+  await chart.getByRole('button', { name: 'Sail to centre' }).click();
   await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
 });
 

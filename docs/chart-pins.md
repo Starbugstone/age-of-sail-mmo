@@ -13,6 +13,10 @@ Open the chart with **M**.
 
 A new pin is selected, so its editor opens in the details box.
 
+## Saving a trade on a phone
+
+In the market, open a good. **Pin here** saves the good at the current market. Under **Sell at**, press **Pin** beside a buyer to save the destination. The button changes to **Pinned** and the order keeps its quantity and selected buyer. Use **Show on chart** in the receipt or open **Chart → Pins** later. Tap a saved buyer to see its port, open its market or plot an approach. Pinning a port does not reveal updated prices.
+
 ## Pinning from a market
 
 The market has one small pin button wherever it names a town for a good. One press pins that good on that town; the button turns dark with a brass pin. A second press removes the pin.

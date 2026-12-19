@@ -77,6 +77,7 @@ const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
  */
 const props = withDefaults(
   defineProps<{
+    compact?: boolean;
     ship?: ShipMark;
     passage?: Passage;
     utcNow?: () => number;
@@ -90,6 +91,7 @@ const props = withDefaults(
     focus?: string;
   }>(),
   {
+    compact: false,
     ship: undefined,
     passage: undefined,
     utcNow: undefined,
@@ -194,7 +196,30 @@ provide(pinBookKey, book);
 const showPins = ref(true);
 /** One-shot: the next tap on the chart places a pin instead of plotting a waypoint. */
 const placing = ref(false);
-const list = ref<'towns' | 'pins'>('towns');
+type AtlasPage = 'map' | 'route' | 'towns' | 'pins';
+const list = ref<AtlasPage>(props.compact ? 'map' : 'towns');
+const directory = ref<HTMLElement>();
+function openPage(page: AtlasPage) {
+  list.value = page;
+  placing.value = false;
+  void nextTick(() => {
+    if (directory.value) directory.value.scrollTop = 0;
+  });
+}
+watch(
+  () => props.compact,
+  (phone) => {
+    if (!phone && (list.value === 'map' || list.value === 'route')) openPage('towns');
+  },
+);
+function showRoute() {
+  if (props.compact) openPage('route');
+}
+function placeOnChart() {
+  const placingNext = !placing.value;
+  if (props.compact) openPage('map');
+  placing.value = placingNext;
+}
 const pinId = ref<string>();
 const pin = computed(() => book.pins.value.find((p) => p.id === pinId.value));
 /** The selected pin's place when it belongs to no town: what the details then describe. */
@@ -254,6 +279,7 @@ function pickPin(p: ChartPin, show = false) {
     if (show) move(p, Math.min(view.value.spanM, 190000));
   }
   pinId.value = p.id;
+  if (!place) showRoute();
 }
 function addPin(at: Vec2, place?: Town) {
   const made: ChartPin = {
@@ -326,6 +352,7 @@ const times = computed(() => {
 });
 const moving = shallowRef<{ index: number; original: Vec2; x: number; y: number }>();
 function focusStop(p: Vec2) {
+  if (props.compact) openPage('map');
   clearSelection();
   move(p, 12000);
   canvas.value?.focus();
@@ -334,7 +361,7 @@ const point = computed(() => town.value?.pos ?? selected.value?.landing ?? freeP
 const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
-const showFishing = ref(true);
+const showFishing = ref(!props.compact);
 const grounds = shallowRef<FishingMark[]>([]);
 function setGrounds(marks: FishingMark[]) {
   grounds.value = marks;
@@ -376,6 +403,10 @@ function chooseGround(mark: FishingMark, shift: boolean) {
   if (mark.count > 1) {
     clearSelection();
     move({ x, z }, Math.max(12000, view.value.spanM / 4));
+  } else if (props.compact) {
+    clearSelection();
+    move({ x, z });
+    showRoute();
   } else emit('plot', { x, z }, append.value || shift);
 }
 function findFishing() {
@@ -423,8 +454,28 @@ function paint() {
         !!zoomEnd,
         showFishing.value ? setGrounds : undefined,
         knowledge.value && showBook.value ? portMark : undefined,
+        props.compact,
       );
   });
+}
+/** Frame the remaining voyage with room below its last mark for the chart controls. */
+async function showVoyage() {
+  openPage('map');
+  await nextTick();
+  const el = canvas.value;
+  if (!props.ship || !legs.value.length || !el) return;
+  const points = [props.ship.pos, ...legs.value];
+  const xs = points.map((p) => p.x);
+  const zs = points.map((p) => p.z);
+  const left = Math.min(...xs),
+    right = Math.max(...xs);
+  const top = Math.max(...zs),
+    bottom = Math.min(...zs);
+  const width = Math.max(1, el.clientWidth);
+  const aspect = width / Math.max(1, el.clientHeight - 60);
+  const extent = Math.max(right - left, (top - bottom) * aspect);
+  const spanM = Math.max(12000, extent * 1.36);
+  move({ x: (left + right) / 2, z: (bottom + top) / 2 - (28 * spanM) / width }, spanM);
 }
 function span() {
   const el = canvas.value!;
@@ -446,8 +497,8 @@ function showOnChart(place: Town) {
     canvas.value?.focus();
   });
 }
-const directory = ref<HTMLElement>();
 function select(place: Town | Site) {
+  showRoute();
   selected.value = place;
   pinId.value = undefined;
   if ('pos' in place) {
@@ -553,16 +604,20 @@ function release(e: PointerEvent) {
     if (marker && 'pos' in marker) return addPin(marker.pos, marker);
     return addPin(marker?.landing ?? canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight));
   }
-  const bank = grounds.value.find(
-    (m) => m.count === 1 && Math.hypot(e.offsetX - m.x, e.offsetY - m.y) <= Math.max(5, m.radius),
-  );
+  const bank =
+    showFishing.value &&
+    grounds.value.find((m) => m.count === 1 && Math.hypot(e.offsetX - m.x, e.offsetY - m.y) <= Math.max(5, m.radius));
   if (bank && view.value.spanM <= 50000) return chooseGround(bank, e.shiftKey);
   const marker = chartMarker(hits, e.offsetX, e.offsetY);
   if (marker) return select(marker);
   clearSelection();
   const el = canvas.value!;
   const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
-  if (props.ship) emit('plot', place, append.value || e.shiftKey);
+  if (props.compact && props.ship) {
+    // An imprecise tap must never dismiss the chart or commit a voyage on a phone.
+    move(place);
+    showRoute();
+  } else if (props.ship) emit('plot', place, append.value || e.shiftKey);
   else move(place, Math.max(8000, view.value.spanM / 2));
 }
 function key(e: KeyboardEvent) {
@@ -655,6 +710,8 @@ onMounted(() => {
   refreshArrivals();
   const focused = props.focus ? towns.find((t) => t.id === props.focus) : undefined;
   if (focused) select(focused);
+  else if (props.compact && legs.value.length) void showVoyage();
+  else if (props.compact && props.ship) move(props.ship.pos, 240000);
   else if (props.ship) findShip();
   else fit();
 });
@@ -665,7 +722,12 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <section class="atlas" :class="{ trading: marketOpen && !!town }" aria-label="Mediterranean atlas">
+  <section
+    class="atlas"
+    :data-page="compact && !marketOpen && !visiting ? list : undefined"
+    :class="{ trading: marketOpen && !!town }"
+    aria-label="Mediterranean atlas"
+  >
     <header>
       <button type="button" @click="marketOpen ? (marketOpen = false) : visiting ? (visiting = false) : $emit('back')">
         ‹ {{ marketOpen ? (visiting ? 'Town' : 'Map') : visiting ? 'Map' : ship ? 'Helm' : 'Local chart' }}
@@ -679,7 +741,11 @@ onBeforeUnmount(() => {
         ref="canvas"
         tabindex="0"
         :class="{ placing }"
-        aria-label="North up. Arrow keys pan, plus and minus zoom. Tap water to set a waypoint or press Enter to use the centre. P pins the selected town or the centre."
+        :aria-label="
+          compact
+            ? 'North up. Drag to pan, pinch to zoom, tap to inspect a destination.'
+            : 'North up. Arrow keys pan, plus and minus zoom. Tap water to set a waypoint or press Enter to use the centre. P pins the selected town or the centre.'
+        "
         @keydown="key"
         @pointerdown="press"
         @pointermove="drag"
@@ -813,20 +879,34 @@ onBeforeUnmount(() => {
         moving.index + 1
       }}</span>
       <span v-if="placing || ship?.message" class="notice" role="status">{{
-        placing ? 'Tap the chart to place a pin. Escape cancels.' : ship?.message
+        placing
+          ? compact
+            ? 'Tap the chart to place a pin.'
+            : 'Tap the chart to place a pin. Escape cancels.'
+          : ship?.message
       }}</span>
       <aside>
-        <button :aria-pressed="placing" @click="placing = !placing">Place pin</button>
+        <button :aria-pressed="placing" @click="placeOnChart">
+          {{ compact && placing ? 'Cancel pin' : 'Place pin' }}
+        </button>
         <button v-if="ship?.bank" :aria-pressed="showFishing" @click="showFishing = !showFishing">Fishing zones</button>
         <button v-if="ship" @click="findShip">Find ship</button>
         <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
         ><button aria-label="Zoom world out" @click="zoom(2)">−</button><button @click="fit">Fit</button>
       </aside>
+      <span v-if="compact && legs.length && !placing && !ship?.message" class="waypoint-summary">
+        Waypoint 1 of {{ legs.length }}<template v-if="times.length"> · {{ times.at(-1) }} to go</template>
+      </span>
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
     </div>
-    <div v-show="!visiting && !marketOpen" ref="directory" class="directory">
-      <details v-if="legs.length > 1" class="itinerary">
-        <summary>{{ legs.length }} waypoints · Est. {{ times.at(-1) }}</summary>
+    <div v-show="!visiting && !marketOpen && list !== 'map'" ref="directory" class="directory">
+      <button v-if="compact && legs.length && list === 'route'" class="route-overview" @click="showVoyage">
+        Show full route<template v-if="times.length"> · {{ times.at(-1) }} remaining</template>
+      </button>
+      <details v-if="legs.length > 1 && (!compact || list === 'route')" class="itinerary">
+        <summary>
+          {{ legs.length }} waypoints<template v-if="times.length"> · Est. {{ times.at(-1) }}</template>
+        </summary>
         <small
           >Estimated time from now at current wind{{
             voyageSeconds == null ? '' : '; the destination time is the server’s, for the voyage under way'
@@ -834,7 +914,7 @@ onBeforeUnmount(() => {
         >
         <div v-for="(stop, i) in legs" :key="i" class="leg">
           <button :aria-label="'Find waypoint ' + (i + 1)" @click="focusStop(stop)">
-            {{ i + 1 }} · {{ times[i] }}
+            {{ i + 1 }}<template v-if="times[i]"> · {{ times[i] }}</template>
           </button>
           <template v-if="i < legs.length - 1">
             <button :aria-label="'Move waypoint ' + (i + 1) + ' to centre'" @click="emit('edit', i, stop, view.center)">
@@ -845,7 +925,7 @@ onBeforeUnmount(() => {
           <span v-else>Destination</span>
         </div>
       </details>
-      <div class="details" aria-live="polite">
+      <div v-show="!compact || list === 'route'" class="details" aria-live="polite">
         <strong>{{
           town
             ? town.name + ' · ' + town.country
@@ -917,28 +997,29 @@ onBeforeUnmount(() => {
         <PinEditor v-if="pin" :key="pin.id" :pin="pin" @change="book.put($event)" @remove="removePin(pin)" />
         <small v-if="book.error.value" class="pin-error" role="alert">{{ book.error.value }}</small>
         <small v-if="removed" class="undo" role="status">Pin removed · <button @click="restorePin">Undo</button></small>
-        <button v-if="town || !pin" @click="pinHere">
+        <button v-if="town || !pin" class="save-pin" @click="pinHere">
           {{ town ? 'Pin town' : selected ? 'Pin shore site' : 'Pin centre' }}
         </button>
         <button v-if="ship?.bank" @click="findFishing">Find nearest fishing ground</button>
         <button v-if="ship?.bank" @click="findOffshore">Find nearest offshore ground</button>
         <button v-if="ship && legs.length" :aria-pressed="append" @click="append = !append">
-          Add stop {{ append ? '✓' : '· Shift-click' }}
+          Add stop {{ append ? '✓' : compact ? '' : '· Shift-click' }}
         </button>
         <button
           v-if="ship"
+          class="plot"
           @click="$emit('plot', selected?.approach ?? freePin ?? view.center, append || $event.shiftKey)"
         >
           {{ selected ? 'Plot approach' : freePin ? 'Sail to pin' : 'Sail to centre' }}
         </button>
         <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
         <small v-if="town && portMark(town.id)">{{ portMark(town.id)?.label }}</small>
-        <button v-if="town" @click="marketOpen = true">Market</button>
+        <button v-if="town" class="open-market" @click="marketOpen = true">Market</button>
         <button v-if="town" @click="visiting = true">Explore in 3D</button>
         <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
         <small v-if="selected && !town">Potential settlement site · no claim or berth</small>
       </div>
-      <div class="lists" role="group" aria-label="Directory">
+      <div v-if="!compact" class="lists" role="group" aria-label="Directory">
         <button :aria-pressed="list === 'towns'" @click="list = 'towns'">Towns</button>
         <button :aria-pressed="list === 'pins'" @click="list = 'pins'">Pins ({{ book.pins.value.length }})</button>
       </div>
@@ -1029,6 +1110,12 @@ onBeforeUnmount(() => {
         <span v-if="!filtered.length">No matching towns</span>
       </nav>
     </div>
+    <nav v-if="compact && !marketOpen && !visiting" class="chart-pages" aria-label="Chart views">
+      <button :aria-pressed="list === 'map'" @click="openPage('map')">Map</button>
+      <button :aria-pressed="list === 'route'" @click="openPage('route')">Route</button>
+      <button :aria-pressed="list === 'towns'" @click="openPage('towns')">Towns</button>
+      <button :aria-pressed="list === 'pins'" @click="openPage('pins')">Pins ({{ book.pins.value.length }})</button>
+    </nav>
     <PortMarket
       v-if="marketOpen && town"
       :town="town"

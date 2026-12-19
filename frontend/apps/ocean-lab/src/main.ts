@@ -1,6 +1,8 @@
 import { createApp } from 'vue';
 import './safeArea.css';
 import Mediterranean from './atlas/MediterraneanGame.vue';
+import './atlas/mobileProposal.css';
+import './atlas/mobileMarket.css';
 import { bootGame, type StartWorld } from './gameBoot';
 import { loadOnline } from './mode';
 

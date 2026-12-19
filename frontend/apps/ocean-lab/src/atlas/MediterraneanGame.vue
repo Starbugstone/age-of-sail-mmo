@@ -43,6 +43,7 @@ import { browserStore, memoryStore } from './soloStore';
 import { captureShot, wantsCaptureShot } from './captureShot';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
 import SailingInstruments from './SailingInstruments.vue';
+import MobileTools from './MobileTools.vue';
 import { coordinates, draw, type Town } from './chart';
 import { distance } from './geography';
 import { headingDeg } from '../multiplayer/intent';
@@ -163,6 +164,8 @@ async function openMenu(wind = false) {
   menu.value = true;
   await nextTick();
   menuButton.value?.focus({ preventScroll: true });
+  if (inset.value && insetView.value && ship.value)
+    draw(inset.value, insetView.value, undefined, false, ship.value, true);
   if (tools.value) tools.value.scrollTop = wind ? tools.value.scrollHeight : 0;
 }
 const expanded = computed(() => !compact.value || menu.value);
@@ -597,29 +600,40 @@ onBeforeUnmount(() => {
     />
     <template v-else-if="!chart && !hide">
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
-      <button
+      <MobileTools
         v-if="compact"
-        ref="menuButton"
-        class="menu-button"
-        aria-label="Sailing menu"
-        aria-controls="sailing-tools"
-        :aria-description="ship.message || (ship.target ? 'Pilot active' : undefined)"
-        :aria-expanded="menu"
-        @click="menu ? closeMenu() : openMenu()"
+        :docked="!!docked"
+        :contacts="ship.contacts.length"
+        :pirates="pirates"
+        @chart="toggleChart()"
+        @cargo="openInventory"
+        @ships="selectShip(null)"
       >
-        <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
-          <path
-            :d="menu ? 'M5 5l14 14M19 5L5 19' : 'M3 5h18M3 12h18M3 19h18'"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-          />
-        </svg>
-        <span v-if="ship.message" class="flag" :title="ship.message">!</span>
-        <span v-else-if="ship.target" class="flag" title="Pilot active">◆</span>
-      </button>
+        <button
+          ref="menuButton"
+          class="menu-button"
+          aria-label="Sailing menu"
+          aria-controls="sailing-tools"
+          :aria-description="ship.message || (ship.target ? 'Pilot active' : undefined)"
+          :aria-expanded="menu"
+          @click="menu ? closeMenu() : openMenu()"
+        >
+          <svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true">
+            <path
+              :d="menu ? 'M5 5l14 14M19 5L5 19' : 'M3 5h18M3 12h18M3 19h18'"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+            />
+          </svg>
+          <span v-if="ship.message" class="flag" :title="ship.message">!</span>
+          <span v-else-if="ship.target" class="flag" title="Pilot active">◆</span>
+          <span class="menu-title">{{ menu ? 'Close' : 'Menu' }}</span>
+        </button>
+      </MobileTools>
       <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
         <section v-show="expanded" class="location plaque" :data-port="town?.id">
+          <span v-if="compact" class="sea-label">{{ ship.seaBasin }}</span>
           <div class="town-line">
             <button
               v-if="!compact"
@@ -634,7 +648,7 @@ onBeforeUnmount(() => {
               Menu
             </button>
             <strong :title="ship.range > 3500 ? ship.seaBasin : town?.name">{{
-              ship.range > 3500
+              !compact && ship.range > 3500
                 ? ship.seaBasin + ' · ' + town?.name + ' ' + range(ship.range)
                 : town?.name + ' · ' + range(ship.range)
             }}</strong>
@@ -723,7 +737,12 @@ onBeforeUnmount(() => {
             <small v-else-if="ship.netsOut && ship.activeGround?.method === 'troll'"
               >Keep sailing at 2+ kn inside the lane until haul.</small
             >
-            <small v-if="ship.wildlifeNotice" class="sighting-note" role="status" data-testid="wildlife-notice">
+            <small
+              v-if="ship.wildlifeNotice && expanded"
+              class="sighting-note"
+              role="status"
+              data-testid="wildlife-notice"
+            >
               {{ ship.wildlifeNotice.text }}
             </small>
           </template>
@@ -825,6 +844,14 @@ onBeforeUnmount(() => {
         @follow="game?.escort($event)"
         @stop="game?.cancel()"
       />
+      <aside
+        v-if="compact && !menu && !docked && ship.wildlifeNotice && !demand && !incoming && !tollNotice && !challenger"
+        class="wildlife-banner"
+        role="status"
+        data-testid="wildlife-notice"
+      >
+        {{ ship.wildlifeNotice.text }}
+      </aside>
       <div class="signals">
         <section
           v-if="demand && ship.utcMs < demand.deadlineMs && !docked && !menu"
@@ -1021,6 +1048,7 @@ onBeforeUnmount(() => {
     <WorldAtlas
       v-if="chart && ship"
       class="full"
+      :compact="compact"
       :ship="ship"
       :passage="ship"
       :voyage-seconds="voyageEta"

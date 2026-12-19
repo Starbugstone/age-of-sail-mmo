@@ -544,7 +544,10 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                     }}<span class="rest"> · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span></small
                   ></span
                 >
-                <span class="p" :class="{ neg: (b.profit ?? 0) < 0 }">{{ signed(b.profit ?? b.proceeds) }}</span>
+                <span class="p" :class="{ neg: (b.profit ?? 0) < 0 }"
+                  >{{ signed(b.profit ?? b.proceeds)
+                  }}<small v-if="compact && b.units !== qty">for {{ b.units.toLocaleString('en') }}</small></span
+                >
               </label>
               <PinToggle
                 v-if="byId.get(b.port)"

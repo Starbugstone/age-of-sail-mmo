@@ -7,6 +7,7 @@ import { worldToCanvas, type ChartView } from '@aos/ui';
 import { loadGrid } from './relief';
 import { drawCoast, type Shading } from './chartSheet';
 import { distance } from './geography';
+import { mobileWaypoints } from './mobileWaypoints';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 
@@ -110,6 +111,7 @@ export function draw(
   interacting = false,
   fishingLayer?: (marks: FishingMark[]) => void,
   market?: (id: string) => { color: string; label: string } | undefined,
+  compact = false,
 ) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
@@ -162,10 +164,10 @@ export function draw(
   ctx.stroke();
   // Let the basin sheet fade into the surrounding paper. The rectangular
   // truncation of the dataset must never look like a stretch of coastline.
-  if (!miniature && view.spanM > 900000) {
+  if (!miniature && (compact || view.spanM > 900000)) {
     const right = left + chartWidth,
       bottom = top + chartHeight;
-    const size = Math.max(7, Math.min(20, chartHeight * 0.05));
+    const size = Math.max(7, Math.min(compact ? 48 : 20, chartHeight * 0.05));
     for (const [x, y, dx, dy] of [
       [left, top, size, 0],
       [right, top, -size, 0],
@@ -436,8 +438,8 @@ export function draw(
     const p = project(ship.pos);
     const stops = ship.legs?.length ? ship.legs : ship.target ? [ship.target] : [];
     if (stops.length) {
-      // The course line runs through every stop; each stop carries its number, and
-      // the active one a text label, so the route never depends on colour alone.
+      // Always draw the entire course. Phone labels can move or disappear when
+      // compressed, with the current waypoint also named above the chart.
       const marks = stops.map(project);
       ctx.strokeStyle = '#962d19';
       ctx.lineWidth = 2;
@@ -450,7 +452,18 @@ export function draw(
       const radius = miniature ? 6.5 : 8.5;
       ctx.textAlign = 'center';
       ctx.font = `bold ${miniature ? 9 : 11}px Georgia`;
-      marks.forEach((t, i) => {
+      const badges = compact ? mobileWaypoints(marks, p, used, w, h) : null;
+      marks.forEach((point, i) => {
+        const t = badges ? badges.get(i) : point;
+        if (!t) return;
+        if (t.x !== point.x || t.y !== point.y) {
+          ctx.beginPath();
+          ctx.moveTo(point.x, point.y);
+          ctx.lineTo(t.x, t.y);
+          ctx.strokeStyle = '#962d19';
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
         ctx.beginPath();
         ctx.arc(t.x, t.y, radius, 0, Math.PI * 2);
         ctx.fillStyle = '#fff4ce';
@@ -460,7 +473,7 @@ export function draw(
         ctx.fillStyle = '#7a2414';
         ctx.fillText(String(i + 1), t.x, t.y + (miniature ? 3 : 4));
       });
-      if (!miniature) {
+      if (!miniature && !compact) {
         const t = marks[0]!;
         const text =
           `Waypoint ${stops.length > 1 ? '1 of ' + stops.length : ''}`.trim() +

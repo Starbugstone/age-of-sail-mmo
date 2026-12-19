@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import PortDestinationIcon from './PortDestinationIcon.vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
@@ -385,6 +386,7 @@ onBeforeUnmount(() => {
             :aria-current="near?.id === stop.id ? 'location' : undefined"
             @click="visit(stop)"
           >
+            <PortDestinationIcon :id="stop.id" />
             {{ stop.label }}
           </button>
         </nav>
