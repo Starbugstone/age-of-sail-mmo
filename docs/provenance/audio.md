@@ -25,7 +25,9 @@ The six clips below use five [CC0 1.0](https://creativecommons.org/publicdomain/
 
 The rising call layers a rattle, a low growl and a slowed sea lion bark. A different breath leads each attack, with a slowed macaw rasp near the peak. The [mix](../../frontend/packages/audio/src/combat.ts) leaves a gap for the sound of the slap or grab. Playback speeds up with the attack and falls away as the brig sails clear. The effects volume and master mute apply.
 
-The fight and sighting prefetch these six clips. Playback begins after a gesture. Ordinary voyages and the gun range skip these files. The sound lab loads every recording for its decode and credit checks.
+The fight and sighting prefetch these six clips. Ordinary voyages and the gun range skip them. The sound lab loads every recording for its decode and credit checks.
+
+The practice speaker follows the browser's playback state. If the browser suspends audio, the next tap or keyboard activation can resume it. Tab, Escape and modifier keys leave the speaker alone. When the enabling gesture coincides with a call, ready layers play immediately. A layer decoded within 250 ms can join once at the matching point in its recording, so the breath still ends before impact. Muting or leaving practice cancels any pending layers.
 
 ## Boarding
 

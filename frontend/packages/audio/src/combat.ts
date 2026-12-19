@@ -107,7 +107,7 @@ export const impacts = {
 
 export type Impact = keyof typeof impacts;
 
-/** A single short envelope per loaded layer, routed through the existing effects bus and limiter. */
+/** Play ready layers once. Return false if a recording is still missing. */
 export function playImpact(
   ctx: BaseAudioContext,
   bus: AudioNode,
@@ -115,17 +115,28 @@ export function playImpact(
   kind: Impact,
   pace = 1,
   strength = 1,
+  progress?: { elapsed: number; played: Set<number> },
 ) {
   const now = ctx.currentTime;
-  for (const [file, offset, length, rate, volume, delay] of impacts[kind]) {
+  let complete = true;
+  for (const [index, [file, offset, length, rate, volume, delay]] of impacts[kind].entries()) {
+    if (progress?.played.has(index)) continue;
+    // A late layer joins the breath in progress. Never push its tail into
+    // the slap, even on a faster pass.
+    const wait = delay / pace - (progress?.elapsed ?? 0);
+    const skip = Math.max(0, -wait);
+    const duration = length / pace - skip;
+    if (duration <= 0) continue;
     const buffer = clips.get(file);
-    if (!buffer) continue;
+    if (!buffer) {
+      complete = false;
+      continue;
+    }
     const source = ctx.createBufferSource();
     source.buffer = buffer;
     source.playbackRate.value = rate * pace;
     const gain = ctx.createGain();
-    const start = now + delay / pace;
-    const duration = length / pace;
+    const start = now + Math.max(0, wait);
     const level = volume * strength;
     gain.gain.setValueAtTime(0, start);
     if (kind.startsWith('kraken-')) {
@@ -140,7 +151,9 @@ export function playImpact(
       gain.gain.exponentialRampToValueAtTime(0.0001, start + duration);
     }
     source.connect(gain).connect(bus);
-    source.start(start, offset);
+    source.start(start, offset + skip * rate * pace);
     source.stop(start + duration);
+    progress?.played.add(index);
   }
+  return complete;
 }

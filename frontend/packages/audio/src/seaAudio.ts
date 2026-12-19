@@ -37,6 +37,8 @@ export interface SeaAudioOptions {
   /** Fetch creature calls early for a sighting, omit them on regular voyages.
    * Left unset in the sound lab, which loads every credited recording. */
   readonly kraken?: boolean;
+  /** Browsers can suspend an existing context until another user gesture. */
+  readonly onRunningChange?: (running: boolean) => void;
   /** Defaults to the shipped manifest; tests may pass a subset. */
   readonly sounds?: readonly SoundFile[];
 }
@@ -259,6 +261,20 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     if (loading && (!clips.has('thunder-4.mp3') || !clips.has('canvas-5.mp3'))) return;
     if (performance.now() < fireUntil && !muted) playImpact(ctx, buses.effects, clips, 'fire');
     fireUntil = 0;
+  }
+  // The enabling gesture can land on the opening of a call. Give missing
+  // layers a quarter second to join it, without replaying a previous cry.
+  let call: { kind: Impact; pace: number; strength: number; at: number; played: Set<number> } | undefined;
+  function flushCall() {
+    if (!call) return;
+    const elapsed = (performance.now() - call.at) / 1000;
+    if (elapsed > 0.25) {
+      call = undefined;
+      return;
+    }
+    if (ctx?.state !== 'running' || !buses.effects) return;
+    const { kind, pace, strength, played } = call;
+    if (playImpact(ctx, buses.effects, clips, kind, pace, strength, { elapsed, played }) || !loading) call = undefined;
   }
   const shots: Record<OneShotKind, AudioBuffer[]> = {
     creak: [],
@@ -484,6 +500,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     const settle = (): void => {
       if (--pending === 0) loading = false;
       flushFire();
+      flushCall();
     };
     for (const s of sounds) {
       const request = primed.get(s.file);
@@ -519,6 +536,13 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   const build = (): void => {
     const c = new AudioContext();
     ctx = c;
+    c.onstatechange = () => {
+      if (ctx !== c) return;
+      options.onRunningChange?.(c.state === 'running');
+      flushFire();
+      flushCall();
+    };
+    options.onRunningChange?.(c.state === 'running');
     master = c.createGain();
     master.gain.value = muted ? 0 : volume;
     const comp = c.createDynamicsCompressor();
@@ -639,7 +663,10 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     },
     start() {
       if (!ctx) build();
-      if (ctx?.state === 'suspended') void ctx.resume().then(flushFire);
+      if (ctx && ctx.state !== 'running' && ctx.state !== 'closed') {
+        // A denied gesture leaves the speaker available for a retry.
+        void ctx.resume().catch(() => {});
+      }
     },
     update(conditions) {
       if (!ctx) return;
@@ -673,14 +700,19 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       source.start(now, source.loopStart);
       score = { source, gain };
     },
-    impact(kind, pace, strength) {
-      if (kind === 'fire' && !muted && ctx && loading && (!clips.has('thunder-4.mp3') || !clips.has('canvas-5.mp3'))) {
+    impact(kind, pace = 1, strength = 1) {
+      if (!ctx || muted) return;
+      if (kind.startsWith('kraken-') && (loading || ctx.state !== 'running')) {
+        call = { kind, pace, strength, at: performance.now(), played: new Set() };
+        flushCall();
+        return;
+      }
+      if (kind === 'fire' && loading && (!clips.has('thunder-4.mp3') || !clips.has('canvas-5.mp3'))) {
         fireUntil = performance.now() + 450;
         return;
       }
       fireUntil = 0;
-      if (ctx?.state === 'running' && !muted && buses.effects)
-        playImpact(ctx, buses.effects, clips, kind, pace, strength);
+      if (ctx.state === 'running' && buses.effects) playImpact(ctx, buses.effects, clips, kind, pace, strength);
     },
     fishSplash(slash) {
       if (!ctx || ctx.state !== 'running' || muted || !haveLevels) return;
@@ -716,7 +748,10 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       glide(master?.gain, muted ? 0 : volume);
     },
     setMuted(m) {
-      if (m) fireUntil = 0;
+      if (m) {
+        fireUntil = 0;
+        call = undefined;
+      }
       muted = m;
       glide(master?.gain, muted ? 0 : volume);
     },
@@ -740,6 +775,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     },
     dispose() {
       fireUntil = 0;
+      call = undefined;
       primed.clear();
       if (ticker) clearInterval(ticker);
       ticker = null;
@@ -749,7 +785,10 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       tackleVoices.clear();
       score?.source.stop();
       score = music = undefined;
-      void ctx?.close();
+      if (ctx) {
+        ctx.onstatechange = null;
+        void ctx.close();
+      }
       ctx = null;
     },
   };

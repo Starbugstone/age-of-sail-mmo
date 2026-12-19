@@ -154,6 +154,7 @@ export interface Reading extends Passage {
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
   bindAudio(audio: SeaAudio): void;
+  readonly audioRunning?: (running: boolean) => void;
   report(value: Reading): void;
   standing(value: unknown, toll?: unknown): void;
   visitors(players: RosterEntry[]): void;
@@ -323,6 +324,7 @@ export async function sail(
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
   const audio = createSeaAudio({
     assetBaseUrl: assetBaseUrl + 'audio/',
+    onRunningChange: ui.audioRunning,
     primeGuns: practice?.kind === 'guns' || practice?.kind === 'kraken',
     kraken: sighting,
   });

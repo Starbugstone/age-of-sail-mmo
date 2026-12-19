@@ -38,8 +38,8 @@ const defeated = computed(() => status.value?.broken && !firing.value);
 const { sound, bindAudio } = useSound(props.account, props.account ? undefined : browserStore());
 const muted = ref(sound.value.muted);
 const soundButton = ref<HTMLButtonElement>();
-const started = ref(false);
-const silent = computed(() => muted.value || !started.value);
+const running = ref(false);
+const silent = computed(() => muted.value || !running.value);
 const abort = new AbortController();
 const canvas = document.getElementById('renderCanvas') as HTMLCanvasElement;
 const noMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -79,9 +79,13 @@ function refresh() {
 // Preview and combat can start before the browser permits playback. If
 // the speaker is the first gesture, its click should enable sound once.
 function unlock(event?: Event) {
-  if (!audio || (event?.target instanceof Node && soundButton.value?.contains(event.target))) return;
+  if (!audio || running.value || muted.value) return;
+  if (event instanceof KeyboardEvent) {
+    if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (['Tab', 'Escape', 'Shift', 'Alt', 'Control', 'Meta'].includes(event.key)) return;
+  }
+  if (event?.target instanceof Node && soundButton.value?.contains(event.target)) return;
   audio.start();
-  started.value = audio.started;
 }
 function toggleSound() {
   muted.value = !silent.value;
@@ -160,7 +164,7 @@ function lostHelm() {
 }
 
 onMounted(async () => {
-  for (const name of ['pointerdown', 'keydown'])
+  for (const name of ['pointerdown', 'pointerup', 'keydown'])
     window.addEventListener(name, unlock, { capture: true, signal: abort.signal });
   window.addEventListener('keydown', key, { signal: abort.signal });
   window.addEventListener('blur', lostHelm, { signal: abort.signal });
@@ -176,6 +180,9 @@ onMounted(async () => {
         bindAudio(mixer) {
           audio = mixer;
           bindAudio(mixer);
+        },
+        audioRunning(value) {
+          running.value = value;
         },
         report(r) {
           ready.value = r.ready;
@@ -357,7 +364,7 @@ onBeforeUnmount(() => {
       </section>
       <div v-else-if="!guns && !battle" class="deck tools panel">
         <button @click="paused = !paused">{{ paused ? 'Resume' : 'Pause' }}</button>
-        <span>{{ !started && !muted ? 'Tap the sea for sound' : 'Drag to orbit · Zoom to inspect' }}</span>
+        <span>{{ !running && !muted ? 'Tap the sea for sound' : 'Drag to orbit · Zoom to inspect' }}</span>
       </div>
     </template>
     <button v-else-if="!capturing" type="button" class="restore panel" aria-label="Show controls" @click="toggleHud">

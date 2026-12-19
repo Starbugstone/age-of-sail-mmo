@@ -76,7 +76,7 @@ test('reduced motion keeps the Kraken watching at the time of the strike', async
   expect(await surface(page, 'gentle')).toBeGreaterThan(180);
 });
 
-test('the first tap enables the Kraken’s voice and mute suppresses the next cry', async ({ page }) => {
+test('the speaker follows playback and late Kraken recordings join the current call once', async ({ page }) => {
   // Follow actual response bytes through decoding to a playing source.
   // A successful prefetch alone does not mean the creature made a sound.
   type AudioProbe = { decoded: string[]; played: string[] };
@@ -84,6 +84,7 @@ test('the first tap enables the Kraken’s voice and mute suppresses the next cr
     const probe: AudioProbe = { decoded: [], played: [] };
     Object.assign(window, { voiceProbe: probe });
     const files = new WeakMap<ArrayBuffer | AudioBuffer, string>();
+    let releaseRattle: (() => void) | undefined;
     const bytes = Response.prototype.arrayBuffer;
     Response.prototype.arrayBuffer = async function () {
       const data = await bytes.call(this);
@@ -95,8 +96,12 @@ test('the first tap enables the Kraken’s voice and mute suppresses the next cr
       const name = files.get(data);
       const clip = await decode.call(this, data, ...callbacks);
       if (name) {
+        Object.assign(window, { voiceContext: this });
         files.set(clip, name);
         probe.decoded.push(name);
+        // Simulate the opening gesture racing a slow decode. Let one
+        // recording reach the mixer just after its sibling starts.
+        if (name === 'kraken-rattle.mp3') await new Promise<void>((ready) => (releaseRattle = ready));
       }
       return clip;
     };
@@ -105,6 +110,7 @@ test('the first tap enables the Kraken’s voice and mute suppresses the next cr
       play.apply(this, args);
       const name = this.buffer && files.get(this.buffer);
       if (name && this.context.state === 'running') probe.played.push(name);
+      if (name === 'kraken-throat.mp3') releaseRattle?.();
     };
   });
   const read = () => page.evaluate(() => (window as unknown as { voiceProbe: AudioProbe }).voiceProbe);
@@ -112,12 +118,24 @@ test('the first tap enables the Kraken’s voice and mute suppresses the next cr
   await page.waitForFunction(() => '__maestrale' in window);
   await pose(page);
   const sound = (name: string) => page.getByRole('button', { name, exact: true });
+  const hint = page.getByText('Tap the sea for sound');
+  await page.keyboard.press('Tab');
+  await page.keyboard.press('Escape');
+  await expect(hint).toBeVisible();
   await sound('Enable sound').click();
   await expect(sound('Mute sound')).toBeVisible();
   await expect.poll(async () => (await read()).decoded.length).toBe(6);
+  await page.evaluate(() => (window as unknown as { voiceContext: AudioContext }).voiceContext.suspend());
+  await expect(sound('Enable sound')).toBeVisible();
+  await expect(hint).toBeVisible();
+  await sound('Enable sound').press('Enter');
+  await expect(sound('Mute sound')).toBeVisible();
+  await expect(hint).toBeHidden();
   await pose(page, 3.65);
   await pose(page, 0.15);
-  expect((await read()).played).toContain('kraken-rattle.mp3');
+  await expect
+    .poll(async () => (await read()).played.sort())
+    .toEqual(['kraken-bark.mp3', 'kraken-rattle.mp3', 'kraken-throat.mp3']);
   await sound('Mute sound').click();
   await pose(page, 11.2);
   await pose(page, 0.2);
