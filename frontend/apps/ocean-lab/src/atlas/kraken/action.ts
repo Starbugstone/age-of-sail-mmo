@@ -3,8 +3,9 @@ import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { clamp } from '@aos/contracts';
 import type { Battle } from './battle';
 import { IMPACT_SEC } from './choreography';
+import { gripTug } from './grip';
 
-type Stage = ReturnType<Battle['staging']>;
+export type Stage = ReturnType<Battle['staging']>;
 function smooth(t: number) {
   const x = clamp(t, 0, 1);
   return x * x * (3 - 2 * x);
@@ -21,20 +22,34 @@ export function hasSlap(s: Stage | undefined) {
 const submerged = IMPACT_SEC + 0.25;
 const letGo = 1.55;
 
+export function releaseTime(s: Stage) {
+  return s.holdUntil === undefined ? undefined : Math.max(submerged, s.holdUntil);
+}
+
+// A shot can land just as the hook catches. Stay on the outside of the
+// turn until the authored arm has cleared the face in the 20.2 s pose.
+function recoveryDuration(release: number) {
+  return Math.max(letGo, 20.2 - release);
+}
+
 /** Enter the hook at the original rate and come to rest below the surface. */
 function hooked(t: number) {
   return submerged + 0.53 * (1 - Math.exp(-(t - submerged) / 0.53));
 }
 
-/** Keep spray and sound on the wrist clock. An actual catch lasts five
- * sailing seconds unless broken, regardless of the pace of this pass. */
+/** A missed grab slows the whole take. A real hold moves only the striking
+ * arm, with its own clock for the water and sound. */
 export function wristTime(stage: Stage | undefined, t: number) {
-  if (!stage || stage.kind !== 'grab' || !hasSlap(stage) || stage.exitFrom !== undefined || t <= submerged) return t;
-  if (stage.holdUntil !== undefined) {
-    const hook = hooked(t);
-    return hook + (t - hook) * smooth((t - Math.max(submerged, stage.holdUntil)) / letGo);
-  }
-  if (t >= 23) return t;
+  if (
+    !stage ||
+    stage.kind !== 'grab' ||
+    !hasSlap(stage) ||
+    stage.exitFrom !== undefined ||
+    stage.holdUntil !== undefined ||
+    t <= submerged ||
+    t >= 23
+  )
+    return t;
   const slow = submerged + (t - submerged) * 0.21;
   const lift = IMPACT_SEC + 2.82;
   const held = slow + (t - slow) * smooth((t - lift) / (23 - lift));
@@ -57,6 +72,8 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
   const crown = transition.find(({ node }) => node.name === 'Crown')!.node;
   const direction = Quaternion.Identity();
   const inverse = Quaternion.Identity();
+  const turn = Quaternion.Identity();
+  const swivel = Quaternion.Identity();
   // Guide the shoulder through its authored snatch. The two end poses alone
   // cross a half turn during the dive, flipping the shortest rotation.
   const guide = Quaternion.Identity(),
@@ -73,17 +90,28 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
     Quaternion.SlerpToRef(first, last, t, to);
   }
 
-  // Keep the striking arm down while the body rolls and the other seven
-  // arms keep swimming. Counter the crown's changing rotation at the root
-  // of the arm. Only joint rotations change, never the length of a link.
-  function grip(t: number, until: number) {
+  // Sweep sideways before lifting the wrist. Otherwise the rising tip
+  // passes directly across the eye from the helm on late releases.
+  function drawBack(amount: number, strain: number) {
+    const body = crown.rotationQuaternion!;
+    const rotation = shoulder.node.rotationQuaternion!;
+    Quaternion.RotationYawPitchRollToRef(0.55 * amount + 0.05 * strain, -0.075 * amount + 0.032 * strain, 0, turn);
+    body.conjugateToRef(inverse);
+    inverse.multiplyToRef(turn, swivel);
+    swivel.multiplyInPlace(body);
+    swivel.multiplyToRef(rotation, rotation);
+  }
+
+  // Counter the crown's rotation so the other seven arms keep swimming.
+  // Only joint rotations change, never the length of a link.
+  function grip(s: Stage, t: number, until: number) {
     seek(hooked(t));
     for (const { node, q } of hunter) q.copyFrom(node.rotationQuaternion!);
     crown.rotationQuaternion!.multiplyToRef(shoulder.q, direction);
     seek(t);
     crown.rotationQuaternion!.conjugateToRef(inverse);
     inverse.multiplyToRef(direction, shoulder.q);
-    const recovery = smooth((t - until) / letGo);
+    const recovery = smooth((t - until) / recoveryDuration(until));
     for (const { node, q } of hunter) {
       const current = node.rotationQuaternion!;
       if (node !== shoulder.node) {
@@ -93,6 +121,9 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
       inverse.multiplyToRef(guide, arc);
       sweep(q, arc, current, recovery);
     }
+    const age = (Math.min(t, until) - (s.holdFrom ?? IMPACT_SEC)) / s.pace;
+    const strain = gripTug(age) * smooth((t - submerged) / 0.36) * (1 - recovery);
+    drawBack(4 * recovery * (1 - recovery), strain);
   }
   function blend(buffer: typeof transition, to: number, amount: number, release = false) {
     if (amount <= 0) return;
@@ -113,10 +144,8 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
     }
   }
   function take(s: Stage, t: number) {
-    if (s.holdUntil !== undefined && t > submerged) {
-      const release = Math.max(submerged, s.holdUntil);
-      if (t < release + letGo) return grip(t, release);
-    }
+    const release = releaseTime(s);
+    if (release !== undefined && t > submerged && t < release + recoveryDuration(release)) return grip(s, t, release);
     if (s.kind === 'dive' && t > 10 && t < 21.5) {
       const a = 10 + (t - 10) * 0.47;
       const b = 21.5 - (21.5 - t) * 0.36;
@@ -138,10 +167,14 @@ export function actionPlayer(skeleton: Skeleton, seek: (t: number) => void) {
   }
   return (s: Stage) => {
     if (s.exitFrom === undefined) take(s, s.second);
-    else if (s.exitAge >= 1.55) seek(s.second);
+    else if (s.exitAge >= letGo) seek(s.second);
     else {
       take({ ...s, exitFrom: undefined }, s.exitFrom);
-      blend(finish, s.second, smooth(s.exitAge / 1.55), s.holdUntil !== undefined);
+      const release = releaseTime(s);
+      const amount = smooth(s.exitAge / letGo);
+      const remaining = release === undefined ? 0 : 1 - smooth((s.exitFrom - release) / recoveryDuration(release));
+      blend(finish, s.second, amount, remaining > 0);
+      if (remaining > 0) drawBack(4 * amount * (1 - amount) * remaining, 0);
     }
   };
 }

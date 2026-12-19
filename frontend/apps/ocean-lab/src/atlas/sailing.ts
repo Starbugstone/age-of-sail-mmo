@@ -1296,7 +1296,7 @@ export async function sail(
     kraken?.displace(timeSec, reducedMotion, pull);
     const sailing = sailingWind(wind);
     const apparent = apparentWind(sailing, m.headingRad, m.speedMs);
-    const pose = (attitude = buoyancy.step(
+    const pose = buoyancy.step(
       dtSec,
       timeSec,
       {
@@ -1311,7 +1311,7 @@ export async function sail(
         loadFraction,
       },
       waterHeightsM,
-    ));
+    );
     const nets = drawGear(utc, rebase);
     rig.towSpread = 'towed' in nets && nets.towed ? netPose(nets).spread : 0;
     rig.advanceZoom(frameSec);
@@ -1340,9 +1340,12 @@ export async function sail(
       environment.setSun(sun);
     }
     environment.update(ctx);
-    ship.applyPose(
-      fight ? fight.pose(pose, pull) : gunnery ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) } : pose,
-    );
+    attitude = fight
+      ? fight.pose(pose, pull)
+      : gunnery
+        ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) }
+        : pose;
+    ship.applyPose(attitude);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {

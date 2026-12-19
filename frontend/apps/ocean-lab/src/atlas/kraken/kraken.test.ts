@@ -5,9 +5,12 @@ import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
-import { choreography, cycleTime, lair } from './choreography';
+import { choreography, cycleTime, fromRig, lair } from './choreography';
 import { createKraken } from './index';
 import { Battle } from './battle';
+import { actionPlayer } from './action';
+import { createRecovery, MAX_SHEDS } from './recovery';
+import { runoffOpacity } from './runoff';
 
 // Replace HTTP only. Babylon still parses the exported animation, atlas and skin.
 vi.mock(import('@babylonjs/core/Loading/sceneLoader'), async (original) => {
@@ -46,6 +49,7 @@ async function rehearsal(engine: NullEngine, battle?: Battle) {
   const start = { pos: { x: -260000, z: 730000 }, headingRad: 0 };
   const origin = { ...start.pos };
   const sampler = { sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) };
+  const effects: string[] = [];
   const kraken = await createKraken(scene, {
     assetBaseUrl: 'assets/',
     quality: 'medium',
@@ -53,6 +57,7 @@ async function rehearsal(engine: NullEngine, battle?: Battle) {
     origin,
     start,
     battle,
+    onImpact: (effect) => effects.push(effect),
   });
   const skin = scene.meshes.filter((m) => m.skeleton);
   const focus = Vector3.Zero();
@@ -61,7 +66,7 @@ async function rehearsal(engine: NullEngine, battle?: Battle) {
     kraken.update({ timeSec, dtSec: 0, camera, focus, reducedMotion });
     return kraken.inspect();
   };
-  return { scene, kraken, skin, origin, focus, sample };
+  return { scene, kraken, skin, origin, focus, sample, effects };
 }
 
 it('loads the shipped rig, moves all eight arms on the game clock and leaves no running animation', async () => {
@@ -257,11 +262,18 @@ it('holds the hook below the keel until release and withdraws smoothly, includin
   const engine = new NullEngine();
   try {
     const battle = new Battle(stationaryBrig());
-    const { kraken, sample, skin } = await rehearsal(engine, battle);
+    const { kraken, sample, skin, origin } = await rehearsal(engine, battle);
     const joint = (name: string) => skin[0]!.skeleton!.bones.find((bone) => bone.name === name)!.getTransformNode()!;
     const tip = joint('Hunter.L.21'),
       free = joint('Hunter.R.21');
     const stage = { ...battle.staging(), kind: 'grab' as const };
+    const arm = Array.from({ length: 16 }, (_, i) => joint('Hunter.L.' + String(i + 6).padStart(2, '0')));
+    const eye = joint('Eye.L');
+    const head = [joint('Crown'), joint('Mantle')];
+    // Close chase camera in the rig's frame, with the five-degree orbit
+    // used for the desktop shot. Distinct in 3D can still overlap on screen.
+    const position = fromRig(stage.anchor, { x: 55.4, z: -54.1 });
+    const camera = new Vector3(position.x - origin.x, 25.2, position.z - origin.z);
     const pose = vi.spyOn(battle, 'staging');
     function at(t: number, until: number, victory = false) {
       const after = victory ? Math.max(0, t - until) : 0;
@@ -284,21 +296,107 @@ it('holds the hook below the keel until release and withdraws smoothly, includin
     for (const [until, victory] of [
       [17.55, false],
       [19.1, true],
+      [21.2, false],
       [21.58, false],
       [22.08, false],
       [23.35, false],
     ] as const) {
       let prior = at(17.46, until, victory);
-      let longestStep = 0;
-      for (let i = 1; i <= Math.ceil((until + 1.6 - 17.46) * 60); i++) {
+      let longestStep = 0,
+        bodyGap = Infinity,
+        sightlineGap = Infinity;
+      for (let i = 1; i <= Math.ceil((Math.max(20.3, until + 1.6) - 17.46) * 60); i++) {
         const t = 17.46 + i / 60;
         const point = at(t, until, victory);
         if (t > 17.7 && t <= until) expect(point.y).toBeLessThan(-1);
         longestStep = Math.max(longestStep, Vector3.Distance(prior, point));
         prior = point;
+        if (t <= until) continue;
+        const view = eye.computeWorldMatrix(true).getTranslation().subtract(camera).normalize();
+        for (const node of arm) {
+          const p = node.getAbsolutePosition();
+          for (const centre of head) bodyGap = Math.min(bodyGap, Vector3.Distance(p, centre.getAbsolutePosition()));
+          if (p.y > 0) sightlineGap = Math.min(sightlineGap, Vector3.Cross(p.subtract(camera), view).length());
+        }
       }
       expect(longestStep).toBeLessThan(1.05);
+      expect(bodyGap).toBeGreaterThan(10);
+      expect(sightlineGap).toBeGreaterThan(2.4);
+      expect(Number.isFinite(sightlineGap)).toBe(true);
     }
+    pose.mockRestore();
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('throws water from the real rising hook at the same place after a seek or a continuous approach', async () => {
+  const engine = new NullEngine();
+  try {
+    const battle = new Battle(stationaryBrig());
+    const { kraken, sample, scene, skin } = await rehearsal(engine, battle);
+    const stage = { ...battle.staging(), kind: 'grab' as const, holdFrom: 17.46, holdUntil: 22.09, pace: 0.926 };
+    const pose = vi.spyOn(battle, 'staging');
+    const rain = scene.getMeshByName('Water falling from the Kraken')!;
+    const step = (second: number) => {
+      pose.mockReturnValue({ ...stage, second });
+      sample(second);
+      return rain.isEnabled();
+    };
+    expect(step(21.78)).toBe(true);
+    expect(step(21.81)).toBe(true);
+    expect(runoffOpacity(stage, 21.78)).toEqual(runoffOpacity(stage, 21.81));
+    const dive = { ...stage, kind: 'dive' as const };
+    expect(runoffOpacity(dive, 21.81) - runoffOpacity(dive, 21.78)).toBeLessThan(0.05);
+    const group = scene.animationGroups[0]!;
+    const skeleton = skin[0]!.skeleton!;
+    const root = scene.getTransformNodeByName('Kraken')!;
+    const act = actionPlayer(skeleton, (t) => group.goToFrame(group.from + ((group.to - group.from) * t) / 28));
+    const trace = createRecovery(skeleton, root, act);
+    expect(trace({ ...stage, second: 21.81 })).toBeUndefined();
+    for (let i = 0; i < 120; i++) trace({ ...stage, second: stage.holdUntil + i / 60 });
+    const end = { ...stage, second: stage.holdUntil + 2.4 };
+    const continuous = trace(end)!;
+    const direct = createRecovery(skeleton, root, act)(end)!;
+    expect(direct.sites).toEqual(continuous.sites);
+    expect(direct.crossings).toEqual(continuous.crossings);
+    expect(direct.sites.length / 8).toBeGreaterThan(12);
+    expect(direct.sites.length / 8).toBeLessThanOrEqual(MAX_SHEDS);
+    expect(direct.crossings[0]!.time).toBeGreaterThan(stage.holdUntil + 0.55);
+    expect(direct.crossings[0]!.time).toBeLessThan(stage.holdUntil + 0.9);
+    expect(direct.crossings[0]!.speed).toBeGreaterThan(15);
+    for (let k = 0; k < direct.sites.length; k += 8) {
+      expect(direct.sites[k + 1]).toBeGreaterThan(0);
+      expect(direct.sites[k + 3]).toBeGreaterThan(stage.holdUntil);
+    }
+    pose.mockRestore();
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('plays one splash on a winning hit and does not snatch a recovered arm back into the face', async () => {
+  const engine = new NullEngine();
+  try {
+    const battle = new Battle(stationaryBrig());
+    const { kraken, sample, skin, effects } = await rehearsal(engine, battle);
+    const pose = vi.spyOn(battle, 'staging');
+    const stage = { ...battle.staging(), kind: 'grab' as const, holdFrom: 17.46, holdUntil: 21.42, exitFrom: 21.42 };
+    for (let i = 0; i < 150; i++) {
+      pose.mockReturnValue({ ...stage, exitAge: i / 60, second: 20.82 + i / 60 });
+      sample(stage.exitFrom + i / 60);
+    }
+    expect(effects.filter((sound) => sound === 'splash')).toHaveLength(1);
+    const tip = skin[0]!.skeleton!.bones.find((b) => b.name === 'Hunter.L.21')!.getTransformNode()!;
+    const late = { ...stage, holdUntil: 18.7, exitAge: 0.78, second: 21.6 };
+    pose.mockReturnValue(late);
+    sample(22.2);
+    const recovered = tip.computeWorldMatrix(true).getTranslation();
+    pose.mockReturnValue({ ...late, holdUntil: undefined, kind: 'slam' });
+    sample(22.2);
+    expect(Vector3.Distance(recovered, tip.computeWorldMatrix(true).getTranslation())).toBeLessThan(0.001);
     pose.mockRestore();
     kraken.dispose();
   } finally {

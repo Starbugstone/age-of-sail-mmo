@@ -14,6 +14,7 @@ import type { SurfacePulses } from '@aos/ocean';
 import { displace } from './surge';
 import { createRunoff } from './runoff';
 import { actionPlayer, hasSlap, wristTime } from './action';
+import { createRecovery } from './recovery';
 
 interface Options {
   assetBaseUrl: string;
@@ -79,17 +80,18 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
   const scout = joint('Hunter.R.21');
   const hook = joint('Guard.R.16');
   const act = options.battle ? actionPlayer(skeleton, seek) : undefined;
+  const recover = act ? createRecovery(skeleton, root, act) : undefined;
   const casting = ['L', 'R'].flatMap((side) =>
     ['02', '08', '14', '21'].map((id) => joint('Hunter.' + side + '.' + id)),
   );
-  const runoff = createRunoff(scene, skeleton, seek);
+  const runoff = createRunoff(scene, skeleton, seek, !!act);
   const wakeOrigin = (t: number) => {
     seek(t);
     return mantle.computeWorldMatrix(true).getTranslation().subtractInPlace(root.position);
   };
   const rise = wakeOrigin(2.82);
   const plunge = wakeOrigin(PLUNGE_SEC);
-  const wash = createWash(scene, options.sampler, root, skeleton, seek, runoff.verticalSpeed);
+  const wash = createWash(scene, options.sampler, root, skeleton, seek, runoff.verticalSpeed, !!act);
   const centres = { rise, plunge, hit: wash.impact };
   function rotated(bearing: number) {
     const frame = { x: 0, z: 0, bearing };
@@ -164,6 +166,7 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
       const jolt = ctx.reducedMotion ? 0 : (stage?.recoil ?? 0);
       root.rotation.x = -0.185 * jolt;
       root.position.set(x, water.height * 0.55 - sink - 1.6 * jolt, z);
+      const wake = stage && !ctx.reducedMotion ? recover?.(stage) : undefined;
       if (act && stage && !ctx.reducedMotion) act(stage);
       else seek(second);
       const slap = hasSlap(stage);
@@ -178,9 +181,9 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
         local.plunge,
         { second: wrist, rate, caught: release !== undefined },
         pull,
+        wake,
       );
-      const noCast = (!slap || stage?.kind === 'grab') && second > 13 && second < 21.8;
-      runoff.update(root, second, quality, !!ctx.reducedMotion || noCast, ctx.lampLevel ?? 0);
+      runoff.update(root, wrist, quality, !!ctx.reducedMotion, ctx.lampLevel ?? 0, stage, wake);
       mantle.computeWorldMatrix(true);
       const body = mantle.getAbsolutePosition();
       if (quality !== 'low' && options.sun && options.pulses) {
@@ -190,8 +193,11 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
       options.pulses?.shade(body.x, body.z, 14, Math.max(0, Math.min(1, (body.y + 10) / 9)));
       // On a catch the striking arm has its own recovery. Sound the first
       // upward crossing of the actual wave, even if the hook dips again.
-      if (second < previous) surfaced = false;
-      const emerged = release !== undefined ? second >= release && clearance(tip) >= 0 : wrist >= 18.63;
+      if (second < previous && stage?.exitFrom === undefined) surfaced = false;
+      const emerged =
+        release !== undefined
+          ? (stage?.exitFrom !== undefined || second >= release) && clearance(tip) >= 0
+          : wrist >= 18.63;
       if (!ctx.reducedMotion && second > previous && second - previous < 0.5) {
         if (previous < 2.32 && second >= 2.32) options.onImpact?.('breach');
         else if (slap && previous < IMPACT_SEC && second >= IMPACT_SEC) options.onImpact?.('ram');

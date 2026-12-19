@@ -6,6 +6,11 @@ function ease(t: number) {
   return u * u * (3 - 2 * u);
 }
 
+/** Both the arm and the ship take the strain in sailing seconds. */
+export function gripTug(age: number) {
+  return ease(1 - Math.abs(age - 0.72) / 0.69) + 0.82 * ease(1 - Math.abs(age - 3.25) / 1.05);
+}
+
 /** The hook runs under the keel. Resolve its pull towards the mantle in
  * hull axes, even if the captain turns to bring the other battery to bear.
  * The wash is left at the catch as the ship gets under way again. */
@@ -30,7 +35,7 @@ export function hullPull(
   // Take the strain twice, then spring upright from whatever load was on
   // the rail at the instant a round landed or the hook slipped free.
   const t = age - released;
-  const tug = ease(1 - Math.abs(t - 0.72) / 0.69) + 0.82 * ease(1 - Math.abs(t - 3.25) / 1.05);
+  const tug = gripTug(t);
   const load = ease(t / 0.55) * (0.66 + 0.39 * tug);
   const tension = load * (1 - ease(released / 0.68) - 0.18 * ease(1 - Math.abs(released - 0.89) / 0.51));
   return {
@@ -38,6 +43,7 @@ export function hullPull(
     pitch: -0.061 * fore * tension,
     heave: -0.63 * tension,
     age: t,
+    released,
     froth: ease(t / 0.18) * (1 - ease(released / 1.4)) * (0.78 + 0.41 * tug),
     x,
     z,

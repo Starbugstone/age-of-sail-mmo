@@ -8,21 +8,24 @@ import { clamp, type FrameContext, type QualityPreset, type Vec2, type WaveSampl
 
 import { IMPACT_SEC, PLUNGE_SEC } from './choreography';
 import type { HullPull } from './grip';
+import { WRIST, type Recovery } from './recovery';
 
 const RING = 8;
 const CONTACTS = 16;
-const WRIST = [21, 19, 17, 15, 13, 11, 9] as const;
-const SITES = RING + CONTACTS + WRIST.length;
+const SLAP = RING + CONTACTS;
+const LIFT = SLAP + WRIST.length;
+const CREST = LIFT + WRIST.length;
+const TRAIL = 6;
 const STROKES = { low: 10, medium: 36, high: 60 };
 
 /** One transparent draw. The first quad lies on the current water slope, the
  * others are broken sheets, mist and ballistic droplets. All derive their age
  * from the same clock as the bones, including on the very first paused frame. */
-function createPool(scene: Scene) {
+function createPool(scene: Scene, sites: number) {
   const mesh = new Mesh('Kraken wash', scene);
   const positions = [],
     indices = [];
-  for (let i = 0; i < SITES * STROKES.high; i++) {
+  for (let i = 0; i < sites * STROKES.high; i++) {
     const j = i * 4;
     positions.push(-1, -1, i, 1, -1, i, 1, 1, i, -1, 1, i);
     indices.push(j, j + 1, j + 2, j, j + 2, j + 3);
@@ -42,7 +45,7 @@ function createPool(scene: Scene) {
       vertexSource: `precision highp float;
       attribute vec3 position;
       uniform mat4 view,projection;
-      uniform vec4 station[${SITES}], burst[${SITES}], stroke[${WRIST.length}];
+      uniform vec4 station[${sites}], burst[${sites}], stroke[${WRIST.length * 2}];
       uniform float clock;
       varying vec2 uv;
       varying float kind, opacity, seed, age;
@@ -50,13 +53,14 @@ function createPool(scene: Scene) {
         k=fract(k*.1031); k*=k+33.33; return fract(k*(k+k));
       }
       void main(){
-        float id=position.z;
-        int site=int(mod(id,${SITES}.));
+        int site=int(mod(position.z,${sites}.));
+        kind=floor(position.z/${sites}.);
+        // Keep the original sea spray's seeds unchanged in the fight.
+        float id=site<${LIFT} ? kind*${LIFT}.+float(site) : ${LIFT * STROKES.high}.+position.z;
         vec4 mark=station[site], b=burst[site];
         vec3 p=mark.xyz;
         uv=position.xy;
         seed=rnd(id+17.);
-        kind=floor(id/${SITES}.);
         opacity=b.z;
         age=clock;
         if(opacity<.002 || (kind>.5 && b.w<.04)){
@@ -72,9 +76,10 @@ function createPool(scene: Scene) {
         float mist=1.-step(5.5,kind);
         // Fixed launch times. Varying the phase with the strength of the
         // surge makes the droplets teleport as the limb accelerates.
-        float hit=step(${RING + CONTACTS}.0,float(site));
-        vec4 crossing=stroke[max(0,site-${RING + CONTACTS})];
-        float speed=mix(2.4+7.25*b.w,7.1+4.8*crossing.w,hit)*(.42+.58*seed);
+        float hit=step(${SLAP}.,float(site))*(1.-step(${CREST}.,float(site)));
+        vec4 crossing=stroke[clamp(site-${SLAP},0,${WRIST.length * 2 - 1})];
+        float lifting=step(${LIFT}.,float(site))*hit;
+        float speed=mix(2.4+7.25*b.w,7.1+4.8*crossing.w,hit)*(.42+.58*seed)*(1.-.26*lifting);
         float interval=.204*speed;
         float ageS=clock-crossing.z-.10*rnd(id*2.3);
         age=mix(fract(clock/(.46+seed*.82)+rnd(id*3.1)),clamp(ageS/interval,0.,1.),hit);
@@ -86,7 +91,7 @@ function createPool(scene: Scene) {
         // Overlap adjacent entry segments, then let the sheet break into mist.
         vec2 tangent=crossing.xy/max(.01,length(crossing.xy));
         vec2 normal=vec2(-tangent.y,tangent.x);
-        float lateral=(rnd(id+22.)<.5?-1.:1.)*(2.+5.7*rnd(id+48.));
+        float lateral=(rnd(id+22.)<.5?-1.:1.)*(2.+5.7*rnd(id+48.))*(1.-.44*lifting);
         vec2 fan=crossing.xy*(rnd(id+67.)-.5)*1.44+normal*lateral*(.04+t)+spread*(.7+1.6*t);
         p.xz+=mix(mark.w*(.14+.59*age)*spread,fan,hit);
         spread=mix(spread,normal*lateral,hit);
@@ -159,10 +164,12 @@ export function createWash(
   skeleton: Skeleton,
   seek: (t: number) => void,
   verticalSpeed: (n: TransformNode, t: number) => number,
+  battle: boolean,
 ) {
-  const { mesh, draw, material } = createPool(scene);
-  const station = new Array<number>(SITES * 4).fill(0);
-  const burst = new Array<number>(SITES * 4).fill(0);
+  const sites = battle ? CREST + TRAIL : LIFT;
+  const { mesh, draw, material } = createPool(scene, sites);
+  const station = new Array<number>(sites * 4).fill(0);
+  const burst = new Array<number>(sites * 4).fill(0);
   const bones = new Map(skeleton.bones.map((b) => [b.name, b.getTransformNode()!]));
   const arms = ['Palp', 'Hunter', 'Guard', 'Crest'].flatMap((name) =>
     ['L', 'R'].map((side) =>
@@ -179,7 +186,7 @@ export function createWash(
   const wrist = WRIST.map((i) => bones.get('Hunter.L.' + String(i).padStart(2, '0'))!);
   const hunter = arms.find((arm) => arm.includes(wrist[0]!))!;
   const falling = wrist.map(() => ({ x: 0, z: 0, time: Infinity, speed: 0 }));
-  const stroke = new Array<number>(WRIST.length * 4).fill(0);
+  const stroke = new Array<number>(WRIST.length * 8).fill(0);
   const last = wrist.map(() => ({ x: 0, y: 0, z: 0 }));
   for (let f = -10; f <= 32; f++) {
     const t = IMPACT_SEC + f / 60;
@@ -236,6 +243,7 @@ export function createWash(
       plunge: Vec2,
       armClock: { second: number; rate: number; caught: boolean },
       pull: HullPull,
+      wake: Recovery,
     ) {
       count = 0;
       time = ctx.timeSec;
@@ -262,33 +270,44 @@ export function createWash(
       const centreX = (head.x + (hood.x - head.x) * weight) * (1 - settle) + (root.position.x + plunge.x) * settle;
       const centreZ = (head.z + (hood.z - head.z) * weight) * (1 - settle) + (root.position.z + plunge.z) * settle;
       for (let j = 0; j < RING; j++) {
-        // While the arm is under the keel, lend every other mantle probe
-        // to the breaking crest that runs from the wrist to the rail.
-        const borrow = pull && !calm && j % 2 ? clamp(pull.froth * 5, 0, 1) : 0;
-        if (pull && borrow > 0.5) {
-          const u = (j - 1) / RING;
-          const crest = pull.age - (1 - u) * 0.4;
-          const rush = pulse(crest, 0.32, 0.35);
-          const wash = (1 - 0.68 * u) * pull.froth * clamp(crest / 0.24, 0, 1) * (2 * borrow - 1);
-          stamp(
-            j,
-            pull.x + u * pull.dx,
-            pull.z + u * pull.dz,
-            3.95 - u + 0.83 * rush,
-            wash * (0.91 + 0.36 * rush),
-            wash * (0.6 + 0.25 * rush),
-          );
-          continue;
-        }
         const angle = (j * 2 * Math.PI) / RING;
         stamp(
           j,
           centreX + ring * Math.sin(angle),
           centreZ + ring * Math.cos(angle),
           3.7 + 2.34 * surge + spread * 1.1,
-          force * (1 - 2 * borrow),
+          force,
           strength,
         );
+      }
+      if (pull && !calm) {
+        // The attacking tip is below the hull. Trace the wet span from
+        // the rail to where the middle of the arm actually enters the sea.
+        hunter.at(-1)!.computeWorldMatrix(true);
+        const mid = hunter[9]!.getAbsolutePosition();
+        const water = waves.sample(mid.x, mid.z, time).height;
+        let edge = 6;
+        for (let i = 6; i < 15; i++) edge += clamp(hunter[i]!.getAbsolutePosition().y - water + 0.5, 0, 1);
+        const k = Math.floor(edge);
+        const a = hunter[k]!.getAbsolutePosition(),
+          b = hunter[k + 1]!.getAbsolutePosition();
+        const dx = a.x + (b.x - a.x) * (edge - k) - pull.x;
+        const dz = a.z + (b.z - a.z) * (edge - k) - pull.z;
+        for (let i = 0; i < TRAIL; i++) {
+          const u = i / (TRAIL - 1);
+          const crest = pull.age + pull.released - (1 - u) * 0.4;
+          const rush = pulse(crest, 0.32, 0.38) + pulse(crest, 2.92, 0.58);
+          const bend = 0.18 * Math.sin(Math.PI * u);
+          const froth = pull.froth * clamp(crest / 0.24, 0, 1) * (1 - 0.34 * Math.sin(Math.PI * u));
+          stamp(
+            CREST + i,
+            pull.x + u * dx + bend * pull.dx,
+            pull.z + u * dz + bend * pull.dz,
+            3.62 + 0.95 * rush,
+            froth * (0.8 + 0.34 * rush),
+            froth * (0.36 + 0.42 * rush),
+          );
+        }
       }
       for (let i = 0; i < arms.length; i++) {
         const arm = arms[i]!;
@@ -308,7 +327,12 @@ export function createWash(
           // A slow graze leaves just a surface boil. Airborne drops require
           // this joint to be moving through its own local waterline.
           const independent = armClock.caught && arm !== hunter;
-          const speed = independent ? verticalSpeed(node, t) : verticalSpeed(node, armClock.second) * armClock.rate;
+          // A caught wrist has its own measured emergence below.
+          const speed = independent
+            ? verticalSpeed(node, t)
+            : armClock.caught
+              ? 0
+              : verticalSpeed(node, armClock.second) * armClock.rate;
           const local = calm ? 0 : clamp((speed - 1.4) * 0.046, 0, 0.38);
           stamp(i * 2 + half + RING, probe.x, probe.z, half ? 2.75 : 4.12, 0.87, local, probe.y);
         }
@@ -341,9 +365,34 @@ export function createWash(
           0.32 + 0.59 * pulse(age, 0.47, 0.86),
         );
       }
+      // The wrist can lift while spray from the original impact is still
+      // falling. Both sheets stay at their own water crossings.
+      if (wake && !calm)
+        for (let i = 0; i < wake.crossings.length; i++) {
+          const p = wake.crossings[i]!;
+          const age = wake.clock - p.time;
+          if (age < 0 || age > 2.35) continue;
+          const k = 4 * (WRIST.length + i);
+          const scale = 2.5 / Math.max(2.5, Math.hypot(p.dx, p.dz));
+          const dx = p.dx * scale,
+            dz = p.dz * scale;
+          stroke[k] = dx * c + dz * s;
+          stroke[k + 1] = dz * c - dx * s;
+          stroke[k + 2] = t - age;
+          stroke[k + 3] = clamp(p.speed / 27, 0, 1);
+          const weight = clamp(p.speed / 13, 0, 1) * clamp(age / 0.13, 0, 1) * (1 - pulse(age, 2.35, 1.94));
+          stamp(
+            LIFT + i,
+            p.x * c + p.z * s + root.position.x,
+            p.z * c - p.x * s + root.position.z,
+            2.25 + 1.8 * age,
+            0.87 * weight,
+            0.42 + 0.39 * pulse(age, 0.46, 0.72),
+          );
+        }
       mesh.setEnabled(count > 0);
       if (!count) return;
-      draw.indexCount = SITES * (calm ? 1 : STROKES[quality]) * 6;
+      draw.indexCount = (calm ? LIFT : sites * STROKES[quality]) * 6;
       material
         .setArray4('station', station)
         .setArray4('burst', burst)

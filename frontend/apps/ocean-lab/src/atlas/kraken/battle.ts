@@ -149,6 +149,8 @@ export class Battle {
       exitFrom: withdraw && last >= 1.6 ? last : undefined,
       exitAge: this.aftermath,
       releasedAt: this.course.releasedAt,
+      pace: this.course.speed,
+      holdFrom: this.hold ? (this.hold.start - this.course.starts) * this.course.speed : undefined,
       holdUntil: this.hold ? (this.hold.until - this.course.starts) * this.course.speed : undefined,
       recoil: this.recoil(),
       waterSec: withdraw ? (last < 1.6 ? CYCLE_SEC + 10 : 20.82 + this.aftermath) : this.second,

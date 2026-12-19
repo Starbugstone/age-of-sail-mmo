@@ -17,6 +17,7 @@ async function read(page: Page, seconds = 0) {
       pos: pose.pos,
       sails: pose.sails,
       speedKn: pose.speedKn,
+      rollDeg: pose.attitude.rollDeg,
       camera: pose.camera,
       battle: state.battle!,
       creature: state.kraken!,
@@ -125,12 +126,15 @@ test('phone broadside frees a caught brig before the hook resurfaces', async ({ 
   const held = await read(page, approach.battle.impactSec + 4);
   expect(held.battle.grip).toBeGreaterThan(0);
   expect(held.creature.strikerM).toBeLessThan(-1);
+  expect(held.camera.radiusM).toBeGreaterThan(approach.camera.radiusM * 1.15);
   await expect(page.getByRole('status')).toContainText('Caught');
   await page.getByRole('button', { name: 'Fire starboard', exact: true }).tap();
   const freed = await read(page, 0.8);
   expect(freed.battle).toMatchObject({ broken: true, grip: 0, hits: 3, hull: 57 });
   await expect(page.getByRole('status')).toContainText('Grip broken');
-  expect((await read(page, 1)).creature.strikerM).toBeGreaterThan(0);
+  const clear = await read(page, 1);
+  expect(clear.creature.strikerM).toBeGreaterThan(0);
+  expect(clear.rollDeg).toBeLessThan(held.rollDeg);
 });
 
 test.describe('landscape phone', () => {
