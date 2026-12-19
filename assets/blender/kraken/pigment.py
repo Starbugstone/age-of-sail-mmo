@@ -68,6 +68,41 @@ def flecks(x, y, rng):
     return (fade(radius + 0.073, radius, r) - 1.4 * fade(radius, radius - 0.07, r)) * brightness
 
 
+def facial_folds(a, y):
+    """Metres of relief and pigment masks, from the bridge to the side fins.
+
+    The same continuous folds shape the mesh and guide the brush. Keep the
+    corners of the brows and the ends of the gill creases flush with the skin.
+    """
+    temple = fade(0.015, 0.23, a) * fade(1.46, 1.08, a)
+    brow = 5.79 + 1.65 * a + 0.28 * np.sin(2.75 * a)
+    dy = y - brow
+    mass = temple * band(dy, 0, 0.49 + 0.13 * a)
+    lip = temple * band(dy, -0.065, 0.23)
+    upper = temple * band(dy, 0.76, 0.19)
+    furrow = temple * band(dy, 0.45, 0.16)
+    under = temple * band(dy, -0.48, 0.21)
+    cheek = fade(2.35, 3.8, y) * fade(5.85, 5.17, y)
+    bridge = fade(0.97, 2.38, y) * fade(5.63, 4.87, y)
+    x = a - (0.076 + 0.134 * (5.78 - y) + 0.048 * np.maximum(4.91 - y, 0) ** 1.39)
+    z = a - (0.045 + 0.085 * (5.42 - y))
+    sweep = cheek * band(x, 0, 0.111)
+    ridge = bridge * band(z, 0, 0.114)
+    line = cheek * band(x, 0.116, 0.039) + bridge * band(z, -0.095, 0.035)
+    fans = fade(0.72, 1.02, a) * fade(1.89, 1.27, a)
+    gill = 0
+    groove = 0
+    for j in range(3):
+        q = y - (4.72 + 0.73 * (a - 0.72) - 0.51 * j + 0.088 * np.cos(6.25 * a))
+        gill += fans * band(q, 0, 0.17) * (1 - 0.13 * j)
+        groove += fans * band(q, -0.21, 0.109)
+    relief = 0.95 * mass + 0.25 * lip + 0.23 * upper - 0.09 * furrow - 0.08 * under
+    relief += 0.49 * sweep + 0.32 * ridge - 0.058 * line + 0.19 * gill - 0.066 * groove
+    light = 0.6 * mass + 0.46 * lip + 0.45 * upper + 0.62 * sweep + 0.54 * ridge + 0.62 * gill
+    dark = 0.74 * line + 0.81 * groove + 0.84 * furrow + under
+    return relief, light, dark
+
+
 def mantle(u, v, rng):
     x = u * 2 - 1
     w = cells(u * 14, v * 8, rng)
@@ -92,6 +127,10 @@ def mantle(u, v, rng):
     col = blend(col, colour("db9058"), band(a, curve, 0.012) * fade(0.23, 0.44, v) * (0.54 + 0.24 * f))
     col = blend(col, colour("321e2d"), band(a, 0.229, 0.127) * band(y, 0.505, 0.11) * 0.85)
     col = blend(col, colour("e4b580"), band(a, 0.013, 0.012) * band(y, 0.51, 0.22) * 0.42)
+    _, lit, shadow = facial_folds(abs(x) * np.pi, v * 17.98 - 3.4)
+    col = blend(col, colour("cb6c46"), lit * (0.69 + 0.084 * w))
+    col = blend(col, colour("f0b976"), lit**2 * (0.22 + 0.12 * f))
+    col = blend(col, colour("281d2c"), shadow * (0.71 + 0.11 * w))
     marks = (
         flecks(u * 22 + 0.6 * w, v * 16 + 0.28 * f, rng) * 0.7
         + flecks(u * 78 + 0.5 * f, v * 54 + w, rng) * 0.61
@@ -197,10 +236,14 @@ def paint(path):
             raw += (cells(u * w / 5, v * h / 2, rng) * 4 + cells(u * w / 2, v * h / 4, rng) * 3)[..., None]
         pixels[y : y + h, x : x + w] = np.clip(raw, 0, 255).astype(np.uint8)
 
+    write_png(path, pixels)
+
+
+def write_png(path, pixels):
     def chunk(tag, data):
         return struct.pack(">I", len(data)) + tag + data + struct.pack(">I", zlib.crc32(tag + data))
 
-    header = struct.pack(">2I5B", SIZE, SIZE, 8, 2, 0, 0, 0)
+    header = struct.pack(">2I5B", pixels.shape[1], pixels.shape[0], 8, 2, 0, 0, 0)
     rows = b"".join(b"\0" + row.tobytes() for row in pixels)
     path.write_bytes(
         b"\x89PNG\r\n\x1a\n"
@@ -208,3 +251,41 @@ def paint(path):
         + chunk(b"IDAT", zlib.compress(rows))
         + chunk(b"IEND", b"")
     )
+
+
+def roughness(path):
+    """Half-resolution wet hide. Green is linear roughness in glTF."""
+    rng = np.random.default_rng(81483)
+    pixels = np.empty((SIZE // 2, SIZE // 2, 3), dtype=np.uint8)
+    pixels[:] = (255, 92, 0)
+    for name, (x, y, w, h) in PATCHES.items():
+        v, u = np.indices((h // 2, w // 2), dtype=np.float32)
+        u = np.clip((u - 4) / (w // 2 - 8), 0, 1)
+        v = np.clip(1 - (v - 4) / (h // 2 - 8), 0, 1)
+        broad = cells(u * w / 57, v * h / 73, rng)
+        streaks = cells(u * w / 9, v * h / 18, rng)
+        if name == "mantle":
+            _, high, low = facial_folds(abs(2 * u - 1) * np.pi, v * 17.98 - 3.4)
+            flutes = np.cos(22 * np.pi * u - 1.6 * np.cos(4 * v) + 0.12 * broad)
+            r = 0.375 - 0.095 * high + 0.082 * low - 0.068 * flutes * fade(0.53, 0.73, v)
+            r -= 0.055 * band(v, 0.635, 0.019)
+        elif name == "arm":
+            stripe = np.sin(38 * np.pi * v + 5.3 * np.sin(v * 4) + 19 * abs(u - 0.5))
+            r = 0.335 - 0.046 * np.cos(12 * np.pi * u + 2.6 * v) + 0.025 * stripe
+            r += 0.036 * band(abs(u - 0.5), 0.09, 0.042)
+        elif name == "cup":
+            radius = np.hypot(u * 2 - 1, v * 2 - 1)
+            r = 0.376 - 0.12 * band(radius, 0.765, 0.155) + 0.067 * band(radius, 0, 0.4)
+        elif name == "web":
+            r = 0.327 - 0.059 * np.cos(48 * v + 1.2 * u)
+        elif name == "beak":
+            r = 0.265 + 0.037 * np.sin(29 * v + u * 4)
+        elif name == "iris":
+            r = 0.212
+        else:
+            r = 0.33 + 0.059 * np.cos(41 * v + 0.4 * broad) - 0.042 * fade(0.67, 1, v)
+        r += 0.023 * broad + 0.019 * streaks
+        pixels[y // 2 : (y + h) // 2, x // 2 : (x + w) // 2, 1] = np.rint(
+            255 * np.clip(r, 0.216, 0.507)
+        ).astype(np.uint8)
+    write_png(path, pixels)

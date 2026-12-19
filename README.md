@@ -22,7 +22,7 @@ Watch for **Food carts are late** at the market. If every local staple runs low,
 
 While ashore, visit the [harbour master's log](docs/living-reports.md) in the tavern for inbound cargo, delayed ships, storm warnings and recent food deliveries. At the [shipyard](docs/armament.md), compare the crew and hold space a pair of guns would take before fitting it. Powder and round shot are trade goods.
 
-Open the sailing **Menu** and choose [**Gunnery practice**](docs/armament.md#gunnery-practice) to fire at moored targets, or [**Kraken sighting**](docs/provenance/kraken.md) to watch the creature surface and strike. Each opens a separate ship in a new tab. Your cargo, purse and fitted guns stay with your captain.
+Open the sailing **Menu** to try [**Gunnery practice**](docs/armament.md#gunnery-practice) against moored targets or [**Fight the Kraken**](docs/armament.md#fight-the-kraken). Each opens a separate brig in a new tab. Turn to bring your guns to bear, brace for a strike, or raise sail and leave the hunting ground. To watch without fighting, open **?** in the fight and choose [**Watch the Kraken**](docs/provenance/kraken.md). Your captain keeps their cargo, purse and fitted guns.
 
 The [multiplayer economy trial](docs/multiplayer-economy-trial.md) reproduces 30 days of competition for the same cargo and fishing grounds, including a village buyout test.
 

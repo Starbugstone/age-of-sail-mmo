@@ -5,11 +5,14 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import type { LabSystem, QualityPreset, Vec2, WaveSampler } from '@aos/contracts';
-import { choreography, cycleTime, CYCLE_SEC, lair } from './choreography';
-import { createWash, IMPACT_SEC } from './wash';
+import { modelUrl } from '../../modelAssets';
+import { choreography, cycleTime, CYCLE_SEC, IMPACT_SEC, PLUNGE_SEC, lair, fromRig } from './choreography';
+import type { Battle } from './battle';
+import { createWash } from './wash';
 import type { SurfacePulses } from '@aos/ocean';
 import { displace } from './surge';
 import { createRunoff } from './runoff';
+import { actionPlayer, hasSlap, wristTime } from './action';
 
 interface Options {
   assetBaseUrl: string;
@@ -19,6 +22,8 @@ interface Options {
   start: { pos: Vec2; headingRad: number };
   onImpact?: (kind: 'splash' | 'ram' | 'breach' | 'plunge') => void;
   pulses?: SurfacePulses;
+  battle?: Battle;
+  sun?: () => { x: number; y: number; z: number };
 }
 
 export interface KrakenInspection extends ReturnType<typeof choreography> {
@@ -38,10 +43,11 @@ export interface Kraken extends LabSystem {
   displace(t: number, reduced: boolean): void;
 }
 
-/** Visual demonstration only. Uses the simulation clock, never a separate animation timer. */
+/** The rig follows either the isolated viewer clock or a fixed-step battle. */
 export async function createKraken(scene: Scene, options: Options): Promise<Kraken> {
-  const anchor = lair(options.start);
-  const asset = await LoadAssetContainerAsync(options.assetBaseUrl + 'kraken/kraken.glb', scene);
+  const opening = lair(options.start);
+  let anchor = opening;
+  const asset = await LoadAssetContainerAsync(modelUrl(options.assetBaseUrl + 'kraken/kraken.glb'), scene);
   const take = asset.animationGroups[0];
   const skeleton = asset.skeletons[0];
   if (scene.isDisposed || !take || !skeleton || !asset.meshes[0]) {
@@ -51,7 +57,7 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
   asset.addAllToScene();
   const root = new TransformNode('Kraken', scene);
   asset.meshes[0].parent = root;
-  root.rotation.y = anchor.bearing;
+  // Sample all emission positions in rig space, before orienting the live model.
   for (const mesh of asset.meshes) {
     mesh.isPickable = false;
     if (mesh.skeleton) {
@@ -71,20 +77,35 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
   const hood = joint('HoodTip');
   const scout = joint('Hunter.R.21');
   const hook = joint('Guard.R.16');
+  const act = options.battle ? actionPlayer(skeleton, seek) : undefined;
+  const casting = ['L', 'R'].flatMap((side) =>
+    ['02', '08', '14', '21'].map((id) => joint('Hunter.' + side + '.' + id)),
+  );
   const runoff = createRunoff(scene, skeleton, seek);
   const wakeOrigin = (t: number) => {
     seek(t);
     return mantle.computeWorldMatrix(true).getTranslation().subtractInPlace(root.position);
   };
   const rise = wakeOrigin(2.82);
-  const plunge = wakeOrigin(24.25);
-  seek(IMPACT_SEC);
-  const wash = createWash(scene, options.sampler, root, skeleton);
+  const plunge = wakeOrigin(PLUNGE_SEC);
+  const wash = createWash(scene, options.sampler, root, skeleton, seek, runoff.verticalSpeed);
   const centres = { rise, plunge, hit: wash.impact };
+  function rotated(bearing: number) {
+    const frame = { x: 0, z: 0, bearing };
+    return {
+      rise: fromRig(frame, centres.rise),
+      hit: fromRig(frame, centres.hit),
+      plunge: fromRig(frame, centres.plunge),
+    };
+  }
+  let local = rotated(anchor.bearing);
+  root.rotation.y = anchor.bearing;
+  let previousDive: { x: number; z: number } | undefined;
   const triangles = asset.meshes.reduce((sum, m) => sum + m.getTotalIndices() / 3, 0);
   seek(0);
   let second = 0;
   let timeSec = 0;
+  let previousWrist = 0;
   function clearance(node: TransformNode) {
     node.computeWorldMatrix(true);
     const p = node.getAbsolutePosition();
@@ -93,15 +114,26 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
   let quality = options.quality;
   return {
     displace(t, reduced) {
-      if (options.pulses)
-        displace(
-          options.pulses,
-          cycleTime(t),
-          anchor.x - options.origin.x,
-          anchor.z - options.origin.z,
-          centres,
-          reduced,
-        );
+      const stage = options.battle?.staging();
+      if (stage && stage.anchor !== anchor) {
+        anchor = stage.anchor;
+        root.rotation.y = anchor.bearing;
+        local = rotated(anchor.bearing);
+        previousDive = stage.previous
+          ? fromRig({ ...stage.previous, x: stage.previous.x - anchor.x, z: stage.previous.z - anchor.z }, plunge)
+          : undefined;
+      }
+      if (!options.pulses) return;
+      displace(
+        options.pulses,
+        stage?.waterSec ?? cycleTime(t),
+        anchor.x - options.origin.x,
+        anchor.z - options.origin.z,
+        local,
+        reduced,
+        stage ? (previousDive ?? null) : t >= CYCLE_SEC ? local.plunge : null,
+        hasSlap(stage),
+      );
     },
     setQuality(q) {
       quality = q;
@@ -109,7 +141,8 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
     update(ctx) {
       timeSec = ctx.timeSec;
       const previous = second;
-      second = cycleTime(timeSec, ctx.reducedMotion);
+      const stage = options.battle?.staging();
+      second = !ctx.reducedMotion && stage ? stage.second : cycleTime(timeSec, ctx.reducedMotion);
       const x = anchor.x - options.origin.x;
       const z = anchor.z - options.origin.z;
       const visible = Math.hypot(x - ctx.focus.x, z - ctx.focus.z) < (quality === 'low' ? 500 : 1000);
@@ -120,19 +153,33 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
         return;
       }
       const water = options.sampler.sample(x, z, ctx.timeSec);
-      root.position.set(x, water.height * 0.55, z);
-      seek(second);
-      wash.update(ctx, quality, second);
-      runoff.update(root, second, quality, !!ctx.reducedMotion, ctx.lampLevel ?? 0);
+      const sink = ctx.reducedMotion && stage ? Math.max(0, 3.8 - stage.second, stage.second - 23) * 14 : 0;
+      // A brief recoil runs from the waterline up the mantle on a clean hit.
+      const jolt = ctx.reducedMotion ? 0 : (stage?.recoil ?? 0);
+      root.rotation.x = -0.185 * jolt;
+      root.position.set(x, water.height * 0.55 - sink - 1.6 * jolt, z);
+      if (act && stage && !ctx.reducedMotion) act(stage);
+      else seek(second);
+      const slap = hasSlap(stage);
+      const wrist = wristTime(stage, second);
+      const rate = (wrist - wristTime(stage, second - 1 / 60)) * 60;
+      wash.update(ctx, quality, second, slap, local.plunge, wrist, rate);
+      const noCast = (!slap || stage?.kind === 'grab') && second > 13 && second < 21.8;
+      runoff.update(root, second, quality, !!ctx.reducedMotion || noCast, ctx.lampLevel ?? 0);
       mantle.computeWorldMatrix(true);
       const body = mantle.getAbsolutePosition();
+      if (quality !== 'low' && options.sun && options.pulses) {
+        const light = options.sun();
+        for (let i = 0; i < casting.length; i++) options.pulses.cast(i, casting[i]!.getAbsolutePosition(), light);
+      }
       options.pulses?.shade(body.x, body.z, 14, Math.max(0, Math.min(1, (body.y + 10) / 9)));
       if (!ctx.reducedMotion && second > previous && second - previous < 0.5) {
         if (previous < 2.32 && second >= 2.32) options.onImpact?.('breach');
-        else if (previous < IMPACT_SEC && second >= IMPACT_SEC) options.onImpact?.('ram');
-        else if (previous < 18.63 && second >= 18.63) options.onImpact?.('splash');
-        else if (previous < 24.22 && second >= 24.22) options.onImpact?.('plunge');
+        else if (slap && previous < IMPACT_SEC && second >= IMPACT_SEC) options.onImpact?.('ram');
+        else if (slap && previousWrist < 18.63 && wrist >= 18.63) options.onImpact?.('splash');
+        else if (previous < PLUNGE_SEC && second >= PLUNGE_SEC) options.onImpact?.('plunge');
       }
+      previousWrist = wrist;
     },
     inspect() {
       const strikerM = clearance(tip);

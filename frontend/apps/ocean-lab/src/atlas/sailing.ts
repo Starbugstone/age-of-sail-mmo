@@ -97,6 +97,7 @@ import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 import type { CaptureShot } from './captureShot';
 import type { CaptureControl } from './capture';
+import type { BattleReading } from './kraken/battle';
 import type { KrakenInspection } from './kraken';
 import type { RangeReading } from './gunnery/drill';
 import type { Practice } from './gunnery/practice';
@@ -192,6 +193,7 @@ export interface SailingInspection {
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
   kraken: KrakenInspection | null;
+  battle: BattleReading | null;
   gunnery: RangeReading | null;
   sightings: readonly SeaSighting[];
 }
@@ -311,6 +313,7 @@ export async function sail(
   });
   const sighting =
     practice?.kind === 'kraken' ||
+    practice?.kind === 'sighting' ||
     (!practice && import.meta.env.DEV && shot && new URLSearchParams(location.search).get('kraken') === '1');
   const pulses = sighting ? new SurfacePulses() : undefined;
   const ocean = createOcean(scene, { environment, pulses });
@@ -318,8 +321,23 @@ export async function sail(
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
-  const audio = createSeaAudio({ assetBaseUrl: assetBaseUrl + 'audio/', primeGuns: practice?.kind === 'guns' });
+  const audio = createSeaAudio({
+    assetBaseUrl: assetBaseUrl + 'audio/',
+    primeGuns: practice?.kind === 'guns' || practice?.kind === 'kraken',
+  });
   ui.bindAudio(audio);
+  const fight =
+    practice?.kind === 'kraken'
+      ? (await import('./kraken/fight')).createFight(
+          scene,
+          ship,
+          ocean.sampler,
+          audio,
+          rig,
+          origin,
+          sim.authoritative(),
+        )
+      : null;
   const kraken = pulses
     ? await (
         await import('./kraken')
@@ -327,6 +345,8 @@ export async function sail(
         assetBaseUrl,
         sampler: ocean.sampler,
         pulses,
+        battle: fight?.battle,
+        sun: () => sun,
         quality,
         origin,
         start,
@@ -566,12 +586,13 @@ export async function sail(
     }
   }
   function sails(value: SailPlan) {
-    if (practice) return;
+    if (practice && (!fight || fight.battle.outcome)) return;
     if (anchored()) return notify('Weigh anchor to sail.');
     manual();
     helm.sails = value;
   }
   function row() {
+    if (practice && (!fight || fight.battle.outcome)) return;
     if (anchored()) return notify('Weigh anchor to row.');
     manual();
     sim.setRowing(!sweepsOrdered(sim.authoritative().rowing));
@@ -838,7 +859,7 @@ export async function sail(
   const helm = new HelmKeyboard(
     window,
     (action) => {
-      if (practice) return;
+      if (practice && action !== 'row') return;
       if (action === 'chart') ui.chart();
       if (action === 'escape') cancel();
       if (action === 'row') row();
@@ -1095,7 +1116,7 @@ export async function sail(
     engine.setHardwareScalingLevel(renderScale(q));
     if (!practice) rig.setDeckView(ship.spec, q);
     buoyancy.setQuality?.(q);
-    for (const s of [environment, ocean, coast, ship, session, wildlife, kraken, gunnery]) s?.setQuality(q);
+    for (const s of [environment, ocean, coast, ship, session, wildlife, kraken, gunnery, fight]) s?.setQuality(q);
   }
   setQuality(quality);
   function save() {
@@ -1227,14 +1248,20 @@ export async function sail(
         }
         rudder = turnHelm(rudder, input, FIXED_STEP_SEC);
         const pivot =
-          !online && helm.sails === 'furled' && !(rowing ?? sweepsOrdered(before.rowing)) && alongside(before, fleet);
+          !online &&
+          helm.sails === 'furled' &&
+          !(rowing ?? sweepsOrdered(before.rowing)) &&
+          (fight || alongside(before, fleet));
         const next = stepShip(
           before,
-          { rudder: input, sails: helm.sails, rowing },
+          fight?.battle.outcome
+            ? { rudder: 0, sails: before.sails, rowing: sweepsOrdered(before.rowing) }
+            : { rudder: input, sails: helm.sails, rowing },
           recovery || pivot || gunnery ? { ...cond, backOars: !rowing } : cond,
           FIXED_STEP_SEC,
         );
         if (online) return next;
+        if (fight) return fight.battle.step(before, next);
         secondsAgo -= FIXED_STEP_SEC;
         // Match a server voyage's emergency stop. A blocked pilot must not
         // hand an uncrewed ship back to inertia and drift into a shoal.
@@ -1293,7 +1320,8 @@ export async function sail(
       waypointActive: route !== null,
       distanceM: rig.distanceM,
     });
-    if (practice) practice.frame(rig, frameSec, pose.heaveM, timeSec, gunnery?.mark());
+    if (fight) fight.frame(frameSec, local, m.headingRad, pose.heaveM);
+    else if (practice) practice.frame(rig, frameSec, pose.heaveM, timeSec, gunnery?.mark());
     else rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     const ctx: FrameContext = {
       dtSec,
@@ -1311,14 +1339,16 @@ export async function sail(
       environment.setSun(sun);
     }
     environment.update(ctx);
-    ship.applyPose(gunnery ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) } : pose);
+    ship.applyPose(
+      fight ? fight.pose(pose) : gunnery ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) } : pose,
+    );
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
       waterHeightsM: m.mooredAt ? undefined : waterHeightsM,
       netSide: net.workingSide(),
       weighRemainingSec: m.anchor?.phase === 'weighing' ? m.anchor.weighRemainingSec : undefined,
-      damageFraction: 0,
+      damageFraction: fight?.battle.wear ?? 0,
       skipper,
       rowing: m.rowing,
       rudder,
@@ -1382,6 +1412,7 @@ export async function sail(
     if (!ui.covered()) {
       wildlife.update(ctx);
       kraken?.update(ctx);
+      fight?.update(ctx);
       gunnery?.update(ctx, m.headingRad, m.yawRateRadS);
       if (draw) scene.render();
     }
@@ -1544,6 +1575,7 @@ export async function sail(
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
       kraken: kraken?.inspect() ?? null,
+      battle: fight?.read() ?? null,
       gunnery: gunnery?.read() ?? null,
       sightings: sightings.entries(),
     };
@@ -1556,6 +1588,7 @@ export async function sail(
     utcNow,
     gunnery,
     kraken,
+    fight,
     resetDrill() {
       if (!gunnery) return;
       helm.buttonRudder = 0;
@@ -1652,6 +1685,7 @@ export async function sail(
       net.dispose();
       wildlife.dispose();
       kraken?.dispose();
+      fight?.dispose();
       gunnery?.dispose();
       audio.dispose();
       ship.dispose();

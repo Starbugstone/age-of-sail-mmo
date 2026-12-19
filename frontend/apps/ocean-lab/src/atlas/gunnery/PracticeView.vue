@@ -8,13 +8,18 @@ import { memoryStore, browserStore } from '../soloStore';
 import { useSound } from '../useSound';
 import { battery, targets, type Aim, type RangeReading } from './drill';
 import { practiceScene, type PracticeKind } from './practice';
+import type { BattleReading, Order } from '../kraken/battle';
+import BattleDeck from '../kraken/BattleDeck.vue';
+import krakenRules from '@shared/data/pve/kraken.json';
 
 const props = defineProps<{ kind: PracticeKind; account: OnlineAccount | null }>();
 const params = new URLSearchParams(location.search);
 const capturing = import.meta.env.DEV && params.get('shot') === '1';
 const hidden = ref(import.meta.env.DEV && params.get('hud') === '0');
 const guns = props.kind === 'guns';
-const title = guns ? 'Gunnery practice' : 'Kraken sighting';
+const battle = props.kind === 'kraken';
+const title = guns ? 'Gunnery practice' : battle ? 'Fight the Kraken' : 'Kraken sighting';
+const combat = shallowRef<BattleReading>();
 const mark = ref<HTMLElement>();
 const help = ref<HTMLDialogElement>();
 const paused = ref(false);
@@ -61,6 +66,10 @@ const fireLabel = computed(() => {
 
 function refresh() {
   status.value = game?.gunnery?.read();
+  if (battle) {
+    combat.value = game?.fight?.read();
+    return;
+  }
   const creature = game?.kraken?.inspect();
   if (creature) phase.value = creature.label;
 }
@@ -100,11 +109,25 @@ function toggleHud() {
   game?.steer(0);
   hidden.value = !hidden.value;
 }
+function fight(action: Order) {
+  if (helpOpen.value || !ready.value || !game?.fight) return;
+  game.fight.order(action);
+  refresh();
+}
+function again() {
+  location.reload();
+}
 function key(e: KeyboardEvent) {
   if (e.ctrlKey || e.altKey || e.metaKey || e.defaultPrevented || helpOpen.value || e.repeat) return;
   if (e.code === 'KeyH') toggleHud();
-  if (!ready.value || hidden.value) return;
+  if (!ready.value || (hidden.value && !battle)) return;
   if (e.key === '?') showHelp();
+  if (battle) {
+    if (e.code === 'KeyF') fight('fire');
+    if (e.code === 'KeyB') fight('brace');
+    if (e.code === 'KeyR') fight('repair');
+    return;
+  }
   if (e.code === 'Space' && !(e.target instanceof HTMLButtonElement)) {
     e.preventDefault();
     if (guns) order();
@@ -145,7 +168,7 @@ onMounted(async () => {
           ready.value = r.ready;
           refresh();
         },
-        atHelm: () => guns && ready.value && !hidden.value && !helpOpen.value,
+        atHelm: () => ((guns && !hidden.value) || (battle && !combat.value?.outcome)) && ready.value && !helpOpen.value,
         covered: () => helpOpen.value,
         hidden: () => true,
         nameplates: () => 'off',
@@ -186,7 +209,7 @@ onBeforeUnmount(() => {
     <div v-if="error" class="panel stage" role="alert">{{ error }}<button @click="leave">Leave</button></div>
     <div v-else-if="!ready" class="panel stage" role="status">Preparing {{ guns ? 'the range' : 'the sea' }}…</div>
     <template v-else-if="!hidden">
-      <header class="panel">
+      <header v-if="!battle" class="panel">
         <svg v-if="guns" width="36" height="36" viewBox="0 0 36 36" aria-hidden="true">
           <circle cx="18" cy="18" r="13" />
           <circle cx="18" cy="18" r="8" />
@@ -220,9 +243,21 @@ onBeforeUnmount(() => {
             <path d="M3 21 21 3" />
           </svg>
         </button>
-        <button type="button" aria-label="Leave practice" title="Leave practice" @click="leave">×</button>
+        <button v-if="!battle" type="button" aria-label="Leave practice" title="Leave practice" @click="leave">
+          ×
+        </button>
       </nav>
-      <section v-if="guns && status && end" class="panel stage" aria-label="Drill result">
+      <BattleDeck
+        v-if="combat"
+        :s="combat"
+        @order="fight"
+        @steer="game?.steer($event)"
+        @trim="game?.trim($event)"
+        @row="game?.row()"
+        @leave="leave"
+        @again="again"
+      />
+      <section v-else-if="guns && status && end" class="panel stage" aria-label="Drill result">
         <h2>{{ status.state === 'cleared' ? 'All targets struck' : 'Magazine empty' }}</h2>
         <p>{{ status.down }} of {{ targets.length }} struck · {{ status.hits }} hits from {{ status.fired }} shots</p>
         <button class="primary" @click="reset">Start again</button>
@@ -306,7 +341,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
       </section>
-      <div v-else-if="!guns" class="deck tools panel">
+      <div v-else-if="!guns && !battle" class="deck tools panel">
         <button @click="paused = !paused">{{ paused ? 'Resume' : 'Pause' }}</button>
         <span>Drag to orbit · Zoom to inspect</span>
       </div>
@@ -334,6 +369,22 @@ onBeforeUnmount(() => {
           {{ lightGun.reloadSec }} s. The heavy gun reaches {{ heavyGun.rangeM }} m and takes
           {{ heavyGun.reloadSec }} s. Switch sides while the crew reloads.
         </p>
+      </template>
+      <template v-else-if="battle">
+        <p>
+          Turn left or right with the curved arrows or A and D. When the broadside bears, tap Fire or press F. Turn the
+          other side towards the Kraken while the guns reload.
+        </p>
+        <p>
+          <strong>To escape, sail out of its hunting ground.</strong> Raise sail twice with + or W, or use Oars (O).
+          Watch the distance to clear water. If it rises, turn away. Wind comes from 100°.
+        </p>
+        <p>
+          Move out of a strike or brace (B) in the final {{ krakenRules.ship.braceSec }} seconds. Fire during a grab to
+          break the grip. Repair (R) needs {{ krakenRules.ship.repairSec }} seconds without a hit and restores
+          {{ krakenRules.ship.patch }} hull.
+        </p>
+        <a href="?practice=sighting" target="_blank" rel="noopener">Watch the Kraken without fighting ↗</a>
       </template>
       <p v-else>
         Watch the Kraken rise, strike and dive. Drag to orbit and pinch or scroll to zoom. This sighting is a preview

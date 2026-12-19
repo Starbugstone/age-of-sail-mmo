@@ -219,14 +219,15 @@ export function createCapture(host: CaptureHost) {
     }
     const now = JSON.stringify(counters());
     if (now !== signature) {
-      // The scene still changed (a model was added, a shader finished): count again, cheaply.
+      // Count consecutive frames at the current resolution. Rounding the
+      // smaller buffer can change the frustum enough to cull one extra mesh.
+      // Switching back to warm-up here would alternate the two views forever.
       signature = now;
       stable = final = 0;
-      if (waiting.length) warm = true;
       return;
     }
     if (warm) {
-      // Nothing a frame costs depends on its resolution, so the wait runs on small frames.
+      // Settle asset and shader loads cheaply before drawing the final size.
       if (++stable < STABLE_FRAMES && waiting.length) return;
       if (!rested) {
         // The hull took its first attitude from the sea of the first frame, drawn before or after

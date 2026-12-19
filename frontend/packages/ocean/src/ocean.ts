@@ -126,7 +126,7 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
         'rainAmount',
         'breaking',
         'windStrength',
-        ...(pulses ? ['fronts', 'immersed'] : []),
+        ...(pulses ? ['fronts', 'immersed', 'armShadow'] : []),
       ],
       samplers: [
         'phaseMap',
@@ -149,6 +149,7 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
       material
         .getEffect()
         .setFloatArray4('fronts', pulses.fronts)
+        .setFloatArray4('armShadow', pulses.arms)
         .setFloat4('immersed', pulses.body[0]!, pulses.body[1]!, pulses.body[2]!, pulses.body[3]!);
     });
   }

@@ -1,6 +1,6 @@
 import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
-import { Vector4 } from '@babylonjs/core/Maths/math.vector';
+import { Vector2, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
@@ -24,16 +24,19 @@ function releaseSites(skeleton: Skeleton, seek: (time: number) => void) {
       return segments.map(([, link]) => link);
     }),
   );
+  const heights = new Map(limbs.flat().map((n) => [n, new Float32Array(CYCLE_SEC * FPS)]));
   const hood = links.get('Mantle')!;
   const probes = limbs.flatMap((arm) =>
     arm
       .filter((_, i) => i >= 3 && (i % 4 === 3 || i === arm.length - 1))
       .map((node, i) => ({
         node,
+        previous: arm.slice(Math.max(0, arm.indexOf(node) - 3), arm.indexOf(node) + 1),
         radius: 1.55 - i * 0.26,
       })),
   );
-  probes.push({ node: hood, radius: 5.2 });
+  probes.push({ node: hood, previous: [hood], radius: 5.2 });
+  const spans: number[] = [];
   const sites: number[] = [];
   const last = probes.map(() => ({ x: 0, y: 0, z: 0, wet: -10 }));
   const starts: number[] = [];
@@ -45,8 +48,9 @@ function releaseSites(skeleton: Skeleton, seek: (time: number) => void) {
     // Computing only the tips also refreshes the world pose of their parents.
     for (const arm of limbs) arm.at(-1)!.computeWorldMatrix(true);
     hood.computeWorldMatrix(true);
+    for (const [node, track] of heights) track[i] = node.getAbsolutePosition().y;
     for (let k = 0; k < probes.length; k++) {
-      const { node, radius } = probes[k]!;
+      const { node, previous, radius } = probes[k]!;
       const { x, y, z } = node.getAbsolutePosition();
       const p = last[k]!;
       if (y < radius * 0.54) p.wet = t;
@@ -58,6 +62,12 @@ function releaseSites(skeleton: Skeleton, seek: (time: number) => void) {
         const scale = Math.min(0.57, 5.3 / Math.max(0.01, Math.hypot(vx, vy, vz)));
         const water = clamp((1.68 - age) / 1.4, 0, 1);
         sites.push(x, y, z, t, vx * scale, vy * scale, vz * scale, radius * (0.43 + 0.57 * water));
+        // Retain the bends between release probes. Scatter individual drops
+        // along actual links, instead of pouring one column from every joint.
+        for (let j = 0; j < 4; j++) {
+          const at = previous[Math.min(j, previous.length - 1)]!.getAbsolutePosition();
+          spans.push(at.x, at.y, at.z);
+        }
       }
       p.x = x;
       p.y = y;
@@ -65,11 +75,20 @@ function releaseSites(skeleton: Skeleton, seek: (time: number) => void) {
     }
   }
   starts.push(sites.length / 8);
-  return { sites, starts };
+  function verticalSpeed(node: TransformNode, t: number) {
+    const f = t * FPS,
+      i = Math.floor(f),
+      track = heights.get(node);
+    if (!track || i < 10 || i >= 26 * FPS - 1) return 0;
+    const before = track[i]! - track[i - 1]!,
+      after = track[i + 1]! - track[i]!;
+    return Math.abs(before + (after - before) * (f - i)) * FPS;
+  }
+  return { sites, starts, spans, verticalSpeed };
 }
 
 export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number) => void) {
-  const { sites, starts } = releaseSites(skeleton, seek);
+  const { sites, starts, spans, verticalSpeed } = releaseSites(skeleton, seek);
   const count = (sites.length / 8) * drops;
   const mesh = new Mesh('Water falling from the Kraken', scene);
   const vertex = new VertexData();
@@ -82,8 +101,14 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
     const k = Math.floor(i / drops) * 8;
     xyz.set([-1, -1, i, 1, -1, i, 1, 1, i, -1, 1, i], i * 12);
     indices.set([j, j + 1, j + 2, j, j + 2, j + 3], i * 6);
+    const along = 3 * (((i + 1) * 0.61803398875) % 1);
+    const segment = Math.floor(along);
+    const start = Math.floor(i / drops) * 12 + 3 * segment;
     for (let c = 0; c < 16; c++) {
-      from[j * 4 + c] = sites[k + (c % 4)]!;
+      const component = c % 4;
+      const a = spans[start + component]!,
+        b = spans[start + 3 + component]!;
+      from[j * 4 + c] = component === 3 ? sites[k + 3]! : a + (b - a) * (along - segment);
       launch[j * 4 + c] = sites[k + (c % 4) + 4]!;
     }
   }
@@ -105,6 +130,7 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
     attribute vec4 releaseAt,launch;
     uniform mat4 view,projection;
     uniform vec4 anchor;
+    uniform vec2 bearing;
     uniform float density;
     varying vec2 uv;
     varying float seed,strength,age;
@@ -114,7 +140,8 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
     void main(){
       float i=position.z;
       seed=rand(i+11.);
-      age=anchor.w-releaseAt.w-.12*rand(i+3.);
+      float lag=rand(i+3.)/${FPS}.;
+      age=anchor.w-releaseAt.w-lag;
       if(age<0. || seed>density){
         gl_Position=vec4(2.,2.,2.,1.);return;
       }
@@ -122,11 +149,15 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       float radius=launch.w;
       float angle=6.28318*(rand(i+8.)+.7*releaseAt.w);
       vec2 side=vec2(sin(angle),cos(angle));
-      vec3 p=anchor.xyz+releaseAt.xyz;
-      p.xz+=side*radius*(.86+.25*rand(i+7.));
+      mat2 yaw=mat2(bearing.x,-bearing.y,bearing.y,bearing.x);
+      vec3 p=anchor.xyz;
+      p.xz+=yaw*releaseAt.xz;
+      p.y+=releaseAt.y;
+      p.xz+=side*radius*(.53+.66*rand(i+7.));
       p.y-=radius*(.26+.69*rand(i+13.));
       vec3 speed=launch.xyz*mix(.56,1.3,seed);
-      speed.xz+=side*(.35+1.7*rand(i+2.));
+      speed.xz=yaw*speed.xz+side*(.35+1.7*rand(i+2.));
+      p+=speed*lag;
       speed.y-=.7+rand(i+23.)*2.;
       p+=speed*age;
       p.y-=4.905*age*age;
@@ -138,12 +169,12 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       vec2 axis=(mat3(view)*speed).xy;
       float len=length(axis);
       vec2 d=len>.03?axis/len:vec2(0.,1.);
-      float ribbon=(.038+.13*radius)*(.45+rand(i+6.));
-      float thinning=1.-.75*smoothstep(.04,1.6,age);
-      float streak=min(1.45,len*.067);
+      float ribbon=(.045+.135*radius)*(.55+rand(i+6.));
+      float thinning=1.-.69*smoothstep(.03,1.04,age);
+      float streak=min(.82,len*.055)*mix(1.,.32,smoothstep(.08,.64,age+seed*.18));
       eye.xy+=d*uv.y*(ribbon+streak)+vec2(d.y,-d.x)*uv.x*ribbon*thinning;
       strength=smoothstep(0.,.078,age)*(1.-smoothstep(1.3,2.88,age))*smoothstep(-.4,.65,p.y);
-      strength*=.54+.34*rand(i+9.);
+      strength*=.4+.34*rand(i+9.);
       gl_Position=projection*eye;
     }`,
       fragmentSource: `precision highp float;
@@ -159,7 +190,7 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
     },
     {
       attributes: ['position', 'releaseAt', 'launch'],
-      uniforms: ['view', 'projection', 'anchor', 'density', 'darkness'],
+      uniforms: ['view', 'projection', 'anchor', 'bearing', 'density', 'darkness'],
       needAlphaBlending: true,
     },
   );
@@ -167,9 +198,11 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
   material.disableDepthWrite = true;
   mesh.material = material;
   mesh.setEnabled(false);
-  const anchor = Vector4.Zero();
+  const anchor = Vector4.Zero(),
+    bearing = Vector2.Zero();
   return {
     mesh,
+    verticalSpeed,
     update(root: TransformNode, t: number, quality: QualityPreset, calm: boolean, darkness: number) {
       const first = starts[Math.max(0, Math.floor((t - LIFE) * FPS))]!;
       const last = starts[Math.min(starts.length - 1, Math.floor(t * FPS) + 1)]!;
@@ -180,7 +213,8 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       draw.indexCount = (last - first) * drops * 6;
       const p = root.position;
       material
-        .setVector4('anchor', anchor.set(p.x, 0, p.z, t))
+        .setVector4('anchor', anchor.set(p.x, p.y, p.z, t))
+        .setVector2('bearing', bearing.set(Math.cos(root.rotation.y), Math.sin(root.rotation.y)))
         .setFloat('density', quality === 'high' ? 1 : 0.58)
         .setFloat('darkness', darkness);
     },

@@ -1,0 +1,15 @@
+{
+  "seed": 1747,
+  "strength": 182,
+  "escapeRadiusM": 720,
+  "clearanceM": 22,
+  "ship": { "hull": 100, "rounds": 60, "repairs": 3, "patch": 24, "repairSec": 7, "braceSec": 5, "braceRecoverySec": 10 },
+  "attacks": {
+    "slam": { "warningSec": 8, "damage": 25, "radiusM": 19 },
+    "grab": { "warningSec": 9, "damage": 18, "radiusM": 15 },
+    "dive": { "warningSec": 8, "damage": 30, "radiusM": 72 }
+  },
+  "gripSec": 5,
+  "fury": { "threshold": 0.5, "extraDamage": 4, "shorterWarningSec": 2 },
+  "practicePrize": 120
+}

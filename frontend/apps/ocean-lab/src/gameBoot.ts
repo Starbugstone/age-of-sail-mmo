@@ -3,7 +3,7 @@ import type { Session } from './account/session';
 /** Entry to an isolated scene can never request a captain's voyage or a guest berth. */
 export function practiceKind(search: string) {
   const kind = new URLSearchParams(search).get('practice');
-  return kind === 'guns' || kind === 'kraken' ? kind : null;
+  return kind === 'guns' || kind === 'kraken' || kind === 'sighting' ? kind : null;
 }
 
 /**

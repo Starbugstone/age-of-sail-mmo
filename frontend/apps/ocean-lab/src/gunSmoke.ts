@@ -22,6 +22,8 @@ export interface GunSmoke {
   readonly reachM: number;
   /** 1 is a powder flash followed by white smoke; 0 is a dark burst of splinters and dust. */
   readonly powder: number;
+  /** A strike against wet hide throws a fan of spray and ink instead of wood. */
+  readonly wet?: boolean;
 }
 
 /** One billboard draw per volley: a brief flash at each gun, then smoke that swells and drifts downwind. */
@@ -57,7 +59,7 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
       uniform mat4 viewProjection;
       uniform vec3 emitter, eye;
       uniform vec2 outward, along, drift;
-      uniform float seconds, spread, reach, powder;
+      uniform float seconds, spread, reach, powder, wet;
       varying vec2 uv; varying float alpha, heat, shade;
       #ifdef SINGLE_GUN
       varying float shard;
@@ -79,7 +81,16 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
         float angle=6.28*a+.65*age;
         shard=(1.-step(.5,powder))*step(.46,b);
         vec2 halfSize=vec2(r);
-        if(shard>.5){
+        if(wet>.5){
+          // A dark core, then brighter droplets fanning out and falling back.
+          float drop = step(.26,b);
+          shard = 2.+drop;
+          float flight=age*(1.-.24*age);
+          p.xz=emitter.xz+flight*(outward*(2.5+5.*c)+along*(a-.5)*12.)+drift*age*.24;
+          p.y=emitter.y+age*(1.9+6.6*b-4.905*age);
+          halfSize=mix(vec2(.8+1.25*age),vec2(.1+.22*c,.2+.43*a),drop);
+          angle=(a-.5)*-2.2*(1.-.76*age);
+        } else if(shard>.5){
           p.xz=emitter.xz+age*(outward*(2.+6.*c)+along*(a-.5)*16.);
           p.y=emitter.y+age*(3.+7.*b-9.8*age);
           halfSize=vec2(.17+.34*c,.05+.04*a);
@@ -90,6 +101,7 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
         p+=normalize(cross(vec3(0.,1.,0.),eye-p))*offset.x+vec3(0.,offset.y,0.);
         alpha=smoothstep(0.,.024,t)*(1.-life)*(1.-.6*life)*mix(.28,.62,powder);
         if(shard>.5)alpha=smoothstep(0.,.03,t)*(1.-smoothstep(.55,1.,age));
+        if(wet>.5)alpha=smoothstep(0.,.05,t)*(1.-smoothstep(.38,1.15,age));
         heat=1.-smoothstep(.10,.30,t);
         shade=.58+.42*a;
         #else
@@ -119,6 +131,12 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
       void main(){
         float soft=max(0.,1.-dot(uv,uv));
         #ifdef SINGLE_GUN
+        if(shard>1.5){
+          float drop=step(2.5,shard);
+          vec3 spray=mix(vec3(.08,.09,.19),vec3(.69,.94,1.),drop);
+          gl_FragColor=vec4(spray*shade*light,alpha*soft*mix(.58,.98,drop));
+          return;
+        }
         if(shard>.5){
           gl_FragColor=vec4(vec3(.68,.4,.19)*shade*light,alpha*step(.08,soft));
           return;
@@ -149,6 +167,7 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
         'reach',
         'light',
         'powder',
+        'wet',
       ],
       needAlphaBlending: true,
     },
@@ -174,7 +193,8 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
         .setFloat('spread', effect.spreadM)
         .setFloat('reach', effect.reachM)
         .setFloat('light', light)
-        .setFloat('powder', effect.powder);
+        .setFloat('powder', effect.powder)
+        .setFloat('wet', effect.wet ? 1 : 0);
     },
     dispose() {
       mesh.dispose();

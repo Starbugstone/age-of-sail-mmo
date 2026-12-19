@@ -46,3 +46,16 @@ This change uses existing columns. Deploy matching server and client versions to
 Run the focused shipyard and refit PHPUnit tests, the shipyard, inventory and protocol Vitest tests, and `node tools/sailing/check-parity.mjs`. The latter compares 1,500 movement checkpoints across the three hulls, including a brig with the full mixed battery. The browser check `make journeys E2E_ARGS=journeys-shipyard` buys a pair in Venice at phone width, boards and reloads, then checks the station count and remaining silver.
 
 `make journeys E2E_ARGS=journeys-gunnery` exercises both sides at phone width, in-flight input, hull and sail damage, restart and isolation from the saved voyage. The focused drill tests check the full course, ammunition exhaustion, partial reloads, limited range and arrival timing.
+
+## Fight the Kraken
+
+Choose **Menu** → **Fight the Kraken** or open `?practice=kraken`. The brig starts about 42 m from the creature, sails furled. It carries three guns on each side and 60 rounds for the fight. Drag to look around. The camera follows the creature independently of your heading.
+
+- **Fire.** Hold a curved arrow or A or D to pivot. Wait for the gold fire control, then tap it or press F. Only loaded guns in range will fire. At close range a full broadside takes 14 of the Kraken’s 182 strength. The two 4-pounders on each side reload in 22 seconds and the 6-pounder in 30. Swing the other side into line while they reload.
+- **Defend.** A warning names the attack and counts down to impact. Sail clear of the threatened water or brace with B in the last five seconds. Bracing cuts the damage to one quarter, rounded up. An unbraced grab holds the brig for five seconds. A hit during the warning or hold breaks the grip.
+- **Repair.** R orders a patch. Keep clear of the next strike for seven seconds to restore up to 24 hull. A hit interrupts the work and leaves the kit available. The brig carries three kits. A crew busy bracing or repairing cannot work the guns.
+- **Escape.** Set sail twice with **+** or W, or use **Oars** or O. The clear-water bearing points outwards. Keep the remaining distance falling until it reaches zero. The wind comes from about 100°. If the brig stalls head to wind, turn across the wind or row. The original hunting ground stays in place even as the Kraken pursues you.
+
+Press **?** for instructions or open `?practice=sighting` to watch the [animation](provenance/kraken.md). The fight continues through successive attacks until the brig escapes or sinks, or the Kraken yields. Victory displays an example 120 silver prize. All results, including the prize, belong only to this practice run.
+
+The [rules](../shared/data/pve/kraken.json) and [fixed-step encounter](../frontend/apps/ocean-lab/src/atlas/kraken/battle.ts) control the exercise. See [local combat and the proposed shared event](pve.md#local-kraken-exercise) for timing and authority.

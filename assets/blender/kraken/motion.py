@@ -6,7 +6,7 @@ Curvature travels along each chain, with weight transferred across the body.
 """
 
 from functools import lru_cache
-from math import cos, radians, sin, sqrt, tau
+from math import cos, radians, sin, sqrt, tanh, tau
 
 FPS = 24
 SECONDS = 28
@@ -73,11 +73,11 @@ BODY = (
     (1.24, -4.1, -20.1, 9.4, 25, -10, 4, 2),
     (1.95, -4.32, -14.3, 8.1, 21, -19, 9, 3),
     (2.64, -2.96, -8.5, 5.3, 18, -21, 4, 8),
-    (3.45, 0.48, -1.95, 1.4, 5, -11, -11, 12),
-    (4.16, 1.75, 1.8, -0.32, -5, 3, -6, -1),
-    (4.62, 1.28, 1.12, -0.65, -7, 2, 2, -7),
-    (5.64, -1.05, -1.08, -0.95, -2, -13, 9, -6),
-    (6.6, -1.32, -0.47, -1.18, 4, -10, 4, 3),
+    (3.45, 0.16, -2.02, 1.38, 6, -12, -9, 12),
+    (4.21, 1.48, 0.68, -0.36, -4, 1, -6, 3),
+    (4.83, 1.01, -0.56, -0.82, -8, 2, 0, -6),
+    (5.62, -0.87, -1.44, -1.05, -2, -11, 8, -6),
+    (6.72, -1.32, -0.65, -1.18, 4, -10, 4, 3),
     (8.35, -0.3, -1.4, -1.98, -6, 9, -5, 3),
     (9.4, 0.88, -0.7, -2.12, -9, 13, -8, -5),
     (10.56, 1.65, -2.26, -1.48, -5, 5, -1, -6),
@@ -93,13 +93,13 @@ BODY = (
     (18.7, 0.29, -1.15, -4.3, -5, 1, 5, -4),
     (19.5, -0.86, -1.72, -3.5, -3, 6, 0, 4),
     (20.74, -1.84, 0.22, -1.12, 7, 14, -13, 8),
-    (21.8, -1.59, -1.36, 0.27, 4, 19, -8, -3),
-    (22.4, -0.71, -1.85, 0.62, -5, 22, 0, -5),
-    (23.17, 0.21, 0.04, 1.3, 9, 8, 12, -3),
-    (23.68, -0.52, -0.84, 2.52, 23, -8, 24, 8),
-    (24.75, -4.91, -7.49, 8.26, 34, -27, 38, 18),
-    (25.88, -7.31, -17.24, 13.26, 18, -29, 21, 8),
-    (26.5, -6.9, -23.64, 13.61, 8, -16, 7, 0),
+    (21.77, -1.59, -1.36, 0.27, 3, 17, -8, -3),
+    (22.27, -0.71, -1.63, 0.62, 1, 16, -2, -5),
+    (23.1, 0.21, -0.47, 1.3, 9, 5, 10, -1),
+    (23.86, -0.95, -1.5, 3.19, 21, -10, 22, 7),
+    (24.98, -5.42, -8.97, 9.1, 31, -26, 34, 16),
+    (26.09, -7.31, -17.12, 13.26, 21, -27, 23, 8),
+    (26.64, -6.45, -23.64, 13.06, 8, -16, 7, 0),
     (27.55, -0.81, -23.51, 4.1, 6, 15, -7, 3),
     (28, 0, -23, 3, 8, 19, -9, 6),
 )
@@ -360,7 +360,12 @@ def joint(pair, side, u, t):
     hero = pair == 1 and side < 0
     cast = pulse(15.7, 16.3, 18.3, 19.82, t) if hero else 0
     lag = mix((0.72, 1.05, 1.14, 1.36)[pair], 0.52, cast)
-    pitch, yaw, roll = interpolate(part(name, u), t - lag * u)
+    # Store tension early and release the shoulder's last tenth of a second
+    # as the wrist hits. This time warp is identity outside the strike.
+    release = t
+    if hero:
+        release += 0.096 * tanh((t - 17.447) / 0.099) * pulse(16.17, 17.18, 17.65, 18.49, t)
+    pitch, yaw, roll = interpolate(part(name, u), release - lag * u)
     p = tau * t / SECONDS
     phase = pair * 2.43 + side * 1.24
     # Drag on the wet side counters the rotation of the crown. The lighter
@@ -377,6 +382,25 @@ def joint(pair, side, u, t):
     pitch += flex * ((5 + 6 * u) * wave + 4 * drift + (4 + 24 * u**3) * whip)
     yaw += flex * (8 * wave + (4 + 8 * u) * sin(3 * p + 6 * u + phase) + 10 * whip * u**2)
     roll += 20 * sin(5.5 * u - 3 * p + phase) + 13 * drift + 7 * whip
+    if pair == 1 and side > 0:
+        # Lift the bow of an already curled arm through the water. Its
+        # descending point follows a fraction later.
+        probe = pulse(0.25, 1.43, 1.84, 2.77, t - 0.19 * u)
+        pitch = mix(pitch, profile((-15, 8, 21, 29, 39, 43, 47, 45, 57, 73, 115, 176, 232), u), probe)
+        pitch -= 24 * pulse(0.18, 1.0, 1.24, 1.92, t - 0.047 * u) * rise(0.8, 0.35, u)
+    if hero:
+        # Send a bend down the arm in both planes and turn the cups to face
+        # the water. The hook opens as it lands, then re-closes on the pull.
+        lash = pulse(16.34, 16.97, 17.46, 17.91, release)
+        travel = rise(16.53, 17.61, release)
+        pitch += lash * (19 * sin(tau * (u - 0.04 - 0.095 * travel)) + 5 * cos(tau * 1.5 * u))
+        pitch += pulse(17.14, 17.53, 17.66, 18.05, release) * (0.93 - 20 * rise(0.81, 0.985, u))
+        yaw += lash * 9 * cos(tau * 0.5 * u)
+        yaw += 23 * sin(tau * (u + 0.045)) * pulse(16.42, 16.91, 17.03, 17.4, t)
+        roll += 132 * pulse(15.81, 17.04, 18.04, 19.64, t - 0.27 * u)
+    if pair == 2 and side > 0:
+        # Retain this hook above the diving mantle for one last beat.
+        pitch += 11 * pulse(23.0, 24.91, 25.79, 26.82, t - 0.25 * u) * rise(0.05, 0.4, u)
     a, b, c = radians(pitch), radians(yaw), radians(roll)
     axis = (side * sin(b) * cos(a), sin(a), -cos(b) * cos(a))
     cup = (

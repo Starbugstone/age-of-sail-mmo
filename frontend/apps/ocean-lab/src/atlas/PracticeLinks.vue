@@ -1,7 +1,7 @@
 <template>
   <nav class="drills" aria-label="Practice at sea">
     <a href="?practice=guns" target="_blank" rel="noopener">Gunnery practice <span aria-hidden="true">↗</span></a>
-    <a href="?practice=kraken" target="_blank" rel="noopener">Kraken sighting <span aria-hidden="true">↗</span></a>
+    <a href="?practice=kraken" target="_blank" rel="noopener">Fight the Kraken <span aria-hidden="true">↗</span></a>
     <small>Opens in a new tab with a separate ship and supplies.</small>
   </nav>
 </template>

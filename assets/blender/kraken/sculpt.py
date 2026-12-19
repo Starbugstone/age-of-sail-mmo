@@ -25,7 +25,7 @@ from motion import (
     reach,
     rise,
 )
-from pigment import uv
+from pigment import facial_folds, uv
 
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 BASE = "Mantle"
@@ -157,19 +157,30 @@ def mantle(t, phi):
     groove += 0.033 * sin(10 * phi + 4.8 * t) * rise(0.5, 0.2, t)
     crest = 0.049 * cos(3 * phi) + 0.016 * sin(14 * phi - 4 * t)
     shadow = 0.047 * exp(-(((abs(phi - pi) - 0.64) / 0.15) ** 2)) * exp(-(((y - 5.8) / 0.85) ** 2))
+    a = abs(phi - pi)
+    surface = facial_folds(a, y)[0] if 0.9 < y < 9.5 and a < 2 else 0
     return Vector(
         (
-            w * sin(phi) * (groove + crest - shadow),
+            sin(phi) * (w * (groove + crest - shadow) + surface),
             y + 0.19 * sin(6 * phi + 2 * t) * sin(pi * t) ** 2,
-            z + d * cos(phi) * (groove + crest - shadow),
+            z + cos(phi) * (d * (groove + crest - shadow) + surface),
         )
     )
 
 
 def head(s):
-    s.grid(
-        51, 60, mantle, lambda t, k: (k, (cardinal(PROFILE, t)[0] + 3.4) / 17.98), "mantle", cloak, seal=True
-    )
+    # Concentrate the rings and meridians around the face. The squinting
+    # eyebrows, cheek plates and creases are part of the continuous hide.
+    def ring(t):
+        return profile((0, 0.155, 0.232, 0.294, 0.36, 0.424, 0.49, 0.59, 0.738, 0.87, 1), t)
+
+    def meridian(a):
+        return a + 0.39 * sin(a)
+
+    def brush(t, k):
+        return meridian(tau * k) / tau, (cardinal(PROFILE, ring(t))[0] + 3.4) / 17.98
+
+    s.grid(74, 96, lambda t, a: mantle(ring(t), meridian(a)), brush, "mantle", cloak, seal=True)
     for sign in (-1, 1):
         # Cartilaginous ear fins with a scalloped edge and a pronounced leading rib.
         def ear(t, a, sign=sign):
@@ -209,62 +220,6 @@ def head(s):
             cuts=1,
         )
 
-        # Cheek plates with carved troughs and eye horns.
-        def ridge(entries, skin=None, sign=sign, **kwargs):
-            s.tube([(sign * x, *k) for x, *k in entries], skin=skin, **kwargs)
-
-        ridge(
-            [
-                (0.1, 5.75, -3.63, 0.045),
-                (0.91, 6.15, -3.87, 0.38),
-                (1.96, 6.75, -3.92, 0.47),
-                (3.08, 7.14, -3.18, 0.61),
-                (3.91, 7.5, -2.16, 0.52),
-                (4.79, 8.23, -1.62, 0.28),
-                (5.02, 8.82, -1.18, 0.008),
-            ],
-            skin=cloak,
-            sides=12,
-            cuts=3,
-        )
-        ridge(
-            [
-                (0.47, 6.42, -3.35, 0.04),
-                (1.74, 7.2, -3.42, 0.27),
-                (2.62, 7.76, -2.84, 0.27),
-                (3.6, 8.36, -1.67, 0.04),
-            ],
-            skin=cloak,
-        )
-        for j in range(3):
-            ridge(
-                [
-                    (3.12 - j * 0.21, 4.91 - 0.53 * j, -3.12, 0.035),
-                    (3.96 - j * 0.23, 5.16 - 0.58 * j, -2.12, 0.27 - 0.034 * j),
-                    (4.18, 5.56 - 0.6 * j, -0.97, 0.23 - 0.034 * j),
-                    (3.99, 6.06 - 0.65 * j, 0.21, 0.03),
-                ],
-                skin=cloak,
-            )
-        ridge(
-            [
-                (0.31, 5.74, -3.65, 0.08),
-                (0.65, 4.83, -4, 0.32),
-                (1.68, 4.07, -4.05, 0.39),
-                (2.72, 3.26, -3.94, 0.39),
-                (3.17, 2.63, -3.63, 0.024),
-            ]
-        )
-        ridge(
-            [
-                (0.27, 5.42, -3.82, 0.05),
-                (0.39, 4.56, -4, 0.2),
-                (1.1, 3.76, -4.43, 0.28),
-                (1.42, 2.59, -4.61, 0.38),
-                (1.77, 1.64, -4.58, 0.19),
-                (1.8, 0.93, -4.29, 0.04),
-            ]
-        )
         # Axial ridges on the hood fade through the crown joint.
         for chain, thickness in ((0.05, 0.15), (0.52, 0.17), (1.21, 0.16), (2.1, 0.135), (2.77, 0.16)):
             rows = []
@@ -412,9 +367,12 @@ def arm(s, pair, sign):
             t = 0.045 + 0.91 * (1 - (1 - q) ** 1.39)
             a = pi + row * (0.438 + 0.034 * sin(17 * t + pair))
             foot = form(t, a)
-            r = radius(t) * 0.392
+            # Shallow, embedded pads on the inner web give way to pronounced
+            # cups along the working length. Keep the chin clear on the cast.
+            pad = rise(1.63, 5.18, length * t)
+            r = radius(t) * (0.247 + 0.145 * pad)
             direction = Vector((sin(a), 0.04, cos(a))).normalized()
-            sucker(s, t, foot, r, direction, weight)
+            sucker(s, t, foot - direction * (0.48 * (1 - pad) * r), r, direction, weight)
 
 
 def sucker(s, t, foot, r, direction, weight):

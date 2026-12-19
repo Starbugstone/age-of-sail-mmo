@@ -4,12 +4,14 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp, type FrameContext, type QualityPreset, type WaveSampler } from '@aos/contracts';
+import { clamp, type FrameContext, type QualityPreset, type Vec2, type WaveSampler } from '@aos/contracts';
+
+import { IMPACT_SEC, PLUNGE_SEC } from './choreography';
 
 const RING = 8;
 const CONTACTS = 16;
-const SITES = RING + CONTACTS + 4;
-export const IMPACT_SEC = 17.45;
+const WRIST = [21, 19, 17, 15, 13, 11, 9] as const;
+const SITES = RING + CONTACTS + WRIST.length;
 const STROKES = { low: 10, medium: 36, high: 60 };
 
 /** One transparent draw. The first quad lies on the current water slope, the
@@ -39,7 +41,7 @@ function createPool(scene: Scene) {
       vertexSource: `precision highp float;
       attribute vec3 position;
       uniform mat4 view,projection;
-      uniform vec4 station[${SITES}], burst[${SITES}];
+      uniform vec4 station[${SITES}], burst[${SITES}], stroke[${WRIST.length}];
       uniform float clock;
       varying vec2 uv;
       varying float kind, opacity, seed, age;
@@ -70,21 +72,29 @@ function createPool(scene: Scene) {
         // Fixed launch times. Varying the phase with the strength of the
         // surge makes the droplets teleport as the limb accelerates.
         float hit=step(${RING + CONTACTS}.0,float(site));
-        float speed=mix(2.4+7.25*b.w, 14.3,hit)*(.5+.5*seed);
+        vec4 crossing=stroke[max(0,site-${RING + CONTACTS})];
+        float speed=mix(2.4+7.25*b.w,7.1+4.8*crossing.w,hit)*(.42+.58*seed);
         float interval=.204*speed;
-        float ageS=clock-${IMPACT_SEC}-.01*(float(site)-${RING + CONTACTS}.)-.09*rnd(id*2.3);
+        float ageS=clock-crossing.z-.10*rnd(id*2.3);
         age=mix(fract(clock/(.46+seed*.82)+rnd(id*3.1)),clamp(ageS/interval,0.,1.),hit);
         float a=6.28318*rnd(id*4.2+51.);
         vec2 axis=vec2(sin(a),cos(a));
         vec2 spread=axis*(.24+.85*rnd(id+4.));
         float t=age*interval;
-        p.xz+=mix(mark.w*(.14+.59*age),(.32+age*9.8),hit)*spread;
+        // A blade of water peels away from both sides of the falling arm.
+        // Overlap adjacent entry segments, then let the sheet break into mist.
+        vec2 tangent=crossing.xy/max(.01,length(crossing.xy));
+        vec2 normal=vec2(-tangent.y,tangent.x);
+        float lateral=(rnd(id+22.)<.5?-1.:1.)*(2.+5.7*rnd(id+48.));
+        vec2 fan=crossing.xy*(rnd(id+67.)-.5)*1.44+normal*lateral*(.04+t)+spread*(.7+1.6*t);
+        p.xz+=mix(mark.w*(.14+.59*age)*spread,fan,hit);
+        spread=mix(spread,normal*lateral,hit);
         p.y+=t*(speed-4.905*t)+.06;
         vec4 eye=view*vec4(p,1.);
         vec2 direction=(mat3(view)*vec3(spread.x,speed-9.81*t,spread.y)).xy;
-        float radius=mix(.026+.062*seed, .54+.87*age, mist)*(.54+1.04*b.w+.27*hit);
+        float radius=mix(.029+.061*seed, .63+1.18*age, mist)*(.54+.94*b.w+.25*hit);
         eye.xy+=radius*(uv+(.22-.16*mist)*dot(direction,uv)*direction/max(.1,length(direction)));
-        opacity*=mix(1.,.64,mist)*smoothstep(0.,.09,age)*(1.-smoothstep(.64,1.,age));
+        opacity*=mix(1.,.53,mist)*smoothstep(0.,.09,age)*(1.-smoothstep(.64,1.,age));
         gl_Position=projection*eye;
       }`,
       fragmentSource: `precision highp float;
@@ -126,7 +136,7 @@ function createPool(scene: Scene) {
     },
     {
       attributes: ['position'],
-      uniforms: ['view', 'projection', 'clock', 'station', 'burst', 'darkness'],
+      uniforms: ['view', 'projection', 'clock', 'station', 'burst', 'stroke', 'darkness'],
       needAlphaBlending: true,
     },
   );
@@ -141,7 +151,14 @@ function pulse(t: number, centre: number, width: number) {
   return u * u * (3 - 2 * u);
 }
 
-export function createWash(scene: Scene, waves: WaveSampler, root: TransformNode, skeleton: Skeleton) {
+export function createWash(
+  scene: Scene,
+  waves: WaveSampler,
+  root: TransformNode,
+  skeleton: Skeleton,
+  seek: (t: number) => void,
+  verticalSpeed: (n: TransformNode, t: number) => number,
+) {
   const { mesh, draw, material } = createPool(scene);
   const station = new Array<number>(SITES * 4).fill(0);
   const burst = new Array<number>(SITES * 4).fill(0);
@@ -156,19 +173,42 @@ export function createWash(scene: Scene, waves: WaveSampler, root: TransformNode
   );
   const crown = bones.get('Crown')!;
   const mantle = bones.get('Mantle')!;
-  const falling = [21, 17, 13, 9].map((j) =>
-    bones
-      .get('Hunter.L.' + String(j).padStart(2, '0'))!
-      .computeWorldMatrix(true)
-      .getTranslation()
-      .subtractInPlace(root.position),
-  );
+  // Sample each part of the wrist as it meets still water, before orienting
+  // the root. The sheet stays at those contacts even as the arm retracts.
+  const wrist = WRIST.map((i) => bones.get('Hunter.L.' + String(i).padStart(2, '0'))!);
+  const falling = wrist.map(() => ({ x: 0, z: 0, time: Infinity, speed: 0 }));
+  const stroke = new Array<number>(WRIST.length * 4).fill(0);
+  const last = wrist.map(() => ({ x: 0, y: 0, z: 0 }));
+  for (let f = -10; f <= 32; f++) {
+    const t = IMPACT_SEC + f / 60;
+    seek(t);
+    wrist[0]!.computeWorldMatrix(true);
+    for (let i = 0; i < wrist.length; i++) {
+      const p = wrist[i]!.getAbsolutePosition(),
+        a = last[i]!,
+        hit = falling[i]!;
+      if (a.y > 0 && p.y <= 0 && hit.time === Infinity) {
+        const u = a.y / (a.y - p.y);
+        hit.x = a.x + (p.x - a.x) * u;
+        hit.z = a.z + (p.z - a.z) * u;
+        hit.time = t - (1 - u) / 60;
+        hit.speed = (a.y - p.y) * 60;
+      }
+      a.x = p.x;
+      a.y = p.y;
+      a.z = p.z;
+    }
+  }
   let time = 0,
     count = 0;
   function stamp(index: number, x: number, z: number, radius: number, opacity: number, strength: number, arm?: number) {
     if (opacity < 0.01) return;
     const { height, normal } = waves.sample(x, z, time);
-    if (arm !== undefined) opacity *= 1 - clamp(Math.abs(height - arm) / (radius * 0.73) - 0.32, 0, 1);
+    if (arm !== undefined) {
+      const clearance = arm - height;
+      opacity *= 1 - clamp(Math.abs(clearance) / (radius * 0.51) - 0.28, 0, 1);
+      strength *= clamp((clearance + 0.38) / 0.44, 0, 1) * clamp((0.88 - clearance) / 0.48, 0, 1);
+    }
     if (opacity < 0.01) return;
     // Every joint keeps its own noise seed when another slips under a wave.
     const k = 4 * index;
@@ -186,14 +226,25 @@ export function createWash(scene: Scene, waves: WaveSampler, root: TransformNode
     mesh,
     impact: falling[0]!,
     visibleSites: () => count,
-    update(ctx: FrameContext, quality: QualityPreset, t: number) {
+    update(
+      ctx: FrameContext,
+      quality: QualityPreset,
+      t: number,
+      slap: boolean,
+      plunge: Vec2,
+      wristSec: number,
+      wristRate: number,
+    ) {
       count = 0;
       time = ctx.timeSec;
       burst.fill(0);
       const calm = !!ctx.reducedMotion;
       const surge = calm ? 0 : pulse(t, 3.14, 1.65) + pulse(t, 24.48, 1.63);
-      const blow = calm ? 0 : pulse(t, 17.92, 1.08);
-      const strength = calm ? 0 : 0.11 + 0.78 * surge + 0.35 * blow;
+      const blow = calm || !slap ? 0 : pulse(t, 17.92, 1.08);
+      // Leave a widening slick where the mantle entered, with no trailing
+      // jets once the body is submerged. It fades before the next breach.
+      const settle = calm || t < PLUNGE_SEC ? 0 : 1 - pulse(t, PLUNGE_SEC, 0.84);
+      const strength = calm ? 0 : (0.11 + 0.78 * surge + 0.35 * blow) * (1 - settle);
       // The capture clock can step through multiple poses before a render.
       // Refresh each chain once so all proximal probes see those joints.
       mantle.computeWorldMatrix(true);
@@ -202,15 +253,19 @@ export function createWash(scene: Scene, waves: WaveSampler, root: TransformNode
       // On the roll, water spills off the mantle several metres from the
       // arm roots. Follow whichever part is straddling the waterline.
       const weight = clamp(-head.y / 7, 0, 1);
-      const force = clamp(1 + hood.y / 7, 0, 1) * (0.94 * surge + 0.84);
-      const ring = 4.4 + surge * 1.6;
+      const force =
+        clamp(1 + hood.y / 7, 0, 1) * (0.94 * surge + 0.84) * (1 - settle) + settle * 0.77 * pulse(t, 25.24, 2.7);
+      const spread = settle * Math.max(0, t - PLUNGE_SEC);
+      const ring = 4.4 + surge * 1.6 + spread * 0.78;
+      const centreX = (head.x + (hood.x - head.x) * weight) * (1 - settle) + (root.position.x + plunge.x) * settle;
+      const centreZ = (head.z + (hood.z - head.z) * weight) * (1 - settle) + (root.position.z + plunge.z) * settle;
       for (let j = 0; j < RING; j++) {
         const angle = (j * 2 * Math.PI) / RING;
         stamp(
           j,
-          head.x + (hood.x - head.x) * weight + ring * Math.sin(angle),
-          head.z + (hood.z - head.z) * weight + ring * Math.cos(angle),
-          3.7 + 2.34 * surge,
+          centreX + ring * Math.sin(angle),
+          centreZ + ring * Math.cos(angle),
+          3.7 + 2.34 * surge + spread * 1.1,
           force,
           strength,
         );
@@ -223,28 +278,45 @@ export function createWash(scene: Scene, waves: WaveSampler, root: TransformNode
         for (let half = 0; half < 2; half++) {
           const middle = Math.floor(arm.length * 0.53);
           const end = half ? arm.length : middle;
-          let probe = arm[half ? middle : 2]!.getAbsolutePosition();
+          let node = arm[half ? middle : 2]!;
           for (let j = half ? middle + 1 : 3; j < end; j++) {
-            const next = arm[j]!.getAbsolutePosition();
-            if (Math.abs(next.y) < Math.abs(probe.y)) probe = next;
+            const other = arm[j]!;
+            if (Math.abs(other.getAbsolutePosition().y) < Math.abs(node.getAbsolutePosition().y)) node = other;
           }
-          if (Math.abs(probe.y) > 5) continue;
-          stamp(i * 2 + half + RING, probe.x, probe.z, half ? 2.75 : 4.12, 0.87, strength, probe.y);
+          const probe = node.getAbsolutePosition();
+          if (Math.abs(probe.y) > 4) continue;
+          // A slow graze leaves just a surface boil. Airborne drops require
+          // this joint to be moving through its own local waterline.
+          const local = calm ? 0 : clamp((verticalSpeed(node, wristSec) * wristRate - 1.4) * 0.046, 0, 0.38);
+          stamp(i * 2 + half + RING, probe.x, probe.z, half ? 2.75 : 4.12, 0.87, local, probe.y);
         }
       }
       // The water thrown up by the slap stays at the impact points even after the arm lifts.
-      for (let i = 0; i < falling.length; i++) {
+      const c = Math.cos(root.rotation.y),
+        s = Math.sin(root.rotation.y);
+      for (let i = 0; slap && i < falling.length; i++) {
         const p = falling[i]!;
-        const age = t - IMPACT_SEC - i * 0.01;
+        const age = t - p.time;
         if (age < 0 || age > 3.42) continue;
+        const previous = falling[i - 1];
+        const neighbour = falling[i + 1];
+        const a = previous && previous.time !== Infinity ? previous : p,
+          b = neighbour && neighbour.time !== Infinity ? neighbour : p;
+        const scale = a === p || b === p ? 1 : 0.5;
+        const dx = (b.x - a.x) * scale,
+          dz = (b.z - a.z) * scale;
+        stroke[4 * i] = dx * c + dz * s;
+        stroke[4 * i + 1] = dz * c - dx * s;
+        stroke[4 * i + 2] = p.time;
+        stroke[4 * i + 3] = clamp(p.speed / 50, 0, 1);
         const attack = 1 - pulse(age, 3.42, 2.84);
         stamp(
           i + RING + CONTACTS,
-          p.x + root.position.x,
-          p.z + root.position.z,
-          3.14 + age * 2.51,
-          attack,
-          0.31 + 0.79 * pulse(age, 0.84, 1.29),
+          p.x * c + p.z * s + root.position.x,
+          p.z * c - p.x * s + root.position.z,
+          2.75 + age * 2.1,
+          attack * 0.89,
+          0.32 + 0.59 * pulse(age, 0.47, 0.86),
         );
       }
       mesh.setEnabled(count > 0);
@@ -253,6 +325,7 @@ export function createWash(scene: Scene, waves: WaveSampler, root: TransformNode
       material
         .setArray4('station', station)
         .setArray4('burst', burst)
+        .setArray4('stroke', stroke)
         .setFloat('clock', t)
         .setFloat('darkness', ctx.lampLevel ?? 0);
     },

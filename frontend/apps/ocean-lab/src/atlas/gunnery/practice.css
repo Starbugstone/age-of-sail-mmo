@@ -307,6 +307,9 @@ dialog {
   padding: 22px;
   overscroll-behavior: contain;
 }
+dialog a {
+  color: var(--gold);
+}
 dialog h2 {
   font-size: 24px;
 }

@@ -1,0 +1,117 @@
+import type { Scene } from '@babylonjs/core/scene';
+import {
+  clamp,
+  type FrameContext,
+  type QualityPreset,
+  type ShipMotionState,
+  type ShipPose,
+  type ShipVisual,
+  type Vec2,
+  type WaveSampler,
+} from '@aos/contracts';
+import type { SeaAudio } from '@aos/audio';
+import type { CameraRig } from '../../cameraRig';
+import { recoil } from '../../battleStaging';
+import { createShot } from '../gunnery/broadside';
+import { battery } from '../gunnery/drill';
+import { Battle, type Order } from './battle';
+
+/** Track the fight in a moving shot. The heading of the camera never affects aim.
+ * Ease the focus onto a new bearing during the Kraken's underwater turn. */
+export function createFight(
+  scene: Scene,
+  ship: ShipVisual,
+  sampler: WaveSampler,
+  audio: SeaAudio,
+  rig: CameraRig,
+  origin: Vec2,
+  initial: ShipMotionState,
+) {
+  const battle = new Battle(initial);
+  const shots = battery.map(() => createShot(scene, ship, sampler));
+  let low = false,
+    heard = -Infinity;
+  // Keep the focus in world space so an origin shift cannot turn the camera.
+  let fx = battle.anchor.x,
+    fz = battle.anchor.z;
+  return {
+    battle,
+    read: () => battle.read(),
+    setQuality(q: QualityPreset) {
+      low = q === 'low';
+    },
+    order(action: Order) {
+      if (!battle.order(action) || action !== 'fire') return;
+      for (const [i, s] of shots.entries()) {
+        const round = battle.salvo[i];
+        if (!round) {
+          s.setRound();
+          continue;
+        }
+        const dx = Math.sin(round.course),
+          dz = Math.cos(round.course);
+        s.setRound({
+          ...round,
+          point: {
+            x: battle.anchor.x - origin.x - 4.5 * dx + round.offset * dz,
+            y: 5.1 + (round.station === 2 ? 1.15 : 0),
+            z: battle.anchor.z - origin.z - 4.5 * dz - round.offset * dx,
+          },
+        });
+      }
+      audio.impact('fire');
+    },
+    frame(dt: number, pos: Vec2, heading: number, heave: number) {
+      const blend = 1 - Math.exp(-dt / (rig.reducedMotion ? 1.8 : 0.72));
+      fx += (battle.anchor.x - fx) * blend;
+      fz += (battle.anchor.z - fz) * blend;
+      const x = fx - origin.x - pos.x,
+        z = fz - origin.z - pos.z;
+      const range = Math.hypot(x, z);
+      const aspect = innerWidth / innerHeight;
+      const portrait = clamp((1.42 - aspect) / 0.82, 0, 1);
+      const away = clamp((range - 80) / 135, 0, 1);
+      const short = innerHeight <= 520;
+      const gap = (0.98 - 0.47 * portrait) * (1 - away * 0.68);
+      rig.update(dt, pos.x, pos.z, heading, heave, Math.atan2(x, z) - gap - rig.orbitOffset);
+      const camera = rig.camera;
+      const radius =
+        Math.max(short ? 88 : 67, portrait * 116, 60 / Math.max(0.39, aspect)) +
+        Math.min(43, Math.max(0, range - 45) * 0.68);
+      camera.radius = radius * Math.exp((rig.zoom - 0.11) * 2.65);
+      // In portrait, put the horizon below both the status and the warning.
+      camera.beta = 1.235 + 0.09 * portrait + 0.07 * away * (1 - 0.78 * portrait);
+      camera.fov = 0.86;
+      // The near ship must stay above the two rows of helm orders.
+      const offset = clamp((33 - portrait * 11) / Math.max(1, range), 0, 0.44);
+      const lift = short ? -6 : 3.1 - portrait * 4.5;
+      rig.focus.set(pos.x + x * offset, lift + heave * 0.14, pos.z + z * offset);
+      camera.target.copyFrom(rig.focus);
+    },
+    pose(pose: ShipPose): ShipPose {
+      const first = battle.salvo[0];
+      const roll = first
+        ? recoil(battle.time - first.fired, ((first.side === 'starboard' ? -1 : 1) * battle.salvo.length) / 6)
+        : 0;
+      const heel = rig.reducedMotion ? 0 : roll + recoil(battle.time - battle.lastBlow, 2);
+      const sink = battle.outcome === 'sunk' ? clamp(battle.aftermath / 5, 0, 1) : 0;
+      return {
+        ...pose,
+        rollRad: pose.rollRad + heel - 0.1 * battle.wear - sink * 0.61,
+        heaveM: pose.heaveM - 0.54 * battle.wear - 18 * sink * sink,
+        pitchRad: pose.pitchRad + sink * 0.45,
+      };
+    },
+    update(ctx: FrameContext) {
+      if (battle.lastHit > heard) {
+        if (battle.lastHit - heard > 0.5) audio.impact('hit');
+        heard = battle.lastHit;
+      }
+      const frame = { ...ctx, timeSec: battle.time };
+      for (const shot of shots) shot.update(frame, low);
+    },
+    dispose() {
+      for (const shot of shots) shot.dispose();
+    },
+  };
+}

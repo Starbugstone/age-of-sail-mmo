@@ -3,10 +3,9 @@ import { Scene } from '@babylonjs/core/scene';
 import { expect, it } from 'vitest';
 import { SurfacePulses } from '@aos/ocean';
 import { CameraRig } from '../../cameraRig';
-import { CYCLE_SEC } from './choreography';
+import { CYCLE_SEC, IMPACT_SEC } from './choreography';
 import { sightingView } from './sighting';
 import { displace } from './surge';
-import { IMPACT_SEC } from './wash';
 
 it('keeps the orbit under player control, including seeks, pauses, portrait views and reduced motion', () => {
   const engine = new NullEngine();
@@ -53,16 +52,27 @@ it('carries the impact to the hull, keeps the dive wake through the loop and cle
     return flat.sample(x, z, t).height;
   };
   expect(sample(IMPACT_SEC)).toBeCloseTo(0);
-  expect(sample(IMPACT_SEC + 0.45)).toBeLessThan(0.05);
-  const crest = sample(IMPACT_SEC + 1.4);
-  expect(crest).toBeGreaterThan(0.48);
-  expect(sample(IMPACT_SEC + 1.4, -311, 760)).toBeCloseTo(crest, 5);
+  // A wider, lower front reaches the hull progressively, followed by a trough.
+  expect(sample(IMPACT_SEC + 0.15)).toBeLessThan(0.05);
+  const crest = sample(IMPACT_SEC + 1);
+  expect(crest).toBeGreaterThan(0.35);
+  expect(crest).toBeLessThan(0.5);
+  expect(sample(IMPACT_SEC + 0.45)).toBeLessThan(crest);
+  expect(sample(IMPACT_SEC + 2.4)).toBeLessThan(-0.1);
+  expect(sample(IMPACT_SEC + 1, -311, 760)).toBeCloseTo(crest, 5);
   sample(CYCLE_SEC - 0.0001);
   const end = field.fronts.slice(12);
   expect(end[3]).toBeLessThan(-0.25);
   sample(0);
+  expect(field.fronts.every((a) => a === 0)).toBe(true);
+  displace(field, 0, 22, 36, centres, false, centres.plunge);
   expect(field.fronts[14]).toBeCloseTo(end[2]!, 2);
   expect(field.fronts[15]).toBeCloseTo(end[3]!, 3);
+  // The Kraken moved two hundred metres between passes. Foam stays behind.
+  displace(field, 0, 222, 36, centres, false, { x: centres.plunge.x - 200, z: centres.plunge.z });
+  expect(field.fronts[12]).toBe(end[0]);
+  displace(field, IMPACT_SEC + 1, 22, 36, centres, false, null, false);
+  expect(field.fronts.every((a) => a === 0)).toBe(true);
   expect(sample(IMPACT_SEC + 1.4, 0, 0, true)).toBe(0);
   expect(field.fronts.every((a) => a === 0)).toBe(true);
 });

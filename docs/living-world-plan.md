@@ -274,22 +274,24 @@ The [shipyard and cargo slice](armament.md) covers paired guns, regional powder 
 
 ## Phase 8: kraken prototype in the lab
 
-**Available now.** **Kraken sighting** in the sailing menu opens the [model and animation](provenance/kraken.md) on an isolated sea. The 28-second loop shows emergence, warning, strike, grasp and dive. Pause to inspect it. The creature has no combat state yet. The next playable step is to connect the local gun deck to a telegraphed attack and a defensive response.
+**Available now.** From the sailing menu choose [**Fight the Kraken**](armament.md#fight-the-kraken) or open `?practice=kraken`. The fight lasts through multiple passes. To escape, sail or row beyond the hunting ground. The [sighting](provenance/kraken.md) at `?practice=sighting` plays the isolated 28-second action with controls for pausing and camera inspection.
 
 This is a local prototype, like the existing pirate patrol, to test the feel before building server code. Direction ([answers](#answers-2026-12-17)): the kraken is a **timed event run by the server, announced in advance**, and **several captains can fight it at the same time**. The prototype tests the fight itself, starts from a URL parameter, and can add local AI ships to stand in for other captains so a group fight can be judged.
 
 **Steps**
 
-1. **Data definition.** `shared/data/pve/kraken.json` holds health, attacks, telegraph times (6–10 s), reload (8–15 s) and damage.
-2. **Actions.** Telegraphed attacks: tentacle grab, hull slam, dive. The player can brace, fire one side, steer away or repair. The ship has to be turned to bring its guns to bear.
-3. **Visuals and sound.** Rising water, tentacles, cannon flashes, damage to the hull and sails. All cosmetic, with reduced-motion support.
-4. **Results.** Retreat, sinking (a recoverable setback, as in the pirate recap) and a reward.
+1. **Data definition.** [Kraken rules](../shared/data/pve/kraken.json) set strength, damage and warnings of 6–9 seconds. The practice brig uses [the fitted guns](../shared/data/ships/guns.json) and their independent 22- and 30-second reloads.
+2. **Actions.** The player can brace, fire one side, break a grab, steer away or repair. A seeded pass commits to a location before each slam, grab or diving surge. The ship has to turn to bring its guns to bear.
+3. **Visuals and sound.** Local waves, spray, falling water, tentacles, gun flashes, recoil and hull damage follow the encounter clock. Reduced motion keeps the same warning times and outcomes.
+4. **Results.** The hunting ground stays centred on the first breach. Crossing its edge ends the fight. A lost brig can try again. Victory displays an example prize with no wallet change.
 
 **Checks**
 
 - Vitest: the encounter rules are deterministic from a seed (the same inputs give the same outcome), and no attack resolves before its telegraph ends.
-- Lab journey: start the encounter with a URL parameter, survive one telegraph by bracing, fire a broadside, retreat.
-- Frame-time measurement on the medium preset during the encounter, compared with open sea.
+- The [phone journeys](../frontend/e2e/journeys-battle.spec.ts) fire a broadside, brace, repair and escape, then check the ship still makes way behind the result. They also cover reduced-motion defeat, restart and a landscape shot.
+- [Medium frame-time measurements](provenance/kraken.md#rendering-and-verification) cover both the encounter and open sea.
+
+A local browser trial using the helm keys, firing when the guns bore and timing braces and repairs, reached victory after 13 passes and 39 hits at 329.63 seconds of simulation time. A captain who turned, fired, braced, repaired and then set full sail reached clear water at 61.3 seconds. These are examples with the practice seed, not a duration imposed on the encounter.
 
 **Verifiable result and gate**: a maintainer playtest decides whether the fight is fun at telegraph and reload times that short polling can carry. The tuned numbers are recorded.
 

@@ -19,9 +19,14 @@ export function sightingView(rig: CameraRig, dt: number, heave: number, aspect: 
   const orbit = rig.orbitOffset - Math.PI / 36;
   const portrait = ease((1.58 - aspect) / 0.82);
   const wide = 1 - portrait;
-  const fromAft = wide * (0.13 + 0.14 * near + 0.35 * dive + 0.18 * threat) - portrait * (0.33 - 0.08 * dive);
-  const elevation = wide * (0.23 - 0.075 * near + 0.26 * dive + 0.07 * threat) + portrait * (0.56 + 0.07 * dive);
-  const radius = wide * (54 - 19 * near - 8 * dive + 3 * threat) + portrait * Math.max(75, 59 / aspect);
+  const fromAft =
+    wide * (0.13 + 0.14 * near + 0.35 * dive + 0.18 * threat) + portrait * (0.025 - 0.044 * near - 0.06 * dive);
+  const elevation =
+    wide * (0.23 - 0.075 * near + 0.11 * dive + 0.05 * threat) +
+    portrait * (0.292 - 0.04 * near + 0.064 * dive - 0.032 * threat);
+  const radius =
+    wide * (54 - 19 * near - 8 * dive + 3 * threat) +
+    portrait * (Math.max(76, 46 / Math.max(0.39, aspect)) - 9 * near - 4 * threat + 3 * dive);
   const zoom = Math.exp((rig.zoom - 0.11) * 2.65);
   const inspect = ease((0.11 - rig.zoom) / 0.11);
   const camera = rig.camera;
@@ -29,10 +34,10 @@ export function sightingView(rig: CameraRig, dt: number, heave: number, aspect: 
   camera.alpha = -Math.PI / 2 + fromAft + orbit;
   camera.beta = Math.PI / 2 - elevation;
   camera.radius = radius * zoom;
-  camera.fov = 0.85 + 0.045 * portrait;
-  const x = 12 + wide * (near * 3 + threat + 6.8 * dive);
-  const z = 18 - wide * (8 - 5 * near - 6 * dive);
-  const y = 4 + wide * (3 - 1.6 * near + 3.1 * threat - 2.2 * dive);
+  camera.fov = 0.85 + 0.1 * portrait;
+  const x = 12 + wide * (near * 3 + threat + 6.8 * dive) + portrait * (0.6 + 1 * near + 5 * dive + 0.4 * threat);
+  const z = 18 - wide * (8 - 5 * near - 6 * dive) + portrait * (2 * near + 4 * dive);
+  const y = 4 + wide * (3 - 1.6 * near + 3.1 * threat - 2.2 * dive) + portrait * (1 + 3.4 * threat - 2.6 * dive);
   rig.focus.set(x + (22 - x) * inspect, y + (7.4 - y) * inspect + heave * 0.14, z + (36 - z) * inspect);
   camera.target.copyFrom(rig.focus);
 }

@@ -6,7 +6,9 @@ import { clamp, type FrameContext, type ShipVisual, type WaveSampler } from '@ao
 import { createAnchorSpray } from '@aos/ocean';
 import { gunMuzzle } from '@aos/ships';
 import { createGunSmoke, GUN_SMOKE_SEC } from '../../gunSmoke';
-import { targets, type Round } from './drill';
+import { targets, type Round, type Ball } from './drill';
+
+type Shot = Round | (Ball & { point: { x: number; y: number; z: number } });
 
 /** Each gun has a bounded pool of one shot. The reload is much longer than the effects. */
 export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
@@ -22,9 +24,9 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
   ball.setEnabled(false);
   const muzzle = new Vector3(),
     end = new Vector3();
-  let active: Round | undefined;
+  let active: Shot | undefined;
   let left = false;
-  function setRound(shot?: Round) {
+  function setRound(shot?: Shot) {
     if (left) {
       smoke.update(null, muzzle, { x: 0, z: 0 }, 1, false);
       debris.update(null, muzzle, { x: 0, z: 0 }, 1, false);
@@ -34,19 +36,23 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
     left = false;
     ball.setEnabled(false);
   }
-  function launch(shot: Round) {
+  function launch(shot: Shot) {
     const mount = gunMuzzle(ship.spec, shot.station, shot.side === 'starboard' ? 1 : -1);
     Vector3.TransformCoordinatesFromFloatsToRef(mount.x, mount.y, mount.z, ship.root.computeWorldMatrix(true), muzzle);
-    const mark = targets[shot.target]!;
-    if (shot.hit) {
-      const depth = shot.aim === 'sail' ? 1.15 : 2.64;
-      end.set(
-        mark.x + shot.offset * Math.cos(mark.bearing) - depth * Math.sin(mark.bearing),
-        shot.aim === 'sail' ? 6.9 : 1.55,
-        mark.z - shot.offset * Math.sin(mark.bearing) - depth * Math.cos(mark.bearing),
-      );
+    if ('point' in shot) {
+      end.set(shot.point.x, shot.point.y, shot.point.z);
     } else {
-      end.set(Math.sin(shot.course) * mark.distanceM, 0, Math.cos(shot.course) * mark.distanceM);
+      const mark = targets[shot.target]!;
+      if (shot.hit) {
+        const depth = shot.aim === 'sail' ? 1.15 : 2.64;
+        end.set(
+          mark.x + shot.offset * Math.cos(mark.bearing) - depth * Math.sin(mark.bearing),
+          shot.aim === 'sail' ? 6.9 : 1.55,
+          mark.z - shot.offset * Math.sin(mark.bearing) - depth * Math.cos(mark.bearing),
+        );
+      } else {
+        end.set(Math.sin(shot.course) * mark.distanceM, 0, Math.cos(shot.course) * mark.distanceM);
+      }
     }
     end.y += water.sample(end.x, end.z, shot.arrives).height;
     left = true;
@@ -87,16 +93,17 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
       Vector3.LerpToRef(muzzle, end, progress, ball.position);
       ball.position.y += 4 * arc * progress * (1 - progress);
     }
+    const wet = 'point' in s;
     debris.update(
-      s.hit && age >= 0
-        ? { at: end, out: { x: -out.x, z: -out.z }, along, age, spreadM: 1.1, reachM: 3.1, powder: 0 }
+      s.hit && age >= 0 && age < (wet ? 1.25 : 1.6) && (!wet || !ctx.reducedMotion)
+        ? { at: end, out: { x: -out.x, z: -out.z }, along, age, spreadM: 1.1, reachM: 3.1, powder: 0, wet }
         : null,
       eye,
       drift,
       1,
       low,
     );
-    const splash = !s.hit || s.aim === 'hull';
+    const splash = !s.hit || (!wet && s.aim === 'hull');
     spray.update(
       splash && age >= 0 && age < 0.83
         ? { kind: 'impact', age, at: { x: end.x, y: end.y - (s.hit ? 1.45 : 0), z: end.z } }

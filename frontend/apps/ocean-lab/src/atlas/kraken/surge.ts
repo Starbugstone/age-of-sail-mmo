@@ -1,8 +1,7 @@
 import type { SurfacePulses } from '@aos/ocean';
 import type { Vec2 } from '@aos/contracts';
 import { clamp } from '@aos/contracts';
-import { CYCLE_SEC } from './choreography';
-import { IMPACT_SEC } from './wash';
+import { CYCLE_SEC, IMPACT_SEC, PLUNGE_SEC } from './choreography';
 
 function wave(
   field: SurfacePulses,
@@ -16,8 +15,8 @@ function wave(
 ) {
   // A spreading crest loses energy along its circumference. Let the last dive
   // cross the loop boundary and die away at sea, rather than snapping it off.
-  const age = delay < 0 ? delay + CYCLE_SEC : delay;
-  if (age >= 10) return;
+  if (delay < 0 || delay >= 10) return;
+  const age = delay;
   const radius = initial + age * speed;
   const fade = clamp(1 - (age - 6) / 4, 0, 1);
   const rise = clamp(age / 0.48, 0, 1);
@@ -38,11 +37,16 @@ export function displace(
   z: number,
   { rise, hit, plunge }: Centres,
   reduced: boolean,
+  previousDive: Vec2 | null = null,
+  slap = true,
 ) {
   field.clear();
   if (reduced) return;
-  wave(field, 0, x + rise.x, z + rise.z, t - 1.87, 4.7, 1.55, 4.5);
-  wave(field, 1, x + hit.x, z + hit.z, t - IMPACT_SEC + 0.055, 5.25, 1.78, 1.2);
-  wave(field, 2, x + hit.x, z + hit.z, t - IMPACT_SEC - 1.03, 4.25, 0.78, 2);
-  wave(field, 3, x + plunge.x, z + plunge.z, t - 23.61, 4.15, -1.75, 4.5);
+  wave(field, 0, x + rise.x, z + rise.z, t - 1.87, 4.7, 0.85, 4.5);
+  if (slap) wave(field, 1, x + hit.x, z + hit.z, t - IMPACT_SEC + 0.055, 5.25, 1.02, 1.2);
+  if (slap) wave(field, 2, x + hit.x, z + hit.z, t - IMPACT_SEC - 1.03, 4.25, -0.37, 2);
+  // A new breach must not carry the preceding dive's ring across the sea.
+  const dip = PLUNGE_SEC - 0.61;
+  const source = t < dip ? previousDive : plunge;
+  if (source) wave(field, 3, x + source.x, z + source.z, t - dip + (t < dip ? CYCLE_SEC : 0), 4.15, -0.81, 4.5);
 }

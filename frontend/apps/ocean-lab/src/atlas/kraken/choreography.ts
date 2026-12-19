@@ -1,6 +1,17 @@
 import type { Vec2 } from '@aos/contracts';
 
 export const CYCLE_SEC = 28;
+export const IMPACT_SEC = 17.45;
+export const PLUNGE_SEC = 24.4;
+
+export type Breach = Vec2 & { bearing: number };
+
+/** Project a point from the Kraken's rig into the horizontal world plane. */
+export function fromRig(at: Breach, local: Vec2) {
+  const c = Math.cos(at.bearing),
+    s = Math.sin(at.bearing);
+  return { x: at.x + local.x * c + local.z * s, z: at.z + local.z * c - local.x * s };
+}
 const phases = [
   [0, 'emerge', 'Surfacing'],
   [5, 'idle', 'Watching'],

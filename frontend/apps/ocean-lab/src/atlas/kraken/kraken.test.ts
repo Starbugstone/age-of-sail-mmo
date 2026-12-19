@@ -7,6 +7,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
 import { choreography, cycleTime, lair } from './choreography';
 import { createKraken } from './index';
+import { Battle } from './battle';
 
 // Replace HTTP only. Babylon still parses the exported animation, atlas and skin.
 vi.mock(import('@babylonjs/core/Loading/sceneLoader'), async (original) => {
@@ -39,16 +40,24 @@ it('allows a full windup, loops cleanly and holds the watching pose for reduced 
   expect(Math.max(...quiet) - Math.min(...quiet)).toBeLessThan(0.3);
 });
 
-async function rehearsal(engine: NullEngine) {
+async function rehearsal(engine: NullEngine, battle?: Battle) {
   const scene = new Scene(engine);
   const camera = new FreeCamera('Observer', new Vector3(0, 0, -38), scene);
   const start = { pos: { x: -260000, z: 730000 }, headingRad: 0 };
   const origin = { ...start.pos };
   const sampler = { sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) };
-  const kraken = await createKraken(scene, { assetBaseUrl: 'assets/', quality: 'medium', sampler, origin, start });
+  const kraken = await createKraken(scene, {
+    assetBaseUrl: 'assets/',
+    quality: 'medium',
+    sampler,
+    origin,
+    start,
+    battle,
+  });
   const skin = scene.meshes.filter((m) => m.skeleton);
   const focus = Vector3.Zero();
   const sample = (timeSec: number, reducedMotion = false) => {
+    kraken.displace(timeSec, reducedMotion);
     kraken.update({ timeSec, dtSec: 0, camera, focus, reducedMotion });
     return kraken.inspect();
   };
@@ -94,7 +103,10 @@ it('loads the shipped rig, moves all eight arms on the game clock and leaves no 
     expect(hit.strikerM).toBeLessThan(-1);
     expect(hit.foamSites).toBeGreaterThan(10);
     expect(sample(18.9).strikerM).toBeGreaterThan(2);
-    expect(sample(27.9).visible).toBe(false);
+    const slick = sample(26.8);
+    expect(slick.visible).toBe(false);
+    expect(slick.foamSites).toBeGreaterThan(0);
+    expect(sample(27.9)).toMatchObject({ visible: false, foamSites: 0 });
     expect(sample(28)).toEqual(first);
     expect(sample(34)).toEqual(idle);
     const foam = scene.getMeshByName('Kraken wash')!;
@@ -103,7 +115,8 @@ it('loads the shipped rig, moves all eight arms on the game clock and leaves no 
     sample(16);
     expect(foam.subMeshes[0]!.indexCount).toBeLessThan(strokes);
     expect(sample(17.8, true).phase).toBe('idle');
-    expect(foam.subMeshes[0]!.indexCount).toBe(28 * 6);
+    // Reduced motion draws only one surface quad at each of the 8 mantle, 16 arm and 7 wrist sites.
+    expect(foam.subMeshes[0]!.indexCount).toBe((8 + 16 + 7) * 6);
     origin.x += 567;
     focus.x -= 567;
     expect(sample(6)).toEqual(idle);
@@ -178,6 +191,58 @@ it('stages the breach, coiled strike, trailing hook and submerged loop in the ex
     const first = pose(action.from);
     const end = pose(action.to);
     expect(Math.max(...first.map((value, i) => Math.abs(value - end[i]!)))).toBeLessThan(0.0001);
+    kraken.dispose();
+  } finally {
+    engine.dispose();
+  }
+});
+
+it('turns the submerged rig for the next attack and releases a grab without skipping a pose', async () => {
+  const engine = new NullEngine();
+  try {
+    const ship = {
+      pos: { x: -260000, z: 730000 },
+      headingRad: 0,
+      speedMs: 0,
+      yawRateRadS: 0,
+      sails: 'furled' as const,
+      sailFill: 0,
+      grounded: false,
+    };
+    const battle = new Battle(ship);
+    const { kraken, sample, skin } = await rehearsal(engine, battle);
+    const wrist = skin[0]!.skeleton!.bones.find((bone) => bone.name === 'Hunter.L.21')!.getTransformNode()!;
+    const point = () => wrist.computeWorldMatrix(true).getTranslation();
+    const first = sample(0);
+    for (let i = 0; i < 30 * 28; i++) battle.step(ship, ship);
+    const second = sample(battle.time);
+    expect(second.visible).toBe(false);
+    expect(second.x).not.toBe(first.x);
+    expect(second).toMatchObject({ x: battle.anchor.x, z: battle.anchor.z });
+    for (let i = 0; i < 30 * 6; i++) battle.step(ship, ship);
+    expect(sample(battle.time).visible).toBe(true);
+    const stage = battle.staging();
+    expect(stage.kind).toBe('grab');
+    const pose = vi.spyOn(battle, 'staging');
+    function at(t: number, releasedAt?: number) {
+      pose.mockReturnValue({ ...stage, second: t, releasedAt });
+      sample(battle.time);
+      return point();
+    }
+    const original = at(12);
+    // Firing into the grab while caught must start at the held pose.
+    expect(Vector3.Distance(at(20.3), at(20.3, 20.3))).toBeLessThan(0.001);
+    expect(Vector3.Distance(at(20.3), at(20.31, 20.3))).toBeLessThan(0.5);
+    // Breaking the grab before contact skips the hook for the entire pass.
+    expect(Vector3.Distance(at(21.499, 13), at(21.501, 13))).toBeLessThan(0.15);
+    expect(Vector3.Distance(at(12), original)).toBeLessThan(0.001);
+    for (const exitAge of [1.549, 1.551]) {
+      pose.mockReturnValue({ ...stage, second: 20.82 + exitAge, exitAge, exitFrom: 18.75 });
+      sample(battle.time);
+      const leaving = point();
+      expect(Vector3.Distance(leaving, at(20.82 + exitAge, 13))).toBeLessThan(0.04);
+    }
+    pose.mockRestore();
     kraken.dispose();
   } finally {
     engine.dispose();

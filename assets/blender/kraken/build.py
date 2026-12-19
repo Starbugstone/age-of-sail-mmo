@@ -34,7 +34,7 @@ from motion import (
     lid_name,
     reach,
 )
-from pigment import paint
+from pigment import paint, roughness
 from sculpt import BASE, CUPS, EYES, build_skin, socket
 
 ROOT_DIR = HERE.parents[2]
@@ -159,7 +159,7 @@ def keyframes(rig):
     a.action_slot = slot
 
 
-def skin(rig, image):
+def skin(rig, image, wet):
     s = build_skin()
     mesh = bpy.data.meshes.new("Storm hunter")
     mesh.from_pydata([blender(v) for v in s.vertices], [], s.faces)
@@ -169,10 +169,20 @@ def skin(rig, image):
     labels = (BASE, CUPS, EYES)
     for name in labels:
         mat = bpy.data.materials.new(name)
-        mat.use_nodes = True
+        if not mat.node_tree:
+            mat.use_nodes = True
         mat.use_backface_culling = True
         bsdf = mat.node_tree.nodes.get("Principled BSDF")
-        bsdf.inputs["Roughness"].default_value = 0.22 if name == EYES else 0.43
+        if name == EYES:
+            bsdf.inputs["Roughness"].default_value = 0.21
+        else:
+            texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
+            texture.image = wet
+            texture.location = (-570, 0)
+            channels = mat.node_tree.nodes.new("ShaderNodeSeparateColor")
+            channels.location = (-260, 0)
+            mat.node_tree.links.new(texture.outputs["Color"], channels.inputs["Color"])
+            mat.node_tree.links.new(channels.outputs["Green"], bsdf.inputs["Roughness"])
         texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
         texture.image = image
         texture.location = (-350, 290)
@@ -224,13 +234,19 @@ def author():
         image = bpy.data.images.load(str(atlas))
         image.pack()
         image.filepath_raw = "//pigment.png"
+        surface = Path(work) / "roughness.png"
+        roughness(surface)
+        wet = bpy.data.images.load(str(surface))
+        wet.colorspace_settings.name = "Non-Color"
+        wet.pack()
+        wet.filepath_raw = "//roughness.png"
     scene = bpy.context.scene
     scene.render.fps = FPS
     scene.frame_start = 1
     scene.frame_end = FPS * SECONDS + 1
     rig = armature()
     keyframes(rig)
-    skin(rig, image)
+    skin(rig, image, wet)
     scene.frame_set(1)
     return scene
 

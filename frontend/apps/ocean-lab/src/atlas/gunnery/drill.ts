@@ -19,8 +19,7 @@ export interface Damage {
   brokenAt: number | null;
 }
 
-export interface Round {
-  target: number;
+export interface Ball {
   station: number;
   side: Side;
   aim: Aim;
@@ -34,28 +33,41 @@ export interface Round {
   hit: boolean;
 }
 
-export interface Drill {
-  selected: number;
-  aim: Aim;
+export interface Round extends Ball {
+  target: number;
+}
+
+export interface Magazine {
   charges: number;
   shot: number;
   hits: number;
   fired: number;
   reload: Record<Side, number[]>;
+}
+
+export interface Drill extends Magazine {
+  selected: number;
+  aim: Aim;
   damage: Damage[];
   salvo: Round[];
   landed: number;
 }
 
-export function startDrill(): Drill {
+export function magazine(count: number, charges = count): Magazine {
   return {
-    selected: 0,
-    aim: 'hull',
-    charges: tuning.ship.charges,
-    shot: tuning.ship.shot,
+    charges,
+    shot: count,
     hits: 0,
     fired: 0,
     reload: { port: battery.map(() => 0), starboard: battery.map(() => 0) },
+  };
+}
+
+export function startDrill(): Drill {
+  return {
+    ...magazine(tuning.ship.shot, tuning.ship.charges),
+    selected: 0,
+    aim: 'hull',
     damage: targets.map(() => ({ hull: 0, sail: 0, brokenAt: null })),
     salvo: [],
     landed: 0,
@@ -81,22 +93,41 @@ export function changeTarget(drill: Drill, delta: -1 | 1) {
   }
 }
 
-export function lay(heading: number, mark: Mark) {
+export function lay(heading: number, mark: Pick<Mark, 'bearing'>) {
   const side: Side = Math.sin(mark.bearing - heading) < 0 ? 'port' : 'starboard';
   const beam = heading + (side === 'port' ? -Math.PI / 2 : Math.PI / 2);
   const error = angleDelta(beam, mark.bearing) * degrees;
   return { side, error, bears: Math.abs(error) <= tuning.layDegrees };
 }
 
-export function readiness(drill: Drill, side: Side, now: number) {
-  const mark = targets[drill.selected]!;
+export function gunState(drill: Magazine, side: Side, now: number, distanceM: number) {
   const pieces = battery.map(({ gun }, i) => ({
-    reach: mark.distanceM <= gun.rangeM,
+    reach: distanceM <= gun.rangeM,
     wait: Math.max(0, drill.reload[side][i]! - now),
   }));
   const inRange = pieces.filter((gun) => gun.reach);
   const ready = Math.min(drill.charges, drill.shot, inRange.filter((gun) => gun.wait === 0).length);
-  return { pieces, ready, wait: Math.ceil(Math.min(...inRange.map((gun) => gun.wait))) };
+  return { pieces, ready, wait: inRange.length ? Math.ceil(Math.min(...inRange.map((gun) => gun.wait))) : 0 };
+}
+
+export function readiness(drill: Drill, side: Side, now: number) {
+  return gunState(drill, side, now, targets[drill.selected]!.distanceM);
+}
+
+export function discharge(mag: Magazine, side: Side, distanceM: number, now: number) {
+  const { pieces, ready } = gunState(mag, side, now, distanceM);
+  const rounds: Pick<Ball, 'station' | 'fired' | 'arrives' | 'damage'>[] = [];
+  for (const [i, { gun, station }] of battery.entries()) {
+    if (rounds.length === ready) break;
+    if (!pieces[i]!.reach || pieces[i]!.wait > 0) continue;
+    const fired = now + rounds.length * tuning.rippleSec;
+    rounds.push({ station, fired, arrives: fired + distanceM / tuning.flightMps, damage: gun.damage });
+    mag.reload[side][i] = fired + gun.reloadSec;
+  }
+  mag.fired += rounds.length;
+  mag.shot -= rounds.length;
+  mag.charges -= rounds.length;
+  return rounds;
 }
 
 /** A seeded, bounded error in target widths. Speed of turn matters at long range.
@@ -114,38 +145,30 @@ export function fire(drill: Drill, side: Side, now: number, heading: number, yaw
   const mark = targets[drill.selected]!;
   const aim = lay(heading, mark);
   if (side !== aim.side) return false;
-  const { pieces, ready } = readiness(drill, side, now);
-  if (!ready) return false;
+  const first = drill.fired;
+  const rounds = discharge(drill, side, mark.distanceM, now);
+  if (!rounds.length) return false;
   const shots: Round[] = [];
-  for (const [i, { gun, station }] of battery.entries()) {
-    if (shots.length === ready) break;
-    if (!pieces[i]!.reach || pieces[i]!.wait > 0) continue;
-    const fired = now + shots.length * tuning.rippleSec;
+  for (const round of rounds) {
+    const { fired } = round;
     const wide = clamp(aim.error, -tuning.layDegrees, tuning.layDegrees) - aim.error;
     const arc = wide / degrees + yaw * (fired - now);
-    const scatter = spread(drill.fired + shots.length) * (0.8 + mark.distanceM * (0.004 + Math.abs(yaw) * 0.06));
+    const scatter = spread(first + shots.length) * (0.8 + mark.distanceM * (0.004 + Math.abs(yaw) * 0.06));
     const offset = mark.distanceM * Math.sin(arc) + scatter;
     const hit = Math.abs(arc) < Math.PI / 3 && Math.abs(offset) <= (drill.aim === 'hull' ? 7.5 : 5);
     shots.push({
       side,
-      station,
+      ...round,
       heading,
       course: mark.bearing + arc + scatter / mark.distanceM,
       target: drill.selected,
       aim: drill.aim,
-      fired,
-      arrives: fired + mark.distanceM / tuning.flightMps,
       offset,
       hit,
-      damage: gun.damage,
     });
-    drill.reload[side][i] = fired + gun.reloadSec;
   }
   drill.salvo = shots;
   drill.landed = 0;
-  drill.fired += shots.length;
-  drill.shot -= shots.length;
-  drill.charges -= shots.length;
   return true;
 }
 

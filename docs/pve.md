@@ -96,6 +96,22 @@ Keep the first playable alpha centred on trading, exploration, visible players, 
 
 Group contracts let players help one another even if they log in at different times. A convoy might eventually have a shared objective and escort rewards; it does not need synchronized collision or combat. Keep individual cargo, rewards and wallet authoritative.
 
+## Local Kraken exercise
+
+[**Fight the Kraken**](armament.md#fight-the-kraken) gives one practice brig a fixed hunting ground. Its 720 m radius is measured from the first breach. A living ship escapes by crossing the boundary under sail, oars or its remaining momentum. Closing the tab discards the exercise. The [sighting](provenance/kraken.md) is a separate animation viewer.
+
+The encounter runs at the sailing model’s 30 Hz step. Each pass plays a 28-second action at a seeded pace. The first is a slam. A grab and a diving surge follow, then the sequence repeats. A new breach takes a single lead on the ship’s current course while the creature is submerged. The threatened area stays fixed after that. The warning changes from danger to clear as the brig moves. Below or at half strength the Kraken moves faster, adds four damage and shortens each warning by two seconds.
+
+| Attack | Initial warning | Damage before bracing | Threat |
+| --- | ---: | ---: | --- |
+| Slam | 8 s | 25 | 19 m around the wrist impact |
+| Grab | 9 s | 18 | 15 m around the hook, with a five-second hold |
+| Diving surge | 8 s | 30 | 72 m around the breach |
+
+Each tick advances the brig, resolves incoming rounds, checks for escape, completes any due repair and then applies a due attack. A winning shot takes precedence over escape and either takes precedence over a simultaneous blow. Fire orders consume ammunition immediately. A gun must be loaded, in range and on the correct side, with enough time left for its round to reach the exposed mantle. Hits use the committed firing solution. The display follows the resolved state even with reduced motion.
+
+The seed, help pause, example prize, combat clock and orders belong to the isolated practice tab. No player inventory, shared position or saved voyage is accepted or changed. The numbers are [tuning defaults](../shared/data/pve/kraken.json) for a local playtest. Network timing and rewards need separate validation.
+
 ## Deferred encounter example — Kraken (outside alpha)
 
 A server-scheduled attack windup, visible to all participants, gives captains a meaningful time window to choose an action: change position, brace, repair, fire, or retreat. The browser animates tentacles, cannon flashes, waves and damage effects immediately for cosmetic feedback. The server determines actual damage, action eligibility and outcomes. Consider reload intervals around 8–15 seconds and telegraphs around 6–10 seconds as initial tuning experiments, not fixed design. With 2–3 second polling, choose windows generous enough to cover polling delays, network jitter and accessibility needs. Timing must be based on received authoritative state; no action should require sub-second reaction to an unseen event.
