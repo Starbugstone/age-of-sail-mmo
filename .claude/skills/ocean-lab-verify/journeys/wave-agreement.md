@@ -14,12 +14,32 @@ failed (max height error 0.229 m, normal 0.075). Clean run: 0.0004 m and 0.0002,
 | # | What the probe does | Expected |
 | --- | --- | --- |
 | 1 | Compiles `shoreDepthGLSL` + `waveGLSL` in its own WebGL 2 context; transform feedback returns displaced position, normal and depth for four sea states × nine times up to 1 000 000 s × six points, over a synthetic float shore and phase atlas | shore depth matches; max height error < 4 mm, normal < 0.003; plus 384 samples around a hull at a large world origin (3 presets × radii 0/50/100/200 m × 32) whose triangle interpolation error must stay under 0.08 m RMS and 0.28 m max; prints "600 GPU samples vs inverse CPU surface" |
-| 2 | Opens `/?quality=low&paused=1&sea=storm&hud=0`, loses and restores the context | the captured canvas pixels are byte-identical; no console error; prints "Synthetic float shore and live context restoration passed." |
+| 2 | Opens `/?quality=low&paused=1&sea=storm&hud=0`, loses and restores the context | The captured canvas pixels are byte-identical. The probe proceeds to the grid checks. |
 | 3 | Reads the submitted ocean draw's grid centre at close and far zoom on Low, Medium and High | the full-band grid centre stays within 0.001 m of the hull at each of 12 draws (six preset selections × two zooms), and at zoom 1 the camera patch is at least 80 m out |
 
 On High the probe also switches to rough weather, checks that light rain perturbs the
 surface, then enables reduced motion. Ripples must drop to zero and swash must freeze.
-Swash resumes when reduced motion is disabled.
+Swash resumes when reduced motion is disabled. The probe prints "Synthetic float shore and
+live context restoration passed." only after **all** checks finish.
+
+## Storm ripple check
+
+At `02f24364` the 600 samples agreed within 0.27 mm and the restored frame matched. The
+grid loop then stopped at `packages/ocean/tests/webgl.js:464` with "Unexpected storm ripple
+uniform at high,0,0.91". The remaining grid, light rain and reduced-motion checks did not run.
+
+`sea=storm` sets the sky and rain. Without `windKn` the lab keeps the opening wind from
+`shared/data/ocean/lab-weather.json`. Check the actual wind and breaking strength with
+`$S/lab-eval.sh 'quality=high&paused=1&sea=storm&hud=0' 'return c.inspect().weather'`.
+On 2026-12-20, both the default and explicit `windKn=13` gave 13 kn, `breaking` 0.335
+and a High shader `rainAmount` of 0.91. With `windKn=35` the values were 35 kn,
+0.743 and 0. The water renderer fades ripples out as breaking reaches 0.72
+(`packages/ocean/src/ocean.ts`). The probe expects zero at the lower wind speed.
+
+In an isolated run with the original assertions, setting `windKn=35` on the storm URL and
+`windKn: 13` on the subsequent switch to rough weather let the entire probe pass, including
+the grid, light rain, reduced motion and swash checks. The checked-in probe still omits
+both wind settings.
 
 The unit test `covers the horizon with joined rings of consistently wound triangles` (`ocean.test.ts`, replaced the dense-patch test in 32f0827) checks a border of at least 24 km with no open edges. The transform-feedback comparison measures the analytic surface; distant triangle interpolation and shading detail are assessed in the matched stills.
 
