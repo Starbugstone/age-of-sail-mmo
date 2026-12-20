@@ -380,12 +380,12 @@ For a fixed step and a state snapshot run
   handles this itself (above); for a killed suite, probe or eval, `down.sh --runs` removes the
   orphan. A clip that was cut off keeps its frames: finish it with `RESUME=1` or
   `media.sh <name> --encode`, never by starting over.
-- **Docker address pools full.** A new project's lab fails at once with "failed to create network
-  …_default: all predefined address pools have been fully subnetted" (2026-12-16 and 2026-12-20:
-  31+ networks left by other projects; removing them is the maintainer's call). Start with
-  `LAB_SUBNET=10.246.61.0/26 $S/lab-up.sh`, a private subnet no `docker network inspect` shows in
-  use: it creates this project's `<project>_default` network on that subnet with the Compose
-  labels, so the backend services and the e2e runner join it and `down.sh` removes it.
+- **Docker address pools full.** If Docker reports "all predefined address pools have been fully
+  subnetted", check existing networks with `docker network inspect` and choose an unused private
+  subnet. For example, run `LAB_SUBNET=10.246.61.0/26 $S/lab-up.sh` if that range is free.
+  The script creates the project's network before `npm ci`, so this works on a fresh checkout.
+  It reuses an existing network and only cleans up its own new network if setup fails before
+  the lab starts. Once the lab is up, use `$S/down.sh` to remove its containers and network.
 - **Cold Vite pre-bundle.** On a fresh `npm ci` the first page load can make Vite pre-bundle a
   dependency again, and the health check fails on "504 (Outdated Optimize Dep)" (seen 2026-12-15 on a
   review base and 2026-12-20 on a fresh worktree). `lab-up.sh` checks a second time before failing;

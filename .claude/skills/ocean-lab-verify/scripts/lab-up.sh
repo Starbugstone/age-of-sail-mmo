@@ -24,6 +24,18 @@ echo "checkout  $ROOT @ $(git rev-parse --short HEAD)"
 echo "project   $COMPOSE_PROJECT_NAME"
 
 make --no-print-directory init
+# The npm ci one-off needs the project network too. Create it before the first
+# Compose run when the caller supplied a subnet because Docker's pools are full.
+net="${COMPOSE_PROJECT_NAME}_default"
+if [ -n "${LAB_SUBNET:-}" ] && ! docker network inspect "$net" >/dev/null 2>&1; then
+  echo "network   $net on $LAB_SUBNET"
+  created_network=$(docker network create --subnet "$LAB_SUBNET" \
+    --label com.docker.compose.network=default \
+    --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
+    --label "com.docker.compose.version=$(docker compose version --short)" "$net")
+  # On a failed install, release only the network created by this invocation.
+  trap 'docker network rm "$created_network" >/dev/null 2>&1 || true' EXIT
+fi
 if [ ! -d frontend/node_modules ] || node_modules_stale; then
   echo "frontend/node_modules missing or older than package-lock.json: npm ci in the container (one to three minutes)"
   running=$("${DC[@]}" --profile lab ps -q --status running ocean-lab 2>/dev/null)
@@ -52,18 +64,8 @@ if windows_reserved_port "$LAB_PORT"; then
   echo "(netsh.exe int ipv4 show excludedportrange protocol=tcp)." >&2
   exit 1
 fi
-# When every default address pool is taken, Compose cannot create the project network ("all
-# predefined address pools have been fully subnetted"). Create it on the caller's subnet with the
-# labels Compose expects, so Compose adopts it and down.sh removes it.
-net="${COMPOSE_PROJECT_NAME}_default"
-if [ -n "${LAB_SUBNET:-}" ] && ! docker network inspect "$net" >/dev/null 2>&1; then
-  echo "network   $net on $LAB_SUBNET"
-  docker network create --subnet "$LAB_SUBNET" \
-    --label com.docker.compose.network=default \
-    --label "com.docker.compose.project=$COMPOSE_PROJECT_NAME" \
-    --label "com.docker.compose.version=$(docker compose version --short)" "$net" >/dev/null
-fi
 make --no-print-directory lab-up
+trap - EXIT # The running lab now owns the network. down.sh removes it.
 exec 9>&- # Docker has bound the port: let the next worktree choose.
 # A cold dev server can pre-bundle a dependency again during the first page load; the check then
 # fails on "504 (Outdated Optimize Dep)" and the second load is clean (2026-12-15, 2026-12-20).
