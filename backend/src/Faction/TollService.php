@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Faction;
 
 use App\Captain\CaptainStore;
+use App\Duel\Patrols;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
 use App\Economy\LedgerLine;
@@ -31,6 +32,7 @@ final class TollService
         private readonly Shipping $shipping,
         private readonly MarketService $market,
         private readonly TollRules $rules,
+        private readonly Patrols $patrols,
     ) {
     }
 
@@ -93,10 +95,11 @@ final class TollService
                 if ($standing['reputation'] < 0 || null === ($position = $this->movement->tollPosition($id, $epoch))) {
                     return null;
                 }
-                [$pose, $now] = $position;
+                [$pose, $now, $ship, $duel] = $position;
                 $ms = (int) $now->format('Uv');
                 $terms = $this->rules->terms;
-                $contacts = $this->rules->patrols($this->shipping->nearbyFleet($pose, $ms), $ms);
+                $fleet = $this->shipping->nearbyFleet($pose, $ms);
+                $contacts = $this->rules->patrols($fleet, $ms);
                 [$event, $candidate, $safe] = $this->inspect($id, $contacts, $ms, true);
                 if (null === $answer) {
                     if (null !== $event || null === $candidate) {
@@ -109,6 +112,7 @@ final class TollService
                     return null;
                 }
                 $pay = 'pay' === $answer['action'];
+                $crews = $pay ? null : $this->patrols->crews($ship, $fleet, $answer['targetId'], $ms);
                 $state = $this->captains->loadLocked($captain, $account['name']);
                 $debit = $pay ? $event['amountMinor'] : 0;
                 $effects = new Effects(
@@ -116,10 +120,14 @@ final class TollService
                     receipt: ['action' => $answer['action'], 'patrol' => $event['name'], 'amountMinor' => $debit, 'purseMinor' => $state->purseMinor - $debit],
                     ledger: $pay ? [LedgerLine::silver(-$debit, 'sink:toll')] : [],
                 );
+                $fight = $this->patrols->engage($state, $ship, $duel, $crews, $ms);
                 $changes = $pay ? ['status' => 'paid', 'until_ms' => $ms + $terms['safePassageMs']] : ['status' => 'refuse'];
+                if ($fight) {
+                    $changes['until_ms'] = max($event['issuedMs'] + $terms['sameShipMs'], $this->patrols->nextDemand($fight['endMs']));
+                }
                 $db->update('pirate_toll', $changes, ['captain_id' => $id, 'npc_id' => -$answer['targetId']]);
 
-                return $this->market->settleToll($state, $effects, $key, $now);
+                return $this->market->settleToll($state, $effects, $key, $now, $fight);
             });
         } catch (RetryableException) {
             throw new MarketRefusal('busy', 'Sea traffic is busy. Retry the toll.', 503);

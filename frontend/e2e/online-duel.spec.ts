@@ -138,7 +138,45 @@ async function decisiveVolley(a: Awaited<ReturnType<typeof openHelm>>, b: Awaite
   }
 }
 
+test('a refused toll starts a live patrol while the paying captain stays clear', async ({ browser }, testInfo) => {
+  test.skip(mode !== 'patrol');
+  const a = await openHelm(browser, 1);
+  try {
+    const { page } = a;
+    const refuse = page.getByRole('button', { name: 'Refuse toll' });
+    await expect(refuse).toBeVisible(wait);
+    const response = page.waitForResponse((r) => r.url().endsWith('/movement/factions/toll') && r.ok());
+    await refuse.click();
+    const { duel } = (await (await response).json()) as DuelReceipt;
+    expect(duel.opponentId).toBe(-136459);
+    const helm = page.getByTestId('duel-helm');
+    await expect(helm).toHaveAttribute('data-opponent', 'pirate');
+    await expect(page.getByTestId('patrol-escape')).toContainText('Sail clear');
+    await expect(page.getByTestId('duel-fire')).toBeDisabled();
+    await expect(helm).toHaveAttribute('data-phase', 'fighting', { timeout: 24000 });
+    await expect(page.getByTestId('duel-own')).not.toHaveText('100', { timeout: 50000 });
+    await expect(page.getByTestId('npc-ship-136459')).toHaveCount(1);
+    await page.screenshot({ path: testInfo.outputPath('patrol-phone.png') });
+    expect(a.errors).toEqual([]);
+  } finally {
+    await a.context.close();
+  }
+  const b = await openHelm(browser, 0);
+  try {
+    const { page } = b;
+    const pay = page.getByRole('button', { name: 'Pay toll' });
+    await expect(pay).toBeVisible(wait);
+    await pay.click();
+    await expect(page.getByRole('region', { name: 'Voyage log' })).toContainText('safe passage');
+    await expect(page.getByTestId('duel-helm')).toHaveCount(0);
+    expect(b.errors).toEqual([]);
+  } finally {
+    await b.context.close();
+  }
+});
+
 test('two captains consent before ammunition or hull changes', async ({ browser }, testInfo) => {
+  test.skip(mode === 'patrol');
   const [a, b] = await Promise.all([openHelm(browser, 0), openHelm(browser, 1)]);
   const crew = [a, b];
   try {

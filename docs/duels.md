@@ -6,6 +6,8 @@ The [Phase 10 trial](living-world-plan.md#phase-10-1v1-pvp-spike-gated) tests co
 
 ## Entry and exit
 
+These are the rules for two human captains. [Pirates and convoy escorts](npc-combat.md) use the same guns and movement plans with a separate start, escape and withdrawal policy. A pursuit can interrupt an invitation. It never accepts one on either captain’s behalf.
+
 - Both ships need live leases, crews that can serve their fitted guns and at least one unopened ammunition bundle. Each must belong to a different signed-in account. Guests, offline passages, anchored ships, crews with fishing gear out and captains ashore are ineligible.
 - The server checks both positions at invitation and acceptance. The separation must be at most 500 m. The existing [shelter policy](piracy.md) protects ports, bays and coastal waters. The same check applies throughout the duel.
 - The sender can cancel and the recipient can decline during the 30-second offer. Neither can start a second duel while one is outstanding. A 60-second pause follows resolution. It applies to both ships after acceptance, and only the sender when an offer ends without acceptance. A captain on cooldown cannot send or receive a new challenge, even from a third ship. A pending invite cannot stop someone fishing, anchoring, leaving or starting a voyage. These actions interrupt the offer.

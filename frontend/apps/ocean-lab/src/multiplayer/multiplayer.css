@@ -98,10 +98,12 @@ body:has(.sailing .atlas.full, .sailing.compact.hunting) .mp-badge[data-tone='li
   border-color: #9bd6c8;
   background: #0c393ded;
 }
-.mp-captain-label[data-faction='Pirates'] {
+.mp-captain-label[data-faction='Pirates'],
+.mp-captain-label[data-attacking] {
   color: #ffb59e;
 }
-.mp-captain-label[data-faction='Pirates'] .mp-guest-tag {
+.mp-captain-label[data-faction='Pirates'] .mp-guest-tag,
+.mp-captain-label[data-attacking] .mp-guest-tag {
   color: #ffdfcf;
   border-color: #f59976;
   background: #561f1cec;

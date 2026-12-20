@@ -37,6 +37,54 @@ final class DuelLockTest extends KernelTestCase
         return array_map(static fn (string $reply): array => Json::decode($reply), ParallelWorkers::run('duel-worker.php', $jobs));
     }
 
+    public function testSimultaneousRefusalsAndIndependentNpcShotsDebitOneBundle(): void
+    {
+        self::bootKernel();
+        /** @var Connection $default */
+        $default = self::getContainer()->get('doctrine.dbal.default_connection');
+        $db = DriverManager::getConnection($default->getParams());
+        $at = 1797163200;
+        $offset = $at - self::T;
+        $tag = bin2hex(random_bytes(6));
+        $db->executeStatement("INSERT INTO user_account (email, display_name, password, roles, created_at, email_verified_at) VALUES (?, ?, 'x', '[]', UTC_TIMESTAMP(), UTC_TIMESTAMP())", ['patrol-'.$tag.'@example.test', 'Ship '.$tag]);
+        $user = (int) $db->lastInsertId();
+        try {
+            $actor = KrakenFleet::outfit($db, $user, new Pose(110122, -209138, deg2rad(145), 0), $at * 1000);
+            self::race([self::job($actor, 'join', $offset)]);
+            $db->insert('pirate_toll', [
+                'captain_id' => $actor->captainId, 'npc_id' => 136459, 'issued_ms' => $at * 1000, 'deadline_ms' => ($at + 45) * 1000,
+                'amount_minor' => 848, 'status' => 'open', 'until_ms' => ($at + 180) * 1000,
+            ]);
+            $refuse = self::job($actor, 'refuse', $offset);
+            [$one, $two] = self::race([$refuse, $refuse]);
+            self::assertSame($one, $two);
+            self::assertSame(-136459, $one['duel']['opponentId']);
+            $id = $one['duel']['id'];
+            self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM duel d JOIN movement_actor m ON m.id = d.challenger_id WHERE m.captain_id = ?', [$actor->captainId]));
+            $shot = ['order' => 'fire', 'id' => $id, 'side' => 'starboard', 'revision' => 1];
+            $first = self::job($actor, $shot + ['commandId' => 'patrol-race-shoot-01'], $offset + 16);
+            $second = self::job($actor, $shot + ['commandId' => 'patrol-race-shoot-02'], $offset + 16);
+            [$a, $b, $aAgain, $bAgain] = self::race([$first, $second, $first, $second, self::job($actor, 'sync', $offset + 16)]);
+            self::assertSame($a, $aAgain);
+            self::assertSame($b, $bAgain);
+            self::assertSame(['duel_stale'], array_column([$a, $b], 'error'));
+            self::assertSame([1], array_column([$a, $b], 'opened'));
+            self::assertSame(1, (int) $db->fetchOne('SELECT COUNT(*) FROM duel_action_receipt WHERE duel_id = ?', [$id]));
+            self::assertSame(1, (int) $db->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'duel_ammo' AND JSON_VALUE(response, '$.duelId') = ?", [$id]));
+            $poll = self::job($actor, 'sync', $offset + 20);
+            [$p, $q] = self::race([$poll, $poll]);
+            self::assertSame($p['duel'], $q['duel']);
+            self::assertSame(88, $p['duel']['hull']);
+            self::assertSame(86, $p['duel']['opponentHull']);
+            self::assertSame(7, $p['duel']['reserve']);
+            self::assertCount(2, $p['duel']['volleys']);
+            self::assertSame([], (new LedgerAudit($db, Captains::catalog()))->check((int) $actor->captainId, (int) $actor->captainId));
+        } finally {
+            $db->delete('user_account', ['id' => $user]);
+            $db->close();
+        }
+    }
+
     public function testCrossedInvitesConcurrentAcceptanceAndOpposingDuplicateShots(): void
     {
         self::bootKernel();

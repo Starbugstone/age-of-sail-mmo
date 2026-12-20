@@ -16,21 +16,25 @@ const entries = computed(() => resolvedShots(props.log, lastImpact(props.duel)))
       <h2>Gunnery log</h2>
       <button autofocus type="button" @click="dialog?.close()">Close</button>
     </header>
-    <p>How did each broadside feel? Ratings stay in this tab until you dismiss the result or reload.</p>
-    <strong role="status"
+    <p v-if="duel.npc?.escort">{{ duel.npc.escort.name }} came to your aid.</p>
+    <p v-if="!duel.npc">
+      How did each broadside feel? Ratings stay in this tab until you dismiss the result or reload.
+    </p>
+    <strong v-if="!duel.npc" role="status"
       ><template v-if="scores.size">{{ unfair }} felt unfair · {{ scores.size }} rated · </template
       >{{ entries.length - scores.size }} unrated</strong
     >
     <ol>
       <li v-for="v in entries" :key="v.seq">
         <span :id="'duel-shot-' + v.seq"
-          >{{ shotReport(v, duel.opponentId, duel.resolvedMs) }}
+          >{{ shotReport(v, duel.opponentId, duel.resolvedMs, duel.resolvedMs, duel.npc?.escort?.id) }}
           <small
             >+{{ Math.round((v.atMs - duel.startMs) / 1000) }} s · {{ v.side }} ·
             {{ Math.round(Math.hypot(v.from.x - v.target.x, v.from.z - v.target.z)) }} m</small
           >
         </span>
         <button
+          v-if="!duel.npc"
           type="button"
           aria-label="Fair"
           :aria-describedby="'duel-shot-' + v.seq"
@@ -40,6 +44,7 @@ const entries = computed(() => resolvedShots(props.log, lastImpact(props.duel)))
           Fair
         </button>
         <button
+          v-if="!duel.npc"
           type="button"
           aria-label="Unfair"
           :aria-describedby="'duel-shot-' + v.seq"

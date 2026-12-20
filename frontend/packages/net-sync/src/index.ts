@@ -1,11 +1,13 @@
 export { angleDelta, wrapAngle } from './angles';
-export { isDuel, isDuelReceipt, type Duel, type DuelOrder, type DuelReceipt, type Volley } from './duel';
+export type { Duel, DuelOrder, DuelReceipt, NpcCombat, Volley } from './duel';
 export { DEFAULT_CLOCK_OPTIONS, ServerClock, type ServerClockOptions } from './clock';
 export { reconcileOwner, type OwnerCorrection, type OwnerPose } from './owner';
 export {
   ACTOR_KINDS,
   INTENT_OUTCOMES,
   isCommandId,
+  isDuel,
+  isDuelReceipt,
   isJoinId,
   isNewerPlan,
   MAX_ACTOR_NAME_LENGTH,

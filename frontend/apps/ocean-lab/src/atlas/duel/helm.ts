@@ -1,12 +1,60 @@
-import { angleDelta, wrapAngle } from '@aos/contracts';
+import { angleDelta, wrapAngle, type Vec2 } from '@aos/contracts';
 import { evaluatePlan, type Duel, type MovementPlan, type Volley } from '@aos/net-sync';
 import rules from '@shared/data/pve/duel.json';
 import gunnery from '@shared/data/pve/gunnery.json';
+import patrol from '@shared/data/pve/npc-combat.json';
 
 export const seconds = (deadline: number, now: number) => Math.max(0, Math.ceil((deadline - now) / 1000));
 
 function course(rad: number) {
   return String(Math.round((wrapAngle(rad) * 180) / Math.PI) % 360).padStart(3, '0') + '°';
+}
+
+export function patrolAdvice(d: Duel, own: Vec2, bearing: number, range: number, now: number, stamped: number) {
+  const n = d.npc;
+  if (!n) return;
+  const dx = own.x - n.origin.x,
+    dz = own.z - n.origin.z;
+  const sailed = Math.hypot(dx, dz);
+  const toEdge = n.leashM - sailed;
+  const toRange = n.escapeRangeM - range;
+  const stale = now - stamped > 3500;
+  const lead = seconds(stamped + n.warningMs, now);
+  const reload = seconds(stamped + n.reloadMs, now);
+  const aiming =
+    n.warningMs >= 0 &&
+    !stale &&
+    (d.phase === 'fighting' || stamped + n.warningMs - now <= patrol.warningMs) &&
+    n.tactic !== 'retreat';
+  const ally = n.escort && !n.escort.withdrawn && !stale ? evaluatePlan(n.escort.plan, now) : undefined;
+  const escort = ally
+    ? {
+        heading: course(Math.atan2(ally.x - own.x, ally.z - own.z)),
+        metres: Math.round(Math.hypot(ally.x - own.x, ally.z - own.z)),
+      }
+    : undefined;
+  const enemy = n.role === 'pirate' ? 'Pirate' : 'Escort';
+  let tactic = enemy + ' in pursuit';
+  if (stale) tactic = 'Checking course…';
+  else if (n.tactic === 'retreat') tactic = enemy + ' breaking off';
+  else if (aiming) tactic = lead ? 'Enemy guns trained · ' + lead + ' s' : 'Enemy guns trained';
+  else if (d.phase === 'countdown') tactic = escort ? 'Escort coming to your aid' : 'Head start · Make sail';
+  else if (n.tactic === 'reload') tactic = enemy + ' reloading' + (reload ? ' · ' + reload + ' s' : '');
+  else if (n.tactic === 'broadside') tactic = enemy + ' turning to fire';
+  // Either boundary ends pursuit. Near the starting point, sail away from
+  // the attacker rather than following changes of bearing over a few metres.
+  const forward = dx * Math.sin(bearing) + dz * Math.cos(bearing);
+  const across = dx * Math.cos(bearing) - dz * Math.sin(bearing);
+  // Avoid recommending a turn straight into the attacking ship.
+  const useEdge = toEdge < toRange && sailed > 25 && forward < 0.8 * sailed;
+  const distance =
+    toEdge <= 0
+      ? 0
+      : useEdge
+        ? toEdge
+        : Math.min(toRange, forward + Math.sqrt(Math.max(0, n.leashM ** 2 - across ** 2)));
+  const heading = course(useEdge ? Math.atan2(dx, dz) : bearing + Math.PI);
+  return { tactic, aiming, heading, metres: Math.max(0, Math.ceil(distance)), stale, escort };
 }
 
 /** Give a bearing between polls using the two accepted courses. The server
@@ -21,7 +69,7 @@ export function sight(d: Duel, plan: MovementPlan, opponent: MovementPlan | unde
   const error = bearing === undefined ? d.errorDeg : (angleDelta(beam, bearing) * 180) / Math.PI;
   const ammo = d.reserve + d.pairs * rules.roundsPerPair;
   const stale = now - stamped > 3500;
-  const ready = d.phase === 'fighting' && now < d.endMs && !stale && !!target && ammo > 0;
+  const ready = d.phase === 'fighting' && now < d.endMs && !stale && !!target && ammo > 0 && d.maxRangeM > 0;
   // Reloads belong to one battery. Never promise that a newly exposed bank
   // has the same number of loaded guns as the other side.
   const loaded = side === d.side ? d.ready : 0;
@@ -31,10 +79,12 @@ export function sight(d: Duel, plan: MovementPlan, opponent: MovementPlan | unde
   const lead = target && evaluatePlan(opponent!, now + Math.ceil(flight * 1000));
   const leadAngle = lead && angleDelta(beam, Math.atan2(lead.x - own.x, lead.z - own.z));
   const aligned = leadAngle !== undefined && Math.abs((leadAngle * 180) / Math.PI) <= gunnery.layDegrees;
-  const safeAim = aligned && Math.abs(error) <= rules.fireArcDeg && range <= d.maxRangeM;
+  const safeAim = d.maxRangeM > 0 && aligned && Math.abs(error) <= rules.fireArcDeg && range <= d.maxRangeM;
   const reload = seconds(stamped + d.reloadMs, now);
   let advice: string;
   if (stale || !target) advice = 'Checking position…';
+  else if (d.npc && !d.maxRangeM) advice = 'No guns';
+  else if (d.npc && !ammo) advice = 'Out of shot';
   else if (d.phase === 'countdown') advice = 'Stand by';
   else if (now >= d.endMs) advice = 'Cease fire';
   else if (!ammo) advice = 'Out of shot';
@@ -48,6 +98,7 @@ export function sight(d: Duel, plan: MovementPlan, opponent: MovementPlan | unde
   else advice = 'Uncertain shot';
   return {
     side,
+    patrol: bearing === undefined ? undefined : patrolAdvice(d, own, bearing, range, now, stamped),
     loaded,
     advice,
     ammo,
@@ -97,16 +148,23 @@ export function resolvedShots(volleys: Volley[], cutoff: number): Volley[] {
   });
 }
 
-export function shotReport(shot: Volley, opponentId: number, confirmed: number, visible = confirmed) {
+export function shotReport(
+  shot: Volley,
+  opponentId: number,
+  confirmed: number,
+  visible = confirmed,
+  escortId?: number,
+) {
   const ours = shot.actorId !== opponentId;
+  const escort = shot.actorId === escortId;
   const through = Math.min(confirmed, visible);
   const damage = shot.rounds.reduce((sum, r) => sum + (r.dueMs <= through ? r.damage : 0), 0);
   const done = through >= landedAt(shot);
-  if (damage) return (ours ? 'Hit' : 'Hull hit') + ' · −' + damage + (done ? '' : '…');
-  if (done) return ours ? 'Your shots missed' : 'Enemy missed';
+  if (damage) return (escort ? 'Escort hit' : ours ? 'Hit' : 'Hull hit') + ' · −' + damage + (done ? '' : '…');
+  if (done) return escort ? 'Escort missed' : ours ? 'Your shots missed' : 'Enemy missed';
   if (shot.rounds.some((r) => r.dueMs <= visible && r.damage)) return ours ? 'Impact…' : 'Hull struck…';
   if (shot.rounds.some((r) => r.dueMs <= visible)) return 'Splash…';
-  return ours ? 'Broadside away' : 'Incoming fire';
+  return escort ? 'Escort fired' : ours ? 'Broadside away' : 'Incoming fire';
 }
 
 /** Match the counters to the rendered ripple. A late defender can already
@@ -133,7 +191,7 @@ export function scoreboard(d: Duel, confirmed: number, now: number, impacts: Rea
       seq: v.seq,
       incoming,
       landed: Math.min(visible, confirmed) >= end,
-      label: shotReport(v, d.opponentId, confirmed, visible),
+      label: shotReport(v, d.opponentId, confirmed, visible, d.npc?.escort?.id),
     });
   }
   return { own: Math.min(own, rules.hull), other: Math.min(other, rules.hull), recent: [...recent.values()] };

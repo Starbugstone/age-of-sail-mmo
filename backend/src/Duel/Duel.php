@@ -9,7 +9,8 @@ use App\Movement\MovementException;
 use App\Movement\Pose;
 
 /**
- * Two consenting captains, a short signalling period, and practice damage only.
+ * The owner's practice fight. A second player must accept. A scheduled crew
+ * enters only after a deliberate faction order.
  *
  * @phpstan-import-type Round from Rules
  *
@@ -35,6 +36,7 @@ final class Duel
         public int $seq = 0,
         public array $volleys = [],
         public array $pending = [],
+        public ?Pursuit $npc = null,
     ) {
     }
 
@@ -44,6 +46,9 @@ final class Duel
         unset($state['origins']);
         $state['challenger'] = Duelist::restore($state['challenger']);
         $state['defender'] = Duelist::restore($state['defender']);
+        if (isset($state['npc'])) {
+            $state['npc'] = Pursuit::restore($state['npc']);
+        }
 
         $state['id'] = $id;
 
@@ -56,6 +61,11 @@ final class Duel
         unset($state['id']);
         $state['challenger'] = $this->challenger->record();
         $state['defender'] = $this->defender->record();
+        if ($this->npc) {
+            $state['npc'] = $this->npc->record();
+        } else {
+            unset($state['npc']);
+        }
 
         return json_encode($state, JSON_THROW_ON_ERROR | JSON_PRESERVE_ZERO_FRACTION);
     }
@@ -65,18 +75,35 @@ final class Duel
         return match ($actor) {
             $this->challenger->plan->actorId => $this->challenger,
             $this->defender->plan->actorId => $this->defender,
+            $this->npc?->escort?->plan->actorId => $this->npc->escort,
             default => throw MovementException::of('duel_closed'),
         };
     }
 
     private function opponent(Duelist $ship): Duelist
     {
-        return $ship === $this->challenger ? $this->defender : $this->challenger;
+        return $ship === $this->defender ? $this->challenger : $this->defender;
     }
 
     public function accepted(): bool
     {
         return $this->startMs > 0 && !$this->resolvedMs;
+    }
+
+    /** @return array<int,array{plan:\App\Movement\Plan,hullId:string}> keyed by the public negative actor ID */
+    public function diversions(): array
+    {
+        if (!$this->npc || !$this->accepted()) {
+            return [];
+        }
+        $ships = [];
+        foreach ([$this->defender, $this->npc->escort] as $ship) {
+            if ($ship && !$ship->result) {
+                $ships[$ship->plan->actorId] = ['plan' => $ship->plan, 'hullId' => $ship->hullId];
+            }
+        }
+
+        return $ships;
     }
 
     private function phase(int $now): string
@@ -94,6 +121,8 @@ final class Duel
         if (!$this->resolvedMs) {
             $this->throughMs = $at;
             $this->resolvedMs = $at;
+            // Keep the volley history for display. No later impact can resolve.
+            $this->pending = [];
             $this->challenger->result = $result;
             $this->defender->result = $other ?? $result;
             ++$this->cursor;
@@ -111,10 +140,31 @@ final class Duel
         if ($this->resolvedMs || $now < $this->throughMs) {
             return;
         }
+        // Take decisions at fixed instants even after a delayed poll. Complete
+        // all earlier impacts and safety crossings before each new broadside.
+        $npc = $this->npc;
+        while ($npc && $npc->nextMs <= $now) {
+            $this->advanceTo($rules, $npc->nextMs);
+            if ($this->resolvedMs) {
+                return;
+            }
+            $npc->decide($rules, $this, $this->throughMs);
+            ++$this->cursor;
+        }
+        $this->advanceTo($rules, $now);
+    }
+
+    private function cutoff(Rules $rules): int
+    {
+        return $this->npc?->retreatMs ? min($this->endMs, $this->npc->retreatMs + $rules->npc['retreatMs']) : $this->endMs;
+    }
+
+    private function advanceTo(Rules $rules, int $now): void
+    {
         $a = $this->challenger;
         $b = $this->defender;
-        $until = min($a->leaseMs, $b->leaseMs);
-        $end = $this->endMs ?: $this->expiresMs;
+        $until = $this->npc ? $a->leaseMs : min($a->leaseMs, $b->leaseMs);
+        $end = $this->cutoff($rules) ?: $this->expiresMs;
         $through = min($now, $until, $end, $a->shelterMs ?: PHP_INT_MAX, $b->shelterMs ?: PHP_INT_MAX);
         $times = [$through => []];
         $moving = max($a->plan->endMs, $b->plan->endMs);
@@ -135,17 +185,37 @@ final class Duel
 
         ksort($times);
         foreach ($times as $at => $rounds) {
-            $this->throughMs = $at;
             $pa = $a->plan->evaluate($at);
             $pb = $b->plan->evaluate($at);
+            $escaped = $this->npc && $this->npc->clear($rules, $pa, $pb);
+            if ($escaped) {
+                // Narrow this last interval to a millisecond. An escape just
+                // before impact or lease expiry must survive a delayed poll.
+                $from = $this->throughMs;
+                while ($from + 1 < $at) {
+                    $mid = intdiv($from + $at, 2);
+                    if ($this->npc->clear($rules, $a->plan->evaluate($mid), $b->plan->evaluate($mid))) {
+                        $at = $mid;
+                    } else {
+                        $from = $mid;
+                    }
+                }
+                $pa = $a->plan->evaluate($at);
+                $pb = $b->plan->evaluate($at);
+            }
+            $this->throughMs = $at;
             if ($at >= $until) {
                 $this->finish($at, 'disconnected');
-            } elseif ($at >= $end) {
+            } elseif ($at >= $end && !$this->npc) {
                 $this->finish($at, $this->startMs ? 'draw' : 'expired');
-            } elseif (($at === $through || $rounds) && ((0 !== $a->shelterMs && !$rules->waters->allows($pa))
+            } elseif (($at === $through || $rounds || $this->npc) && ((0 !== $a->shelterMs && !$rules->waters->allows($pa))
                 || (0 !== $b->shelterMs && !$rules->waters->allows($pb)))) {
                 $this->finish($at, 'sheltered');
-            } elseif ($this->startMs && hypot($pa->x - $pb->x, $pa->z - $pb->z) >= $rules->duel['escapeRangeM']) {
+            } elseif ($at >= $end) {
+                $this->finish($at, $this->npc?->retreatMs ? 'victory' : 'draw');
+            } elseif ($escaped) {
+                $this->finish($at, $this->npc->retreatMs ? 'victory' : 'escaped');
+            } elseif (!$this->npc && $this->startMs && hypot($pa->x - $pb->x, $pa->z - $pb->z) >= $rules->duel['escapeRangeM']) {
                 $away = self::outward($pa, $pb, $a, $at) >= self::outward($pb, $pa, $b, $at);
                 $this->finish($at, $away ? 'escaped' : 'withdrew', $away ? 'withdrew' : 'escaped');
             }
@@ -173,7 +243,7 @@ final class Duel
 
                 return;
             }
-            if ($at === $lastRound && !$a->pairs && !$b->pairs && !$a->reserve && !$b->reserve) {
+            if (!$this->npc && $at === $lastRound && !$a->pairs && !$b->pairs && !$a->reserve && !$b->reserve) {
                 $this->finish($at, 'draw');
 
                 return;
@@ -270,10 +340,10 @@ final class Duel
             'outgoing' => $ship === $this->challenger, 'opponentId' => $other->plan->actorId, 'opponentName' => $other->name,
             'opponentSails' => $other->plan->intent->sails, 'opponentRowing' => $other->plan->intent->rowing,
             'invitedMs' => $this->invitedMs, 'expiresMs' => $this->expiresMs, 'startMs' => $this->startMs,
-            'endMs' => $this->endMs, 'resolvedMs' => $this->resolvedMs, 'result' => $ship->result,
+            'endMs' => $this->cutoff($rules), 'resolvedMs' => $this->resolvedMs, 'result' => $ship->result,
             'hull' => $ship->hull, 'opponentHull' => $other->hull, 'fired' => $ship->fired, 'hits' => $ship->hits,
             'reserve' => $ship->reserve, 'pairs' => $ship->pairs, 'volleys' => $this->volleys,
             'canFire' => 'fighting' === $phase && $aim['ready'] > 0 && abs($aim['errorDeg']) <= $rules->duel['fireArcDeg'],
-        ] + $aim;
+        ] + $aim + ($this->npc ? ['npc' => $this->npc->snapshot($rules, $this->defender, $this->resolvedMs ?: $now)] : []);
     }
 }

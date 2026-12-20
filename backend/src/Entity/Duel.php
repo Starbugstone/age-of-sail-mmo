@@ -7,7 +7,7 @@ namespace App\Entity;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
-/** DBAL locks the two small ship records together. Deleting either actor also erases the duel. */
+/** A private NPC defender has no movement actor. Deleting either human actor erases the fight. */
 #[ORM\Entity(readOnly: true)]
 #[ORM\Index(name: 'idx_duel_expires', columns: ['expires_ms'])]
 #[ORM\Index(name: 'idx_duel_challenger', columns: ['challenger_id'])]
@@ -24,8 +24,8 @@ class Duel
     private MovementActor $challenger;
 
     #[ORM\ManyToOne]
-    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
-    private MovementActor $defender;
+    #[ORM\JoinColumn(onDelete: 'CASCADE')]
+    private ?MovementActor $defender;
 
     #[ORM\Column(type: Types::BIGINT)]
     private int $expiresMs = 0;
@@ -37,7 +37,7 @@ class Duel
     #[ORM\Column(type: Types::JSON)]
     private array $state = [];
 
-    private function __construct(MovementActor $challenger, MovementActor $defender)
+    private function __construct(MovementActor $challenger, ?MovementActor $defender)
     {
         $this->challenger = $challenger;
         $this->defender = $defender;

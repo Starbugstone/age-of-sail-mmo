@@ -1,0 +1,16 @@
+{
+  "countdownMs": 15000,
+  "fightMs": 240000,
+  "decisionMs": 2000,
+  "warningMs": 4000,
+  "escapeRangeM": 1100,
+  "leashM": 900,
+  "escortRangeM": 800,
+  "engageM": 395,
+  "clearanceM": 75,
+  "retreatHull": 35,
+  "retreatMs": 12000,
+  "loadPermille": 250,
+  "gunPairs": 3,
+  "ammunitionPairs": 6
+}

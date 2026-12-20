@@ -26,6 +26,7 @@ import {
 import type { SeaState, RosterEntry, KrakenReport, KrakenReceipt, MovementPlan, Duel } from '@aos/net-sync';
 import { heldMotion, sharedSea } from './onlineKraken/scene';
 import { duelScene } from './duel/scene';
+import { PatrolFleet } from './duel/patrol';
 import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy, SurfacePulses } from '@aos/ocean';
 import {
@@ -363,7 +364,7 @@ export async function sail(
             sampler: ocean.sampler,
             audio,
             origin,
-            peer: (id) => session?.visual(id),
+            peer: (id) => (id < 0 ? merchants.visual(id) : session?.visual(id)),
             impact: (duelId, seq, dueMs) => ui.duelImpact?.(duelId, seq, dueMs),
           },
           rig,
@@ -464,7 +465,13 @@ export async function sail(
   // Leave the compass and the warning line clear in both fleet layers,
   // including a wrapped status on short phones. No per-frame layout reads.
   const labelInset = (width: number) =>
-    duel?.active() ? (width < 936 ? 84 : 114) : inHunt ? (width < 936 ? 112 : 144) : 0;
+    duel?.active()
+      ? (width < 936 ? 84 : 114) + (duel.opponentId && duel.opponentId < 0 ? 20 : 0)
+      : inHunt
+        ? width < 936
+          ? 112
+          : 144
+        : 0;
   const merchants = new RemoteFleet({
     labelInset,
     scene,
@@ -477,6 +484,7 @@ export async function sail(
   });
   let lanes: ReturnType<typeof soloTraffic> = [];
   const lookouts = new MerchantPilots(world);
+  const patrol = new PatrolFleet();
   let sharedShips: RemoteSample[] = [];
   let contactUntil = 0;
   function localShip<T extends RemoteSample>(shown: T) {
@@ -488,6 +496,7 @@ export async function sail(
   let nextNets = 0;
   function reconcileFleet(now: number) {
     merchants.reconcile([
+      ...patrol.wanted,
       ...lanes.map((lane) => trafficSample(lane, origin, now)),
       ...fishers.map((plan) => fishingSample(plan, now)),
     ]);
@@ -535,7 +544,7 @@ export async function sail(
   }
   /** The captain takes the helm back: the server voyage ends too. */
   function cancel() {
-    if (recovery || following !== null) {
+    if (!duel?.active() && (recovery || following !== null)) {
       helm.sails = 'furled';
       sim.setRowing(false);
     }
@@ -573,7 +582,7 @@ export async function sail(
     notify('Turning away from shore…');
   }
   function escort(id: number) {
-    if (duel?.active()) return notify('Keep the helm during the duel.');
+    if (duel?.active()) return notify('Keep the helm during the fight.');
     if (!live || !ui.atHelm() || !contacts.some((c) => c.id === id)) return;
     if (anchored()) {
       notify('Weigh anchor to follow.');
@@ -813,7 +822,7 @@ export async function sail(
     if (hud) ui.report((hud = { ...hud, ...gearReading(sim.authoritative().pos, utcNow()), message }));
   }
   async function fish() {
-    if (duel?.active()) return notify('Keep the helm during the duel.');
+    if (duel?.active()) return notify('Keep the helm during the fight.');
     if (!live || busy || weighing()) return;
     const now = utcNow();
     const state = sim.authoritative();
@@ -941,7 +950,7 @@ export async function sail(
   }
   async function plot(p: Vec2, append = false) {
     if (duel?.active()) {
-      notify('Keep the helm during the duel.');
+      notify('Keep the helm during the fight.');
       return false;
     }
     if (!live) {
@@ -1271,13 +1280,18 @@ export async function sail(
       nextFleet = now + 3000;
       dispatch(soloTraffic(sim.authoritative().pos, utc), utc);
     }
+    const participants = patrol.wanted.length;
     const fleet = lookouts.advance(
-      lanes.map((lane) => trafficSample(lane, { x: 0, z: 0 }, utc)),
+      patrol.place(
+        lanes.map((lane) => trafficSample(lane, { x: 0, z: 0 }, utc)),
+        utc,
+      ),
       sim.authoritative(),
       hull,
       sharedShips,
       dtSec,
     );
+    if (participants !== patrol.wanted.length) reconcileFleet(utc);
     let secondsAgo = dtSec + sim.interpolation * FIXED_STEP_SEC;
     if (live && !held && utc >= grippedUntil && (online || !walking))
       sim.advanceTicks(dtSec, (before) => {
@@ -1419,7 +1433,7 @@ export async function sail(
         local,
         m.headingRad,
         pose.heaveM,
-        peer === undefined ? undefined : sharedShips.find((s) => s.actorId === peer),
+        peer === undefined ? undefined : (peer < 0 ? fleet : sharedShips).find((s) => s.actorId === peer),
       );
     } else rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     const ctx: FrameContext = {
@@ -1696,6 +1710,8 @@ export async function sail(
     duelReport(report: Duel | undefined, at: number) {
       const before = duel?.active();
       duel?.report(report, at);
+      patrol.update(report, at);
+      if (report?.npc && !report.result && !before) reconcileFleet(at);
       if (!before && duel?.active()) cancel();
     },
     duelCamera: (on: boolean) => duel?.track(on),

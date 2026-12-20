@@ -47,8 +47,11 @@ final class Orders
         }
         $order = Order::parse($input);
         $peer = $this->store->peer($captain, $order->target, $order->id);
-        if (!$peer || $peer['user'] === $user || $peer['captain'] === $captain) {
+        if (null === $peer || ($peer && ($peer['user'] === $user || $peer['captain'] === $captain))) {
             throw MovementException::of($order->target ? 'duel_peer' : 'duel_closed');
+        }
+        if (false === $peer && 'fire' !== $order->order) {
+            throw MovementException::of('duel_stale');
         }
         $this->captains->connection()->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         try {
@@ -65,14 +68,17 @@ final class Orders
     }
 
     /**
-     * @param array{actor:int,captain:int,user:int} $peer
+     * @param array{actor:int,captain:int,user:int}|false $peer
      *
      * @return array<string,mixed>|string
      */
-    private function command(Order $order, int $captain, int $user, array $peer): array|string
+    private function command(Order $order, int $captain, int $user, array|false $peer): array|string
     {
-        $other = $peer['captain'];
-        $owners = [$captain => $user, $other => $peer['user']];
+        $other = $peer['captain'] ?? 0;
+        $owners = [$captain => $user];
+        if ($peer) {
+            $owners[$other] = $peer['user'];
+        }
         ksort($owners);
         // Same order as a bilateral market note. Each lock set is complete before
         // acquiring the next one. Sync takes only its own movement row then the duel.
@@ -89,7 +95,7 @@ final class Orders
         if ($ships[$captain]['epoch'] !== $order->epoch) {
             throw MovementException::of('superseded');
         }
-        if ($ships[$other]['id'] !== $peer['actor']) {
+        if ($peer && $ships[$other]['id'] !== $peer['actor']) {
             throw MovementException::of('duel_peer');
         }
         foreach ($ships as $id => $ship) {
@@ -152,7 +158,8 @@ final class Orders
 
         if ($order->id) {
             $duel = $duels[$order->id] ?? null;
-            if (!$duel || $duel->resolvedMs || ($ships[$captain]['duel_id'] ?? null) !== $order->id || ($ships[$other]['duel_id'] ?? null) !== $order->id) {
+            if (!$duel || $duel->resolvedMs || ($ships[$captain]['duel_id'] ?? null) !== $order->id
+                || (bool) $duel->npc !== (false === $peer) || ($peer && ($ships[$other]['duel_id'] ?? null) !== $order->id)) {
                 return 'duel_closed';
             }
             if ($duel->accepted() && 'fire' !== $order->order) {
@@ -166,7 +173,7 @@ final class Orders
                 // A declined or withdrawn offer cools down only its sender. Check
                 // both roles so a cooled-down ship cannot reset the timer by
                 // accepting a third captain's challenge in the meantime.
-                $applies = $previous->startMs || in_array($previous->challenger->plan->actorId, [$actor, $peer['actor']], true);
+                $applies = $previous->startMs || in_array($previous->challenger->plan->actorId, [$actor, $peer['actor'] ?? 0], true);
                 if ($applies && $now < $previous->resolvedMs + $this->rules->duel['cooldownMs']) {
                     return 'duel_cooldown';
                 }
@@ -202,6 +209,9 @@ final class Orders
                     $sailing = VoyageStore::SAILING === ($voyages[$id]['status'] ?? null);
                     $s = $duel->member($row['id']);
                     $reason = $this->ineligible($row, $states[$id], $sailing, $now, 'accept' === $order->order);
+                    if ($duel->npc && 'duel_guns' === $reason) {
+                        return 'duel_guns';
+                    }
                     if ($reason || $s->refits !== Refits::of($states[$id]) || $s->plan->rev !== $row['plan']->rev || $s->plan->epoch !== $row['epoch']) {
                         $duel->finish($now, 'interrupted');
                         $this->store->save($duel);
@@ -251,6 +261,9 @@ final class Orders
     private function debit(CaptainState $state, Duel $duel, int $revision, \DateTimeImmutable $time): void
     {
         $details = ['duelId' => $duel->id, 'invitedMs' => $duel->invitedMs, 'revision' => $revision, 'pairs' => 1];
+        if ($duel->npc) {
+            $details['npc'] = $duel->defender->plan->actorId;
+        }
         $effects = new Effects(cargoDeltas: ['hold' => ['powder' => -1, 'shot' => -1]], receipt: $details, ledger: [
             new LedgerLine('hold', 'powder', -1, 'sink:duel'),
             new LedgerLine('hold', 'shot', -1, 'sink:duel'),

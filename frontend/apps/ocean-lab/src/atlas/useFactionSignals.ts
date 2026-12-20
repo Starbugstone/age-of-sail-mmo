@@ -54,6 +54,7 @@ export function useFactionStanding(online: boolean, store: SoloStore) {
 export function useFactionSignals(
   props: { ship: Reading; online: boolean; store: SoloStore; reputation: ReturnType<typeof useFactionStanding> },
   target: ComputedRef<Contact | undefined>,
+  pursuit: (epoch: number, receipt: { duel?: unknown; appliedAtMs: number }) => void,
 ) {
   const { standing, failure, load, update } = props.reputation;
   const sending = ref(false);
@@ -104,6 +105,7 @@ export function useFactionSignals(
         : soloSignal(props.store, order, props.ship.contacts, props.ship.utcMs);
       update(result.standing);
       const receipt = result.receipt!;
+      if (props.online && order.action === 'menace' && 'duel' in receipt) pursuit(order.epoch, receipt);
       notice.value =
         'Signal received. ' +
         signed(receipt.change) +

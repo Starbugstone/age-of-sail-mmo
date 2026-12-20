@@ -141,7 +141,7 @@ The reason to bank: pirates often demand silver for safe passage ([decided](#ans
 2. **Demand.** When an NPC pirate patrol challenges a Merchant player's ship (the existing challenge range, 800 m), the server may attach a toll demand with a deadline. Only ships sailing online can receive one (phase 2). Pirate-faction players are never tolled by NPC pirates.
 3. **Answers.**
    - **Pay**: silver moves from the purse aboard to a sink through the ledger, and that patrol gives safe passage for `safePassageMs`.
-   - **Refuse or run**: the existing challenge and pursuit rules in [piracy.md](piracy.md) apply. Real cannon fights come in phase 9.
+   - **Refuse or run**. [Refusing a toll](piracy.md) can start the armed pursuit in phase 11. Sailing past without answering leaves the guns silent.
    - **No reply before the deadline** counts as a refusal.
 4. **An empty purse.** With less than `tollMinMinor` aboard, the patrol takes cargo up to that value instead, starting with the lightest valuable goods. Decided on 2026-12-17 ([answers](#answers-2026-12-17)).
 5. **Client.** A clear demand panel with the amount, the deadline and what refusing means. A line in the voyage log. The bank counter reminds the player how much silver is aboard before sailing.
@@ -330,6 +330,14 @@ The [request-driven server encounter](pve.md#request-driven-encounter-simulation
 **Implemented for two consenting captains.** The [shared Kraken trials](pve.md#online-kraken-hunt) gave us enough local headroom to test tactical broadsides on the existing movement loop. The [duel rules](duels.md) keep both helms live. The server evaluates each gun against both courses at firing time and charges real ammunition. The captains can sail clear. There are no prizes or permanent losses.
 
 The [two-browser trial](duel-trial.md) measures the time from firing to visible feedback on each helm under 0, 150 and 400 ms of added delay in each direction. The final gunnery log lets human testers judge individual hits and misses. Automated checks leave those ratings blank. A decision about unrestricted combat would still need human trials and measurements under approved hosting conditions.
+
+---
+
+## Phase 11 · Naval combat with NPC captains
+
+**In the game.** A signed-in merchant who explicitly refuses a toll can draw a pirate into pursuit. A nearby convoy escort can come to the merchant’s aid or turn on a captain demanding tribute. Ordinary traffic keeps its timetable for other players. The [patrol rules](npc-combat.md) cover the separate courses, live lease, ammunition and return to the shipping lane.
+
+The helm shows an escape bearing and the remaining distance. Steer, row or set sail to get clear. Each enemy turns to bring a battery to bear, signals its shot, reloads and retreats at low hull strength. The ships use temporary hull damage and real ammunition. Permanent repairs, captured ships and territorial control remain future work.
 
 ---
 

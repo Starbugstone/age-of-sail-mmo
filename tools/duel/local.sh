@@ -4,8 +4,8 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 mode=${1:-journey}
 case "$mode" in
-  manual|journey|trial|staggered|victory|escape|decline|rejoin) ;;
-  *) echo 'Usage: local.sh [journey|decline|escape|rejoin|victory|trial|staggered|manual]' >&2; exit 1 ;;
+  manual|journey|trial|staggered|victory|escape|decline|rejoin|patrol) ;;
+  *) echo 'Usage: local.sh [journey|decline|escape|rejoin|victory|trial|staggered|patrol|manual]' >&2; exit 1 ;;
 esac
 export LAB_MODE=online DB_NAME=aosduel DUEL_TMP
 DUEL_TMP=$(mktemp -d "${TMPDIR:-/tmp}/aos-duel.XXXXXXXX")
@@ -61,5 +61,6 @@ case "$mode" in
       for delay in 0 150 400; do run_pair "$scenario" "$delay"; done
     done ;;
   escape) run_pair escape 0 ;;
+  patrol) run_pair patrol 0 ;;
   *) run_pair line 0 ;;
 esac

@@ -28,18 +28,22 @@ final class DuelStore
      * Discover the lock set first. Once both actors are locked we check their identities,
      * membership, current plans, leases and roles again. An outsider gets no duel information.
      *
-     * @return array{actor:int,captain:int,user:int}|null
+     * @return array{actor:int,captain:int,user:int}|false|null false for an NPC, null for a missing or foreign order
      */
-    public function peer(int $captain, int $target, int $id): ?array
+    public function peer(int $captain, int $target, int $id): array|false|null
     {
         $other = $target
             ? $this->db->fetchAssociative('SELECT id, captain_id, user_id FROM movement_actor WHERE id = ? AND guest_key IS NULL', [$target])
             : $this->db->fetchAssociative('SELECT b.id, b.captain_id, b.user_id FROM duel d
                 JOIN movement_actor a ON a.captain_id = ? AND a.id IN (d.challenger_id, d.defender_id)
-                JOIN movement_actor b ON b.id = IF(a.id = d.challenger_id, d.defender_id, d.challenger_id)
+                LEFT JOIN movement_actor b ON b.id = IF(a.id = d.challenger_id, d.defender_id, d.challenger_id)
                 WHERE d.id = ?', [$captain, $id]);
 
-        return $other ? ['actor' => (int) $other['id'], 'captain' => (int) $other['captain_id'], 'user' => (int) $other['user_id']] : null;
+        if (!$other) {
+            return null;
+        }
+
+        return null === $other['id'] ? false : ['actor' => (int) $other['id'], 'captain' => (int) $other['captain_id'], 'user' => (int) $other['user_id']];
     }
 
     public function view(int $id): ?Duel
@@ -73,7 +77,7 @@ final class DuelStore
         );
     }
 
-    /** On creation both actors are locked. Later writes only require the shared duel lock. */
+    /** On creation all player actors are locked. Later writes only require the shared duel lock. */
     public function save(Duel $fight): void
     {
         $data = ['state' => $fight->record(), 'expires_ms' => $fight->endMs ?: $fight->expiresMs, 'resolved_ms' => $fight->resolvedMs ?: null];
@@ -83,11 +87,13 @@ final class DuelStore
             return;
         }
         $a = $fight->challenger->plan->actorId;
-        $b = $fight->defender->plan->actorId;
+        $b = $fight->npc ? null : $fight->defender->plan->actorId;
         $this->db->insert('duel', ['challenger_id' => $a, 'defender_id' => $b] + $data);
         $fight->id = (int) $this->db->lastInsertId();
         $this->assign($a, $fight->id);
-        $this->assign($b, $fight->id);
+        if (null !== $b) {
+            $this->assign($b, $fight->id);
+        }
     }
 
     /** @return array<string,mixed>|null */

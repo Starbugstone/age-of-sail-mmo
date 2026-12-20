@@ -18,7 +18,7 @@ const lookAheadSec = 14;
 const approachM = 10;
 
 function chartSpeed(ship: RemoteSample) {
-  return ship.moving ? ship.v * (ship.kind === 'npc' ? 1 : VOYAGE_SCALE) : 0;
+  return ship.moving ? ship.v * (ship.kind === 'npc' && !ship.duel ? 1 : VOYAGE_SCALE) : 0;
 }
 function vessel(ship: RemoteSample): Vessel {
   const { actorId, x, z, h } = ship;
@@ -249,6 +249,10 @@ export class MerchantPilots {
     const traffic = lanes.map(vessel);
     const fleet = [me, ...players.filter((s) => s.opacity > 0.5 && HULLS[s.hullId]).map(vessel), ...traffic];
     const samples = lanes.map((lane, i) => {
+      if (lane.duel) {
+        this.helm.delete(lane.actorId);
+        return lane;
+      }
       const a = traffic[i]!;
       const last = this.helm.get(lane.actorId);
       const first = last === undefined;

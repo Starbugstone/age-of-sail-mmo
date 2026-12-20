@@ -16,6 +16,7 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 final class GuestActorMigrationTest extends KernelTestCase
 {
     private const VERSION = 'App\\Migrations\\Version20261213200000';
+    private const PATROLS = 'App\\Migrations\\Version20261220151500';
     private const DUELS = 'App\\Migrations\\Version20261220110940';
     private const ENCOUNTERS = 'App\\Migrations\\Version20261220074200';
     private const VOYAGES = 'App\\Migrations\\Version20261213213000';
@@ -30,6 +31,7 @@ final class GuestActorMigrationTest extends KernelTestCase
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'The test schema is migrated.');
 
         try {
+            $this->console('doctrine:migrations:execute', self::PATROLS, '--down');
             $this->console('doctrine:migrations:execute', self::DUELS, '--down');
             $this->console('doctrine:migrations:execute', self::ENCOUNTERS, '--down');
             $this->console('doctrine:migrations:execute', self::SAFETY, '--down');
@@ -47,7 +49,9 @@ final class GuestActorMigrationTest extends KernelTestCase
             $this->console('doctrine:migrations:execute', self::SAFETY, '--up');
             $this->console('doctrine:migrations:execute', self::ENCOUNTERS, '--up');
             $this->console('doctrine:migrations:execute', self::DUELS, '--up');
+            $this->console('doctrine:migrations:execute', self::PATROLS, '--up');
         }
+        self::assertStringContainsString('YES', $this->sql("SHOW COLUMNS FROM duel LIKE 'defender_id'"));
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"));
         $primary = $this->sql("SHOW KEYS FROM movement_actor WHERE Key_name = 'PRIMARY'");
         self::assertStringContainsString(' id ', str_replace('|', ' ', $primary), 'up() makes the surrogate id the primary key.');

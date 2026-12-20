@@ -28,6 +28,8 @@ The surfaced Kraken blocks passage within 22 m of its centre. A ship touching th
 
 During a [practice duel](duels.md), both captains keep sending ordinary helm intents. Join and sync can carry a private [duel report](api.md#practice-duels). An outstanding invitation, countdown or fight requests another poll in one second. The opponent gets a reserved place in the active roster so both browsers can evaluate range and bearing between updates. The participant sees the opposing ship's sail setting and oars. Private helm instructions and waypoints stay on the server. An order receipt can arrive before or after a sync. Order reports by duel ID, shared cursor and server time, and replay each volley only once.
 
+An [NPC pursuit](npc-combat.md) uses the same polling interval. The opposing ship and any allied escort have negative IDs. Their accepted plans temporarily replace the corresponding timetable samples for the participant. Hails and faction orders to these crews are suspended during the fight. Other captains keep seeing scheduled traffic. No navigation or combat orders are sent per rendered frame.
+
 No request is per-frame. Outside encounters a ship writes about once per reissue (every 18 to 21 s) plus once per accepted intent. A ship stopped at the coast writes once per heartbeat.
 
 ## Trajectory

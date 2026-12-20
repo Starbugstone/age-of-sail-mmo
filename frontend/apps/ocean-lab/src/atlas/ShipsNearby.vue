@@ -25,12 +25,19 @@ const props = defineProps<{
   inviteTarget?: number;
   duelFailure?: string;
 }>();
-const emit = defineEmits<{ news: [string]; close: []; follow: [number]; stop: []; invite: [number] }>();
+const emit = defineEmits<{
+  news: [string];
+  close: [];
+  follow: [number];
+  stop: [];
+  invite: [number];
+  pursuit: [number, { duel?: unknown; appliedAtMs: number }];
+}>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<number | null>(props.initial);
 const target = computed(() => props.ship.contacts.find((c) => c.id === selected.value));
 const { standing, review, offers, selectedOffer, notice, sending, retry, wait, failure, send, load } =
-  useFactionSignals(props, target);
+  useFactionSignals(props, target, (epoch, receipt) => emit('pursuit', epoch, receipt));
 const flag = computed(() =>
   standing.value && !sending.value && !retry.value ? playerFaction(standing.value.reputation) : undefined,
 );
@@ -169,7 +176,9 @@ function tip() {
             <strong>{{ c.name }}</strong>
             <span class="range">{{ Math.round(c.range) }} m</span>
             <small
-              >{{ c.kind }}<template v-if="c.passage"> · {{ c.passage.faction }} · {{ c.passage.role }}</template
+              >{{ c.kind
+              }}<template v-if="c.patrol"> · {{ c.patrol === 'ally' ? 'Defending you' : 'In pursuit' }}</template
+              ><template v-else-if="c.passage"> · {{ c.passage.faction }} · {{ c.passage.role }}</template
               ><template v-if="challenges.has(c.id)"> · Challenging {{ challenges.get(c.id) }}</template
               >{{ c.offlineVoyage ? ' · under way, offline' : c.away ? ' · Away' : ''
               }}{{ c.hailing ? ' · Hailing you' : '' }}</small
@@ -194,7 +203,11 @@ function tip() {
           {{ target.passage.destination }}
         </p>
         <p>{{ target.speed.toFixed(1) }} kn · {{ Math.round(target.range) }} m away</p>
-        <div class="actions">
+        <p v-if="target.patrol" role="status">
+          {{ target.patrol === 'ally' ? 'This escort is defending you.' : 'This ship is in pursuit.' }} No signals
+          during battle.
+        </p>
+        <div v-else class="actions">
           <button
             v-if="ship.following === target.id"
             @click="
@@ -218,7 +231,7 @@ function tip() {
           </button>
           <button v-if="target.kind === 'NPC' && ally" :disabled="tooFar" @click="tip">Ask about trade</button>
         </div>
-        <p role="status">
+        <p v-if="!target.patrol" role="status">
           {{
             target.away
               ? 'The captain is away.'
@@ -247,7 +260,11 @@ function tip() {
             <p v-if="duelFailure && target.id === inviteTarget" role="alert">{{ duelFailure }}</p>
           </template>
         </section>
-        <section v-if="target.kind === 'NPC' && standing" class="signals" aria-label="Faction signals">
+        <section
+          v-if="target.kind === 'NPC' && standing && !target.patrol"
+          class="signals"
+          aria-label="Faction signals"
+        >
           <h3>Faction signals</h3>
           <p v-if="wait">This ship will answer again in {{ wait }} s.</p>
           <template v-if="selectedOffer">
@@ -255,6 +272,9 @@ function tip() {
               <strong>{{ selectedOffer.label }}</strong> · Earn {{ silver(selectedOffer.silverMinor) }}
             </p>
             <p>New standing · {{ allegiance(selectedOffer.reputation) }} · {{ signed(selectedOffer.reputation) }}</p>
+            <p v-if="selectedOffer.action === 'menace' && online && !guest && exposed">
+              A convoy escort may give chase. Be ready to fight or sail clear.
+            </p>
             <div class="actions">
               <button :disabled="unavailable" @click="send">Confirm signal</button>
               <button @click="review = undefined">Cancel</button>

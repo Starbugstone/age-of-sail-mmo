@@ -4,7 +4,7 @@ import { silver } from './useFactionSignals';
 
 type Demand = { targetId: number; name: string; issuedMs: number; deadlineMs: number; amountMinor: number };
 
-export function useToll() {
+export function useToll(pursuit?: (epoch: number, receipt: { duel?: unknown; appliedAtMs?: unknown }) => void) {
   const demand = ref<Demand>();
   const safe = ref<number[]>([]);
   const notice = ref('');
@@ -48,17 +48,25 @@ export function useToll() {
     sending.value = true;
     failure.value = '';
     try {
-      const receipt = await read<{ purseMinor: number }>('movement/factions/toll', {
-        commandId: retry + '-' + action,
-        action,
-        epoch,
-        targetId: current.targetId,
-        issuedMs: current.issuedMs,
-      });
+      const receipt = await read<{ purseMinor: number; duel?: unknown; appliedAtMs?: unknown }>(
+        'movement/factions/toll',
+        {
+          commandId: retry + '-' + action,
+          action,
+          epoch,
+          targetId: current.targetId,
+          issuedMs: current.issuedMs,
+        },
+      );
       settled.set(current.targetId, current.issuedMs);
       if (demand.value?.targetId === current.targetId && demand.value?.issuedMs === current.issuedMs)
         demand.value = undefined;
       if (action === 'pay' && !safe.value.includes(current.targetId)) safe.value.push(current.targetId);
+      if (action === 'refuse' && receipt.duel) {
+        notice.value = '';
+        pursuit?.(epoch, receipt);
+        return;
+      }
       notice.value =
         action === 'pay'
           ? 'Paid ' +
@@ -67,7 +75,7 @@ export function useToll() {
             current.name +
             ' for safe passage. Purse aboard · ' +
             silver(receipt.purseMinor)
-          : 'Refused the toll from ' + current.name + '. The challenge continues.';
+          : 'Refused the toll from ' + current.name + '.';
     } catch (error) {
       failure.value = error instanceof Error ? error.message : 'No reply. Retry the toll.';
     } finally {

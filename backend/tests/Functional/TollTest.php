@@ -7,6 +7,7 @@ namespace App\Tests\Functional;
 use App\Captain\CaptainRoster;
 use App\Economy\LedgerAudit;
 use App\Faction\TollRules;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class TollTest extends WebCase
@@ -63,6 +64,7 @@ final class TollTest extends WebCase
         self::assertResponseIsSuccessful();
         $receipt = $this->json();
         self::assertSame(24000, $receipt['purseMinor']);
+        self::assertArrayNotHasKey('duel', $receipt);
         $this->postJson(self::API.'factions/toll', $order);
         self::assertSame($receipt, $this->json());
         $this->postJson(self::API.'factions/toll', [...$order, 'action' => 'refuse']);
@@ -72,6 +74,7 @@ final class TollTest extends WebCase
         self::assertSame([-6000], array_map('intval', $this->db()->fetchFirstColumn("SELECT delta FROM ledger_entry WHERE counterparty='sink:toll'")));
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         self::assertSame([$order['targetId']], $this->poll()['safe'] ?? null);
+        self::assertArrayNotHasKey('duel', $this->json());
         $clock->sleep(301);
         $this->postJson(self::API.'join', self::JOIN);
         $again = $this->poll(2);
@@ -117,6 +120,40 @@ final class TollTest extends WebCase
         self::assertResponseIsSuccessful();
     }
 
+    /** @return iterable<string,array{string,bool,int}> */
+    public static function getaways(): iterable
+    {
+        yield 'oars alone' => ['furled', true, 200];
+        yield 'full sail' => ['full', false, 80];
+    }
+
+    #[DataProvider('getaways')]
+    public function testUnarmedStarterCanEscapeAPatrol(string $sails, bool $oars, int $maxSeconds): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.h', RADIANS(120))");
+        $order = $this->payment();
+        $this->postJson(self::API.'factions/toll', [...$order, 'action' => 'refuse']);
+        self::assertResponseIsSuccessful();
+        $fight = $this->json()['duel'];
+        self::assertSame(0, $fight['maxRangeM']);
+        self::assertSame(0, $fight['pairs']);
+        self::assertFalse($fight['canFire']);
+        $this->postJson(self::API.'intent', ['epoch' => 1, 'seq' => 1, 'headingDeg' => 120, 'sails' => $sails, 'rowing' => $oars]);
+        self::assertResponseIsSuccessful();
+        for ($t = 0; $t < $maxSeconds && !$fight['result']; $t += 20) {
+            $clock->sleep(20);
+            self::assertNull($this->poll());
+            $fight = $this->json()['duel'];
+        }
+        self::assertSame('escaped', $fight['result']);
+        self::assertGreaterThan(0, $fight['hull']);
+        self::assertSame(0, $fight['fired']);
+        self::assertSame(30000, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain'));
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE counterparty IN ('sink:toll','sink:duel')"));
+    }
+
     public function testLatePayment(): void
     {
         $clock = static::mockTime('2026-12-13 12:00:00 UTC');
@@ -126,7 +163,10 @@ final class TollTest extends WebCase
         $this->postJson(self::API.'join', self::JOIN);
         $this->postJson(self::API.'factions/toll', [...$order, 'epoch' => 2]);
         self::assertSame('toll_closed', $this->errorCode());
+        $this->postJson(self::API.'factions/toll', [...$order, 'epoch' => 2, 'action' => 'refuse']);
+        self::assertSame('toll_closed', $this->errorCode());
         self::assertSame(30000, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain'));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM duel'));
     }
 
     public function testDockedPirateAndOffline(): void

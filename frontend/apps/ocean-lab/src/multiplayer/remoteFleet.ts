@@ -42,6 +42,7 @@ import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
 export interface RemoteSample {
+  readonly patrol?: 'pirate' | 'escort' | 'ally';
   readonly gunPairs?: number;
   readonly damageFraction?: number;
   readonly duel?: { sails: SailPlan; rowing: boolean };
@@ -129,6 +130,8 @@ interface RemoteShip {
   visible: boolean;
   name: string;
   kind: ActorKind | 'npc';
+  patrol?: RemoteSample['patrol'];
+  readonly baseTag: string;
   away: boolean;
   disposed: boolean;
 }
@@ -192,6 +195,7 @@ export class RemoteFleet {
       ship.opacity = sample.opacity;
       ship.name = sample.name;
       ship.kind = sample.kind;
+      ship.patrol = sample.patrol;
       ship.away = sample.away;
       ship.pose = undefined;
       const visual = ship.visual;
@@ -336,6 +340,7 @@ export class RemoteFleet {
       label,
       labelName,
       labelTag,
+      baseTag: labelTag.textContent,
       labelAway,
       labelKey: '',
       labelSize: { width: 0, height: 0 },
@@ -364,7 +369,7 @@ export class RemoteFleet {
       instanceId: `captain-${actorId}`,
       quality: this.quality,
       traffic: true,
-      sweepWater: npc ? undefined : this.opts.sampler,
+      sweepWater: this.opts.sampler,
       redOchreSails: pirate,
       sailDye: npc && sailDye(-actorId, npc.dye),
       assetBaseUrl: this.opts.assetBaseUrl,
@@ -436,10 +441,12 @@ export class RemoteFleet {
   /** Fills the label with the ship's name and tag; measures it only when they change. */
   private prepareLabel(ship: RemoteShip): void {
     const text = nameplateText(ship.kind === 'npc' ? ship.name.replace(/^NPC · /, '') : ship.name);
-    const key = `${ship.kind}:${ship.away}:${text}`;
+    const key = `${ship.kind}:${ship.patrol ?? ''}:${ship.away}:${text}`;
     if (ship.labelKey === key) return;
     ship.labelKey = key;
     ship.labelName.textContent = text;
+    ship.label.toggleAttribute('data-attacking', ship.patrol === 'escort' || ship.patrol === 'pirate');
+    ship.labelTag.textContent = ship.patrol === 'ally' ? 'ALLY' : ship.patrol === 'escort' ? 'ESCORT' : ship.baseTag;
     ship.labelTag.hidden = ship.kind === 'captain';
     ship.labelAway.hidden = !ship.away;
     ship.label.dataset.kind = ship.kind;

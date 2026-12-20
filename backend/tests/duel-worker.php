@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Duel\Orders;
 use App\Economy\CommandAborted;
+use App\Faction\TollService;
 use App\Kernel;
 use App\Movement\Actor;
 use App\Movement\Json;
@@ -32,6 +33,10 @@ try {
     $reply = match ($body) {
         'join' => $movement->join($actor, 'sea:mediterranean', 'hero-merchant'),
         'sync' => $movement->sync($actor, 2),
+        'refuse' => $container->get(TollService::class)->answer((int) $user, (int) $captain, [
+            'epoch' => 2, 'issuedMs' => (int) $time * 1000, 'targetId' => -136459,
+            'action' => 'refuse', 'commandId' => 'duplicate-patrol-refusal',
+        ]),
         default => $orders->submit($actor, Json::decode($body)),
     };
     echo json_encode($reply, JSON_THROW_ON_ERROR);

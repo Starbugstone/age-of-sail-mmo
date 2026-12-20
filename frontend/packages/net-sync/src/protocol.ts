@@ -1,5 +1,5 @@
 import { krakenReport, type KrakenReport } from './kraken';
-import { isDuel, type Duel } from './duel';
+import { validDuel, validReceipt, type Duel, type DuelReceipt } from './duel';
 /**
  * Wire types of the movement API (docs/movement-sync.md) and the guards that turn unknown JSON
  * from the server into them. Nothing from the network is used before it has passed a parser here.
@@ -584,6 +584,14 @@ export function parseApiError(value: unknown): ApiErrorBody {
   };
   if (error.leg !== undefined) body.error.leg = integer(error, 'leg', 'error', 0);
   return body;
+}
+
+export function isDuel(value: unknown): value is Duel {
+  return validDuel(value, parsePlan);
+}
+
+export function isDuelReceipt(value: unknown): value is DuelReceipt {
+  return validReceipt(value, parsePlan);
 }
 
 /** True when `candidate` is strictly newer than `current` in (epoch, rev) order. */

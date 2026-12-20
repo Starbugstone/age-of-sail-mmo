@@ -583,11 +583,13 @@ final class MarketService
     }
 
     /** Caller holds the captain and inventory locks.
+     * @param array<string,mixed>|null $duel
+     *
      * @return array<string,mixed>
      */
-    public function settleToll(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    public function settleToll(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now, ?array $duel = null): array
     {
-        return $this->spendAtSea($state, $effects, $key, 'toll', $now);
+        return $this->spendAtSea($state, $effects, $key, 'toll', $now, $duel);
     }
 
     public function settleAmmunition(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
@@ -605,11 +607,13 @@ final class MarketService
         $this->apply($this->commission($state, $now), $effects, $key, 'kraken_prize', $now);
     }
 
-    /** @return array<string,mixed> */
-    private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now): array
+    /** @param array<string,mixed>|null $duel
+     * @return array<string,mixed>
+     */
+    private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now, ?array $duel = null): array
     {
         $costs = $this->captains->costs($state->id);
-        $result = $this->apply($state, $effects, $key, $kind, $now);
+        $result = $this->apply($state, $effects, $key, $kind, $now, $duel);
         if ($effects->cargoDeltas) {
             $this->updateLoad($result['state'], $now);
         }
@@ -621,15 +625,17 @@ final class MarketService
     }
 
     /** The first faction payment can precede the first market visit. Run inside the signal transaction.
+     * @param array<string,mixed>|null $duel
+     *
      * @return array<string,mixed>
      */
-    public function settleSignal(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    public function settleSignal(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now, ?array $duel = null): array
     {
         if (!$this->captains->connection()->isTransactionActive()) {
             throw new \LogicException('A signal requires a locked captain transaction.');
         }
 
-        return $this->apply($this->commission($state, $now), $effects, $key, 'signal', $now)['receipt'];
+        return $this->apply($this->commission($state, $now), $effects, $key, 'signal', $now, $duel)['receipt'];
     }
 
     /** @param array<string,scalar|null> $details
@@ -642,8 +648,10 @@ final class MarketService
         return $this->apply($state, $effects, $key, 'market_note', $now)['receipt'];
     }
 
-    /** @return array{state:CaptainState,receipt:array<string,mixed>,receiptId:int} */
-    private function apply(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now): array
+    /** @param array<string,mixed>|null $duel
+     * @return array{state:CaptainState,receipt:array<string,mixed>,receiptId:int}
+     */
+    private function apply(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now, ?array $duel = null): array
     {
         try {
             $next = $effects->applyTo($state);
@@ -651,6 +659,9 @@ final class MarketService
             throw new MarketRefusal('insufficient_balance', 'Check your silver and cargo.');
         }
         $receipt = [...($effects->receipt ?? []), 'commandId' => $key->commandId, 'kind' => $kind, 'appliedAtMs' => (int) $now->format('Uv'), 'revisionAfter' => $next->revision];
+        if ($duel) {
+            $receipt['duel'] = $duel;
+        }
         $this->captains->write($state, $next, $effects, $now);
         $receiptId = $this->captains->insertReceipt($state->id, $key, $kind, $receipt, $next->revision, $now);
         $this->ledger->append($state, $receiptId, $effects->ledger, $now);

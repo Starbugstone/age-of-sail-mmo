@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Faction;
 
 use App\Captain\CaptainStore;
+use App\Duel\Patrols;
 use App\Economy\CommandKey;
 use App\Market\MarketRefusal;
 use App\Market\MarketService;
@@ -26,6 +27,7 @@ final class SignalService
         private readonly MovementService $movement,
         private readonly Shipping $shipping,
         private readonly SignalRules $rules,
+        private readonly Patrols $patrols,
     ) {
     }
 
@@ -83,22 +85,30 @@ final class SignalService
                 if ($standing['sequence'] !== $order['sequence']) {
                     throw new MarketRefusal('standing_changed', 'Your standing changed. Check the latest terms.');
                 }
-                [$pose, $now] = $this->movement->signalPosition($captainId, $order['epoch']);
+                [$pose, $now, $row, $duel] = $this->movement->signalPosition($captainId, $order['epoch']);
+                if ($duel && isset($duel->diversions()[$order['targetId']])) {
+                    throw new MarketRefusal('out_of_range', 'That crew is already fighting.');
+                }
                 $ms = (int) $now->format('Uv');
-                foreach ($this->shipping->nearbyFleet($pose, $ms) as $contact) {
+                $fleet = $this->shipping->nearbyFleet($pose, $ms);
+                foreach ($fleet as $contact) {
                     $ship = $contact['ship'];
                     if (-$ship['id'] !== $order['targetId']) {
                         continue;
                     }
-                    // Verify the schedule snapshot against the current assignment under the admin writer's lock.
-                    $revision = $db->fetchOne('SELECT revision FROM merchant_assignment WHERE npc_id = ? ORDER BY revision DESC LIMIT 1 FOR UPDATE', [$ship['id']]);
-                    if ((int) $revision !== $ship['revision']) {
-                        break;
-                    }
                     $effects = $this->rules->signal($standing, $ms, $order['targetId'], $ship['faction'], $contact['range'], $order['action']);
+                    $crews = 'menace' === $order['action'] && ($effects->receipt['reputation'] ?? 0) < 0
+                        ? $this->patrols->crews($row, $fleet, $order['targetId'], $ms) : null;
+                    if (!$crews) {
+                        // Patrols already verified the target with the escort when both were selected.
+                        $revision = $db->fetchOne('SELECT revision FROM merchant_assignment WHERE npc_id = ? ORDER BY revision DESC LIMIT 1 FOR UPDATE', [$ship['id']]);
+                        if ((int) $revision !== $ship['revision']) {
+                            break;
+                        }
+                    }
                     $state = $this->captains->loadLocked($captain, $account['name']);
-
-                    $receipt = $this->market->settleSignal($state, $effects, $key, $now);
+                    $fight = $this->patrols->engage($state, $row, $duel, $crews, $ms);
+                    $receipt = $this->market->settleSignal($state, $effects, $key, $now, $fight);
                     $recent = [['targetId' => $order['targetId'], 'appliedAtMs' => $ms], ...$standing['recent']];
                     $db->update('fleet_standing', [
                         'signal_sequence' => $receipt['sequence'], 'reputation' => $receipt['reputation'],

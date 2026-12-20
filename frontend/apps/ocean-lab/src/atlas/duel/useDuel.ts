@@ -1,5 +1,13 @@
 import { computed, ref, shallowRef } from 'vue';
-import { isDuelReceipt, isNewerPlan, type Duel, type DuelOrder, type MovementPlan, type Volley } from '@aos/net-sync';
+import {
+  isDuel,
+  isDuelReceipt,
+  isNewerPlan,
+  type Duel,
+  type DuelOrder,
+  type MovementPlan,
+  type Volley,
+} from '@aos/net-sync';
 import { newCommandId, OrderRefused, read } from '../marketRequest';
 import { sight } from './helm';
 
@@ -94,8 +102,22 @@ export function useDuel(present: (report: Duel | undefined, at: number) => void)
     const d = report.value,
       own = trajectory.value;
     return d && own && engaged.value
-      ? sight(d, own, opponent.value, Math.max(at, stampedMs.value), stampedMs.value)
+      ? sight(d, own, d.npc?.plan ?? opponent.value, Math.max(at, stampedMs.value), stampedMs.value)
       : undefined;
+  }
+
+  function pursuit(epoch: number, receipt: { duel?: unknown; appliedAtMs?: unknown }) {
+    const { duel, appliedAtMs } = receipt;
+    if (
+      trajectory.value?.epoch !== epoch ||
+      typeof appliedAtMs !== 'number' ||
+      !Number.isSafeInteger(appliedAtMs) ||
+      !isDuel(duel) ||
+      !duel.npc ||
+      duel.result
+    )
+      return;
+    accept(duel, appliedAtMs);
   }
 
   async function send(command: DuelOrder) {
@@ -184,6 +206,7 @@ export function useDuel(present: (report: Duel | undefined, at: number) => void)
     impact,
     plan,
     sync,
+    pursuit,
     aim,
     invite,
     order,

@@ -18,6 +18,8 @@ final class Rules
 {
     /** @var array<string,int> */
     public readonly array $duel;
+    /** @var array<string,int> */
+    public readonly array $npc;
     /** @var array{layDegrees:int,rippleSec:float,flightMps:int} */
     private readonly array $gunnery;
 
@@ -25,9 +27,15 @@ final class Rules
         string $sharedDataDir,
         public readonly ChallengeWaters $waters,
         public readonly Guns $guns,
-        private readonly MovementData $data,
+        public readonly MovementData $data,
     ) {
         $this->duel = array_map(static fn (mixed $n): int => Json::int($n), Json::decode((string) file_get_contents($sharedDataDir.'/pve/duel.json')));
+        $this->npc = array_map(static fn (mixed $n): int => Json::int($n), Json::decode((string) file_get_contents($sharedDataDir.'/pve/npc-combat.json')));
+        if ($this->npc['decisionMs'] < $this->duel['pollMs'] || $this->npc['fightMs'] > $this->duel['fightMs']
+            || $this->npc['warningMs'] < $this->npc['decisionMs'] || $this->npc['clearanceM'] >= $this->npc['engageM']
+            || $this->npc['retreatHull'] >= $this->duel['hull'] || $this->npc['gunPairs'] > 4 || min($this->npc) < 1) {
+            throw new \LogicException('Invalid NPC combat settings.');
+        }
         $guns = Json::decode((string) file_get_contents($sharedDataDir.'/pve/gunnery.json'));
         $this->gunnery = [
             'layDegrees' => Json::int($guns['layDegrees']),

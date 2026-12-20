@@ -1,6 +1,8 @@
 import rules from '@shared/data/pve/duel.json';
+import guns from '@shared/data/ships/guns.json';
+import type { MovementPlan, SailSetting, parsePlan } from './protocol';
 
-/** Private, signed-in, two-captain practice. The command carries no pose, outcome or damage. */
+/** A private engagement. The command carries no pose, outcome or damage. */
 type Side = 'port' | 'starboard';
 export type DuelOrder = { epoch: number; commandId: string } & (
   | { order: 'invite'; targetId: number }
@@ -26,6 +28,23 @@ export interface Volley {
   rounds: { station: number; dueMs: number; x: number; z: number; damage: number; hitX?: number; hitZ?: number }[];
 }
 
+interface ArmedShip {
+  hullId: string;
+  gunPairs: number;
+  plan: MovementPlan;
+}
+
+export interface NpcCombat extends ArmedShip {
+  role: 'pirate' | 'escort';
+  tactic: 'pursue' | 'broadside' | 'reload' | 'retreat';
+  origin: { x: number; z: number };
+  escapeRangeM: number;
+  leashM: number;
+  reloadMs: number;
+  warningMs: number;
+  escort?: ArmedShip & { id: number; name: string; sails: SailSetting; rowing: boolean; withdrawn?: boolean };
+}
+
 const results = [
   '',
   'victory',
@@ -49,6 +68,7 @@ export interface Duel {
   phase: 'invited' | 'countdown' | 'fighting' | 'finished';
   outgoing: boolean;
   opponentId: number;
+  npc?: NpcCombat;
   opponentName: string;
   opponentSails: 'full' | 'reefed' | 'furled';
   opponentRowing: boolean;
@@ -96,11 +116,11 @@ function side(value: unknown): value is Side {
 function pose(p: unknown): p is FiringPose {
   return record(p) && [p.x, p.z, p.h, p.v].every(Number.isFinite);
 }
-function volley(v: unknown): v is Volley {
+function volley(v: unknown, enemy: number, ally?: number): v is Volley {
   return (
     record(v) &&
     natural(v.seq) &&
-    natural(v.actorId) &&
+    ((natural(v.actorId) && v.actorId > 0) || v.actorId === enemy || (ally !== undefined && v.actorId === ally)) &&
     side(v.side) &&
     natural(v.atMs) &&
     pose(v.from) &&
@@ -125,10 +145,65 @@ function volley(v: unknown): v is Volley {
   );
 }
 
-/** Isolate a malformed optional combat report from navigation. */
-export function isDuel(d: unknown): d is Duel {
+const hulls: Readonly<Record<string, { slotsPerSide: number }>> = guns.hulls;
+function armedShip(ship: Record<string, unknown>, id: unknown, readPlan: typeof parsePlan): boolean {
+  if (
+    typeof id !== 'number' ||
+    !Number.isSafeInteger(id) ||
+    id >= 0 ||
+    id < -2_000_000_000 ||
+    typeof ship.hullId !== 'string' ||
+    !Object.hasOwn(guns.hulls, ship.hullId) ||
+    !natural(ship.gunPairs) ||
+    ship.gunPairs < 1 ||
+    ship.gunPairs > hulls[ship.hullId]!.slotsPerSide
+  )
+    return false;
+  try {
+    const plan = readPlan(ship.plan);
+    return plan.actorId === id && plan.sceneId === 'sea:mediterranean' && !plan.intent;
+  } catch {
+    // Drop the optional combat report, never the owner's navigation plan.
+    return false;
+  }
+}
+
+function encounter(n: unknown, id: number, readPlan: typeof parsePlan): n is NpcCombat {
+  if (!record(n) || !armedShip(n, id, readPlan)) return false;
+  const ally = n.escort;
   return (
-    record(d) &&
+    (n.role === 'pirate' || n.role === 'escort') &&
+    (n.tactic === 'pursue' || n.tactic === 'broadside' || n.tactic === 'reload' || n.tactic === 'retreat') &&
+    (n.reloadMs === -1 || natural(n.reloadMs)) &&
+    (n.warningMs === -1 || natural(n.warningMs)) &&
+    record(n.origin) &&
+    Number.isFinite(n.origin.x) &&
+    Number.isFinite(n.origin.z) &&
+    natural(n.escapeRangeM) &&
+    n.escapeRangeM > 0 &&
+    natural(n.leashM) &&
+    n.leashM > 0 &&
+    (ally === undefined ||
+      (n.role === 'pirate' &&
+        record(ally) &&
+        ally.id !== id &&
+        armedShip(ally, ally.id, readPlan) &&
+        typeof ally.name === 'string' &&
+        ally.name.length > 0 &&
+        ally.name.length <= 64 &&
+        (ally.sails === 'full' || ally.sails === 'reefed' || ally.sails === 'furled') &&
+        typeof ally.rowing === 'boolean' &&
+        (ally.withdrawn === undefined || typeof ally.withdrawn === 'boolean')))
+  );
+}
+
+export function validDuel(d: unknown, readPlan: typeof parsePlan): d is Duel {
+  if (!record(d) || typeof d.opponentId !== 'number' || !Number.isSafeInteger(d.opponentId)) return false;
+  const enemy = d.opponentId;
+  const npc = d.npc;
+  if (npc !== undefined && !encounter(npc, enemy, readPlan)) return false;
+  if (npc === undefined ? enemy <= 0 : d.phase === 'invited') return false;
+  return (
     natural(d.id) &&
     d.id > 0 &&
     (d.phase === 'invited' || d.phase === 'countdown' || d.phase === 'fighting' || d.phase === 'finished') &&
@@ -138,8 +213,6 @@ export function isDuel(d: unknown): d is Duel {
     (d.opponentSails === 'full' || d.opponentSails === 'reefed' || d.opponentSails === 'furled') &&
     typeof d.opponentRowing === 'boolean' &&
     d.opponentName.length <= 64 &&
-    natural(d.opponentId) &&
-    d.opponentId > 0 &&
     [d.outgoing, d.bears, d.canFire].every((v) => typeof v === 'boolean') &&
     side(d.side) &&
     [
@@ -165,10 +238,16 @@ export function isDuel(d: unknown): d is Duel {
     [d.rangeM, d.errorDeg, d.maxRangeM].every(Number.isFinite) &&
     Array.isArray(d.volleys) &&
     d.volleys.length <= 4 &&
-    d.volleys.every(volley)
+    d.volleys.every((v: unknown) => volley(v, enemy, npc?.escort?.id))
   );
 }
 
-export function isDuelReceipt(v: unknown): v is DuelReceipt {
-  return record(v) && natural(v.serverTimeMs) && typeof v.commandId === 'string' && natural(v.opened) && isDuel(v.duel);
+export function validReceipt(v: unknown, readPlan: typeof parsePlan): v is DuelReceipt {
+  return (
+    record(v) &&
+    natural(v.serverTimeMs) &&
+    typeof v.commandId === 'string' &&
+    natural(v.opened) &&
+    validDuel(v.duel, readPlan)
+  );
 }

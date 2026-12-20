@@ -188,7 +188,7 @@ final class CaptainQuery
             'create' => 'Captain commissioned',
             'commission' => 'Commissioned captain',
             'kraken_ammo' => 'Opened a powder keg and a crate of round shot for the Kraken hunt',
-            'duel_ammo' => 'Opened a powder keg and a crate of round shot for a practice duel',
+            'duel_ammo' => isset($r['npc']) ? 'Opened a powder keg and a crate of round shot against an NPC crew' : 'Opened a powder keg and a crate of round shot for a practice duel',
             'kraken_prize' => 'Received a share of the Kraken prize',
             'deposit' => '' !== $str('settlementId') ? 'Deposited to fleet bank at '.$port($str('settlementId')) : 'Deposited to fleet bank',
             'withdraw' => '' !== $str('settlementId') ? 'Withdrew from fleet bank at '.$port($str('settlementId')) : 'Withdrew from fleet bank',

@@ -38,7 +38,8 @@ final class AtSea
         $duel = $this->store->view($row['duel_id']);
         if ($duel) {
             $now = $this->now($duel, $now);
-            if ($poll && $duel->accepted() && self::steady($duel->member($row['id']), $row, $now, $poll)) {
+            if ($poll && $duel->accepted() && (!$duel->npc || $duel->npc->nextMs > $now)
+                && self::steady($duel->member($row['id']), $row, $now, $poll)) {
                 $before = $duel->cursor;
                 $duel->advance($this->rules, $now);
                 if ($before === $duel->cursor) {
@@ -135,7 +136,7 @@ final class AtSea
      *
      * @param MovementRow $row
      */
-    public function disengage(array $row, int &$now): void
+    public function disengage(array $row, int &$now): ?Duel
     {
         $duel = $this->prepare($row, $now);
         if ($duel?->accepted()) {
@@ -144,6 +145,8 @@ final class AtSea
         if ($duel) {
             $this->interrupt($duel, $now);
         }
+
+        return $duel;
     }
 
     public function interrupt(Duel $duel, int $now): void

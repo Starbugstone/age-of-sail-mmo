@@ -4,7 +4,7 @@
 
 Open **Nearby ships** at the helm. On a phone, open **Sailing menu** first. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Crews flying your colours answer hails and share trade news. Rivals answer angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Cancelling a faction signal costs nothing. An armed pirate can separately demand a toll. Captains and guests can exchange greetings but cannot be targeted by faction orders.
 
-Convoy escorts, raiders and prize runners are armed. Each challenges the closest rival in sight within 800 m, including your ship only in isolated water. Your position must be more than 12 km from every port approach and berth and more than 2.5 km from shore. Both boundaries are sheltered. Docked captains and visitors ashore are always safe. You can still hail and report pirates in sheltered water. NPC crews can still challenge one another. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Unarmed crews refuse help without starting a challenge. Challenges remain warnings unless a pirate collects a toll. Other players never become targets.
+Convoy escorts, raiders and prize runners are armed. Each challenges the closest rival in sight within 800 m, including your ship only in isolated water. Your position must be more than 12 km from every port approach and berth and more than 2.5 km from shore. Both boundaries are sheltered. Docked captains and visitors ashore are always safe. You can still hail and report pirates in sheltered water. NPC crews can still challenge one another. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Only an explicit refusal or demand for tribute can start a firefight with an NPC. Other players never become targets.
 
 | Target | Signal | Reputation | Silver |
 | --- | --- | ---: | ---: |
@@ -21,7 +21,9 @@ The [roster](../shared/data/world/mediterranean/merchants.json) combines origina
 
 A signed-in Merchant at sea has 45 seconds to answer an armed patrol that demands silver. The server checks the same ten nearby ships and the closest rival within 800 m. Docking, sailing an offline voyage or joining the Pirates excludes the ship. Guests and solo captains keep the warning alone.
 
-**Pay toll** buys five minutes of safe passage for this captain with that patrol. **Refuse**, sail clear or let the timer expire to leave the usual challenge and pursuit rules in place. No cannon damage is added. A patrol waits three minutes before another attempt after an unanswered, declined or skipped challenge. A merchant sailing closer cannot cancel an existing offer while the patrol remains in sight and in range. Entering shelter prevents new demands. An open demand remains valid until its original deadline while the other eligibility checks still hold. Rejoining in range can restore an open demand with its original deadline.
+**Pay toll** buys five minutes of safe passage for this captain with that patrol. **Refuse toll** can start an [armed pursuit](npc-combat.md) in open water. If you sail on without answering, the offer expires quietly. A patrol waits three minutes before another attempt after an unanswered or skipped challenge. A patrol that gives chase waits at least a minute beyond the scheduled end of the fight. A merchant sailing closer cannot cancel an existing offer while the patrol remains in sight and in range. Entering shelter prevents new demands. An open demand remains valid until its original deadline while the other eligibility checks still hold. Rejoining in range can restore an open demand with its original deadline.
+
+You have a 15-second head start. Use the escape bearing and distance under the hull gauges to steer clear. Sailing 900 m from where the pursuit began or putting 1,100 m between the ships ends it. A nearby escort can aid a merchant. **Demand tribute** on a merchant ship and its escort can turn on you instead. An exchange costs real powder and round shot. Hull damage lasts for this encounter only.
 
 The [tuning defaults](../shared/data/economy/factions.json) currently offer a toll on every eligible challenge. The price is 20% of the purse at demand time, rounded down to whole soldi and bounded between 5 and 100 silver. Below 5 silver the patrol instead takes whole units from the hold worth at most 5 silver at catalogue prices. It takes the lightest units first, then the more valuable among equal weights, then commodity ID. Goods too dear for the remaining allowance stay aboard. A seizure grants the same passage. An empty or unsuitable hold loses nothing. The fleet bank and entrepôt are always safe. See [settlement](economy.md#pirate-toll-settlement).
 
@@ -35,7 +37,7 @@ Both the server and solo game check the access list for each signal against the 
 
 **Nearby ships** marks protected ships **under way, offline**. You can follow their course. Hails require a live recipient, and faction orders including tribute require a negative NPC id matched to the server timetable. No shared-sea command boards, damages or loots another player. The island demo's combat and chase are local only.
 
-The shared sea has no persistent fight or pursuing NPC yet. For [offline safety](movement-sync.md#offline-safety), the server checks all scheduled ships in the local search before the ten-ship display limit. It uses the fleet's current rival faction, including Merchant crews when the captain flies Pirate colours. The [shared terms](../shared/data/economy/factions.json) set these defaults in priority order.
+The helm must be clear of active combat before an offline voyage can begin. For [offline safety](movement-sync.md#offline-safety), the server checks all scheduled ships in the local search before the ten-ship display limit. It uses the fleet's current rival faction, including Merchant crews when the captain flies Pirate colours. The [shared terms](../shared/data/economy/factions.json) set these defaults in priority order.
 
 | Refusal | Server observation |
 | --- | --- |
@@ -44,7 +46,7 @@ The shared sea has no persistent fight or pursuing NPC yet. For [offline safety]
 | `offline_hostile` | **Isolated water only.** Any rival within `offlineHostileKm` (3 km inclusive), including unarmed lookouts. |
 | `offline_cooldown` | Less than `offlineCooldownS` (120 s) since this ship's last observed armed challenge. Entering shelter does not erase this cooldown. At exactly 120 s it ends. |
 
-The challenge timestamp stands in for combat until encounters exist. The server records it only in isolated water while the helm is live. It checks the ship’s position again for predicted lease expiry and explicit departure. Once a safe departure succeeds, passing patrols cannot start a challenge or restart the clock.
+An observed challenge in isolated water starts the cooldown. An NPC fight renews it through resolution, including a retreat into shelter. The server checks the ship’s position again for predicted lease expiry and explicit departure. Once a safe departure succeeds, passing patrols cannot start a challenge or restart the clock.
 
 ### Shared sea settlement
 

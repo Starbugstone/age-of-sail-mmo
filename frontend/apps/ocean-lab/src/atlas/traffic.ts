@@ -7,6 +7,7 @@ import type { MerchantPlan } from '@aos/net-sync';
 import { distance, type Coast } from './geography';
 
 export type Contact = Vec2 & {
+  patrol?: RemoteSample['patrol'];
   passage?: {
     port?: string;
     departedAt?: number;
@@ -44,6 +45,7 @@ export function nearbyContacts(
       z: c.z,
       range,
       passage: c.passage,
+      patrol: c.patrol,
       id: c.actorId,
       name: c.name.replace(/^NPC · /, ''),
       kind: c.kind === 'npc' ? 'NPC' : c.kind === 'guest' ? 'Guest' : 'Captain',

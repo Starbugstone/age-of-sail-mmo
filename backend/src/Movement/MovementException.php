@@ -24,7 +24,7 @@ final class MovementException extends \RuntimeException
         'duel_angle' => ['Bring the opposing ship onto the selected broadside.', 409],
         'duel_range' => ['Close the range before firing.', 409],
         'duel_reload' => ['Wait for a gun on this side to reload.', 409],
-        'duel_engaged' => ['Keep the helm during the duel. Sail or row clear to leave the fight.', 409],
+        'duel_engaged' => ['Keep the helm. Sail or row clear to leave the fight.', 409],
         'encounter_closed' => ['This ship is no longer fighting the Kraken.', 409],
         'encounter_stale' => ['The fight has moved on. Check the latest warning.', 409],
         'order_unavailable' => ['The crew cannot carry out that order now.', 409],

@@ -292,7 +292,7 @@ function selectShip(id: number | null) {
   selectedShip.value = id;
   contactsOpen.value = true;
 }
-const toll = useToll();
+const toll = useToll(duel.pursuit);
 const { demand, safe, notice: tollNotice, sending, failure } = toll;
 const reputation = useFactionStanding(services, store);
 watch(ship, reputation.load, { once: true });
@@ -970,6 +970,7 @@ onBeforeUnmount(() => {
         :guest="guest"
         :store="store"
         @invite="duel.invite"
+        @pursuit="duel.pursuit"
         @news="seaNews.push($event)"
         @close="contactsOpen = false"
         @follow="game?.escort($event)"
@@ -1001,11 +1002,11 @@ onBeforeUnmount(() => {
         >
           <strong>{{ demand.name }} demands {{ (demand.amountMinor / 100).toFixed(2) }} silver</strong>
           <p>
-            Pay within {{ Math.ceil((demand.deadlineMs - ship.utcMs) / 1000) }} s for safe passage. Refuse, run or let
-            time expire and the challenge continues.
+            {{ Math.ceil((demand.deadlineMs - ship.utcMs) / 1000) }} s to pay for safe passage. Refuse and they may give
+            chase. You can also sail on without answering.
           </p>
           <button :disabled="sending || !ship.epoch" @click="toll.answer('pay', ship.epoch)">Pay toll</button>
-          <button :disabled="sending || !ship.epoch" @click="toll.answer('refuse', ship.epoch)">Refuse</button>
+          <button :disabled="sending || !ship.epoch" @click="toll.answer('refuse', ship.epoch)">Refuse toll</button>
           <p v-if="failure" role="alert">{{ failure }}</p>
         </section>
         <section v-else-if="tollNotice && !menu && !docked" class="plaque hail toll" aria-label="Voyage log">

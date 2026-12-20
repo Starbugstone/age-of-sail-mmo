@@ -31,10 +31,24 @@ const clock = computed(() => {
   return Math.floor(secs / 60) + '∶' + String(secs % 60).padStart(2, '0');
 });
 const board = computed(() => scoreboard(props.d, props.confirmed, props.now, props.impacts));
+const reports = computed(() => {
+  const shots = board.value.recent;
+  return props.d.npc
+    ? [...shots].sort((a, b) => Number(b.incoming) - Number(a.incoming) || b.seq - a.seq).slice(0, 2)
+    : shots;
+});
+const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?.ammo));
 </script>
 
 <template>
-  <section class="duel" :class="{ compact }" aria-label="Practice duel" data-testid="duel-helm" :data-phase="d.phase">
+  <section
+    class="duel"
+    :class="{ compact }"
+    :aria-label="d.npc ? 'Naval engagement' : 'Practice duel'"
+    data-testid="duel-helm"
+    :data-phase="d.phase"
+    :data-opponent="d.npc?.role"
+  >
     <div v-if="d.phase === 'invited'" class="panel status note" data-testid="duel-offer">
       <strong role="status">{{ d.outgoing ? 'Waiting for ' : 'Duel offered by ' }}{{ d.opponentName }}</strong>
       <span v-if="!d.outgoing"
@@ -63,7 +77,9 @@ const board = computed(() => scoreboard(props.d, props.confirmed, props.now, pro
     </div>
 
     <div v-else-if="d.result" class="panel status note" data-testid="duel-result">
-      <strong role="status">{{ outcome[d.result] }} · {{ d.opponentName }}</strong>
+      <strong role="status"
+        >{{ d.npc && d.result === 'interrupted' ? 'Pursuit ended' : outcome[d.result] }} · {{ d.opponentName }}</strong
+      >
       <template v-if="d.startMs">
         <span v-if="d.fired">Your hits {{ d.hits }} / {{ d.fired }} · No lasting damage</span>
         <span v-else>You fired no shots · No lasting damage</span>
@@ -99,16 +115,17 @@ const board = computed(() => scoreboard(props.d, props.confirmed, props.now, pro
           </div>
           <div class="foe">
             <strong data-testid="duel-foe">{{ board.other }}</strong><span :title="d.opponentName">{{
-              d.opponentName
+              d.npc ? (d.npc.role === 'pirate' ? 'Pirate' : 'Escort') : d.opponentName
             }}</span>
             <i aria-hidden="true"><i :style="{ width: (100 * board.other) / rules.hull + '%' }"></i></i>
           </div>
         </div>
         <div class="report" role="status" data-testid="duel-report">
-          <b v-if="d.phase === 'countdown'">Prepare for battle</b>
-          <template v-else-if="board.recent.length">
+          <b v-if="hud.patrol?.aiming" data-incoming="true">{{ hud.patrol.tactic }}</b>
+          <b v-else-if="!hud.patrol && d.phase === 'countdown'">Prepare for battle</b>
+          <template v-else-if="reports.length">
             <b
-              v-for="shot in board.recent"
+              v-for="shot in reports"
               :key="shot.seq"
               :data-volley="shot.seq"
               :data-incoming="shot.incoming"
@@ -116,10 +133,21 @@ const board = computed(() => scoreboard(props.d, props.confirmed, props.now, pro
               >{{ shot.label }}</b
             >
           </template>
+          <b v-else-if="hud.patrol">{{ hud.patrol.tactic }}</b>
           <span v-else
             >Break contact at {{ rules.escapeRangeM }} m<template v-if="hud.escape">
               · Steer {{ hud.escape }}</template
             ></span
+          >
+        </div>
+        <div v-if="hud.patrol" class="way-out" data-testid="patrol-escape">
+          <span v-if="hud.patrol.stale">Checking position…</span>
+          <span v-else-if="d.npc?.tactic === 'retreat'">Contact ends in {{ hud.timer }} s</span>
+          <span v-else-if="hud.patrol.metres">Sail clear · {{ hud.patrol.metres }} m · {{ hud.patrol.heading }}</span>
+          <span v-else>Pulling clear…</span>
+          <span v-if="hud.patrol.escort" class="ally" :title="d.npc?.escort?.name"
+            >Ally {{ hud.patrol.escort.heading
+            }}<span class="ally-range"> · {{ hud.patrol.escort.metres }} m</span></span
           >
         </div>
       </div>
@@ -128,11 +156,11 @@ const board = computed(() => scoreboard(props.d, props.confirmed, props.now, pro
           <span>{{ hud.side === 'port' ? 'Port' : 'Starboard' }} · {{ hud.range }} m</span>
           <strong data-testid="duel-aim" :data-aligned="hud.safeAim">{{ hud.advice }}</strong>
         </div>
-        <div class="battery">
+        <div class="battery" :class="{ unarmed }">
           <button
             type="button"
             class="view"
-            aria-label="Duel view · Keep both ships in view"
+            :aria-label="d.npc ? 'Track the attacking ship' : 'Duel view · Keep both ships in view'"
             :aria-pressed="tracking"
             @click="$emit('camera')"
           >
@@ -145,9 +173,11 @@ const board = computed(() => scoreboard(props.d, props.confirmed, props.now, pro
               />
               <circle cx="16" cy="9.5" r="2.5" fill="currentColor" />
             </svg>
-            Duel
+            {{ d.npc ? 'Track' : 'Duel' }}
           </button>
+          <strong v-if="unarmed">Make sail or take to the oars</strong>
           <button
+            v-else
             type="button"
             data-testid="duel-fire"
             class="brass fire"
@@ -168,12 +198,12 @@ const board = computed(() => scoreboard(props.d, props.confirmed, props.now, pro
             <template v-if="hud.loaded && !pending"> ×{{ hud.loaded }}</template>
             <kbd v-if="!compact">F</kbd>
           </button>
-          <div class="ammo">
+          <div v-if="!unarmed" class="ammo">
             <b>{{ hud.ammo }}</b> rounds
           </div>
         </div>
         <span v-if="failure" role="alert">{{ failure }}</span>
-        <span id="duel-cost">
+        <span v-if="!unarmed" id="duel-cost">
           <template v-if="hud.ammo && d.reserve < Math.max(1, hud.loaded)">Opens 1 powder keg + 1 shot crate</template>
           <template v-else>{{ d.reserve }} open · {{ d.pairs }} powder &amp; shot sets</template>
         </span>
@@ -295,6 +325,37 @@ strong {
 }
 .report b {
   color: #b4eddf;
+}
+.way-out {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  color: #ffe1a0;
+  font-size: 13px;
+  line-height: 1.15;
+}
+.ally {
+  border-left: 1px solid #dcb77970;
+  padding-left: 8px;
+  color: #b4eddf;
+}
+.compact .way-out {
+  font-size: 12px;
+  gap: 4px;
+}
+.compact .ally {
+  padding-left: 4px;
+}
+.compact .ally-range {
+  display: none;
+}
+.battery.unarmed {
+  grid-template-columns: 54px 1fr;
+}
+.battery.unarmed strong {
+  font-size: 15px;
+  color: #e0edea;
 }
 .report b + b {
   border-left: 1px solid #dcb77970;

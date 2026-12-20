@@ -4,9 +4,13 @@ declare(strict_types=1);
 
 use App\Economy\LedgerAudit;
 use App\Kernel;
+use App\Movement\FleetArchive;
+use App\Movement\MerchantFleet;
 use App\Movement\Pose;
+use App\Movement\Shipping;
 use App\Tests\Captains;
 use App\Tests\KrakenFleet;
+use Symfony\Component\Cache\Adapter\ArrayAdapter;
 
 require dirname(__DIR__, 2).'/backend/tests/bootstrap.php';
 
@@ -17,7 +21,7 @@ if ('cli' !== PHP_SAPI || 'dev' !== getenv('APP_ENV') || 'isolated' !== getenv('
 }
 [$script, $run, $mode] = $argv;
 $formation = $argv[3] ?? 'line';
-if (!preg_match('/^[a-f0-9]{10}$/D', $run) || !in_array($formation, ['line', 'wide', 'underway', 'escape'], true)) {
+if (!preg_match('/^[a-f0-9]{10}$/D', $run) || !in_array($formation, ['line', 'wide', 'underway', 'escape', 'patrol'], true)) {
     throw new InvalidArgumentException('Invalid trial.');
 }
 $kernel = new Kernel('dev', false);
@@ -51,6 +55,26 @@ if ('audit' === $mode) {
 if ('seed' !== $mode) {
     throw new InvalidArgumentException('Unknown command.');
 }
+// The patrol trial starts in the centre of a real 160 m circuit. Bring the
+// raider roughly abeam after login. Neither NPC positions nor time are fixed.
+$patrol = null;
+if ('patrol' === $formation) {
+    $root = dirname(__DIR__, 2).'/shared/data';
+    $shipping = new Shipping($root, new ArrayAdapter(), new MerchantFleet($root, $db), new FleetArchive($db));
+    $at = (int) floor(microtime(true) * 1000) + 36000;
+    $centre = new Pose(110122, -209138, 0, 0);
+    foreach ($shipping->nearbyFleet($centre, $at) as $contact) {
+        if (136459 === $contact['ship']['id']) {
+            $p = $shipping->position($contact['lane'], $contact['ship'], $at);
+            $h = atan2($p['x'] - $centre->x, $p['z'] - $centre->z);
+            $patrol = new Pose($centre->x, $centre->z, fmod($h + 3 * M_PI_2, 2 * M_PI), 0);
+            break;
+        }
+    }
+    if (!$patrol) {
+        throw new LogicException('Patrol 136459 is off station.');
+    }
+}
 // Parallel brigs in the Ionian, 10 km beyond the centre of any scheduled hunt.
 // The wide setup puts one battery 18 degrees off the beam. All time, weather,
 // movement, weapons and cargo are the same as in an ordinary shared session.
@@ -67,5 +91,6 @@ foreach (['Lucia Bardi', 'Sandro Conti'] as $i => $name) {
         'escape' => $i ? M_PI_2 : 3 * M_PI_2,
         default => 0,
     };
-    KrakenFleet::outfit($db, $id, new Pose(163000 + $i * $gap, -43000, $h, 0), (int) floor(microtime(true) * 1000));
+    $pose = $patrol ?? new Pose(163000 + $i * $gap, -43000, $h, 0);
+    KrakenFleet::outfit($db, $id, $pose, (int) floor(microtime(true) * 1000));
 }

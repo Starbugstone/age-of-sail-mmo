@@ -21,7 +21,8 @@ export type Standing = {
   appliedAtMs: number;
   recent: Exchange[];
 };
-type Receipt = Omit<SignalOrder, 'epoch'> & Exchange & { change: number; silverMinor: number; reputation: number };
+type Receipt = Omit<SignalOrder, 'epoch'> &
+  Exchange & { change: number; silverMinor: number; reputation: number; duel?: unknown };
 export const neutral: Standing = { sequence: 0, reputation: 0, paid: 0, appliedAtMs: 0, recent: [] };
 const historyLimit = Math.ceil(terms.sameShipMs / terms.cooldownMs);
 const day = (ms: number) => Math.floor(ms / 86400000);

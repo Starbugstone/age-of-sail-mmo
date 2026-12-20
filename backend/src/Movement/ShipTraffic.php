@@ -16,7 +16,8 @@ final class ShipTraffic
     ) {
     }
 
-    public function clip(PlannedPath $path, Hull $hull, string $scene, int $id, bool $guest): PlannedPath
+    /** @param array<int,array{plan:Plan,hullId:string}> $diversions */
+    public function clip(PlannedPath $path, Hull $hull, string $scene, int $id, bool $guest, array $diversions = []): PlannedPath
     {
         $top = $path->start->v;
         foreach ($path->legs as $leg) {
@@ -43,9 +44,18 @@ final class ShipTraffic
                 $path = ShipContact::clip($path, $hull, $target, $other['plan'], $other['until']);
             }
         }
+        foreach ($diversions as $crew) {
+            $target = $this->data->hull($crew['hullId']);
+            if ($target) {
+                $path = ShipContact::clip($path, $hull, $target, $crew['plan'], $crew['plan']->endMs);
+            }
+        }
         foreach ($this->shipping->nearbyFleet($path->start, $at) as $merchant) {
             if ($merchant['range'] > $reach + 6 * $seconds) {
                 break;
+            }
+            if (isset($diversions[-$merchant['ship']['id']])) {
+                continue;
             }
             $target = $this->data->hull($merchant['ship']['hullId']);
             if (null === $target) {

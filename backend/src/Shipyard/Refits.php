@@ -48,6 +48,16 @@ final class Refits
         return count(self::names($flags & ~(self::SWEEPS | self::CANVAS)));
     }
 
+    public static function fourPounders(int $pairs): int
+    {
+        $flags = 0;
+        for ($station = 1; $station <= $pairs; ++$station) {
+            $flags |= self::FLAGS['gun-4-'.$station];
+        }
+
+        return $flags;
+    }
+
     public function mass(?CaptainState $captain): int
     {
         return $this->catalog->guns()->mass(array_keys($captain->items ?? []));

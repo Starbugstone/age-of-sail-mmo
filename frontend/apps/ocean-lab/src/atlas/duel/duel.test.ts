@@ -11,6 +11,8 @@ import {
   type Volley,
 } from '@aos/net-sync';
 import { useDuel } from './useDuel';
+import { PatrolFleet } from './patrol';
+import { nearbyContacts } from '../traffic';
 import { lastImpact, resolvedShots, scoreboard, shotReport, sight } from './helm';
 import { framing, type DuelStage } from './scene';
 import { createBatteries } from './batteries';
@@ -103,10 +105,11 @@ function batteries() {
   const impact = vi.fn();
   const target = {};
   const opponent = {};
+  const ally = {};
   const rig = createBatteries({
     ship: target,
     origin: { x: 0, z: 0 },
-    peer: () => opponent,
+    peer: (id: number) => (id === -2188 ? ally : opponent),
     audio: { impact: sound },
     impact,
   } as unknown as DuelStage);
@@ -117,8 +120,157 @@ function batteries() {
     return gun;
   });
   const step = (ms: number, d: Duel) => rig.update({ timeSec: ms / 1000 } as FrameContext, d, t + ms, false, false);
-  return { sound, impact, target, rig, step, guns };
+  return { sound, impact, target, opponent, ally, rig, step, guns };
 }
+
+describe('patrols on the shipping lanes', () => {
+  const escort = {
+    id: -2188,
+    name: 'Salt Rose',
+    sails: 'reefed',
+    rowing: false,
+    plan: plan(-2188, -150),
+    hullId: 'lateen-coaster',
+    gunPairs: 1,
+  } as const;
+  const pirate = plan(-2195, 150);
+  const npc = {
+    role: 'pirate',
+    tactic: 'broadside',
+    origin: { x: 0, z: 0 },
+    leashM: 900,
+    escapeRangeM: 1100,
+    plan: pirate,
+    hullId: 'three-mast-trader',
+    gunPairs: 3,
+    reloadMs: 0,
+    warningMs: 3100,
+    escort,
+  } as const;
+  const d: Duel = { ...duel, npc, opponentId: pirate.actorId, opponentName: 'Cursed Fang' };
+  const cover = {
+    ...volley,
+    actorId: escort.id,
+    from: escort.plan.start,
+    target: pirate.start,
+    rounds: [{ ...round, hitX: -2, hitZ: 4 }],
+  };
+  it('only accepts separate, correctly armed private ships on the same sea', () => {
+    expect(isDuel({ ...d, volleys: [cover] })).toBe(true);
+    expect(isDuel({ ...d, phase: 'invited' })).toBe(false);
+    expect(isDuel({ ...d, npc: undefined })).toBe(false);
+    expect(isDuel({ ...d, opponentId: 30 })).toBe(false);
+    for (const bad of [
+      { plan: { ...pirate, actorId: -9 } },
+      { plan: { ...pirate, sceneId: 'elsewhere' } },
+      { plan: { ...pirate, legs: [{}] } },
+      { role: 'escort' },
+      { gunPairs: 6 },
+      { hullId: 'constructor' },
+      { escapeRangeM: 0 },
+      { warningMs: -2 },
+      { escort: { ...escort, gunPairs: 2 } },
+      { escort: { ...escort, id: pirate.actorId, plan: pirate } },
+    ])
+      expect(isDuel({ ...d, npc: { ...npc, ...bad } })).toBe(false);
+    expect(isDuel({ ...d, volleys: [{ ...cover, actorId: -7 }] })).toBe(false);
+    expect(isDuel({ ...duel, volleys: [cover] })).toBe(false);
+  });
+  it('uses the current ship lease for toll and threat receipts and ignores late replies', () => {
+    const show = vi.fn();
+    const game = useDuel(show);
+    game.plan(own);
+    const receipt = { duel: d, appliedAtMs: t };
+    game.pursuit(own.epoch - 1, receipt);
+    game.pursuit(own.epoch, { ...receipt, duel });
+    expect(game.report.value).toBeUndefined();
+    game.pursuit(own.epoch, receipt);
+    expect(game.aim(t)).toMatchObject({
+      canFire: true,
+      range: 150,
+      patrol: { aiming: true, heading: '270°', metres: 900 },
+    });
+    game.sync({ ...d, cursor: 10, phase: 'finished', result: 'escaped' }, t + 20, own);
+    game.pursuit(own.epoch, receipt);
+    expect(game.report.value?.result).toBe('escaped');
+    expect(game.engaged.value).toBe(false);
+  });
+  it('guides an unarmed merchant out by either boundary and suppresses stale warnings', () => {
+    const merchant = { ...d, maxRangeM: 0, ready: 0, canFire: false };
+    const a = sight(merchant, plan(29, 0, 500), pirate, t + 1000, t);
+    expect(a).toMatchObject({
+      advice: 'No guns',
+      canFire: false,
+      patrol: { heading: '000°', metres: 400, tactic: 'Enemy guns trained · 3 s' },
+    });
+    const b = sight(merchant, own, plan(-2195, -1050), t, t);
+    expect(b.patrol).toMatchObject({ heading: '090°', metres: 50 });
+    expect(sight(d, own, pirate, t + 4000, t).patrol).toMatchObject({ stale: true, aiming: false });
+    expect(sight({ ...d, npc: { ...npc, tactic: 'retreat' } }, own, pirate, t, t).patrol?.aiming).toBe(false);
+  });
+  it('replaces the scheduled hull, keeps an off-roster escort, then hands back without duplicates', () => {
+    const ships = new PatrolFleet();
+    ships.update(d, t);
+    const active = ships.place([], t);
+    const route = { ...active[0]!, x: 370, duel: undefined };
+    expect(active.map((s) => s.actorId)).toEqual([pirate.actorId, escort.id]);
+    expect(ships.place([route], t + 100)).toEqual(active);
+    expect(route.x).toBe(370);
+    ships.update({ ...d, phase: 'finished', result: 'escaped' }, t + 200);
+    expect(ships.place([route], t + 1000)[0]).toMatchObject({ x: 150, opacity: 1 });
+    expect(ships.place([route], t + 5700)[0]!.opacity).toBe(0);
+    expect(ships.place([route], t + 9000)).toEqual([route]);
+    expect(ships.wanted).toHaveLength(0);
+  });
+  it('retains the identity of a withdrawn escort for the log while releasing its berth', () => {
+    const ships = new PatrolFleet();
+    ships.update(d, t);
+    const contacts = nearbyContacts(own.start, ships.place([], t), () => false);
+    expect(sight(d, own, pirate, t, t).patrol?.escort).toEqual({ metres: 150, heading: '270°' });
+    expect(contacts.find((c) => c.id === escort.id)).toMatchObject({ patrol: 'ally', passage: undefined });
+    expect(contacts.find((c) => c.id === pirate.actorId)).toMatchObject({ patrol: 'pirate', passage: undefined });
+    const withdrawn = { ...d, npc: { ...npc, escort: { ...escort, withdrawn: true } }, volleys: [cover] };
+    expect(isDuel(withdrawn)).toBe(true);
+    expect(sight(withdrawn, own, pirate, t, t).patrol?.escort).toBeUndefined();
+    ships.update(withdrawn, t + 100);
+    ships.update(withdrawn, t + 5000);
+    expect(ships.place([], t + 8700).map((s) => s.actorId)).toEqual([pirate.actorId]);
+    ships.update(withdrawn, t + 9000);
+    expect(ships.wanted).toHaveLength(1);
+    expect(scoreboard(withdrawn, t + 1000, t + 1000, new Map([[1, t + 1000]])).recent[0]?.label).toBe(
+      'Escort hit · −4',
+    );
+  });
+  it('opens the enemy warning before the first shot, even during the head start', () => {
+    const count = { ...d, phase: 'countdown' as const, startMs: t + 15000, npc: { ...npc, warningMs: 15000 } };
+    expect(sight(count, own, pirate, t, t).patrol).toMatchObject({
+      aiming: false,
+      tactic: 'Escort coming to your aid',
+    });
+    const lined = { ...count, npc: { ...npc, warningMs: 4300 } };
+    expect(sight(lined, own, pirate, t + 11500, t + 10700)).toMatchObject({
+      canFire: false,
+      patrol: { aiming: true, tactic: 'Enemy guns trained · 4 s' },
+    });
+  });
+  it('fires from the escort at the pirate without rolling the player or borrowing a player gun', () => {
+    const { rig, step, opponent, ally, target, guns } = batteries();
+    const incoming = { ...d, volleys: [cover] };
+    step(0, incoming);
+    expect(vi.mocked(createShot).mock.calls.at(-1)?.[1]).toBe(ally);
+    expect(guns[0]!.setRound).toHaveBeenCalledWith(
+      expect.objectContaining({ contact: { ship: opponent, x: -2, z: 4 } }),
+    );
+    step(850, incoming);
+    expect(rig.roll(0.9)).toBe(0);
+    const result = scoreboard({ ...incoming, opponentHull: 96 }, t + 1000, t + 1000, new Map([[1, t + 1000]]));
+    expect(result).toMatchObject({ own: 100, other: 96, recent: [{ incoming: false, label: 'Escort hit · −4' }] });
+    step(1000, { ...d, volleys: [{ ...volley, seq: 2, rounds: [{ ...round, dueMs: t + 1300 }] }] });
+    expect(vi.mocked(createShot).mock.calls.at(-1)?.[1]).toBe(target);
+    expect(guns).toHaveLength(2);
+    rig.dispose();
+  });
+});
 
 describe('visible and audible broadsides', () => {
   const incoming = { ...fired, opponentId: volley.actorId };

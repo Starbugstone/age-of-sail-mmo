@@ -6,6 +6,7 @@ namespace App\Movement;
 
 use App\Captain\CaptainStore;
 use App\Duel\AtSea;
+use App\Duel\Duel;
 use App\Economy\CommandKey;
 use App\Kraken\SeaEncounter;
 use App\Settings\GameSettings;
@@ -130,7 +131,7 @@ final class MovementService
             if ($resume && Plan::ARRIVED === $row['plan']->end && $now >= $row['plan_end_ms'] && null !== $row['intent']->stopAt) {
                 $intent = Intent::hold($pose->h, $row['intent']->stopAt);
             }
-            $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease, $actor->isGuest());
+            $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease, $actor->isGuest(), $duel);
             $next = [
                 'id' => $actorId,
                 'encounter_ms' => $row['encounter_ms'] ?? null,
@@ -306,7 +307,13 @@ final class MovementService
             $ship = $this->claim($row, $epoch, $now);
             $pose = $ship['plan']->evaluate($now);
             if ($target < 0) {
-                [$pose] = $this->currentPose($actor->isGuest() ? null : $this->voyages->lock($ship['id']), $ship, $now);
+                $voyage = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
+                $duel = $this->duels->prepare($ship, $now);
+                if ($duel && isset($duel->diversions()[$target])) {
+                    throw MovementException::of('out_of_range');
+                }
+                $this->claim($ship, $epoch, $now);
+                [$pose] = $this->currentPose($voyage, $ship, $now);
                 foreach ($this->shipping->nearbyFleet($pose, $now) as $contact) {
                     $npc = $contact['ship'];
                     if (-$npc['id'] !== $target || $contact['range'] > 1500) {
@@ -361,7 +368,7 @@ final class MovementService
     }
 
     /** Caller holds the captain lock.
-     * @return array{Pose, \DateTimeImmutable}|null
+     * @return array{Pose, \DateTimeImmutable, MovementRow, ?Duel}|null
      */
     public function tollPosition(int $captainId, int $epoch): ?array
     {
@@ -369,7 +376,12 @@ final class MovementService
         $voyage = null === $row ? null : $this->voyages->lock($row['id']);
         $time = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $now = (int) $time->format('Uv');
-        if (null === $row || isset($row['town_walk']) || $this->duels->prepare($row, $now)?->accepted()) {
+        if (null === $row || isset($row['town_walk']) || $row['anchored'] || isset($row['cast_ms'])
+            || VoyageStore::SAILING === ($voyage['status'] ?? null) || $this->kraken->engaged($row)) {
+            return null;
+        }
+        $duel = $this->duels->prepare($row, $now);
+        if ($duel?->accepted()) {
             return null;
         }
         if ($row['lease_until_ms'] <= $now && null !== $voyage && null !== ($course = VoyageStore::course($voyage)) && null !== $voyage['checkpoint']) {
@@ -382,11 +394,11 @@ final class MovementService
         $ship = $this->claim($row, $epoch, $now);
         [$pose] = $this->currentPose($voyage, $ship, $now);
 
-        return [$pose, AtSea::eventTime($time, $now)];
+        return [$pose, AtSea::eventTime($time, $now), $ship, $duel];
     }
 
     /** Caller holds the captain lock. Sample both ships at one instant after any movement lock wait.
-     * @return array{Pose, \DateTimeImmutable}
+     * @return array{Pose, \DateTimeImmutable, MovementRow|null, ?Duel}
      */
     public function signalPosition(int $captainId, int $epoch): array
     {
@@ -394,13 +406,17 @@ final class MovementService
         $voyage = null === $row ? null : $this->voyages->lock($row['id']);
         $time = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $now = (int) $time->format('Uv');
+        $duel = $this->duels->prepare($row, $now);
         $ship = $this->claim($row, $epoch, $now);
         [$pose, $state] = $this->currentPose($voyage, $ship, $now);
         if (null !== $state && !$state->complete) {
             throw MovementException::of('out_of_range');
         }
 
-        return [$pose, $time];
+        $available = !$duel?->accepted() && !isset($ship['town_walk']) && !$ship['anchored'] && !isset($ship['cast_ms'])
+            && VoyageStore::SAILING !== ($voyage['status'] ?? null) && !$this->kraken->engaged($ship);
+
+        return [$pose, AtSea::eventTime($time, $now), $available ? $ship : null, $duel];
     }
 
     /** @return array{outcome: 'accepted'|'stale', serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>} */
@@ -424,7 +440,7 @@ final class MovementService
             [$pose, $voyage] = $this->endVoyage($before, $row, $now);
             $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing, $intent->stopAt);
             $lease = $now + $tuning->leaseMs;
-            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease, $actor->isGuest());
+            $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease, $actor->isGuest(), $duel);
             $castMs = $this->activeCast($row, $pose, 'furled' !== $intent->sails || $intent->rowing);
             $next = [...$row, 'cast_ms' => $castMs, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
             $this->kraken->helm($fight, $next, $now, $this->resumeAfterKraken(...));
@@ -495,7 +511,7 @@ final class MovementService
                     || (Plan::GRIP === $row['plan']->end && $remaining > 0);
                 if (!$stopped && !$holding && $remaining <= $tuning->renewWithinMs) {
                     $lease = $now + $tuning->leaseMs;
-                    $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease, $actor->isGuest());
+                    $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease, $actor->isGuest(), $duel);
                     // A plan that would not reach past the stored one (a ship pinned against the
                     // coast) is not worth a write or a new revision for every observer.
                     $contact = ShipContact::END === $plan->end;
@@ -524,6 +540,10 @@ final class MovementService
             $fleet = $this->shipping->nearbyFleet($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, true);
             if (null !== $voyage && null !== $row['user_id']) {
                 $checked = $this->clearance($row, $voyage, $now, $reissued, $fleet);
+                if ($duel?->npc && ($reissued || $duel->resolvedMs)) {
+                    // A pursuing ship can leave its scheduled patrol behind.
+                    $checked['last_challenge_ms'] = max($checked['last_challenge_ms'] ?? 0, $duel->resolvedMs ?: $now);
+                }
                 if ($checked !== $voyage) {
                     $this->voyages->save($checked);
                     $voyage = $checked;
@@ -563,7 +583,8 @@ final class MovementService
             return [$row, $voyage, $state, $fleet, $kraken, $now, $prize, $duel];
         });
 
-        $contacts = isset($row['town_walk']) ? [] : array_slice($fleet, 0, 10);
+        $contacts = isset($row['town_walk']) || $row['anchored'] || isset($row['cast_ms']) || VoyageStore::SAILING === ($voyage['status'] ?? null)
+            ? [] : array_slice($fleet, 0, 10);
         $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],
@@ -578,7 +599,7 @@ final class MovementService
             // Reserve a slot if the nearest-64 roster or the 200-candidate query
             // clipped the opponent. Public plan only, just like ordinary traffic.
             $peer = $answer['duel']['opponentId'];
-            if ($duel->accepted() && !in_array($peer, array_column($answer['roster'], 'actorId'), true)) {
+            if ($duel->accepted() && !$duel->npc && !in_array($peer, array_column($answer['roster'], 'actorId'), true)) {
                 $ship = $duel->member($peer);
                 if (count($answer['roster']) >= $tuning->rosterLimit) {
                     array_pop($answer['roster']);
@@ -842,7 +863,11 @@ final class MovementService
                 return $voyage['command_answer'];
             }
             $row = $this->claim($actor, $epoch, $now);
-            $this->duels->disengage($row, $now);
+            $duel = $this->duels->disengage($row, $now);
+            // A helm command can end a pursuit before the next sync records it.
+            if ($duel?->npc && null !== $voyage) {
+                $voyage['last_challenge_ms'] = max($voyage['last_challenge_ms'] ?? 0, $duel->resolvedMs);
+            }
             $this->claim($row, $epoch, $now);
             if ($this->kraken->engaged($row)) {
                 throw MovementException::of('offline_encounter');
@@ -1233,7 +1258,7 @@ final class MovementService
         return $this->issue($row['id'], $row['scene_id'], $row['epoch'], $row['revision'] + 1, $now, $pose, $row['intent'], $this->loadoutOf($row), $row['lease_until_ms']);
     }
 
-    private function issue(int $actorId, string $sceneId, int $epoch, int $rev, int $now, Pose $pose, Intent $intent, Loadout $loadout, int $leaseUntilMs, bool $guest = false): Plan
+    private function issue(int $actorId, string $sceneId, int $epoch, int $rev, int $now, Pose $pose, Intent $intent, Loadout $loadout, int $leaseUntilMs, bool $guest = false, ?Duel $duel = null): Plan
     {
         $wind = $this->wind->at($sceneId, $pose->x, $pose->z, $now);
         $path = $this->data->planner()->plan($now, $pose, $intent, $loadout->hull, $loadout->loadFraction(), $wind, $leaseUntilMs);
@@ -1242,7 +1267,7 @@ final class MovementService
             $path = $this->keeper->evaluator()->stopAt($path, $intent->stopAt, $loadout->hull);
         }
 
-        $path = $this->traffic->clip($path, $loadout->hull, $sceneId, $actorId, $guest);
+        $path = $this->traffic->clip($path, $loadout->hull, $sceneId, $actorId, $guest, $duel?->diversions() ?? []);
 
         return Plan::fromPath($path, $actorId, $sceneId, $epoch, $rev, $wind, $intent);
     }

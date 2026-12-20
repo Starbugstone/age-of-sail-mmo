@@ -33,14 +33,15 @@ export function createBatteries(h: DuelStage) {
 
   function discharge(
     v: Volley,
-    local: boolean,
+    crew: 'player' | 'enemy' | 'escort',
     source: ShipVisual,
     target: ShipVisual,
     time: number,
     now: number,
     impactOnly: boolean,
   ) {
-    const bank = (local ? 0 : 2) + Number(v.side === 'starboard');
+    const local = crew === 'player';
+    const bank = (local ? 0 : crew === 'enemy' ? 2 : 4) + Number(v.side === 'starboard');
     let b = batteries.get(bank);
     if (!b || source !== b.source) {
       if (b) for (const gun of b.guns.values()) gun.dispose();
@@ -52,13 +53,16 @@ export function createBatteries(h: DuelStage) {
     const fromRight =
       (contact?.hitX ??
         (v.from.x - v.target.x) * Math.cos(v.target.h) - (v.from.z - v.target.z) * Math.sin(v.target.h)) > 0;
-    const kick = local
-      ? impactOnly
+    const kick =
+      crew === 'escort'
         ? 0
-        : ((v.side === 'starboard' ? -1 : 1) * v.rounds.length) / 5
-      : fromRight
-        ? -0.75
-        : 0.75;
+        : local
+          ? impactOnly
+            ? 0
+            : ((v.side === 'starboard' ? -1 : 1) * v.rounds.length) / 5
+          : fromRight
+            ? -0.75
+            : 0.75;
     let impact = Infinity;
     for (const [i, r] of v.rounds.entries()) {
       let gun = b.guns.get(r.station);
@@ -97,7 +101,7 @@ export function createBatteries(h: DuelStage) {
       // The report may arrive by receipt or sync, and includes the last four volleys.
       for (const shot of d.volleys) {
         if (shot.seq <= seq) continue;
-        const local = shot.actorId !== d.opponentId;
+        const crew = shot.actorId === d.opponentId ? 'enemy' : shot.actorId === d.npc?.escort?.id ? 'escort' : 'player';
         // A close-range hit may decide a fight between defender polls. If it
         // arrives with the result, play the contact without firing guns again.
         // A rejoin on a finished fight never creates a battery (see scene.ts).
@@ -105,17 +109,10 @@ export function createBatteries(h: DuelStage) {
           ? shot.rounds.filter((r) => r.dueMs === cutoff && r.damage && cutoff === d.resolvedMs)
           : shot.rounds;
         if ((d.result || now - shot.atMs < 3500) && rounds.some((r) => now <= r.dueMs + 1600)) {
-          const peer = h.peer(d.opponentId);
-          if (!peer) break;
-          discharge(
-            d.result ? { ...shot, rounds } : shot,
-            local,
-            local ? h.ship : peer,
-            local ? peer : h.ship,
-            ctx.timeSec,
-            now,
-            !!d.result,
-          );
+          const source = crew === 'player' ? h.ship : h.peer(shot.actorId);
+          const target = crew === 'enemy' ? h.ship : h.peer(d.opponentId);
+          if (!source || !target) break;
+          discharge(d.result ? { ...shot, rounds } : shot, crew, source, target, ctx.timeSec, now, !!d.result);
         }
         seq = shot.seq;
       }
