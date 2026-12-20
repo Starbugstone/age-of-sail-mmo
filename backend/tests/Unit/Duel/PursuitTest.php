@@ -34,13 +34,13 @@ final class PursuitTest extends TestCase
         $this->rules = new Rules(self::SHARED, $waters, new Guns(self::SHARED), $data);
     }
 
-    private function plan(int $id, Pose $pose): Plan
+    private function plan(int $id, Pose $pose, float $scale = 1): Plan
     {
-        return new Plan($id, 'sea:mediterranean', 1, 1, self::NOW, $pose, [new Leg(30000, 0, $pose->v, 1, 1)], self::NOW + 30000, 'open',
+        return new Plan($id, 'sea:mediterranean', 1, 1, self::NOW, $pose, [new Leg(30000, 0, $pose->v, 1, $scale)], self::NOW + 30000, 'open',
             ['rev' => 0, 'fromDeg' => 315.0, 'kn' => 12.0, 'sea' => 'breeze'], Intent::hold($pose->h));
     }
 
-    private function fight(int $distance = 230, int $pairs = 3, ?Duelist $escort = null): Duel
+    private function fight(int $distance = 230, int $pairs = 3, ?Duelist $escort = null, int $headStartMs = 15000): Duel
     {
         $origin = new Pose(self::X, self::Z, 0, 0);
         $player = new Duelist('Player', 'hero-merchant', Refits::fourPounders(3), 2, 100, $this->plan(7, $origin), self::NOW + 300000);
@@ -48,7 +48,7 @@ final class PursuitTest extends TestCase
         $end = self::NOW + 255000;
         $enemy = new Duelist('Pirate', 'hero-merchant', Refits::fourPounders($pairs), 6, 100,
             $this->plan(-30, new Pose(self::X + $distance, self::Z, 3 * M_PI_2, 1)), $end);
-        $fight = new Duel($player, $enemy, self::NOW, 0, self::NOW, 11, startMs: self::NOW + 15000, endMs: $end, npc: $npc);
+        $fight = new Duel($player, $enemy, self::NOW, 0, self::NOW, 11, startMs: self::NOW + $headStartMs, endMs: $end, npc: $npc);
         $fight->advance($this->rules, self::NOW);
 
         return $fight;
@@ -86,6 +86,102 @@ final class PursuitTest extends TestCase
         }
         self::assertSame(2, $fight->challenger->pairs);
         self::assertSame(0, $fight->challenger->fired);
+    }
+
+    public function testPatrolFinishesTurningWhenAMerchantRowsBeyondTheApproachDistance(): void
+    {
+        $fight = $this->fight(394);
+        $fight->challenger->plan = $this->plan(7, new Pose(self::X, self::Z, 3 * M_PI_2, 1.1913), $this->rules->data->voyage()->groundScale);
+        $late = Duel::restore(11, $fight->record());
+        $fight->advance($this->rules, self::NOW + 2000);
+        $report = $fight->snapshot($this->rules, 7, self::NOW + 2000);
+        self::assertGreaterThan($this->rules->npc['engageM'], $report['rangeM']);
+        self::assertSame('broadside', $report['npc']['tactic']);
+        $fight = Duel::restore(11, $fight->record());
+        $fight->advance($this->rules, self::NOW + 21000);
+        $late->advance($this->rules, self::NOW + 21000);
+        self::assertSame($fight->record(), $late->record());
+        self::assertSame(3, $fight->defender->hits);
+        self::assertSame(88, $fight->challenger->hull);
+        self::assertSame('pursue', $fight->npc?->tactic);
+    }
+
+    public function testAnAlliedEscortFinishesItsOwnTurnWhileThePirateGivesChase(): void
+    {
+        $guard = new Duelist('Escort', 'hero-merchant', Refits::fourPounders(3), 6, 100,
+            $this->plan(-32, new Pose(self::X + 794, self::Z, 3 * M_PI_2, 1.16)), self::NOW + 255000);
+        $fight = $this->fight(400, escort: $guard);
+        self::assertSame('pursue', $fight->npc?->tactic);
+        $fight = Duel::restore(11, $fight->record());
+        $fight->advance($this->rules, self::NOW + 2000);
+        $escort = $fight->member(-32);
+        $aim = $this->rules->aim($escort, $fight->defender, self::NOW + 2000);
+        self::assertGreaterThan($this->rules->npc['engageM'], $aim['rangeM']);
+        self::assertSame('reefed', $escort->plan->intent->sails);
+        $fight->advance($this->rules, self::NOW + 21000);
+        self::assertSame(3, $escort->hits);
+        self::assertSame(0, $fight->challenger->hits);
+        self::assertSame(88, $fight->defender->hull);
+    }
+
+    public function testAPirateThatCannotGainUpwindTriesALongerShotUnderReefedSail(): void
+    {
+        // The player rows at 312 degrees. The pirate follows eight degrees
+        // off that course, just outside the normal distance to start a turn.
+        $fight = $this->fight(404, headStartMs: 0);
+        $bearing = deg2rad(304);
+        $scale = $this->rules->data->voyage()->groundScale;
+        $player = new Pose(self::X, self::Z, deg2rad(312), 1.1913);
+        $pirate = new Pose(self::X - 404 * sin($bearing), self::Z - 404 * cos($bearing), $bearing, 1.18);
+        $fight->challenger->plan = $this->plan(7, $player, $scale);
+        $fight->defender->plan = $this->plan(-30, $pirate, $scale);
+        $fight->advance($this->rules, self::NOW + 4000);
+        self::assertSame('broadside', $fight->npc?->tactic);
+        self::assertSame('reefed', $fight->defender->plan->intent->sails);
+        self::assertSame([], $fight->volleys);
+        $fight->advance($this->rules, self::NOW + 22000);
+        self::assertSame(3, $fight->defender->hits);
+    }
+
+    public function testAFasterShipCanPullOutOfGunRangeDuringTheTurn(): void
+    {
+        $fight = $this->fight(394);
+        $fight->challenger->plan = $this->plan(7, new Pose(self::X, self::Z, 3 * M_PI_2, 5), $this->rules->data->voyage()->groundScale);
+        $fight->advance($this->rules, self::NOW + 4000);
+        $report = $fight->snapshot($this->rules, 7, self::NOW + 4000);
+        self::assertGreaterThan(450, $report['rangeM']);
+        self::assertSame('pursue', $report['npc']['tactic']);
+        self::assertSame(-1, $report['npc']['warningMs']);
+        $fight->advance($this->rules, self::NOW + 24000);
+        self::assertSame([], $fight->volleys);
+    }
+
+    public function testCrossingTheBowGivesTheOppositeBatteryItsOwnWarning(): void
+    {
+        $fight = $this->fight(100, headStartMs: 0);
+        $turn = $fight->defender->plan->intent->headingDeg;
+        $fight->challenger->plan = $this->plan(7, new Pose(self::X, self::Z, deg2rad($turn), 5), $this->rules->data->voyage()->groundScale);
+        $fight = Duel::restore(11, $fight->record());
+        $fight->advance($this->rules, self::NOW + 2000);
+        self::assertGreaterThan(90, abs($fight->defender->plan->intent->headingDeg - $turn));
+        $report = $fight->snapshot($this->rules, 7, self::NOW + 2000);
+        self::assertSame($this->rules->npc['warningMs'], $report['npc']['warningMs']);
+        self::assertSame([], $fight->volleys);
+    }
+
+    public function testAnEnemyReachingShelterDuringWithdrawalEndsTheFightBeforeImpact(): void
+    {
+        $fight = $this->fight();
+        $npc = $fight->npc ?? self::fail('Missing patrol');
+        $npc->origin = ['x' => -1102793, 'z' => -150409];
+        $npc->retreatMs = self::NOW;
+        $fight->challenger->plan = $this->plan(7, new Pose(-1102793, -150409, M_PI, 0));
+        $fight->defender->plan = $this->plan(-30, new Pose(-1102793, -150955, M_PI, 5));
+        $fight->defender->hull = 32;
+        $fight->pending[] = [self::NOW + 1000, 7, 4];
+        $fight->advance($this->rules, self::NOW + 15000);
+        self::assertSame('sheltered', $fight->challenger->result);
+        self::assertSame(32, $fight->defender->hull);
     }
 
     public function testAHeavyHitMakesTheEnemyTurnAwayBeforeVictory(): void

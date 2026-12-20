@@ -25,6 +25,8 @@ final class Pursuit
         public int $warningUntilMs = 0,
         public int $retreatMs = 0,
         public int $loadedMs = 0,
+        private ?string $warningSide = null,
+        private bool $escortAiming = false,
     ) {
     }
 
@@ -60,12 +62,13 @@ final class Pursuit
         $this->tactic = $this->steer($rules, $fight, $enemy, $fight->challenger, $at);
         if ('broadside' !== $this->tactic) {
             $this->warningUntilMs = 0;
+            $this->warningSide = null;
         }
         if ($this->escort && !$this->escort->result) {
             if (!$rules->waters->allows($this->escort->plan->evaluate($at))) {
                 $this->escort->result = 'sheltered';
             } else {
-                $this->steer($rules, $fight, $this->escort, $enemy, $at);
+                $this->escortAiming = 'broadside' === $this->steer($rules, $fight, $this->escort, $enemy, $at);
             }
         }
     }
@@ -80,22 +83,29 @@ final class Pursuit
         $heading = $bearing;
         $sails = 'full';
         $tactic = 'pursue';
+        // A turn takes several decisions. Keep a loaded battery in action
+        // out to its range. Try the same longer shot if the target is
+        // pulling away as fast as the crew can follow in a straight line.
+        $close = $range <= $rules->npc['engageM'];
+        $turning = $hostile ? 'broadside' === $this->tactic : $this->escortAiming;
+        $fallingBehind = $b->v > 0 && $b->v * cos($b->h - $bearing) >= $a->v;
+        $aim = !$this->retreatMs && ($close || $turning || $fallingBehind) ? $rules->aim($ship, $target, $at) : null;
         if ($this->retreatMs) {
             $tactic = 'retreat';
             $heading = $hostile ? $bearing + M_PI : $a->h;
             $sails = $hostile ? 'full' : 'furled';
         } elseif ($range < $rules->npc['clearanceM']) {
             $heading += M_PI;
-        } elseif ($range <= $rules->npc['engageM']) {
+        } elseif ($aim && ($close || $aim['ready'])) {
             // Keep the near battery facing the target. Balance the estimated
             // bearing change during the turn against the gunner's limited lay.
-            $aim = $rules->aim($ship, $target, $at);
             $side = $aim['side'];
             $lead = $target->plan->evaluate($this->nextMs);
             $heading = atan2($lead->x - $a->x, $lead->z - $a->z) + ('port' === $side ? M_PI_2 : -M_PI_2);
-            $sails = 'furled';
+            $sails = $close ? 'furled' : 'reefed';
             $tactic = $aim['ready'] ? 'broadside' : 'reload';
-            if ($hostile && $aim['ready'] && !$this->warningUntilMs) {
+            if ($hostile && $aim['ready'] && $this->warningSide !== $side) {
+                $this->warningSide = $side;
                 $this->warningUntilMs = max($fight->startMs, $at + $rules->npc['warningMs']);
             }
             if ($at >= $fight->startMs && (!$hostile || $at >= $this->warningUntilMs)

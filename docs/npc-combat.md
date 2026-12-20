@@ -24,13 +24,17 @@ If you choose to fight, turn your broadside towards the enemy and fire when the 
 
 The server takes the participating crews' names, hulls, positions, speeds and headings from the timetable at the order time. Each fight has its own courses. Other captains still see scheduled traffic, including its normal deliveries. An engaged player's new helm plans check contact against the private courses for those crews. Hails and faction orders to diverted ships are unavailable during the fight. When combat ends, the regular timetable resumes for the player.
 
-Every two seconds the NPC captains choose a course from their positions and the opposing ship's accepted movement plan. They use the player ship's local wind, the [server planner](movement-sync.md), the scheduled hull's turning limits, sails and oars. They close to 395 m, turn the nearer battery towards the target and use oars for steerage while lining up. Inside 75 m they turn away to make room. A loaded hostile battery gives at least four seconds of warning. Firing also requires the countdown to have ended and the gunnery solution to predict contact. An enemy can take longer to turn, or lose the shot if the player changes course.
+Every two seconds the NPC captains choose a course from their positions and the opposing ship's accepted movement plan. They use the player ship's local wind, the [server planner](movement-sync.md), the scheduled hull's turning limits, sails and oars. They normally close to 395 m, turn the nearer battery towards the target and use oars for steerage. Inside 75 m they turn away to make room.
+
+If a target opens the distance during a turn, the crew keeps reefed sail up and finishes lining up the loaded battery out to its range of 450 m. Crews can also try this longer shot when the target is sailing away at least as fast as they can follow. If the guns cannot reach or need reloading at that distance, the crew returns to the chase.
+
+A loaded hostile battery gives at least four seconds of warning. If you cross the bow or stern and the enemy changes sides, the new battery gives a fresh warning. Firing also requires the countdown to have ended and the gunnery solution to predict contact. An enemy can take longer to turn, or lose the shot if you change course.
 
 Crews use the [duel gunnery rules](duels.md#gunnery) for lead, range, waterline contact, travel time and independent reloads on each side. Scheduled crews carry up to three pairs of four-pounders, limited by their hull's stations and crew. Each gun inflicts four points on a hit and reloads in 22 seconds. A captain who fires opens one keg of powder and one crate of round shot as needed. Each pair supplies ten rounds. Misses spend rounds too. Unused open rounds expire at the end of the fight. NPC ammunition is private to the encounter.
 
 Both ships begin with 100 hull points. At 35 points or fewer the enemy turns away and ceases fire at its next decision. Its withdrawal takes 12 seconds and counts as a victory for the player. Rounds can still land during the withdrawal. A round due at the exact moment the enemy slips away does not count. The same rule applies to reaching shelter, escaping or losing the 50-second helm lease.
 
-Zero hull ends the fight immediately. Simultaneous fatal impacts give a draw. The four-minute combat clock also ends the fight in a draw unless the enemy is already withdrawing. An allied escort reaching shelter leaves the fight separately.
+Zero hull ends the fight immediately. Simultaneous fatal impacts give a draw. The four-minute combat clock also ends the fight in a draw unless the enemy is already withdrawing. If either you or your opponent reaches protected water, the engagement ends as **Sheltered waters**, even during withdrawal. An allied escort reaching shelter leaves the fight separately.
 
 All distances and timings are defaults in [npc-combat.json](../shared/data/pve/npc-combat.json), [duel.json](../shared/data/pve/duel.json), [guns.json](../shared/data/ships/guns.json) and [factions.json](../shared/data/economy/factions.json).
 
@@ -90,13 +94,15 @@ Run `vendor/bin/phpunit tests/Unit/Duel tests/Functional/NpcCombatTest.php tests
 | 12:00:00 | 1594890, −291235 | Demand tribute from Black Star of Kyrenia (644). Black Laurel of Kyrenia (652) responds. |
 | 12:00:00 | −1102793, −150569 | Refuse Dead Man’s Viper of Cherchell (1959). Sail south into shelter. |
 
-In a local trial with one-second polls, the empty unarmed starter began 160 m from Bloody Viper with 12 kn of wind from 315°. It escaped on headings 120° and 030° under full sail in 43 and 50 seconds respectively. Under oars alone both courses took 179 seconds. The stationary ship lost after 226 seconds. These timings describe game time for this fixture. Other winds, headings, cargo and nearby traffic can change the outcome.
+In a local trial with one-second polls, the empty unarmed starter began 160 m from Bloody Viper with 12 kn of wind from 315°. It escaped on headings 120° and 030° under full sail in 43 and 50 seconds respectively. On 312° the sails could not draw. Rowing on that course got the ship clear in 179 seconds with 16 hull left. Under oars the other two courses also took 179 seconds. The stationary ship lost after 226 seconds. These timings describe game time for this fixture. Other winds, headings, cargo and nearby traffic can change the outcome.
+
+The pursuit tests also cover the turn near the limit of gun range. In one case a merchant starts 394 m ahead, crosses 395 m during the turn and still takes fire. In another the merchant pulls beyond 450 m before the guns bear and the pirate gives chase without firing. A third recreates a pirate losing ground at 404 m as the merchant rows into a headwind.
 
 ### Browser trial on 20 December 2026
 
 The local shared server ran against a separate MariaDB database. We tested in Edge at 1440 × 900 on an RTX 2060. The brig fired 17 rounds in ten orders, opening two powder kegs and two crates of shot. Bloody Viper turned away at 28 hull and took another hit while withdrawing. The result was a victory with 40 hull remaining. The ledger audit matched all 17 rounds. In two other encounters an allied escort hit the pursuing pirate, then a different escort fired on a captain demanding tribute.
 
-On the same computer, an unarmed captain at a 390 × 844 phone viewport steered 120° under full sail. The pursuit ended with 88 hull. The ship continued at 10.7 kn. A separate brig escaped under oars with 64 hull. Neither spent ammunition.
+On the same computer, an unarmed captain at a 390 × 844 phone viewport steered 120° under full sail. The pursuit ended with 88 hull. The ship continued at 10.7 kn. A separate brig escaped under oars with 64 hull. After the change to longer shots, we repeated the upwind escape on 312°. The brig took five broadsides, escaped with 40 hull and kept rowing at 2.3 kn. No player spent ammunition in these escape trials.
 
 Reloading the phone view after an armed exchange kept the same patrol, 88 and 86 hull respectively, seven open rounds and three unopened pairs. The demand stayed settled. Both participants also rejoined a player duel after the first broadside and the second captain returned fire. The two orders spent six rounds in total.
 
