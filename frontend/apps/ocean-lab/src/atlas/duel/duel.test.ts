@@ -152,6 +152,32 @@ describe('patrols on the shipping lanes', () => {
     escort,
   } as const;
   const d: Duel = { ...duel, npc, opponentId: pirate.actorId, opponentName: 'Cursed Fang' };
+  it('distinguishes a withdrawal from a fatal hit at the same instant', () => {
+    const victory: Duel = {
+      ...d,
+      phase: 'finished',
+      npc: { ...npc, tactic: 'retreat' },
+      result: 'victory',
+      opponentHull: 30,
+      endMs: volley.rounds[1]!.dueMs,
+      resolvedMs: volley.rounds[1]!.dueMs,
+      volleys: [volley],
+    };
+    // Both completing the withdrawal and crossing an escape limit end a
+    // chase before the server resolves a simultaneous round.
+    for (const endMs of [victory.resolvedMs, victory.resolvedMs + 1000]) {
+      const { sound, step } = batteries();
+      const retired = { ...victory, endMs };
+      step(900, retired);
+      expect(sound).not.toHaveBeenCalled();
+      expect(resolvedShots([volley], lastImpact(retired))[0]?.rounds).toEqual([round]);
+    }
+    const sunk = { ...victory, endMs: victory.resolvedMs + 1000, opponentHull: 0 };
+    const { sound, step } = batteries();
+    step(900, sunk);
+    expect(sound.mock.calls.map(([kind]) => kind)).toEqual(['hit']);
+    expect(resolvedShots([volley], lastImpact(sunk))[0]?.rounds).toEqual(volley.rounds.slice(0, 2));
+  });
   it.each([-1, 1])('holds the whole patrol in portrait after slow frames, orbit direction %i', (direction) => {
     const width = 390,
       height = 844;

@@ -28,7 +28,9 @@ Every two seconds the NPC captains choose a course from their positions and the 
 
 Crews use the [duel gunnery rules](duels.md#gunnery) for lead, range, waterline contact, travel time and independent reloads on each side. Scheduled crews carry up to three pairs of four-pounders, limited by their hull's stations and crew. Each gun inflicts four points on a hit and reloads in 22 seconds. A captain who fires opens one keg of powder and one crate of round shot as needed. Each pair supplies ten rounds. Misses spend rounds too. Unused open rounds expire at the end of the fight. NPC ammunition is private to the encounter.
 
-Both ships begin with 100 hull points. At 35 points or fewer the enemy turns away and ceases fire at its next decision. Its withdrawal takes 12 seconds and counts as a victory for the player. Rounds already in flight can still land. Zero hull ends the fight immediately. Simultaneous fatal impacts or expiration of the four-minute combat clock give a draw. Reaching shelter or losing the 50-second helm lease takes precedence over an impact at that instant. An allied escort reaching shelter leaves the fight separately.
+Both ships begin with 100 hull points. At 35 points or fewer the enemy turns away and ceases fire at its next decision. Its withdrawal takes 12 seconds and counts as a victory for the player. Rounds can still land during the withdrawal. A round due at the exact moment the enemy slips away does not count. The same rule applies to reaching shelter, escaping or losing the 50-second helm lease.
+
+Zero hull ends the fight immediately. Simultaneous fatal impacts give a draw. The four-minute combat clock also ends the fight in a draw unless the enemy is already withdrawing. An allied escort reaching shelter leaves the fight separately.
 
 All distances and timings are defaults in [npc-combat.json](../shared/data/pve/npc-combat.json), [duel.json](../shared/data/pve/duel.json), [guns.json](../shared/data/ships/guns.json) and [factions.json](../shared/data/economy/factions.json).
 

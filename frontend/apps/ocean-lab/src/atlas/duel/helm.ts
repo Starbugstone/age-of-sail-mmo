@@ -129,13 +129,15 @@ export function landedAt(shot: Volley) {
   return Math.max(...shot.rounds.map((r) => r.dueMs));
 }
 
-/** Match Duel::advance. Safety and the clock take priority over a round
- * due in the same millisecond. A decisive hit or an empty magazine ends
- * the duel after resolving the group of rounds due at that instant. */
+/** Match Duel::advance. Safety, the clock and a successful NPC withdrawal
+ * take priority over a round due in the same millisecond. Only a decisive
+ * hit or an empty magazine ends combat after resolving that group of rounds. */
 export function lastImpact(d: Duel) {
   if (!d.result) return Infinity;
   const resolvedByShot =
-    d.result === 'victory' || d.result === 'defeat' || (d.result === 'draw' && d.resolvedMs < d.endMs);
+    (d.result === 'victory' && (!d.npc || d.opponentHull === 0)) ||
+    d.result === 'defeat' ||
+    (d.result === 'draw' && d.resolvedMs < d.endMs);
   return resolvedByShot ? d.resolvedMs : d.resolvedMs - 1;
 }
 

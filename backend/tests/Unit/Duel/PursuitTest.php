@@ -101,12 +101,15 @@ final class PursuitTest extends TestCase
         $from = $fight->snapshot($this->rules, 7, self::NOW + 18000);
         self::assertSame(self::NOW + 30000, $from['endMs']);
         $shots = $fight->defender->fired;
+        // A round due exactly when the withdrawal ends cannot hit the departing ship.
+        $fight->pending[] = [$from['endMs'], 7, 6];
         $fight = Duel::restore(11, $fight->record());
         $fight->advance($this->rules, self::NOW + 29999);
         self::assertTrue($fight->accepted());
         $fight->advance($this->rules, self::NOW + 30000);
         self::assertSame('victory', $fight->challenger->result);
         self::assertSame(34, $fight->defender->hull);
+        self::assertSame(1, $fight->challenger->hits);
         self::assertSame($shots, $fight->defender->fired);
         self::assertGreaterThan($from['rangeM'], $fight->snapshot($this->rules, 7, self::NOW + 30000)['rangeM']);
     }
