@@ -13,7 +13,8 @@ export type LoopKind =
 export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder' | 'fish-splash';
 export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
 export type DeckSound = AnchorSound | 'oar-stroke';
-export type SoundKind = LoopKind | OneShotKind | DeckSound | 'combat-music' | 'boarding-voices' | 'kraken-voice';
+type KrakenSound = 'kraken-voice' | 'kraken-water';
+export type SoundKind = LoopKind | OneShotKind | DeckSound | 'combat-music' | 'boarding-voices' | KrakenSound;
 
 export const LOOP_KINDS: readonly LoopKind[] = [
   'market',
@@ -73,6 +74,30 @@ const CC0 = { licence: 'CC0 1.0', licenceUrl: 'https://creativecommons.org/publi
 const BY = { licence: 'CC BY 4.0', licenceUrl: 'https://creativecommons.org/licenses/by/4.0/' } as const;
 
 export const SOUND_SOURCES = {
+  'fs-847909': {
+    title: 'Waves crashing into sea wall, Freshwater Bay, Isle of Wight',
+    author: 'richwise',
+    page: 'https://freesound.org/people/richwise/sounds/847909/',
+    download: 'https://cdn.freesound.org/previews/847/847909_1481531-hq.ogg',
+    sha256: '53ca08b89d813b726c710b2eaf080eb2253b393a75a140e632c0c2d991809c52',
+    ...CC0,
+  },
+  'fs-574542': {
+    title: 'Waves crashing on rocks spray CU storm at sea Irving Nature Park 190929.flac',
+    author: 'TRP',
+    page: 'https://freesound.org/people/TRP/sounds/574542/',
+    download: 'https://cdn.freesound.org/previews/574/574542_97550-hq.ogg',
+    sha256: 'a4b7dab03de4b4443c033ac807edb744fed9c1b92558725efcd955371b6af244',
+    ...CC0,
+  },
+  'fs-376799': {
+    title: 'Crashing Waves into Rocks 1',
+    author: 'Andrew Holman (amholma)',
+    page: 'https://freesound.org/people/amholma/sounds/376799/',
+    download: 'https://cdn.freesound.org/previews/376/376799_6128004-hq.ogg',
+    sha256: 'bb5e836d048f298fa953ee320a454b6ff9aa1d7b92c3d6b5e5d16979edbef081',
+    ...CC0,
+  },
   'fs-483823': {
     title: 'Creature Throat Growl 1_3',
     author: 'Joao_Janz',
@@ -343,7 +368,7 @@ const loop = (
 
 const shot = (
   file: string,
-  kind: OneShotKind | Exclude<DeckSound, 'windlass'> | 'kraken-voice',
+  kind: OneShotKind | Exclude<DeckSound, 'windlass'> | KrakenSound,
   source: SoundSourceId,
   trim: { start: number; duration: number } | undefined,
   filter: string,
@@ -358,8 +383,8 @@ const shot = (
   filter,
   lufs,
   fade,
-  channels: 1,
-  kbps: kind === 'kraken-voice' ? 96 : 64,
+  channels: kind === 'kraken-water' ? 2 : 1,
+  kbps: kind === 'kraken-water' ? 128 : kind === 'kraken-voice' ? 96 : 64,
   note,
 });
 
@@ -370,6 +395,66 @@ const THUNDER = 'highpass=f=30,lowpass=f=5000';
 const FISH_SPLASH = 'highpass=f=120,lowpass=f=9000';
 
 export const SAILING_SOUNDS: readonly SoundFile[] = [
+  shot(
+    'kraken-breaker.mp3',
+    'kraken-water',
+    'fs-847909',
+    { start: 60.78, duration: 2.2 },
+    'highpass=f=42,equalizer=f=430:t=q:w=0.85:g=2,lowpass=f=13200',
+    -21,
+    { in: 0.006, out: 0.26 },
+    'The leading edge of the strike. A seawall breaker with the midrange brought forward.',
+  ),
+  shot(
+    'kraken-thump.mp3',
+    'kraken-water',
+    'fs-574542',
+    { start: 41.26, duration: 1.21 },
+    'highpass=f=45,lowpass=f=1450',
+    -22,
+    { in: 0.009, out: 0.41 },
+    'The low blow of a wave against rock, filtered under the breaking crest.',
+  ),
+  shot(
+    'kraken-spray.mp3',
+    'kraken-water',
+    'fs-574542',
+    { start: 4.52, duration: 2.23 },
+    'highpass=f=235,lowpass=f=14200',
+    -22,
+    { in: 0.09, out: 0.31 },
+    'Close storm spray with the rumble rolled off as the sheet of water falls.',
+  ),
+  shot(
+    'kraken-surge.mp3',
+    'kraken-water',
+    'fs-376799',
+    { start: 19.06, duration: 2.36 },
+    'highpass=f=48,lowpass=f=9800',
+    -22,
+    { in: 0.12, out: 0.33 },
+    'Sound Effects by Andrew Holman. The swell as the mantle comes up, slowed and filtered.',
+  ),
+  shot(
+    'kraken-curl.mp3',
+    'kraken-water',
+    'fs-847909',
+    { start: 31.07, duration: 2.13 },
+    'highpass=f=102,lowpass=f=11700',
+    -22,
+    { in: 0.085, out: 0.33 },
+    'A second crest shedding water as the hook clears the sea. Low wash softened.',
+  ),
+  shot(
+    'kraken-foam.mp3',
+    'kraken-water',
+    'fs-376799',
+    { start: 0.53, duration: 2.2 },
+    'highpass=f=47,lowpass=f=10500',
+    -22,
+    { in: 0.13, out: 0.36 },
+    'Sound Effects by Andrew Holman. A longer roll of surf for the dive, with a soft tail.',
+  ),
   shot(
     'kraken-throat.mp3',
     'kraken-voice',

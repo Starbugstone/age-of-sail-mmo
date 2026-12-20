@@ -4,7 +4,7 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp, type FrameContext, type QualityPreset, type Vec2, type WaveSampler } from '@aos/contracts';
+import { clamp, type FrameContext, type QualityPreset, type Vec2, type Vec3, type WaveSampler } from '@aos/contracts';
 
 import { IMPACT_SEC, PLUNGE_SEC } from './choreography';
 import type { HullPull } from './grip';
@@ -46,8 +46,9 @@ function createPool(scene: Scene, sites: number) {
       attribute vec3 position;
       uniform mat4 view,projection;
       uniform vec4 station[${sites}], burst[${sites}], stroke[${WRIST.length * 2}];
+      uniform vec2 tangent[${CONTACTS}];
       uniform float clock;
-      varying vec2 uv;
+      varying vec2 uv, sea;
       varying float kind, opacity, seed, age;
       float rnd(float k) {
         k=fract(k*.1031); k*=k+33.33; return fract(k*(k+k));
@@ -63,12 +64,21 @@ function createPool(scene: Scene, sites: number) {
         seed=rnd(id+17.);
         opacity=b.z;
         age=clock;
+        sea=vec2(0.);
         if(opacity<.002 || (kind>.5 && b.w<.04)){
           gl_Position=vec4(2.,2.,2.,1.); return;
         }
         if(kind<.5){
-          vec2 offset=uv*mark.w;
+          // A level arm drags out a long seam. As it turns upright the
+          // horizontal projection vanishes continuously, leaving just the tip.
+          vec2 offset=uv;
+          if(site>=${RING} && site<${SLAP}){
+            vec2 along=tangent[site-${RING}];
+            offset=(.62+.34*b.w)*uv+.92*along*dot(along,uv);
+          }
+          offset*=mark.w;
           p.xz+=offset;
+          sea=p.xz-vec2(-.37,.17)*clock;
           p.y+=.076+dot(offset,b.xy);
           gl_Position=projection*view*vec4(p,1.);
           return;
@@ -79,7 +89,7 @@ function createPool(scene: Scene, sites: number) {
         float hit=step(${SLAP}.,float(site))*(1.-step(${CREST}.,float(site)));
         vec4 crossing=stroke[clamp(site-${SLAP},0,${WRIST.length * 2 - 1})];
         float lifting=step(${LIFT}.,float(site))*hit;
-        float speed=mix(2.4+7.25*b.w,7.1+4.8*crossing.w,hit)*(.42+.58*seed)*(1.-.26*lifting);
+        float speed=mix(2.4+7.25*b.w,9.3+5.9*crossing.w,hit)*(.42+.58*seed)*(1.-.39*lifting);
         float interval=.204*speed;
         float ageS=clock-crossing.z-.10*rnd(id*2.3);
         age=mix(fract(clock/(.46+seed*.82)+rnd(id*3.1)),clamp(ageS/interval,0.,1.),hit);
@@ -89,22 +99,41 @@ function createPool(scene: Scene, sites: number) {
         float t=age*interval;
         // A blade of water peels away from both sides of the falling arm.
         // Overlap adjacent entry segments, then let the sheet break into mist.
-        vec2 tangent=crossing.xy/max(.01,length(crossing.xy));
-        vec2 normal=vec2(-tangent.y,tangent.x);
-        float lateral=(rnd(id+22.)<.5?-1.:1.)*(2.+5.7*rnd(id+48.))*(1.-.44*lifting);
+        vec2 along=crossing.xy/max(.01,length(crossing.xy));
+        vec2 normal=vec2(-along.y,along.x);
+        if(hit>.5 && kind<2.5){
+          // The two lips of the splash leave the sea as a continuous
+          // curtain. Give each strip a different ballistic crest and lean.
+          float side=kind<1.5?-1.:1.;
+          float h=uv.y*.5+.5;
+          float v=(8.5+4.1*crossing.w)*(.77+.35*seed)*(1.-.42*lifting);
+          float elapsed=max(0.,ageS);
+          float crest=max(0.,elapsed*(v-4.905*elapsed));
+          float outward=elapsed*(2.9+3.1*seed)*(1.-.45*lifting);
+          vec2 offset=crossing.xy*uv.x*(1.17+.9*elapsed)+side*normal*(.42+(.32+.68*h)*outward);
+          p.xz+=offset;
+          p.y+=mix(clamp(dot(b.xy,offset),-1.,1.)-.45,crest,h);
+          age=elapsed;
+          opacity*=smoothstep(0.,.09,elapsed)*(1.-smoothstep(.35,1.49,elapsed));
+          kind=-1.;
+          gl_Position=projection*view*vec4(p,1.);
+          return;
+        }
+        float lateral=(rnd(id+22.)<.5?-1.:1.)*(2.6+6.6*rnd(id+48.))*(1.-.48*lifting);
         vec2 fan=crossing.xy*(rnd(id+67.)-.5)*1.44+normal*lateral*(.04+t)+spread*(.7+1.6*t);
         p.xz+=mix(mark.w*(.14+.59*age)*spread,fan,hit);
         spread=mix(spread,normal*lateral,hit);
         p.y+=t*(speed-4.905*t)+.06;
         vec4 eye=view*vec4(p,1.);
         vec2 direction=(mat3(view)*vec3(spread.x,speed-9.81*t,spread.y)).xy;
-        float radius=mix(.029+.061*seed, .63+1.18*age, mist)*(.54+.94*b.w+.25*hit);
+        float droplet=.027+.063*rnd(id*3.1+41.);
+        float radius=mix(droplet, .63+1.18*age+.58*hit, mist)*(.54+.94*b.w+.25*hit);
         eye.xy+=radius*(uv+(.22-.16*mist)*dot(direction,uv)*direction/max(.1,length(direction)));
         opacity*=mix(1.,.53,mist)*smoothstep(0.,.09,age)*(1.-smoothstep(.64,1.,age));
         gl_Position=projection*eye;
       }`,
       fragmentSource: `precision highp float;
-      varying vec2 uv;
+      varying vec2 uv, sea;
       varying float kind,opacity,seed,age;
       uniform float darkness;
       float hash(vec2 p){
@@ -121,28 +150,45 @@ function createPool(scene: Scene, sites: number) {
         float r=length(uv);
         float alpha=opacity;
         vec3 foam=mix(vec3(.86,.95,.97),vec3(.28,.42,.55),darkness);
-        if(kind<.5){
-          vec2 p=uv*vec2(1.,1.13);
-          vec2 flow=vec2(cos(.93*age+seed*11.),sin(1.17*age));
-          float distortion=noise(5.*p+flow+seed*19.);
-          float grain=noise(18.*p+2.6*distortion+flow);
-          float froth=noise(38.*p+4.*grain+seed*.5);
-          float lace=.53*grain+.31*distortion+.16*froth;
-          float d=r+.31*(distortion-.5)+.19*(grain-.5);
-          float rim=1.-smoothstep(.015,.149,abs(d-.62-.065*sin(age*2.7+seed*60.)));
-          float cap=smoothstep(.35,.76,lace);
-          alpha*=(1.-smoothstep(.48,.96,r))*(.21+.65*cap+.48*rim);
-          foam=mix(vec3(.05,.4,.45)*(1.-.72*darkness),foam,smoothstep(.23,.68,lace+.28*rim));
+        if(kind<-.5){
+          // Streaks climb the sheet, breaking through its thinning edge.
+          vec2 flow=uv*vec2(5.,2.)+vec2(seed*35.,-age*3.);
+          float tear=noise(flow);
+          float spray=noise(flow*vec2(3.2,5.6)+tear*1.45);
+          float water=.55*tear+.34*spray+.11*noise(35.*uv+tear);
+          float lip=smoothstep(.04,.44,water-.25*uv.y-.18*age);
+          alpha*=.83*lip*(1.-smoothstep(.38,1.,abs(uv.x)))*(1.-smoothstep(.53,1.,uv.y));
+          alpha*=smoothstep(-1.,-.47,uv.y+.23*(spray-.5));
+          foam*=.46+.33*water+.21*smoothstep(-.86,.24,uv.y);
+        }else if(kind<.5){
+          // Texture the passing water in metres. Adjacent patches share
+          // the same streaks even when the arm swings over the surface.
+          vec2 flow=mat2(.8,.6,-.6,.8)*sea;
+          float eddy=noise(flow*vec2(.55,1.2)+.14*age);
+          float lace=noise(flow*vec2(1.7,3.8)+1.4*eddy);
+          float fleck=noise(flow*vec2(5.,8.)+2.1*lace+.38*age);
+          float air=.37*eddy+.4*lace+.23*fleck;
+          float fringe=r+.36*(.5-eddy)+.22*(.5-lace);
+          alpha*=(1.-smoothstep(.19,.97,fringe))*(.12+1.03*smoothstep(.31,.71,air));
+          foam=mix(vec3(.05,.38,.43)*(1.-.72*darkness),foam,smoothstep(.35,.63,air+.1*fleck));
         }else{
           alpha*=max(0.,1.-r*r);
-          if(kind<5.5)alpha*=1.24*noise(4.5*uv+seed*7.);
+          if(kind<5.5){
+            float plume=noise(4.5*uv+seed*7.);
+            alpha*=plume*(.42+.92*noise(17.*uv+plume*2.+age));
+          }else{
+            // A stream starts breaking into beads on the way up. Keep
+            // their positions stable on the falling part of the arc.
+            float beads=noise(uv*4.+seed*21.);
+            alpha*=mix(1.,smoothstep(.24,.76,beads),smoothstep(.01,.32,age));
+          }
         }
-        gl_FragColor=vec4(foam,alpha);
+        gl_FragColor=vec4(foam,min(1.,alpha));
       }`,
     },
     {
       attributes: ['position'],
-      uniforms: ['view', 'projection', 'clock', 'station', 'burst', 'stroke', 'darkness'],
+      uniforms: ['view', 'projection', 'clock', 'station', 'burst', 'stroke', 'tangent', 'darkness'],
       needAlphaBlending: true,
     },
   );
@@ -155,6 +201,15 @@ function createPool(scene: Scene, sites: number) {
 function pulse(t: number, centre: number, width: number) {
   const u = clamp(1 - Math.abs(t - centre) / width, 0, 1);
   return u * u * (3 - 2 * u);
+}
+
+/** Fraction along the joint to its neighbour at which it crosses the
+ * local wave plane. A tangent graze must not extend past either joint. */
+export function waterline(a: Vec3, b: Vec3, height: number, normal: Vec3): number | undefined {
+  const rise = (b.x - a.x) * normal.x + (b.y - a.y) * normal.y + (b.z - a.z) * normal.z;
+  if (Math.abs(rise) < 0.001) return undefined;
+  const u = ((height - a.y) * normal.y) / rise;
+  return u >= 0 && u <= 1 ? u : undefined;
 }
 
 export function createWash(
@@ -170,6 +225,7 @@ export function createWash(
   const { mesh, draw, material } = createPool(scene, sites);
   const station = new Array<number>(sites * 4).fill(0);
   const burst = new Array<number>(sites * 4).fill(0);
+  const tangent = new Array<number>(CONTACTS * 2).fill(0);
   const bones = new Map(skeleton.bones.map((b) => [b.name, b.getTransformNode()!]));
   const arms = ['Palp', 'Hunter', 'Guard', 'Crest'].flatMap((name) =>
     ['L', 'R'].map((side) =>
@@ -317,13 +373,25 @@ export function createWash(
         for (let half = 0; half < 2; half++) {
           const middle = Math.floor(arm.length * 0.53);
           const end = half ? arm.length : middle;
-          let node = arm[half ? middle : 2]!;
-          for (let j = half ? middle + 1 : 3; j < end; j++) {
-            const other = arm[j]!;
-            if (Math.abs(other.getAbsolutePosition().y) < Math.abs(node.getAbsolutePosition().y)) node = other;
+          let k = half ? middle : 2;
+          for (let j = k + 1; j < end; j++) {
+            if (Math.abs(arm[j]!.getAbsolutePosition().y) < Math.abs(arm[k]!.getAbsolutePosition().y)) k = j;
           }
+          const node = arm[k]!;
           const probe = node.getAbsolutePosition();
           if (Math.abs(probe.y) > 4) continue;
+          const a = arm[k - 1]!.getAbsolutePosition();
+          const b = (arm[k + 1] ?? node).getAbsolutePosition();
+          const contact = 2 * i + half;
+          const length = Math.max(0.001, Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z));
+          tangent[2 * contact] = (b.x - a.x) / length;
+          tangent[2 * contact + 1] = (b.z - a.z) / length;
+          // Slide the seam to the waterline between joints. If neither
+          // neighbour crosses it, keep the graze at the nearest joint.
+          const { height, normal } = waves.sample(probe.x, probe.z, time);
+          const earlier = waterline(probe, a, height, normal);
+          const other = earlier === undefined ? b : a;
+          const u = earlier ?? waterline(probe, b, height, normal) ?? 0;
           // A slow graze leaves just a surface boil. Airborne drops require
           // this joint to be moving through its own local waterline.
           const independent = armClock.caught && arm !== hunter;
@@ -334,7 +402,15 @@ export function createWash(
               ? 0
               : verticalSpeed(node, armClock.second) * armClock.rate;
           const local = calm ? 0 : clamp((speed - 1.4) * 0.046, 0, 0.38);
-          stamp(i * 2 + half + RING, probe.x, probe.z, half ? 2.75 : 4.12, 0.87, local, probe.y);
+          stamp(
+            RING + contact,
+            probe.x + (other.x - probe.x) * u,
+            probe.z + (other.z - probe.z) * u,
+            (half ? 2.1 : 3.9) * (1 + 0.61 * local),
+            (half ? 0.54 : 0.77) + local,
+            local,
+            probe.y + (other.y - probe.y) * u,
+          );
         }
       }
       // The water thrown up by the slap stays at the impact points even after the arm lifts.
@@ -397,6 +473,7 @@ export function createWash(
         .setArray4('station', station)
         .setArray4('burst', burst)
         .setArray4('stroke', stroke)
+        .setArray2('tangent', tangent)
         .setFloat('clock', t)
         .setFloat('darkness', ctx.lampLevel ?? 0);
     },

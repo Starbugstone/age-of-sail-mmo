@@ -35,7 +35,7 @@ from motion import (
     lid_name,
     reach,
 )
-from pigment import paint, roughness
+from pigment import paint, relief, roughness
 from sculpt import BASE, CUPS, EYES, build_skin, socket
 
 ROOT_DIR = HERE.parents[2]
@@ -161,7 +161,7 @@ def keyframes(rig):
     a.action_slot = slot
 
 
-def skin(rig, image, wet):
+def skin(rig, image, wet, detail):
     s = build_skin()
     mesh = bpy.data.meshes.new("Storm hunter")
     mesh.from_pydata([blender(v) for v in s.vertices], [], s.faces)
@@ -185,6 +185,14 @@ def skin(rig, image, wet):
             channels.location = (-260, 0)
             mat.node_tree.links.new(texture.outputs["Color"], channels.inputs["Color"])
             mat.node_tree.links.new(channels.outputs["Green"], bsdf.inputs["Roughness"])
+        if name == BASE:
+            texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
+            texture.image = detail
+            texture.location = (-570, -330)
+            normal = mat.node_tree.nodes.new("ShaderNodeNormalMap")
+            normal.location = (-260, -330)
+            mat.node_tree.links.new(texture.outputs["Color"], normal.inputs["Color"])
+            mat.node_tree.links.new(normal.outputs["Normal"], bsdf.inputs["Normal"])
         texture = mat.node_tree.nodes.new("ShaderNodeTexImage")
         texture.image = image
         texture.location = (-350, 290)
@@ -231,24 +239,26 @@ def report(path):
 def author():
     bpy.ops.wm.read_factory_settings(use_empty=True)
     with tempfile.TemporaryDirectory() as work:
-        atlas = Path(work) / "pigment.png"
-        paint(atlas)
-        image = bpy.data.images.load(str(atlas))
-        image.pack()
-        image.filepath_raw = "//pigment.png"
-        surface = Path(work) / "roughness.png"
-        roughness(surface)
-        wet = bpy.data.images.load(str(surface))
-        wet.colorspace_settings.name = "Non-Color"
-        wet.pack()
-        wet.filepath_raw = "//roughness.png"
+        def texture(name, render):
+            path = Path(work) / name
+            render(path)
+            image = bpy.data.images.load(str(path))
+            if render is not paint:
+                image.colorspace_settings.name = "Non-Color"
+            image.pack()
+            image.filepath_raw = "//" + name
+            return image
+
+        image = texture("pigment.png", paint)
+        wet = texture("roughness.png", roughness)
+        detail = texture("relief.png", relief)
     scene = bpy.context.scene
     scene.render.fps = FPS
     scene.frame_start = 1
     scene.frame_end = FPS * SECONDS + 1
     rig = armature()
     keyframes(rig)
-    skin(rig, image, wet)
+    skin(rig, image, wet, detail)
     scene.frame_set(1)
     return scene
 

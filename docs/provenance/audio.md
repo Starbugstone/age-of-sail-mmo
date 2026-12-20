@@ -8,7 +8,22 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
   `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each credited source, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
 - `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- The 45 MP3 files occupy 3,969,197 bytes (3.79 MiB). The ambience engine skips MP3 priming or padding left in the decoded buffer (`loopBounds` in `seaAudio.ts`) so loops stay seamless. Sea, bow wash, surf and tuna boil use 96 kbps stereo. Wind, market, windlass and most short effects use 64 kbps mono.
+- The 51 MP3 files occupy 4,173,417 bytes (3.98 MiB). The ambience engine skips MP3 priming or padding left in the decoded buffer (`loopBounds` in `seaAudio.ts`) so loops stay seamless. Sea, bow wash, surf and tuna boil use 96 kbps stereo. Wind, market, windlass and most short effects use 64 kbps mono.
+
+## Kraken water
+
+These six stereo cuts use three [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) field recordings, checked on 2026-12-20. The game loads their 204,220 bytes at 128 kbps only for a Kraken scene or the sound lab. Times are offsets in the original recordings. Loudness is measured after encoding.
+
+| Clip | Recording and recordist | Source time (s) | LUFS |
+| --- | --- | ---: | ---: |
+| `kraken-breaker.mp3` | [Waves crashing into sea wall, Freshwater Bay, Isle of Wight](https://freesound.org/people/richwise/sounds/847909/) by richwise | 60.78–62.98 | −21.3 |
+| `kraken-curl.mp3` | Same sea wall, richwise | 31.07–33.20 | −22.3 |
+| `kraken-thump.mp3` | [Storm spray at Irving Nature Park](https://freesound.org/people/TRP/sounds/574542/) by TRP | 41.26–42.47 | −23.4 |
+| `kraken-spray.mp3` | Same storm, TRP | 4.52–6.75 | −21.9 |
+| `kraken-surge.mp3` | [Crashing Waves into Rocks 1](https://freesound.org/people/amholma/sounds/376799/) by Andrew Holman (amholma) | 19.06–21.42 | −22.3 |
+| `kraken-foam.mp3` | Same recording, Sound Effects by Andrew Holman | 0.53–2.73 | −22.1 |
+
+On contact the low pressure peak and the seawall breaker start together. The higher spray follows 80 ms later at normal speed. The hook's return triggers a lighter crest, keyed to its live crossing after a hold. The surfacing roll and the dive each have their own mix. All follow the pass speed, distance and effects level. The anchor and cannon splashes stay separate.
 
 ## Kraken voice
 

@@ -1,7 +1,28 @@
 /** Recorded layers from the sound manifest, in seconds.
  * Offset is in the source, duration and delay in playback time. */
 type Layer = readonly [file: string, offset: number, duration: number, rate: number, gain: number, delay: number];
+
+// Keep the first pressure peak on contact. The breaking crest follows it
+// across the wrist, then the lighter spray falls back over the next two seconds.
+const water = {
+  'kraken-breach': [
+    ['kraken-surge.mp3', 0.02, 2.82, 0.78, 1.16, 0],
+    ['kraken-curl.mp3', 0.02, 2.34, 0.79, 0.65, 0.36],
+  ],
+  'kraken-strike': [
+    ['kraken-thump.mp3', 0.035, 1.51, 0.7, 0.95, 0],
+    ['kraken-breaker.mp3', 0.023, 2.88, 0.74, 1.5, 0],
+    ['kraken-spray.mp3', 0.065, 2.44, 0.87, 1.12, 0.08],
+  ],
+  'kraken-lift': [['kraken-curl.mp3', 0.065, 2.12, 0.95, 0.88, 0]],
+  'kraken-dive': [
+    ['kraken-foam.mp3', 0.02, 2.93, 0.73, 1.24, 0],
+    ['kraken-surge.mp3', 0.22, 2.19, 0.95, 0.78, 0.59],
+  ],
+} as const satisfies Record<string, readonly Layer[]>;
+
 export const impacts = {
+  ...water,
   muster: [
     ['boarding.mp3', 0.6, 1.5, 0.94, 0.76, 0],
     ['creak-3.mp3', 0.15, 1.05, 0.92, 0.74, 0.38],
@@ -26,12 +47,6 @@ export const impacts = {
     ['anchor-splash.mp3', 0.12, 1.65, 1.04, 0.74, 0],
     ['anchor-splash.mp3', 0.15, 1.3, 1.35, 0.43, 0.16],
   ],
-  breach: [
-    ['sea-rough.mp3', 4.7, 2.81, 0.69, 1.65, 0],
-    ['anchor-splash.mp3', 0.12, 2.18, 0.63, 1.23, 0.08],
-    ['surf.mp3', 7.6, 2.27, 0.95, 1.28, 0.46],
-    ['groan-1.mp3', 0.18, 2.08, 0.58, 0.71, 0.71],
-  ],
   // The throat starts first. A much slower, higher rasp cuts through the
   // surf only as the mandible opens all the way. Leave a gap before impact.
   'kraken-call': [
@@ -50,12 +65,6 @@ export const impacts = {
     ['kraken-bark.mp3', 1.42, 1.33, 0.52, 1.05, 0.035],
     ['kraken-inhale.mp3', 0.04, 1.93, 1.045, 1.03, 0.19],
     ['kraken-rasp.mp3', 0.82, 1.22, 0.56, 0.73, 0.84],
-  ],
-  plunge: [
-    ['bow-wash.mp3', 8, 2.68, 0.57, 1.99, 0],
-    ['anchor-splash.mp3', 0.08, 2.22, 0.57, 1.38, 0.05],
-    ['boil.mp3', 2, 2.4, 0.77, 1.83, 0.42],
-    ['anchor-splash.mp3', 0.18, 1.15, 1.04, 0.69, 1.41],
   ],
   grapple: [
     ['anchor-run.mp3', 0.04, 1.12, 1.23, 0.93, 0],
@@ -106,6 +115,7 @@ export const impacts = {
 } as const satisfies Record<string, readonly Layer[]>;
 
 export type Impact = keyof typeof impacts;
+export type KrakenImpact = Extract<Impact, `kraken-${string}`>;
 
 /** Play ready layers once. Return false if a recording is still missing. */
 export function playImpact(
@@ -121,8 +131,7 @@ export function playImpact(
   let complete = true;
   for (const [index, [file, offset, length, rate, volume, delay]] of impacts[kind].entries()) {
     if (progress?.played.has(index)) continue;
-    // A late layer joins the breath in progress. Never push its tail into
-    // the slap, even on a faster pass.
+    // A late layer joins the cue in progress, keeping the original end time.
     const wait = delay / pace - (progress?.elapsed ?? 0);
     const skip = Math.max(0, -wait);
     const duration = length / pace - skip;
@@ -139,7 +148,13 @@ export function playImpact(
     const start = now + Math.max(0, wait);
     const level = volume * strength;
     gain.gain.setValueAtTime(0, start);
-    if (kind.startsWith('kraken-')) {
+    if (kind in water) {
+      // The swell and spray have their own dynamics. Preserve the attack
+      // at the front of the wave and taper just the last part of the wash.
+      gain.gain.linearRampToValueAtTime(level, start + Math.min(0.005, duration * 0.1));
+      gain.gain.setValueAtTime(level, start + duration * 0.76);
+      gain.gain.linearRampToValueAtTime(0, start + duration);
+    } else if (kind.startsWith('kraken-')) {
       // Keep the rise and fall of the actual breath. A short impact
       // envelope would cut the cry off before its loudest syllable.
       gain.gain.linearRampToValueAtTime(level, start + duration * 0.1);

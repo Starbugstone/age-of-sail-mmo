@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test';
 import type { CaptureControl } from '../apps/ocean-lab/src/atlas/capture';
 import type { SailingInspection } from '../apps/ocean-lab/src/atlas/sailing';
+import { SAILING_SOUNDS } from '../packages/audio/src/sounds';
 import { test, expect } from './support/lab';
 
 test.beforeEach(async ({ page }) => {
@@ -124,7 +125,10 @@ test('the speaker follows playback and late Kraken recordings join the current c
   await expect(hint).toBeVisible();
   await sound('Enable sound').click();
   await expect(sound('Mute sound')).toBeVisible();
-  await expect.poll(async () => (await read()).decoded.length).toBe(6);
+  const expected = SAILING_SOUNDS.filter((s) => s.kind.startsWith('kraken-'))
+    .map((s) => s.file)
+    .sort();
+  await expect.poll(async () => (await read()).decoded.sort()).toEqual(expected);
   await page.evaluate(() => (window as unknown as { voiceContext: AudioContext }).voiceContext.suspend());
   await expect(sound('Enable sound')).toBeVisible();
   await expect(hint).toBeVisible();
@@ -132,9 +136,10 @@ test('the speaker follows playback and late Kraken recordings join the current c
   await expect(sound('Mute sound')).toBeVisible();
   await expect(hint).toBeHidden();
   await pose(page, 3.65);
+  expect((await read()).played.sort()).toEqual(['kraken-curl.mp3', 'kraken-surge.mp3']);
   await pose(page, 0.15);
   await expect
-    .poll(async () => (await read()).played.sort())
+    .poll(async () => (await read()).played.slice(2).sort())
     .toEqual(['kraken-bark.mp3', 'kraken-rattle.mp3', 'kraken-throat.mp3']);
   await sound('Mute sound').click();
   await pose(page, 11.2);
@@ -144,4 +149,15 @@ test('the speaker follows playback and late Kraken recordings join the current c
   await pose(page, 27.8);
   await pose(page, 0.2);
   expect((await read()).played.filter((file) => file === 'kraken-cry.mp3')).toHaveLength(1);
+  await pose(page, 2.2);
+  const before = (await read()).played.length;
+  await pose(page, 0.1);
+  expect((await read()).played.slice(before).sort()).toEqual([
+    'kraken-breaker.mp3',
+    'kraken-spray.mp3',
+    'kraken-thump.mp3',
+  ]);
+  await pose(page, 1.1);
+  await pose(page, 0.1);
+  expect((await read()).played.slice(before + 3)).toEqual(['kraken-curl.mp3']);
 });

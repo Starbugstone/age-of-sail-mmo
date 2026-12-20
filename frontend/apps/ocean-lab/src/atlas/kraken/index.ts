@@ -4,6 +4,7 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import type { KrakenImpact } from '@aos/audio';
 import type { LabSystem, QualityPreset, Vec2, WaveSampler } from '@aos/contracts';
 import { modelUrl } from '../../modelAssets';
 import { choreography, cycleTime, CYCLE_SEC, IMPACT_SEC, PLUNGE_SEC, lair, fromRig } from './choreography';
@@ -22,13 +23,9 @@ interface Options {
   quality: QualityPreset;
   origin: Vec2;
   start: { pos: Vec2; headingRad: number };
-  onImpact?: (
-    kind: 'splash' | 'ram' | 'breach' | 'plunge' | 'kraken-call' | 'kraken-screech' | 'kraken-snarl',
-    pace?: number,
-    strength?: number,
-  ) => void;
+  onImpact?: (kind: KrakenImpact, pace?: number, strength?: number) => void;
   pulses?: SurfacePulses;
-  battle?: Battle;
+  battle?: Pick<Battle, 'staging'>;
   sun?: () => { x: number; y: number; z: number };
 }
 
@@ -204,20 +201,19 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
           ? (stage?.exitFrom !== undefined || second >= release) && clearance(tip) >= 0
           : wrist >= 18.63;
       if (!ctx.reducedMotion && second > previous && second - previous < 0.5) {
+        const level = Math.min(1, 62 / Math.max(1, distance));
         // The beak opens twice. Follow the pass clock, so even a faster
         // attack takes a breath and falls silent just before contact.
         if (stage?.exitFrom === undefined) {
-          const voice = Math.min(1, 62 / Math.max(1, distance));
-          if (previous < 3.72 && second >= 3.72) options.onImpact?.('kraken-call', stage?.pace, voice);
+          if (previous < 3.72 && second >= 3.72) options.onImpact?.('kraken-call', stage?.pace, level);
           if (slap && previous < 15.12 && second >= 15.12)
-            options.onImpact?.(stage?.kind === 'grab' ? 'kraken-snarl' : 'kraken-screech', stage?.pace, voice);
+            options.onImpact?.(stage?.kind === 'grab' ? 'kraken-snarl' : 'kraken-screech', stage?.pace, level);
         }
-        if (previous < 2.32 && second >= 2.32) options.onImpact?.('breach');
-        else if (slap && previous < IMPACT_SEC && second >= IMPACT_SEC) options.onImpact?.('ram');
-        else {
-          if (slap && !surfaced && emerged) options.onImpact?.('splash');
-          if (previous < PLUNGE_SEC && second >= PLUNGE_SEC) options.onImpact?.('plunge');
-        }
+        if (previous < 2.32 && second >= 2.32) options.onImpact?.('kraken-breach', stage?.pace, level);
+        if (slap && previous < IMPACT_SEC && second >= IMPACT_SEC)
+          options.onImpact?.('kraken-strike', stage?.pace, level);
+        if (slap && !surfaced && emerged) options.onImpact?.('kraken-lift', stage?.pace, level);
+        if (previous < PLUNGE_SEC && second >= PLUNGE_SEC) options.onImpact?.('kraken-dive', stage?.pace, level);
       }
       surfaced ||= emerged;
     },

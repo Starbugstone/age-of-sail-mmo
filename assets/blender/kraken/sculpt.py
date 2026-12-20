@@ -25,7 +25,7 @@ from motion import (
     reach,
     rise,
 )
-from pigment import facial_folds, uv
+from pigment import facial_folds, hood_folds, uv
 
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 BASE = "Mantle"
@@ -97,6 +97,8 @@ class Skin:
                 )
         if seal:
             for i, order in ((0, range(m - 1, -1, -1)), (n, range(m))):
+                if part == CUPS and i == 0:
+                    continue  # The foot is buried in the arm.
                 add(tuple(id(i, j) for j in order), [(i / n, j / m) for j in order])
 
     def tube(self, rows, pigment="fold", sides=9, cuts=2, skin=None, part=BASE, normal=Z):
@@ -139,10 +141,10 @@ PROFILE = [
     (6.83, 4.42, 3.61, 0.14),
     (7.77, 4.32, 3.74, 0.61),
     (8.29, 3.95, 3.79, 1.15),
-    (9.13, 4.16, 4.15, 1.73),
-    (10.46, 4.19, 3.97, 2.22),
-    (11.81, 3.88, 3.42, 2.72),
-    (12.92, 3.02, 2.65, 3.26),
+    (9.13, 4.26, 4.24, 1.73),
+    (10.46, 4.38, 4.15, 2.22),
+    (11.81, 3.93, 3.58, 2.72),
+    (12.92, 3.1, 2.72, 3.26),
     (13.77, 2.04, 1.74, 3.85),
     (14.33, 1.05, 0.95, 4.28),
     (14.58, 0.08, 0.08, 4.62),
@@ -151,14 +153,15 @@ PROFILE = [
 
 def mantle(t, phi):
     y, w, d, z = cardinal(PROFILE, t)
-    rib = cos(phi * 11 - 1.6 * cos(4 * t))
-    hood = rise(0.53, 0.71, t)
-    groove = 1 + 0.014 * rise(0.25, 0.5, t) * sin(23 * phi + 15 * t) + 0.035 * hood * rib
+    groove = 1 + 0.012 * rise(0.25, 0.5, t) * sin(23 * phi + 15 * t)
     groove += 0.033 * sin(10 * phi + 4.8 * t) * rise(0.5, 0.2, t)
     crest = 0.049 * cos(3 * phi) + 0.016 * sin(14 * phi - 4 * t)
     shadow = 0.047 * exp(-(((abs(phi - pi) - 0.64) / 0.15) ** 2)) * exp(-(((y - 5.8) / 0.85) ** 2))
     a = abs(phi - pi)
     surface = facial_folds(a, y)[0] if 0.9 < y < 9.5 and a < 2 else 0
+    if y > 6.15:
+        high, low = hood_folds(a, y)
+        surface += 0.56 * high - 0.14 * low
     return Vector(
         (
             sin(phi) * (w * (groove + crest - shadow) + surface),
@@ -180,54 +183,36 @@ def head(s):
     def brush(t, k):
         return meridian(tau * k) / tau, (cardinal(PROFILE, ring(t))[0] + 3.4) / 17.98
 
-    s.grid(74, 96, lambda t, a: mantle(ring(t), meridian(a)), brush, "mantle", cloak, seal=True)
+    s.grid(80, 104, lambda t, a: mantle(ring(t), meridian(a)), brush, "mantle", cloak, seal=True)
     for sign in (-1, 1):
         # Cartilaginous ear fins with a scalloped edge and a pronounced leading rib.
         def ear(t, a, sign=sign):
-            wave = 0.14 * sin(23 * t + 0.6)
+            wave = 0.35 * sin(27 * t + 0.6) + 0.16 * cos(14 * t)
             leading = 0.5 + 0.5 * cos(a)
             x, y, z = cardinal(
                 [
                     (3.56, 7.23, 1.8),
-                    (4.65, 8.48, 2.53),
-                    (5.4, 9.87, 3.64),
-                    (5.38, 11.31, 4.88),
-                    (4.64, 12.41, 5.86),
-                    (3.36, 13.21, 6.42),
-                    (0.76, 14.18, 5.04),
+                    (4.96, 8.48, 2.49),
+                    (5.89, 9.82, 3.96),
+                    (6.05, 11.34, 5.44),
+                    (5.59, 12.91, 6.62),
+                    (4.08, 13.94, 6.94),
+                    (0.52, 13.58, 4.12),
                 ],
                 t,
             )
             body = 0.001 + sin(t * pi) ** 0.69
-            trail = body * (leading * 2.83 - 2.27)
+            trail = body * (leading * 0.55 - (1 - leading) * (3.81 + 2.2 * rise(0.53, 0.86, t)))
             # Width travels from embedded edge to rim. Thin rolled sections close the backs.
             return Vector(
                 (
-                    sign * (x + trail + leading * wave * body),
+                    sign * (x + trail + leading**3 * wave * body),
                     y + 0.32 * trail,
-                    z + 0.65 * trail - 0.34 * sign * sin(a) * body,
+                    z + 0.76 * trail - body * (0.28 * sign * sin(a) + 0.92 * leading * (1 - leading)),
                 )
             )
 
-        s.grid(26, 12, ear, lambda t, k: (0.5 + 0.5 * cos(k * tau), t), "web", web_weights, seal=True)
-        s.tube(
-            [
-                (*ear(i / 15, 0), (0.11 + 0.12 * sin(pi * i / 15)) * (0.2 if i in (0, 15) else 1))
-                for i in range(16)
-            ],
-            skin=web_weights,
-            sides=7,
-            cuts=1,
-        )
-
-        # Axial ridges on the hood fade through the crown joint.
-        for chain, thickness in ((0.05, 0.15), (0.52, 0.17), (1.21, 0.16), (2.1, 0.135), (2.77, 0.16)):
-            rows = []
-            for j in range(10):
-                u = j / 9
-                pos = mantle(0.524 + 0.427 * u, pi - sign * (chain + 0.096 * sin(pi * u * 1.7)))
-                rows.append((*pos, max(0.01, thickness * sin(pi * u) ** 0.5)))
-            s.tube(rows, cuts=2, sides=6, skin=cloak)
+        s.grid(32, 14, ear, lambda t, k: (0.5 + 0.5 * cos(k * tau), t), "web", web_weights, seal=True)
         eye(s, sign)
     beak(s)
 
@@ -251,9 +236,9 @@ def eye(s, sign):
 
     def dome(rows, t, a):
         r, z = rows[round(t * (len(rows) - 1))]
-        x = r * cos(a)
-        y = r * 0.72 * sin(a) * (0.79 + 0.21 * abs(sin(a))) + 0.29 * x * sign
-        return centre + right * x + up * y + normal * z
+        x = 1.14 * r * cos(a)
+        y = r * 0.72 * sin(a) * (0.73 + 0.27 * abs(sin(a))) + 0.29 * x * sign
+        return centre + right * x + up * y + normal * (z - 0.16 * x * x)
 
     # Tuck the ends of the sculpted lid into the cheeks.
     lid = [
@@ -287,13 +272,31 @@ def eye(s, sign):
 
 
 def beak(s):
-    # Two opposed pieces of hooked horn and a fleshy upper rim.
+    # Fold the skin back around the horn. The outer ring sinks into the cheeks.
+    lip = [
+        (0.001, -4.82),
+        (0.54, -4.84),
+        (0.89, -4.96),
+        (1.04, -5.05),
+        (1.19, -4.84),
+        (1.3, -4.42),
+        (1.5, -4.29),
+        (1.81, -3.1),
+    ]
+
+    def rim(t, a):
+        radius, z = lip[round(t * (len(lip) - 1))]
+        return Vector((radius * cos(a), 2.39 + 0.96 * radius * sin(a), z + 0.13 * cos(8 * a) * sin(t * pi)))
+
+    s.grid(len(lip) - 1, 32, rim, lambda t, k: (k, t), "fold")
+    # Two opposed pieces of hooked horn.
     s.tube(
         [
-            (0.0, 4.15, -3.72, 0.23, 0.55),
-            (0.0, 3.19, -4.53, 0.61, 1.37),
-            (0.0, 2.15, -4.26, 0.72, 1.39),
-            (0.0, 1.21, -4.04, 0.37, 1.02),
+            (0.0, 3.53, -4.33, 0.16, 0.56),
+            (0.0, 3.25, -5.03, 0.56, 1.11),
+            (0.0, 3.09, -5.83, 0.49, 0.72),
+            (0.0, 2.59, -6.21, 0.29, 0.34),
+            (0.0, 1.84, -5.96, 0.012, 0.018),
         ],
         "beak",
         14,
@@ -301,22 +304,10 @@ def beak(s):
     )
     s.tube(
         [
-            (0.0, 3.75, -4.12, 0.23, 0.46),
-            (0.0, 3.29, -4.72, 0.53, 1.03),
-            (0.0, 2.96, -5.24, 0.49, 0.79),
-            (0.0, 2.53, -5.61, 0.27, 0.39),
-            (0.0, 1.92, -5.62, 0.008, 0.01),
-        ],
-        "beak",
-        14,
-        3,
-    )
-    s.tube(
-        [
-            (0.0, 1.28, -4.15, 0.42, 0.71),
-            (0.0, 1.33, -4.94, 0.38, 0.84),
-            (0.0, 1.66, -5.4, 0.21, 0.55),
-            (0.0, 2.02, -5.49, 0.008, 0.12),
+            (0.0, 1.48, -4.15, 0.42, 0.71),
+            (0.0, 1.52, -5.13, 0.38, 0.88),
+            (0.0, 1.69, -5.58, 0.25, 0.58),
+            (0.0, 2.12, -5.72, 0.011, 0.17),
         ],
         "beak",
         14,
@@ -352,13 +343,15 @@ def arm(s, pair, sign):
         r = radius(t)
         if t == 1:
             r *= 0.07
-        flutes = 1 + 0.026 * cos(6 * a + 2.6 * t) + 0.015 * cos(11 * a - 3 * t)
-        back = 1 + 0.09 * cos(a) * sin(pi * t)
+        flutes = 1 + 0.036 * cos(6 * a + 2.6 * t) + 0.022 * cos(4 * a - 3 * t)
+        back = 1 + 0.09 * cos(a) * sin(pi * t) + 0.093 * max(0, cos(a)) ** 8
         return start + Vector((sin(a) * r * flutes, length * t, cos(a) * r * flutes * back))
 
-    s.grid(
-        count * 2, 16, lambda t, a: form(reach(t), a), lambda t, k: (k, reach(t)), "arm", weight, seal=True
-    )
+    # Stagger the saddles along the web, keeping the inside of the arm at u=0.5.
+    def markings(t, k):
+        return k if sign > 0 else 1 - k, 0.81 * reach(t) + 0.059 * pair
+
+    s.grid(count * 2, 16, lambda t, a: form(reach(t), a), markings, "arm", weight, seal=True)
     # The suckers are part of the skin, never independently moving particles.
     total = round(length / base * 1.32)
     for row in (-1, 1):
@@ -389,7 +382,8 @@ def sucker(s, t, foot, r, direction, weight):
         d = (1.03, 0.96, 0.91, 0.76, 0.44, 0.17)[round(u * (len(rings) - 1))]
         return 0.5 + 0.48 * d * cos(k * tau), 0.5 + 0.48 * d * sin(k * tau)
 
-    s.grid(len(rings) - 1, 8 if t < 0.69 else 6, point, coords, "cup", weight, CUPS, seal=True)
+    sides = 10 if t < 0.41 else 8 if t < 0.69 else 6
+    s.grid(len(rings) - 1, sides, point, coords, "cup", weight, CUPS, seal=True)
 
 
 def build_skin():

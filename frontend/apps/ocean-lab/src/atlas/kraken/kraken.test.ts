@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
@@ -13,6 +14,7 @@ import { actionPlayer } from './action';
 import { createRecovery, MAX_SHEDS } from './recovery';
 import { runoffOpacity } from './runoff';
 import { sightingView } from './sighting';
+import { waterline } from './wash';
 
 // Replace HTTP only. Babylon still parses the exported animation, atlas and skin.
 vi.mock(import('@babylonjs/core/Loading/sceneLoader'), async (original) => {
@@ -33,6 +35,17 @@ it('anchors off the starboard bow even when the ship starts facing east', () => 
   const east = lair({ pos, headingRad: Math.PI / 2 });
   expect(east.x).toBeCloseTo(24);
   expect(east.z).toBeCloseTo(-1);
+});
+
+it('keeps the foam where an arm crosses the local wave slope, including a horizontal grazing pass', () => {
+  const a = new Vector3(3, 0.5, 6);
+  const b = new Vector3(5, 0.5, 6);
+  const tilted = new Vector3(-0.5, 1, 0).normalize();
+  expect(waterline(a, b, 0, tilted)).toBeCloseTo(0.5);
+  expect(waterline(a, b, 0, Vector3.Up())).toBeUndefined();
+  expect(waterline(a, b, -1, tilted)).toBeUndefined();
+  expect(waterline(a, b, 1, tilted)).toBeUndefined();
+  expect(waterline(a, new Vector3(3, -1.5, 6), 0, Vector3.Up())).toBeCloseTo(0.25);
 });
 
 it('allows a full windup, loops cleanly and holds the watching pose for reduced motion', () => {
@@ -186,11 +199,21 @@ it('calls with the opening jaw and cries once before the strike, never on a seek
   const engine = new NullEngine();
   try {
     const { kraken, effects, sample } = await rehearsal(engine);
-    for (const t of [3.7, 3.74, 3.74, 4, 15.1, 15.13, 15.13, 17.4, 17.46]) sample(t);
-    expect(effects).toEqual(['kraken-call', 'kraken-screech', 'ram']);
+    for (const t of [
+      2.28, 2.34, 3.7, 3.74, 3.74, 4, 15.1, 15.13, 15.13, 17.4, 17.46, 17.5, 18.6, 18.65, 18.9, 24.36, 24.43,
+    ])
+      sample(t);
+    expect(effects).toEqual([
+      'kraken-breach',
+      'kraken-call',
+      'kraken-screech',
+      'kraken-strike',
+      'kraken-lift',
+      'kraken-dive',
+    ]);
     effects.length = 0;
     for (const t of [2, 4, 16, 16.2, 22]) sample(t);
-    for (const t of [3.7, 3.74, 15.1, 15.13]) sample(t, true);
+    for (const t of [2.28, 2.34, 3.7, 3.74, 15.1, 15.13, 17.4, 17.46, 18.6, 18.65, 24.36, 24.43]) sample(t, true);
     expect(effects).toEqual([]);
     kraken.dispose();
   } finally {
@@ -203,6 +226,9 @@ it('loads the shipped rig, moves all eight arms on the game clock and leaves no 
   try {
     const { scene, kraken, skin, origin, focus, sample } = await rehearsal(engine);
     expect(skin.map((m) => m.material?.name).sort()).toEqual(['Amber', 'Mantle', 'Suckers']);
+    const hide = skin.find((m) => m.material?.name === 'Mantle')!.material as PBRMaterial;
+    expect(hide.bumpTexture?.level).toBeGreaterThan(0);
+    expect(hide.bumpTexture).not.toBe(hide.metallicTexture);
     for (const mesh of skin) {
       const weights = mesh.getVerticesData(VertexBuffer.MatricesWeightsKind)!;
       const joints = mesh.getVerticesData(VertexBuffer.MatricesIndicesKind)!;
@@ -392,13 +418,18 @@ it('matches a grab’s faster breath to the pass, attenuates it at sea and cance
     expect(onImpact).toHaveBeenCalledOnce();
     expect(onImpact).toHaveBeenCalledWith('kraken-snarl', stage.pace, expect.any(Number));
     expect(onImpact.mock.calls[0]![2]).toBeLessThan(0.3);
+    for (const second of [17.4, 17.46]) {
+      pose.mockReturnValue({ ...stage, second });
+      sample(second);
+    }
+    expect(onImpact).toHaveBeenCalledWith('kraken-strike', stage.pace, onImpact.mock.calls[0]![2]);
     onImpact.mockClear();
     for (const pass of [
       { ...stage, kind: 'dive' as const },
       { ...stage, releasedAt: 14.5 },
       { ...stage, exitFrom: 14.8 },
     ]) {
-      for (const second of [15.1, 15.14]) {
+      for (const second of [15.1, 15.14, 17.4, 17.46, 18.6, 18.66]) {
         pose.mockReturnValue({ ...pass, second });
         sample(second);
       }
@@ -614,7 +645,7 @@ it('plays one splash on a winning hit and does not snatch a recovered arm back i
       pose.mockReturnValue({ ...stage, exitAge: i / 60, second: 20.82 + i / 60 });
       sample(stage.exitFrom + i / 60);
     }
-    expect(effects.filter((sound) => sound === 'splash')).toHaveLength(1);
+    expect(effects.filter((sound) => sound === 'kraken-lift')).toHaveLength(1);
     const tip = skin[0]!.skeleton!.bones.find((b) => b.name === 'Hunter.L.21')!.getTransformNode()!;
     const late = { ...stage, holdUntil: 18.7, exitAge: 0.78, second: 21.6 };
     pose.mockReturnValue(late);
