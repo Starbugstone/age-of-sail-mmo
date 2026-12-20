@@ -1,6 +1,6 @@
 # Journey: lab trading and fishing
 
-Use the steps below for manual island checks. Run `$S/unit.sh trade` for rules and
+Use the steps below for manual island checks. Run `$S/unit.sh trade-lab trade.test contractCourse voyageSave` for rules and
 `$S/unit.sh --npm test:trade-tools` for placement on the terrain.
 **Relies on:** `@aos/trade-lab` (fixed prices, purse, hold, docking, cast and haul, save), the lab
 authority in `apps/ocean-lab/src/trade.ts` (reads pose, speed, anchor and time from the sim), Astra's

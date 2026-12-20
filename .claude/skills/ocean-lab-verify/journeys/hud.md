@@ -2,19 +2,26 @@
 
 ## Mediterranean instruments
 
-Run `$S/run.sh journeys journeys-instruments`. In portrait and landscape, check the six helm
-buttons have unobstructed targets at least 44 px square. Only the helm, small compass and
-Sailing menu remain over the water. Tap Compass and wind for readings. Escape restores focus to
+Run `$S/run.sh journeys journeys-instruments` (3 tests; `-g 'just the helm, dial and menu'` for
+the first alone). In portrait and landscape, check the six helm
+buttons have unobstructed targets at least 44 px square. Only the helm, small compass, the
+`quick-dock` button ("Dock at Venice") and Sailing menu remain over the water; Minimize and "Show
+command panel" fold and restore the command panel, and a dock, board and undock pass keeps it. Tap Compass and wind for readings. Escape restores focus to
 the menu. Open Settings for graphics quality, then Done. Plot on the inset and check the compass
 mark remains visible after the menu closes. Reopen for the estimate, then cancel.
+The second test surfaces fishing on the phone without the menu (`quick-fish`, "Cast nets" →
+"Nets soaking"); the third opens the market ashore as a full-height ledger with a tap-to-open order
+sheet (Order slip, Buy and Sell Grain, the Entrepôt tab).
 This is touch emulation. Check physical safe areas separately.
 
 ## Island controls
 
 **Run:** `$S/run.sh journeys -g 'compass|helm controls|drop anchor at Cala|layout|keyboard|wind: autopilot|wind: cosmetic'`, then
 `$S/captures.sh -g 'navigation HUD'` for the 1280×720, 1920×1080 and 390×844 screenshots.
+The word `keyboard` also matches `helm: raise sail` (real time, load-sensitive) and `chart: pan`,
+so this filter runs 9 tests.
 **Source:** `apps/ocean-lab/src/LabHud.vue`, `HelmControls.vue`, `ChartPanel.vue`,
-`navigationPresentation.ts`, `packages/ui/src/CompassRose.vue`, `navigation.ts`; conventions in
+`navigationPresentation.ts`, `packages/ui/src/CompassRose.vue`, `packages/ui/src/navigation.ts`; conventions in
 docs/navigation-and-hud.md. Journeys live in `frontend/e2e/journeys.spec.ts`
 and `frontend/e2e/journeys-wind.spec.ts`.
 

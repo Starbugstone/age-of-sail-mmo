@@ -11,7 +11,7 @@ spec: docs/wind-physics.md. Journeys: `frontend/e2e/journeys-wind.spec.ts`; they
 
 **State to read:** `__aosLab.gusts` (`cosmetic` | `gameplay`), `__aosLab.windReadings`
 (`trueMs`, `gust`, `sailingMs`, `apparentMs`, `apparentRelRad`; since 07c9a12 the sails sail on a lifted
-wind, `sailingMs` = 4 + 0.84 × the real speed below 25 m/s, shown as `diag-sailing-wind`, and the apparent wind is computed
+wind, `sailingMs` = 4 + 0.84 × the real speed below 25 m/s (`packages/contracts/src/sailingWind.ts`), shown as `diag-sailing-wind`, and the apparent wind is computed
 from it, while `trueMs` and the gale cue keep the real wind: 1.89 against 5.59 m/s at `windKn=4` on 2026-12-15), `__aosLab.windCues` (`gale`, `irons`,
 `luffing`, `galeMode`), `__aosLab.ship.tack` (`port` | `starboard` | null), `__aosLab.ship.autopilot` (`distanceM`, `mustTack`, `tack`: +1 holds the wind on the
 port side, −1 on starboard, 0 not tacking), `__aosLab.lastContact`. HUD test ids `hud-gust`

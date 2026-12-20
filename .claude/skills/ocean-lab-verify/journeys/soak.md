@@ -4,6 +4,8 @@
 host, 23 min of wall time at load average 40–50 on 2026-12-09: keep the caller
 alive until exit and verify that the report is fresh).
 Longer: `SOAK_WALL_SEC=600 $S/run.sh soak`.
+Do not shorten `SOAK_WALL_SEC`: SwiftShader draws about one frame a second here, and step 4 needs
+over 100 frames (`SOAK_WALL_SEC=60` rendered exactly 100 in 102 s on 2026-12-20 and failed on that alone).
 **Caveat:** headless software WebGL. Frame times and long-frame counts here are a stutter/leak
 smoke signal only, never performance evidence.
 **Calibration (2026-12-07):** an on-heap leak of 160 kB per frame failed the heap check

@@ -19,7 +19,7 @@ docker compose -f .docker/compose.yaml --env-file .docker/.env exec -T -u app ph
 # On an empty volume, migrate before waiting for a healthy PHP service.
 make migrate       # /api/health answers 503 until the user_account table exists; then the container turns healthy
 curl -s http://127.0.0.1:$API_PORT/api/health            # {"status":"ok"}
-make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate; 448 tests at 49e24bf)
+make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate; 713 tests at 02f24364)
 ```
 
 Accounts without a prompt: `app:user:create` reads `AOS_PASSWORD` from the environment
@@ -162,8 +162,12 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 ## Online build journeys
 
 The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
-`online` (`frontend/e2e/online.spec.ts`, 15 tests with #33). `run.sh` cannot run it and it is not in `all`
-or CI. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
+`online`: `frontend/e2e/online.spec.ts` (19 tests on 2026-12-20) plus `journeys-bank.spec.ts` (fleet
+bank between Venice and Genoa), `journeys-market-book.spec.ts` (two ports recorded on a passage) and
+`journeys-market-notes.spec.ts` (a market note keeps its giver and docking time). Those three sign in
+as `gsea-<case><run>` captains that `journeys-online` seeds with `backend/tests/online-fleets.php`
+(`FLEET_RUN`) and clears on exit, so select them with `E2E_ARGS='journeys-bank'`, never through
+`run.sh`. `run.sh` cannot run the project and it is not in `all` or CI. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
 migrated), then with the same variables plus a free `LAB_PORT`:
 
 ```sh
@@ -183,7 +187,7 @@ a shared berth, or `E2E_ARGS="-g 'sound preferences'"` for a new session and a s
 The nameplate journey should let the guest hail and follow the live captain even with
 away ships at the same quay.
 
-On 2026-12-15 all 15 scenarios passed across focused runs of the built game in Edge
+On 2026-12-15 all 15 scenarios of that day passed across focused runs of the built game in Edge
 against a local PHP, MariaDB and Mailpit stack. On repeated direct runs a 429 from
 `POST /api/v1/auth/guest` can mean the local IP has used its hourly guest allocation.
 `make journeys-online` clears the limiter for the test stack before running.
@@ -226,3 +230,26 @@ and expects two 202 responses followed by a 200 join at the current position. Ke
 in open water for the straight course.
 
 **Pending:** a two-context `lab-eval` for two browsers, and a bound on `correctionM`.
+
+## Shared Kraken hunt and practice duel
+
+Both run against their own trial stacks, not the [own stack](#own-stack-with-port-overrides):
+
+| Feature | Command | Proves |
+| --- | --- | --- |
+| Shared Kraken hunt (docs/pve.md#online-kraken-hunt) | `tools/kraken/local.sh escape` (two ships row clear), `journey` (two signed-in browsers, then `fixture audit` of the ledger), `phone`, `both '4 8 12'` (HTTP firing line and sailing crews through `trial.mjs`) | Playwright project `kraken` (`online-kraken.spec.ts`, `KRAKEN_CASE`), server-settled passes, powder and shot debits, one prize per captain |
+| Practice duel (docs/duels.md) | `tools/duel/local.sh decline` (cheapest), `journey`, `escape`, `victory`, `rejoin`, `trial`, `staggered` | Playwright project `duel` (`online-duel.spec.ts`, `DUEL_CASE`), consent, hull points, escape and the ledger audit |
+
+Each needs Docker, host Node 24 and the `aos-php:latest` image that the main checkout's
+`make build` tags. The scripts fix their Compose project and ports: `aos-kraken-load` on 18694
+(HTTP) and 15172 (lab), `aos-kraken-trial` on 18693/15171 for `manual`; `aos-duel-trial` on 18695/15173.
+They refuse to start while their project is running, so only one checkout on the machine can run
+each at a time, and they share that project's database volume with whoever ran it last. They never
+reset the database: they migrate it, seed run-scoped accounts (`brig-<run>-*`, `duel-<run>-*`, duel in
+its own `aosduel` database) and on exit clear those accounts and **stop** (not remove) the
+containers. Before running one, check `docker ps -a --filter label=com.docker.compose.project=<project>`:
+a running project, or a stopped one another session left with its volume, belongs to that session.
+Without the trial stack, prove the rules with PHPUnit in your own stack
+(`vendor/bin/phpunit tests/Unit/Kraken tests/Unit/Duel tests/Functional/DuelTest.php tests/Integration/DuelLockTest.php`,
+51 tests at 02f24364, all part of `make backend-check`) and the client with `$S/unit.sh atlas/kraken onlineKraken atlas/duel`,
+and say the browser trial was not run.

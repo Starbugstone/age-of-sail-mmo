@@ -10,11 +10,11 @@ change at once while the clock is paused (`setEnvironment(next, state.sim.paused
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | Open paused at noon with `quality=medium&sea=calm&windFrom=315&zoom=0.4&hud=0`; canvas shot | Hs = calm preset (0.43 m) |
-| 2 | In one page task: `resume()`, `setEnvironment({sea:'storm', windFromDeg:225})`, `pause()` | target is storm at once; rendered Hs has not jumped |
+| 1 | Open paused at noon with `quality=medium&sea=calm&windKn=4&windFrom=315&zoom=0.4&hud=0`; canvas shot | Hs 1.2623 m (the calm preset raised by the same wind boost as sail drive: 4 kn reads 5.73 m/s) |
+| 2 | In one page task: `resume()`, `setEnvironment({sea:'storm', windKn:35, windFromDeg:225})`, `pause()` | target is storm at once; rendered Hs has not jumped |
 | 3 | `step(7)` (half the transition) | Hs within 0.6 m of the calm/storm mid-point; precipitation 0.2–0.7; wind direction within 15° of the mid-point |
 | 4 | Interrupt: back to calm the same way | no jump (< 0.3 m); `step(7)`: between the interrupted value and calm; `step(14)`: calm |
-| 5 | Storm, `step(15)`, 3 frames | Hs and visibility = storm preset; rain mesh enabled; canvas differs from calm (mean abs diff > 4/255); screenshot `storm.png` |
+| 5 | Storm (35 kn), `step(15)`, 3 frames | Hs 6.1146 m (storm preset at 35 kn, 19.12 m/s) and storm visibility; rain mesh enabled; canvas differs from calm (mean abs diff > 4/255); screenshot `storm.png` |
 | 6 | Paused `setEnvironment({sea:'calm'})` | applies at once. Check rain is off after two frames |
 
 The older [weather-time](weather-time.md) journey covers the diagnostics controls and day/night.
@@ -39,5 +39,5 @@ All 455 frames must draw the water once, using one water program and zero new wa
 Without `sea`, `windFrom` or `windKn` in the URL, `apps/ocean-lab/src/weatherCycle.ts` plays
 `shared/data/ocean/lab-weather.json` (period 1080 s) on simulation time; legs blend over their own
 lengths, not the 14 s `transitionSec`. The `diag-weather-cycle` checkbox is on by default, survives a
-`diag-hour` change, and a wind control or `setEnvironment({sea})` unchecks it. There is no control
-hook to re-enable it. The cycle belongs to the island fixture. Shared Mediterranean movement uses regional wind at each plan start.
+`diag-hour` change, and a wind control or `setEnvironment({sea})` unchecks it. `control` has no hook to re-enable it;
+tick the checkbox (it calls the lab's `setWeatherCycle`). The cycle belongs to the island fixture. Shared Mediterranean movement uses regional wind at each plan start.

@@ -1,6 +1,6 @@
 # Journey: wildlife schedule (W1–W3) and motion
 
-**Status (main at 6d6e34b):** the pure schedule (`@aos/wildlife`), the motion layer
+**Status (develop at 02f24364):** the pure schedule (`@aos/wildlife`), the motion layer
 (`createWildlifeMotion`), the renderer (`createWildlife`, with the Blender models loaded on demand)
 and the lab hook (`apps/ocean-lab/src/wildlife.ts`) are all merged, and wildlife is on by default.
 `inspect().wildlife` reports the live renderer: `animals`, `samplesUsed`, `sampleBudget`
@@ -11,7 +11,7 @@ review gates: docs/wildlife.md.
 **Run:** `$S/unit.sh wildlife motion schedule notices rates` (Vitest: `apps/ocean-lab/src/wildlife.test.ts`,
 `packages/wildlife/src/*.test.ts` and, since the renderer merged, every file under
 `packages/wildlife-view/`; the filters also pick up `apps/ocean-lab/src/atlas/medWildlife.test.ts` and
-`contactMotion.test.ts`: 20 files, 203 tests passed and 1 skipped on 2026-12-15 @ 0d66b20),
+`apps/ocean-lab/src/contactMotion.test.ts`: 21 files, 223 tests passed and 1 skipped on 2026-12-20 @ 02f24364),
 `$S/unit.sh --npm test:wildlife-tools` (Node's test runner over `tools/wildlife/*.test.mjs`: habitat
 bake, gust parity; part of `npm run check`), then the live checks below with `$S/lab-eval.sh`.
 PHP parity (`php tools/wildlife/check-parity.php`, 64-bit PHP) needs a PHP the lab containers do
@@ -319,6 +319,15 @@ cells of dolphins, shearwaters, gulls, sharks, sunfish, turtles and gannets, rar
 nothing in a storm. `atlas/sailing.ts` hands them to the same `createWildlife` renderer, draws
 tuna schools on nearby fishing spots, and plays boil and gull sound. Read it with
 `GAME=1 $S/lab-eval.sh 'quality=medium' 'const i=s.inspect(); return {g:i.activeGround, fish:i.groundFish, w:i.wildlife, sightings:i.sightings}'`.
-The game has no `step` or `setPose`: a bout needs the clock and position shifted with
-`page.addInitScript`, as `journeys-atlas.spec.ts` does (`run.sh journeys journeys-atlas`, tests 3–6).
-Unit: `$S/unit.sh medWildlife`.
+The game has no `step` or `setPose`. A bout needs the clock and position shifted with
+`page.addInitScript`, as `journeys-atlas.spec.ts` does (`run.sh journeys journeys-atlas`, tests 3–7),
+or the dev-only capture route: open with `shot=1&utc=<ISO time>&pos=<x>,<z>&heading=<deg>&t=<s>` and
+`window.__maestrale.capture` (dev server only; `atlas/captureShot.ts`, `capture.ts`) offers `settled(timeoutMs)` and `step(seconds)`.
+`journeys-wildlife.spec.ts` uses it for three real July sightings on the Venice–Ancona passage
+(striped dolphin, blue shark, sperm whale): each must be in `inspect().sightings`, drawn with its
+painted close model (`wildlife.activeMeshes[id].close` > 0, `wildlife.assetErrors` empty), and the
+shark's fin must clear the water (`wildlife.finClearanceM` > 0.18); `run.sh journeys journeys-wildlife -g 'blue-shark'`
+runs one. The same route works in `GAME=1 $S/lab-eval.sh` (Medium or High: Low draws no close model, so `close` reads 0), for example
+`GAME=1 $S/lab-eval.sh 'quality=medium&shot=1&zoom=0&orbit=0&sea=breeze&pos=-198000,767092&heading=90&utc=2026-07-01T12:34:00Z&t=21' 'await s.capture.settled(120000); const w=s.inspect().wildlife; return {ids:s.inspect().sightings.map((x)=>x.speciesId), close:w.activeMeshes["blue-shark"], errors:w.assetErrors, fin:w.finClearanceM}'` (2026-12-20: `blue-shark` sighted, `close` 1, no asset error, fin clearance 0.22 m).
+Feeding shoals and surface foam stay on the ground while towed gear sails past
+(`journeys-trolling.spec.ts`, second test). Unit: `$S/unit.sh medWildlife atlas/fishing`.

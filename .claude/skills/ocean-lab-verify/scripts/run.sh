@@ -27,6 +27,15 @@ for a in "$@"; do
     *) filtered=1 ;;
   esac
 done
+# Every listed suite must be one of these: online, kraken, duel and review have their own entry
+# points (make journeys-online, tools/kraken/local.sh, tools/duel/local.sh, review.sh).
+for one in ${suite//,/ }; do
+  case "$one" in
+    smoke|health|journeys|capture|soak|all) ;;
+    journeys-full) [ "$suite" = journeys-full ] || { echo "journeys-full runs alone" >&2; exit 2; } ;;
+    *) echo "unknown suite '$one' (smoke, health, journeys, journeys-full, capture, soak, all)" >&2; exit 2 ;;
+  esac
+done
 full=0
 startup=()
 case ",$suite," in

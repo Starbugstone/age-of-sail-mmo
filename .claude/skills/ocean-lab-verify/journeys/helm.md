@@ -1,9 +1,10 @@
 # Journey: helm (real keyboard input)
 
 **Run:** `$S/run.sh journeys -g 'helm: raise sail'` (about 30 s; real time, not stepped). A bare
-`-g helm` matches 13 tests in 8 files on 2026-12-15 (also the anchor journey, the phone helm
-controls, the upwind autopilot, the Android, instruments, camera, navigation, offline and PvE
-journeys): add `journeys.spec.ts` to keep it to this file.
+`-g helm` matches 14 tests in 10 files on 2026-12-20 (also the anchor journey, the phone helm
+controls, the upwind autopilot, the instruments, camera, factions, mobile, navigation, offline and
+trolling journeys and the three Mediterranean wildlife sightings): add `journeys.spec.ts` to keep it
+to this file.
 **Calibration (2026-12-07):** with A/D swapped in `input.ts`, the turn check failed (heading went
 -87°, expected > +3°). Passes on the fixed code.
 
