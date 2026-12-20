@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Scene } from '@babylonjs/core/scene';
+import { CameraRig } from '../../cameraRig';
 import type { FrameContext } from '@aos/contracts';
 import {
   isDuel,
@@ -14,7 +18,7 @@ import { useDuel } from './useDuel';
 import { PatrolFleet } from './patrol';
 import { nearbyContacts } from '../traffic';
 import { lastImpact, resolvedShots, scoreboard, shotReport, sight } from './helm';
-import { framing, type DuelStage } from './scene';
+import { duelScene, framing, type DuelStage } from './scene';
 import { createBatteries } from './batteries';
 import { createShot } from '../gunnery/broadside';
 
@@ -148,6 +152,48 @@ describe('patrols on the shipping lanes', () => {
     escort,
   } as const;
   const d: Duel = { ...duel, npc, opponentId: pirate.actorId, opponentName: 'Cursed Fang' };
+  it.each([-1, 1])('holds the whole patrol in portrait after slow frames, orbit direction %i', (direction) => {
+    const width = 390,
+      height = 844;
+    vi.stubGlobal('innerWidth', width);
+    vi.stubGlobal('innerHeight', height);
+    const engine = new NullEngine({
+      renderWidth: width,
+      renderHeight: height,
+      textureSize: 512,
+      deterministicLockstep: false,
+      lockstepMaxSteps: 4,
+    });
+    const rig = new CameraRig(new Scene(engine), { addEventListener() {} } as unknown as HTMLCanvasElement);
+    const { camera } = rig;
+    const ship = { x: 0, z: 0 };
+    const battle = duelScene({ origin: ship } as DuelStage, rig);
+    try {
+      rig.zoom = 0.19;
+      rig.update(0, 0, 0, 0, 0);
+      battle.report(d, t);
+      let widest = 0;
+      // The server carries a 26 m ship around us at 7 m/s. The renderer
+      // delivers a frame every 1.5 s, with local simulation capped at 0.2 s.
+      for (let i = 0; i <= 20; ++i) {
+        const bearing = Math.PI / 2 + (direction * i * 1.5 * 7) / 164;
+        const x = Math.sin(bearing),
+          z = Math.cos(bearing);
+        battle.frame(0.2, ship, 0, 0, { x: 164 * x, z: 164 * z }, t + 1500 * i);
+        if (i < 10) continue;
+        const m = camera.getViewMatrix(true).multiply(camera.getProjectionMatrix(true));
+        for (const end of [-13, 13]) {
+          const point = Vector3.TransformCoordinates(new Vector3(164 * x + end * z, 2, 164 * z - end * x), m);
+          widest = Math.max(widest, Math.abs(point.x));
+        }
+      }
+      expect(widest).toBeLessThan(0.95);
+    } finally {
+      battle.dispose();
+      engine.dispose();
+      vi.unstubAllGlobals();
+    }
+  });
   const cover = {
     ...volley,
     actorId: escort.id,

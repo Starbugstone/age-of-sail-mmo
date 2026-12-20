@@ -155,7 +155,11 @@ test('a refused toll starts a live patrol while the paying captain stays clear',
     await expect(page.getByTestId('duel-fire')).toBeDisabled();
     await expect(helm).toHaveAttribute('data-phase', 'fighting', { timeout: 24000 });
     await expect(page.getByTestId('duel-own')).not.toHaveText('100', { timeout: 50000 });
-    await expect(page.getByTestId('npc-ship-136459')).toHaveCount(1);
+    // Its label remains in the DOM while off camera. Check the visible
+    // masthead as well as avoiding a duplicate of the scheduled patrol.
+    const pirate = page.getByTestId('npc-ship-136459');
+    await expect(pirate).toHaveCount(1);
+    await expect(pirate).toBeVisible({ timeout: 15000 });
     await page.screenshot({ path: testInfo.outputPath('patrol-phone.png') });
     expect(a.errors).toEqual([]);
   } finally {

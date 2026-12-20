@@ -1434,6 +1434,7 @@ export async function sail(
         m.headingRad,
         pose.heaveM,
         peer === undefined ? undefined : (peer < 0 ? fleet : sharedShips).find((s) => s.actorId === peer),
+        now,
       );
     } else rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     const ctx: FrameContext = {

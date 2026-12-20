@@ -43,6 +43,7 @@ export function duelScene(h: DuelStage, rig: CameraRig) {
   let pending = false,
     disposed = false;
   let tracking = !rig.reducedMotion;
+  let lastPatrolFrameMs: number | undefined;
   let startOrbit = rig.orbitOffset;
   let blend = 0;
   let dx = 0,
@@ -64,6 +65,7 @@ export function duelScene(h: DuelStage, rig: CameraRig) {
     return current?.phase === 'countdown' || current?.phase === 'fighting';
   }
   function clear() {
+    lastPatrolFrameMs = undefined;
     batteries?.dispose();
     batteries = undefined;
     current = undefined;
@@ -102,8 +104,15 @@ export function duelScene(h: DuelStage, rig: CameraRig) {
       if (!current || !active()) return 0;
       return 1 - (remote ? current.opponentHull : current.hull) / rules.hull;
     },
-    frame(dt: number, pos: Vec2, heading: number, heave: number, peer?: Vec2) {
+    frame(dt: number, pos: Vec2, heading: number, heave: number, peer: Vec2 | undefined, nowMs: number) {
       const lock = active() && tracking && !!peer;
+      // The patrol keeps sailing on server time when a frame takes longer
+      // than the local 200 ms simulation cap. Let the camera follow it, with
+      // at most one second of easing on the first frame back from a pause.
+      const tracked = lock && current?.npc && !rig.reducedMotion ? nowMs : undefined;
+      if (tracked !== undefined && lastPatrolFrameMs !== undefined)
+        dt = clamp((tracked - lastPatrolFrameMs) / 1000, dt, 1);
+      lastPatrolFrameMs = tracked;
       rig.setHelmInset(active() && innerWidth < innerHeight ? 310 / innerHeight : 0);
       if (lock) {
         dx = peer.x - h.origin.x - pos.x;
