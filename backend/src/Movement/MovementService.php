@@ -367,8 +367,10 @@ final class MovementService
         });
     }
 
-    /** Caller holds the captain lock.
-     * @return array{Pose, \DateTimeImmutable, MovementRow, ?Duel}|null
+    /** Caller holds the captain lock. A toll can still be answered while
+     * the captain's current activity prevents an armed pursuit.
+     *
+     * @return array{Pose, \DateTimeImmutable, MovementRow|null, ?Duel}|null
      */
     public function tollPosition(int $captainId, int $epoch): ?array
     {
@@ -376,8 +378,7 @@ final class MovementService
         $voyage = null === $row ? null : $this->voyages->lock($row['id']);
         $time = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $now = (int) $time->format('Uv');
-        if (null === $row || isset($row['town_walk']) || $row['anchored'] || isset($row['cast_ms'])
-            || VoyageStore::SAILING === ($voyage['status'] ?? null) || $this->kraken->engaged($row)) {
+        if (null === $row || isset($row['town_walk']) || $this->kraken->engaged($row)) {
             return null;
         }
         $duel = $this->duels->prepare($row, $now);
@@ -394,7 +395,16 @@ final class MovementService
         $ship = $this->claim($row, $epoch, $now);
         [$pose] = $this->currentPose($voyage, $ship, $now);
 
-        return [$pose, AtSea::eventTime($time, $now), $ship, $duel];
+        return [$pose, AtSea::eventTime($time, $now), self::atHelm($ship, $voyage) ? $ship : null, $duel];
+    }
+
+    /**
+     * @param MovementRow    $ship
+     * @param VoyageRow|null $voyage
+     */
+    private static function atHelm(array $ship, ?array $voyage): bool
+    {
+        return !$ship['anchored'] && !isset($ship['cast_ms']) && VoyageStore::SAILING !== ($voyage['status'] ?? null);
     }
 
     /** Caller holds the captain lock. Sample both ships at one instant after any movement lock wait.
@@ -413,8 +423,7 @@ final class MovementService
             throw MovementException::of('out_of_range');
         }
 
-        $available = !$duel?->accepted() && !isset($ship['town_walk']) && !$ship['anchored'] && !isset($ship['cast_ms'])
-            && VoyageStore::SAILING !== ($voyage['status'] ?? null) && !$this->kraken->engaged($ship);
+        $available = !$duel?->accepted() && !isset($ship['town_walk']) && self::atHelm($ship, $voyage) && !$this->kraken->engaged($ship);
 
         return [$pose, AtSea::eventTime($time, $now), $available ? $ship : null, $duel];
     }
@@ -583,8 +592,7 @@ final class MovementService
             return [$row, $voyage, $state, $fleet, $kraken, $now, $prize, $duel];
         });
 
-        $contacts = isset($row['town_walk']) || $row['anchored'] || isset($row['cast_ms']) || VoyageStore::SAILING === ($voyage['status'] ?? null)
-            ? [] : array_slice($fleet, 0, 10);
+        $contacts = isset($row['town_walk']) ? [] : array_slice($fleet, 0, 10);
         $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],

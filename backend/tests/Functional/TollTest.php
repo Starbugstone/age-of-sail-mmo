@@ -5,8 +5,11 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Captain\CaptainRoster;
+use App\Duel\Patrols;
 use App\Economy\LedgerAudit;
 use App\Faction\TollRules;
+use App\Movement\MovementService;
+use App\Movement\Shipping;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
@@ -169,6 +172,83 @@ final class TollTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM duel'));
     }
 
+    public function testPlottedCourseEncountersATollWhileOnlineAndKeepsSailingAfterRefusal(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        // Start outside the departure exclusion zone, then sail across the patrol.
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 107122, '$.start.z', -206138, '$.start.h', RADIANS(135))");
+        $this->postJson(self::API.'voyage', ['epoch' => 1, 'commandId' => 'voyage-through-patrol', 'waypoints' => [['x' => 111122, 'z' => -210138]], 'sails' => 'full']);
+        self::assertResponseIsSuccessful();
+        for ($i = 0; $i < 25; ++$i) {
+            $clock->sleep(15);
+            $offer = $this->poll();
+            if ($offer) {
+                break;
+            }
+        }
+        self::assertSame('open', $offer['status'] ?? null);
+        self::assertSame(-136459, $offer['targetId']);
+        $this->postJson(self::API.'factions/toll', [...$this->payment(), 'action' => 'refuse']);
+        self::assertResponseIsSuccessful();
+        self::assertArrayNotHasKey('duel', $this->json());
+        self::assertNull($this->poll());
+        self::assertSame('sailing', $this->json()['voyage']['status']);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM duel'));
+    }
+
+    public function testAnchoredCaptainCanRefuseWithoutWeighingAnchor(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        $this->db()->executeStatement('UPDATE movement_actor SET anchored = 1');
+        $order = $this->payment();
+        $this->postJson(self::API.'factions/toll', [...$order, 'action' => 'refuse']);
+        self::assertResponseIsSuccessful();
+        self::assertArrayNotHasKey('duel', $this->json());
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM duel'));
+        self::assertSame(1, (int) $this->db()->fetchOne('SELECT anchored FROM movement_actor'));
+    }
+
+    public function testARefusalWhileTrollingPreservesTheCast(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        // Reassign a raider to the patrol beside the Ibiza to Mallorca trolling lane.
+        $this->db()->insert('merchant_assignment', [
+            'npc_id' => 136459, 'revision' => 1, 'original_route' => 1066, 'route_id' => 714,
+            'name' => 'Channel raider', 'hull_id' => 'three-mast-trader', 'phase_ms' => 0, 'since_ms' => 1797163200000, 'trades' => 0,
+        ]);
+        $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', -1142302, '$.start.z', 139772, '$.start.h', RADIANS(58))");
+        $this->postJson(self::API.'intent', ['epoch' => 1, 'seq' => 1, 'headingDeg' => 58, 'sails' => 'full', 'rowing' => false]);
+        self::assertResponseIsSuccessful();
+        $clock->sleep(6);
+        $order = $this->payment();
+        $this->postJson('/api/v1/markets/gn-6355023', ['epoch' => 1, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'commandId' => 'patrol-lane-cast']);
+        self::assertResponseIsSuccessful();
+        self::assertSame($order, $this->payment());
+        $this->postJson(self::API.'factions/toll', [...$order, 'action' => 'refuse']);
+        self::assertResponseIsSuccessful();
+        self::assertArrayNotHasKey('duel', $this->json());
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM duel'));
+        self::assertSame('lane-balearic-channel', $this->db()->fetchOne('SELECT cast_ground FROM movement_actor'));
+    }
+
+    public function testArmedPatrolRequiresAnActualBatteryOnItsScheduledHull(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $captain = $this->sail();
+        $services = static::getContainer();
+        [$pose, $now, $ship] = $services->get(MovementService::class)->tollPosition($captain, 1) ?? self::fail('Missing toll position.');
+        $at = (int) $now->format('Uv');
+        $fleet = $services->get(Shipping::class)->nearbyFleet($pose, $at);
+        $patrols = $services->get(Patrols::class);
+        self::assertNotNull($patrols->crews($ship, $fleet, -136459, $at));
+        self::assertSame(136459, $fleet[0]['ship']['id']);
+        $fleet[0]['ship']['hullId'] = 'unarmed-tender';
+        self::assertNull($patrols->crews($ship, $fleet, -136459, $at));
+    }
+
     public function testDockedPirateAndOffline(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
@@ -188,7 +268,7 @@ final class TollTest extends WebCase
         self::assertResponseIsSuccessful();
         $this->postJson(self::API.'leave', ['epoch' => 1]);
         self::assertResponseIsSuccessful();
-        self::assertNull(static::getContainer()->get(\App\Movement\MovementService::class)->tollPosition($id, 1));
+        self::assertNull(static::getContainer()->get(MovementService::class)->tollPosition($id, 1));
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM pirate_toll'));
     }
 

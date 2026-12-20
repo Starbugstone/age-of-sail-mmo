@@ -19,7 +19,7 @@ The [roster](../shared/data/world/mediterranean/merchants.json) combines origina
 
 ### Pirate tolls
 
-A signed-in Merchant at sea has 45 seconds to answer an armed patrol that demands silver. The server checks the same ten nearby ships and the closest rival within 800 m. Docking, sailing an offline voyage or joining the Pirates excludes the ship. Guests and solo captains keep the warning alone.
+A signed-in Merchant at sea has 45 seconds to answer an armed patrol that demands silver. The server checks the same ten nearby ships and the closest rival within 800 m. A live captain can receive a demand while following a plotted course, at anchor or fishing in exposed water. Refusing while still in one of those activities closes the offer without starting a fight. Docking, sailing an offline voyage or joining the Pirates excludes the ship. Guests and solo captains keep the warning alone.
 
 **Pay toll** buys five minutes of safe passage for this captain with that patrol. **Refuse toll** can start an [armed pursuit](npc-combat.md) in open water. If you sail on without answering, the offer expires quietly. A patrol waits three minutes before another attempt after an unanswered or skipped challenge. A patrol that gives chase waits at least a minute beyond the scheduled end of the fight. A merchant sailing closer cannot cancel an existing offer while the patrol remains in sight and in range. Entering shelter prevents new demands. An open demand remains valid until its original deadline while the other eligibility checks still hold. Rejoining in range can restore an open demand with its original deadline.
 

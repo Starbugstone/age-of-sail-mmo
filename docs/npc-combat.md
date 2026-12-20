@@ -2,7 +2,7 @@
 
 On the shared Mediterranean, a signed-in merchant can **Pay toll**, **Refuse toll** or keep sailing. Paying buys safe passage from that patrol for five minutes. Letting the demand expire costs nothing. An explicit refusal can start a pursuit. **Demand tribute** can bring a convoy escort into action if the order leaves your fleet with Pirate standing.
 
-**You can always try to sail away, even in an unarmed ship.** You have a 15-second head start. Set a course away from the point where the pursuit began. Use oars in a headwind. Reaching either of these distances ends the fight.
+**You can always try to sail away, even in an unarmed ship.** You have a 15-second head start. The helm suggests a bearing and distance. **Row clear** means the wind is too close to the suggested heading for the sails to draw. Use **Oars** or steer onto a reach. Reaching either of these distances ends the fight.
 
 | Escape route | Distance |
 | --- | ---: |
@@ -15,7 +15,8 @@ If you choose to fight, turn your broadside towards the enemy and fire when the 
 
 - The server checks the signed-in captain, current movement epoch, live lease, position and the ten nearest scheduled crews. A challenge or a collision by itself cannot start a fight. Guests and solo players keep their existing warnings.
 - The player, opposing crew and any threatened merchant must all be in exposed water, beyond 12 km from every port approach and berth and 2.5 km from shore. The boundary itself is sheltered. An open toll can still be declined inside shelter without starting combat.
-- Anchored ships, fishing crews, captains ashore and ships following a server voyage are ineligible. A live Kraken fight or an accepted duel takes priority. A pending player invitation ends if a pursuit starts. Further tolls and Kraken admission wait for the pursuit to end.
+- A live captain in exposed water can receive a toll while anchored, fishing or sailing a plotted course. The server checks again when the captain answers. Refusal during any of these activities closes the demand and leaves the activity intact. A captain ashore or sailing offline receives no toll.
+- A live Kraken fight or an accepted duel takes priority. A pending player invitation ends if a pursuit starts. Further tolls and Kraken admission wait for the pursuit to end. A scheduled crew needs at least one gun pair that fits its current hull to fight.
 - Refusal requires a valid, unexpired [toll](piracy.md#pirate-tolls) from an armed patrol still within 800 m. The patrol waits at least 60 seconds beyond the scheduled end of the fight before another demand. The existing poor-purse cargo rule grants passage without a fight.
 - A merchant can receive help from one armed **Convoy escort** within 800 m of both the player and the pirate. It must also be in exposed water. The nearest eligible escort turns its battery on the pirate. Its hits reduce the pirate's hull without adding to the player's hit count.
 - A confirmed tribute demand can instead make the escort your opponent. The targeted merchant must be within 800 m and the resulting fleet reputation below zero. The same range and water checks apply to its escort. A threatened escort may defend itself. Without an eligible escort the ordinary faction order stands alone.
@@ -28,7 +29,7 @@ Every two seconds the NPC captains choose a course from their positions and the 
 
 If a target opens the distance during a turn, the crew keeps reefed sail up and finishes lining up the loaded battery out to its range of 450 m. Crews can also try this longer shot when the target is sailing away at least as fast as they can follow. If the guns cannot reach or need reloading at that distance, the crew returns to the chase.
 
-A loaded hostile battery gives at least four seconds of warning. If you cross the bow or stern and the enemy changes sides, the new battery gives a fresh warning. Firing also requires the countdown to have ended and the gunnery solution to predict contact. An enemy can take longer to turn, or lose the shot if you change course.
+A loaded hostile battery gives at least four seconds of warning. If you cross the bow or stern and the enemy changes sides, the new battery gives a fresh warning. The helm distinguishes a crew still turning from one with guns trained on you. Hit reports remain visible during a warning. Firing also requires the countdown to have ended and the gunnery solution to predict contact. An enemy can take longer to turn, or lose the shot if you change course.
 
 Crews use the [duel gunnery rules](duels.md#gunnery) for lead, range, waterline contact, travel time and independent reloads on each side. Scheduled crews carry up to three pairs of four-pounders, limited by their hull's stations and crew. Each gun inflicts four points on a hit and reloads in 22 seconds. A captain who fires opens one keg of powder and one crate of round shot as needed. Each pair supplies ten rounds. Misses spend rounds too. Unused open rounds expire at the end of the fight. NPC ammunition is private to the encounter.
 

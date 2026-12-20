@@ -151,7 +151,7 @@ test('a refused toll starts a live patrol while the paying captain stays clear',
     expect(duel.opponentId).toBe(-136459);
     const helm = page.getByTestId('duel-helm');
     await expect(helm).toHaveAttribute('data-opponent', 'pirate');
-    await expect(page.getByTestId('patrol-escape')).toContainText('Sail clear');
+    await expect(page.getByTestId('patrol-escape')).toContainText(/^(Sail|Row) clear · \d+ m · \d{3}°/);
     await expect(page.getByTestId('duel-fire')).toBeDisabled();
     await expect(helm).toHaveAttribute('data-phase', 'fighting', { timeout: 24000 });
     await expect(page.getByTestId('duel-own')).not.toHaveText('100', { timeout: 50000 });

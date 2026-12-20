@@ -3,6 +3,9 @@ import { evaluatePlan, type Duel, type MovementPlan, type Volley } from '@aos/ne
 import rules from '@shared/data/pve/duel.json';
 import gunnery from '@shared/data/pve/gunnery.json';
 import patrol from '@shared/data/pve/npc-combat.json';
+import type { Reading } from '../sailing';
+
+export type EscapeWind = Pick<Reading, 'windFromRad' | 'noGoHalfAngleRad'>;
 
 export const seconds = (deadline: number, now: number) => Math.max(0, Math.ceil((deadline - now) / 1000));
 
@@ -10,9 +13,17 @@ function course(rad: number) {
   return String(Math.round((wrapAngle(rad) * 180) / Math.PI) % 360).padStart(3, '0') + '°';
 }
 
-export function patrolAdvice(d: Duel, own: Vec2, bearing: number, range: number, now: number, stamped: number) {
+function patrolAdvice(
+  d: Duel,
+  own: Vec2,
+  contact: { bearing: number; range: number; heading: number },
+  now: number,
+  stamped: number,
+  wind?: EscapeWind,
+) {
   const n = d.npc;
   if (!n) return;
+  const { bearing, range } = contact;
   const dx = own.x - n.origin.x,
     dz = own.z - n.origin.z;
   const sailed = Math.hypot(dx, dz);
@@ -33,14 +44,6 @@ export function patrolAdvice(d: Duel, own: Vec2, bearing: number, range: number,
         metres: Math.round(Math.hypot(ally.x - own.x, ally.z - own.z)),
       }
     : undefined;
-  const enemy = n.role === 'pirate' ? 'Pirate' : 'Escort';
-  let tactic = enemy + ' in pursuit';
-  if (stale) tactic = 'Checking course…';
-  else if (n.tactic === 'retreat') tactic = enemy + ' breaking off';
-  else if (aiming) tactic = lead ? 'Enemy guns trained · ' + lead + ' s' : 'Enemy guns trained';
-  else if (d.phase === 'countdown') tactic = escort ? 'Escort coming to your aid' : 'Head start · Make sail';
-  else if (n.tactic === 'reload') tactic = enemy + ' reloading' + (reload ? ' · ' + reload + ' s' : '');
-  else if (n.tactic === 'broadside') tactic = enemy + ' turning to fire';
   // Either boundary ends pursuit. Near the starting point, sail away from
   // the attacker rather than following changes of bearing over a few metres.
   const forward = dx * Math.sin(bearing) + dz * Math.cos(bearing);
@@ -53,13 +56,33 @@ export function patrolAdvice(d: Duel, own: Vec2, bearing: number, range: number,
       : useEdge
         ? toEdge
         : Math.min(toRange, forward + Math.sqrt(Math.max(0, n.leashM ** 2 - across ** 2)));
-  const heading = course(useEdge ? Math.atan2(dx, dz) : bearing + Math.PI);
-  return { tactic, aiming, heading, metres: Math.max(0, Math.ceil(distance)), stale, escort };
+  const direction = useEdge ? Math.atan2(dx, dz) : bearing + Math.PI;
+  const oars = !!wind && Math.abs(angleDelta(direction, wind.windFromRad)) <= wind.noGoHalfAngleRad;
+  const enemy = n.role === 'pirate' ? 'Pirate' : 'Escort';
+  let tactic = enemy + ' in pursuit';
+  if (stale) tactic = 'Checking course…';
+  else if (n.tactic === 'retreat') tactic = enemy + ' breaking off';
+  else if (aiming) {
+    // The warning can expire before the opponent has completed its turn.
+    const offBeam = Math.abs(Math.abs(angleDelta(contact.heading, bearing)) - Math.PI / 2);
+    tactic = offBeam <= (rules.fireArcDeg * Math.PI) / 180 ? 'Enemy guns trained' : enemy + ' turning to fire';
+    if (lead) tactic += ' · ' + lead + ' s';
+  } else if (d.phase === 'countdown') {
+    tactic = escort ? 'Escort coming to your aid' : oars ? 'Head start · Use oars' : 'Head start · Make sail';
+  } else if (n.tactic === 'reload') tactic = enemy + ' reloading' + (reload ? ' · ' + reload + ' s' : '');
+  return { tactic, aiming, heading: course(direction), oars, metres: Math.max(0, Math.ceil(distance)), stale, escort };
 }
 
 /** Give a bearing between polls using the two accepted courses. The server
  * tests individual stations and the led target again when the order reaches it. */
-export function sight(d: Duel, plan: MovementPlan, opponent: MovementPlan | undefined, now: number, stamped: number) {
+export function sight(
+  d: Duel,
+  plan: MovementPlan,
+  opponent: MovementPlan | undefined,
+  now: number,
+  stamped: number,
+  wind?: EscapeWind,
+) {
   const own = evaluatePlan(plan, now);
   const target = opponent?.actorId === d.opponentId ? evaluatePlan(opponent, now) : undefined;
   const bearing = target ? Math.atan2(target.x - own.x, target.z - own.z) : undefined;
@@ -98,7 +121,10 @@ export function sight(d: Duel, plan: MovementPlan, opponent: MovementPlan | unde
   else advice = 'Uncertain shot';
   return {
     side,
-    patrol: bearing === undefined ? undefined : patrolAdvice(d, own, bearing, range, now, stamped),
+    patrol:
+      d.npc && target && bearing !== undefined
+        ? patrolAdvice(d, own, { bearing, range, heading: target.h }, now, stamped, wind)
+        : undefined,
     loaded,
     advice,
     ammo,

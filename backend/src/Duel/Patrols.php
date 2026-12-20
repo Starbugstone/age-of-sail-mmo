@@ -9,6 +9,7 @@ use App\Faction\TollRules;
 use App\Market\MarketRefusal;
 use App\Movement\Intent;
 use App\Movement\Leg;
+use App\Movement\MerchantFleet;
 use App\Movement\MovementStore;
 use App\Movement\Plan;
 use App\Movement\Pose;
@@ -22,9 +23,11 @@ use Doctrine\DBAL\Connection;
  * movement, voyage and any prior duel locked by the faction order.
  *
  * @phpstan-import-type Contact from Shipping
+ * @phpstan-import-type Vessel from MerchantFleet
  * @phpstan-import-type MovementRow from MovementStore
  *
- * @phpstan-type Crews array{enemy: Contact, ally: ?Contact}
+ * @phpstan-type ArmedCrew array{ship: Vessel, pose: Pose, refits: int}
+ * @phpstan-type Crews array{enemy: ArmedCrew, ally: ?ArmedCrew}
  */
 final class Patrols
 {
@@ -70,7 +73,8 @@ final class Patrols
         }
         $position = $this->position($challenged, $now);
         $pirate = 'Pirates' === $challenged['ship']['faction'];
-        if (!$this->rules->waters->allows($position) || ($pirate && !$challenged['ship']['armed'])) {
+        $raider = $pirate ? $this->arm($challenged['ship'], $position) : null;
+        if (!$this->rules->waters->allows($position) || ($pirate && !$raider)) {
             return null;
         }
         // Only a scheduled armed merchant within reach of both the threat
@@ -78,17 +82,18 @@ final class Patrols
         $escort = null;
         $radius = $this->rules->npc['escortRangeM'];
         foreach ($fleet as $candidate) {
-            if ('Merchants' !== $candidate['ship']['faction'] || !$candidate['ship']['armed']
+            if ('Merchants' !== $candidate['ship']['faction']
                 || 'Convoy escort' !== $candidate['ship']['role'] || $candidate['range'] > $radius) {
                 continue;
             }
             $pose = $this->position($candidate, $now);
-            if (hypot($pose->x - $position->x, $pose->z - $position->z) <= $radius && $this->rules->waters->allows($pose)) {
-                $escort = $candidate;
+            if (hypot($pose->x - $position->x, $pose->z - $position->z) <= $radius && $this->rules->waters->allows($pose)
+                && null !== ($escort = $this->arm($candidate['ship'], $pose))) {
                 break;
             }
         }
-        if (!$pirate && !$escort) {
+        $enemy = $raider ?? $escort;
+        if (!$enemy) {
             return null;
         }
         // Verify both assignments in ID order before locking items and cargo.
@@ -104,7 +109,7 @@ final class Patrols
             }
         }
 
-        return ['enemy' => $pirate ? $challenged : $escort, 'ally' => $pirate ? $escort : null];
+        return ['enemy' => $enemy, 'ally' => $pirate ? $escort : null];
     }
 
     /**
@@ -152,19 +157,35 @@ final class Patrols
         return new Pose($p['x'], $p['z'], deg2rad($p['heading']), $speed);
     }
 
-    /** @param Contact $contact */
+    /** A scheduled armed role still needs a battery that fits its current hull.
+     * @param Vessel $ship
+     *
+     * @return ArmedCrew|null
+     */
+    private function arm(array $ship, Pose $pose): ?array
+    {
+        if (!$ship['armed']) {
+            return null;
+        }
+        for ($pairs = $this->rules->npc['gunPairs']; $pairs > 0; --$pairs) {
+            $refits = Refits::fourPounders($pairs);
+            if ($this->rules->guns->battery($ship['hullId'], $refits)) {
+                return ['ship' => $ship, 'pose' => $pose, 'refits' => $refits];
+            }
+        }
+
+        return null;
+    }
+
+    /** @param ArmedCrew $contact */
     private function crew(array $contact, Plan $player, int $now, int $end): Duelist
     {
         $ship = $contact['ship'];
-        $pose = $this->position($contact, $now);
+        $pose = $contact['pose'];
         $initial = new Plan(-$ship['id'], $player->sceneId, 1, 0, $now, $pose,
             [new Leg(1000, 0, $pose->v, 1, 1)], $now + 1000, 'open', $player->wind, Intent::hold($pose->h));
-        $pairs = $this->rules->npc['gunPairs'];
-        while ($pairs > 0 && !$this->rules->guns->battery($ship['hullId'], Refits::fourPounders($pairs))) {
-            --$pairs;
-        }
 
-        return new Duelist($ship['name'], $ship['hullId'], Refits::fourPounders($pairs),
+        return new Duelist($ship['name'], $ship['hullId'], $contact['refits'],
             $this->rules->npc['ammunitionPairs'], $this->rules->duel['hull'], $initial, $end);
     }
 }

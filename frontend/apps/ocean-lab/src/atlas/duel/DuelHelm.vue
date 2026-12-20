@@ -121,8 +121,13 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
           </div>
         </div>
         <div class="report" role="status" data-testid="duel-report">
-          <b v-if="hud.patrol?.aiming" data-incoming="true">{{ hud.patrol.tactic }}</b>
-          <b v-else-if="!hud.patrol && d.phase === 'countdown'">Prepare for battle</b>
+          <b
+            v-if="hud.patrol && (hud.patrol.aiming || !reports.length)"
+            class="tactic"
+            :data-incoming="hud.patrol.aiming"
+            >{{ hud.patrol.tactic }}</b
+          >
+          <b v-if="!hud.patrol && d.phase === 'countdown'">Prepare for battle</b>
           <template v-else-if="reports.length">
             <b
               v-for="shot in reports"
@@ -133,8 +138,7 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
               >{{ shot.label }}</b
             >
           </template>
-          <b v-else-if="hud.patrol">{{ hud.patrol.tactic }}</b>
-          <span v-else
+          <span v-else-if="!hud.patrol"
             >Break contact at {{ rules.escapeRangeM }} m<template v-if="hud.escape">
               · Steer {{ hud.escape }}</template
             ></span
@@ -143,7 +147,10 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
         <div v-if="hud.patrol" class="way-out" data-testid="patrol-escape">
           <span v-if="hud.patrol.stale">Checking position…</span>
           <span v-else-if="d.npc?.tactic === 'retreat'">Contact ends in {{ hud.timer }} s</span>
-          <span v-else-if="hud.patrol.metres">Sail clear · {{ hud.patrol.metres }} m · {{ hud.patrol.heading }}</span>
+          <span v-else-if="hud.patrol.metres"
+            >{{ hud.patrol.oars ? 'Row clear' : 'Sail clear' }} · {{ hud.patrol.metres }} m ·
+            {{ hud.patrol.heading }}</span
+          >
           <span v-else>Pulling clear…</span>
           <span v-if="hud.patrol.escort" class="ally" :title="d.npc?.escort?.name"
             >Ally {{ hud.patrol.escort.heading
@@ -175,7 +182,9 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
             </svg>
             {{ d.npc ? 'Track' : 'Duel' }}
           </button>
-          <strong v-if="unarmed">Make sail or take to the oars</strong>
+          <strong v-if="unarmed">{{
+            hud.patrol?.oars ? 'Headwind · Use oars' : 'Make sail or take to the oars'
+          }}</strong>
           <button
             v-else
             type="button"
@@ -357,7 +366,10 @@ strong {
   font-size: 15px;
   color: #e0edea;
 }
-.report b + b {
+.report .tactic {
+  flex-basis: 100%;
+}
+.report [data-volley] + [data-volley] {
   border-left: 1px solid #dcb77970;
   padding-left: 6px;
 }
@@ -531,6 +543,13 @@ kbd {
     top: 6px;
     width: min(370px, 100% - 184px);
   }
+  .compact .report .tactic {
+    flex-basis: auto;
+  }
+  .compact .tactic + [data-volley] {
+    border-left: 1px solid #dcb77970;
+    padding-left: 6px;
+  }
   .compact .note {
     width: min(370px, 100% - 220px);
     left: calc(50% - 17px);
@@ -541,6 +560,19 @@ kbd {
     transform: translateX(-50%);
     bottom: 6px;
     width: min(348px, 100% - 392px);
+  }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 390px) {
+  .compact[data-opponent] .status:not(.note) {
+    padding-block: 6px;
+    gap: 2px;
+    line-height: 1.08;
+  }
+  .compact[data-opponent] .clock {
+    align-self: center;
+  }
+  .compact[data-opponent] .clock svg {
+    display: none;
   }
 }
 @media (orientation: landscape) and (min-width: 540px) and (max-width: 690px) {

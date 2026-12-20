@@ -9,7 +9,7 @@ import {
   type Volley,
 } from '@aos/net-sync';
 import { newCommandId, OrderRefused, read } from '../marketRequest';
-import { sight } from './helm';
+import { sight, type EscapeWind } from './helm';
 
 export type DuelAction = DuelOrder['order'];
 
@@ -98,11 +98,11 @@ export function useDuel(present: (report: Duel | undefined, at: number) => void)
     } else if (!peer && at >= stampedMs.value) opponent.value = undefined;
   }
 
-  function aim(at: number) {
+  function aim(at: number, wind?: EscapeWind) {
     const d = report.value,
       own = trajectory.value;
     return d && own && engaged.value
-      ? sight(d, own, d.npc?.plan ?? opponent.value, Math.max(at, stampedMs.value), stampedMs.value)
+      ? sight(d, own, d.npc?.plan ?? opponent.value, Math.max(at, stampedMs.value), stampedMs.value, wind)
       : undefined;
   }
 

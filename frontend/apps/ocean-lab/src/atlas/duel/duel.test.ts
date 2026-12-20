@@ -273,12 +273,37 @@ describe('patrols on the shipping lanes', () => {
     expect(a).toMatchObject({
       advice: 'No guns',
       canFire: false,
-      patrol: { heading: '000°', metres: 400, tactic: 'Enemy guns trained · 3 s' },
+      patrol: { heading: '000°', metres: 400, tactic: 'Pirate turning to fire · 3 s' },
     });
     const b = sight(merchant, own, plan(-2195, -1050), t, t);
     expect(b.patrol).toMatchObject({ heading: '090°', metres: 50 });
     expect(sight(d, own, pirate, t + 4000, t).patrol).toMatchObject({ stale: true, aiming: false });
     expect(sight({ ...d, npc: { ...npc, tactic: 'retreat' } }, own, pirate, t, t).patrol?.aiming).toBe(false);
+  });
+  it('calls for oars on an escape course into the wind, including across north', () => {
+    const astern = plan(-2195, 0, -160);
+    const wind = { windFromRad: (355 * Math.PI) / 180, noGoHalfAngleRad: Math.PI / 5 };
+    const unarmed = { ...d, maxRangeM: 0, ready: 0, canFire: false };
+    const game = useDuel(() => {});
+    game.sync({ ...unarmed, npc: { ...npc, plan: astern } }, t, own);
+    expect(game.aim(t, wind)?.patrol).toMatchObject({ heading: '000°', metres: 900, oars: true });
+    expect(game.aim(t, { ...wind, windFromRad: Math.PI / 2 })?.patrol).toMatchObject({
+      heading: '000°',
+      metres: 900,
+      oars: false,
+    });
+    // At the outer edge, assess the radial course rather than the enemy bearing.
+    const outward = sight(d, plan(29, 0, 500), pirate, t, t, wind);
+    expect(outward.patrol).toMatchObject({ heading: '000°', metres: 400, oars: true });
+  });
+  it('distinguishes a loaded enemy still turning from one with guns bearing', () => {
+    const ready = { ...d, npc: { ...npc, warningMs: 0 } };
+    const chasing = plan(-2195, 150, 0, (3 * Math.PI) / 2);
+    expect(sight(ready, own, chasing, t, t).patrol).toMatchObject({
+      aiming: true,
+      tactic: 'Pirate turning to fire',
+    });
+    expect(sight(ready, own, pirate, t, t).patrol?.tactic).toBe('Enemy guns trained');
   });
   it('replaces the scheduled hull, keeps an off-roster escort, then hands back without duplicates', () => {
     const ships = new PatrolFleet();

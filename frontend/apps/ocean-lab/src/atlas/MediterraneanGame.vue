@@ -151,7 +151,7 @@ const fightingKraken = computed(() => kraken.battle.value?.status === 'fighting'
 const duel = useDuel((report, at) => game?.duelReport(report, at));
 const { report: challenge, engaged: duelling, failure: duelFailure, pending: duelPending, log: duelLog } = duel;
 const duelNow = computed(() => Math.max(ship.value?.utcMs ?? 0, duel.stampedMs.value));
-const sights = computed(() => duel.aim(duelNow.value));
+const sights = computed(() => duel.aim(duelNow.value, ship.value));
 const tracking = ref(!matchMedia('(prefers-reduced-motion: reduce)').matches);
 function toggleView() {
   tracking.value = !tracking.value;
