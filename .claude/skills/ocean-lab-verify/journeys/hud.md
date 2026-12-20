@@ -14,6 +14,12 @@ The second test surfaces fishing on the phone without the menu (`quick-fish`, "C
 sheet (Order slip, Buy and Sell Grain, the Entrepôt tab).
 This is touch emulation. Check physical safe areas separately.
 
+**Landscape reproduction at `02f24364`.** The Edge trace passed 375 × 690 and 320 × 568,
+then failed at 640 × 320. Minimize the command panel, restore it, then tap **Compass and wind**.
+The readings element (`hud-wind`) is present but entirely outside the viewport. The same
+assertion at `journeys-instruments.spec.ts:108` failed under SwiftShader, including when
+the test ran alone. The 854 × 392 case comes after the failing step and was not reached.
+
 ## Island controls
 
 **Run:** `$S/run.sh journeys -g 'compass|helm controls|drop anchor at Cala|layout|keyboard|wind: autopilot|wind: cosmetic'`, then

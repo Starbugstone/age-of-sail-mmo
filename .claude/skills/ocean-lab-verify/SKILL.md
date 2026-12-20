@@ -117,7 +117,7 @@ in #33. On an earlier checkout, check which specs exist before choosing a filter
 | Feature (owner) | Recipe | Proven by | Source anchor |
 | --- | --- | --- | --- |
 | Mediterranean launch and helm | [boot](journeys/boot.md) | `smoke` loads the Campanile, raises sail and opens the atlas | `e2e/ocean-lab.spec.ts`, `apps/ocean-lab/src/main.ts` |
-| Mediterranean instruments and phone menu | [hud](journeys/hud.md#mediterranean-instruments) | `journeys journeys-instruments` (3 tests) checks rotation, touch targets, the quick-dock button, wind, settings and waypoint ETA, then phone fishing without the menu (`quick-fish`) and the full-height ledger ashore. Known failure on 2026-12-20 @ 02f24364, also alone at load 2: after the command panel is restored, tapping Compass and wind leaves `hud-wind` out of the viewport (`journeys-instruments.spec.ts:108`) | `apps/ocean-lab/src/atlas/MediterraneanGame.vue`, `SailingInstruments.vue` |
+| Mediterranean instruments and phone menu | [hud](journeys/hud.md#mediterranean-instruments) | `journeys journeys-instruments` (3 tests) checks rotation, touch targets, the quick-dock button, wind, settings and waypoint ETA, then phone fishing without the menu (`quick-fish`) and the full-height ledger ashore. At `02f24364`, restoring the panel and tapping Compass and wind left the readings off screen in landscape. See [touch reproduction](journeys/hud.md#mediterranean-instruments). | `apps/ocean-lab/src/atlas/MediterraneanGame.vue`, `SailingInstruments.vue` |
 | Mediterranean sky and relief | [weather-time](journeys/weather-time.md#mediterranean-sky) | `journeys journeys-navigation` checks Venice daylight to night and the local relief response | `apps/ocean-lab/src/atlas/sailing.ts` |
 | Mediterranean routes | [waypoints](journeys/waypoints.md#the-mediterranean-game) | `journeys journeys-navigation` checks approach routing, edits, markers and remaining time estimates. Use `unit.sh route.test atlas/course.test` for route state | `apps/ocean-lab/src/atlas/course.ts`, `WorldAtlas.vue`, `arrival.ts` |
 | Fixture boot and URL parameters (app) | [boot](journeys/boot.md) | `journeys -g boot`: ready, no console error, valid settings applied, traffic spawned, bad params warn, control throws RangeError | `apps/ocean-lab/src/testParams.ts`, `laboratory.ts` |
@@ -219,10 +219,12 @@ orbit; one pixel read took 133 s under parallel load) and `HiDPI chart › waypo
 see [helm](journeys/helm.md)); online `one account sails two captains in two tabs at once`
 (`online.spec.ts:645`): at load 15–16 on 2026-12-16 both tabs' timers stalled for 25–40 s, one
 tab's 50 s movement lease ran out and its sync answered 409 `lease_expired`, which the journey
-counts as a console error (unchanged `develop` failed 3 of 3, a branch 4 of 6); `walk from the quay to market
-and hear the local keeper in Venice` (`journeys-districts.spec.ts`): the captain walks the whole way on
-SwiftShader, and on 2026-12-20 it failed twice at different steps (a 5 s text wait after the market at
-load 17, boarding still under way when `boardShip`'s 90 s wait ran out at load 2).
+counts as a console error (unchanged `develop` failed 3 of 3, a branch 4 of 6).
+
+The captain walks the full route in `journeys-districts.spec.ts`. On 2026-12-20 the Venice journey
+failed on SwiftShader once at the five-second market text check and twice waiting 90 seconds for
+`Undock` after boarding. In the last run, capturing the market alone took 81 seconds. The same
+journey passed on hardware-accelerated Edge in 28 seconds with the original timeouts.
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
 
