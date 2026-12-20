@@ -6,6 +6,7 @@ namespace App\Controller\Api;
 
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
+use App\Duel\Orders as DuelOrders;
 use App\Economy\CommandAborted;
 use App\Economy\InvalidInput;
 use App\Entity\User;
@@ -84,7 +85,8 @@ final class MovementController
     {
         return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $tolls, $orders): array {
             $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement);
-            if (null !== $actor->userId && !isset($reply['kraken']['pollMs'])) {
+            $duelling = in_array($reply['duel']['phase'] ?? '', ['countdown', 'fighting'], true);
+            if (null !== $actor->userId && !isset($reply['kraken']['pollMs']) && !$duelling) {
                 if (null !== $settlement) {
                     $orders->settle($settlement);
                 }
@@ -96,6 +98,20 @@ final class MovementController
 
             return $reply;
         }, poll: true);
+    }
+
+    #[Route('/api/v1/movement/duel', name: 'api_movement_duel', methods: ['POST'])]
+    public function duel(#[CurrentUser] ?User $user, Request $request, DuelOrders $orders): JsonResponse
+    {
+        return $this->act($user, $request, static function (Actor $actor) use ($orders, $request): array {
+            try {
+                $input = JsonBody::object($request, ['epoch', 'commandId', 'order', 'targetId', 'id', 'revision', 'side']);
+            } catch (InvalidInput $e) {
+                throw MovementException::invalid($e->fields);
+            }
+
+            return $orders->submit($actor, $input);
+        }, intent: true);
     }
 
     #[Route('/api/v1/movement/kraken', name: 'api_movement_kraken', methods: ['POST'])]

@@ -11,6 +11,12 @@ The brig has three stations on each side and 20 gunners. Two heavy pairs leave t
 
 The [gun catalogue](../shared/data/ships/guns.json) lists single-gun values, separate from the island demo's old cannons outfit. The lateen coaster has one station per side and six gunners. The three-masted trader has four stations per side and 28 gunners. The current Mediterranean shipyard serves captains sailing the brig. The catalogue also defines the next hulls' limits. All figures are tuning defaults. Powder and round shot remain ordinary cargo on a voyage.
 
+## Practice against another captain
+
+Two equipped captains can [offer a duel](duels.md) on the shared sea. Bring a powder keg and a crate of round shot for every ten shots. Each captain has a separate supply. Opening the pair lightens the ship immediately. The next broadside uses the rounds already open first.
+
+Watch the range and the turn cue above **Fire**. **On target** estimates where the opposing ship will be when the shot arrives. A **Risk shot** can leave the guns and still go wide. Both sides reload separately, so a captain who turns can bring fresh guns to bear. Use **Heave to** to slow down or steer away to break contact. The view button switches between framing the duel and following your own ship.
+
 ## Gunnery practice
 
 Choose **Menu** → **Gunnery practice** from the helm or open `?practice=guns`. The practice brig pivots under oars in open water. The coloured pennants and circles mark four moored targets. The aim is to disable each one before spending 18 rounds. Sink the hulk or strike its sail. The two numbers show how much damage each part can still take.

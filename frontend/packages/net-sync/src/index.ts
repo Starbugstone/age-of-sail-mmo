@@ -1,4 +1,5 @@
 export { angleDelta, wrapAngle } from './angles';
+export { isDuel, isDuelReceipt, type Duel, type DuelOrder, type DuelReceipt, type Volley } from './duel';
 export { DEFAULT_CLOCK_OPTIONS, ServerClock, type ServerClockOptions } from './clock';
 export { reconcileOwner, type OwnerCorrection, type OwnerPose } from './owner';
 export {

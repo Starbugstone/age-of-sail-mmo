@@ -37,6 +37,10 @@ class MovementActor
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
     private ?int $encounterMs = null;
 
+    /** A short-lived duel or its latest result. A missing, pruned record is idle. */
+    #[ORM\Column(nullable: true, options: ['unsigned' => true])]
+    private ?int $duelId = null;
+
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(name: 'user_id', nullable: true, onDelete: 'CASCADE')]
     private ?User $user;

@@ -79,7 +79,7 @@ This disposable demo assumes one browser tab. It has no database migration or lo
 
 ## The shared Mediterranean
 
-The [timed Kraken hunt](#online-kraken-hunt) is optional for signed-in captains. The pirate patrol above still belongs to the [island demo](gameplay-demo.md). Trading, exploration and ordinary sailing continue independently of the hunt. Shared hosting with request-driven PHP and MariaDB remains the target. There is no PvP.
+The [timed Kraken hunt](#online-kraken-hunt) is optional for signed-in captains. The pirate patrol above still belongs to the [island demo](gameplay-demo.md). Trading, exploration and ordinary sailing continue independently of the hunt. Shared hosting with request-driven PHP and MariaDB remains the target. The separate [practice duel](duels.md) requires two captains to consent. A captain can take part in only one of these encounters at a time.
 
 ## Levels of cooperation
 

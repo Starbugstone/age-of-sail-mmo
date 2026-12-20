@@ -323,6 +323,8 @@ export interface SkipperLook {
 }
 
 export interface RigState {
+  /** The pulled-back camera must keep both captains' guns and sweeps visible. */
+  readonly duelParticipant?: boolean;
   /** Water surface in scene metres at the design waterline probes, in buoyancyPoints order. */
   readonly waterHeightsM?: readonly number[] | undefined;
   readonly skipper?: SkipperLook;

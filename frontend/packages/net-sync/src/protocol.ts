@@ -1,4 +1,5 @@
 import { krakenReport, type KrakenReport } from './kraken';
+import { isDuel, type Duel } from './duel';
 /**
  * Wire types of the movement API (docs/movement-sync.md) and the guards that turn unknown JSON
  * from the server into them. Nothing from the network is used before it has passed a parser here.
@@ -194,6 +195,8 @@ export function isJoinId(value: string): boolean {
 }
 
 export interface JoinResponse {
+  /** Restore an ongoing duel immediately, before the next roster poll. */
+  duel?: Duel;
   serverTimeMs: number;
   epoch: number;
   leaseUntilMs: number;
@@ -232,6 +235,7 @@ export interface SyncResponse {
   standing?: unknown;
   toll?: unknown;
   kraken?: KrakenReport;
+  duel?: Duel;
   town?: TownPose;
   sea?: SeaState;
   serverTimeMs: number;
@@ -470,6 +474,7 @@ export function parseJoinResponse(value: unknown): JoinResponse {
     leaseUntilMs: integer(o, 'leaseUntilMs', 'join'),
     nextPollMs: integer(o, 'nextPollMs', 'join', 1),
     plan: parsePlan(o.plan, 'join.plan'),
+    ...(isDuel(o.duel) ? { duel: o.duel } : {}),
     ...(o.voyage !== undefined ? { voyage: parseVoyage(o.voyage, 'join.voyage') } : {}),
   };
 }
@@ -557,6 +562,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     ...(o.sea !== undefined ? { sea: parseSea(o.sea) } : {}),
     ...(o.toll !== undefined ? { toll: o.toll } : {}),
     ...(o.kraken !== undefined ? { kraken: krakenReport(o.kraken) } : {}),
+    ...(isDuel(o.duel) ? { duel: o.duel } : {}),
     ...(o.standing !== undefined ? { standing: o.standing } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),

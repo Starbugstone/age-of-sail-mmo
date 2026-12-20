@@ -1,0 +1,13 @@
+{
+  "inviteRangeM": 500,
+  "escapeRangeM": 700,
+  "inviteMs": 30000,
+  "countdownMs": 6000,
+  "fightMs": 480000,
+  "pollMs": 1000,
+  "roundsPerPair": 10,
+  "hull": 100,
+  "cooldownMs": 60000,
+  "fireArcDeg": 20,
+  "resultMs": 120000
+}

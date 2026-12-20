@@ -6,6 +6,12 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-20 — Practice duels on short polling
+
+Keep the [optional two-captain trial](duels.md) on the existing one-second encounter poll. Both captains must agree at the helm in exposed waters. The server samples both ships' plans at firing time, spends real ammunition and resolves the volley. Each ship's temporary hull score resets after combat. Players can sail clear without opening a menu. Trading and progression never require a fight.
+
+Both helms agreed on all 72 broadsides in the [local timing trial](duel-trial.md). At 400 ms of added delay each way a defender could wait 2.35 seconds to learn of a shot. That is long enough for an entire close broadside to land. Keep decisions about positioning, sail trim, gun selection and reloading ahead of the shot. Leave reflex combat, forced engagements, permanent losses and fleet combat out of this trial. Human fairness and hosted combat capacity remain unmeasured.
+
 ## 2026-12-17 — Slow freight and distinct hub prices
 
 [Track M](living-world-plan.md#track-m-living-market-equilibrium) gives compatible main-route cargo a lasting signed effect. Use paired manifests and a bounded three-day projection so local trades need only the local stock lock. Keep coastal traffic mean-neutral. Preserve the stored player balance separately to let heavy deliveries depress bids for hours. Rank-one ports have narrow ordinary curves and stronger producer discounts and buyer premiums. [Tuning and deployment](economy.md#merchant-supply) require no schema change.
@@ -65,7 +71,7 @@ The maintainer reviewed the game's direction in a brainstorming session. The [li
 | Offline voyages | A ship on an offline voyage cannot be attacked. A ship in a fight, pursued, near a hostile ship or just out of combat cannot go offline. | [Phase 2](living-world-plan.md#phase-2-offline-voyages-are-safe) uses [lease expiry and evaluated voyage state](movement-sync.md#offline-safety). |
 | Market knowledge | Captains share one [market book](economy.md#market-book) per account. Each home port adds three spaced neighbours. A [stock journal](economy.md#transactions-and-recovery) preserves arrival prices across offline voyages. The book is always active online. | [Phases 4–6](living-world-plan.md#phase-4-market-book-fog-of-markets), with an A/B playtest against full information before the decision to keep it. |
 | Selling information | Notes can be given or sold, only between players of the same faction. Sales have a price cap and daily limits on notes sold and bought. | [Phase 5](living-world-plan.md#phase-5-information-spreads). The limits make mule accounts harder. |
-| PvP | No real-time reflex PvP on shared hosting. A tactical 1v1 spike may follow the PvE encounter engine. Fleet battles need the push gateway and a separate decision. | Replaces "PvP is not a committed future feature" in [game-design.md](game-design.md) and the "no PvP" lines in [pve.md](pve.md) and AGENTS.md once phase 10 is reached. Until then alpha stays PvE. |
+| PvP | Limit player combat to a [tactical 1v1 trial](duels.md) after the PvE encounter engine. Fleet battles need the push gateway and a separate decision. | The trial is optional and requires mutual consent. Reflex PvP on shared hosting remains out of scope. See the [Phase 10 measurements](duel-trial.md). |
 | Kraken | A timed event run by the server, announced in advance, that several captains can fight at once. For now the reward is split equally among the captains in the fight when it ends, each share rounded up to a whole coin. Prototyped first in the lab. | [Phases 8–9](living-world-plan.md#phase-8-kraken-prototype-in-the-lab). |
 | Towns | Every town is generated from a code. The main ports are the 32 home ports a new captain chooses from. No port is the single main one. Each gets a hand-written override, built in batches. | [Track T](living-world-plan.md#track-t-town-codes-v2). |
 | Order | Fleet standing, the bank, offline safety and pirate tolls are built first, then the market book. | [Order](living-world-plan.md#order). [roadmap.md](roadmap.md) is superseded by the plan for these items. |

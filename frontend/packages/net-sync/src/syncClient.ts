@@ -177,6 +177,10 @@ function sameOrder(a: HelmOrder, b: HelmOrder): boolean {
   );
 }
 
+function duelHoldsHelm({ duel }: Pick<JoinResponse, 'duel'>): boolean {
+  return duel?.phase === 'countdown' || duel?.phase === 'fighting';
+}
+
 export class SyncClient {
   readonly clock: ServerClock;
   private readonly deps: SyncClientDeps;
@@ -186,7 +190,7 @@ export class SyncClient {
   private readonly newCommandId: () => string;
 
   private readonly stateListeners = new Listeners<[state: SyncState, previous: SyncState]>();
-  private readonly planListeners = new Listeners<[plan: MovementPlan]>();
+  private readonly planListeners = new Listeners<[plan: MovementPlan, join?: JoinResponse]>();
   private readonly rosterListeners = new Listeners<[entries: RosterEntry[], serverNow: number, reply: SyncResponse]>();
   private readonly windListeners = new Listeners<[wind: PlanWind]>();
   private readonly errorListeners = new Listeners<[error: SyncError]>();
@@ -204,6 +208,7 @@ export class SyncClient {
   /** Set while the join to send is an automatic re-join: the epoch this tab last held. */
   private resumeEpoch: number | null = null;
   private currentEpoch: number | null = null;
+  private inDuel = false;
   private plan: MovementPlan | null = null;
   private localWind: PlanWind | null = null;
   private leaseUntil: number | null = null;
@@ -284,7 +289,7 @@ export class SyncClient {
     return this.stateListeners.add(fn);
   }
 
-  onOwnPlan(fn: (plan: MovementPlan) => void): Unsubscribe {
+  onOwnPlan(fn: (plan: MovementPlan, join?: JoinResponse) => void): Unsubscribe {
     return this.planListeners.add(fn);
   }
 
@@ -403,7 +408,8 @@ export class SyncClient {
   /**
    * Stop and tell the server, which halts the ship and takes it off the rosters. The state is
    * `stopped` at once; the promise settles when the leave request has been answered or has
-   * failed. A failed leave is not retried: the lease ends the session anyway.
+   * failed. During an accepted duel the server refuses leave. Stop this client locally
+   * and let a rejoin or lease expiry settle the ship.
    */
   leave(): Promise<void> {
     if (this.leaving !== null && this.leavePromise !== null) return this.leavePromise;
@@ -418,7 +424,7 @@ export class SyncClient {
     this.pendingVoyage = null;
     this.needJoin = false;
     this.leavePromise = new Promise<void>((resolve) => {
-      this.leaving = { epoch: this.currentEpoch, done: resolve };
+      this.leaving = { epoch: this.inDuel ? null : this.currentEpoch, done: resolve };
     });
     const promise = this.leavePromise;
     this.setState('stopped');
@@ -603,12 +609,20 @@ export class SyncClient {
 
   /** An answer to a request made before `join` or `leave` was called again. */
   private onDiscarded(request: Request, response: TransportResponse | null): void {
-    if (request.kind !== 'join' || !this.isOk(response)) return;
+    if (!this.isOk(response)) return;
     try {
+      // The other captain may have accepted the offer while our final poll was in flight.
+      if (request.kind === 'sync' && this.leaving !== null) {
+        const answer = parseSyncResponse(response.body);
+        if (answer.plan.epoch === this.currentEpoch) {
+          this.leaving.epoch = duelHoldsHelm(answer) ? null : this.currentEpoch;
+        }
+      }
+      if (request.kind !== 'join') return;
       const joined = parseJoinResponse(response.body);
       this.feedClock(request, joined.serverTimeMs);
-      // The join reached the server, so that epoch is the one to leave.
-      if (this.leaving !== null) this.leaving.epoch = joined.epoch;
+      // Use the newly issued epoch if the ship is free to leave.
+      if (this.leaving !== null) this.leaving.epoch = duelHoldsHelm(joined) ? null : joined.epoch;
     } catch (error) {
       if (!(error instanceof ProtocolError)) throw error;
     }
@@ -620,6 +634,7 @@ export class SyncClient {
     this.leaving = null;
     this.leavePromise = null;
     this.currentEpoch = null;
+    this.inDuel = false;
     leaving.done();
   }
 
@@ -724,6 +739,7 @@ export class SyncClient {
     // A join the server replays keeps the epoch, and with it the intent sequence.
     if (joined.epoch !== this.currentEpoch) this.nextSeq = 1;
     this.currentEpoch = joined.epoch;
+    this.inDuel = duelHoldsHelm(joined);
     this.leaseUntil = joined.leaseUntilMs;
     if (joined.leaseUntilMs <= joined.serverTimeMs) {
       // The server replayed an epoch whose lease has ended: this tab holds nothing yet. Resume
@@ -745,7 +761,7 @@ export class SyncClient {
     this.markReachable();
     // A join starts a new session: its plan replaces the old one whatever the numbers say.
     this.plan = joined.plan;
-    this.planListeners.emit(joined.plan);
+    this.planListeners.emit(joined.plan, joined);
     if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
     this.voyageReport = joined.voyage ?? null;
     // A rejoin can report an older course while the latest edit still needs to be retried.
@@ -779,14 +795,16 @@ export class SyncClient {
   }
 
   private onSynced(answer: SyncResponse, sentAtMs: number): void {
+    this.inDuel = duelHoldsHelm(answer);
     this.leaseUntil = answer.leaseUntilMs;
     this.setPollInterval(answer.nextPollMs);
     // Measure combat polls from send time, leaving a slot for helm input even
     // when the response itself took longer than the entire poll interval.
     const now = this.deps.now();
-    this.pollBaseMs = answer.kraken?.pollMs
-      ? Math.max(sentAtMs, now - this.nextPollMs + this.tuning.intentMinIntervalMs)
-      : now;
+    this.pollBaseMs =
+      answer.kraken?.pollMs || (answer.duel && answer.duel.phase !== 'finished')
+        ? Math.max(sentAtMs, now - this.nextPollMs + this.tuning.intentMinIntervalMs)
+        : now;
     this.markReachable();
     this.acceptOwnPlan(answer.plan);
     this.acceptWind(answer.wind);

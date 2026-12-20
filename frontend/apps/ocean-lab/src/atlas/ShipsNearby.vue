@@ -9,6 +9,8 @@ import { allegiance, hailRange, paidRemaining, playerFaction } from './factions'
 import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
 import MarketNotes from './MarketNotes.vue';
 import { hail } from './harbour';
+import { gunPairs } from './armament';
+import duel from '@shared/data/pve/duel.json';
 
 const props = defineProps<{
   ship: Reading;
@@ -18,8 +20,12 @@ const props = defineProps<{
   guest: boolean;
   store: SoloStore;
   reputation: ReturnType<typeof useFactionStanding>;
+  canInvite?: boolean;
+  inviting?: boolean;
+  inviteTarget?: number;
+  duelFailure?: string;
 }>();
-const emit = defineEmits<{ news: [string]; close: []; follow: [number]; stop: [] }>();
+const emit = defineEmits<{ news: [string]; close: []; follow: [number]; stop: []; invite: [number] }>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<number | null>(props.initial);
 const target = computed(() => props.ship.contacts.find((c) => c.id === selected.value));
@@ -30,6 +36,19 @@ const flag = computed(() =>
 );
 const ally = computed(() => !!flag.value && target.value?.passage?.faction === flag.value);
 const exposed = computed(() => allowsChallenge(props.ship.pos));
+const invitation = computed(() => {
+  const c = target.value,
+    ship = props.ship;
+  if (!c || c.kind !== 'Captain' || c.away || c.offlineVoyage || !props.online || props.guest || !props.canInvite)
+    return;
+  if (!exposed.value || !allowsChallenge(c)) return 'Both ships must be in open water, clear of ports and the coast.';
+  if (c.range > duel.inviteRangeM) return 'Come within ' + duel.inviteRangeM + ' m to offer a duel.';
+  if (ship.anchored || ship.weighing) return 'Weigh anchor to offer a duel.';
+  if (ship.netsOut) return 'Bring the fishing gear aboard first.';
+  if (ship.target || ship.following !== null) return 'Cancel your plotted course and take the helm first.';
+  if (!gunPairs(ship.refits ?? [])) return 'Fit guns at a shipyard and bring powder and shot.';
+  return '';
+});
 const challenges = computed(() => {
   const result = new Map<number, string>();
   for (const ship of props.ship.contacts) {
@@ -208,6 +227,26 @@ function tip() {
                 : report || 'Following ends when you take the helm or leave.'
           }}
         </p>
+        <section v-if="invitation !== undefined" class="signals" aria-label="Practice duel">
+          <h3>Practice duel</h3>
+          <p v-if="invitation">{{ invitation }}</p>
+          <template v-else>
+            <p>
+              Both captains must agree. Each {{ duel.roundsPerPair }} rounds use one powder keg and one shot crate.
+              Unused open rounds expire. No prizes or lasting damage.
+            </p>
+            <button
+              type="button"
+              class="offer-duel"
+              data-testid="duel-invite"
+              :disabled="inviting || !ship.epoch"
+              @click="emit('invite', target.id)"
+            >
+              {{ inviting ? 'Sending…' : 'Offer duel' }}
+            </button>
+            <p v-if="duelFailure && target.id === inviteTarget" role="alert">{{ duelFailure }}</p>
+          </template>
+        </section>
         <section v-if="target.kind === 'NPC' && standing" class="signals" aria-label="Faction signals">
           <h3>Faction signals</h3>
           <p v-if="wait">This ship will answer again in {{ wait }} s.</p>
@@ -357,6 +396,12 @@ nav [data-faction='Merchants'] {
 .signals {
   border-top: 1px solid #b9966177;
   padding-top: 0.45em;
+}
+.signals > button.offer-duel {
+  background: #f7d696;
+  color: #102633;
+  font-weight: 650;
+  align-items: center;
 }
 .signals > button {
   display: flex;

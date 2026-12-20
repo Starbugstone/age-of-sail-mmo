@@ -339,6 +339,12 @@ An accepted reply contains `{commandId, serverTimeMs, opened, salvo, battle}`. `
 
 Extra fields and invalid data return 422. Conflicting command keys, stale revisions, a closed encounter and unavailable actions return 409 with `idempotency_conflict`, `encounter_stale`, `encounter_closed` or `order_unavailable`. Refresh the helm on the next sync. Normal lease errors still apply. Orders share the intent bucket. Contention can return 503. Active fights reject attempts to start an offline voyage or leave by API with `offline_encounter`.
 
+## Practice duels
+
+Two signed-in captains on different accounts can use `POST /api/v1/movement/duel`. Use the tab's captain pin. Send the lease `epoch`, a unique `commandId` and an `order`. An `invite` names a public movement actor with `targetId`. For `accept`, `decline`, `cancel` or `fire`, send the duel `id` and the caller's latest `revision`. Only `fire` takes a `side` (`port` or `starboard`). The server evaluates both plans, weapon readiness, ammunition and contact at command time.
+
+A receipt returns `commandId`, `serverTimeMs`, `opened` and `duel`. A lost reply can be recovered with the identical command. Both `movement/join` and `movement/sync` can include the private `duel` snapshot. Use `nextPollMs` on the existing movement loop. Never charge for a replay or apply a hit locally. The [wire fields, rejection cases and transaction rules](duels.md#orders-and-snapshots) describe how to reconcile command and sync responses.
+
 ## Pirate tolls
 
 Signed-in `POST /api/v1/movement/sync` may include `toll`. Missing or null means no offer. `safe` lists negative NPC IDs with passage among nearby armed patrols in range. A patrol event includes `status` (open, paid, cargo or skip), `targetId`, `name`, `issuedMs`, `deadlineMs` and `amountMinor` in soldi. Times are UTC milliseconds. Show the payment controls only while open. A cargo event reports the catalogue value already taken.

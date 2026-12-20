@@ -46,7 +46,7 @@ Gulls, shearwaters, dolphins, a rare whale, shags on the rocks and goats on the 
 - Ships differ in hold size, speed, draft/seaworthiness and operating cost. Crew and provisions matter. Use data-driven definitions for content and balance.
 - Ports produce, consume and stock different goods. Players see actual shared quotes and the age of last-known remote market intelligence.
 - Gold, cargo, ship, progress, location and discovery persist across sessions. Ships disappear from live presence after timeout. Offline autonomous travel is deferred until rules for provisions, risk and recovery are defined.
-- One social zone per port and a shared ocean; public proximity text chat, mute/block/report. [Hull contact](movement-sync.md#ship-contact) can slow the approaching ship. No player damage, boarding of other players, griefable physical blocking or real-time PvP.
+- One social zone per port and a shared ocean with public proximity text chat, mute, block and report. [Hull contact](movement-sync.md#ship-contact) can slow the approaching ship. Only two consenting captains can exchange fire in an optional [practice duel](duels.md). Shots cost ammunition. Hull damage ends with the duel. Boarding other players and deliberately trapping a ship remain outside the design.
 
 ## Professions and future expansion
 

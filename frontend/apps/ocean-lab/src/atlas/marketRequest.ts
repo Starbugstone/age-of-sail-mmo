@@ -1,4 +1,4 @@
-import type { KrakenOrder } from '@aos/net-sync';
+import type { DuelOrder, KrakenOrder } from '@aos/net-sync';
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import type { SignalOrder } from './factions';
 import type { History } from './priceHistory';
@@ -44,6 +44,7 @@ export async function read<T>(
     | Refit
     | SignalOrder
     | KrakenOrder
+    | DuelOrder
     | NoteOrder
     | { commandId: string; epoch: number; action: 'pay' | 'refuse'; targetId: number; issuedMs: number }
     | { commandId: string; epoch: number; amountMinor: number },

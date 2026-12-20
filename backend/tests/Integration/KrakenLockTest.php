@@ -9,44 +9,21 @@ use App\Kraken\Schedule;
 use App\Movement\Pose;
 use App\Tests\Captains;
 use App\Tests\KrakenFleet;
+use App\Tests\ParallelWorkers;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
-use Symfony\Component\Process\Process;
 
 final class KrakenLockTest extends KernelTestCase
 {
     /** @param list<array{user_id:int,captain_id:int}> $actors */
     private function race(array $actors, int $window, string $stage): void
     {
-        $workers = [];
-        $barrier = tmpfile();
-        self::assertIsResource($barrier);
-        $file = stream_get_meta_data($barrier)['uri'] ?? throw new \LogicException('The process barrier needs a file.');
-        self::assertTrue(flock($barrier, LOCK_EX));
-        try {
-            foreach ($actors as $a) {
-                $workers[] = $worker = new Process([PHP_BINARY, __DIR__.'/../kraken-worker.php', (string) $a['user_id'], (string) $a['captain_id'], (string) $window, $stage, $file]);
-                $worker->setTimeout(15);
-                $worker->start();
-            }
-            foreach ($workers as $worker) {
-                while ($worker->isRunning() && !str_contains($worker->getOutput(), 'ready')) {
-                    $worker->checkTimeout();
-                    usleep(1000);
-                }
-                self::assertStringContainsString('ready', $worker->getOutput(), $worker->getErrorOutput());
-            }
-            self::assertTrue(flock($barrier, LOCK_UN));
-            foreach ($workers as $worker) {
-                self::assertSame(0, $worker->wait(), $worker->getErrorOutput());
-            }
-        } finally {
-            foreach ($workers as $worker) {
-                $worker->stop(0);
-            }
-            fclose($barrier);
+        $jobs = [];
+        foreach ($actors as $a) {
+            $jobs[] = [(string) $a['user_id'], (string) $a['captain_id'], (string) $window, $stage];
         }
+        ParallelWorkers::run('kraken-worker.php', $jobs);
     }
 
     public function testRacingJoinsFinalHitsAndPayoutsUseOneEventAndOneCreditPerShip(): void

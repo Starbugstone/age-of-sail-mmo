@@ -8,6 +8,23 @@ namespace App\Movement;
 final class MovementException extends \RuntimeException
 {
     private const MESSAGES = [
+        'duel_closed' => ['This duel is no longer open. Check the latest signal.', 409],
+        'duel_stale' => ['The order has changed. Check the latest duel signal.', 409],
+        'duel_peer' => ['Choose a live captain from another account.', 409],
+        'duel_unavailable' => ['That captain cannot take a duel at present.', 409],
+        'duel_distance' => ['Bring both ships within 500 m before signalling or accepting.', 409],
+        'duel_waters' => ['Both ships must be in open water, clear of ports and sheltered shores.', 409],
+        'duel_helm' => ['Both captains must take the helm, weigh anchor and stow any fishing gear.', 409],
+        'duel_guns' => ['Both ships need a crewed pair of guns from the shipyard.', 409],
+        'duel_ammo' => ['Carry powder and round shot in the hold before duelling.', 409],
+        'duel_busy' => ['One ship is already in an encounter or has a pending invitation.', 409],
+        'duel_toll' => ['Let the outstanding pirate demand clear before duelling.', 409],
+        'duel_cooldown' => ['Wait a minute after the last duel or invitation before signalling again.', 409],
+        'duel_wait' => ['Wait for both captains to accept and the countdown to end.', 409],
+        'duel_angle' => ['Bring the opposing ship onto the selected broadside.', 409],
+        'duel_range' => ['Close the range before firing.', 409],
+        'duel_reload' => ['Wait for a gun on this side to reload.', 409],
+        'duel_engaged' => ['Keep the helm during the duel. Sail or row clear to leave the fight.', 409],
         'encounter_closed' => ['This ship is no longer fighting the Kraken.', 409],
         'encounter_stale' => ['The fight has moved on. Check the latest warning.', 409],
         'order_unavailable' => ['The crew cannot carry out that order now.', 409],

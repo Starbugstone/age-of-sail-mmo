@@ -26,7 +26,9 @@ The encounter keeps a copy of each participant's plan and lease. The old plan re
 
 The surfaced Kraken blocks passage within 22 m of its centre. A ship touching that boundary can turn in place and sail away. A fixed contact keeps the same plan until the turn finishes or the Kraken dives. New helm orders and the end of the fight can release it sooner. Other ships remain moving obstacles and keep their usual contact checks.
 
-No request is per-frame. A ship writes about once per reissue (every 18 to 21 s) plus once per accepted intent. A ship stopped at the coast writes once per heartbeat.
+During a [practice duel](duels.md), both captains keep sending ordinary helm intents. Join and sync can carry a private [duel report](api.md#practice-duels). An outstanding invitation, countdown or fight requests another poll in one second. The opponent gets a reserved place in the active roster so both browsers can evaluate range and bearing between updates. The participant sees the opposing ship's sail setting and oars. Private helm instructions and waypoints stay on the server. An order receipt can arrive before or after a sync. Order reports by duel ID, shared cursor and server time, and replay each volley only once.
+
+No request is per-frame. Outside encounters a ship writes about once per reissue (every 18 to 21 s) plus once per accepted intent. A ship stopped at the coast writes once per heartbeat.
 
 ## Trajectory
 
@@ -107,9 +109,10 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 
 | Method and path | Body | Answer |
 | --- | --- | --- |
-| POST `/api/v1/movement/join` | `{sceneId, hullId, joinId?, resumeEpoch?}` | `{serverTimeMs, epoch, leaseUntilMs, nextPollMs, plan, voyage?}` |
+| POST `/api/v1/movement/join` | `{sceneId, hullId, joinId?, resumeEpoch?}` | `{serverTimeMs, epoch, leaseUntilMs, nextPollMs, plan, voyage?, duel?}` |
 | POST `/api/v1/movement/intent` | `{epoch, seq, headingDeg, sails, rowing, stopAt?}` | `{outcome: "accepted" \| "stale", serverTimeMs, leaseUntilMs, plan}`. Cancels a voyage. |
-| POST `/api/v1/movement/sync` | `{epoch, town?}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan, gunPairs?, away?, town?}], town?, voyage?}` |
+| POST `/api/v1/movement/sync` | `{epoch, town?}` | `{serverTimeMs, leaseUntilMs, nextPollMs, plan, wind, roster: [{actorId, kind, name, hullId, plan, gunPairs?, away?, town?}], town?, voyage?, kraken?, duel?}` |
+| POST `/api/v1/movement/duel` | `{epoch, commandId, order, targetId?, id?, revision?, side?}` | `{serverTimeMs, commandId, opened, duel}`. [Exact fields per order](duels.md#orders-and-snapshots). |
 | POST `/api/v1/movement/leave` | `{epoch}` | `{serverTimeMs}`. A cleared voyage sails on. An unsafe departure returns 409 and keeps the lease. A ship without a voyage stops. A guest's ship is deleted. |
 | POST `/api/v1/movement/voyage` | `{epoch, commandId, waypoints: [{x, z}], sails}` or `{epoch, commandId, cancel: true}` | `{serverTimeMs, leaseUntilMs, plan, voyage}`. Registered captains only. See [offline voyages](#offline-voyages). |
 

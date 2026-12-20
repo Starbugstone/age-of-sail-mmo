@@ -45,6 +45,32 @@ final class Guns
         return $gun ? 2 * $gun['priceMinor'] : null;
     }
 
+    /**
+     * One gun per side per station. Check the same hull, station and crew limits as the yard
+     * even if a historical loadout predates those limits.
+     *
+     * @return array<int,Gun>
+     */
+    public function battery(string $hull, int $refits): array
+    {
+        $stations = $items = [];
+        foreach (Refits::names($refits) as $item) {
+            $gun = $this->gun($item);
+            if (!$gun) {
+                continue;
+            }
+            try {
+                $this->check($hull, $items, $item);
+            } catch (MarketRefusal) {
+                return [];
+            }
+            $items[] = $item;
+            $stations[(int) explode('-', $item)[2]] = $gun;
+        }
+
+        return $stations;
+    }
+
     public function name(string $item): ?string
     {
         $gun = $this->gun($item);

@@ -15,6 +15,7 @@ import type {
   OceanSystem,
   QualityPreset,
   ShipMotionState,
+  ShipVisual,
   WaveSampler,
   WindState,
   WorldQuery,
@@ -27,6 +28,7 @@ import {
   SyncClient,
   type MovementPlan,
   type KrakenReport,
+  type Duel,
   type TrajectoryPose,
   type PlanWind,
   type RosterEntry,
@@ -81,6 +83,7 @@ export interface MultiplayerHost {
   onSea?(sea: SeaState, at: number): void;
   onPlan?(plan: MovementPlan): void;
   onKraken?(event: KrakenReport | undefined, at: number, plan: MovementPlan): void;
+  onDuel?(duel: Duel | undefined, at: number, plan: MovementPlan, opponent?: MovementPlan): void;
   onHullContact?(): void;
   placeShips?(samples: RemoteSample[]): RemoteSample[];
   onJoin?(plan: MovementPlan, current: TrajectoryPose): void;
@@ -142,6 +145,7 @@ export interface MultiplayerSession {
   resize(): void;
   pick(x: number, y: number, touch: boolean): number | undefined;
   hailing(id: number): boolean;
+  visual(id: number): ShipVisual | undefined;
   leaveForSignOut(this: void): Promise<(() => void) | undefined>;
   inspect(): MultiplayerInspection;
   dispose(): void;
@@ -199,7 +203,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       showState();
     }),
     client.onVoyage((voyage, source) => host.onVoyage?.(voyage, source)),
-    client.onOwnPlan((plan: MovementPlan) => {
+    client.onOwnPlan((plan: MovementPlan, joined) => {
       // A new epoch starts a new intent sequence: give the helm's order again.
       if (plan.epoch !== orderEpoch) {
         // A resumed voyage starts its plan at a checkpoint up to one step in the past.
@@ -207,6 +211,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         orderEpoch = plan.epoch;
         lastOrder = null;
       }
+      if (joined) host.onDuel?.(joined.duel, joined.serverTimeMs, plan);
       host.onPlan?.(plan);
     }),
     client.onRoster((entries: RosterEntry[], serverNow: number, reply) => {
@@ -214,6 +219,12 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       if (reply.standing !== undefined) host.onStanding?.(reply.standing, reply.toll);
       if (reply.sea) host.onSea?.(reply.sea, reply.serverTimeMs);
       host.onKraken?.(reply.kraken, reply.serverTimeMs, client.ownPlan ?? reply.plan);
+      host.onDuel?.(
+        reply.duel,
+        reply.serverTimeMs,
+        client.ownPlan ?? reply.plan,
+        reply.duel ? entries.find((e) => e.actorId === reply.duel?.opponentId)?.plan : undefined,
+      );
       roster.apply(entries, serverNow);
       reconcileFleet();
     }),
@@ -335,6 +346,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     },
     pick: (x, y, touch) => fleet.pick(x, y, touch),
     hailing: (id) => !!roster.entry(id)?.hailing,
+    visual: (id) => fleet.visual(id),
     inspect() {
       const plan = client.ownPlan;
       return {

@@ -14,6 +14,7 @@ import {
   type QualityPreset,
   type SailPlan,
   type ShipPose,
+  type ShipRowing,
   type ShipVisual,
   type Vec2,
   type WaveSampler,
@@ -21,7 +22,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 import { createBuoyancy } from '@aos/ocean';
-import { HULLS, apparentWind, windHeel } from '@aos/sailing-model';
+import { HULLS, advanceSweeps, apparentWind, windHeel } from '@aos/sailing-model';
 import { loadLabShip } from '../modelAssets';
 import { company, sailDye } from '../atlas/fleet';
 import { createPirateFlag } from '../pirateFlag';
@@ -42,6 +43,8 @@ import './multiplayer.css';
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
 export interface RemoteSample {
   readonly gunPairs?: number;
+  readonly damageFraction?: number;
+  readonly duel?: { sails: SailPlan; rowing: boolean };
   readonly offlineVoyage?: boolean;
   readonly actorId: number;
   readonly kind: ActorKind | 'npc';
@@ -98,6 +101,7 @@ export interface RemoteFleetOptions {
 
 interface RemoteShip {
   readonly actorId: number;
+  rowing?: ShipRowing;
   readonly hullId: string;
   visual: ShipVisual | null;
   colours?: ReturnType<typeof createPirateFlag>;
@@ -157,6 +161,11 @@ export class RemoteFleet {
     for (const ship of plan.create) this.add(ship);
   }
 
+  /** Current rendered hull, used only to place smoke at a captain's gun ports. */
+  visual(id: number) {
+    return this.ships.get(id)?.visual ?? undefined;
+  }
+
   /**
    * Place, float and label every ship for this frame. `nameplates` is the player's "Names over
    * ships" preference, or 'off' while the HUD is hidden. `selfActorId` never gets a label.
@@ -193,8 +202,9 @@ export class RemoteFleet {
       visual.root.setEnabled(ship.visible);
       if (!ship.visible) continue;
       if (visual.setGunPairs(sample.gunPairs ?? 0)) ship.appliedOpacity = -1;
-      const sails: SailPlan = ship.speedMs > SAILING_SPEED_MS ? 'full' : 'furled';
-      const sailFill = sails === 'full' ? 1 : 0;
+      const sails: SailPlan = sample.duel?.sails ?? (ship.speedMs > SAILING_SPEED_MS ? 'full' : 'furled');
+      const sailFill = sails === 'full' ? 1 : sails === 'reefed' ? 0.6 : 0;
+      ship.rowing = sample.duel ? advanceSweeps(ship.rowing, sample.duel.rowing, ctx.dtSec) : undefined;
       const apparent = apparentWind(wind, ship.headingRad, ship.speedMs);
       ship.pose = ship.buoyancy.step(ctx.dtSec, ctx.timeSec, {
         pos: ship.pos,
@@ -208,6 +218,9 @@ export class RemoteFleet {
       visual.applyPose(ship.pose);
       ship.colours?.update(apparent.relRad, 0, ctx.timeSec, !!ctx.reducedMotion);
       visual.updateRig(ctx, {
+        duelParticipant: !!sample.duel,
+        rowing: ship.rowing,
+        damageFraction: sample.damageFraction,
         reducedMotion: ctx.reducedMotion,
         apparentWindRelRad: apparent.relRad,
         apparentWindSpeedMs: apparent.speedMs,
@@ -351,6 +364,7 @@ export class RemoteFleet {
       instanceId: `captain-${actorId}`,
       quality: this.quality,
       traffic: true,
+      sweepWater: npc ? undefined : this.opts.sampler,
       redOchreSails: pirate,
       sailDye: npc && sailDye(-actorId, npc.dye),
       assetBaseUrl: this.opts.assetBaseUrl,

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Command;
 
 use App\Admin\Stats;
+use App\Duel\DuelStore;
 use App\Guest\GuestSession;
 use App\Kraken\Orders;
 use App\Market\MarketBook;
@@ -60,6 +61,7 @@ final class CronCommand
         private readonly MarketMoves $moves,
         private readonly MarketHistory $history,
         private readonly Orders $kraken,
+        private readonly DuelStore $duels,
     ) {
     }
 
@@ -86,6 +88,7 @@ final class CronCommand
                     PresenceService::ms($now) - GuestSession::REMOVED_KEEP_MS,
                 ),
                 'encounters' => $this->kraken->cleanup(PresenceService::ms($now)),
+                'duels' => $this->duels->cleanup(PresenceService::ms($now)),
                 'marketMoves' => $this->moves->prune($now),
                 'stockChanges' => $this->book->pruneStockChanges($now),
             ];

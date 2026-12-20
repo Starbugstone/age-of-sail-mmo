@@ -261,6 +261,8 @@ final class LedgerAudit
                          AND JSON_VALUE(a.response, '$.offerId') = JSON_VALUE(r.response, '$.offerId')))
                OR (r.command = 'kraken_ammo' AND r.captain_id = l.captain_id AND l.account = 'hold' AND l.asset IN ('powder','shot')
                    AND l.counterparty = 'sink:kraken' AND l.delta = -1 AND JSON_VALUE(r.response, '$.pairs') = 1)
+               OR (r.command = 'duel_ammo' AND r.captain_id = l.captain_id AND l.account = 'hold' AND l.asset IN ('powder','shot')
+                   AND l.counterparty = 'sink:duel' AND l.delta = -1 AND JSON_VALUE(r.response, '$.pairs') = 1)
                OR (r.command = 'kraken_prize' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0
                    AND l.counterparty = 'grant:kraken' AND l.delta = JSON_VALUE(r.response, '$.silverMinor') AND MOD(l.delta, 100) = 0)
                OR (r.command = 'toll' AND r.captain_id = l.captain_id AND l.delta < 0 AND l.counterparty = 'sink:toll'
@@ -281,11 +283,11 @@ final class LedgerAudit
 
         foreach ($this->db->fetchFirstColumn(
             "SELECT r.id FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
-             WHERE r.captain_id BETWEEN ? AND ? AND r.command IN ('kraken_ammo', 'kraken_prize')
-             GROUP BY r.id, r.command HAVING COUNT(l.id) <> IF(r.command = 'kraken_ammo', 2, 1)
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command IN ('kraken_ammo', 'kraken_prize', 'duel_ammo')
+             GROUP BY r.id, r.command HAVING COUNT(l.id) <> IF(r.command = 'kraken_prize', 1, 2)
                OR COUNT(DISTINCT l.asset) <> COUNT(l.id)", [$from, $to],
         ) as $id) {
-            $problems[] = 'invariant 5: unbalanced Kraken receipt '.$id;
+            $problems[] = 'invariant 5: unbalanced encounter receipt '.$id;
         }
 
         foreach ($this->db->iterateAssociative(

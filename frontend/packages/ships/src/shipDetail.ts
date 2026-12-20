@@ -115,6 +115,8 @@ const playerRanges = {
   high: { near: 95, far: 240 },
 };
 const highTraffic = { near: 68, far: 175 };
+const duel = { near: 185, far: 560 };
+const duelLow = { near: 0, far: 390 };
 
 export function createShipDetail(root: TransformNode, traffic: boolean) {
   const levels = [new DetailBand(), new DetailBand(), new DetailBand()] as const;
@@ -122,8 +124,16 @@ export function createShipDetail(root: TransformNode, traffic: boolean) {
   bands.set(root, ornaments);
   return {
     levels,
-    update(distance: number, quality: QualityPreset, hasClose: boolean) {
-      const { near, far } = traffic ? (quality === 'high' ? highTraffic : playerRanges.low) : playerRanges[quality];
+    update(distance: number, quality: QualityPreset, hasClose: boolean, duelParticipant = false) {
+      const { near, far } = duelParticipant
+        ? quality === 'low'
+          ? duelLow
+          : duel
+        : traffic
+          ? quality === 'high'
+            ? highTraffic
+            : playerRanges.low
+          : playerRanges[quality];
       // Preserve the single-level traffic budget. The main ship keeps fine rigging
       // until the old cutoff and eases it away as its projected size shrinks.
       const middle =

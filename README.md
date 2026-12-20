@@ -26,6 +26,8 @@ On the shared sea, look for the [**Kraken hunt**](docs/pve.md#online-kraken-hunt
 
 Open the sailing **Menu** to try [**Gunnery practice**](docs/armament.md#gunnery-practice) against moored targets or [**Fight the Kraken**](docs/armament.md#fight-the-kraken). Each opens a separate brig in a new tab. Turn to bring your guns to bear, brace for a strike, or raise sail and leave the hunting ground. To watch without fighting, open **?** in the fight and choose [**Watch the Kraken**](docs/provenance/kraken.md). Your captain keeps their cargo, purse and fitted guns.
 
+To [**duel another captain**](docs/duels.md), sign in on separate accounts, fit guns and bring powder and round shot. Take the helm within 500 m of each other in open water. Choose **Ships → captain → Offer duel**. If the other captain accepts, turn your broadside towards them and use **Fire** or **F**. Sail 700 m apart to break contact. Shots spend real ammunition. The damage lasts only for the duel.
+
 The [multiplayer economy trial](docs/multiplayer-economy-trial.md) reproduces 30 days of competition for the same cargo and fishing grounds, including a village buyout test.
 
 ## Status
@@ -40,7 +42,7 @@ The [backend](backend/README.md) has email accounts, a player dashboard at `/acc
 
 - One persistent shared economy: every successful trade changes local stock and therefore the opportunities available to other players.
 - A living Mediterranean, with explorable ports, visible human captains and ships, NPC traffic, proximity text chat, production, consumption and world events.
-- Sail, trade, gather resources ashore, craft, upgrade a vessel, discover new routes and encounter NPC pirates or sea monsters. The optional [Kraken hunt](docs/pve.md#online-kraken-hunt) lets captains fight together or take it on alone. PvP remains outside the alpha scope.
+- Sail, trade, gather resources ashore, craft, upgrade a vessel, discover new routes and encounter NPC pirates or sea monsters. The optional [Kraken hunt](docs/pve.md#online-kraken-hunt) lets captains fight together or take it on alone. Player combat is limited to consensual practice duels.
 - No installation: a stylised 3D game rendered locally in a browser. Approved art direction: painterly maritime realism at sea, detailed miniature-like walkable ports, authentic ship silhouettes and nautical charts. The ocean, sailing feel, atmosphere and audio come first. See [art direction and sailing](docs/art-and-sailing.md).
 - Deploy the first release to ordinary PHP/MariaDB shared hosting (O2switch). No additional paid VPS, dedicated simulation process or runtime LLM dependency. An existing free Oracle VPS is an optional later transport upgrade, not a launch dependency.
 

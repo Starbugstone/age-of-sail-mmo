@@ -33,6 +33,27 @@ final class SeaEncounter
     }
 
     /**
+     * Lock after any duel header. Sample the event clock before the caller
+     * computes a replacement trajectory, checks the lease or renews it.
+     *
+     * @param MovementRow|null $row
+     */
+    public function prepareHelm(?array $row, int &$now): ?Encounter
+    {
+        if (!isset($row['encounter_ms'])) {
+            return null;
+        }
+        $fight = $this->store->lock($row['encounter_ms']);
+        $now = max($now, $row['plan']->t0, $row['updated_at_ms'], (int) $this->clock->now()->format('Uv'));
+        if (!$fight || !isset($fight->ships[$row['id']])) {
+            return null;
+        }
+        $now = max($now, $fight->lastEventMs);
+
+        return $fight;
+    }
+
+    /**
      * Retain the old trajectory through every due impact, even on a helm order between polls.
      *
      * @param MovementRow $row
@@ -40,16 +61,11 @@ final class SeaEncounter
      *
      * @param-out MovementRow $row
      */
-    public function helm(array &$row, callable $resume): void
+    public function helm(?Encounter $fight, array &$row, int $now, callable $resume): void
     {
-        if (!isset($row['encounter_ms'])) {
+        if (!$fight) {
             return;
         }
-        $fight = $this->store->lock($row['encounter_ms']);
-        if (!$fight || !isset($fight->ships[$row['id']])) {
-            return;
-        }
-        $now = $this->now($fight);
         $fight->advance($this->schedule, $now);
         $changed = $this->track($fight, $row, $now, $resume);
         $this->store->save($fight, $changed ? $row['id'] : null);
@@ -158,11 +174,11 @@ final class SeaEncounter
         } else {
             $fight = $this->store->view($previous, $unpaid);
             if ($fight && isset($fight->ships[$id])) {
-                $now = $this->now($fight);
+                $now = max($now, $this->now($fight));
                 if ((!$fight->result && $fight->nextEvent() <= $now) || self::changed($fight->ships[$id], $row, $now, (bool) $fight->result)) {
                     $fight = $this->store->lock($previous);
                     if ($fight && isset($fight->ships[$id])) {
-                        $now = $this->now($fight);
+                        $now = max($now, $this->now($fight));
                         $fight->advance($this->schedule, $now);
                         $changed = $this->track($fight, $row, $now, $resume);
                         $this->store->save($fight, $changed ? $id : null);
@@ -218,7 +234,7 @@ final class SeaEncounter
         if (!$fight) {
             return null;
         }
-        $now = $this->now($fight);
+        $now = max($now, $this->now($fight));
         if ($fight->ships) {
             $fight->advance($this->schedule, $now);
             $this->store->save($fight);

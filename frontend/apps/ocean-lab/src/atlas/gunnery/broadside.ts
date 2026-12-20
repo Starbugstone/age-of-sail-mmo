@@ -8,7 +8,14 @@ import { gunMuzzle } from '@aos/ships';
 import { createGunSmoke, GUN_SMOKE_SEC } from '../../gunSmoke';
 import { targets, type Round, type Ball } from './drill';
 
-type Shot = Round | (Ball & { point: { x: number; y: number; z: number } });
+type Shot =
+  | Round
+  | (Ball & {
+      point: { x: number; y: number; z: number };
+      wood?: boolean;
+      impactOnly?: boolean;
+      contact?: { ship: ShipVisual; x: number; z: number };
+    });
 
 /** Each gun has a bounded pool of one shot. The reload is much longer than the effects. */
 export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
@@ -23,9 +30,11 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
   ball.isPickable = false;
   ball.setEnabled(false);
   const muzzle = new Vector3(),
-    end = new Vector3();
+    end = new Vector3(),
+    waterline = new Vector3();
   let active: Shot | undefined;
   let left = false;
+  let struck = false;
   function setRound(shot?: Shot) {
     if (left) {
       smoke.update(null, muzzle, { x: 0, z: 0 }, 1, false);
@@ -34,6 +43,7 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
     }
     active = shot;
     left = false;
+    struck = false;
     ball.setEnabled(false);
   }
   function launch(shot: Shot) {
@@ -65,6 +75,19 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
     if (!left) launch(s);
     const t = ctx.timeSec - s.fired,
       age = ctx.timeSec - s.arrives;
+    // A defender may first see the shot after its server arrival. Transform
+    // the actual contact through the moving, pitching ship as it is drawn.
+    // Only the timber follows the hull. The splash stays in the water.
+    if ('contact' in s && s.contact && !s.contact.ship.root.isDisposed()) {
+      const { ship: target, x, z } = s.contact;
+      Vector3.TransformCoordinatesFromFloatsToRef(x, s.point.y, z, target.root.computeWorldMatrix(true), end);
+    }
+    if (!struck && age >= 0) {
+      struck = true;
+      waterline.copyFrom(end);
+      if ('contact' in s && s.contact) waterline.y = water.sample(end.x, end.z, ctx.timeSec).height;
+      else if (s.hit) waterline.y -= 1.45;
+    }
     const wind = ctx.wind;
     const drift = wind
       ? { x: -0.32 * wind.speedMs * Math.sin(wind.fromRad), z: -0.32 * wind.speedMs * Math.cos(wind.fromRad) }
@@ -72,15 +95,17 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
     const out = { x: Math.sin(s.course), z: Math.cos(s.course) },
       along = { x: out.z, z: -out.x };
     smoke.update(
-      {
-        at: muzzle,
-        out,
-        along,
-        age: t,
-        spreadM: 0.6,
-        reachM: ctx.reducedMotion ? 3.2 : 8.6,
-        powder: ctx.reducedMotion ? 0.75 : 1,
-      },
+      'impactOnly' in s && s.impactOnly
+        ? null
+        : {
+            at: muzzle,
+            out,
+            along,
+            age: t,
+            spreadM: 0.6,
+            reachM: ctx.reducedMotion ? 3.2 : 8.6,
+            powder: ctx.reducedMotion ? 0.75 : 1,
+          },
       eye,
       drift,
       1,
@@ -93,7 +118,7 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
       Vector3.LerpToRef(muzzle, end, progress, ball.position);
       ball.position.y += 4 * arc * progress * (1 - progress);
     }
-    const wet = 'point' in s;
+    const wet = 'point' in s && !s.wood;
     debris.update(
       s.hit && age >= 0 && age < (wet ? 1.25 : 1.6) && (!wet || !ctx.reducedMotion)
         ? { at: end, out: { x: -out.x, z: -out.z }, along, age, spreadM: 1.1, reachM: 3.1, powder: 0, wet }
@@ -105,9 +130,7 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
     );
     const splash = !s.hit || (!wet && s.aim === 'hull');
     spray.update(
-      splash && age >= 0 && age < 0.83
-        ? { kind: 'impact', age, at: { x: end.x, y: end.y - (s.hit ? 1.45 : 0), z: end.z } }
-        : null,
+      splash && age >= 0 && age < 0.83 ? { kind: 'impact', age, at: waterline } : null,
       eye,
       s.hit ? 3.15 : 4.7,
       1,

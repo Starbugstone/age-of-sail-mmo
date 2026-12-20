@@ -23,7 +23,7 @@ Status: **draft for maintainer approval**, written 2026-12-17 after a brainstorm
 | 7     | Cannons, powder and shot: equipment with weight and cost                       | none       |
 | 8     | Kraken prototype in the lab (local authority)                                  | 7          |
 | 9     | Server encounter engine and an announced group kraken                          | 2, 8       |
-| 10    | 1v1 PvP spike, gated on measurements                                           | 9          |
+| 10    | [Practice duels](duels.md) and [two-player latency trial](duel-trial.md)       | 9          |
 | T     | Town codes v2 and main-port overrides (parallel track)                         | none       |
 | F     | NPC fleet: fix detour routes, add long hauls and round trips (parallel track)  | none       |
 | M     | Living market equilibrium, then fishing and food                               | F, 6       |
@@ -39,7 +39,7 @@ Phases 0–3 come first, in order ([decided](#answers-2026-12-17)). Then phases 
 **Steps**
 
 1. Add entries to [decisions.md](decisions.md) (recorded on 2026-12-17, see [living-world direction](decisions.md#2026-12-17--living-world-direction-fleet-bank-and-plan-order)):
-   - PvP: no real-time reflex PvP on shared hosting. A tactical 1v1 spike is allowed after the PvE encounter engine. Fleet battles need the Oracle push gateway and a separate decision. Update the "no PvP" lines in [AGENTS.md](../AGENTS.md) and [pve.md](pve.md) to match.
+   - The [practice duel](duels.md) is the agreed tactical 1v1 trial following the PvE encounter engine. Shared hosting rules out reflex PvP. Fleet battles need the Oracle push gateway and a separate decision.
    - A ship on an offline voyage cannot be attacked (phase 2).
    - The market book is per account, shared by its captains, and stored on the server (phase 4).
    - Towns are generated from a code, and main ports add a hand-written override (track T).
@@ -327,17 +327,9 @@ The [request-driven server encounter](pve.md#request-driven-encounter-simulation
 
 ## Phase 10: 1v1 PvP spike (gated)
 
-Start only if phase 9's latency numbers leave headroom.
+**Implemented for two consenting captains.** The [shared Kraken trials](pve.md#online-kraken-hunt) gave us enough local headroom to test tactical broadsides on the existing movement loop. The [duel rules](duels.md) keep both helms live. The server evaluates each gun against both courses at firing time and charges real ammunition. The captains can sail clear. There are no prizes or permanent losses.
 
-**Steps**
-
-Two players engage by mutual consent or under a faction-war rule. Both ships move by server plans. Broadsides are resolved on the server at the firing time against both plans, with range and firing angle.
-
-**Checks**
-
-Two browsers with added latency of 0, 150 and 400 ms: record how often a player judges a hit or miss unfair, and the p95 time from command to visible result.
-
-**Verifiable result**: a decision entry: build PvP on short polling, wait for the push gateway, or drop it.
+The [two-browser trial](duel-trial.md) measures the time from firing to visible feedback on each helm under 0, 150 and 400 ms of added delay in each direction. The final gunnery log lets human testers judge individual hits and misses. Automated checks leave those ratings blank. A decision about unrestricted combat would still need human trials and measurements under approved hosting conditions.
 
 ---
 

@@ -23,8 +23,9 @@ import {
   type SkyObservation,
   type ShipPose,
 } from '@aos/contracts';
-import type { SeaState, RosterEntry, KrakenReport, KrakenReceipt, MovementPlan } from '@aos/net-sync';
+import type { SeaState, RosterEntry, KrakenReport, KrakenReceipt, MovementPlan, Duel } from '@aos/net-sync';
 import { heldMotion, sharedSea } from './onlineKraken/scene';
+import { duelScene } from './duel/scene';
 import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy, SurfacePulses } from '@aos/ocean';
 import {
@@ -160,6 +161,9 @@ interface Callbacks {
   standing(value: unknown, toll?: unknown): void;
   kraken?(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   krakenPlan?(plan: MovementPlan): void;
+  duel?(duel: Duel | undefined, at: number, plan: MovementPlan, opponent?: MovementPlan): void;
+  duelPlan?(plan: MovementPlan): void;
+  duelImpact?(duelId: number, seq: number, dueMs: number): void;
   visitors(players: RosterEntry[]): void;
   course(legs: readonly Vec2[], message: string): void;
   chart(): void;
@@ -349,7 +353,23 @@ export async function sail(
       })
     : undefined;
   let grippedUntil = 0;
-  let inBattle = false;
+  let inHunt = false;
+  const duel: ReturnType<typeof duelScene> | undefined =
+    online && voyages
+      ? duelScene(
+          {
+            scene,
+            ship,
+            sampler: ocean.sampler,
+            audio,
+            origin,
+            peer: (id) => session?.visual(id),
+            impact: (duelId, seq, dueMs) => ui.duelImpact?.(duelId, seq, dueMs),
+          },
+          rig,
+        )
+      : undefined;
+  const inBattle = () => inHunt || !!duel?.active();
   const fight =
     practice?.kind === 'kraken'
       ? (await import('./kraken/fight')).createFight(
@@ -443,7 +463,8 @@ export async function sail(
   const portNames = new PortNameplates(scene, canvas);
   // Leave the compass and the warning line clear in both fleet layers,
   // including a wrapped status on short phones. No per-frame layout reads.
-  const labelInset = (width: number) => (inBattle ? (width < 936 ? 112 : 144) : 0);
+  const labelInset = (width: number) =>
+    duel?.active() ? (width < 936 ? 84 : 114) : inHunt ? (width < 936 ? 112 : 144) : 0;
   const merchants = new RemoteFleet({
     labelInset,
     scene,
@@ -522,12 +543,12 @@ export async function sail(
     following = null;
     navigation.cancel();
     clearCourse();
-    if (session?.voyageActive || voyage?.status === 'stopped') session?.cancelVoyage();
+    if (!duel?.active() && (session?.voyageActive || voyage?.status === 'stopped')) session?.cancelVoyage();
     voyage = null;
   }
   /** Online, the course becomes a voyage the server sails even after this tab closes. */
   function sendVoyage(stops: readonly Vec2[]) {
-    if (inBattle || !session || !multiplayer || !voyages || paused || planner.propulsion === 'manual') return;
+    if (inBattle() || !session || !multiplayer || !voyages || paused || planner.propulsion === 'manual') return;
     voyage = { status: 'saving', remainingSeconds: null };
     session.setVoyage(multiplayer.voyageStops(stops), 'full');
     republish();
@@ -552,6 +573,7 @@ export async function sail(
     notify('Turning away from shore…');
   }
   function escort(id: number) {
+    if (duel?.active()) return notify('Keep the helm during the duel.');
     if (!live || !ui.atHelm() || !contacts.some((c) => c.id === id)) return;
     if (anchored()) {
       notify('Weigh anchor to follow.');
@@ -666,11 +688,11 @@ export async function sail(
     if (down && (following !== null || recovery)) cancel();
     // At a breach the helm offers Heave to in this slot. Let the hull lose
     // speed under its own momentum without attempting to anchor in the hunt.
-    if (down && (inBattle || msToKnots(state.speedMs) >= 1)) {
+    if (down && (inBattle() || msToKnots(state.speedMs) >= 1)) {
       if (route && !paused) pause();
       helm.sails = 'furled';
       sim.setRowing(false);
-      if (!inBattle) notify('Slowing down. Drop anchor below 1 kn.');
+      if (!inBattle()) notify('Slowing down. Drop anchor below 1 kn.');
       return;
     }
     busy = true;
@@ -791,6 +813,7 @@ export async function sail(
     if (hud) ui.report((hud = { ...hud, ...gearReading(sim.authoritative().pos, utcNow()), message }));
   }
   async function fish() {
+    if (duel?.active()) return notify('Keep the helm during the duel.');
     if (!live || busy || weighing()) return;
     const now = utcNow();
     const state = sim.authoritative();
@@ -917,6 +940,10 @@ export async function sail(
     sendVoyage(stops);
   }
   async function plot(p: Vec2, append = false) {
+    if (duel?.active()) {
+      notify('Keep the helm during the duel.');
+      return false;
+    }
     if (!live) {
       notify('Waiting for the shared sea.');
       return false;
@@ -1005,6 +1032,11 @@ export async function sail(
         },
         placeShips(samples) {
           const own = sim.current();
+          const adversary = duel?.opponentId;
+          if (adversary !== undefined) {
+            const i = samples.findIndex((s) => s.actorId === adversary);
+            if (i !== -1) samples[i] = { ...samples[i]!, duel: duel?.opponent, damageFraction: duel?.wear(true) };
+          }
           sharedShips = samples.map((s) => ({ ...s, x: s.x + origin.x, z: s.z + origin.z }));
           return spaceFleet(world, sharedShips, { owner: { state: own, hull } }).map(localShip);
         },
@@ -1030,6 +1062,7 @@ export async function sail(
         },
         onStanding: (value, toll) => ui.standing(value, toll),
         onPlan(plan) {
+          if (duel) ui.duelPlan?.(plan);
           if (!encounter) return;
           ui.krakenPlan?.(plan);
           const held = heldMotion(plan, sim.authoritative());
@@ -1039,9 +1072,12 @@ export async function sail(
         onKraken(report, at, plan) {
           if (!encounter) return;
           const battle = report?.battle;
-          inBattle = !!battle && !battle.result && battle.status === 'fighting';
+          inHunt = !!battle && !battle.result && battle.status === 'fighting';
           ui.kraken?.(report, at, plan);
           encounter.sync(report, at);
+        },
+        onDuel(report, at, plan, opponent) {
+          if (duel) ui.duel?.(report, at, plan, opponent);
         },
         onSea(sea, at) {
           if (sea.refits) refit(sea.refits);
@@ -1376,7 +1412,16 @@ export async function sail(
     });
     if (combat) combat.frame(frameSec, local, m.headingRad, pose.heaveM);
     else if (practice) practice.frame(rig, frameSec, pose.heaveM, timeSec, gunnery?.mark());
-    else rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
+    else if (duel) {
+      const peer = duel.opponentId;
+      duel.frame(
+        frameSec,
+        local,
+        m.headingRad,
+        pose.heaveM,
+        peer === undefined ? undefined : sharedShips.find((s) => s.actorId === peer),
+      );
+    } else rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     const ctx: FrameContext = {
       dtSec,
       timeSec,
@@ -1398,6 +1443,8 @@ export async function sail(
       : gunnery
         ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) }
         : pose;
+    const kick = duel?.roll(timeSec);
+    if (kick) attitude = { ...attitude, rollRad: attitude.rollRad + kick };
     ship.applyPose(attitude);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
@@ -1405,7 +1452,8 @@ export async function sail(
       waterHeightsM: m.mooredAt ? undefined : waterHeightsM,
       netSide: net.workingSide(),
       weighRemainingSec: m.anchor?.phase === 'weighing' ? m.anchor.weighRemainingSec : undefined,
-      damageFraction: fight?.battle.wear ?? shared?.stage.wear ?? 0,
+      damageFraction: fight?.battle.wear ?? shared?.stage.wear ?? duel?.wear(false) ?? 0,
+      duelParticipant: duel?.active(),
       skipper,
       rowing: m.rowing,
       rudder,
@@ -1470,6 +1518,7 @@ export async function sail(
       wildlife.update(ctx);
       beast?.update(ctx);
       combat?.update(ctx);
+      duel?.update(ctx, utc, quality === 'low', rebase);
       gunnery?.update(ctx, m.headingRad, m.yawRateRadS);
       if (draw) scene.render();
     }
@@ -1644,6 +1693,12 @@ export async function sail(
   return {
     utcNow,
     fired: (receipt: KrakenReceipt) => encounter?.fire(receipt),
+    duelReport(report: Duel | undefined, at: number) {
+      const before = duel?.active();
+      duel?.report(report, at);
+      if (!before && duel?.active()) cancel();
+    },
+    duelCamera: (on: boolean) => duel?.track(on),
     gunnery,
     kraken,
     fight,
@@ -1737,6 +1792,7 @@ export async function sail(
       capture?.dispose();
       engine.stopRenderLoop();
       coast.dispose();
+      duel?.dispose();
       session?.dispose();
       merchants.dispose();
       bower.dispose();

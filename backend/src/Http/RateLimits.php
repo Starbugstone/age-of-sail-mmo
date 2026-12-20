@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Duel\DuelStore;
 use App\Kraken\EncounterStore;
 use App\Kraken\Schedule;
 use App\Movement\Actor;
@@ -26,6 +27,7 @@ final class RateLimits
         #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
         #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
         private readonly EncounterStore $encounters,
+        private readonly DuelStore $duels,
         private readonly Schedule $schedule,
         private readonly ClockInterface $clock,
         #[Target('encounter_sync.limiter')] private readonly RateLimiterFactoryInterface $encounterSync,
@@ -106,11 +108,14 @@ final class RateLimits
         if ($poll && $actor->captainId) {
             $now = (int) $this->clock->now()->format('Uv');
             $area = $this->schedule->visible($now);
-            if ($area && $now >= $area['startsMs']) {
-                // Bound the admission query itself. Only active combatants may
-                // bypass the ordinary budget shared with join and leave.
+            $window = $area && $now >= $area['startsMs'];
+            // Idle sailing does not need another SQL query. Reserve a couple of
+            // regular tokens for a rejoin and bound the admission lookup itself.
+            $low = $this->movementSync->create($actor->limiterKey())->consume(0)->getRemainingTokens() <= 2;
+            if ($window || $low) {
                 self::consume($this->encounterSync, $actor->limiterKey());
-                if ($this->encounters->allowsFastPoll($actor->captainId)) {
+                if (($window && $this->encounters->allowsFastPoll($actor->captainId))
+                    || ($low && $this->duels->allowsFastPoll($actor->captainId, $now))) {
                     return;
                 }
             }

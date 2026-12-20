@@ -1,0 +1,18 @@
+# Only tools/duel/local.sh. Keep fixture accounts, rate limits and PHP cache off the development server.
+services:
+  db:
+    ports: !override []
+  mailpit:
+    ports: !override []
+  php:
+    image: aos-php:latest
+    ports: !override ["127.0.0.1:18695:80"]
+    volumes:
+      - ${DUEL_TMP:?}:/app/backend/var
+    environment:
+      AOS_DUEL_FIXTURE: isolated
+      APP_DEBUG: "0"
+      DEFAULT_URI: "http://127.0.0.1:18695"
+      MARKET_EVENT_SEED: "1747"
+  ocean-lab:
+    ports: !override ["127.0.0.1:15173:5174"]

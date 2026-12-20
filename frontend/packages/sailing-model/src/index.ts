@@ -6,6 +6,7 @@ import type { HullDefinition } from '@aos/contracts';
 export * from './model';
 export { cruisingYawRate } from './turning';
 export * from './simulator';
+export { advanceSweeps } from './rowing';
 export * from './wind';
 
 export const HULLS: Readonly<Record<string, HullDefinition>> = {

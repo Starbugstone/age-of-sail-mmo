@@ -14,6 +14,8 @@ final class ChallengeWaters
 
     private ?Pose $last = null;
     private bool $allowed = false;
+    /** @var array<string,list<array{float,float}>>|null */
+    private ?array $grid = null;
 
     public function __construct(private readonly string $sharedDataDir, private readonly MovementData $data, private readonly CacheInterface $cache)
     {
@@ -26,22 +28,26 @@ final class ChallengeWaters
     {
         // Offline clearance and toll selection share a roster and its immutable observer.
         if ($this->last !== $pose) {
-            $this->allowed = $this->isolated($pose->x, $pose->z);
+            $this->allowed = $this->allowsWithin($pose, 0);
             $this->last = $pose;
         }
 
         return $this->allowed;
     }
 
-    private function isolated(float $x, float $z): bool
+    /** A whole short plan inside this disc needs no per-second coastal queries. */
+    public function allowsWithin(Pose $pose, float $reach): bool
     {
-        $grid = $this->ports();
+        $x = $pose->x;
+        $z = $pose->z;
+        $grid = $this->grid ??= $this->ports();
         $col = (int) floor($x / $this->portM);
         $row = (int) floor($z / $this->portM);
-        for ($i = $col - 1; $i <= $col + 1; ++$i) {
-            for ($j = $row - 1; $j <= $row + 1; ++$j) {
+        $ring = (int) ceil(($this->portM + $reach) / $this->portM);
+        for ($i = $col - $ring; $i <= $col + $ring; ++$i) {
+            for ($j = $row - $ring; $j <= $row + $ring; ++$j) {
                 foreach ($grid[$i.','.$j] ?? [] as [$px, $pz]) {
-                    if (($x - $px) ** 2 + ($z - $pz) ** 2 <= $this->portM ** 2) {
+                    if (($x - $px) ** 2 + ($z - $pz) ** 2 <= ($this->portM + $reach) ** 2) {
                         return false;
                     }
                 }
@@ -49,10 +55,12 @@ final class ChallengeWaters
         }
         $coast = $this->data->coastGuard();
 
-        return $coast->clearance($x, $z, $this->shoreM + 1) > $this->shoreM && null === $coast->check($x, $z);
+        return $coast->edgeRoom($x, $z) >= $reach
+            && $coast->clearance($x, $z, $this->shoreM + $reach + 1) > $this->shoreM + $reach
+            && null === $coast->check($x, $z);
     }
 
-    /** One cell spans the exclusion radius, so only nine cells can intersect it.
+    /** One cell spans the port exclusion radius, so a point test touches nine cells.
      * @return array<string,list<array{float,float}>>
      */
     private function ports(): array

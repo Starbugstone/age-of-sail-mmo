@@ -21,13 +21,15 @@ import type { RosterEntry } from '@aos/net-sync';
 import { useKraken } from './onlineKraken/useKraken';
 import { strikeCall } from './onlineKraken/helm';
 import KrakenHelm from './onlineKraken/KrakenHelm.vue';
+import { useDuel } from './duel/useDuel';
+import DuelHelm from './duel/DuelHelm.vue';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
 import { useFactionStanding } from './useFactionSignals';
 import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
-import { isTradeShortcut } from '../input';
+import { isFormControl, isTradeShortcut } from '../input';
 import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
 import { mobileActions, type MobileActionKind } from './mobileActions';
@@ -146,6 +148,24 @@ const {
 const krakenNowMs = computed(() => Math.max(ship.value?.utcMs ?? 0, huntAt.value));
 const huntWarning = computed(() => strikeCall(kraken.battle.value, krakenNowMs.value));
 const fightingKraken = computed(() => kraken.battle.value?.status === 'fighting' && !kraken.battle.value.result);
+const duel = useDuel((report, at) => game?.duelReport(report, at));
+const { report: challenge, engaged: duelling, failure: duelFailure, pending: duelPending, log: duelLog } = duel;
+const duelNow = computed(() => Math.max(ship.value?.utcMs ?? 0, duel.stampedMs.value));
+const sights = computed(() => duel.aim(duelNow.value));
+const tracking = ref(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+function toggleView() {
+  tracking.value = !tracking.value;
+  game?.duelCamera(tracking.value);
+}
+const showDuel = computed(() => {
+  const d = challenge.value;
+  if (!d || !duel.show.value || fightingKraken.value) return false;
+  if (duelling.value) return true;
+  if (demand.value || showKraken.value) return false;
+  // A withdrawn or expired offer must not leave the recipient a permanent panel.
+  return !d.result || !!d.startMs || d.outgoing || duelNow.value < d.resolvedMs + 15000;
+});
+const combatHud = computed(() => duelling.value || showKraken.value);
 const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
 // The market's trade cues follow the same mute and effects volume as the sea.
 provide(tradeSoundKey, () => sound.value);
@@ -174,7 +194,7 @@ const phone = matchMedia(
 const compact = ref(phone.matches);
 const menu = ref(false);
 const helmMinimized = ref(false);
-const minimized = computed(() => compact.value && helmMinimized.value && !menu.value && !showKraken.value);
+const minimized = computed(() => compact.value && helmMinimized.value && !menu.value && !combatHud.value);
 const helmToggle = ref<HTMLButtonElement>();
 const menuButton = ref<HTMLButtonElement>();
 const tools = ref<HTMLDivElement>();
@@ -410,6 +430,28 @@ async function plot(p: Vec2, append = false) {
 }
 function key(e: KeyboardEvent) {
   if (ashore.value || docking.value || contactsOpen.value || inventoryOpen.value) return;
+  if (
+    e.code === 'KeyF' &&
+    duelling.value &&
+    !e.defaultPrevented &&
+    !e.repeat &&
+    !isFormControl(e.target) &&
+    !e.ctrlKey &&
+    !e.metaKey &&
+    !e.altKey &&
+    !chart.value &&
+    !menu.value &&
+    !movesOpen.value &&
+    !settings.value &&
+    !hide.value &&
+    !joinStatus.value &&
+    ship.value?.ready &&
+    !document.querySelector('dialog[open]')
+  ) {
+    e.preventDefault();
+    void duel.order('fire', duelNow.value);
+    return;
+  }
   if (isTradeShortcut(e) && !chart.value && !settings.value && !hide.value && ship.value?.ready) {
     e.preventDefault();
     openInventory();
@@ -503,13 +545,19 @@ function compareCourse(port: string | null) {
   if (!chart.value) toggleChart();
 }
 watch(
-  () => kraken.battle.value?.id,
-  (id) => {
-    if (!id || !fightingKraken.value) return;
+  () => fightingKraken.value || duelling.value,
+  (active) => {
+    if (!active) return;
     if (chart.value) toggleChart();
     if (menu.value) closeMenu();
     contactsOpen.value = inventoryOpen.value = movesOpen.value = helmMinimized.value = hide.value = false;
     instruments.value?.closeSettings();
+  },
+);
+watch(
+  () => challenge.value?.id,
+  () => {
+    if (challenge.value?.outgoing && challenge.value.phase === 'invited') contactsOpen.value = false;
   },
 );
 watch(chart, (open) => {
@@ -543,6 +591,9 @@ onMounted(async () => {
         bindAudio,
         kraken: kraken.sync,
         krakenPlan: kraken.plan,
+        duel: duel.sync,
+        duelPlan: duel.plan,
+        duelImpact: duel.impact,
         standing: (value, patrol) => {
           reputation.sync(value);
           toll.sync(patrol);
@@ -595,7 +646,7 @@ onBeforeUnmount(() => {
   <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
   <main
     class="sailing"
-    :class="{ online, compact, expanded: menu, minimized, hunting: showKraken }"
+    :class="{ online, compact, expanded: menu, minimized, hunting: combatHud }"
     :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
     aria-label="Mediterranean sailing"
   >
@@ -671,7 +722,7 @@ onBeforeUnmount(() => {
         </button>
       </MobileTools>
       <button
-        v-if="compact && !showKraken"
+        v-if="compact && !combatHud"
         v-show="!menu"
         ref="helmToggle"
         type="button"
@@ -796,7 +847,7 @@ onBeforeUnmount(() => {
             </div>
             <small v-if="ship.fishHint">{{ ship.fishHint }}</small>
             <button
-              v-if="(ship.anchored || ship.activeGround || ship.netsOut) && !ship.weighing"
+              v-if="(ship.anchored || ship.activeGround || ship.netsOut) && !ship.weighing && !duelling"
               :disabled="!ship.canFish"
               data-testid="fish-action"
               @click="game?.fish()"
@@ -911,9 +962,14 @@ onBeforeUnmount(() => {
         :initial="selectedShip"
         :reputation="reputation"
         :safe="safe"
+        :can-invite="!combatHud && !demand && (!challenge || !!challenge.result)"
+        :inviting="duelPending === 'invite'"
+        :invite-target="duel.inviteTarget.value"
+        :duel-failure="duelFailure"
         :online="services"
         :guest="guest"
         :store="store"
+        @invite="duel.invite"
         @news="seaNews.push($event)"
         @close="contactsOpen = false"
         @follow="game?.escort($event)"
@@ -922,7 +978,7 @@ onBeforeUnmount(() => {
       <aside
         v-if="
           compact &&
-          !showKraken &&
+          !combatHud &&
           !menu &&
           !docked &&
           ship.wildlifeNotice &&
@@ -937,7 +993,7 @@ onBeforeUnmount(() => {
       >
         {{ ship.wildlifeNotice.text }}
       </aside>
-      <div class="signals">
+      <div v-if="!duelling" class="signals">
         <section
           v-if="demand && ship.utcMs < demand.deadlineMs && !docked && !menu"
           class="plaque hail toll"
@@ -976,9 +1032,36 @@ onBeforeUnmount(() => {
       >
         Row clear of shore
       </button>
+      <div id="duel-notices"></div>
       <div class="helm-stack">
+        <Teleport
+          v-if="showDuel && challenge && !menu && !inventoryOpen && !contactsOpen && !settings && !movesOpen"
+          to="#duel-notices"
+          :disabled="duelling"
+        >
+          <DuelHelm
+            :key="challenge.id"
+            :d="challenge"
+            :hud="sights"
+            :compact="compact"
+            :pending="duelPending"
+            :failure="duelFailure"
+            :now="duelNow"
+            :confirmed="duel.stampedMs.value"
+            :log="duelLog"
+            :ratings="duel.ratings.value"
+            :impacts="duel.impacts.value"
+            :tracking="tracking"
+            @rate="duel.rate"
+            @order="duel.order($event, duelNow)"
+            @dismiss="duel.dismiss"
+            @camera="toggleView"
+          />
+        </Teleport>
         <KrakenHelm
-          v-if="showKraken && hunt && huntPlan && !menu && !inventoryOpen && !contactsOpen && !settings && !movesOpen"
+          v-else-if="
+            showKraken && hunt && huntPlan && !menu && !inventoryOpen && !contactsOpen && !settings && !movesOpen
+          "
           :report="hunt"
           :plan="huntPlan"
           :now="krakenNowMs"
@@ -990,7 +1073,7 @@ onBeforeUnmount(() => {
           @dismiss="kraken.dismiss"
         />
         <div
-          v-if="quickActions.length && !showKraken"
+          v-if="quickActions.length && !combatHud"
           class="quick-actions"
           role="group"
           aria-label="Available actions"
@@ -1054,16 +1137,16 @@ onBeforeUnmount(() => {
         </div>
         <section v-show="!menu && !minimized" id="sailing-helm" class="helm plaque" aria-label="Helm">
           <Teleport to="#mobile-course" :disabled="!compact">
-            <div v-if="ship.awayNote && !showKraken" class="away" role="status" data-testid="away-note">
+            <div v-if="ship.awayNote && !combatHud" class="away" role="status" data-testid="away-note">
               <span>{{ ship.awayNote }}</span>
               <button @click="dismissAway">Dismiss</button>
             </div>
-            <div v-if="movesAway && !showKraken" class="away moves" role="status" data-testid="moves-away">
+            <div v-if="movesAway && !combatHud" class="away moves" role="status" data-testid="moves-away">
               <span>{{ movesAway }}</span>
               <button @click="reviewAway">Review</button>
               <button @click="acknowledgeAway">Dismiss</button>
             </div>
-            <div v-else-if="notice && !showKraken" class="away moves" role="status" data-testid="moves-notice">
+            <div v-else-if="notice && !combatHud" class="away moves" role="status" data-testid="moves-notice">
               <span
                 >{{ describeMove(notice) }} · {{ reasonLabel(reason(notice, feed?.mine ?? null))
                 }}<template v-if="pending.length > 1"> · {{ pending.length - 1 }} more</template></span
@@ -1133,7 +1216,8 @@ onBeforeUnmount(() => {
             </button>
             <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
             <button
-              v-if="fightingKraken && !ship.anchored"
+              v-if="(fightingKraken || duelling) && !ship.anchored"
+              class="heave-to"
               title="Furl sail and ship the oars (X)"
               @click="game?.anchor()"
             >
@@ -1558,13 +1642,20 @@ button[aria-pressed='true'] {
   justify-items: center;
   gap: 6px;
 }
+@media (max-width: 355px) {
+  .sailing.compact.hunting .orders button.heave-to {
+    font-size: 12px;
+    padding-inline: 1px;
+  }
+}
 .sailing.hunting:not(.compact) .helm {
   grid-row: 3;
   position: static;
   transform: none;
   width: min(368px, 100% - 32px);
 }
-.sailing.hunting:not(.compact) .location {
+.sailing.hunting:not(.compact) .location,
+.sailing:not(.compact):has(#duel-notices:not(:empty)) .location {
   max-width: min(34em, max(240px, 50vw - 230px));
 }
 @media (orientation: portrait), (max-width: 539px) {

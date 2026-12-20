@@ -6,6 +6,7 @@ namespace App\Market;
 
 use App\Captain\CaptainState;
 use App\Captain\CaptainStore;
+use App\Duel\AtSea;
 use App\Economy\CommandInput;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
@@ -14,6 +15,7 @@ use App\Economy\ItemGrant;
 use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Movement\MovementData;
+use App\Movement\MovementException;
 use App\Movement\MovementService;
 use App\Movement\MovementStore;
 use App\Movement\Pose;
@@ -36,7 +38,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels)
     {
     }
 
@@ -350,8 +352,19 @@ final class MarketService
         if (null === $ship || $ship['scene_id'] !== $this->data->seaSceneId() || $ship['lease_until_ms'] <= $ms || $ship['epoch'] !== $order['epoch'] || $ship['hull_id'] !== $state->activeHull) {
             throw new MarketRefusal('helm_required', 'Rejoin the ship at this harbour.');
         }
-        $pose = $this->pilot->tradingPose($ship, $voyage, $ms);
         $fishing = in_array($order['side'], ['cast', 'haul'], true);
+        if ($fishing) {
+            try {
+                $this->duels->disengage($ship, $ms);
+            } catch (MovementException $e) {
+                throw new MarketRefusal($e->errorCode, $e->getMessage(), $e->status);
+            }
+            if ($ship['lease_until_ms'] <= $ms) {
+                throw new MarketRefusal('helm_required', 'Rejoin the ship at this harbour.');
+            }
+            $now = AtSea::eventTime($now, $ms);
+        }
+        $pose = $this->pilot->tradingPose($ship, $voyage, $ms);
         if (!$fishing && !$this->atQuay($ship, $pose, $port)) {
             throw new MarketRefusal('not_at_quay', 'Stop at this harbour with sails furled and oars stowed.');
         }
@@ -580,6 +593,11 @@ final class MarketService
     public function settleAmmunition(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
     {
         $this->spendAtSea($state, $effects, $key, 'kraken_ammo', $now);
+    }
+
+    public function settleDuelAmmunition(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
+    {
+        $this->spendAtSea($state, $effects, $key, 'duel_ammo', $now);
     }
 
     public function settlePrize(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void

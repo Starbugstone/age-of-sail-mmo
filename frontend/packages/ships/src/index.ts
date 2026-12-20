@@ -229,7 +229,10 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     if (!bar?.rotationQuaternion) throw new Error('Missing capstan spindle');
     const barRest = bar.rotationQuaternion.clone();
     const watch = sweepWatch(spec.crewStations);
-    const sweeps = options.sweepWater && createSweeps(root, spec.beamM, watch, options.sweepWater);
+    // A harbour full of remote ships needs no sweep meshes. Allocate them
+    // only for a captain whose oars are actually in view during a duel.
+    let sweeps =
+      options.sweepWater && !options.traffic ? createSweeps(root, spec.beamM, watch, options.sweepWater) : undefined;
     const crew = createCrew(
       assets.meshes,
       spec.crewStations,
@@ -281,13 +284,20 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         Quaternion.RotationAxisToRef(up, angle, turn);
         turn.multiplyToRef(barRest, bar.rotationQuaternion!);
         const rowing = rig.rowing ?? STOWED_SWEEPS;
-        sweeps?.update(rowing, ctx.timeSec, calm, distance < 180, quality, ctx.lampLevel ?? Number(rig.lightsOn));
+        // The portrait duel camera is up to 240 m behind the captain.
+        // Limit this detail band to the two ships involved in the exchange.
+        const inSight = rig.duelParticipant
+          ? distance < (quality === 'low' ? 390 : 560)
+          : !options.traffic && distance < 180;
+        if (inSight && rig.duelParticipant && rowing.deployment > 0 && options.sweepWater)
+          sweeps ??= createSweeps(root, spec.beamM, watch, options.sweepWater);
+        sweeps?.update(rowing, ctx.timeSec, calm, inSight, quality, ctx.lampLevel ?? Number(rig.lightsOn));
         crew.update(
           rig.boarding && distance < 155
             ? quality === 'low'
               ? 'simple'
               : 'full'
-            : crewLod(quality, distance, !!options.traffic),
+            : crewLod(quality, distance, !!options.traffic && !rig.duelParticipant),
           ctx.timeSec,
           rig,
           calm,
@@ -296,7 +306,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           currentPose?.pitchRad ?? 0,
           rowing.deployment > 0 ? sweeps?.grips : undefined,
         );
-        const far = detail.update(distance, quality, levels.has(0));
+        const far = detail.update(distance, quality, levels.has(0), rig.duelParticipant);
 
         trim = trimCloth(trim, rig, ctx.timeSec, phase);
         const wind = trim.windRad;
