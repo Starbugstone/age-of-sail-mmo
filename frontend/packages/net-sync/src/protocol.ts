@@ -1,3 +1,4 @@
+import { krakenReport, type KrakenReport } from './kraken';
 /**
  * Wire types of the movement API (docs/movement-sync.md) and the guards that turn unknown JSON
  * from the server into them. Nothing from the network is used before it has passed a parser here.
@@ -6,7 +7,7 @@
 export const SAIL_SETTINGS = ['full', 'reefed', 'furled'] as const;
 export type SailSetting = (typeof SAIL_SETTINGS)[number];
 
-export const PLAN_END_REASONS = ['open', 'lease', 'weather', 'coast', 'edge', 'contact', 'arrived'] as const;
+export const PLAN_END_REASONS = ['open', 'lease', 'weather', 'coast', 'edge', 'contact', 'arrived', 'grip'] as const;
 export type PlanEndReason = (typeof PLAN_END_REASONS)[number];
 
 export const INTENT_OUTCOMES = ['accepted', 'stale'] as const;
@@ -230,6 +231,7 @@ export interface SeaState {
 export interface SyncResponse {
   standing?: unknown;
   toll?: unknown;
+  kraken?: KrakenReport;
   town?: TownPose;
   sea?: SeaState;
   serverTimeMs: number;
@@ -554,6 +556,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     ...(o.town === undefined ? {} : { town: parseTown(o.town, 'sync.town') }),
     ...(o.sea !== undefined ? { sea: parseSea(o.sea) } : {}),
     ...(o.toll !== undefined ? { toll: o.toll } : {}),
+    ...(o.kraken !== undefined ? { kraken: krakenReport(o.kraken) } : {}),
     ...(o.standing !== undefined ? { standing: o.standing } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),

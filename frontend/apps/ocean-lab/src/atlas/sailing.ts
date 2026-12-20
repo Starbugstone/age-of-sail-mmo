@@ -23,7 +23,8 @@ import {
   type SkyObservation,
   type ShipPose,
 } from '@aos/contracts';
-import type { SeaState, RosterEntry } from '@aos/net-sync';
+import type { SeaState, RosterEntry, KrakenReport, KrakenReceipt, MovementPlan } from '@aos/net-sync';
+import { heldMotion, sharedSea } from './onlineKraken/scene';
 import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy, SurfacePulses } from '@aos/ocean';
 import {
@@ -157,6 +158,8 @@ interface Callbacks {
   readonly audioRunning?: (running: boolean) => void;
   report(value: Reading): void;
   standing(value: unknown, toll?: unknown): void;
+  kraken?(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
+  krakenPlan?(plan: MovementPlan): void;
   visitors(players: RosterEntry[]): void;
   course(legs: readonly Vec2[], message: string): void;
   chart(): void;
@@ -317,7 +320,8 @@ export async function sail(
     practice?.kind === 'sighting' ||
     (!practice && import.meta.env.DEV && shot !== null && new URLSearchParams(location.search).get('kraken') === '1');
   const pulses = sighting ? new SurfacePulses() : undefined;
-  const ocean = createOcean(scene, { environment, pulses });
+  const sharedPulses = online && voyages && !sighting ? new SurfacePulses() : undefined;
+  const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
@@ -329,6 +333,23 @@ export async function sail(
     kraken: sighting,
   });
   ui.bindAudio(audio);
+  const encounter = sharedPulses
+    ? sharedSea({
+        scene,
+        ship,
+        ocean,
+        audio,
+        rig,
+        origin,
+        assetBaseUrl,
+        pulses: sharedPulses,
+        quality: () => quality,
+        sun: () => sun,
+        motion: () => sim.authoritative(),
+      })
+    : undefined;
+  let grippedUntil = 0;
+  let inBattle = false;
   const fight =
     practice?.kind === 'kraken'
       ? (await import('./kraken/fight')).createFight(
@@ -420,7 +441,11 @@ export async function sail(
   ocean.addWakeSource(wake);
   const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
   const portNames = new PortNameplates(scene, canvas);
+  // Leave the compass and the warning line clear in both fleet layers,
+  // including a wrapped status on short phones. No per-frame layout reads.
+  const labelInset = (width: number) => (inBattle ? (width < 936 ? 112 : 144) : 0);
   const merchants = new RemoteFleet({
+    labelInset,
     scene,
     canvas,
     ocean,
@@ -502,7 +527,7 @@ export async function sail(
   }
   /** Online, the course becomes a voyage the server sails even after this tab closes. */
   function sendVoyage(stops: readonly Vec2[]) {
-    if (!session || !multiplayer || !voyages || paused || planner.propulsion === 'manual') return;
+    if (inBattle || !session || !multiplayer || !voyages || paused || planner.propulsion === 'manual') return;
     voyage = { status: 'saving', remainingSeconds: null };
     session.setVoyage(multiplayer.voyageStops(stops), 'full');
     republish();
@@ -639,11 +664,14 @@ export async function sail(
     const state = sim.authoritative(),
       down = !anchored();
     if (down && (following !== null || recovery)) cancel();
-    if (down && msToKnots(state.speedMs) >= 1) {
+    // At a breach the helm offers Heave to in this slot. Let the hull lose
+    // speed under its own momentum without attempting to anchor in the hunt.
+    if (down && (inBattle || msToKnots(state.speedMs) >= 1)) {
       if (route && !paused) pause();
       helm.sails = 'furled';
       sim.setRowing(false);
-      return notify('Slowing down. Drop anchor below 1 kn.');
+      if (!inBattle) notify('Slowing down. Drop anchor below 1 kn.');
+      return;
     }
     busy = true;
     try {
@@ -960,6 +988,7 @@ export async function sail(
   const multiplayer = online && loadMultiplayer ? await loadMultiplayer() : null;
   const session = multiplayer
     ? multiplayer.startMultiplayer({
+        labelInset,
         scene,
         canvas,
         ocean,
@@ -1000,6 +1029,20 @@ export async function sail(
           ui.visitors(entries.filter((e) => e.town?.port === dockedTown));
         },
         onStanding: (value, toll) => ui.standing(value, toll),
+        onPlan(plan) {
+          if (!encounter) return;
+          ui.krakenPlan?.(plan);
+          const held = heldMotion(plan, sim.authoritative());
+          grippedUntil = held ? plan.endMs : 0;
+          if (held) sim.reset(held);
+        },
+        onKraken(report, at, plan) {
+          if (!encounter) return;
+          const battle = report?.battle;
+          inBattle = !!battle && !battle.result && battle.status === 'fighting';
+          ui.kraken?.(report, at, plan);
+          encounter.sync(report, at);
+        },
         onSea(sea, at) {
           if (sea.refits) refit(sea.refits);
           if (voyages && sea.loadPermille !== undefined) loadFraction = sea.loadPermille / 1000;
@@ -1121,7 +1164,8 @@ export async function sail(
     engine.setHardwareScalingLevel(renderScale(q));
     if (!practice) rig.setDeckView(ship.spec, q);
     buoyancy.setQuality?.(q);
-    for (const s of [environment, ocean, coast, ship, session, wildlife, kraken, gunnery, fight]) s?.setQuality(q);
+    for (const s of [environment, ocean, coast, ship, session, wildlife, kraken, gunnery, fight, encounter])
+      s?.setQuality(q);
   }
   setQuality(quality);
   function save() {
@@ -1199,7 +1243,7 @@ export async function sail(
       dtSec,
     );
     let secondsAgo = dtSec + sim.interpolation * FIXED_STEP_SEC;
-    if (live && !held && (online || !walking))
+    if (live && !held && utc >= grippedUntil && (online || !walking))
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
           rowing: boolean | undefined;
@@ -1297,8 +1341,12 @@ export async function sail(
     const terrainReady = (terrainBuilt = coast.update(m.pos, rebase));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
-    const pull = fight?.pull();
-    kraken?.displace(timeSec, reducedMotion, pull);
+    encounter?.advance(utc);
+    const shared = encounter?.current;
+    const combat = fight ?? shared?.view;
+    const beast = kraken ?? shared?.kraken;
+    const pull = combat?.pull();
+    beast?.displace(timeSec, reducedMotion, pull);
     const sailing = sailingWind(wind);
     const apparent = apparentWind(sailing, m.headingRad, m.speedMs);
     const pose = buoyancy.step(
@@ -1326,7 +1374,7 @@ export async function sail(
       waypointActive: route !== null,
       distanceM: rig.distanceM,
     });
-    if (fight) fight.frame(frameSec, local, m.headingRad, pose.heaveM);
+    if (combat) combat.frame(frameSec, local, m.headingRad, pose.heaveM);
     else if (practice) practice.frame(rig, frameSec, pose.heaveM, timeSec, gunnery?.mark());
     else rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     const ctx: FrameContext = {
@@ -1345,8 +1393,8 @@ export async function sail(
       environment.setSun(sun);
     }
     environment.update(ctx);
-    attitude = fight
-      ? fight.pose(pose, pull)
+    attitude = combat
+      ? combat.pose(pose, pull)
       : gunnery
         ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) }
         : pose;
@@ -1357,7 +1405,7 @@ export async function sail(
       waterHeightsM: m.mooredAt ? undefined : waterHeightsM,
       netSide: net.workingSide(),
       weighRemainingSec: m.anchor?.phase === 'weighing' ? m.anchor.weighRemainingSec : undefined,
-      damageFraction: fight?.battle.wear ?? 0,
+      damageFraction: fight?.battle.wear ?? shared?.stage.wear ?? 0,
       skipper,
       rowing: m.rowing,
       rudder,
@@ -1420,8 +1468,8 @@ export async function sail(
     }
     if (!ui.covered()) {
       wildlife.update(ctx);
-      kraken?.update(ctx);
-      fight?.update(ctx);
+      beast?.update(ctx);
+      combat?.update(ctx);
       gunnery?.update(ctx, m.headingRad, m.yawRateRadS);
       if (draw) scene.render();
     }
@@ -1583,7 +1631,7 @@ export async function sail(
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
-      kraken: kraken?.inspect() ?? null,
+      kraken: (kraken ?? encounter?.current?.kraken)?.inspect() ?? null,
       battle: fight?.read() ?? null,
       gunnery: gunnery?.read() ?? null,
       sightings: sightings.entries(),
@@ -1595,6 +1643,7 @@ export async function sail(
   };
   return {
     utcNow,
+    fired: (receipt: KrakenReceipt) => encounter?.fire(receipt),
     gunnery,
     kraken,
     fight,
@@ -1693,6 +1742,7 @@ export async function sail(
       bower.dispose();
       net.dispose();
       wildlife.dispose();
+      encounter?.dispose();
       kraken?.dispose();
       fight?.dispose();
       gunnery?.dispose();

@@ -4,7 +4,10 @@ declare(strict_types=1);
 
 namespace App\Http;
 
+use App\Kraken\EncounterStore;
+use App\Kraken\Schedule;
 use App\Movement\Actor;
+use Psr\Clock\ClockInterface;
 use Symfony\Component\DependencyInjection\Attribute\Target;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
@@ -22,6 +25,10 @@ final class RateLimits
         #[Target('captain_create.limiter')] private readonly RateLimiterFactoryInterface $captainCreate,
         #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
         #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
+        private readonly EncounterStore $encounters,
+        private readonly Schedule $schedule,
+        private readonly ClockInterface $clock,
+        #[Target('encounter_sync.limiter')] private readonly RateLimiterFactoryInterface $encounterSync,
         #[Target('movement_sync.limiter')] private readonly RateLimiterFactoryInterface $movementSync,
         #[Target('guest_movement_intent.limiter')] private readonly RateLimiterFactoryInterface $guestMovementIntent,
         #[Target('guest_movement_sync.limiter')] private readonly RateLimiterFactoryInterface $guestMovementSync,
@@ -94,8 +101,20 @@ final class RateLimits
     }
 
     /** Sync, join and leave. Guests have their own, lower bucket. */
-    public function movementSync(Actor $actor): void
+    public function movementSync(Actor $actor, bool $poll = false): void
     {
+        if ($poll && $actor->captainId) {
+            $now = (int) $this->clock->now()->format('Uv');
+            $area = $this->schedule->visible($now);
+            if ($area && $now >= $area['startsMs']) {
+                // Bound the admission query itself. Only active combatants may
+                // bypass the ordinary budget shared with join and leave.
+                self::consume($this->encounterSync, $actor->limiterKey());
+                if ($this->encounters->allowsFastPoll($actor->captainId)) {
+                    return;
+                }
+            }
+        }
         self::consume($actor->isGuest() ? $this->guestMovementSync : $this->movementSync, $actor->limiterKey());
     }
 

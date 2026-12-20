@@ -33,7 +33,7 @@
 .sailing.compact .orders button,
 .sailing.compact .berth button,
 .sailing.compact .tools :where(.location, .map, .course, .away, .conditions:not(.collapsed)) button,
-.sailing.compact .atlas :is(.directory, header, .chart aside) button,
+.sailing.compact .atlas :is(.directory, header, .chart aside) button:where(:not(.hunt-link)),
 .sailing.compact .shore .close,
 .sailing.compact dialog:not(.book) > header > button {
   background: #204451;

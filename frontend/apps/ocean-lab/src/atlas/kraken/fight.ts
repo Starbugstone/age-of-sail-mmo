@@ -29,24 +29,48 @@ export function createFight(
   initial: ShipMotionState,
 ) {
   const battle = new Battle(initial);
-  const shots = battery.map(() => createShot(scene, ship, sampler));
+  const view = createFightView(scene, ship, sampler, audio, rig, origin, battle, battery.length);
+  return {
+    ...view,
+    battle,
+    read: () => battle.read(),
+    order(action: Order) {
+      if (battle.order(action) && action === 'fire') view.fire();
+    },
+  };
+}
+
+type FightStage = Pick<
+  Battle,
+  'anchor' | 'staging' | 'time' | 'salvo' | 'hold' | 'wear' | 'lastHit' | 'lastBlow' | 'outcome' | 'aftermath'
+>;
+
+/** Practice and the shared sea stage the same shots, rig and ship response. */
+export function createFightView(
+  scene: Scene,
+  ship: ShipVisual,
+  sampler: WaveSampler,
+  audio: SeaAudio,
+  rig: CameraRig,
+  origin: Vec2,
+  battle: FightStage,
+  stations: number,
+) {
+  const shots = Array.from({ length: stations }, () => createShot(scene, ship, sampler));
   let low = false,
     heard = -Infinity;
   // Keep the focus in world space so an origin shift cannot turn the camera.
   let fx = battle.anchor.x,
     fz = battle.anchor.z;
   return {
-    battle,
     pull(): HullPull {
       if (!battle.hold || rig.reducedMotion) return;
       return hullPull(battle.hold, battle.time, battle.anchor, ship.spec, origin);
     },
-    read: () => battle.read(),
     setQuality(q: QualityPreset) {
       low = q === 'low';
     },
-    order(action: Order) {
-      if (!battle.order(action) || action !== 'fire') return;
+    fire() {
       for (const [i, s] of shots.entries()) {
         const round = battle.salvo[i];
         if (!round) {

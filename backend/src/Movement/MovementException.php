@@ -8,6 +8,9 @@ namespace App\Movement;
 final class MovementException extends \RuntimeException
 {
     private const MESSAGES = [
+        'encounter_closed' => ['This ship is no longer fighting the Kraken.', 409],
+        'encounter_stale' => ['The fight has moved on. Check the latest warning.', 409],
+        'order_unavailable' => ['The crew cannot carry out that order now.', 409],
         'offline_encounter' => ['An armed crew is challenging you. Resolve the encounter before sailing offline.', 409],
         'offline_pursued' => ['An armed rival is pursuing you. Sail clear before going offline.', 409],
         'offline_hostile' => ['A hostile ship is nearby. Sail clear before going offline.', 409],

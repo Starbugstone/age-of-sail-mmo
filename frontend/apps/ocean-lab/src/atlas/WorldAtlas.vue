@@ -12,6 +12,7 @@ import {
   defineAsyncComponent,
 } from 'vue';
 import { type EnvironmentState, type Vec2, msToKnots, clamp } from '@aos/contracts';
+import type { KrakenWindow } from '@aos/net-sync';
 import {
   panChart,
   transformChart,
@@ -32,6 +33,7 @@ import {
   draw,
   prepareChart,
   type Hit,
+  type LabelBox,
   type ShipMark,
   type Town,
   type Site,
@@ -68,6 +70,8 @@ import { currentReports, foodLabel, foodNewsKey, reliefPassage, reportAge } from
 import { marketMark, type MarketBook } from './marketBook';
 import { read } from './marketRequest';
 import { guestMarkets } from './guestMarkets';
+import HuntSign from './kraken/HuntSign.vue';
+import { atHuntStation, huntMark, huntNotice, insideHunt, routeEntersHunt } from './kraken/huntChart';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
@@ -83,6 +87,9 @@ const props = withDefaults(
     utcNow?: () => number;
     online?: boolean;
     sharedSea?: boolean;
+    krakenWindow?: KrakenWindow | null;
+    krakenNowMs?: number;
+    krakenWarning?: string;
     store?: SoloStore;
     /** Server time left to the destination while a voyage sails there; replaces the local estimate of it. */
     voyageSeconds?: number | null;
@@ -97,6 +104,9 @@ const props = withDefaults(
     utcNow: undefined,
     online: false,
     sharedSea: false,
+    krakenWindow: null,
+    krakenNowMs: 0,
+    krakenWarning: '',
     store: () => browserStore(),
     voyageSeconds: null,
     offlineStatus: '',
@@ -227,6 +237,14 @@ const freePin = computed(() => (pin.value && !pin.value.port ? { x: pin.value.x,
 /** The pin removed last, until the next pin action: Undo puts it back. */
 const removed = shallowRef<ChartPin>();
 const size = shallowRef({ w: 0, h: 0 });
+const labels = shallowRef<LabelBox[]>([]);
+const hunt = computed(() => huntNotice(props.krakenWindow, props.krakenNowMs));
+const seaMark = computed(() => {
+  if (!hunt.value) return null;
+  const { w, h } = size.value;
+  const { area } = hunt.value;
+  return huntMark(worldToCanvas(area, view.value, w, h), (w * area.radiusM) / view.value.spanM, w, h, labels.value);
+});
 const foodMarks = computed(() => {
   const { w, h } = size.value;
   if (!w || !h || placing.value) return [];
@@ -358,6 +376,42 @@ function focusStop(p: Vec2) {
   canvas.value?.focus();
 }
 const point = computed(() => town.value?.pos ?? selected.value?.landing ?? freePin.value ?? view.value.center);
+const huntHere = computed(() => hunt.value && insideHunt(hunt.value.area, point.value));
+const withinHunt = computed(() => hunt.value && props.ship && insideHunt(hunt.value.area, props.ship.pos));
+const atHuntCentre = computed(
+  () =>
+    hunt.value &&
+    props.ship &&
+    !selected.value &&
+    !freePin.value &&
+    atHuntStation(hunt.value.area, props.ship.pos, point.value),
+);
+const lateForHunt = computed(() => {
+  if (!huntHere.value || withinHunt.value || !hunt.value || !props.passage) return false;
+  const [seconds] = arrivalTimes(props.passage, [point.value]);
+  return seconds !== undefined && props.krakenNowMs + seconds * 1000 >= hunt.value.area.endsMs;
+});
+const onCourse = computed(
+  () => hunt.value && props.ship && routeEntersHunt(hunt.value.area, props.ship.pos, legs.value),
+);
+const huntTitle = computed(() => {
+  const notice = hunt.value;
+  return notice
+    ? `Show Kraken hunting ground · ${notice.area.name} · ${notice.countdown} · ${notice.hours}${onCourse.value ? ' · On your route' : ''}`
+    : '';
+});
+function findHunt() {
+  if (!hunt.value) return;
+  const { x, z, radiusM } = hunt.value.area;
+  placing.value = false;
+  clearSelection();
+  showRoute();
+  move({ x, z }, Math.max(8000, radiusM * 10));
+  void nextTick(() => {
+    if (directory.value) directory.value.scrollTop = 0;
+    canvas.value?.focus({ preventScroll: true });
+  });
+}
 const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
@@ -442,8 +496,8 @@ function paint() {
   frame = requestAnimationFrame(() => {
     frame = 0;
     if (!showFishing.value) grounds.value = [];
-    if (canvas.value)
-      hits = draw(
+    if (canvas.value) {
+      const sheet = draw(
         canvas.value,
         view.value,
         selected.value,
@@ -456,6 +510,9 @@ function paint() {
         knowledge.value && showBook.value ? portMark : undefined,
         props.compact,
       );
+      hits = sheet.hits;
+      labels.value = sheet.labels;
+    }
   });
 }
 /** Frame the remaining voyage with room below its last mark for the chart controls. */
@@ -613,7 +670,7 @@ function release(e: PointerEvent) {
   clearSelection();
   const el = canvas.value!;
   const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
-  if (props.compact && props.ship) {
+  if (props.ship && (props.compact || (hunt.value && insideHunt(hunt.value.area, place)))) {
     // An imprecise tap must never dismiss the chart or commit a voyage on a phone.
     move(place);
     showRoute();
@@ -732,7 +789,27 @@ onBeforeUnmount(() => {
       <button type="button" @click="marketOpen ? (marketOpen = false) : visiting ? (visiting = false) : $emit('back')">
         ‹ {{ marketOpen ? (visiting ? 'Town' : 'Map') : visiting ? 'Map' : ship ? 'Helm' : 'Local chart' }}
       </button>
-      <h2>{{ visiting || marketOpen ? town?.name : 'Mediterranean Sea' }}</h2>
+      <h2 v-if="!hunt || !compact || visiting || marketOpen">
+        {{ visiting || marketOpen ? krakenWarning || town?.name : 'Mediterranean Sea' }}
+      </h2>
+      <button
+        v-if="hunt && !visiting && !marketOpen"
+        class="hunt-link"
+        :aria-label="krakenWarning ? krakenWarning + ' · ' + huntTitle : huntTitle"
+        :title="huntTitle"
+        @click="findHunt"
+      >
+        <HuntSign />
+        <span>
+          <strong>Kraken {{ hunt.active ? '· ' : '' }}{{ hunt.countdown }}</strong>
+          <small v-if="krakenWarning" role="status" data-testid="hunt-warning">{{ krakenWarning }}</small>
+          <small v-else>{{ withinHunt ? 'In the hunting area' : onCourse ? 'On your route' : hunt.area.name }}</small>
+        </span>
+        <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
+          <circle cx="8" cy="8" r="5" />
+          <path d="M8 0v5m0 6v5M0 8h5m6 0h5" />
+        </svg>
+      </button>
       <button v-if="visiting && !marketOpen" @click="marketOpen = true">Market</button>
       <button type="button" @click="$emit('close')">Close</button>
     </header>
@@ -753,6 +830,49 @@ onBeforeUnmount(() => {
         @pointercancel="release"
         @lostpointercapture="release"
       ></canvas>
+      <svg v-if="seaMark && hunt" class="hunt-area" aria-hidden="true">
+        <defs>
+          <pattern id="hunt-hatching" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
+            <path d="M0 0V8" stroke="#9e3b2e" stroke-width="2" opacity=".34" />
+          </pattern>
+        </defs>
+        <circle
+          :cx="seaMark.x"
+          :cy="seaMark.y"
+          :r="seaMark.radius"
+          fill="#b63d2426"
+          stroke="#fff1bc"
+          stroke-width="4"
+        />
+        <circle
+          :cx="seaMark.x"
+          :cy="seaMark.y"
+          :r="seaMark.radius"
+          fill="url(#hunt-hatching)"
+          stroke="#812b1f"
+          stroke-width="2"
+          :stroke-dasharray="hunt.active ? undefined : '6 4'"
+        />
+        <line
+          v-if="!placing"
+          :x1="seaMark.rimX"
+          :y1="seaMark.rimY"
+          :x2="seaMark.left"
+          :y2="seaMark.top"
+          stroke="#73241d"
+          stroke-width="1.5"
+        />
+      </svg>
+      <button
+        v-if="seaMark && !placing"
+        class="hunt-mark"
+        :aria-label="huntTitle"
+        :title="huntTitle"
+        :style="{ left: seaMark.left + 'px', top: seaMark.top + 'px' }"
+        @click="findHunt"
+      >
+        <HuntSign />
+      </button>
       <svg v-if="grounds.length" class="grounds" aria-hidden="true">
         <g v-for="mark in grounds" :key="mark.bank.id">
           <line
@@ -933,8 +1053,27 @@ onBeforeUnmount(() => {
               ? 'Unsurveyed shore'
               : pin
                 ? 'Pin · ' + pinKind(pin)
-                : 'Chart centre'
+                : huntHere
+                  ? 'Kraken · ' + hunt?.area.name
+                  : 'Chart centre'
         }}</strong>
+        <template v-if="hunt && huntHere">
+          <small class="hunt-warning">
+            <b v-if="lateForHunt">You may arrive after the hunt ends.<br /></b>
+            {{ hunt.active ? 'Hunt open' : 'Hunt begins ' + hunt.countdown }} · {{ hunt.hours }}<br />
+            <template v-if="withinHunt"
+              >You’re inside the hunting ground.{{ hunt.active ? '' : ' Stay online here for the start.' }}</template
+            >
+            <template v-else>Sail inside {{ formatSize(hunt.area.radiusM) }} while online to join.</template>
+            Sail or row out to escape. One entry per captain.
+          </small>
+          <small
+            >Up to {{ hunt.area.maxParticipants }} ships · {{ hunt.area.rewardSilver }} silver
+            <template v-if="hunt.area.rewardPerExtraSilver">
+              + {{ hunt.area.rewardPerExtraSilver }} per extra ship</template
+            >. Crews that stay split the prize.</small
+          >
+        </template>
         <span
           >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
           {{ geo.lon < 0 ? 'W' : 'E' }}</span
@@ -948,7 +1087,7 @@ onBeforeUnmount(() => {
           {{ voyageSeconds != null && legs.length <= 1 ? duration(voyageSeconds) : legEstimate(ship.target) }}
           remaining</small
         >
-        <small v-if="passage" data-testid="preview-eta"
+        <small v-if="passage && (!atHuntCentre || append)" data-testid="preview-eta"
           >Est. to {{ selected ? 'approach' : freePin ? 'pin' : 'centre' }} ·
           {{ legEstimate(selected?.approach ?? freePin ?? view.center) }} sailing time at current wind, direct</small
         >
@@ -1005,12 +1144,21 @@ onBeforeUnmount(() => {
         <button v-if="ship && legs.length" :aria-pressed="append" @click="append = !append">
           Add stop {{ append ? '✓' : compact ? '' : '· Shift-click' }}
         </button>
+        <button v-if="atHuntCentre && !append" class="plot" @click="$emit('close')">Return to helm</button>
         <button
-          v-if="ship"
+          v-else-if="ship"
           class="plot"
           @click="$emit('plot', selected?.approach ?? freePin ?? view.center, append || $event.shiftKey)"
         >
-          {{ selected ? 'Plot approach' : freePin ? 'Sail to pin' : 'Sail to centre' }}
+          {{
+            selected
+              ? 'Plot approach'
+              : freePin
+                ? 'Sail to pin'
+                : huntHere && !withinHunt
+                  ? 'Sail to hunting ground'
+                  : 'Sail to centre'
+          }}
         </button>
         <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
         <small v-if="town && portMark(town.id)">{{ portMark(town.id)?.label }}</small>
@@ -1193,6 +1341,82 @@ h2 {
   color: #ffda98;
   margin: 0;
   text-align: center;
+}
+.atlas header button.hunt-link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6em;
+  min-height: 44px;
+  padding: 3px 12px 3px 5px;
+  border: 1px solid #d49c66;
+  border-radius: 24px;
+  background: linear-gradient(110deg, #642627, #35222a);
+  color: #ffe0aa;
+}
+.atlas header button.hunt-link:hover {
+  border-color: #ffdf9a;
+  background: #692f2d;
+}
+.hunt-link span {
+  text-align: left;
+  line-height: 1.15;
+}
+.hunt-link small {
+  display: block;
+  font-size: 0.85em;
+  color: #f7e4c7;
+}
+.hunt-warning {
+  padding-left: 0.6em;
+  border-left: 3px solid #f4966d;
+  color: #ffe3ba;
+  line-height: 1.4;
+}
+.hunt-area {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.chart button.hunt-mark {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: none;
+  background: none;
+  border-radius: 50%;
+  filter: drop-shadow(0 1px 2px #37210a88);
+}
+.hunt-mark svg {
+  vertical-align: middle;
+}
+@media (max-width: 460px) {
+  .atlas header button.hunt-link {
+    gap: 4px;
+    padding: 2px 9px 2px 3px;
+    font-size: 13px;
+  }
+  .hunt-link > svg:last-child {
+    display: none;
+  }
+  .hunt-link strong {
+    font-size: 14px;
+  }
+}
+@media (max-width: 360px) {
+  .atlas header button.hunt-link {
+    padding: 2px 9px;
+  }
+  .hunt-link > svg {
+    display: none;
+  }
+  .hunt-link strong {
+    font-size: 13px;
+  }
 }
 .itinerary {
   flex: none;

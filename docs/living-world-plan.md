@@ -276,7 +276,7 @@ The [shipyard and cargo slice](armament.md) covers paired guns, regional powder 
 
 **Available now.** From the sailing menu choose [**Fight the Kraken**](armament.md#fight-the-kraken) or open `?practice=kraken`. The fight lasts through multiple passes. To escape, sail or row beyond the hunting ground. The [sighting](provenance/kraken.md) at `?practice=sighting` plays the isolated 28-second action with controls for pausing and camera inspection.
 
-This is a local prototype, like the existing pirate patrol, to test the feel before building server code. Direction ([answers](#answers-2026-12-17)): the kraken is a **timed event run by the server, announced in advance**, and **several captains can fight it at the same time**. The prototype tests the fight itself, starts from a URL parameter, and can add local AI ships to stand in for other captains so a group fight can be judged.
+The prototype remains a separate exercise. The [shared hunt](pve.md#online-kraken-hunt) uses the same rig and warnings in Phase 9.
 
 **Steps**
 
@@ -299,13 +299,14 @@ A local browser trial using the helm keys, firing when the guns bore and timing 
 
 ## Phase 9: server encounter engine and an online kraken
 
-Build the design in [pve.md](pve.md#request-driven-encounter-simulation).
+The [request-driven server encounter](pve.md#request-driven-encounter-simulation) is implemented. Its [local measurements and hosting gates](pve.md#load-and-gameplay-gates) cover the effect of allowing larger crews.
 
 **Steps**
 
 1. **Kraken as a timed event.** Kraken windows follow a deterministic schedule derived from a seed and UTC time, like the [regional market events](economy.md#regional-market-events): a sea area, a start time and a duration. Computing it costs nothing, and cron does not run the event.
    - **Announced in advance**: `announceLeadMs` (default 6 h) before the start, a chart mark covers the area and taverns within a radius tell the rumour. Captains can choose to go, or to sail around.
-   - **One kraken, several captains**: every captain sailing online in the active area joins the same encounter, up to `maxParticipants` (default 4, from [pve.md](pve.md#deferred-encounter-example--kraken-outside-alpha)). Later arrivals wait outside the area or start a new encounter if the window allows. Each participant has one idempotent settlement. **The reward is split equally** among the captains still in the encounter when it ends, sunk ships included and captains who retreated excluded ([decided](#answers-2026-12-17), to be balanced later). Each share is **rounded up** to a whole coin, so nothing goes to a sink and the payout can exceed the reward by fewer coins than there are captains. The kraken reward creates silver anyway, so this only adds those few coins.
+   - **One Kraken, several captains.** Signed-in captains sailing online inside the circle join up to `maxParticipants`. The initial playtest default is eight. The [setting](../shared/data/pve/kraken-online.json) allows trials up to twelve. Further arrivals wait safely until there is room. Each captain enters once per window. Other captains can start another attempt after a defeat, expiry or abandonment. Victory closes the window.
+   - **Equal rewards.** Each participant has one idempotent settlement. The [prize](pve.md#ammunition-strength-and-prize) is split equally among captains still in the encounter when it ends, including sunk ships and excluding withdrawals ([decision](#answers-2026-12-17)). Each share rounds up to a whole coin. Payout can exceed the pool by fewer coins than there are eligible captains.
    - Ships on an offline voyage never join (phase 2).
 2. Tables for encounter, participant, event, action receipt and settlement, with migrations and rollback.
 3. Actions are timestamped commands that the server resolves against the closed-form movement plans. Hits are never reported by the client.

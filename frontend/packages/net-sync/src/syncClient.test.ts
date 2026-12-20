@@ -263,9 +263,64 @@ class Harness {
   }
 }
 
+async function answerHuntSync(h: Harness) {
+  const plan = h.plan();
+  await h.transport.respond(200, {
+    serverTimeMs: h.serverTimeMs,
+    leaseUntilMs: h.serverTimeMs + 35000,
+    nextPollMs: 1000,
+    plan,
+    wind: plan.wind,
+    roster: [],
+    kraken: {
+      pollMs: 1000,
+      window: {
+        name: 'Ionian Sea',
+        x: 0,
+        z: 0,
+        announcedMs: T0 - 21600000,
+        startsMs: T0,
+        endsMs: T0 + 3600000,
+        radiusM: 720,
+        maxParticipants: 4,
+        rewardSilver: 120,
+        rewardPerExtraSilver: 30,
+      },
+    },
+  });
+}
+
+it('counts active Kraken polls from request start and reverts to the ordinary interval afterwards', async () => {
+  const h = new Harness();
+  await h.joined();
+  await h.timers.advance(pollMs);
+  expect(h.transport.open[0]?.kind).toBe('sync');
+  await h.timers.advance(340);
+  await answerHuntSync(h);
+  expect(h.timers.nextDelayMs).toBe(660);
+  await h.timers.advance(660);
+  await h.timers.advance(1100);
+  expect(h.transport.maxInFlight).toBe(1);
+  await h.answerSync();
+  expect(h.timers.nextDelayMs).toBe(pollMs);
+});
+
 const east: HelmOrder = { headingDeg: 90, sails: 'full', rowing: false };
 const south: HelmOrder = { headingDeg: 180, sails: 'reefed', rowing: false };
 const west: HelmOrder = { headingDeg: 270, sails: 'furled', rowing: true };
+
+it('keeps the helm responsive between delayed encounter polls', async () => {
+  const h = new Harness();
+  await h.joined();
+  await h.timers.advance(pollMs + 1500);
+  h.client.steer(west);
+  await answerHuntSync(h);
+  expect(h.transport.kinds).toEqual(['join', 'sync', 'intent']);
+  await h.answerIntent();
+  await h.timers.advance(intentMinIntervalMs);
+  expect(h.transport.kinds).toEqual(['join', 'sync', 'intent', 'sync']);
+  expect(h.transport.maxInFlight).toBe(1);
+});
 
 describe('SyncClient: join', () => {
   it('joins, goes live and hands over the plan and wind', async () => {

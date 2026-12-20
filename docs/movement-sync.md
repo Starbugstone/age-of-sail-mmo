@@ -20,6 +20,12 @@ The renderer walks other captains between accepted samples and separates overlap
 4. Every `pollMs` the browser **syncs**. The server reissues the plan when it ends within `renewWithinMs` (which also renews the lease), renews the lease alone when `leaseHeartbeatMs` has passed without a reissue, and returns the own plan, the nearby roster with their plans, and the server time.
 5. Each browser evaluates every plan at its estimate of server time, every frame. The owner reconciles its local simulator to its own plan. Remote ships blend from where they are drawn to their new plan.
 
+During a [shared Kraken hunt](pve.md#online-kraken-hunt), the movement response includes [combat state](api.md#kraken-orders). Only active fighters get a one-second interval. During active windows, a separate per-captain bucket with a burst of 10 and a refill of 3 every 2 seconds bounds the membership check. An authenticated active fighter uses that budget alone. Everyone else keeps the ordinary sync limit. Guests and offline movement never enter.
+
+The encounter keeps a copy of each participant's plan and lease. The old plan resolves every due impact and boundary crossing before a new intent takes effect. A grab pins the ship at the impact pose. While held, the owner receives a stationary plan ending in `grip`. A rescue shot or victory releases the ship early. The next update resumes the captain's latest helm order at the held position, even if the owner missed the entire grab. Reconnection advances the same timeline. A fighting ship withdraws at lease expiry, even between syncs.
+
+The surfaced Kraken blocks passage within 22 m of its centre. A ship touching that boundary can turn in place and sail away. A fixed contact keeps the same plan until the turn finishes or the Kraken dives. New helm orders and the end of the fight can release it sooner. Other ships remain moving obstacles and keep their usual contact checks.
+
 No request is per-frame. A ship writes about once per reissue (every 18 to 21 s) plus once per accepted intent. A ship stopped at the coast writes once per heartbeat.
 
 ## Trajectory
@@ -50,7 +56,8 @@ A plan is a start pose and a list of legs. Within a leg the yaw rate is constant
 | `w` | Yaw rate, rad/s, positive = starboard (clockwise) |
 | `vt`, `tau` | Target water speed (m/s) and response time (s, > 0) |
 | `s` | Travel scale: world metres per metre of water travel (`voyage.json` ground and hard-turn scales) |
-| `end` | Stop reason. `open` ends a segment. Other values are `lease`, `coast`, `edge`, `arrived` and `contact`. |
+| `end` | Stop reason. `open` ends a segment. Other values are `lease`, `coast`, `edge`, `arrived`, `contact` and `grip`. |
+| `contactUntilMs` | Optional owner-only UTC time for rechecking a `contact` with a fixed obstacle. `endMs` still controls when the ship stops. |
 
 For a leg starting at pose (x, z, h, v), at local time T seconds:
 

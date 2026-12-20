@@ -42,6 +42,10 @@ framework:
             policy: token_bucket
             limit: 8
             rate: { interval: '1 second', amount: 4 }
+        encounter_sync:
+            policy: token_bucket
+            limit: 10
+            rate: { interval: '2 seconds', amount: 3 }
         movement_sync:
             policy: token_bucket
             limit: 10

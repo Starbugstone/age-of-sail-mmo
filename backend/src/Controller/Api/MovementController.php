@@ -6,13 +6,18 @@ namespace App\Controller\Api;
 
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
+use App\Economy\CommandAborted;
+use App\Economy\InvalidInput;
 use App\Entity\User;
 use App\Faction\SignalService;
 use App\Faction\TollService;
 use App\Guest\GuestSession;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
+use App\Http\JsonBody;
 use App\Http\RateLimits;
+use App\Kraken\Orders;
+use App\Market\MarketRefusal;
 use App\Movement\Actor;
 use App\Movement\EpochRequest;
 use App\Movement\IntentRequest;
@@ -20,6 +25,7 @@ use App\Movement\JoinRequest;
 use App\Movement\MovementException;
 use App\Movement\MovementService;
 use App\Movement\VoyageRequest;
+use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
@@ -74,11 +80,14 @@ final class MovementController
     }
 
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
-    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, TollService $tolls): JsonResponse
+    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, TollService $tolls, Orders $orders): JsonResponse
     {
-        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $tolls): array {
-            $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts);
-            if (null !== $actor->userId) {
+        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $tolls, $orders): array {
+            $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement);
+            if (null !== $actor->userId && !isset($reply['kraken']['pollMs'])) {
+                if (null !== $settlement) {
+                    $orders->settle($settlement);
+                }
                 $reply['standing'] = $signals->standing($actor->userId);
                 if (null !== $actor->captainId && $reply['standing']['reputation'] >= 0) {
                     $reply['toll'] = $tolls->poll($actor->userId, $actor->captainId, $body->epoch, $contacts, $reply['serverTimeMs']);
@@ -86,7 +95,21 @@ final class MovementController
             }
 
             return $reply;
-        });
+        }, poll: true);
+    }
+
+    #[Route('/api/v1/movement/kraken', name: 'api_movement_kraken', methods: ['POST'])]
+    public function kraken(#[CurrentUser] ?User $user, Request $request, Orders $orders): JsonResponse
+    {
+        return $this->act($user, $request, static function (Actor $actor) use ($orders, $request): array {
+            try {
+                $input = JsonBody::object($request, ['epoch', 'id', 'revision', 'commandId', 'order']);
+            } catch (InvalidInput $e) {
+                throw MovementException::invalid($e->fields);
+            }
+
+            return $orders->submit($actor, $input);
+        }, intent: true);
     }
 
     #[Route('/api/v1/movement/leave', name: 'api_movement_leave', methods: ['POST'])]
@@ -112,7 +135,7 @@ final class MovementController
      *
      * @param callable(Actor): array<string, mixed> $action
      */
-    private function act(?User $user, Request $request, callable $action, bool $intent = false, bool $join = false): JsonResponse
+    private function act(?User $user, Request $request, callable $action, bool $intent = false, bool $join = false, bool $poll = false): JsonResponse
     {
         try {
             $actor = $this->actor($user, $request, $join);
@@ -122,11 +145,15 @@ final class MovementController
         if (null === $actor) {
             return ApiError::response('unauthenticated', 'Sign in first.', Response::HTTP_UNAUTHORIZED);
         }
-        $intent ? $this->limits->movementIntent($actor) : $this->limits->movementSync($actor);
+        $intent ? $this->limits->movementIntent($actor) : $this->limits->movementSync($actor, $poll);
         try {
             $answer = $action($actor);
 
             return new JsonResponse($answer, isset($answer['catchingUp']) ? Response::HTTP_ACCEPTED : Response::HTTP_OK);
+        } catch (RetryableException) {
+            throw CommandAborted::busy();
+        } catch (MarketRefusal $e) {
+            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), [], $e->extra);
         } catch (MovementException $e) {
             $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status, $e->fields, $e->extra);
             if (Response::HTTP_SERVICE_UNAVAILABLE === $e->status) {

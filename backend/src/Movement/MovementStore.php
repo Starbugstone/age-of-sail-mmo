@@ -13,7 +13,7 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  * milliseconds. Only the caller's own row is ever locked
  * (docs/movement-sync.md#storage-locks-and-failure-cases).
  *
- * @phpstan-type MovementRow array{town_walk?:array<string,mixed>|null,id: int, user_id: int|null, captain_id?: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, refits?: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, cast_ground?:string|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
+ * @phpstan-type MovementRow array{encounter_ms?:int|null,town_walk?:array<string,mixed>|null,id: int, user_id: int|null, captain_id?: int|null, guest_key: string|null, guest_label: string|null, removed_at_ms: int|null, scene_id: string, hull_id: string, join_id: string, load_permille: int, refits?: int, epoch: int, revision: int, intent_seq: int, intent: Intent, plan: Plan, anchored:bool, cast_ms:int|null, cast_ground?:string|null, fish_ready_ms:int|null, plan_end_ms: int, lease_until_ms: int, lease_renewed_ms: int, updated_at_ms: int}
  * @phpstan-type Candidate array{town:array<string,mixed>|null,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, refits:int, plan: Plan, hailing: bool}
  */
 final class MovementStore
@@ -303,6 +303,7 @@ final class MovementStore
     {
         return [
             'id' => (int) $r['id'],
+            'encounter_ms' => isset($r['encounter_ms']) ? (int) $r['encounter_ms'] : null,
             'town_walk' => null === $r['town_walk'] ? null : Json::decode((string) $r['town_walk']),
             'user_id' => null === $r['user_id'] ? null : (int) $r['user_id'],
             'captain_id' => null === ($r['captain_id'] ?? null) ? null : (int) $r['captain_id'],

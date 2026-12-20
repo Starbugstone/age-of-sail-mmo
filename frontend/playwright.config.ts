@@ -16,6 +16,7 @@ import { defineConfig, type Project } from '@playwright/test';
 //   capture   concept-art framings and comparison sheets (slow)
 //   soak      long sail, frame stats and heap growth (slow)
 //   online    front door and sign-in against a real backend (`make journeys-online`; not in "all" or CI)
+//   kraken    isolated signed-in group hunt (tools/kraken/local.sh)
 //   review    renders the fixed before/after shots of e2e/review/shots.json (`make review`; not in "all" or CI)
 //   review-pair  pairs two rendered sets into sheets, an index and a report (no lab needed)
 //   all       every demo suite above
@@ -82,11 +83,12 @@ const review: Project[] = [
 const projects = [
   ...suites.filter((p) => requested.has('all') || requested.has(p.name ?? '')),
   ...(requested.has('online') ? [online] : []),
+  ...(requested.has('kraken') ? [{ name: 'kraken', testMatch: 'online-kraken.spec.ts', timeout: 16 * MINUTE }] : []),
   ...review.filter((p) => requested.has(p.name ?? '')),
 ];
 if (projects.length === 0) {
   throw new Error(
-    `AOS_E2E_SUITES="${process.env.AOS_E2E_SUITES}" matches no suite (smoke, health, journeys, capture, soak, online, review, review-pair, all)`,
+    `AOS_E2E_SUITES="${process.env.AOS_E2E_SUITES}" matches no suite (smoke, health, journeys, capture, soak, online, kraken, review, review-pair, all)`,
   );
 }
 

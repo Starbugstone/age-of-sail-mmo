@@ -1,0 +1,40 @@
+import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
+import type { KrakenBattle } from '@aos/net-sync';
+import { modelUrl } from '../../modelAssets';
+import { createKraken } from '../kraken';
+import { createFightView } from '../kraken/fight';
+import type { SharedSea } from './scene';
+import { SharedStage } from './stage';
+
+/** Prefetch into a detached container. Meshes and smoke wait for engagement. */
+export async function prepareSea(h: SharedSea) {
+  const preloaded = await LoadAssetContainerAsync(modelUrl(h.assetBaseUrl + 'kraken/kraken.glb'), h.scene);
+  return {
+    dispose: () => preloaded.dispose(),
+    async engage(battle: KrakenBattle, now: number) {
+      const stage = new SharedStage(battle, now, h.motion());
+      const kraken = await createKraken(h.scene, {
+        preloaded,
+        battle: stage,
+        assetBaseUrl: h.assetBaseUrl,
+        sampler: h.ocean.sampler,
+        sun: () => h.sun(),
+        quality: h.quality(),
+        pulses: h.pulses,
+        origin: h.origin,
+        start: h.motion(),
+        onImpact: (kind, pace, strength) => h.audio.impact(kind, pace, strength),
+      });
+      const view = createFightView(h.scene, h.ship, h.ocean.sampler, h.audio, h.rig, h.origin, stage, 4);
+      return {
+        stage,
+        kraken,
+        view,
+        dispose() {
+          kraken.dispose();
+          view.dispose();
+        },
+      };
+    },
+  };
+}

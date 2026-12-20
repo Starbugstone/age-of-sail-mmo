@@ -574,8 +574,24 @@ final class MarketService
      */
     public function settleToll(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
     {
+        return $this->spendAtSea($state, $effects, $key, 'toll', $now);
+    }
+
+    public function settleAmmunition(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
+    {
+        $this->spendAtSea($state, $effects, $key, 'kraken_ammo', $now);
+    }
+
+    public function settlePrize(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
+    {
+        $this->apply($this->commission($state, $now), $effects, $key, 'kraken_prize', $now);
+    }
+
+    /** @return array<string,mixed> */
+    private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now): array
+    {
         $costs = $this->captains->costs($state->id);
-        $result = $this->apply($state, $effects, $key, 'toll', $now);
+        $result = $this->apply($state, $effects, $key, $kind, $now);
         if ($effects->cargoDeltas) {
             $this->updateLoad($result['state'], $now);
         }

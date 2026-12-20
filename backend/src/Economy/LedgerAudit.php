@@ -259,6 +259,10 @@ final class LedgerAudit
                          AND l.counterparty = CONCAT('note:', n.captain_id) AND n.counterparty = CONCAT('note:', l.captain_id)
                          AND n.delta = -l.delta AND a.command = 'market_note'
                          AND JSON_VALUE(a.response, '$.offerId') = JSON_VALUE(r.response, '$.offerId')))
+               OR (r.command = 'kraken_ammo' AND r.captain_id = l.captain_id AND l.account = 'hold' AND l.asset IN ('powder','shot')
+                   AND l.counterparty = 'sink:kraken' AND l.delta = -1 AND JSON_VALUE(r.response, '$.pairs') = 1)
+               OR (r.command = 'kraken_prize' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0
+                   AND l.counterparty = 'grant:kraken' AND l.delta = JSON_VALUE(r.response, '$.silverMinor') AND MOD(l.delta, 100) = 0)
                OR (r.command = 'toll' AND r.captain_id = l.captain_id AND l.delta < 0 AND l.counterparty = 'sink:toll'
                    AND ((l.account = 'purse' AND JSON_VALUE(r.response,'$.action') = 'pay' AND -l.delta = JSON_VALUE(r.response,'$.amountMinor'))
                      OR (l.account = 'hold' AND JSON_VALUE(r.response,'$.action') = 'cargo')))
@@ -273,6 +277,15 @@ final class LedgerAudit
             [ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::STRING],
         ) as $r) {
             $problems[] = \sprintf('invariant 5: captain %d ledger row %d moves %s %s by %s via "%s" in a %s receipt', $r['captain_id'], $r['id'], $r['account'], $r['asset'], $r['delta'], $r['counterparty'], $r['command']);
+        }
+
+        foreach ($this->db->fetchFirstColumn(
+            "SELECT r.id FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command IN ('kraken_ammo', 'kraken_prize')
+             GROUP BY r.id, r.command HAVING COUNT(l.id) <> IF(r.command = 'kraken_ammo', 2, 1)
+               OR COUNT(DISTINCT l.asset) <> COUNT(l.id)", [$from, $to],
+        ) as $id) {
+            $problems[] = 'invariant 5: unbalanced Kraken receipt '.$id;
         }
 
         foreach ($this->db->iterateAssociative(

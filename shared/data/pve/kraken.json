@@ -1,5 +1,13 @@
 {
   "seed": 1747,
+  "choreography": {
+    "cycleMs": 28000,
+    "impactMs": 17450,
+    "plungeMs": 24400,
+    "exposedMs": 3650,
+    "diveMs": 23200,
+    "wrist": { "x": 4.72, "z": -31.64 }
+  },
   "strength": 182,
   "escapeRadiusM": 720,
   "clearanceM": 22,

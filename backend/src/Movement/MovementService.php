@@ -6,6 +6,7 @@ namespace App\Movement;
 
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
+use App\Kraken\SeaEncounter;
 use App\Settings\GameSettings;
 use App\Shipyard\Refits;
 use App\World\WorldMap;
@@ -35,6 +36,7 @@ final class MovementService
 {
     public function __construct(
         private readonly MovementStore $store,
+        private readonly SeaEncounter $kraken,
         private readonly WorldMap $world,
         private readonly MovementData $data, private readonly Shipping $shipping,
         private readonly ShipTraffic $traffic,
@@ -80,7 +82,7 @@ final class MovementService
                 // A soft cap: two first joins at once may both pass (no global lock).
                 throw MovementException::of('guest_capacity');
             }
-            $voyage = null === $row || $actor->isGuest() ? null : $this->voyages->lock($actorId);
+            $voyage = null === $row || $actor->isGuest() ? null : $this->voyages->lockOnJoin($actorId);
             if (null !== $row && null !== $joinId) {
                 $sameTab = $row['join_id'] === $joinId;
                 $live = $row['lease_until_ms'] > $now;
@@ -125,6 +127,7 @@ final class MovementService
             $plan = $this->issue($actorId, $sceneId, $epoch, ($row['revision'] ?? 0) + 1, $now, $pose, $intent, $loadout, $lease, $actor->isGuest());
             $next = [
                 'id' => $actorId,
+                'encounter_ms' => $row['encounter_ms'] ?? null,
                 'anchored' => $resume && $row['anchored'],
                 'cast_ms' => $resume ? $row['cast_ms'] : null,
                 'cast_ground' => $resume ? ($row['cast_ground'] ?? null) : null,
@@ -149,6 +152,7 @@ final class MovementService
                 'lease_renewed_ms' => $now,
                 'updated_at_ms' => $now,
             ];
+            $this->kraken->helm($next, $this->resumeAfterKraken(...));
             $this->store->save($next);
             $before = $voyage;
             if (null !== $voyage && !$resume && null !== VoyageStore::course($voyage)) {
@@ -220,6 +224,9 @@ final class MovementService
         return $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $down): array {
             $now = $this->now();
             $ship = $this->claim($row, $epoch, $now);
+            if ($down && $this->kraken->engaged($ship)) {
+                throw MovementException::of('offline_encounter');
+            }
             if ($down !== $ship['anchored']) {
                 $before = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
                 [$pose,$voyage] = $this->endVoyage($before, $ship, $now);
@@ -233,6 +240,7 @@ final class MovementService
                 $intent = Intent::hold($pose->h)->withSeq($ship['intent_seq']);
                 $plan = $this->issue($ship['id'], $ship['scene_id'], $epoch, $ship['revision'] + 1, $now, $stop, $intent, $this->loadoutOf($ship), $ship['lease_until_ms']);
                 $next = [...$ship, 'anchored' => $down, 'cast_ms' => null, 'revision' => $plan->rev, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'updated_at_ms' => $now];
+                $this->kraken->helm($next, $this->resumeAfterKraken(...));
                 $this->store->save($next);
                 $this->keepAway($voyage, $next, $now, $voyage !== $before);
             }
@@ -397,6 +405,7 @@ final class MovementService
             $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease, $actor->isGuest());
             $castMs = $this->activeCast($row, $pose, 'furled' !== $intent->sails || $intent->rowing);
             $next = [...$row, 'cast_ms' => $castMs, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
+            $this->kraken->helm($next, $this->resumeAfterKraken(...));
             $this->store->save($next);
             $this->keepAway($voyage, $next, $now, $voyage !== $before);
 
@@ -409,15 +418,15 @@ final class MovementService
     /** @param list<Contact>|null $contacts
      * @param-out list<Contact> $contacts
      *
-     * @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, town?:array<string,mixed>, sea:array<string,mixed>, voyage?: VoyageAnswer} */
-    public function sync(Actor $actor, int $epoch, mixed $town = null, ?array &$contacts = null): array
+     * @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, town?:array<string,mixed>, sea:array<string,mixed>, voyage?: VoyageAnswer, kraken?:array<string,mixed>} */
+    public function sync(Actor $actor, int $epoch, mixed $town = null, ?array &$contacts = null, ?int &$settlement = null): array
     {
         $guestsOpen = $this->guardGuestPlay($actor);
         $now = $this->now();
         $tuning = $this->data->tuning();
         $this->keeper->evaluator()->horizon($now);
 
-        [$row, $voyage, $state, $fleet] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town): array {
+        [$row, $voyage, $state, $fleet, $kraken, $now, $settlement] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town): array {
             $row = $this->claim($row, $epoch, $now);
             $visit = $this->towns->advance($row['town_walk'] ?? null, $town, $now);
             if ($visit !== ($row['town_walk'] ?? null)) {
@@ -454,7 +463,10 @@ final class MovementService
                 $checking = ShipContact::END === $row['plan']->end;
                 // Recheck a predicted contact in case the other ship changed course or left.
                 // After impact, let the bow rest briefly before resuming the last helm order.
-                $holding = $checking && $remaining <= 0 && $remaining > -ShipContact::HOLD_MS;
+                $holding = ($checking && (null !== $row['plan']->contactUntilMs
+                    ? $now < $row['plan']->contactUntilMs
+                    : $remaining <= 0 && $remaining > -ShipContact::HOLD_MS))
+                    || (Plan::GRIP === $row['plan']->end && $remaining > 0);
                 if (!$stopped && !$holding && $remaining <= $tuning->renewWithinMs) {
                     $lease = $now + $tuning->leaseMs;
                     $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $row['plan']->evaluate($now), $row['intent'], $this->loadoutOf($row), $lease, $actor->isGuest());
@@ -492,19 +504,41 @@ final class MovementService
                 }
             }
 
-            return [$row, $voyage, $state, $fleet];
+            $plan = $row['plan'];
+            $kraken = $this->kraken->poll($row, $now, $this->resumeAfterKraken(...), $prize);
+            if ($row['plan'] !== $plan) {
+                $this->store->save($row);
+                $voyage = $this->keepAway($voyage, $row, $now);
+            }
+            if (isset($kraken['pollMs']) && null !== $voyage) {
+                $sailing = VoyageStore::SAILING === $voyage['status'];
+                if ($sailing || $reissued || !isset($voyage['last_challenge_ms'])) {
+                    $voyage['last_challenge_ms'] = $now;
+                    if ($sailing) {
+                        $state = null;
+                        $voyage['status'] = VoyageStore::CANCELLED;
+                        $voyage['offline_refusal'] = null;
+                    }
+                    $this->voyages->save($this->keeper->withExtent($voyage, $row, $now));
+                }
+            }
+
+            return [$row, $voyage, $state, $fleet, $kraken, $now, $prize];
         });
 
         $contacts = isset($row['town_walk']) ? [] : array_slice($fleet, 0, 10);
         $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],
-            'nextPollMs' => $tuning->pollMs,
+            'nextPollMs' => $kraken['pollMs'] ?? $tuning->pollMs,
             'plan' => $row['plan']->toArray(),
             'wind' => $this->windAt($row, $now)->toArray(),
             'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => array_column(array_slice($fleet, 0, 10), 'plan')],
             'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
         ];
+        if ($kraken) {
+            $answer['kraken'] = $kraken;
+        }
         $answer['sea']['fishing'] = $this->boats->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, $this->weather);
         $answer['sea']['loadPermille'] = $row['load_permille'];
         $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);
@@ -607,6 +641,9 @@ final class MovementService
                 $this->store->deleteGuest($row['id']);
 
                 return null;
+            }
+            if ($this->kraken->engaged($row)) {
+                return 'offline_encounter';
             }
             $at = min($now, $row['lease_until_ms']);
             $voyage = $this->voyages->lock($row['id']);
@@ -750,6 +787,9 @@ final class MovementService
                 return $voyage['command_answer'];
             }
             $row = $this->claim($actor, $epoch, $now);
+            if ($this->kraken->engaged($row)) {
+                throw MovementException::of('offline_encounter');
+            }
             [$next, $voyage, $answer] = $apply($row, $voyage, $now);
             $this->store->save($next);
             $this->voyages->save([...$this->keeper->withExtent($voyage, $next, $now), 'command_id' => $commandId, 'command_hash' => $hash, 'command_answer' => $answer]);
@@ -1128,6 +1168,12 @@ final class MovementService
         $hull = $this->data->hull($row['hull_id'], $refits) ?? throw MovementException::of('hull_unknown');
 
         return new Loadout($hull, null === $row['guest_key'] ? $row['load_permille'] : 0, $refits);
+    }
+
+    /** @param MovementRow $row */
+    private function resumeAfterKraken(array $row, Pose $pose, int $now): Plan
+    {
+        return $this->issue($row['id'], $row['scene_id'], $row['epoch'], $row['revision'] + 1, $now, $pose, $row['intent'], $this->loadoutOf($row), $row['lease_until_ms']);
     }
 
     private function issue(int $actorId, string $sceneId, int $epoch, int $rev, int $now, Pose $pose, Intent $intent, Loadout $loadout, int $leaseUntilMs, bool $guest = false): Plan

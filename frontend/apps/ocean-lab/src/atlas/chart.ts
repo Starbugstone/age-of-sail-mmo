@@ -56,6 +56,7 @@ export interface ShipMark {
 }
 const range = (metres: number) => (metres < 1000 ? Math.round(metres) + ' m' : (metres / 1852).toFixed(1) + ' nm');
 export type Hit = { x: number; y: number; place: Town | Site; radius: number; square?: boolean };
+export type LabelBox = { l: number; t: number; r: number; b: number };
 
 // The NOAA overview grid supplies hill shading and offshore
 // tints. Clip them to the vector coast so kilometre-scale samples never draw
@@ -116,7 +117,8 @@ export function draw(
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d');
   const hits: Hit[] = [];
-  if (!ctx || !w || !h) return hits;
+  const used: LabelBox[] = [];
+  if (!ctx || !w || !h) return { hits, labels: used };
   const d = Math.min(2, devicePixelRatio);
   if (canvas.width !== Math.round(w * d)) canvas.width = Math.round(w * d);
   if (canvas.height !== Math.round(h * d)) canvas.height = Math.round(h * d);
@@ -198,7 +200,6 @@ export function draw(
       ctx.fillText(name, 0, 0);
       ctx.restore();
     }
-  const used: { l: number; t: number; r: number; b: number }[] = [];
   const places: (Town | Site)[] = showSites ? [...towns, ...sites] : towns;
   const markers: (Town | Site)[] = selected ? [selected, ...places] : places;
   ctx.textAlign = 'left';
@@ -520,5 +521,5 @@ export function draw(
     }
   }
   ctx.restore();
-  return hits;
+  return { hits, labels: used };
 }

@@ -110,8 +110,8 @@ interface Box {
 }
 
 /** The label's box: anchored at its bottom centre. */
-function boxOf(c: NameplateCandidate, marginPx: number): Box {
-  const { x, y } = c.screen!;
+function boxOf(c: NameplateCandidate, x: number, marginPx: number): Box {
+  const { y } = c.screen!;
   return {
     left: x - c.widthPx / 2 - marginPx,
     right: x + c.widthPx / 2 + marginPx,
@@ -137,6 +137,9 @@ export function layoutNameplates(
     readonly rules?: NameplateRules;
     readonly reducedMotion?: boolean;
     readonly selfActorId?: number | null;
+    readonly viewportWidth?: number;
+    /** Keep masthead labels out of the compass and combat warning strip. */
+    readonly reservedTopPx?: number;
   } = {},
 ): Nameplate[] {
   const rules = options.rules ?? DEFAULT_NAMEPLATE_RULES;
@@ -156,7 +159,16 @@ export function layoutNameplates(
   const out: Nameplate[] = [];
   for (const c of eligible) {
     if (out.length >= rules.maxLabels) break;
-    const box = boxOf(c, rules.marginPx);
+    // Keep the full label on narrow screens. Resolve collisions at the
+    // resulting position so two names never pile up at the same edge.
+    const pad = c.widthPx / 2 + 4;
+    let x = c.screen!.x;
+    if (options.viewportWidth !== undefined) {
+      if (options.viewportWidth < 2 * pad) continue;
+      x = Math.max(pad, Math.min(options.viewportWidth - pad, x));
+    }
+    const box = boxOf(c, x, rules.marginPx);
+    if (box.top < (options.reservedTopPx ?? 0)) continue;
     if (placed.some((p) => overlaps(p, box))) continue;
     placed.push(box);
     const opacity = rangeOpacity(c.rangeM, rules, options.reducedMotion ?? false) * Math.min(1, c.shipOpacity);
@@ -164,7 +176,7 @@ export function layoutNameplates(
       actorId: c.actorId,
       text: nameplateText(c.name),
       guest: c.kind === 'guest',
-      x: c.screen!.x,
+      x,
       y: c.screen!.y,
       opacity,
     });

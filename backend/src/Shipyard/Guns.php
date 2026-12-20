@@ -28,7 +28,7 @@ final class Guns
     }
 
     /** @return Gun|null */
-    private function gun(string $item): ?array
+    public function gun(string $item): ?array
     {
         if (!str_starts_with($item, 'gun-') || !Refits::known($item)) {
             return null;

@@ -9,13 +9,14 @@ use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 /**
  * Runs the guest-actor migration down, up, down and up in console processes. movement_voyage
  * (Version20261213213000) keys on the surrogate id this migration adds, so it goes down first
- * and up again before restoring its refit column. The DDL and the
+ * along with encounter_participant, which also keys on the ship id. The DDL and the
  * checks run on those processes' own connections, so the test transaction of this process
  * (DAMA) never opens movement_actor and holds no metadata lock on it.
  */
 final class GuestActorMigrationTest extends KernelTestCase
 {
     private const VERSION = 'App\\Migrations\\Version20261213200000';
+    private const ENCOUNTERS = 'App\\Migrations\\Version20261220074200';
     private const VOYAGES = 'App\\Migrations\\Version20261213213000';
     /** Several captains per account replace the unique user_id index this migration adds. */
     private const CAPTAINS = 'App\\Migrations\\Version20261214170000';
@@ -28,6 +29,7 @@ final class GuestActorMigrationTest extends KernelTestCase
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'The test schema is migrated.');
 
         try {
+            $this->console('doctrine:migrations:execute', self::ENCOUNTERS, '--down');
             $this->console('doctrine:migrations:execute', self::SAFETY, '--down');
             $this->console('doctrine:migrations:execute', self::REFITS, '--down');
             $this->console('doctrine:migrations:execute', self::CAPTAINS, '--down');
@@ -41,6 +43,7 @@ final class GuestActorMigrationTest extends KernelTestCase
             $this->console('doctrine:migrations:execute', self::CAPTAINS, '--up');
             $this->console('doctrine:migrations:execute', self::REFITS, '--up');
             $this->console('doctrine:migrations:execute', self::SAFETY, '--up');
+            $this->console('doctrine:migrations:execute', self::ENCOUNTERS, '--up');
         }
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"));
         $primary = $this->sql("SHOW KEYS FROM movement_actor WHERE Key_name = 'PRIMARY'");

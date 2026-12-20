@@ -34,6 +34,9 @@ class MovementActor
     #[ORM\Column(type: Types::BIGINT, nullable: true)]
     private ?int $hailUntilMs = null;
 
+    #[ORM\Column(type: Types::BIGINT, nullable: true)]
+    private ?int $encounterMs = null;
+
     #[ORM\ManyToOne]
     #[ORM\JoinColumn(name: 'user_id', nullable: true, onDelete: 'CASCADE')]
     private ?User $user;

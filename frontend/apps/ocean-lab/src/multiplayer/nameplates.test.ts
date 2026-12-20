@@ -55,6 +55,25 @@ describe('rangeOpacity', () => {
 });
 
 describe('layoutNameplates', () => {
+  it('keeps names visible and resolves overlap after moving them in from the screen edges', () => {
+    const ships = [
+      ship(1, { screen: { x: 2, y: 120 } }),
+      ship(2, { screen: { x: 138, y: 120 } }),
+      ship(3, { screen: { x: 319, y: 120 } }),
+    ];
+    const shown = layoutNameplates(ships, 'all', { viewportWidth: 320 });
+    expect(shown.map((p) => [p.actorId, p.x])).toEqual([
+      [1, 64],
+      [3, 256],
+    ]);
+    expect(layoutNameplates(ships, 'all', { viewportWidth: 120 })).toEqual([]);
+  });
+
+  it('hides the whole name when its top edge would run behind the combat warning', () => {
+    const ships = [ship(1, { screen: { x: 87, y: 90 } }), ship(2, { screen: { x: 87, y: 113 } })];
+    expect(ids(layoutNameplates(ships, 'all', { reservedTopPx: 88 }))).toEqual([2]);
+  });
+
   it('labels captains by name and guests by label with the guest tag', () => {
     const labels = layoutNameplates([ship(1), ship(2, { kind: 'guest', name: 'Guest 4821' })], 'all');
     expect(labels).toEqual([

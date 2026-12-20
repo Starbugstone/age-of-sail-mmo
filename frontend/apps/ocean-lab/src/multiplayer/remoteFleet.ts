@@ -86,6 +86,7 @@ export interface RemoteShipInspection {
 }
 
 export interface RemoteFleetOptions {
+  readonly labelInset?: (width: number) => number;
   readonly scene: Scene;
   readonly canvas: HTMLCanvasElement;
   readonly ocean: Pick<OceanSystem, 'addWakeSource'>;
@@ -458,10 +459,13 @@ export class RemoteFleet {
       }
     }
     const shown = new Map(
-      layoutNameplates(candidates, filter, { rules: DEFAULT_NAMEPLATE_RULES, reducedMotion, selfActorId }).map((p) => [
-        p.actorId,
-        p,
-      ]),
+      layoutNameplates(candidates, filter, {
+        rules: DEFAULT_NAMEPLATE_RULES,
+        reducedMotion,
+        selfActorId,
+        viewportWidth: this.viewport.width,
+        reservedTopPx: this.opts.labelInset?.(this.viewport.width) ?? 0,
+      }).map((p) => [p.actorId, p]),
     );
     for (const ship of this.ships.values()) {
       const plate = shown.get(ship.actorId);

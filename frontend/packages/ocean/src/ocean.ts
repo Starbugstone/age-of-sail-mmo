@@ -51,6 +51,8 @@ import { createShipLight } from './shipLight';
 export interface OceanOptions {
   readonly environment: EnvironmentSystem;
   readonly pulses?: SurfacePulses;
+  /** Keep the ordinary water program until a nearby encounter loads. */
+  readonly deferSurge?: boolean;
 }
 export interface LabOcean extends OceanSystem {
   readonly surface: Mesh;
@@ -60,6 +62,7 @@ export interface LabOcean extends OceanSystem {
   readonly activeQuality: QualityPreset;
   /** Resolves on the first frame with the sea shader and its textures bound. */
   readonly firstDraw: Promise<void>;
+  setSurge(enabled: boolean): void;
   setFocusShip(root: TransformNode, key: DirectionalLight): void;
   update(ctx: FrameContext, player?: WakeSource): void;
   advance(timeSec: number, focus: Vec2): void;
@@ -76,7 +79,7 @@ function defineQuality(material: ShaderMaterial, quality: QualityPreset) {
     .setDefine('WATER_MEDIUM', quality === 'medium');
 }
 
-export function createOcean(scene: Scene, { environment: env, pulses }: OceanOptions): LabOcean {
+export function createOcean(scene: Scene, { environment: env, pulses, deferSurge }: OceanOptions): LabOcean {
   const shared = 'optics' in env && env.optics instanceof MarineOptics ? env.optics : undefined;
   const optics = shared ?? new MarineOptics(scene, env.environment);
   const climate = optics.climate,
@@ -143,9 +146,12 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
       ],
     },
   );
+  let surge = !!pulses && !deferSurge;
+  const displaced = pulses?.over(waves);
   if (pulses) {
-    material.setDefine('LOCAL_SURGE', true);
+    if (surge) material.setDefine('LOCAL_SURGE', true);
     material.onBindObservable.add(() => {
+      if (!surge) return;
       material
         .getEffect()
         .setFloatArray4('fronts', pulses.fronts)
@@ -249,6 +255,13 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
     shipLight = quality === 'high' && focusShip ? createShipLight(focusShip.root, focusShip.key, material) : undefined;
     if (coast) shipLight?.setCoast(coast);
   }
+  // Babylon keys each effect by the exact order of its defines. Reapply them
+  // together for both the live water and its off-screen compiler.
+  function program(mat: ShaderMaterial, q: QualityPreset, local: boolean) {
+    if (pulses) mat.setDefine('LOCAL_SURGE', local);
+    mat.setDefine('SHIP_LIGHT', q === 'high' && !!focusShip);
+    defineQuality(mat, q);
+  }
   function meshQuality(q: QualityPreset) {
     const grid = buildGrid(q),
       data = new VertexData();
@@ -258,7 +271,7 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
     quality = q;
     updateShipLight();
     wakes.setQuality(q);
-    defineQuality(material, q);
+    program(material, q, surge);
     for (const mat of surfaces) mat.setFloat('gridEdge', gridEdge(q)).setFloat('gridMaxEdge', gridMaxEdge(q));
 
     // At chase height a pixel covers several times as much sea along the
@@ -271,34 +284,39 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
   // Changing the active material's defines immediately suppresses its draw on
   // parallel shader compilers. Request the same effect on an unbound material
   // first. These handles retain only the programs for presets actually used.
-  const variants = new Map<QualityPreset, ShaderMaterial>();
+  const variants = new Map<string, ShaderMaterial>();
   let requested: QualityPreset | undefined = quality;
-  function setQuality(q: QualityPreset) {
-    if (q === requested) return;
+  let requestedSurge = surge;
+  function request(q: QualityPreset, local: boolean) {
+    if (requested === undefined || (q === requested && local === requestedSurge)) return;
     requested = q;
-    if (q === quality) return;
-    if (!hasDrawn) return meshQuality(q);
+    requestedSurge = local;
+    if (q === quality && local === surge) return;
+    function commit() {
+      if (q !== requested || local !== requestedSurge) return;
+      surge = local;
+      if (q !== quality) meshQuality(q);
+      else program(material, q, local);
+    }
+    if (!hasDrawn) return commit();
 
-    let variant = variants.get(q);
+    const key = local ? q + ' surge' : q;
+    let variant = variants.get(key);
     if (!variant) {
       variant = new ShaderMaterial(
-        'sea program ' + q,
+        'sea program ' + key,
         scene,
         material.shaderPath,
         { ...material.options, defines: [] },
         false,
       );
-      variants.set(q, variant);
+      variants.set(key, variant);
     }
     // Keep define order identical to meshQuality so Babylon reuses this
     // program. Only the live High preset allocates a mirror and shadow map.
-    if (pulses) variant.setDefine('LOCAL_SURGE', true);
-    variant.setDefine('SHIP_LIGHT', q === 'high' && !!focusShip);
-    defineQuality(variant, q);
-    if (variant.isReady(water)) return meshQuality(q);
-    variant.getEffect().executeWhenCompiled(() => {
-      if (requested === q && quality !== q) meshQuality(q);
-    });
+    program(variant, q, local);
+    if (variant.isReady(water)) return commit();
+    variant.getEffect().executeWhenCompiled(commit);
   }
   return {
     surface: water,
@@ -312,8 +330,24 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
     setFocusShip(root, key) {
       focusShip = { root, key };
       updateShipLight();
+      if (quality === 'high') program(material, quality, surge);
     },
-    sampler: pulses?.over(waves) ?? waves,
+    setSurge(enabled) {
+      if (!pulses || !requested || enabled === requestedSurge) return;
+      if (!enabled) pulses.clear();
+      request(requested, enabled);
+    },
+    // The ship and wake retain this sampler for the entire voyage.
+    sampler:
+      deferSurge && displaced
+        ? {
+            get resetSerial() {
+              return waves.resetSerial;
+            },
+            sample: (x, z, t) => (surge ? displaced : waves).sample(x, z, t),
+            heightAt: (x, z, t) => (surge ? displaced.heightAt!(x, z, t) : waves.heightAt(x, z, t)),
+          }
+        : (displaced ?? waves),
     advance(timeSec, focus) {
       waves.footprint.recenter(quality, focus.x, focus.z);
       climate.advance(timeSec);
@@ -395,7 +429,9 @@ export function createOcean(scene: Scene, { environment: env, pulses }: OceanOpt
     setWindAssist(mode) {
       assistMode = mode;
     },
-    setQuality,
+    setQuality(q) {
+      request(q, requestedSurge);
+    },
     update(ctx, player) {
       shipLight?.update();
       const w = climate.weather;

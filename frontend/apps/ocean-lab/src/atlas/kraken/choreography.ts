@@ -1,8 +1,9 @@
 import type { Vec2 } from '@aos/contracts';
+import tuning from '@shared/data/pve/kraken.json';
 
-export const CYCLE_SEC = 28;
-export const IMPACT_SEC = 17.45;
-export const PLUNGE_SEC = 24.4;
+export const CYCLE_SEC = tuning.choreography.cycleMs / 1000;
+export const IMPACT_SEC = tuning.choreography.impactMs / 1000;
+export const PLUNGE_SEC = tuning.choreography.plungeMs / 1000;
 
 export type Breach = Vec2 & { bearing: number };
 

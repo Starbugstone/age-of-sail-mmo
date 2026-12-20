@@ -134,7 +134,7 @@ final class ShipContact
         return min($startSide, $endSide) > $room || max($startSide, $endSide) < -$room;
     }
 
-    private static function stop(PlannedPath $path, int $at): PlannedPath
+    public static function stop(PlannedPath $path, int $at): PlannedPath
     {
         $legs = [];
         $left = $at - $path->t0;

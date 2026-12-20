@@ -15,6 +15,8 @@ final class Plan
     public const VERSION = 1;
     /** `end` of a plan that stops at its waypoint (docs/movement-sync.md#arrival). */
     public const ARRIVED = 'arrived';
+    /** A stationary interval ending when the Kraken lets go. */
+    public const GRIP = 'grip';
 
     /**
      * @param list<Leg> $legs
@@ -32,6 +34,8 @@ final class Plan
         public readonly string $end,
         public readonly array $wind,
         public readonly Intent $intent,
+        /** A fixed obstacle has a known release time, unlike another ship. */
+        public readonly ?int $contactUntilMs = null,
     ) {
     }
 
@@ -71,6 +75,7 @@ final class Plan
             Json::str($a['end'] ?? null),
             ['rev' => Json::int($wind['rev'] ?? null), 'fromDeg' => Json::float($wind['fromDeg'] ?? null), 'kn' => Json::float($wind['kn'] ?? null), 'sea' => Json::str($wind['sea'] ?? null)] + $weather,
             Intent::fromArray(Json::arr($a['intent'] ?? null)),
+            isset($a['contactUntilMs']) ? Json::int($a['contactUntilMs']) : null,
         );
     }
 
@@ -92,6 +97,9 @@ final class Plan
         ];
         if ($withIntent) {
             $plan['intent'] = $this->intent->toArray();
+            if (null !== $this->contactUntilMs) {
+                $plan['contactUntilMs'] = $this->contactUntilMs;
+            }
         }
 
         return $plan;

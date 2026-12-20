@@ -19,6 +19,10 @@
     sans-serif;
   white-space: nowrap;
 }
+/* Leave the chart and mobile strike countdown clear. Reconnect warnings still take priority. */
+body:has(.sailing .atlas.full, .sailing.compact.hunting) .mp-badge[data-tone='live'] {
+  display: none;
+}
 .mp-badge strong {
   color: #ffda98;
   font-weight: 600;

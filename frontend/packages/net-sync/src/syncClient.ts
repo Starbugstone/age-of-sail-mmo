@@ -713,7 +713,7 @@ export class SyncClient {
     } else {
       const answer = parseSyncResponse(body);
       this.feedClock(request, answer.serverTimeMs);
-      this.onSynced(answer);
+      this.onSynced(answer, request.sentAtMs);
     }
   }
 
@@ -778,10 +778,15 @@ export class SyncClient {
     }
   }
 
-  private onSynced(answer: SyncResponse): void {
+  private onSynced(answer: SyncResponse, sentAtMs: number): void {
     this.leaseUntil = answer.leaseUntilMs;
     this.setPollInterval(answer.nextPollMs);
-    this.pollBaseMs = this.deps.now();
+    // Measure combat polls from send time, leaving a slot for helm input even
+    // when the response itself took longer than the entire poll interval.
+    const now = this.deps.now();
+    this.pollBaseMs = answer.kraken?.pollMs
+      ? Math.max(sentAtMs, now - this.nextPollMs + this.tuning.intentMinIntervalMs)
+      : now;
     this.markReachable();
     this.acceptOwnPlan(answer.plan);
     this.acceptWind(answer.wind);

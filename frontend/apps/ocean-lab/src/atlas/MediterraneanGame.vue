@@ -18,6 +18,9 @@ import {
 } from 'vue';
 import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import type { RosterEntry } from '@aos/net-sync';
+import { useKraken } from './onlineKraken/useKraken';
+import { strikeCall } from './onlineKraken/helm';
+import KrakenHelm from './onlineKraken/KrakenHelm.vue';
 import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
@@ -130,6 +133,19 @@ function plotOffshore() {
   void game?.plot({ x: bank.x, z: bank.z });
 }
 const ship = shallowRef<Reading>();
+const kraken = useKraken((receipt) => game?.fired(receipt));
+const {
+  krakenWindow,
+  show: showKraken,
+  report: hunt,
+  trajectory: huntPlan,
+  stampedMs: huntAt,
+  pending: huntPending,
+  failure: huntFailure,
+} = kraken;
+const krakenNowMs = computed(() => Math.max(ship.value?.utcMs ?? 0, huntAt.value));
+const huntWarning = computed(() => strikeCall(kraken.battle.value, krakenNowMs.value));
+const fightingKraken = computed(() => kraken.battle.value?.status === 'fighting' && !kraken.battle.value.result);
 const { sound, soundStatus, changeSound, bindAudio } = useSound(props.account, online ? undefined : store);
 // The market's trade cues follow the same mute and effects volume as the sea.
 provide(tradeSoundKey, () => sound.value);
@@ -158,7 +174,7 @@ const phone = matchMedia(
 const compact = ref(phone.matches);
 const menu = ref(false);
 const helmMinimized = ref(false);
-const minimized = computed(() => compact.value && helmMinimized.value && !menu.value);
+const minimized = computed(() => compact.value && helmMinimized.value && !menu.value && !showKraken.value);
 const helmToggle = ref<HTMLButtonElement>();
 const menuButton = ref<HTMLButtonElement>();
 const tools = ref<HTMLDivElement>();
@@ -486,6 +502,16 @@ function compareCourse(port: string | null) {
   chartFocus.value = port;
   if (!chart.value) toggleChart();
 }
+watch(
+  () => kraken.battle.value?.id,
+  (id) => {
+    if (!id || !fightingKraken.value) return;
+    if (chart.value) toggleChart();
+    if (menu.value) closeMenu();
+    contactsOpen.value = inventoryOpen.value = movesOpen.value = helmMinimized.value = hide.value = false;
+    instruments.value?.closeSettings();
+  },
+);
 watch(chart, (open) => {
   if (!open) chartFocus.value = undefined;
 });
@@ -515,6 +541,8 @@ onMounted(async () => {
       {
         graphics,
         bindAudio,
+        kraken: kraken.sync,
+        krakenPlan: kraken.plan,
         standing: (value, patrol) => {
           reputation.sync(value);
           toll.sync(patrol);
@@ -567,7 +595,7 @@ onBeforeUnmount(() => {
   <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
   <main
     class="sailing"
-    :class="{ online, compact, expanded: menu, minimized }"
+    :class="{ online, compact, expanded: menu, minimized, hunting: showKraken }"
     :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
     aria-label="Mediterranean sailing"
   >
@@ -643,7 +671,7 @@ onBeforeUnmount(() => {
         </button>
       </MobileTools>
       <button
-        v-if="compact"
+        v-if="compact && !showKraken"
         v-show="!menu"
         ref="helmToggle"
         type="button"
@@ -680,7 +708,7 @@ onBeforeUnmount(() => {
       </button>
       <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
         <section v-show="expanded" class="location plaque" :data-port="town?.id">
-          <span v-if="compact" class="sea-label">{{ ship.seaBasin }}</span>
+          <span v-if="compact" class="sea-label" role="status">{{ huntWarning || ship.seaBasin }}</span>
           <div class="town-line">
             <button
               v-if="!compact"
@@ -892,7 +920,17 @@ onBeforeUnmount(() => {
         @stop="game?.cancel()"
       />
       <aside
-        v-if="compact && !menu && !docked && ship.wildlifeNotice && !demand && !incoming && !tollNotice && !challenger"
+        v-if="
+          compact &&
+          !showKraken &&
+          !menu &&
+          !docked &&
+          ship.wildlifeNotice &&
+          !demand &&
+          !incoming &&
+          !tollNotice &&
+          !challenger
+        "
         class="wildlife-banner"
         role="status"
         data-testid="wildlife-notice"
@@ -939,8 +977,20 @@ onBeforeUnmount(() => {
         Row clear of shore
       </button>
       <div class="helm-stack">
+        <KrakenHelm
+          v-if="showKraken && hunt && huntPlan && !menu && !inventoryOpen && !contactsOpen && !settings && !movesOpen"
+          :report="hunt"
+          :plan="huntPlan"
+          :now="krakenNowMs"
+          :stamped="huntAt"
+          :compact="compact"
+          :pending="huntPending"
+          :failure="huntFailure"
+          @order="kraken.order"
+          @dismiss="kraken.dismiss"
+        />
         <div
-          v-if="quickActions.length"
+          v-if="quickActions.length && !showKraken"
           class="quick-actions"
           role="group"
           aria-label="Available actions"
@@ -1004,16 +1054,16 @@ onBeforeUnmount(() => {
         </div>
         <section v-show="!menu && !minimized" id="sailing-helm" class="helm plaque" aria-label="Helm">
           <Teleport to="#mobile-course" :disabled="!compact">
-            <div v-if="ship.awayNote" class="away" role="status" data-testid="away-note">
+            <div v-if="ship.awayNote && !showKraken" class="away" role="status" data-testid="away-note">
               <span>{{ ship.awayNote }}</span>
               <button @click="dismissAway">Dismiss</button>
             </div>
-            <div v-if="movesAway" class="away moves" role="status" data-testid="moves-away">
+            <div v-if="movesAway && !showKraken" class="away moves" role="status" data-testid="moves-away">
               <span>{{ movesAway }}</span>
               <button @click="reviewAway">Review</button>
               <button @click="acknowledgeAway">Dismiss</button>
             </div>
-            <div v-else-if="notice" class="away moves" role="status" data-testid="moves-notice">
+            <div v-else-if="notice && !showKraken" class="away moves" role="status" data-testid="moves-notice">
               <span
                 >{{ describeMove(notice) }} · {{ reasonLabel(reason(notice, feed?.mine ?? null))
                 }}<template v-if="pending.length > 1"> · {{ pending.length - 1 }} more</template></span
@@ -1082,7 +1132,14 @@ onBeforeUnmount(() => {
               <template v-else>+ W</template>
             </button>
             <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
-            <button :disabled="ship.weighing" :aria-pressed="ship.anchored" @click="game?.anchor()">
+            <button
+              v-if="fightingKraken && !ship.anchored"
+              title="Furl sail and ship the oars (X)"
+              @click="game?.anchor()"
+            >
+              Heave to
+            </button>
+            <button v-else :disabled="ship.weighing" :aria-pressed="ship.anchored" @click="game?.anchor()">
               {{ ship.weighing ? 'Raising…' : ship.anchored ? 'Weigh' : 'Anchor' }}
             </button>
             <button aria-label="Steer starboard" @pointerdown="steer($event, 1)" @lostpointercapture="game?.steer(0)">
@@ -1099,6 +1156,9 @@ onBeforeUnmount(() => {
       :ship="ship"
       :passage="ship"
       :voyage-seconds="voyageEta"
+      :kraken-window="krakenWindow"
+      :kraken-now-ms="krakenNowMs"
+      :kraken-warning="huntWarning"
       :offline-status="offlineStatus"
       :online="services"
       :shared-sea="online"
@@ -1487,3 +1547,39 @@ button[aria-pressed='true'] {
 }
 </style>
 <style scoped src="./mobileSailing.css"></style>
+<style scoped>
+/* Let the ordinary helm determine the height of the hunt controls above it.
+   The split thumb controls in landscape already leave room between the pods. */
+.sailing.hunting:not(.compact) .helm-stack {
+  position: absolute;
+  inset: 0 0 14px;
+  display: grid;
+  grid-template-rows: 1fr auto auto;
+  justify-items: center;
+  gap: 6px;
+}
+.sailing.hunting:not(.compact) .helm {
+  grid-row: 3;
+  position: static;
+  transform: none;
+  width: min(368px, 100% - 32px);
+}
+.sailing.hunting:not(.compact) .location {
+  max-width: min(34em, max(240px, 50vw - 230px));
+}
+@media (orientation: portrait), (max-width: 539px) {
+  .sailing.compact.hunting:not(.expanded) .helm-stack {
+    inset: 0 0 calc(8px + var(--sea-nav));
+    transform: none;
+    margin-inline: auto;
+    grid-template-rows: 1fr auto auto;
+    gap: 5px;
+  }
+  .sailing.compact.hunting .helm {
+    grid-row: 3;
+  }
+  .sailing.compact.hunting:not(.expanded) .sea-tools {
+    padding-right: 4px;
+  }
+}
+</style>

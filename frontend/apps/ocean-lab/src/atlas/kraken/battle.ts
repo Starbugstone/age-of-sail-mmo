@@ -48,7 +48,7 @@ function pass(anchor: Breach, kind: Attack, starts: number, speed: number, furio
     strike,
     warn: strike - tuning.attacks[kind].warningSec + (furious ? tuning.fury.shorterWarningSec : 0),
     // The exported hunter's wrist hits beside the hull. The dive sends a radial surge from the mantle.
-    target: kind === 'dive' ? anchor : fromRig(anchor, { x: 4.72, z: -31.64 }),
+    target: kind === 'dive' ? anchor : fromRig(anchor, tuning.choreography.wrist),
     resolved: false,
     broken: false,
   };
@@ -201,7 +201,9 @@ export class Battle {
     // The mantle is wider than a hulk. Hold the shot if it would arrive after the dive.
     const bears = Math.abs(aim.error) <= gunnery.layDegrees + Math.atan2(5, range) * degrees;
     const flight = range / gunnery.flightMps + (battery.length - 1) * gunnery.rippleSec;
-    const exposed = this.second >= 3.65 && this.second + flight * this.course.speed < 23.2;
+    const exposed =
+      this.second >= tuning.choreography.exposedMs / 1000 &&
+      this.second + flight * this.course.speed < tuning.choreography.diveMs / 1000;
     const bank = (side: Side) => gunState(this.guns, side, this.time, range);
     const port = bank('port'),
       starboard = bank('starboard');

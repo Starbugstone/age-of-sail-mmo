@@ -324,7 +324,20 @@ No schema change ships with the demo. When introduced, seed one control row per 
 
 Use FK constraints, integer units/currency, UTC server timestamps, index active leases by scene/expiry and coverage by scene/cell; index recipient/sequence for chat. Keep durable state separate from ephemeral presence, and maintain atomic movement/lease/transition consistency. SQL schema and lock ordering must be reviewed before coding; avoid orphaned rows, unbounded logs and trusting frontend or route definitions from the client. The design is not a final migration.
 
-Potential future encounter endpoints and tables are described in [PvE](pve.md); do not add them to M0/M1/M2 merely to anticipate combat.
+## Kraken orders
+
+A signed-in `POST /api/v1/movement/sync` may include `kraken`. The [typed reader](../frontend/packages/net-sync/src/kraken.ts) accepts these fields.
+
+- `window` contains the name, world `x` and `z`, `radiusM`, `announcedMs`, `startsMs`, `endsMs`, `maxParticipants`, `rewardSilver` and `rewardPerExtraSilver`. Times are server UTC milliseconds. A missing event clears the chart mark.
+- `waiting: true` means the fight has reached capacity. No combat orders or damage apply while waiting.
+- `battle` contains the window id (`startsMs`), participant `revision`, encounter `cursor`, deadlines, committed `pass`, strength, ships, own hull, kits, ammunition, reload and permitted actions. A terminal snapshot includes the result and `shareMinor` in soldi. A withdrawal notice is sent once. A sunk ship keeps receiving results at normal speed.
+- Active fighters receive `pollMs` and a matching `nextPollMs` of 1000. Use the existing sync loop. Retain the last standing and patrol offer when a combat poll omits them. The patrol deadline still applies.
+
+Send `POST /api/v1/movement/kraken` with the signed-in tab's captain pin and JSON `{epoch, id, revision, commandId, order}`. Use `fire`, `brace` or `repair`. Keep using normal helm intents to turn, sail or row away. Do not send a target, time, hit, cargo or prize. The server checks its own [movement and combat state](pve.md#request-driven-encounter-simulation).
+
+An accepted reply contains `{commandId, serverTimeMs, opened, salvo, battle}`. `opened` counts newly opened powder and shot sets. Each outgoing round in `salvo` has a station, nominal damage and arrival time `dueMs`. The returned battle and subsequent syncs determine actual results. Under the same epoch retry a lost reply unchanged. Order by cursor, breaking ties by server time. Discard replies for an old epoch.
+
+Extra fields and invalid data return 422. Conflicting command keys, stale revisions, a closed encounter and unavailable actions return 409 with `idempotency_conflict`, `encounter_stale`, `encounter_closed` or `order_unavailable`. Refresh the helm on the next sync. Normal lease errors still apply. Orders share the intent bucket. Contention can return 503. Active fights reject attempts to start an offline voyage or leave by API with `offline_encounter`.
 
 ## Pirate tolls
 

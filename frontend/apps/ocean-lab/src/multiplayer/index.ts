@@ -26,6 +26,7 @@ import {
   Roster,
   SyncClient,
   type MovementPlan,
+  type KrakenReport,
   type TrajectoryPose,
   type PlanWind,
   type RosterEntry,
@@ -63,6 +64,7 @@ export interface GuestVoyageEnd {
 }
 
 export interface MultiplayerHost {
+  readonly labelInset?: (width: number) => number;
   readonly scene: Scene;
   readonly canvas: HTMLCanvasElement;
   readonly ocean: Pick<OceanSystem, 'addWakeSource'>;
@@ -77,6 +79,8 @@ export interface MultiplayerHost {
   onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
   onStanding?(standing: unknown, toll?: unknown): void;
   onSea?(sea: SeaState, at: number): void;
+  onPlan?(plan: MovementPlan): void;
+  onKraken?(event: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   onHullContact?(): void;
   placeShips?(samples: RemoteSample[]): RemoteSample[];
   onJoin?(plan: MovementPlan, current: TrajectoryPose): void;
@@ -203,11 +207,13 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         orderEpoch = plan.epoch;
         lastOrder = null;
       }
+      host.onPlan?.(plan);
     }),
     client.onRoster((entries: RosterEntry[], serverNow: number, reply) => {
       host.onTown?.(reply.town, entries);
       if (reply.standing !== undefined) host.onStanding?.(reply.standing, reply.toll);
       if (reply.sea) host.onSea?.(reply.sea, reply.serverTimeMs);
+      host.onKraken?.(reply.kraken, reply.serverTimeMs, client.ownPlan ?? reply.plan);
       roster.apply(entries, serverNow);
       reconcileFleet();
     }),

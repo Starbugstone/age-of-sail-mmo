@@ -293,9 +293,9 @@ final class CaptainStore
      *
      * @return CaptainRow|null
      */
-    public function lock(int $captainId, int $userId): ?array
+    public function lock(int $captainId, int $userId, bool $skipLocked = false): ?array
     {
-        $row = $this->db->fetchAssociative('SELECT * FROM captain WHERE id = ? AND user_id = ? FOR UPDATE', [$captainId, $userId]);
+        $row = $this->db->fetchAssociative('SELECT * FROM captain WHERE id = ? AND user_id = ? FOR UPDATE'.($skipLocked ? ' SKIP LOCKED' : ''), [$captainId, $userId]);
 
         return false === $row ? null : self::captainRow($row);
     }

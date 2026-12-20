@@ -60,4 +60,10 @@ Tap the sea or the speaker to hear the Kraken. A low call accompanies the rise. 
 
 Press **?** for instructions or open `?practice=sighting` to watch the [animation](provenance/kraken.md). The fight continues through successive attacks until the brig escapes or sinks, or the Kraken yields. Victory displays an example 120 silver prize. All results, including the prize, belong only to this practice run.
 
-The [rules](../shared/data/pve/kraken.json) and [fixed-step encounter](../frontend/apps/ocean-lab/src/atlas/kraken/battle.ts) control the exercise. See [local combat and the proposed shared event](pve.md#local-kraken-exercise) for timing and authority.
+The [rules](../shared/data/pve/kraken.json) and [fixed-step encounter](../frontend/apps/ocean-lab/src/atlas/kraken/battle.ts) control the exercise. See [local combat and the shared event](pve.md#local-kraken-exercise) for timing and authority.
+
+## Shared Kraken hunt
+
+On the shared Mediterranean, check **M** or a nearby tavern for a [hunt](pve.md#online-kraken-hunt). Fit guns and put both powder and round shot in the hold before setting out. Every live signed-in captain inside an open ground with a free place joins automatically. Joining costs nothing. **Fire** spends one round per loaded gun in range. When necessary it opens a powder keg and a crate of round shot for ten rounds. Both sides use that supply. Any unused open rounds expire when you leave. Unopened goods stay aboard.
+
+Steer until the side shown bears, then tap **Fire**. **Brace** in the last five seconds before a blow, or steer clear of its target. **Patch** uses one kit on completion. To withdraw, raise sail or use **Oars** and follow the bearing out of the circle. A sunk crew still shares a victory. Withdrawing forfeits the prize and closes the hunt to that captain for the rest of the window. Closing the tab leaves the ship vulnerable until the movement lease expires.

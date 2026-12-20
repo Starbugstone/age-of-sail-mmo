@@ -42,6 +42,17 @@ final class VoyageStore
     }
 
     /**
+     * The owner already holds movement_actor. A missing-key FOR UPDATE would gap-lock
+     * unrelated fresh captains attempting a first movement_voyage insert together.
+     *
+     * @return VoyageRow|null
+     */
+    public function lockOnJoin(int $actorId): ?array
+    {
+        return $this->db->fetchOne('SELECT 1 FROM movement_voyage WHERE actor_id = ?', [$actorId]) ? $this->lock($actorId) : null;
+    }
+
+    /**
      * Plain read without locks, for the owner's captains page.
      *
      * @return VoyageRow|null

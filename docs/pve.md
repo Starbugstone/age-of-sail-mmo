@@ -77,11 +77,9 @@ The terminal update replaces the voyage record with the result, hull damage, plu
 
 This disposable demo assumes one browser tab. It has no database migration or locks. Concurrent tabs can overwrite each other, and blocked storage leaves changes in memory only. Never import these local outcomes into an account. [Unit tests](../frontend/packages/trade-lab/src/encounter.test.ts) exercise simulation, settlement and recovery. For manual checks, sail into the patrol, test helm control, reload during boarding and verify defeat and repairs.
 
-## Online scope proposal
+## The shared Mediterranean
 
-The multiplayer design below remains unimplemented and unbenchmarked. The [single-player demo](gameplay-demo.md) can test tactics and rewards independently of shared trade and presence.
-
-Keep the first playable alpha centred on trading, exploration, visible players, persistent progression and proximity chat. No PvP. Do not block launch on synchronous cooperative combat. Solo NPC encounters are an optional next slice; preserve space for cooperative features without prematurely building a simulation service. O2switch/PHP/MariaDB remains the sole required production host.
+The [timed Kraken hunt](#online-kraken-hunt) is optional for signed-in captains. The pirate patrol above still belongs to the [island demo](gameplay-demo.md). Trading, exploration and ordinary sailing continue independently of the hunt. Shared hosting with request-driven PHP and MariaDB remains the target. There is no PvP.
 
 ## Levels of cooperation
 
@@ -91,7 +89,7 @@ Keep the first playable alpha centred on trading, exploration, visible players, 
 | Group delivery | Server-tracked aggregate deliveries and reward ledger | Low |
 | Shared discovery/gathering | Server-authoritative objective contributions | Low |
 | Solo encounters | Private persisted encounter, server resolves timed actions | Low to moderate |
-| Group boss | Small instance, shared event timeline and tactical decisions | Moderate; prototype after benchmarks |
+| Group boss | One shared encounter at the chart mark with timed decisions | Moderate, subject to the [load gates](#load-and-gameplay-gates) |
 | Continuous naval combat | High-rate authoritative simulation and collision | High; defer |
 
 Group contracts let players help one another even if they log in at different times. A convoy might eventually have a shared objective and escort rewards; it does not need synchronized collision or combat. Keep individual cargo, rewards and wallet authoritative.
@@ -112,29 +110,92 @@ Each tick advances the brig, resolves incoming rounds, checks for escape, comple
 
 The seed, help pause, example prize, combat clock and orders belong to the isolated practice tab. No player inventory, shared position or saved voyage is accepted or changed. The numbers are [tuning defaults](../shared/data/pve/kraken.json) for a local playtest. Network timing and rewards need separate validation.
 
-## Deferred encounter example — Kraken (outside alpha)
+## Online Kraken hunt
 
-A server-scheduled attack windup, visible to all participants, gives captains a meaningful time window to choose an action: change position, brace, repair, fire, or retreat. The browser animates tentacles, cannon flashes, waves and damage effects immediately for cosmetic feedback. The server determines actual damage, action eligibility and outcomes. Consider reload intervals around 8–15 seconds and telegraphs around 6–10 seconds as initial tuning experiments, not fixed design. With 2–3 second polling, choose windows generous enough to cover polling delays, network jitter and accessibility needs. Timing must be based on received authoritative state; no action should require sub-second reaction to an unseen event.
+Open **M** on the shared sea. A mark gives the hunting ground, hours, capacity and prize. Taverns within 220 km also carry the news. The [schedule](../backend/src/Kraken/Schedule.php) uses the server event seed and an eight-hour UTC slot to choose one of four sites and one of two start hours. The [defaults](../shared/data/pve/kraken-online.json) give six hours of advance notice and an hour to hunt. Victory closes the window early. Check the mark before leaving port.
 
-Use a separate small PvE scene (provisionally 2–4 human captains), entered via a server-verified nearby encounter invitation. Participant membership, ship state, ammo, cooldowns and position are canonical. Open-world spectators do not need combat snapshots; the world can show an encounter marker. No player damage, boarding or competitive hit detection.
+| Site | Example departure | Direct distance | At a steady 12 kn |
+| --- | --- | ---: | ---: |
+| Northern Adriatic | Lido di Jesolo | 54.4 km | 34 min |
+| Ionian Sea | Brancaleone | 68.1 km | 43 min |
+| Gulf of Lion | Begur | 65.8 km | 41 min |
+| Cretan Sea | Stalís | 69.2 km | 43 min |
+
+These reference runs start at the port approach and use the 4.3× sailing scale. Allow extra time for wind and turns. A [regression test](../backend/tests/Unit/Kraken/EncounterTest.php) samples direct routes at intervals of at most 20 m and checks the whole hunting ground against the port, shore and chart-edge limits.
+
+A live, signed-in captain inside the 720 m circle joins at the next sync. The first arrival starts the fight. At capacity, later arrivals are safe until a place opens. The server admits each captain once per window. If all captains withdraw, sink or reach the 12-minute fight limit, other captains can start a fresh attempt while more than 20 seconds remain in the window. Sunk captains keep their seats for the current attempt. Guests, captains ashore and offline voyages never join. Sailing through while a tab is closed incurs no ammunition or hull loss. Joining suspends offline sailing for the fight.
+
+### At the helm
+
+- **Aim and fire.** Turn with the arrows or A and D until the loaded guns on the indicated side bear. Tap **Fire** for a broadside. Each gun must be within its own range and its ball must reach the exposed mantle before the dive. Each side reloads by station. The fight uses the actual [shipyard battery](armament.md). An unarmed ship can manoeuvre, brace, patch or escape.
+- **Watch the warning.** The server commits to a location for each pass. The helm predicts exposure from the latest movement plan. The chart and mobile sailing menu also show the countdown. Opening another panel leaves the hunt running. The same three attacks and fury threshold as the [local exercise](#local-kraken-exercise) apply. A captain joining after a warning begins is safe for that pass. A hit from any ally after a grab warning can break the grab.
+- **Steer clear or brace.** Use **Brace** in the last five seconds to take a quarter of the blow, rounded up, and prevent a hold. Recovery takes ten seconds from the order. The crew cannot fire while bracing. An unbroken grip holds the ship still for five seconds.
+- **Patch.** A completed seven-second repair spends one of three kits and restores up to 24 hull. A blow interrupts a repair. Hull and kits are local to the attempt. A sinking ends combat for that captain and leaves the ship available for ordinary sailing.
+- **Heave to.** During combat, **Heave to** replaces **Anchor** on the helm. Tap it or press **X** to furl sail and bring in the oars. The ship still carries forward as it slows. A ship already at anchor can still weigh it.
+- **Escape.** Set sail or use **Oars** and follow the outward bearing until the distance reaches zero. The first crossing counts, even if a turn brings the ship back inside before the next poll. A withdrawal forfeits the prize. The helm keeps its final notice until dismissed.
+
+### Ammunition, strength and prize
+
+Joining is free. A fired gun uses one round. The first shot that needs a fresh supply opens **one powder keg and one crate of round shot** from the hold for **ten rounds**. The supply is shared between both sides of that ship. Unused open rounds expire with participation. Unopened goods stay in the hold. A 4/6/4 battery costs 224 silver to fit and fires up to three rounds for 14 raw damage in one broadside. One keg and crate cost 8.40 silver at catalogue prices. Market prices vary.
+
+Let G be the highest count so far of captains still fighting who have fired at least once. At the next hit each raw damage point removes `182 / (182 + 68 × (G − 1))` from the 182-point health bar. The server carries fractions in millionths. Joining alone changes nothing. A late gunner increases resistance to future hits without restoring health. Departures cannot lower that resistance.
+
+The victory pool in silver is `120 + 30 × (eligible − 1)`. Eligible captains include everyone still fighting or sunk in that attempt, regardless of damage contribution. Withdrawals add nothing. Divide equally, rounding each share **up** to whole silver. Four eligible captains each receive 53 silver, eight receive 42 and twelve receive 38. The extra coins created by rounding are fewer than the number of eligible captains. Other outcomes pay zero. All these amounts and costs are tuning defaults.
 
 ## Request-driven encounter simulation
 
-Maintain encounter state, participants, revision, logical time, bounded event schedule, and recorded action IDs. A command transaction:
+[Movement sync](movement-sync.md) supplies the announcement and participant snapshot. An active fighter polls once a second in the existing loop. Everyone else keeps the ordinary cadence. A [combat order](api.md#kraken-orders) carries the session epoch, encounter id, participant revision, command id and action. The server checks ownership, live lease, plan, equipment, gun side, range, ammunition, reload and crew availability. Neither a client hit nor a client timestamp is accepted. The browser animates the clock and rig. The helm, warning and orders remain usable while models load.
 
-1. Authenticate active membership and session; lock encounter and relevant participant state in a documented consistent order. Deduplicate action ID and reject stale/invalid input.
-2. Advance authoritative time to the command's server-received/effective time, processing due events in deterministic order. Define tie-breaking and deadline rules so no double action or retroactive attack is possible. Use fixed seeds/server-generated outcomes where appropriate, not client-reported hits.
-3. Validate position, range, ammunition, reload and eligibility; enqueue or resolve an accepted action. Atomically persist revisions, participants and scheduled effects. Return current snapshot/event cursor.
-4. On terminal resolution, record rewards and costs atomically or via an idempotent settlement keyed by encounter and participant. Retries cannot grant double loot or avoid damage. Define inventory overflow, retreats, disconnect and abandoned encounter outcomes before implementation.
+The [engine](../backend/src/Kraken/Encounter.php) advances only to due events. A fresh pass targets a surviving ship in turn. The server looks for a clear patch among known ships and clips new courses into the 22 m clearance around a surfaced mantle. A course carrying a ship away remains available. Attack locations are fixed until the next breach. Each participant keeps the accepted plan through the next change, including the predicted first crossing of the ring. A helm change advances the old plan through every due impact first. A grab pins the participant at the impact pose immediately, even when another captain advanced the event. The next owner update copies a stationary `grip` plan to the actor. A later turn or reconnect cannot rewrite a prior blow.
 
-Polling may project due state for display without persisting every read; when an authoritative deadline or terminal settlement needs processing, materialize it with a short transaction. Cron can clean up or settle abandoned encounters, but active gameplay must not depend on minute-level cron. Cap catch-up work and total event counts; no request spins waiting for a future action. Disconnections must not pause a shared battle or allow reward duplication; select fair grace/retreat rules. Rejoin returns an authoritative revision and reconciles visuals. If no one is present, bounded resolution rules expire the instance and prevent farming.
+At the fight deadline the Kraken escapes. Before it, simultaneous events resolve in this order.
 
-Potential future endpoints: POST /encounters/{id}/join, POST /encounters/{id}/actions, POST /encounters/{id}/leave. Snapshot and event cursor may be folded into /presence/sync while in the instance, rather than adding a second polling loop. Suggested entities: encounter, encounter_participant, encounter_event, encounter_action_receipt, encounter_settlement. This is a proposal, not a final migration.
+1. Process arriving rounds in actor and station order. A winning hit ends the attempt. Shots from a sunk ship can still win.
+2. Withdraw at the boundary or lease expiry, then finish repairs for ships that remain. A crossing takes precedence over a simultaneous blow.
+3. Apply the attack to each threatened ship at its impact pose. Check for defeat once any final incoming rounds have landed.
+4. Commit the next pass if due. Validate any newly submitted action against the resulting state.
+
+A closed tab never pauses the hunt. Rejoin within the live lease to resume the same clock, including a grip already in progress. At expiry a fighting ship withdraws. Ships sunk before expiry retain eligibility. A detached captain receives no later combat updates. Final snapshots are available to remaining participants for up to two minutes. If the browser loses a reply, the same accepted command returns its saved receipt. A new controlling tab has a fresh epoch and must sync again.
+
+### Locks, accounting and rollback
+
+[Version20261220074200](../backend/src/Migrations/Version20261220074200.php) adds a nullable `movement_actor.encounter_ms`, the `encounter` header by window start, `encounter_participant` by window and actor with an indexed `attempt`, a monotonic `encounter_event` log, `encounter_action_receipt` and `encounter_settlement`. The current attempt reads only its own participants, bounded to four times the seat cap including withdrawals. Each participant records the sequence of the event containing the final result. This lets a captain see their own result for two minutes even if a new crew starts another attempt. The new attempt retains earlier receipts, log sequence and entry restrictions.
+
+Ordinary sync takes its movement and voyage locks. An unchanged encounter can use a consistent snapshot. Mutations lock the window header, then participants ordered by actor. The first arrival inserts or locks the unique window key. An encounter lock waits at most two seconds. If the lock stays busy the server rolls back the helm order and returns HTTP 503 with a one-second retry delay. A combat command first locks its own captain, actor, voyage, items and cargo in the [usual order](../backend/README.md#lock-order). It checks the stored command hash and commits the accepted order, cooldown, shots, receipts, cargo, cost basis and revised load together. One `kraken_ammo` receipt has exactly two distinct hold lines, −1 powder and −1 shot against `sink:kraken`.
+
+Terminal state and one claim per participant commit together. After release, payment locks each recipient separately and rechecks the unpaid claim. MariaDB skips a busy captain's row with `FOR UPDATE SKIP LOCKED` so the rest of the crew can be paid immediately. One `kraken_prize` receipt has a single positive purse line against `grant:kraken`, matching the claim in whole silver. Payment and its marker commit together. A lost reply, lock timeout or full purse leaves any unpaid claim available for a later sync or cron. The [ledger audit](../backend/src/Economy/LedgerAudit.php) checks both kinds. Each cron run can advance four expired windows, retry four payable windows and retire four resolved windows older than 90 days with no unpaid claims. Active play needs no cron.
+
+Deploy the additive migration before the new readers and writers. For rollback, stop new entries and let the existing release finish outstanding fights and settle claims. Audit and back up first. Keep support for the new ledger kinds and wait for any active grip plans to expire and be replaced. Prefer leaving the additive schema in place. The migration's `down()` removes the actor reference and all five encounter tables including log and payment history. Use it only after confirming no live attempts or unpaid claims remain and preserving a backup. Normal economy receipts, ledger lines and already spent cargo or awarded silver stay in place.
 
 ## Load and gameplay gates
 
-At 2-second sync, 4 captains contribute 2 sync requests/second; 10 simultaneously active four-person encounters contribute 20 sync requests/second if all 40 participants use that cadence. These are part of existing presence traffic, not additive if sync is combined. Actions and processing/locking add load. Full response sizes, PHP bootstrap, shared-state lock contention and unrelated hosted websites matter more than rendering. Test under approved limits alongside normal trading, chat and sailing traffic.
+Run the [local harness](../tools/kraken/local.sh) from the repository root with Docker and Node 24. It uses an isolated Compose database and loopback HTTP. Only the fixture copy of the schedule changes. The test clock advances in real time. `tools/kraken/local.sh both '4 8 12'` exercises a coordinated firing line and dispersed sailing crews. `tools/kraken/local.sh journey` drives two signed-in browsers. `tools/kraken/local.sh escape` rows clear. `tools/kraken/local.sh phone` checks a touch helm alongside 3, 7 and 11 independently signed-in API clients.
 
-Start with deterministic unit tests and two-browser local solo/coop spikes. Test concurrent final hits, simultaneous commands and event boundaries, server restarts, duplicate receipts, disconnected participants, delayed polls, stale revisions, unauthorized membership and forged damage/loot. Verify funds, ammo, cargo and rewards remain consistent; no PvP or double settlement.
+The line starts with all guns bearing, ships 34 m apart. In the sailing trial ships start 140 m from the centre, sail in, row and turn for each pass. Both crews use real movement plans and a 4/6/4 battery. Each captain has a separate HTTP session and aims for one poll per second while fighting. The harness checks matching outcomes and shares, one recorded payment per captain and a balanced ledger.
 
-Gate any release on measured p95 request latency, no sustained hosting throttling, and players reliably seeing telegraphs before decisions expire. Start with a low group cap. If tactical timed actions feel too sluggish on short polling, retain noncombat cooperation, defer group combat or evaluate the already-available Oracle VPS for push/simulation. Do not move to a paid VPS just to fulfil this proposal. Continuous combat is a separate architecture decision; a push gateway alone does not provide an authoritative simulation.
+The browser journey covers the announcement, a delayed model download through the first warning, a page reload during combat, two payouts and the chart after victory. The touch check uses Chromium emulation at 390 × 844, 844 × 390, 320 × 568 and 568 × 320. It checks all nine helm and combat buttons for unobstructed touch targets of at least 44 × 44 CSS pixels, with speed and heading clear of the orders.
+
+The initial eight-seat playtest limit is configurable per encounter up to twelve. A 1 Hz fight uses about one sync request per second per combatant plus helm and order requests. Before increasing the deployed cap, check p95 latency, contention, warning time left, server throttling and impact on unrelated sites under approved hosting conditions alongside trading and sailing traffic. Local trials provide no production capacity estimate.
+
+### Local trials, 20 December 2026
+
+The local setup used Docker with 8 virtual CPUs and 11.7 GiB of memory, PHP 8.3.37 in development mode, MariaDB 10.6.28 and Node 24.19. Each crew shared one encounter. Duration runs from the first admission to the decisive hit. A partial final pass counts. Sync and order p95 are HTTP round-trip times at the 95th percentile, including any contention. An order means fire, brace or patch.
+
+The warning estimate takes the first sync sampled at or after a warning begins, subtracts its server time from the scheduled impact and deducts the entire request round trip. This gives a conservative measure of the reaction time available to an HTTP client. A grab broken before the first sample no longer threatens a ship. The harness also counts missed passes and poll cycles delayed past the next one-second slot. Browser rendering and human reaction time are separate checks.
+
+Rounds, share and net are per ship. Net subtracts 8.40 silver per keg and crate opened, including any unused rounds. It excludes the reusable guns, the time to reach the hunt and any difference between local prices and the catalogue.
+
+| Crew | Passes | Duration | Sync p95 | Order p95 | Shortest warning | Rounds | Share | Net silver |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 4 in line | 7 | 189.9 s | 116.3 ms | 68.1 ms | 5.21 s | 20–21 | 53 | 27.80–36.20 |
+| 4 sailing | 7 | 185.3 s | 175.9 ms | 109.9 ms | 4.92 s | 18–21 | 53 | 27.80–36.20 |
+| 8 in line | 7 | 170.7 s | 271.1 ms | 179.2 ms | 4.87 s | 18–20 | 42 | 25.20 |
+| 8 sailing | 6 | 147.8 s | 155.0 ms | 77.7 ms | 5.21 s | 11–18 | 42 | 25.20 |
+| 12 in line | 6 | 154.9 s | 129.5 ms | 72.7 ms | 5.13 s | 15–18 | 38 | 21.20 |
+| 12 sailing | 6 | 142.6 s | 131.2 ms | 62.5 ms | 4.94 s | 11–17 | 38 | 21.20 |
+
+All six crews won. The harness observed 214 warnings and missed none. The eight-ship line recorded three late cycles, with a maximum sync time of 1,077.6 ms. Across 9,059 HTTP requests including 7,678 syncs and 418 combat orders, the only non-success response was a refused order in the four-ship sailing trial (HTTP 409, `order_unavailable`). Every ledger audit passed. Each row represents one fight, so the latency differences need repeat measurements before drawing conclusions about scaling.
+
+An earlier prototype had a fixed 182 points of strength and a fixed 120-silver prize. The coordinated crews of four, eight and twelve won in 89.8, 35.4 and 32.9 seconds. Twelve ships could win before the first grab landed, with just 1.60 silver each left after ammunition. That prompted the resistance and prize adjustments above. Course clearance and poll scheduling also changed between the two runs.
+
+Two independent signed-in Chromium contexts completed ten passes in 257.5 seconds, firing 29 and 24 rounds. The server debited three sets of powder and shot per ship and paid each captain 75 silver once. The desktop captain rejoined in 13 seconds. The mobile captain could see the warning and fire while the Kraken model was still loading. In a separate withdrawal check a captain rowed across the rim without firing and received no share.

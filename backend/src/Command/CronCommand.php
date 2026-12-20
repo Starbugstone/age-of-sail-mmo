@@ -6,6 +6,7 @@ namespace App\Command;
 
 use App\Admin\Stats;
 use App\Guest\GuestSession;
+use App\Kraken\Orders;
 use App\Market\MarketBook;
 use App\Market\MarketHistory;
 use App\Market\MarketIndex;
@@ -58,6 +59,7 @@ final class CronCommand
         private readonly MarketBook $book,
         private readonly MarketMoves $moves,
         private readonly MarketHistory $history,
+        private readonly Orders $kraken,
     ) {
     }
 
@@ -83,6 +85,7 @@ final class CronCommand
                     $this->guestPlay->guestPlayEnabled() ? PresenceService::ms($now) : null,
                     PresenceService::ms($now) - GuestSession::REMOVED_KEEP_MS,
                 ),
+                'encounters' => $this->kraken->cleanup(PresenceService::ms($now)),
                 'marketMoves' => $this->moves->prune($now),
                 'stockChanges' => $this->book->pruneStockChanges($now),
             ];

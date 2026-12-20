@@ -1,0 +1,21 @@
+# Only for tools/kraken/local.sh, in its own project and database.
+services:
+  db:
+    ports: !override []
+  mailpit:
+    ports: !override []
+  php:
+    image: aos-php:latest
+    ports: !override ["127.0.0.1:${KRAKEN_HTTP:?}:80"]
+    volumes:
+      - ${KRAKEN_TMP:?}/var:/app/backend/var
+      - ${KRAKEN_TMP:?}/src:/app/backend/src:ro
+      - ${KRAKEN_TMP:?}/config:/app/backend/config:ro
+      - ${KRAKEN_TMP:?}/kraken-online.json:/app/shared/data/pve/kraken-online.json:ro
+      - ${KRAKEN_TMP:?}:/tmp/kraken-fixture
+    environment:
+      AOS_KRAKEN_FIXTURE: isolated
+      MARKET_EVENT_SEED: "1747"
+      DEFAULT_URI: "http://127.0.0.1:${KRAKEN_HTTP:?}"
+  ocean-lab:
+    ports: !override ["127.0.0.1:${KRAKEN_LAB:-15172}:5174"]

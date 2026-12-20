@@ -3,6 +3,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
+import type { AssetContainer } from '@babylonjs/core/assetContainer';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import type { KrakenImpact } from '@aos/audio';
 import type { LabSystem, QualityPreset, Vec2, WaveSampler } from '@aos/contracts';
@@ -20,6 +21,7 @@ import { createRecovery } from './recovery';
 interface Options {
   assetBaseUrl: string;
   sampler: WaveSampler;
+  preloaded?: AssetContainer;
   quality: QualityPreset;
   origin: Vec2;
   start: { pos: Vec2; headingRad: number };
@@ -50,7 +52,8 @@ export interface Kraken extends LabSystem {
 export async function createKraken(scene: Scene, options: Options): Promise<Kraken> {
   const opening = lair(options.start);
   let anchor = opening;
-  const asset = await LoadAssetContainerAsync(modelUrl(options.assetBaseUrl + 'kraken/kraken.glb'), scene);
+  const asset =
+    options.preloaded ?? (await LoadAssetContainerAsync(modelUrl(options.assetBaseUrl + 'kraken/kraken.glb'), scene));
   const take = asset.animationGroups[0];
   const skeleton = asset.skeletons[0];
   if (scene.isDisposed || !take || !skeleton || !asset.meshes[0]) {

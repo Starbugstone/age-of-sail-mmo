@@ -73,3 +73,14 @@ export {
 } from './syncClient';
 export { evaluatePlan, planEndMs, type PlanPath, type TrajectoryPose } from './trajectory';
 export { DEFAULT_TUNING, resolveTuning, type NetSyncTuning } from './tuning';
+export {
+  krakenReport,
+  isKrakenReceipt,
+  type KrakenWindow,
+  type KrakenPass,
+  type KrakenBattle,
+  type KrakenReport,
+  type KrakenAction,
+  type KrakenOrder,
+  type KrakenReceipt,
+} from './kraken';

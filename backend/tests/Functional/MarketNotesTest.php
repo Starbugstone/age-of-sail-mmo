@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Captain\CaptainRoster;
 use App\Economy\LedgerAudit;
+use App\Kraken\Schedule;
 use App\Market\MarketBook;
 use App\Market\MarketNotes;
 use App\Market\MarketRefusal;
@@ -302,6 +303,7 @@ final class MarketNotesTest extends WebCase
 
     public function testRumoursUseOnlyThisAccountsObservedStock(): void
     {
+        static::mockTime('@'.intdiv(self::NOW, 1000));
         $owner = (int) $this->user('Reader')->getId();
         $other = (int) $this->user('Other')->getId();
         $book = $this->book();
@@ -312,13 +314,44 @@ final class MarketNotesTest extends WebCase
         $grain['quote']['cause'] = 'The harvest failed.';
         $book->write($owner, $port, self::NOW + 1, 'hail', 'Swift', ['grain' => $grain]);
         $tavern = static::getContainer()->get(Tavern::class);
-        self::assertSame([], $tavern->hear(self::PORT, $other));
-        $heard = $tavern->hear(self::PORT, $owner);
+        // A public sighting is audible to both accounts. Only the reader
+        // who observed Piran's grain shortage hears the private report.
+        $public = $tavern->hear(self::PORT, $other);
+        self::assertStringNotContainsString('Piran', implode(' ', $public));
+        $heard = array_values(array_diff($tavern->hear(self::PORT, $owner), $public));
         self::assertCount(1, $heard);
         self::assertStringContainsString('Piran', $heard[0]);
         self::assertStringContainsString('grain', $heard[0]);
         self::assertMatchesRegularExpression('/short of|shortage of|running low on|hard to find/', $heard[0]);
         self::assertStringEndsWith(' The harvest failed.', $heard[0]);
+    }
+
+    public function testOnlyLocalTavernsAnnounceTheHuntAndVictorySilencesTheRumour(): void
+    {
+        $schedule = static::getContainer()->get(Schedule::class);
+        // One of the first two hours of a UTC day, announced the preceding evening.
+        $window = $schedule->window(63000);
+        $nearby = match ($window['name']) {
+            'Northern Adriatic' => self::PORT,
+            'Ionian Sea' => 'gn-2525505',
+            'Gulf of Lion' => 'gn-3129007',
+            'Cretan Sea' => 'gn-253305',
+            default => self::fail('Select a nearby tavern for '.$window['name']),
+        };
+        $far = self::PORT === $nearby ? 'gn-3129007' : self::PORT;
+        $clock = static::mockTime('@'.intdiv($window['announcedMs'], 1000));
+        $tavern = static::getContainer()->get(Tavern::class);
+        $account = (int) $this->user('Lookout')->getId();
+        $line = $tavern->hear($nearby, $account)[0] ?? '';
+        self::assertStringContainsString('Kraken sighting in the '.$window['name'].', tomorrow from ', $line);
+        self::assertStringNotContainsString('Kraken', implode(' ', $tavern->hear($far, $account)));
+        $clock->sleep(($window['startsMs'] - $window['announcedMs']) / 1000);
+        self::assertStringContainsString('now until', $tavern->hear($nearby, $account)[0] ?? '');
+        $this->db()->insert('encounter', [
+            'starts_ms' => $window['startsMs'], 'ends_ms' => $window['endsMs'],
+            'resolved_ms' => $window['startsMs'], 'state' => '{"result":"victory"}',
+        ]);
+        self::assertStringNotContainsString('Kraken', implode(' ', $tavern->hear($nearby, $account)));
     }
 
     public function testTavernHasNoPrices(): void

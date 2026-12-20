@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Market;
 
+use App\Kraken\EncounterStore;
+use App\Kraken\Schedule;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
 
@@ -12,7 +14,7 @@ final class Tavern
     /** @var array{food:array{harbourKm:int,urgentPercent:int,warningPercent:int,warningHours:int,urgentHours:int,hours:int,maxPorts:int,tavernLimit:int},radiusKm:int,properNames:list<string>,articleRegions:list<string>,forecasts:array<string,string>,active:list<string>,due:list<string>,short:list<string>,glut:list<string>} */
     private array $templates;
 
-    public function __construct(string $sharedDataDir, private readonly MarketBook $book, private readonly WorldMap $world, private readonly ClockInterface $clock, private readonly MarketRules $rules, private readonly PortMarket $market)
+    public function __construct(string $sharedDataDir, private readonly MarketBook $book, private readonly WorldMap $world, private readonly ClockInterface $clock, private readonly MarketRules $rules, private readonly PortMarket $market, private readonly ?Schedule $kraken = null, private readonly ?EncounterStore $encounters = null)
     {
         $this->templates = json_decode((string) file_get_contents($sharedDataDir.'/economy/rumours.json'), true, 8, JSON_THROW_ON_ERROR);
     }
@@ -23,6 +25,12 @@ final class Tavern
         $tick = $this->rules->tick($this->clock->now()->getTimestamp());
         $lines = $this->eventsAt($port, $tick, $this->rules);
         $here = $this->world->settlement($port)['pos'] ?? throw new MarketRefusal('port_unknown', 'Unknown port.');
+        $now = (int) $this->clock->now()->format('Uv');
+        $rumour = $this->kraken?->rumour($here['x'], $here['z'], $now);
+        $window = $this->kraken?->visible($now);
+        if ($rumour && $window && !$this->encounters?->resolved($window['startsMs'])) {
+            array_unshift($lines, $rumour);
+        }
         foreach ($this->book->entries($account) as $id => $entry) {
             if (count($lines) >= 3) {
                 break;
