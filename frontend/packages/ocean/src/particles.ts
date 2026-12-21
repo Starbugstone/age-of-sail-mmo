@@ -102,8 +102,10 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     float fold=crests.x+.105*dot(wind,n.xz);
     float spill=smoothstep(.058,.155,fold)*smoothstep(.06,.68,depth);
     p=vec3(origin.x,0.,origin.y)+displacement;
-    float launch=(2.4+2.65*seed)*(.68+.45*amount);
-    p.xz+=wind*(.9*age+.19*windSpeed*age*age)+vec2(wind.y,-wind.x)*(hash(id+3.)-.5)*1.95;
+    float gust=smoothstep(.24,.60,amount)*spill;
+    float launch=(2.4+2.65*seed)*(.68+.45*amount)+1.2*gust;
+    float driftRate=(.19+.13*gust)*windSpeed;
+    p.xz+=wind*(.9*age+driftRate*age*age)+vec2(wind.y,-wind.x)*(hash(id+3.)-.5)*1.95;
     p.y+=.045+age*(launch-4.905*age);
     // Two wisps and two beads per site. Stretch along the projected
     // flight path, losing the stretch when looking into the wind.
@@ -113,12 +115,12 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     vec3 right=vec3(viewDir.z,0.,-viewDir.x);
     right=length(right)>.001?normalize(right):vec3(1.,0.,0.);
     vec3 up=cross(viewDir,right);
-    vec2 drift=wind*(.9+.38*windSpeed*age);
+    vec2 drift=wind*(.9+2.*driftRate*age);
     vec3 velocity=vec3(drift.x,launch-9.81*age,drift.y);
     vec2 motion=vec2(dot(right,velocity),dot(up,velocity));
     float rate=length(motion);
     vec2 axis=motion/max(1.,rate);
-    float radius=mix(.018+.025*seed,.22+.16*seed+.21*t,mist);
+    float radius=mix(.018+.025*seed,.22+.16*seed+.21*t,mist)*(1.+gust*(.5+.7*mist));
     vec2 streak=radius*uv+axis*dot(axis,uv)*min(rate,6.)*mix(.006,.078,mist);
     p+=right*streak.x+up*streak.y;
     sprayUV=vec2(seed,hash(id+28.))+.31*uv;

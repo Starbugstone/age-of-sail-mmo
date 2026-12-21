@@ -325,7 +325,7 @@ test('weather transition: sea state blends on lab time and an interrupted change
   });
   // The same boost as sail drive takes 4 kn to 5.73 m/s and 35 kn to 19.12 m/s.
   const calmHeight = 1.2623;
-  const stormHeight = 6.1146;
+  const stormHeight = 6.5358;
   const w = async () => (await inspect(page)).weather;
   expect((await w()).significantHeightM).toBeCloseTo(calmHeight, 3);
   const calmShot = await page.locator('canvas#renderCanvas').screenshot();

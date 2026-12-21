@@ -1112,6 +1112,7 @@ export async function startLab(
     }
     const alongside = foe?.boardAt && !foe.outcome ? foe.grapple?.side : undefined;
     rig.setHelmInset(state.ui.hudVisible && !state.ui.ashore ? state.ui.helmInset : 0);
+    rig.significantHeightM = climate.weather.significantHeightM;
     rig.update(
       dtSec,
       motion.pos.x,

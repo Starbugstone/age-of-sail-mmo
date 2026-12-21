@@ -626,6 +626,12 @@ ${bedLightGLSL}
   deep*=mix(vec3(1.),${cloudShadowLook.seaBody},cloudDim);
   reflected*=1.-${cloudShadowLook.seaSky}*cloudDim;
   vec3 color=mix(deep,reflected,fresnel);
+  // Under a low ceiling even the sky reflection is dark. Let a raised
+  // shoulder catch diffuse light while the hollow beneath stays in shade.
+  float heavySea=seaRoom*smoothstep(.33,.51,breaking);
+  float relief=heavySea*(1.-openWater)*(.36+.64*overcast);
+  color*=1.+relief*(.85*shoulder-.47);
+  color+=vec3(.036,.122,.136)*relief*day*shoulder*smoothstep(.005,.15,ridge);
   #ifdef WATER_HIGH
   // Near the horizon a single pixel covers several wind ripples. Average
   // the most oblique reflections toward the half-sky, half-water return
@@ -697,6 +703,10 @@ ${bedLightGLSL}
   float fragments=smoothstep(.24,.68,.44*longRipple.b+.33*chop.b+.23*swell.g+.12*tear);
   float breakUp=(.08+.92*section)*(.24+.94*fragments);
   float stormWeight=smoothstep(.26,.65,breaking);
+  // Carry a spilling edge across the highest compressed shoulders, leaving
+  // the lower crossing waves and the gaps between breakers clear.
+  float breaker=heavySea*smoothstep(.57,.84,shoulder)*smoothstep(.06,.145,ridge+.05*tear);
+  breakUp+=breaker*(.45+.65*runs);
   // Only steep, actively folding sections throw a second torn edge.
   float spillPatch=smoothstep(.032,.105,collapse)*runs*fragments*stormWeight;
   breakUp+=.62*spillPatch*(.38+.62*section);
@@ -737,6 +747,7 @@ ${bedLightGLSL}
   float distantFoam=(tips+.77*rolls)*(.085+.71*holes+.26*strands)*(.17+1.25*family)*breaks;
   distantFoam*=smoothstep(.1,3.,depth);
   whitecaps=mix(whitecaps,distantFoam,smoothstep(65.,270.,dist));
+  whitecaps*=1.+relief*(1.55*shoulder-.75);
   #ifdef WATER_MEDIUM
   color+=.035*wake.a*(1.-wakeGloss)*skyPacket;
   #endif

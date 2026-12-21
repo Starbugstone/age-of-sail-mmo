@@ -110,6 +110,7 @@ export class CameraRig {
   /** Turn with the ship's heading (`cameraFollowsHeading`). Off, the yaw holds where it is. */
   followHeading = true;
   reducedMotion = false;
+  significantHeightM = 0;
   private heldYaw: number | null = null;
   private readonly target = new Vector3();
   private heave = 0;
@@ -231,10 +232,15 @@ export class CameraRig {
     const radius = CLOSE_RADIUS_M * RADIUS_RATIO ** z;
     const chase = 1 - clamp(z / CHASE_END_ZOOM, 0, 1);
     const lowAngle = chase * chase * (3 - 2 * chase);
-    const beta = 1.36 - 0.08 * z + 0.16 * lowAngle;
-    let lift = 6.5 + 32.5 * z - (1.1 + 16 * z) * lowAngle;
     const turn = this.snapNext ? 1 : 1 - Math.exp(-dtSec / (this.reducedMotion ? 2.5 : 0.75));
     this.sailingFocus += (Number(!tracking) - this.sailingFocus) * turn;
+    // See across rough water at sailing distance. Follow the blended sea state,
+    // never individual crests, and keep both deck and overview framing fixed.
+    const sea = ease(clamp((this.significantHeightM - 3) / 2, 0, 1));
+    const band = ease(clamp(1 - Math.abs(z / SAILING_ZOOM - 1), 0, 1));
+    const drop = this.reducedMotion ? 0 : sea * band * this.sailingFocus;
+    const beta = 1.36 - 0.08 * z + 0.16 * lowAngle + 0.105 * drop;
+    let lift = 6.5 + 32.5 * z - (1.1 + 16 * z) * lowAngle - 2.35 * drop;
     if (this.helmDrop) {
       // Lower the whole orbit, preserving the horizon angle, lens and picking rays.
       // Ease back to the original eye height at both ends of the sailing zoom.
