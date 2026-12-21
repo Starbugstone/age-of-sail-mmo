@@ -355,14 +355,20 @@ describe('merchant lookouts', () => {
   });
 
   it.each([
-    [0, 344],
-    [1e-6, 344],
-    [0.05, 344],
-    [0.1, 164],
-    [0.2, 164],
+    [0, 344, 10],
+    [1e-6, 344, 10],
+    [0.05, 344, 10],
+    [0.1, 164, 10],
+    [0.2, 164, 10],
+    // At first sight the brig is already alongside, with a bank on the near side.
+    [1, 74, 30],
+    [0.6, 74, 144],
+    // Sailing against the convoy, the brig can box a follower in behind the leader.
+    [0.2, 254, 10],
+    [0.6, 254, 30],
   ] as const)(
-    'keeps the convoy clear of a beam-on brig at %s m/s heading %i° beyond the Monaco cut',
-    (speed, heading) => {
+    'steers all four Monaco coasters clear of a brig at %s m/s heading %i° at %i Hz',
+    (speed, heading, hz) => {
       const pilots = new MerchantPilots(coast);
       const brigCourse = own(0, speed, (heading * Math.PI) / 180);
       const plans = [
@@ -373,9 +379,11 @@ describe('merchant lookouts', () => {
       ] as const;
       let last: RemoteSample[] = [],
         gap = Infinity,
+        drift = 0,
+        opacity = 1,
         step = 0;
-      for (let ms = 7000; ms <= 46000; ms += 100) {
-        // The brig crosses the fairway as the coasters reach the breakwater.
+      for (let ms = 7000; ms <= 46000; ms += 1000 / hz) {
+        // All courses pass the same point as the coasters reach the breakwater.
         const travelled = ((ms - 27000) / 1000) * speed * VOYAGE_SCALE;
         const me = {
           ...brigCourse,
@@ -387,9 +395,11 @@ describe('merchant lookouts', () => {
         const lanes = plans.map(([slot, elapsed, pace]) =>
           trafficSample({ route: 250, slot, startMs: -elapsed, sampleMs: 0, pace }, { x: 0, z: 0 }, ms),
         );
-        const ships = pilots.advance(lanes, me, brig, [], 0.1).map((s) => fendOff(coast, s, me, brig));
+        const ships = pilots.advance(lanes, me, brig, [], 1 / hz).map((s) => fendOff(coast, s, me, brig));
         for (const [i, ship] of ships.entries()) {
           gap = Math.min(gap, -penetration(ship, me));
+          drift = Math.max(drift, distance(ship, lanes[i]!));
+          opacity = Math.min(opacity, ship.opacity);
           if (last[i]) step = Math.max(step, distance(last[i], ship));
           for (const other of ships.slice(0, i)) gap = Math.min(gap, hullGap(ship, other));
           expect(coast.clearLeg(lanes[i]!, ship, 30)).toBe(true);
@@ -397,7 +407,9 @@ describe('merchant lookouts', () => {
         last = ships;
       }
       expect(gap).toBeGreaterThan(1);
-      expect(step).toBeLessThan(1.5);
+      expect(drift).toBeLessThan(34.001);
+      expect(opacity).toBe(1);
+      expect(step).toBeLessThan(15 / hz);
     },
   );
 

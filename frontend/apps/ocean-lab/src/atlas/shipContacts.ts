@@ -25,6 +25,10 @@ const shoreM = 30;
 const lookAheadSec = 14;
 const approachM = 10;
 
+function crossingCourse(a: number, b: number) {
+  return Math.abs(Math.cos(a - b)) < 0.85;
+}
+
 function chartSpeed(ship: RemoteSample) {
   return ship.moving ? ship.v * (ship.kind === 'npc' && !ship.duel ? 1 : VOYAGE_SCALE) : 0;
 }
@@ -103,7 +107,7 @@ export function fendOff<T extends RemoteSample & Scheduled & { berth?: Vec2 }>(
   const v = chartSpeed(ship);
   const dx = v * Math.sin(ship.h) - speed * Math.sin(own.headingRad);
   const dz = v * Math.cos(ship.h) - speed * Math.cos(own.headingRad);
-  const across = v > 0.1 && Math.abs(Math.cos(ship.h - own.headingRad)) < 0.85;
+  const across = v > 0.1 && crossingCourse(ship.h, own.headingRad);
   if (!across && penetration <= 0) return ship;
   const track = across ? Math.atan2(dx, dz) : own.headingRad;
   const x = Math.cos(track),
@@ -221,7 +225,8 @@ function encounter(a: Vessel, b: Vessel) {
     a.fairway && b.actorId >= 0
       ? { x: b.x + Math.sin(b.h) * b.v * time, z: b.z + Math.cos(b.h) * b.v * time }
       : undefined;
-  return { x, z, time, miss, room, side, id: b.actorId, crossing };
+  const parallel = !!crossing && !crossingCourse(a.h, b.h);
+  return { x, z, time, miss, room, side, id: b.actorId, crossing, parallel };
 }
 
 type Helm = { x: number; z: number; h: number; obstacle?: number; side?: number; berth?: Vec2 };
@@ -283,6 +288,7 @@ export class MerchantPilots {
     const traffic = lanes.map(vessel);
     const fixed = [me, ...players.filter((s) => s.opacity > 0.5 && HULLS[s.hullId]).map(vessel)];
     const fleet = [...fixed, ...traffic];
+    const passingInFile = new Set<number>();
     const samples = lanes.map((lane, i) => {
       if (lane.duel) {
         this.helm.delete(lane.actorId);
@@ -329,6 +335,7 @@ export class MerchantPilots {
       let x = berth?.x ?? 0,
         z = berth?.z ?? 0;
       if (risk) {
+        if (risk.parallel) passingInFile.add(a.actorId);
         const across = drift ? drift.x * risk.x + drift.z * risk.z - risk.miss : 0;
         const preferred =
           last?.obstacle === risk.id && last.side ? last.side : Math.abs(across) > 0.5 ? Math.sign(across) : risk.side;
@@ -380,7 +387,7 @@ export class MerchantPilots {
       this.helm.set(lane.actorId, { x, z, h, obstacle: risk?.id, side: risk?.side, berth });
       return { ...lane, ...pos, h, v, moving: v > 0.1 };
     });
-    this.spacing.apply(this.world, lanes, samples, fixed, dt);
+    this.spacing.apply(this.world, lanes, samples, fixed, passingInFile, dt);
     return spaceFleet(this.world, samples, { players });
   }
 }

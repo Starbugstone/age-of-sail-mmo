@@ -53,13 +53,13 @@ export function clearOffset(world: Water, lane: Vec2, x: number, z: number) {
 
 // Every correction must be reachable from the original timed position, even
 // after a pilot has already changed course for an obstacle.
-function move(world: Water, p: Pilot, x: number, z: number, restoring = false) {
+function move(world: Water, p: Pilot, x: number, z: number, clipToWater = false) {
   const dx = p.body.x + x - p.lane.x,
     dz = p.body.z + z - p.lane.z;
   let scale = limitM / Math.max(limitM, Math.hypot(dx, dz));
-  if (restoring) scale *= clearOffset(world, p.lane, dx * scale, dz * scale);
+  if (clipToWater) scale *= clearOffset(world, p.lane, dx * scale, dz * scale);
   const to = { x: p.lane.x + dx * scale, z: p.lane.z + dz * scale };
-  if (!restoring && !world.clearLeg(p.lane, to, shoreM)) return false;
+  if (!clipToWater && !world.clearLeg(p.lane, to, shoreM)) return false;
   p.body = { ...p.body, ...to };
   return true;
 }
@@ -99,7 +99,14 @@ export class MerchantSpacing {
     this.offsets.clear();
   }
 
-  apply<T extends Sample>(world: Water, lanes: readonly T[], samples: T[], fixed: readonly Obstacle[], dt: number) {
+  apply<T extends Sample>(
+    world: Water,
+    lanes: readonly T[],
+    samples: T[],
+    fixed: readonly Obstacle[],
+    passingInFile: ReadonlySet<number>,
+    dt: number,
+  ) {
     const group: Pilot[] = [];
     for (const [index, lane] of lanes.entries()) {
       if (!isMerchant(lane)) continue;
@@ -142,15 +149,16 @@ export class MerchantSpacing {
           const { penetration, nx, nz } = contact(b.body, a.body);
           const change = penetration + gapM;
           if (change < 0.015) continue;
-          // On first sight, open a gap along a convoy's course before
-          // resolving sideways pressure. Leave turning ships free to pass.
+          // Open a gap along the course on first sight. When passing a
+          // parallel hull, give the convoy two passes to keep its order
+          // before letting a follower squeeze alongside the leader.
+          const forming = k < initial && a.first && b.first;
+          const passing = k < 2 && (passingInFile.has(a.body.actorId) || passingInFile.has(b.body.actorId));
           const x = Math.sin(a.lane.h),
             z = Math.cos(a.lane.h);
           const along = dx * x + dz * z;
           if (
-            k < initial &&
-            a.first &&
-            b.first &&
+            (forming || passing) &&
             a.lane.moving &&
             b.lane.moving &&
             samePassage(a.lane, b.lane) &&
@@ -182,7 +190,18 @@ export class MerchantSpacing {
           const push = penetration + 4;
           if (push <= 0.01) continue;
           const slide = k === 0 && a.lane.fairway && a.lane.moving && passAlongside(world, a, b, nx, nz, push, dt);
-          if (slide || move(world, a, nx * push, nz * push)) moved = true;
+          // Take the available part of the safety margin as the bank opens.
+          // Waiting for all four metres would release the whole turn at once.
+          const easing = k === 0 && !a.first && penetration <= 0;
+          if (slide || move(world, a, nx * push, nz * push, easing)) {
+            moved = true;
+          } else if (a.first && penetration > 0) {
+            // A bank can block the nearer side at spawn. Reflect the clear
+            // position across the captain before drawing the new group.
+            const across = nx * (a.body.x - b.x) + nz * (a.body.z - b.z);
+            const reverse = push + 2 * across;
+            if (move(world, a, -nx * reverse, -nz * reverse)) moved = true;
+          }
         }
       }
       if (!moved) break;
