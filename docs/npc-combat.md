@@ -123,7 +123,7 @@ The pursuit tests also cover the turn near the limit of gun range. In one case a
 
 ### Hull and shipyard trials on 21 December 2026
 
-In the local shared sea, a brig that refused Bloody Viper's toll and held position fell from 100 hull to zero. The result showed a defeat and an emergency patch to 35. The ship still had 35 after rejoining. A second trial starting at 35 took the brig to 23, then 11, then zero. The crew patched it back to 35 without spending silver.
+In the local shared sea, a brig that refused Bloody Viper's toll and held position fell from 100 hull to zero. The result showed a defeat and an emergency patch to 35. The ship still had 35 after rejoining. A second trial starting at 35 took the brig to 23, then 11, then 7 and finally zero. The crew patched it back to 35 without spending silver.
 
 At Venice, the first shipwright order raised a brig from 35 to 37 for two silver. Replaying the order after dropping the first reply left 74 of its original 76 silver. Finishing the repairs left 11. The second captain restored 42 points with 42.40 silver, rejoined at 77 hull and kept 0.40 silver.
 

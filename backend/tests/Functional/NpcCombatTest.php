@@ -238,8 +238,31 @@ final class NpcCombatTest extends WebCase
         self::assertSame(5, (int) $db->fetchOne("SELECT hull_damage FROM captain_ship_item WHERE item_id = 'hero-merchant'"));
 
         $db->update('captain_ship_item', ['hull_damage' => 0], ['item_id' => 'hero-merchant']);
-        self::assertSame(1, $store->cleanup($now));
+        self::assertSame(0, $store->cleanup($now));
+        self::assertSame(1, $store->cleanup($now + 3600001));
         self::assertSame(24, (int) $db->fetchOne("SELECT hull_damage FROM captain_ship_item WHERE item_id = 'hero-merchant'"));
+    }
+
+    public function testAnEntireBatchOfMismatchesCannotBlockLaterReplays(): void
+    {
+        $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        $id = $this->refuse()['id'];
+        $db = $this->db();
+        $db->update('captain_ship_item', ['hull_damage' => 5], ['item_id' => 'hero-merchant']);
+        // Fill the oldest batch with copies of the same unrecoverable record.
+        for ($i = 1; $i < 25; ++$i) {
+            $db->executeStatement('INSERT INTO duel (challenger_id, expires_ms, state)
+                SELECT challenger_id, expires_ms, state FROM duel WHERE id = ?', [$id]);
+        }
+        $db->executeStatement('INSERT INTO duel (challenger_id, expires_ms, resolved_ms, state)
+            SELECT challenger_id, expires_ms + 1, expires_ms, state FROM duel WHERE id = ?', [$id]);
+        $this->clock->sleep(172800);
+        $now = (int) $this->clock->now()->format('Uv');
+        $store = self::getContainer()->get(DuelStore::class);
+        self::assertSame(0, $store->cleanup($now));
+        self::assertSame(1, $store->cleanup($now + 60000));
+        self::assertSame(25, (int) $db->fetchOne('SELECT COUNT(*) FROM duel WHERE resolved_ms IS NULL AND expires_ms < ?', [$now]));
+        self::assertSame(5, (int) $db->fetchOne("SELECT hull_damage FROM captain_ship_item WHERE item_id = 'hero-merchant'"));
     }
 
     public function testAnOlderPursuitKeepsTheOriginalTemporaryDamageTerms(): void

@@ -164,7 +164,7 @@ After filtering by distance and capping the roster, sync reads exterior wear for
 
 If the owner never returns, cron checks at most 25 expired records. Each unresolved pursuit gets a short transaction locking its actor before the duel, skipping busy actors. It advances the stored plans only through the earliest fight limit or lease expiry and settles the same way as rejoin. Pruning can then remove the finished replay. A crash between settlement and pruning leaves a finished fight for the next run.
 
-If the owned hull no longer matches the recorded starting condition, cron rolls back that pursuit, logs its ID and continues with the other replays. Reconcile the item and the pursuit against the captain's receipts before retrying. The next run retries the retained record.
+If the owned hull no longer matches the recorded starting condition, cron rolls back that pursuit, logs its ID and continues with the other replays. Reconcile the item and the pursuit against the captain's receipts. Cron defers failed records for an hour so even a full batch of failures cannot starve later replays. Only the expired replay index moves, to 23 hours before the run. The fight times in the saved state stay intact, the fight remains expired and a rejoin can retry settlement immediately.
 
 A [repair order](../docs/api.md#hull-condition-and-repairs) locks the captain, checks a possible replay, then locks the movement actor, voyage, items and cargo as for a refit. It reads the exact condition and revision again under lock. One commit covers the owned hull, purse, permanent receipt and ledger debit. Port stock and sailing plans stay unchanged. A competing quote uses its own command ID and fails if another repair reached the hull first.
 

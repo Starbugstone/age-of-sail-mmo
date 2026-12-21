@@ -143,6 +143,7 @@ final class DuelStore
             [$cutoff],
         );
         $ready = [];
+        $retry = [];
         foreach ($rows as $row) {
             $id = (int) $row['id'];
             try {
@@ -151,9 +152,18 @@ final class DuelStore
                     $ready[] = $id;
                 }
             } catch (\UnexpectedValueException $e) {
-                // Leave this record intact for recovery. Database failures still surface.
+                $retry[] = $id;
                 $this->logger->error('Could not settle abandoned pursuit {id}. Retained for recovery.', ['id' => $id, 'exception' => $e]);
             }
+        }
+
+        if ($retry) {
+            // Move failed replays out of the oldest batch for an hour. They
+            // remain expired. The actual fight times live in the untouched state.
+            $this->db->executeStatement(
+                'UPDATE duel SET expires_ms = ? WHERE id IN (?) AND expires_ms < ? AND resolved_ms IS NULL AND defender_id IS NULL',
+                [$cutoff + 3600000, $retry, $cutoff], [ParameterType::INTEGER, ArrayParameterType::INTEGER, ParameterType::INTEGER],
+            );
         }
 
         return !$ready ? 0 : (int) $this->db->executeStatement(
