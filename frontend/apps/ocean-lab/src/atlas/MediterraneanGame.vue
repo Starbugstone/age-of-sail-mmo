@@ -305,15 +305,12 @@ const challenger = computed(() => {
   return nearby.find((crew) => !safe.value.includes(crew.id) && challengeTarget(crew, nearby, flag) === 'you');
 });
 const warningUntil = ref(0);
-watch(
-  [() => challenger.value?.id, showDuel],
-  ([id, inDuel], [previous]) => {
-    // Rejoining a result can bring the old patrol back into sight. Don't
-    // uncover its challenge in the spot where the captain tapped Dismiss.
-    warningUntil.value =
-      id && id !== previous && !inDuel && ship.value && !contactsOpen.value ? ship.value.utcMs + 8000 : 0;
-  },
-);
+watch([() => challenger.value?.id, showDuel], ([id, inDuel], [previous]) => {
+  // Rejoining a result can bring the old patrol back into sight. Don't
+  // uncover its challenge in the spot where the captain tapped Dismiss.
+  warningUntil.value =
+    id && id !== previous && !inDuel && ship.value && !contactsOpen.value ? ship.value.utcMs + 8000 : 0;
+});
 const incoming = computed(() => ship.value?.contacts.find((c) => c.hailing));
 const pirates = computed(() => ship.value?.contacts.filter((c) => c.passage?.faction === 'Pirates').length ?? 0);
 const shipsLabel = computed(

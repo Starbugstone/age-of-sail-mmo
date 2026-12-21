@@ -121,6 +121,14 @@ In a local trial with one-second polls, the empty unarmed starter began 160 m fr
 
 The pursuit tests also cover the turn near the limit of gun range. In one case a merchant starts 394 m ahead, crosses 395 m during the turn and still takes fire. In another the merchant pulls beyond 450 m before the guns bear and the pirate gives chase without firing. A third recreates a pirate losing ground at 404 m as the merchant rows into a headwind.
 
+### Hull and shipyard trials on 21 December 2026
+
+In the local shared sea, a brig that refused Bloody Viper's toll and held position fell from 100 hull to zero. The result showed a defeat and an emergency patch to 35. The ship still had 35 after rejoining. A second trial starting at 35 took the brig to 23, then 11, then zero. The crew patched it back to 35 without spending silver.
+
+At Venice, the first shipwright order raised a brig from 35 to 37 for two silver. Replaying the order after dropping the first reply left 74 of its original 76 silver. Finishing the repairs left 11. The second captain restored 42 points with 42.40 silver, rejoined at 77 hull and kept 0.40 silver.
+
+We checked the deck in Edge on an RTX 2060, including an emulated 390 × 844 phone layout. At 35 hull, three hands secured lines, switched to handling canvas on a sail order and resumed securing once the sails were set. A separate observer saw the smoke and received only the exterior wear band. Reduced motion kept the damage visible while suppressing smoke and the hauling animation. Low quality omits the crew.
+
 ### Browser trial on 20 December 2026
 
 The local shared server ran against a separate MariaDB database. We tested in Edge at 1440 × 900 on an RTX 2060. The brig fired 17 rounds in ten orders, opening two powder kegs and two crates of shot. Bloody Viper turned away at 28 hull and took another hit while withdrawing. The result was a victory with 40 hull remaining. The ledger audit matched all 17 rounds. In two other encounters an allied escort hit the pursuing pirate, then a different escort fired on a captain demanding tribute.
