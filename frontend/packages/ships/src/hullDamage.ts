@@ -36,7 +36,7 @@ float timberScar(vec3 delta, float wear, float onset) {
   return length(delta) + 2.4 * (1. - growth) - .55 * wear;
 }
 
-vec3 batteredTimber(vec3 paint, float wear) {
+vec3 batteredTimber(vec3 paint, float wear, float pixelM) {
   vec3 p = vLoft;
   float side = sign(p.x);
   p.x = abs(p.x);
@@ -55,19 +55,28 @@ vec3 batteredTimber(vec3 paint, float wear) {
   float rail = timberScar((flank - vec3(3.56, 4.73, -10.2)) * vec3(1.42, 1.45, .73), wear, .18);
   rail = min(rail, timberScar((flank - vec3(2.05, 4.07, 12.35)) * vec3(1.7, 1.6, .82), wear, .49));
   d = min(d, rail);
-  float across = p.z < -13. ? p.x : p.z;
-  float grain = p.y * 3.7 - across * across * .023;
+  // Follow the sheer into the transom. Continuous streaks feather the char
+  // along the wood without stamping a grid onto the rail or the hatch covers.
+  float across = p.z + vLoft.x * (1. - smoothstep(-14., -11.5, p.z));
+  // Keep the cut through each individual rail continuous along its length.
+  // High-frequency variation there would strand slivers in mid-air.
+  float fracture = sin(17. * p.y + p.x + 1.4 * p.z);
+  if (rail + .08 * fracture + .04 * sin(61. * p.y + 7. * p.x) < .25) discard;
+  float grain = p.y * 3.7 - p.z * p.z * .023 + p.x * .64;
   float shear = sin(grain * 2.1 + across * 4.4);
-  float plank = fract(52.982 * fract(floor(grain) * .06711 + floor(across * .67) * .00584));
-  float chip = .13 * sin(grain * 6. + across + shear) + .06 * sin(grain * 17. - across * 2.7);
-  chip += .12 * shear + .09 * sin(across * 11. + grain * 2.);
-  float split = chip + .42 * (plank - .5);
-  if (rail + .55 * split < .25) discard;
-  float edge = d + split;
-  float soot = 1. - smoothstep(.5, 2.05, d + split * .58);
-  float raw = 1. - smoothstep(.015, .24, abs(edge - .59));
-  float cavity = 1. - smoothstep(.24, .54, edge);
-  vec3 timber = mix(paint * (1. - .92 * soot), vec3(.5, .235, .082) * (.19 + .52 * plank + .16 * shear), raw);
-  return mix(timber, vec3(.006, .003, .002) + paint * (.13 * plank), cavity);
+  float plank = sin(grain * 5.3 + .7 * across + .83 * shear);
+  float fine = 1. - smoothstep(.012, .065, pixelM);
+  float fibre = sin(grain * 17. - across * 2.7 + 1.6 * plank);
+  float splinter = .17 * plank + .11 * shear + .08 * sin(across * 9. + grain * 2.);
+  float flake = sin(across * 14. + p.x * 17. + 1.7 * shear) * sin(grain * 5. - across * 8. + plank);
+  splinter += fine * (.095 * fibre + .046 * sin(grain * 39. + across * 6. + 2. * fibre) + .094 * flake);
+  float edge = d + splinter;
+  float soot = 1. - smoothstep(.26, 2.05, d + splinter * .54);
+  float raw = 1. - smoothstep(.01, .27 + min(.18, pixelM), abs(edge - .59));
+  float cavity = 1. - smoothstep(.18, .64, edge);
+  vec3 charred = paint * (1. - soot * (.84 - .07 * plank - .056 * fine * flake));
+  vec3 oak = vec3(.36, .17, .062) * (.51 + .19 * shear + .19 * plank + .1 * fine * fibre);
+  vec3 timber = mix(charred, oak, raw * (.64 + .24 * plank));
+  return mix(timber, vec3(.007, .004, .003) + paint * (.084 + .05 * plank), cavity);
 }
 `;

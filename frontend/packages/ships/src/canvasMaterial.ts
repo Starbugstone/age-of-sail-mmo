@@ -95,8 +95,10 @@ const canvas = `
       normalW = normalize(normalW + vec3(0.,1.65,0.) * lift);
     }
   #endif
-  if (battleWear > 0. && vLoft.y < 6.5)
-    surfaceAlbedo = batteredTimber(surfaceAlbedo, battleWear);
+  if (battleWear > 0.) {
+    float pixelM = max(length(dFdx(vLoft)), length(dFdy(vLoft)));
+    if (vLoft.y < 6.5) surfaceAlbedo = batteredTimber(surfaceAlbedo, battleWear, pixelM);
+  }
 #endif
 #endif`;
 

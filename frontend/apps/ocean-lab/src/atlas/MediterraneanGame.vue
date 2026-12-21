@@ -306,9 +306,12 @@ const challenger = computed(() => {
 });
 const warningUntil = ref(0);
 watch(
-  () => challenger.value?.id,
-  (id) => {
-    if (id && ship.value && !contactsOpen.value) warningUntil.value = ship.value.utcMs + 8000;
+  [() => challenger.value?.id, showDuel],
+  ([id, inDuel], [previous]) => {
+    // Rejoining a result can bring the old patrol back into sight. Don't
+    // uncover its challenge in the spot where the captain tapped Dismiss.
+    warningUntil.value =
+      id && id !== previous && !inDuel && ship.value && !contactsOpen.value ? ship.value.utcMs + 8000 : 0;
   },
 );
 const incoming = computed(() => ship.value?.contacts.find((c) => c.hailing));
@@ -1278,6 +1281,7 @@ onBeforeUnmount(() => {
   width: min(24rem, 92vw);
   box-sizing: border-box;
   text-align: center;
+  color: #ffdf9e;
 }
 .toll button {
   min-height: 44px;
@@ -1296,7 +1300,6 @@ onBeforeUnmount(() => {
 .signals .plaque.hail {
   position: static;
   min-height: 44px;
-  color: #ffdf9e;
 }
 .plaque.recover {
   top: 21%;
@@ -1304,7 +1307,6 @@ onBeforeUnmount(() => {
   transform: translateX(-50%);
   min-height: 44px;
   z-index: 4;
-  color: #ffdf9e;
 }
 .berth {
   display: flex;
@@ -1578,11 +1580,16 @@ button {
   flex: 1;
   min-height: 42px;
 }
-button:hover,
 button:active,
 button[aria-pressed='true'] {
   color: #102633;
   background: #ffdc95;
+}
+@media (hover: hover) {
+  button:hover {
+    color: #102633;
+    background: #ffdc95;
+  }
 }
 .map:hover {
   background: #193644;
