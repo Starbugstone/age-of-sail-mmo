@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { foodJournal, foodNewsKey } from './foodNews';
-import { useToll } from './useToll';
+import { useChallengeWarning, useToll } from './useToll';
 import FleetBank from './FleetBank.vue';
 import terms from '@shared/data/economy/factions.json';
 import bank from '@shared/data/economy/bank.json';
@@ -304,13 +304,11 @@ const challenger = computed(() => {
   const flag = playerFaction(standing.reputation);
   return nearby.find((crew) => !safe.value.includes(crew.id) && challengeTarget(crew, nearby, flag) === 'you');
 });
-const warningUntil = ref(0);
-watch([() => challenger.value?.id, showDuel], ([id, inDuel], [previous]) => {
-  // Rejoining a result can bring the old patrol back into sight. Don't
-  // uncover its challenge in the spot where the captain tapped Dismiss.
-  warningUntil.value =
-    id && id !== previous && !inDuel && ship.value && !contactsOpen.value ? ship.value.utcMs + 8000 : 0;
-});
+const warningUntil = useChallengeWarning(
+  () => challenger.value?.id,
+  () => (showDuel.value ? challenge.value?.opponentId : undefined),
+  () => (contactsOpen.value ? undefined : ship.value?.utcMs),
+);
 const incoming = computed(() => ship.value?.contacts.find((c) => c.hailing));
 const pirates = computed(() => ship.value?.contacts.filter((c) => c.passage?.faction === 'Pirates').length ?? 0);
 const shipsLabel = computed(

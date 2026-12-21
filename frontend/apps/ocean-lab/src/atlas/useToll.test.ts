@@ -1,5 +1,37 @@
 import { describe, expect, it, vi } from 'vitest';
-import { useToll } from './useToll';
+import { nextTick, ref } from 'vue';
+import { useChallengeWarning, useToll } from './useToll';
+
+it('dismisses the former opponent but gives a new challenger eight seconds once the helm is clear', async () => {
+  const challenger = ref<number>();
+  const opponent = ref<number>();
+  let now = 10000;
+  const until = useChallengeWarning(
+    () => challenger.value,
+    () => opponent.value,
+    () => now,
+  );
+  challenger.value = -101;
+  await nextTick();
+  expect(until.value).toBe(18000);
+  opponent.value = -101;
+  await nextTick();
+  expect(until.value).toBe(0);
+  opponent.value = undefined;
+  await nextTick();
+  expect(until.value).toBe(0);
+
+  // On rejoin the result can load before the nearby ships.
+  opponent.value = -101;
+  await nextTick();
+  challenger.value = -202;
+  await nextTick();
+  expect(until.value).toBe(0);
+  now += 30000;
+  opponent.value = undefined;
+  await nextTick();
+  expect(until.value).toBe(48000);
+});
 
 describe('useToll', () => {
   it('tracks settled demands per patrol so settling a newer patrol does not hide an older open demand', async () => {

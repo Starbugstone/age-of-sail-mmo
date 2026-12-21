@@ -1,8 +1,23 @@
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { newCommandId, read } from './marketRequest';
 import { silver } from './useFactionSignals';
 
 type Demand = { targetId: number; name: string; issuedMs: number; deadlineMs: number; amountMinor: number };
+
+export function useChallengeWarning(
+  challenger: () => number | undefined,
+  panelOpponent: () => number | undefined,
+  helmTime: () => number | undefined,
+) {
+  const until = ref(0);
+  watch([challenger, panelOpponent], ([id, opponent], [, previousOpponent]) => {
+    // Dismiss must not reveal the old opponent's challenge. A different
+    // patrol that arrived behind the result panel still gets its full warning.
+    const now = helmTime();
+    until.value = id && id !== previousOpponent && !opponent && now !== undefined ? now + 8000 : 0;
+  });
+  return until;
+}
 
 export function useToll(pursuit?: (epoch: number, receipt: { duel?: unknown; appliedAtMs?: unknown }) => void) {
   const demand = ref<Demand>();
