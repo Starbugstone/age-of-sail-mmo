@@ -1,11 +1,12 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { hullSeparation, type ShipMotionState } from '@aos/contracts';
+import { angleDelta, hullSeparation, type ShipMotionState } from '@aos/contracts';
 import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
 import shipping from '@shared/data/world/mediterranean/shipping.json';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
 import { Coast, distance, ports } from './geography';
+import { hailRange } from './factions';
 import { MerchantPilots, alongside, fendOff, soloContact, spaceFleet } from './shipContacts';
 import { nearbyContacts, soloTraffic, trafficSample } from './traffic';
 
@@ -44,6 +45,14 @@ function penetration(ship: RemoteSample, owner: ShipMotionState) {
     { id: 'own', hull: brig, state: owner },
     { id: 'other', hull: HULLS[ship.hullId]!, state: { pos: ship, headingRad: ship.h } },
   ).penetration;
+}
+function hullGap(a: RemoteSample, b: RemoteSample) {
+  const body = (s: RemoteSample) => ({
+    id: String(s.actorId),
+    hull: HULLS[s.hullId]!,
+    state: { pos: s, headingRad: s.h },
+  });
+  return -hullSeparation(body(a), body(b)).penetration;
 }
 
 describe('Mediterranean hull contact', () => {
@@ -184,6 +193,158 @@ describe('Mediterranean hull contact', () => {
 });
 
 describe('merchant lookouts', () => {
+  it.each([82689, 5735000 - 82689, 2880000, 5760000])(
+    'rounds the Monaco bends and turns at the quay without snapping or cutting the fairway at %i ms',
+    (event) => {
+      const pilots = new MerchantPilots(coast);
+      const plan = { route: 250, slot: 21, startMs: 30000 - event, sampleMs: 0, pace: 120 };
+      let previous: RemoteSample | undefined;
+      let largest = 0;
+      for (let ms = 0; ms <= 30000; ms += 100) {
+        const lane = trafficSample(plan, { x: 0, z: 0 }, ms);
+        const [ship] = pilots.advance([lane], own(), brig, [], 0.1);
+        expect(distance(ship!, lane)).toBe(0);
+        if (previous) largest = Math.max(largest, Math.abs(angleDelta(previous.h, ship!.h)));
+        if (!ms || ms === 30000) expect(Math.abs(angleDelta(ship!.h, lane.h))).toBeLessThan(0.001);
+        previous = ship;
+      }
+      expect(largest).toBeLessThan(0.031);
+    },
+  );
+
+  it('leaves room between all four equal-speed Monaco coasters as they clear the breakwater', () => {
+    const pilots = new MerchantPilots(coast);
+    const reverse = new MerchantPilots(coast);
+    const me = { ...own(), pos: { x: -664335, z: 638428 } };
+    const origin = { x: 0, z: 0 };
+    const sampleMs = 1790950963000;
+    // Keep the four replayed ships' relative positions and start them at the channel.
+    const replay = [
+      [21, 46440],
+      [7, 49713],
+      [14, 48077],
+      [13, 43168],
+    ] as const;
+    let last: RemoteSample[] = [],
+      closest = Infinity,
+      biggestStep = 0;
+    // At 120% pace the group reaches both bends in the first 45 seconds.
+    for (let ms = 0; ms <= 45000; ms += 100) {
+      const lanes = replay.map(([slot, elapsed]) =>
+        trafficSample({ route: 250, slot, startMs: sampleMs - elapsed, sampleMs, pace: 120 }, origin, sampleMs + ms),
+      );
+      const ships = pilots.advance(lanes, me, brig, [], 0.1);
+      expect(ships).toEqual(reverse.advance([...lanes].reverse(), me, brig, [], 0.1).reverse());
+      for (const [i, ship] of ships.entries()) {
+        expect(ship).toMatchObject({ actorId: lanes[i]!.actorId, passage: lanes[i]!.passage, opacity: 1 });
+        expect(distance(ship, lanes[i]!)).toBeLessThan(35);
+        expect(coast.clearLeg(lanes[i]!, ship, 30)).toBe(true);
+        if (last[i]) biggestStep = Math.max(biggestStep, distance(last[i], ship));
+        for (const other of ships.slice(0, i)) closest = Math.min(closest, hullGap(ship, other));
+      }
+      last = ships;
+    }
+    expect(closest).toBeGreaterThan(3);
+    expect(biggestStep).toBeLessThan(1);
+  });
+
+  it.each(['lateen-coaster', 'hero-merchant'])('separates ten %s hulls even at identical positions', (hullId) => {
+    const group = Array.from({ length: 10 }, (_, i) => npc(0, { actorId: -32001 - i, hullId }));
+    const shown = new MerchantPilots(open).advance(group, own(-400), brig, [], dt);
+    for (const [i, ship] of shown.entries()) {
+      expect(ship.opacity).toBe(1);
+      expect(distance(ship, group[i]!)).toBeLessThan(35);
+      for (const other of shown.slice(0, i)) expect(hullGap(ship, other)).toBeGreaterThan(1);
+    }
+  });
+
+  it('keeps each storm-held ship at its timed hail distance while its drawing makes room', () => {
+    const pilots = new MerchantPilots(open);
+    const me = own();
+    const held = [21, 7, 14, 13].map((slot) =>
+      Object.freeze(
+        npc(0, {
+          actorId: -32001 - slot,
+          hullId: 'lateen-coaster',
+          x: hailRange - 0.6,
+          moving: false,
+          v: 0,
+        }),
+      ),
+    );
+    const drawn = pilots.advance(held, me, brig, [], dt);
+    expect(drawn.some((s) => distance(s, me.pos) > hailRange)).toBe(true);
+    const calls = nearbyContacts(me.pos, held, () => false);
+    expect(calls.map((c) => c.id)).toEqual([-32022, -32015, -32014, -32008]);
+    for (const call of calls) expect(call.range).toBe(hailRange - 0.6);
+  });
+
+  it.each([2880000, 5760000])('holds the convoy apart through unloading and reversal at %i ms', (turn) => {
+    const pilots = new MerchantPilots(coast);
+    const me = { ...own(), pos: { x: -663849, z: 638330 } };
+    const start = 1790951400000;
+    let last: RemoteSample[] = [],
+      jump = 0,
+      closest = Infinity;
+    for (let ms = 0; ms <= 65000; ms += 100) {
+      const lanes = [21, 7, 14, 13].map((slot, i) =>
+        trafficSample(
+          { route: 250, slot, startMs: start - turn + 50000 + i * 4700, sampleMs: start, pace: 120 },
+          { x: 0, z: 0 },
+          start + ms,
+        ),
+      );
+      const ships = pilots.advance(lanes, me, brig, [], 0.1);
+      for (const [i, ship] of ships.entries()) {
+        expect(ship.opacity).toBe(1);
+        expect(coast.clearLeg(lanes[i]!, ship, 30)).toBe(true);
+        if (last[i]) jump = Math.max(jump, distance(last[i], ship));
+        for (const peer of ships.slice(0, i)) closest = Math.min(closest, hullGap(ship, peer));
+      }
+      last = ships;
+    }
+    expect(closest).toBeGreaterThan(1);
+    expect(jump).toBeLessThan(1.5);
+  });
+
+  it('falls into single file when neither side has safe water', () => {
+    const pilots = new MerchantPilots({ clearLeg: (_a, b) => Math.abs(b.x) < 2 });
+    const group = [0, 8, 16, 24].map((z, i) => npc(z, { actorId: -10 - i, hullId: 'lateen-coaster' }));
+    const ships = pilots.advance(group, own(-400), brig, [], dt);
+    for (const [i, s] of ships.entries()) {
+      expect(s.x).toBe(0);
+      expect(s.opacity).toBe(1);
+      expect(distance(s, group[i]!)).toBeLessThan(35);
+      for (const b of ships.slice(0, i)) expect(hullGap(s, b)).toBeGreaterThan(2);
+    }
+  });
+
+  it.each([0, 11])('passes a stationary brig %i m off course without moving it or crossing another hull', (x) => {
+    const pilots = new MerchantPilots(open);
+    const me = { ...own(0, 0, Math.PI / 2), pos: { x, z: 0 } };
+    let last: RemoteSample[] = [],
+      gap = Infinity,
+      step = 0,
+      offset = 0;
+    for (let i = 0; i < 500; i++) {
+      const lanes = [-12, -4, 4, 12].map((dz, j) =>
+        npc(-110 + 0.45 * i + dz, { actorId: -32001 - j, hullId: 'lateen-coaster' }),
+      );
+      const ships = pilots.advance(lanes, me, brig, [], 0.1).map((s) => fendOff(open, s, me, brig));
+      for (const [j, s] of ships.entries()) {
+        gap = Math.min(gap, -penetration(s, me));
+        if (last[j]) step = Math.max(step, distance(s, last[j]));
+        offset = Math.max(offset, distance(s, lanes[j]!));
+        for (const b of ships.slice(0, j)) gap = Math.min(gap, hullGap(s, b));
+      }
+      last = ships;
+    }
+    expect(gap).toBeGreaterThan(1);
+    expect(step).toBeLessThan(1);
+    expect(offset).toBeLessThan(35);
+    expect(me.pos).toEqual({ x, z: 0 });
+  });
+
   it('gives way early to a stopped ship, keeps a safe side and rejoins the timed lane', () => {
     const pilots = new MerchantPilots(open);
     const me = own();

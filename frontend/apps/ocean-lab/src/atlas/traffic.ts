@@ -1,5 +1,5 @@
 import { company, phaseMs, registerName, type Faction } from './fleet';
-import { msToKnots, type Vec2 } from '@aos/contracts';
+import { angleDelta, msToKnots, type Vec2 } from '@aos/contracts';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
 import { VISIBLE_RANGE_M } from '../multiplayer/rosterView';
 import data from '@shared/data/world/mediterranean/shipping.json';
@@ -79,8 +79,25 @@ function patrolPose(route: (typeof routes)[number], id: number, ms: number) {
     v: (2000 * Math.PI * radius) / period,
     moving: true,
     berth: undefined,
+    bow: undefined,
     back: false,
   };
+}
+
+// Turn the bow either side of the mark. The centre and velocity still follow
+// the surveyed segments, even where the inside of a bend is dry land.
+function bend(line: number[][], i: number, at: number, sign: number) {
+  const mark = at - line[i - 1]![2]! < line[i]![2]! - at ? i - 1 : i;
+  const p = line[mark]!;
+  const delta = at - p[2]!;
+  if (Math.abs(delta) >= 3000 || !mark || mark === line.length - 1) return;
+  const a = line[mark - 1]!;
+  const b = line[mark + 1]!;
+  const span = Math.min(3000, (p[2]! - a[2]!) / 2, (b[2]! - p[2]!) / 2);
+  if (Math.abs(delta) >= span || (a[0] === p[0] && a[1] === p[1]) || (b[0] === p[0] && b[1] === p[1])) return;
+  const before = Math.atan2(sign * (p[0]! - a[0]!), sign * (p[1]! - a[1]!));
+  const after = Math.atan2(sign * (b[0]! - p[0]!), sign * (b[1]! - p[1]!));
+  return before + angleDelta(before, after) * (0.5 + delta / (2 * span));
 }
 
 // Both ends include a turnaround. Interpolate the timed fairway, never a chord across land.
@@ -97,6 +114,8 @@ function merchantPose(route: (typeof routes)[number], ms: number) {
   const f = (at - t) / Math.max(1, end - t),
     sign = back ? -1 : 1;
   const moving = route.stops ? ax !== bx || az !== bz : elapsed % trip < run;
+  const h = Math.atan2((bx - ax) * sign, (bz - az) * sign);
+  const bow = !route.stops && !moving ? h + (Math.PI * ((elapsed % trip) - run)) / 25000 : bend(line, i, at, sign);
   // Keep the same berth through the 25 s unloading pause and the reversal.
   const endPoint = route.stops
     ? !moving
@@ -110,7 +129,8 @@ function merchantPose(route: (typeof routes)[number], ms: number) {
   return {
     x: ax + (bx - ax) * f,
     z: az + (bz - az) * f,
-    h: Math.atan2((bx - ax) * sign, (bz - az) * sign),
+    h,
+    bow,
     v: moving ? (1000 * Math.hypot(bx - ax, bz - az)) / Math.max(1, end - t) : 0,
     moving,
     berth: endPoint,
@@ -126,7 +146,7 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   const sampleMs = plan.sampleMs ?? now;
   const scale = (plan.pace ?? 100) / 100;
   const ms = Math.max(0, sampleMs - plan.startMs + Math.floor((now - sampleMs) * scale));
-  const { x, z, h, v, moving, berth, back } =
+  const { x, z, h, v, moving, berth, back, bow } =
     faction === 'Pirates' ? patrolPose(route, id, ms) : merchantPose(route, ms);
   const stops = route.stops;
   const elapsed = ms % (2 * route.trip);
@@ -156,6 +176,7 @@ export function trafficSample(plan: MerchantPlan, origin: Vec2, now: number) {
   };
   return {
     ...sample,
+    fairway: faction === 'Merchants' ? { route: plan.route, elapsed, cycle: 2 * route.trip, bow } : undefined,
     berth: berth ? { x: berth[0]! - origin.x, z: berth[1]! - origin.z } : undefined,
     passage: {
       role: scheduledMerchant ? (route.role ?? role) : role,

@@ -1302,16 +1302,11 @@ export async function sail(
       dispatch(soloTraffic(sim.authoritative().pos, utc), utc);
     }
     const participants = patrol.wanted.length;
-    const fleet = lookouts.advance(
-      patrol.place(
-        lanes.map((lane) => trafficSample(lane, { x: 0, z: 0 }, utc)),
-        utc,
-      ),
-      sim.authoritative(),
-      hull,
-      sharedShips,
-      dtSec,
+    const roster = patrol.place(
+      lanes.map((lane) => trafficSample(lane, { x: 0, z: 0 }, utc)),
+      utc,
     );
+    const fleet = lookouts.advance(roster, sim.authoritative(), hull, sharedShips, dtSec);
     if (participants !== patrol.wanted.length) reconcileFleet(utc);
     let secondsAgo = dtSec + sim.interpolation * FIXED_STEP_SEC;
     if (live && !held && utc >= grippedUntil && (online || !walking))
@@ -1574,7 +1569,8 @@ export async function sail(
     if (now - lastHud > 200) {
       lastHud = now;
       const nearby = nearestPort(m.pos);
-      contacts = nearbyContacts(m.pos, [...fleet, ...sharedShips], (id) => !!session?.hailing(id));
+      // Hails and following use the timed position, before the local pilots make room.
+      contacts = nearbyContacts(m.pos, [...roster, ...sharedShips], (id) => !!session?.hailing(id));
       ui.report(
         (hud = {
           utcMs: utc,

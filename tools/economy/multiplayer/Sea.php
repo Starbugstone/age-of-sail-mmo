@@ -6,11 +6,9 @@ namespace EconomyTrial;
 
 use App\Market\MarketRules;
 use App\Market\SupplyWeather;
-use App\Movement\FleetWeather;
 use App\Movement\Hull;
 use App\Movement\MerchantFleet;
 use App\Movement\MovementData;
-use App\Movement\PassageClock;
 use App\Movement\Pose;
 use App\Movement\Sailing;
 use App\Movement\Shipping;
@@ -94,19 +92,7 @@ final class Sea
                     $id = $call[0];
                     $route = $call[7];
                     if (!isset($clocks[$id])) {
-                        $lane = $catalogue[$route];
-                        $ship = $fleet->generated($route, ($id - 1) % 128, $lane);
-                        $progress = $from;
-                        $frames = [];
-                        foreach ($times as $time) {
-                            $p = Shipping::pose($lane, $ship, $progress);
-                            [$speed, $bearing] = trialWind($this->cell($p['x'], $p['z']), $time);
-                            $sea = $this->chart->rules->seaStateFor($speed)->value;
-                            $rate = FleetWeather::pace($sea, $bearing, $speed, $p['heading']);
-                            $frames[] = pack('JC', $progress, $rate);
-                            $progress += PassageClock::advance($this->step, $rate);
-                        }
-                        $clocks[$id] = new PassageClock($times, $frames);
+                        $clocks += trialClocks($this->chart, $fleet, $route, $catalogue[$route], $times, $this->step);
                     }
                     $call[8] = $clocks[$id];
                 }

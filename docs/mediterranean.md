@@ -128,6 +128,10 @@ The [crossing list](../tools/world/mediterranean/crossings.json) appends Gibralt
 
 Named exports override local supply for grain from Egypt and Sicily, Levant silk, cotton and spices, salt from Trapani, Ibiza and Cagliari, Adriatic and Anatolian timber, wine and olive oil. Circuits specify each leg separately. Prices follow the existing rules.
 
+**Merchant spacing.** The [weather publisher](movement-sync.md#shared-merchants-and-anchoring) gives coasters room to sail even when successive changes of wind bring them together. On the Monaco to Èze shuttle, a replay put four 16 m coasters on a 29 m stretch of the same leg, all making 120% of timetable speed. The [server test](../backend/tests/Functional/FleetWeatherTest.php) starts with those sailing times and checks the next cargo arrival. The [client tests](../frontend/apps/ocean-lab/src/atlas/shipContacts.test.ts) replay the breakwater and both turnarounds.
+
+A local three-day replay used the 1,086 generated routes, [synthetic winds](../tools/economy/weather-trial.php) and 144 half-hourly publications with up to 37 seconds of delay. Sampling each interval six times gave 31,647,456 neighbouring pairs in each run. Pairs on the same route at equal pace and under 3.556 sailing seconds apart fell from 3,425,869 to 5,506. This measures repeated exposure to short gaps along a timetable. It includes storm holds and does not count physical collisions. Merchant cargo calls changed from 542,516 to 541,360. There were no player orders or edited ships in this trial.
+
 **Patrols.** The generated `corsairs.json` lists 80 registry blocks with 659 black flags. These serve trunk routes, their first two ports and lanes with an endpoint within 60 km of Algiers, Tunis, Tripoli or Valletta. Elsewhere former pirate slots take the preceding merchant company. Each lane retains a safe patrol circle for admin reassignments. The original block determines the company after reassignment. Challenges still require more than 12 km from ports and more than 2.5 km from shore.
 
 | Snapshot | Routes | Ships | Median / p90 km | Ports with 0 / 1 / 2 / 3 / 4+ routes | Tiles / route references |

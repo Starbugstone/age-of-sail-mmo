@@ -9,9 +9,10 @@ import {
 import { FIXED_STEP_SEC, HULLS, VOYAGE_SCALE } from '@aos/sailing-model';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
 import type { Coast } from './geography';
+import { isMerchant, MerchantSpacing, samePassage, type Scheduled } from './merchantSpacing';
 
 type Water = Pick<Coast, 'clearLeg'>;
-type Vessel = Vec2 & { actorId: number; h: number; v: number; hull: HullDefinition };
+type Vessel = Vec2 & Scheduled & { actorId: number; h: number; v: number; hull: HullDefinition };
 const reachM = 31;
 const shoreM = 30;
 const lookAheadSec = 14;
@@ -20,9 +21,9 @@ const approachM = 10;
 function chartSpeed(ship: RemoteSample) {
   return ship.moving ? ship.v * (ship.kind === 'npc' && !ship.duel ? 1 : VOYAGE_SCALE) : 0;
 }
-function vessel(ship: RemoteSample): Vessel {
+function vessel(ship: RemoteSample & Scheduled): Vessel {
   const { actorId, x, z, h } = ship;
-  return { actorId, x, z, h, v: chartSpeed(ship), hull: HULLS[ship.hullId]! };
+  return { actorId, x, z, h, v: chartSpeed(ship), hull: HULLS[ship.hullId]!, fairway: ship.fairway };
 }
 function separation(ship: RemoteSample, own: Pick<ShipMotionState, 'pos' | 'headingRad'>, hull: HullDefinition) {
   return hullSeparation(
@@ -161,6 +162,14 @@ export function spaceFleet<T extends RemoteSample>(
         !HULLS[a.hullId]
       )
         continue;
+      // The pilots have already anticipated the crossing. Applying a second
+      // turn to their steered bows throws a clear vessel across its neighbours.
+      if (
+        isMerchant(s) &&
+        isMerchant(a) &&
+        separation(s, { pos: a, headingRad: a.h }, HULLS[a.hullId]!).penetration <= 0
+      )
+        continue;
       s = fendOff(world, s, { pos: a, headingRad: a.h, speedMs: chartSpeed(a) / VOYAGE_SCALE }, HULLS[a.hullId]!);
       if (Math.hypot(s.x - start.x, s.z - start.z) > reachM) {
         s = { ...start, opacity: Math.min(start.opacity, 0.4) };
@@ -232,11 +241,12 @@ function spareBerth(world: Water, a: Vessel, me: Vessel, quay: Vec2) {
 /** Keep a short-lived offset from the timed fairway, in chart metres. The schedule,
  * turnaround, owner, market calls and the poses sent by the server stay untouched. */
 export class MerchantPilots {
+  private readonly spacing = new MerchantSpacing();
   private readonly helm = new Map<number, Helm | null>();
 
   constructor(private readonly world: Water) {}
 
-  advance<T extends RemoteSample & { berth?: Vec2 }>(
+  advance<T extends RemoteSample & Scheduled & { berth?: Vec2 }>(
     lanes: readonly T[],
     owner: ShipMotionState,
     hull: HullDefinition,
@@ -244,10 +254,21 @@ export class MerchantPilots {
     dt: number,
   ): T[] {
     for (const id of this.helm.keys()) if (!lanes.some((s) => s.actorId === id)) this.helm.delete(id);
-    if (!lanes.length) return [];
-    const me = { ...owner.pos, actorId: 0, h: owner.headingRad, v: owner.speedMs * VOYAGE_SCALE, hull };
+    if (!lanes.length) {
+      this.spacing.clear();
+      return [];
+    }
+    const me: Vessel = {
+      x: owner.pos.x,
+      z: owner.pos.z,
+      actorId: 0,
+      h: owner.headingRad,
+      v: owner.speedMs * VOYAGE_SCALE,
+      hull,
+    };
     const traffic = lanes.map(vessel);
-    const fleet = [me, ...players.filter((s) => s.opacity > 0.5 && HULLS[s.hullId]).map(vessel), ...traffic];
+    const fixed = [me, ...players.filter((s) => s.opacity > 0.5 && HULLS[s.hullId]).map(vessel)];
+    const fleet = [...fixed, ...traffic];
     const samples = lanes.map((lane, i) => {
       if (lane.duel) {
         this.helm.delete(lane.actorId);
@@ -271,18 +292,32 @@ export class MerchantPilots {
         Math.hypot(quay.x - me.x, quay.z - me.z) < 25
       )
         berth = spareBerth(this.world, a, me, quay);
+      // A ship held astern by the convoy has not yet passed the captain when
+      // its timetable says it has. Keep the chosen side until the hull clears.
+      const drift = this.spacing.offset(lane);
+      let lookout = a;
+      if (drift) {
+        const east = Math.sin(a.h),
+          north = Math.cos(a.h);
+        const along = drift.x * east + drift.z * north;
+        lookout = { ...a, x: a.x + along * east, z: a.z + along * north };
+      }
       let risk: ReturnType<typeof encounter>;
       if (!berth && a.v > 0)
         for (const b of fleet) {
-          if (a.actorId === b.actorId) continue;
-          const hit = encounter(a, b);
+          if (a.actorId === b.actorId || samePassage(a, b)) continue;
+          const hit = encounter(b.actorId < 0 ? a : lookout, b);
           if (hit && (!risk || hit.time < risk.time || (hit.time === risk.time && hit.id < risk.id))) risk = hit;
         }
-      if (!risk && !last && !berth) return lane;
+      const bow = lane.fairway?.bow ?? lane.h;
+      const onCourse = bow === lane.h ? lane : { ...lane, h: bow };
+      if (!risk && !last && !berth) return onCourse;
       let x = berth?.x ?? 0,
         z = berth?.z ?? 0;
       if (risk) {
-        const preferred = last?.obstacle === risk.id && last.side ? last.side : risk.side;
+        const across = drift ? drift.x * risk.x + drift.z * risk.z - risk.miss : 0;
+        const preferred =
+          last?.obstacle === risk.id && last.side ? last.side : Math.abs(across) > 0.5 ? Math.sign(across) : risk.side;
         for (const side of [preferred, -preferred]) {
           const offset = risk.miss + side * risk.room;
           const goal = { x: a.x + risk.x * offset, z: a.z + risk.z * offset };
@@ -326,16 +361,17 @@ export class MerchantPilots {
       const vx = Math.sin(a.h) * a.v + (x - oldX) / Math.max(dt, 0.001);
       const vz = Math.cos(a.h) * a.v + (z - oldZ) / Math.max(dt, 0.001);
       const v = Math.hypot(vx, vz);
-      const previous = last?.h ?? lane.h;
-      const course = v > 0.1 ? Math.atan2(vx, vz) : berth && lane.berth ? lane.h + Math.PI : lane.h;
+      const previous = last?.h ?? bow;
+      const course = v > 0.1 ? bow + angleDelta(a.h, Math.atan2(vx, vz)) : berth && lane.berth ? lane.h + Math.PI : bow;
       const h = previous + clamp(angleDelta(previous, course), -0.3 * dt, 0.3 * dt);
-      if (!risk && !berth && gap < 0.01 && Math.abs(angleDelta(h, lane.h)) < 0.01) {
+      if (!risk && !berth && gap < 0.01 && Math.abs(angleDelta(h, bow)) < 0.01) {
         this.helm.set(lane.actorId, null);
-        return lane;
+        return onCourse;
       }
       this.helm.set(lane.actorId, { x, z, h, obstacle: risk?.id, side: risk?.side, berth });
       return { ...lane, ...pos, h, v, moving: v > 0.1 };
     });
+    this.spacing.apply(this.world, lanes, samples, fixed, dt);
     return spaceFleet(this.world, samples, { players });
   }
 }

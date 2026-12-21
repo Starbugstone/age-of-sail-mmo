@@ -6,6 +6,7 @@ namespace App\Movement;
 
 use App\Weather\WeatherRegions;
 use App\Weather\WeatherStore;
+use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * @phpstan-import-type SnapshotRow from WeatherStore
@@ -15,8 +16,14 @@ use App\Weather\WeatherStore;
  */
 final class FleetWeather
 {
-    public function __construct(private readonly Shipping $shipping, private readonly FleetArchive $archive, private readonly MerchantFleet $fleet, private readonly WeatherRegions $regions)
-    {
+    public function __construct(
+        private readonly Shipping $shipping,
+        private readonly FleetArchive $archive,
+        private readonly MerchantFleet $fleet,
+        private readonly WeatherRegions $regions,
+        #[Autowire('%app.weather.refresh_interval_ms%')]
+        private readonly int $intervalMs,
+    ) {
     }
 
     /** Speed made good along the surveyed lane, including time lost tacking. */
@@ -72,7 +79,7 @@ final class FleetWeather
         $chart = $this->regions->catalogue();
         $lanes = $this->shipping->catalogue();
         $this->archive->load(array_keys($lanes), $at);
-        $states = $carriers = $clocks = [];
+        $states = $carriers = $merchants = [];
         foreach ($this->fleet->schedule($lanes) as $ship) {
             $route = $ship['route'];
             $lane = $lanes[$route];
@@ -82,16 +89,38 @@ final class FleetWeather
             [$progress, , $departure] = self::sample($lane, $ship, $at, $last, $frame[$id] ?? null);
             $pose = Shipping::pose($lane, $ship, $progress);
             $cell = $cells[$chart->regionForScene('sea:mediterranean', $pose['x'], $pose['z'])] ?? null;
-            $rate = !$cell || $cell['stale'] || 'fallback' === $cell['source'] ? 100 :
-                self::pace($cell['sea_state'], $cell['wind_from_deg'], $cell['wind_speed_ms'], $pose['heading'], 'Pirates' === $ship['faction']);
+            $rate = 100;
+            if ($cell && !$cell['stale'] && 'fallback' !== $cell['source']) {
+                $patrol = 'Pirates' === $ship['faction'];
+                $rate = self::pace($cell['sea_state'], $cell['wind_from_deg'], $cell['wind_speed_ms'], $pose['heading'], $patrol);
+                if ('Merchants' === $ship['faction']) {
+                    $merchants[$route][$id] = [$progress + $ship['phase'], $rate];
+                }
+            }
             $states[$block][$id] = [$progress, $rate, $departure, $ship['revision']];
             if ($ship['trades']) {
-                $carriers[$block][] = $id.'/'.$ship['revision'];
-                $clocks[$block] = ($clocks[$block] ?? '').pack('JC', $progress, $rate);
+                $carriers[$block][] = $id;
+            }
+        }
+        foreach ($merchants as $route => $plans) {
+            $block = intdiv($route, FleetArchive::BLOCK);
+            foreach (MerchantSpacing::paces(2 * $lanes[$route]['trip'], $this->intervalMs, $plans) as $id => $pace) {
+                [$progress, $rate, $departure, $revision] = $states[$block][$id];
+                if ($pace !== $rate) {
+                    $states[$block][$id] = [$progress, $pace, $departure, $revision];
+                }
             }
         }
         foreach ($states as $block => $ships) {
-            $this->archive->save($block, $at, $ships, $carriers[$block] ?? [], $clocks[$block] ?? '');
+            // Trade, port arrivals and the sailing view all use the same final speed.
+            $keys = [];
+            $clocks = '';
+            foreach ($carriers[$block] ?? [] as $id) {
+                [$progress, $rate, , $revision] = $ships[$id];
+                $keys[] = $id.'/'.$revision;
+                $clocks .= pack('JC', $progress, $rate);
+            }
+            $this->archive->save($block, $at, $ships, $keys, $clocks);
         }
         $this->archive->compact($at);
     }

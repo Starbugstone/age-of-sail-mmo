@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Movement\FleetArchive;
+use App\Movement\FleetWeather;
 use App\Movement\MerchantFleet;
 use App\Movement\PortArrivals;
 use App\Movement\Pose;
@@ -14,6 +15,50 @@ use App\Weather\WeatherStore;
 
 final class FleetWeatherTest extends WebCase
 {
+    public function testBunchedMonacoCoastersOpenWaterWithoutMovingAnExistingCargoOrRewritingDeparture(): void
+    {
+        $container = static::getContainer();
+        $shipping = $container->get(Shipping::class);
+        $fleet = $container->get(MerchantFleet::class);
+        $lane = $shipping->catalogue()[250];
+        self::assertSame('Monaco', $lane['from']);
+        $at = 1790951400000;
+        // Sailing milliseconds from a weather replay. A carrier trails the four coasters.
+        $positions = [7 => 574113, 14 => 572477, 21 => 570840, 13 => 567568, 20 => 565931];
+        $frame = $ships = [];
+        foreach ($positions as $slot => $elapsed) {
+            $ship = $ships[$slot] = $fleet->generated(250, $slot, $lane);
+            $frame[$ship['id']] = [$at - ($at + $ship['phase'] - $elapsed) % (2 * $lane['trip']), 0, $at - 900000, 0];
+        }
+        $carrier = $ships[20];
+        self::assertTrue($carrier['trades']);
+        $container->get(FleetArchive::class)->save(intdiv(250, FleetArchive::BLOCK), $at - 1000, $frame, [], '');
+        $start = Shipping::pose($lane, $carrier, $frame[$carrier['id']][0]);
+        $cell = $container->get(WeatherRegions::class)->catalogue()->regionForScene('sea:mediterranean', $start['x'], $start['z']);
+        $container->get(FleetWeather::class)->publish($at, [[
+            'region_id' => $cell, 'observed_at_ms' => $at, 'fetched_at_ms' => $at, 'wind_from_deg' => fmod($start['heading'] + 180, 360),
+            'wind_speed_ms' => 8.0, 'gust_ms' => null, 'sea_state' => 'breeze', 'cloud_cover' => null, 'precipitation_mm' => null, 'source' => 'fixture', 'stale' => false,
+        ]]);
+        $shipping->prepare([250], $at);
+        $previous = null;
+        foreach ($ships as $slot => $ship) {
+            $pose = $shipping->position($lane, $ship, $at);
+            self::assertSame($at - $positions[$slot], $pose['startMs']);
+            self::assertSame($at - 900000, $pose['departedAt'] ?? null);
+            $end = $shipping->position($lane, $ship, $at + 1800000);
+            if ($previous) {
+                self::assertGreaterThan(60, hypot($previous['x'] - $end['x'], $previous['z'] - $end['z']));
+                self::assertGreaterThan($previous['startMs'], $end['startMs']);
+            }
+            $previous = $end;
+        }
+
+        $clock = $shipping->clocks([250], $at, $at + 3600000)[$carrier['id'].'/0'];
+        $arrival = $clock->crossing($frame[$carrier['id']][0] - $positions[20] + $lane['trip'] - 25000);
+        self::assertGreaterThan(0, $shipping->position($lane, $carrier, $arrival - 1)['knots']);
+        self::assertSame(0.0, $shipping->position($lane, $carrier, $arrival)['knots']);
+    }
+
     public function testChangingARegistryColumnPreservesEarlierCargoAfterLiveRosterCompaction(): void
     {
         $archive = new FleetArchive($this->db());

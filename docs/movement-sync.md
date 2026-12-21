@@ -249,6 +249,14 @@ The server evaluates merchant timetables at UTC milliseconds against the caller'
 
 In shared Mediterranean waters, the weather publisher samples each ship's sea cell and heading. The ship follows the surveyed lane at its speed made good. A headwind reduces progress to 55% to represent tacking. A close reach gives 85%, a beam reach 110% and a following wind 120%. Calms give 40%. In rough seas merchants make 65% of that wind-dependent speed and patrols make 50%. Storms hold merchants in place and take patrols out of contact until the weather clears. When a publication is stale or missing for two hours, ships keep the distance gained or lost and resume timetable speed. The next publication starts from there. A voyage already underway when the feature is installed begins with its original timetable position.
 
+Merchants can catch one another in different winds, then stay together indefinitely once they pick up the same breeze. At each fresh publication, the server projects their positions one refresh ahead on each round trip, including the wrap at the home quay. It aims to leave 16 sailing seconds between neighbours (about 72 m underway), capped at half the average interval on a crowded route. The ship astern eases off by at most ten percentage points of timetable speed. The lower ship number leads an exact tie. Storm holds, fallback speeds and patrols keep their existing rules.
+
+The weather transaction records the adjusted pace for both the sailing view and cargo deliveries. A change only affects future progress. It preserves current positions, actual departures and earlier calls. No migration or extra sync request is required. Rolling back leaves the last published speeds valid until the next forecast or expiry.
+
+This spacing is a target at publication time. Ships can still pass between forecasts or meet at a quay. When nearby hulls bunch up, the client shares the available room between them, checks the coast and eases them back onto the fairway. Ships close together on the same sailing clock can round a bend together. Each bow starts turning before the mark while the centre follows the surveyed segments. On a shuttle, the ship turns back during the 25-second unloading pause.
+
+Nearby Ships, Hail and Follow use each ship's timed position. A merchant remains in the list even when the renderer has to fade its hull for lack of room. Its market clock continues unchanged.
+
 Shared sync also sends `sea.fishing`, an array of nearby active trips with `port`, the nominal return `tick` and the weather-adjusted `legMs`. An empty list means no trips nearby. Fishing uses departure conditions for the whole round trip. See [food deliveries](economy.md#fishing-boats-and-town-food).
 
 The same timetable gives each port its [expected arrivals](economy.md#expected-arrivals), a separate cached board that the sync never carries.
