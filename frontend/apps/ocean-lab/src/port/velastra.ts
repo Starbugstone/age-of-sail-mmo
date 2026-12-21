@@ -235,7 +235,7 @@ export function buildVelastra(
       pitchRad: 0,
     });
     ship.updateRig(ctx, {
-      damageFraction: damageFraction(),
+      ...(harbour ? { priorDamageFraction: damageFraction() } : { damageFraction: damageFraction() }),
       apparentWindRelRad: 2.7,
       apparentWindSpeedMs: 4,
       sails: 'furled',

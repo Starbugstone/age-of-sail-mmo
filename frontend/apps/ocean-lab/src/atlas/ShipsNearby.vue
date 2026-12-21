@@ -273,7 +273,7 @@ function tip() {
             </p>
             <p>New standing · {{ allegiance(selectedOffer.reputation) }} · {{ signed(selectedOffer.reputation) }}</p>
             <p v-if="selectedOffer.action === 'menace' && online && !guest && exposed">
-              A convoy escort may give chase. Be ready to fight or sail clear.
+              A convoy escort may give chase. Fight or sail clear. Hull damage lasts until repaired.
             </p>
             <div class="actions">
               <button :disabled="unavailable" @click="send">Confirm signal</button>

@@ -3,7 +3,10 @@ import { computed, onMounted, ref, shallowRef } from 'vue';
 import { msToKnots } from '@aos/contracts';
 import { armamentKg, brigBattery, fittingProblem, gunCrew, gunPairs, pairs } from './armament';
 import { currentDraft, passageTarget, polarFactor } from '@aos/sailing-model';
-import { newCommandId, OrderRefused, requestMarket } from './marketRequest';
+import type { HullCondition } from '@aos/net-sync';
+import { newCommandId, OrderRefused, requestTrade } from './marketRequest';
+import HullRepairs from './HullRepairs.vue';
+import { repairLimit, repairOrder, verifyRepair, type RepairOrder } from './repairs';
 import {
   fittedBrig,
   fittingNames,
@@ -27,10 +30,10 @@ const props = defineProps<{
   epoch: number | undefined;
   store: SoloStore;
 }>();
-const emit = defineEmits<{ refit: [Refit[]]; cargo: [number] }>();
+const emit = defineEmits<{ refit: [Refit[]]; cargo: [number]; survey: [HullCondition] }>();
 const ordering = defineModel<boolean>('ordering', { required: true });
 const board = shallowRef<Shipyard>();
-const retry = shallowRef<RefitOrder>();
+const retry = shallowRef<RefitOrder | RepairOrder>();
 const busy = ref(false),
   error = ref(''),
   receipt = ref('');
@@ -77,35 +80,60 @@ const inspection = computed(() =>
   props.tour ? 'Dock here to order a refit.' : props.sharedGuest ? 'Sign in to fit equipment on the shared sea.' : '',
 );
 
-async function load(order?: RefitOrder) {
+async function load(order?: RefitOrder | RepairOrder) {
   if (busy.value || inspection.value) return;
   busy.value = true;
   ordering.value = !!order;
   error.value = receipt.value = '';
   try {
-    const solo = () => soloShipyard(props.store, props.port, order);
-    const state = props.online
-      ? readShipyard(await requestMarket(props.port, order))
-      : navigator.locks
-        ? await navigator.locks.request('maestrale.solo.trade', solo)
-        : solo();
-    if (order && !state.refits.includes(order.commodity)) throw Error('Refit not confirmed.');
+    let state: Shipyard;
+    if (props.online) {
+      const answer = await requestTrade(props.port, order);
+      state = readShipyard(answer.board, true);
+      if (order?.side === 'repair') verifyRepair(props.port, order, answer.receipt, state.condition);
+    } else {
+      if (order?.side === 'repair') throw Error('Repairs require a signed-in captain.');
+      const solo = () => soloShipyard(props.store, props.port, order);
+      state = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', solo) : solo();
+    }
+    if (order?.side === 'refit' && !state.refits.includes(order.commodity)) throw Error('Refit not confirmed.');
     board.value = state;
     retry.value = undefined;
     emit('refit', state.refits);
     emit('cargo', state.cargoKg);
-    if (order) receipt.value = fittingNames[order.commodity] + ' fitted for ' + silver(order.total) + '.';
+    if (state.condition) emit('survey', state.condition);
+    if (order?.side === 'repair')
+      receipt.value = 'Hull repaired · +' + order.units + ' for ' + silver(order.total) + '.';
+    else if (order) receipt.value = fittingNames[order.commodity] + ' fitted for ' + silver(order.total) + '.';
   } catch (e) {
     // A lost response can follow a committed purchase. Preserve the exact command until confirmed.
     retry.value = order && props.online && !(e instanceof OrderRefused) ? order : undefined;
     error.value = retry.value
-      ? 'No confirmation. Retry this order to check the fitting without paying twice.'
+      ? 'No confirmation. Retry this order to check it without paying twice.'
       : e instanceof Error
         ? e.message
         : 'Could not reach the shipyard.';
   } finally {
     busy.value = ordering.value = false;
   }
+}
+function repair(points: number) {
+  const ship = board.value?.condition;
+  if (
+    !props.online ||
+    busy.value ||
+    error.value ||
+    !ship ||
+    !board.value ||
+    points < 1 ||
+    points > repairLimit(ship, board.value.purse)
+  )
+    return;
+  if (props.epoch === undefined) {
+    error.value = 'Reconnect to the sea before ordering.';
+    return;
+  }
+  void load(repairOrder(newCommandId(), props.epoch, ship, points));
 }
 function fit(item: Refit) {
   if (
@@ -172,13 +200,21 @@ onMounted(() => load());
     <div class="account">
       <strong v-if="board">Purse {{ silver(board.purse) }}</strong>
       <span role="status">{{
-        inspection || (busy ? (ordering ? 'Fitting…' : 'Checking the ship’s papers…') : receipt)
+        inspection || (busy ? (ordering ? 'Confirming order…' : 'Checking the ship’s papers…') : receipt)
       }}</span>
     </div>
     <div v-if="error" role="alert">
       {{ error }}
       <button :disabled="busy" @click="load(retry)">{{ retry ? 'Retry order' : 'Refresh shipyard' }}</button>
     </div>
+    <HullRepairs
+      v-if="board?.condition"
+      :key="board.condition.revision + '-' + board.purse"
+      :ship="board.condition"
+      :purse="board.purse"
+      :disabled="busy || !!error"
+      @repair="repair"
+    />
     <div class="offers">
       <article v-for="id in fittings" :key="id" :class="{ fitted: board?.refits.includes(id) }">
         <h3>{{ fittingNames[id] }}</h3>
@@ -206,8 +242,8 @@ onMounted(() => load());
       </p>
       <p v-if="mounted.length">{{ mounted.map((p) => p.gun.name).join(' · ') }}</p>
       <small
-        >Each permanent fitting adds one cannon per side. Weight reduces hold space and speed. Firing is
-        unavailable.</small
+        >Each permanent fitting adds one cannon per side. Weight reduces hold space and speed.
+        {{ online ? 'Fire during an engagement at sea.' : 'Firing is unavailable.' }}</small
       >
     </div>
     <div v-if="battery.length" class="offers">

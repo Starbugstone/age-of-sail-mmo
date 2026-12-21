@@ -1,5 +1,6 @@
 import { armamentKg, fittingProblem, pairs, type GunPair } from './armament';
 import { HULLS } from '@aos/sailing-model';
+import { readHullCondition, type HullCondition } from '@aos/net-sync';
 import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
 import yard from '@shared/data/economy/lab-shipyard.json';
 import { goodsById, soloTradeKey } from './markets';
@@ -17,7 +18,7 @@ export const prices = {
   ...Object.fromEntries(pairs.map((p) => [p.id, p.price])),
 } as Record<Refit, number>;
 const available = [...fittings, ...pairs.map((p) => p.id)];
-export type Shipyard = { purse: number; cargoKg: number; refits: Refit[] };
+export type Shipyard = { purse: number; cargoKg: number; refits: Refit[]; condition?: HullCondition };
 type Receipt = { commandId: string; port: string; item: Refit; total: number };
 export type RefitOrder = ReturnType<typeof refitOrder>;
 
@@ -50,7 +51,7 @@ function receipt(v: unknown): v is Receipt {
   );
 }
 
-export function readShipyard(board: unknown): Shipyard {
+export function readShipyard(board: unknown, online = false): Shipyard {
   if (!record(board) || !amount(board.purse) || !record(board.hold)) throw Error('Could not read the purse or hold.');
   const { refits } = board;
   if (
@@ -71,7 +72,10 @@ export function readShipyard(board: unknown): Shipyard {
     if (problem) throw Error(problem);
   }
   if (cargoKg + armamentKg(refits) > brig.cargoCapacityKg) throw Error('The saved cargo exceeds hold capacity.');
-  return { purse: board.purse, cargoKg, refits };
+  const condition = online ? readHullCondition(board.condition) : undefined;
+  if (online && board.condition !== undefined && condition?.hullId !== brig.id)
+    throw Error('Could not read the hull survey. Refresh the shipyard.');
+  return { purse: board.purse, cargoKg, refits, ...(condition && { condition }) };
 }
 
 export function savedRefits(store: SoloStore): Refit[] {

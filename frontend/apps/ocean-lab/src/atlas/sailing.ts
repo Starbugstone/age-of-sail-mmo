@@ -22,8 +22,17 @@ import {
   type ShipAnchor,
   type SkyObservation,
   type ShipPose,
+  type CrewInspection,
 } from '@aos/contracts';
-import type { SeaState, RosterEntry, KrakenReport, KrakenReceipt, MovementPlan, Duel } from '@aos/net-sync';
+import type {
+  SeaState,
+  RosterEntry,
+  KrakenReport,
+  KrakenReceipt,
+  MovementPlan,
+  Duel,
+  HullCondition,
+} from '@aos/net-sync';
 import { heldMotion, sharedSea } from './onlineKraken/scene';
 import { duelScene } from './duel/scene';
 import { PatrolFleet } from './duel/patrol';
@@ -91,6 +100,7 @@ import {
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
 import { gunPairs, armamentKg } from './armament';
 import { fittedBrig, savedRefits, type Refit } from './shipyard';
+import { maxHull, observeHull } from './repairs';
 import type { SoloStore } from './soloStore';
 
 import { resolveLook, starterLook, type CaptainLook } from '../port/appearance';
@@ -106,6 +116,7 @@ import type { RangeReading } from './gunnery/drill';
 import type { Practice } from './gunnery/practice';
 
 export interface Reading extends Passage {
+  condition?: HullCondition;
   /** Observed sky over the ship; absent while the sky follows the sea state. */
   sky?: SkyObservation;
   contacts: Contact[];
@@ -198,6 +209,8 @@ export interface SailingInspection {
   seaBasin: string;
   activeGround: { id: string; name: string; kind: string; radiusM: number; bout: boolean } | null;
   net: NetInspection;
+  crew: CrewInspection;
+  damageFraction: number;
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
@@ -260,6 +273,10 @@ export async function sail(
   const start = setup ? { pos: { ...setup.pos }, headingRad: setup.headingRad } : startPosition(online, world, store);
   let refits: Refit[] = online ? [] : (practice?.refits ?? savedRefits(store));
   let hull = fittedBrig(refits);
+  let condition: HullCondition | undefined;
+  function survey(next: HullCondition) {
+    if (voyages) condition = observeHull(hull.id, condition, next);
+  }
   function refit(installed: readonly Refit[]) {
     // A sync already in flight can predate the purchase. Refits are permanent.
     if (installed.every((id) => refits.includes(id))) return;
@@ -1089,6 +1106,7 @@ export async function sail(
           if (duel) ui.duel?.(report, at, plan, opponent);
         },
         onSea(sea, at) {
+          if (sea.condition) survey(sea.condition);
           if (sea.refits) refit(sea.refits);
           if (voyages && sea.loadPermille !== undefined) loadFraction = sea.loadPermille / 1000;
           netPlans = sea.fishing;
@@ -1096,8 +1114,9 @@ export async function sail(
           dispatch(sea.merchants, at);
           syncGear(sea, at);
         },
-        onJoin(plan, current) {
+        onJoin(plan, current, surveyAtJoin) {
           epoch = plan.epoch;
+          if (surveyAtJoin) survey(surveyAtJoin);
           const { x, z, h, v } = current;
           helm.sails = plan.intent?.sails ?? 'furled';
           sim.reset({
@@ -1235,6 +1254,8 @@ export async function sail(
     { signal: listeners.signal },
   );
   let last = performance.now(),
+    lastCanvas: SailPlan | undefined,
+    haulUntilSec = -Infinity,
     lastHud = 0,
     lastSave = 0,
     timeSec = setup?.timeSec ?? 0,
@@ -1378,6 +1399,8 @@ export async function sail(
     if (lifting && !weighing()) notify('Anchor weighed.');
     timeSec += dtSec;
     const m = sim.current();
+    if (lastCanvas && m.sails !== lastCanvas) haulUntilSec = timeSec + 4;
+    lastCanvas = m.sails;
     const rebase = forceSnap || distance(m.pos, origin) > 8192;
     if (rebase) {
       forceSnap = false;
@@ -1466,8 +1489,10 @@ export async function sail(
     ship.updateRig(ctx, {
       waterHeightsM: m.mooredAt ? undefined : waterHeightsM,
       netSide: net.workingSide(),
+      haulUntilSec,
       weighRemainingSec: m.anchor?.phase === 'weighing' ? m.anchor.weighRemainingSec : undefined,
       damageFraction: fight?.battle.wear ?? shared?.stage.wear ?? duel?.wear(false) ?? 0,
+      priorDamageFraction: condition ? 1 - condition.hull / maxHull : 0,
       duelParticipant: duel?.active(),
       skipper,
       rowing: m.rowing,
@@ -1567,6 +1592,7 @@ export async function sail(
           sky: environment.environment.sky,
           loadFraction,
           refits,
+          condition,
           epoch,
           pos: m.pos,
           headingRad: m.headingRad,
@@ -1692,6 +1718,8 @@ export async function sail(
         .filter((c) => c.kind === 'NPC')
         .map(({ id, x, z, speed, name, hullId, passage }) => ({ id, x, z, speed, name, hullId, passage })),
       net: net.inspect(),
+      crew: ship.inspectCrew(),
+      damageFraction: ship.damageFraction,
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
@@ -1788,6 +1816,7 @@ export async function sail(
     row,
     cargo,
     refit,
+    survey,
     anchor,
     fish,
     setQuality,

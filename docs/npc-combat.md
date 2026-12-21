@@ -9,7 +9,20 @@ On the shared Mediterranean, a signed-in merchant can **Pay toll**, **Refuse tol
 | From your position when the pursuit began | 900 m |
 | From the opposing ship | 1,100 m |
 
-If you choose to fight, turn your broadside towards the enemy and fire when the guns bear. Watch for the opposing crew turning to fire. Each shot costs real ammunition. Hull damage lasts for this fight alone. The result awards no silver, cargo, ship or standing. The original [faction order](piracy.md) keeps its normal cost or reward.
+If you choose to fight, turn your broadside towards the enemy and fire when the guns bear. Watch for the opposing crew turning to fire. Each shot costs real ammunition. **Hits carry over to the next pursuit, even if you win or sail clear.** The result awards no silver, cargo, ship or standing. The original [faction order](piracy.md) keeps its normal cost or reward.
+
+## Bringing a damaged ship home
+
+The result shows your starting hull and the points left after the last hit. At zero you still lose the fight. Once the pursuit ends, the crew makes an emergency patch if you have fewer than 35 points, bringing you back to 35. A ship that finished at 40 stays at 40. Rejoining, waiting in port and changing captains leave each ship’s condition intact.
+
+**You can keep sailing and trading.** Damage reduces how many more hits you can take. It does not cut speed, destroy cargo or charge your purse. At 75 points or below, hands on the quarterdeck start securing the rail. At 45 or below, other hands help and the ship can trail smoke in the wind. The crew still handles canvas, oars and nets. This work causes no further damage and restores no points. Reduced motion suppresses the smoke and cyclic work.
+
+1. Check **Hull** beside the sail setting. **Inventory** shows the full repair cost.
+2. Dock at any Mediterranean port. Go ashore and choose **Shipyard**.
+3. Choose how many points to restore. The shipwright shows the resulting hull and the silver you would have left. Review the price and choose **Pay**. A full repair restores 100 points.
+4. If the reply is lost, choose **Retry order**. The shipwright checks the same payment. A changed survey or price requires a fresh quote.
+
+Only a signed-in captain’s pirate and escort pursuits can leave this damage. [Practice duels](duels.md), Kraken encounters and drills have their own scores. Their damage and emergency repairs do not transfer to your ship. Solo and guest sailing continue without a repair bill.
 
 ## When a pursuit can start
 
@@ -33,7 +46,7 @@ A loaded hostile battery gives at least four seconds of warning. If you cross th
 
 Crews use the [duel gunnery rules](duels.md#gunnery) for lead, range, waterline contact, travel time and independent reloads on each side. Scheduled crews carry up to three pairs of four-pounders, limited by their hull's stations and crew. Each gun inflicts four points on a hit and reloads in 22 seconds. A captain who fires opens one keg of powder and one crate of round shot as needed. Each pair supplies ten rounds. Misses spend rounds too. Unused open rounds expire at the end of the fight. NPC ammunition is private to the encounter.
 
-Both ships begin with 100 hull points. At 35 points or fewer the enemy turns away and ceases fire at its next decision. Its withdrawal takes 12 seconds and counts as a victory for the player. Rounds can still land during the withdrawal. A round due at the exact moment the enemy slips away does not count. The same rule applies to reaching shelter, escaping or losing the 50-second helm lease.
+The opposing ship begins with 100 hull points. You begin with the current condition of your own hull. At 35 points or fewer the enemy turns away and ceases fire at its next decision. Its withdrawal takes 12 seconds and counts as a victory for the player. Rounds can still land during the withdrawal. A round due at the exact moment the enemy slips away does not count. The same rule applies to reaching shelter, escaping or losing the 50-second helm lease.
 
 Zero hull ends the fight immediately. Simultaneous fatal impacts give a draw. The four-minute combat clock also ends the fight in a draw unless the enemy is already withdrawing. If either you or your opponent reaches protected water, the engagement ends as **Sheltered waters**, even during withdrawal. An allied escort reaching shelter leaves the fight separately.
 
@@ -56,6 +69,7 @@ The [normal duel report](duels.md#orders-and-snapshots) adds a private `npc` obj
 
 | Field under `duel.npc` | Meaning |
 | --- | --- |
+| `startHull` | Owner’s settled condition at the start. Older pursuits omit the field and still use temporary damage. |
 | `role`, `tactic` | Opponent role is `pirate` or `escort`. Its current order is `pursue`, `broadside`, `reload` or `retreat`. |
 | `plan`, `hullId`, `gunPairs` | Public movement plan without helm intent, scheduled hull and actual fitted gun pairs. Use the existing `duel.opponentSails` and `duel.opponentRowing` fields. |
 | `warningMs`, `reloadMs` | Earliest remaining wait for the warned broadside, or −1 without a warning. Reload time is the remaining wait on the observed battery in milliseconds. |
@@ -71,6 +85,12 @@ The latest four volleys share one sequence. Shots from `opponentId` target the p
 3. Movement locks its own actor and voyage before the fight. The server advances accepted courses through due decisions and impacts before applying a helm change or extending a lease. At either escape limit, the server narrows the crossing time to one millisecond so a delayed poll can still beat a later impact. Polls without a change need no fight write. No background simulation runs. The lease bounds catch-up to at most 25 two-second decision intervals, with up to two NPCs. Existing intent and encounter poll limits apply.
 4. Retry a lost reply with exactly the original order and key. A changed order with the same key conflicts. A late shot may observe earlier impacts already resolved. On a superseded epoch rejoin to read the current report. Rejoining within a live lease preserves the fight, spent rounds, reloads and courses. A lease gap ends combat at expiry. Closing the tab alone does not grant immediate safety. An active fight prevents anchoring, fishing, leaving or starting an offline passage. The [offline cooldown](piracy.md#offline-departure) still applies.
 
+[Hull settlement](../backend/README.md#hull-settlement) saves the surviving points when the pursuit ends. A rejoin or cleanup that resolves the fight uses the same settlement. The shipyard checks the exact [quote and condition revision](api.md#hull-condition-and-repairs) under lock. The private survey is separate from the public roster’s optional `scarred` or `battered` appearance.
+
+For a rollback of hull persistence alone, follow the [hull migration instructions](../backend/README.md#migrations-and-rollback). The steps below apply only when also removing NPC combat.
+
+### Removing NPC combat
+
 Migration `App\Migrations\Version20261220151500` makes `duel.defender_id` nullable. A null defender marks a private NPC fight. Both foreign keys and all normal player rows remain intact. The existing [duel cleanup](duels.md#transactions-and-operations) removes expired records in batches, with cascading fire replays. The original faction receipts and ammunition audit survive cleanup.
 
 Back up before deployment. For a code rollback, pause orders and movement. The previous application cannot interpret active NPC state. Detach the private fights before restoring that version. This leaves the current schema, player duels and all receipts in place.
@@ -83,6 +103,8 @@ SET a.duel_id = NULL WHERE d.defender_id IS NULL;
 For a full schema rollback, run the migration down with the current code before restoring the previous application. It detaches the private fights, deletes only those fights and their fire replays, then restores the required defender column. Permanent inventory changes, receipts and ledger entries remain. MariaDB DDL commits implicitly.
 
 ## Reproducing the checks
+
+Run `tools/duel/local.sh repairs` for two damaged captains at Venice. The isolated browser trial drops a successful payment reply, retries it, checks the remaining purse and hull after partial and full repairs, then rejoins each ship. The second captain has only 42.40 silver for 65 lost points. A ledger audit follows.
 
 Run `tools/duel/local.sh patrol` for the two browser cases in an isolated local database. A phone captain refuses, sees the escape bearing and takes a broadside. A second captain pays for safe passage. The script audits the ledger and clears the fixture accounts. For manual sailing, use `tools/duel/local.sh manual patrol` and follow the local sign-in instructions. Both modes use a real patrol at its current position. Its bearing can change while the game loads.
 

@@ -222,5 +222,9 @@ export function scoreboard(d: Duel, confirmed: number, now: number, impacts: Rea
       label: shotReport(v, d.opponentId, confirmed, visible, d.npc?.escort?.id),
     });
   }
-  return { own: Math.min(own, rules.hull), other: Math.min(other, rules.hull), recent: [...recent.values()] };
+  return {
+    own: Math.min(own, d.npc?.startHull ?? rules.hull),
+    other: Math.min(other, rules.hull),
+    recent: [...recent.values()],
+  };
 }

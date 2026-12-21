@@ -38,6 +38,7 @@ import { berth } from '../port/paths';
 const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
+import { maxHull } from './repairs';
 import { canvasToWorld } from '@aos/ui';
 import { sail, type Reading } from './sailing';
 import { useSound } from './useSound';
@@ -682,6 +683,7 @@ onBeforeUnmount(() => {
       @board="board"
       @cargo="cargo"
       @refit="game.refit"
+      @survey="game.survey"
       @move="game.walk"
       @dress="dress"
       @mute="changeSound({ muted: !sound.muted })"
@@ -952,6 +954,7 @@ onBeforeUnmount(() => {
       <SeaInventory
         v-if="inventoryOpen"
         :refits="ship?.refits ?? []"
+        :condition="ship?.condition"
         :online="services"
         :store="store"
         @close="inventoryOpen = false"
@@ -980,6 +983,7 @@ onBeforeUnmount(() => {
         v-if="
           compact &&
           !combatHud &&
+          !showDuel &&
           !menu &&
           !docked &&
           ship.wildlifeNotice &&
@@ -994,7 +998,7 @@ onBeforeUnmount(() => {
       >
         {{ ship.wildlifeNotice.text }}
       </aside>
-      <div v-if="!duelling" class="signals">
+      <div v-if="!duelling && !showDuel" class="signals">
         <section
           v-if="demand && ship.utcMs < demand.deadlineMs && !docked && !menu"
           class="plaque hail toll"
@@ -1002,8 +1006,8 @@ onBeforeUnmount(() => {
         >
           <strong>{{ demand.name }} demands {{ (demand.amountMinor / 100).toFixed(2) }} silver</strong>
           <p>
-            {{ Math.ceil((demand.deadlineMs - ship.utcMs) / 1000) }} s to pay for safe passage. Refuse and they may give
-            chase. You can also sail on without answering.
+            {{ Math.ceil((demand.deadlineMs - ship.utcMs) / 1000) }} s to pay or sail on. Refuse and they may give
+            chase. Hull damage lasts until repaired.
           </p>
           <button :disabled="sending || !ship.epoch" @click="toll.answer('pay', ship.epoch)">Pay toll</button>
           <button :disabled="sending || !ship.epoch" @click="toll.answer('refuse', ship.epoch)">Refuse toll</button>
@@ -1185,7 +1189,15 @@ onBeforeUnmount(() => {
           <div class="readings">
             <span data-testid="hud-speed">{{ ship.speed.toFixed(1) }} kn</span>
             <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>
-            <span data-testid="sail-setting">{{ ship.sails }}</span>
+            <span class="rig-reading">
+              <small
+                v-if="ship.condition && ship.condition.hull < maxHull && !combatHud"
+                data-testid="hull-condition"
+                title="Repairs available at the shipyard ashore"
+                >Hull {{ ship.condition.hull }}</small
+              >
+              <span data-testid="sail-setting">{{ ship.sails }}</span>
+            </span>
           </div>
           <div v-if="docked" class="berth">
             <div>
@@ -1538,6 +1550,17 @@ small {
 }
 .readings {
   padding: 0.25em 0.6em;
+}
+.rig-reading {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: 0.55em;
+  white-space: nowrap;
+}
+.rig-reading small {
+  color: #ffce8a;
+  font-weight: 600;
 }
 button {
   font: inherit;

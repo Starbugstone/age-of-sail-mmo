@@ -1,6 +1,7 @@
 import gear from '@shared/data/sailing/anchor.json';
 import { clamp, type BoardingParty } from '@aos/contracts';
 import type { CrewActivity, CrewLod, QualityPreset, SailPlan, Vec3 } from '@aos/contracts';
+import { badlyDamaged, scarred } from './hullDamage';
 
 export interface DeckStation extends Vec3 {
   readonly job: string;
@@ -31,6 +32,8 @@ export function crewActivity(
   weighing: boolean,
   calm: boolean,
   workingNet = false,
+  damage = 0,
+  aft = false,
 ): CrewActivity {
   if (job === 'rail' && workingNet) return 'haul net';
   if (calm) return 'idle';
@@ -42,7 +45,8 @@ export function crewActivity(
     case 'capstan':
       return weighing ? 'capstan' : 'idle';
     case 'rail':
-      return hauling ? 'hauling' : 'coiling';
+      if (hauling) return 'hauling';
+      return damage >= (aft ? scarred : badlyDamaged) ? 'securing' : 'coiling';
     default:
       return 'idle';
   }
@@ -109,6 +113,18 @@ export function writeCrewPose(
       height = -0.15 + 0.68 * scan - 0.065 * walking;
       reach = -0.08 - 0.13 * walking;
       lean += 0.075 * scan + 0.09 * walking;
+      break;
+    }
+    case 'securing': {
+      // Bend over the rail, heave the lashing tight twice, then inspect the work.
+      // Keep each hand's rope pinned to the same deck fitting throughout.
+      const cycle = time * (0.98 + 0.11 * Math.sin(phase)) + phase;
+      const brace = calm ? 0 : 0.5 + 0.5 * Math.tanh(3.2 * (Math.cos(cycle) + 0.16));
+      const heave = brace * (0.5 - 0.5 * Math.cos(3 * cycle + 0.45 * Math.sin(cycle)));
+      reach = 0.01 + 0.13 * brace - 0.26 * heave;
+      height = -0.07 - 0.14 * brace + 0.31 * heave;
+      lean = 0.08 + 0.38 * brace - 0.45 * heave;
+      turn *= 1.32 - 1.2 * brace;
       break;
     }
     case 'coiling': {

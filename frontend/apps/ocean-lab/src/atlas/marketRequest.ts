@@ -1,6 +1,7 @@
 import type { DuelOrder, KrakenOrder } from '@aos/net-sync';
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import type { SignalOrder } from './factions';
+import type { RepairOrder } from './repairs';
 import type { History } from './priceHistory';
 import { parseLeads, type LeadBook } from './tradeLeads';
 
@@ -42,6 +43,7 @@ export async function read<T>(
   order?:
     | Order
     | Refit
+    | RepairOrder
     | SignalOrder
     | KrakenOrder
     | DuelOrder
@@ -118,7 +120,7 @@ export async function requestHistory(product: string, port: string | null, signa
 }
 
 /** The board and, after a market order, the receipt with what it actually cost or earned. */
-export function requestTrade(port: string, order?: Order | Refit) {
+export function requestTrade(port: string, order?: Order | Refit | RepairOrder) {
   return read<{ board: Board; receipt?: Receipt | null }>('markets/' + port, order);
 }
 

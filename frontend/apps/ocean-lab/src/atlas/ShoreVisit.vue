@@ -8,7 +8,7 @@ import FleetBank from './FleetBank.vue';
 import bank from '@shared/data/economy/bank.json';
 import { bulletin, foodNewsKey, shoreReports, type FoodReport } from './foodNews';
 import { computed, inject, ref, watchPostEffect, watch, onMounted } from 'vue';
-import type { RosterEntry } from '@aos/net-sync';
+import type { HullCondition, RosterEntry } from '@aos/net-sync';
 import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import brig from '@shared/data/ships/hero-merchant.json';
 import WalkablePort from '../port/WalkablePort.vue';
@@ -27,6 +27,7 @@ import type { Town } from './chart';
 import { townPlan } from './town';
 import { sunlight } from './sun';
 import { appearance } from './harbour';
+import { maxHull } from './repairs';
 
 const props = defineProps<{
   seaNews: string[];
@@ -48,6 +49,7 @@ const emit = defineEmits<{
   board: [];
   cargo: [number];
   refit: [Refit[]];
+  survey: [HullCondition];
   dress: [CaptainLook];
   mute: [];
   move: [Vec2, number];
@@ -165,7 +167,7 @@ async function save() {
       :preview="draft && preview"
       :look="draft ?? look"
       :hull-id="brig.id"
-      :damage-fraction="0"
+      :damage-fraction="!tour && ship.condition ? 1 - ship.condition.hull / maxHull : 0"
       :quality="quality"
       :environment="env"
       :harbour="{ sun, plan, utcNow, tour }"
@@ -295,6 +297,7 @@ async function save() {
         :store="store"
         @cargo="emit('cargo', $event)"
         @refit="emit('refit', $event)"
+        @survey="emit('survey', $event)"
       />
     </dialog>
   </div>

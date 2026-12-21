@@ -1,5 +1,23 @@
 import type { ShipVisualSpec } from '@aos/contracts';
 import brig from './specs/hero-merchant.json';
+import rules from '@shared/data/ships/repairs.json';
+
+// Damage control is a visual watch. The yard alone can restore settled points.
+export const badlyDamaged = 1 - rules.batteredHull / rules.maxHull;
+export const scarred = 1 - rules.scarredHull / rules.maxHull;
+
+/** Another captain can see the general state of the ship from its silhouette. */
+export function visibleWear(wear?: 'scarred' | 'battered') {
+  if (wear === 'battered') return 1 - (rules.batteredHull + rules.rescueHull) / (2 * rules.maxHull);
+  if (wear === 'scarred') return 1 - (rules.scarredHull + rules.batteredHull) / (2 * rules.maxHull);
+  return 0;
+}
+
+export function smokeStrength(damage: number, prior: number, hidden: boolean) {
+  if (hidden) return 0;
+  const embers = prior >= badlyDamaged ? 0.22 + 1.2 * (prior - badlyDamaged) : 0;
+  return damage > prior ? Math.max(embers, damage - 0.5) : embers;
+}
 
 // build.py scales the same loft on three independent axes. The stern lights share a mounting height.
 export function loftScale(spec: ShipVisualSpec) {

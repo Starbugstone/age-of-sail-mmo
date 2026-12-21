@@ -6,6 +6,7 @@ use App\Economy\LedgerAudit;
 use App\Kernel;
 use App\Movement\FleetArchive;
 use App\Movement\MerchantFleet;
+use App\Movement\MovementData;
 use App\Movement\Pose;
 use App\Movement\Shipping;
 use App\Tests\Captains;
@@ -21,7 +22,7 @@ if ('cli' !== PHP_SAPI || 'dev' !== getenv('APP_ENV') || 'isolated' !== getenv('
 }
 [$script, $run, $mode] = $argv;
 $formation = $argv[3] ?? 'line';
-if (!preg_match('/^[a-f0-9]{10}$/D', $run) || !in_array($formation, ['line', 'wide', 'underway', 'escape', 'patrol'], true)) {
+if (!preg_match('/^[a-f0-9]{10}$/D', $run) || !in_array($formation, ['line', 'wide', 'underway', 'escape', 'patrol', 'repairs'], true)) {
     throw new InvalidArgumentException('Invalid trial.');
 }
 $kernel = new Kernel('dev', false);
@@ -92,5 +93,14 @@ foreach (['Lucia Bardi', 'Sandro Conti'] as $i => $name) {
         default => 0,
     };
     $pose = $patrol ?? new Pose(163000 + $i * $gap, -43000, $h, 0);
-    KrakenFleet::outfit($db, $id, $pose, (int) floor(microtime(true) * 1000));
+    $now = (int) floor(microtime(true) * 1000);
+    if ('repairs' === $formation) {
+        // Two jury-rigged brigs at the starter quay. Buying ammunition leaves
+        // the second captain short of the full repair, with a genuine ledger.
+        $spawn = (new MovementData(dirname(__DIR__, 2).'/shared/data'))->spawn();
+        $actor = KrakenFleet::outfit($db, $id, $spawn, $now, $i ? 4 : 0);
+        $db->update('captain_ship_item', ['hull_damage' => 65, 'condition_revision' => 1], ['captain_id' => $actor->captainId, 'item_id' => 'hero-merchant']);
+    } else {
+        KrakenFleet::outfit($db, $id, $pose, $now);
+    }
 }

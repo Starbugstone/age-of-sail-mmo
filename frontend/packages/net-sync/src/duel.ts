@@ -1,5 +1,6 @@
 import rules from '@shared/data/pve/duel.json';
 import guns from '@shared/data/ships/guns.json';
+import repairs from '@shared/data/ships/repairs.json';
 import type { MovementPlan, SailSetting, parsePlan } from './protocol';
 
 /** A private engagement. The command carries no pose, outcome or damage. */
@@ -35,6 +36,8 @@ interface ArmedShip {
 }
 
 export interface NpcCombat extends ArmedShip {
+  /** Omitted on fights that began before lasting hull damage. */
+  startHull?: number;
   role: 'pirate' | 'escort';
   tactic: 'pursue' | 'broadside' | 'reload' | 'retreat';
   origin: { x: number; z: number };
@@ -173,6 +176,8 @@ function encounter(n: unknown, id: number, readPlan: typeof parsePlan): n is Npc
   const ally = n.escort;
   return (
     (n.role === 'pirate' || n.role === 'escort') &&
+    (n.startHull === undefined ||
+      (natural(n.startHull) && n.startHull >= repairs.rescueHull && n.startHull <= repairs.maxHull)) &&
     (n.tactic === 'pursue' || n.tactic === 'broadside' || n.tactic === 'reload' || n.tactic === 'retreat') &&
     (n.reloadMs === -1 || natural(n.reloadMs)) &&
     (n.warningMs === -1 || natural(n.warningMs)) &&
@@ -229,7 +234,7 @@ export function validDuel(d: unknown, readPlan: typeof parsePlan): d is Duel {
       d.pairs,
     ].every(natural) &&
     natural(d.hull) &&
-    d.hull <= rules.hull &&
+    d.hull <= (npc?.startHull ?? rules.hull) &&
     natural(d.opponentHull) &&
     d.opponentHull <= rules.hull &&
     natural(d.ready) &&

@@ -14,6 +14,7 @@ import { createBattery } from './hullOrnaments';
 import { createShipDetail } from './shipDetail';
 import { clothWeights, trimCloth, vesselPhase } from './cloth';
 import { createSmoulder } from './smoulder';
+import { smokeStrength } from './hullDamage';
 import { CanvasMaterial, timberLight } from './canvasMaterial';
 import { STERN_LANTERN_INTENSITY, STERN_LANTERN_RANGE_M, SternLanterns } from './sternLanterns';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
@@ -277,7 +278,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         quality = preset;
       },
       updateRig(ctx, rig) {
-        if (cloth) cloth.damage = rig.damageFraction ?? 0;
+        const damage = rig.damageFraction ?? 0;
+        const prior = rig.priorDamageFraction ?? 0;
+        if (cloth) cloth.damage = Math.max(damage, prior);
         const distance = Vector3.Distance(ctx.camera.globalPosition, root.position);
         const calm = !!(ctx.reducedMotion || rig.reducedMotion);
         const angle = capstanAngle(rig.weighRemainingSec, calm);
@@ -310,9 +313,16 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
 
         trim = trimCloth(trim, rig, ctx.timeSec, phase);
         const wind = trim.windRad;
-        const smoke = calm || distance > far ? 0 : Math.max(0, (rig.damageFraction ?? 0) - 0.5);
+        const smoke = smokeStrength(damage, prior, calm || distance > far);
         if (smoke) smoulder ??= createSmoulder(root, spec);
-        smoulder?.update(smoke, ctx.timeSec + phase, trim.windRad, trim.airSpeed);
+        smoulder?.update(
+          smoke,
+          ctx.timeSec + phase,
+          wind,
+          trim.airSpeed,
+          damage <= prior,
+          ctx.lampLevel ?? Number(rig.lightsOn),
+        );
         const brace = Math.atan2(-0.76 * Math.sin(wind), 0.87 - 0.5 * Math.cos(wind));
         const sheet = 0.73 * Math.sin(wind);
         for (const joint of joints) {
@@ -362,6 +372,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
 }
 
 export { shipLodCoverage } from './shipDetail';
+export { visibleWear } from './hullDamage';
 export { haulingOrder, turnHelm } from './crew';
 export { strokePeriodSec } from './sweeps';
 export { createBower } from './bower';

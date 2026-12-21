@@ -1,5 +1,6 @@
 import { krakenReport, type KrakenReport } from './kraken';
 import { validDuel, validReceipt, type Duel, type DuelReceipt } from './duel';
+import repairs from '@shared/data/ships/repairs.json';
 /**
  * Wire types of the movement API (docs/movement-sync.md) and the guards that turn unknown JSON
  * from the server into them. Nothing from the network is used before it has passed a parser here.
@@ -116,6 +117,8 @@ export interface TownOrder extends Omit<TownPose, 'x' | 'z'> {
   path: VoyageWaypoint[];
 }
 export interface RosterEntry {
+  /** Visible damage only. Exact points and prices stay in the owner's report. */
+  wear?: 'scarred' | 'battered';
   gunPairs?: number;
   town?: TownPose;
   /** The movement actor id. Not an account id. */
@@ -195,6 +198,7 @@ export function isJoinId(value: string): boolean {
 }
 
 export interface JoinResponse {
+  condition?: HullCondition;
   /** Restore an ongoing duel immediately, before the next roster poll. */
   duel?: Duel;
   serverTimeMs: number;
@@ -223,6 +227,7 @@ export interface MerchantPlan {
   startMs: number;
 }
 export interface SeaState {
+  condition?: HullCondition;
   refits?: ('sweeps' | 'canvas' | `gun-${4 | 6}-${1 | 2 | 3 | 4}`)[];
   loadPermille?: number;
   anchored: boolean;
@@ -413,6 +418,7 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
     actorId: integer(o, 'actorId', path),
     kind: oneOf(o, 'kind', path, ACTOR_KINDS),
     ...(pairs === undefined ? {} : { gunPairs: pairs }),
+    ...(o.kind === 'captain' && (o.wear === 'scarred' || o.wear === 'battered') ? { wear: o.wear } : {}),
     name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),
@@ -466,9 +472,41 @@ export function parseVoyageResponse(value: unknown): VoyageResponse {
   };
 }
 
+export interface HullCondition {
+  hullId: string;
+  hull: number;
+  revision: number;
+  pricePerPointMinor: number;
+}
+
+/** Damage is private to the captain. A bad optional report must not stop navigation. */
+export function readHullCondition(value: unknown): HullCondition | undefined {
+  if (!isObject(value)) return;
+  const { hullId, hull, revision, pricePerPointMinor } = value;
+  if (
+    typeof hullId !== 'string' ||
+    !/^[a-z0-9][a-z0-9-]{0,63}$/.test(hullId) ||
+    typeof hull !== 'number' ||
+    !Number.isInteger(hull) ||
+    hull < repairs.rescueHull ||
+    hull > repairs.maxHull ||
+    typeof revision !== 'number' ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0 ||
+    typeof pricePerPointMinor !== 'number' ||
+    pricePerPointMinor <= 0 ||
+    !Number.isSafeInteger(pricePerPointMinor) ||
+    !Number.isSafeInteger(pricePerPointMinor * repairs.maxHull)
+  )
+    return;
+  return { hullId, hull, revision, pricePerPointMinor };
+}
+
 export function parseJoinResponse(value: unknown): JoinResponse {
   const o = object(value, 'join');
+  const condition = readHullCondition(o.condition);
   return {
+    ...(condition && { condition }),
     serverTimeMs: integer(o, 'serverTimeMs', 'join'),
     epoch: integer(o, 'epoch', 'join', 0),
     leaseUntilMs: integer(o, 'leaseUntilMs', 'join'),
@@ -491,6 +529,7 @@ export function parseIntentResponse(value: unknown): IntentResponse {
 
 function parseSea(value: unknown): SeaState {
   const sea = object(value, 'sync.sea');
+  const condition = readHullCondition(sea.condition);
   const refits =
     sea.refits === undefined
       ? undefined
@@ -504,6 +543,7 @@ function parseSea(value: unknown): SeaState {
   if (refits && new Set(refits.map((id) => (id.startsWith('gun-') ? id.slice(-1) : id))).size !== refits.length)
     throw new ProtocolError('sync.sea.refits', 'duplicate refit');
   return {
+    ...(condition && { condition }),
     ...(refits && { refits }),
     ...(load === undefined ? {} : { loadPermille: load }),
     anchored: boolean(sea, 'anchored', 'sync.sea'),

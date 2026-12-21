@@ -152,6 +152,28 @@ describe('patrols on the shipping lanes', () => {
     escort,
   } as const;
   const d: Duel = { ...duel, npc, opponentId: pirate.actorId, opponentName: 'Cursed Fang' };
+  it('accepts a wounded start and a fatal hit, and still reads earlier temporary fights', () => {
+    expect(isDuel(d)).toBe(true);
+    const battle = { ...d, hull: 23, npc: { ...npc, startHull: 35 } };
+    expect(isDuel(battle)).toBe(true);
+    const fatal = {
+      ...battle,
+      hull: 0,
+      volleys: [
+        {
+          ...fired.volleys[0]!,
+          actorId: pirate.actorId,
+          rounds: fired.volleys[0]!.rounds.map((r) => ({ ...r, damage: 15 })),
+        },
+      ],
+    };
+    expect(scoreboard(fatal, t + 1200, t + 1400, new Map()).own).toBe(35);
+    expect(isDuel({ ...battle, phase: 'finished', result: 'defeat', hull: 0, resolvedMs: t + 30000 })).toBe(true);
+    expect(isDuel({ ...battle, hull: 36 })).toBe(false);
+    for (const startHull of [null, 34, 101, 41.5, '35']) {
+      expect(isDuel({ ...battle, npc: { ...npc, startHull } })).toBe(false);
+    }
+  });
   it('distinguishes a withdrawal from a fatal hit at the same instant', () => {
     const victory: Duel = {
       ...d,

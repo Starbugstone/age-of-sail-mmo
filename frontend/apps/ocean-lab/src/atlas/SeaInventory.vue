@@ -5,8 +5,15 @@ import { soloInventory, type Manifest } from './markets';
 import { OrderRefused, requestInventory } from './marketRequest';
 import CargoInventory from './CargoInventory.vue';
 import { isTradeShortcut } from '../input';
+import type { HullCondition } from '@aos/net-sync';
+import { maxHull } from './repairs';
 
-const props = defineProps<{ online: boolean; store: SoloStore; refits?: readonly string[] }>();
+const props = defineProps<{
+  online: boolean;
+  store: SoloStore;
+  refits?: readonly string[];
+  condition?: HullCondition;
+}>();
 const emit = defineEmits<{ close: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const cargo = shallowRef<Manifest>();
@@ -46,6 +53,13 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut, true));
       <span v-if="cargo">{{ (cargo.purse / 100).toFixed(2) }} silver</span>
       <button autofocus @click="dialog?.close()">Close <kbd>Esc</kbd></button>
     </header>
+    <div v-if="condition" class="condition">
+      <strong>Hull {{ condition.hull }} / {{ maxHull }}</strong>
+      <span v-if="condition.hull < maxHull">
+        Repair ashore at a shipyard ·
+        {{ (((maxHull - condition.hull) * condition.pricePerPointMinor) / 100).toFixed(2) }} silver for all damage
+      </span>
+    </div>
     <CargoInventory v-if="cargo" :cargo="online ? { ...cargo, refits: [...(refits ?? [])] } : cargo" />
     <p v-else role="status">{{ error || 'Reading cargo…' }}</p>
     <footer>
@@ -76,6 +90,16 @@ dialog[open] {
 }
 dialog::backdrop {
   background: #05121ca0;
+}
+.condition {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25em 0.8em;
+  padding: 0.55em 1em;
+  background: #1b3d48;
+}
+.condition strong {
+  color: #ffda98;
 }
 header,
 footer {

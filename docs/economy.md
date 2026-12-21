@@ -334,6 +334,10 @@ Apply migration `20261215160000` before updating the game. It adds a nullable gr
 
 ### Mediterranean shipyards
 
+A signed-in captain can buy [hull repairs](npc-combat.md#bringing-a-damaged-ship-home) in whole points. The shipwright caps the quote at the lesser of the damage and the points the purse can cover. Each purchase sends one silver debit to `sink:repair`. The fleet bank and other captains’ purses are untouched. A stale quote, excess units or insufficient funds leaves both hull and purse unchanged.
+
+The [starting price](../shared/data/ships/repairs.json) is 100 soldi per point. Compare a 60 silver toll on a 300 silver purse with the [local pursuit trials](npc-combat.md). Starting from a sound hull, three four-pounder hits leave 88 points and cost 12 silver to repair. Five such broadsides leave 40 and cost 60. The emergency patch caps a full repair at 65 silver. Ammunition costs extra. These examples price observed outcomes. The chances of each outcome in public play remain unmeasured.
+
 Dock, go ashore and choose **Shipyard** at any Mediterranean port. The yard shows hold use, current draft, empty-ship ratings, the quote and the purse after fitting. Chart visits and guests sailing on the shared sea can inspect the options. Each registered captain or solo player can fit both upgrades once on the merchant brig and buy [pairs of guns](armament.md) while stations, crew and space remain available. The [shared price book](../shared/data/economy/lab-shipyard.json) sets these tuning defaults.
 
 | Fitting | Price in soldi | Effect |

@@ -138,6 +138,7 @@ export function createCrew(
       grips?: ReadonlyMap<DeckStation, SweepGrip>,
     ) {
       const recalled = calm || !!rig.boarding || !!grips || rig.weighRemainingSec !== undefined;
+      const damage = Math.max(rig.damageFraction ?? 0, rig.priorDamageFraction ?? 0);
       const patrols = sailingWatch(time, rig.sails, recalled, lod !== 'hidden');
       if (lod !== 'hidden') {
         figures.balance = deckBalance(roll, pitch, calm);
@@ -204,6 +205,8 @@ export function createCrew(
                 rig.weighRemainingSec !== undefined,
                 calm,
                 rig.netSide === Math.sign(p.x),
+                damage,
+                p.z < 0,
               );
           batch.activities[i] = activity;
           if (changeStations && (watch.has(p) || p.job === 'capstan')) {

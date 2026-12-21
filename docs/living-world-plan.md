@@ -337,7 +337,13 @@ The [two-browser trial](duel-trial.md) measures the time from firing to visible 
 
 **In the game.** A signed-in merchant who explicitly refuses a toll can draw a pirate into pursuit. A nearby convoy escort can come to the merchant’s aid or turn on a captain demanding tribute. Ordinary traffic keeps its timetable for other players. The [patrol rules](npc-combat.md) cover the separate courses, live lease, ammunition and return to the shipping lane.
 
-The helm shows an escape bearing and the remaining distance. Steer, row or set sail to get clear. Each enemy turns to bring a battery to bear, signals its shot, reloads and retreats at low hull strength. The ships use temporary hull damage and real ammunition. Permanent repairs, captured ships and territorial control remain future work.
+The helm shows an escape bearing and the remaining distance. Steer, row or set sail to get clear. Each enemy turns to bring a battery to bear, signals its shot, reloads and retreats at low hull strength. Firing consumes real ammunition. A signed-in captain carries the damage home.
+
+## Phase 12 · Hull damage and repairs
+
+**In the game.** [Pirate and escort hits](npc-combat.md#bringing-a-damaged-ship-home) stay with the hull after escape, victory, defeat or a lost connection. A crew patches a badly hit ship to at least 35 points once the fight ends. You can sail, fish or trade to earn the cost of repairs. Dock at any port to buy a partial or full repair at the shipyard. The initial price is one silver per point.
+
+The rail crew secures damaged timbers. At 45 hull or below a wisp of smoke can trail from the quarterdeck between fights. A passing captain can see the damage. Only the owner sees the exact survey and quote. Practice duels and Kraken fights keep separate hull scores. Captured ships and territorial control remain future work.
 
 ---
 

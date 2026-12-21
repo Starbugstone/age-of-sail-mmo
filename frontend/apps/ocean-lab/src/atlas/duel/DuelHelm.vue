@@ -5,6 +5,7 @@ import rules from '@shared/data/pve/duel.json';
 import { outcome, seconds, scoreboard, type sight } from './helm';
 import type { DuelAction } from './useDuel';
 import DuelLog from './DuelLog.vue';
+import { afterAction, maxHull } from '../repairs';
 
 const props = defineProps<{
   d: Duel;
@@ -31,6 +32,7 @@ const clock = computed(() => {
   return Math.floor(secs / 60) + '∶' + String(secs % 60).padStart(2, '0');
 });
 const board = computed(() => scoreboard(props.d, props.confirmed, props.now, props.impacts));
+const survey = computed(() => afterAction(props.d.npc?.startHull, props.d.hull));
 const reports = computed(() => {
   const shots = board.value.recent;
   return props.d.npc
@@ -81,8 +83,15 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
         >{{ d.npc && d.result === 'interrupted' ? 'Pursuit ended' : outcome[d.result] }} · {{ d.opponentName }}</strong
       >
       <template v-if="d.startMs">
-        <span v-if="d.fired">Your hits {{ d.hits }} / {{ d.fired }} · No lasting damage</span>
-        <span v-else>You fired no shots · No lasting damage</span>
+        <span
+          >{{ d.fired ? 'Your hits ' + d.hits + ' / ' + d.fired : 'You fired no shots'
+          }}<template v-if="!survey"> · No lasting damage</template></span
+        >
+        <span v-if="survey" data-testid="hull-result">
+          Hull {{ survey.before }} → {{ d.hull
+          }}<template v-if="survey.patched"> · Crew patched to {{ survey.after }}</template>
+          <template v-if="survey.after < maxHull"> · Repair at a shipyard</template>
+        </span>
       </template>
       <div class="actions">
         <DuelLog

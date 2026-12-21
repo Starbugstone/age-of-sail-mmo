@@ -23,6 +23,7 @@ import {
 } from '@aos/contracts';
 import { createBuoyancy } from '@aos/ocean';
 import { HULLS, advanceSweeps, apparentWind, windHeel } from '@aos/sailing-model';
+import { visibleWear } from '@aos/ships';
 import { loadLabShip } from '../modelAssets';
 import { company, sailDye } from '../atlas/fleet';
 import { createPirateFlag } from '../pirateFlag';
@@ -42,6 +43,7 @@ import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
 export interface RemoteSample {
+  readonly wear?: 'scarred' | 'battered';
   readonly patrol?: 'pirate' | 'escort' | 'ally';
   readonly gunPairs?: number;
   readonly damageFraction?: number;
@@ -225,6 +227,7 @@ export class RemoteFleet {
         duelParticipant: !!sample.duel,
         rowing: ship.rowing,
         damageFraction: sample.damageFraction,
+        priorDamageFraction: visibleWear(sample.wear),
         reducedMotion: ctx.reducedMotion,
         apparentWindRelRad: apparent.relRad,
         apparentWindSpeedMs: apparent.speedMs,

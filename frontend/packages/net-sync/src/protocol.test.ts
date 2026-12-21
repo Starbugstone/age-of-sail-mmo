@@ -134,6 +134,31 @@ describe('response parsers', () => {
     expect(() => parseJoinResponse({ ...body, plan: null })).toThrow(ProtocolError);
   });
 
+  it('keeps ship condition private to the owner and ignores bad reports without losing the helm', () => {
+    const join = { serverTimeMs: T0, epoch: 3, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan };
+    const sea = { anchored: false, castMs: null, readyMs: null, merchants: [] };
+    const condition = { hullId: 'hero-merchant', hull: 35, revision: 7, pricePerPointMinor: 125 };
+    const sync = (value: unknown) =>
+      parseSyncResponse({ ...join, sea: { ...sea, condition: value }, wind, roster: [{ ...makeEntry(2), condition }] });
+    expect(parseJoinResponse({ ...join, condition }).condition).toEqual(condition);
+    expect(sync(condition).sea?.condition).toEqual(condition);
+    expect(sync(condition).roster[0]).not.toHaveProperty('condition');
+    for (const bad of [
+      { hull: 34 },
+      { hull: 101 },
+      { hull: 62.5 },
+      { hullId: '' },
+      { revision: -1 },
+      { revision: 0.1 },
+      { pricePerPointMinor: 0 },
+      { pricePerPointMinor: 0.5 },
+      { pricePerPointMinor: Number.MAX_SAFE_INTEGER },
+    ]) {
+      expect(sync({ ...condition, ...bad }).sea).toEqual(sea);
+      expect(parseJoinResponse({ ...join, condition: { ...condition, ...bad } })).toEqual(join);
+    }
+  });
+
   it('parses an intent answer', () => {
     const body = { outcome: 'stale', serverTimeMs: T0, leaseUntilMs: T0 + 35000, plan };
     expect(parseIntentResponse(body)).toEqual(body);
@@ -159,6 +184,12 @@ describe('response parsers', () => {
       roster: [{ ...makeEntry(2), gunPairs: 3 }],
     };
     expect(parseSyncResponse(body)).toMatchObject({ sea, roster: [{ gunPairs: 3 }] });
+    for (const wear of ['scarred', 'battered', undefined, 35, 'unknown']) {
+      const peer = { ...makeEntry(2), kind: 'captain', wear };
+      const roster = parseSyncResponse({ ...body, roster: [peer, { ...peer, actorId: 3, kind: 'guest' }] }).roster;
+      expect(roster[0]?.wear).toBe(wear === 'scarred' || wear === 'battered' ? wear : undefined);
+      expect(roster[1]?.wear).toBeUndefined();
+    }
     for (const override of [
       { loadPermille: 1001 },
       { loadPermille: -1 },

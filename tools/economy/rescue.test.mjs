@@ -12,7 +12,7 @@ const { rescue } = json("economy/lab-contracts.json");
 const { settlements } = json("economy/settlements.json");
 const region = json("world/lab-region/manifest.json");
 const hulls = readdirSync(new URL("ships/", root))
-  .filter((name) => name !== "guns.json" && name.endsWith(".json"))
+  .filter((name) => name.endsWith(".json") && !["guns.json", "repairs.json"].includes(name))
   .map((name) => json(`ships/${name}`));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 

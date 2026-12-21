@@ -27,6 +27,7 @@ import {
   Roster,
   SyncClient,
   type MovementPlan,
+  type HullCondition,
   type KrakenReport,
   type Duel,
   type TrajectoryPose,
@@ -86,7 +87,7 @@ export interface MultiplayerHost {
   onDuel?(duel: Duel | undefined, at: number, plan: MovementPlan, opponent?: MovementPlan): void;
   onHullContact?(): void;
   placeShips?(samples: RemoteSample[]): RemoteSample[];
-  onJoin?(plan: MovementPlan, current: TrajectoryPose): void;
+  onJoin?(plan: MovementPlan, current: TrajectoryPose, condition?: HullCondition): void;
   onState?(state: SyncState): void;
   /** A voyage reported by a join, a sync or a voyage command; null when there is none. */
   onVoyage?(voyage: VoyageReport | null, source: VoyageSource): void;
@@ -207,7 +208,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       // A new epoch starts a new intent sequence: give the helm's order again.
       if (plan.epoch !== orderEpoch) {
         // A resumed voyage starts its plan at a checkpoint up to one step in the past.
-        host.onJoin?.(plan, evaluatePlan(plan, client.serverNow()));
+        host.onJoin?.(plan, evaluatePlan(plan, client.serverNow()), joined?.condition);
         orderEpoch = plan.epoch;
         lastOrder = null;
       }
@@ -293,6 +294,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         name: entry.name,
         hullId: entry.hullId,
         gunPairs: entry.gunPairs ?? 0,
+        wear: entry.wear,
         x: pose.x - (host.origin?.x ?? 0),
         z: pose.z - (host.origin?.z ?? 0),
         h: pose.h,

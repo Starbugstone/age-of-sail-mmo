@@ -294,7 +294,17 @@ export interface ShipPose {
 
 export type CrewLod = 'full' | 'simple' | 'hidden';
 export type CrewActivity =
-  'idle' | 'helm' | 'lookout' | 'patrol' | 'coiling' | 'hauling' | 'haul net' | 'capstan' | 'rowing' | 'boarding';
+  | 'idle'
+  | 'helm'
+  | 'lookout'
+  | 'patrol'
+  | 'coiling'
+  | 'hauling'
+  | 'haul net'
+  | 'capstan'
+  | 'rowing'
+  | 'boarding'
+  | 'securing';
 export interface CrewInspection {
   readonly lod: CrewLod;
   readonly count: number;
@@ -331,6 +341,8 @@ export interface RigState {
   readonly boarding?: BoardingParty | undefined;
   /** Visual wear on hull, deck and sailcloth, from sound (0) to wrecked (1). */
   readonly damageFraction?: number;
+  /** Last settled hull damage, including outside an encounter. */
+  readonly priorDamageFraction?: number;
   readonly rowing?: ShipRowing;
   readonly rudder?: number;
   readonly haulUntilSec?: number;

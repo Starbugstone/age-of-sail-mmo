@@ -1,11 +1,55 @@
 import { describe, expect, it } from 'vitest';
 import { createPatrol, createSailingWatch } from './crewPatrol';
+import { smokeStrength, visibleWear } from './hullDamage';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
 import trader from './specs/three-mast-trader.json';
 import { deckBalance, boardingStation, crewActivity, crewLod, haulingOrder, turnHelm, writeCrewPose } from './crew';
 
 describe('the deck watch', () => {
+  it('lets a battered quarter smoulder between fights and clears it on repair or reduced motion', () => {
+    expect(smokeStrength(0, 0.54, false)).toBe(0);
+    expect(smokeStrength(0, 0.55, false)).toBeGreaterThan(0);
+    expect(smokeStrength(0, 0.65, false)).toBeGreaterThan(smokeStrength(0, 0.55, false));
+    expect(smokeStrength(0.65, 0.65, false)).toBe(smokeStrength(0, 0.65, false));
+    expect(smokeStrength(0.9, 0.65, false)).toBeCloseTo(0.4);
+    expect(smokeStrength(0.9, 0.65, true)).toBe(0);
+    expect(smokeStrength(0, 0, false)).toBe(0);
+    expect(smokeStrength(0.69, 0.65, false)).toBeGreaterThanOrEqual(smokeStrength(0, 0.65, false));
+    expect(smokeStrength(0, visibleWear('battered'), false)).toBeGreaterThan(0);
+    expect(smokeStrength(0, visibleWear('scarred'), false)).toBe(0);
+    expect(visibleWear()).toBe(0);
+  });
+
+  it('secures the quarters first and keeps hauling, fishing and the watch on duty', () => {
+    for (const ship of [brig, coaster, trader]) {
+      const hands = (damage: number) =>
+        ship.crewStations.map((p) => crewActivity(p.job, false, false, false, false, damage, p.z < 0));
+      expect(hands(0.24)).not.toContain('securing');
+      expect(hands(0.25)).toContain('securing');
+      expect(hands(0.55)).not.toContain('coiling');
+      expect(hands(0.65)).toEqual(expect.arrayContaining(['helm', 'lookout', 'securing']));
+    }
+    expect(crewActivity('rail', true, false, false, false, 0.65)).toBe('hauling');
+    expect(crewActivity('rail', false, false, false, true, 0.65)).toBe('haul net');
+    expect(crewActivity('rail', false, false, true, false, 0.65)).toBe('idle');
+    const pose = (t: number, phase: number) => {
+      const out = new Float32Array(4);
+      writeCrewPose(out, 0, 'securing', t, phase, 0, false);
+      return out;
+    };
+    expect(pose(9, 1)).not.toEqual(pose(9, 2));
+    let min = Infinity,
+      max = -Infinity;
+    for (let i = 1; i < 360; i++) {
+      const lean = pose(i / 30, 2)[2]!;
+      min = Math.min(min, lean);
+      max = Math.max(max, lean);
+      expect(Math.abs(lean - pose((i - 1) / 30, 2)[2]!)).toBeLessThan(0.05);
+    }
+    expect(max - min).toBeGreaterThan(0.35);
+  });
+
   it('balances towards the high rail and bow without overcorrecting in a storm', () => {
     const b = deckBalance(0.14, 0.08, false);
     expect(b.x).toBeLessThan(0);

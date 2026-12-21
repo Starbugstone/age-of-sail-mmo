@@ -230,7 +230,7 @@ $weather = data('ocean/weather.json')['passageSpeedFactor'];
 $ports = array_column(data('economy/settlements.json')['settlements'], null, 'id');
 $hulls = [];
 foreach (glob(__DIR__ . '/../../shared/data/ships/*.json') as $path) {
-    if (basename($path) === 'guns.json') {
+    if (in_array(basename($path), ['guns.json', 'repairs.json'], true)) {
         continue;
     }
     $hull = json_decode(file_get_contents($path), true, flags: JSON_THROW_ON_ERROR);

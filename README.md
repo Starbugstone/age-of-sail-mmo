@@ -12,6 +12,8 @@ Open **Nearby ships** and filter by **Pirates** to find black flags and red sail
 
 Signed-in merchants can pay for safe passage or refuse and risk a [pirate chase](docs/npc-combat.md). Set sail or row to break contact, or bring your broadside to bear and fire. A nearby escort may defend you. Demand tribute from a protected merchant and the escort can turn its guns on you.
 
+**Damage from a pirate or escort stays with your ship.** Check the hull at the helm or in your inventory. Dock at any port and choose [**Shipyard**](docs/npc-combat.md#bringing-a-damaged-ship-home) to pay for as many points as you need. You can still sail and trade with a battered ship.
+
 On the shared sea, signed-in captains can leave the tab closed for the whole voyage. There is no time limit. Leave the pilot on auto and wait for **Sails offline** on the chart or helm after your last edit. **Saving route…** means the server has yet to confirm the course. **Online only** means the pilot needs the tab open. After a long absence you may see **Catching up on your voyage…** before the chart shows the stops still ahead. If the ship stopped short, check the course before resuming.
 
 Open **Menu** beside the town name for account links, coordinates and settings. Choose **Inventory** or press **I** at sea to inspect the hold. On a phone, tap **Cargo** at the helm. Select a stack to see its weight, total aboard and average price paid. Move cargo into or out of your private store at the **Entrepôt** ashore.

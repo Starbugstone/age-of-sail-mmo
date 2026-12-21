@@ -138,6 +138,85 @@ async function decisiveVolley(a: Awaited<ReturnType<typeof openHelm>>, b: Awaite
   }
 }
 
+test('a shipwright confirms one payment after a lost reply and offers an affordable partial repair', async ({
+  browser,
+}, testInfo) => {
+  test.skip(mode !== 'repairs');
+  for (const index of [0, 1]) {
+    const { page, context, errors } = await openHelm(browser, index);
+    try {
+      const hull = page.getByTestId('hull-condition');
+      await expect(hull).toHaveText('Hull 35', wait);
+      await page.getByRole('button', { name: 'Dock at Venice' }).click();
+      await page.getByTestId('port-shipyard').click(wait);
+      const yard = page.getByRole('dialog', { name: 'shipyard' });
+      const panel = yard.getByTestId('hull-repairs');
+      await expect(panel).toBeVisible(wait);
+      await expect(yard.getByTestId('shipyard-hull')).toHaveText('35 / 100');
+      await expect(yard).toContainText(index ? 'Purse 42.40 silver' : 'Purse 76.00 silver');
+      await expect.poll(() => yard.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+      const review = panel.getByRole('button', { name: /Review repair/ });
+      if (index) {
+        await expect(panel).toContainText('42 of 65');
+        await expect(review).toContainText('42.00 silver');
+      } else {
+        await expect(review).toContainText('65.00 silver');
+        await panel.getByRole('slider').press('Home');
+        await panel.getByRole('button', { name: 'Repair one point more' }).click();
+        await expect(review).toContainText('2.00 silver');
+      }
+      await page.screenshot({ path: testInfo.outputPath('survey-' + index + '.png') });
+      // Holding Enter on the review step must never place a paid order.
+      await review.focus();
+      await page.keyboard.down('Enter');
+      await expect(panel.getByRole('button', { name: /^Pay / })).toBeVisible();
+      await page.keyboard.down('Enter');
+      await page.keyboard.up('Enter');
+      await panel.getByRole('button', { name: 'Cancel' }).click();
+      await review.click();
+      const requests: string[] = [];
+      await page.route('**/api/v1/markets/gn-3164603', async (route) => {
+        if (route.request().method() !== 'POST') return route.continue();
+        requests.push(route.request().postData()!);
+        const reply = await route.fetch();
+        expect(reply.ok()).toBe(true);
+        if (requests.length === 1) return route.fulfill({ status: 503, body: '' });
+        await route.fulfill({ response: reply });
+      });
+      await panel.getByRole('button', { name: /^Pay / }).click();
+      await yard.getByRole('button', { name: 'Retry order' }).click();
+      await expect(yard.getByRole('status')).toContainText('Hull repaired');
+      expect(requests).toHaveLength(2);
+      expect(requests[1]).toBe(requests[0]);
+      await expect(yard.getByTestId('shipyard-hull')).toHaveText(index ? '77 / 100' : '37 / 100');
+      if (index) {
+        await expect(yard).toContainText('Purse 0.40 silver');
+        await expect(panel).toContainText('You need 0.60 silver more');
+        await expect(review).toHaveCount(0);
+      } else {
+        await expect(yard).toContainText('Purse 74.00 silver');
+        await review.click();
+        await panel.getByRole('button', { name: 'Pay 63.00 silver' }).click();
+        await expect(panel).toContainText('Hull sound');
+        await expect(yard).toContainText('Purse 11.00 silver');
+      }
+      await yard.getByRole('button', { name: 'Back to town' }).click();
+      await page.getByTestId('port-board').click();
+      await expect(page.getByRole('button', { name: 'Undock' })).toBeVisible(wait);
+      if (index) await expect(hull).toHaveText('Hull 77');
+      else await expect(hull).toHaveCount(0);
+      const joined = page.waitForResponse((r) => r.url().endsWith('/movement/join') && r.ok(), wait);
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      expect(await (await joined).json()).toMatchObject({
+        condition: { hull: index ? 77 : 100, revision: index ? 2 : 3 },
+      });
+      expect(errors).toEqual([]);
+    } finally {
+      await context.close();
+    }
+  }
+});
+
 test('a refused toll starts a live patrol while the paying captain stays clear', async ({ browser }, testInfo) => {
   test.skip(mode !== 'patrol');
   const a = await openHelm(browser, 1);
@@ -149,6 +228,7 @@ test('a refused toll starts a live patrol while the paying captain stays clear',
     await refuse.click();
     const { duel } = (await (await response).json()) as DuelReceipt;
     expect(duel.opponentId).toBe(-136459);
+    expect(duel.npc?.startHull).toBe(100);
     const helm = page.getByTestId('duel-helm');
     await expect(helm).toHaveAttribute('data-opponent', 'pirate');
     await expect(page.getByTestId('patrol-escape')).toContainText(/^(Sail|Row) clear · \d+ m · \d{3}°/);
@@ -180,7 +260,7 @@ test('a refused toll starts a live patrol while the paying captain stays clear',
 });
 
 test('two captains consent before ammunition or hull changes', async ({ browser }, testInfo) => {
-  test.skip(mode === 'patrol');
+  test.skip(mode === 'patrol' || mode === 'repairs');
   const [a, b] = await Promise.all([openHelm(browser, 0), openHelm(browser, 1)]);
   const crew = [a, b];
   try {
