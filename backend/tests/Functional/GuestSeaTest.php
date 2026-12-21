@@ -339,6 +339,7 @@ final class GuestSeaTest extends WebCase
         self::assertResponseIsSuccessful();
         $guestActor = self::int(self::arr($join['plan'])['actorId']);
         self::assertSame(1, $join['epoch']);
+        self::assertArrayNotHasKey('condition', $join);
         self::assertEquals(self::getContainer()->get(MovementData::class)->spawn()->rounded()->toArray(), self::arr($join['plan'])['start']);
         $row = $this->db()->fetchAssociative('SELECT user_id, guest_label, load_permille FROM movement_actor WHERE id = ?', [$guestActor]);
         self::assertSame(['user_id' => null, 'guest_label' => $label, 'load_permille' => 0], $row);
@@ -362,6 +363,7 @@ final class GuestSeaTest extends WebCase
         $this->as($guest);
         $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
         self::assertResponseIsSuccessful();
+        self::assertArrayNotHasKey('condition', self::arr($this->json()['sea']));
         $entry = self::arr(self::arr($this->json()['roster'])[0] ?? null);
         self::assertSame(['actorId' => $captainActor, 'kind' => 'captain', 'name' => 'Grace O Malley', 'hullId' => 'hero-merchant'], array_diff_key($entry, ['plan' => 1]));
         $raw = (string) $this->client->getResponse()->getContent();

@@ -187,6 +187,7 @@ final class CaptainQuery
         return match ($command) {
             'create' => 'Captain commissioned',
             'commission' => 'Commissioned captain',
+            'repair' => \sprintf('Repaired hull from %d to %d at %s', (int) $str('hullBefore'), (int) $str('hullAfter'), $port($str('settlementId'))),
             'kraken_ammo' => 'Opened a powder keg and a crate of round shot for the Kraken hunt',
             'duel_ammo' => isset($r['npc']) ? 'Opened a powder keg and a crate of round shot against an NPC crew' : 'Opened a powder keg and a crate of round shot for a practice duel',
             'kraken_prize' => 'Received a share of the Kraken prize',

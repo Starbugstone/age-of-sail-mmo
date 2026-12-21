@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Duel\DuelStore;
 use App\Economy\LedgerAudit;
 use App\Entity\User;
 use App\Movement\Pose;
@@ -63,7 +64,9 @@ final class NpcCombatTest extends WebCase
     public function testArmedRefusalPrivateSightsRealCargoAndRejoin(): void
     {
         $owner = $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        self::assertSame(['hullId' => 'hero-merchant', 'hull' => 100, 'revision' => 0, 'pricePerPointMinor' => 100], $this->json()['condition']);
         $fight = $this->refuse();
+        self::assertSame(100, $fight['npc']['startHull']);
         self::assertSame('countdown', $fight['phase']);
         self::assertSame(-136459, $fight['opponentId']);
         self::assertSame('pirate', $fight['npc']['role']);
@@ -125,6 +128,7 @@ final class NpcCombatTest extends WebCase
         self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->postJson(self::API.'join', self::JOIN);
         self::assertSame(88, $this->json()['duel']['hull']);
+        self::assertSame(100, $this->json()['condition']['hull']);
         self::assertSame(7, $this->json()['duel']['reserve']);
         $this->postJson(self::API.'duel', $order);
         self::assertSame('superseded', $this->errorCode());
@@ -132,6 +136,103 @@ final class NpcCombatTest extends WebCase
         $this->postJson(self::API.'join', self::JOIN);
         self::assertSame('disconnected', $this->json()['duel']['result']);
         self::assertSame((self::TIME + 70) * 1000, $this->json()['duel']['resolvedMs']);
+        $condition = $this->json()['condition'];
+        self::assertSame($this->json()['duel']['hull'], $condition['hull']);
+        self::assertLessThan(88, $condition['hull']);
+        self::assertSame(1, $condition['revision']);
+        self::assertSame($condition, $this->sync(1, 4)['sea']['condition']);
+    }
+
+    public function testBatteredShipStartsAtItsLastConditionAndSurvivesDefeat(): void
+    {
+        $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        $this->db()->update('captain_ship_item', ['hull_damage' => 60, 'condition_revision' => 8], ['item_id' => 'hero-merchant']);
+        $fight = $this->refuse();
+        self::assertSame(40, $fight['hull']);
+        self::assertSame(40, $fight['npc']['startHull']);
+        self::assertSame(100, $fight['opponentHull']);
+        $poll = $this->sync(20);
+        self::assertSame(28, $poll['duel']['hull']);
+        self::assertSame(40, $poll['sea']['condition']['hull']);
+        for ($i = 0; !$poll['duel']['result'] && $i < 9; ++$i) {
+            $poll = $this->sync(30);
+        }
+        self::assertSame('defeat', $poll['duel']['result']);
+        self::assertSame(0, $poll['duel']['hull']);
+        self::assertSame(35, $poll['sea']['condition']['hull']);
+        self::assertSame(9, $poll['sea']['condition']['revision']);
+        $this->postJson(self::API.'join', self::JOIN);
+        self::assertSame($poll['sea']['condition'], $this->json()['condition']);
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'repair'"));
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
+    public function testSailingBeyondThePatrolKeepsTheDamageAlreadyReceived(): void
+    {
+        $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        $this->refuse();
+        self::assertSame(88, $this->sync(20)['duel']['hull']);
+        $this->postJson(self::API.'intent', ['epoch' => 2, 'seq' => 1, 'headingDeg' => 145, 'sails' => 'full', 'rowing' => true]);
+        self::assertResponseIsSuccessful();
+        $poll = $this->sync(30);
+        for ($i = 0; !$poll['duel']['result'] && $i < 7; ++$i) {
+            $poll = $this->sync(30);
+        }
+        self::assertSame('escaped', $poll['duel']['result']);
+        self::assertLessThanOrEqual(88, $poll['duel']['hull']);
+        self::assertSame($poll['duel']['hull'], $poll['sea']['condition']['hull']);
+        self::assertSame(1, $poll['sea']['condition']['revision']);
+    }
+
+    public function testDrivingOffThePatrolKeepsTheDamageAndTheSpentPowder(): void
+    {
+        $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        $fight = $this->refuse();
+        // Bring the patrol within one broadside of its retreat threshold.
+        $this->db()->executeStatement("UPDATE duel SET state = JSON_SET(state, '$.defender.hull', 45)");
+        $this->clock->sleep(16);
+        $order = ['epoch' => 2, 'id' => $fight['id'], 'revision' => 1, 'order' => 'fire', 'commandId' => 'drive-patrol-off', 'side' => 'starboard'];
+        $this->postJson(self::API.'duel', $order);
+        self::assertResponseIsSuccessful();
+        $receipt = $this->json();
+        $at = $this->sync(20);
+        self::assertSame('victory', $at['duel']['result']);
+        self::assertSame(88, $at['sea']['condition']['hull']);
+        $this->postJson(self::API.'duel', $order);
+        self::assertSame($receipt, $this->json());
+        self::assertSame($at['sea']['condition'], $this->sync(1)['sea']['condition']);
+        self::assertSame([3, 3], array_map('intval', $this->db()->fetchFirstColumn('SELECT units FROM captain_cargo')));
+    }
+
+    public function testAnAbandonedPursuitSettlesThroughLeaseExpiryBeforeItsReplayIsPruned(): void
+    {
+        $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        $this->refuse();
+        $this->clock->sleep(172800);
+        $store = self::getContainer()->get(DuelStore::class);
+        $now = (int) $this->clock->now()->format('Uv');
+        self::assertSame(1, $store->cleanup($now));
+        self::assertSame(0, $store->cleanup($now));
+        $this->postJson(self::API.'join', self::JOIN);
+        self::assertResponseIsSuccessful();
+        self::assertArrayNotHasKey('duel', $this->json());
+        self::assertSame(76, $this->json()['condition']['hull']);
+        self::assertSame(1, $this->json()['condition']['revision']);
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT SUM(hull_damage) FROM captain_ship_item WHERE item_id <> 'hero-merchant'"));
+    }
+
+    public function testAnOlderPursuitKeepsTheOriginalTemporaryDamageTerms(): void
+    {
+        $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        $this->refuse();
+        $this->db()->executeStatement("UPDATE duel SET state = JSON_REMOVE(state, '$.npc.startHull')");
+        $this->clock->sleep(55);
+        $this->postJson(self::API.'join', self::JOIN);
+        self::assertResponseIsSuccessful();
+        self::assertArrayNotHasKey('startHull', $this->json()['duel']['npc']);
+        self::assertLessThan(100, $this->json()['duel']['hull']);
+        self::assertSame(100, $this->json()['condition']['hull']);
+        self::assertSame(0, $this->json()['condition']['revision']);
     }
 
     public function testScheduledConvoyEscortFiresOnThePirateOnly(): void
@@ -170,6 +271,7 @@ final class NpcCombatTest extends WebCase
         self::assertSame(-15, $answer['standing']['reputation']);
         $fight = $answer['receipt']['duel'];
         self::assertSame('escort', $fight['npc']['role']);
+        self::assertSame(100, $fight['npc']['startHull']);
         self::assertSame(-652, $fight['opponentId']);
         self::assertSame('Black Laurel of Kyrenia', $fight['opponentName']);
         self::assertArrayNotHasKey('escort', $fight['npc']);

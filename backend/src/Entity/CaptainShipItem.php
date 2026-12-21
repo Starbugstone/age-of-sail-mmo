@@ -27,6 +27,12 @@ class CaptainShipItem
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private \DateTimeImmutable $acquiredAt;
 
+    #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true, 'default' => 0])]
+    private int $hullDamage = 0;
+
+    #[ORM\Column(options: ['unsigned' => true, 'default' => 0])]
+    private int $conditionRevision = 0;
+
     private function __construct(Captain $captain, string $itemId, \DateTimeImmutable $at)
     {
         $this->captain = $captain;

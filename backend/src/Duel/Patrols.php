@@ -16,6 +16,7 @@ use App\Movement\Pose;
 use App\Movement\Sailing;
 use App\Movement\Shipping;
 use App\Shipyard\Refits;
+use App\Shipyard\Repairs;
 use Doctrine\DBAL\Connection;
 
 /**
@@ -38,6 +39,7 @@ final class Patrols
         private readonly Rules $rules,
         private readonly AtSea $atSea,
         private readonly DuelStore $store,
+        private readonly Repairs $repairs,
     ) {
     }
 
@@ -130,15 +132,16 @@ final class Patrols
         $origin = $row['plan']->evaluate($now);
         $start = $now + $this->rules->npc['countdownMs'];
         $end = $start + $this->rules->npc['fightMs'];
+        $hull = $this->repairs->condition($state->id, $state->activeHull, true)['hull'];
         $player = new Duelist(
             $state->name, $state->activeHull, Refits::of($state), min($state->hold['powder'] ?? 0, $state->hold['shot'] ?? 0),
-            $this->rules->duel['hull'], $row['plan'], $row['lease_until_ms'],
+            $hull, $row['plan'], $row['lease_until_ms'],
         );
         $player->survey($this->rules, $now);
         $role = 'Pirates' === $crews['enemy']['ship']['faction'] ? 'pirate' : 'escort';
         $enemy = $this->crew($crews['enemy'], $row['plan'], $now, $end);
         $guard = $crews['ally'] ? $this->crew($crews['ally'], $row['plan'], $now, $end) : null;
-        $npc = new Pursuit($role, ['x' => $origin->x, 'z' => $origin->z], $now, $guard);
+        $npc = new Pursuit($role, ['x' => $origin->x, 'z' => $origin->z], $now, $guard, startHull: $hull);
         $fight = new Duel($player, $enemy, $now, 0, $now, startMs: $start, endMs: $end, npc: $npc);
         $fight->advance($this->rules, $now);
         $this->store->save($fight);

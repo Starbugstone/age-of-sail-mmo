@@ -17,8 +17,11 @@ use App\Economy\CommandKey;
 use App\Economy\Effects;
 use App\Economy\Ledger;
 use App\Economy\LedgerAudit;
+use App\Movement\MovementData;
 use App\Shipyard\Refits;
 use App\Tests\Captains;
+use App\Tests\KrakenFleet;
+use App\Tests\ParallelWorkers;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
@@ -94,6 +97,24 @@ final class CaptainLockTest extends KernelTestCase
         $rows = $this->b->fetchFirstColumn('SELECT observed_at FROM market_book_entry WHERE account_id=?', [$this->userId]);
         self::assertCount(1, $rows);
         self::assertSame(strtotime('2026-12-17 14:05:02 UTC') * 1000, (int) $rows[0]);
+    }
+
+    public function testSimultaneousRepairQuotesSettleOnceAndReplayOnlyTheWinningCommand(): void
+    {
+        $time = '2026-12-17 14:05:00 UTC';
+        $spawn = self::getContainer()->get(MovementData::class)->spawn();
+        $ship = KrakenFleet::outfit($this->a, (int) $this->userId, $spawn, (int) strtotime($time) * 1000);
+        $this->a->update('captain_ship_item', ['hull_damage' => 28, 'condition_revision' => 2], ['captain_id' => $ship->captainId, 'item_id' => 'hero-merchant']);
+        $owner = [(string) $ship->userId, (string) $ship->captainId, $time];
+        (new \Symfony\Component\Process\Process([PHP_BINARY, __DIR__.'/../dock-worker.php', ...$owner]))->mustRun();
+        $first = [...$owner, 'first-venice-repair'];
+        $second = [...$owner, 'second-venice-repair'];
+        [$a, $b, $retryA, $retryB] = ParallelWorkers::run('repair-worker.php', [$first, $second, $first, $second]);
+        self::assertSame($a, $retryA);
+        self::assertSame($b, $retryB);
+        self::assertEqualsCanonicalizing(['repair_changed', 'repaired'], [$a, $b]);
+        self::assertSame(1, (int) $this->b->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE captain_id = ? AND counterparty = 'sink:repair' AND delta = -900", [$ship->captainId]));
+        self::assertSame(1, (int) $this->b->fetchOne("SELECT COUNT(*) FROM captain_ship_item WHERE captain_id = ? AND item_id = 'hero-merchant' AND hull_damage = 19 AND condition_revision = 3", [$ship->captainId]));
     }
 
     public function testAWaitingCommandTimesOutRetriesAndThenSucceeds(): void

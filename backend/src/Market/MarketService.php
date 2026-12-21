@@ -21,6 +21,7 @@ use App\Movement\MovementStore;
 use App\Movement\Pose;
 use App\Movement\VoyageStore;
 use App\Shipyard\Refits;
+use App\Shipyard\Repairs;
 use App\World\WorldMap;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Clock\ClockInterface;
@@ -38,7 +39,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs)
     {
     }
 
@@ -176,6 +177,7 @@ final class MarketService
             return [
                 ...$stamp,
                 'refits' => Refits::names(Refits::of($captain)),
+                'condition' => $this->repairs->condition($captainId, $captain->activeHull ?? self::HULL),
                 'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()), 'stock' => (object) $stock,
                 ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
                 'cost' => ['hold' => (object) $cost['hold'], 'entrepot' => (object) $cost['entrepot']],
@@ -289,18 +291,21 @@ final class MarketService
             if (1 !== $order['units'] || !Refits::known($order['commodity'])) {
                 throw new MarketRefusal('unknown_refit', 'Order one shipyard refit.', 422);
             }
-        } elseif (!$this->rules->known($order['commodity'])) {
+        } elseif ('repair' !== $order['side'] && !$this->rules->known($order['commodity'])) {
             throw new MarketRefusal('unknown_goods', 'Unknown commodity.', 422);
         }
         $kind = match ($order['side']) {
-            'refit' => 'refit',
+            'refit', 'repair' => $order['side'],
             'store','withdraw' => 'transfer','cast','haul' => 'fishing',default => 'market',
         };
         // Cargo moves to and from the entrepôt anywhere; only goods the town trades can be bought or sold.
-        $stockId = $this->rules->stockId($order['commodity']);
-        $listed = ('buy' !== $order['side'] || $stockId === $order['commodity']) && isset($this->rules->lines($id, $port['rank'], $this->rules->tick($this->clock->now()->getTimestamp()))[$stockId]);
-        if ('market' === $kind && !$listed) {
-            throw new MarketRefusal('not_traded', $port['name'].' does not trade '.$this->rules->name($order['commodity']).'.', 409);
+        $listed = false;
+        if ('market' === $kind) {
+            $stockId = $this->rules->stockId($order['commodity']);
+            $listed = ('buy' !== $order['side'] || $stockId === $order['commodity']) && isset($this->rules->lines($id, $port['rank'], $this->rules->tick($this->clock->now()->getTimestamp()))[$stockId]);
+            if (!$listed) {
+                throw new MarketRefusal('not_traded', $port['name'].' does not trade '.$this->rules->name($order['commodity']).'.', 409);
+            }
         }
         $key = CommandKey::of($commandId, $kind, ['port' => $id, ...$order]);
         $db = $this->captains->connection();
@@ -368,10 +373,15 @@ final class MarketService
         if (!$fishing && !$this->atQuay($ship, $pose, $port)) {
             throw new MarketRefusal('not_at_quay', 'Stop at this harbour with sails furled and oars stowed.');
         }
-        if ('refit' === $order['side'] && ($ship['town_walk']['port'] ?? null) !== $id) {
-            throw new MarketRefusal('dock_required', 'Dock here before fitting equipment.');
+        if (in_array($order['side'], ['refit', 'repair'], true) && ($ship['town_walk']['port'] ?? null) !== $id) {
+            throw new MarketRefusal('dock_required', 'Dock here before visiting the shipyard.');
         }
         $state = $this->commission($state, $now);
+        if ('repair' === $order['side']) {
+            $effects = $this->repairs->purchase($state, $id, $order);
+
+            return $this->apply($state, $effects, $key, 'repair', $now)['receipt'];
+        }
         if ('refit' === $order['side']) {
             $effects = $this->refits->purchase($state, $id, $commodity, $order['total'] ?? 0);
             $result = $this->apply($state, $effects, $key, 'refit', $now);

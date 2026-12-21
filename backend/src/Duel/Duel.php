@@ -9,7 +9,7 @@ use App\Movement\MovementException;
 use App\Movement\Pose;
 
 /**
- * The owner's practice fight. A second player must accept. A scheduled crew
+ * A second player must accept a practice fight. A scheduled crew
  * enters only after a deliberate faction order.
  *
  * @phpstan-import-type Round from Rules
@@ -20,7 +20,7 @@ use App\Movement\Pose;
 final class Duel
 {
     /** @param list<Volley> $volleys
-     * @param list<array{int,int,int}> $pending due ms, shooter id, practice damage
+     * @param list<array{int,int,int}> $pending due ms, shooter id, damage
      */
     public function __construct(
         public Duelist $challenger,

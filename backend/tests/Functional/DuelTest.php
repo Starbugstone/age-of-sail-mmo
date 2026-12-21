@@ -81,6 +81,8 @@ final class DuelTest extends WebCase
         [$alice, $a] = $this->join('Alice');
         [$bob, $b] = $this->join('Bob', 230, 2);
         [$observer] = $this->join('Observer', 400);
+        $this->db()->executeStatement("UPDATE captain_ship_item i JOIN captain c ON c.id = i.captain_id
+            SET i.hull_damage = 45, i.condition_revision = 3 WHERE i.item_id = 'hero-merchant' AND c.user_id = ?", [$bob->getId()]);
         $offer = $this->order($alice, 'invite', $b);
         self::assertSame($offer, $this->order($alice, 'invite', $b));
         $id = $offer['duel']['id'];
@@ -91,6 +93,8 @@ final class DuelTest extends WebCase
         self::assertSame(550, $offer['duel']['maxRangeM']);
         self::assertSame($this->now() + 30000, $offer['duel']['expiresMs']);
         $pending = $this->poll($bob);
+        self::assertSame(55, $pending['sea']['condition']['hull']);
+        self::assertSame(100, $pending['duel']['hull']);
         self::assertSame(1000, $pending['nextPollMs']);
         self::assertFalse($pending['duel']['outgoing']);
         self::assertSame('invited', $pending['duel']['phase']);
@@ -142,6 +146,10 @@ final class DuelTest extends WebCase
         self::assertSame(3, $sync['duel']['hits']);
         self::assertSame(7, $sync['duel']['reserve']);
         self::assertSame(86, $this->poll($bob)['duel']['hull']);
+        $this->clock->sleep(55);
+        $this->postJson(self::API.'join', self::JOIN);
+        self::assertSame('disconnected', $this->json()['duel']['result']);
+        self::assertSame($pending['sea']['condition'], $this->json()['condition']);
         self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'duel_ammo'"));
         self::assertSame(2, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE counterparty = 'sink:duel' AND delta = -1"));
         self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());

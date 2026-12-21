@@ -94,4 +94,19 @@ final class RefitsTest extends TestCase
             self::assertNull((new OrderRequest(...[...$args, ...$bad]))->order($keys));
         }
     }
+
+    public function testRepairsRequireTheWholeQuoteAndNeverTrustExtraFields(): void
+    {
+        $args = ['commodity' => 'hero-merchant', 'units' => 17, 'total' => 1700, 'epoch' => 1, 'side' => 'repair', 'hullBefore' => 76, 'conditionRevision' => 0];
+        $request = new OrderRequest(...$args);
+        $keys = ['commandId', ...array_keys($args)];
+        self::assertEquals($args, $request->order($keys));
+        foreach (array_keys($args) as $required) {
+            self::assertNull($request->order(array_values(array_diff($keys, [$required]))));
+        }
+        self::assertNull($request->order([...$keys, 'hullAfter']));
+        foreach ([['units' => 0], ['hullBefore' => 0], ['total' => 1700.0], ['conditionRevision' => 1.0], ['conditionRevision' => -1], ['conditionRevision' => 4_294_967_296]] as $bad) {
+            self::assertNull((new OrderRequest(...[...$args, ...$bad]))->order($keys));
+        }
+    }
 }

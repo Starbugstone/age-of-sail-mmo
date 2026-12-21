@@ -27,6 +27,8 @@ final class Pursuit
         public int $loadedMs = 0,
         private ?string $warningSide = null,
         private bool $escortAiming = false,
+        // A missing value belongs to a pursuit begun under the temporary damage rules.
+        public readonly ?int $startHull = null,
     ) {
     }
 
@@ -43,7 +45,12 @@ final class Pursuit
     /** @return array<string,mixed> */
     public function record(): array
     {
-        return ['escort' => $this->escort?->record()] + get_object_vars($this);
+        $record = ['escort' => $this->escort?->record()] + get_object_vars($this);
+        if (null === $this->startHull) {
+            unset($record['startHull']);
+        }
+
+        return $record;
     }
 
     public function clear(Rules $rules, Pose $player, Pose $enemy): bool
@@ -149,6 +156,9 @@ final class Pursuit
             'reloadMs' => max(0, $this->loadedMs - $at),
             'warningMs' => $this->warningUntilMs ? max(0, $this->warningUntilMs - $at) : -1,
         ];
+        if (null !== $this->startHull) {
+            $report['startHull'] = $this->startHull;
+        }
         $escort = $this->escort;
         if ($escort) {
             $report['escort'] = [

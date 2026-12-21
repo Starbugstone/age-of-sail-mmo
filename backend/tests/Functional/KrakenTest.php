@@ -305,14 +305,20 @@ final class KrakenTest extends WebCase
     public function testDefeatedCaptainSeesTheOriginalResultEvenIfTheNextCrewIsAlreadyHunting(): void
     {
         $first = $this->join('First');
-        $attempt = $this->poll()['kraken']['battle'];
+        $this->db()->update('captain_ship_item', ['hull_damage' => 24, 'condition_revision' => 1], ['item_id' => 'hero-merchant']);
+        $joined = $this->poll();
+        $attempt = $joined['kraken']['battle'];
+        self::assertSame(76, $joined['sea']['condition']['hull']);
+        self::assertSame(100, $attempt['hull']);
         $this->db()->executeStatement("UPDATE encounter_participant SET state = JSON_SET(state, '$.hull', 1)");
         $this->clock->sleep(18);
         $this->join('Next', -80);
         $next = $this->poll()['kraken']['battle'];
         self::assertSame('', $next['result']);
         $this->client->loginUser($first);
-        $last = $this->poll()['kraken']['battle'];
+        $after = $this->poll();
+        self::assertSame($joined['sea']['condition'], $after['sea']['condition']);
+        $last = $after['kraken']['battle'];
         self::assertSame('defeat', $last['result']);
         self::assertSame('sunk', $last['status']);
         self::assertSame($attempt['startMs'], $last['startMs']);

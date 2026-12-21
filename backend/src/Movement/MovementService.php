@@ -11,6 +11,7 @@ use App\Economy\CommandKey;
 use App\Kraken\SeaEncounter;
 use App\Settings\GameSettings;
 use App\Shipyard\Refits;
+use App\Shipyard\Repairs;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
 
@@ -32,8 +33,9 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type VoyageRow from VoyageStore
  * @phpstan-import-type Waypoint from VoyageCourse
  * @phpstan-import-type VoyageAnswer from VoyageKeeper
+ * @phpstan-import-type Condition from Repairs
  *
- * @phpstan-type RosterEntry array{gunPairs?:int,town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
+ * @phpstan-type RosterEntry array{gunPairs?:int,wear?:'scarred'|'battered',town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
  */
 final class MovementService
 {
@@ -59,10 +61,11 @@ final class MovementService
         private readonly \App\Market\MarketActivity $activity,
         private readonly \App\Market\FishingBoats $boats,
         private readonly \App\Market\SupplyWeather $weather,
+        private readonly Repairs $repairs,
     ) {
     }
 
-    /** @return array{catchingUp: true}|array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, voyage?: VoyageAnswer, duel?:array<string,mixed>} */
+    /** @return array{catchingUp: true}|array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, voyage?: VoyageAnswer, duel?:array<string,mixed>, condition?:Condition} */
     public function join(Actor $actor, string $sceneId, string $hullId, ?string $joinId = null, ?int $resumeEpoch = null): array
     {
         $this->guardGuestPlay($actor);
@@ -182,6 +185,9 @@ final class MovementService
         }
 
         $answer = ['serverTimeMs' => $now, 'epoch' => $row['epoch'], 'leaseUntilMs' => $row['lease_until_ms'], 'nextPollMs' => $tuning->pollMs, 'plan' => $row['plan']->toArray()];
+        if (null !== $actor->captainId) {
+            $answer['condition'] = $this->repairs->condition($actor->captainId, $row['hull_id']);
+        }
         if ($duel) {
             $answer['duel'] = $this->duels->snapshot($duel, $row['id'], $now);
             if (!$duel->resolvedMs) {
@@ -619,12 +625,16 @@ final class MovementService
                 $answer['nextPollMs'] = $this->duels->pollMs();
             }
         }
+        $answer['roster'] = $this->withWear($answer['roster']);
         if ($kraken) {
             $answer['kraken'] = $kraken;
         }
         $answer['sea']['fishing'] = $this->boats->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, $this->weather);
         $answer['sea']['loadPermille'] = $row['load_permille'];
         $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);
+        if (null !== $actor->captainId) {
+            $answer['sea']['condition'] = $this->repairs->condition($actor->captainId, $row['hull_id']);
+        }
         if (isset($row['town_walk']['look'])) {
             $answer['town'] = $row['town_walk'];
         }
@@ -1278,6 +1288,29 @@ final class MovementService
         $path = $this->traffic->clip($path, $loadout->hull, $sceneId, $actorId, $guest, $duel?->diversions() ?? []);
 
         return Plan::fromPath($path, $actorId, $sceneId, $epoch, $rev, $wind, $intent);
+    }
+
+    /**
+     * @param list<RosterEntry> $roster
+     *
+     * @return list<RosterEntry>
+     */
+    private function withWear(array $roster): array
+    {
+        $hulls = [];
+        foreach ($roster as $ship) {
+            if (Actor::CAPTAIN === $ship['kind']) {
+                $hulls[$ship['actorId']] = $ship['hullId'];
+            }
+        }
+        $wear = $this->repairs->wear($hulls);
+        foreach ($roster as $index => $ship) {
+            if (isset($wear[$ship['actorId']])) {
+                $roster[$index]['wear'] = $wear[$ship['actorId']];
+            }
+        }
+
+        return $roster;
     }
 
     /**

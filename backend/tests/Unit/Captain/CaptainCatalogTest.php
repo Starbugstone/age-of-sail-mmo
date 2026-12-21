@@ -32,6 +32,8 @@ final class CaptainCatalogTest extends TestCase
         $c = Captains::catalog();
         $dir = \dirname(__DIR__, 3).'/../shared/data';
         self::assertContains('ships/lateen-coaster.json', $c->rulesFiles());
+        self::assertContains('ships/repairs.json', $c->rulesFiles());
+        self::assertNull($c->hull('repairs'));
         self::assertSame($c->rulesFiles(), (static function (array $f): array {
             sort($f, \SORT_STRING);
 

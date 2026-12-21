@@ -6,12 +6,18 @@ namespace App\Duel;
 
 use App\Movement\Json;
 use App\Movement\MovementException;
+use App\Shipyard\Repairs;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 
 final class DuelStore
 {
-    public function __construct(private readonly Connection $db)
-    {
+    public function __construct(
+        private readonly Connection $db,
+        private readonly Rules $rules,
+        private readonly Repairs $repairs,
+    ) {
     }
 
     /** Indexed lookup, only when the regular sync budget is low. */
@@ -77,12 +83,19 @@ final class DuelStore
         );
     }
 
-    /** On creation all player actors are locked. Later writes only require the shared duel lock. */
+    /** A patrol holds its player's actor lock. Practice fights never write an owned hull. */
     public function save(Duel $fight): void
     {
+        if (!$this->db->isTransactionActive()) {
+            throw new \LogicException('A fight and its hull condition must commit together.');
+        }
         $data = ['state' => $fight->record(), 'expires_ms' => $fight->endMs ?: $fight->expiresMs, 'resolved_ms' => $fight->resolvedMs ?: null];
         if ($fight->id) {
-            $this->db->update('duel', $data, ['id' => $fight->id]);
+            $changed = $this->db->update('duel', $data, ['id' => $fight->id, 'resolved_ms' => null]);
+            if ($changed && $fight->resolvedMs && null !== $fight->npc?->startHull) {
+                $ship = $fight->challenger;
+                $this->repairs->settle($ship->plan->actorId, $ship->hullId, $fight->npc->startHull, $ship->hull);
+            }
 
             return;
         }
@@ -119,9 +132,42 @@ final class DuelStore
         ]);
     }
 
-    /** A day of replay, including abandoned invites. Durable inventory receipts are separate. */
+    /** Finish abandoned pursuits through their lease before removing a day-old replay. */
     public function cleanup(int $now): int
     {
-        return (int) $this->db->executeStatement('DELETE FROM duel WHERE expires_ms < ? ORDER BY expires_ms LIMIT 25', [$now - 86400000]);
+        $cutoff = $now - 86400000;
+        $rows = $this->db->fetchAllAssociative(
+            'SELECT id, challenger_id, defender_id, resolved_ms FROM duel WHERE expires_ms < ? ORDER BY expires_ms LIMIT 25',
+            [$cutoff],
+        );
+        $ready = [];
+        foreach ($rows as $row) {
+            if (null !== $row['defender_id'] || null !== $row['resolved_ms']
+                || $this->finishAbandoned((int) $row['challenger_id'], (int) $row['id'], $now)) {
+                $ready[] = (int) $row['id'];
+            }
+        }
+
+        return !$ready ? 0 : (int) $this->db->executeStatement(
+            'DELETE FROM duel WHERE id IN (?) AND expires_ms < ? AND (defender_id IS NOT NULL OR resolved_ms IS NOT NULL)',
+            [$ready, $cutoff], [ArrayParameterType::INTEGER, ParameterType::INTEGER],
+        );
+    }
+
+    private function finishAbandoned(int $actor, int $id, int $now): bool
+    {
+        return $this->db->transactional(function () use ($actor, $id, $now) {
+            // Same actor -> duel -> hull order as a returning captain. Skip a busy helm.
+            if (!$this->db->fetchOne('SELECT id FROM movement_actor WHERE id = ? FOR UPDATE SKIP LOCKED', [$actor])) {
+                return false;
+            }
+            $fight = $this->lock($id);
+            if ($fight && !$fight->resolvedMs) {
+                $fight->advance($this->rules, $now);
+                $this->save($fight);
+            }
+
+            return (bool) $fight?->resolvedMs;
+        });
     }
 }

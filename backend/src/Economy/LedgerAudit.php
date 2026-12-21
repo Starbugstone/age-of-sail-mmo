@@ -252,6 +252,9 @@ final class LedgerAudit
                    AND EXISTS (SELECT 1 FROM fleet_bank_entry b WHERE b.receipt_id = r.id AND b.counterparty = 'purse' AND b.delta = -l.delta))
                OR (r.command = 'refit' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta < 0
                    AND l.counterparty = COALESCE(CONCAT('shipyard:', JSON_VALUE(r.response, '$.settlementId')), ''))
+               OR (r.command = 'repair' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta < 0
+                   AND l.counterparty = 'sink:repair' AND -l.delta = COALESCE(JSON_VALUE(r.response, '$.total'), 0)
+                   AND l.balance_after = COALESCE(JSON_VALUE(r.response, '$.purseMinor'), -1))
                OR (r.command = 'market_note' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver'
                    AND ABS(l.delta) = JSON_VALUE(r.response, '$.priceMinor')
                    AND EXISTS (SELECT 1 FROM ledger_entry n JOIN action_receipt a ON a.id = n.receipt_id
@@ -288,6 +291,26 @@ final class LedgerAudit
                OR COUNT(DISTINCT l.asset) <> COUNT(l.id)", [$from, $to],
         ) as $id) {
             $problems[] = 'invariant 5: unbalanced encounter receipt '.$id;
+        }
+
+        // Use the accepted quote, so later changes to the yard rate cannot invalidate old receipts.
+        foreach ($this->db->iterateAssociative(
+            "SELECT r.id, r.captain_id, r.response, COUNT(l.id) AS entries, SUM(l.delta) AS debit
+             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'repair'
+             GROUP BY r.id, r.captain_id, r.response",
+            [$from, $to],
+        ) as $r) {
+            $receipt = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+            $before = $receipt['hullBefore'] ?? null;
+            $units = $receipt['units'] ?? null;
+            $rate = $receipt['pricePerPointMinor'] ?? null;
+            if (1 !== (int) $r['entries'] || !\is_int($units) || $units < 1 || !\is_int($rate) || $rate < 1
+                || !\is_int($before) || $before < 1 || $before + $units !== ($receipt['hullAfter'] ?? null)
+                || $units * $rate !== ($receipt['total'] ?? null) || $units * $rate !== -(int) $r['debit']
+                || !\is_string($receipt['hullId'] ?? null) || null === $this->catalog->hull($receipt['hullId'])) {
+                $problems[] = \sprintf('invariant 5: captain %d repair %d does not balance', $r['captain_id'], $r['id']);
+            }
         }
 
         foreach ($this->db->iterateAssociative(

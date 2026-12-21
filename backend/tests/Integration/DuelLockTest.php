@@ -78,6 +78,14 @@ final class DuelLockTest extends KernelTestCase
             self::assertSame(86, $p['duel']['opponentHull']);
             self::assertSame(7, $p['duel']['reserve']);
             self::assertCount(2, $p['duel']['volleys']);
+            // Both tabs try to resume after expiry. Only the first can settle the old battle.
+            $join = self::job($actor, 'join', $offset + 75);
+            [$left, $right] = self::race([$join, $join]);
+            self::assertSame('disconnected', $left['duel']['result']);
+            self::assertSame($left['condition'], $right['condition']);
+            self::assertSame(1, $left['condition']['revision']);
+            self::assertLessThan(88, $left['condition']['hull']);
+            self::assertSame($left['duel']['hull'], $left['condition']['hull']);
             self::assertSame([], (new LedgerAudit($db, Captains::catalog()))->check((int) $actor->captainId, (int) $actor->captainId));
         } finally {
             $db->delete('user_account', ['id' => $user]);

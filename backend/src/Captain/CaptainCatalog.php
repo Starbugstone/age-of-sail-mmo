@@ -213,7 +213,7 @@ final class CaptainCatalog
     {
         $hulls = [];
         foreach ($this->rulesFiles() as $relative) {
-            if ('ships/guns.json' === $relative || !str_starts_with($relative, 'ships/')) {
+            if (!str_starts_with($relative, 'ships/') || \in_array($relative, ['ships/guns.json', 'ships/repairs.json'], true)) {
                 continue;
             }
             $ship = $this->json($relative);

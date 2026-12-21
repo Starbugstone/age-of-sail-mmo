@@ -1,0 +1,7 @@
+{
+  "maxHull": 100,
+  "rescueHull": 35,
+  "scarredHull": 75,
+  "batteredHull": 45,
+  "pricePerPointMinor": 100
+}

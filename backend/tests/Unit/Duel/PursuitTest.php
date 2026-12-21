@@ -88,6 +88,24 @@ final class PursuitTest extends TestCase
         self::assertSame(0, $fight->challenger->fired);
     }
 
+    public function testAStoredPursuitKeepsItsOpeningConditionWithoutRearmingOrHealing(): void
+    {
+        $fight = $this->fight();
+        $record = $fight->npc?->record();
+        self::assertNotNull($record);
+        self::assertArrayNotHasKey('startHull', $record);
+        $fight->npc = Pursuit::restore($record + ['startHull' => 42]);
+        $fight->challenger->hull = 42;
+        $fight->advance($this->rules, self::NOW + 20000);
+        $returned = Duel::restore(11, $fight->record());
+        self::assertSame(42, $returned->npc?->startHull);
+        self::assertSame(30, $returned->challenger->hull);
+        self::assertSame(42, $returned->snapshot($this->rules, 7, self::NOW + 20000)['npc']['startHull']);
+        $returned->advance($this->rules, self::NOW + 200000);
+        self::assertSame(0, $returned->challenger->hull);
+        self::assertSame('defeat', $returned->challenger->result);
+    }
+
     public function testPatrolFinishesTurningWhenAMerchantRowsBeyondTheApproachDistance(): void
     {
         $fight = $this->fight(394);
