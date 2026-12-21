@@ -5,13 +5,17 @@ import type { Coast } from './geography';
 import type { Contact } from './traffic';
 
 export type Scheduled = { fairway?: { route: number; elapsed: number; cycle: number; bow?: number } };
-type Sample = RemoteSample & Pick<Contact, 'passage'>;
+type Sample = RemoteSample & Pick<Contact, 'passage'> & Scheduled;
 type Water = Pick<Coast, 'clearLeg'>;
 type Body = Vec2 & { actorId: number; hull: HullDefinition; h: number };
+type Obstacle = Body & { v: number };
 type Offset = Vec2 & { h: number; origin: Vec2 };
 type Pilot = { index: number; lane: Sample; aim: Sample; body: Body; first: boolean };
+export const passingSpeedMs = 3.2;
 const limitM = 34;
 const shoreM = 30;
+// Keep nearby hulls steady as other groups enter and leave the roster.
+const gapM = 5;
 
 // Adjacent ships straddling a bend briefly have crossing headings. Allow for
 // the sailing clock wrapping at home. A ship farther ahead may be oncoming.
@@ -32,14 +36,30 @@ function contact(a: Body, b: Body) {
   );
 }
 
+// A bank can narrow while a displaced hull is passing it. Shorten the
+// combined offset from the fairway, so the ship keeps its place in line.
+export function clearOffset(world: Water, lane: Vec2, x: number, z: number) {
+  const clear = (f: number) => world.clearLeg(lane, { x: lane.x + x * f, z: lane.z + z * f }, shoreM);
+  if (clear(1)) return 1;
+  let low = 0,
+    high = 1;
+  for (let i = 0; i < 8; i++) {
+    const mid = (low + high) / 2;
+    if (clear(mid)) low = mid;
+    else high = mid;
+  }
+  return low;
+}
+
 // Every correction must be reachable from the original timed position, even
 // after a pilot has already changed course for an obstacle.
-function move(world: Water, p: Pilot, x: number, z: number) {
+function move(world: Water, p: Pilot, x: number, z: number, restoring = false) {
   const dx = p.body.x + x - p.lane.x,
     dz = p.body.z + z - p.lane.z;
-  const scale = limitM / Math.max(limitM, Math.hypot(dx, dz));
+  let scale = limitM / Math.max(limitM, Math.hypot(dx, dz));
+  if (restoring) scale *= clearOffset(world, p.lane, dx * scale, dz * scale);
   const to = { x: p.lane.x + dx * scale, z: p.lane.z + dz * scale };
-  if (!world.clearLeg(p.lane, to, shoreM)) return false;
+  if (!restoring && !world.clearLeg(p.lane, to, shoreM)) return false;
   p.body = { ...p.body, ...to };
   return true;
 }
@@ -49,6 +69,20 @@ function share(world: Water, a: Pilot, b: Pilot, x: number, z: number) {
   if (move(world, b, moved ? -x / 2 : -x, moved ? -z / 2 : -z)) return true;
   if (moved) move(world, a, x / 2, z / 2);
   return moved;
+}
+
+// A push straight astern can pin a merchant against a crossing ship until
+// it runs out of room on the fairway. Slide towards the nearer end of the
+// other hull as they close. Allow one such steering step per frame.
+function passAlongside(world: Water, a: Pilot, b: Obstacle, nx: number, nz: number, push: number, dt: number) {
+  const { lane, body } = a;
+  const dx = lane.v * Math.sin(lane.h) - b.v * Math.sin(b.h);
+  const dz = lane.v * Math.cos(lane.h) - b.v * Math.cos(b.h);
+  const closing = -(nx * dx + nz * dz);
+  if (closing <= 0) return false;
+  const side = Math.sign((body.x - b.x) * nz - (body.z - b.z) * nx);
+  const slide = side * Math.min(push, passingSpeedMs * dt) * (closing / Math.hypot(dx, dz));
+  return move(world, a, nx * push + nz * slide, nz * push - nx * slide);
 }
 
 /** A common wind can leave several vessels with no relative motion. Share the
@@ -65,7 +99,7 @@ export class MerchantSpacing {
     this.offsets.clear();
   }
 
-  apply<T extends Sample>(world: Water, lanes: readonly T[], samples: T[], fixed: readonly Body[], dt: number) {
+  apply<T extends Sample>(world: Water, lanes: readonly T[], samples: T[], fixed: readonly Obstacle[], dt: number) {
     const group: Pilot[] = [];
     for (const [index, lane] of lanes.entries()) {
       if (!isMerchant(lane)) continue;
@@ -78,7 +112,7 @@ export class MerchantSpacing {
       if (last) {
         const scale = Math.max(0, 1 - (1.6 * dt) / Math.max(0.001, Math.hypot(last.x, last.z)));
         body.h = last.h + clamp(angleDelta(last.h, aim.h), -0.3 * dt, 0.3 * dt);
-        move(world, pilot, last.x * scale, last.z * scale);
+        move(world, pilot, last.x * scale, last.z * scale, true);
       }
       group.push(pilot);
     }
@@ -95,9 +129,8 @@ export class MerchantSpacing {
       const shift = (body.hull.lengthM + 6) * (rank % 2 ? 0.5 : -0.5);
       move(world, p, Math.sin(body.h) * shift, Math.cos(body.h) * shift);
     }
-    const gap = group.length >= 6 ? 5 : 7;
-    const passes = group.some((p) => p.first) ? 18 : 6;
-    for (let k = 0; k < passes; k++) {
+    const initial = group.some((p) => p.first) ? 18 : 0;
+    for (let k = 0; k < initial + 6; k++) {
       let moved = false;
       for (let i = 0; i < group.length; i++) {
         const a = group[i]!;
@@ -107,16 +140,34 @@ export class MerchantSpacing {
             dz = a.body.z - b.body.z;
           if (Math.hypot(dx, dz) >= 40) continue;
           const { penetration, nx, nz } = contact(b.body, a.body);
-          const change = penetration + gap;
+          const change = penetration + gapM;
           if (change < 0.015) continue;
+          // On first sight, open a gap along a convoy's course before
+          // resolving sideways pressure. Leave turning ships free to pass.
+          const x = Math.sin(a.lane.h),
+            z = Math.cos(a.lane.h);
+          const along = dx * x + dz * z;
+          if (
+            k < initial &&
+            a.first &&
+            b.first &&
+            a.lane.moving &&
+            b.lane.moving &&
+            samePassage(a.lane, b.lane) &&
+            Math.abs(angleDelta(a.lane.h, b.lane.h)) < 0.08 &&
+            Math.abs(along) > 0.1
+          ) {
+            const d = Math.sign(along) * change;
+            if (share(world, a, b, x * d, z * d)) {
+              moved = true;
+              continue;
+            }
+          }
           if (share(world, a, b, nx * change, nz * change)) {
             moved = true;
             continue;
           }
           // Neither side is navigable. Keep station in single file.
-          const x = Math.sin(a.lane.h),
-            z = Math.cos(a.lane.h);
-          const along = dx * x + dz * z;
           const space = (a.body.hull.lengthM + b.body.hull.lengthM) / 2 + 4 - Math.abs(along);
           if (space > 0.015) {
             const d = along < 0 ? -space : space;
@@ -129,7 +180,9 @@ export class MerchantSpacing {
           if (Math.hypot(a.body.x - b.x, a.body.z - b.z) > 38) continue;
           const { penetration, nx, nz } = contact(b, a.body);
           const push = penetration + 4;
-          if (push > 0.01 && move(world, a, nx * push, nz * push)) moved = true;
+          if (push <= 0.01) continue;
+          const slide = k === 0 && a.lane.fairway && a.lane.moving && passAlongside(world, a, b, nx, nz, push, dt);
+          if (slide || move(world, a, nx * push, nz * push)) moved = true;
         }
       }
       if (!moved) break;

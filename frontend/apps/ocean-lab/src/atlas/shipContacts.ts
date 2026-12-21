@@ -9,7 +9,14 @@ import {
 import { FIXED_STEP_SEC, HULLS, VOYAGE_SCALE } from '@aos/sailing-model';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
 import type { Coast } from './geography';
-import { isMerchant, MerchantSpacing, samePassage, type Scheduled } from './merchantSpacing';
+import {
+  clearOffset,
+  isMerchant,
+  MerchantSpacing,
+  passingSpeedMs,
+  samePassage,
+  type Scheduled,
+} from './merchantSpacing';
 
 type Water = Pick<Coast, 'clearLeg'>;
 type Vessel = Vec2 & Scheduled & { actorId: number; h: number; v: number; hull: HullDefinition };
@@ -77,7 +84,7 @@ export function soloContact(
 
 /** Shared spawns, incoming traffic and late network corrections can already overlap. Move
  * only the drawing of the other vessel, never an anchor, a held ship or a network plan. */
-export function fendOff<T extends RemoteSample & { berth?: Vec2 }>(
+export function fendOff<T extends RemoteSample & Scheduled & { berth?: Vec2 }>(
   world: Water,
   ship: T,
   own: Pick<ShipMotionState, 'pos' | 'headingRad'> & { speedMs?: number },
@@ -87,8 +94,9 @@ export function fendOff<T extends RemoteSample & { berth?: Vec2 }>(
     sz = ship.z - own.pos.z;
   if (Math.abs(sx) > reachM + approachM || Math.abs(sz) > reachM + approachM || !HULLS[ship.hullId]) return ship;
   const { penetration, nx, nz } = separation(ship, own, hull);
-  // The harbour pilot has already chosen the approach and turn at the berth.
-  if (penetration <= -approachM || (ship.berth && penetration <= 0)) return ship;
+  // Fairway pilots have already steered around the captain. A second
+  // sideways turn here can push a clear hull back into its neighbours.
+  if (penetration <= -approachM || (penetration <= 0 && (ship.berth || ship.fairway))) return ship;
   // The minimum-distance normal flips halfway through a crossing. Instead, keep
   // the other hull on the same side of the relative track while the ships pass.
   const speed = (own.speedMs ?? 0) * VOYAGE_SCALE;
@@ -207,7 +215,13 @@ function encounter(a: Vessel, b: Vessel) {
   if (Math.abs(miss) >= room) return;
   // Head-on, both lookouts favour their own starboard. With an existing gap, widen it.
   const side = miss > 0.5 ? -1 : 1;
-  return { x, z, time, miss, room, side, id: b.actorId };
+  // Check for room beside the captain at closest approach. A ship coasting
+  // under bare poles can still be making way even when the log reads zero.
+  const crossing =
+    a.fairway && b.actorId >= 0
+      ? { x: b.x + Math.sin(b.h) * b.v * time, z: b.z + Math.cos(b.h) * b.v * time }
+      : undefined;
+  return { x, z, time, miss, room, side, id: b.actorId, crossing };
 }
 
 type Helm = { x: number; z: number; h: number; obstacle?: number; side?: number; berth?: Vec2 };
@@ -279,7 +293,7 @@ export class MerchantPilots {
       const first = last === undefined;
       if (first) this.helm.set(lane.actorId, null);
       const range = Math.hypot(a.x - me.x, a.z - me.z);
-      const quay = lane.berth ?? (first && range < 30 ? owner.pos : undefined);
+      const quay = lane.berth ?? (first && range < 30 && (!lane.fairway || !a.v) ? owner.pos : undefined);
       const leaving =
         lane.berth && a.v > 0 && (a.x - lane.berth.x) * Math.sin(a.h) + (a.z - lane.berth.z) * Math.cos(a.h) > 14;
       let berth = !leaving && (range < 45 || lane.berth) ? last?.berth : undefined;
@@ -320,10 +334,14 @@ export class MerchantPilots {
           last?.obstacle === risk.id && last.side ? last.side : Math.abs(across) > 0.5 ? Math.sign(across) : risk.side;
         for (const side of [preferred, -preferred]) {
           const offset = risk.miss + side * risk.room;
-          const goal = { x: a.x + risk.x * offset, z: a.z + risk.z * offset };
+          // A fairway may widen before the crossing. Test the route to
+          // the passing point, then ease towards it as the banks allow.
+          const point = risk.crossing ?? a;
+          const lateral = risk.crossing ? side * risk.room : offset;
+          const goal = { x: point.x + risk.x * lateral, z: point.z + risk.z * lateral };
           if (Math.abs(offset) > 34 || !this.world.clearLeg(a, goal, shoreM)) continue;
-          x = goal.x - a.x;
-          z = goal.z - a.z;
+          x = risk.x * offset;
+          z = risk.z * offset;
           risk.side = side;
           break;
         }
@@ -335,31 +353,22 @@ export class MerchantPilots {
           z = -Math.cos(a.h) * delay;
         }
       }
-      // On first dispatch the model has never been drawn. Start at its free berth
-      // instead of sliding across the player's deck over the following seconds.
-      const oldX = last?.x ?? (first && berth ? x : 0),
-        oldZ = last?.z ?? (first && berth ? z : 0);
+      // On first dispatch, place the model on the chosen passing side.
+      // It has no previous position to steer from.
+      const placed = first && (berth || risk?.crossing);
+      const oldX = last?.x ?? (placed ? x : 0),
+        oldZ = last?.z ?? (placed ? z : 0);
       const gap = Math.hypot(x - oldX, z - oldZ);
-      const fraction = Math.min(1, ((risk || berth || lane.berth ? 3.2 : 1.8) * dt) / Math.max(gap, 1e-6));
+      const fraction = Math.min(1, ((risk || berth || lane.berth ? passingSpeedMs : 1.8) * dt) / Math.max(gap, 1e-6));
       x = oldX + (x - oldX) * fraction;
       z = oldZ + (z - oldZ) * fraction;
-      let pos = { x: lane.x + x, z: lane.z + z };
-      if (!this.world.clearLeg(a, pos, shoreM)) {
-        // A bank can narrow on the way back. Follow its clearance instead of
-        // snapping a displaced hull all the way back onto the centreline.
-        let low = 0,
-          high = 1;
-        for (let i = 0; i < 7; i++) {
-          const mid = (low + high) / 2;
-          if (this.world.clearLeg(a, { x: a.x + x * mid, z: a.z + z * mid }, shoreM)) low = mid;
-          else high = mid;
-        }
-        x *= low;
-        z *= low;
-        pos = { x: lane.x + x, z: lane.z + z };
-      }
-      const vx = Math.sin(a.h) * a.v + (x - oldX) / Math.max(dt, 0.001);
-      const vz = Math.cos(a.h) * a.v + (z - oldZ) / Math.max(dt, 0.001);
+      const safe = clearOffset(this.world, a, x, z);
+      x *= safe;
+      z *= safe;
+      const pos = { x: lane.x + x, z: lane.z + z };
+      const perSecond = placed ? 0 : 1 / Math.max(dt, 0.001);
+      const vx = Math.sin(a.h) * a.v + (x - oldX) * perSecond;
+      const vz = Math.cos(a.h) * a.v + (z - oldZ) * perSecond;
       const v = Math.hypot(vx, vz);
       const previous = last?.h ?? bow;
       const course = v > 0.1 ? bow + angleDelta(a.h, Math.atan2(vx, vz)) : berth && lane.berth ? lane.h + Math.PI : bow;

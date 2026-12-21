@@ -253,7 +253,9 @@ Merchants can catch one another in different winds, then stay together indefinit
 
 The weather transaction records the adjusted pace for both the sailing view and cargo deliveries. A change only affects future progress. It preserves current positions, actual departures and earlier calls. No migration or extra sync request is required. Rolling back leaves the last published speeds valid until the next forecast or expiry.
 
-This spacing is a target at publication time. Ships can still pass between forecasts or meet at a quay. When nearby hulls bunch up, the client shares the available room between them, checks the coast and eases them back onto the fairway. Ships close together on the same sailing clock can round a bend together. Each bow starts turning before the mark while the centre follows the surveyed segments. On a shuttle, the ship turns back during the 25-second unloading pause.
+This spacing is a target at publication time. Ships can still pass between forecasts or meet at a quay. When nearby hulls bunch up, the client aims for 5 m of water between them, regardless of how many other ships are in view. It tries single file for new arrivals on the same course. If a captain is in the way, the pilots predict where the ship will be at closest approach and check for clear water on either side. They keep each local correction within 34 m of the timed position and check the coast as they ease back onto the fairway.
+
+Ships close together on the same sailing clock can round a bend together. Each bow starts turning before the mark while the centre follows the surveyed segments. On a shuttle, the ship turns back during the 25-second unloading pause.
 
 Nearby Ships, Hail and Follow use each ship's timed position. A merchant remains in the list even when the renderer has to fade its hull for lack of room. Its market clock continues unchanged.
 

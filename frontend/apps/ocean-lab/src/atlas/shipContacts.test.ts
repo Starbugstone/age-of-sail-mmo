@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { angleDelta, hullSeparation, type ShipMotionState } from '@aos/contracts';
-import { FIXED_STEP_SEC, HULLS, stepShip } from '@aos/sailing-model';
+import { FIXED_STEP_SEC, HULLS, stepShip, VOYAGE_SCALE } from '@aos/sailing-model';
 import shipping from '@shared/data/world/mediterranean/shipping.json';
 import type { RemoteSample } from '../multiplayer/remoteFleet';
 import { Coast, distance, ports } from './geography';
@@ -258,6 +258,15 @@ describe('merchant lookouts', () => {
     }
   });
 
+  it('keeps a local pair in place when a distant group leaves the roster', () => {
+    const pilots = new MerchantPilots(open);
+    const local = [1, 2].map((id) => npc(0, { actorId: -id, moving: false, v: 0 }));
+    const far = [3, 4, 5, 6].map((id) => npc(800, { actorId: -id, moving: false, v: 0 }));
+    const before = pilots.advance([...local, ...far], own(-400), brig, [], dt);
+    const after = pilots.advance(local, own(-400), brig, [], dt);
+    for (const [i, ship] of after.entries()) expect(distance(before[i]!, ship)).toBeLessThan(0.1);
+  });
+
   it('keeps each storm-held ship at its timed hail distance while its drawing makes room', () => {
     const pilots = new MerchantPilots(open);
     const me = own();
@@ -344,6 +353,53 @@ describe('merchant lookouts', () => {
     expect(offset).toBeLessThan(35);
     expect(me.pos).toEqual({ x, z: 0 });
   });
+
+  it.each([
+    [0, 344],
+    [1e-6, 344],
+    [0.05, 344],
+    [0.1, 164],
+    [0.2, 164],
+  ] as const)(
+    'keeps the convoy clear of a beam-on brig at %s m/s heading %i° beyond the Monaco cut',
+    (speed, heading) => {
+      const pilots = new MerchantPilots(coast);
+      const brigCourse = own(0, speed, (heading * Math.PI) / 180);
+      const plans = [
+        [21, 14440, 118],
+        [7, 17713, 120],
+        [14, 16077, 119],
+        [13, 11168, 117],
+      ] as const;
+      let last: RemoteSample[] = [],
+        gap = Infinity,
+        step = 0;
+      for (let ms = 7000; ms <= 46000; ms += 100) {
+        // The brig crosses the fairway as the coasters reach the breakwater.
+        const travelled = ((ms - 27000) / 1000) * speed * VOYAGE_SCALE;
+        const me = {
+          ...brigCourse,
+          pos: {
+            x: -664219 + travelled * Math.sin(brigCourse.headingRad),
+            z: 638474 + travelled * Math.cos(brigCourse.headingRad),
+          },
+        };
+        const lanes = plans.map(([slot, elapsed, pace]) =>
+          trafficSample({ route: 250, slot, startMs: -elapsed, sampleMs: 0, pace }, { x: 0, z: 0 }, ms),
+        );
+        const ships = pilots.advance(lanes, me, brig, [], 0.1).map((s) => fendOff(coast, s, me, brig));
+        for (const [i, ship] of ships.entries()) {
+          gap = Math.min(gap, -penetration(ship, me));
+          if (last[i]) step = Math.max(step, distance(last[i], ship));
+          for (const other of ships.slice(0, i)) gap = Math.min(gap, hullGap(ship, other));
+          expect(coast.clearLeg(lanes[i]!, ship, 30)).toBe(true);
+        }
+        last = ships;
+      }
+      expect(gap).toBeGreaterThan(1);
+      expect(step).toBeLessThan(1.5);
+    },
+  );
 
   it('gives way early to a stopped ship, keeps a safe side and rejoins the timed lane', () => {
     const pilots = new MerchantPilots(open);
