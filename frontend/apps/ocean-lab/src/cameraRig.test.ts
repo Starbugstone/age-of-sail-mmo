@@ -29,6 +29,34 @@ function targetHeaveRange(reducedMotion: boolean): number {
 }
 
 describe('camera rig heave follow', () => {
+  it('lowers the sailing view in heavy seas without chasing crests or changing the zoom range', () => {
+    const engine = new NullEngine();
+    engines.push(engine);
+    const rig = new CameraRig(new Scene(engine), canvas);
+    const eye = (zoom: number, height: number) => {
+      rig.zoom = zoom;
+      rig.significantHeightM = height;
+      rig.update(0, 0, 0, 0, 0);
+      rig.camera.getViewMatrix(true);
+      return rig.camera.position.y;
+    };
+    const breeze = eye(0.19, 2.8);
+    expect(eye(0.19, 4.78)).toBeLessThan(breeze - 6);
+    const tilt = rig.camera.beta;
+    rig.update(1 / 30, 0, 0, 0, 3);
+    expect(rig.camera.beta).toBe(tilt);
+    rig.resetHeave();
+    for (const zoom of [0, 0.5, 1]) expect(eye(zoom, 7)).toBe(eye(zoom, 1));
+    let last = eye(0, 7);
+    for (let i = 1; i <= 50; i++) {
+      const next = eye(i / 100, 7);
+      expect(next).toBeGreaterThan(last);
+      last = next;
+    }
+    rig.reducedMotion = true;
+    expect(eye(0.19, 7)).toBe(breeze);
+  });
+
   it('clears the previous swell on a paused reset while keeping the held orbit and zoom', () => {
     const engine = new NullEngine();
     engines.push(engine);

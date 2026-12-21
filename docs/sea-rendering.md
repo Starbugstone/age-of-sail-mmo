@@ -8,7 +8,19 @@ The twelve incident bands use the directions and wavelengths in `shared/data/oce
 
 The [wave table](../shared/data/ocean/weather.json) sets open-water significant height, peak period, wind-wave fraction and breaking at the lower boundary of each Beaufort force from 0 to 12. Interpolate linearly in the [sustained sailing wind](wind-physics.md#sailing-wind-floor) and hold the final row above Force 12. Sky, visibility, prevailing swell direction and passage penalties still follow the forecast preset. A change of force redistributes energy among the fixed wavelengths. The long waves carry more energy as the period grows, and the wind train rolls off below 5 m plus 1.65 times significant height. Short gusts move surface detail, cloth and spray without restarting the waves.
 
-The compass reports weather wind. The sails and sea share a 4 m/s floor, so even a zero reading gives a Force 3 sailing breeze and 0.79 m of background sea. At 8, 18 and 35 kn observed, the open-water targets are 1.96, 3.70 and 6.11 m. The 25 m/s live wind cap reaches Force 10. The numerical ocean tests also exercise Force 11 and 12. The curve is tuned for gameplay. Shelter, depth and the shared compression limit still apply to the surface under each hull.
+The compass reports weather wind. The sails and sea share a 4 m/s floor, so even a zero reading gives a Force 3 sailing breeze and 0.79 m of background sea. At 8, 18 and 35 kn observed, the open-water targets are 1.96, 4.53 and 6.54 m. The 25 m/s live wind cap reaches Force 10. The numerical ocean tests also exercise Force 11 and 12. The curve is tuned for gameplay. Shelter, depth and the shared compression limit still apply to the surface under each hull.
+
+### Heavy seas at sailing distance
+
+The height curve rises faster above 8 m/s of sailing wind. More of the energy goes into long swells so the hull can climb them without chasing every short crest. At 19.4 kn observed the open-water target rises from 3.91 to 4.78 m. The same spectrum drives the mesh and hull probes. Speed, steering and the limits on hull motion stay unchanged.
+
+In open water the highest compressed crests carry longer patches of foam. Diffuse light picks out their shoulders against darker troughs under cloud. On Medium and High, strong breakers throw the existing spray farther downwind. The effect uses the same particle budgets. Reduced motion keeps airborne spray off.
+
+At sailing zoom the camera lowers as the blended significant height grows from 3 to 5 m. The adjustment peaks at zoom 0.22 and fades out at both 0 and 0.44. The horizon stays steady as individual waves pass. Reduced motion keeps the original view.
+
+The [beam reach replay](../frontend/packages/ocean/src/physics.test.ts) isolates wave motion with a half-loaded brig, no wind heel, heading 277° at 12.4 kn and 19.4 kn from the south. Over 60 s at 30 Hz after settling, root mean square heave rose from 0.52 to 0.66 m, pitch from 1.84° to 2.20° and roll from 4.76° to 5.59°.
+
+### Surface sampling and shading
 
 The grid follows the hull in fixed square rings. Previously a second dense patch followed the camera. Orbiting stretched the cells between the two patches and changed the wave bands contributing to a crest, so white lines could move even on a paused sea. The grid now rebuilds only on a quality change. The dense centre covers the hull, fishing floats and nearby chase view. Intermediate cells preserve long swell through 440 m. The camera still determines how many metres a pixel covers.
 

@@ -42,6 +42,35 @@ const sample = (heightAt: (x: number, z: number, t: number) => number): WaveSamp
 });
 
 describe('waterplane support and displacement', () => {
+  it('carries a brig up and down the swell on a Force 5 beam reach', () => {
+    const headingRad = (277 * Math.PI) / 180;
+    const speedMs = knotsToMs(12.4);
+    const wind = { fromRad: Math.PI, speedMs: knotsToMs(19.4) };
+    const { waves } = new MarineClimate({ seaState: 'breeze', wind, timeOfDayHours: 15 });
+    // Six seconds to settle, then one minute at constant chart speed without wind heel.
+    const frames = 60 * 30;
+    const solver = createBuoyancy(brigVisual, waves, brig);
+    let pitch = 0,
+      heave = 0,
+      roll = 0;
+    for (let frame = -180; frame < frames; frame++) {
+      const t = frame / 30;
+      const distance = speedMs * voyage.groundScale * t;
+      const pos = { x: distance * Math.sin(headingRad), z: distance * Math.cos(headingRad) };
+      waves.footprint.set('medium', pos.x, pos.z, pos.x + 64, 15, pos.z + 12, 0.0012);
+      const pose = solver.step(1 / 30, 100 + t, { ...input, pos, headingRad, speedMs });
+      if (frame < 0) continue;
+      pitch += pose.pitchRad ** 2;
+      heave += pose.heaveM ** 2;
+      roll += pose.rollRad ** 2;
+    }
+    const rmsDegrees = (sum: number) => (Math.sqrt(sum / frames) * 180) / Math.PI;
+    expect(Math.sqrt(heave / frames)).toBeGreaterThan(0.6);
+    expect(rmsDegrees(pitch)).toBeGreaterThan(2);
+    expect(rmsDegrees(roll)).toBeGreaterThan(5);
+    expect(rmsDegrees(roll)).toBeLessThan(8);
+  });
+
   it.each([0, 1])('shares the eight existing wave heights at rest, independently of load %s', (loadFraction) => {
     let queries = 0;
     const waves = sample((x, z, t) => {

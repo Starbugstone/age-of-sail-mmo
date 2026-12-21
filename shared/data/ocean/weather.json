@@ -15,12 +15,12 @@
     { "significantHeightM": 0.64, "peakPeriodSec": 4.90, "windSeaFraction": 0.10, "breaking": 0.043 },
     { "significantHeightM": 1.17, "peakPeriodSec": 5.55, "windSeaFraction": 0.18, "breaking": 0.115 },
     { "significantHeightM": 2.18, "peakPeriodSec": 6.35, "windSeaFraction": 0.25, "breaking": 0.240 },
-    { "significantHeightM": 3.36, "peakPeriodSec": 7.00, "windSeaFraction": 0.31, "breaking": 0.405 },
-    { "significantHeightM": 4.44, "peakPeriodSec": 7.55, "windSeaFraction": 0.35, "breaking": 0.550 },
-    { "significantHeightM": 5.58, "peakPeriodSec": 8.05, "windSeaFraction": 0.38, "breaking": 0.690 },
-    { "significantHeightM": 6.58, "peakPeriodSec": 8.50, "windSeaFraction": 0.40, "breaking": 0.790 },
-    { "significantHeightM": 7.42, "peakPeriodSec": 8.90, "windSeaFraction": 0.41, "breaking": 0.880 },
-    { "significantHeightM": 8.10, "peakPeriodSec": 9.25, "windSeaFraction": 0.42, "breaking": 0.950 },
+    { "significantHeightM": 4.12, "peakPeriodSec": 7.45, "windSeaFraction": 0.27, "breaking": 0.405 },
+    { "significantHeightM": 5.42, "peakPeriodSec": 8.25, "windSeaFraction": 0.29, "breaking": 0.550 },
+    { "significantHeightM": 6.06, "peakPeriodSec": 8.65, "windSeaFraction": 0.31, "breaking": 0.690 },
+    { "significantHeightM": 6.95, "peakPeriodSec": 8.95, "windSeaFraction": 0.35, "breaking": 0.790 },
+    { "significantHeightM": 7.65, "peakPeriodSec": 9.20, "windSeaFraction": 0.41, "breaking": 0.880 },
+    { "significantHeightM": 8.30, "peakPeriodSec": 9.45, "windSeaFraction": 0.42, "breaking": 0.950 },
     { "significantHeightM": 8.68, "peakPeriodSec": 9.60, "windSeaFraction": 0.43, "breaking": 1.000 }
   ]
 }

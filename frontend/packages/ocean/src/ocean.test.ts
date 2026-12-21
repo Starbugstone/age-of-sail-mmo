@@ -113,8 +113,8 @@ describe('regional sea', () => {
     }
     expect(at(0).weather.significantHeightM).toBeCloseTo(0.79, 2);
     expect(at(8).weather.significantHeightM).toBeCloseTo(1.96, 2);
-    expect(at(18).weather.significantHeightM).toBeCloseTo(3.7, 2);
-    expect(at(35).weather.significantHeightM).toBeCloseTo(6.11, 2);
+    expect(at(18).weather.significantHeightM).toBeCloseTo(4.53, 2);
+    expect(at(35).weather.significantHeightM).toBeCloseTo(6.54, 2);
   });
   it('builds short wind waves without draining the swell or restarting wave phase', () => {
     const climate = new MarineClimate({ ...sea, wind: { ...sea.wind, speedMs: 0 } });
