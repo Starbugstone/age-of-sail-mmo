@@ -5,7 +5,8 @@ export const maxHull = rules.maxHull;
 
 /** A roster poll can arrive after a later shipyard purchase. */
 export function observeHull(hullId: string, last: HullCondition | undefined, report: HullCondition) {
-  if (report.hullId !== hullId || (last && last.revision >= report.revision)) return last;
+  const current = last?.hullId === hullId ? last : undefined;
+  if (report.hullId !== hullId || (current && current.revision >= report.revision)) return current;
   return report;
 }
 

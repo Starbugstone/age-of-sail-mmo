@@ -69,6 +69,9 @@ describe('shipwright', () => {
     expect(update({ ...condition, revision: 4 })).toBe(repaired);
     expect(update({ ...condition, revision: 5, hullId: 'lateen-coaster' })).toBe(repaired);
     expect(update({ ...condition, revision: 5 })).toEqual({ ...condition, revision: 5 });
+    const coaster = { ...condition, hullId: 'lateen-coaster', revision: 0 };
+    expect(observeHull(coaster.hullId, repaired, coaster)).toBe(coaster);
+    expect(observeHull(coaster.hullId, repaired, condition)).toBeUndefined();
   });
 
   it('shows the combat result, emergency patch and next starting hull separately from practice', () => {

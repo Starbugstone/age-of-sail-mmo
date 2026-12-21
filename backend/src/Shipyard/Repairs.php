@@ -108,7 +108,7 @@ final class Repairs
             [$this->maximum - $after, $actor, $hullId, $this->maximum - $before],
         );
         if (1 !== $changed) {
-            throw new \LogicException('Battle hull changed during the engagement.');
+            throw new \UnexpectedValueException('Battle hull changed during the engagement.');
         }
     }
 

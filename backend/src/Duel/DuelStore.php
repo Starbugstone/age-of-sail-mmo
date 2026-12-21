@@ -10,6 +10,7 @@ use App\Shipyard\Repairs;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
+use Psr\Log\LoggerInterface;
 
 final class DuelStore
 {
@@ -17,6 +18,7 @@ final class DuelStore
         private readonly Connection $db,
         private readonly Rules $rules,
         private readonly Repairs $repairs,
+        private readonly LoggerInterface $logger,
     ) {
     }
 
@@ -142,9 +144,15 @@ final class DuelStore
         );
         $ready = [];
         foreach ($rows as $row) {
-            if (null !== $row['defender_id'] || null !== $row['resolved_ms']
-                || $this->finishAbandoned((int) $row['challenger_id'], (int) $row['id'], $now)) {
-                $ready[] = (int) $row['id'];
+            $id = (int) $row['id'];
+            try {
+                if (null !== $row['defender_id'] || null !== $row['resolved_ms']
+                    || $this->finishAbandoned((int) $row['challenger_id'], $id, $now)) {
+                    $ready[] = $id;
+                }
+            } catch (\UnexpectedValueException $e) {
+                // Leave this record intact for recovery. Database failures still surface.
+                $this->logger->error('Could not settle abandoned pursuit {id}. Retained for recovery.', ['id' => $id, 'exception' => $e]);
             }
         }
 

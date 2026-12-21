@@ -221,6 +221,27 @@ final class NpcCombatTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne("SELECT SUM(hull_damage) FROM captain_ship_item WHERE item_id <> 'hero-merchant'"));
     }
 
+    public function testCleanupPreservesAMismatchedHullForRecoveryAndPrunesOtherReplays(): void
+    {
+        $this->join(new Pose(110122, -209138, deg2rad(145), 0));
+        $fight = $this->refuse();
+        $db = $this->db();
+        // Simulate out-of-band damage. A second, already settled replay is also due.
+        $db->update('captain_ship_item', ['hull_damage' => 5], ['item_id' => 'hero-merchant']);
+        $db->executeStatement('INSERT INTO duel (challenger_id, expires_ms, resolved_ms, state)
+            SELECT challenger_id, expires_ms, expires_ms, state FROM duel WHERE id = ?', [$fight['id']]);
+        $this->clock->sleep(172800);
+        $store = self::getContainer()->get(DuelStore::class);
+        $now = (int) $this->clock->now()->format('Uv');
+        self::assertSame(1, $store->cleanup($now));
+        self::assertSame($fight['id'], (int) $db->fetchOne('SELECT id FROM duel WHERE resolved_ms IS NULL'));
+        self::assertSame(5, (int) $db->fetchOne("SELECT hull_damage FROM captain_ship_item WHERE item_id = 'hero-merchant'"));
+
+        $db->update('captain_ship_item', ['hull_damage' => 0], ['item_id' => 'hero-merchant']);
+        self::assertSame(1, $store->cleanup($now));
+        self::assertSame(24, (int) $db->fetchOne("SELECT hull_damage FROM captain_ship_item WHERE item_id = 'hero-merchant'"));
+    }
+
     public function testAnOlderPursuitKeepsTheOriginalTemporaryDamageTerms(): void
     {
         $this->join(new Pose(110122, -209138, deg2rad(145), 0));
