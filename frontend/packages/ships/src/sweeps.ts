@@ -8,8 +8,8 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { SolidParticleSystem } from '@babylonjs/core/Particles/solidParticleSystem';
 import voyage from '@shared/data/sailing/voyage.json';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { clamp, type QualityPreset, type ShipRowing, type WaveSampler } from '@aos/contracts';
-import type { DeckStation } from './crew';
+import { clamp, type QualityPreset, type ShipRowing, type Vec3, type WaveSampler } from '@aos/contracts';
+import { sweepRack, type DeckStation } from './crew';
 import { BladeTrail, createSweepWash } from './sweepWash';
 
 /** Mirror the port rail stations across the crowned deck. The existing watch changes stations. */
@@ -87,8 +87,9 @@ export interface SweepGrip {
   attendance: number;
   x: number;
   z: number;
-  reach: number;
-  lift: number;
+  /** Two fists on the loom in ship space, the inboard one first. */
+  inboard: Vec3;
+  outboard: Vec3;
 }
 
 export function createSweeps(
@@ -125,7 +126,7 @@ export function createSweeps(
   const stations = [...watch].map(([hand, seat], i) => {
     const side = Math.sign(seat.x),
       aftRack = seat.z < 0;
-    const rackX = side * beam * (aftRack ? 0.39 : 0.32);
+    const rackX = side * sweepRack(beam, seat.z);
     const lockZ = seat.z - 0.3;
     const rackZ = lockZ - (aftRack ? 0 : 0.24 * beam);
     const rackY = seat.y + 0.42;
@@ -144,7 +145,13 @@ export function createSweeps(
       drop.color = new Color4(0.66, 0.83, 0.88, 1);
       drop.scaling.set(0.67, 1.5, 0.67);
     }
-    const grip = { attendance: 0, x: seat.x, z: seat.z, reach: 0, lift: 0 };
+    const grip = {
+      attendance: 0,
+      x: seat.x,
+      z: seat.z,
+      inboard: { x: 0, y: 0, z: 0 },
+      outboard: { x: 0, y: 0, z: 0 },
+    };
     grips.set(hand, grip);
     return {
       seat,
@@ -257,8 +264,14 @@ export function createSweeps(
         grip.attendance = ease(0, 0.31, p);
         grip.x = lock.x - dx * inboard * Math.cos(tilt);
         grip.z = lock.z - dz * inboard * Math.cos(tilt) * (1 - stroke) + 0.3;
-        grip.reach = dz * inboard * Math.cos(tilt) * stroke;
-        grip.lift = grip.attendance * (lock.y - inboard * Math.sin(tilt) - (seat.y + 1.05));
+        for (const [fist, from] of [
+          [grip.inboard, inboard + 0.17],
+          [grip.outboard, inboard - 0.15],
+        ] as const) {
+          fist.x = lock.x - dx * from * Math.cos(tilt);
+          fist.y = lock.y - from * Math.sin(tilt);
+          fist.z = lock.z - dz * from * Math.cos(tilt);
+        }
         if (lower === 1) station.wet = true;
         if (lower === 0) station.wet = false;
         for (const [j, drop] of drops.entries()) {

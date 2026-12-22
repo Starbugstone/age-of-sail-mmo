@@ -110,23 +110,15 @@ it.each(['hero-merchant', 'lateen-coaster', 'three-mast-trader'])(
         expect(moored.damageFraction).toBe(0);
         expect(moored.inspectCrew().activities).toEqual(aboard.filter((job) => job !== 'helm'));
         expect(smoke?.isEnabled()).toBe(false);
-        const name = 'Skipper' + level;
-        const full = sailing.root.getChildMeshes().find((mesh) => mesh.name === name)!;
-        const empty = moored.root.getChildMeshes().find((mesh) => mesh.name === name)!;
-        expect(empty.isEnabled()).toBe(true);
-        const colors = full.getVerticesData('color')!;
-        const xyz = full.getVerticesData('position')!;
-        const joint = (v: number) => Math.round(colors[4 * v]! * 10);
-        // Identify the post independently by position. Its shaft lies ahead of the boots
-        // on the wheel hulls and behind them on the tiller hull.
-        const tiller = id === 'lateen-coaster';
-        const expected = Array.from(full.getIndices()!).filter((v) =>
-          joint(v) === 0 ? Math.abs(xyz[3 * v + 2]!) > 0.35 : joint(v) === (tiller ? 8 : 4),
+        const watch = [sailing, moored].map((ship) =>
+          ship.root.getChildMeshes().find((m) => m.name === 'Crew' + level)!,
         );
-        expect(new Set(expected.map(joint))).toEqual(new Set([0, tiller ? 8 : 4]));
-        expect(expected.length).toBeLessThan(full.getTotalIndices());
-        expect(Array.from(empty.getIndices()!)).toEqual(expected);
-        expect(empty.subMeshes[0]!.indexCount).toBe(expected.length);
+        for (const mesh of watch) expect(mesh.isEnabled()).toBe(true);
+        // The rows of the pose texture hold the men, then the helm, then a line for each deckhand.
+        const rows = watch.map((mesh) => new Set(mesh.getVerticesData('crewDress')!.filter((_, i) => i % 4 === 2)));
+        expect(rows[0]!.size).toBe(2 * aboard.length);
+        expect(rows[1]!.size).toBe(2 * aboard.length - 1);
+        expect(watch[1]!.getTotalIndices()).toBeLessThan(watch[0]!.getTotalIndices());
       }
     } finally {
       engine.dispose();

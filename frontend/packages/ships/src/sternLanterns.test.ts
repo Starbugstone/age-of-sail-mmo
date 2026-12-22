@@ -126,7 +126,7 @@ it('tracks world-space stern lantern positions and glow on traffic ships without
 
     // Both hull/sail and crew PBR plugins bind the analytic stern-lantern GLSL.
     const hullMat = ship.root.getChildMeshes(false, (m) => m.name === 'LOD1_Hull')[0]!.material as PBRMaterial;
-    const crewMat = ship.root.getChildMeshes(false, (m) => m.name === 'SkipperNear')[0]!.material as PBRMaterial;
+    const crewMat = ship.root.getChildMeshes(false, (m) => m.name === 'CrewNear')[0]!.material as PBRMaterial;
     expect(
       hullMat.pluginManager!.getPlugin('Sailcloth')!.getCustomCode('fragment')?.CUSTOM_FRAGMENT_DEFINITIONS,
     ).toContain('sternLanternGlow');

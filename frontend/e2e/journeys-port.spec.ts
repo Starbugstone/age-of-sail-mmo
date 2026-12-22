@@ -203,6 +203,7 @@ test('Torre Grigia: dock after a deploy, hear the night tavern and return aboard
     'ships/lateen-coaster.glb',
     'ships/three-mast-trader.glb',
     'ships/crew-cloth.png',
+    'ships/crew.glb',
     'ships/shipwright.png',
     'ships/surfaces.png',
   ];
