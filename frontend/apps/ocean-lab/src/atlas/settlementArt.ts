@@ -186,7 +186,11 @@ function curtain(
     const top = Math.round((max(from, to) + wallHigh) * 1.4) / 1.4,
       length = span / n + 0.1;
     m.place(mid.x, mid.z, yaw, () => {
-      slab(m, stone, 0, 0, length, 2.6, min(from, to) - 1.8, top, 0.9 + 0.04 * (i % 3));
+      const base = min(from, to) - 1.8,
+        course = base + (top - base) * (0.52 + 0.1 * sin(i * 2.3));
+      // An older, darker wall below and the later heightening on top of it.
+      slab(m, mix(stone, 0x8d7a5e, 0.16), 0, 0, length, 2.9, base, course, 0.9 + 0.04 * (i % 3));
+      slab(m, stone, 0, 0, length, 2.6, course, top, 0.95 + 0.04 * ((i + 1) % 3));
       if (lod) return;
       for (let k = 0; k < 5; k++) slab(m, stone, length * ((k + 0.5) / 5 - 0.5), 1, 1.35, 0.6, top, top + 1.15);
     });

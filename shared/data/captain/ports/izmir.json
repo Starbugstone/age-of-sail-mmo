@@ -9,15 +9,15 @@
   "paint": {
     "shutter": "#406357",
     "banner": "#ae3827",
-    "tiles": "#b85931",
+    "tiles": "#bf6f48",
     "copper": "#6f8f94",
     "plaster": [
-      "#efe4cc",
-      "#c98a62",
-      "#a9b6a4",
-      "#e6c890",
-      "#d8d0bd",
-      "#b0694c"
+      "#f3ead6",
+      "#d9a57c",
+      "#b4c2b2",
+      "#ecd3a2",
+      "#e2dac8",
+      "#cf9a7c"
     ]
   },
   "form": {
@@ -60,9 +60,9 @@
       "name": "Kızlarağası Han",
       "at": [170, 80],
       "count": 6,
-      "size": 1.1,
-      "wall": "#d6a884",
-      "roof": "#9a8d80"
+      "size": 1.35,
+      "wall": "#e2c39c",
+      "roof": "#a9a294"
     },
     {
       "kind": "columns",

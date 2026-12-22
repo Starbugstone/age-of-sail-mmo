@@ -1,37 +1,16 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@aos/contracts';
-import { decodeTile, sampler, type ElevationAt } from './coastalDem';
+import type { ElevationAt } from './coastalDem';
 import { coastalMesh } from './coastalMesh';
 import { farTown } from './farTown';
-import { Coast, distance, ports } from './geography';
+import { distance, ports } from './geography';
 import { pointsOfInterest } from './pointsOfInterest';
 import { relief, surveyLand } from './relief';
 import { quayMargin } from './cityHills';
 import { createSettlements, growth, walled } from './settlement';
 import { drawSettlement, footing, placeRadius, sight } from './settlementArt';
+import { coast, grid, survey } from './testLand';
 
-const read = (file: string) => gunzipSync(readFileSync(new URL(file, import.meta.url)));
-const bytes = read('../../../../../shared/data/world/mediterranean/shore.bin');
-const coast = new Coast(new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
-const grid = read('./elevation.bin');
-const degrees = new Map<number, Uint8Array>();
-/** The one-degree survey tiles around a point, as the worker would fetch them. */
-function survey({ x, z }: Vec2): ElevationAt {
-  const lat = 38 + z / 111320,
-    lon = 15 + x / (111320 * Math.cos((38 * Math.PI) / 180));
-  for (const a of [-0.2, 0.2])
-    for (const b of [-0.2, 0.2]) {
-      const n = Math.floor(lat + a),
-        e = Math.floor(lon + b);
-      const id = (89 - n) * 1000 + e;
-      const name = `N${n}${e < 0 ? 'W' : 'E'}${String(Math.abs(e)).padStart(3, '0')}`;
-      const file = `../../public/assets/world/relief/${name}.bin`;
-      if (!degrees.has(id) && existsSync(new URL(file, import.meta.url))) degrees.set(id, decodeTile(read(file)));
-    }
-  return sampler(degrees);
-}
 let dem: ElevationAt;
 const land = surveyLand(coast, grid, () => dem);
 const lights = pointsOfInterest.filter((p) => p.kind === 'lighthouse').map((p) => p.pos);
@@ -107,7 +86,8 @@ describe('settlements', () => {
       expect(closest).toBeGreaterThan(8.5);
       // Tuning budgets: what one tile may cost in vertices on each preset.
       const total = (part: number) => town.blocks.reduce((sum, b) => sum + 4 * b.data.quads[part]!, 0);
-      expect(total(2)).toBeLessThan(460000);
+      // 460k before the home ports had skylines of their own (2026-12-22).
+      expect(total(2)).toBeLessThan(480000);
       expect(total(0)).toBeLessThan(0.86 * total(2));
       expect(town.blocks.length).toBeLessThanOrEqual(8);
       for (const { data } of town.blocks) {

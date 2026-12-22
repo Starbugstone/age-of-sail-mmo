@@ -71,6 +71,31 @@ export function block(m: Masonry, color: number, w: number, low: number, high: n
   m.walls(color, 0, 0, w, l, rungs, shade);
 }
 
+/** A great wall in courses: repaired, weathered and rebuilt, so no two bands are one tone. */
+export function rampart(m: Masonry, color: number, w: number, top: number, below: number, l = w, shade = 1, bands = 4) {
+  let low = below;
+  for (let i = 0; i < bands; i++) {
+    const high = i === bands - 1 ? top : (top * (i + 0.8 + 0.3 * Math.sin(i * 5 + w))) / bands;
+    if (high <= low) continue;
+    const worn = mix(color, i % 2 ? 0x8d7a5e : 0xfff1d4, i % 2 ? 0.13 : 0.1);
+    const foot = i ? 0.95 : occlusion.foot,
+      head = i === bands - 1 ? 0.84 : 1;
+    m.walls(
+      worn,
+      0,
+      0,
+      w,
+      l,
+      [
+        [low, foot],
+        [high, head],
+      ],
+      shade * (0.97 + 0.05 * Math.sin(i * 2.7 + l)),
+    );
+    low = high;
+  }
+}
+
 /** A cornice: a pale lip round a square shaft. */
 export function lip(m: Masonry, color: number, w: number, y: number, h = 0.5, l = w) {
   m.box(color, 0, y + h / 2, 0, w, h, l);

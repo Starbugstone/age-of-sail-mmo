@@ -407,7 +407,8 @@ const bend = (a: number) => atan2(sin(a), cos(a));
 
 /** Set the city's own great buildings on real ground: each as near to its place in the
  * profile as the coast and the hills allow, clear of the quay and of one another. */
-function placeMonuments(land: Land, port: Port): Building[] {
+/** Finds the ground for every monument in a city profile. */
+export function placeMonuments(land: Land, port: Port): Building[] {
   const { town } = port,
     style = styleOf(town);
   const placed: (Building & { room: number })[] = [];

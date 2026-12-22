@@ -9,6 +9,7 @@ import {
   lip,
   opening,
   pyramid,
+  rampart,
   tower,
   vault,
   type TowerForm,
@@ -500,7 +501,7 @@ function castle(s: Stand, spec: Monument, look: Look, k: number, foot: number) {
     const span = Math.hypot(u - x, v - z),
       yaw = Math.atan2(-(v - z), u - x);
     m.place((x + u) / 2, (z + v) / 2, yaw, () => {
-      block(m, look.wall, span, 0, wall, 0.96, foot, 2.8 * k);
+      rampart(m, look.wall, span, wall, foot, 2.8 * k, 0.97, lod ? 2 : 4);
       if (lod < 2) {
         const c = Math.floor(span / (2.8 * k));
         for (let j = 0; j < c; j++)
@@ -510,7 +511,7 @@ function castle(s: Stand, spec: Monument, look: Look, k: number, foot: number) {
     const high = wall * (1.5 + 0.24 * Math.sin(i * 2.4 + 7 * s.seed));
     m.place(x, z, square ? yaw : 0, () => {
       if (square) {
-        block(m, look.wall, 8.4 * k, 0, high, 1, foot);
+        rampart(m, look.wall, 8.4 * k, high, foot, 8.4 * k, 1, lod ? 2 : 5);
         lip(m, look.trim, 9.2 * k, high, 0.8 * k);
         for (let side = 0; side < 4 && lod < 2; side++)
           m.place(0, 0, (side * Math.PI) / 2, () => {
@@ -555,7 +556,7 @@ function castle(s: Stand, spec: Monument, look: Look, k: number, foot: number) {
   m.place(-r * 0.12, r * 0.1, 0.12, () => {
     const w = 12 * k,
       high = spec.high ?? wall * 2.1;
-    block(m, look.wall, w, 0, high, 1.02, foot);
+    rampart(m, look.wall, w, high, foot, w, 1.02, lod ? 3 : 6);
     lip(m, look.trim, w * 1.08, high, 0.9 * k);
     if (lod < 2) {
       for (let side = 0; side < 4; side++)

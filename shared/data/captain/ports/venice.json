@@ -60,14 +60,14 @@
       "name": "Arsenal of Venice",
       "at": [470, 120],
       "count": 5,
-      "wall": "#b86a4c"
+      "wall": "#c08468"
     },
     {
       "kind": "cathedral",
       "name": "Santi Giovanni e Paolo",
       "at": [90, 330],
       "size": 0.9,
-      "wall": "#b86046",
+      "wall": "#c0785e",
       "trim": "#f0e4d2",
       "count": 0
     },
@@ -95,16 +95,16 @@
   "paint": {
     "shutter": "#204d4a",
     "banner": "#b02e2b",
-    "tiles": "#ae4a31",
+    "tiles": "#b3664a",
     "copper": "#6f9c93",
     "plaster": [
-      "#c96a4c",
-      "#e9d6b4",
-      "#d98a5e",
-      "#b5523a",
-      "#e6bd84",
-      "#f0cdbb",
-      "#f3e6cf"
+      "#cf8a70",
+      "#ead9ba",
+      "#dda27c",
+      "#bd7a62",
+      "#e8c896",
+      "#efd2c2",
+      "#f3e8d4"
     ]
   },
   "form": {
