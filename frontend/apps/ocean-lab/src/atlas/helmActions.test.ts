@@ -166,8 +166,7 @@ describe('a fort that takes provisions', () => {
   it('waits until she has stopped in reach with everything stowed', () => {
     const at = { pos: fort.approach, range: 4000 };
     const underway: Partial<Reading>[] = [{ speed: 2 }, { sails: 'reefed' }, { rowing: true }, { anchored: true }];
-    for (const not of underway)
-      expect(helmActions(reading({ ...at, ...not }), free)).toEqual([]);
+    for (const not of underway) expect(helmActions(reading({ ...at, ...not }), free)).toEqual([]);
     const out = { x: fort.approach.x + 700, z: fort.approach.z };
     expect(helmActions(reading({ ...at, pos: out }), free)).toEqual([]);
     expect(quayAdvice(reading({ ...at, pos: out }))).toBe("Approach within 475 m of Fort Sant'Andrea.");

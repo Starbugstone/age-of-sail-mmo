@@ -55,7 +55,9 @@ describe('a solo sale to an outpost', () => {
     expect(order('wine', 1)).toThrow('There is no wine aboard.');
     expect(order('grain', 501)).toThrow('Only 500 of grain aboard.');
     expect(order('grain', room + 1)).toThrow('has room for only ' + room);
-    expect(() => soloOutpost(store, fort, { commodity: 'grain', units: 1, minTotal: 99_999 }, now)).toThrow('price moved');
+    expect(() => soloOutpost(store, fort, { commodity: 'grain', units: 1, minTotal: 99_999 }, now)).toThrow(
+      'price moved',
+    );
     expect(soloInventory(store)).toMatchObject({ purse: 5000, hold: { grain: 500, silk: 2 } });
     order('grain', room)();
     expect(order('grain', 1)).toThrow('has all the grain it can store');
@@ -77,7 +79,10 @@ describe('what the captain knows', () => {
   it('knows nothing of a place before a visit, and only the last look after it', () => {
     const store = laden({ grain: 500 });
     const book = createOutpostBook(false, store);
-    expect(outpostNews(fort, book.seen.value[fort.id], now)).toMatchObject({ state: 'unknown', short: 'takes provisions' });
+    expect(outpostNews(fort, book.seen.value[fort.id], now)).toMatchObject({
+      state: 'unknown',
+      short: 'takes provisions',
+    });
     expect(book.caption(fort.id)).toBe('takes provisions');
     expect(book.caption('torre-serpe')).toBe('');
     expect(book.caption('venice')).toBe('');

@@ -263,6 +263,22 @@ final class OutpostTest extends WebCase
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM outpost_sighting'));
     }
 
+    /**
+     * The tests without a rollback also bought grain at Venice, which writes its market and an activity event.
+     *
+     * @param list<int> $users
+     */
+    private function clearCommitted(array $users): void
+    {
+        foreach (['outpost_stock', 'port_stock', 'market_stock_change'] as $table) {
+            $this->db()->executeStatement('DELETE FROM '.$table);
+        }
+        $this->db()->executeStatement("DELETE FROM audit_event WHERE type = 'market.activity'");
+        foreach ($users as $user) {
+            $this->db()->executeStatement('DELETE FROM user_account WHERE id = ?', [$user]);
+        }
+    }
+
     #[SkipDatabaseRollback]
     public function testTwoCaptainsRacingForTheLastRoomNeverOverfillTheStore(): void
     {
@@ -287,10 +303,7 @@ final class OutpostTest extends WebCase
             self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'outpost'"));
             self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
         } finally {
-            $this->db()->executeStatement('DELETE FROM outpost_stock');
-            foreach ($ids as $user) {
-                $this->db()->executeStatement('DELETE FROM user_account WHERE id = ?', [$user]);
-            }
+            $this->clearCommitted($ids);
         }
     }
 
@@ -322,8 +335,7 @@ final class OutpostTest extends WebCase
             if (!$schema->tablesExist(['outpost_stock', 'outpost_sighting'])) {
                 $run('up');
             }
-            $db->executeStatement('DELETE FROM outpost_stock');
-            $db->executeStatement('DELETE FROM user_account WHERE id = ?', [$user]);
+            $this->clearCommitted([$user]);
         }
         self::assertEqualsCanonicalizing($tables, $schema->listTableNames());
     }
