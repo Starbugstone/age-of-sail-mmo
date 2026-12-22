@@ -1,4 +1,4 @@
-import type { Masonry } from '../port/artMesh';
+import type { Masonry } from '../port/masonry';
 import type { MarketGood } from '../port/district';
 import { iron, panel, timber } from './townArchitecture';
 

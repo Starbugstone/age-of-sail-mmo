@@ -1,55 +1,20 @@
 import shipping from '@shared/data/world/mediterranean/shipping.json';
 import corsairs from '@shared/data/world/mediterranean/corsairs.json';
-import { districtFor, districts } from '../port/district';
+import { districts } from '../port/district';
 import { timetable, type Faction } from './fleet';
-import { regionOf } from './regionalEvents';
-import { districtExtent, localStyle, styles } from './townStyles';
+import { landmarks, randomFor, terraceRise, townForm, townPalette } from './townForm';
+import { districtExtent } from './townStyles';
 import type { Town } from './chart';
-// Secondary landmarks live here. Every home port names its own in its shared profile.
-export const landmarks: Record<string, { mesh: string; name: string }> = {
-  'gn-3192224': { mesh: 'arena', name: 'Pula Arena' },
-  'gn-2523083': { mesh: 'maniace', name: 'Castello Maniace' },
-  'gn-2473493': { mesh: 'monastir', name: 'Ribat of Monastir' },
-  'gn-2464915': { mesh: 'sousse', name: 'Ribat of Sousse' },
-  'gn-324190': { mesh: 'kizil', name: 'Red Tower' },
-  'gn-3182351': { mesh: 'nicola', name: 'Basilica of Saint Nicholas' },
-};
-for (const [id, port] of Object.entries(districts.ports)) {
-  if (port?.landmark) landmarks[id] = port.landmark;
-}
+
+export { landmarks, randomFor };
 
 // Ports on a patrol route fly a lookout pennant. It describes traffic on the
 // route, independent of ships currently in sight or the captain's standing.
 const patrolPorts = new Set(corsairs.flatMap((id) => timetable(shipping.routes[id]!).map((s) => s.port)));
 
-export function randomFor(seed: number) {
-  return () => {
-    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-    return seed / 4294967296;
-  };
-}
-
 export function townCode(town: Town) {
-  const streets = districtFor(town.id);
   const profile = districts.ports[town.id];
-  const region = regionOf(town.id);
-  const style = streets.style ?? (region === 'italian-adriatic' ? 'adriatic' : localStyle(town.country));
-  const harbour =
-    profile?.harbour ??
-    (style === 'lagoon'
-      ? 'lagoon'
-      : streets.name === 'gate' || streets.name === 'bastion'
-        ? 'fortified'
-        : town.rank === 4 && streets.name !== 'arsenal' && streets.name !== 'hill'
-          ? 'beach'
-          : 'mole');
-  const slope =
-    profile?.slope ??
-    (harbour === 'lagoon'
-      ? 'level'
-      : region === 'dalmatia' || streets.name === 'steps' || streets.name === 'hill'
-        ? 'steep'
-        : 'rolling');
+  const { streets, region, style, harbour, slope } = townForm(town);
   const factions: Faction[] = patrolPorts.has(town.id) ? ['Merchants', 'Pirates'] : ['Merchants'];
   return {
     version: districts.version,
@@ -72,19 +37,9 @@ export function townCode(town: Town) {
 
 export function townPlan(town: Town) {
   const code = townCode(town);
-  const { streets, rank, style, slope } = code;
+  const { streets, rank, style } = code;
   const profile = districts.ports[town.id];
-  const paint = profile?.paint;
-  const tint = (hex: string) => Number.parseInt(hex.slice(1), 16);
-  const palette = paint
-    ? {
-        ...styles[style],
-        shutter: tint(paint.shutter),
-        banner: tint(paint.banner),
-        tiles: tint(paint.tiles),
-        copper: tint(paint.copper),
-      }
-    : styles[style];
+  const palette = townPalette(town, style);
   const random = randomFor(streets.seed ^ 0x65616c);
   const houses = streets.plots.map((plot) => {
     const civic = plot.use === 'chapel';
@@ -103,7 +58,7 @@ export function townPlan(town: Town) {
   });
   const jetty = Math.sign(houses.find((h) => h.use === 'shipyard')!.x) * 29;
   const { terraces, halfWidth } = districtExtent(rank);
-  const rise = slope === 'level' ? 0.64 : slope === 'rolling' ? 2.45 : streets.name === 'hill' ? 5.85 : 3.65;
+  const rise = terraceRise(code);
   const fixed = profile?.landmark;
   const seat = {
     x: fixed?.x ?? (random() < 0.5 ? 4 : -4),

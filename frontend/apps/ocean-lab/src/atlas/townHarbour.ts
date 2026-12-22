@@ -1,4 +1,4 @@
-import { type Masonry, tau } from '../port/artMesh';
+import { type Masonry, tau } from '../port/masonry';
 import type { Plan } from './town';
 import { arch, cypress, flag, iron, panel, timber, wallRungs } from './townArchitecture';
 import { bankTone } from './townStyles';

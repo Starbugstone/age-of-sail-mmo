@@ -1,5 +1,5 @@
 import type { Vec2 } from '@aos/contracts';
-import type { Masonry } from '../port/artMesh';
+import type { Masonry } from '../port/masonry';
 import { nearElevation, radius, side, step } from './coastalMesh';
 import type { Terrain } from './relief';
 import { tideCourse, weed } from './tideLine';

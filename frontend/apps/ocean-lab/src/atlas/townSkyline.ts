@@ -1,6 +1,7 @@
-import { tau, type Masonry } from '../port/artMesh';
+import { tau, type Masonry } from '../port/masonry';
 import { arch, bankRungs, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
-import { randomFor, type Plan } from './town';
+import type { Plan } from './town';
+import { randomFor } from './townForm';
 import { bankTone, litRuns, litWindows, occlusion, roofTone, sightline, washTone } from './townStyles';
 import { harbourGate, hillside, ramparts } from './townHarbour';
 import { waterfrontFront } from './townFronts';

@@ -1,4 +1,4 @@
-import type { Masonry } from '../port/artMesh';
+import type { Masonry } from '../port/masonry';
 
 export const weed = 0x39463d;
 

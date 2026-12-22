@@ -1,5 +1,5 @@
 import type { Canal } from '../port/district';
-import { type Masonry, tau } from '../port/artMesh';
+import { type Masonry, tau } from '../port/masonry';
 import { tideCourse } from './tideLine';
 import { iron, timber } from './townArchitecture';
 import type { Palette } from './townStyles';

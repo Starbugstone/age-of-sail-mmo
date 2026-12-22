@@ -1,9 +1,9 @@
-import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { QualityPreset } from '@aos/contracts';
 import type { Plan } from '../atlas/town';
 import { townArt } from '../atlas/townArt';
 import { houses, lampSites } from './artHouses';
 import { Masonry, portRandom } from './artMesh';
+import type { MasonryData } from './masonry';
 import { quay } from './artQuay';
 
 interface Waterfront {
@@ -11,11 +11,11 @@ interface Waterfront {
   id?: string;
   sites: readonly (readonly [number, number])[];
   quality: QualityPreset;
-  buildings: VertexData;
-  lamps: VertexData;
+  buildings: MasonryData;
+  lamps: MasonryData;
 }
 
-function packedBytes(data: VertexData) {
+function packedBytes(data: MasonryData) {
   return [data.positions, data.normals, data.uvs, data.colors, data.indices].reduce(
     (bytes, buffer) => bytes + (ArrayBuffer.isView(buffer) ? buffer.buffer.byteLength : Infinity),
     0,
