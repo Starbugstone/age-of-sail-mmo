@@ -687,7 +687,8 @@ describe('stationary finite-depth waves', () => {
         dx = derivatives(u - ix),
         dz = derivatives(v - iz);
       atlas.sample(x, z, out, gx, gz);
-      for (let band = 0; band < out.length; band++) {
+      // The strips of the wind sea hold the shelter and openness of the coast instead (dispersion.ts).
+      for (let band = 0; band < 4; band++) {
         let phase = 0,
           xSlope = 0,
           zSlope = 0;

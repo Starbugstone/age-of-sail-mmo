@@ -19,6 +19,7 @@ import { solarDirection } from './sky';
 import { waterFragment, waterVertex } from './waterShader';
 import { MarineClimate } from './weather';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { preset } from '../tests/preset';
 
 const H = sky.drift.deckHeightM;
 const knots = (kn: number) => kn * 0.514444;
@@ -54,33 +55,6 @@ function onTile(a: { u: number; v: number }, b: { u: number; v: number }) {
 function weather(seaState: SeaStateId, windKn: number) {
   const env: EnvironmentState = { seaState, timeOfDayHours: 14, wind: { fromRad: 0, speedMs: knots(windKn) } };
   return new MarineClimate(env).weather;
-}
-
-/** One preset's source: resolves the #ifdef forms the water shader uses. */
-function preset(source: string, defines: readonly string[]) {
-  const stack: { active: boolean; taken: boolean }[] = [];
-  const live = () => stack.every((frame) => frame.active);
-  const out: string[] = [];
-  for (const line of source.split('\n')) {
-    const directive = /^\s*#(ifdef|ifndef|elif|else|endif)\b\s*(.*)$/.exec(line);
-    if (!directive) {
-      if (live()) out.push(line);
-      continue;
-    }
-    const [, kind, rest] = directive;
-    if (kind === 'ifdef' || kind === 'ifndef') {
-      const active = defines.includes(rest!.trim()) === (kind === 'ifdef');
-      stack.push({ active, taken: active });
-    } else if (kind === 'endif') stack.pop();
-    else {
-      const frame = stack[stack.length - 1]!;
-      const name = /^defined\((\w+)\)$/.exec(rest!.trim())?.[1];
-      const active = !frame.taken && (kind === 'else' || defines.includes(name!));
-      frame.active = active;
-      frame.taken ||= active;
-    }
-  }
-  return out.join('\n');
 }
 
 describe('where a cloud throws its shadow', () => {

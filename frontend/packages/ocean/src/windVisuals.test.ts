@@ -133,7 +133,7 @@ describe('world-space wind visuals', () => {
   });
   it('caps the actual GPU pools and adds windrows only on High', () => {
     expect(windBudget).toEqual({
-      low: { rain: 0, bow: 0, crest: 0, windrows: false },
+      low: { rain: 0, bow: 80, crest: 0, windrows: false },
       medium: { rain: 330, bow: 160, crest: 320, windrows: false },
       high: { rain: 750, bow: 640, crest: 960, windrows: true },
     });

@@ -125,7 +125,7 @@ describe('breaking water and airborne spray', () => {
         drops.update(ctx, budget, strength, wind, 14, 0, 1, 0, waves);
         return queries;
       };
-      expect(draw(windBudget.low.bow)).toBe(0);
+      expect(draw(0)).toBe(0);
       expect(mesh.isEnabled()).toBe(false);
       expect(draw(windBudget.medium.bow)).toBe(14);
       expect(mesh.subMeshes[0]!.indexCount).toBe(160 * 6);

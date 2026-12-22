@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentState, SeaStateId } from '@aos/contracts';
 import look from '@shared/data/ocean/sea-look.json';
+import { preset } from '../tests/preset';
 import { seaLook, seaRoom, seaRoomGLSL, seaVeil, seaVeilGLSL, skylineVeil, skylineVeilGLSL } from './seaLook';
 import { waveGLSL } from './waves';
 import { waterFragment, waterVertex } from './waterShader';
@@ -148,8 +149,11 @@ describe('sea room for the whitecap families', () => {
     expect(waterVertex.split('phaseGroup(').length).toBe(waveGLSL.split('phaseGroup(').length);
   });
 
-  it('thins the families only, and dissolves every foam against the same two lookups', () => {
+  it('thins the families only, and dissolves every foam against the same web', () => {
     expect(waterFragment).toContain('float capGroup=1.+9.*seaLook.x*seaRoom*smoothstep(.62,.74,family);');
-    expect(waterFragment.split('textureGrad(foamMap,').length - 1).toBe(2);
+    const lookups = (defines: string[]) => preset(waterFragment, defines).split('textureGrad(foamMap,').length - 1;
+    expect(['WATER_HIGH', 'WATER_MEDIUM', 'WATER_LOW'].map((quality) => lookups([quality]))).toEqual([2, 1, 0]);
+    // The breakers bring the second web to Medium and the first to Low.
+    expect(['WATER_HIGH', 'WATER_MEDIUM', 'WATER_LOW'].map((quality) => lookups([quality, 'SURF']))).toEqual([2, 2, 1]);
   });
 });

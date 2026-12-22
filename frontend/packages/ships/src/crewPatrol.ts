@@ -1,5 +1,7 @@
 import { clamp, type SailPlan } from '@aos/contracts';
 import type { DeckStation } from './crew';
+import { createStance, type Stance } from './figure';
+import { createTread, ease, tread, type Tread } from './gait';
 
 // Endpoints sampled from hull.py's crowned deck in ship metres. Keep the stern
 // crossing abaft the bales and the foredeck walk on the clear side of the mast.
@@ -15,103 +17,72 @@ const rounds: Record<string, DeckStation[]> = {
   'lateen-coaster': [{ job: 'capstan', x: 1.46, z: 1.67, y: 1.68894, slopeX: -0.04428, slopeZ: 0.02678, yaw: 103 }],
 };
 
-// Resting shoe centres from the crew.py model, in ship space at a given bearing.
 const rad = Math.PI / 180;
-const shoeX = (a: number) => 0.153 * Math.cos(a * rad) + 0.078 * Math.sin(a * rad);
-const shoeZ = (a: number) => -0.153 * Math.sin(a * rad) + 0.078 * Math.cos(a * rad);
+/** Seconds a walking hand spends on each step. */
+const PACE_SEC = 0.56;
 
-// Three short steps around alternating planted soles. The middle pivot spans
-// half the chord between the initial and final foot positions, so the hips
-// finish back over the station even on a near half-turn.
-function pivot(from: number, to: number) {
-  const delta = ((to - from + 540) % 360) - 180;
-  const mid = from + delta / 2;
-  const half = Math.asin(0.5 * Math.sin((delta * rad) / 2)) / rad;
-  const angles = [from, mid - half, mid + half, from + delta];
-  let x = 0,
-    z = 0;
-  return angles.slice(1).map((end, i) => {
-    const start = angles[i]!;
-    const side = (i === 1 ? -1 : 1) * Math.sign(delta);
-    const anchorX = x - side * shoeX(start);
-    const anchorZ = z - side * shoeZ(start);
-    x = anchorX + side * shoeX(end);
-    z = anchorZ + side * shoeZ(end);
-    return { start, end, side, anchorX, anchorZ };
-  });
+/** One passage from station to station: turn out, walk, turn to face the work. */
+function passage(from: DeckStation, to: DeckStation, pace: number) {
+  const dx = to.x - from.x,
+    dz = to.z - from.z;
+  const distance = Math.hypot(dx, dz);
+  const bearing = Math.atan2(dx, dz) / rad;
+  const turn = (a: number, b: number) => ((b - a + 540) % 360) - 180;
+  const away = turn(from.yaw, bearing),
+    settle = turn(bearing, to.yaw);
+  const turnSec = (angle: number) => pace * (0.8 + Math.abs(angle) / 42);
+  const first = turnSec(away),
+    last = turnSec(settle);
+  // Step off before the turn is finished, and begin the next one on the closing pace.
+  const setOff = 0.55 * first,
+    walkSec = (pace * distance) / 0.54,
+    sec = setOff + walkSec + 0.55 * last;
+  const pose = { ...from };
+  // Cubic Hermite height from the plank tangents at each end.
+  const climb = to.y - from.y;
+  const a = from.slopeX * dx + from.slopeZ * dz,
+    b = to.slopeX * dx + to.slopeZ * dz;
+  const ramp = Math.min(0.3, (1.3 * pace) / walkSec);
+  function route(clock: number) {
+    // Even speed between gentle ramps, about one step at each end.
+    const t = clamp((clock - setOff) / walkSec, 0, 1);
+    const run = t < ramp ? (t * t) / (2 * ramp) : t > 1 - ramp ? 1 - ramp - (1 - t) ** 2 / (2 * ramp) : t - ramp / 2;
+    const u = run / (1 - ramp);
+    pose.x = from.x + u * dx;
+    pose.z = from.z + u * dz;
+    pose.y = from.y + u * climb + u * (1 - u) * ((1 - u) * (a - climb) + u * (climb - b));
+    pose.slopeX = from.slopeX + u * (to.slopeX - from.slopeX);
+    pose.slopeZ = from.slopeZ + u * (to.slopeZ - from.slopeZ);
+    pose.yaw = from.yaw + away * ease(0, first, clock) + settle * ease(sec - last, sec, clock);
+    return pose;
+  }
+  return { route, sec, steps: Math.max(2, Math.round(sec / pace)) };
 }
 
-/** A straight passage, a pause to take a bearing and a return. Each hand
- * has a separate clock and reuses the same output across detail levels. */
+export type PatrolPose = DeckStation & Tread & { feet: Stance['feet'] };
+
+/** A passage, a pause to take a bearing and a return. Each hand has a separate
+ * clock and reuses the same output across detail levels. */
 export function createPatrol(hull: string, home: DeckStation, phase: number) {
   const end = rounds[hull]?.find((p) => p.job === home.job);
   if (!end || (home.job === 'watch' ? home.x < 0 : home.x * end.x < 0)) return;
-  const dx = end.x - home.x,
-    dz = end.z - home.z;
-  const distance = Math.hypot(dx, dz);
-  const bearing = (Math.atan2(dx, dz) * 180) / Math.PI;
-  const back = bearing > 0 ? bearing - 180 : bearing + 180;
-  const steps = 2 * Math.round(distance / 0.9);
-  const walkSec = steps * (0.46 + 0.035 * Math.sin(phase));
-  const stopSec = 3.8 + 0.67 * Math.cos(phase);
-  const period = 2 * walkSec + stopSec + 4.7 + Math.sin(phase);
+  const pace = PACE_SEC + 0.035 * Math.sin(phase);
+  const out = passage(home, end, pace),
+    back = passage(end, home, pace);
+  const stopSec = 5.4 + 1.2 * Math.cos(phase);
+  const period = out.sec + stopSec + back.sec + 6.2 + 1.5 * Math.sin(phase);
   const delay = (home.job === 'watch' ? 1.4 : 3.6) + 0.4 * Math.cos(phase);
-  const outward = [pivot(home.yaw, bearing), pivot(bearing, end.yaw)] as const;
-  const inward = [pivot(end.yaw, back), pivot(back, home.yaw)] as const;
-  const atHome = { ...home, stride: 0, lift: 0, walking: 0 };
-  const pose = { ...atHome };
+  const pose: PatrolPose = { ...home, ...createTread(), feet: createStance().feet };
   return (elapsed: number, furledAt = Infinity) => {
     // When the sails come in, finish the current round without starting another.
-    // The turn out of the home station starts one second before the first step.
-    const round = Math.floor((Math.min(elapsed, furledAt) - delay + 1) / period);
-    const time = elapsed - delay - round * period;
-    if (time >= period - 1) return;
-    if (round < 0) return atHome;
-    const returning = time > walkSec + stopSec - 1;
-    const leg = returning ? time - walkSec - stopSec : time;
-    if (leg < 0 || leg >= walkSec) {
-      const leaving = leg < 0;
-      const station = leaving === returning ? end : home;
-      Object.assign(pose, station);
-      pose.walking = pose.lift = pose.stride = 0;
-      const t = 3 * Math.max(0, leaving ? leg + 1 : leg - walkSec);
-      if (t >= 3) return pose;
-      const turn = (returning ? inward : outward)[leaving ? 0 : 1][Math.floor(t)]!;
-      const u = t % 1;
-      pose.yaw = turn.start + (turn.end - turn.start) * u * u * (3 - 2 * u);
-      const x = turn.anchorX + turn.side * shoeX(pose.yaw);
-      const z = turn.anchorZ + turn.side * shoeZ(pose.yaw);
-      pose.x += x;
-      pose.z += z;
-      pose.y += x * pose.slopeX + z * pose.slopeZ;
-      pose.lift = turn.side * Math.sin(Math.PI * u) * Math.min(0.85, Math.abs(turn.end - turn.start) / 45);
-      return pose;
-    }
-    pose.yaw = returning ? back : bearing;
-    // Ease in and out over one footfall. During support the shoe travels
-    // backwards in local space exactly as far as the hips travel forward.
-    const t = clamp(leg / walkSec, 0, 1);
-    const ramp = 1 / steps;
-    const run = t < ramp ? (t * t) / (2 * ramp) : t > 1 - ramp ? 1 - ramp - (1 - t) ** 2 / (2 * ramp) : t - ramp / 2;
-    const progress = run / (1 - ramp);
-    const step = progress * steps;
-    const span = distance / steps;
-    // The model's right shoe already stands 78 mm forward.
-    const foot = (step + 0.5 + 0.078 / span) % 2;
-    pose.stride = (0.5 - Math.abs(1 - foot)) * span - 0.078;
-    pose.walking = Math.min(1, step * 2, (steps - step) * 2);
-    pose.lift = Math.sin(Math.PI * foot) * pose.walking;
-
-    // Cubic Hermite height from the plank tangents at each end.
-    const u = returning ? 1 - progress : progress;
-    const climb = end.y - home.y;
-    const a = home.slopeX * dx + home.slopeZ * dz;
-    const b = end.slopeX * dx + end.slopeZ * dz;
-    pose.x = home.x + u * dx;
-    pose.z = home.z + u * dz;
-    pose.y = home.y + u * climb + u * (1 - u) * ((1 - u) * (a - climb) + u * (climb - b));
-    pose.slopeX = home.slopeX + u * (end.slopeX - home.slopeX);
-    pose.slopeZ = home.slopeZ + u * (end.slopeZ - home.slopeZ);
+    const round = Math.floor((Math.min(elapsed, furledAt) - delay) / period);
+    const time = round < 0 ? 0 : elapsed - delay - round * period;
+    if (time >= period || (furledAt !== Infinity && time > out.sec + stopSec + back.sec)) return;
+    const returning = time > out.sec + stopSec / 2;
+    const leg = returning ? back : out;
+    const clock = clamp(returning ? time - out.sec - stopSec : time, 0, leg.sec);
+    Object.assign(pose, leg.route(clock));
+    Object.assign(pose, tread(pose.feet, leg.route, clock, 0, leg.sec, leg.steps));
     return pose;
   };
 }
@@ -123,7 +94,7 @@ export function createSailingWatch(hull: string, hands: readonly DeckStation[], 
     const sample = createPatrol(hull, home, phases[index]!);
     return sample ? [{ index, sample, start: Infinity, furledAt: Infinity }] : [];
   });
-  const poses = new Array<(DeckStation & { stride: number; lift: number; walking: number }) | undefined>(hands.length);
+  const poses = new Array<PatrolPose | undefined>(hands.length);
   return (time: number, sails: SailPlan, recalled: boolean, visible: boolean) => {
     for (const route of routes) {
       if (recalled || time < route.start) route.start = Infinity;

@@ -4,6 +4,24 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Surf and splashes on 22 December 2026
+
+Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails, except in the bow rows. A splash fills only part of the time, so its median hides the busiest frames. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.
+
+| View                            | GPU and preset |    Before, ms |     After, ms |
+| ------------------------------- | -------------- | ------------: | ------------: |
+| Open sea, breeze                | Intel, Medium  | 23.95 / 23.89 | 23.84 / 24.01 |
+| Headland with surf, breeze      | Intel, Medium  | 31.21 / 33.28 | 32.30 / 34.72 |
+| Headland with surf, storm       | Intel, Medium  | 32.67 / 32.16 | 33.72 / 35.96 |
+| Headland with surf, breeze      | Intel, Low     | 26.71 / 26.58 | 27.07 / 26.93 |
+| Headland with surf, breeze      | RTX, High      |   2.95 / 2.96 |   3.26 / 3.40 |
+| Bow into a rough open sea, 8 kn | Intel, Low     |   9.36 / 9.39 |   9.43 / 9.45 |
+| Bow into a rough open sea, 8 kn | Intel, Medium  | 26.76 / 26.83 | 26.60 / 27.08 |
+
+Rows can be compared only across, because other work was running on the machine: the Low view took 12.7 ms before the change in a quieter hour. Earlier runs of a plainer surf, without the extra foam web, put Medium 4 to 5 ms above the old build at the same headland. Expect between 1 and 5 ms there. The maintainer accepted a few lost frames for the look of the coast. Automatic already picks Low on that Intel adapter.
+
+The Intel compiler reacts to small edits in the water shader. Removing the old shore foam from the open sea's program made it 2.4 ms slower, and removing only part of it 5 ms slower. The open sea therefore keeps its old program unchanged and the surf has its own. Loading the same build twice is the only way to see a difference this small. A timing condition the compiler can prove false also misleads, because it deletes the code under test.
+
 ## Sea colour, foam and bow wave on 22 December 2026
 
 Development servers of `af10cd76` (before) and the branch with the new [sea colour, foam web and bow wave](sea-rendering.md#sea-colour-by-region) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Both builds stay loaded in one browser and take turns of 2 seconds, with the other page frozen. The first half second of each turn is dropped. Each row has five or six turns per build. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The last column is the median of the differences between neighbouring turns.
@@ -39,6 +57,44 @@ The gain comes from drawing fewer pixels and, on this adapter, from Automatic mo
 The first version of the pacer accepted 24 ms frames at its softest picture and waited a minute after one step that did not help. The same adapter then sometimes rested at 1267 × 712 on Medium (p50 23.5 ms), and one window in twelve stayed at 1920 × 1080 (p50 40.0 ms). It now moves to a simpler preset above 20.5 ms and retries after 5, 20 and then 60 seconds.
 
 The GeForce RTX 2060 in the same machine holds a 6.9 ms p50 at 1920 × 1080 (p95 8.9 ms at Venice, 8.8 ms sailing), so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
+
+## Deck crew on 22 December 2026
+
+Development servers of `513d0ac1` (before) and the branch with the [new deck watch](provenance/ships.md#deck-watch) (after), headless Chrome on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, Medium, 1920 × 1080 at DPR 1. The ship lies paused under full sail in a breeze at 15:00. Both builds stay loaded in one browser and take five turns each, with the other page frozen. `EXT_disjoint_timer_query_webgl2` brackets the crew's own draw calls, so the figures exclude the rest of the scene. Each cell is the median of five turns of about 30 frames. An earlier run of the old build gave up to 2.08 ms near and 1.38 ms far on the brig, so read the ratios and not the hundredths.
+
+| Hull and view | Crew GPU before, ms | Crew GPU after, ms |
+| --- | ---: | ---: |
+| Brig, chase, zoom 0 | 1.69 | 0.48 |
+| Brig, abeam, zoom 0 | 1.67 | 0.49 |
+| Brig, abeam, distant band | 1.00 | 0.10 |
+| Trader, chase, zoom 0 | 1.96 | 0.68 |
+| Trader, abeam, zoom 0 | 2.02 | 0.68 |
+| Trader, abeam, distant band | 1.22 | 0.11 |
+
+The old figures were thin instances, one draw for the hands and one for the captain. The new watch, helm and working lines are one mesh. How much of the gain comes from the vertices and how much from the shorter shading was not separated.
+
+| Whole watch | Near triangles | Distant triangles | Draws near / distant |
+| --- | ---: | ---: | ---: |
+| Brig, 8 people | 62,266 → 61,508 | 7,978 → 7,603 | 2 → 2 / 2 → 1 |
+| Coaster, 4 people | 32,062 → 31,588 | 4,486 → 3,823 | 2 → 2 / 2 → 1 |
+| Trader, 10 people | 76,658 → 78,358 | 9,642 → 9,752 | 2 → 2 / 2 → 1 |
+
+The second near draw is the soft shade under the feet, 240, 120 and 300 triangles, which the table leaves out. Draws count the main pass.
+
+| Download | Before, bytes (gzip) | After, bytes (gzip) |
+| --- | ---: | ---: |
+| Crew atlas, 1024 × 512 → 1024 × 1024 | 392,042 (391,860) | 800,736 (797,956) |
+| Shared wardrobe `crew.glb` | none | 912,864 (429,581) |
+| Brig hull | 4,391,904 (1,285,725) | 3,576,708 (962,204) |
+| Coaster hull | 1,508,180 (487,065) | 760,920 (178,465) |
+| Trader hull | 2,051,104 (644,309) | 1,235,912 (321,218) |
+| All of the above | 8,343,230 (2,808,959) | 7,287,140 (2,689,424) |
+
+A first visit that loads only the brig downloads about 0.5 MB more after compression. Every further hull is about 0.3 MB smaller.
+
+Posing the men now costs processor time that the old shader did not need. A Node 24 fixture with Babylon's null engine compared `updateRig` with the crew near, distant and hidden, three rounds for each build on a busy workstation. The old crew took about 0.01 ms per frame. The new brig takes 0.36–0.45 ms near and 0.11–0.16 ms distant, the trader 0.31–0.75 ms and 0.13–0.24 ms. The distant band is solved 24 times a second, not on every frame. Each NPC crew inside 60 m adds a similar near cost.
+
+Whole frames were also compared with the brig under way in the chase view, ten turns of 2.5 seconds for each build. The median of the paired differences was −0.55 ms of GPU time, +0.7 ms of processor time and +0.4 ms of frame interval, with single turns between −29 and +4 ms of interval. The intervals were 46–58 ms on the loaded machine, so this shows no measurable change and no gain for the whole frame. It does not cover a machine limited by its processor, sustained play or a phone.
 
 ## City skylines on 22 December 2026
 

@@ -22,7 +22,7 @@ export const phaseCacheSlot = (ix: number, iz: number) => (Math.imul(ix, 7385609
 const swellBands = definition.bands.filter((b) => !b.windSea).length;
 
 /** Fraction of nearby bearings blocked by dry ground, with less weight on distant headlands.
- * Store four adjacent posts together in the first unused wind-sea strip for a single vertex fetch. */
+ * Kept in the first unused wind-sea strip for a single vertex fetch. */
 function coastalShelter(depth: Float32Array, n: number, dx: number, dz: number, data: Float32Array) {
   const spokes = Array.from({ length: 16 }, (_, i) => {
     const angle = (i * Math.PI) / 8;
@@ -46,16 +46,67 @@ function coastalShelter(depth: Float32Array, n: number, dx: number, dz: number, 
       }
       blocked[z * n + x] = Math.min(0.7, (1.35 * sum) / spokes.length);
     }
+  packPosts(blocked, n, data, 1);
+}
+
+/**
+ * How open each post near the shore lies to the sea, for the breakers (surf.ts): one on a straight coast
+ * or a headland, near zero in a harbour basin, a canal or a lagoon. Bearings that run free for over half
+ * a kilometre count in full and short ones hardly at all. Kept in the second unused wind-sea strip.
+ */
+function coastalFetch(
+  depth: Float32Array,
+  n: number,
+  dx: number,
+  dz: number,
+  data: Float32Array,
+  passes: (x: number, z: number) => number = () => 1,
+) {
+  const reaches = [16, 28, 44, 66, 96, 140, 200, 290, 410, 560];
+  const far = reaches.at(-1)!;
+  const spokes = Array.from({ length: 16 }, (_, i) => {
+    const angle = (i * Math.PI) / 8;
+    return reaches.map(
+      (r) => [Math.round((r * Math.sin(angle)) / dx), Math.round((r * Math.cos(angle)) / dz)] as const,
+    );
+  });
+  const open = new Float32Array(n * n);
+  for (let z = 0; z < n; z++)
+    for (let x = 0; x < n; x++) {
+      // Breakers never reach deeper water, and only the beach itself on land.
+      const h = depth[z * n + x]!;
+      if (h > 32 || h < -4) continue;
+      let sum = 0;
+      for (const ray of spokes) {
+        let free = far;
+        for (let j = 0; j < ray.length; j++) {
+          const u = x + ray[j]![0],
+            v = z + ray[j]![1];
+          if (u < 0 || v < 0 || u >= n || v >= n) break;
+          if (depth[v * n + u]! <= 0) {
+            free = j ? reaches[j - 1]! : 0;
+            break;
+          }
+        }
+        sum += (free / far) ** 2;
+      }
+      open[z * n + x] = passes(x, z) * clamp((sum / spokes.length - 0.1) / 0.26, 0, 1);
+    }
+  packPosts(open, n, data, 2);
+}
+
+/** Store four adjacent posts together in one strip, for a bilinear reading from a single fetch. */
+function packPosts(posts: Float32Array, n: number, data: Float32Array, strip: number) {
   for (let z = 0; z < n; z++)
     for (let x = 0; x < n; x++) {
       const at = z * n + x,
         next = Math.min(z + 1, n - 1) * n + x,
         east = Number(x + 1 < n);
-      const k = 4 * (n * n + at);
-      data[k] = blocked[at]!;
-      data[k + 1] = blocked[at + east]!;
-      data[k + 2] = blocked[next]!;
-      data[k + 3] = blocked[next + east]!;
+      const k = 4 * (strip * n * n + at);
+      data[k] = posts[at]!;
+      data[k + 1] = posts[at + east]!;
+      data[k + 2] = posts[next]!;
+      data[k + 3] = posts[next + east]!;
     }
 }
 
@@ -68,6 +119,8 @@ export class PhaseAtlas {
     readonly size = 257,
     /** The finished table of an equal patch, when a worker has already built it. It holds no position. */
     ready?: Float32Array,
+    /** Share of the surf let through at a point, for harbour works the chart does not show. */
+    surfAt?: (x: number, z: number) => number,
   ) {
     if (ready) {
       this.data = ready;
@@ -81,6 +134,7 @@ export class PhaseAtlas {
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) depth[j * n + i] = depthAt(bounds.minX + i * dx, bounds.minZ + j * dz);
     coastalShelter(depth, n, dx, dz, this.data);
+    coastalFetch(depth, n, dx, dz, this.data, surfAt && ((i, j) => surfAt(bounds.minX + i * dx, bounds.minZ + j * dz)));
     definition.bands.forEach((band, bandIndex) => {
       // Only fixed-heading swell propagates in from the boundary. Wind sea is locally generated.
       if (band.windSea) return;
@@ -132,6 +186,20 @@ export class PhaseAtlas {
         }
       }
     });
+  }
+  /** False when no shore lies in the patch, so the sea can skip its soundings. */
+  get coastal(): boolean {
+    const n = this.size;
+    for (let k = 8 * n * n; k < 12 * n * n; k += 4) if (this.data[k]! > 0) return true;
+    return false;
+  }
+  /** How open the coast lies at a point, as the breakers read it (coastalFetch). */
+  openAt(x: number, z: number): number {
+    const n = this.size,
+      b = this.bounds;
+    const u = Math.round(((x - b.minX) / (b.maxX - b.minX)) * (n - 1)),
+      v = Math.round(((z - b.minZ) / (b.maxZ - b.minZ)) * (n - 1));
+    return u < 0 || v < 0 || u >= n || v >= n ? 0 : this.data[4 * (2 * n * n + v * n + u)]!;
   }
   // Within a texel the GPU's tensor-product quadratic B-spline is a biquadratic polynomial.
   // Cache its exact coefficients for recently visited cells. Hull probes and nearby animals
