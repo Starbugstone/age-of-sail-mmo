@@ -4,18 +4,34 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Surf and splashes on 22 December 2026
+
+Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.
+
+| View                       | GPU and preset |    Before, ms |     After, ms |
+| -------------------------- | -------------- | ------------: | ------------: |
+| Open sea, breeze           | Intel, Medium  | 23.95 / 23.89 | 23.84 / 24.01 |
+| Headland with surf, breeze | Intel, Medium  | 31.21 / 33.28 | 32.30 / 34.72 |
+| Headland with surf, storm  | Intel, Medium  | 32.67 / 32.16 | 33.72 / 35.96 |
+| Headland with surf, breeze | Intel, Low     | 26.71 / 26.58 | 27.07 / 26.93 |
+| Headland with surf, breeze | RTX, High      |   2.95 / 2.96 |   3.26 / 3.40 |
+
+Rows can be compared only across, because other work was running on the machine: the Low view took 12.7 ms before the change in a quieter hour. Earlier runs of a plainer surf, without the extra foam web, put Medium 4 to 5 ms above the old build at the same headland. Expect between 1 and 5 ms there. The maintainer accepted a few lost frames for the look of the coast. Automatic already picks Low on that Intel adapter.
+
+The Intel compiler reacts to small edits in the water shader. Removing the old shore foam from the open sea's program made it 2.4 ms slower, and removing only part of it 5 ms slower. The open sea therefore keeps its old program unchanged and the surf has its own. Loading the same build twice is the only way to see a difference this small. A timing condition the compiler can prove false also misleads, because it deletes the code under test.
+
 ## Sea colour, foam and bow wave on 22 December 2026
 
 Development servers of `af10cd76` (before) and the branch with the new [sea colour, foam web and bow wave](sea-rendering.md#sea-colour-by-region) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Both builds stay loaded in one browser and take turns of 2 seconds, with the other page frozen. The first half second of each turn is dropped. Each row has five or six turns per build. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The last column is the median of the differences between neighbouring turns.
 
-| View | GPU and preset | Size | GPU p50 before, ms | GPU p50 after, ms | Paired difference, ms |
-| --- | --- | --- | ---: | ---: | ---: |
-| Breeze, chase view under full sail | Intel, Medium | 1920 × 1080 | 27.71 | 24.32 | −3.31 |
-| Breeze, chase view under full sail | Intel, Low | 1280 × 720 | 5.41 | 5.46 | +0.05 |
-| Breeze, chase view under full sail | RTX, High | 1920 × 1080 | 1.90 | 1.85 | −0.03 |
-| Storm, hove to | Intel, Medium | 1920 × 1080 | 20.37 | 20.41 | +0.04 |
-| Storm, hove to | Intel, Low | 1280 × 720 | 4.62 | 4.65 | +0.06 |
-| Storm, hove to | RTX, High | 1920 × 1080 | 1.96 | 1.43 | −0.18 |
+| View                               | GPU and preset | Size        | GPU p50 before, ms | GPU p50 after, ms | Paired difference, ms |
+| ---------------------------------- | -------------- | ----------- | -----------------: | ----------------: | --------------------: |
+| Breeze, chase view under full sail | Intel, Medium  | 1920 × 1080 |              27.71 |             24.32 |                 −3.31 |
+| Breeze, chase view under full sail | Intel, Low     | 1280 × 720  |               5.41 |              5.46 |                 +0.05 |
+| Breeze, chase view under full sail | RTX, High      | 1920 × 1080 |               1.90 |              1.85 |                 −0.03 |
+| Storm, hove to                     | Intel, Medium  | 1920 × 1080 |              20.37 |             20.41 |                 +0.04 |
+| Storm, hove to                     | Intel, Low     | 1280 × 720  |               4.62 |              4.65 |                 +0.06 |
+| Storm, hove to                     | RTX, High      | 1920 × 1080 |               1.96 |              1.43 |                 −0.18 |
 
 The baseline against itself differed by 0.03 ms on Medium and 0.01 ms on Low in the storm. The RTX switches clock speed between turns, so its two rows show only that High did not become noticeably dearer.
 
@@ -27,11 +43,11 @@ An earlier build of the branch, before those savings, was also compared in produ
 
 Production builds of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, 1920 × 1080 at DPR 1, graphics set to Automatic. Each window is 8 seconds, after 14 (before) or 24 (after) seconds of settling. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The sailing rows have the brig under way in the lagoon.
 
-| View | Build | Frame p50 ms | Frame p95 ms | GPU p50 ms |
-| --- | --- | ---: | ---: | ---: |
-| Venice | before | 42.2 | 68.1 | 38.6 |
-| Venice | after, three runs | 16.3 / 15.2 / 17.8 | 17.8 / 18.8 / 21.7 | 14.2 / 13.0 / 15.5 |
-| Sailing | before | 46.3 | 70.0 | 41.3 |
+| View    | Build             |       Frame p50 ms |       Frame p95 ms |         GPU p50 ms |
+| ------- | ----------------- | -----------------: | -----------------: | -----------------: |
+| Venice  | before            |               42.2 |               68.1 |               38.6 |
+| Venice  | after, three runs | 16.3 / 15.2 / 17.8 | 17.8 / 18.8 / 21.7 | 14.2 / 13.0 / 15.5 |
+| Sailing | before            |               46.3 |               70.0 |               41.3 |
 | Sailing | after, three runs | 18.9 / 19.1 / 19.0 | 22.0 / 22.4 / 23.8 | 16.5 / 16.7 / 16.5 |
 
 The gain comes from drawing fewer pixels and, on this adapter, from Automatic moving to the Low preset. It drew the 3D view at 1280 × 720 or 1088 × 612, stretched to the window, so the sea is softer while text and the chart stay sharp. A fixed Low, Medium or High choice keeps its full resolution and its old cost. In an earlier profile the water took about 47% of the GPU time and multisampling about 24%.
@@ -44,18 +60,18 @@ The GeForce RTX 2060 in the same machine holds a 6.9 ms p50 at 1920 × 1080 (p95
 
 Production demo builds of `235c5693` (before) and the branch with regional houses and city skylines (after), headless Edge on the same workstation, 1920 × 1080 at DPR 1. Both builds were loaded at once and measured in turn, 2.6 seconds each for three or four rounds, with the other one stopped. The ship lies still at the harbour approach. Other work used the GPUs at the same time, so compare rows of one port only.
 
-| GPU, preset, port | Build | Frame p50 ms | Frame p95 ms | GPU p50 ms | CPU p50 ms | Triangles |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Intel UHD, Low, Algiers | before | 13.2 | 15.5 | 11.29 | 6.2 | 361k |
-| | after | 13.2 | 15.1 | 11.28 | 6.5 | 353k |
-| Intel UHD, Medium, Venice | before | 39.1 | 65.7 | 35.67 | 4.8 | 638k |
-| | after | 38.6 | 64.9 | 35.60 | 4.3 | 654k |
-| Intel UHD, Medium, Valletta | before | 36.3 | 73.2 | 33.20 | 6.2 | 580k |
-| | after | 35.4 | 64.9 | 32.22 | 5.5 | 585k |
-| RTX 2060, High, Genoa | before | 7.0 | 16.6 | 4.11 | 3.7 | 1,200k |
-| | after | 7.0 | 18.8 | 4.16 | 3.9 | 1,233k |
-| RTX 2060, High, Istanbul | before | 7.4 | 20.8 | 3.58 | 6.1 | 1,198k |
-| | after | 7.2 | 22.3 | 4.14 | 5.5 | 1,174k |
+| GPU, preset, port           | Build  | Frame p50 ms | Frame p95 ms | GPU p50 ms | CPU p50 ms | Triangles |
+| --------------------------- | ------ | -----------: | -----------: | ---------: | ---------: | --------: |
+| Intel UHD, Low, Algiers     | before |         13.2 |         15.5 |      11.29 |        6.2 |      361k |
+|                             | after  |         13.2 |         15.1 |      11.28 |        6.5 |      353k |
+| Intel UHD, Medium, Venice   | before |         39.1 |         65.7 |      35.67 |        4.8 |      638k |
+|                             | after  |         38.6 |         64.9 |      35.60 |        4.3 |      654k |
+| Intel UHD, Medium, Valletta | before |         36.3 |         73.2 |      33.20 |        6.2 |      580k |
+|                             | after  |         35.4 |         64.9 |      32.22 |        5.5 |      585k |
+| RTX 2060, High, Genoa       | before |          7.0 |         16.6 |       4.11 |        3.7 |    1,200k |
+|                             | after  |          7.0 |         18.8 |       4.16 |        3.9 |    1,233k |
+| RTX 2060, High, Istanbul    | before |          7.4 |         20.8 |       3.58 |        6.1 |    1,198k |
+|                             | after  |          7.2 |         22.3 |       4.14 |        5.5 |    1,174k |
 
 Frame times do not change. GPU time at Istanbul rose by about half a millisecond in one pair and 0.1 ms in another. The largest tile, Valletta, has 467,308 vertices on High (budget 480,000, up from 460,000).
 
@@ -63,10 +79,10 @@ Frame times do not change. GPU time at Istanbul rose by about half a millisecond
 
 A new 2 km shore tile arrives about every 490 m of sailing. The ocean used to compute the tile's swell table on the main thread. The terrain worker now sends it with the tile. Development servers of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge, GeForce RTX 2060, 1600 × 900, graphics Low, full sail along the coast south of Livorno for 65 seconds from the same position (1,666 and 1,665 m). Tasks of 60 ms or more on the main thread, from the Long Tasks API:
 
-| Build | Stalls ms |
-| --- | --- |
+| Build  | Stalls ms         |
+| ------ | ----------------- |
 | before | 83, 180, 168, 136 |
-| after | 74 |
+| after  | 74                |
 
 One run of each. A tile takes longer to prepare in the worker, about 1.3 to 1.6 s before this change and slightly more with it, but it is requested well ahead of the ship.
 
@@ -80,13 +96,13 @@ Revision `32420ff`, production build, Windows build 26300, headless Edge 159.0.4
 
 Start each trial from the default spawn with `?paused=1`, set a waypoint at Velastra (125, −52), advance 87 simulated seconds and wait 90 rendered frames. Resume and collect 500 consecutive foreground `requestAnimationFrame` intervals. FPS is the interval count divided by elapsed time. Percentiles use nearest ranks on those intervals. The lab's separate render-loop statistics use another clock and bins.
 
-| Run | FPS | p50 ms | p95 ms | p99 ms | Maximum ms |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 1 | 57.32 | 20.6 | 27.7 | 27.8 | 34.8 |
-| 2 | 54.22 | 20.7 | 27.8 | 34.6 | 34.8 |
-| 3 | 57.14 | 20.7 | 27.6 | 27.9 | 34.8 |
-| 4 | 57.24 | 20.7 | 21.3 | 27.9 | 34.8 |
-| 5 | 56.21 | 20.7 | 27.6 | 27.8 | 28.0 |
+| Run |   FPS | p50 ms | p95 ms | p99 ms | Maximum ms |
+| --: | ----: | -----: | -----: | -----: | ---------: |
+|   1 | 57.32 |   20.6 |   27.7 |   27.8 |       34.8 |
+|   2 | 54.22 |   20.7 |   27.8 |   34.6 |       34.8 |
+|   3 | 57.14 |   20.7 |   27.6 |   27.9 |       34.8 |
+|   4 | 57.24 |   20.7 |   21.3 |   27.9 |       34.8 |
+|   5 | 56.21 |   20.7 |   27.6 |   27.8 |       28.0 |
 
 The median run p95 was 27.6 ms. None of the 2,500 intervals exceeded 50 ms and no browser errors were recorded. All five windows fell short of the 60 FPS target. Machine load varied. These short frame intervals cannot isolate GPU cost or establish sustained performance. Repeat the [reference device checks](quality.md#gameplay-demo-coverage) with current assets before budgeting for populated ports.
 
@@ -94,21 +110,21 @@ The median run p95 was 27.6 ms. None of the 2,500 intervals exceeded 50 ms and n
 
 On the revised production build, headless Edge 159 on Intel UHD 0x9BC4 via ANGLE Direct3D 11 rendered a 1280 × 720 viewport at DPR 1. The brig coasted off Velastra with sails furled, starting at (89, 3) on heading 025° with 2 kn of way. The camera used 0.19 zoom and 15° orbit, the HUD was hidden, and the Breeze preset had 17 kn of wind from 315° at 16:30. Each window recorded 300 consecutive animation-frame intervals after warm-up.
 
-| Preset | FPS | p50 ms | p95 ms | p99 ms |
-| --- | ---: | ---: | ---: | ---: |
-| Medium | 80.7 | 13.9 | 14.0 | 20.8 |
-| High | 50.2 | 20.8 | 27.6 | 27.8 |
+| Preset |  FPS | p50 ms | p95 ms | p99 ms |
+| ------ | ---: | -----: | -----: | -----: |
+| Medium | 80.7 |   13.9 |   14.0 |   20.8 |
+| High   | 50.2 |   20.8 |   27.6 |   27.8 |
 
 High exceeded the 16.7 ms frame budget here. These are short, single-machine observations. The viewport, camera and route differ from the earlier 1080p trials.
 
 After the spray and beakhead changes, the same route and browser settings gave the following single-window results. Windows Edge used Intel UHD by default. Launching the isolated browser with `--force-high-performance-gpu` selected the GeForce RTX 2060 (0x1F15, driver 591.44). Every window checked the active WebGL renderer and render width. The coaster's last jib clearance adjustment came after these measurements.
 
-| Adapter | Viewport | Setting | FPS | p95 ms |
-| --- | --- | --- | ---: | ---: |
-| Intel UHD | 1280 × 720 | Medium | 77.4 | 14.0 |
-| Intel UHD | 1280 × 720 | High | 48.4 | 27.7 |
-| RTX 2060 | 1280 × 720 | High | 144.0 | 7.1 |
-| RTX 2060 | 1920 × 1080 | High | 144.0 | 7.1 |
+| Adapter   | Viewport    | Setting |   FPS | p95 ms |
+| --------- | ----------- | ------- | ----: | -----: |
+| Intel UHD | 1280 × 720  | Medium  |  77.4 |   14.0 |
+| Intel UHD | 1280 × 720  | High    |  48.4 |   27.7 |
+| RTX 2060  | 1280 × 720  | High    | 144.0 |    7.1 |
+| RTX 2060  | 1920 × 1080 | High    | 144.0 |    7.1 |
 
 A separate High run on the RTX at 1920 × 1080 followed the reefed brig from open water on heading 250° under a 39 kn storm, wind from 315°, at 17:39. The camera used zoom 0.12 and orbit 62°. Over 1,800 animation-frame intervals the browser delivered 143.9 FPS, p95 7.0 ms, with no interval over 50 ms. The apparent 144 Hz limit prevents estimating the GPU's remaining capacity. These brief render-loop observations do not measure uncapped GPU time or sustained play.
 
@@ -122,12 +138,12 @@ The comparison used a local production build of Pages revision `09a74ba` and the
 
 After one warm-up per build, five pairs alternated which build ran first. Each view settled for 60 frames before measuring 210 consecutive animation frame intervals with the clock running. The table gives the median of the five per-run statistics in milliseconds, with the run range in parentheses. All 8,400 measured intervals were retained. None exceeded 50 ms.
 
-| View, zoom and orbit | Pages p50 | Revised p50 | Pages p95 | Revised p95 |
-| --- | ---: | ---: | ---: | ---: |
-| Close chase, 0 and 52° | 15.8 (15.8–15.9) | 16.1 (16.0–16.3) | 20.5 (20.0–20.5) | 20.6 (20.4–21.2) |
-| Banco at (1500, −2500), 0.22 and 20° | 13.4 (13.3–13.5) | 15.9 (15.9–16.0) | 18.1 (17.7–18.6) | 21.2 (20.4–21.8) |
+| View, zoom and orbit                              |        Pages p50 |      Revised p50 |        Pages p95 |      Revised p95 |
+| ------------------------------------------------- | ---------------: | ---------------: | ---------------: | ---------------: |
+| Close chase, 0 and 52°                            | 15.8 (15.8–15.9) | 16.1 (16.0–16.3) | 20.5 (20.0–20.5) | 20.6 (20.4–21.2) |
+| Banco at (1500, −2500), 0.22 and 20°              | 13.4 (13.3–13.5) | 15.9 (15.9–16.0) | 18.1 (17.7–18.6) | 21.2 (20.4–21.8) |
 | Serra at (2104, 3906), heading 268°, 0.09 and 72° | 18.2 (18.1–18.2) | 18.7 (18.5–19.0) | 23.8 (23.2–24.2) | 24.8 (24.3–25.0) |
-| Ship detail transition, 0.63 and 112° | 12.0 (12.0–12.1) | 13.7 (13.7–13.8) | 13.6 (13.2–14.1) | 15.4 (15.0–16.4) |
+| Ship detail transition, 0.63 and 112°             | 12.0 (12.0–12.1) | 13.7 (13.7–13.8) | 13.6 (13.2–14.1) | 15.4 (15.0–16.4) |
 
 Only the Banco crossed the preselected thresholds of 2 ms at p50 and 3 ms at p95 beyond the larger run range. That view now holds the close ship model and showed 108–109 fish at the sampled endpoints, up from 18. In a separate WebGL timer run of 38 frames, the median cost of drawing the fish was 0.15 ms and the sea took 9.11 ms. The frame measurements include all changes to the game. A fixed number of frames also allows small differences in distance travelled and visible traffic. Serra still exceeds the 16.7 ms median budget on this GPU.
 
@@ -135,11 +151,11 @@ Only the Banco crossed the preselected thresholds of 2 ms at p50 and 3 ms at p95
 
 The local build with the earlier terrain, fishing and sail changes (`index-DJdJK6BZ.js`) and the contract build (`index-ByDwFK7E.js`) ran in headless Edge 159.0.4402.55 on the same i7-10750H and Intel UHD 0x9BC4 via ANGLE D3D11. Both used WebGL 2, Medium, 1440 × 900 at DPR 1, the HUD, a summer breeze from 250° at 15 kn and the fixed training grounds. Each build warmed once. Five pairs alternated order. Each scene settled for 60 frames before sampling 180 consecutive animation frame intervals with the game clock running. The table gives the median of each run's percentile in milliseconds, with the full five-run range in parentheses.
 
-| Brig view | Earlier p50 | Contracts p50 | Earlier p95 | Contracts p95 |
-| --- | ---: | ---: | ---: | ---: |
-| Full sail at 8 kn, zoom 0 and orbit 52° | 17.4 (16.3–18.6) | 17.5 (16.3–18.9) | 21.9 (21.5–26.6) | 23.2 (21.8–26.9) |
+| Brig view                                      |      Earlier p50 |    Contracts p50 |      Earlier p95 |    Contracts p95 |
+| ---------------------------------------------- | ---------------: | ---------------: | ---------------: | ---------------: |
+| Full sail at 8 kn, zoom 0 and orbit 52°        | 17.4 (16.3–18.6) | 17.5 (16.3–18.9) | 21.9 (21.5–26.6) | 23.2 (21.8–26.9) |
 | La Perla at (−185, −835), zoom 0 and orbit 90° | 16.4 (15.9–20.5) | 17.3 (16.3–18.9) | 23.9 (23.1–28.6) | 27.6 (22.8–29.0) |
-| Track pirate at (380, −1130), zoom 0.24 | 18.2 (17.5–20.7) | 18.8 (17.9–19.7) | 26.0 (24.0–31.1) | 26.4 (25.6–28.4) |
+| Track pirate at (380, −1130), zoom 0.24        | 18.2 (17.5–20.7) | 18.8 (17.9–19.7) | 26.0 (24.0–31.1) | 26.4 (25.6–28.4) |
 
 La Perla compares open water with an active rescue at the same position. Its p95 rose 3.7 ms, within the 6.2 ms range of the new runs. All ranges overlapped. The pursuit samples end before the boarding rush. These measurements cover one desktop GPU. A separate accelerated sail cycled through the four sea states and three quality settings over 606 simulated seconds. The 159 meshes, 80 materials, 58 textures and 14 lights returned to their starting counts. Retained JavaScript heap rose 5.8 MB after collection.
 
@@ -147,10 +163,10 @@ La Perla compares open water with an active rescue at the same position. Its p95
 
 On 12 December 2026 a production build ran in headless Windows Edge 159 on Intel UHD 0x9BC4 via ANGLE D3D11 at 1280 × 720, DPR 1. Each preset started on the same breeze course at full sail, with 17 kn wind, hour 17.6, zoom 0.15 and wind lines off. After warm-up, the lab recorded 1,200 moving frame intervals per preset.
 
-| Preset | Duration | Median | p95 | p99 | Maximum |
-|---|---:|---:|---:|---:|---:|
-| Medium | 11.11 s | 9.5 ms | 11.5 ms | 12 ms | 12.5 ms |
-| High | 15.35 s | 12.5 ms | 17 ms | 18.5 ms | 40.5 ms |
+| Preset | Duration |  Median |     p95 |     p99 | Maximum |
+| ------ | -------: | ------: | ------: | ------: | ------: |
+| Medium |  11.11 s |  9.5 ms | 11.5 ms |   12 ms | 12.5 ms |
+| High   |  15.35 s | 12.5 ms |   17 ms | 18.5 ms | 40.5 ms |
 
 These short windows measure the whole render loop. They cannot isolate the cost of the new passes or predict sustained performance. An earlier 360-frame sample on High included a 167.9 ms frame while other checks were running.
 
@@ -174,20 +190,20 @@ In the matched 1440 × 810 daytime storm, a 536 × 244 water-only foreground cro
 
 Windows Edge 158 used Intel UHD Graphics 0x9BC4 through ANGLE D3D11. Three paired rounds alternated main 13a9b22 and this revision, both with the approved land and sky. Both production builds used a 1920 × 1080 viewport at DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. Each pose received 76 warm-up frames, then 160 measured frames while paused or 400 under sail. Values are the median of the three run-level percentiles. The indexed water draw yielded 3,156 valid GPU queries with zero disjoints. The clock hours for the three 40 kn storm rows were 15.0, 19.15 and 23.0. [All 72 timing windows](provenance/water-round-three-timings.csv)
 
-| Pose | Preset | Main frame p50 / p95, ms | Revised frame p50 / p95, ms | Main water GPU p50 / p95, ms | Revised water GPU p50 / p95, ms |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Midday | Low | 7.0 / 7.2 | 7.0 / 7.1 | 4.19 / 4.29 | 4.25 / 4.32 |
-| Midday | Medium | 14.1 / 16.7 | 13.8 / 15.6 | 8.27 / 8.61 | 7.70 / 8.03 |
-| Midday | High | 14.6 / 16.3 | 16.1 / 17.7 | 9.05 / 9.29 | 10.56 / 11.00 |
-| Cala coast | Low | 8.0 / 9.1 | 8.3 / 9.2 | 3.89 / 3.95 | 3.88 / 3.98 |
-| Cala coast | Medium | 18.4 / 20.0 | 17.2 / 19.0 | 7.80 / 8.21 | 7.02 / 7.33 |
-| Cala coast | High | 19.4 / 22.8 | 22.8 / 26.1 | 8.54 / 9.17 | 11.79 / 12.48 |
-| Storm, daylight | Low | 7.4 / 8.3 | 7.0 / 8.6 | 3.09 / 3.15 | 2.95 / 3.02 |
-| Storm, daylight | Medium | 15.1 / 16.6 | 15.4 / 18.0 | 6.22 / 6.46 | 6.43 / 6.87 |
-| Storm, daylight | High | 16.1 / 19.3 | 18.8 / 21.5 | 6.99 / 7.23 | 9.64 / 10.62 |
-| Storm, dusk | Medium | 20.8 / 24.1 | 21.1 / 24.4 | 11.41 / 13.85 | 11.68 / 14.26 |
-| Storm, night | Medium | 20.7 / 23.6 | 21.1 / 24.4 | 11.15 / 13.69 | 11.77 / 13.04 |
-| Coastal passage under sail | Medium | 15.6 / 17.4 | 14.4 / 16.6 | 8.09 / 8.29 | 7.43 / 7.75 |
+| Pose                       | Preset | Main frame p50 / p95, ms | Revised frame p50 / p95, ms | Main water GPU p50 / p95, ms | Revised water GPU p50 / p95, ms |
+| -------------------------- | ------ | -----------------------: | --------------------------: | ---------------------------: | ------------------------------: |
+| Midday                     | Low    |                7.0 / 7.2 |                   7.0 / 7.1 |                  4.19 / 4.29 |                     4.25 / 4.32 |
+| Midday                     | Medium |              14.1 / 16.7 |                 13.8 / 15.6 |                  8.27 / 8.61 |                     7.70 / 8.03 |
+| Midday                     | High   |              14.6 / 16.3 |                 16.1 / 17.7 |                  9.05 / 9.29 |                   10.56 / 11.00 |
+| Cala coast                 | Low    |                8.0 / 9.1 |                   8.3 / 9.2 |                  3.89 / 3.95 |                     3.88 / 3.98 |
+| Cala coast                 | Medium |              18.4 / 20.0 |                 17.2 / 19.0 |                  7.80 / 8.21 |                     7.02 / 7.33 |
+| Cala coast                 | High   |              19.4 / 22.8 |                 22.8 / 26.1 |                  8.54 / 9.17 |                   11.79 / 12.48 |
+| Storm, daylight            | Low    |                7.4 / 8.3 |                   7.0 / 8.6 |                  3.09 / 3.15 |                     2.95 / 3.02 |
+| Storm, daylight            | Medium |              15.1 / 16.6 |                 15.4 / 18.0 |                  6.22 / 6.46 |                     6.43 / 6.87 |
+| Storm, daylight            | High   |              16.1 / 19.3 |                 18.8 / 21.5 |                  6.99 / 7.23 |                    9.64 / 10.62 |
+| Storm, dusk                | Medium |              20.8 / 24.1 |                 21.1 / 24.4 |                11.41 / 13.85 |                   11.68 / 14.26 |
+| Storm, night               | Medium |              20.7 / 23.6 |                 21.1 / 24.4 |                11.15 / 13.69 |                   11.77 / 13.04 |
+| Coastal passage under sail | Medium |              15.6 / 17.4 |                 14.4 / 16.6 |                  8.09 / 8.29 |                     7.43 / 7.75 |
 
 For the moving coastal passage the brig sailed east off Cala at full sail, under a 12 kn northwesterly. Each revised window covered 104–111 m, ending at about 8.2 kn, and submitted 54–58 wake textures. The complete frame measured 14.4 ms at p50 and 16.6 ms at p95. The median and p95 meet the 16.7 ms budget on this route. The median of its three p99s was 18.0 ms. The paused Medium daytime storm meets the median budget at 15.4 ms. Its p95 was 18.0 ms. The dusk and night storm medians both exceed the budget.
 
@@ -198,9 +214,9 @@ The [stern lantern change](sea-rendering.md#stern-lantern-visibility) packs up t
 Three alternating paired runs on Intel UHD compared aa704c8 with this follow-up, using the same two paused 40 kn storm cameras, native resolution, warm-up, sample windows and GPU timer as the third-pass table. Values are the median of three run-level percentiles. All 468 water-draw queries were valid, with zero disjoints. [Twelve timing windows](provenance/water-lantern-timings.csv)
 
 | Medium at 1920 × 1080 | Main frame p50 / p95, ms | Follow-up frame p50 / p95, ms | Main water GPU p50 / p95, ms | Follow-up water GPU p50 / p95, ms |
-| --- | ---: | ---: | ---: | ---: |
-| Dusk, 19.15 h | 21.1 / 23.8 | 17.1 / 19.1 | 11.69 / 12.64 | 7.56 / 7.94 |
-| Night, 23 h | 21.2 / 23.2 | 17.3 / 19.7 | 11.73 / 12.71 | 7.55 / 8.04 |
+| --------------------- | -----------------------: | ----------------------------: | ---------------------------: | --------------------------------: |
+| Dusk, 19.15 h         |              21.1 / 23.8 |                   17.1 / 19.1 |                11.69 / 12.64 |                       7.56 / 7.94 |
+| Night, 23 h           |              21.2 / 23.2 |                   17.3 / 19.7 |                11.73 / 12.71 |                       7.55 / 8.04 |
 
 The follow-up lowers the frame median in both scenes. Both storm medians remain above the 16.7 ms frame budget.
 
@@ -208,13 +224,13 @@ The follow-up lowers the frame median in both scenes. Both storm medians remain 
 
 The second audit ranked the visible defects against the sailing, storm and wild-shore concepts.
 
-| Priority | What the camera showed | Change |
-| --- | --- | --- |
-| 1 | Sharp diamonds and straight bars cut through the sunset and moonlit wake. Kelvin foam formed beads and crowded the inside of a turn. | Resolve the pressure train over several world texels, use a smooth bow slope, and limit the inner arm by the recorded turn. |
-| 2 | A milky cyan stern obscured the lantern and sunset. Foam on the brig and the rough sea lost its pores. | Put entrained air beneath the reflection, light the spume from the sky and stern, and cut holes at the scale of the foreground foam. |
-| 3 | Hard green edges beside dark rock contrasted with missing wash at the sandy beach. Directional bands showed through the bottom. | Read the bed slope, give dark limestone and pale sand separate optical colours, and resolve the waterline wash and narrow spilling crests. |
-| 4 | Grey chop stripes dominated the storm. Small rain rings cost GPU time even under breaking crests. | Broaden the baked wave directions, soften grazing chop, simplify the Medium storm sky and fade out rain rings in breaking water. |
-| 5 | Shaped swell and bow spray were weak away from the solar path. | Add a view-independent crest-light term, shade foam with height and normal, and give the spray two feathered droplet sizes. |
+| Priority | What the camera showed                                                                                                               | Change                                                                                                                                     |
+| -------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| 1        | Sharp diamonds and straight bars cut through the sunset and moonlit wake. Kelvin foam formed beads and crowded the inside of a turn. | Resolve the pressure train over several world texels, use a smooth bow slope, and limit the inner arm by the recorded turn.                |
+| 2        | A milky cyan stern obscured the lantern and sunset. Foam on the brig and the rough sea lost its pores.                               | Put entrained air beneath the reflection, light the spume from the sky and stern, and cut holes at the scale of the foreground foam.       |
+| 3        | Hard green edges beside dark rock contrasted with missing wash at the sandy beach. Directional bands showed through the bottom.      | Read the bed slope, give dark limestone and pale sand separate optical colours, and resolve the waterline wash and narrow spilling crests. |
+| 4        | Grey chop stripes dominated the storm. Small rain rings cost GPU time even under breaking crests.                                    | Broaden the baked wave directions, soften grazing chop, simplify the Medium storm sky and fade out rain rings in breaking water.           |
+| 5        | Shaped swell and bow spray were weak away from the solar path.                                                                       | Add a view-independent crest-light term, shade foam with height and normal, and give the spray two feathered droplet sizes.                |
 
 The first pass exposed a crease on the Kelvin arms, diamonds in low-sun reflections and an abrupt stripe beside the bow. At 3.75 m per texel the old pressure stamp covered barely one texel. The wake now writes a squared radial falloff with a minimum radius of 2.7 texels. Four bilinear samples measure the height change one texel to either side. The normalized slope has a 0.4 upper bound. Only pixels with a pressure value above 0.004 take the four samples. The field tracks its occupied rectangle to skip empty water. A Gaussian slope along the hull fades out at the stern. A recorded turn limits the inner offset to three quarters of its local radius of curvature. Each arm spreads from the same five-percent-of-beam bow offset. The steady train has a continuous pressure envelope.
 
@@ -228,31 +244,30 @@ Near shore the water reads the same triangulated bed as the terrain. Its optical
 
 Medium evaluates the reflected cloud deck, long wind packets and distance haze at swell vertices. The direct sun, moon and lantern highlights still follow the fine surface normal. Round two selected a separate shader above 0.93 overcast during daylight. Round three replaced that switch with a continuous fade in one program. The near capillaries and the spilling front now retain per-pixel detail through the storm, and the pressure ridge takes diffuse light as direct glint fades. High keeps per-fragment sky and bed detail, softens the heavy cloud reflection by two mip levels, and reduces chop contrast at grazing angles. The Medium grid uses 1.4 m near the hull and holds its outer spacing to 8.5 m through the 400 m neighbouring-ship test.
 
-| Resource | Low | Medium | High |
-| --- | ---: | ---: | ---: |
-| Water draws per frame | 1 | 1 | 1 |
-| Maximum fragment texture lookups on the triangulated chart | 6 | 12 | 15 |
-| Maximum with a legacy bilinear depth grid | 6 | 13 | 16 |
-| GPU wake texture / CPU staging buffer | 576 / 576 KiB | 576 / 576 KiB | 576 / 576 KiB |
-| Auxiliary render targets | 0 bytes | 0 bytes | 0 bytes |
-| Rain / shared crest / bow quads per ship (fleet bow cap) | 0 / 0 / 0 | 330 / 60 / 40 (200) | 750 / 160 / 70 (350) |
+| Resource                                                   |           Low |              Medium |                 High |
+| ---------------------------------------------------------- | ------------: | ------------------: | -------------------: |
+| Water draws per frame                                      |             1 |                   1 |                    1 |
+| Maximum fragment texture lookups on the triangulated chart |             6 |                  12 |                   15 |
+| Maximum with a legacy bilinear depth grid                  |             6 |                  13 |                   16 |
+| GPU wake texture / CPU staging buffer                      | 576 / 576 KiB |       576 / 576 KiB |        576 / 576 KiB |
+| Auxiliary render targets                                   |       0 bytes |             0 bytes |              0 bytes |
+| Rain / shared crest / bow quads per ship (fleet bow cap)   |     0 / 0 / 0 | 330 / 60 / 40 (200) | 750 / 160 / 70 (350) |
 
 Texture counts are static worst-case source calls in one fragment, before hardware filtering. Regional chart triangles need three elevation posts. The legacy grid needs four. The four pressure taps run only on a live arm. The second-pass Medium daytime storm shader omitted both the pressure taps and the capillary lookup. The current Medium shader fades the pressure slope with cloud cover and daylight, skipping the taps at zero weight. Nearby capillaries remain visible in overcast weather and fade as their pixel footprint grows. The foam lookup requires coverage above 0.01 and visible pores. The source counts exclude vertex work. The CPU still paints the fixed RGBA8 window at up to 10 Hz during steady sailing. Five 30 m hulls sampled at 30 Hz produced median CPU repaint times of 1.84, 2.48 and 2.68 ms on Low, Medium and High, with p95s of 2.54, 3.35 and 3.91 ms. The same three alternating runs on baseline returned 1.10, 1.08 and 1.18 ms at p50. Each window had 225 measured paints with texture submission disabled.
 
 Windows Edge 158 ran the main 6d6e34b and revised production builds on Intel UHD Graphics (0x9BC4, ANGLE D3D11). The 1920 × 1080 viewport used DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. Each pose received 76 warm-up frames and 160 measured frames. Three runs alternated the build order. The table gives the median of the three run-level percentiles. GPU p95 uses the nearest rank among completed timers. All 2,099 water queries were valid, with zero disjoints. The scene and indexed water draw cover different portions of the frame. [All 54 windows](provenance/water-round-two-timings.csv)
 
 | Paused pose | Preset | Before frame p50 / p95, ms | After frame p50 / p95, ms | Before water GPU p50 / p95, ms | After water GPU p50 / p95, ms | Scene draws/frame |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Midday | Low | 7.2 / 8.4 | 7.7 / 8.9 | 4.17 / 4.25 | 4.60 / 4.70 | 11 → 11 |
-| Midday | Medium | 15.5 / 17.4 | 14.4 / 16.7 | 8.61 / 9.05 | 7.87 / 8.29 | 18 → 18 |
-| Midday | High | 15.8 / 18.0 | 17.2 / 19.5 | 9.42 / 9.89 | 11.05 / 11.59 | 20 → 20 |
-| Coast | Low | 8.6 / 10.9 | 8.9 / 10.1 | 3.89 / 3.93 | 4.18 / 4.29 | 15 → 15 |
-| Coast | Medium | 18.1 / 20.0 | 16.8 / 19.0 | 7.82 / 7.97 | 6.86 / 7.31 | 23 → 23 |
-| Coast | High | 18.8 / 20.4 | 22.0 / 24.8 | 8.48 / 8.58 | 11.57 / 12.59 | 24 → 24 |
-| Storm | Low | 7.5 / 8.3 | 7.5 / 9.4 | 3.09 / 3.13 | 3.09 / 3.23 | 10 → 10 |
-| Storm | Medium | 15.7 / 17.5 | 14.2 / 16.7 | 6.24 / 6.42 | 4.99 / 5.09 | 19 → 19 |
-| Storm | High | 16.5 / 19.0 | 18.9 / 21.1 | 7.03 / 7.18 | 9.41 / 9.88 | 21 → 21 |
-
+| ----------- | ------ | -------------------------: | ------------------------: | -----------------------------: | ----------------------------: | ----------------: |
+| Midday      | Low    |                  7.2 / 8.4 |                 7.7 / 8.9 |                    4.17 / 4.25 |                   4.60 / 4.70 |           11 → 11 |
+| Midday      | Medium |                15.5 / 17.4 |               14.4 / 16.7 |                    8.61 / 9.05 |                   7.87 / 8.29 |           18 → 18 |
+| Midday      | High   |                15.8 / 18.0 |               17.2 / 19.5 |                    9.42 / 9.89 |                 11.05 / 11.59 |           20 → 20 |
+| Coast       | Low    |                 8.6 / 10.9 |                8.9 / 10.1 |                    3.89 / 3.93 |                   4.18 / 4.29 |           15 → 15 |
+| Coast       | Medium |                18.1 / 20.0 |               16.8 / 19.0 |                    7.82 / 7.97 |                   6.86 / 7.31 |           23 → 23 |
+| Coast       | High   |                18.8 / 20.4 |               22.0 / 24.8 |                    8.48 / 8.58 |                 11.57 / 12.59 |           24 → 24 |
+| Storm       | Low    |                  7.5 / 8.3 |                 7.5 / 9.4 |                    3.09 / 3.13 |                   3.09 / 3.23 |           10 → 10 |
+| Storm       | Medium |                15.7 / 17.5 |               14.2 / 16.7 |                    6.24 / 6.42 |                   4.99 / 5.09 |           19 → 19 |
+| Storm       | High   |                16.5 / 19.0 |               18.9 / 21.1 |                    7.03 / 7.18 |                   9.41 / 9.88 |           21 → 21 |
 
 At native 1080p on Intel UHD, Medium's paused frame median was 14.4 ms at midday and 14.2 ms in the 40 kn storm. Both medians are below the 16.7 ms target. Both p95s round to 16.7 ms, leaving no measurable p95 margin at this precision. Main measured 15.5 / 15.7 ms at p50 on the same poses. The coastal Medium median was 16.8 ms. High spent its largest increment on the close, charted bed at Cala Velastra.
 
@@ -264,39 +279,39 @@ The visual comparison holds time, weather, ship and camera constant across 16 vi
 
 The first review compared the brig under way at midday, golden hour, night and in rough weather with the sailing, storm and wild-shore concepts. The table and profiles in this section record that earlier revision. Two views inside Cala Velastra distinguish the bay colour from individual breaking waves. The following priorities came from the matched views.
 
-| Rank | Visible gap | Implementation and limits |
-| --- | --- | --- |
-| 1 | At close chase the white line floated outside the brig. Astern, the central plume and the two widening arms all had the same milky finish. | Fit the foam skirt to the shipyard loft’s design waterline. Medium and High turn the reflected light at the bow and along the two arms. Surface froth dies first and blue-green entrained bubbles spread through the older wake. Bow droplets spread outward and downwind. |
-| 2 | The coast changed from blue to a uniform turquoise band. A broad pale collar pulsed beside the rock. | Medium and High attenuate the red, green and blue components of the bottom light separately along a refracted path through the water. High resolves mottled sand and rock colour and shifting highlights. The bathymetry comes from the region. The material represents the bed colour procedurally. Breakers advance towards decreasing depth, spill into a broken wash and fade across the submerged bar. |
-| 3 | Individual bubbles dissolved too early at chase distance, while the whitecaps still covered broad, soft patches. | An eight-metre lace tile breaks up crest, contact and surf coverage on Medium and High. High resolves a second scale of bubble walls close to the camera. The hull's shadowed side and the clear water between breakers stay visible. |
-| 4 | Sunlit shoulders on the open sea read weakly between the highlights. A storm flattened the reflection of the overhead cloud shelf. | Daylight scatters through oblique, elevated wave faces. Medium and High read the filtered cloud hemisphere under heavy overcast. The water material can use the dome's shared base sky gradient. High adds footprint-filtered raindrop rings near the observer. Reduced motion suppresses the rings and airborne spray. |
-| 5 | Wave shape, distant chop, sun glitter and the lunar path already read across the audit distances. | Retain the shared displacement spectrum and inverse sampler, the three filtered optical scales, distance haze and the broadening specular lobe. At this stage full scene refraction and reflected harbour geometry remained open. No additional evidence here justified an FFT, WebGPU renderer or full-resolution scene capture. |
+| Rank | Visible gap                                                                                                                                | Implementation and limits                                                                                                                                                                                                                                                                                                                                                                                   |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1    | At close chase the white line floated outside the brig. Astern, the central plume and the two widening arms all had the same milky finish. | Fit the foam skirt to the shipyard loft’s design waterline. Medium and High turn the reflected light at the bow and along the two arms. Surface froth dies first and blue-green entrained bubbles spread through the older wake. Bow droplets spread outward and downwind.                                                                                                                                  |
+| 2    | The coast changed from blue to a uniform turquoise band. A broad pale collar pulsed beside the rock.                                       | Medium and High attenuate the red, green and blue components of the bottom light separately along a refracted path through the water. High resolves mottled sand and rock colour and shifting highlights. The bathymetry comes from the region. The material represents the bed colour procedurally. Breakers advance towards decreasing depth, spill into a broken wash and fade across the submerged bar. |
+| 3    | Individual bubbles dissolved too early at chase distance, while the whitecaps still covered broad, soft patches.                           | An eight-metre lace tile breaks up crest, contact and surf coverage on Medium and High. High resolves a second scale of bubble walls close to the camera. The hull's shadowed side and the clear water between breakers stay visible.                                                                                                                                                                       |
+| 4    | Sunlit shoulders on the open sea read weakly between the highlights. A storm flattened the reflection of the overhead cloud shelf.         | Daylight scatters through oblique, elevated wave faces. Medium and High read the filtered cloud hemisphere under heavy overcast. The water material can use the dome's shared base sky gradient. High adds footprint-filtered raindrop rings near the observer. Reduced motion suppresses the rings and airborne spray.                                                                                     |
+| 5    | Wave shape, distant chop, sun glitter and the lunar path already read across the audit distances.                                          | Retain the shared displacement spectrum and inverse sampler, the three filtered optical scales, distance haze and the broadening specular lobe. At this stage full scene refraction and reflected harbour geometry remained open. No additional evidence here justified an FFT, WebGPU renderer or full-resolution scene capture.                                                                           |
 
 The ring buffer holds up to 183 stern positions per source. Its 384 × 384 RGBA8 window covers 1,440 m, anchored to world texels. R contains the short-lived surface foam, G the candidate hull index, B the longer-lived bubbles and A the pressure ridge. The hull's heading at emission determines each arm as the stern turns. The deep-water envelope opens at about 19.5° per side. The ridge changes optical normals only. Foam and bubbles last up to 24 and 58 voyage-scaled seconds respectively, about 5.6 and 13.5 seconds of lab time at the current voyage scale. A fishing boil writes only R. Changing quality repaints at the paused simulation time without clearing track history.
 
-| Water cost | Low | Medium (default) | High |
-| --- | ---: | ---: | ---: |
-| Main surface draws per rendered frame | 1 | 1 | 1 |
-| Fragment texture lookups, upper bound at one covered pixel | 6 | 7 | 9 |
-| Wake texture, GPU bytes | 589,824 | 589,824 | 589,824 |
-| Auxiliary render-target bytes | 0 | 0 | 0 |
+| Water cost                                                       |       Low |    Medium (default) |                 High |
+| ---------------------------------------------------------------- | --------: | ------------------: | -------------------: |
+| Main surface draws per rendered frame                            |         1 |                   1 |                    1 |
+| Fragment texture lookups, upper bound at one covered pixel       |         6 |                   7 |                    9 |
+| Wake texture, GPU bytes                                          |   589,824 |             589,824 |              589,824 |
+| Auxiliary render-target bytes                                    |         0 |                   0 |                    0 |
 | Maximum rain / shared crest / bow quads per ship (fleet bow cap) | 0 / 0 / 0 | 470 / 90 / 40 (200) | 750 / 160 / 70 (350) |
 
 The lookup count is a shader-source proxy. It counts calls before hardware filtering and excludes vertex fetches. Two wind-scale samples are common. Capillaries, the sky reflection, the wake window and its exact hull lookup are conditional. Medium adds lace. High can also read fine bubble walls and a bottom sample. The rain rings use arithmetic. The wake texture was previously 294,912 bytes. Its CPU staging buffer matches the GPU allocation, and each repaint uploads the whole window. The usual cadence is 10 Hz with additional repaints after a large window move, a quality change or a new fishing boil. The bounded history already follows turns, fades after stopping and can repaint exactly when paused. A ping-pong target would duplicate that state.
 
 Windows Edge 158 ran the baseline (6d6e34b) and water pass (f53b8da) production builds on Intel UHD Graphics (ANGLE D3D11, device 0x9BC4). The viewport was 1920 × 1080 at DPR 1. Low rendered 1280 × 720, Medium and High 1920 × 1080. The open-sea brig came to the same pose after nine seconds at sail. The coastal camera faced Cala Velastra. A separate set of paired windows used the same brig in a 40 kn storm with rain, airborne spray and a low chase camera. Each paused pose had 76 warm-up frames after positioning and three alternating baseline/candidate pairs of 160 measured frames. The table gives medians of the three run-level statistics. Every window submitted exactly one water draw per measured frame. All 2095 completed GPU timer queries were valid, with zero disjoints. [All 54 measured windows](provenance/water-wake-timings.csv)
 
-| Pose | Preset | Before frame p50 / p95, ms | After frame p50 / p95, ms | Water GPU p50, ms | Scene draws/frame |
-| --- | --- | ---: | ---: | ---: | ---: |
-| Midday | Low | 7.1 / 8.2 | 7.1 / 8.6 | 4.18 → 4.18 | 11 → 11 |
-| Midday | Medium | 15.4 / 17.2 | 17.0 / 19.8 | 8.55 → 10.19 | 18 → 18 |
-| Midday | High | 15.8 / 18.6 | 16.9 / 19.3 | 9.05 → 10.55 | 20 → 20 |
-| Coast | Low | 8.7 / 10.0 | 8.7 / 10.2 | 3.89 → 3.91 | 15 → 15 |
-| Coast | Medium | 18.1 / 20.3 | 20.1 / 21.9 | 7.82 → 9.28 | 23 → 23 |
-| Coast | High | 19.1 / 21.2 | 20.7 / 21.7 | 8.50 → 10.34 | 24 → 24 |
-| Storm | Low | 7.5 / 8.5 | 7.4 / 8.7 | 3.07 → 2.99 | 10 → 10 |
-| Storm | Medium | 16.0 / 18.5 | 18.0 / 20.6 | 6.24 → 8.42 | 19 → 19 |
-| Storm | High | 16.5 / 18.7 | 19.7 / 22.4 | 7.02 → 10.12 | 21 → 21 |
+| Pose   | Preset | Before frame p50 / p95, ms | After frame p50 / p95, ms | Water GPU p50, ms | Scene draws/frame |
+| ------ | ------ | -------------------------: | ------------------------: | ----------------: | ----------------: |
+| Midday | Low    |                  7.1 / 8.2 |                 7.1 / 8.6 |       4.18 → 4.18 |           11 → 11 |
+| Midday | Medium |                15.4 / 17.2 |               17.0 / 19.8 |      8.55 → 10.19 |           18 → 18 |
+| Midday | High   |                15.8 / 18.6 |               16.9 / 19.3 |      9.05 → 10.55 |           20 → 20 |
+| Coast  | Low    |                 8.7 / 10.0 |                8.7 / 10.2 |       3.89 → 3.91 |           15 → 15 |
+| Coast  | Medium |                18.1 / 20.3 |               20.1 / 21.9 |       7.82 → 9.28 |           23 → 23 |
+| Coast  | High   |                19.1 / 21.2 |               20.7 / 21.7 |      8.50 → 10.34 |           24 → 24 |
+| Storm  | Low    |                  7.5 / 8.5 |                 7.4 / 8.7 |       3.07 → 2.99 |           10 → 10 |
+| Storm  | Medium |                16.0 / 18.5 |               18.0 / 20.6 |       6.24 → 8.42 |           19 → 19 |
+| Storm  | High   |                16.5 / 18.7 |               19.7 / 22.4 |      7.02 → 10.12 |           21 → 21 |
 
 The full-frame intervals include the rest of the scene on this shared workstation. The isolated GPU timer covers the indexed water draw. At the coast the Medium frame median rose by 2.0 ms and High by 1.6 ms. High had its largest water-draw increase in the storm, from 7.02 to 10.12 ms. These three paused poses do not establish a moving-route or second-machine frame budget.
 

@@ -83,11 +83,13 @@ describe('breakers', () => {
     }
   });
 
-  it('leave the open sea its own program, without a trace of the breakers', () => {
+  it('leave the open sea its own program, with the lapping foam and no breakers', () => {
     for (const quality of ['WATER_LOW', 'WATER_MEDIUM', 'WATER_HIGH'])
       for (const stage of [waterVertex, waterFragment]) {
         expect(preset(stage, [quality])).not.toMatch(/surfState|surfWave|surfCrest/);
         expect(preset(stage, [quality, 'SURF'])).toContain('surfCrest(');
+        expect(preset(waterFragment, [quality])).toContain('float spill=');
+        expect(preset(waterFragment, [quality, 'SURF'])).not.toContain('float spill=');
       }
   });
 

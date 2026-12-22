@@ -1,3 +1,5 @@
+import { surfRadiansPerMetre } from './wakeGeometry';
+
 // Medium shades the chart at vertices. High also resolves patches of pale
 // sediment between the rock shelves and moving light on the bed.
 export const shallowBodyGLSL = `vec3 shallowBody(vec3 deep,float depth,float viewY,float rock,float bed,float shafts){
@@ -31,11 +33,61 @@ export const bedLightGLSL = `
                           +.38*caustic*(1.-smoothstep(1.,8.,depth)));
     deep=shallowBody(deep,depth,view.y,rock,bed,shafts);`;
 
+/**
+ * Lapping foam along any shoal. The open sea's program keeps it: it shows until the coast's own program with
+ * the breakers is ready, and without it Intel's compiler builds a slower program (docs/rendering-measurements.md).
+ */
+export const lappingFoamGLSL = `
+  float surf=0., surfSignal=0.;
+  if(dist<450. && depth<3. && depth>-.36){
+    float reach=1.-smoothstep(350.,450.,dist);
+    // The compression signal already includes lost wave height in the
+    // shallows. Give that foam over to the local break as the bed rises.
+    float offshore=1.-reach*(1.-smoothstep(.28,3.,depth));
+    lip*=offshore;
+    rim*=offshore;
+    boil*=offshore;
+    whitecaps*=offshore;
+
+    float force=.12+.88*smoothstep(.04,.43,breaking);
+    #ifdef WATER_HIGH
+    // Depth increases seaward. A wind blowing up the slope feeds the break.
+    force*=.54+.53*smoothstep(-.19,.16,onshore);
+    #endif
+    float lift=surfacePos.y/max(.55,depth);
+    float group=smoothstep(.29,.69,.49*chop.b+.51*swell.r+.74*lift+.23*(broken-.5));
+    float phase=${surfRadiansPerMetre}*depth+surfPhase+2.7*(swell.g-.5)+1.5*(longRipple.r-.5)+1.1*(chop.b-.5);
+    float resolved=1.-smoothstep(.55,2.4,${surfRadiansPerMetre}*depthFootprint);
+    // The leading edge spills shoreward. A quarter cycle later, broken
+    // patches of spent wash drain back through the gaps between fronts.
+    float spill=mix(.19,smoothstep(.55,.99,cos(phase)),resolved);
+    float drain=mix(.34,smoothstep(-.08,.94,sin(phase)),resolved);
+    float breaker=spill*smoothstep(.03,.34,depth)*(1.-smoothstep(.76,1.35+1.33*force,depth));
+    float spent=drain*(.12+.31*broken)*(1.-smoothstep(.27,1.48,depth));
+    float aaDepth=min(.30,depthFootprint*.5);
+    float edge=smoothstep(-.18-aaDepth,-.05,depth)*(1.-smoothstep(.08,.26+.36*group+aaDepth,depth));
+    float swash=edge*(.16+.86*spill+.41*drain);
+    float lap=edge*(.13+.44*group)*(.22+.78*spill)*(.38+.62*broken);
+    surf=reach*(lap+force*(.17+1.15*group)*(swash+1.25*breaker+spent));
+    // Keep the original bubble-detail lookup threshold even on brighter wash.
+    surfSignal=surf;
+    #ifndef WATER_LOW
+    // Broken tongues of wash collect on the windward side of a point.
+    // The lee keeps open gaps between the advancing and draining fronts.
+    #ifdef WATER_MEDIUM
+    float onshore=-dot(bedGradient*shoreBounds.zw,windTo);
+    #endif
+    float exposed=smoothstep(-.12,.22,onshore);
+    float tongue=smoothstep(.38,.69,.45*broken+.32*chop.b+.23*swell.g+.16*(drain-spill));
+    surf*=mix(.32,1.46,tongue)+.32*exposed;
+    surf+=reach*edge*exposed*tongue*(.23+.62*spill+.28*drain)*(.32+.68*force);
+    #endif
+  }`;
+
 /** White water of the breakers (surf.ts) and of the thin sheet on the beach, ready for the foam web. */
 export const shoreSurfGLSL = `
-  float surf=rollWhite;
-  #ifdef SURF
-  if(dist<surfState.z){
+  float surf=rollWhite,surfSignal=surf;
+  if(depth<9. && dist<surfState.z){
     // The compression signal already includes lost wave height in the
     // shallows. Give that foam over to the breakers as the bed rises.
     float offshoreFoam=1.-(1.-smoothstep(.72,1.,dist/surfState.z))*(1.-smoothstep(1.,9.,depth));
@@ -43,5 +95,4 @@ export const shoreSurfGLSL = `
     rim*=offshoreFoam;
     boil*=offshoreFoam;
     whitecaps*=offshoreFoam;
-  }
-  #endif`;
+  }`;

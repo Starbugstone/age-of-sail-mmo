@@ -210,11 +210,13 @@ export const surfFragmentGLSL = `
  */
 export const surfFragmentLiteGLSL = `
   float roll=fract(surfCrest(${g(surf.offshorePerDepth)}*seabedDepth,surfWave.x)),torn=roll+.22*(chop.b-.5);
-  float reach=smoothstep(.10,.20,torn)*(1.-smoothstep(.36,1.04,torn));
+  float rollLip=smoothstep(.10,.20,torn),reach=rollLip*(1.-smoothstep(.36,1.04,torn));
+  // The tumbling front closes into solid white. The trail behind it tears into lace.
+  float bore=rollLip*(1.-smoothstep(.36,.56,torn));
   // The sheet on the sand: thick at its running edge, thin where it drains.
   float sheet=seabedDepth+surfacePos.y;
   float swash=surfWave.w*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.10,.40,sheet));
   // Traces too thin to see are dropped, so their pixels skip the foam web.
   float rollWhite=(1.-smoothstep(.72,1.,dist/surfState.z))
-                  *max(0.,1.5*surfWave.z*reach*reach*(.7+.6*chop.b)+swash*(.5+.5*chop.b)-.05);
+                  *max(0.,surfWave.z*(1.5*reach*reach*(.7+.6*chop.b)+.8*bore)+swash*(.5+.5*chop.b)-.05);
   float rollFace=surfWave.w*(1.-surfWave.z)*smoothstep(.12,.23,roll)*(1.-smoothstep(.27,.33,roll))*max(0.,1.-.045*seabedDepth);`;

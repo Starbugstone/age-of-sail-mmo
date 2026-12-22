@@ -8,7 +8,16 @@ import { createBuoyancy } from './buoyancy';
 import { buildGrid } from './grid';
 import { solarDirection } from './sky';
 import { Track } from './wake';
-import { bowRise, bowToTrail, kelvinSpread, wakeTexelM, waterline } from './wakeGeometry';
+import { waterFragment } from './waterShader';
+import {
+  bowRise,
+  bowToTrail,
+  kelvinSpread,
+  surfRadiansPerMetre,
+  surfRadiansPerSecond,
+  wakeTexelM,
+  waterline,
+} from './wakeGeometry';
 
 const sea: EnvironmentState = { seaState: 'breeze', timeOfDayHours: 17, wind: { fromRad: 1.9, speedMs: 7 } };
 function forward(w: Spectrum, px: number, pz: number, t: number) {
@@ -700,6 +709,20 @@ describe('waterline, wake and swash geometry', () => {
       field.dispose();
       engine.dispose();
     }
+  });
+  it('moves a spilling crest toward smaller charted depths as lab time advances', () => {
+    // At one location the packet and chop perturbations are fixed.
+    const equation = /float phase=([\d.]+)\*depth([+-])surfPhase\+/.exec(waterFragment);
+    expect(equation, 'charted depth and the swash clock in the material').not.toBeNull();
+    const depthRate = Number(equation![1]);
+    const timeRate = (equation![2] === '+' ? 1 : -1) * surfRadiansPerSecond;
+    const phase = (depth: number, time: number) => depthRate * depth + timeRate * time;
+    const period = (2 * Math.PI) / surfRadiansPerSecond;
+    const start = (2 * Math.PI) / surfRadiansPerMetre;
+    const end = start - (surfRadiansPerSecond * (period / 4)) / surfRadiansPerMetre;
+    expect(end).toBeLessThan(start);
+    expect(Math.cos(phase(end, period / 4))).toBeCloseTo(Math.cos(phase(start, 0)), 12);
+    expect(Math.cos(phase(start, period / 4))).toBeCloseTo(0, 12);
   });
 });
 

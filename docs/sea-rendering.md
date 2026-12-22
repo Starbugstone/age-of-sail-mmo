@@ -56,10 +56,10 @@ The main opaque draw order is player, other opaque geometry, sky, then sea. The 
 
 A sailing breeze used to read as one even texture to a hard horizon line. The water shader now takes two weights in the `seaLook` uniform. [`seaLook()`](../frontend/packages/ocean/src/seaLook.ts) computes them on the CPU once a frame from the blended weather, and the thresholds live in `shared/data/ocean/sea-look.json`. Every new shader term multiplies one of the two weights. Where a weight is zero the shader computes what it did before.
 
-| Weight | Value | Zero when |
-| --- | --- | --- |
-| `seaLook.x`, breeze | daylight × rise over breaking 0.05–0.14 × fall over breaking 0.36–0.52 | night, a flat calm, rough sea and storm |
-| `seaLook.y`, clear air | daylight × (1 − rise over overcast 0.30–0.62) | night and a closed sky |
+| Weight                 | Value                                                                  | Zero when                               |
+| ---------------------- | ---------------------------------------------------------------------- | --------------------------------------- |
+| `seaLook.x`, breeze    | daylight × rise over breaking 0.05–0.14 × fall over breaking 0.36–0.52 | night, a flat calm, rough sea and storm |
+| `seaLook.y`, clear air | daylight × (1 − rise over overcast 0.30–0.62)                          | night and a closed sky                  |
 
 Breeze at 13 kn has a breaking factor of 0.22 and gets the full weight. Calm at 9 kn (0.04), Rough at 24 kn (0.60) and Storm get none. All numbers below are tuning defaults.
 
@@ -90,11 +90,11 @@ Two changes to the daytime sea and coast. All numbers are tuning defaults in `sh
 - **What a full shadow removes.** On the sea: 70% of the sun's glitter and of the light through the crests, about a quarter of the water's own colour (× 0.70, 0.75, 0.82), 12% of the reflected sky and 20% of the foam light. The reflected clouds stay. On land: the ground keeps × 0.66, 0.72, 0.82 where a ridge has not shaded it already, and tree crowns lose 30%.
 - **Range.** No shadow falls within 300 m of the ship, and the shadows reach full strength 750 m off. They fade out again between 6 and 12 km from the ship, before the deck's own horizon and before the repeat of the tile shows.
 
-| Preset | Sea | Hill ground | Trees |
-| --- | --- | --- | --- |
-| Low | none | none | none |
+| Preset | Sea                 | Hill ground         | Trees               |
+| ------ | ------------------- | ------------------- | ------------------- |
+| Low    | none                | none                | none                |
 | Medium | one lookup a vertex | one lookup a vertex | one lookup a vertex |
-| High | one lookup a pixel | one lookup a pixel | one lookup a vertex |
+| High   | one lookup a pixel  | one lookup a pixel  | one lookup a vertex |
 
 The cost is one more texture (128 × 128, 5.5 kB on disk) and the lookups in the table. No preset gains a draw call or a pass. Frame time on a real GPU has not been measured for this change.
 
@@ -119,7 +119,7 @@ Each sea has a Gaussian weight around its centre with a standard deviation of 80
 
 Crests, bow wave, wake, surf and spent foam used to break up in separate ways, and all of them turned into soft milky patches. They now add to one foam density. The density then dissolves against a single baked web of bubble walls: thin foam survives only on the walls, and a dense raft closes over all but the widest holes. Green aerated water shows through the gaps.
 
-The [web](provenance/ocean.md) repeats every 6.2 m (`laceTileM` in [`windVisuals.ts`](../frontend/packages/ocean/src/windVisuals.ts)). High shears a second copy, twice as wide, across the first. The number of texture lookups is unchanged. Low has no web lookup and tears the density with the chop and ripples it has already sampled. Medium leaves the shader early where the density is under 0.012, which would dissolve completely. [Measured cost](rendering-measurements.md#sea-colour-foam-and-bow-wave-on-22-december-2026)
+The [web](provenance/ocean.md) repeats every 6.2 m (`laceTileM` in [`windVisuals.ts`](../frontend/packages/ocean/src/windVisuals.ts)). High shears a second copy, twice as wide, across the first. The number of texture lookups is unchanged. Beside a surf coast Medium gains that second copy, and Low looks up the web once inside the breakers. Elsewhere Low has no web lookup and tears the density with the chop and ripples it has already sampled. Medium leaves the shader early where the density is under 0.012, which would dissolve completely. [Measured cost](rendering-measurements.md#sea-colour-foam-and-bow-wave-on-22-december-2026)
 
 In a gale the wind combs spent foam into long threads across crests and troughs. They start at a wind strength of 0.72 and reach full density at 1.3. Overcast storm seas on Medium and High also shade the small windlets on each face, which keeps a big wave from looking moulded.
 
@@ -133,17 +133,17 @@ The bed now shows to 21–28 m in place of 15–20 m, with a brighter turquoise 
 
 Waves roll in on every open coast: they rise, turn glassy, break and run up the beach, one every 5.2 seconds. Charted beds fall about one metre in four, so depth also gives the distance from the shore. Crests are lines of equal phase in the square root of that distance, which keeps them parallel to each beach and headland and bunches them as they come in. [`surf.ts`](../frontend/packages/ocean/src/surf.ts) holds the shape, the clock and the shader code. Gentle bends along the coast and a changing height for each crest keep neighbouring waves different.
 
-The tallest breaker grows with the sea from 0.3 m to 2.7 m. An onshore wind raises it and an offshore wind holds it down. The worker that builds the coast also measures how open each stretch lies along 16 bearings of up to 560 m (`coastalFetch` in [`dispersion.ts`](../frontend/packages/ocean/src/dispersion.ts)). Harbour basins, canals and lagoons stay quiet, and so do the 60 m in front of a port's quay.
+The tallest breaker grows with the sea from 0.3 m to 2.7 m. An onshore wind raises it and an offshore wind holds it down. The worker that builds the coast also measures how open each stretch lies along 16 bearings of up to 560 m (`coastalFetch` in [`dispersion.ts`](../frontend/packages/ocean/src/dispersion.ts)). On Medium and Low the breaking zone is also tinted turquoise, which High gets from the charted bed. Harbour basins, canals and lagoons stay quiet, and so do the 60 m in front of a port's quay.
 
 The surf is drawn only. It lifts the visible water and the edge on the sand, but never enters the wave sampler, buoyancy, navigation or grounding. The drawn waves flatten out around the player's hull, which floats on the sampled sea. Reduced motion holds the waves still.
 
-| | Low | Medium | High |
-| --- | --- | --- | --- |
-| Range of the surf | 560 m | 800 m | 1,000 m |
+|                         | Low           | Medium        | High                      |
+| ----------------------- | ------------- | ------------- | ------------------------- |
+| Range of the surf       | 560 m         | 800 m         | 1,000 m                   |
 | Waterline and wave face | From the mesh | From the mesh | From the chart, per pixel |
-| Bursts on rock at once | 0 | 5 | 10 |
+| Bursts on rock at once  | 0             | 5             | 10                        |
 
-Water beyond reach of a coast uses a program without any of this (the `SURF` define). `LabOcean` compiles the other one in the background and swaps it in when the ship sails near land, so the surf may appear a moment after the coast loads.
+Water beyond reach of a coast uses a program without any of this (the `SURF` define). `LabOcean` compiles the other one in the background and swaps it in when the ship sails near land. Until it is ready the shore keeps its earlier lapping foam. [Measured cost](rendering-measurements.md#surf-and-splashes-on-22-december-2026)
 
 Where the shore stands sheer, each breaker throws up a fan of water. [`burstSites()`](../frontend/packages/ocean/src/splash.ts) finds those places on the chart, and the breakers' own clock decides when each one goes off.
 
@@ -157,11 +157,11 @@ When ships pass close, each shared mask cell retains the two nearest hulls in on
 
 On Medium and High, water rises at the player's bow and along the first stretch of each diverging arm. The vertex pass applies this displacement after sampling the incident sea. The crest wraps round the shoulder of the hull and joins the diverging arm where that arm leaves the planking. The height is 95% of the velocity head, capped at 13% of beam and 1.15 m, because a bluff bow stops nearly all of the water that meets it. Local depth, direction of the incoming slope and grid spacing limit the effect. This keeps the hull from lifting itself on its own wake. Pressure and foam continue along the saved track. The player bow samples vertical water rise over 0.12 s at a fixed point. Add through-water speed times forward surface slope and subtract the stem’s vertical velocity to estimate the closing speed. Immersion gates the result. Fast entries spread the sheets along the shoulders. A deeply buried stem sustains spray only while the water is rising relative to the bow. At the waterline, the hull cross-section and local immersion guide a broken collar of foam aft on each side. This keeps the map travel multiplier out of the impact and lets a steep front strike a stopped hull. Each vessel retains one second of bow and stern elevations, impact and speed at 16 Hz in the boat frame. Short sheets connect the jet to the stem as mist and fine drops separate. Launch history resets after a relocation, rewind, long frame gap or reduced motion. Bow and stern share one draw per active boat.
 
-| Current spray budget in quads | Low | Medium | High |
-| --- | ---: | ---: | ---: |
-| Shared breaking crests | 0 | 320 | 960 |
-| Bow and stern per boat | 0 | 160 | 640 |
-| Bow and stern across the fleet | 0 | 800 | 3,200 |
+| Current spray budget in quads  | Low | Medium |  High |
+| ------------------------------ | --: | -----: | ----: |
+| Shared breaking crests         |   0 |    320 |   960 |
+| Bow and stern per boat         |   0 |    160 |   640 |
+| Bow and stern across the fleet |   0 |    800 | 3,200 |
 
 Bow spray follows the live shoulders. Its sheets start on top of the raised bow wave, at three quarters of its height at the stem. Each jet stretches and tilts the foam pattern differently. Threads of water separate into windblown drops, and spray from a breaking crest fades to mist near the eye. A rising wave can strike a stopped bow without also throwing water off the stern. Changing pose while paused clears both the wake and the airborne drops. The GPU reuses fixed buffers and the spray draws share the existing foam texture.
 

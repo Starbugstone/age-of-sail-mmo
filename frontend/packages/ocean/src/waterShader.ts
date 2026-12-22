@@ -1,7 +1,7 @@
 import { CONTACT_HULLS, LAMP_GROUPS } from './wake';
 import { hullSelectorGLSL } from './hullSelector';
 import { hullWaterGLSL } from './hullWater';
-import { bedLightGLSL, shallowBodyGLSL, shoreSurfGLSL } from './shoreWater';
+import { bedLightGLSL, lappingFoamGLSL, shallowBodyGLSL, shoreSurfGLSL } from './shoreWater';
 import { shoreDepthGLSL } from './shore';
 import { seaRoomGLSL, seaVeilGLSL, skylineVeilGLSL } from './seaLook';
 import { cloudShadowGLSL, cloudShadowLook } from './cloudShadow';
@@ -257,6 +257,13 @@ ${surfVertexGLSL}
   gl_Position=viewProjection*vec4(surfacePos,1.);
 }`;
 
+// A second web, twice as wide, shears across the first and tears the outline of the foam.
+// High always draws it. Medium draws it only near the breakers.
+const tornWebGLSL = `
+    vec2 tornUV=vec2(-laceUV.y,laceUV.x)*.5+.05*longRipple.gr;
+    vec3 net=textureGrad(foamMap,tornUV,vec2(-laceX.y,laceX.x)*.5,vec2(-laceY.y,laceY.x)*.5).rgb;
+    float height=.58*max(lace.r,.94*net.r)+.42*lace.g;`;
+
 export const waterFragment = `precision highp float;
 precision highp int;
 #ifdef LOCAL_SURGE
@@ -441,6 +448,8 @@ void main(){
 ${surfFragmentGLSL}
   #else
   vec2 bedGradient=vec2(0.);
+  if(dist<450. && abs(seabedDepth)<28.)
+    depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient)+surfacePos.y;
   #endif
   // The same sounding serves the wind shadow, bed light and shore break.
   float onshore=-dot(bedGradient*shoreBounds.zw,windTo);
@@ -498,12 +507,12 @@ ${surfFragmentGLSL}
   // footprint grows, while the filtered chop still turns the reflected light.
   float unresolvedFace=smoothstep(.04,.40,footprintWidth);
   vec3 waveN=mix(normal,vec3(0.,1.,0.),.57*unresolvedFace);
-  #ifndef SURF
-  const float rollWhite=0.,rollFace=0.;
-  #elif defined(WATER_HIGH)
+  #ifdef SURF
+  #ifdef WATER_HIGH
   waveN-=vec3(rollSlope.x,0.,rollSlope.y);
   #else
 ${surfFragmentLiteGLSL}
+  #endif
   #endif
   waveN=normalize(waveN);
   #ifndef WATER_LOW
@@ -539,6 +548,11 @@ ${surfFragmentLiteGLSL}
     float rock=smoothstep(.13,.48,length(bedGradient*shoreBounds.zw));
 ${bedLightGLSL}
   }
+  #elif defined(WATER_MEDIUM)
+  #ifndef SURF
+  vec2 bedGradient=vec2(0.);
+  if(dist<450. && abs(seabedDepth)<5.) depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient)+surfacePos.y;
+  #endif
   #endif
   #ifndef WATER_LOW
   // Backlit steep faces transmit more, while thin crests admit skylight from every direction.
@@ -577,8 +591,15 @@ ${bedLightGLSL}
     // Meadows of sea grass and weed: dark, blue-green and sharp-edged against the sand.
     deep=mix(deep,mix(seaDeep,vec3(.03,.17,.19),.6)*(.22+.78*day),shoal*(.05+.62*smoothstep(.50,.66,siltPatch)));
   }
+  #ifdef SURF
   // Sunlight comes through the thin wall of a wave about to break.
-  deep=mix(deep,(seaGlow*.62+vec3(.05,.20,.19))*(.24+.76*day)*(1.-.45*overcast),.62*rollFace);
+  vec3 glass=(seaGlow*.62+vec3(.05,.20,.19))*(.24+.76*day)*(1.-.45*overcast);
+  #ifndef WATER_HIGH
+  // Drowned air turns the whole breaking zone turquoise. High finds it in the charted bed.
+  deep=mix(deep,.8*glass,.55*surfWave.z);
+  #endif
+  deep=mix(deep,glass,.62*rollFace);
+  #endif
   float openWater=distant*smoothstep(4.,20.,depth);
   float facet=.62*(swell.r-.5)+.62*(longRipple.g-.5);
   // The gust shade below already darkens the bright air patches. In a breeze the travelling
@@ -789,7 +810,11 @@ ${bedLightGLSL}
   #ifdef WATER_MEDIUM
   color+=.035*wake.a*(1.-wakeGloss)*skyPacket;
   #endif
+  #ifdef SURF
 ${shoreSurfGLSL}
+  #else
+${lappingFoamGLSL}
+  #endif
   vec3 airTint=mix(bubbles,spumeLight(day,dusk,overcast),.29);
   color=mix(color,airTint,min(.58,(.31*boil+.37*wash+.26*surf)*(.65+.6*broken)));
   // Every source adds to one density of foam. The web below decides which water it covers.
@@ -808,7 +833,7 @@ ${shoreSurfGLSL}
   // A gale combs spent foam into long threads down the wind, over crest and trough alike.
   float threads=smoothstep(.40,.74,chop.a+.22*(longRipple.b-.3))*broken;
   foam+=threads*(.10+.62*seaRoom)*smoothstep(.72,1.3,windStrength);
-  float signal=max(foam,max(surf,max(contact+wash,max(wake.r,wakeSpill))));
+  float signal=max(foam,max(surfSignal,max(contact+wash,max(wake.r,wakeSpill))));
   #ifdef WATER_MEDIUM
   // Once all screen derivatives are known, open water without foam, shadows or
   // lanterns needs only its atmospheric fade. Preserve the full treatment at night.
@@ -830,6 +855,15 @@ ${shoreSurfGLSL}
   // Low tears the raft with the chop and ripples it has already fetched.
   float scraps=smoothstep(.25,.80,.55*chop.b+.45*smallRipple.b);
   coverageFoam=mix(coverageFoam,smoothstep(.52-.72*raft,1.16-.72*raft,scraps)*min(.96,7.*raft),nearWater);
+  #ifdef SURF
+  // The breakers alone earn one look at the foam web.
+  if(rollWhite>0. && footprintWidth<.9){
+    vec3 lace=textureGrad(foamMap,oceanUV/${glslFloat(laceTileM)}+laceDrift+.10*(chop.rg-.5),windX/${glslFloat(laceTileM)},windY/${glslFloat(laceTileM)}).rgb;
+    float gathered=clamp(raft*(.62+.76*lace.b),0.,1.),edge=.66-.80*gathered;
+    float cover=smoothstep(edge,edge+.40,.58*lace.r+.42*lace.g)*min(1.,8.*gathered)*(.62+.38*raft);
+    coverageFoam=mix(coverageFoam,cover,min(1.,4.*rollWhite)*(1.-smoothstep(.35,.9,footprintWidth)));
+  }
+  #endif
   #endif
   #ifndef WATER_LOW
   float foamLight=.5;
@@ -839,12 +873,13 @@ ${shoreSurfGLSL}
     float detail=1.-smoothstep(.016,.09,footprint);
     vec3 lace=textureGrad(foamMap,laceUV,laceX,laceY).rgb;
     #ifdef WATER_HIGH
-    // A second web, twice as wide, shears across the first and tears the outline of the wake.
-    vec2 tornUV=vec2(-laceUV.y,laceUV.x)*.5+.05*longRipple.gr;
-    vec3 net=textureGrad(foamMap,tornUV,vec2(-laceX.y,laceX.x)*.5,vec2(-laceY.y,laceY.x)*.5).rgb;
-    float height=.58*max(lace.r,.94*net.r)+.42*lace.g;
+${tornWebGLSL}
+    #else
+    #ifdef SURF
+${tornWebGLSL}
     #else
     float height=.58*lace.r+.42*lace.g;
+    #endif
     #endif
     // Thin foam survives only on the walls of the web. A dense raft closes over all but its widest holes.
     // The slow channel gathers the raft into denser and thinner patches.
