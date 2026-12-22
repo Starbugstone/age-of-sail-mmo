@@ -44,11 +44,28 @@ describe('automatic resolution', () => {
     expect(pacer).toMatchObject({ scale: 1, exhausted: false });
   });
 
-  it('gives the sharpness back when the processor is the limit', () => {
+  it('asks for a simpler preset when the softest picture is only a little slow', () => {
     const pacer = new ResolutionPacer();
-    const { changes } = play(pacer, 30, () => 30);
-    expect(changes).toHaveLength(2);
+    play(pacer, 20, (s) => 9 + 33 * s * s);
+    expect(pacer.scale).toBe(sharpness.at(-1));
+    expect(pacer.exhausted).toBe(true);
+  });
+
+  it('gives the sharpness back when the processor is the limit, and tries less and less often', () => {
+    const pacer = new ResolutionPacer();
+    const { now, changes } = play(pacer, 60, () => 30);
+    expect(changes).toHaveLength(6);
     expect(pacer.scale).toBe(1);
+    expect(play(pacer, 120, () => 30, now).changes.length).toBeLessThanOrEqual(4);
+  });
+
+  it('tries again soon when a slow spell hid the gain', () => {
+    const pacer = new ResolutionPacer();
+    const card = (s: number) => Math.max(16.7, 40 * s * s);
+    // The coast loads for the first five seconds, so every frame is slow at any size.
+    const { now } = play(pacer, 5, () => 45);
+    play(pacer, 12, card, now);
+    expect(card(pacer.scale)).toBeLessThan(20.5);
   });
 
   it('climbs back when the load goes away', () => {

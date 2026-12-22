@@ -9,8 +9,10 @@ const windowMs = 1000,
   targetMs = 16.7,
   helped = 0.93, // A step down must shorten the frame by at least this much to be worth keeping.
   climbAfter = 8, // Smooth windows in a row before trying a sharper picture.
-  holdMs = 60_000,
-  hopelessMs = 24; // Under about 42 frames a second at the softest picture.
+  holdMs = 60_000;
+
+// One slow second while the coast loads looks like a step that did not help, so the first retry is soon.
+const retryMs = [5_000, 20_000, holdMs] as const;
 
 const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1]!;
 
@@ -23,6 +25,7 @@ export class ResolutionPacer {
   private settling = true;
   private before: { level: number; frameMs: number } | null = null;
   private heldUntil = 0;
+  private misses = 0;
   private slowAtFloor = 0;
   private ceiling = 0;
   private ceilingUntil = 0;
@@ -37,7 +40,7 @@ export class ResolutionPacer {
   }
 
   reset() {
-    this.level = this.smooth = this.slowAtFloor = this.heldUntil = this.ceiling = this.ceilingUntil = 0;
+    this.level = this.smooth = this.misses = this.slowAtFloor = this.heldUntil = this.ceiling = this.ceilingUntil = 0;
     this.before = null;
     this.restart(true);
   }
@@ -63,12 +66,13 @@ export class ResolutionPacer {
   private judge(frameMs: number, now: number): number | null {
     const { before } = this;
     this.before = null;
-    this.slowAtFloor = this.level === sharpness.length - 1 && frameMs > hopelessMs ? this.slowAtFloor + 1 : 0;
+    this.slowAtFloor = this.level === sharpness.length - 1 && frameMs > slowMs ? this.slowAtFloor + 1 : 0;
     if (before && before.level < this.level && frameMs > before.frameMs * helped) {
       // The processor is the limit, so a softer picture bought nothing. Give the sharpness back.
-      this.heldUntil = now + holdMs;
+      this.heldUntil = now + retryMs[Math.min(this.misses++, retryMs.length - 1)]!;
       return this.go(before.level);
     }
+    if (before && before.level < this.level) this.misses = 0;
     if (before && before.level > this.level && frameMs > smoothMs) {
       this.ceiling = before.level;
       this.ceilingUntil = now + holdMs;

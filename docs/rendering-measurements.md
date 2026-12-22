@@ -6,18 +6,20 @@ Record new frame-time figures with the browser, GPU, resolution and preset, as t
 
 ## Automatic resolution on 22 December 2026
 
-Production builds of `d1bfd06a` (before) and `97b77abf` (after) with the same assets, headless Edge on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, 1920 × 1080 at DPR 1, graphics set to Automatic. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The Venice row gives two windows of each build. The sailing row has the brig under way in the lagoon.
+Production builds of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, 1920 × 1080 at DPR 1, graphics set to Automatic. Each window is 8 seconds, after 14 (before) or 24 (after) seconds of settling. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The sailing rows have the brig under way in the lagoon.
 
 | View | Build | Frame p50 ms | Frame p95 ms | GPU p50 ms |
 | --- | --- | ---: | ---: | ---: |
-| Venice | before | 37.7 / 37.6 | 64.1 / 61.5 | 34.8 / 34.5 |
-| Venice | after | 13.7 / 13.3 | 17.8 / 17.1 | 11.5 / 11.5 |
-| Sailing | before | 44.1 | 80.5 | 39.6 |
-| Sailing | after | 14.0 | 17.2 | 12.2 |
+| Venice | before | 42.2 | 68.1 | 38.6 |
+| Venice | after, three runs | 16.3 / 15.2 / 17.8 | 17.8 / 18.8 / 21.7 | 14.2 / 13.0 / 15.5 |
+| Sailing | before | 46.3 | 70.0 | 41.3 |
+| Sailing | after, three runs | 18.9 / 19.1 / 19.0 | 22.0 / 22.4 / 23.8 | 16.5 / 16.7 / 16.5 |
 
-The gain comes from drawing fewer pixels. On this adapter Automatic settled on the Low preset with a 1088 × 612 3D view after about 18 seconds. The view is stretched to the window, so the sea is softer while text and the chart stay sharp. A fixed Low, Medium or High choice keeps its full resolution and its old cost. With the pace held, the water took about 47% of the GPU time and multisampling about 24%.
+The gain comes from drawing fewer pixels and, on this adapter, from Automatic moving to the Low preset. It drew the 3D view at 1280 × 720 or 1088 × 612, stretched to the window, so the sea is softer while text and the chart stay sharp. A fixed Low, Medium or High choice keeps its full resolution and its old cost. In an earlier profile the water took about 47% of the GPU time and multisampling about 24%.
 
-The GeForce RTX 2060 in the same machine draws High at about 6.9 ms, so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
+The first version of the pacer accepted 24 ms frames at its softest picture and waited a minute after one step that did not help. The same adapter then sometimes rested at 1267 × 712 on Medium (p50 23.5 ms), and one window in twelve stayed at 1920 × 1080 (p50 40.0 ms). It now moves to a simpler preset above 20.5 ms and retries after 5, 20 and then 60 seconds.
+
+The GeForce RTX 2060 in the same machine holds a 6.9 ms p50 at 1920 × 1080 (p95 8.9 ms at Venice, 8.8 ms sailing), so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
 
 ## Coast tiles without a stall on 22 December 2026
 
