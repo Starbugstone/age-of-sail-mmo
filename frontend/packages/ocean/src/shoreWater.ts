@@ -34,6 +34,7 @@ export const bedLightGLSL = `
 /** White water of the breakers (surf.ts) and of the thin sheet on the beach, ready for the foam web. */
 export const shoreSurfGLSL = `
   float surf=rollWhite;
+  #ifdef SURF
   if(dist<surfState.z){
     // The compression signal already includes lost wave height in the
     // shallows. Give that foam over to the breakers as the bed rises.
@@ -42,4 +43,5 @@ export const shoreSurfGLSL = `
     rim*=offshoreFoam;
     boil*=offshoreFoam;
     whitecaps*=offshoreFoam;
-  }`;
+  }
+  #endif`;

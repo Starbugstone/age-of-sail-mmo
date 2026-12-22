@@ -695,3 +695,7 @@ The equal, rounded-up split includes sunk crews and excludes withdrawals. The fi
 ## 2026-12-22 · Regional towns, one skyline per home port
 
 The maintainer asked for small towns that may look generic, great ports that are unique, and a regional look throughout. A building tradition chosen from country and position now shapes every town, and the 32 home ports list their own monuments, heights, walls and colours as data in their profiles. We chose data and shared generic shapes over 32 hand-made city models: a city costs a few lines, uses the existing batches and stays inside the vertex budget. The cost is accuracy. Buildings are recognisable by their towers, domes and place, not surveyed, and some are later than the period. Hills raised for castles and temples change the drawn terrain only. See [regional towns and city skylines](mediterranean.md#regional-towns-and-city-skylines).
+
+## 2026-12-22 · Surf is drawn, not simulated
+
+The maintainer asked for shores with real waves and a bow that throws a splash. Crests follow the charted depth and one shared clock, with no solver, extra pass or network state. The cost is accuracy: waves always arrive square to the shore, whatever the swell direction, and the drawn breakers do not rock a ship at anchor. Keeping them out of the sampler means [server movement](movement-sync.md) and grounding are untouched. High works the surf out per pixel. Medium and Low take it from the mesh, because each extra term in the water shader costs integrated graphics over the whole view. See [surf](sea-rendering.md#surf).

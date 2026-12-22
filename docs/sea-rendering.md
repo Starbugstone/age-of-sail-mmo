@@ -28,7 +28,7 @@ Startup compiles only the selected water preset. During a quality change, the cu
 
 The CPU inverse and the vertex shader fade each fundamental between 0.65 and 1.55 radians per local edge or projected pixel, whichever footprint is larger. The wind waves’ second harmonic fades independently between 0.55 and 1.35 radians at twice the fundamental frequency. Each frame folds the grid origin and the clock epoch into the spectrum before the GPU upload. Triangle interpolation and texture-only capillaries are cosmetic. The CPU caches the quadratic spline coefficients for 32 recently visited phase-atlas cells (9 KiB for four swells). It uses the horizontal Jacobian to solve for each probe's undisplaced position, then reads height and normal in that same pass. Every inverse iteration uses the filtered spectrum. Shoaling and refraction share a horizontal compression limit of 0.85 even if every local gradient aligns. The optional normal comes in a borrowed result, valid until the sampler's next full `sample()` call. A 3.3 m capillary tile and a cross-drifting 19.7 m chop tile supply the smaller optical facets. Mipmaps filter them by projected footprint.
 
-The horizontal Jacobian marks a crest that is squeezing water into a small area. The front sheds a narrow broken rim above a broader band of aerated water. In rough weather, only steep, locally folding sections get extra foam. Overcast light mutes the green on wave backs while thin nearby tips still transmit light. Spent foam follows a past crest passage at 1.65 seconds on Medium and two passages at 1.65 and 3.9 seconds on High. The [foam web](#one-foam-web) decides which water that foam covers. A second band trails each spilling shore breaker. Unresolved slope variance feeds whitecaps around the ship. As the view becomes more oblique, the detailed foam, surf and bubble shading blend into the coarse result before the shader skips the texture lookup.
+The horizontal Jacobian marks a crest that is squeezing water into a small area. The front sheds a narrow broken rim above a broader band of aerated water. In rough weather, only steep, locally folding sections get extra foam. Overcast light mutes the green on wave backs while thin nearby tips still transmit light. Spent foam follows a past crest passage at 1.65 seconds on Medium and two passages at 1.65 and 3.9 seconds on High. The [foam web](#one-foam-web) decides which water that foam covers. Unresolved slope variance feeds whitecaps around the ship. As the view becomes more oblique, the detailed foam, surf and bubble shading blend into the coarse result before the shader skips the texture lookup.
 
 At full zoom the 650 m camera can see past the grid’s 440 m band of intermediate cells. Using only interpolated swell height to colour the water exposed the rectangular boundary where the grid stops resolving that swell. From 82 to 380 m of eye distance the fragment shader gradually transfers deep-water colour and reflected light to two crossing samples of the same wind texture. The whitecap blend runs from 65 to 270 m to cover the loss of small geometric crests. The 154 m and 391 m tiles travel at separate speeds proportional to the square root of their wavelengths. Each wraps independently and stops drifting under reduced motion. The broad wind field bends both patterns at fixed world coordinates. Shallows keep their depth tint. The mesh, wave sampling and hull support use the same spectrum at every zoom.
 
@@ -48,7 +48,7 @@ To check the grid, pause at x −1210 m, z −2760 m, heading 0°, zoom 0.5, hou
 
 The [19.7 m chop tile](../frontend/packages/ocean/src/windVisuals.ts) travels at about 2.21 m/s, the deep-water phase speed of its middle wavelength (19.7 m divided by 6.3 cycles). This lets the long swells overtake the ripples even in a storm. The longer packets gently bend the chop and shelter the lee of each wave. A broad gleam and finer points of light share a soft highlight limit. Light passing through a compressed shoulder colours short sections of the crest. The foam follows groups of different lengths, with gaps where the smaller waves cross.
 
-The [shore shader](../frontend/packages/ocean/src/shoreWater.ts) uses the chart depth to reveal pale sand and darker rock shelves. High adds mottled light on the bed and uses wind direction against the local bed slope to vary exposure. Inside 3 m depth, the open-water breakers hand over to a spilling front and a later patch of draining wash. In Calm, gaps in that wash leave most of the waterline visible. At Velastra, compare Calm and Breeze from (82, 131) looking back at the beach, heading 100°, orbit 86°, zoom 0.235 at 14:15.
+The [shore shader](../frontend/packages/ocean/src/shoreWater.ts) uses the chart depth to reveal pale sand and darker rock shelves. High adds mottled light on the bed and uses wind direction against the local bed slope to vary exposure. Near the shore the open-water breakers hand over to the [surf](#surf). In Calm its low, broken waves leave most of the waterline visible. At Velastra, compare Calm and Breeze from (82, 131) looking back at the beach, heading 100°, orbit 86°, zoom 0.235 at 14:15.
 
 The main opaque draw order is player, other opaque geometry, sky, then sea. The terrain colour pass drops rock deeper than the existing 4 m terrain cutoff. Depth from the ships, town and islands keeps covered pixels out of the expensive water pass. The sky has depth writes off and precedes the water because the outer grid reaches beyond the dome. The depth chart, navigation and buoyancy still use the full bed.
 
@@ -129,6 +129,24 @@ From a chase camera the last degree below the horizon covers most of the sea's d
 
 The bed now shows to 21–28 m in place of 15–20 m, with a brighter turquoise over sand, stronger moving light on the bed and dark patches of sea grass. The tint is cosmetic: charted depths and grounding do not change.
 
+### Surf
+
+Waves roll in on every open coast: they rise, turn glassy, break and run up the beach, one every 5.2 seconds. Charted beds fall about one metre in four, so depth also gives the distance from the shore. Crests are lines of equal phase in the square root of that distance, which keeps them parallel to each beach and headland and bunches them as they come in. [`surf.ts`](../frontend/packages/ocean/src/surf.ts) holds the shape, the clock and the shader code. Gentle bends along the coast and a changing height for each crest keep neighbouring waves different.
+
+The tallest breaker grows with the sea from 0.3 m to 2.7 m. An onshore wind raises it and an offshore wind holds it down. The worker that builds the coast also measures how open each stretch lies along 16 bearings of up to 560 m (`coastalFetch` in [`dispersion.ts`](../frontend/packages/ocean/src/dispersion.ts)). Harbour basins, canals and lagoons stay quiet, and so do the 60 m in front of a port's quay.
+
+The surf is drawn only. It lifts the visible water and the edge on the sand, but never enters the wave sampler, buoyancy, navigation or grounding. The drawn waves flatten out around the player's hull, which floats on the sampled sea. Reduced motion holds the waves still.
+
+| | Low | Medium | High |
+| --- | --- | --- | --- |
+| Range of the surf | 560 m | 800 m | 1,000 m |
+| Waterline and wave face | From the mesh | From the mesh | From the chart, per pixel |
+| Bursts on rock at once | 0 | 5 | 10 |
+
+Water beyond reach of a coast uses a program without any of this (the `SURF` define). `LabOcean` compiles the other one in the background and swaps it in when the ship sails near land, so the surf may appear a moment after the coast loads.
+
+Where the shore stands sheer, each breaker throws up a fan of water. [`burstSites()`](../frontend/packages/ocean/src/splash.ts) finds those places on the chart, and the breakers' own clock decides when each one goes off.
+
 ### Wake, light and spray
 
 The live waterline and stern spray use a smooth speed response. The stern history adds a narrow trail at rowing speeds. The extra strength fades out at 3.37 m/s. Each blade leaves thin patches of foam aligned with its last 0.1 s of travel. Their axes stay fixed in world space while the foam spreads and fades. The surface and airborne drops share the same day and night tint. The first 0.12 m/s produces no trail. The response saturates at 5.12 m/s. A narrow hull leaves less aerated water. Two bands of stern foam spread with distance travelled, outlasting the initial froth behind the rudder. Entrained bubbles linger underwater after the white foam dissipates. The stored heading and curvature keep the old wake in place during a turn.
@@ -146,6 +164,8 @@ On Medium and High, water rises at the player's bow and along the first stretch 
 | Bow and stern across the fleet | 0 | 800 | 3,200 |
 
 Bow spray follows the live shoulders. Its sheets start on top of the raised bow wave, at three quarters of its height at the stem. Each jet stretches and tilts the foam pattern differently. Threads of water separate into windblown drops, and spray from a breaking crest fades to mist near the eye. A rising wave can strike a stopped bow without also throwing water off the stern. Changing pose while paused clears both the wake and the airborne drops. The GPU reuses fixed buffers and the spray draws share the existing foam texture.
+
+When the bow drives into a sea, Medium and High also throw up solid [sheets of water](../frontend/packages/ocean/src/splash.ts), two on each side: a broad one laid outboard and a taller one against the planks. Every point of a sheet follows its own ballistic path from the same launch history as the drops. The foam web tears the sheet as it thins, first into holes, then lace, then beads, and the drops fly on from there. A rougher sea throws them higher. Low and reduced motion have no sheets.
 
 The [rain shader](../frontend/packages/ocean/src/particles.ts) shortens and softens drops in drizzle. It bounds their projected length under both the normal and magnified deck lens. This keeps a drop near the camera from cutting a long bright stroke across the horizon.
 

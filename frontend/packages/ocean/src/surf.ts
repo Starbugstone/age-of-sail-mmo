@@ -66,7 +66,7 @@ export const surfGLSL = `
 // Crests that have passed, tallest breaker in metres, drawing range in metres.
 uniform vec3 surfState;
 // Bend of the crests along this coast and the tallest breaker of this stretch. Both change slowly.
-// Then the way out to sea.
+// On Medium and Low, then how white the breaker is here and how strongly it runs up the beach.
 varying vec4 surfWave;
 // Openness of the coast to the sea (dispersion.ts, coastalFetch), packed for one bilinear fetch.
 float surfOpen(vec2 uv){
@@ -96,6 +96,11 @@ float surfShape(float f){
   float back=1.-max(0.,(f-${g(crestAt)})*${g(1 / (1 - crestAt))});
   return smoothstep(${g(faceFrom)},${g(crestAt)},f)*back*back;
 }
+float surfSlope(float f){
+  float face=clamp((f-${g(faceFrom)})*${g(1 / (crestAt - faceFrom))},0.,1.);
+  float back=1.-max(0.,(f-${g(crestAt)})*${g(1 / (1 - crestAt))});
+  return f<${g(crestAt)}?6.*face*(1.-face)*${g(1 / (crestAt - faceFrom))}:-2.*back*${g(1 / (1 - crestAt))};
+}
 // Breakers begin this far out.
 float surfOuter(float height){return min(112.,38.+48.*height);}
 // Height of the crest passing here and how far it has broken.
@@ -118,13 +123,19 @@ export const surfVertexGLSL = `
     // An onshore wind heaps the breakers up. An offshore wind holds them back.
     float height=surfState.y*surfOpen((p-shoreBounds.xy)*shoreBounds.zw)*mix(.70,1.10,smoothstep(-.7,.5,-dot(seaward,windTo)));
     float bend=surfBend(chart);
-    surfWave=vec4(bend,height,seaward);
+    surfWave=vec4(bend,height,0.,smoothstep(0.,.35,height));
     float crest=surfCrest(offshore,bend);
     float n=floor(crest);
-    float amplitude=surfPower(offshore,height,surfSection(n,chart)).x;
+    float section=surfSection(n,chart);
+    vec2 power=surfPower(offshore,height,section);
     // Where the mesh is too coarse for a crest it still carries the level of the swash.
     float fine=1.-smoothstep(.22,.55,spacing*surfPace(offshore));
-    float rise=fine*amplitude*(surfShape(crest-n)-.28);
+    float rise=fine*power.x*(surfShape(crest-n)-.28);
+    #ifndef WATER_HIGH
+    surfWave.z=power.y*smoothstep(.05,.38,height*section);
+    float slope=surfSlope(crest-n);
+    normal=normalize(normal-vec3(seaward.x,0.,seaward.y)*(fine*power.x*slope*surfPace(offshore)*step(0.,offshore)));
+    #endif
     if(fine<1.){
       float beach=surfCrest(0.,bend),m=floor(beach);
       rise+=(1.-fine)*(1.-smoothstep(1.,16.,offshore))*surfPower(0.,height,surfSection(m,chart)).x*(surfShape(beach-m)-.28);
@@ -166,10 +177,7 @@ export const surfFragmentGLSL = `
       float f=crest-n;
       float torn=f+.15*(chop.b-.5)+.10*(longRipple.r-.5);
       // The front stands up, then spills from the crest down to its foot.
-      float face=clamp((f-${g(faceFrom)})*${g(1 / (crestAt - faceFrom))},0.,1.);
-      float back=1.-max(0.,(f-${g(crestAt)})*${g(1 / (1 - crestAt))});
-      float bend=f<${g(crestAt)}?6.*face*(1.-face)*${g(1 / (crestAt - faceFrom))}:-2.*back*${g(1 / (1 - crestAt))};
-      rollSlope=seaward*(power.x*bend*pace*sharp*reachFade*step(0.,offshore));
+      rollSlope=seaward*(power.x*surfSlope(f)*pace*sharp*reachFade*step(0.,offshore));
       float broke=power.y,foot=${g(crestAt)}-.17*broke;
       float reach=smoothstep(foot-.03-blur,foot+.02,torn);
       float bore=reach*(1.-smoothstep(.34+.05*broke,.42+.13*broke+blur,torn));
@@ -197,44 +205,16 @@ export const surfFragmentGLSL = `
   }`;
 
 /**
- * Medium and Low: the same breakers from the slow values of the vertices, with fewer terms.
- * The loop runs at most once. Compilers for Direct3D flatten a plain branch of this size, and open water
- * then pays for surf it never draws (docs/rendering-measurements.md).
+ * Medium and Low: the vertices carry the strength of the breaker, and the pixel only finds its place in the wave.
+ * Integrated graphics pay for each term here over the whole view (docs/rendering-measurements.md).
  */
 export const surfFragmentLiteGLSL = `
-  vec2 rollSlope=vec2(0.);
-  float rollWhite=0.,rollFace=0.;
-  // Interpolated soundings are rough beyond the even mesh, so look a little further out there.
-  int surfRun=dist<surfState.z && seabedDepth*(dist>420.?.6:1.)*${g(surf.offshorePerDepth)}<8.+46.*surfWave.y?1:0;
-  for(int run=0;run<surfRun;run++){
-    float bed=seabedDepth;
-    vec2 bedGradient;
-    if(dist>420. || abs(bed)<5.) bed=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient);
-    if(abs(bed)<29.){
-      depth=bed+surfacePos.y;
-      float offshore=${g(surf.offshorePerDepth)}*bed,height=surfWave.y;
-      float crest=surfCrest(offshore,surfWave.x),n=floor(crest),f=crest-n;
-      float section=surfSection(n,(p-shoreBounds.xy)*${g(1 / latticeM)});
-      vec2 power=surfPower(offshore,height,section);
-      float pace=surfPace(offshore);
-      float blur=pace*max(abs(dot(dx,surfWave.zw)),abs(dot(dy,surfWave.zw)));
-      float reachFade=1.-smoothstep(.72,1.,dist/surfState.z);
-      float sharp=(1.-smoothstep(.22,.75,blur))*reachFade;
-      float torn=f+.22*(chop.b-.5);
-      float face=clamp((f-${g(faceFrom)})*${g(1 / (crestAt - faceFrom))},0.,1.);
-      float back=1.-max(0.,(f-${g(crestAt)})*${g(1 / (1 - crestAt))});
-      float stand=face*(1.-face);
-      rollSlope=surfWave.zw*(power.x*pace*sharp*step(0.,offshore)*(f<${g(crestAt)}?${g(6 / (crestAt - faceFrom))}*stand:${g(-2 / (1 - crestAt))}*back));
-      rollFace=3.*stand*sharp*(1.-.75*power.y)*min(1.,1.5*power.x);
-      float foot=${g(crestAt)}-.17*power.y;
-      float reach=smoothstep(foot-.03-blur,foot+.02,torn);
-      float bore=reach*(1.-smoothstep(.36,.50+blur,torn)),tail=reach*(1.-smoothstep(.36,1.04,torn));
-      // Heavy seas leave the whole shelf white between one breaker and the next.
-      float shelf=smoothstep(1.,2.5,height)*(.17+.14*chop.b);
-      float sheet=bed+surfacePos.y,rush=smoothstep(.10,.30,f)*back;
-      float swash=smoothstep(0.,.35,height)*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.07+.10*rush,.24+.34*rush,sheet))*(.34+.62*rush);
-      // Traces too thin to see are dropped, so their pixels skip the foam web.
-      rollWhite=reachFade*max(0.,power.y*(smoothstep(.05,.38,height*section)*mix(.44,1.3*bore+.36*tail,sharp)*(.7+.6*chop.b)+shelf)
-        +swash*(.55+.55*chop.b)-.05);
-    }
-  }`;
+  float roll=fract(surfCrest(${g(surf.offshorePerDepth)}*seabedDepth,surfWave.x)),torn=roll+.22*(chop.b-.5);
+  float reach=smoothstep(.10,.20,torn)*(1.-smoothstep(.36,1.04,torn));
+  // The sheet on the sand: thick at its running edge, thin where it drains.
+  float sheet=seabedDepth+surfacePos.y;
+  float swash=surfWave.w*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.10,.40,sheet));
+  // Traces too thin to see are dropped, so their pixels skip the foam web.
+  float rollWhite=(1.-smoothstep(.72,1.,dist/surfState.z))
+                  *max(0.,1.5*surfWave.z*reach*reach*(.7+.6*chop.b)+swash*(.5+.5*chop.b)-.05);
+  float rollFace=surfWave.w*(1.-surfWave.z)*smoothstep(.12,.23,roll)*(1.-smoothstep(.27,.33,roll))*max(0.,1.-.045*seabedDepth);`;

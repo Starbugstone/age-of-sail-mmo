@@ -8,7 +8,6 @@ import { createBuoyancy } from './buoyancy';
 import { buildGrid } from './grid';
 import { solarDirection } from './sky';
 import { Track } from './wake';
-import { waterFragment } from './waterShader';
 import { bowRise, bowToTrail, kelvinSpread, wakeTexelM, waterline } from './wakeGeometry';
 
 const sea: EnvironmentState = { seaState: 'breeze', timeOfDayHours: 17, wind: { fromRad: 1.9, speedMs: 7 } };

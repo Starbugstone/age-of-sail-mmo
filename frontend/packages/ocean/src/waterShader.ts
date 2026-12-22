@@ -120,7 +120,9 @@ ${shallowBodyGLSL}
 ${cloudShadowGLSL}
 #endif
 ${shoreDepthGLSL}
+#ifdef SURF
 ${surfGLSL}
+#endif
 ${seaVeilGLSL}
 ${skylineVeilGLSL}
 ${seaRoomGLSL}
@@ -170,7 +172,9 @@ void main(){
   #endif
   // White horses need sea room: the shelter the swell already reads, and the depth under it.
   seaRoom=seaRoomAt(shoreExposure,seabedDepth);
+  #ifdef SURF
 ${surfVertexGLSL}
+  #endif
   #ifndef WATER_LOW
   // Secondary water displaced by the moving hull, after the incident waves
   // used by buoyancy. The vessel must not lift itself on its own bow wave.
@@ -293,7 +297,9 @@ uniform sampler2D packetMap,chopMap,shoreMap;
 uniform vec4 shoreBounds;
 ${shoreDepthGLSL}
 uniform highp sampler2D phaseMap;
+#ifdef SURF
 ${surfGLSL}
+#endif
 uniform vec2 packetDrift;
 uniform int lampCount;
 uniform vec4 lampBounds;
@@ -431,7 +437,11 @@ void main(){
   float depth=seabedDepth+surfacePos.y;
   float depthFootprint=fwidth(depth);
   #ifdef WATER_HIGH
+  #ifdef SURF
 ${surfFragmentGLSL}
+  #else
+  vec2 bedGradient=vec2(0.);
+  #endif
   // The same sounding serves the wind shadow, bed light and shore break.
   float onshore=-dot(bedGradient*shoreBounds.zw,windTo);
   float lee=smoothstep(.03,.24,-onshore)*(1.-smoothstep(3.,20.,depth))*(1.-smoothstep(320.,450.,dist));
@@ -487,11 +497,15 @@ ${surfFragmentGLSL}
   // Grazing pixels cover several facets. Average the long-wave face as that
   // footprint grows, while the filtered chop still turns the reflected light.
   float unresolvedFace=smoothstep(.04,.40,footprintWidth);
-  // Only High needs the bed this early. Elsewhere the surf waits until the slope is used, to keep fewer values alive.
-  #ifndef WATER_HIGH
+  vec3 waveN=mix(normal,vec3(0.,1.,0.),.57*unresolvedFace);
+  #ifndef SURF
+  const float rollWhite=0.,rollFace=0.;
+  #elif defined(WATER_HIGH)
+  waveN-=vec3(rollSlope.x,0.,rollSlope.y);
+  #else
 ${surfFragmentLiteGLSL}
   #endif
-  vec3 waveN=normalize(mix(normal,vec3(0.,1.,0.),.57*unresolvedFace)-vec3(rollSlope.x,0.,rollSlope.y));
+  waveN=normalize(waveN);
   #ifndef WATER_LOW
   if(dot(pressureSlope,pressureSlope)>0.)waveN=normalize(waveN+vec3(pressureSlope.x,0.,pressureSlope.y)*wakeGloss);
   #endif

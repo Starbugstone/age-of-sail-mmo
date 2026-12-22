@@ -66,7 +66,9 @@ function coastalFetch(
   const far = reaches.at(-1)!;
   const spokes = Array.from({ length: 16 }, (_, i) => {
     const angle = (i * Math.PI) / 8;
-    return reaches.map((r) => [Math.round((r * Math.sin(angle)) / dx), Math.round((r * Math.cos(angle)) / dz)] as const);
+    return reaches.map(
+      (r) => [Math.round((r * Math.sin(angle)) / dx), Math.round((r * Math.cos(angle)) / dz)] as const,
+    );
   });
   const open = new Float32Array(n * n);
   for (let z = 0; z < n; z++)

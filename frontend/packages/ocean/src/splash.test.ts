@@ -63,7 +63,7 @@ describe('bursts on the rocks', () => {
     stage((scene, foam) => {
       const bursts = createShoreBursts(scene, foam);
       const camera = new FreeCamera('eye', new Vector3(160, 10, 60), scene);
-      camera.computeWorldMatrix(true);
+      camera.computeWorldMatrix();
       const many = Array.from({ length: 40 }, (_, i) => ({ ...sites[0]!, z: 40 + i, strength: 1 }));
       bursts.setSites(many, 0, 0);
       const draw = (quality: 'low' | 'medium' | 'high', reducedMotion = false) => {

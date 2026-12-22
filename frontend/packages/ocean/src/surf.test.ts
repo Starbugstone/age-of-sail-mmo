@@ -1,7 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import { PhaseAtlas } from './dispersion';
-import { crestsOffshore, surf, surfCrest, surfHeight, surfReachM, surfSection, surfShape } from './surf';
+import {
+  crestsOffshore,
+  surf,
+  surfCrest,
+  surfFragmentGLSL,
+  surfFragmentLiteGLSL,
+  surfHeight,
+  surfReachM,
+  surfSection,
+  surfShape,
+} from './surf';
 import { waterFragment, waterVertex } from './waterShader';
+import { preset } from '../tests/preset';
 
 /** Metres offshore of the crest numbered `n` at one place on the coast, after `passed` crests. */
 function crestAt(n: number, passed: number) {
@@ -72,10 +83,17 @@ describe('breakers', () => {
     }
   });
 
-  it('skip open water with a real branch on Medium and Low', () => {
-    const lite = waterFragment.slice(waterFragment.indexOf('int surfRun='), waterFragment.indexOf('vec3 waveN='));
-    expect(lite).toMatch(/int surfRun=dist<surfState\.z && .*\?1:0;\s+for\(int run=0;run<surfRun;run\+\+\)\{/);
-    expect(lite.match(/depthAt\(/g)).toHaveLength(1);
+  it('leave the open sea its own program, without a trace of the breakers', () => {
+    for (const quality of ['WATER_LOW', 'WATER_MEDIUM', 'WATER_HIGH'])
+      for (const stage of [waterVertex, waterFragment]) {
+        expect(preset(stage, [quality])).not.toMatch(/surfState|surfWave|surfCrest/);
+        expect(preset(stage, [quality, 'SURF'])).toContain('surfCrest(');
+      }
+  });
+
+  it('sound the chart for each pixel on High only', () => {
+    expect(surfFragmentGLSL.match(/depthAt\(/g)).toHaveLength(1);
+    expect(surfFragmentLiteGLSL).not.toMatch(/depthAt\(|texture|texelFetch/);
   });
 });
 
