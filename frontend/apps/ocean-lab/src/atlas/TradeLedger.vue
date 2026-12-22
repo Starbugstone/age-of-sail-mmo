@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { aged } from './marketBook';
+import { portRange } from './portSearch';
 import { computed, inject, nextTick, ref, watch } from 'vue';
 import PinIcon from './PinIcon.vue';
 import { defaultGlyph, pinBookKey } from './chartPins';
@@ -147,7 +148,7 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
                 ><PinIcon :icon="defaultGlyph" /></span
               >{{ r.bestName }}<span v-if="pinned(r.best.port, r.id)" class="sr"> (pinned on your chart)</span>
               {{ r.best.profit !== null ? signed(r.best.profit) : 'pays ' + silver(r.best.proceeds) }} ·
-              {{ r.best.km.toLocaleString('en') }} km{{ aged(r.best) }}</span
+              {{ portRange(r.best.km * 1000) }}{{ aged(r.best) }}</span
             >
             <span v-else-if="status === 'loading'">Reading the survey…</span>
           </span>
@@ -207,7 +208,7 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
               <span v-if="pinned(r.lead.port, r.id)" class="pinned" data-testid="lead-pinned"
                 ><PinIcon :icon="defaultGlyph" /></span
               >{{ r.leadName }}<span v-if="pinned(r.lead.port, r.id)" class="sr"> (pinned on your chart)</span> ·
-              {{ r.lead.km.toLocaleString('en') }} km{{ aged(r.lead) }}</span
+              {{ portRange(r.lead.km * 1000) }}{{ aged(r.lead) }}</span
             >
           </template>
           <span v-else-if="status === 'loading'" class="none">Reading the survey…</span>
@@ -220,7 +221,8 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
       </div>
     </div>
     <p v-if="!buy.length" class="ledger-note">
-      <template v-if="unknown">You have no prices for {{ unknown }} yet. Dock there, or hail a merchant that has just left it.</template
+      <template v-if="unknown"
+        >You have no prices for {{ unknown }} yet. Dock there, or hail a merchant that has just left it.</template
       ><template v-else>Nothing is traded at this quay.</template>
     </p>
   </div>

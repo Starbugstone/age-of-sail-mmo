@@ -58,13 +58,17 @@ onMounted(() => {
     <template v-else-if="rows">
       <label class="search">
         <span>{{ found.length }} {{ found.length === 1 ? 'port' : 'ports' }} known</span>
-        <input v-model="search" type="search" aria-label="Search your market book" placeholder="Port, country or good" />
+        <input
+          v-model="search"
+          type="search"
+          aria-label="Search your market book"
+          placeholder="Port, country or good"
+        />
       </label>
       <ul>
         <li v-for="r in found" :key="r.id" :data-port="r.id">
           <div class="port">
-            <strong>{{ r.name }}</strong
-            ><TownPin :id="r.id" />
+            <strong>{{ r.name }}</strong><TownPin :id="r.id" />
             <small>{{ r.country }}</small>
           </div>
           <small class="news"
@@ -72,8 +76,12 @@ onMounted(() => {
             {{ sourceText(r.source, r.sourceRef) }}</small
           >
           <p class="tips">
-            <span v-if="r.cheap">Buy <b>{{ r.cheap.name }}</b> {{ silver(r.cheap.price) }}</span>
-            <span v-if="r.dear">Sell <b>{{ r.dear.name }}</b> {{ silver(r.dear.price) }}</span>
+            <span v-if="r.cheap"
+              >Buy <b>{{ r.cheap.name }}</b> {{ silver(r.cheap.price) }}</span
+            >
+            <span v-if="r.dear"
+              >Sell <b>{{ r.dear.name }}</b> {{ silver(r.dear.price) }}</span
+            >
             <span v-if="!r.cheap && !r.dear" class="quiet">Nothing stands out against the ports you know</span>
           </p>
           <div class="actions">

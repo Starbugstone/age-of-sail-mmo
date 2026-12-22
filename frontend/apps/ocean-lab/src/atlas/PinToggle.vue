@@ -42,10 +42,10 @@ const tip = computed(() =>
   failed.value
     ? book?.error.value
     : pin.value
-    ? pin.value.note
-      ? `Pinned: “${pin.value.note}” · press to unpin`
-      : 'Pinned on your chart · press to unpin'
-    : 'Pin ' + where.value + ' on your chart',
+      ? pin.value.note
+        ? `Pinned: “${pin.value.note}” · press to unpin`
+        : 'Pinned on your chart · press to unpin'
+      : 'Pin ' + where.value + ' on your chart',
 );
 async function press() {
   if (!book || busy.value) return;

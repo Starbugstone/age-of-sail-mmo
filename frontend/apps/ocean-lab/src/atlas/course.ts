@@ -26,3 +26,12 @@ export const nextLeg = advanceRoute;
 export function sameStops(a: readonly Vec2[], b: readonly Vec2[]): boolean {
   return a.length === b.length && a.every((p, i) => Math.hypot(p.x - b[i]!.x, p.z - b[i]!.z) < 0.01);
 }
+
+/**
+ * Whether the captain chose this mark. The others are the pilot's own way round the coast. A course
+ * read back from the server names only its end, so there the end alone counts.
+ */
+export function isChosen(legs: readonly Vec2[], index: number, picks: readonly Vec2[] = []): boolean {
+  const leg = legs[index]!;
+  return index === legs.length - 1 || picks.some((p) => Math.hypot(p.x - leg.x, p.z - leg.z) < 1);
+}

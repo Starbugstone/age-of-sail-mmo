@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  pinHeading,
+  townNear,
   fullChart,
   layoutPins,
   noteLength,
@@ -85,6 +87,18 @@ describe('chart pins', () => {
     expect(pinText({ ...cork(1), note: 'Cheap in spring' })).toBe('Cork at Venice · Cheap in spring');
     expect(pinText(pin(1, { icon: 'hazard' }))).toBe('Hazard');
   });
+});
+
+describe('pin headings', () => {
+  const venice = towns.find((t) => t.name === 'Venice')!;
+  const pin = { id: 'p', x: venice.pos.x + 30, z: venice.pos.z, icon: 'pin', note: '' } as ChartPin;
+  it('leads with the captain’s own note, then the place it stands by', () => {
+    expect(pinHeading({ ...pin, note: 'Sell glass here' })).toBe('Sell glass here');
+    expect(pinHeading(pin)).toBe('Near Venice');
+    expect(pinHeading({ ...pin, icon: 'hazard' })).toBe('Hazard near Venice');
+    expect(pinHeading({ ...pin, port: venice.id })).toContain('Venice');
+  });
+  it('finds the closest town', () => expect(townNear(venice.pos)?.id).toBe(venice.id));
 });
 
 describe('solo pin book', () => {

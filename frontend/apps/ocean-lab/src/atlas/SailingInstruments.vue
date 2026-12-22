@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import type { QualityPreset } from '@aos/contracts';
 import type { SoundSettings } from '@aos/game-api';
 import type { SessionState } from '../account/session';
+import HelmKeys from './HelmKeys.vue';
 import PracticeLinks from './PracticeLinks.vue';
 import WeatherSource from './WeatherSource.vue';
 import { CompassRose } from '@aos/ui';
@@ -75,16 +76,23 @@ defineExpose({ openSettings, closeSettings });
     </footer>
     <PracticeLinks v-if="compact && !collapsed" />
     <slot v-if="compact && !collapsed"></slot>
-    <dialog ref="settings" aria-labelledby="settings-title" @keydown.stop @close="emit('settings', false)">
+    <dialog
+      ref="settings"
+      :class="{ wide: !compact }"
+      aria-labelledby="settings-title"
+      @keydown.stop
+      @close="emit('settings', false)"
+    >
       <header>
-        <h2 id="settings-title">{{ compact ? 'Settings' : 'Sailing menu' }}</h2>
+        <h2 id="settings-title">{{ compact ? 'Settings' : 'Menu' }}</h2>
         <button aria-label="Close" @click="closeSettings">×</button>
       </header>
-      <template v-if="!compact">
+      <div v-if="!compact" class="aboard">
         <slot name="details"></slot>
         <slot></slot>
-      </template>
-      <PracticeLinks v-if="!compact" />
+        <HelmKeys />
+        <PracticeLinks />
+      </div>
       <form method="dialog">
         <h3 v-if="!compact">Settings</h3>
         <label for="quality">Graphics quality</label>
@@ -132,7 +140,7 @@ defineExpose({ openSettings, closeSettings });
           <template v-else>Sound settings apply to all your captains.</template>
         </small>
         <WeatherSource v-if="!compact" :online="online" :source="ship.source" :stale="ship.stale" />
-        <button>Done</button>
+        <button v-if="compact">Done</button>
       </form>
     </dialog>
   </section>
@@ -217,6 +225,29 @@ dialog {
 }
 dialog::backdrop {
   background: #081822aa;
+}
+/* On a wide screen the captain and the keys stand on the left, the settings on the right. */
+.wide {
+  width: min(46rem, var(--safe-width) - 5rem);
+}
+.wide[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  align-items: start;
+  column-gap: 2rem;
+}
+.wide header {
+  grid-column: 1 / -1;
+}
+.wide form {
+  margin-top: 0;
+  padding: 0 0 0 2rem;
+  border-top: 0;
+  border-left: 1px solid #d5b27552;
+}
+.aboard {
+  display: grid;
+  gap: 1rem;
 }
 form {
   border-top: 1px solid #d5b27552;

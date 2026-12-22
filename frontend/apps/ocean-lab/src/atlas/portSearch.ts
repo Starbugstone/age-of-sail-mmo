@@ -57,7 +57,9 @@ export function orderByPrice(
   });
 }
 
+/** Distances read in nautical miles everywhere, like the chart's own scale; metres close by. */
 export function portRange(metres: number) {
   if (metres < 1000) return Math.round(metres) + ' m';
-  return (metres / 1000).toLocaleString('en', { maximumFractionDigits: 1 }) + ' km';
+  const miles = metres / 1852;
+  return miles.toLocaleString('en', { maximumFractionDigits: miles < 10 ? 1 : 0 }) + ' nm';
 }

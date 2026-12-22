@@ -33,9 +33,12 @@ function acceptsShortcut(event: KeyboardEvent): boolean {
   return !event.defaultPrevented && !event.altKey && !event.ctrlKey && !event.metaKey && !isFormControl(event.target);
 }
 
-export function isTradeShortcut(event: KeyboardEvent): boolean {
-  return event.code === 'KeyI' && !event.repeat && acceptsShortcut(event);
+/** One plain press of a letter that opens a window, outside any form field. */
+export function pressed(event: KeyboardEvent, code: string): boolean {
+  return event.code === code && !event.repeat && acceptsShortcut(event);
 }
+
+export const isTradeShortcut = (event: KeyboardEvent) => pressed(event, 'KeyI');
 
 export function adjacentSailPlan(sails: SailPlan, step: number): SailPlan {
   return SAIL_ORDER[Math.max(0, Math.min(SAIL_ORDER.length - 1, SAIL_ORDER.indexOf(sails) + step))] ?? sails;

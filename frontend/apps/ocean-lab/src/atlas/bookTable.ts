@@ -26,7 +26,8 @@ export function bookRows(book: MarketBook): BookRow[] {
   const mids = new Map<string, number[]>();
   const mid = (q: { buy: number; sell: number }) => (q.buy + q.sell) / 2;
   for (const [port, entry] of Object.entries(book.entries))
-    for (const [id, quote] of byId.has(port) ? Object.entries(entry.goods) : []) mids.set(id, [...(mids.get(id) ?? []), mid(quote)]);
+    for (const [id, quote] of byId.has(port) ? Object.entries(entry.goods) : [])
+      mids.set(id, [...(mids.get(id) ?? []), mid(quote)]);
   return Object.entries(book.entries)
     .flatMap(([id, entry]) => {
       const town = byId.get(id);

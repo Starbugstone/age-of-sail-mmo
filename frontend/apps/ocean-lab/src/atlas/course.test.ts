@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vectorToHeading } from '@aos/contracts';
 import { courseMarks } from '../worldWaypoint';
-import { activeLeg, nextLeg, plotCourse, remainingStops, sameStops } from './course';
+import { activeLeg, isChosen, nextLeg, plotCourse, remainingStops, sameStops } from './course';
 
 const ship = { x: 1200, z: -800 };
 
@@ -39,6 +39,20 @@ describe('plotted course', () => {
     expect(() => plotCourse(ship, [])).toThrow(RangeError);
     const target = { x: 1, z: 2 };
     expect(plotCourse(ship, [target]).stops[0]).not.toBe(target);
+  });
+});
+
+describe('stops the captain chose', () => {
+  const legs = [
+    { x: 0, z: 0 },
+    { x: 500, z: 0 },
+    { x: 900, z: 40 },
+  ];
+  it('counts the end of the course and every pick, not the marks the pilot added', () => {
+    expect(legs.map((_, i) => isChosen(legs, i, [{ x: 500.2, z: 0.1 }]))).toEqual([false, true, true]);
+  });
+  it('knows only the end of a course read back without its picks', () => {
+    expect(legs.map((_, i) => isChosen(legs, i))).toEqual([false, false, true]);
   });
 });
 

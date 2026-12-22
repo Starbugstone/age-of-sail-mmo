@@ -114,6 +114,29 @@ export function pinText(pin: ChartPin) {
   return pinTitle(pin) + (pin.note ? ' · ' + pin.note : '');
 }
 
+/** The line that tells one pin from another in a list: the captain's note, else what and where. */
+export function pinHeading(pin: ChartPin) {
+  if (pin.note) return pin.note;
+  if (pin.port) return pinTitle(pin);
+  const near = townNear(pin)?.name;
+  const kind = pin.good || pin.icon !== defaultGlyph ? pinKind(pin) + ' near ' : 'Near ';
+  return near ? kind + near : pinKind(pin);
+}
+
+/** The town closest to a point on the chart. */
+export function townNear(at: Vec2) {
+  let best: (typeof towns)[number] | undefined,
+    least = Infinity;
+  for (const town of towns) {
+    const metres = Math.hypot(town.pos.x - at.x, town.pos.z - at.z);
+    if (metres < least) {
+      least = metres;
+      best = town;
+    }
+  }
+  return best;
+}
+
 export const fullChart = (limit: number) => `The chart holds ${limit} pins. Remove one to add another.`;
 
 export interface PinBook {

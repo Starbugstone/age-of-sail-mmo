@@ -138,6 +138,8 @@ export interface Reading extends Passage {
   target: Vec2 | null;
   /** Every stop still ahead, active stop first. */
   legs: readonly Vec2[];
+  /** The stops the captain chose, among `legs` or already passed (course.ts, isChosen). */
+  picks?: readonly Vec2[];
   message: string;
   ready: boolean;
   nearby: ReturnType<typeof nearestPort>;
@@ -180,7 +182,7 @@ interface Callbacks {
   duelPlan?(plan: MovementPlan): void;
   duelImpact?(duelId: number, seq: number, dueMs: number): void;
   visitors(players: RosterEntry[]): void;
-  course(legs: readonly Vec2[], message: string): void;
+  course(legs: readonly Vec2[], message: string, picks: readonly Vec2[]): void;
   chart(): void;
   selectShip(id: number): void;
   atHelm(): boolean;
@@ -530,6 +532,7 @@ export async function sail(
     nextEscort = 0;
   let recovery: { heading: number; until: number; start: Vec2; metres: number } | undefined;
   let paused = false;
+  let picks: readonly Vec2[] = [];
   let route: VoyageRoute | null = null,
     course: number | null = null,
     planner = new TackPlanner(bestUpwindAngle(hull));
@@ -552,7 +555,16 @@ export async function sail(
   function republish() {
     if (hud)
       ui.report(
-        (hud = { ...hud, paused, voyage, awayNote: away, target: target(), legs: remainingStops(route), message }),
+        (hud = {
+          ...hud,
+          paused,
+          voyage,
+          awayNote: away,
+          target: target(),
+          legs: remainingStops(route),
+          picks,
+          message,
+        }),
       );
   }
   /** Forget the local course only; a server voyage keeps sailing. */
@@ -950,7 +962,8 @@ export async function sail(
       if (action === 'row') row();
       if (action === 'anchor') void anchor();
     },
-    () => live && ui.atHelm() && !ui.covered(),
+    // A window over the sea keeps the keys: Escape closes it and never drops the course.
+    () => live && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
     sails,
     cancel,
   );
@@ -958,7 +971,7 @@ export async function sail(
   const plotting = 'Plotting a safe course…';
   function notify(text: string) {
     message = text;
-    ui.course(remainingStops(route), message);
+    ui.course(remainingStops(route), message, picks);
   }
   function follow(stops: Vec2[], preserve = true) {
     if (following !== null || recovery) cancel();
@@ -1003,6 +1016,7 @@ export async function sail(
       notify('Ship position changed. Plot again.');
       return false;
     }
+    picks = [...(tail ? picks : []), result.stops.at(-1)!];
     follow([...prefix, ...result.stops], !!tail);
     return true;
   }
@@ -1013,8 +1027,11 @@ export async function sail(
       return;
     }
     const result = editCourse(world, sim.authoritative().pos, stops, index, p);
-    if ('error' in result) notify(result.error);
-    else follow(result.stops);
+    if ('error' in result) return notify(result.error);
+    // A mark the captain moves becomes a stop of theirs. A removed one is gone.
+    const placed = p && result.stops.find((stop) => distance(stop, p) < 1);
+    picks = [...picks.filter((q) => distance(q, original) >= 1), ...(placed ? [placed] : [])];
+    follow(result.stops);
   }
   const release = bindWaterInput(
     canvas,
@@ -1219,7 +1236,7 @@ export async function sail(
       })
     : null;
   // A capture shot keeps its own clock: the UTC asked for, moving only with simulation time.
-  const utcNow = () =>
+  const utcNow = (): number =>
     setup ? setup.utcMs + (timeSec - setup.timeSec) * 1000 : (session?.serverNowMs() ?? Date.now());
   const renderScale = (q: QualityPreset) =>
     q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio);
@@ -1614,6 +1631,7 @@ export async function sail(
           stale,
           target: target(),
           legs: remainingStops(route),
+          picks,
           message: timeSec < contactUntil ? 'Hull contact. Turn clear.' : message || (m.grounded ? 'Aground' : ''),
           ready: ready && terrainReady,
           nearby,

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { useReportTime } from './reportTime';
+import PlacesNamed from './PlacesNamed.vue';
+import TownPin from './TownPin.vue';
 import HarbourLine from './HarbourLine.vue';
 import PortBulletin from './PortBulletin.vue';
 import type { PortBulletin as PortNews } from './portNews';
 import { bulletin, type FoodReport } from './foodNews';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { noteMaxPriceMinor } from '@shared/data/economy/market-book.json';
 import { towns } from './directory';
-import type { MarketBook } from './marketBook';
+import { sourceText, type MarketBook } from './marketBook';
 import { read, newCommandId, OrderRefused, type NoteOrder } from './marketRequest';
 
 type Offer = { offerId: string; seller: number; name: string; priceMinor: number; ports: Record<string, number> };
@@ -38,6 +40,12 @@ const busy = ref(false);
 const notice = ref('');
 const pending = ref<NoteOrder>();
 const townName = (id: string) => towns.find((t) => t.id === id)?.name ?? id;
+/** What docking here wrote in the market book. The full book opens from the helm. */
+const learned = computed(() =>
+  props.bookChange && props.town && props.bookChange !== 'Already current'
+    ? props.town.name + ' prices recorded in your market book'
+    : '',
+);
 const issued = ref<number>();
 const { age: stamp } = useReportTime(() => issued.value);
 
@@ -75,7 +83,7 @@ async function refresh(order?: NoteOrder) {
         for (const [id, entry] of Object.entries(updated.entries)) {
           const prior = book.value.entries[id];
           if (entry.source === 'shared' && (!prior || prior.observedAt < entry.observedAt)) {
-            emit('news', (prior ? 'Replaced entry' : 'New entry') + ' · ' + townName(id) + ' · ' + entry.sourceRef);
+            emit('news', townName(id) + ' prices ' + sourceText(entry.source, entry.sourceRef));
           }
         }
       }
@@ -103,12 +111,10 @@ onMounted(() => {
 <template>
   <button v-if="!town" @click="open">Market notes</button>
   <aside
-    v-else-if="
-      town && (bookChange || log?.arrivals.length || log?.storms.length || log?.relief.length) && !dialog?.open
-    "
+    v-else-if="town && (learned || log?.arrivals.length || log?.storms.length || log?.relief.length) && !dialog?.open"
     aria-label="Docking news"
   >
-    <strong v-if="bookChange">{{ bookChange }} · {{ town.name }}</strong>
+    <strong v-if="learned">{{ learned }}</strong>
     <div v-if="seaNews?.length">{{ seaNews.length }} updates brought ashore</div>
     <div v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">
       {{ bulletin(reports[0], 0, town.id) }}
@@ -120,12 +126,13 @@ onMounted(() => {
   <dialog ref="dialog" aria-label="Market notes" @keydown.stop @close="emit('open', false)">
     <button class="close" @click="dialog?.close()">Close notes</button>
     <h2>{{ town?.name ?? 'At sea' }} · News</h2>
-    <p v-if="town">{{ bookChange }} · {{ town.name }} prices and stock</p>
+    <p v-if="learned">{{ learned }}</p>
     <details v-if="seaNews?.length" open>
       <summary>News brought ashore</summary>
       <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
     </details>
     <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index, town?.id) }}</p>
+    <PlacesNamed :ids="reports.map((r) => r.port)" />
     <PortBulletin v-if="log" :news="log" />
     <p v-for="line in rumours" :key="line">{{ line }}</p>
     <h3>Market notes</h3>
@@ -134,7 +141,9 @@ onMounted(() => {
     <p role="status">{{ notice }}</p>
     <article v-for="offer in offers" :key="offer.offerId">
       <strong>{{ offer.name }}</strong>
-      <div v-for="(at, id) in offer.ports" :key="id">{{ townName(String(id)) }} · {{ stamp(at) }}</div>
+      <div v-for="(at, id) in offer.ports" :key="id">
+        {{ townName(String(id)) }}<TownPin :id="String(id)" /> · {{ stamp(at) }}
+      </div>
       <button
         :disabled="!epoch || busy || !!pending"
         @click="epoch && refresh({ epoch, commandId: newCommandId(), seller: offer.seller, offerId: offer.offerId })"
@@ -166,10 +175,6 @@ onMounted(() => {
       <small>Offers expire in five minutes. Sending replaces your fleet’s previous offer.</small>
       <button :disabled="busy || !epoch || !!pending">Send offer</button>
     </form>
-    <h3>Fleet book</h3>
-    <div v-for="(entry, id) in book?.entries" :key="id">
-      {{ townName(String(id)) }} · {{ entry.source }} {{ entry.sourceRef }} · {{ stamp(entry.observedAt) }}
-    </div>
   </dialog>
 </template>
 <style scoped>

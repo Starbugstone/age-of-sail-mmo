@@ -69,7 +69,7 @@ function write(store: SoloStore, pages: Pages) {
     .slice(0, keep);
   const kept = Object.fromEntries(newest);
   const text = JSON.stringify(kept);
-  let saved: string | null = null;
+  let saved: string | null;
   try {
     store.setItem(soloBookKey, text);
     saved = text;

@@ -18,6 +18,8 @@ const town = computed(() => towns.find((t) => t.id === props.id));
 <style scoped>
 .town-pin {
   display: inline-grid;
+  /* Some notices let clicks through to the sea. This button never does. */
+  pointer-events: auto;
   margin: 0 0.15em 0 0.35em;
   vertical-align: middle;
 }

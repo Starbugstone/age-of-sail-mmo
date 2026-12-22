@@ -108,7 +108,7 @@ export function rankByLead<T extends { name: string; lead: Buyer | null }>(rows:
 export function noLeadNote(role: Role | null, rangeKm: number, affordable: boolean, unit: string) {
   if (role && roleKind(role) === 'dear') return 'Dear here: a place to sell, not buy';
   if (!affordable) return 'No room or silver for one ' + unit;
-  return 'No profitable buyer within ' + rangeKm.toLocaleString('en') + ' km';
+  return 'No profitable buyer within ' + portRange(rangeKm * 1000);
 }
 
 /** Best, Half and Max (All when selling): the quantities one tap away. */

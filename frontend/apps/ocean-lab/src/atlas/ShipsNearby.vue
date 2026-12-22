@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { bulletin, foodNewsKey, merchantReport, foodLabel } from './foodNews';
-import { computed, ref, watch, onMounted, inject } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch, onMounted, inject } from 'vue';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
 import { allowsChallenge, challengeTarget, guestMerchantNews, npcReply } from './encounters';
@@ -9,6 +9,11 @@ import { allegiance, hailRange, paidRemaining, playerFaction } from './factions'
 import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
 import MarketNotes from './MarketNotes.vue';
 import { hail } from './harbour';
+import TownPin from './TownPin.vue';
+import { carriesNews, priceCard, townNamed, type PriceCard } from './hailNews';
+import { since, type MarketBook } from './marketBook';
+import { readKnowledge, type BookOwner } from './marketKnowledge';
+import { learnPrices } from './soloBook';
 import { gunPairs } from './armament';
 import duel from '@shared/data/pve/duel.json';
 
@@ -19,6 +24,7 @@ const props = defineProps<{
   online: boolean;
   guest: boolean;
   store: SoloStore;
+  owner: BookOwner;
   reputation: ReturnType<typeof useFactionStanding>;
   canInvite?: boolean;
   inviting?: boolean;
@@ -28,6 +34,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   news: [string];
   close: [];
+  show: [port: string];
   follow: [number];
   stop: [];
   invite: [number];
@@ -75,14 +82,44 @@ const list = (flag: typeof filter.value) =>
 const contacts = computed(() => list(filter.value));
 const report = ref(''),
   busy = ref(false);
+/** The captain's market book, to tell which merchants know something newer. */
+const book = shallowRef<MarketBook>();
+const card = shallowRef<PriceCard | null>(null);
+const price = (minor: number) => (minor / 100).toFixed(2);
+async function readBook() {
+  try {
+    book.value = (await readKnowledge(props.owner, props.ship.utcMs)).book;
+  } catch {
+    // Without the book no ship is marked. A hail still brings its news.
+  }
+  return book.value;
+}
+const places = computed(() => {
+  const trip = target.value?.passage;
+  if (!trip || !ally.value) return null;
+  const named = (name: string) => townNamed(name, target.value!)?.id;
+  return { from: trip.port ?? named(trip.from), to: named(trip.destination) };
+});
 const tooFar = computed(() => !target.value || target.value.range > hailRange);
 const unavailable = computed(
   () => tooFar.value || wait.value > 0 || sending.value || !!retry.value || (props.online && !props.ship.epoch),
 );
 watch([selected, flag, () => target.value?.id], () => {
   report.value = '';
+  card.value = null;
 });
-onMounted(() => dialog.value?.showModal());
+const heading = ref<HTMLElement>();
+watch(selected, async (id) => {
+  // The chosen row leaves the narrow layout. Keep the keyboard in the window.
+  if (id === null) return;
+  await nextTick();
+  if (!dialog.value?.contains(document.activeElement) || document.activeElement === dialog.value)
+    heading.value?.focus({ preventScroll: true });
+});
+onMounted(() => {
+  dialog.value?.showModal();
+  void readBook();
+});
 const hull = (id: string) =>
   id === 'lateen-coaster' ? 'Lateen coaster' : id === 'three-mast-trader' ? 'Three-masted trader' : 'Brig';
 const journal = inject(foodNewsKey, null);
@@ -94,35 +131,57 @@ function localReport(port?: string, at?: number) {
   journal?.update([news], now);
   return ' ' + bulletin(news) + ' ' + foodLabel(news, now);
 }
+/** The crew's greeting, then what they say of their passage. A rival only refuses. */
+function talk(c: NonNullable<typeof target.value>) {
+  const hello = npcReply(c, flag.value, false, exposed.value);
+  return ally.value ? [hello, npcReply(c, flag.value, true, exposed.value)].join(' ') : hello;
+}
+/** Solo: an allied merchant's last port goes into the book as it stood when she left. */
+async function hearLocal(c: NonNullable<typeof target.value>) {
+  const { port, departedAt } = c.passage ?? {};
+  if (!port || departedAt === undefined || !guestMerchantNews(c, flag.value)) return;
+  const learned = learnPrices(props.store, port, 'hail', departedAt, props.ship.utcMs, c.name);
+  await showCard(port, departedAt, learned);
+}
+async function showCard(port: string, observedAt: number, learned: PriceCard['learned']) {
+  const known = await readBook();
+  if (known) card.value = priceCard(known, port, observedAt, learned);
+  if (card.value && learned !== 'known')
+    emit('news', card.value.name + ' prices from ' + (target.value?.name ?? 'sea'));
+}
 async function greet() {
   const c = target.value;
   if (!c || busy.value || tooFar.value) return;
   if (c.kind === 'NPC' && (!props.ship.epoch || (props.guest && !guestMerchantNews(c, flag.value)))) {
-    report.value = npcReply(c, flag.value, false, exposed.value);
-    if (!props.ship.epoch && ally.value && c.passage?.faction === 'Merchants')
+    report.value = talk(c);
+    if (!props.ship.epoch && ally.value && c.passage?.faction === 'Merchants') {
       report.value += localReport(c.passage.port, c.passage.departedAt);
+      await hearLocal(c);
+    }
     return;
   }
   if (!props.ship.epoch) return;
   busy.value = true;
   try {
     const response = await hail(c.id, props.ship.epoch);
-    if (props.guest && response.news && response.departure)
-      response.news += localReport(response.departure.port, response.departure.observedAt);
-    if (response.bookChange && response.news) emit('news', response.news);
-    if (target.value?.id === c.id)
-      report.value =
-        c.kind === 'NPC'
-          ? [npcReply(c, flag.value, false, exposed.value), response.news].filter(Boolean).join(' ')
-          : 'Greeting signalled to ' + c.name + '.';
+    if (target.value?.id !== c.id) return;
+    if (c.kind !== 'NPC') {
+      report.value = 'Greeting signalled to ' + c.name + '.';
+      return;
+    }
+    const { departure, bookChange } = response;
+    report.value = talk(c) + (props.guest ? localReport(departure?.port, departure?.observedAt) : '');
+    const port = departure?.port ?? c.passage?.port,
+      at = departure?.observedAt ?? c.passage?.departedAt;
+    // The server answers with news only to a captain this merchant trusts.
+    if (response.news && port && at !== undefined)
+      await showCard(port, at, !bookChange ? 'known' : bookChange === 'New entry' ? 'new' : 'newer');
+    if (response.news?.includes('Famished')) report.value += ' People there were famished when she left.';
   } catch (e) {
     if (target.value?.id === c.id) report.value = e instanceof Error ? e.message : 'No reply.';
   } finally {
     busy.value = false;
   }
-}
-function tip() {
-  if (target.value) report.value = npcReply(target.value, flag.value, true, exposed.value);
 }
 </script>
 <template>
@@ -183,6 +242,9 @@ function tip() {
               >{{ c.offlineVoyage ? ' · under way, offline' : c.away ? ' · Away' : ''
               }}{{ c.hailing ? ' · Hailing you' : '' }}</small
             >
+            <small v-if="flag === 'Merchants' && carriesNews(c, book)" class="fresh"
+              >News for you · left {{ c.passage!.from }} {{ since(c.passage!.departedAt!, ship.utcMs) }}</small
+            >
           </button>
         </nav>
         <p v-if="!contacts.length">
@@ -191,7 +253,7 @@ function tip() {
       </section>
       <section v-if="target" class="orders">
         <button class="back" @click="selected = null">‹ Ships in sight</button>
-        <h3>{{ target.name }}</h3>
+        <h3 ref="heading" tabindex="-1">{{ target.name }}</h3>
         <p>
           <strong v-if="target.passage">{{ target.passage.faction }} · {{ target.passage.role }} · </strong
           >{{ hull(target.hullId) }}
@@ -199,8 +261,9 @@ function tip() {
         <p v-if="challenges.has(target.id)">Armed · Challenging {{ challenges.get(target.id) }}</p>
         <p v-if="target.passage && flag && !ally">Hostile · Refuses trade information</p>
         <p v-if="target.passage && ally">
-          {{ target.passage.faction === 'Pirates' ? 'Patrol' : 'Passage' }} · {{ target.passage.from }} →
-          {{ target.passage.destination }}
+          {{ target.passage.faction === 'Pirates' ? 'Patrol' : 'Passage' }} · {{ target.passage.from
+          }}<TownPin v-if="places?.from" :id="places.from" /> → {{ target.passage.destination
+          }}<TownPin v-if="places?.to" :id="places.to" />
         </p>
         <p>{{ target.speed.toFixed(1) }} kn · {{ Math.round(target.range) }} m away</p>
         <p v-if="target.patrol" role="status">
@@ -226,10 +289,19 @@ function tip() {
           >
             Follow
           </button>
-          <button :disabled="tooFar || target.away || busy || (target.kind === 'NPC' && !flag)" @click="greet">
-            {{ target.hailing ? 'Return hail' : 'Hail' }}
+          <button
+            class="hail-order"
+            :disabled="tooFar || target.away || busy || (target.kind === 'NPC' && !flag)"
+            @click="greet"
+          >
+            {{
+              target.hailing
+                ? 'Return hail'
+                : ally && target.passage?.faction === 'Merchants'
+                  ? 'Hail for news'
+                  : 'Hail'
+            }}
           </button>
-          <button v-if="target.kind === 'NPC' && ally" :disabled="tooFar" @click="tip">Ask about trade</button>
         </div>
         <p v-if="!target.patrol" role="status">
           {{
@@ -240,6 +312,39 @@ function tip() {
                 : report || 'Following ends when you take the helm or leave.'
           }}
         </p>
+        <section v-if="card" class="price-card" aria-label="Prices heard" data-testid="hail-card">
+          <header>
+            <strong>Prices at {{ card.name }}</strong
+            ><TownPin :id="card.port" />
+            <small>{{ since(card.observedAt, ship.utcMs) }}</small>
+          </header>
+          <p>
+            {{
+              card.learned === 'known'
+                ? 'Your market book already holds these prices, or newer ones.'
+                : card.learned === 'new'
+                  ? 'Added to your market book.'
+                  : 'Your market book is up to date with this news.'
+            }}
+          </p>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">Good</th>
+                <th scope="col">Buy</th>
+                <th scope="col">Sell</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="g in card.goods" :key="g.id">
+                <th scope="row">{{ g.name }}</th>
+                <td>{{ g.buy === null ? 'residents' : price(g.buy) }}</td>
+                <td>{{ price(g.sell) }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <button type="button" @click="emit('show', card.port)">All prices on the chart</button>
+        </section>
         <section v-if="invitation !== undefined" class="signals" aria-label="Practice duel">
           <h3>Practice duel</h3>
           <p v-if="invitation">{{ invitation }}</p>
@@ -408,6 +513,56 @@ nav [data-faction='Pirates'] {
 }
 nav [data-faction='Merchants'] {
   border-left: 4px solid #89cdbf;
+}
+.hail-order:enabled {
+  color: #102633;
+  background: #ffdc95;
+  font-weight: 650;
+}
+.fresh {
+  color: #9fe5c3;
+}
+[aria-pressed='true'] .fresh {
+  color: #14503a;
+}
+h3:focus {
+  outline: none;
+}
+.price-card {
+  margin: 0.7em 0;
+  padding: 0.65em 0.8em 0.8em;
+  border: 1px solid #ddb675;
+  border-radius: 0.45em;
+  background: #0b212d;
+}
+.price-card header {
+  justify-content: flex-start;
+}
+.price-card header strong {
+  font: 600 1.12em Georgia;
+  color: #ffdd97;
+}
+.price-card header small {
+  margin-left: auto;
+}
+.price-card p {
+  margin: 0.25em 0 0.5em;
+  color: #9fe5c3;
+}
+.price-card table {
+  width: 100%;
+  margin-bottom: 0.7em;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.price-card :is(th, td) {
+  padding: 0.22em 0.3em;
+  border-top: 1px solid #ba995f44;
+  font-weight: 400;
+  text-align: right;
+}
+.price-card th:first-child {
+  text-align: left;
 }
 .range {
   font-variant-numeric: tabular-nums;

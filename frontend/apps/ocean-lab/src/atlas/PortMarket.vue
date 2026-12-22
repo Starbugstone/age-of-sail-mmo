@@ -7,7 +7,7 @@ import { guestMarkets } from './guestMarkets';
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town, ShipMark } from './chart';
 import { waterfront } from './chart';
-import { portsByDistance } from './portSearch';
+import { portRange, portsByDistance } from './portSearch';
 import type { SoloStore } from './soloStore';
 import {
   commodities,
@@ -659,10 +659,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
     <header class="top">
       <slot name="back" />
       <div class="port">
-        <h2>
-          {{ storage ? 'Entrepôt at ' + town.name : town.name
-          }}<TownPin :id="town.id" @notice="pinPressed" />
-        </h2>
+        <h2>{{ storage ? 'Entrepôt at ' + town.name : town.name }}<TownPin :id="town.id" @notice="pinPressed" /></h2>
         <p>{{ market.tier.name }} · {{ town.country }} · {{ online ? 'Shared market' : 'Solo market' }}</p>
       </div>
       <span class="quay" :class="quay.open ? 'open' : 'away'" :title="quay.reasons.join(' · ')"
@@ -705,7 +702,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
         </summary>
         <ul>
           <li v-for="r in rumours" :key="r.key">
-            {{ r.text }} <span class="muted">· {{ r.km.toLocaleString('en') }} km</span
+            {{ r.text }} <span class="muted">· {{ portRange(r.km * 1000) }}</span
             ><TownPin :id="r.port" @notice="pinPressed" />
           </li>
         </ul>

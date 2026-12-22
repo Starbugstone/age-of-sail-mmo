@@ -13,7 +13,7 @@ describe('nearest markets', () => {
     expect(ordered).toHaveLength(ports.length - 1);
     expect(ordered.slice(0, 3).map((p) => p.town.name)).toEqual(['Campalto', 'Burano', 'Marghera']);
     expect(ordered.every((p, i) => i === 0 || p.metres >= ordered[i - 1]!.metres)).toBe(true);
-    expect(portRange(ordered[0]!.metres)).toBe('6.7 km');
+    expect(portRange(ordered[0]!.metres)).toBe('3.6 nm');
     expect(portRange(407)).toBe('407 m');
     expect(ordered[offersPerPage - 1]!.metres).toBeLessThan(ordered[offersPerPage]!.metres);
   });

@@ -488,7 +488,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         <template v-if="away"
           >Best known buyer: <b>{{ away.name }}</b>,
           {{ away.buyer.profit !== null ? signed(away.buyer.profit) : 'pays ' + silver(away.buyer.proceeds) }} for
-          {{ unitsOf(away.buyer.units) }} · {{ away.buyer.km.toLocaleString('en') }} km.</template
+          {{ unitsOf(away.buyer.units) }} · {{ portRange(away.buyer.km * 1000) }}.</template
         >
       </p>
       <div v-if="away && awayTown" class="with-pin">
@@ -538,7 +538,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ portName(b.port) }}</b
                   ><small
-                    >{{ b.km.toLocaleString('en') }} km{{ aged(b)
+                    >{{ portRange(b.km * 1000) }}{{ aged(b)
                     }}<span class="rest"> · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span></small
                   ></span
                 >
@@ -560,7 +560,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ other ? other.name : 'Other port…' }}</b
                   ><small v-if="otherDestination"
-                    >{{ otherDestination.km.toLocaleString('en') }} km{{ aged(otherBoard)
+                    >{{ portRange(otherDestination.km * 1000) }}{{ aged(otherBoard)
                     }}<span class="rest">
                       · pays {{ silver(otherDestination.sell) }} · room {{ otherDestination.roomBand }}</span
                     ></small
@@ -735,7 +735,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         <p v-if="side === 'sell' && away && away.more >= 100" class="warn hint with-pin">
           <span
             >{{ away.name }} would pay about {{ signed(away.more) }} more for {{ unitsOf(away.units) }} ·
-            {{ away.buyer.km.toLocaleString('en') }} km away<template v-if="away.here < away.units">
+            {{ portRange(away.buyer.km * 1000) }} away<template v-if="away.here < away.units">
               ({{ town.name }} takes only {{ away.here.toLocaleString('en') }} today)</template
             >.</span
           >

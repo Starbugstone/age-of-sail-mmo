@@ -441,7 +441,7 @@
   gap: 6px;
   padding: 10px;
 }
-.sailing.compact .atlas .directory .details > strong {
+.sailing.compact .atlas .directory .card-head strong {
   color: var(--sea-gold);
   font-size: 19px;
 }
@@ -454,7 +454,6 @@
 .sailing.compact .atlas .directory label {
   line-height: 36px;
 }
-.sailing.compact .atlas .directory .choices input,
 .sailing.compact .atlas .directory label > input[type='checkbox'] {
   vertical-align: middle;
   width: 18px;
@@ -514,7 +513,7 @@
   font-size: 20px;
 }
 .sailing.compact .shore .quay .location span {
-  font-size: 10px;
+  font-size: 12px;
 }
 .sailing.compact .shore .quay .options,
 .sailing.compact .shore .quay footer nav {
@@ -568,7 +567,7 @@
 .sailing.compact .shore [aria-label='Docking news'] {
   left: 8px;
   right: 8px;
-  top: 96px;
+  top: 128px;
   max-width: min(390px, 100% - 16px);
   box-sizing: border-box;
   background: #0c2731ed;
@@ -577,8 +576,11 @@
   font-size: 13px;
   line-height: 1.4;
 }
-.sailing.compact .shore:has(.options > :nth-child(5)) [aria-label='Docking news'] {
-  top: 120px;
+@media (min-width: 681px) {
+  .sailing.compact .shore .food-notice,
+  .sailing.compact .shore [aria-label='Docking news'] {
+    top: 72px;
+  }
 }
 .sailing.compact .shore .outfit {
   background: var(--sea-panel);
@@ -712,7 +714,7 @@
 }
 .sailing.compact .atlas[data-page] > .directory {
   grid-area: sheet;
-  display: block;
+  display: flex;
   min-height: 0;
   overflow: auto;
   overflow-anchor: none;
@@ -755,40 +757,9 @@
   color: var(--sea-ink);
 }
 .sailing.compact .atlas .directory .details {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 7px;
   overflow-wrap: anywhere;
-  min-height: 0;
 }
-.sailing.compact .atlas .details > strong {
-  order: -6;
-}
-.sailing.compact .atlas .details > span:first-of-type {
-  order: -5;
-  color: var(--sea-dim);
-}
-.sailing.compact .atlas .details > [data-testid='preview-eta'] {
-  order: -4;
-  flex-basis: 100%;
-  font-size: 13px;
-}
-.sailing.compact .atlas .details > :is(.plot, .open-market, .save-pin) {
-  order: -3;
-  flex: 1 0 auto;
-}
-.sailing.compact .atlas .details > .plot {
-  order: -3;
-}
-.sailing.compact .atlas .details > .open-market {
-  order: -2;
-}
-.sailing.compact .atlas .details > .save-pin {
-  order: -1;
-}
-.sailing.compact .atlas .details > small {
+.sailing.compact .atlas .directory .details small {
   font-size: 13px;
   line-height: 1.45;
 }
@@ -801,12 +772,8 @@
   font-size: 16px;
   min-height: 44px;
 }
-.sailing.compact .atlas .details .editor summary {
+.sailing.compact .atlas .details summary {
   line-height: 44px;
-}
-.sailing.compact .atlas .directory .choices {
-  gap: 2px;
-  flex-wrap: wrap;
 }
 .sailing.compact .atlas .directory label {
   line-height: 1.4;
@@ -815,15 +782,6 @@
   display: inline-flex;
   align-items: center;
   min-height: 44px;
-}
-.sailing.compact .atlas .directory .choices label {
-  font-size: 13px;
-}
-.sailing.compact .atlas .chart .fish-legend {
-  left: 4px;
-  right: 4px;
-  top: 38px;
-  gap: 3px;
 }
 .sailing.compact .atlas .chart .notice {
   top: 4px;
@@ -835,7 +793,7 @@
   inset: auto 5px 5px;
   width: auto;
   display: grid;
-  grid-template-columns: 1fr 1.25fr 1fr 44px 44px 44px;
+  grid-template-columns: 1fr 1.1fr 1.1fr 44px 44px 44px;
 }
 .sailing.compact .atlas .chart aside button {
   line-height: 1.2;
@@ -898,9 +856,6 @@
   font-size: 12px;
   color: var(--sea-dim);
 }
-.sailing.compact .atlas .directory .show-pins {
-  font-size: 15px;
-}
 .sailing.compact .atlas .directory .pin-row {
   min-height: 58px;
   padding: 12px;
@@ -915,15 +870,6 @@
 .sailing.compact .atlas .directory .marks button {
   font-size: 12px;
   padding: 5px 0;
-}
-.sailing.compact .atlas .directory .details:has(.editor) > .here-pins {
-  order: -5;
-}
-.sailing.compact .atlas .directory .details > .editor {
-  order: -1;
-}
-.sailing.compact .atlas .directory .details:has(.editor) .save-pin {
-  order: 1;
 }
 .sailing.compact .wildlife-banner {
   position: absolute;
@@ -943,22 +889,6 @@
     top: 78px;
   }
 }
-.sailing.compact .atlas .directory .route-overview {
-  width: 100%;
-  margin-bottom: 6px;
-  color: var(--sea-gold);
-  border-color: #eed79d75;
-}
-.sailing.compact .atlas .directory .itinerary {
-  border-radius: 8px;
-  border-color: var(--sea-line);
-  margin-bottom: 6px;
-}
-.sailing.compact .atlas .directory .itinerary summary {
-  display: list-item;
-  min-height: 44px;
-  line-height: 44px;
-}
 .sailing.compact .atlas .chart .waypoint-summary {
   position: absolute;
   right: 6px;
@@ -971,4 +901,45 @@
   color: #712a17;
   background: #fff4ce;
   font: 600 13px/1.2 var(--sea-serif);
+}
+/* The pin beside a town's name keeps its own quiet look among the brass orders. */
+.sailing.compact.compact.compact.compact button.pin-toggle:not(.large) {
+  width: 28px;
+  height: 28px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 6px;
+  background: none;
+  color: var(--rest);
+  box-shadow: none;
+}
+.sailing.compact.compact.compact.compact button.pin-toggle[aria-pressed='true'] {
+  border-color: var(--on-face);
+  background: var(--on-face);
+  color: var(--on-ink);
+}
+.sailing.compact .atlas .directory .course-card {
+  margin-bottom: 8px;
+  border-radius: 8px;
+}
+.sailing.compact .atlas .directory .entry {
+  margin-bottom: 4px;
+}
+.sailing.compact .atlas .directory .entry .side {
+  width: 44px;
+  padding: 0;
+}
+.sailing.compact .atlas .directory .entry > .pin-toggle {
+  margin-inline: 8px;
+}
+.sailing.compact.expanded .map > :is(.whereabouts, button) {
+  max-width: none;
+}
+.sailing.compact .atlas[data-page] > .directory > * {
+  flex: none;
+}
+.sailing.compact .atlas[data-page='route'] .directory .details {
+  order: -1;
 }

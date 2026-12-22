@@ -69,13 +69,13 @@ describe('quay status', () => {
     expect(away.open).toBe(false);
     expect(away.pill).toBe('Prices only · trade at the quay');
     expect(away.reasons).toEqual([
-      'come within 475 m (2.3 km away)',
+      'come within 475 m (1.2 nm away)',
       'slow below 1 kn',
       'furl sails',
       'rejoin the shared sea',
     ]);
     expect(quayAdvice(away)).toBe(
-      'To trade here, come within 475 m (2.3 km away) · slow below 1 kn · furl sails · rejoin the shared sea.',
+      'To trade here, come within 475 m (1.2 nm away) · slow below 1 kn · furl sails · rejoin the shared sea.',
     );
     expect(quayStatus(undefined, venice, false).reasons).toEqual(['bring your ship to the quay']);
   });
@@ -103,7 +103,7 @@ describe('ledger wording', () => {
     expect(noLeadNote('Wanted here', 900, true, 'sack')).toBe('Dear here: a place to sell, not buy');
     expect(noLeadNote('Local import', 900, true, 'sack')).toBe('Dear here: a place to sell, not buy');
     expect(noLeadNote(null, 900, false, 'sack')).toBe('No room or silver for one sack');
-    expect(noLeadNote('Made here', 900, true, 'sack')).toBe('No profitable buyer within 900 km');
+    expect(noLeadNote('Made here', 900, true, 'sack')).toBe('No profitable buyer within 486 nm');
   });
 });
 

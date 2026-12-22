@@ -197,10 +197,7 @@ watch(
           <template v-if="destinations.length">{{ start + 1 }}–{{ end }} of {{ destinations.length }} ports</template>
           <template v-else-if="filter || kind">No matching ports</template>
           <template v-else>No known ports yet · visit ports or hail merchants</template>
-          <small
-            >{{ sorts.find(({ value }) => value === order)?.note }} ·
-            from your market book</small
-          >
+          <small>{{ sorts.find(({ value }) => value === order)?.note }} · from your market book</small>
         </span>
         <button :disabled="page === 0" aria-label="Previous ports" @click="page--">‹ Prev</button>
         <button :disabled="end >= destinations.length" aria-label="Next ports" @click="page++">Next ›</button>

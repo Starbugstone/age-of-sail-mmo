@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import MarketNotes from './MarketNotes.vue';
+import { portRange } from './portSearch';
 import HarbourLine from './HarbourLine.vue';
+import TownPin from './TownPin.vue';
+import PlacesNamed from './PlacesNamed.vue';
 import PortBulletin from './PortBulletin.vue';
 import { localBulletin, type PortBulletin as PortNews } from './portNews';
 import { phrase } from './dialogue';
@@ -44,6 +47,8 @@ const props = defineProps<{
   utcNow: () => number;
   tour: boolean;
   previewWeather?: EnvironmentState;
+  /** Straight to the market from the helm of a docked ship; closing it returns aboard. */
+  market?: boolean;
 }>();
 const emit = defineEmits<{
   board: [];
@@ -65,7 +70,7 @@ const counter = ref<InstanceType<typeof FleetBank>>();
 const banking = ref(false);
 const notes = ref<InstanceType<typeof MarketNotes>>();
 const rumours = ref<string[]>([]);
-const panel = ref<PortService>(),
+const panel = ref<PortService | undefined>(props.market ? 'market' : undefined),
   ordering = ref(false),
   dialog = ref<HTMLDialogElement>();
 // A return to the same quay can fall in the same watch. Start each shore visit on its arrival minute.
@@ -130,6 +135,12 @@ function service(id: PortService) {
   if (id === 'board') emit('board');
   else panel.value = id;
 }
+const back = props.market ? 'Back aboard' : 'Back to town';
+function left() {
+  panel.value = undefined;
+  ordering.value = false;
+  if (props.market) emit('board');
+}
 watchPostEffect(() => {
   if (panel.value && !dialog.value?.open) dialog.value?.showModal();
 });
@@ -178,16 +189,19 @@ async function save() {
       @customise="draft = { ...look }"
       @cancel-edit="closeEditor"
     >
+      <template #pin><TownPin :id="town.id" /></template>
       <template #bank
         ><button v-if="online && !sharedGuest && !tour" @click="notes?.open()">News &amp; notes</button>
         <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
       >
     </WalkablePort>
     <aside
-      v-if="!online && (reports.length || log?.arrivals.length || log?.relief.length) && !panel && !draft"
+      v-if="!online && (bookChange || reports.length || log?.arrivals.length || log?.relief.length) && !panel && !draft"
       class="food-notice"
+      role="status"
       aria-label="Docking news"
     >
+      <strong v-if="bookChange" class="learned">{{ bookChange }}</strong>
       <span v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{
         bulletin(reports[0], 0, town.id)
       }}</span>
@@ -222,9 +236,9 @@ async function save() {
       :class="{ book: cargoPanel, yard: panel === 'shipyard' }"
       :aria-label="panel"
       @cancel="ordering && $event.preventDefault()"
-      @close="((panel = undefined), (ordering = false))"
+      @close="left"
     >
-      <button autofocus class="close" :disabled="ordering" @click="dialog?.close()">Back to town</button>
+      <button autofocus class="close" :disabled="ordering" @click="dialog?.close()">{{ back }}</button>
       <PortMarket
         v-if="cargoPanel"
         :shared-guest="sharedGuest"
@@ -238,13 +252,7 @@ async function save() {
       >
         <!-- On a phone the way back sits in the market's own header, not on a row above it. -->
         <template #back>
-          <button
-            type="button"
-            class="close back"
-            aria-label="Back to town"
-            :disabled="ordering"
-            @click="dialog?.close()"
-          >
+          <button type="button" class="close back" :aria-label="back" :disabled="ordering" @click="dialog?.close()">
             <span aria-hidden="true">‹</span>
           </button>
         </template>
@@ -254,6 +262,7 @@ async function save() {
         <div v-if="reports.length" class="food-talk" data-testid="tavern-food">
           <strong>Food shortages · marked on your chart</strong>
           <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index, town.id) }}</p>
+          <PlacesNamed :ids="reports.map((r) => r.port)" />
           <small>Another ship may have reached them already.</small>
         </div>
         <PortBulletin
@@ -275,9 +284,10 @@ async function save() {
         <ul v-else-if="talk.gossip.length" class="gossip" data-testid="tavern-gossip">
           <li v-for="g in talk.gossip" :key="g.kind + g.port + g.commodity">
             {{ g.text }}
-            <small>{{ g.km.toLocaleString('en') }} km</small>
+            <small>{{ portRange(g.km * 1000) }}</small>
           </li>
         </ul>
+        <PlacesNamed v-if="!(online && !tour)" :ids="talk.gossip.map((g) => g.port)" />
         <p>
           The market’s trade desk names the ports that pay most for each cargo. The entrepôt can keep cargo for
           collection at another port.
@@ -317,6 +327,10 @@ async function save() {
   pointer-events: none;
   max-width: min(24rem, 75vw);
 }
+.learned {
+  display: block;
+}
+.learned,
 .food-talk strong {
   color: #ffda98;
 }

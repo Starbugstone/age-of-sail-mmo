@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { useReportTime } from './reportTime';
 import { cargoName, portName, type PortBulletin } from './portNews';
 import { harbourTalk } from './harbourTalk';
+import TownPin from './TownPin.vue';
 import WeatherSource from './WeatherSource.vue';
 const props = defineProps<{ news: PortBulletin; stormSource?: string; guest?: boolean }>();
 const { age, expected } = useReportTime(() => props.news.issuedAt);
@@ -15,7 +16,8 @@ const talk = computed(() => harbourTalk(props.news));
       <small>Issued {{ age(news.issuedAt) }}</small>
     </header>
     <p v-for="(warning, index) in news.storms" :key="warning.port" class="warning" data-testid="trade-storm">
-      <strong>Storm off {{ portName(warning.port) }}</strong> · {{ age(warning.observedAt) }}<br />
+      <strong>Storm off {{ portName(warning.port) }}</strong
+      ><TownPin :id="warning.port" /> · {{ age(warning.observedAt) }}<br />
       {{ talk.storm(index) }}
       <small v-if="warning.attribution"
         >{{ warning.attribution.text }} · derived sea state ·
@@ -40,7 +42,8 @@ const talk = computed(() => harbourTalk(props.news));
       {{ talk.overdue(news.overdue, age(news.overdue.ordinaryDueAt)) }}
     </p>
     <p v-for="(r, index) in news.relief" :key="r.port" data-testid="relief-news">
-      <strong>Relief reached {{ portName(r.port) }}</strong>
+      <strong>Relief reached {{ portName(r.port) }}</strong
+      ><TownPin :id="r.port" />
       <small>{{ age(r.observedAt) }}</small>
       {{ talk.relief(r.good, index) }}
     </p>
