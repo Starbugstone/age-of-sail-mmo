@@ -153,7 +153,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(sailing(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('captain-name')).toHaveText(name, { timeout: WORLD_MS });
   await liveOnSea(page);
-  const ports = page.getByRole('list', { name: 'Ports in view' });
+  const ports = page.getByRole('list', { name: 'Ports and landmarks in view' });
   await expect(ports.getByRole('listitem').filter({ hasText: 'Venice' })).toBeVisible({ timeout: WORLD_MS });
   await expect(page.getByTestId('guest-warning')).toHaveCount(0);
 

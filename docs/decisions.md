@@ -18,6 +18,7 @@ The maintainer asked for an uncluttered sea view, options that explain themselve
 | The chart | A tap describes a place. **Set course** and **Add stop** act on it. | A stray click no longer replaces a voyage. Shift-click still appends a stop at once. |
 | Course marks | Only the stops the captain chose are numbered. The pilot's marks are dots, listed on request. | A course read back from the server names only its end, so there only the end is numbered. |
 | Overlays | One **Layers** panel. Fishing grounds start off. | The whole-sea view shows towns, prices and the course first. |
+| Landmarks | Seventy real lights, forts and ruins stand on the shore, on the chart and over the sea view when near. | They tell a story and give a course an end. They carry no prices, berths or rules, so the server knows nothing of them. |
 | Town pins | One small pin button beside a town's name everywhere, using the pin rules below. | A town carries at most one plain pin from this button. |
 | Distances | Nautical miles everywhere, metres under one kilometre. | The chart, the market and the helm agree. |
 

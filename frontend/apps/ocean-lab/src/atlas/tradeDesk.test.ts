@@ -103,7 +103,7 @@ describe('ledger wording', () => {
     expect(noLeadNote('Wanted here', 900, true, 'sack')).toBe('Dear here: a place to sell, not buy');
     expect(noLeadNote('Local import', 900, true, 'sack')).toBe('Dear here: a place to sell, not buy');
     expect(noLeadNote(null, 900, false, 'sack')).toBe('No room or silver for one sack');
-    expect(noLeadNote('Made here', 900, true, 'sack')).toBe('No profitable buyer within 486 nm');
+    expect(noLeadNote('Made here', 900, true, 'sack')).toBe('No profitable buyer you know within 486 nm');
   });
 });
 

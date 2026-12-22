@@ -611,7 +611,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           Suggested {{ unitsOf(suggested) }} in case other ships unload first. Best uses the last known prices.
         </p>
         <p v-if="!leadList.length" class="empty">
-          No port within reach pays more than {{ town.name }} charges. Choose another port to compare.
+          No port you know pays more than {{ town.name }} charges. Dock elsewhere or hail merchants for more prices.
         </p>
       </div>
 

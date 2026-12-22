@@ -295,7 +295,8 @@ test('drop anchor on a daily fishing ground, haul once and weigh anchor', async 
   await expect(page.getByRole('button', { name: /Nets soaking/ })).toBeDisabled({ timeout: 20000 });
   await page.clock.setFixedTime(noon + 121000);
   await page.getByRole('button', { name: /Haul 4 crates/ }).click({ timeout: 90000 });
-  await expect(page.getByRole('button', { name: /Nets drying/ })).toBeDisabled({ timeout: 20000 });
+  await expect(page.getByTestId('active-ground')).toContainText('Nets drying', { timeout: 20000 });
+  await expect(page.getByTestId('quick-fish')).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem('maestrale.solo.trade.v1'))).toContain('"fresh-fish":4');
   await page.keyboard.press('i');
   const hold = page.getByRole('dialog', { name: 'Cargo' });
@@ -334,7 +335,7 @@ test('night lamp catch survives reload and sells at the normal Venice fish marke
   await page.clock.setFixedTime(night + 121000);
   await expect(fish).toContainText('Haul 7 crates of shrieking eels', { timeout: 30000 });
   await fish.click();
-  await expect(fish).toContainText('Nets drying', { timeout: 20000 });
+  await expect(page.getByTestId('active-ground')).toContainText('Nets drying', { timeout: 20000 });
   await page.reload();
   await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: 90000 });
   await page.getByTestId('port-market').click({ timeout: 90000 });

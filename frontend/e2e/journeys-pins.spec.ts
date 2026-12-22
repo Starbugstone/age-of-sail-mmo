@@ -22,10 +22,7 @@ test('pin a town, open water and a good from the market, and find them again aft
   await atlas.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().click();
   await expect(details.locator('strong')).toHaveText('Venice');
   await details.getByRole('button', { name: 'Pin Venice' }).click();
-  await expect(pins.getByRole('button', { name: 'Venice', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(pins.getByRole('button', { name: 'Venice', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await editor.getByRole('button', { name: 'Alert' }).click();
   await expect(pins.getByRole('button', { name: 'Alert at Venice', exact: true })).toBeVisible();
   await editor.getByLabel('Note').fill('  Glass is  cheap here ');

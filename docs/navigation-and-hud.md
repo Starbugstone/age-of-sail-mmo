@@ -76,6 +76,6 @@ The rules above describe the island fixture. The Mediterranean game follows the 
 - `SeaToolbar.vue` holds **Menu**, **Cargo** (I), **Ships** (N) and **Market book** (B). `HelmKeys.vue` lists every key in the menu.
 - `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change.
 - The chart's side panel reads from top to bottom: the course (`CourseCard.vue`), the place chosen, then the ports or the pins.
-- `ChartLayers.vue` chooses what the chart draws: pins, known markets, food shortages, fishing grounds, villages and shore sites. Coloured price marks always carry a text age in the lists.
+- `ChartLayers.vue` chooses what the chart draws: pins, known markets, food shortages, fishing grounds, villages, shore sites, and lights and landmarks. `sights.ts` places the landmark marks: from a 700 km view inwards, beside a port's name and never on it, lighthouses first, with their own names from 90 km. Coloured price marks always carry a text age in the lists.
 - Escape goes back one step before it closes the chart.
 - Every town name carries `TownPin.vue`. Use `PlacesNamed.vue` under a text that names several towns.

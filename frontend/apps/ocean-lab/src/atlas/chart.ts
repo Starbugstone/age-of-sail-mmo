@@ -3,7 +3,7 @@ import { fishingMarks, type FishingMark } from './fishingChart';
 import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
-import { loadGrid } from './relief';
+import { elevation, loadGrid } from './relief';
 import { drawCoast, type Shading } from './chartSheet';
 import { mobileWaypoints } from './mobileWaypoints';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
@@ -20,6 +20,7 @@ export type ChartLayers = {
   fishing: boolean;
   villages: boolean;
   sites: boolean;
+  sights: boolean;
 };
 
 export type Town = (typeof atlas.towns)[number];
@@ -74,9 +75,13 @@ export type LabelBox = { l: number; t: number; r: number; b: number };
 // tints. Clip them to the vector coast so kilometre-scale samples never draw
 // a false coastline. Fade them out before individual samples become visible.
 let tint: Shading | undefined;
+let dry: ((p: Vec2) => boolean) | undefined;
+/** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
+export const onDryLand = (p: Vec2) => !!dry?.(p);
 export async function prepareChart() {
   if (tint) return;
   const grid = await loadGrid();
+  dry = ({ x, z }) => elevation(grid, x, z) > 0;
   const width = 1320,
     height = 540;
   function layer(dry: boolean) {

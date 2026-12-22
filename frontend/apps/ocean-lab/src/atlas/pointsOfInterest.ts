@@ -16,6 +16,8 @@ export interface PointOfInterest {
   readonly kind: PointOfInterestKind;
   /** Chart metres. */
   readonly pos: Vec2;
+  /** Water near it where a course can end, at least 300 m from any shore. */
+  readonly approach: Vec2;
   /** One or two short factual sentences. */
   readonly blurb: string;
   /** How well the position and the drawn building match the real place. */
@@ -48,6 +50,9 @@ export const pointOfInterestLabels: Readonly<Record<PointOfInterestKind, string>
   tonnara: 'Tuna works',
   'salt-pans': 'Salt pans',
 };
+
+/** The named place standing exactly there, such as one the captain has pinned. */
+export const pointOfInterestAt = (at: Vec2) => pointsOfInterestNear(at, 1)[0]?.place;
 
 /** Named places within `range` metres of a point, nearest first. */
 export function pointsOfInterestNear(at: Vec2, range: number) {

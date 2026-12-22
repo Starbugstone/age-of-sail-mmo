@@ -827,6 +827,10 @@
   color: var(--ink);
   box-shadow: none;
 }
+.trade-desk .unknown .cta.plan {
+  border-color: var(--brass, #dab075);
+  color: #ffda98;
+}
 .trade-desk .closed {
   margin: 0.6em 0 0;
   padding: 0.5em 0.6em;
@@ -947,6 +951,23 @@
  */
 
 /* Medium width and below: a row is two lines, the good and its price, then where it sells and the gain. */
+/* Beside the ledger the bill scrolls under its order button, so buying never needs a scroll. */
+@container market (min-width: 52.01em) and (min-height: 26.01em) {
+  .trade-desk .bill-foot {
+    display: contents;
+  }
+  .trade-desk .bill-foot > .cta {
+    position: sticky;
+    bottom: 0;
+    z-index: 2;
+    box-shadow:
+      0 2px 0 #000a,
+      0 0 0 5px #e2d2b0;
+  }
+  .trade-desk .bill-foot > .cta.plan {
+    background: #e2d2b0;
+  }
+}
 @container market (max-width: 52em) {
   .trade-desk .desk {
     grid-template-columns: minmax(0, 1fr) 21em;

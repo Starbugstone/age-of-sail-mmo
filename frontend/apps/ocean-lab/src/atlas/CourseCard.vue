@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import TownPin from './TownPin.vue';
 import { arrivalTimes, duration, type Passage } from './arrival';
-import { portAt, remainingM } from './bound';
+import { portAt, remainingM, sightBound } from './bound';
 import { isChosen } from './course';
 import { portRange } from './portSearch';
 import type { ShipMark } from './chart';
@@ -37,8 +37,10 @@ const stops = computed(() => {
   return legs.value.map((at, index) => {
     const chosen = isChosen(legs.value, index, props.ship.picks);
     if (chosen) number++;
-    const town = chosen ? portAt(at) : null;
-    return { at, index, chosen, number, town, name: town?.name ?? (chosen ? 'Open water' : 'Pilot’s mark') };
+    const sight = chosen ? sightBound(at) : undefined;
+    const town = chosen && !sight ? portAt(at) : null;
+    const name = sight?.name ?? town?.name ?? (chosen ? 'Open water' : 'Pilot’s mark');
+    return { at, index, chosen, number, town, name };
   });
 });
 const routing = computed(() => stops.value.filter((s) => !s.chosen).length);

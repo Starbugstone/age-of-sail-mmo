@@ -39,6 +39,10 @@ const set = (key: keyof Layers, event: Event) =>
       <button type="button" @click="emit('fishing')">Nearest ground</button>
       <button type="button" @click="emit('offshore')">Nearest offshore</button>
     </div>
+    <label
+      ><input type="checkbox" :checked="layers.sights" @change="set('sights', $event)" /> Lights and landmarks
+      <small>zoom in</small></label
+    >
     <label><input type="checkbox" :checked="layers.villages" @change="set('villages', $event)" /> Villages only</label>
     <label
       ><input type="checkbox" :checked="layers.sites" @change="set('sites', $event)" /> Shore sites

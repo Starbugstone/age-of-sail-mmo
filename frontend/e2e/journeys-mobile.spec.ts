@@ -112,17 +112,8 @@ test('touch navigation from the helm through a Venice trading call', async ({ pa
   const buy = ticket.getByRole('button', { name: 'Buy Grain' });
   await expect(buy).toBeInViewport({ ratio: 1 });
   await shot('09-order');
-  await ticket
-    .locator('.buyer')
-    .first()
-    .getByRole('button', { name: /Pin Grain at/ })
-    .tap();
-  await expect(
-    ticket
-      .locator('.buyer')
-      .first()
-      .getByRole('button', { name: /Unpin Grain at/ }),
-  ).toBeVisible();
+  await ticket.getByRole('button', { name: 'Pin Grain at Venice' }).tap();
+  await expect(ticket.getByRole('button', { name: 'Unpin Grain at Venice' })).toBeVisible();
   await shot('09-order-pin');
   await buy.tap();
   await expect(market.getByTestId('cargo-grain')).toBeVisible();
@@ -132,7 +123,7 @@ test('touch navigation from the helm through a Venice trading call', async ({ pa
   await tap('‹ Map');
   await tap('Pins (2)');
   await shot('05-trade-pins');
-  await chart.getByRole('navigation', { name: 'Pins' }).getByRole('button', { name: /Grain/ }).tap();
+  await chart.locator('.pin-row', { hasText: /Grain/ }).tap();
   await expect(chart.getByTestId('pin-editor')).toBeVisible();
   await shot('05-trade-route');
   await tap('Map');

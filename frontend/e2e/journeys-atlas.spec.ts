@@ -7,7 +7,7 @@ test.use({ viewport: { width: 980, height: 600 } });
 test('port names follow the waterfront, night sky, HUD and chart', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-13T22:00:00Z'));
   await page.goto('/?quality=low&port=gn-2974733');
-  const ports = page.getByRole('list', { name: 'Ports in view' });
+  const ports = page.getByRole('list', { name: 'Ports and landmarks in view' });
   const name = ports.getByRole('listitem').filter({ hasText: 'Sète' });
   await expect(name).toBeVisible({ timeout: 90000 });
   await expect(ports).toHaveClass(/night/);
@@ -138,8 +138,9 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await expect(atlas.getByRole('status')).toContainText(
     `Bought 5 × Grain for ${(paid / 100).toFixed(2)} silver (avg ${(paid / 500).toFixed(2)})`,
   );
-  // The slip moves to the sacks aboard, ready to sell all five.
-  await expect(market.getByTestId('cargo-grain')).toHaveAttribute('aria-selected', 'true');
+  // The slip stays on buying, so a double click cannot sell the sacks straight back.
+  await expect(buyGrain).toBeVisible();
+  await market.getByTestId('cargo-grain').click();
   await expect(market.getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText(
     `Paid ${(Math.round(paid / 5) / 100).toFixed(2)} each`,
   );
@@ -163,10 +164,39 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await search.fill('Constantinople');
   await search.press('Enter');
   await atlas.getByText('More about this place').click();
+  await expect(atlas.getByText('Landmark · Hagia Sophia')).toBeVisible();
   await atlas.getByRole('button', { name: 'Start solo here' }).click({ timeout: 60000 });
   await expect(page.getByRole('button', { name: 'Dock at Istanbul' })).toBeVisible({ timeout: 60000 });
-  await settings.click();
-  await expect(page.getByText('Hagia Sophia')).toBeVisible();
+});
+
+test('a lighthouse is named at sea, tells its story on the chart and gives a course its end', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-06-21T14:00:00Z'));
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'maestrale.mediterranean.solo.v1',
+      JSON.stringify({ pos: { x: -413300, z: 616700 }, headingRad: 0.7 }),
+    );
+  });
+  await page.goto('/?quality=low');
+  const name = page.locator('.port-name.sight', { hasText: 'Fanale of Livorno' });
+  await expect(name).toBeVisible({ timeout: 60000 });
+  await expect(name).toContainText('Lighthouse');
+  await page.keyboard.press('m');
+  const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
+  const mark = atlas.getByRole('button', { name: 'Fanale of Livorno · Lighthouse' });
+  await mark.click();
+  const card = atlas.locator('.details');
+  await expect(card.locator('strong').first()).toHaveText('Fanale of Livorno');
+  await expect(card).toContainText('Lighthouse · Near Livorno');
+  await expect(card).toContainText('raised by the Republic of Pisa');
+  await card.getByRole('button', { name: 'Pin this place' }).click();
+  await expect(card.getByLabel('Note')).toHaveValue('Fanale of Livorno');
+  await card.getByRole('button', { name: 'Set course', exact: true }).click();
+  await expect(atlas.getByText('Course to Fanale of Livorno')).toBeVisible({ timeout: 30000 });
+  await expect(card).toContainText('Your course ends here.');
+  await atlas.getByRole('button', { name: 'Layers' }).click();
+  await atlas.getByRole('checkbox', { name: /Lights and landmarks/ }).uncheck();
+  await expect(atlas.locator('.sight-mark')).toHaveCount(0);
 });
 
 test('fishing zones stay visible across zoom levels and plot the marked water', async ({ page }) => {

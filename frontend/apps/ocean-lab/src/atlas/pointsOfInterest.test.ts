@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 import { Coast, distance, inChart, ports } from './geography';
 import { pointOfInterestLabels, pointsOfInterest, pointsOfInterestNear } from './pointsOfInterest';
+import { Fairways, hazard } from './navigation';
 import { quayMargin } from './settlement';
 import { footing } from './settlementArt';
 
@@ -50,6 +51,22 @@ describe('points of interest', () => {
       if (distance(p.pos, real) > 45) expect(p.accuracy, p.id).toMatch(/Moved|km from its real place/);
     }
   });
+
+  it('have water nearby that a course can end at, reached from the nearest port', () => {
+    const raw = gunzipSync(
+      readFileSync(new URL('../../../../../shared/data/world/mediterranean/lanes.bin', import.meta.url)),
+    );
+    const lanes = new Fairways(new Int32Array(raw.buffer, raw.byteOffset, raw.byteLength / 4));
+    for (const p of pointsOfInterest) {
+      expect(hazard(coast, p.approach), p.id).toBeNull();
+      expect(coast.signedDistance(p.approach.x, p.approach.z), p.id).toBeLessThan(-290);
+      expect(distance(p.approach, p.pos), p.id).toBeLessThan(2300);
+      const port = [...ports].sort((a, b) => distance(a, p.pos) - distance(b, p.pos))[0]!;
+      expect(lanes.plan(coast, port.town.approach, p.approach), p.id + ' from ' + port.town.name).toHaveProperty(
+        'stops',
+      );
+    }
+  }, 60000);
 
   it('keep all of their walls out of the water and off the quays', () => {
     for (const p of pointsOfInterest) {

@@ -903,7 +903,7 @@
   font: 600 13px/1.2 var(--sea-serif);
 }
 /* The pin beside a town's name keeps its own quiet look among the brass orders. */
-.sailing.compact.compact.compact.compact button.pin-toggle:not(.large) {
+.sailing.compact.compact.compact.compact button.pin-toggle:not(.large, .trade-desk .bill *, .trade-desk .finder *) {
   width: 28px;
   height: 28px;
   min-width: 0;

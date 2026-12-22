@@ -32,6 +32,7 @@ import {
   bounds,
   draw,
   prepareChart,
+  onDryLand,
   type Hit,
   type LabelBox,
   type ShipMark,
@@ -56,6 +57,9 @@ import { browserStore, type SoloStore } from './soloStore';
 import ChartPins from './ChartPins.vue';
 import PinEditor from './PinEditor.vue';
 import PinIcon from './PinIcon.vue';
+import SightIcon from './SightIcon.vue';
+import { sightMarks } from './sights';
+import { pointOfInterestAt, pointOfInterestLabels, type PointOfInterest } from './pointsOfInterest';
 import {
   defaultGlyph,
   layoutPins,
@@ -77,7 +81,7 @@ import { currentReports, foodLabel, foodNewsKey, reliefPassage, reportAge } from
 import { marketMark, since, sourceText, type MarketBook } from './marketBook';
 import { readKnowledge } from './marketKnowledge';
 import { countryName } from './countries';
-import { portAt } from './bound';
+import { portAt, sightBound } from './bound';
 import CourseCard from './CourseCard.vue';
 import ChartLayers from './ChartLayers.vue';
 import TownPin from './TownPin.vue';
@@ -148,7 +152,15 @@ const foodReports = computed(() => {
   );
 });
 /** Fishing grounds stay off until asked for: over the whole sea they hide the towns. */
-const layers = ref<Layers>({ pins: true, prices: true, food: true, fishing: false, villages: false, sites: false });
+const layers = ref<Layers>({
+  pins: true,
+  prices: true,
+  food: true,
+  fishing: false,
+  villages: false,
+  sites: false,
+  sights: true,
+});
 const layersOpen = ref(false);
 const portMark = (id: string) =>
   knowledge.value && layers.value.prices ? marketMark(knowledge.value, id, product.value) : undefined;
@@ -189,7 +201,7 @@ function findShip() {
 const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
 const canvas = ref<HTMLCanvasElement>();
 /** Open water or a fishing ground the captain pointed at: what the place card then describes. */
-type Spot = Vec2 & { name: string; note?: string };
+type Spot = Vec2 & { name: string; note?: string; sight?: PointOfInterest };
 const spot = shallowRef<Spot>();
 const search = ref('');
 const selected = shallowRef<Town | Site>();
@@ -293,6 +305,11 @@ const foodMarks = computed(() => {
         ];
   });
 });
+const sights = computed(() => {
+  const { w, h } = size.value;
+  if (!layers.value.sights || placing.value) return [];
+  return sightMarks(view.value.spanM, w, h, (p) => worldToCanvas(p, view.value, w, h), labels.value, sight.value?.id);
+});
 const pinSize = computed(() => pinScale(view.value.spanM));
 const marks = computed(() => {
   const { w, h } = size.value;
@@ -319,7 +336,7 @@ const listedPins = computed(() => {
   return pinOrder.value === 'nearest' ? found.sort((a, b) => a.metres - b.metres) : found.reverse();
 });
 /** Where a course to the pin ends: off the quay for a town, else the pin itself. */
-const pinCourse = (p: ChartPin) => pinTown(p)?.approach ?? { x: p.x, z: p.z };
+const pinCourse = (p: ChartPin) => pinTown(p)?.approach ?? pointOfInterestAt(p)?.approach ?? { x: p.x, z: p.z };
 function plotTo(at: Vec2, append = false) {
   emit('plot', { x: at.x, z: at.z }, append);
 }
@@ -330,11 +347,17 @@ function clearSelection() {
 }
 /** Anything the place card can describe. */
 const chosen = computed(() => !!(selected.value || spot.value || pin.value));
-function chooseSpot(at: Vec2, name = 'Open water', note?: string) {
+function chooseSpot(at: Vec2, name = onDryLand(at) ? 'This spot' : 'Open water', note?: string) {
   clearSelection();
   if (directory.value) directory.value.scrollTop = 0;
   spot.value = { x: at.x, z: at.z, name, note };
   showRoute();
+}
+/** A light, fort or ruin: its story, and water beside it to sail for. */
+function chooseSight(place: PointOfInterest) {
+  chooseSpot(place.pos, place.name);
+  spot.value = { ...spot.value!, sight: place };
+  if (props.compact) move(place.pos);
 }
 /** Selects the pin; `show` also brings a pin on open chart into view (a town's pin always shows its town). */
 function pickPin(p: ChartPin, show = false) {
@@ -349,7 +372,7 @@ function pickPin(p: ChartPin, show = false) {
   pinId.value = p.id;
   if (!place) showRoute();
 }
-function addPin(at: Vec2, place?: Town) {
+function addPin(at: Vec2, place?: Town, note = '') {
   const made: ChartPin = {
     id: newPinId(),
     x: at.x,
@@ -357,7 +380,7 @@ function addPin(at: Vec2, place?: Town) {
     icon: defaultGlyph,
     good: null,
     port: place?.id ?? null,
-    note: '',
+    note,
   };
   // The book shows the pin at once, so it can be selected before the server answers.
   void book.put(made);
@@ -369,7 +392,12 @@ function addPin(at: Vec2, place?: Town) {
 function pinHere() {
   const had = town.value && herePins.value.find((p) => !p.good);
   if (had) pinId.value = had.id;
-  else addPin(town.value?.pos ?? selected.value?.landing ?? spot.value ?? view.value.center, town.value);
+  else
+    addPin(
+      town.value?.pos ?? selected.value?.landing ?? spot.value ?? view.value.center,
+      town.value,
+      spot.value?.sight?.name,
+    );
 }
 /** The pin beside a town's name was pressed: open its mark and note, or offer to put it back. */
 function townPinned(notice: PinNotice) {
@@ -431,6 +459,11 @@ const times = computed(() => {
 const moving = shallowRef<{ index: number; original: Vec2; x: number; y: number }>();
 function focusStop(p: Vec2) {
   // A stop at a port shows that port.
+  const place = sightBound(p);
+  if (place && !props.compact) {
+    chooseSight(place);
+    return move(place.pos, Math.min(40000, view.value.spanM));
+  }
   const at = portAt(p);
   if (at && !props.compact) return select(at);
   if (props.compact) openPage('map');
@@ -441,8 +474,10 @@ function focusStop(p: Vec2) {
 const point = computed(
   () => town.value?.pos ?? selected.value?.landing ?? freePin.value ?? spot.value ?? view.value.center,
 );
+/** The named light, fort or ruin the card describes, pinned or not. */
+const sight = computed(() => spot.value?.sight ?? (freePin.value && pointOfInterestAt(freePin.value)));
 /** Where Set course sails: off the quay of a port, else the place itself. */
-const destination = computed(() => selected.value?.approach ?? freePin.value ?? spot.value);
+const destination = computed(() => selected.value?.approach ?? sight.value?.approach ?? freePin.value ?? spot.value);
 /** The present course already ends there: offering to set it again would only confuse. */
 const headedThere = computed(() => {
   const end = legs.value.at(-1);
@@ -486,7 +521,7 @@ function findHunt() {
 /** The pointed-at place, drawn as a ring until the captain sails or looks elsewhere. */
 const spotMark = computed(() => {
   const { w, h } = size.value;
-  if (!spot.value || !w || !h) return null;
+  if (!spot.value || spot.value.sight || !w || !h) return null;
   return worldToCanvas(spot.value, view.value, w, h);
 });
 const nearTown = computed(() => (town.value || !chosen.value ? undefined : townNear(point.value)));
@@ -1039,6 +1074,19 @@ onBeforeUnmount(() => {
         <span v-if="markBadge(mark)">{{ markBadge(mark) }}</span>
       </button>
       <button
+        v-for="mark in sights"
+        :key="mark.place.id"
+        class="sight-mark"
+        :class="{ named: mark.name }"
+        :style="{ left: mark.x + 'px', top: mark.y + 'px' }"
+        :title="mark.title"
+        :aria-label="mark.title"
+        :aria-pressed="sight === mark.place"
+        @click="chooseSight(mark.place)"
+      >
+        <SightIcon :kind="mark.place.kind" /><span v-if="mark.name" aria-hidden="true">{{ mark.name }}</span>
+      </button>
+      <button
         v-for="mark in foodMarks"
         :key="mark.place.id"
         class="food-mark"
@@ -1100,7 +1148,7 @@ onBeforeUnmount(() => {
         ><button aria-label="Zoom world out" @click="zoom(2)">−</button><button @click="fit">Fit</button>
       </aside>
       <span v-if="compact && legs.length && !placing && !ship?.message" class="waypoint-summary">
-        {{ portAt(legs.at(-1)!)?.name ?? 'Open water'
+        {{ sightBound(legs.at(-1)!)?.name ?? portAt(legs.at(-1)!)?.name ?? 'Open water'
         }}<template v-if="times.length"> · {{ times.at(-1) }} to go</template>
       </span>
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
@@ -1127,6 +1175,7 @@ onBeforeUnmount(() => {
           <button type="button" class="close-card" aria-label="Close this card" @click="clearSelection">×</button>
         </div>
         <small class="where"
+          ><template v-if="sight">{{ pointOfInterestLabels[sight.kind] }} · </template
           ><template v-if="town">{{ countryName(town.country) }}</template
           ><template v-else-if="nearTown">{{
             spot || selected || pin?.note ? 'Near ' + nearTown.name : 'Your pin'
@@ -1141,6 +1190,7 @@ onBeforeUnmount(() => {
           ></small
         >
         <small v-if="spot?.note">{{ spot.note }}</small>
+        <small v-if="sight">{{ sight.blurb }}</small>
         <small v-if="town" class="price-news" data-testid="price-news">{{
           priceNews(town.id) ?? 'No prices known. Dock there, or hail a ship that has just left it.'
         }}</small>
@@ -1615,6 +1665,40 @@ canvas:focus-visible {
   width: 100%;
   height: 100%;
   pointer-events: none;
+}
+button.sight-mark {
+  position: absolute;
+  transform: translate(-12px, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 3px;
+  border: 1.5px solid #4a3a22;
+  border-radius: 12px;
+  background: #fbf0d0;
+  color: #4a3a22;
+  font:
+    600 12px Georgia,
+    serif;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px #40221266;
+}
+button.sight-mark.named {
+  padding-right: 8px;
+}
+button.sight-mark:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: #4a3a22;
+  color: #fbf0d0;
+}
+@media (pointer: coarse) {
+  button.sight-mark::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
 }
 button.food-mark {
   position: absolute;
