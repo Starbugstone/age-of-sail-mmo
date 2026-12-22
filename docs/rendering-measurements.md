@@ -40,6 +40,44 @@ The first version of the pacer accepted 24 ms frames at its softest picture and 
 
 The GeForce RTX 2060 in the same machine holds a 6.9 ms p50 at 1920 × 1080 (p95 8.9 ms at Venice, 8.8 ms sailing), so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
 
+## Deck crew on 22 December 2026
+
+Development servers of `513d0ac1` (before) and the branch with the [new deck watch](provenance/ships.md#deck-watch) (after), headless Chrome on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, Medium, 1920 × 1080 at DPR 1. The ship lies paused under full sail in a breeze at 15:00. Both builds stay loaded in one browser and take five turns each, with the other page frozen. `EXT_disjoint_timer_query_webgl2` brackets the crew's own draw calls, so the figures exclude the rest of the scene. Each cell is the median of five turns of about 30 frames. An earlier run of the old build gave up to 2.08 ms near and 1.38 ms far on the brig, so read the ratios and not the hundredths.
+
+| Hull and view | Crew GPU before, ms | Crew GPU after, ms |
+| --- | ---: | ---: |
+| Brig, chase, zoom 0 | 1.69 | 0.48 |
+| Brig, abeam, zoom 0 | 1.67 | 0.49 |
+| Brig, abeam, distant band | 1.00 | 0.10 |
+| Trader, chase, zoom 0 | 1.96 | 0.68 |
+| Trader, abeam, zoom 0 | 2.02 | 0.68 |
+| Trader, abeam, distant band | 1.22 | 0.11 |
+
+The old figures were thin instances, one draw for the hands and one for the captain. The new watch, helm and working lines are one mesh. How much of the gain comes from the vertices and how much from the shorter shading was not separated.
+
+| Whole watch | Near triangles | Distant triangles | Draws near / distant |
+| --- | ---: | ---: | ---: |
+| Brig, 8 people | 62,266 → 61,508 | 7,978 → 7,603 | 2 → 2 / 2 → 1 |
+| Coaster, 4 people | 32,062 → 31,588 | 4,486 → 3,823 | 2 → 2 / 2 → 1 |
+| Trader, 10 people | 76,658 → 78,358 | 9,642 → 9,752 | 2 → 2 / 2 → 1 |
+
+The second near draw is the soft shade under the feet, 240, 120 and 300 triangles, which the table leaves out. Draws count the main pass.
+
+| Download | Before, bytes (gzip) | After, bytes (gzip) |
+| --- | ---: | ---: |
+| Crew atlas, 1024 × 512 → 1024 × 1024 | 392,042 (391,860) | 800,736 (797,956) |
+| Shared wardrobe `crew.glb` | none | 912,864 (429,581) |
+| Brig hull | 4,391,904 (1,285,725) | 3,576,708 (962,204) |
+| Coaster hull | 1,508,180 (487,065) | 760,920 (178,465) |
+| Trader hull | 2,051,104 (644,309) | 1,235,912 (321,218) |
+| All of the above | 8,343,230 (2,808,959) | 7,287,140 (2,689,424) |
+
+A first visit that loads only the brig downloads about 0.5 MB more after compression. Every further hull is about 0.3 MB smaller.
+
+Posing the men now costs processor time that the old shader did not need. A Node 24 fixture with Babylon's null engine compared `updateRig` with the crew near, distant and hidden, three rounds for each build on a busy workstation. The old crew took about 0.01 ms per frame. The new brig takes 0.36–0.45 ms near and 0.11–0.16 ms distant, the trader 0.31–0.75 ms and 0.13–0.24 ms. The distant band is solved 24 times a second, not on every frame. Each NPC crew inside 60 m adds a similar near cost.
+
+Whole frames were also compared with the brig under way in the chase view, ten turns of 2.5 seconds for each build. The median of the paired differences was −0.55 ms of GPU time, +0.7 ms of processor time and +0.4 ms of frame interval, with single turns between −29 and +4 ms of interval. The intervals were 46–58 ms on the loaded machine, so this shows no measurable change and no gain for the whole frame. It does not cover a machine limited by its processor, sustained play or a phone.
+
 ## City skylines on 22 December 2026
 
 Production demo builds of `235c5693` (before) and the branch with regional houses and city skylines (after), headless Edge on the same workstation, 1920 × 1080 at DPR 1. Both builds were loaded at once and measured in turn, 2.6 seconds each for three or four rounds, with the other one stopped. The ship lies still at the harbour approach. Other work used the GPUs at the same time, so compare rows of one port only.

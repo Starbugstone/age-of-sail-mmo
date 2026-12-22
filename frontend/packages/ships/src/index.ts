@@ -21,6 +21,7 @@ import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './cre
 import { createSweeps, sweepWatch } from './sweeps';
 import { createNetView } from './netView';
 import { createCrew } from './crewView';
+import { loadWardrobe } from './wardrobe';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
 import trader from './specs/three-mast-trader.json';
@@ -162,11 +163,17 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
   const base = options.assetBaseUrl ?? `${import.meta.env.BASE_URL}assets/`;
   const url = `${base}ships/${spec.id}.glb`;
   const resolve = options.resolveAssetUrl;
+  const wardrobeUrl = `${base}ships/crew.glb`,
+    clothUrl = `${base}ships/crew-cloth.png`;
+  const dressing = loadWardrobe(resolve ? resolve(wardrobeUrl) : wardrobeUrl);
+  // The hull reports its own failure first. Do not leave this one unhandled meanwhile.
+  dressing.catch(() => undefined);
   const assets = await LoadAssetContainerAsync(resolve ? resolve(url) : url, scene, {
     pluginOptions: resolve ? { gltf: { preprocessUrlAsync: async (path: string) => resolve(path) } } : undefined,
   });
   const root = new TransformNode(`ship-${spec.id}`, scene);
   try {
+    const wardrobe = await dressing;
     const imported = assets.meshes[0];
     const glass = assets.materials.find((mat) => mat.name === 'LanternGlass');
     const skeleton = assets.skeletons[0];
@@ -208,6 +215,18 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     });
     const litColor = new Color3(1, 0.41, 0.09);
     glass.emissiveColor.set(0, 0, 0);
+    const watch = sweepWatch(spec.crewStations);
+    const crew = createCrew({
+      root,
+      spec,
+      wardrobe,
+      clothUrl: resolve ? resolve(clothUrl) : clothUrl,
+      vesselId: options.instanceId ?? spec.id,
+      watch,
+      captainAshore: options.captainAshore ?? false,
+      stern,
+    });
+    const lit = [...assets.meshes, ...crew.meshes];
     const lanterns = shaderLanterns
       ? []
       : Object.entries(spec.anchors)
@@ -220,7 +239,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
             // The hull owns these two light slots throughout the voyage. Fading to
             // zero avoids compiling a second set of PBR programs at first dusk.
             light.intensity = 0;
-            light.includedOnlyMeshes = assets.meshes;
+            light.includedOnlyMeshes = lit;
             return light;
           });
     assets.addAllToScene();
@@ -229,22 +248,10 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const bar = skeleton.bones.find((b) => b.name === 'Capstan')?.getTransformNode();
     if (!bar?.rotationQuaternion) throw new Error('Missing capstan spindle');
     const barRest = bar.rotationQuaternion.clone();
-    const watch = sweepWatch(spec.crewStations);
     // A harbour full of remote ships needs no sweep meshes. Allocate them
     // only for a captain whose oars are actually in view during a duel.
     let sweeps =
       options.sweepWater && !options.traffic ? createSweeps(root, spec.beamM, watch, options.sweepWater) : undefined;
-    const crew = createCrew(
-      assets.meshes,
-      spec.crewStations,
-      spec.anchors.capstan!.z,
-      spec.capstanDeck,
-      spec.id,
-      options.instanceId ?? spec.id,
-      watch,
-      options.captainAshore,
-      stern,
-    );
     let quality = options.quality ?? 'medium';
     detail.update(0, quality, levels.has(0));
     const phase = vesselPhase(options.instanceId ?? spec.id);
@@ -360,6 +367,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         battery.dispose();
         smoulder?.dispose();
         sweeps?.dispose();
+        crew.dispose();
         assets.dispose();
         root.dispose();
       },

@@ -14,7 +14,7 @@ from paint import paint
 from shipyard import Batch, blender_point
 from hull import hull, skin, waterline
 from ground_tackle import bower
-from crew import capstan_deck, figures, handspike, stations
+from crew import capstan_deck, handspike, stations
 from sailmaker import rigging
 
 PUBLIC = HERE.parents[2] / "frontend/apps/ocean-lab/public/assets/ships"
@@ -172,7 +172,6 @@ def build(kind, length, beam, vertical, minlod):
     for i, s in enumerate((-0.24, -0.08, 0.08, 0.24)):
         anchors[f"ornament{i}"] = skin(s, 0.82, 1)
     crew = stations(kind, scale)
-    models = figures(kind, PUBLIC, crew)
     spec = dict(
         id=kind,
         lengthM=length,
@@ -199,9 +198,6 @@ def build(kind, length, beam, vertical, minlod):
         export_skins=True,
     )
     external_images(path)
-    for obj, simple in models:
-        obj.hide_set(simple)
-        obj.hide_render = simple
     for lod, objs in lod_objects.items():
         for obj in objs:
             obj.hide_set(lod != minlod)
@@ -221,7 +217,7 @@ PUBLIC.mkdir(parents=True, exist_ok=True)
 paint(PUBLIC)
 for kind, dimensions in FLEET.items():
     build(kind, *dimensions)
-# Fingerprints of everything the game loads. A rebuild that leaves this file alone was byte-identical.
+# Fingerprints of everything the game loads, the crew from ../crew included. A rebuild that leaves this file alone was byte-identical.
 loaded = sorted(path for kind in ("*.glb", "*.png") for path in PUBLIC.glob(kind))
 (HERE / "exports.sha256").write_text(
     "".join(f"{sha256(path.read_bytes()).hexdigest()}  {path.name}\n" for path in loaded), encoding="utf8", newline="\n"

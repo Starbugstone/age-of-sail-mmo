@@ -27,8 +27,9 @@ player's Low band (0/100 m).
 
 Merged 2026-12-09 (Astra): sailors and a captain on all three hulls, drawn in camera bands like the
 hull detail. **Run:** `$S/run.sh journeys -g 'crew:'` (`journeys-sea.spec.ts`, 2 tests) and
-`$S/unit.sh crew.test` (`packages/ships/src/crew.test.ts`: haul orders, clock-driven poses, the
-fixed reduced-motion stance, culling).
+`$S/unit.sh crew.test crewView wardrobe` (`packages/ships/src/`: haul orders, planted feet, culling;
+hands on their grips, whole limbs, smooth joints and the still reduced-motion stance on every hull;
+the exported garments).
 
 | # | Action | Expected |
 | --- | --- | --- |

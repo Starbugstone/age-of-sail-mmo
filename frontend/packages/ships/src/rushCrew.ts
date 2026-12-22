@@ -24,7 +24,7 @@ export function rushStation(p: DeckStation, party: BoardingParty, still: boolean
     if (p.job !== 'rail' && p.job !== 'capstan') return;
     if (Math.sign(p.x) !== party.side || (!party.defenders && Math.abs(bearing) < 45)) return;
     const yaw = turn(p.yaw, party.side * clamp(Math.abs(bearing), 62, 120), face);
-    return { ...p, yaw, stride: 0, lift: 0 };
+    return { ...p, yaw };
   }
   const signal = p.job === 'lookout';
   if (!signal && p.job !== 'capstan') return;
@@ -41,8 +41,6 @@ export function rushStation(p: DeckStation, party: BoardingParty, still: boolean
   const y = startY + (end.y - startY) * u - sheer * (end.z - p.z) ** 2 * u * (1 - u);
   const aim = clamp(bearing, -70, 70) + Math.sign(end.x) * (signal ? 12 : 22);
   const yaw = signal ? turn(p.yaw, aim, face) : turn(turn(p.yaw, 0, face), aim, clamp(4 * u - 3, 0, 1));
-  const step = Math.PI * (across * 2 + u * (signal ? 4 : end === port ? 4 : 8));
-  const walking = (across > 0 && across < 1) || (u > 0 && u < 1);
   return {
     ...p,
     x,
@@ -51,41 +49,12 @@ export function rushStation(p: DeckStation, party: BoardingParty, still: boolean
     yaw,
     slopeX: p.slopeX + (end.slopeX - p.slopeX) * u,
     slopeZ: p.slopeZ + (end.slopeZ - p.slopeZ) * u,
-    stride: walking ? (signal ? -0.21 : 0.21) * Math.sin(step) : 0,
-    lift: walking ? Math.cos(step) : 0,
   };
 }
 
-export function writeRushPose(
-  out: Float32Array,
-  offset: number,
-  job: string,
-  cue: NonNullable<BoardingParty['rush']>,
-  time: number,
-  phase: number,
-  still: boolean,
-) {
-  const { bearingRad, latchedSec } = cue;
-  const scan = still ? 0 : Math.sin(2.4 * time + phase);
-  const caught = latchedSec !== undefined;
-  if (job === 'captain') {
-    // The head rotates in the opposite sense to station yaw. Preserve the helm channel.
-    out[offset] = -clamp(bearingRad, -0.92, 0.92) + 0.26 * scan - 0.22 * out[offset + 3]!;
-    out[offset + 2] = (caught ? 0.11 : 0.055) + 0.045 * scan;
-    return;
-  }
-  if (job === 'lookout') {
-    const wave = still ? 0 : Math.sin(4.6 * time + phase);
-    out[offset] = 0.04 - 0.12 * wave;
-    out[offset + 1] = (caught ? 0.33 : 0.48) + 0.22 * wave;
-    out[offset + 2] = 0.07 - 0.05 * wave;
-    out[offset + 3] = 0.45 * scan;
-    return;
-  }
-  const pull = still ? 0 : Math.sin((caught ? 4.8 * latchedSec : 2.7 * time) + phase);
-  const effort = caught ? 1 : 0.45;
-  out[offset] = 0.07 + 0.19 * pull * effort;
-  out[offset + 1] = 0.04 - 0.13 * pull * effort;
-  out[offset + 2] = 0.075 + 0.16 * pull * effort;
-  out[offset + 3] = 0.22 * scan;
+/** How long a hand takes to reach the bow or turn to the bulwark, and in how many steps. */
+export function rushWalk(p: DeckStation, party: BoardingParty) {
+  if (party.defenders || p.job === 'rail') return { sec: 0.6, steps: 2 };
+  if (p.job === 'lookout') return { sec: 1.05, steps: 4 };
+  return p.x > 0 ? { sec: 2.4, steps: 9 } : { sec: 2, steps: 6 };
 }

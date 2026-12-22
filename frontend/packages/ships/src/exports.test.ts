@@ -4,7 +4,6 @@ import { resolve } from 'node:path';
 import { inflateSync } from 'node:zlib';
 import type { IGLTF, IMeshPrimitive } from '@babylonjs/loaders/glTF/2.0/glTFLoaderInterfaces';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
-import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { describe, expect, it } from 'vitest';
@@ -12,7 +11,9 @@ import { createHullOrnaments } from './hullOrnaments';
 import { loftScale } from './hullDamage';
 import { linenEndV } from './canvasMaterial';
 import { oakCourses, oakStartV } from './wetTimber';
-import { atHandspike, type DeckStation } from './crew';
+import { atHandspike, clearOfSweeps, GIVE_WAY, type DeckStation } from './crew';
+import { plant } from './gait';
+import { createStance, type Stance } from './figure';
 import { createPatrol } from './crewPatrol';
 import { rushStation } from './rushCrew';
 import brig from './specs/hero-merchant.json';
@@ -106,6 +107,7 @@ describe('shipwright atlas', () => {
     const recorded = readFileSync(resolve('../assets/blender/ships/exports.sha256'), 'utf8').trim().split('\n');
     expect(recorded.map((line) => line.slice(66)).sort()).toEqual([
       'crew-cloth.png',
+      'crew.glb',
       'hero-merchant.glb',
       'lateen-coaster.glb',
       'shipwright.png',
@@ -129,12 +131,10 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
   it('ships self-contained geometry, local PNG atlases and three draws per detail level', () => {
     expect(file.toString('ascii', 0, 4)).toBe('glTF');
     expect(file.readUInt32LE(8)).toBe(file.length);
-    expect(document.images?.map((image) => image.uri).sort()).toEqual([
-      'crew-cloth.png',
-      'shipwright.png',
-      'surfaces.png',
-    ]);
-    for (const uri of ['crew-cloth.png', 'shipwright.png', 'surfaces.png']) {
+    expect(document.images?.map((image) => image.uri).sort()).toEqual(['shipwright.png', 'surfaces.png']);
+    // The watch comes from its own wardrobe, shared by every hull.
+    expect(document.meshes!.filter((mesh) => /Skipper|Deckhand|Crew/.test(mesh.name!))).toEqual([]);
+    for (const uri of ['shipwright.png', 'surfaces.png']) {
       expect(readFileSync(resolve(assetDirectory, uri)).toString('ascii', 1, 4)).toBe('PNG');
     }
     const levels = spec.id === 'hero-merchant' ? [0, 1, 2] : [1, 2];
@@ -147,123 +147,6 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       expect(count).toBeLessThan(lastCount);
       expect(count).toBeLessThan([30000, 12000, 3000][level]!);
       lastCount = count;
-    }
-  });
-
-  it('keeps both hands weighted to their working grips at each crew detail level', () => {
-    const binary = 28 + file.readUInt32LE(12);
-    const tiller = spec.id === coaster.id;
-    for (const role of ['Deckhand', 'Skipper']) {
-      const sailor = role === 'Deckhand';
-      const arm = sailor ? 3 : tiller ? 6 : 5;
-      for (const level of ['Near', 'Distant']) {
-        const name = role + level;
-        const mesh = document.meshes!.find((mesh) => mesh.name === name)!;
-        expect(mesh.primitives, name).toHaveLength(1);
-        const attrs = mesh.primitives[0]!.attributes;
-        const position = document.accessors![attrs.POSITION!]!;
-        const pose = document.accessors![attrs.COLOR_0!]!;
-        expect(position.componentType).toBe(5126);
-        expect(pose.componentType).toBe(5123);
-        expect(pose.normalized).toBe(true);
-        const xyz = document.bufferViews![position.bufferView!]!;
-        const rgba = document.bufferViews![pose.bufferView!]!;
-        const grips = [];
-        const joints = new Set<number>();
-        let elbow = false;
-        for (let i = 0; i < position.count; i++) {
-          const c = binary + (rgba.byteOffset ?? 0) + (pose.byteOffset ?? 0) + i * (rgba.byteStride ?? 8);
-          const joint = Math.round((file.readUInt16LE(c) * 10) / 65535);
-          joints.add(joint);
-          if (joint !== arm) continue;
-          const weight = file.readUInt16LE(c + 2) / 65535;
-          if (weight > 0.3 && weight < 0.6) elbow = true;
-          if (weight < 0.999) continue;
-          const p = binary + (xyz.byteOffset ?? 0) + (position.byteOffset ?? 0) + i * (xyz.byteStride ?? 12);
-          grips.push({ x: file.readFloatLE(p), y: file.readFloatLE(p + 4), z: file.readFloatLE(p + 8) });
-        }
-        expect(elbow, name).toBe(true);
-        if (!sailor) expect(joints.has(tiller ? 8 : 4), name).toBe(true);
-        // All hands use the same sweep and capstan pose, including on the coaster.
-        for (const side of [-1, 1]) {
-          const x = sailor ? side * 0.192 : tiller ? -0.066 + side * 0.108 : side * 0.46 * Math.SQRT1_2;
-          const y = sailor || tiller ? 1.05 : 1.04 + 0.46 * Math.SQRT1_2;
-          const z = sailor ? 0.3 : tiller ? 0.347 : 0.414;
-          expect(
-            grips.some((p) => Math.hypot(p.x - x, p.y - y, p.z - z) < 0.06),
-            name,
-          ).toBe(true);
-        }
-      }
-    }
-  });
-
-  it('keeps skipper dyes and removable parts on whole triangles with the correct pose and swatch', () => {
-    const binary = 28 + file.readUInt32LE(12);
-    function attribute(index: number, type: number, size: number) {
-      const field = document.accessors![index]!;
-      const view = document.bufferViews![field.bufferView!]!;
-      expect(field.componentType).toBe(type);
-      const start = binary + (view.byteOffset ?? 0) + (field.byteOffset ?? 0);
-      return (i: number) => start + i * (view.byteStride ?? size);
-    }
-    const vector = (p: number) => new Vector3(file.readFloatLE(p), file.readFloatLE(p + 4), file.readFloatLE(p + 8));
-    for (const mesh of document.meshes!.filter((m) => /^(Skipper|Deckhand)/.test(m.name!))) {
-      const skipper = mesh.name!.startsWith('Skipper');
-      const primitive = mesh.primitives[0]!;
-      const attrs = primitive.attributes;
-      const color = attribute(attrs.COLOR_0!, 5123, 8);
-      const position = attribute(attrs.POSITION!, 5126, 12);
-      const normal = attribute(attrs.NORMAL!, 5126, 12);
-      const uv = attribute(attrs.TEXCOORD_0!, 5126, 8);
-      const index = attribute(primitive.indices!, 5123, 2);
-      const count = document.accessors![attrs.POSITION!]!.count;
-      const vertices = Array.from({ length: count }, (_, i) => {
-        const joint = Math.round(file.readUInt16LE(color(i)) / 6553.5);
-        const blue = file.readUInt16LE(color(i) + 4);
-        const region = Math.round(blue / 6553.5);
-        if (Math.abs(blue - region * 6553.5) > 1) throw Error(`${mesh.name} invalid region at vertex ${i}`);
-        const swatch = Math.floor(file.readFloatLE(uv(i)) * 8);
-        // Hair occupies the upper band of the leather column, after the glTF V flip.
-        const hair = swatch === 5 && (1 - file.readFloatLE(uv(i) + 4)) * 4 > 0.55;
-        if (skipper && hair !== [4, 6, 7].includes(region))
-          throw Error(`${mesh.name} wrong hair swatch at vertex ${i}`);
-        return { joint, region, swatch, p: vector(position(i)), n: vector(normal(i)) };
-      });
-      const regions = new Set<number>();
-      const vertex = (i: number) => vertices[file.readUInt16LE(index(i))]!;
-      for (let i = 0; i < document.accessors![primitive.indices!]!.count; i += 3) {
-        const a = vertex(i),
-          b = vertex(i + 1),
-          c = vertex(i + 2);
-        if ([b, c].some((v) => v.region !== a.region || v.joint !== a.joint))
-          throw Error(`${mesh.name} changes joint or region within triangle ${i / 3}`);
-        const cross = Vector3.Cross(b.p.subtract(a.p), c.p.subtract(a.p));
-        if (!(Vector3.Dot(cross, a.n.add(b.n).add(c.n)) > 0))
-          throw Error(`${mesh.name} reversed or degenerate triangle ${i / 3}`);
-        regions.add(a.region);
-      }
-      expect(regions, mesh.name).toEqual(new Set(skipper ? [0, 1, 2, 3, 4, 5, 6, 7, 8] : [0]));
-      if (!skipper) continue;
-      const arm = spec.id === coaster.id ? 6 : 5;
-      // Coat includes sleeves. The cravat and cuffs stay ivory. All gold on the head goes with the hat.
-      const joints = [[], [1, arm], [1], [1, 2, arm], [2], [2], [2], [2], [2]];
-      const swatches = [[], [0], [4], [2], [5], [3, 6], [5], [5], [4]];
-      for (let region = 1; region <= 8; region++) {
-        const part = vertices.filter((v) => v.region === region);
-        expect(new Set(part.map((v) => v.joint)), mesh.name).toEqual(new Set(joints[region]));
-        expect(new Set(part.map((v) => v.swatch)), mesh.name).toEqual(new Set(swatches[region]));
-      }
-      expect(
-        vertices.filter((v) => v.joint === 2 && v.region === 0).every((v) => v.swatch === 5 || v.swatch === 7),
-      ).toBe(true);
-      expect(vertices.some((v) => v.region === 0 && v.swatch === 4 && v.p.y > 1.3)).toBe(true);
-      expect(vertices.some((v) => v.region === 2 && v.p.y < 1.04 && v.p.z > 0.14)).toBe(true);
-      expect(vertices.some((v) => v.region === 4 && v.p.y > 1.68)).toBe(true);
-      expect(vertices.some((v) => v.region === 3 && v.joint === 2 && v.p.y < 1.46 && v.p.z > 0.12)).toBe(true);
-      expect(vertices.some((v) => v.region === 4 && v.p.y < 1.6 && v.p.z > 0.1)).toBe(true);
-      expect(vertices.some((v) => v.region === 0 && v.joint === 2 && v.swatch === 7)).toBe(true);
-      expect(vertices.some((v) => v.region === 6 && v.p.y > 1.5 && v.p.z > 0.13)).toBe(true);
     }
   });
 
@@ -433,16 +316,18 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
     return hits;
   }
 
-  const workingStations = spec.crewStations.flatMap((at) => {
-    const path: (DeckStation & { stride?: number })[] =
+  const workingStations = spec.crewStations.flatMap((at, i) => {
+    const path: (DeckStation & { feet?: Stance['feet'] })[] =
       at.job === 'capstan'
         ? Array.from({ length: 24 }, (_, i) =>
             atHandspike(at, spec.anchors.capstan.z, spec.capstanDeck, (i * Math.PI) / 12),
           )
-        : [at];
+        : at.job === 'rail'
+          ? [at, ...[0.36, 0.52, ...(i > 4 ? [GIVE_WAY] : [])].map((room) => clearOfSweeps(at, spec.beamM, room))]
+          : [at];
     const patrol = createPatrol(spec.id, at, 0);
     if (patrol) {
-      for (let i = 0; i < 80; i++) path.push({ ...patrol(i * 0.25)! });
+      for (let i = 0; i < 80; i++) path.push(structuredClone(patrol(i * 0.25)!));
     }
     if (spec.id === trader.id) {
       for (let i = 0; i <= 50; i++) {
@@ -514,12 +399,13 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       for (const p of workingStations) {
         for (const mast of mastZ)
           expect(Math.hypot(p.x, p.z - (mast * spec.lengthM) / 30)).toBeGreaterThan((0.44 * spec.beamM) / 8 + 0.3);
-        const yaw = (p.yaw * Math.PI) / 180;
-        for (const foot of [-1, 1]) {
-          const advance = 0.078 + (p.stride ?? 0);
-          const x = p.x + foot * (0.153 * Math.cos(yaw) + advance * Math.sin(yaw));
-          const z = p.z + foot * (-0.153 * Math.sin(yaw) + advance * Math.cos(yaw));
+        const { port, starboard } = createStance().feet;
+        if (!p.feet) for (const side of [-1, 1]) plant(side < 0 ? port : starboard, p, side);
+        const { feet = { port, starboard } } = p;
+        for (const { x, z, y } of [feet.port, feet.starboard]) {
           const sole = p.y + (x - p.x) * p.slopeX + (z - p.z) * p.slopeZ;
+          // Swinging feet clear the deck by a few centimetres.
+          if (y > sole + 0.012) continue;
           const hits = surfaceHeights(faces, x, z).map((height) => height - sole);
           const where = `${mesh.name} ${p.job} foot at ${x.toFixed(2)},${z.toFixed(2)}`;
           expect(

@@ -1,132 +1,378 @@
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
+import { Constants } from '@babylonjs/core/Engines/constants';
+import { BoundingInfo } from '@babylonjs/core/Culling/boundingInfo';
+import { Buffer, VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import '@babylonjs/core/Meshes/thinInstanceMesh';
-import { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
-import type { CrewActivity, CrewInspection, CrewLod, RigState } from '@aos/contracts';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import type {
+  CrewActivity,
+  CrewInspection,
+  CrewLod,
+  RigState,
+  ShipVisualSpec,
+  SkipperLook,
+  Vec3,
+} from '@aos/contracts';
 import {
-  deckBalance,
-  boardingStation,
   atHandspike,
+  boardingStation,
+  boardingWalk,
+  clearOfSweeps,
+  crowded,
+  GIVE_WAY,
   crewActivity,
-  writeCrewPose,
+  deckBalance,
+  railPin,
   type CapstanDeck,
   type DeckStation,
 } from './crew';
-import type { SweepGrip } from './sweeps';
-import { CrewMaterial } from './crewMaterial';
-import type { SternLanterns } from './sternLanterns';
+import { castHand, dressCaptain, helmGear, TOOLS, writeDyes, type Outfit } from './crewCast';
+import { CREW_TEXELS, CrewMaterial } from './crewMaterial';
 import { createSailingWatch } from './crewPatrol';
-import { rushStation, writeRushPose } from './rushCrew';
+import * as poses from './crewPoses';
+import { createCrewShade } from './crewShade';
+import { copyStance, createStance, JOINT_FLOATS, joint, mixStance, solveFigure, type Stance } from './figure';
+import { ease, tread } from './gait';
+import { rushStation, rushWalk } from './rushCrew';
+import helm from './wardrobe.json';
+import type { SternLanterns } from './sternLanterns';
+import type { SweepGrip } from './sweeps';
 import { vesselPhase } from './cloth';
+import { musterCrew, VERTEX_BYTES, type Wardrobe } from './wardrobe';
 
-const stationTransform = new Matrix();
-function writeStation(matrices: Float32Array, i: number, p: DeckStation) {
-  const a = (p.yaw * Math.PI) / 180,
-    c = Math.cos(a),
-    s = Math.sin(a);
-  // Shear the soles onto the planking while preserving the standing height in ship space.
-  Matrix.FromValuesToRef(
-    c,
-    c * p.slopeX - s * p.slopeZ,
-    -s,
-    0,
-    0,
-    1,
-    0,
-    0,
-    s,
-    s * p.slopeX + c * p.slopeZ,
-    c,
-    0,
-    p.x,
-    p.y,
-    p.z,
-    1,
-    stationTransform,
-  );
-  stationTransform.copyToArray(matrices, i * 16);
+export interface CrewOptions {
+  readonly root: TransformNode;
+  readonly spec: ShipVisualSpec & { crewStations: readonly DeckStation[]; capstanDeck: CapstanDeck };
+  readonly wardrobe: Wardrobe;
+  /** Resolved address of crew-cloth.png. */
+  readonly clothUrl: string;
+  readonly vesselId: string;
+  readonly watch: ReadonlyMap<DeckStation, DeckStation>;
+  readonly captainAshore?: boolean;
+  readonly stern?: SternLanterns | undefined;
 }
 
-/** The skipper and helm share a draw. Restrict only the port copy's index buffer at load time. */
-function keepHelm(mesh: Mesh) {
-  const indices = mesh.getIndices();
-  const colors = mesh.getVerticesData('color');
-  const uv = mesh.getVerticesData('uv');
-  if (!indices || !colors || !uv) throw new Error(`Missing helm attributes on ${mesh.name}`);
-  const helm: number[] = [];
-  for (let i = 0; i < indices.length; i += 3) {
-    // crew.py assigns whole triangles to the wheel (4) or tiller (8).
-    // The oak post shares joint 0 with the boots, but uses the wood atlas column (7).
-    const vertex = indices[i]!;
-    const joint = Math.round(colors[vertex * 4]! * 10);
-    if (joint === 4 || joint === 8 || (joint === 0 && Math.floor(uv[vertex * 2]! * 8) === 7))
-      helm.push(vertex, indices[i + 1]!, indices[i + 2]!);
-  }
-  mesh.setIndices(helm);
+/** Seconds a man takes to leave one job for the next, before any steps. */
+const SETTLE_SEC = 0.42;
+/** At the distant band's range a 24th of a second of any movement is about a pixel. */
+const DISTANT_STEP_SEC = 1 / 24;
+
+interface Hand {
+  readonly station: DeckStation;
+  readonly seed: number;
+  readonly phase: number;
+  outfit: Outfit;
+  activity: CrewActivity;
+  /** What he does and what he came from, blended on the simulation clock. */
+  key: string;
+  readonly shown: Stance;
+  readonly before: Stance;
+  since: number;
+  settle: number;
+  readonly line: poses.Line;
 }
 
-export function createCrew(
-  meshes: AbstractMesh[],
-  stations: readonly DeckStation[],
-  spindleZ: number,
-  deck: CapstanDeck,
-  hull: string,
-  vesselId: string,
-  watch: ReadonlyMap<DeckStation, DeckStation>,
-  captainAshore = false,
-  stern?: SternLanterns,
+function turnTo(
+  yaw: number,
+  out: Float32Array,
+  offset: number,
+  at: Vec3,
+  from: readonly [number, number, number],
+  roll = 0,
 ) {
-  const material = meshes.find((m) => m.name === 'SkipperNear')?.material;
-  if (!(material instanceof PBRMaterial)) throw new Error('Missing deck figure material');
-  material.metallic = 0;
-  const figures = new CrewMaterial(material, stern);
-  const deckhands = stations.filter((p) => p.job !== 'captain');
-  const handPhases = deckhands.map((p, i) => vesselPhase(vesselId + p.job) + i * 2.39996);
-  const sailingWatch = createSailingWatch(hull, deckhands, handPhases);
-  const batches = (['full', 'simple'] as const).flatMap((lod) =>
-    [false, true].map((captain) => {
-      const name = (captain ? 'Skipper' : 'Deckhand') + (lod === 'full' ? 'Near' : 'Distant');
-      const mesh = meshes.find((m) => m.name === name);
-      if (!(mesh instanceof Mesh)) throw new Error(`Missing ${name}`);
-      const equipmentOnly = captain && captainAshore;
-      if (equipmentOnly) keepHelm(mesh);
-      const hands = captain ? stations.filter((p) => p.job === 'captain') : deckhands;
-      const matrices = new Float32Array(16 * hands.length);
-      const poses = new Float32Array(4 * hands.length);
-      const livery = new Float32Array(4 * hands.length);
-      hands.forEach((p, i) => {
-        livery[4 * i] = captain ? 3 : i % 3;
-        livery[4 * i + 2] = p.job === 'rail' ? 1 : 0;
-      });
-      const phases = captain ? [vesselPhase(vesselId + 'captain')] : handPhases;
-      hands.forEach((p, i) => writeStation(matrices, i, p));
-      mesh.setEnabled(false);
-      mesh.isPickable = false;
-      mesh.position.setAll(0);
-      mesh.thinInstanceSetBuffer('matrix', matrices, 16, captain);
-      mesh.thinInstanceSetBuffer('crewPose', poses, 4, false);
-      mesh.thinInstanceSetBuffer('crewLivery', livery, 4, false);
-      mesh.thinInstanceRefreshBoundingInfo();
-      const activities: CrewActivity[] = equipmentOnly ? [] : hands.map(() => 'idle');
-      return {
-        mesh,
-        equipmentOnly,
-        lod,
-        poses,
-        phases,
-        hands,
-        activities,
-        matrices,
-        livery,
-        lastAngle: 0,
-        boarding: false,
-        rowing: false,
-      };
-    }),
+  // A fitting stands square to the deck: turn about the mast axis, or about its own spindle.
+  const c = Math.cos(yaw),
+    s = Math.sin(yaw),
+    cr = Math.cos(roll),
+    sr = Math.sin(roll);
+  const m = [c * cr, c * sr, s, -sr, cr, 0, -s * cr, -s * sr, c];
+  for (let i = 0; i < 3; i++) {
+    for (let j = 0; j < 3; j++) out[offset + 4 * i + j] = m[3 * i + j]!;
+    out[offset + 4 * i + 3] =
+      [at.x, at.y, at.z][i]! - m[3 * i]! * from[0] - m[3 * i + 1]! * from[1] - m[3 * i + 2]! * from[2];
+  }
+}
+
+/** The watch on one ship: a sewn mesh for each camera band, posed through one small texture. */
+export function createCrew(options: CrewOptions) {
+  const { root, spec, wardrobe, vesselId, watch, captainAshore = false } = options;
+  const scene = root.getScene();
+  const tiller = spec.id === 'lateen-coaster';
+  const captainAt = spec.crewStations.find((p) => p.job === 'captain')!;
+  const spindle = spec.anchors.capstan!;
+  const deckhands = spec.crewStations.filter((p) => p.job !== 'captain');
+  const shipSeed = vesselPhase(vesselId) / (2 * Math.PI);
+  let look: SkipperLook | undefined;
+
+  const hands: Hand[] = [...deckhands, ...(captainAshore ? [] : [captainAt])].map((station, i) => {
+    const captain = station === captainAt;
+    const phase = captain ? vesselPhase(vesselId + 'captain') : vesselPhase(vesselId + station.job) + i * 2.39996;
+    let outfit = captain ? dressCaptain() : castHand(shipSeed, i);
+    if (!captain) {
+      const job = station.job === 'rail' || station.job === 'lookout' ? station.job : 'other';
+      outfit = { ...outfit, parts: [...outfit.parts, ...TOOLS[job]] };
+    }
+    return {
+      station,
+      seed: (phase / (2 * Math.PI)) % 1,
+      phase,
+      outfit,
+      activity: 'idle',
+      key: '',
+      shown: createStance(),
+      before: createStance(),
+      since: -Infinity,
+      settle: 0,
+      line: poses.createLine(),
+    };
+  });
+  const sailingWatch = createSailingWatch(
+    spec.id,
+    deckhands,
+    hands.slice(0, deckhands.length).map((h) => h.phase),
   );
+
+  // Rows: one a man, one for the helm, one for each deckhand's line.
+  const helmRow = hands.length,
+    lineRow = helmRow + 1;
+  const rows = lineRow + deckhands.length;
+  const texels = new Float32Array(rows * CREW_TEXELS * 4);
+  const rowAt = (row: number) => row * CREW_TEXELS * 4;
+  const outfits = () => [...hands.map((h) => h.outfit), helmGear(tiller)];
+  const paintRow = (row: number, who: Outfit) => writeDyes(texels, rowAt(row) + JOINT_FLOATS * helm.joints.length, who);
+  outfits().forEach((who, row) => paintRow(row, who));
+
+  const figures = RawTexture.CreateRGBATexture(
+    texels,
+    CREW_TEXELS,
+    rows,
+    scene,
+    false,
+    false,
+    Constants.TEXTURE_NEAREST_SAMPLINGMODE,
+    Constants.TEXTURETYPE_FLOAT,
+  );
+  figures.name = 'Crew poses';
+  const material = new PBRMaterial('Deck cloth', scene);
+  const cloth = new Texture(options.clothUrl, scene, false, false);
+  material.albedoTexture = cloth;
+  material.metallic = 0;
+  material.roughness = 0.88;
+  // Coat skirts and collars show their lining.
+  material.backFaceCulling = false;
+  material.twoSidedLighting = true;
+  const finish = new CrewMaterial(material, options.stern);
+  finish.figures = figures;
+
+  // Boarders cross to another deck, so the box reaches past this one.
+  const box = new BoundingInfo(
+    new Vector3(-spec.beamM * 1.6, 0, -0.56 * spec.lengthM),
+    new Vector3(spec.beamM * 1.6, captainAt.y + 3.4, 0.56 * spec.lengthM),
+  );
+  const bands = (['full', 'simple'] as const).map((lod) => {
+    const mesh = new Mesh(lod === 'full' ? 'CrewNear' : 'CrewDistant', scene);
+    mesh.parent = root;
+    mesh.material = material;
+    mesh.isPickable = false;
+    mesh.setEnabled(false);
+    return { lod, mesh, sewn: undefined as Buffer | undefined };
+  });
+  const shade = createCrewShade(scene, hands.length);
+  shade.mesh.parent = root;
+  shade.mesh.setBoundingInfo(box);
+  shade.mesh.setEnabled(false);
+
+  /** Traffic seldom comes near, so each band is sewn the first time it is seen. */
+  function sew(band: (typeof bands)[number]) {
+    if (band.sewn) return;
+    const { mesh } = band;
+    const { vertices, indices } = musterCrew(
+      wardrobe,
+      outfits(),
+      band.lod === 'simple',
+      deckhands.map((_, i) => lineRow + i),
+      helm.rope,
+    );
+    const engine = scene.getEngine();
+    const buffer = (band.sewn = new Buffer(engine, vertices, false, VERTEX_BYTES, false, false, true));
+    const attribute = (kind: string, offset: number, size: number, type: number, normalized: boolean) =>
+      mesh.setVerticesBuffer(
+        new VertexBuffer(engine, buffer, kind, {
+          stride: VERTEX_BYTES,
+          offset,
+          size,
+          type,
+          normalized,
+          useBytes: true,
+        }),
+      );
+    attribute(VertexBuffer.PositionKind, 0, 3, VertexBuffer.FLOAT, false);
+    attribute(VertexBuffer.NormalKind, 12, 3, VertexBuffer.BYTE, true);
+    attribute(VertexBuffer.UVKind, 16, 2, VertexBuffer.UNSIGNED_SHORT, true);
+    attribute('crewSkin', 20, 4, VertexBuffer.UNSIGNED_BYTE, false);
+    attribute('crewDress', 24, 4, VertexBuffer.UNSIGNED_BYTE, false);
+    mesh.setIndices(indices);
+    mesh.setBoundingInfo(box);
+  }
+  function unpick() {
+    for (const band of bands) {
+      band.mesh.geometry?.dispose();
+      band.sewn?.dispose();
+      band.sewn = undefined;
+    }
+  }
+  function dress(next: SkipperLook | undefined) {
+    if (next === look || captainAshore) return;
+    const captain = hands[hands.length - 1]!;
+    const cut = (who: Outfit) => who.parts.join() + who.female;
+    const outfit = dressCaptain(next);
+    if (cut(outfit) !== cut(captain.outfit)) unpick();
+    captain.outfit = outfit;
+    look = next;
+    paintRow(hands.length - 1, outfit);
+  }
+
+  const target = createStance();
+  const beat = { time: 0, seed: 0, calm: false, size: 1, brace: { x: 0, z: 0 }, wind: { x: 0, z: 0 } };
+  const feet = createStance().feet;
   let active: CrewLod = 'hidden';
+  let last = -Infinity;
+
+  /** Choose what one man does now and pose him for it. Returns the planks he stands on and his height above them. */
+  function work(
+    hand: Hand,
+    i: number,
+    rig: RigState,
+    angle: number,
+    grip: SweepGrip | undefined,
+    patrol: ReturnType<typeof sailingWatch>[number],
+  ): { key: string; on: DeckStation; leap: number } {
+    const { station, line } = hand;
+    const { calm, time } = beat;
+    const party = rig.boarding;
+    if (station.job === 'captain') {
+      hand.activity = calm ? 'idle' : 'helm';
+      poses.steer(target, station, beat, rig.rudder ?? 0, tiller, party?.rush?.bearingRad);
+      return { key: party?.rush ? 'hail' : 'helm', on: station, leap: 0 };
+    }
+    if (patrol) {
+      hand.activity = 'patrol';
+      poses.patrol(target, patrol, beat);
+      return { key: 'patrol', on: { ...patrol }, leap: 0 };
+    }
+    const atSweep = grip && grip.attendance > 0;
+    if (party?.rush && !atSweep) {
+      const on = rushStation(station, party, calm);
+      if (on) {
+        hand.activity = 'boarding';
+        const caught = party.rush.latchedSec !== undefined;
+        const { sec, steps } = rushWalk(station, party);
+        const age = calm ? sec : party.age;
+        const walk = tread(feet, (t) => rushStation(station, { ...party, age: t }, false)!, age, 0, sec, steps);
+        if (station.job === 'lookout') poses.signal(target, on, beat, caught, walk, feet);
+        else if (caught && station.job === 'capstan' && age >= sec) {
+          const yaw = (on.yaw * Math.PI) / 180;
+          poses.haul(
+            target,
+            on,
+            beat,
+            { x: on.x + 1.3 * Math.sin(yaw), y: on.y + 0.55, z: on.z + 1.3 * Math.cos(yaw) },
+            line,
+          );
+          return { key: 'grapnel', on, leap: 0 };
+        } else poses.board(target, on, beat, walk, age < sec ? feet : undefined, 0, caught ? 1 : 0.55);
+        return { key: 'rush', on: { ...on }, leap: 0 };
+      }
+    }
+    if (party && !party.rush && i < 4) {
+      hand.activity = 'boarding';
+      const on = boardingStation(station, party, i, calm);
+      const { start, sec, steps, leap } = boardingWalk(station, party, i, calm);
+      const running = !calm && party.age < start + sec;
+      const walk = running
+        ? tread(
+            feet,
+            (t) => boardingStation(station, { ...party, age: t }, i, false),
+            party.age,
+            start,
+            start + sec,
+            steps,
+          )
+        : undefined;
+      const crossing = calm ? 0 : Math.sin(Math.PI * leap);
+      poses.board(target, on, beat, walk, walk && feet, crossing, party.age > 2.6 ? 1 : 0.35);
+      return { key: 'boarding', on, leap: crossing > 0 || on.y > station.y + 1.2 ? crossing : 0 };
+    }
+    const damage = Math.max(rig.damageFraction ?? 0, rig.priorDamageFraction ?? 0);
+    const activity = (hand.activity = atSweep
+      ? 'rowing'
+      : crewActivity(
+          station.job,
+          time < (rig.haulUntilSec ?? -Infinity),
+          rig.weighRemainingSec !== undefined,
+          calm,
+          rig.netSide === Math.sign(station.x),
+          damage,
+          station.z < 0,
+        ));
+    const pin = station.job === 'rail' ? railPin(spec.id, station) : undefined;
+    switch (activity) {
+      case 'rowing': {
+        const seat = watch.get(station)!;
+        const from =
+          angle && station.job === 'capstan' ? atHandspike(station, spindle.z, spec.capstanDeck, angle) : station;
+        const route = (a: number) => sweepPassage(from, seat, grip!, a);
+        const on = route(grip!.attendance);
+        const steps = Math.max(2, Math.round(Math.hypot(grip!.x - from.x, grip!.z - from.z) / 0.55));
+        const walk = tread(feet, route, grip!.attendance, 0, 1, steps);
+        poses.row(target, on, beat, grip!, grip!.attendance, walk, feet);
+        return { key: 'rowing', on, leap: 0 };
+      }
+      case 'capstan': {
+        const route = (a: number) => atHandspike(station, spindle.z, spec.capstanDeck, -a);
+        const on = route(-angle);
+        const round = Math.hypot(station.x, station.z - spindle.z) * 2 * Math.PI;
+        const walk = tread(feet, route, -angle, 0, 2 * Math.PI, Math.round(round / 0.5));
+        poses.heave(target, on, beat, spindle, walk, feet);
+        return { key: 'capstan', on, leap: 0 };
+      }
+      case 'lookout':
+        poses.lookout(target, station, beat);
+        break;
+      case 'coiling': {
+        const aside = !!party && !party.rush && crowded(station, party);
+        const on = clearOfSweeps(station, spec.beamM, aside ? GIVE_WAY : 0.4);
+        poses.coil(target, on, beat, pin!, line);
+        return { key: aside ? 'aside' : activity, on, leap: 0 };
+      }
+      case 'hauling': {
+        const on = clearOfSweeps(station, spec.beamM, 0.52);
+        poses.haul(target, on, beat, pin!, line);
+        return { key: activity, on, leap: 0 };
+      }
+      case 'haul net': {
+        const on = clearOfSweeps(station, spec.beamM, 0.36);
+        poses.haulNet(target, on, beat, pin!, line);
+        return { key: activity, on, leap: 0 };
+      }
+      case 'securing': {
+        const on = clearOfSweeps(station, spec.beamM, 0.5);
+        poses.caulk(target, on, beat);
+        return { key: activity, on, leap: 0 };
+      }
+      default:
+        if (station.job === 'lookout') poses.lookout(target, station, beat);
+        else poses.standEasy(target, station, beat);
+    }
+    return { key: activity, on: station, leap: 0 };
+  }
+
   return {
+    /** For the ship's own lanterns, which light a fixed list of meshes. */
+    meshes: [...bands.map((b) => b.mesh), shade.mesh],
     update(
       lod: CrewLod,
       time: number,
@@ -138,127 +384,126 @@ export function createCrew(
       grips?: ReadonlyMap<DeckStation, SweepGrip>,
     ) {
       const recalled = calm || !!rig.boarding || !!grips || rig.weighRemainingSec !== undefined;
-      const damage = Math.max(rig.damageFraction ?? 0, rig.priorDamageFraction ?? 0);
       const patrols = sailingWatch(time, rig.sails, recalled, lod !== 'hidden');
       if (lod !== 'hidden') {
-        figures.balance = deckBalance(roll, pitch, calm);
-        figures.setSkipper(rig.skipper);
+        dress(rig.skipper);
+        for (const band of bands) if (band.lod === lod) sew(band);
       }
-      for (const batch of batches) {
-        if (lod !== active) batch.mesh.setEnabled(lod === batch.lod);
-        if (lod !== batch.lod || batch.equipmentOnly) continue;
-        const changeStations = !!rig.boarding || batch.boarding || !!grips || batch.rowing || angle !== batch.lastAngle;
-        let moved = changeStations;
-        for (const [i, p] of batch.hands.entries()) {
-          const phase = batch.phases[i]!;
-          const patrol = p.job !== 'captain' && patrols[i];
-          if (patrol) {
-            moved = true;
-            writeStation(batch.matrices, i, patrol);
-            batch.livery[i * 4] = i % 3;
-            batch.livery[i * 4 + 1] = patrol.stride;
-            batch.livery[i * 4 + 2] = -2;
-            batch.livery[i * 4 + 3] = patrol.lift;
-            batch.activities[i] = 'patrol';
-            writeCrewPose(batch.poses, i * 4, 'patrol', time, phase, 0, calm, undefined, patrol.walking);
-            continue;
-          }
-          if (batch.activities[i] === 'patrol' || batch.activities[i] === 'boarding') {
-            moved = true;
-            writeStation(batch.matrices, i, p);
-            batch.livery[i * 4] = i % 3;
-            batch.livery[i * 4 + 1] = 0;
-            batch.livery[i * 4 + 2] = p.job === 'rail' ? 1 : 0;
-            batch.livery[i * 4 + 3] = 0;
-          }
-          const party = rig.boarding;
-          const grip = grips?.get(p);
-          const atSweep = grip && grip.attendance > 0;
-          if (party?.rush && p.job !== 'captain' && !atSweep) {
-            const station = rushStation(p, party, calm);
-            if (station) {
-              writeStation(batch.matrices, i, station);
-              batch.livery[i * 4] = party.defenders ? 1 : 2;
-              batch.livery[i * 4 + 1] = station.stride;
-              batch.livery[i * 4 + 2] = station.stride || station.lift ? -2 : p.job === 'lookout' ? 0 : 1;
-              batch.livery[i * 4 + 3] = station.lift;
-              batch.activities[i] = 'boarding';
-              writeRushPose(batch.poses, i * 4, p.job, party.rush, time, phase, calm);
-              continue;
-            }
-          }
-          if (p.job !== 'captain' && party && !party.rush && i < 4) {
-            const station = boardingStation(p, party, i, calm);
-            writeStation(batch.matrices, i, station);
-            batch.livery[i * 4] = party.defenders ? 1 : 2;
-            batch.livery[i * 4 + 1] = calm ? 0 : Math.sin(time * 9 + phase);
-            batch.livery[i * 4 + 2] = -1;
-            batch.activities[i] = 'boarding';
-            writeCrewPose(batch.poses, i * 4, 'boarding', time, phase, 0, calm);
-            continue;
-          }
-          const activity = atSweep
-            ? 'rowing'
-            : crewActivity(
-                p.job,
-                time < (rig.haulUntilSec ?? -Infinity),
-                rig.weighRemainingSec !== undefined,
-                calm,
-                rig.netSide === Math.sign(p.x),
-                damage,
-                p.z < 0,
-              );
-          batch.activities[i] = activity;
-          if (changeStations && (watch.has(p) || p.job === 'capstan')) {
-            let station = angle && p.job === 'capstan' ? atHandspike(p, spindleZ, deck, angle) : p;
-            if (atSweep) {
-              const seat = watch.get(p)!;
-              const a = grip.attendance;
-              const turn = ((seat.yaw - station.yaw + 540) % 360) - 180;
-              const dx = grip.x - station.x,
-                dz = grip.z - station.z;
-              const landing = seat.y + seat.slopeX * (grip.x - seat.x) + seat.slopeZ * (grip.z - seat.z);
-              const climb = landing - station.y;
-              // Follow the sheer between the two known plank heights and tangent planes.
-              const startSlope = station.slopeX * dx + station.slopeZ * dz;
-              const endSlope = seat.slopeX * dx + seat.slopeZ * dz;
-              station = {
-                ...seat,
-                x: station.x + dx * a,
-                y: station.y + climb * a + a * (1 - a) * ((1 - a) * (startSlope - climb) + a * (climb - endSlope)),
-                z: station.z + dz * a,
-                yaw: station.yaw + turn * a,
-              };
-            }
-            writeStation(batch.matrices, i, station);
-            batch.livery[i * 4 + 2] = atSweep ? -1 : p.job === 'rail' ? 1 : 0;
-            batch.livery[i * 4 + 1] = atSweep
-              ? calm
-                ? 0
-                : Math.sin(grip.attendance * 15) * Math.sin(Math.PI * grip.attendance)
-              : angle && p.job === 'capstan'
-                ? Math.sin(4 * angle + phase)
-                : 0;
-          }
-          writeCrewPose(batch.poses, i * 4, activity, time, phase, rig.rudder ?? 0, calm, grip);
-          if (party?.rush && p.job === 'captain')
-            writeRushPose(batch.poses, i * 4, p.job, party.rush, time, phase, calm);
-        }
-        if (moved && batch.hands[0]?.job !== 'captain') {
-          batch.boarding = !!rig.boarding;
-          batch.mesh.thinInstanceBufferUpdated('matrix');
-          batch.mesh.thinInstanceBufferUpdated('crewLivery');
-          batch.lastAngle = angle;
-          batch.rowing = !!grips;
-        }
-        batch.mesh.thinInstanceBufferUpdated('crewPose');
+      const shown = lod === active;
+      if (!shown) {
+        for (const band of bands) band.mesh.setEnabled(band.lod === lod);
+        shade.mesh.setEnabled(lod === 'full');
       }
       active = lod;
+      if (lod === 'hidden') return;
+      if (lod === 'simple' && shown && !calm && time > last && time - last < DISTANT_STEP_SEC) return;
+      const breeze = Math.min(1.5, rig.apparentWindSpeedMs / 11);
+      beat.time = time;
+      beat.calm = calm;
+      beat.brace = deckBalance(roll, pitch, calm);
+      beat.wind.x = -Math.sin(rig.apparentWindRelRad) * breeze;
+      beat.wind.z = -Math.cos(rig.apparentWindRelRad) * breeze;
+      Object.assign(finish.wind, beat.wind, { clock: calm ? 0 : time % 1000 });
+      // A jump of the clock is a new scene, not a change of work.
+      const jumped = calm || time < last || time - last > 1;
+      last = time;
+      hands.forEach((hand, i) => {
+        beat.seed = hand.seed;
+        beat.size = hand.outfit.size;
+        hand.line.radius = 0;
+        const { key, on, leap } = work(hand, i, rig, angle, grips?.get(hand.station), patrols[i]);
+        if (key !== hand.key) {
+          hand.key = key;
+          hand.since = jumped ? -Infinity : time;
+          copyStance(hand.before, hand.shown);
+          const gap = Math.max(
+            Math.hypot(target.feet.port.x - hand.before.feet.port.x, target.feet.port.z - hand.before.feet.port.z),
+            Math.hypot(target.root.x - hand.before.root.x, target.root.z - hand.before.root.z),
+          );
+          hand.settle = SETTLE_SEC + Math.min(1.2, 0.9 * gap);
+        } else if (jumped) hand.since = -Infinity;
+        const t = (time - hand.since) / hand.settle;
+        if (t < 1) changeOver(hand.shown, hand.before, target, t);
+        else copyStance(hand.shown, target);
+        solveFigure(hand.shown, hand.outfit.size, texels, rowAt(i));
+        if (lod === 'full') shade.place(i, hand.shown, on, leap);
+        if (i < deckhands.length) {
+          const row = rowAt(lineRow + i);
+          const { nodes, radius } = hand.line;
+          nodes.forEach((p, k) => {
+            texels[row + 4 * k] = p.x;
+            texels[row + 4 * k + 1] = p.y;
+            texels[row + 4 * k + 2] = p.z;
+            texels[row + 4 * k + 3] = t < 1 ? radius * ease(0.6, 1, t) : radius;
+          });
+        }
+      });
+      poseHelm(rig.rudder ?? 0);
+      figures.update(texels);
+      if (lod === 'full') shade.upload();
     },
     inspect(): CrewInspection {
-      const shown = batches.filter((b) => b.mesh.isEnabled());
-      const activities = shown.flatMap((b) => b.activities);
-      return { lod: shown.length ? active : 'hidden', count: activities.length, activities };
+      const activities = active === 'hidden' ? [] : hands.map((h) => h.activity);
+      return { lod: active, count: activities.length, activities };
+    },
+    /** Solved joints of the men on deck, for tests. */
+    texels,
+    hands: hands as readonly Readonly<Pick<Hand, 'station' | 'outfit' | 'activity' | 'shown' | 'line'>>[],
+    dispose() {
+      unpick();
+      for (const band of bands) band.mesh.dispose();
+      shade.mesh.dispose(false, true);
+      figures.dispose();
+      material.dispose();
+      cloth.dispose();
     },
   };
+
+  function poseHelm(rudder: number) {
+    const row = rowAt(helmRow);
+    const at = (name: 'post' | 'wheel' | 'tiller') => row + JOINT_FLOATS * joint(name);
+    turnTo(0, texels, at('post'), captainAt, [0, 0, 0]);
+    const place = ([x, y, z]: number[]) => ({ x: captainAt.x + x!, y: captainAt.y + y!, z: captainAt.z + z! });
+    if (tiller) turnTo(-poses.TILLER_TRAVEL * rudder, texels, at('tiller'), place(helm.helm.pintle), [0, 0, 0]);
+    else turnTo(0, texels, at('wheel'), place(helm.helm.hub), [0, 0, 0], poses.WHEEL_TRAVEL * rudder);
+  }
+}
+
+/** Walk from the last station to the sweep, following the sheer between two known plank heights. */
+function sweepPassage(from: DeckStation, seat: DeckStation, grip: SweepGrip, a: number): DeckStation {
+  const turn = ((seat.yaw - from.yaw + 540) % 360) - 180;
+  const dx = grip.x - from.x,
+    dz = grip.z - from.z;
+  const landing = seat.y + seat.slopeX * (grip.x - seat.x) + seat.slopeZ * (grip.z - seat.z);
+  const climb = landing - from.y;
+  const startSlope = from.slopeX * dx + from.slopeZ * dz;
+  const endSlope = seat.slopeX * dx + seat.slopeZ * dz;
+  return {
+    ...seat,
+    x: from.x + dx * a,
+    y: from.y + climb * a + a * (1 - a) * ((1 - a) * (startSlope - climb) + a * (climb - endSlope)),
+    z: from.z + dz * a,
+    yaw: from.yaw + turn * a,
+  };
+}
+
+/** Step from one job to the next: the feet lift one after the other while the body leads. */
+function changeOver(out: Stance, a: Stance, b: Stance, t: number) {
+  mixStance(out, a, b, ease(0, 1, t));
+  // Both hands let go in between, so that a fist never flips from one bar to the next.
+  for (const side of ['left', 'right'] as const) out[side].hold *= (1 - 2 * ease(0, 1, t)) ** 2;
+  for (const [side, from, to] of [
+    ['port', 0, 0.6],
+    ['starboard', 0.4, 1],
+  ] as const) {
+    const p = a.feet[side],
+      q = b.feet[side],
+      foot = out.feet[side];
+    const u = ease(from, to, t);
+    const step = Math.hypot(q.x - p.x, q.z - p.z);
+    foot.x = p.x + (q.x - p.x) * u;
+    foot.z = p.z + (q.z - p.z) * u;
+    foot.y = p.y + (q.y - p.y) * u + 4 * u * (1 - u) * Math.min(0.09, 0.3 * step);
+    foot.pitch = p.pitch + (q.pitch - p.pitch) * u;
+  }
 }
