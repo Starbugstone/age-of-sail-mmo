@@ -111,7 +111,7 @@ export function useFactionSignals(
         signed(receipt.change) +
         ' reputation · ' +
         silver(receipt.silverMinor) +
-        ' earned. ' +
+        ' earned. Fleet standing · ' +
         allegiance(receipt.reputation) +
         '.';
       retry.value = undefined;

@@ -11,7 +11,8 @@ use App\Movement\Json;
 
 /**
  * @phpstan-type Standing array{sequence:int,reputation:int,paid:int,appliedAtMs:int,recent:list<array{targetId:int,appliedAtMs:int}>}
- * @phpstan-type Terms array{access:array<string,list<string>>,rangeM:int,cooldownMs:int,sameShipMs:int,paidPerDay:int,trust:int,bonusMinor:int,actions:array<string,array{target:string,access:string,reputation:int,silverMinor:int,trusted?:string}>}
+ * @phpstan-type Side 'Pirates'|'Neutral'|'Merchants'
+ * @phpstan-type Terms array{access:array<string,list<string>>,hostile:array<string,list<string>>,member:int,rangeM:int,cooldownMs:int,sameShipMs:int,paidPerDay:int,trust:int,bonusMinor:int,actions:array<string,array{target:string,access:string,reputation:int,silverMinor:int,trusted?:string}>}
  */
 final class SignalRules
 {
@@ -24,24 +25,58 @@ final class SignalRules
     {
         /** @var Terms $terms */
         $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
+        $strongest = max(0, ...array_map(static fn (array $action): int => abs($action['reputation']), array_values($terms['actions'])));
+        // One signal may leave a side, but never carry a member straight into the other one.
+        if ($terms['member'] < 1 || $terms['trust'] < $terms['member'] || 2 * $terms['member'] <= $strongest) {
+            throw new \LogicException('Invalid faction standing steps.');
+        }
         $this->terms = $terms;
     }
 
     public function admits(string $access, int $reputation): bool
     {
-        $faction = $reputation < 0 ? 'Pirates' : 'Merchants';
+        return in_array($this->side($reputation), $this->terms['access'][$access] ?? [], true);
+    }
 
-        return in_array($faction, $this->terms['access'][$access] ?? [], true);
+    /** The side a fleet belongs to. Between the two member steps it belongs to neither.
+     * @return Side
+     */
+    public function side(int $reputation): string
+    {
+        return match (true) {
+            $reputation <= -$this->terms['member'] => 'Pirates',
+            $reputation >= $this->terms['member'] => 'Merchants',
+            default => 'Neutral',
+        };
+    }
+
+    /** Whether NPC crews of a faction treat this fleet as a rival: challenges, tolls and refused news. */
+    public function hostile(string $crew, int $reputation): bool
+    {
+        return in_array($this->side($reputation), $this->terms['hostile'][$crew] ?? [], true);
+    }
+
+    /** Only a Merchant fleet and a Pirate fleet are opposed. A neutral fleet deals with everyone. */
+    public function opposed(int $one, int $other): bool
+    {
+        $sides = [$this->side($one), $this->side($other)];
+
+        return $sides[0] !== $sides[1] && !in_array('Neutral', $sides, true);
     }
 
     /** The standing label the game shows for a reputation (frontend/apps/ocean-lab/src/atlas/factions.ts). */
     public function allegiance(int $reputation): string
     {
-        if ($reputation < 0) {
-            return $reputation <= -$this->terms['trust'] ? 'Pirates · Trusted' : 'Pirates';
+        $side = $this->side($reputation);
+        if ('Neutral' !== $side) {
+            return $side.(abs($reputation) >= $this->terms['trust'] ? ' · Trusted' : '');
         }
 
-        return $reputation >= $this->terms['trust'] ? 'Merchants · Trusted' : 'Merchants · Neutral';
+        return $side.match ($reputation <=> 0) {
+            -1 => ' · Leaning Pirate',
+            0 => '',
+            1 => ' · Leaning Merchant',
+        };
     }
 
     public function historyLimit(): int

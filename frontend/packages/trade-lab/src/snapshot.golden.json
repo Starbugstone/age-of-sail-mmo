@@ -41,7 +41,7 @@
     },
     "piracy": {
       "reputation": 0,
-      "faction": "Merchants",
+      "faction": "Neutral",
       "standing": "Neutral",
       "targets": []
     },
@@ -163,7 +163,7 @@
     },
     "piracy": {
       "reputation": 0,
-      "faction": "Merchants",
+      "faction": "Neutral",
       "standing": "Neutral",
       "targets": []
     },
@@ -384,7 +384,7 @@
     },
     "piracy": {
       "reputation": 0,
-      "faction": "Merchants",
+      "faction": "Neutral",
       "standing": "Neutral",
       "targets": []
     },
@@ -506,7 +506,7 @@
     },
     "piracy": {
       "reputation": 0,
-      "faction": "Merchants",
+      "faction": "Neutral",
       "standing": "Neutral",
       "targets": []
     },
@@ -643,7 +643,7 @@
     },
     "piracy": {
       "reputation": 0,
-      "faction": "Merchants",
+      "faction": "Neutral",
       "standing": "Neutral",
       "targets": []
     },
@@ -839,7 +839,7 @@
     },
     "piracy": {
       "reputation": 0,
-      "faction": "Merchants",
+      "faction": "Neutral",
       "standing": "Neutral",
       "targets": []
     },

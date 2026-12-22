@@ -10,6 +10,7 @@ use App\Duel\Orders as DuelOrders;
 use App\Economy\CommandAborted;
 use App\Economy\InvalidInput;
 use App\Entity\User;
+use App\Faction\SignalRules;
 use App\Faction\SignalService;
 use App\Faction\TollService;
 use App\Guest\GuestSession;
@@ -81,9 +82,9 @@ final class MovementController
     }
 
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
-    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, TollService $tolls, Orders $orders): JsonResponse
+    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, SignalRules $factions, TollService $tolls, Orders $orders): JsonResponse
     {
-        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $tolls, $orders): array {
+        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $factions, $tolls, $orders): array {
             $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement);
             $duelling = in_array($reply['duel']['phase'] ?? '', ['countdown', 'fighting'], true);
             if (null !== $actor->userId && !isset($reply['kraken']['pollMs']) && !$duelling) {
@@ -91,7 +92,7 @@ final class MovementController
                     $orders->settle($settlement);
                 }
                 $reply['standing'] = $signals->standing($actor->userId);
-                if (null !== $actor->captainId && $reply['standing']['reputation'] >= 0) {
+                if (null !== $actor->captainId && $factions->hostile('Pirates', $reply['standing']['reputation'])) {
                     $reply['toll'] = $tolls->poll($actor->userId, $actor->captainId, $body->epoch, $contacts, $reply['serverTimeMs']);
                 }
             }

@@ -100,8 +100,9 @@ function commit(choice: MerchantOption) {
         <p
           v-if="
             pending.action !== 'bribe' &&
-            trade.piracy.reputation >= 0 &&
-            trade.piracy.reputation < (pending.action === 'attack' ? piracy.penalty : piracy.menace.penalty)
+            trade.piracy.faction !== 'Pirates' &&
+            trade.piracy.reputation - (pending.action === 'attack' ? piracy.penalty : piracy.menace.penalty) <=
+              -piracy.member
           "
         >
           This makes you a pirate.

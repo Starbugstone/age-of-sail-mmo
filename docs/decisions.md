@@ -18,6 +18,17 @@ The maintainer came across a fort with nothing to do there and asked to dock and
 | Needs | Shown only as the fleet last saw them. | A captain has to call to learn what a place lacks. |
 | Hostile forts | Left out. The `closed` list in the shared data already refuses a ship with a reason. | Faction control can use the same refusal later. |
 
+## 2026-12-22 — A fleet starts neutral
+
+The maintainer asked that a fleet start at 0, move towards the Pirates below it and towards the Merchants above it, and that the standing belong to the entire fleet. Before, a score of 0 already counted as Merchant. The steps and rules below are implementation choices made to meet that request.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Steps | Neutral from −14 to +14 with a leaning label on each side of 0, member at ±15, trusted at ±25. | One bold signal from 0 joins a side, a small favour only leans. No single signal crosses from one side to the other. [Steps](piracy.md#fleet-standing-steps) |
+| New players | A neutral fleet keeps what a score of 0 allowed before, including merchant news, and may also sell a convoy route to pirates. Pirates still demand tolls from it. | Starting out is no harder than before, and both directions are open from the first signal. |
+| Market notes | Neutral fleets exchange notes with everyone. Only Merchants and Pirates refuse each other. | This widens the rule of 2026-12-17, which allowed notes only within one faction. |
+| Existing fleets | Scores stay as stored, without a migration. | A fleet from −14 to −1 is now neutral: merchants talk to it again, escorts leave it alone and pirates demand tolls from it. |
+
 ## 2026-12-22 — A sea worth stopping to look at
 
 The maintainer asked for water that impresses a player at first sight, without slowing the weaker graphics presets. These choices follow from that request.

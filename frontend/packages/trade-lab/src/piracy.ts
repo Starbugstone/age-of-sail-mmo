@@ -1,4 +1,5 @@
 import type { Vec2 } from '@aos/contracts';
+import { member, trust } from '@shared/data/economy/factions.json';
 import { MAX_MINOR, type TradeLabData } from './data';
 import { formatMoney, holdSpaceUnits, withUnits, type Refusal, type ShipReading, type TradeLabSave } from './rules';
 import { condition } from './shipyard';
@@ -10,6 +11,7 @@ export const piracy = {
   hullCost: 8,
   penalty: 25,
   recovery: 15,
+  member,
   limit: 100,
   cooldownSec: 180,
   trade: { buyMinor: 280, sellMinor: 220 },
@@ -49,7 +51,10 @@ export function piracySnapshot(
   capacityKg: number,
 ) {
   const { reputation } = save.captain;
-  const standing = reputation < 0 ? 'Pirate' : reputation >= 25 ? 'Trusted' : 'Neutral';
+  // The same steps as the Mediterranean fleet standing. Between the member steps the captain is on neither side.
+  const faction = reputation <= -member ? 'Pirates' : reputation >= member ? 'Merchants' : 'Neutral';
+  const standing =
+    faction === 'Pirates' ? 'Pirate' : reputation >= trust ? 'Trusted' : faction === 'Merchants' ? 'Merchant' : faction;
   const unavailable = save.encounter
     ? 'Finish the pursuit first.'
     : save.dockedAt || save.cast || ship.anchored
@@ -133,7 +138,6 @@ export function piracySnapshot(
     ]);
     return [{ ...merchant, pos: { ...target.pos }, rangeM, cooldownSec, damaged, reason: attack.reason, options }];
   });
-  const faction = reputation < 0 ? 'Pirates' : 'Merchants';
   return { reputation, faction, standing, targets };
 }
 

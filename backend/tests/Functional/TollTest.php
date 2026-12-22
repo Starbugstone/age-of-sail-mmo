@@ -249,6 +249,17 @@ final class TollTest extends WebCase
         self::assertNull($patrols->crews($ship, $fleet, -136459, $at));
     }
 
+    public function testAPatrolTollsNeutralFleetsAndSparesOnlyItsMembers(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sail();
+        $this->db()->executeStatement("INSERT INTO fleet_standing (user_id,reputation,paid,signal_sequence,applied_at_ms,recent) SELECT user_id,-15,0,0,0,'[]' FROM captain");
+        self::assertNull($this->poll());
+        $this->db()->executeStatement('UPDATE fleet_standing SET reputation = -14');
+        $this->poll();
+        self::assertSame('open', $this->db()->fetchOne('SELECT status FROM pirate_toll'));
+    }
+
     public function testDockedPirateAndOffline(): void
     {
         static::mockTime('2026-12-13 12:00:00 UTC');
@@ -260,7 +271,7 @@ final class TollTest extends WebCase
         self::assertNull($this->poll());
         $this->db()->executeStatement('UPDATE movement_actor SET town_walk = NULL');
         $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', 110122, '$.start.z', -209138)");
-        $this->db()->executeStatement("INSERT INTO fleet_standing (user_id,reputation,paid,signal_sequence,applied_at_ms,recent) SELECT user_id,-1,0,0,0,'[]' FROM captain");
+        $this->db()->executeStatement("INSERT INTO fleet_standing (user_id,reputation,paid,signal_sequence,applied_at_ms,recent) SELECT user_id,-15,0,0,0,'[]' FROM captain");
         self::assertNull($this->poll());
         $this->db()->executeStatement('UPDATE fleet_standing SET reputation = 0');
         $this->moveToIonian((int) $this->db()->fetchOne('SELECT id FROM movement_actor'));
