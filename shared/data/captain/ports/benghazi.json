@@ -1,7 +1,6 @@
 {
   "plan": "steps",
   "mirror": true,
-  "style": "courtyard",
   "civic": "dome",
   "harbour": "mole",
   "slope": "level",

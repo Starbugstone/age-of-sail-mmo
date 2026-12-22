@@ -1,7 +1,6 @@
 {
   "plan": "courts",
   "mirror": false,
-  "style": "courtyard",
   "civic": "loggia",
   "harbour": "mole",
   "slope": "level",

@@ -2,7 +2,6 @@
   "plan": "crescent",
   "mirror": false,
   "counters": ["tavern", "inventory", "market"],
-  "style": "ochre",
   "civic": "tower",
   "harbour": "fortified",
   "slope": "steep",

@@ -1,7 +1,8 @@
 import { districtFor, districts } from '../port/district';
 import type { Town } from './chart';
 import { regionOf } from './regionalEvents';
-import { localStyle, styles, type Palette } from './townStyles';
+import { regionalStyle } from './regions';
+import { styles, type Palette } from './townStyles';
 
 // The shape of a town without its shipping: light enough for the terrain worker, which draws
 // the same waterfront small and far away.
@@ -30,16 +31,14 @@ export function townForm(town: Town) {
   const streets = districtFor(town.id);
   const profile = districts.ports[town.id];
   const region = regionOf(town.id);
-  const style = streets.style ?? (region === 'italian-adriatic' ? 'adriatic' : localStyle(town.country));
+  const style = streets.style ?? regionalStyle(town);
   const harbour =
     profile?.harbour ??
-    (style === 'lagoon'
-      ? 'lagoon'
-      : streets.name === 'gate' || streets.name === 'bastion'
-        ? 'fortified'
-        : town.rank === 4 && streets.name !== 'arsenal' && streets.name !== 'hill'
-          ? 'beach'
-          : 'mole');
+    (streets.name === 'gate' || streets.name === 'bastion'
+      ? 'fortified'
+      : town.rank === 4 && streets.name !== 'arsenal' && streets.name !== 'hill'
+        ? 'beach'
+        : 'mole');
   const slope =
     profile?.slope ??
     (harbour === 'lagoon'
@@ -65,5 +64,7 @@ export function townPalette(town: Town, style: ReturnType<typeof townForm>['styl
     banner: tint(paint.banner),
     tiles: tint(paint.tiles),
     copper: tint(paint.copper),
+    ...(paint.stone && { stone: tint(paint.stone) }),
+    ...(paint.plaster && { plaster: paint.plaster.map(tint) }),
   };
 }

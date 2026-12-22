@@ -1,6 +1,7 @@
 import { tau, type Masonry } from '../port/masonry';
 import type { Style } from '../port/district';
 import { cypress, flag, iron, panel, timber } from './townArchitecture';
+import { manners } from './regions';
 import { mix, occlusion, type Palette } from './townStyles';
 
 /**
@@ -677,7 +678,7 @@ export function fort(s: Stand, r: number, corners: number) {
 export function temple(s: Stand, along: number, standing: number) {
   const { m, ground } = s;
   // Honey-coloured limestone in Magna Graecia, white marble round the Aegean.
-  const gold = s.style === 'ochre' ? 0xe2c08c : 0xefe6d2;
+  const gold = s.style === 'sicilian' || s.style === 'tyrrhenian' ? 0xe2c08c : 0xefe6d2;
   const pitch = 3.7,
     w = 5 * pitch,
     l = (along - 1) * pitch,
@@ -774,7 +775,7 @@ export function temple(s: Stand, along: number, standing: number) {
 /** One nave, a bell tower and, where the coast builds so, a dome. `size` scales the parish. */
 export function church(s: Stand, w: number, l: number, foot: number) {
   const { m, palette: p } = s;
-  const white = s.style === 'island';
+  const white = s.style === 'aegean';
   const wall = white ? lime : p.plaster[1]!;
   const h = w * 0.82;
   shell(m, wall, w, l, foot, h, 0.97, 0.7);
@@ -848,7 +849,7 @@ const asleepLess = (s: Stand) => s.seed > 0.3;
 /** Whitewashed prayer hall. Square minarets in the west, round ones under a lead cone in the east. */
 export function mosque(s: Stand, foot: number) {
   const { m, palette: p } = s;
-  const west = s.style === 'courtyard';
+  const west = manners[s.style].lime;
   const w = 13,
     h = west ? 6.4 : 8.4,
     wall = west ? lime : p.stone;
@@ -961,7 +962,7 @@ export function koubba({ m, lod }: Stand, foot: number) {
  * latticed sails on a western one; the canvas is furled on some. */
 export function windmill(s: Stand, foot: number) {
   const { m, palette: p } = s;
-  const jibs = s.style === 'island' || s.style === 'straits';
+  const jibs = manners[s.style].mill === 'jib';
   const sides = s.lod === 0 ? 14 : 8;
   const wall = jibs ? lime : p.plaster[1]!;
   drum(
@@ -1023,7 +1024,7 @@ export function windmill(s: Stand, foot: number) {
 /** Walls round a court, cells against them, a domed church in the middle and one high tower. */
 export function monastery(s: Stand, size: number) {
   const { m, palette: p, ground } = s;
-  const white = s.style === 'island';
+  const white = s.style === 'aegean';
   const wall = mix(p.stone, 0xbfa784, 0.35);
   const w = size,
     l = size * 0.8;
@@ -1151,11 +1152,11 @@ export function farm(s: Stand, w: number, l: number, foot: number) {
 
 export function chapel(s: Stand, w: number, l: number, foot: number) {
   const { m, palette: p } = s;
-  const white = s.style === 'island' || s.style === 'courtyard';
+  const white = manners[s.style].lime;
   const wall = white ? lime : p.plaster[1]!,
     h = 4.6;
   shell(m, wall, w, l, foot, h, 0.99, 0.74);
-  if (s.style === 'island' && s.seed > 0.4) {
+  if (s.style === 'aegean' && s.seed > 0.4) {
     slab(m, wall, 0, 0, w + 0.2, l + 0.2, h, h + 0.4);
     m.turn(
       wall,

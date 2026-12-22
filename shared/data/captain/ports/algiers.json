@@ -2,7 +2,6 @@
   "plan": "courts",
   "mirror": true,
   "counters": ["tavern", "inventory", "market"],
-  "style": "courtyard",
   "civic": "loggia",
   "harbour": "mole",
   "slope": "steep",

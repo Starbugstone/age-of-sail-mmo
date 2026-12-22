@@ -32,7 +32,7 @@ it('keeps moorings near the coast and identical after moving the terrain tile', 
     outerQuay(
       m,
       { center: { x: offset, z: 0 }, colors, heights },
-      { x: -offset, z: 0, headingRad: 0, rank: 1, halfWidth: 106, palette: styles.lagoon },
+      { x: -offset, z: 0, headingRad: 0, rank: 1, halfWidth: 106, palette: styles.venetian },
     );
     return m.data('render').positions!;
   }
@@ -53,7 +53,7 @@ it('keeps moorings near the coast and identical after moving the terrain tile', 
 
 it('bakes weed and salt into the facing course within the six faces of one block', () => {
   const m = new Masonry();
-  tideCourse(m, styles.lagoon.paving, 0, 0.74, -1.23, 4, 0.91, 0.5, 0.85);
+  tideCourse(m, styles.venetian.paving, 0, 0.74, -1.23, 4, 0.91, 0.5, 0.85);
   const { positions, colors, indices } = m.data('render');
   expect(indices).toHaveLength(36);
   // Lower edge, top of weed, top of salt, dry stone.

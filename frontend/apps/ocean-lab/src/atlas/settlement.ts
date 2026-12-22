@@ -2,8 +2,9 @@ import type { Vec2 } from '@aos/contracts';
 import { districts, type Style } from '../port/district';
 import { pigment, smooth } from './coastalCover';
 import { distance, ports } from './geography';
-import { townForm } from './townForm';
-import { districtExtent } from './townStyles';
+import { faithOf, manners } from './regions';
+import { townForm, townPalette } from './townForm';
+import { districtExtent, styles, type Palette } from './townStyles';
 
 /**
  * Where the towns grow and what stands between them. Everything here is placed in chart
@@ -56,6 +57,8 @@ export interface Building extends Vec2 {
   /** One draw in [0, 1) that belongs to the building. */
   seed: number;
   style: Style;
+  /** The town it belongs to, whose own colours it takes. Country buildings have none. */
+  town?: string;
   /** Drawn on Low and up, on Medium and up, or on High only. */
   tier: 0 | 1 | 2;
 }
@@ -65,6 +68,7 @@ export interface Curtain {
   a: Vec2;
   b: Vec2;
   style: Style;
+  town: string;
 }
 
 export interface Tree extends Vec2 {
@@ -100,6 +104,20 @@ export function styleOf(town: Port['town']): Style {
   return style;
 }
 const styled = new Map<string, Style>();
+
+/** The colours of a town, the same on the hill as on the quay. */
+export function paletteOf(town: Port['town']): Palette {
+  let palette = painted.get(town.id);
+  if (!palette) painted.set(town.id, (palette = townPalette(town, styleOf(town))));
+  return palette;
+}
+const painted = new Map<string, Palette>();
+const byId = new Map(ports.map((p) => [p.town.id, p.town]));
+/** The colours of a building: those of its town, or of the region in open country. */
+export function coloursOf({ town, style }: { town?: string; style: Style }) {
+  const home = town === undefined ? undefined : byId.get(town);
+  return home ? paletteOf(home) : styles[style];
+}
 
 /** Points in square buckets, for "is anything within r of here". */
 class Neighbours<T extends Vec2> {
@@ -223,7 +241,7 @@ function valleyRoad(land: Land, port: Port, bearing: number, length: number) {
  * Venice never had one: the lagoon was its wall. */
 export function walled(town: Port['town']) {
   const profile = districts.ports[town.id];
-  if (!growth.wall[town.rank as 1] || styleOf(town) === 'lagoon' || profile?.harbour === 'lagoon') return false;
+  if (!growth.wall[town.rank as 1] || profile?.harbour === 'lagoon') return false;
   return town.rank === 1 || profile?.harbour === 'fortified' || roll(Number(town.id.slice(3)), town.rank, 0x77) < 0.42;
 }
 
@@ -274,15 +292,37 @@ function townWall(land: Land, port: Port, roads: Vec2[][], buildings: Building[]
       const cut = 7 / span,
         t = distance(a, gate) / span;
       const at = (k: number) => ({ x: a.x + (b.x - a.x) * k, z: a.z + (b.z - a.z) * k });
-      curtains.push({ a, b: at(t - cut), style }, { a: at(t + cut), b, style });
-      buildings.push({ kind: 'gate', ...gate, yaw, w: 15, l: 9, floors: 3, seed: roll(id, i, 0x67), style, tier: 0 });
-    } else curtains.push({ a, b, style });
+      curtains.push({ a, b: at(t - cut), style, town: town.id }, { a: at(t + cut), b, style, town: town.id });
+      buildings.push({
+        kind: 'gate',
+        ...gate,
+        yaw,
+        w: 15,
+        l: 9,
+        floors: 3,
+        seed: roll(id, i, 0x67),
+        style,
+        town: town.id,
+        tier: 0,
+      });
+    } else curtains.push({ a, b, style, town: town.id });
     gates.add(i).add((i + 1) % sides);
   }
   for (const i of gates) {
     const p = corners[i]!;
     const yaw = atan2(port.x - p.x, port.z - p.z);
-    buildings.push({ kind: 'bastion', ...p, yaw, w: 13, l: 13, floors: 3, seed: roll(id, i, 0x68), style, tier: 0 });
+    buildings.push({
+      kind: 'bastion',
+      ...p,
+      yaw,
+      w: 13,
+      l: 13,
+      floors: 3,
+      seed: roll(id, i, 0x68),
+      style,
+      town: town.id,
+      tier: 0,
+    });
   }
   return { curtains, radius };
 }
@@ -295,7 +335,7 @@ function civicBuildings(port: Port, lots: Building[], land: Land) {
     s = sin(port.headingRad);
   const reach = [0, 500, 325, 253, 150][rank]!;
   const chosen: Building[] = [];
-  const muslim = ['courtyard', 'straits'].includes(styleOf(port.town)) && !['IL', 'PS', 'ES', 'IT'].includes(country);
+  const muslim = faithOf(country) === 'sunni';
   function crown(lot: Building, kind: BuildingKind) {
     lot.kind = kind;
     lot.tier = 0;
@@ -369,7 +409,19 @@ function harbourLight(land: Land, port: Port, lights: readonly Vec2[], style: St
     best = score;
     const back = gradient(land.shore, x, z, 16);
     const yaw = atan2(back.x, back.z);
-    found = { kind: 'beacon', x, z, yaw, w: 14, l: 9, floors: 3, seed: roll(id, 7, 0xb2), style, tier: 0 };
+    found = {
+      kind: 'beacon',
+      x,
+      z,
+      yaw,
+      w: 14,
+      l: 9,
+      floors: 3,
+      seed: roll(id, 7, 0xb2),
+      style,
+      town: port.town.id,
+      tier: 0,
+    };
   }
   return found;
 }
@@ -474,6 +526,7 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
         floors,
         seed,
         style,
+        town: town.id,
         tier: 0,
         rankOrder: draw / max(0.001, chance),
       });
@@ -551,8 +604,6 @@ const countryCell = 620;
 const watchCell = 1700;
 const beachCell = 900;
 
-const mills = new Set(['GR', 'ES', 'TR', 'CY', 'MT']);
-
 /** How much of the horizon around a point is water: near one on the tip of a cape. */
 export function exposure(land: Land, x: number, z: number, r = 260) {
   let wet = 0;
@@ -626,11 +677,11 @@ export function createSettlements(land: Land, lights: readonly Vec2[] = []) {
       const lonely = here.range > 5200;
       if (pick > 0.3 && (slope > 0.2 || (lonely && pick < 0.6)))
         return [{ ...base, kind: 'fold', w: 22, l: 16, floors: 1, tier: seed < 0.5 ? 0 : 1 }];
-      const maghreb = here.style === 'courtyard' && !['IL', 'ES', 'IT', 'MT'].includes(here.country);
+      const maghreb = faithOf(here.country) === 'sunni' && here.style !== 'ottoman';
       // Hermitages and shrines take the slopes that no farmer wants.
       if (pick < 0.17 || slope > 0.2)
         return [{ ...base, kind: maghreb ? 'koubba' : 'chapel', w: maghreb ? 6 : 7, l: maghreb ? 6 : 11, floors: 1 }];
-      if (pick < 0.29 && h > 7 && (mills.has(here.country) || here.style === 'ochre'))
+      if (pick < 0.29 && h > 7 && manners[here.style].mill)
         return [{ ...base, kind: 'windmill', w: 7, l: 7, floors: 2 }];
       if (pick > 0.8 && slope < 0.18) return hamlet(i, j, base, maghreb);
       return [{ ...base, kind: 'farm', w: 13 + 4 * seed, l: 8.5, floors: 2 }];

@@ -2,7 +2,6 @@
   "plan": "riva",
   "mirror": true,
   "counters": ["tavern", "inventory", "market"],
-  "style": "straits",
   "civic": "loggia",
   "harbour": "mole",
   "slope": "steep",

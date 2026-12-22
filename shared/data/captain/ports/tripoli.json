@@ -2,7 +2,6 @@
   "plan": "arsenal",
   "mirror": false,
   "counters": ["tavern", "market", "inventory"],
-  "style": "courtyard",
   "civic": "loggia",
   "harbour": "fortified",
   "slope": "rolling",

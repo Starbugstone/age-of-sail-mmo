@@ -1,7 +1,6 @@
 {
   "plan": "gate",
   "mirror": false,
-  "style": "adriatic",
   "civic": "tower",
   "harbour": "fortified",
   "slope": "steep",

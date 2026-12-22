@@ -1,7 +1,6 @@
 {
   "plan": "bastion",
   "mirror": true,
-  "style": "island",
   "civic": "loggia",
   "harbour": "fortified",
   "slope": "rolling",

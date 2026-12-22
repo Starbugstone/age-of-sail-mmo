@@ -3,7 +3,24 @@ import catalogue from '@shared/data/captain/districts.json';
 import { stops, type Stop, type StreetPlan } from './paths';
 
 export type Use = Exclude<Stop['id'], 'board'>;
-export type Style = 'lagoon' | 'riviera' | 'ochre' | 'island' | 'straits' | 'courtyard' | 'adriatic';
+/** The building tradition of a stretch of coast. `atlas/regions.ts` gives each town its own. */
+export type Style =
+  | 'venetian'
+  | 'ligurian'
+  | 'provencal'
+  | 'catalan'
+  | 'andalusian'
+  | 'tyrrhenian'
+  | 'sicilian'
+  | 'maltese'
+  | 'dalmatian'
+  | 'aegean'
+  | 'hellenic'
+  | 'ottoman'
+  | 'levantine'
+  | 'maghrebi'
+  | 'tunisian'
+  | 'egyptian';
 type Civic = 'belfry' | 'tower' | 'loggia' | 'dome';
 const civicNames: Record<Civic, string> = {
   belfry: 'Bell tower',
@@ -59,7 +76,8 @@ export interface Configuration {
   slope?: 'level' | 'rolling' | 'steep';
   /** From port to starboard as seen by an arriving captain. */
   fronts?: [Frontage, Frontage];
-  paint?: { shutter: string; banner: string; tiles: string; copper: string };
+  /** Colours of this city where they differ from its region. */
+  paint?: { shutter: string; banner: string; tiles: string; copper: string; stone?: string; plaster?: string[] };
   landmark?: {
     mesh: string;
     name: string;

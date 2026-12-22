@@ -1,7 +1,6 @@
 {
   "plan": "bastion",
   "mirror": false,
-  "style": "adriatic",
   "civic": "loggia",
   "harbour": "fortified",
   "slope": "steep",

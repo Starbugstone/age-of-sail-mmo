@@ -2,7 +2,6 @@
   "plan": "riva",
   "mirror": true,
   "counters": ["market", "tavern", "inventory"],
-  "style": "courtyard",
   "civic": "loggia",
   "harbour": "fortified",
   "slope": "steep",
