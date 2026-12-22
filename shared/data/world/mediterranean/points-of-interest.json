@@ -1,0 +1,1188 @@
+{
+  "version": 1,
+  "places": [
+    {
+      "id": "lanterna-genova",
+      "name": "Lanterna of Genoa",
+      "kind": "lighthouse",
+      "form": "landmark",
+      "pos": {
+        "x": -531342,
+        "z": 712002
+      },
+      "lat": 44.40457,
+      "lon": 8.90472,
+      "size": 76,
+      "style": "riviera",
+      "town": "gn-3176219",
+      "lampM": 52,
+      "blurb": "Genoa's light since the Middle Ages, rebuilt in 1543 at about 76 metres. It is among the tallest lighthouses in the world.",
+      "accuracy": "Drawn as the town landmark behind the quay, 3.5 km from its real place.",
+      "source": "https://en.wikipedia.org/wiki/Lighthouse_of_Genoa"
+    },
+    {
+      "id": "fanale-livorno",
+      "name": "Fanale of Livorno",
+      "kind": "lighthouse",
+      "form": "round",
+      "pos": {
+        "x": -412744,
+        "z": 617134
+      },
+      "lat": 43.54378,
+      "lon": 10.29483,
+      "size": 47,
+      "style": "ochre",
+      "blurb": "A light tower raised by the Republic of Pisa from 1303, to replace the one lost on the Meloria shoals in 1284.",
+      "accuracy": "Published position.",
+      "source": "https://it.wikipedia.org/wiki/Fanale_di_Livorno"
+    },
+    {
+      "id": "lanterna-montorsoli",
+      "name": "Lanterna of San Raineri",
+      "kind": "lighthouse",
+      "form": "square",
+      "pos": {
+        "x": 50308,
+        "z": 21540
+      },
+      "lat": 38.1935,
+      "lon": 15.5735,
+      "size": 42,
+      "style": "ochre",
+      "blurb": "Giovanni Montorsoli's light on the hook of land that shelters Messina, built in the middle of the 16th century.",
+      "accuracy": "Position within about 200 m. Sources give dates from 1547 to 1557.",
+      "source": "https://fondoambiente.it/luoghi/lanterna-del-montorsoli-e-i-suoi-bastioni-"
+    },
+    {
+      "id": "porto-pi",
+      "name": "Porto Pi Light",
+      "kind": "lighthouse",
+      "form": "square",
+      "pos": {
+        "x": -1085670,
+        "z": 172396
+      },
+      "lat": 39.54865,
+      "lon": 2.62365,
+      "size": 38,
+      "style": "ochre",
+      "blurb": "A light has guided ships into Palma since about 1300. It moved to this tower early in the 17th century.",
+      "accuracy": "Published position. Sources give 1613 or 1617 for the move.",
+      "source": "https://en.wikipedia.org/wiki/Porto_P%C3%AD_Lighthouse"
+    },
+    {
+      "id": "barcelona-llum",
+      "name": "Port Light of Barcelona",
+      "kind": "lighthouse",
+      "form": "square",
+      "pos": {
+        "x": -1124167,
+        "z": 375950
+      },
+      "lat": 41.3772,
+      "lon": 2.1848,
+      "size": 25,
+      "style": "ochre",
+      "blurb": "Barcelona's harbour light, in service from 1772. The tower still stands as the port's clock tower.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://www.barcelona.cat/en/coneixbcn/pics/la-torre-del-rellotge-95034082600"
+    },
+    {
+      "id": "planier",
+      "name": "Planier Light",
+      "kind": "lighthouse",
+      "form": "round",
+      "pos": {
+        "x": -856964,
+        "z": 578714
+      },
+      "lat": 43.19865,
+      "lon": 5.23084,
+      "size": 15,
+      "style": "riviera",
+      "blurb": "A fire tower was first built on this low islet off Marseille in 1320. A round stone tower replaced it in 1774.",
+      "accuracy": "Published position. Drawn as the round tower of 1774.",
+      "source": "https://en.wikipedia.org/wiki/Planier_Light"
+    },
+    {
+      "id": "st-elmo-light",
+      "name": "Saint Elmo Light",
+      "kind": "lighthouse",
+      "form": "castle",
+      "pos": {
+        "x": -42194,
+        "z": -233516
+      },
+      "lat": 35.9023,
+      "lon": 14.519,
+      "size": 26,
+      "style": "island",
+      "blurb": "The light of Fort Saint Elmo, the star fort that commands the mouths of Marsamxett and the Grand Harbour.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Fort_Saint_Elmo"
+    },
+    {
+      "id": "ahirkapi",
+      "name": "Ahırkapı Light",
+      "kind": "lighthouse",
+      "form": "round",
+      "pos": {
+        "x": 1226821,
+        "z": 334665
+      },
+      "lat": 41.00633,
+      "lon": 28.98543,
+      "size": 26,
+      "style": "straits",
+      "blurb": "Ships bound for the Bosphorus round this light below the old palace. The first tower here dates from 1755.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Ah%C4%B1rkap%C4%B1_Lighthouse"
+    },
+    {
+      "id": "fenerbahce",
+      "name": "Fenerbahçe Light",
+      "kind": "lighthouse",
+      "form": "square",
+      "pos": {
+        "x": 1230911,
+        "z": 330410
+      },
+      "lat": 40.96811,
+      "lon": 29.03206,
+      "size": 20,
+      "style": "straits",
+      "blurb": "The headland is named after its light: fener is a lighthouse, bahçe a garden.",
+      "accuracy": "Published position. The present tower is from the 19th century. An earlier light on the headland is assumed.",
+      "source": "https://en.wikipedia.org/wiki/Fenerbah%C3%A7e_Lighthouse"
+    },
+    {
+      "id": "chania-light",
+      "name": "Harbour Light of Chania",
+      "kind": "lighthouse",
+      "form": "round",
+      "pos": {
+        "x": 790992,
+        "z": -276112
+      },
+      "lat": 35.51955,
+      "lon": 24.01666,
+      "size": 21,
+      "style": "island",
+      "blurb": "The Venetians built the first light at the mouth of this Cretan harbour. Only its base survives under the present tower.",
+      "accuracy": "Published position. Moved 40 m to dry land in the game coastline. Drawn whole, as an earlier light on the Venetian base.",
+      "source": "https://en.wikipedia.org/wiki/Chania_Lighthouse"
+    },
+    {
+      "id": "rhodes-st-nicholas",
+      "name": "Fort of Saint Nicholas",
+      "kind": "lighthouse",
+      "form": "castle",
+      "pos": {
+        "x": 1160378,
+        "z": -172401
+      },
+      "lat": 36.4513,
+      "lon": 28.228,
+      "size": 24,
+      "style": "island",
+      "blurb": "The Knights of Rhodes built this tower on the harbour mole between 1464 and 1467. A light was added in the 17th century.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://www.ancient-history-sites.com/sites/fort-of-saint-nicholas/"
+    },
+    {
+      "id": "penon-algiers",
+      "name": "Light of the Peñón",
+      "kind": "lighthouse",
+      "form": "castle",
+      "pos": {
+        "x": -1046618,
+        "z": -135004
+      },
+      "lat": 36.78724,
+      "lon": 3.06884,
+      "size": 30,
+      "style": "courtyard",
+      "blurb": "The Spanish fortified this islet in 1510 and lost it to Barbarossa about 1529. Its ruins carry the light tower of Algiers.",
+      "accuracy": "Published position. Sources differ on the year of the tower.",
+      "source": "https://en.wikipedia.org/wiki/Pe%C3%B1%C3%B3n_of_Algiers"
+    },
+    {
+      "id": "maidens-tower",
+      "name": "Maiden's Tower",
+      "kind": "watchtower",
+      "form": "square",
+      "pos": {
+        "x": 1228681,
+        "z": 336385
+      },
+      "lat": 41.02117,
+      "lon": 29.00425,
+      "size": 18,
+      "style": "straits",
+      "blurb": "A small tower on a rock at the southern entrance of the Bosphorus. A tower was first built here in 1110.",
+      "accuracy": "Published position. Moved 220 m to dry land in the game coastline. Its rock is not in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Maiden%27s_Tower"
+    },
+    {
+      "id": "sant-andrea",
+      "name": "Fort Sant'Andrea",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": -229695,
+        "z": 827617
+      },
+      "lat": 45.43433,
+      "lon": 12.38167,
+      "size": 42,
+      "style": "lagoon",
+      "blurb": "Michele Sanmicheli's sea fort, built in the middle of the 16th century to close the Lido entrance to Venice.",
+      "accuracy": "Published position. Moved 30 m to dry land in the game coastline.",
+      "source": "https://it.wikipedia.org/wiki/Forte_di_Sant%27Andrea"
+    },
+    {
+      "id": "torre-serpe",
+      "name": "Torre del Serpe",
+      "kind": "watchtower",
+      "form": "round",
+      "pos": {
+        "x": 307485,
+        "z": 238434
+      },
+      "lat": 40.14188,
+      "lon": 18.50525,
+      "size": 12,
+      "style": "ochre",
+      "blurb": "A ruined lookout on the cliffs of Otranto, which bears a serpent on its coat of arms.",
+      "accuracy": "Published position.",
+      "source": "https://it.wikipedia.org/wiki/Torre_del_Serpe"
+    },
+    {
+      "id": "mortella",
+      "name": "Mortella Tower",
+      "kind": "watchtower",
+      "form": "round",
+      "pos": {
+        "x": -503789,
+        "z": 524894
+      },
+      "lat": 42.715,
+      "lon": 9.25694,
+      "size": 13,
+      "style": "ochre",
+      "blurb": "A Genoese tower of the 16th century. Its stand against British warships in 1794 inspired the Martello towers.",
+      "accuracy": "Published position. Moved 20 m to dry land in the game coastline.",
+      "source": "https://fr.wikipedia.org/wiki/Tour_de_la_Mortella"
+    },
+    {
+      "id": "parata",
+      "name": "Parata Tower",
+      "kind": "watchtower",
+      "form": "round",
+      "pos": {
+        "x": -560686,
+        "z": 433623
+      },
+      "lat": 41.89528,
+      "lon": 8.60833,
+      "size": 13,
+      "style": "ochre",
+      "blurb": "A Genoese tower on a rocky point at the western end of the Gulf of Ajaccio.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Torra_di_a_Parata"
+    },
+    {
+      "id": "torre-truglia",
+      "name": "Torre Truglia",
+      "kind": "watchtower",
+      "form": "round",
+      "pos": {
+        "x": -137384,
+        "z": 362289
+      },
+      "lat": 41.25448,
+      "lon": 13.43386,
+      "size": 13,
+      "style": "ochre",
+      "blurb": "A coastal tower on the point below Sperlonga.",
+      "accuracy": "Published position.",
+      "source": "https://it.wikipedia.org/wiki/Torre_Truglia"
+    },
+    {
+      "id": "torre-astura",
+      "name": "Torre Astura",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": -196032,
+        "z": 379445
+      },
+      "lat": 41.408,
+      "lon": 12.765,
+      "size": 30,
+      "style": "ochre",
+      "blurb": "A sea tower and fort on what the ancients knew as the island of Astura.",
+      "accuracy": "Published position. Moved 70 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Torre_Astura"
+    },
+    {
+      "id": "comino",
+      "name": "Saint Mary's Tower",
+      "kind": "watchtower",
+      "form": "square",
+      "pos": {
+        "x": -58800,
+        "z": -221861
+      },
+      "lat": 36.007,
+      "lon": 14.3297,
+      "size": 17,
+      "style": "island",
+      "blurb": "Built on Comino in 1618, one of six Wignacourt towers watching the Maltese coast.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://en.wikipedia.org/wiki/Saint_Mary%27s_Tower"
+    },
+    {
+      "id": "ghallis",
+      "name": "Għallis Tower",
+      "kind": "watchtower",
+      "form": "square",
+      "pos": {
+        "x": -48786,
+        "z": -228011
+      },
+      "lat": 35.953,
+      "lon": 14.444,
+      "size": 11,
+      "style": "island",
+      "blurb": "Completed in 1658, the second of the De Redin towers that passed signals round Malta.",
+      "accuracy": "Position within about 200 m. Moved 140 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/G%C4%A7allis_Tower"
+    },
+    {
+      "id": "torre-horadada",
+      "name": "Torre de la Horadada",
+      "kind": "watchtower",
+      "form": "round",
+      "pos": {
+        "x": -1382245,
+        "z": -14688
+      },
+      "lat": 37.86806,
+      "lon": -0.75722,
+      "size": 13,
+      "style": "ochre",
+      "blurb": "A watchtower against corsairs. The fishing town beside it took its name.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Torre_de_la_Horadada"
+    },
+    {
+      "id": "sounion",
+      "name": "Temple of Poseidon",
+      "kind": "temple",
+      "form": "13",
+      "pos": {
+        "x": 791646,
+        "z": -38940
+      },
+      "lat": 37.6502,
+      "lon": 24.02455,
+      "size": 0.5,
+      "style": "island",
+      "blurb": "The marble columns of Cape Sounion, raised to the god of the sea in the 5th century BC.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Temple_of_Poseidon,_Sounion"
+    },
+    {
+      "id": "selinunte",
+      "name": "Temples of Selinunte",
+      "kind": "temple",
+      "form": "15",
+      "pos": {
+        "x": -190820,
+        "z": -46354
+      },
+      "lat": 37.5836,
+      "lon": 12.8247,
+      "size": 0.45,
+      "style": "ochre",
+      "blurb": "The fallen temples of a Greek city on the south-western coast of Sicily.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Selinunte"
+    },
+    {
+      "id": "capo-colonna",
+      "name": "Capo Colonna",
+      "kind": "ruin",
+      "form": "column",
+      "pos": {
+        "x": 193447,
+        "z": 114277
+      },
+      "lat": 39.02656,
+      "lon": 17.20524,
+      "size": 8,
+      "style": "ochre",
+      "blurb": "One Doric column still stands from the temple of Hera Lacinia. The cape is named after it.",
+      "accuracy": "Published position. More columns stood in earlier centuries.",
+      "source": "https://en.wikipedia.org/wiki/Capo_Colonna"
+    },
+    {
+      "id": "paestum",
+      "name": "Temples of Paestum",
+      "kind": "temple",
+      "form": "14",
+      "pos": {
+        "x": 463,
+        "z": 269642
+      },
+      "lat": 40.42222,
+      "lon": 15.00528,
+      "size": 0.97,
+      "style": "ochre",
+      "blurb": "Three Greek temples in the Doric order, on the plain south of Salerno.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Paestum"
+    },
+    {
+      "id": "aphaia",
+      "name": "Temple of Aphaia",
+      "kind": "temple",
+      "form": "12",
+      "pos": {
+        "x": 748555,
+        "z": -27366
+      },
+      "lat": 37.75417,
+      "lon": 23.53333,
+      "size": 0.7,
+      "style": "island",
+      "blurb": "A Doric temple on the island of Aegina, dedicated to the goddess Aphaia.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Temple_of_Aphaia"
+    },
+    {
+      "id": "side-apollo",
+      "name": "Ruins of Side",
+      "kind": "temple",
+      "form": "11",
+      "pos": {
+        "x": 1437382,
+        "z": -137370
+      },
+      "lat": 36.7657,
+      "lon": 31.3855,
+      "size": 0.3,
+      "style": "straits",
+      "blurb": "A classical port of Pamphylia, with marble columns at the tip of its peninsula.",
+      "accuracy": "Position within about 200 m. Moved 40 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Side,_Turkey"
+    },
+    {
+      "id": "assos",
+      "name": "Temple of Assos",
+      "kind": "temple",
+      "form": "13",
+      "pos": {
+        "x": 994492,
+        "z": 165620
+      },
+      "lat": 39.48778,
+      "lon": 26.33694,
+      "size": 0.3,
+      "style": "straits",
+      "blurb": "Doric ruins on the rock above the ancient harbour of Assos, looking across to Lesbos.",
+      "accuracy": "Published position. Columns drawn standing are a painter’s liberty.",
+      "source": "https://en.wikipedia.org/wiki/Assos"
+    },
+    {
+      "id": "knidos",
+      "name": "Ruins of Knidos",
+      "kind": "temple",
+      "form": "11",
+      "pos": {
+        "x": 1085552,
+        "z": -146283
+      },
+      "lat": 36.68583,
+      "lon": 27.375,
+      "size": 0.3,
+      "style": "straits",
+      "blurb": "A Greek city between two harbours, at the end of the Datça peninsula.",
+      "accuracy": "Published position. Moved 10 m to dry land in the game coastline. Columns drawn standing are a painter’s liberty.",
+      "source": "https://en.wikipedia.org/wiki/Knidos"
+    },
+    {
+      "id": "delos",
+      "name": "Ruins of Delos",
+      "kind": "temple",
+      "form": "13",
+      "pos": {
+        "x": 900996,
+        "z": -67535
+      },
+      "lat": 37.39333,
+      "lon": 25.27111,
+      "size": 0.35,
+      "style": "island",
+      "blurb": "A small island at the heart of the Cyclades, sacred to the Greeks as the birthplace of Apollo.",
+      "accuracy": "Published position. Columns drawn standing are a painter’s liberty.",
+      "source": "https://en.wikipedia.org/wiki/Delos"
+    },
+    {
+      "id": "leptis",
+      "name": "Leptis Magna",
+      "kind": "ruin",
+      "form": "columns",
+      "pos": {
+        "x": -62233,
+        "z": -596768
+      },
+      "lat": 32.63917,
+      "lon": 14.29056,
+      "size": 9,
+      "style": "courtyard",
+      "blurb": "A Punic and Roman city at the mouth of the Wadi Lebda, long half buried in sand.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Leptis_Magna"
+    },
+    {
+      "id": "sabratha",
+      "name": "Ruins of Sabratha",
+      "kind": "ruin",
+      "form": "columns",
+      "pos": {
+        "x": -220663,
+        "z": -578252
+      },
+      "lat": 32.8055,
+      "lon": 12.4845,
+      "size": 9,
+      "style": "courtyard",
+      "blurb": "The westernmost of the three cities that gave Tripolitania its name.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://en.wikipedia.org/wiki/Sabratha"
+    },
+    {
+      "id": "tipasa",
+      "name": "Ruins of Tipasa",
+      "kind": "ruin",
+      "form": "columns",
+      "pos": {
+        "x": -1100952,
+        "z": -156745
+      },
+      "lat": 36.59194,
+      "lon": 2.44944,
+      "size": 7,
+      "style": "courtyard",
+      "blurb": "A Roman colony of Mauretania, on low cliffs between groves and the sea.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Tipasa"
+    },
+    {
+      "id": "caesarea",
+      "name": "Aqueduct of Caesarea",
+      "kind": "ruin",
+      "form": "aqueduct",
+      "pos": {
+        "x": 1745275,
+        "z": -610751
+      },
+      "lat": 32.513,
+      "lon": 34.8935,
+      "size": 11,
+      "style": "courtyard",
+      "blurb": "An aqueduct along the beach brought water to the Roman capital of Judaea.",
+      "accuracy": "Position within about 200 m. Moved 200 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Caesarea_Maritima"
+    },
+    {
+      "id": "brindisi-columns",
+      "name": "Columns of Brindisi",
+      "kind": "ruin",
+      "form": "columns-2",
+      "pos": {
+        "x": 258462,
+        "z": 293985
+      },
+      "lat": 40.6409,
+      "lon": 17.9464,
+      "size": 17,
+      "style": "ochre",
+      "blurb": "Two Roman columns marked the harbour of Brindisi. One of them fell in 1528.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://it.wikipedia.org/wiki/Colonne_romane_di_Brindisi"
+    },
+    {
+      "id": "lerins",
+      "name": "Lérins Abbey",
+      "kind": "monastery",
+      "pos": {
+        "x": -697604,
+        "z": 612971
+      },
+      "lat": 43.50639,
+      "lon": 7.0475,
+      "size": 44,
+      "style": "riviera",
+      "blurb": "Monks have lived on the island of Saint-Honorat since the 5th century.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/L%C3%A9rins_Abbey"
+    },
+    {
+      "id": "san-fruttuoso",
+      "name": "San Fruttuoso Abbey",
+      "kind": "monastery",
+      "pos": {
+        "x": -510959,
+        "z": 703142
+      },
+      "lat": 44.3164,
+      "lon": 9.1752,
+      "size": 34,
+      "style": "riviera",
+      "blurb": "A Romanesque abbey in a hidden cove between Camogli and Portofino, under the patronage of the Doria family.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/San_Fruttuoso_Abbey"
+    },
+    {
+      "id": "simonopetra",
+      "name": "Simonopetra",
+      "kind": "monastery",
+      "pos": {
+        "x": 811033,
+        "z": 243760
+      },
+      "lat": 40.18972,
+      "lon": 24.24556,
+      "size": 42,
+      "style": "island",
+      "blurb": "The monastery of Simon's Rock, on a cliff of Mount Athos.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Simonopetra"
+    },
+    {
+      "id": "vatopedi",
+      "name": "Vatopedi",
+      "kind": "monastery",
+      "pos": {
+        "x": 808499,
+        "z": 257892
+      },
+      "lat": 40.31667,
+      "lon": 24.21667,
+      "size": 56,
+      "style": "island",
+      "blurb": "One of the great monasteries of Mount Athos, on its northern shore.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Vatopedi"
+    },
+    {
+      "id": "esphigmenou",
+      "name": "Esphigmenou",
+      "kind": "monastery",
+      "pos": {
+        "x": 801602,
+        "z": 261901
+      },
+      "lat": 40.35269,
+      "lon": 24.13805,
+      "size": 46,
+      "style": "island",
+      "blurb": "An Athonite monastery at the edge of the sea, dedicated to the Ascension.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Esphigmenou"
+    },
+    {
+      "id": "tremiti",
+      "name": "Abbey of the Tremiti",
+      "kind": "monastery",
+      "pos": {
+        "x": 44549,
+        "z": 458843
+      },
+      "lat": 42.1205,
+      "lon": 15.508,
+      "size": 42,
+      "style": "adriatic",
+      "blurb": "A fortified abbey on the Tremiti Islands, which the ancients called the islands of Diomedes.",
+      "accuracy": "Position within about 200 m. Moved 150 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Tremiti_Islands"
+    },
+    {
+      "id": "rethymno",
+      "name": "Fortezza of Rethymno",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": 830818,
+        "z": -292527
+      },
+      "lat": 35.3722,
+      "lon": 24.4711,
+      "size": 64,
+      "style": "island",
+      "blurb": "The citadel of Rethymno, built by the Venetians in the 16th century and taken by the Ottomans in 1646.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://en.wikipedia.org/wiki/Fortezza_of_Rethymno"
+    },
+    {
+      "id": "spinalonga",
+      "name": "Spinalonga",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": 941957,
+        "z": -300842
+      },
+      "lat": 35.2975,
+      "lon": 25.73806,
+      "size": 48,
+      "style": "island",
+      "blurb": "A fortified island at the mouth of the Gulf of Elounda in Crete.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Spinalonga"
+    },
+    {
+      "id": "souda",
+      "name": "Fort of Souda",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": 802826,
+        "z": -279525
+      },
+      "lat": 35.489,
+      "lon": 24.152,
+      "size": 44,
+      "style": "island",
+      "blurb": "An islet fortress guarding the great anchorage of Souda Bay.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Souda_(island)"
+    },
+    {
+      "id": "frangokastello",
+      "name": "Frangokastello",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 810031,
+        "z": -313694
+      },
+      "lat": 35.18205,
+      "lon": 24.23414,
+      "size": 32,
+      "style": "island",
+      "blurb": "A square medieval castle alone on the south coast of Crete.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Frangokastello"
+    },
+    {
+      "id": "corfu-old",
+      "name": "Old Fortress of Corfu",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": 432466,
+        "z": 180682
+      },
+      "lat": 39.623,
+      "lon": 19.93,
+      "size": 58,
+      "style": "adriatic",
+      "blurb": "The Venetian fortress on the promontory where the old town of Corfu began.",
+      "accuracy": "Published position. Moved 10 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Old_Fortress,_Corfu"
+    },
+    {
+      "id": "methoni",
+      "name": "Castle of Methoni",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": 588128,
+        "z": -131870
+      },
+      "lat": 36.8154,
+      "lon": 21.7045,
+      "size": 56,
+      "style": "island",
+      "blurb": "A medieval fortress that fills the whole cape at the south-western corner of the Peloponnese.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Methoni_Castle"
+    },
+    {
+      "id": "trinitat",
+      "name": "Castell de la Trinitat",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": -1036534,
+        "z": 472815
+      },
+      "lat": 42.24735,
+      "lon": 3.18379,
+      "size": 36,
+      "style": "ochre",
+      "blurb": "With the citadel of Roses, it defended the northern shore of the Gulf of Roses.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Castell_de_la_Trinitat"
+    },
+    {
+      "id": "peniscola",
+      "name": "Castle of Peñíscola",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": -1280025,
+        "z": 262592
+      },
+      "lat": 40.35889,
+      "lon": 0.40806,
+      "size": 42,
+      "style": "ochre",
+      "blurb": "A castle on a crag that is almost an island.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Peniscola_Castle"
+    },
+    {
+      "id": "collioure",
+      "name": "Royal Castle of Collioure",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": -1045266,
+        "z": 503794
+      },
+      "lat": 42.52556,
+      "lon": 3.08458,
+      "size": 42,
+      "style": "riviera",
+      "blurb": "A great castle with its feet on the beach, a few miles north of the Spanish border.",
+      "accuracy": "Published position. Moved 30 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Ch%C3%A2teau_Royal_de_Collioure"
+    },
+    {
+      "id": "aragonese",
+      "name": "Aragonese Castle",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": -90812,
+        "z": 304096
+      },
+      "lat": 40.7318,
+      "lon": 13.9647,
+      "size": 50,
+      "style": "ochre",
+      "blurb": "A fortress on a volcanic islet, tied to Ischia by a long stone bridge.",
+      "accuracy": "Published position. Moved 10 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Aragonese_Castle"
+    },
+    {
+      "id": "kilitbahir",
+      "name": "Kilitbahir",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 998230,
+        "z": 239078
+      },
+      "lat": 40.14766,
+      "lon": 26.37956,
+      "size": 42,
+      "style": "straits",
+      "blurb": "One of a pair of castles that close the narrows of the Dardanelles.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Kilitbahir_Castle"
+    },
+    {
+      "id": "rumeli-hisari",
+      "name": "Rumeli Hisarı",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 1233021,
+        "z": 343391
+      },
+      "lat": 41.08472,
+      "lon": 29.05611,
+      "size": 56,
+      "style": "straits",
+      "blurb": "The strait-cutter: an Ottoman fortress on the European bank of the Bosphorus.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Rumelihisar%C4%B1"
+    },
+    {
+      "id": "bodrum",
+      "name": "Castle of Saint Peter",
+      "kind": "fort",
+      "form": "5",
+      "pos": {
+        "x": 1090327,
+        "z": -107794
+      },
+      "lat": 37.03167,
+      "lon": 27.42944,
+      "size": 48,
+      "style": "straits",
+      "blurb": "The Knights of Saint John built this castle at Bodrum from 1402 onwards.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Bodrum_Castle"
+    },
+    {
+      "id": "kizkalesi",
+      "name": "Maiden's Castle",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 1679694,
+        "z": -171805
+      },
+      "lat": 36.45639,
+      "lon": 34.14806,
+      "size": 36,
+      "style": "straits",
+      "blurb": "An island castle off the ancient city of Corycus.",
+      "accuracy": "Published position. Moved 30 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/K%C4%B1zkalesi_(castle)"
+    },
+    {
+      "id": "sibenik-nicholas",
+      "name": "Saint Nicholas Fortress",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 74975,
+        "z": 636917
+      },
+      "lat": 43.7215,
+      "lon": 15.8547,
+      "size": 36,
+      "style": "adriatic",
+      "blurb": "A Venetian sea fort at the entrance to the channel of Šibenik.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/St._Nicholas_Fortress"
+    },
+    {
+      "id": "sidon",
+      "name": "Sea Castle of Sidon",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 1786849,
+        "z": -493411
+      },
+      "lat": 33.5673,
+      "lon": 35.3709,
+      "size": 32,
+      "style": "courtyard",
+      "blurb": "The Crusaders built this fortress on a small island in 1228, joined to the shore by a narrow road.",
+      "accuracy": "Position within about 200 m. Moved 120 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Sidon_Sea_Castle"
+    },
+    {
+      "id": "atlit",
+      "name": "Pilgrims' Castle",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 1748628,
+        "z": -589408
+      },
+      "lat": 32.70528,
+      "lon": 34.93389,
+      "size": 46,
+      "style": "courtyard",
+      "blurb": "Château Pèlerin, a Crusader fortress on the promontory of Atlit.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Ch%C3%A2teau_P%C3%A8lerin"
+    },
+    {
+      "id": "kyrenia",
+      "name": "Kyrenia Castle",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 1607250,
+        "z": -295956
+      },
+      "lat": 35.34139,
+      "lon": 33.32222,
+      "size": 44,
+      "style": "island",
+      "blurb": "A Venetian castle of the 16th century, built over an older Crusader one.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Kyrenia_Castle"
+    },
+    {
+      "id": "paphos",
+      "name": "Paphos Castle",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 1526957,
+        "z": -361389
+      },
+      "lat": 34.7536,
+      "lon": 32.4069,
+      "size": 26,
+      "style": "island",
+      "blurb": "A castle first built to guard the harbour after the earthquake of 1222.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://en.wikipedia.org/wiki/Paphos_Castle"
+    },
+    {
+      "id": "kelibia",
+      "name": "Kelibia Fort",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": -340666,
+        "z": -129410
+      },
+      "lat": 36.8375,
+      "lon": 11.1165,
+      "size": 46,
+      "style": "courtyard",
+      "blurb": "A 16th-century citadel on a rocky height above the eastern shore of Cape Bon.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://en.wikipedia.org/wiki/Kelibia_Fort"
+    },
+    {
+      "id": "aci-castello",
+      "name": "Norman Castle of Aci",
+      "kind": "fort",
+      "form": "4",
+      "pos": {
+        "x": 13097,
+        "z": -49626
+      },
+      "lat": 37.5542,
+      "lon": 15.1493,
+      "size": 28,
+      "style": "ochre",
+      "blurb": "A castle on a rock beside the sea, north of Catania.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Castello_Normanno_(Aci_Castello)"
+    },
+    {
+      "id": "scopello",
+      "name": "Tonnara of Scopello",
+      "kind": "tonnara",
+      "pos": {
+        "x": -191094,
+        "z": 7963
+      },
+      "lat": 38.07153,
+      "lon": 12.82158,
+      "size": 1,
+      "style": "ochre",
+      "blurb": "One of the oldest tuna works in Sicily, beside the sea stacks of Scopello.",
+      "accuracy": "Published position.",
+      "source": "https://it.wikipedia.org/wiki/Tonnara_di_Scopello"
+    },
+    {
+      "id": "trapani-salt",
+      "name": "Salt Pans of Trapani",
+      "kind": "salt-pans",
+      "form": "mill",
+      "pos": {
+        "x": -219567,
+        "z": -1710
+      },
+      "lat": 37.985,
+      "lon": 12.497,
+      "size": 6,
+      "style": "ochre",
+      "blurb": "The geographer al-Idrisi described salt works at Trapani in the 12th century. Windmills drain the pans.",
+      "accuracy": "Position within about 200 m. Moved 40 m to dry land in the game coastline. The date of the first windmills is uncertain.",
+      "source": "https://en.wikipedia.org/wiki/Salt_pans_of_Trapani_and_Paceco"
+    },
+    {
+      "id": "stagnone",
+      "name": "Salt Pans of the Stagnone",
+      "kind": "salt-pans",
+      "form": "mill",
+      "pos": {
+        "x": -220619,
+        "z": -14973
+      },
+      "lat": 37.8655,
+      "lon": 12.485,
+      "size": 6,
+      "style": "ochre",
+      "blurb": "Salt works on the lagoon between Marsala and Trapani, facing the ancient city of Motya.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://en.wikipedia.org/wiki/Stagnone_Lagoon"
+    },
+    {
+      "id": "secovlje",
+      "name": "Salt Works of Sečovlje",
+      "kind": "salt-pans",
+      "pos": {
+        "x": -122535,
+        "z": 833691
+      },
+      "lat": 45.48914,
+      "lon": 13.60313,
+      "size": 6,
+      "style": "adriatic",
+      "blurb": "Among the northernmost salt works of the Mediterranean, near Piran.",
+      "accuracy": "Published position.",
+      "source": "https://en.wikipedia.org/wiki/Se%C4%8Dovlje_Saltworks"
+    },
+    {
+      "id": "ston",
+      "name": "Salt Pans of Ston",
+      "kind": "salt-pans",
+      "pos": {
+        "x": 236867,
+        "z": 538016
+      },
+      "lat": 42.833,
+      "lon": 17.7,
+      "size": 5,
+      "style": "adriatic",
+      "blurb": "The walled town of Ston guarded the salt pans of the Republic of Ragusa.",
+      "accuracy": "Published position. Moved 20 m to dry land in the game coastline.",
+      "source": "https://en.wikipedia.org/wiki/Walls_of_Ston"
+    },
+    {
+      "id": "mykonos-mills",
+      "name": "Windmills of Mykonos",
+      "kind": "windmill",
+      "form": "row",
+      "pos": {
+        "x": 905828,
+        "z": -61861
+      },
+      "lat": 37.4443,
+      "lon": 25.3262,
+      "size": 5,
+      "style": "island",
+      "blurb": "A row of white mills above the harbour of Mykonos, turned towards the north wind.",
+      "accuracy": "Position within about 200 m.",
+      "source": "https://en.wikipedia.org/wiki/Mykonos"
+    },
+    {
+      "id": "rhodes-mills",
+      "name": "Mills of Mandraki",
+      "kind": "windmill",
+      "form": "row",
+      "pos": {
+        "x": 1160368,
+        "z": -172585
+      },
+      "lat": 36.4497,
+      "lon": 28.2272,
+      "size": 3,
+      "style": "island",
+      "blurb": "Three windmills stand on the harbour mole of Rhodes. They date from the 15th century.",
+      "accuracy": "Position within about 200 m. Moved 60 m to dry land in the game coastline.",
+      "source": "https://www.waymarking.com/waymarks/WM10Q7T_The_fortress_of_Agios_Nikolaos_Rhodes_Greece"
+    }
+  ]
+}

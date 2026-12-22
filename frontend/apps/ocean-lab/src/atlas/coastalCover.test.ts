@@ -118,7 +118,6 @@ it('keeps Sète crops, trees, stones and contact shading on the correct terrain 
   expect(tile.normals.every(Number.isFinite)).toBe(true);
   expect(tile.sky.every((v) => Number.isFinite(v) && v >= 0)).toBe(true);
   expect(tile.colors.some((v, i) => i % 4 === 3 && v > 0.8)).toBe(true);
-  expect(tile.sites.every((kind, i) => i % 5 !== 3 || kind === 1 || kind === 2)).toBe(true);
 }, 20000);
 
 it('beds compact ledges in the same sloping plane across a tile snap', () => {

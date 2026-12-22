@@ -1,4 +1,4 @@
-import type { Masonry } from './artMesh';
+import type { Masonry } from './masonry';
 
 const stone = 0xefd6a8,
   timber = 0x885532,

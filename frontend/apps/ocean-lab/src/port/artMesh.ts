@@ -1,11 +1,12 @@
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import type { MasonryData, PackedMasonry } from './masonry';
 
-type Point = [number, number, number];
-export const tau = Math.PI * 2;
+export { Masonry, tau } from './masonry';
 
 export function portRandom() {
   let seed = 593;
@@ -54,177 +55,28 @@ export function limewash(scene: Scene) {
   return texture;
 }
 
-/** Batch the whole town by material. No scene nodes or draw calls per paving stone. */
-export class Masonry {
-  private positions: number[] = [];
-  private colors: number[] = [];
-  private normals: number[] = [];
-  private uv: number[] = [];
-  /** Sparse: quad number, then a shade for each of its four corners. */
-  private ramps: number[] = [];
-
-  /** Place a group of details on a different facade without adding scene nodes. */
-  place(x: number, z: number, yaw: number, draw: () => void, elevation = 0) {
-    const start = this.positions.length;
-    const normalStart = this.normals.length;
-    draw();
-    const c = Math.cos(yaw),
-      s = Math.sin(yaw);
-    for (let i = start; i < this.positions.length; i += 3) {
-      const px = this.positions[i]!,
-        pz = this.positions[i + 2]!;
-      this.positions[i] = x + c * px + s * pz;
-      if (elevation) this.positions[i + 1] = this.positions[i + 1]! + elevation;
-      this.positions[i + 2] = z - s * px + c * pz;
-    }
-    for (let i = normalStart; i < this.normals.length; i += 3) {
-      const nx = this.normals[i]!,
-        nz = this.normals[i + 2]!;
-      this.normals[i] = c * nx + s * nz;
-      this.normals[i + 2] = -s * nx + c * nz;
-    }
-  }
-
-  /** `ramp` shades the four corners separately: occlusion painted into the colours,
-   * which costs nothing when the town is drawn. */
-  face(color: number, a: Point, b: Point, c: Point, d: Point, shade = 1, ramp?: readonly number[]) {
-    const dx = b[0] - a[0],
-      dy = b[1] - a[1],
-      dz = b[2] - a[2];
-    const ex = c[0] - a[0],
-      ey = c[1] - a[1],
-      ez = c[2] - a[2];
-    // Babylon left-handed winding.
-    const nx = ey * dz - ez * dy,
-      ny = ez * dx - ex * dz,
-      nz = ex * dy - ey * dx;
-    const length = Math.hypot(nx, ny, nz) || 1;
-    const r = ((color >> 16) * shade) / 255,
-      g = (((color >> 8) & 255) * shade) / 255,
-      blue = ((color & 255) * shade) / 255;
-    const u = Math.abs(nx) > Math.max(Math.abs(ny), Math.abs(nz)) ? 2 : 0;
-    const v = Math.abs(ny) > Math.max(Math.abs(nx), Math.abs(nz)) ? 2 : 1;
-    this.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
-    this.uv.push(a[u] / 4, a[v] / 4, b[u] / 4, b[v] / 4, c[u] / 4, c[v] / 4, d[u] / 4, d[v] / 4);
-    // Keep a single colour and normal per quad until the final buffers are allocated.
-    if (ramp) this.ramps.push(this.colors.length / 3, ramp[0]!, ramp[1]!, ramp[2]!, ramp[3]!);
-    this.colors.push(r, g, blue);
-    this.normals.push(nx / length, ny / length, nz / length);
-  }
-
-  box(color: number, x: number, y: number, z: number, w: number, h: number, l: number, shade = 1) {
-    const u = x - w / 2,
-      v = x + w / 2,
-      b = y - h / 2,
-      t = y + h / 2,
-      f = z - l / 2,
-      k = z + l / 2;
-    this.face(color, [u, b, f], [v, b, f], [v, t, f], [u, t, f], shade);
-    this.face(color, [v, b, k], [u, b, k], [u, t, k], [v, t, k], shade);
-    this.face(color, [u, t, f], [v, t, f], [v, t, k], [u, t, k], shade);
-    this.face(color, [u, b, k], [v, b, k], [v, b, f], [u, b, f], shade);
-    this.face(color, [u, b, k], [u, b, f], [u, t, f], [u, t, k], shade);
-    this.face(color, [v, b, f], [v, b, k], [v, t, k], [v, t, f], shade);
-  }
-
-  /** Four walls and a lid, split at each rung `[height, shade]` from the ground up.
-   * A wall can then darken at its foot and under its eave without a second surface. */
-  walls(
-    color: number,
-    x: number,
-    z: number,
-    w: number,
-    l: number,
-    rungs: readonly (readonly [number, number])[],
-    shade = 1,
-  ) {
-    const u = x - w / 2,
-      v = x + w / 2,
-      f = z - l / 2,
-      k = z + l / 2;
-    for (let i = 1; i < rungs.length; i++) {
-      const [b, low] = rungs[i - 1]!,
-        [t, high] = rungs[i]!;
-      const ramp = [low, low, high, high];
-      this.face(color, [u, b, f], [v, b, f], [v, t, f], [u, t, f], shade, ramp);
-      this.face(color, [v, b, k], [u, b, k], [u, t, k], [v, t, k], shade, ramp);
-      this.face(color, [u, b, k], [u, b, f], [u, t, f], [u, t, k], shade, ramp);
-      this.face(color, [v, b, f], [v, b, k], [v, t, k], [v, t, f], shade, ramp);
-    }
-    const t = rungs.at(-1)![0];
-    this.face(color, [u, t, f], [v, t, f], [v, t, k], [u, t, k], shade);
-  }
-
-  /** Turn a profile from bottom to top. Successive radii form steps, lips or a dome.
-   * `ramp` gives each point of the profile its own shade. */
-  turn(
-    color: number,
-    x: number,
-    z: number,
-    profile: [number, number][],
-    sides = 12,
-    shade = 1,
-    ramp?: readonly number[],
-  ) {
-    const point = (angle: number, [y, r]: [number, number]): Point => [
-      x + Math.cos(angle) * r,
-      y,
-      z + Math.sin(angle) * r,
-    ];
-    for (let i = 0; i < sides; i++) {
-      const a = (i * tau) / sides,
-        b = ((i + 1) * tau) / sides;
-      for (let n = 1; n < profile.length; n++) {
-        const lower = profile[n - 1]!,
-          upper = profile[n]!;
-        const shades = ramp && [ramp[n - 1]!, ramp[n - 1]!, ramp[n]!, ramp[n]!];
-        this.face(color, point(a, lower), point(b, lower), point(b, upper), point(a, upper), shade, shades);
-      }
-    }
-  }
-
-  data(usage: 'render' | 'collision') {
-    const count = this.positions.length / 3;
-    const indices = count > 65535 ? new Uint32Array(count * 1.5) : new Uint16Array(count * 1.5);
-    const normals = new Float32Array(count * 3);
-    const colors = new Float32Array(count * 4);
-    for (let i = 0, j = 0, face = 0; i < count; i += 4, j += 6, face += 3) {
-      indices[j] = indices[j + 3] = i;
-      indices[j + 1] = i + 1;
-      indices[j + 2] = indices[j + 4] = i + 2;
-      indices[j + 5] = i + 3;
-      for (let k = i; k < i + 4; k++) {
-        normals[k * 3] = this.normals[face]!;
-        normals[k * 3 + 1] = this.normals[face + 1]!;
-        normals[k * 3 + 2] = this.normals[face + 2]!;
-        colors[k * 4] = this.colors[face]!;
-        colors[k * 4 + 1] = this.colors[face + 1]!;
-        colors[k * 4 + 2] = this.colors[face + 2]!;
-        colors[k * 4 + 3] = 1;
-      }
-    }
-    for (let i = 0; i < this.ramps.length; i += 5) {
-      const first = this.ramps[i]! * 16;
-      for (let k = 0; k < 4; k++) {
-        const shade = this.ramps[i + 1 + k]!;
-        for (let at = first + k * 4; at < first + k * 4 + 3; at++) colors[at] = colors[at]! * shade;
-      }
-    }
-    const data = new VertexData();
-    // Only round after all facade transforms. Camera ray tests keep the original doubles.
-    data.positions = usage === 'collision' ? this.positions : new Float32Array(this.positions);
-    data.indices = indices;
-    data.normals = normals;
-    data.colors = colors;
-    data.uvs = new Float32Array(this.uv);
-    return data;
-  }
-}
-
-export function masonryMesh(scene: Scene, name: string, data: VertexData) {
+export function masonryMesh(scene: Scene, name: string, data: MasonryData) {
   const mesh = new Mesh(name, scene);
-  data.applyToMesh(mesh);
+  Object.assign(new VertexData(), data).applyToMesh(mesh);
   mesh.isPickable = false;
   mesh.freezeWorldMatrix();
+  return mesh;
+}
+
+/** A batch that a worker packed. Nothing is copied or converted on the way to the GPU. */
+export function packedMesh(scene: Scene, name: string, data: PackedMasonry) {
+  const mesh = new Mesh(name, scene);
+  const engine = scene.getEngine();
+  mesh.setVerticesData(VertexBuffer.PositionKind, data.positions);
+  mesh.setVerticesData(VertexBuffer.UVKind, data.uvs);
+  for (const [kind, bytes, size, type] of [
+    [VertexBuffer.NormalKind, data.normals, 3, VertexBuffer.BYTE],
+    [VertexBuffer.ColorKind, data.colors, 4, VertexBuffer.UNSIGNED_BYTE],
+  ] as const)
+    mesh.setVerticesBuffer(
+      new VertexBuffer(engine, bytes, kind, false, false, 4, false, 0, size, type, true, true, 1, true),
+    );
+  mesh.setIndices(data.indices);
+  mesh.isPickable = false;
   return mesh;
 }

@@ -29,10 +29,12 @@ export function createWaterfront(
   shadows?: ShadowGenerator,
   /** At sea: stands each material of the town in the same air as the coast behind it. */
   air?: (material: StandardMaterial) => void,
+  /** The buildings, when a worker has drawn them already. */
+  art?: ReturnType<typeof townArt>,
 ) {
   const waterfront = new TransformNode(town.id, scene);
   const plan = townPlan(town);
-  const { buildings, lamps, sites } = townArt(plan, shadows ? 'low' : 'sea');
+  const { buildings, lamps, sites } = art ?? townArt(plan, shadows ? 'low' : 'sea');
   const paint = new StandardMaterial('Waterfront', scene);
   paint.diffuseTexture = limewash(scene);
   paint.specularColor = Color3.Black();

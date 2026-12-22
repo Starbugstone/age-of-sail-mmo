@@ -1,5 +1,5 @@
 import { olives } from './paths';
-import { type Masonry, tau } from './artMesh';
+import { type Masonry, tau } from './masonry';
 
 const stone = 0xe5ccab,
   clay = 0xb15b3b,

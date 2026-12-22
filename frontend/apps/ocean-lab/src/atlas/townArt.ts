@@ -1,8 +1,9 @@
 import type { QualityPreset } from '@aos/contracts';
-import { Masonry, tau } from '../port/artMesh';
+import { Masonry, tau } from '../port/masonry';
 import type { Frontage } from '../port/district';
 import { quayKit } from '../port/artQuay';
-import { randomFor, type Plan } from './town';
+import type { Plan } from './town';
+import { randomFor } from './townForm';
 import { tideCourse, weed } from './tideLine';
 import { flag, iron, timber } from './townArchitecture';
 import { streetBuildings } from './townFacades';

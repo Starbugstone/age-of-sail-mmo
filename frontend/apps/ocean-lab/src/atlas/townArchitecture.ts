@@ -1,4 +1,4 @@
-import { tau, type Masonry } from '../port/artMesh';
+import { tau, type Masonry } from '../port/masonry';
 import { occlusion, type Palette } from './townStyles';
 
 export const timber = 0x785034;
