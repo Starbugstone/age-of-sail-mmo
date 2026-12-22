@@ -6,6 +6,17 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-22 — A sea worth stopping to look at
+
+The maintainer asked for water that impresses a player at first sight, without slowing the weaker graphics presets. These choices follow from that request.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Colour | The open sea has [a colour for each region](sea-rendering.md#sea-colour-by-region). | A long voyage looks different from start to end. The colours are data in `shared/data/ocean/sea-tones.json`. |
+| Foam | Every kind of foam dissolves against [one baked web](sea-rendering.md#one-foam-web). | Crests, bow wave and wake look like the same water. The texture lookups do not increase. |
+| Bow wave | The wave at the stem may rise to 13% of beam and 1.15 m. It was 6% and 0.48 m. | The ship visibly pushes through the sea. The wave is drawn only, so buoyancy, speed and server rules do not feel it. |
+| Presets | The larger spray budget is on High only. | Medium and Low must not cost more than before. [Measured times](rendering-measurements.md#sea-colour-foam-and-bow-wave-on-22-december-2026) |
+
 ## 2026-12-22 — A clear sea view and prices learned by sailing
 
 The maintainer asked for an uncluttered sea view, options that explain themselves, market news gathered by visiting ports and meeting ships, a pin beside every town named and a better chart. These choices follow from that request.
