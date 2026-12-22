@@ -1177,9 +1177,12 @@ onBeforeUnmount(() => {
         <small class="where"
           ><template v-if="sight">{{ pointOfInterestLabels[sight.kind] }} · </template
           ><template v-if="town">{{ countryName(town.country) }}</template
-          ><template v-else-if="nearTown">{{
-            spot || selected || pin?.note ? 'Near ' + nearTown.name : 'Your pin'
-          }}</template
+          ><template v-else-if="nearTown"
+            >{{ spot || selected || pin?.note ? 'Near ' + nearTown.name : 'Your pin'
+            }}<TownPin
+              v-if="spot || selected || pin?.note"
+              :id="nearTown.id"
+              @notice="removed = $event.removed" /></template
           ><template v-if="ship && destination"> · {{ portRange(distance(ship.pos, point)) }}</template
           ><span
             v-if="passage && destination && !atHuntCentre && !headedThere"

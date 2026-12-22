@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useReportTime } from './reportTime';
 import PlacesNamed from './PlacesNamed.vue';
+import { portsNamed } from './placesNamed';
 import TownPin from './TownPin.vue';
 import HarbourLine from './HarbourLine.vue';
 import PortBulletin from './PortBulletin.vue';
@@ -80,12 +81,15 @@ async function refresh(order?: NoteOrder) {
     if (dialog.value?.open) {
       const updated = await read<MarketBook>('market-book');
       if (order && 'seller' in order && book.value) {
+        const gained: string[] = [];
         for (const [id, entry] of Object.entries(updated.entries)) {
           const prior = book.value.entries[id];
           if (entry.source === 'shared' && (!prior || prior.observedAt < entry.observedAt)) {
-            emit('news', townName(id) + ' prices ' + sourceText(entry.source, entry.sourceRef));
+            gained.push(townName(id) + ' prices ' + sourceText(entry.source, entry.sourceRef));
           }
         }
+        for (const line of gained) emit('news', line);
+        if (gained.length) notice.value = 'In your market book now · ' + gained.join(' · ');
       }
       book.value = updated;
       issued.value = updated.serverTimeMs;
@@ -118,6 +122,7 @@ onMounted(() => {
     <div v-if="seaNews?.length">{{ seaNews.length }} updates brought ashore</div>
     <div v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">
       {{ bulletin(reports[0], 0, town.id) }}
+      <TownPin v-if="reports[0].port !== town.id" :id="reports[0].port" />
     </div>
     <div v-else-if="reports.length">Food shortages reported · Ask at the tavern</div>
     <div v-else-if="rumours.length && !log?.arrivals.length">{{ rumours[0] }}</div>
@@ -132,9 +137,9 @@ onMounted(() => {
       <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
     </details>
     <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index, town?.id) }}</p>
-    <PlacesNamed :ids="reports.map((r) => r.port)" />
     <PortBulletin v-if="log" :news="log" />
     <p v-for="line in rumours" :key="line">{{ line }}</p>
+    <PlacesNamed :ids="[...reports.map((r) => r.port), ...portsNamed([...rumours, ...(seaNews ?? [])])]" />
     <h3>Market notes</h3>
     <p>Meet at the same quay or within hail range. Only newer entries pass between allies.</p>
     <button :disabled="busy" @click="refresh(pending)">{{ pending ? 'Retry command' : 'Refresh offers' }}</button>

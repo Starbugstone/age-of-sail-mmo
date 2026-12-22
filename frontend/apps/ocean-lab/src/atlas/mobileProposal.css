@@ -943,3 +943,11 @@
 .sailing.compact .atlas[data-page='route'] .directory .details {
   order: -1;
 }
+/* On a phone the port's name takes its own row and the three quay orders share the next. */
+.sailing.compact .berth > div {
+  flex: 1 1 100%;
+  text-align: center;
+}
+.sailing.compact .berth > button {
+  flex: 1 1 0;
+}

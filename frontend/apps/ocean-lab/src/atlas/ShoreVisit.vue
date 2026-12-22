@@ -4,6 +4,7 @@ import { portRange } from './portSearch';
 import HarbourLine from './HarbourLine.vue';
 import TownPin from './TownPin.vue';
 import PlacesNamed from './PlacesNamed.vue';
+import { portsNamed } from './placesNamed';
 import PortBulletin from './PortBulletin.vue';
 import { localBulletin, type PortBulletin as PortNews } from './portNews';
 import { phrase } from './dialogue';
@@ -202,9 +203,9 @@ async function save() {
       aria-label="Docking news"
     >
       <strong v-if="bookChange" class="learned">{{ bookChange }}</strong>
-      <span v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report">{{
-        bulletin(reports[0], 0, town.id)
-      }}</span>
+      <span v-if="reports[0]?.source === 'harbour'" data-testid="harbour-report"
+        >{{ bulletin(reports[0], 0, town.id) }}<TownPin v-if="reports[0].port !== town.id" :id="reports[0].port"
+      /></span>
       <span v-else-if="reports.length">Food shortages reported · Ask at the tavern</span>
       <HarbourLine v-if="log" :news="log" />
     </aside>
@@ -287,7 +288,7 @@ async function save() {
             <small>{{ portRange(g.km * 1000) }}</small>
           </li>
         </ul>
-        <PlacesNamed v-if="!(online && !tour)" :ids="talk.gossip.map((g) => g.port)" />
+        <PlacesNamed :ids="online && !tour ? portsNamed(rumours) : talk.gossip.map((g) => g.port)" />
         <p>
           The market’s trade desk names the ports that pay most for each cargo. The entrepôt can keep cargo for
           collection at another port.

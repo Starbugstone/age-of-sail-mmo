@@ -1168,7 +1168,10 @@ onBeforeUnmount(() => {
               <div v-if="ship.target" class="bound" data-testid="course">
                 <span
                   ><template v-if="ship.paused">Paused · </template
-                  >{{ ship.following === null ? 'Bound for' : 'Following' }} <strong>{{ bound?.name }}</strong><span
+                  >{{ ship.following === null ? 'Bound for' : 'Following' }} <strong>{{ bound?.name }}</strong><TownPin
+                    v-if="bound?.town"
+                    :id="bound.town.id"
+                  /><span
                     v-if="bound?.total"
                     data-testid="voyage-eta"
                     :title="bound.way + ' to sail, in the current wind'"
@@ -1706,6 +1709,10 @@ button[aria-pressed='true'] {
   transform: none;
   min-width: 340px;
   max-width: min(27em, 100% - 32px);
+}
+/* The course or the quay orders share one row with their buttons. */
+.sailing:not(.compact) .helm:has(.berth, .course) {
+  max-width: min(42em, 100% - 32px);
 }
 .sailing:not(.compact) .quick-actions {
   grid-row: 2;
