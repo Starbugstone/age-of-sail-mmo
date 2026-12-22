@@ -78,6 +78,11 @@ export function productPin(pins: readonly ChartPin[], port: string, good: string
   return pins.find((p) => p.port === port && p.good === good);
 }
 
+/** The town's own pin: a mark on the place itself, not on a good traded there. */
+export function townPin(pins: readonly ChartPin[], port: string) {
+  return pins.find((p) => p.port === port && p.good === null);
+}
+
 /**
  * The list after setting `pin`: it replaces the pin with its id, else the pin of the same good at
  * the same town, else it is added. Null when the chart is full. The server applies the same rule
@@ -99,10 +104,37 @@ export const glyphLabel = (id: string) => glyphLabels.get(id) ?? id;
 export const pinKind = (pin: ChartPin) =>
   pin.good ? (goodsById.get(pin.good)?.name ?? pin.good) : glyphLabel(pin.icon);
 export const pinTown = (pin: ChartPin) => (pin.port ? townsById.get(pin.port) : undefined);
+/** A plain pin on a town is that town; a hazard or a good there says so. */
+export function pinTitle(pin: ChartPin) {
+  const town = pinTown(pin);
+  return town && !pin.good && pin.icon === defaultGlyph ? town.name : pinKind(pin) + (town ? ' at ' + town.name : '');
+}
 /** "Cork at Cadaqués · Cheap in spring", "Hazard · Shoals": text for labels and screen readers. */
 export function pinText(pin: ChartPin) {
-  const town = pinTown(pin);
-  return pinKind(pin) + (town ? ' at ' + town.name : '') + (pin.note ? ' · ' + pin.note : '');
+  return pinTitle(pin) + (pin.note ? ' · ' + pin.note : '');
+}
+
+/** The line that tells one pin from another in a list: the captain's note, else what and where. */
+export function pinHeading(pin: ChartPin) {
+  if (pin.note) return pin.note;
+  if (pin.port) return pinTitle(pin);
+  const near = townNear(pin)?.name;
+  const kind = pin.good || pin.icon !== defaultGlyph ? pinKind(pin) + ' near ' : 'Near ';
+  return near ? kind + near : pinKind(pin);
+}
+
+/** The town closest to a point on the chart. */
+export function townNear(at: Vec2) {
+  let best: (typeof towns)[number] | undefined,
+    least = Infinity;
+  for (const town of towns) {
+    const metres = Math.hypot(town.pos.x - at.x, town.pos.z - at.z);
+    if (metres < least) {
+      least = metres;
+      best = town;
+    }
+  }
+  return best;
 }
 
 export const fullChart = (limit: number) => `The chart holds ${limit} pins. Remove one to add another.`;
@@ -127,27 +159,39 @@ export interface PinNotice {
   readonly removed?: ChartPin;
 }
 
+/** One press beside a town's name: pins the town, or removes the town's own pin. */
+export const toggleTownPin = (
+  book: PinBook,
+  town: { readonly id: string; readonly name: string; readonly pos: Vec2 },
+) => togglePin(book, town, null);
+
 /**
  * One press in a market: pins the good on the town, or removes the pin that is already there.
  * The answer says what happened, or why nothing did.
  */
-export async function toggleProductPin(
+export const toggleProductPin = (
   book: PinBook,
   town: { readonly id: string; readonly name: string; readonly pos: Vec2 },
   good: { readonly id: string; readonly name: string },
+) => togglePin(book, town, good);
+
+async function togglePin(
+  book: PinBook,
+  town: { readonly id: string; readonly name: string; readonly pos: Vec2 },
+  good: { readonly id: string; readonly name: string } | null,
 ): Promise<PinNotice> {
-  const had = productPin(book.pins.value, town.id, good.id);
+  const had = good ? productPin(book.pins.value, town.id, good.id) : townPin(book.pins.value, town.id);
   const pin: ChartPin = had ?? {
     id: newPinId(),
     x: town.pos.x,
     z: town.pos.z,
     icon: defaultGlyph,
-    good: good.id,
+    good: good?.id ?? null,
     port: town.id,
     note: '',
   };
   if (!(had ? await book.remove(pin.id) : await book.put(pin))) return { text: book.error.value };
-  const text = `${had ? 'Unpinned' : 'Pinned'} ${good.name} at ${town.name}.`;
+  const text = `${had ? 'Unpinned' : 'Pinned'} ${good ? good.name + ' at ' : ''}${town.name}.`;
   return had ? { text, removed: pin } : { text, pinned: pin };
 }
 

@@ -22,7 +22,8 @@ test('inspect cargo under way, split a stack ashore and keep its cost across rel
   const dock = page.getByRole('button', { name: 'Dock at Venice' });
   await expect(dock).toBeVisible({ timeout: 90000 });
   await page.keyboard.press('i');
-  const inventory = page.getByRole('dialog', { name: 'Inventory' });
+  // Cargo at sea, the entrepôt ashore: the same squares.
+  const inventory = page.getByRole('dialog', { name: /Cargo|Entrepôt/ });
   const aboard = inventory.getByRole('region', { name: 'Ship’s hold' });
   const partial = aboard.getByRole('button', { name: 'Grain, 6 of 64, stack 2' });
   await expect(partial).toBeVisible({ timeout: 30000 });
@@ -60,8 +61,7 @@ test('inspect cargo under way, split a stack ashore and keep its cost across rel
   await page.getByRole('button', { name: 'Undock' }).click({ timeout: 90000 });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
-  await page.getByRole('button', { name: 'Sailing menu' }).click({ timeout: 90000 });
-  await page.getByRole('button', { name: 'Inventory' }).click();
+  await page.getByRole('button', { name: 'Cargo' }).click({ timeout: 90000 });
   await aboard.getByRole('button', { name: /Grain, 5 of 64/ }).click();
   await expect(inventory).toContainText('69 aboard');
   await expect(inventory).toContainText('Paid 1.86 silver per sack on average');
@@ -83,7 +83,7 @@ test('reads fish with no recorded cost as paid zero, aboard and on the quay', as
   const dock = page.getByRole('button', { name: 'Dock at Venice' });
   await expect(dock).toBeVisible({ timeout: 90000 });
   await page.keyboard.press('i');
-  const inventory = page.getByRole('dialog', { name: 'Inventory' });
+  const inventory = page.getByRole('dialog', { name: 'Cargo' });
   await inventory.getByRole('button', { name: /Fresh fish, 6 of/ }).click({ timeout: 30000 });
   await expect(inventory).toContainText('Paid 0.00 silver per crate · no purchase recorded');
   await page.keyboard.press('i');
@@ -94,7 +94,7 @@ test('reads fish with no recorded cost as paid zero, aboard and on the quay', as
   const towns = atlas.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]');
   await expect(towns.first()).toContainText('Venice');
   await towns.first().click();
-  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
+  await atlas.getByRole('button', { name: 'Market prices' }).click();
   const market = atlas.getByRole('region', { name: 'Local market' });
   const fish = market.getByTestId('cargo-fresh-fish');
   // Unrecorded cost is never read as paid 0 on the trade desk: the row shows the proceeds, not a profit.

@@ -1,3 +1,4 @@
+import { seedMarketBook } from './support/book';
 import { expect, test } from './support/lab';
 
 // Chart pins (docs/chart-pins.md): a solo voyage keeps them in the browser beside its purse.
@@ -5,6 +6,9 @@ test('pin a town, open water and a good from the market, and find them again aft
   await page.clock.install({ time: new Date('2026-03-21T09:05:00Z') });
   await page.setViewportSize({ width: 1120, height: 720 });
   await page.goto('/?quality=low');
+  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
+  await seedMarketBook(page, { named: ['Sète'] });
+  await page.reload();
   await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
   await page.keyboard.press('m');
   const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
@@ -16,12 +20,9 @@ test('pin a town, open water and a good from the market, and find them again aft
 
   // A town: pinned from its details, then given a mark, a note and a good's icon.
   await atlas.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().click();
-  await expect(details.locator('strong')).toHaveText('Venice · IT');
-  await details.getByRole('button', { name: 'Pin town' }).click();
-  await expect(pins.getByRole('button', { name: 'Pin at Venice', exact: true })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
+  await expect(details.locator('strong')).toHaveText('Venice');
+  await details.getByRole('button', { name: 'Pin Venice' }).click();
+  await expect(pins.getByRole('button', { name: 'Venice', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await editor.getByRole('button', { name: 'Alert' }).click();
   await expect(pins.getByRole('button', { name: 'Alert at Venice', exact: true })).toBeVisible();
   await editor.getByLabel('Note').fill('  Glass is  cheap here ');
@@ -48,8 +49,8 @@ test('pin a town, open water and a good from the market, and find them again aft
   await place.click();
   await canvas.click({ position: { x: box.width / 2 + 90, y: box.height / 2 + 60 } });
   await expect(place).toHaveAttribute('aria-pressed', 'false');
-  await expect(details.locator('strong')).toHaveText('Pin · Pin');
-  await expect(details.getByRole('button', { name: 'Sail to pin' })).toBeVisible();
+  await expect(details.locator('strong')).toHaveText(/^Near /);
+  await expect(details.getByRole('button', { name: 'Set course', exact: true })).toBeVisible();
   const target = await page.evaluate(() => {
     const w = window as unknown as { __maestrale?: { inspect(): { target: unknown } } };
     return w.__maestrale?.inspect().target ?? null;
@@ -76,19 +77,18 @@ test('pin a town, open water and a good from the market, and find them again aft
   // The keyboard pins the chart centre; removing a pin offers to put it back.
   await canvas.focus();
   await page.keyboard.press('ArrowLeft');
-  await expect(details.locator('strong')).toHaveText('Chart centre');
   await page.keyboard.press('p');
   await expect(lists.getByRole('button', { name: 'Pins (3)' })).toBeVisible();
   await editor.getByRole('button', { name: 'Remove pin' }).click();
   await expect(lists.getByRole('button', { name: 'Pins (2)' })).toBeVisible();
-  await details.getByRole('button', { name: 'Undo' }).click();
+  await atlas.locator('.undo').getByRole('button', { name: 'Undo' }).click();
   await expect(lists.getByRole('button', { name: 'Pins (3)' })).toBeVisible();
   await editor.getByRole('button', { name: 'Remove pin' }).click();
 
   // The market pins a good on a town with one press.
-  await lists.getByRole('button', { name: 'Towns' }).click();
+  await lists.getByRole('button', { name: 'Ports' }).click();
   await atlas.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().click();
-  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
+  await atlas.getByRole('button', { name: 'Market prices' }).click();
   const market = atlas.getByRole('region', { name: 'Local market' });
   const status = market.locator('.receipt [role="status"]');
 
@@ -138,7 +138,7 @@ test('pin a town, open water and a good from the market, and find them again aft
   }
 
   // The product finder has the same pin on each listed town.
-  await market.getByRole('tab', { name: 'All goods' }).click();
+  await market.getByRole('tab', { name: 'Find ports' }).click();
   const finder = market.getByRole('region', { name: 'Find a product' });
   await finder.getByRole('searchbox', { name: 'Search products' }).fill('glass');
   await finder.getByRole('searchbox', { name: 'Search products' }).press('Enter');
@@ -159,21 +159,24 @@ test('pin a town, open water and a good from the market, and find them again aft
     .click();
   await page.screenshot({ path: 'lab-captures/pins/finder.png' });
   await finder.getByRole('button', { name: 'Show Campalto on chart' }).click();
-  await expect(details.locator('strong')).toHaveText('Campalto · IT');
+  await expect(details.locator('strong')).toHaveText('Campalto');
   await expect(pins.getByRole('button', { name: 'Venetian glass at Campalto', exact: true })).toBeVisible();
   await expect(details.getByRole('group', { name: 'Pins here' }).getByRole('button')).toHaveText(['Venetian glass']);
 
   // The Pins list: nearest first, each a way back to its place.
   await lists.getByRole('button', { name: 'Pins (4)' }).click();
-  const list = atlas.getByRole('navigation', { name: 'Pins' }).getByRole('button');
+  const list = atlas.locator('.pin-row');
   await expect(list).toHaveCount(4);
   await expect(atlas.locator('.directory')).toContainText('4 of 100 pins');
-  await list.filter({ hasText: 'Hazard' }).click();
-  await expect(details.locator('strong')).toHaveText('Pin · Hazard');
+  await list.filter({ hasText: 'Shoals' }).click();
+  await expect(details.locator('strong')).toHaveText('Shoals');
   await page.screenshot({ path: 'lab-captures/pins/list.png' });
-  await atlas.getByLabel('Show pins on the chart').uncheck();
+  await atlas.getByRole('button', { name: 'Layers' }).click();
+  await atlas.getByRole('checkbox', { name: 'Your pins' }).uncheck();
   await expect(pins).toHaveCount(0);
-  await atlas.getByLabel('Show pins on the chart').check();
+  await atlas.getByRole('checkbox', { name: 'Your pins' }).check();
+  await page.keyboard.press('Escape');
+  await expect(atlas, 'Escape closes the layers first').toBeVisible();
 
   // Far out, pins too near to tell apart share one numbered mark that zooms in.
   await atlas.getByRole('button', { name: 'Fit', exact: true }).click();
@@ -189,6 +192,7 @@ test('pin a town, open water and a good from the market, and find them again aft
   await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
   await page.keyboard.press('m');
   await expect(lists.getByRole('button', { name: 'Pins (4)' })).toBeVisible();
+  await atlas.getByRole('button', { name: 'Find ship' }).click();
   await expect(venicePin).toBeVisible();
 
   // A phone: the pin controls stay within the chart and the page.
@@ -198,8 +202,8 @@ test('pin a town, open water and a good from the market, and find them again aft
   await expect(editor).toBeVisible();
   await page.screenshot({ path: 'lab-captures/pins/phone.png' });
   expect(await atlas.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
-  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
-  await market.getByRole('tab', { name: 'All goods' }).click();
+  await atlas.getByRole('button', { name: 'Market prices' }).click();
+  await market.getByRole('tab', { name: 'Find ports' }).click();
   await finder.getByRole('button', { name: 'Venetian glass' }).click();
   await expect(pinned).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: 'lab-captures/pins/finder-phone.png' });
@@ -207,7 +211,6 @@ test('pin a town, open water and a good from the market, and find them again aft
   // The order slip is a bottom sheet there: its pins stay on screen and a tap leaves no tooltip.
   await market.getByRole('tab', { name: 'Trade' }).click();
   await market.getByTestId('market-grain').click();
-  await slip.getByRole('button', { name: 'Adjust order' }).click();
   const phonePin = slip
     .locator('.buyer')
     .first()

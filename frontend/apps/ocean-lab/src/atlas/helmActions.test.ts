@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mobileActions } from './mobileActions';
+import { helmActions, quayAdvice } from './helmActions';
 import type { Reading } from './sailing';
 
 function reading(overrides: Partial<Reading> = {}): Reading {
@@ -53,15 +53,15 @@ function reading(overrides: Partial<Reading> = {}): Reading {
   };
 }
 
-describe('mobileActions', () => {
+describe('helmActions', () => {
   it('offers Dock when moored in range with sails furled and speed under 1 kn', () => {
-    expect(mobileActions(reading(), { docked: false, docking: false })).toEqual([
+    expect(helmActions(reading(), { docked: false, docking: false })).toEqual([
       { kind: 'dock', label: 'Dock at Santa Flavia', disabled: false },
     ]);
   });
 
   it('shows disabled Mooring state while docking is in flight', () => {
-    expect(mobileActions(reading(), { docked: false, docking: true })).toEqual([
+    expect(helmActions(reading(), { docked: false, docking: true })).toEqual([
       { kind: 'dock', label: 'Mooring…', disabled: true },
     ]);
   });
@@ -78,24 +78,24 @@ describe('mobileActions', () => {
       { recovering: true },
     ];
     for (const patch of blocked) {
-      expect(mobileActions(reading(patch), { docked: false, docking: false })).toEqual([]);
+      expect(helmActions(reading(patch), { docked: false, docking: false })).toEqual([]);
     }
   });
 
   it('returns no quick actions while already docked', () => {
-    expect(mobileActions(reading({ canFish: true, canRecover: true }), { docked: true, docking: false })).toEqual([]);
+    expect(helmActions(reading({ canFish: true, canRecover: true }), { docked: true, docking: false })).toEqual([]);
   });
 
   it('offers Cast nets or Trail lines as soon as fishing is available', () => {
     expect(
-      mobileActions(reading({ range: 1200, canFish: true, netLabel: 'Cast nets' }), {
+      helmActions(reading({ range: 1200, canFish: true, netLabel: 'Cast nets' }), {
         docked: false,
         docking: false,
       }),
     ).toEqual([{ kind: 'fish', label: 'Cast nets', disabled: false }]);
 
     expect(
-      mobileActions(reading({ range: 4000, sails: 'full', speed: 4, canFish: true, netLabel: 'Trail lines' }), {
+      helmActions(reading({ range: 4000, sails: 'full', speed: 4, canFish: true, netLabel: 'Trail lines' }), {
         docked: false,
         docking: false,
       }),
@@ -104,14 +104,14 @@ describe('mobileActions', () => {
 
   it('keeps soaking/trailing countdown visible until haul is ready, then enables Haul', () => {
     expect(
-      mobileActions(reading({ range: 1200, netsOut: true, canFish: false, netLabel: 'Nets soaking · 42 s' }), {
+      helmActions(reading({ range: 1200, netsOut: true, canFish: false, netLabel: 'Nets soaking · 42 s' }), {
         docked: false,
         docking: false,
       }),
     ).toEqual([{ kind: 'fish', label: 'Nets soaking · 42 s', disabled: true }]);
 
     expect(
-      mobileActions(
+      helmActions(
         reading({
           range: 1200,
           netsOut: true,
@@ -125,13 +125,13 @@ describe('mobileActions', () => {
 
   it('hides fishing when weighing anchor or during cooldown drying', () => {
     expect(
-      mobileActions(reading({ range: 1200, weighing: true, canFish: true, netsOut: true, netLabel: 'Cast nets' }), {
+      helmActions(reading({ range: 1200, weighing: true, canFish: true, netsOut: true, netLabel: 'Cast nets' }), {
         docked: false,
         docking: false,
       }),
     ).toEqual([]);
     expect(
-      mobileActions(
+      helmActions(
         reading({ range: 1200, anchored: true, canFish: false, netsOut: false, netLabel: 'Nets drying · 200 s' }),
         {
           docked: false,
@@ -142,12 +142,31 @@ describe('mobileActions', () => {
   });
 
   it('surfaces Row clear of shore alongside Dock or on its own when stranded', () => {
-    expect(mobileActions(reading({ canRecover: true }), { docked: false, docking: false })).toEqual([
+    expect(helmActions(reading({ canRecover: true }), { docked: false, docking: false })).toEqual([
       { kind: 'dock', label: 'Dock at Santa Flavia', disabled: false },
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
-    expect(mobileActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
+    expect(helmActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
+  });
+});
+
+describe('advice on docking', () => {
+  const off = (overrides: Partial<Reading>) =>
+    quayAdvice(
+      reading({
+        range: 800,
+        nearby: { town: { id: 'a', name: 'A', approach: { x: 0, z: 800 } } } as unknown as Reading['nearby'],
+        ...overrides,
+      }),
+    );
+  it('helps a ship that is closing on the quay', () => {
+    expect(off({ speed: 4, headingRad: 0 })).toBe('Approach within 475 m of the quay.');
+  });
+  it('keeps quiet when she leaves, follows a course or is well clear', () => {
+    expect(off({ speed: 4, headingRad: Math.PI })).toBe('');
+    expect(off({ target: { x: 1, z: 1 } })).toBe('');
+    expect(off({ range: 1300 })).toBe('');
   });
 });

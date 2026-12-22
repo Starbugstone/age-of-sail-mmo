@@ -28,6 +28,20 @@
   border: 5px solid transparent;
   border-top-color: #edcd91;
 }
+.port-name.sight {
+  padding: 0.1em 0.6em 0.2em;
+  border-block-color: #edcd9177;
+  background: #102633c4;
+  font-size: calc(14px * var(--lab-ui-scale, 1));
+}
+.port-name.sight small {
+  display: block;
+  color: #c7d4d7;
+  font:
+    400 0.82em/1.15 system-ui,
+    sans-serif;
+  letter-spacing: 0;
+}
 .port-names.night .port-name {
   color: #ffda98;
   border-color: #ceaa73;

@@ -4,6 +4,34 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Automatic resolution on 22 December 2026
+
+Production builds of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, 1920 × 1080 at DPR 1, graphics set to Automatic. Each window is 8 seconds, after 14 (before) or 24 (after) seconds of settling. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The sailing rows have the brig under way in the lagoon.
+
+| View | Build | Frame p50 ms | Frame p95 ms | GPU p50 ms |
+| --- | --- | ---: | ---: | ---: |
+| Venice | before | 42.2 | 68.1 | 38.6 |
+| Venice | after, three runs | 16.3 / 15.2 / 17.8 | 17.8 / 18.8 / 21.7 | 14.2 / 13.0 / 15.5 |
+| Sailing | before | 46.3 | 70.0 | 41.3 |
+| Sailing | after, three runs | 18.9 / 19.1 / 19.0 | 22.0 / 22.4 / 23.8 | 16.5 / 16.7 / 16.5 |
+
+The gain comes from drawing fewer pixels and, on this adapter, from Automatic moving to the Low preset. It drew the 3D view at 1280 × 720 or 1088 × 612, stretched to the window, so the sea is softer while text and the chart stay sharp. A fixed Low, Medium or High choice keeps its full resolution and its old cost. In an earlier profile the water took about 47% of the GPU time and multisampling about 24%.
+
+The first version of the pacer accepted 24 ms frames at its softest picture and waited a minute after one step that did not help. The same adapter then sometimes rested at 1267 × 712 on Medium (p50 23.5 ms), and one window in twelve stayed at 1920 × 1080 (p50 40.0 ms). It now moves to a simpler preset above 20.5 ms and retries after 5, 20 and then 60 seconds.
+
+The GeForce RTX 2060 in the same machine holds a 6.9 ms p50 at 1920 × 1080 (p95 8.9 ms at Venice, 8.8 ms sailing), so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
+
+## Coast tiles without a stall on 22 December 2026
+
+A new 2 km shore tile arrives about every 490 m of sailing. The ocean used to compute the tile's swell table on the main thread. The terrain worker now sends it with the tile. Development servers of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge, GeForce RTX 2060, 1600 × 900, graphics Low, full sail along the coast south of Livorno for 65 seconds from the same position (1,666 and 1,665 m). Tasks of 60 ms or more on the main thread, from the Long Tasks API:
+
+| Build | Stalls ms |
+| --- | --- |
+| before | 83, 180, 168, 136 |
+| after | 74 |
+
+One run of each. A tile takes longer to prepare in the worker, about 1.3 to 1.6 s before this change and slightly more with it, but it is requested well ahead of the ship.
+
 ## Water and hull motion on 13 December 2026
 
 The [surface and scene timings](provenance/ocean.md#gpu-cost-near-the-ship-and-the-coast) compare all three presets in open water, a storm, a 5× deck close-up and three views around Velastra. The [reflection test](provenance/ocean.md#reflections-near-the-horizon) measures the darkest flecks while orbiting. See the [wave response replay](ship-physics.md#wave-response-replay-13-december-2026) for how closely the three hulls follow the surface.

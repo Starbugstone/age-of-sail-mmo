@@ -32,20 +32,24 @@ import {
   bounds,
   draw,
   prepareChart,
+  onDryLand,
   type Hit,
   type LabelBox,
   type ShipMark,
   type Town,
   type Site,
+  type ChartLayers as Layers,
 } from './chart';
 import { catchLabel } from './fishCatch';
 import type { FishingMark } from './fishingChart';
-import { groundKindLabel, groundMethodHint, nearestOffshoreGround } from './fishing';
+import { groundKindLabel, groundMethodHint, nearestOffshoreGround, type Bank } from './fishing';
 import { chartMarker } from './chartMarker';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
+import bank from '@shared/data/economy/bank.json';
 import { profile, commodities } from './markets';
 import { distance } from './geography';
+import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
 import { arrivalHint, laneTag, loadArrivals, LANE_MARK, type ArrivalBoard } from './arrivals';
@@ -53,23 +57,34 @@ import { browserStore, type SoloStore } from './soloStore';
 import ChartPins from './ChartPins.vue';
 import PinEditor from './PinEditor.vue';
 import PinIcon from './PinIcon.vue';
+import SightIcon from './SightIcon.vue';
+import { sightMarks } from './sights';
+import { pointOfInterestAt, pointOfInterestLabels, type PointOfInterest } from './pointsOfInterest';
 import {
   defaultGlyph,
   layoutPins,
   newPinId,
   pinBookKey,
+  pinHeading,
   pinKind,
   pinScale,
   pinText,
+  pinTitle,
   pinTown,
   soloPinBook,
+  townNear,
   type ChartPin,
+  type PinNotice,
   type PinMark,
 } from './chartPins';
 import { currentReports, foodLabel, foodNewsKey, reliefPassage, reportAge } from './foodNews';
-import { marketMark, type MarketBook } from './marketBook';
-import { read } from './marketRequest';
-import { guestMarkets } from './guestMarkets';
+import { marketMark, since, sourceText, type MarketBook } from './marketBook';
+import { readKnowledge } from './marketKnowledge';
+import { countryName } from './countries';
+import { portAt, sightBound } from './bound';
+import CourseCard from './CourseCard.vue';
+import ChartLayers from './ChartLayers.vue';
+import TownPin from './TownPin.vue';
 import HuntSign from './kraken/HuntSign.vue';
 import { atHuntStation, huntMark, huntNotice, insideHunt, routeEntersHunt } from './kraken/huntChart';
 const marketOpen = ref(false);
@@ -115,7 +130,6 @@ const props = withDefaults(
 );
 const knowledge = shallowRef<MarketBook>();
 const journal = inject(foodNewsKey, null);
-const hungryOnly = ref(false);
 const reportTime = ref(props.utcNow?.() ?? Date.now());
 let receivedAt = performance.now();
 const timer = window.setInterval(() => {
@@ -137,17 +151,35 @@ const foodReports = computed(() => {
     ]),
   );
 });
-const showBook = ref(true);
+/** Fishing grounds stay off until asked for: over the whole sea they hide the towns. */
+const layers = ref<Layers>({
+  pins: true,
+  prices: true,
+  food: true,
+  fishing: false,
+  villages: false,
+  sites: false,
+  sights: true,
+});
+const layersOpen = ref(false);
 const portMark = (id: string) =>
-  knowledge.value && showBook.value ? marketMark(knowledge.value, id, product.value) : undefined;
+  knowledge.value && layers.value.prices ? marketMark(knowledge.value, id, product.value) : undefined;
+/** "Prices 2 h ago · seen in port", or nothing for a port the captain knows nothing about. */
+function priceNews(id: string) {
+  const entry = knowledge.value?.entries[id];
+  return (
+    entry && 'Prices ' + since(entry.observedAt, reportTime.value) + ' · ' + sourceText(entry.source, entry.sourceRef)
+  );
+}
 onMounted(async () => {
-  if (!underWay.value) return;
   try {
-    const data = await read<MarketBook>('market-book');
-    if (!props.online) guestMarkets(data, props.store);
+    const { book } = await readKnowledge(
+      { online: props.online, sharedSea: props.sharedSea, store: props.store },
+      props.utcNow?.() ?? Date.now(),
+    );
     receivedAt = performance.now();
-    reportTime.value = data.serverTimeMs;
-    knowledge.value = data;
+    reportTime.value = book.serverTimeMs;
+    knowledge.value = book;
   } catch {
     // Navigation remains available while the book is offline.
   }
@@ -157,7 +189,6 @@ const emit = defineEmits<{
   ashore: [Town, EnvironmentState];
   depart: [string];
   cargo: [number];
-  back: [];
   close: [];
   plot: [Vec2, boolean];
   edit: [number, Vec2, Vec2 | null];
@@ -169,7 +200,9 @@ function findShip() {
 }
 const coastUrl = new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url).href;
 const canvas = ref<HTMLCanvasElement>();
-const append = ref(false);
+/** Open water or a fishing ground the captain pointed at: what the place card then describes. */
+type Spot = Vec2 & { name: string; note?: string; sight?: PointOfInterest };
+const spot = shallowRef<Spot>();
 const search = ref('');
 const selected = shallowRef<Town | Site>();
 const town = computed(() => (selected.value && 'name' in selected.value ? selected.value : undefined));
@@ -185,11 +218,17 @@ function refreshArrivals() {
 const lane = computed(() => (town.value ? arrivalHint(arrivals.value, town.value) : undefined));
 const view = shallowRef<ChartView>({ center: { x: 0, z: 0 }, spanM: 4000000, rotationRad: 0 });
 const scale = computed(() => chartScale(view.value.spanM));
-const showSites = ref(false),
-  monuments = ref(false),
-  visiting = ref(false);
-const villages = ref(false),
-  pageSize = ref(60);
+const visiting = ref(false);
+/** Which ports the directory lists. */
+const lists = {
+  all: 'All ports',
+  known: 'Ports with known prices',
+  food: 'Food shortages',
+  villages: 'Villages',
+  landmarks: 'Ports with a landmark',
+} as const;
+const only = ref<keyof typeof lists>('all');
+const pageSize = ref(60);
 const product = ref('');
 // Keep a stable list under the pointer while the ship moves between HUD samples.
 const reference = shallowRef({ ...(props.ship?.pos ?? view.value.center) });
@@ -203,7 +242,6 @@ const nearest = computed(() => portsByDistance(reference.value));
 // The captain's pins (docs/chart-pins.md). The game provides the book; a chart opened on its own keeps one in the solo store.
 const book = inject(pinBookKey, null) ?? soloPinBook(props.store);
 provide(pinBookKey, book);
-const showPins = ref(true);
 /** One-shot: the next tap on the chart places a pin instead of plotting a waypoint. */
 const placing = ref(false);
 type AtlasPage = 'map' | 'route' | 'towns' | 'pins';
@@ -247,7 +285,7 @@ const seaMark = computed(() => {
 });
 const foodMarks = computed(() => {
   const { w, h } = size.value;
-  if (!w || !h || placing.value) return [];
+  if (!w || !h || placing.value || !layers.value.food) return [];
   return [...foodReports.value].flatMap(([id, { label, age }]) => {
     const place = towns.find((t) => t.id === id);
     if (!place) return [];
@@ -267,10 +305,15 @@ const foodMarks = computed(() => {
         ];
   });
 });
+const sights = computed(() => {
+  const { w, h } = size.value;
+  if (!layers.value.sights || placing.value) return [];
+  return sightMarks(view.value.spanM, w, h, (p) => worldToCanvas(p, view.value, w, h), labels.value, sight.value?.id);
+});
 const pinSize = computed(() => pinScale(view.value.spanM));
 const marks = computed(() => {
   const { w, h } = size.value;
-  if (!showPins.value || !w || !h) return [];
+  if (!layers.value.pins || !w || !h) return [];
   return layoutPins(book.pins.value, (p) => worldToCanvas(p, view.value, w, h), w, h, view.value.spanM, pinId.value);
 });
 const townPins = computed(() => {
@@ -279,12 +322,42 @@ const townPins = computed(() => {
   return byTown;
 });
 const herePins = computed(() => (town.value ? (townPins.value.get(town.value.id) ?? []) : []));
-const nearPins = computed(() =>
-  book.pins.value.map((p) => ({ pin: p, metres: distance(reference.value, p) })).sort((a, b) => a.metres - b.metres),
-);
+const pinSearch = ref('');
+const pinOrder = ref<'nearest' | 'newest'>('nearest');
+const listedPins = computed(() => {
+  const key = normal(pinSearch.value.trim());
+  const rows = book.pins.value.map((p) => ({
+    pin: p,
+    heading: pinHeading(p),
+    detail: p.note ? pinTitle(p) : '',
+    metres: distance(reference.value, p),
+  }));
+  const found = key ? rows.filter((r) => normal(r.heading + ' ' + pinText(r.pin)).includes(key)) : rows;
+  return pinOrder.value === 'nearest' ? found.sort((a, b) => a.metres - b.metres) : found.reverse();
+});
+/** Where a course to the pin ends: off the quay for a town, else the pin itself. */
+const pinCourse = (p: ChartPin) => pinTown(p)?.approach ?? pointOfInterestAt(p)?.approach ?? { x: p.x, z: p.z };
+function plotTo(at: Vec2, append = false) {
+  emit('plot', { x: at.x, z: at.z }, append);
+}
 function clearSelection() {
   selected.value = undefined;
   pinId.value = undefined;
+  spot.value = undefined;
+}
+/** Anything the place card can describe. */
+const chosen = computed(() => !!(selected.value || spot.value || pin.value));
+function chooseSpot(at: Vec2, name = onDryLand(at) ? 'This spot' : 'Open water', note?: string) {
+  clearSelection();
+  if (directory.value) directory.value.scrollTop = 0;
+  spot.value = { x: at.x, z: at.z, name, note };
+  showRoute();
+}
+/** A light, fort or ruin: its story, and water beside it to sail for. */
+function chooseSight(place: PointOfInterest) {
+  chooseSpot(place.pos, place.name);
+  spot.value = { ...spot.value!, sight: place };
+  if (props.compact) move(place.pos);
 }
 /** Selects the pin; `show` also brings a pin on open chart into view (a town's pin always shows its town). */
 function pickPin(p: ChartPin, show = false) {
@@ -293,13 +366,13 @@ function pickPin(p: ChartPin, show = false) {
   const place = pinTown(p);
   if (place) select(place);
   else {
-    selected.value = undefined;
+    selected.value = spot.value = undefined;
     if (show) move(p, Math.min(view.value.spanM, 190000));
   }
   pinId.value = p.id;
   if (!place) showRoute();
 }
-function addPin(at: Vec2, place?: Town) {
+function addPin(at: Vec2, place?: Town, note = '') {
   const made: ChartPin = {
     id: newPinId(),
     x: at.x,
@@ -307,7 +380,7 @@ function addPin(at: Vec2, place?: Town) {
     icon: defaultGlyph,
     good: null,
     port: place?.id ?? null,
-    note: '',
+    note,
   };
   // The book shows the pin at once, so it can be selected before the server answers.
   void book.put(made);
@@ -315,8 +388,21 @@ function addPin(at: Vec2, place?: Town) {
   if (kept) pickPin(kept);
   else placing.value = false;
 }
+/** P, or the card's button: the town's own pin once, else a new pin on the spot. */
 function pinHere() {
-  addPin(town.value?.pos ?? selected.value?.landing ?? view.value.center, town.value);
+  const had = town.value && herePins.value.find((p) => !p.good);
+  if (had) pinId.value = had.id;
+  else
+    addPin(
+      town.value?.pos ?? selected.value?.landing ?? spot.value ?? view.value.center,
+      town.value,
+      spot.value?.sight?.name,
+    );
+}
+/** The pin beside a town's name was pressed: open its mark and note, or offer to put it back. */
+function townPinned(notice: PinNotice) {
+  removed.value = notice.removed;
+  pinId.value = notice.pinned?.id;
 }
 async function removePin(p: ChartPin) {
   if (!(await book.remove(p.id))) return;
@@ -352,12 +438,14 @@ function cancelPlacing(e: KeyboardEvent) {
 const filtered = computed(() =>
   matchingPorts(nearest.value, search.value, product.value).filter(
     ({ town }) =>
-      (!hungryOnly.value || foodReports.value.has(town.id)) &&
-      (!monuments.value || landmarks[town.id]) &&
-      (!villages.value || town.rank === 4),
+      only.value === 'all' ||
+      (only.value === 'known' && !!knowledge.value?.entries[town.id]) ||
+      (only.value === 'food' && foodReports.value.has(town.id)) ||
+      (only.value === 'villages' && town.rank === 4) ||
+      (only.value === 'landmarks' && !!landmarks[town.id]),
   ),
 );
-watch([product, search, monuments, villages, hungryOnly], () => {
+watch([product, search, only], () => {
   pageSize.value = 60;
 });
 const gesture = new PointerGesture();
@@ -370,12 +458,31 @@ const times = computed(() => {
 });
 const moving = shallowRef<{ index: number; original: Vec2; x: number; y: number }>();
 function focusStop(p: Vec2) {
+  // A stop at a port shows that port.
+  const place = sightBound(p);
+  if (place && !props.compact) {
+    chooseSight(place);
+    return move(place.pos, Math.min(40000, view.value.spanM));
+  }
+  const at = portAt(p);
+  if (at && !props.compact) return select(at);
   if (props.compact) openPage('map');
   clearSelection();
   move(p, 12000);
   canvas.value?.focus();
 }
-const point = computed(() => town.value?.pos ?? selected.value?.landing ?? freePin.value ?? view.value.center);
+const point = computed(
+  () => town.value?.pos ?? selected.value?.landing ?? freePin.value ?? spot.value ?? view.value.center,
+);
+/** The named light, fort or ruin the card describes, pinned or not. */
+const sight = computed(() => spot.value?.sight ?? (freePin.value && pointOfInterestAt(freePin.value)));
+/** Where Set course sails: off the quay of a port, else the place itself. */
+const destination = computed(() => selected.value?.approach ?? sight.value?.approach ?? freePin.value ?? spot.value);
+/** The present course already ends there: offering to set it again would only confuse. */
+const headedThere = computed(() => {
+  const end = legs.value.at(-1);
+  return !!end && !!destination.value && distance(end, destination.value) < 1;
+});
 const huntHere = computed(() => hunt.value && insideHunt(hunt.value.area, point.value));
 const withinHunt = computed(() => hunt.value && props.ship && insideHunt(hunt.value.area, props.ship.pos));
 const atHuntCentre = computed(
@@ -404,18 +511,23 @@ function findHunt() {
   if (!hunt.value) return;
   const { x, z, radiusM } = hunt.value.area;
   placing.value = false;
-  clearSelection();
-  showRoute();
+  chooseSpot({ x, z }, 'Kraken · ' + hunt.value.area.name);
   move({ x, z }, Math.max(8000, radiusM * 10));
   void nextTick(() => {
     if (directory.value) directory.value.scrollTop = 0;
     canvas.value?.focus({ preventScroll: true });
   });
 }
+/** The pointed-at place, drawn as a ring until the captain sails or looks elsewhere. */
+const spotMark = computed(() => {
+  const { w, h } = size.value;
+  if (!spot.value || spot.value.sight || !w || !h) return null;
+  return worldToCanvas(spot.value, view.value, w, h);
+});
+const nearTown = computed(() => (town.value || !chosen.value ? undefined : townNear(point.value)));
 const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
-const showFishing = ref(!props.compact);
 const grounds = shallowRef<FishingMark[]>([]);
 function setGrounds(marks: FishingMark[]) {
   grounds.value = marks;
@@ -428,11 +540,11 @@ function fishingTitle(mark: FishingMark) {
   if (mark.count > 1) return 'Zoom to ' + mark.count + ' fishing grounds';
   const b = mark.bank;
   if (!b.offshore) {
-    return `Plot fishing ground near ${portNames.get(b.port)} · Reef (${b.radiusM} m) · ${groundMethodHint(b)} · ${catchLabel(b.kind)}`;
+    return `Fishing ground near ${portNames.get(b.port)} · Reef (${b.radiusM} m) · ${groundMethodHint(b)} · ${catchLabel(b.kind)}`;
   }
   const boutText = mark.bout ? ' · Birds working now' : '';
   const lampText = b.nightOnly ? (mark.lampOpen ? ' · Active now' : ' · Opens at dusk') : '';
-  return `Plot ${b.name} · ${groundKindLabel(b.kind)} (${formatSize(b.radiusM)}) · ${groundMethodHint(b)} · ${catchLabel(b.kind)}${boutText}${lampText}`;
+  return `${b.name} · ${groundKindLabel(b.kind)} (${formatSize(b.radiusM)}) · ${groundMethodHint(b)} · ${catchLabel(b.kind)}${boutText}${lampText}`;
 }
 function markBadge(mark: FishingMark) {
   if (mark.count > 1) return String(mark.count);
@@ -443,7 +555,7 @@ function markBadge(mark: FishingMark) {
     case 'shoal':
       return mark.bout ? 'Shoal · Boil' : 'Shoal';
     case 'bank':
-      return 'Bank';
+      return 'Fishing bank';
     case 'trolling-lane':
       return 'Troll lane';
     case 'lamp':
@@ -457,25 +569,29 @@ function chooseGround(mark: FishingMark, shift: boolean) {
   if (mark.count > 1) {
     clearSelection();
     move({ x, z }, Math.max(12000, view.value.spanM / 4));
-  } else if (props.compact) {
-    clearSelection();
-    move({ x, z });
-    showRoute();
-  } else emit('plot', { x, z }, append.value || shift);
+  } else if (shift && legs.value.length) plotTo({ x, z }, true);
+  else chooseFishing(mark.bank);
+}
+function chooseFishing(bank: Bank) {
+  const name = bank.offshore ? bank.name : 'Reef near ' + portNames.get(bank.port);
+  chooseSpot(bank, name, [groundKindLabel(bank.kind), groundMethodHint(bank), catchLabel(bank.kind)].join(' · '));
+  if (props.compact) move(bank);
 }
 function findFishing() {
   if (!props.ship?.bank) return;
-  showFishing.value = true;
+  layers.value.fishing = true;
+  layersOpen.value = false;
   const spanM = props.ship.bank.offshore ? Math.max(24000, props.ship.bank.radiusM * 18) : 12000;
-  clearSelection();
+  chooseFishing(props.ship.bank);
   move(props.ship.bank, spanM);
   canvas.value?.focus();
 }
 function findOffshore() {
   if (!props.ship) return;
-  showFishing.value = true;
+  layers.value.fishing = true;
+  layersOpen.value = false;
   const target = props.ship.offshoreBank ?? nearestOffshoreGround(props.ship.pos, props.ship.utcMs ?? Date.now());
-  clearSelection();
+  chooseFishing(target);
   move(target, Math.max(48000, target.radiusM * 26));
   canvas.value?.focus();
 }
@@ -495,19 +611,19 @@ function paint() {
   if (frame || visiting.value || marketOpen.value) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    if (!showFishing.value) grounds.value = [];
+    if (!layers.value.fishing) grounds.value = [];
     if (canvas.value) {
       const sheet = draw(
         canvas.value,
         view.value,
         selected.value,
-        showSites.value,
+        layers.value.sites,
         props.ship,
         false,
-        villages.value,
+        layers.value.villages || only.value === 'villages',
         !!zoomEnd,
-        showFishing.value ? setGrounds : undefined,
-        knowledge.value && showBook.value ? portMark : undefined,
+        layers.value.fishing ? setGrounds : undefined,
+        knowledge.value && layers.value.prices ? portMark : undefined,
         props.compact,
       );
       hits = sheet.hits;
@@ -517,7 +633,7 @@ function paint() {
 }
 /** Frame the remaining voyage with room below its last mark for the chart controls. */
 async function showVoyage() {
-  openPage('map');
+  if (props.compact) openPage('map');
   await nextTick();
   const el = canvas.value;
   if (!props.ship || !legs.value.length || !el) return;
@@ -557,9 +673,9 @@ function showOnChart(place: Town) {
 function select(place: Town | Site) {
   showRoute();
   selected.value = place;
-  pinId.value = undefined;
+  pinId.value = spot.value = undefined;
   if ('pos' in place) {
-    if (foodReports.value.has(place.id) && directory.value) directory.value.scrollTop = 0;
+    if (directory.value) directory.value.scrollTop = 0;
     const p = waterfront(place),
       c = place.pos;
     const aspect = canvas.value!.clientWidth / Math.max(1, canvas.value!.clientHeight);
@@ -662,21 +778,30 @@ function release(e: PointerEvent) {
     return addPin(marker?.landing ?? canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight));
   }
   const bank =
-    showFishing.value &&
+    layers.value.fishing &&
     grounds.value.find((m) => m.count === 1 && Math.hypot(e.offsetX - m.x, e.offsetY - m.y) <= Math.max(5, m.radius));
   if (bank && view.value.spanM <= 50000) return chooseGround(bank, e.shiftKey);
   const marker = chartMarker(hits, e.offsetX, e.offsetY);
   if (marker) return select(marker);
-  clearSelection();
   const el = canvas.value!;
   const place = canvasToWorld(e.offsetX, e.offsetY, view.value, el.clientWidth, el.clientHeight);
-  if (props.ship && (props.compact || (hunt.value && insideHunt(hunt.value.area, place)))) {
-    // An imprecise tap must never dismiss the chart or commit a voyage on a phone.
-    move(place);
-    showRoute();
-  } else if (props.ship) emit('plot', place, append.value || e.shiftKey);
-  else move(place, Math.max(8000, view.value.spanM / 2));
+  // Point first, then sail: one stray click must never replace a voyage. Shift-click adds a stop.
+  if (props.ship && e.shiftKey && legs.value.length) return plotTo(place, true);
+  chooseSpot(place);
+  if (props.compact) move(place);
+  else if (!props.ship) move(place, Math.max(8000, view.value.spanM / 2));
 }
+/** Up one level, for Escape: true when there was something to close before the chart itself. */
+function back() {
+  if (placing.value) placing.value = false;
+  else if (layersOpen.value) layersOpen.value = false;
+  else if (marketOpen.value) marketOpen.value = false;
+  else if (visiting.value) visiting.value = false;
+  else if (chosen.value) clearSelection();
+  else return false;
+  return true;
+}
+defineExpose({ back });
 function key(e: KeyboardEvent) {
   const dx = Number(e.key === 'ArrowLeft') - Number(e.key === 'ArrowRight');
   const dy = Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
@@ -688,7 +813,7 @@ function key(e: KeyboardEvent) {
   if (e.key === '-') zoom(2);
   if (e.key === 'Home') fit();
   if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey) pinHere();
-  if (props.ship && e.key === 'Enter') emit('plot', view.value.center, append.value || e.shiftKey);
+  if (props.ship && e.key === 'Enter') plotTo(destination.value ?? view.value.center, e.shiftKey);
 }
 interface Report {
   wind: { speedMs: number; fromRad: number | null };
@@ -743,22 +868,7 @@ watch(
   { immediate: true },
 );
 watch(town, refreshArrivals);
-watch(
-  [
-    knowledge,
-    showBook,
-    product,
-    view,
-    selected,
-    showSites,
-    showFishing,
-    villages,
-    visiting,
-    marketOpen,
-    () => props.ship,
-  ],
-  paint,
-);
+watch([knowledge, layers, only, product, view, selected, visiting, marketOpen, () => props.ship], paint);
 onMounted(() => {
   void prepareChart()
     .then(paint)
@@ -767,9 +877,8 @@ onMounted(() => {
   refreshArrivals();
   const focused = props.focus ? towns.find((t) => t.id === props.focus) : undefined;
   if (focused) select(focused);
-  else if (props.compact && legs.value.length) void showVoyage();
-  else if (props.compact && props.ship) move(props.ship.pos, 240000);
-  else if (props.ship) findShip();
+  else if (props.ship && legs.value.length) void showVoyage();
+  else if (props.ship) move(props.ship.pos, 240000);
   else fit();
 });
 onBeforeUnmount(() => {
@@ -786,11 +895,12 @@ onBeforeUnmount(() => {
     aria-label="Mediterranean atlas"
   >
     <header>
-      <button type="button" @click="marketOpen ? (marketOpen = false) : visiting ? (visiting = false) : $emit('back')">
-        ‹ {{ marketOpen ? (visiting ? 'Town' : 'Map') : visiting ? 'Map' : ship ? 'Helm' : 'Local chart' }}
+      <button v-if="marketOpen || visiting" type="button" @click="back">
+        ‹ {{ marketOpen && visiting ? 'Town' : 'Map' }}
       </button>
       <h2 v-if="!hunt || !compact || visiting || marketOpen">
-        {{ visiting || marketOpen ? krakenWarning || town?.name : 'Mediterranean Sea' }}
+        {{ visiting || marketOpen ? krakenWarning || town?.name : 'Mediterranean Sea'
+        }}<TownPin v-if="visiting && !marketOpen && town" :id="town.id" />
       </h2>
       <button
         v-if="hunt && !visiting && !marketOpen"
@@ -821,7 +931,7 @@ onBeforeUnmount(() => {
         :aria-label="
           compact
             ? 'North up. Drag to pan, pinch to zoom, tap to inspect a destination.'
-            : 'North up. Arrow keys pan, plus and minus zoom. Tap water to set a waypoint or press Enter to use the centre. P pins the selected town or the centre.'
+            : 'North up. Arrow keys pan, plus and minus zoom. Choose a place, then Set course. Enter sets course for the chosen place or the centre. P pins it.'
         "
         @keydown="key"
         @pointerdown="press"
@@ -964,6 +1074,19 @@ onBeforeUnmount(() => {
         <span v-if="markBadge(mark)">{{ markBadge(mark) }}</span>
       </button>
       <button
+        v-for="mark in sights"
+        :key="mark.place.id"
+        class="sight-mark"
+        :class="{ named: mark.name }"
+        :style="{ left: mark.x + 'px', top: mark.y + 'px' }"
+        :title="mark.title"
+        :aria-label="mark.title"
+        :aria-pressed="sight === mark.place"
+        @click="chooseSight(mark.place)"
+      >
+        <SightIcon :kind="mark.place.kind" /><span v-if="mark.name" aria-hidden="true">{{ mark.name }}</span>
+      </button>
+      <button
         v-for="mark in foodMarks"
         :key="mark.place.id"
         class="food-mark"
@@ -988,13 +1111,23 @@ onBeforeUnmount(() => {
         @town="showTownPins"
         @zoom="zoomPins"
       />
-      <div v-if="showFishing && ship?.bank" class="fish-legend" aria-label="Fishing ground legend">
-        <span class="leg-reef">Reef · Anchor</span>
-        <span class="leg-shoal">Shoal · Hove-to</span>
-        <span class="leg-bank">Bank · Anchor</span>
-        <span class="leg-lane">Trolling · 2+ kn</span>
-        <span class="leg-lamp">Lamp · Night</span>
-      </div>
+      <span
+        v-if="spotMark"
+        class="spot"
+        aria-hidden="true"
+        :style="{ left: spotMark.x + 'px', top: spotMark.y + 'px' }"
+      ></span>
+      <ChartLayers
+        v-if="layersOpen"
+        v-model="layers"
+        :has-grounds="!!ship?.bank"
+        :food="foodReports.size"
+        :sites="sites.length"
+        @close="layersOpen = false"
+        @wheel.stop
+        @fishing="findFishing"
+        @offshore="findOffshore"
+      />
       <span v-if="moving" class="drag-mark" :style="{ left: moving.x + 'px', top: moving.y + 'px' }">{{
         moving.index + 1
       }}</span>
@@ -1006,57 +1139,64 @@ onBeforeUnmount(() => {
           : ship?.message
       }}</span>
       <aside>
+        <button :aria-pressed="layersOpen" :aria-expanded="layersOpen" @click="layersOpen = !layersOpen">Layers</button>
         <button :aria-pressed="placing" @click="placeOnChart">
           {{ compact && placing ? 'Cancel pin' : 'Place pin' }}
         </button>
-        <button v-if="ship?.bank" :aria-pressed="showFishing" @click="showFishing = !showFishing">Fishing zones</button>
         <button v-if="ship" @click="findShip">Find ship</button>
         <button aria-label="Zoom world in" @click="zoom(0.5)">+</button
         ><button aria-label="Zoom world out" @click="zoom(2)">−</button><button @click="fit">Fit</button>
       </aside>
       <span v-if="compact && legs.length && !placing && !ship?.message" class="waypoint-summary">
-        Waypoint 1 of {{ legs.length }}<template v-if="times.length"> · {{ times.at(-1) }} to go</template>
+        {{ sightBound(legs.at(-1)!)?.name ?? portAt(legs.at(-1)!)?.name ?? 'Open water'
+        }}<template v-if="times.length"> · {{ times.at(-1) }} to go</template>
       </span>
       <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
     </div>
     <div v-show="!visiting && !marketOpen && list !== 'map'" ref="directory" class="directory">
-      <button v-if="compact && legs.length && list === 'route'" class="route-overview" @click="showVoyage">
-        Show full route<template v-if="times.length"> · {{ times.at(-1) }} remaining</template>
-      </button>
-      <details v-if="legs.length > 1 && (!compact || list === 'route')" class="itinerary">
-        <summary>
-          {{ legs.length }} waypoints<template v-if="times.length"> · Est. {{ times.at(-1) }}</template>
-        </summary>
-        <small
-          >Estimated time from now at current wind{{
-            voyageSeconds == null ? '' : '; the destination time is the server’s, for the voyage under way'
-          }}. Drag a numbered stop, or pan with the arrow keys and move it to the centre.</small
-        >
-        <div v-for="(stop, i) in legs" :key="i" class="leg">
-          <button :aria-label="'Find waypoint ' + (i + 1)" @click="focusStop(stop)">
-            {{ i + 1 }}<template v-if="times[i]"> · {{ times[i] }}</template>
-          </button>
-          <template v-if="i < legs.length - 1">
-            <button :aria-label="'Move waypoint ' + (i + 1) + ' to centre'" @click="emit('edit', i, stop, view.center)">
-              To centre
-            </button>
-            <button :aria-label="'Remove waypoint ' + (i + 1)" @click="emit('edit', i, stop, null)">Remove</button>
-          </template>
-          <span v-else>Destination</span>
+      <CourseCard
+        v-if="ship && legs.length && (!compact || list === 'route')"
+        :ship="ship"
+        :passage="passage"
+        :voyage-seconds="voyageSeconds"
+        :offline-status="offlineStatus"
+        @show="showVoyage"
+        @find="focusStop"
+        @edit="(i, original, to) => emit('edit', i, original, to)"
+        @centre="(i, original) => emit('edit', i, original, view.center)"
+      />
+      <p v-if="compact && list === 'route' && !chosen" class="hint">
+        Tap a port or open water on the chart, then choose Set course.
+      </p>
+      <div v-if="chosen" v-show="!compact || list === 'route'" class="details" aria-live="polite">
+        <div class="card-head">
+          <strong>{{ town ? town.name : selected ? 'Empty shore' : pin ? pinHeading(pin) : spot?.name }}</strong>
+          <TownPin v-if="town" :id="town.id" @notice="townPinned" />
+          <button type="button" class="close-card" aria-label="Close this card" @click="clearSelection">×</button>
         </div>
-      </details>
-      <div v-show="!compact || list === 'route'" class="details" aria-live="polite">
-        <strong>{{
-          town
-            ? town.name + ' · ' + town.country
-            : selected
-              ? 'Unsurveyed shore'
-              : pin
-                ? 'Pin · ' + pinKind(pin)
-                : huntHere
-                  ? 'Kraken · ' + hunt?.area.name
-                  : 'Chart centre'
-        }}</strong>
+        <small class="where"
+          ><template v-if="sight">{{ pointOfInterestLabels[sight.kind] }} · </template
+          ><template v-if="town">{{ countryName(town.country) }}</template
+          ><template v-else-if="nearTown"
+            >{{ spot || selected || pin?.note ? 'Near ' + nearTown.name : 'Your pin'
+            }}<TownPin
+              v-if="spot || selected || pin?.note"
+              :id="nearTown.id"
+              @notice="removed = $event.removed" /></template
+          ><template v-if="ship && destination"> · {{ portRange(distance(ship.pos, point)) }}</template
+          ><span
+            v-if="passage && destination && !atHuntCentre && !headedThere"
+            data-testid="preview-eta"
+            title="In the current wind, in a straight line"
+          >
+            · about {{ legEstimate(destination) }}</span
+          ></small
+        >
+        <small v-if="spot?.note">{{ spot.note }}</small>
+        <small v-if="sight">{{ sight.blurb }}</small>
+        <small v-if="town" class="price-news" data-testid="price-news">{{
+          priceNews(town.id) ?? 'No prices known. Dock there, or hail a ship that has just left it.'
+        }}</small>
         <template v-if="hunt && huntHere">
           <small class="hunt-warning">
             <b v-if="lateForHunt">You may arrive after the hunt ends.<br /></b>
@@ -1074,54 +1214,39 @@ onBeforeUnmount(() => {
             >. Crews that stay split the prize.</small
           >
         </template>
-        <span
-          >{{ town ? 'Town · ' : '' }}{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}°
-          {{ geo.lon < 0 ? 'W' : 'E' }}</span
-        >
+        <div class="card-actions">
+          <button v-if="atHuntCentre" class="plot" @click="$emit('close')">Return to helm</button>
+          <button
+            v-else-if="ship && destination && !headedThere"
+            class="plot"
+            @click="plotTo(destination, $event.shiftKey)"
+          >
+            Set course
+          </button>
+          <button v-if="town" class="open-market" @click="marketOpen = true">Market prices</button>
+          <button
+            v-if="ship && legs.length && destination && !headedThere"
+            title="Sail there after the end of your course"
+            @click="plotTo(destination, true)"
+          >
+            Add stop
+          </button>
+          <button v-if="!town && !pin" class="save-pin" @click="pinHere">Pin this place</button>
+        </div>
+        <small v-if="ship && legs.length && !atHuntCentre" class="quiet">{{
+          headedThere ? 'Your course ends here.' : 'Set course replaces your present course.'
+        }}</small>
         <small v-if="town && foodReports.has(town.id)" class="food-label"
           >{{ foodReports.get(town.id)?.label }} · Supplies may have arrived</small
         >
-        <small v-if="offlineStatus" data-testid="offline-status">{{ offlineStatus }}</small>
-        <small v-if="ship?.target && passage" data-testid="active-eta"
-          >Current waypoint ·
-          {{ voyageSeconds != null && legs.length <= 1 ? duration(voyageSeconds) : legEstimate(ship.target) }}
-          remaining</small
-        >
-        <small v-if="passage && (!atHuntCentre || append)" data-testid="preview-eta"
-          >Est. to {{ selected ? 'approach' : freePin ? 'pin' : 'centre' }} ·
-          {{ legEstimate(selected?.approach ?? freePin ?? view.center) }} sailing time at current wind, direct</small
-        >
-        <small v-if="berth"
-          >■ Quay · {{ berth.lat.toFixed(3) }}° N · {{ Math.abs(berth.lon).toFixed(3) }}°
-          {{ berth.lon < 0 ? 'W' : 'E' }}</small
-        >
-        <small v-if="market"
-          >{{ market.tier.name }} · Exports {{ goods(market.supply) }} · Imports {{ goods(market.demand) }}</small
-        >
-        <small v-if="market && (market.makes.length || market.wants.length)" data-testid="town-goods"
-          ><template v-if="market.makes.length">Makes {{ market.makes.map(goods).join(', ') }}</template
-          ><template v-if="market.makes.length && market.wants.length"> · </template
-          ><template v-if="market.wants.length">Wants {{ market.wants.map(goods).join(', ') }}</template></small
+        <small v-if="market && (market.makes.length || market.wants.length)" class="goods" data-testid="town-goods"
+          ><span v-if="market.makes.length"><b>Makes</b> {{ market.makes.map(goods).join(', ') }}</span
+          ><span v-if="market.wants.length"><b>Wants</b> {{ market.wants.map(goods).join(', ') }}</span></small
         >
         <small v-if="lane" class="lane" data-testid="port-arrivals" :data-level="lane.level" :title="lane.detail"
           ><span aria-hidden="true">{{ LANE_MARK[lane.level] }}</span> {{ lane.text }}</small
         >
-        <span v-if="town && landmarks[town.id]">{{ landmarks[town.id]?.name }}</span>
-        <span v-if="report"
-          >{{ report.source === 'fallback' ? 'Fallback' : report.stale ? 'Stale forecast' : 'Forecast' }} ·
-          {{ report.seaState }} · {{ msToKnots(report.wind.speedMs).toFixed(1) }} kn
-          <template v-if="report.wind.fromRad !== null"
-            >from {{ Math.round((report.wind.fromRad * 180) / Math.PI) % 360 }}°</template
-          ></span
-        >
-        <span v-else-if="status">{{ status }}</span>
-        <small v-if="report?.attribution"
-          >{{ report.attribution.text }} · interpolated ·
-          <a :href="report.attribution.licenceUrl" target="_blank" rel="noopener">{{
-            report.attribution.licence
-          }}</a></small
-        >
-        <div v-if="herePins.length" class="here-pins" role="group" aria-label="Pins here">
+        <div v-if="herePins.some((p) => p.good)" class="here-pins" role="group" aria-label="Pins here">
           <button
             v-for="p in herePins"
             :key="p.id"
@@ -1130,138 +1255,176 @@ onBeforeUnmount(() => {
             :title="pinText(p)"
             @click="pinId = p.id === pinId ? undefined : p.id"
           >
-            <span class="chip"><PinIcon :icon="p.icon" :good="p.good" /></span>{{ pinKind(p) }}
+            <span class="chip"><PinIcon :icon="p.icon" :good="p.good" /></span>{{ p.good ? pinKind(p) : 'This port' }}
           </button>
         </div>
         <PinEditor v-if="pin" :key="pin.id" :pin="pin" @change="book.put($event)" @remove="removePin(pin)" />
         <small v-if="book.error.value" class="pin-error" role="alert">{{ book.error.value }}</small>
-        <small v-if="removed" class="undo" role="status">Pin removed · <button @click="restorePin">Undo</button></small>
-        <button v-if="town || !pin" class="save-pin" @click="pinHere">
-          {{ town ? 'Pin town' : selected ? 'Pin shore site' : 'Pin centre' }}
-        </button>
-        <button v-if="ship?.bank" @click="findFishing">Find nearest fishing ground</button>
-        <button v-if="ship?.bank" @click="findOffshore">Find nearest offshore ground</button>
-        <button v-if="ship && legs.length" :aria-pressed="append" @click="append = !append">
-          Add stop {{ append ? '✓' : compact ? '' : '· Shift-click' }}
-        </button>
-        <button v-if="atHuntCentre && !append" class="plot" @click="$emit('close')">Return to helm</button>
-        <button
-          v-else-if="ship"
-          class="plot"
-          @click="$emit('plot', selected?.approach ?? freePin ?? view.center, append || $event.shiftKey)"
-        >
-          {{
-            selected
-              ? 'Plot approach'
-              : freePin
-                ? 'Sail to pin'
-                : huntHere && !withinHunt
-                  ? 'Sail to hunting ground'
-                  : 'Sail to centre'
-          }}
-        </button>
-        <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
-        <small v-if="town && portMark(town.id)">{{ portMark(town.id)?.label }}</small>
-        <button v-if="town" class="open-market" @click="marketOpen = true">Market</button>
-        <button v-if="town" @click="visiting = true">Explore in 3D</button>
-        <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">Inspect landing</button>
-        <small v-if="selected && !town">Potential settlement site · no claim or berth</small>
+        <details class="more">
+          <summary>More about this place</summary>
+          <small v-if="market"
+            >{{ market.tier.name }} · Exports {{ goods(market.supply) }} · Imports {{ goods(market.demand) }}</small
+          >
+          <small v-if="town?.rank === bank.portRank && online">Fleet bank at the quay</small>
+          <small v-if="town && landmarks[town.id]">Landmark · {{ landmarks[town.id]?.name }}</small>
+          <small v-if="report"
+            >{{
+              report.source === 'fallback'
+                ? 'Typical weather, no live report'
+                : report.stale
+                  ? 'Older forecast'
+                  : 'Forecast'
+            }}
+            · {{ report.seaState }} · {{ msToKnots(report.wind.speedMs).toFixed(1) }} kn
+            <template v-if="report.wind.fromRad !== null"
+              >from {{ Math.round((report.wind.fromRad * 180) / Math.PI) % 360 }}°</template
+            ></small
+          >
+          <small v-else-if="status">{{ status }}</small>
+          <small v-if="report?.attribution"
+            >{{ report.attribution.text }} · interpolated ·
+            <a :href="report.attribution.licenceUrl" target="_blank" rel="noopener">{{
+              report.attribution.licence
+            }}</a></small
+          >
+          <small
+            >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E'
+            }}<template v-if="berth">
+              · Quay {{ berth.lat.toFixed(3) }}° N, {{ Math.abs(berth.lon).toFixed(3) }}°
+              {{ berth.lon < 0 ? 'W' : 'E' }}</template
+            ></small
+          >
+          <small v-if="selected && !town">A possible settlement site. No quay or berth yet.</small>
+          <div class="card-actions">
+            <button v-if="town" @click="visiting = true">See it in 3D</button>
+            <button v-if="selected" @click="move(selected.landing, clamp(15000, 8000, span()))">
+              Zoom to the quay
+            </button>
+            <button v-if="ship && town && !underWay" @click="$emit('depart', town.id)">Start solo here</button>
+          </div>
+        </details>
       </div>
+      <small v-if="removed" class="undo" role="status">Pin removed · <button @click="restorePin">Undo</button></small>
       <div v-if="!compact" class="lists" role="group" aria-label="Directory">
-        <button :aria-pressed="list === 'towns'" @click="list = 'towns'">Towns</button>
+        <button :aria-pressed="list === 'towns'" @click="list = 'towns'">Ports</button>
         <button :aria-pressed="list === 'pins'" @click="list = 'pins'">Pins ({{ book.pins.value.length }})</button>
       </div>
       <template v-if="list === 'pins'">
-        <label class="show-pins"><input v-model="showPins" type="checkbox" /> Show pins on the chart</label>
-        <small
-          >{{ book.pins.value.length }} of {{ book.limit }} pins · nearest to
-          {{ ship ? 'your ship' : 'chart centre' }} first</small
-        >
+        <div v-if="book.pins.value.length" class="finder">
+          <input v-model="pinSearch" type="search" aria-label="Find a pin" placeholder="Note, port or good" />
+          <select v-model="pinOrder" aria-label="Order of pins">
+            <option value="nearest">Nearest first</option>
+            <option value="newest">Newest first</option>
+          </select>
+        </div>
         <nav aria-label="Pins">
-          <button
-            v-for="{ pin: p, metres } in nearPins"
-            :key="p.id"
-            type="button"
-            class="pin-row"
-            :aria-pressed="p.id === pinId"
-            @click="pickPin(p, true)"
-          >
-            <span class="chip"><PinIcon :icon="p.icon" :good="p.good" /></span>
-            <span>{{ pinKind(p) }}{{ pinTown(p) ? ' · ' + pinTown(p)?.name : '' }} · {{ portRange(metres) }}</span>
-            <small v-if="p.note">{{ p.note }}</small>
-          </button>
-          <span v-if="!nearPins.length"
-            >No pins yet. Select a town and choose Pin town, use Place pin on the chart, or press the small pin beside a
-            town in a market.</span
-          >
+          <div v-for="{ pin: p, heading, detail, metres } in listedPins" :key="p.id" class="entry pin-entry">
+            <button type="button" class="pin-row" :aria-pressed="p.id === pinId" @click="pickPin(p, true)">
+              <span class="chip"><PinIcon :icon="p.icon" :good="p.good" /></span>
+              <span>{{ heading }}</span>
+              <small>{{ [detail, portRange(metres)].filter(Boolean).join(' · ') }}</small>
+            </button>
+            <button
+              v-if="ship"
+              type="button"
+              class="side"
+              :aria-label="'Set course for ' + heading"
+              title="Set course"
+              @click="plotTo(pinCourse(p))"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 17 17 3M8 3h9v9" /></svg>
+            </button>
+            <button
+              type="button"
+              class="side"
+              :aria-label="'Remove pin ' + heading"
+              title="Remove pin"
+              @click="removePin(p)"
+            >
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5 5 15" /></svg>
+            </button>
+          </div>
+          <span v-if="!listedPins.length">{{
+            book.pins.value.length
+              ? 'No pin matches.'
+              : 'No pins yet. Press the small pin beside any port’s name, or use Place pin on the chart.'
+          }}</span>
         </nav>
+        <small v-if="book.pins.value.length">{{ book.pins.value.length }} of {{ book.limit }} pins</small>
       </template>
-      <label v-if="list === 'towns'"
-        >Find a town · {{ filtered.length }} of {{ towns.length }}
+      <template v-if="list === 'towns'">
         <input
           v-model="search"
           type="search"
-          aria-label="Find a town"
-          placeholder="Town or historic name"
+          aria-label="Find a port"
+          placeholder="Find a port, by any of its names"
           @keydown.enter="filtered[0] && select(filtered[0].town)"
         />
-      </label>
-      <select v-if="list === 'towns'" v-model="product" aria-label="Ports trading a product">
-        <option value="">All products</option>
-        <option v-for="good in products" :key="good.id" :value="good.id">{{ good.name }}</option>
-      </select>
-      <div v-if="list === 'towns'" class="choices">
-        <label><input v-model="villages" type="checkbox" /> Villages</label>
-        <label><input v-model="monuments" type="checkbox" /> Landmarks</label>
-        <label><input v-model="showSites" type="checkbox" /> Shore sites</label>
-      </div>
-      <label v-if="list === 'towns' && (foodReports.size || hungryOnly)" class="food-label">
-        <input v-model="hungryOnly" type="checkbox" /> Food reports · {{ foodReports.size }}
-      </label>
-      <label v-if="knowledge && list === 'towns'"
-        ><input v-model="showBook" type="checkbox" /> Market book · age at chart opening</label
-      >
-      <small v-if="list === 'towns' && showSites">{{ sites.length }} possible sites · zoom in for diamonds</small>
-      <small v-if="list === 'towns'">Nearest to {{ ship ? 'your ship' : 'chart centre' }} · straight line</small>
-      <nav v-if="list === 'towns'" aria-label="Town directory">
-        <button
-          v-for="{ town: t, metres, kind } in filtered.slice(0, pageSize)"
-          :key="t.id"
-          type="button"
-          :data-metres="metres"
-          :aria-pressed="t === town"
-          @click="select(t)"
+        <div class="finder">
+          <select v-model="only" aria-label="Ports to list">
+            <option v-for="(label, id) in lists" :key="id" :value="id">
+              {{ label }}{{ id === 'food' ? ' (' + foodReports.size + ')' : '' }}
+            </option>
+          </select>
+          <select v-model="product" aria-label="Ports trading a product">
+            <option value="">Any good</option>
+            <option v-for="good in products" :key="good.id" :value="good.id">{{ good.name }}</option>
+          </select>
+        </div>
+        <small
+          >{{ filtered.length }} {{ filtered.length === 1 ? 'port' : 'ports' }} · nearest to
+          {{ ship ? 'your ship' : 'the chart centre' }} first</small
         >
-          <span>{{ t.name }} · {{ t.country }} · {{ portRange(metres) }}</span>
-          <small v-if="foodReports.has(t.id)" class="food-label">{{ foodReports.get(t.id)?.label }}</small>
-          <small
-            v-if="portMark(t.id)"
-            :style="{ color: portMark(t.id)?.color }"
-            class="market-age"
-            data-testid="market-age"
-            >{{ portMark(t.id)?.label }}</small
-          >
-          <small v-if="kind || t.rank === 4">{{
-            [t.rank === 4 ? 'Village' : '', kind].filter(Boolean).join(' · ')
-          }}</small>
-          <small v-if="landmarks[t.id]">{{ landmarks[t.id]?.name }}</small>
-          <small v-if="townPins.get(t.id)" class="pinned"
-            ><span v-for="p in townPins.get(t.id)" :key="p.id" class="chip"
-              ><PinIcon :icon="p.icon" :good="p.good" /></span
-            >Pinned · {{ townPins.get(t.id)?.map(pinKind).join(', ') }}</small
-          >
-          <small v-if="laneTag(arrivals, t.id)" class="lane" :data-level="arrivals?.ports[t.id]?.level">{{
-            laneTag(arrivals, t.id)
-          }}</small>
-        </button>
-        <button v-if="filtered.length > pageSize" @click="pageSize += 60">Show more</button>
-        <span v-if="!filtered.length">No matching towns</span>
-      </nav>
+        <nav aria-label="Town directory">
+          <div v-for="{ town: t, metres, kind } in filtered.slice(0, pageSize)" :key="t.id" class="entry">
+            <button type="button" :data-metres="metres" :aria-pressed="t === town" @click="select(t)">
+              <span class="port-line"
+                ><b>{{ t.name }}</b> <small>{{ portRange(metres) }}</small></span
+              >
+              <small
+                >{{ countryName(t.country)
+                }}{{
+                  [t.rank === 4 ? 'Village' : '', kind, landmarks[t.id]?.name]
+                    .filter(Boolean)
+                    .map((x) => ' · ' + x)
+                    .join('')
+                }}</small
+              >
+              <small v-if="foodReports.has(t.id)" class="food-label">{{ foodReports.get(t.id)?.label }}</small>
+              <small
+                v-if="knowledge?.entries[t.id]"
+                class="market-age"
+                data-testid="market-age"
+                :style="{ '--age': marketMark(knowledge, t.id, product).color }"
+                >{{ product ? marketMark(knowledge, t.id, product).label : priceNews(t.id) }}</small
+              >
+              <small v-if="townPins.get(t.id)?.some((p) => p.good)" class="pinned"
+                ><span v-for="p in townPins.get(t.id)" :key="p.id" class="chip"
+                  ><PinIcon :icon="p.icon" :good="p.good" /></span
+                >Pinned ·
+                {{
+                  townPins
+                    .get(t.id)
+                    ?.filter((p) => p.good)
+                    .map(pinKind)
+                    .join(', ')
+                }}</small
+              >
+              <small v-if="laneTag(arrivals, t.id)" class="lane" :data-level="arrivals?.ports[t.id]?.level">{{
+                laneTag(arrivals, t.id)
+              }}</small>
+            </button>
+            <TownPin :id="t.id" />
+          </div>
+          <button v-if="filtered.length > pageSize" @click="pageSize += 60">Show more</button>
+          <span v-if="!filtered.length">No matching ports</span>
+        </nav>
+      </template>
     </div>
     <nav v-if="compact && !marketOpen && !visiting" class="chart-pages" aria-label="Chart views">
       <button :aria-pressed="list === 'map'" @click="openPage('map')">Map</button>
       <button :aria-pressed="list === 'route'" @click="openPage('route')">Route</button>
-      <button :aria-pressed="list === 'towns'" @click="openPage('towns')">Towns</button>
+      <button :aria-pressed="list === 'towns'" @click="openPage('towns')">Ports</button>
       <button :aria-pressed="list === 'pins'" @click="openPage('pins')">Pins ({{ book.pins.value.length }})</button>
     </nav>
     <PortMarket
@@ -1316,14 +1479,13 @@ onBeforeUnmount(() => {
 <style scoped>
 .atlas {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 19em;
+  grid-template-columns: minmax(0, 1fr) 22em;
   grid-template-rows: auto minmax(0, 1fr) auto;
   gap: 0.65em;
   min-height: 0;
 }
 header,
 footer,
-.choices,
 aside {
   display: flex;
   align-items: center;
@@ -1418,28 +1580,6 @@ h2 {
     font-size: 13px;
   }
 }
-.itinerary {
-  flex: none;
-  padding: 0.55em;
-  border: 1px solid #867249;
-  background: #10212b;
-}
-summary {
-  cursor: pointer;
-  color: #ffda98;
-  line-height: 2;
-}
-.leg {
-  display: flex;
-  align-items: center;
-  gap: 0.3em;
-  flex-wrap: wrap;
-  font-size: 0.85em;
-  margin-top: 0.4em;
-}
-.leg button:first-child {
-  flex: 1;
-}
 .notice,
 .drag-mark {
   pointer-events: none;
@@ -1529,6 +1669,40 @@ canvas:focus-visible {
   height: 100%;
   pointer-events: none;
 }
+button.sight-mark {
+  position: absolute;
+  transform: translate(-12px, -50%);
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0 3px;
+  border: 1.5px solid #4a3a22;
+  border-radius: 12px;
+  background: #fbf0d0;
+  color: #4a3a22;
+  font:
+    600 12px Georgia,
+    serif;
+  white-space: nowrap;
+  box-shadow: 0 1px 2px #40221266;
+}
+button.sight-mark.named {
+  padding-right: 8px;
+}
+button.sight-mark:is(:hover, :focus-visible, [aria-pressed='true']) {
+  background: #4a3a22;
+  color: #fbf0d0;
+}
+@media (pointer: coarse) {
+  button.sight-mark::after {
+    content: '';
+    position: absolute;
+    inset: -9px;
+  }
+}
 button.food-mark {
   position: absolute;
   transform: translate(-50%, -50%);
@@ -1603,37 +1777,18 @@ button.fish-mark:focus-visible {
   background: #133646;
   color: white;
 }
-.fish-legend {
+/* The place pointed at. */
+.spot {
   position: absolute;
-  top: 0.6em;
-  right: 0.6em;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35em;
+  width: 22px;
+  height: 22px;
+  border: 3px solid #b32c13;
+  border-radius: 50%;
+  box-shadow:
+    0 0 0 2px #fff4ce,
+    inset 0 0 0 2px #fff4ce;
+  transform: translate(-50%, -50%);
   pointer-events: none;
-  font-size: 0.76em;
-}
-.fish-legend span {
-  padding: 2px 7px;
-  border-radius: 10px;
-  border: 1px solid #fff4ceaa;
-  color: #fff4ce;
-  font-weight: 600;
-}
-.fish-legend .leg-reef {
-  background: #075858ee;
-}
-.fish-legend .leg-shoal {
-  background: #0c6270dd;
-}
-.fish-legend .leg-bank {
-  background: #7c5218dd;
-}
-.fish-legend .leg-lane {
-  background: #14694ddd;
-}
-.fish-legend .leg-lamp {
-  background: #39347ddd;
 }
 aside,
 .scale {
@@ -1666,9 +1821,107 @@ nav {
   gap: 0.5em;
   min-height: 0;
 }
-.choices {
+.finder {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.35em;
+  flex: none;
+}
+.card-head {
+  display: flex;
+  align-items: center;
+}
+/* The name stands at the left edge, so its tip opens over the free space on the right. */
+.card-head :deep(.tip) {
+  right: auto;
+  left: calc(100% + 7px);
+  width: 12em;
+}
+.close-card {
+  width: 32px;
+  min-height: 32px;
+  margin-left: auto;
+  padding: 0;
+  font-size: 1.15em;
+}
+.card-actions {
+  display: flex;
   flex-wrap: wrap;
-  font-size: 0.87em;
+  gap: 0.35em;
+}
+.card-actions button {
+  flex: 1 1 auto;
+  padding-inline: 0.7em;
+}
+.card-actions .plot {
+  flex: 1 1 100%;
+  color: #112630;
+  background: #ffda98;
+  font-weight: 650;
+}
+.card-actions .plot:hover {
+  background: #fff0cc;
+}
+.goods {
+  display: grid;
+  gap: 0.15em;
+}
+.goods b,
+[aria-pressed='false'] .port-line b {
+  color: #ffda98;
+}
+.quiet,
+.hint {
+  color: #cdbf9d;
+}
+.hint {
+  margin: 0;
+}
+.more[open] {
+  display: grid;
+  gap: 0.4em;
+}
+.more > * + * {
+  display: block;
+  margin-top: 0.35em;
+}
+summary {
+  cursor: pointer;
+  color: #ffda98;
+  font-size: 0.92em;
+  line-height: 2;
+}
+.entry {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 0.2em;
+}
+.entry > .town-pin {
+  align-self: center;
+}
+.pin-entry {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+.entry .side {
+  display: grid;
+  place-items: center;
+  width: 34px;
+  padding: 0;
+}
+.side svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+}
+.port-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5em;
 }
 .directory {
   overflow: auto;
@@ -1694,11 +1947,15 @@ nav button {
   display: grid;
   gap: 0.25em;
 }
-.market-age {
-  justify-self: start;
-  background: #f5e6bf;
-  padding: 0.15em 0.4em;
-  border-radius: 0.2em;
+.market-age::before {
+  content: '';
+  display: inline-block;
+  width: 0.65em;
+  height: 0.65em;
+  margin-right: 0.45em;
+  border: 1px solid #fff4ce;
+  border-radius: 50%;
+  background: var(--age);
 }
 /* Expected arrivals: the words carry the level; weight and a rule only reinforce them. */
 .lane[data-level='busy'],

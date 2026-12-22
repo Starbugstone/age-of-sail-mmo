@@ -1,8 +1,9 @@
 import { houseKit } from '../port/artHouses';
-import type { Masonry } from '../port/artMesh';
+import type { Masonry } from '../port/masonry';
 import type { quayKit } from '../port/artQuay';
 import { arch, belfry, cupola, flag, iron, panel, tiledRoof, timber, wallRungs } from './townArchitecture';
-import { randomFor, type House, type Plan } from './town';
+import type { House, Plan } from './town';
+import { randomFor } from './townForm';
 import { wares } from './townWares';
 import { litWindows, roofTone, washTone } from './townStyles';
 

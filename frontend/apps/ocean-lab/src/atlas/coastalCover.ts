@@ -118,6 +118,27 @@ export function coverBuilder(heights: Float32Array) {
     district(x: number, z: number) {
       shade(contact, x, z, 14, 0.9, 0, true);
     },
+    /** An orchard tree, planted by hand and not by the lie of the land. */
+    tree(x: number, y: number, z: number, size: number, seed: number) {
+      const range = Math.max(Math.abs(x), Math.abs(z));
+      if (range > 3072) return;
+      const height = 8.6 * size,
+        span = 1.36 * height;
+      const tier = seed < 0.5 ? 0 : seed < 0.8 ? 1 : 2;
+      const batch = range < 830 ? trees : plants;
+      batch.add(
+        tier,
+        x,
+        y - 0.12 * height,
+        z,
+        span,
+        height,
+        6.28 * seed,
+        Number(seed * 100 - Math.floor(seed * 100) > 0.5),
+        0.9 + 0.2 * seed,
+      );
+      if (range < radius - step) shade(contact, x, z, 0.8 * span, 0.9, tier);
+    },
     place(site: Site) {
       const { x, z, dx, dz, height: h, shore: d, slope, grove, dry, farm, sx, sz } = site;
       const range = Math.max(Math.abs(dx), Math.abs(dz));

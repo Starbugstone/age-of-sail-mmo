@@ -5,6 +5,7 @@ import { Viewport } from '@babylonjs/core/Maths/math.viewport';
 import type { Vec2 } from '@aos/contracts';
 import { rangeOpacity } from '../multiplayer/nameplates';
 import { distance, ports } from './geography';
+import { pointOfInterestLabels, pointsOfInterest } from './pointsOfInterest';
 import { landmarks } from './town';
 import './portNameplates.css';
 
@@ -15,14 +16,33 @@ const HUD_MARKS =
 
 type Box = Pick<DOMRect, 'left' | 'right' | 'top' | 'bottom'>;
 type Size = Pick<DOMRect, 'width' | 'height'>;
-type Port = (typeof ports)[number];
+type Port = Pick<(typeof ports)[number], 'x' | 'z' | 'headingRad'> & {
+  town: { id: string; name: string };
+  /** What a named place that is no port is, and how high its name stands. */
+  kind?: string;
+  topM?: number;
+};
 type Mark = { label: HTMLDivElement; screen: Vector3; landmark?: AbstractMesh | null };
+
+/** Lights, forts and ruins are named like ports, a size smaller. A town's own landmark goes by the town's name. */
+const places: Port[] = [
+  ...ports,
+  ...pointsOfInterest
+    .filter((p) => p.form !== 'landmark')
+    .map((p) => ({
+      ...p.pos,
+      headingRad: 0,
+      town: { id: p.id, name: p.name },
+      kind: pointOfInterestLabels[p.kind],
+      topM: p.kind === 'lighthouse' || p.kind === 'watchtower' ? p.size + 8 : 30,
+    })),
+];
 
 /** Look 35 m inland from the rendered quay. A gazetteer centre can be kilometres from the waterfront. */
 export function projectPort(port: Port, origin: Vec2, transform: Matrix, viewport: Viewport, screen: Vector3) {
   screen.set(
     port.x - origin.x + 35 * Math.sin(port.headingRad),
-    34,
+    port.topM ?? 34,
     port.z - origin.z + 35 * Math.cos(port.headingRad),
   );
   Vector3.ProjectToRef(screen, Matrix.IdentityReadOnly, transform, viewport, screen);
@@ -85,7 +105,7 @@ export function portLabelBox(
   return place(centre, base);
 }
 
-/** A non-live list of ports in view. Only nearby waterfronts have a DOM node. */
+/** A non-live list of ports and named places in view. Only nearby waterfronts have a DOM node. */
 export class PortNameplates {
   private readonly layer = document.createElement('div');
   private readonly viewport = new Viewport(0, 0, 1, 1);
@@ -99,7 +119,7 @@ export class PortNameplates {
   ) {
     this.layer.className = 'port-names';
     this.layer.setAttribute('role', 'list');
-    this.layer.setAttribute('aria-label', 'Ports in view');
+    this.layer.setAttribute('aria-label', 'Ports and landmarks in view');
     this.layer.hidden = true;
     canvas.after(this.layer);
     this.resize();
@@ -113,7 +133,7 @@ export class PortNameplates {
   private nearby(pos: Vec2) {
     if (this.lastCheck && distance(pos, this.lastCheck) < 80) return;
     this.lastCheck = { ...pos };
-    for (const port of ports) {
+    for (const port of places) {
       const current = this.labels.get(port);
       if (distance(port, pos) > PORT_NAMES.fadeEndM + 80) {
         if (current) {
@@ -125,6 +145,12 @@ export class PortNameplates {
         label.className = 'port-name';
         label.setAttribute('role', 'listitem');
         label.textContent = port.town.name;
+        if (port.kind) {
+          label.classList.add('sight');
+          const what = document.createElement('small');
+          what.textContent = port.kind;
+          label.append(what);
+        }
         this.layer.append(label);
         this.labels.set(port, { label, screen: new Vector3() });
       }
@@ -147,7 +173,7 @@ export class PortNameplates {
         mark.landmark = this.scene.getMeshByName(mesh);
       }
       const tower = visible && mark.landmark ? skyline(mark.landmark, transform, this.viewport, this.corner) : null;
-      return { id: port.town.id, label, screen, range, opacity, visible, tower };
+      return { id: port.town.id, sight: !!port.kind, label, screen, range, opacity, visible, tower };
     });
     if (!candidates.some((c) => c.visible)) return this.hide();
     if (this.layer.hidden) this.layer.hidden = false;
@@ -161,7 +187,7 @@ export class PortNameplates {
     }
     const placed: Box[] = [];
     const marks = candidates
-      .sort((a, b) => a.range - b.range || a.id.localeCompare(b.id))
+      .sort((a, b) => Number(a.sight) - Number(b.sight) || a.range - b.range || a.id.localeCompare(b.id))
       .map((c) => {
         if (!c.visible || placed.length >= PORT_NAMES.maxLabels) return null;
         const box = portLabelBox(c.screen, c.label.getBoundingClientRect(), this.viewport, occupied, c.tower);

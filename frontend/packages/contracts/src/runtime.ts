@@ -69,6 +69,8 @@ export interface ShoreInfo {
   readonly elevationAt?: (x: number, z: number) => number;
   readonly elevationTexture: BaseTexture;
   readonly bounds: Bounds2;
+  /** `PhaseAtlas.data` of this patch built beforehand. Without it the ocean builds the table itself, in one long frame. */
+  readonly swellPhases?: Float32Array | undefined;
 }
 
 /** Something that leaves a wake on the water (player ship, AI traffic). */

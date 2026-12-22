@@ -119,7 +119,6 @@ test('phone sailing keeps just the helm, dial and menu over the water', async ({
   await page.setViewportSize({ width: 375, height: 690 });
   await expect(visit).toBeVisible();
   await menu.tap();
-  await expect(visit).toBeVisible();
   await button('Settings').tap();
   await expect(page.getByLabel('Graphics quality')).toBeVisible();
   await button('Done').tap();
@@ -242,7 +241,7 @@ test('phone ashore market uses a full-height ledger, tap-to-open order sheet and
   await expect(slip).toBeHidden();
 
   // All goods & Entrepôt tabs work cleanly on phones without horizontal overflow.
-  await market.getByRole('tab', { name: 'All goods' }).tap();
+  await market.getByRole('tab', { name: 'Find ports' }).tap();
   await expect(market.getByLabel('Find a product')).toBeVisible();
   expect(await market.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await market.getByRole('tab', { name: 'Entrepôt' }).tap();

@@ -340,3 +340,14 @@ Island, harbour and sky textures total **17.27 MiB** on each preset. Terrain mak
 The colour comparison samples the same 14 cameras against the merged main. It measures cream limestone hue and saturation among visible terrain pixels with saturation below 0.35 and value above 0.55. The narrower pale-ground count uses saturation below 0.25. Night and overcast highlights use the 98th percentile of Rec.709 terrain luminance. Separate renders with loose rocks hidden identify each boulder footprint and its adjacent terrain. The rock-to-ground ratio uses an 8–16 pixel surrounding ring at 1088 × 612.
 
 At Cala and middle distance, renders that changed only the canopy cutout retained 99.6% and 99.5% of the distant-pine silhouette pixels, respectively.
+
+## Mediterranean towns, lighthouses and points of interest
+
+| Asset | Editable source | Author and tool | Output |
+| --- | --- | --- | --- |
+| Houses, churches, mosques, walls, farms, windmills, watchtowers, forts, temples, monasteries, salt pans and lighthouses | `frontend/apps/ocean-lab/src/atlas/{settlement,settlementArt,shoreArt}.ts` | Original procedural geometry and vertex colour by Claude Opus 5.6. No imported models or images. | Built in the terrain worker |
+| Lighthouse lamps | `frontend/apps/ocean-lab/src/atlas/lighthouseGlow.ts` | Original shader and geometry by Claude Opus 5.6. | Built when a tile arrives |
+| Distant monuments | `tools/world/landmark_silhouettes.mjs` | Height maps computed from the project's own landmark models by Claude Opus 5.6. | `frontend/apps/ocean-lab/src/atlas/landmarkSilhouettes.json` |
+| Named places | `shared/data/world/mediterranean/points-of-interest.json` | Names, positions and facts gathered by Claude Opus 5.6. The one-line descriptions are original text. | The same file |
+
+Every named place links its source in the `source` field, mostly the Wikipedia article on the building. Only facts were taken from the sources: no text, drawing or photograph was copied. Claims that the sources did not support were left out. Positions are approximate. The game coast is simplified, so some places were moved to the nearest dry ground, and the `accuracy` field says so. The Maiden's Tower stands on the shore and not on its islet. Paestum, Aphaia and Sečovlje lie more than 500 m inland. The Genoa Lanterna is the monument of the miniature port, about 3.5 km from the real Capo di Faro.

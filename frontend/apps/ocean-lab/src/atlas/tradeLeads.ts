@@ -152,7 +152,7 @@ export async function soloLeadBook(
   pause: () => Promise<void> = () => Promise.resolve(),
 ): Promise<LeadBook> {
   const key = here.id + '|' + tickOf(now) + '|' + (store.getItem(soloTradeKey) ?? '');
-  const markets = board.guestMarkets;
+  const markets = board.known;
   if (!markets && memo?.key === key) return memo.book;
   const saved = soloStocks(store);
   const candidates = (cargo: string) => {

@@ -19,20 +19,21 @@ test('journeys-market-book records two ports on a passage from Antalya to Konyaa
     await page.getByTestId('port-board').click({ timeout: 90000 });
     await expect(page.getByRole('button', { name: 'Undock' })).toBeVisible({ timeout: 90000 });
     await page.keyboard.press('m');
-    await expect(page.getByLabel('Market book · age at chart opening')).toBeVisible({ timeout: 30000 });
+    await expect(page.getByRole('searchbox', { name: 'Find a port' })).toBeVisible({ timeout: 30000 });
   }
-  async function entry(port: string, label: RegExp) {
-    await page.getByRole('searchbox', { name: 'Find a town' }).fill(port);
+  async function entry(port: string, label: RegExp | null) {
+    await page.getByRole('searchbox', { name: 'Find a port' }).fill(port);
     const town = page
       .getByRole('navigation', { name: 'Town directory' })
       .getByRole('button')
       .filter({ hasText: port })
       .first();
-    await expect(town.getByTestId('market-age')).toHaveText(label);
+    if (label) await expect(town.getByTestId('market-age')).toHaveText(label);
+    else await expect(town.getByTestId('market-age')).toHaveCount(0);
   }
   await dock('Antalya');
-  await entry('Antalya', /fresh .*docked/);
-  await entry('Konyaaltı', /Unknown/);
+  await entry('Antalya', /Prices .* · seen in port/);
+  await entry('Konyaaltı', null);
   // Stay at the helm. Patrols can refuse unattended passage from Antalya.
   await page.goto('/account/captains');
   type Pose = { x: number; z: number; v: number };
@@ -73,6 +74,6 @@ test('journeys-market-book records two ports on a passage from Antalya to Konyaa
     .toBe(true);
   await page.goto(href + '&quality=low');
   await dock('Konyaaltı');
-  await entry('Konyaaltı', /fresh .*docked/);
-  await entry('Antalya', /fresh .*docked/);
+  await entry('Konyaaltı', /Prices .* · seen in port/);
+  await entry('Antalya', /Prices .* · seen in port/);
 });

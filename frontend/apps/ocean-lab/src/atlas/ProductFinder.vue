@@ -4,7 +4,7 @@ import { age } from './marketBook';
 import { computed, nextTick, onMounted, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { requestOffers } from './marketRequest';
-import { type Board, costRecorded, goodsById, type Offer, paidEach, posted, soloOffers } from './markets';
+import { type Board, costRecorded, goodsById, type Offer, paidEach, posted } from './markets';
 import {
   matchingPorts,
   matchingProducts,
@@ -15,7 +15,6 @@ import {
   type PortList,
   type TradeRole,
 } from './portSearch';
-import type { SoloStore } from './soloStore';
 import { laneTag, type ArrivalBoard } from './arrivals';
 import PinToggle from './PinToggle.vue';
 import type { PinNotice } from './chartPins';
@@ -25,7 +24,6 @@ const props = defineProps<{
   here: Town;
   ports: PortList;
   online: boolean;
-  store: SoloStore;
   board: Board;
   showOnChart?: (town: Town) => void;
   /** Busy and crowded ports carry their lane tag (docs/economy.md#expected-arrivals). */
@@ -48,9 +46,7 @@ const reload = ref(0);
 const field = ref<HTMLInputElement>();
 const results = ref<HTMLElement>();
 const destinations = computed(() =>
-  matchingPorts(props.ports, filter.value, product.value, kind.value).filter(
-    (p) => !(props.online || props.board.guestMarkets) || prices.value?.has(p.town.id),
-  ),
+  matchingPorts(props.ports, filter.value, product.value, kind.value).filter((p) => prices.value?.has(p.town.id)),
 );
 const start = computed(() => page.value * offersPerPage);
 const end = computed(() => Math.min(start.value + offersPerPage, destinations.value.length));
@@ -62,11 +58,8 @@ const sorts: { value: PortOrder; label: string; arrow: string; note: string }[] 
   { value: 'sell', label: 'Sell', arrow: '↓', note: 'Highest sell price first' },
   { value: 'difference', label: 'Gain vs here', arrow: '↓', note: 'Best gain over the local buy price first' },
 ];
-const targets = computed(() =>
-  nearest.value && !(props.online || props.board.guestMarkets)
-    ? destinations.value.slice(start.value, end.value)
-    : null,
-);
+/** Never seen from the quay, nor heard of from a passing ship. */
+const unseen = computed(() => !props.board.source);
 const prices = shallowRef<Map<string, Offer>>();
 const ranked = computed(() => {
   if (order.value === 'nearest') return destinations.value;
@@ -121,23 +114,17 @@ watch([filter, kind, product, order, page], () => {
 });
 
 watch(
-  [targets, product, () => props.board, reload],
-  ([entries, id], previous, cleanup) => {
-    if (entries !== previous?.[0] || id !== previous?.[1]) prices.value = undefined;
+  [product, () => props.board, reload],
+  ([id], previous, cleanup) => {
+    if (id !== previous?.[0]) prices.value = undefined;
     error.value = '';
-    if (!id || entries?.length === 0) return;
+    if (!id) return;
     const controller = new AbortController();
     async function loadPrices() {
       try {
-        const offers = props.board.guestMarkets
-          ? guestOffers(props.board.guestMarkets, id)
-          : props.online
-            ? await requestOffers(id, entries?.map(({ town }) => town.id) ?? 'survey', controller.signal)
-            : soloOffers(
-                props.store,
-                (entries ?? matchingPorts(props.ports, '', id)).map(({ town }) => town),
-                id,
-              );
+        const offers = props.board.known
+          ? guestOffers(props.board.known, id)
+          : await requestOffers(id, 'survey', controller.signal);
         if (!controller.signal.aborted) prices.value = new Map(offers.map((offer) => [offer.port, offer]));
       } catch (e) {
         if (!controller.signal.aborted) {
@@ -146,11 +133,8 @@ watch(
         }
       }
     }
-    const timer = window.setTimeout(() => void loadPrices(), props.online && nearest.value && filter.value ? 250 : 0);
-    cleanup(() => {
-      clearTimeout(timer);
-      controller.abort();
-    });
+    void loadPrices();
+    cleanup(() => controller.abort());
   },
   { immediate: true },
 );
@@ -203,6 +187,7 @@ watch(
       <p class="origin">
         {{ here.name }} ·
         <template v-if="local">Buy {{ silver(local.buy) }} · Sell {{ silver(local.sell) }}</template>
+        <template v-else-if="unseen">No prices known here yet</template>
         <template v-else>Not traded here</template>
         <template v-if="paid !== null"> · Paid {{ silver(paid) }} on average</template
         ><template v-else-if="held > 0"> · Cost unknown</template> · Silver per {{ current.unit }}
@@ -210,12 +195,9 @@ watch(
       <div class="paging">
         <span role="status">
           <template v-if="destinations.length">{{ start + 1 }}–{{ end }} of {{ destinations.length }} ports</template>
-          <template v-else>No matching ports</template>
-          <small
-            >{{ sorts.find(({ value }) => value === order)?.note }} ·
-            <template v-if="online || board.guestMarkets">observed prices from your market book</template
-            ><template v-else>straight line from {{ here.name }}</template></small
-          >
+          <template v-else-if="filter || kind">No matching ports</template>
+          <template v-else>No known ports yet · visit ports or hail merchants</template>
+          <small>{{ sorts.find(({ value }) => value === order)?.note }} · from your market book</small>
         </span>
         <button :disabled="page === 0" aria-label="Previous ports" @click="page--">‹ Prev</button>
         <button :disabled="end >= destinations.length" aria-label="Next ports" @click="page++">Next ›</button>

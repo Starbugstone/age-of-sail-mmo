@@ -1,4 +1,4 @@
-import { tau, type Masonry } from '../port/artMesh';
+import { tau, type Masonry } from '../port/masonry';
 import type { Frontage } from '../port/district';
 import type { Plan } from './town';
 import { arch, flag, iron, panel, tiledRoof, timber, wallRungs } from './townArchitecture';

@@ -1,8 +1,9 @@
 import { coastalAir, coastalMaterials } from './coastalMaterial';
 import { scatter } from './coastalScatter';
-import { nearElevation } from './coastalMesh';
-import { outskirts } from './outskirts';
-import { limewash } from '../port/artMesh';
+import { lighthouseGlow } from './lighthouseGlow';
+import type { CoastTile, TerrainRequest, TownModel } from './terrain.worker';
+import { limewash, packedMesh } from '../port/artMesh';
+import type { PackedMasonry } from '../port/masonry';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
@@ -10,10 +11,12 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, OceanSystem, QualityPreset, Vec2 } from '@aos/contracts';
-import { radius, side, step, type Terrain } from './relief';
+import { nearElevation, radius, side, step } from './coastalMesh';
 import { distance, ports } from './geography';
+import { townPlan } from './town';
 import { createWaterfront, fillLight } from './townScene';
 
 /** Keep the high-resolution seabed under the ship while the next patch is built off-thread. */
@@ -37,11 +40,85 @@ export function createCoastline(
   amber.disableLighting = true;
   let quality: QualityPreset = 'medium';
   let setScatter: ReturnType<typeof scatter> | undefined;
+  /** Draws the share of each batch that belongs to the preset. */
+  let setDensity: ((q: QualityPreset) => void) | undefined;
   const towns = new Map<string, ReturnType<typeof createWaterfront>['waterfront']>();
+  /** Low, distant doubles of the waterfronts. Each steps aside for the real one. */
+  let farTowns = new Map<string, Mesh[]>();
+  /** Waterfronts asked of the worker and not yet back. */
+  const drawing = new Set<string>();
+  const ask = (request: TerrainRequest) => worker.postMessage(request);
+  const showFar = (id: string) => farTowns.get(id)?.forEach((mesh) => mesh.setEnabled(!towns.has(id)));
   let tile: { mesh: Mesh; texture: RawTexture; center: Vec2 } | undefined;
   let requested: Vec2 | undefined, lastCheck: Vec2 | undefined;
+  /** Stand the buildings of a tile on its land. Returns the ones the water mirrors. */
+  function settle(land: Mesh, { town, farTowns: distant, center }: CoastTile) {
+    const mirrored: Mesh[] = [];
+    const lit: Mesh[] = [];
+    const add = (name: string, data: PackedMasonry, windows = false) => {
+      const mesh = packedMesh(scene, name, data);
+      mesh.parent = land;
+      mesh.material = windows ? amber : plaster;
+      if (windows) lit.push(mesh);
+      return mesh;
+    };
+    const batches = town.blocks.map(({ near, data }) => {
+      const mesh = add(near ? 'Town quarter' : 'Distant quarter', data);
+      if (near) mirrored.push(mesh);
+      return { mesh, quads: data.quads };
+    });
+    if (town.windows.positions.length) mirrored.push(add('Lit windows', town.windows, true));
+    setDensity = (q) => {
+      for (const { mesh, quads } of batches) {
+        const count = quads[q === 'low' ? 0 : q === 'medium' ? 1 : 2]!;
+        mesh.subMeshes[0]!.indexCount = count * 6;
+      }
+    };
+    setDensity(quality);
+    farTowns = new Map(
+      distant.map(({ id, walls, windows }) => {
+        const port = ports.find((p) => p.town.id === id)!;
+        const pair = [add('Distant waterfront', walls)];
+        if (windows.positions.length) pair.push(add('Distant windows', windows, true));
+        for (const mesh of pair) {
+          mesh.rotation.y = port.headingRad;
+          mesh.position.set(port.x - center.x, 1.65, port.z - center.z);
+        }
+        return [id, pair];
+      }),
+    );
+    for (const id of farTowns.keys()) showFar(id);
+    const fires = lighthouseGlow(scene, town.lamps, land);
+    const dusk = scene.onBeforeRenderObservable.add(() => {
+      const level = lighting.lampLevel;
+      for (const mesh of lit) mesh.visibility = level > 0.02 ? 1 : 0;
+      amber.emissiveColor.set(level, level * 0.68, level * 0.33);
+      fires?.(level);
+    });
+    land.onDisposeObservable.addOnce(() => dusk.remove());
+    return mirrored;
+  }
   worker.onerror = () => fail('The coastline could not be loaded.');
-  worker.onmessage = ({ data }: MessageEvent<Terrain | null>) => {
+  function seat(root: TransformNode, port: (typeof ports)[number]) {
+    root.rotation.y = port.headingRad;
+    root.position.set(port.x - origin.x, 1.65, port.z - origin.z);
+  }
+  function openTown({ id, art }: TownModel) {
+    const port = ports.find((p) => p.town.id === id)!;
+    if (!drawing.delete(id) || towns.has(id)) return;
+    const loaded = (ok: boolean) => {
+      if (!ok) console.warn('Landmark unavailable', id);
+    };
+    const root = createWaterfront(scene, port.town, loaded, lighting, undefined, coastalAir, art).waterfront;
+    towns.set(id, root);
+    seat(root, port);
+    showFar(id);
+  }
+  worker.onmessage = ({ data }: MessageEvent<CoastTile | TownModel | null>) => {
+    if (data && 'art' in data) {
+      openTown(data);
+      return;
+    }
     if (!data) {
       fail('Coastal elevation data unavailable. Reload to try again.');
       return;
@@ -50,7 +127,8 @@ export function createCoastline(
     if (!requested || distance(center, requested) > 0) return;
     const mesh = new Mesh('Mediterranean coast', scene);
     const reflections: Mesh[] = [];
-    setScatter = undefined;
+    setScatter = setDensity = undefined;
+    farTowns = new Map();
     if (indices.length) {
       const vd = new VertexData();
       vd.positions = positions;
@@ -64,22 +142,7 @@ export function createCoastline(
       setScatter = scatter(mesh, data, materials);
       setScatter(quality);
       mesh.receiveShadows = true;
-      if (data.sites.length) {
-        const { blocks, lamps } = outskirts(scene, data);
-        for (const child of [blocks, lamps]) {
-          child.unfreezeWorldMatrix();
-          child.parent = mesh;
-          reflections.push(child);
-        }
-        blocks.material = plaster;
-        lamps.material = amber;
-        const dusk = scene.onBeforeRenderObservable.add(() => {
-          const level = lighting.lampLevel;
-          lamps.setEnabled(level > 0.02);
-          amber.emissiveColor.set(level, level * 0.68, level * 0.33);
-        });
-        mesh.onDisposeObservable.addOnce(() => dusk.remove());
-      }
+      reflections.push(...settle(mesh, data));
     }
     const texture = RawTexture.CreateRTexture(
       heights,
@@ -99,6 +162,7 @@ export function createCoastline(
       bounds: { minX, minZ, maxX: minX + 2 * radius, maxZ: minZ + 2 * radius },
       nodeAligned: true,
       elevationTexture: texture,
+      swellPhases: data.swell,
       reflectionMeshes: indices.length
         ? [
             mesh,
@@ -121,6 +185,7 @@ export function createCoastline(
       quality = q;
       materials.setQuality(q);
       setScatter?.(q);
+      setDensity?.(q);
     },
     update(p: Vec2, rebase = false) {
       fillLight(plaster, lighting);
@@ -128,38 +193,28 @@ export function createCoastline(
         lastCheck = { ...p };
         for (const port of ports) {
           const { town } = port;
-          let root = towns.get(town.id);
+          const root = towns.get(town.id);
           const range = distance(port, p);
           if (range > 2600) {
             if (root) {
               root.dispose(false, true);
               towns.delete(town.id);
+              showFar(town.id);
             }
+            drawing.delete(town.id);
             continue;
           }
-          if (!root && range < 2300) {
-            root = createWaterfront(
-              scene,
-              town,
-              (ok) => {
-                if (!ok) console.warn('Landmark unavailable', town.id);
-              },
-              lighting,
-              undefined,
-              coastalAir,
-            ).waterfront;
-            towns.set(town.id, root);
-          }
-          if (root) {
-            root.rotation.y = port.headingRad;
-            root.position.set(port.x - origin.x, 1.65, port.z - origin.z);
+          if (root) seat(root, port);
+          else if (range < 2300 && !drawing.has(town.id)) {
+            drawing.add(town.id);
+            ask({ townId: town.id, plan: townPlan(town) });
           }
         }
       }
       if (rebase || !requested || distance(p, requested) > 490) {
         const snap = (n: number) => Math.round(n / 512) * 512;
         requested = { x: snap(p.x), z: snap(p.z) };
-        worker.postMessage({ center: requested, base: new URL('assets/world/relief/', document.baseURI).href });
+        ask({ center: requested, base: new URL('assets/world/relief/', document.baseURI).href });
       }
       if (tile && rebase) tile.mesh.position.set(tile.center.x - origin.x, 0, tile.center.z - origin.z);
       return !!tile && distance(p, tile.center) < radius;

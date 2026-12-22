@@ -108,7 +108,7 @@ export function rankByLead<T extends { name: string; lead: Buyer | null }>(rows:
 export function noLeadNote(role: Role | null, rangeKm: number, affordable: boolean, unit: string) {
   if (role && roleKind(role) === 'dear') return 'Dear here: a place to sell, not buy';
   if (!affordable) return 'No room or silver for one ' + unit;
-  return 'No profitable buyer within ' + rangeKm.toLocaleString('en') + ' km';
+  return 'No profitable buyer you know within ' + portRange(rangeKm * 1000);
 }
 
 /** Best, Half and Max (All when selling): the quantities one tap away. */
@@ -175,16 +175,6 @@ export function priceMoveText(from: number, to: number) {
     Math.abs(pct).toFixed(1) +
     '%).'
   );
-}
-
-/** The footer's freshness note: live at the quay, posted elsewhere, and the survey's age online. */
-export function freshness(atQuay: boolean, surveyAgeMs: number | null) {
-  const parts = [atQuay ? 'Prices live' : 'Posted prices'];
-  if (surveyAgeMs !== null) {
-    const min = Math.max(0, Math.floor(surveyAgeMs / 60000));
-    parts.push('leads from the survey ' + (min < 1 ? 'just now' : min + ' min ago'));
-  }
-  return parts.join(' · ');
 }
 
 /** A short "+44 aboard" or "+23.14" stamp for the row after a fill. */

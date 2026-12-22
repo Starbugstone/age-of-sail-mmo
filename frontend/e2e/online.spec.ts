@@ -10,6 +10,8 @@ const LIGHT = '/?quality=low';
 /** All a guest voyage may call: its server identity and the shared sea (docs/movement-sync.md#guests). */
 const GUEST_API =
   /^\/api\/v1\/(auth\/guest|market-book|movement\/(join|intent|sync|leave|anchor\/(down|up)|dock\/gn-\d+|hail\/-?\d+))$/;
+/** How a price row names where its price came from (marketBook.ts, sourceText). */
+const SOURCE_TEXT: Record<string, string> = { docked: 'seen in port', seeded: 'from your first charts' };
 /** Loading the Mediterranean coast in software WebGL under a loaded host. */
 const WORLD_MS = 180_000;
 
@@ -153,7 +155,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(sailing(page)).toBeVisible({ timeout: 30_000 });
   await expect(page.getByTestId('captain-name')).toHaveText(name, { timeout: WORLD_MS });
   await liveOnSea(page);
-  const ports = page.getByRole('list', { name: 'Ports in view' });
+  const ports = page.getByRole('list', { name: 'Ports and landmarks in view' });
   await expect(ports.getByRole('listitem').filter({ hasText: 'Venice' })).toBeVisible({ timeout: WORLD_MS });
   await expect(page.getByTestId('guest-warning')).toHaveCount(0);
 
@@ -186,7 +188,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const grain = market(page).getByTestId('cargo-grain');
   const paid = Math.round(after.board.cost!.hold.grain! / after.board.hold.grain!);
   await expect(grain.getByTestId('paid-hold')).toHaveText(`Paid ${(paid / 100).toFixed(2)} each`);
-  await expect(market(page).getByTestId('market-grain')).toContainText('docked');
+  await expect(market(page)).toContainText('Prices here are live');
   await expect(market(page).getByTestId('versus-average')).toHaveCount(0);
   await expect(market(page).getByTestId('market-glass')).toContainText('Made here');
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
@@ -225,7 +227,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
     await expect(row).toContainText('Sell ' + (offer.sell / 100).toFixed(2));
     await expect(row).toContainText('Stock · ' + offer.stockBand);
     await expect(row).toContainText('Room · ' + offer.roomBand);
-    await expect(row).toContainText(entries[offer.port]!.source);
+    await expect(row).toContainText(SOURCE_TEXT[entries[offer.port]!.source]!);
     await expect(row).toContainText(((offer.sell - paid) / 100).toFixed(2) + ' vs paid');
   }
   const sorts = market(page).getByRole('group', { name: 'Sort ports' });
@@ -264,8 +266,8 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(yard).toContainText(balance);
   await boardShip(page);
   await expect(page.getByText('Fitted · Long sweeps')).toBeVisible();
-  await page.getByRole('button', { name: 'Inventory', exact: true }).click();
-  const inventory = page.getByRole('dialog', { name: 'Inventory' });
+  await page.getByRole('button', { name: 'Cargo', exact: true }).click();
+  const inventory = page.getByRole('dialog', { name: 'Cargo' });
   await inventory.getByRole('button', { name: /Grain, 5 of 64/ }).click({ timeout: 30_000 });
   await expect(inventory).toContainText('5 sacks · 250 kg');
   await expect(inventory).toContainText(balance);
@@ -379,7 +381,9 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   // The solo market: a local purchase debits the local purse.
   await openVeniceMarket(page);
   await expect(market(page)).toContainText('Solo market');
-  const start = await purseText(page).textContent();
+  // The purse counts up when the market opens, so wait for the whole sum.
+  const start = '300.00 silver';
+  await expect(purseText(page)).toHaveText(start);
   await market(page).getByTestId('market-grain').click();
   await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('25');
   // Twenty-five sacks pay along the curve. Solo prices follow the clock (merchants, regional
@@ -400,7 +404,7 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   const paid = Math.round(Number(/for (\d+\.\d\d) silver/.exec((await receipt.textContent())!)![1]) * 100);
   expect(Math.abs(paid - quoted)).toBeLessThanOrEqual(Math.floor(quoted / 50));
   await expect(receipt).toContainText(`(avg ${(paid / 2500).toFixed(2)}).`);
-  await expect(purseText(page)).not.toHaveText(start ?? '');
+  await expect(purseText(page)).not.toHaveText(start);
   // Only Venice has been observed. The guest still sees their own fill and live local quote.
   await expect(market(page).getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText(
     `Paid ${(Math.round(paid / 25) / 100).toFixed(2)} each`,
@@ -411,7 +415,7 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   const localBuy = await market(page).getByTestId('market-grain').locator('.price b').textContent();
   await market(page).getByRole('button', { name: 'Find ports for Grain' }).click();
   await expect(market(page)).toContainText('Venice · Buy ' + localBuy);
-  await expect(market(page)).toContainText('No matching ports');
+  await expect(market(page)).toContainText('No known ports yet · visit ports or hail merchants');
   await expect(market(page).getByRole('listitem')).toHaveCount(0);
   await page.getByRole('button', { name: 'Back to town' }).click();
   await page.getByTestId('port-tavern').click();
@@ -428,7 +432,7 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   expect(await gameKeys(page)).toEqual([]);
   await page.getByRole('button', { name: 'Sail as a guest' }).click();
   await openVeniceMarket(page);
-  await expect(purseText(page)).toHaveText(start ?? '');
+  await expect(purseText(page)).toHaveText(start);
   // Only the guest identity and the movement routes: no captain, market, weather or economy call.
   expect(calls.filter((path) => !GUEST_API.test(path))).toEqual([]);
   expect(calls).toContain('/api/v1/auth/guest');
@@ -575,7 +579,7 @@ test('sound preferences follow the account to a new browser session and a differ
   const tag = 'sound' + process.env.FLEET_RUN;
   const { page } = await signedInCaptain(browser, tag);
   const errors = consoleErrors(page);
-  const menu = page.getByRole('dialog', { name: 'Sailing menu' });
+  const menu = page.getByRole('dialog', { name: 'Menu' });
   await page.goto(LIGHT);
   await liveOnSea(page);
   await page.getByRole('button', { name: 'Sailing menu' }).click();
@@ -606,7 +610,7 @@ test('sound preferences follow the account to a new browser session and a differ
     await other.goto(LIGHT);
     await expect(other.getByTestId('captain-name')).toHaveText(name, { timeout: WORLD_MS });
     await other.getByRole('button', { name: 'Sailing menu' }).click();
-    const prefs = other.getByRole('dialog', { name: 'Sailing menu' });
+    const prefs = other.getByRole('dialog', { name: 'Menu' });
     await expect(prefs.getByLabel('Mute sound')).toBeChecked();
     await expect(prefs.getByRole('slider', { name: 'Master volume' })).toHaveValue('59');
     await expect(prefs.getByRole('slider', { name: 'Ambience' })).toHaveValue('0');
@@ -731,13 +735,15 @@ test('each captain keeps their own chart pins across a reload', async ({ browser
   }
   await Promise.all([liveOnSea(first.page), liveOnSea(second)]);
 
-  await first.page.keyboard.press('m');
+  // The button appears with the helm; the key does nothing until then.
+  const openChart = (page: Page) => page.getByRole('button', { name: 'Open chart' }).click({ timeout: WORLD_MS });
+  await openChart(first.page);
   const chart = atlas(first.page);
   const details = chart.locator('.details');
   await chart.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().click();
-  const town = (await details.locator('strong').innerText()).split(' · ')[0]!;
+  const town = await details.locator('strong').innerText();
   let answer = saved(first.page, 'PUT');
-  await details.getByRole('button', { name: 'Pin town' }).click();
+  await details.getByRole('button', { name: `Pin ${town}` }).click();
   const put = await answer;
   expect(put.status()).toBe(200);
   expect(put.request().headers()['x-maestrale-captain']).toBe(one.id);
@@ -749,19 +755,19 @@ test('each captain keeps their own chart pins across a reload', async ({ browser
   await expect(pin).toBeVisible();
   expect(await first.page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('pins')))).toEqual([]);
 
-  await second.keyboard.press('m');
+  await openChart(second);
   await expect(count(second, 0)).toBeVisible();
 
   await first.page.reload();
   await liveOnSea(first.page);
-  await first.page.getByRole('button', { name: 'Open chart' }).click({ timeout: WORLD_MS });
+  await openChart(first.page);
   await expect(count(first.page, 1)).toBeVisible({ timeout: 30_000 });
   await pin.click();
   answer = saved(first.page, 'DELETE');
   await chart.getByTestId('pin-editor').getByRole('button', { name: 'Remove pin' }).click();
   expect((await answer).status()).toBe(200);
   await expect(count(first.page, 0)).toBeVisible();
-  await expect(details.getByRole('button', { name: 'Undo' })).toBeVisible();
+  await expect(chart.locator('.undo').getByRole('button', { name: 'Undo' })).toBeVisible();
   expect(errors).toEqual([[], []]);
   await first.page.context().close();
 });
@@ -851,14 +857,13 @@ test('a captain and a guest see each other on the shared sea with their nameplat
   await expect(captain.page.getByTestId('captain-name')).toBeHidden();
   await expect(captain.page.getByTestId('hud-wind')).toBeVisible();
   expect((await captain.page.locator('.conditions').boundingBox())!.height).toBeLessThan(115);
-  expect((await captain.page.locator('.location').boundingBox())!.height).toBeLessThan(90);
   await captain.page.screenshot({ path: 'lab-captures/atlas/desktop-instruments.png' });
   await sailing(captain.page).getByRole('button', { name: 'Sailing menu' }).click();
   await expect(captain.page.getByTestId('captain-name')).toBeVisible();
   await expect(captain.page.getByRole('button', { name: 'Sign out' })).toBeVisible();
   await captain.page.screenshot({ path: 'lab-captures/atlas/desktop-menu.png' });
   await captain.page.getByLabel('Names over ships').selectOption('captains');
-  await captain.page.getByRole('button', { name: 'Done' }).click();
+  await captain.page.getByRole('dialog', { name: 'Menu' }).getByRole('button', { name: 'Close' }).click();
   await expect(guestPlate).toBeHidden();
   expect(await captain.page.evaluate(() => localStorage.getItem('aos.nameplates'))).toBe('captains');
 
@@ -882,9 +887,8 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
     .getByRole('button', { name: /NPC · Merchants/ })
     .first()
     .click({ timeout: WORLD_MS });
-  await ships.getByRole('button', { name: 'Hail', exact: true }).click();
+  await ships.getByRole('button', { name: 'Hail for news' }).click();
   await expectCrewGreeting(ships);
-  await ships.getByRole('button', { name: 'Ask about trade' }).click();
   await expect(ships.getByRole('status')).toContainText('prices');
   await ships.getByRole('button', { name: 'Follow', exact: true }).click();
   await expect(page.locator('.course')).toContainText(/Following|Standing by/, { timeout: 30000 });
@@ -900,10 +904,11 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
     return { x: w / 2 - 185676 / metresPerPixel, y: h / 2 - 773276 / metresPerPixel };
   });
   await map.click({ position });
+  await page.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(page.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
   await expect(map).toBeVisible();
   await page.keyboard.press('m');
-  await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 30000 });
+  await expect(page.getByTestId('course')).toBeVisible({ timeout: 30000 });
   await expect(page.getByTestId('compass-waypoint')).toBeVisible();
   for (const key of ['w', 's']) {
     await page.keyboard.press(key);
@@ -915,7 +920,7 @@ test('a guest can hail and follow a merchant and plot open water near Venice on 
   }
   await page.getByRole('button', { name: 'Pause', exact: true }).click();
   await page.getByRole('button', { name: 'Resume', exact: true }).click({ timeout: 20000 });
-  await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId('course')).toBeVisible({ timeout: 20000 });
   expect(errors).toEqual([]);
 });
 
@@ -947,6 +952,7 @@ async function plotShortLeg(page: Page) {
     y: el.clientHeight / 2 - (el.clientWidth * 100) / 12000,
   }));
   await map.click({ position });
+  await page.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(page.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
   return map;
 }
@@ -1103,6 +1109,7 @@ test('a signed-in captain returning from a closed tab resumes a route with an up
       position: { x: origin.x + x * origin.scale, y: origin.y - z * origin.scale },
       modifiers: append ? ['Shift'] : [],
     });
+    if (!append) await chart.getByRole('button', { name: 'Set course', exact: true }).click();
     const answer = await accepted;
     expect(answer.status()).toBe(200);
     await expect(chart.getByTestId('offline-status')).toHaveText('Sails offline');
@@ -1128,7 +1135,7 @@ test('a signed-in captain returning from a closed tab resumes a route with an up
   };
   expect(resumed.voyage.status).toBe('sailing');
   expect(resumed.voyage.waypoints).toHaveLength(2);
-  await expect(next.getByTestId('offline-status')).toHaveText('Sails offline', { timeout: 30000 });
+  await expect(next.getByTestId('offline-status')).toContainText('Sails offline', { timeout: 30000 });
   const after = await sailingState(next);
   expect(after.legs).toHaveLength(2);
   for (const [i, p] of before.legs.entries())

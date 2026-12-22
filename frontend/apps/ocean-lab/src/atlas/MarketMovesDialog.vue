@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import TownPin from './TownPin.vue';
 import { computed, onMounted, ref, watch } from 'vue';
 import { commodities } from './markets';
 import {
@@ -92,7 +93,9 @@ function compare(port: string | null) {
           <small
             >{{ r.when }}<template v-if="r.why"> · {{ r.why }}</template></small
           >
-          <button v-if="r.move.port" @click="compare(r.move.port)">Compare course</button>
+          <span v-if="r.move.port" class="orders"
+            ><TownPin :id="r.move.port" /><button @click="compare(r.move.port)">Compare course</button></span
+          >
         </li>
       </ul>
     </section>
@@ -106,7 +109,9 @@ function compare(port: string | null) {
           <small
             >{{ r.when }}<template v-if="r.why"> · {{ r.why }}</template></small
           >
-          <button v-if="r.move.port" @click="compare(r.move.port)">Compare course</button>
+          <span v-if="r.move.port" class="orders"
+            ><TownPin :id="r.move.port" /><button @click="compare(r.move.port)">Compare course</button></span
+          >
         </li>
       </ul>
     </section>
@@ -194,9 +199,12 @@ li small {
   grid-column: 1;
   color: #d9c9a3;
 }
-li button {
+li .orders {
+  display: flex;
   grid-column: 2;
   grid-row: 1 / span 2;
+  align-items: center;
+  gap: 0.4em;
 }
 button {
   color: inherit;

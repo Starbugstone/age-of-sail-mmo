@@ -1,3 +1,52 @@
+/* What the captain can do now, in gold above the helm on every screen. */
+.quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+  max-width: 100%;
+  pointer-events: none;
+}
+.quick-action {
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45em;
+  min-height: 44px;
+  padding: 8px 15px;
+  border-radius: 12px;
+  border: 1px solid #fff0cc;
+  background: #ffdc95;
+  color: #102633;
+  font-weight: 650;
+  white-space: normal;
+  text-align: center;
+  touch-action: manipulation;
+  box-shadow:
+    0 3px 12px #06141c99,
+    inset 0 0 0 2px #ba995f66;
+}
+.quick-action svg {
+  flex: none;
+}
+.quick-action:disabled {
+  border-color: #ac925e88;
+  background: #102633e0;
+  color: #efdbb7;
+  font-weight: 400;
+  cursor: default;
+}
+.quick-action:disabled:hover,
+.quick-action:disabled:active {
+  background: #102633e0;
+  color: #efdbb7;
+}
+@media (hover: hover) {
+  .quick-action:hover:enabled {
+    background: #fff0cc;
+  }
+}
 /* On phones the helm stays under the thumbs. Only the open menu covers the sea. */
 .compact {
   font-size: 14px;
@@ -13,49 +62,6 @@
   gap: 8px;
   pointer-events: none;
   z-index: 2;
-}
-.compact .quick-actions {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 6px;
-  max-width: 100%;
-  pointer-events: none;
-}
-.compact .quick-action {
-  pointer-events: auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45em;
-  min-height: 44px;
-  padding: 8px 15px;
-  border-radius: 12px;
-  border: 1px solid #e5be79;
-  background: #143242f2;
-  color: #ffe8b8;
-  font-weight: 600;
-  white-space: normal;
-  text-align: center;
-  touch-action: manipulation;
-  box-shadow:
-    0 3px 12px #06141c99,
-    inset 0 0 0 2px #102633;
-}
-.compact .quick-action svg {
-  flex: none;
-}
-.compact .quick-action:disabled {
-  border-color: #ac925e88;
-  background: #102633e0;
-  color: #efdbb7;
-  font-weight: 400;
-  cursor: default;
-}
-.compact .quick-action:disabled:hover,
-.compact .quick-action:disabled:active {
-  background: #102633e0;
-  color: #efdbb7;
 }
 .compact .helm {
   position: static;
@@ -290,7 +296,7 @@
     grid-column: 1;
   }
 }
-/* Leave lost-connection warnings visible even when the sailing menu is closed. */
-:global(body:has(.sailing.compact:not(.expanded)) .mp-badge[data-tone='live']) {
+/* The badge speaks up only when the shared sea is not live. The menu says when it is. */
+:global(body:has(.sailing) .mp-badge[data-tone='live']) {
   display: none;
 }

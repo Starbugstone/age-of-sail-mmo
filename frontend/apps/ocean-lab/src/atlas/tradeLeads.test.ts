@@ -258,7 +258,7 @@ describe('solo leads', () => {
       stock: {},
       lines: undefined,
       quotes: data.entries[venice.id]!.goods,
-      guestMarkets: markets,
+      known: markets,
       observedAt: data.entries[venice.id]!.observedAt,
       source: data.entries[venice.id]!.source,
       serverTimeMs: now,

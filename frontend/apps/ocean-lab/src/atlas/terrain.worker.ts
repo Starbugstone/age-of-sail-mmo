@@ -1,30 +1,88 @@
-import { coastalDem } from './coastalDem';
+import { coastalDem, type ElevationAt } from './coastalDem';
 import type { Vec2 } from '@aos/contracts';
-import { loadCoast } from './geography';
-import { relief, loadGrid } from './relief';
+import { PhaseAtlas } from '@aos/ocean/dispersion';
+import { coastalMesh, nearElevation, radius, step } from './coastalMesh';
+import { farTown, type FarTown } from './farTown';
+import { distance, loadCoast, ports } from './geography';
+import { pointsOfInterest } from './pointsOfInterest';
+import { relief, loadGrid, surveyLand, type Terrain } from './relief';
+import { createSettlements } from './settlement';
+import type { Plan } from './town';
+import { townArt } from './townArt';
+import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
 
-const geography = Promise.all([loadGrid(), loadCoast()]).catch(() => null);
-self.onmessage = async ({ data }: MessageEvent<{ center: Vec2; base: string }>) => {
-  const [dataReady, dem] = await Promise.all([geography, coastalDem(data.center, data.base)]);
-  if (!dataReady) {
+/** The land around the captain and everything built on it, in one message. */
+export interface CoastTile extends Terrain {
+  /** How the swell bends and slows over this seabed, for the ocean. */
+  swell: Float32Array;
+  town: SettlementMeshes;
+  farTowns: FarTown[];
+}
+
+/** The full waterfront of one port, for the scene to stand on its quay. */
+export interface TownModel {
+  id: string;
+  art: ReturnType<typeof townArt>;
+}
+export type TerrainRequest = { center: Vec2; base: string } | { townId: string; plan: Plan };
+
+/** Metres at which the quays of a distant port still show. */
+const farQuay = 7000;
+
+let dem: ElevationAt | undefined;
+const world = Promise.all([loadGrid(), loadCoast()])
+  .then(([grid, coast]) => {
+    const land = surveyLand(coast, grid, () => dem);
+    const lights = pointsOfInterest.filter((p) => p.kind === 'lighthouse');
+    return {
+      grid,
+      coast,
+      land,
+      settlements: createSettlements(
+        land,
+        lights.map((p) => p.pos),
+      ),
+    };
+  })
+  .catch(() => null);
+
+/** Every buffer inside a message, so that nothing is copied on the way out. */
+function buffers(data: object, found: ArrayBufferLike[] = []) {
+  for (const value of Object.values(data)) {
+    if (ArrayBuffer.isView(value)) found.push(value.buffer);
+    else if (value && typeof value === 'object') buffers(value as object, found);
+  }
+  return found as ArrayBuffer[];
+}
+
+self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
+  if ('townId' in data) {
+    const model: TownModel = { id: data.townId, art: townArt(data.plan, 'sea') };
+    self.postMessage(model, { transfer: buffers(model) });
+    return;
+  }
+  const { center, base } = data;
+  const [ready, heights] = await Promise.all([world, coastalDem(center, base)]);
+  if (!ready) {
     self.postMessage(null);
     return;
   }
-  const [heights, coast] = dataReady;
-  const tile = relief(data.center, coast, heights, dem);
-  self.postMessage(tile, {
-    transfer: [
-      tile.positions.buffer,
-      tile.colors.buffer,
-      tile.normals.buffer,
-      tile.sky.buffer,
-      tile.contact.buffer,
-      tile.plants.data.buffer,
-      tile.trees.data.buffer,
-      tile.stones.data.buffer,
-      tile.heights.buffer,
-      tile.indices.buffer,
-      tile.sites.buffer,
-    ],
-  });
+  dem = heights;
+  const { grid, coast, land, settlements } = ready;
+  const places = pointsOfInterest
+    .filter((p) => distance(p.pos, center) < 21000)
+    .map((place) => ({ place, at: footing(land, place) }));
+  const plan = settlements.around(
+    center,
+    sight.far,
+    places.map(({ place, at }) => ({ ...at, r: placeRadius({ ...place, size: at.size }) })),
+  );
+  const tile = relief(center, coast, grid, dem, plan);
+  const mesh = coastalMesh();
+  const town = drawSettlement(plan, places, tile, (x, z) => mesh.surface(tile.positions, x, z));
+  const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
+  const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
+  const swell = new PhaseAtlas(patch, (x, z) => -nearElevation(tile.heights, x / step, z / step)).data;
+  const message: CoastTile = { ...tile, town, farTowns, swell };
+  self.postMessage(message, { transfer: buffers(message) });
 };

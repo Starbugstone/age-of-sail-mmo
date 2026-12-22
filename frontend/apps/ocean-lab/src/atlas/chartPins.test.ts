@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  pinHeading,
+  townNear,
   fullChart,
   layoutPins,
   noteLength,
@@ -14,6 +16,8 @@ import {
   soloPinsKey,
   tidyPin,
   toggleProductPin,
+  toggleTownPin,
+  townPin,
   withPin,
   type ChartPin,
 } from './chartPins';
@@ -85,6 +89,18 @@ describe('chart pins', () => {
   });
 });
 
+describe('pin headings', () => {
+  const venice = towns.find((t) => t.name === 'Venice')!;
+  const pin = { id: 'p', x: venice.pos.x + 30, z: venice.pos.z, icon: 'pin', note: '' } as ChartPin;
+  it('leads with the captain’s own note, then the place it stands by', () => {
+    expect(pinHeading({ ...pin, note: 'Sell glass here' })).toBe('Sell glass here');
+    expect(pinHeading(pin)).toBe('Near Venice');
+    expect(pinHeading({ ...pin, icon: 'hazard' })).toBe('Hazard near Venice');
+    expect(pinHeading({ ...pin, port: venice.id })).toContain('Venice');
+  });
+  it('finds the closest town', () => expect(townNear(venice.pos)?.id).toBe(venice.id));
+});
+
 describe('solo pin book', () => {
   it('keeps pins in the voyage store across a reload', async () => {
     const store = memoryStore();
@@ -145,6 +161,26 @@ describe('a market’s pin button', () => {
     store.setItem(soloPinsKey, JSON.stringify(Array.from({ length: pinLimit }, (_, n) => pin(n + 1))));
     const book = soloPinBook(store);
     expect(await toggleProductPin(book, venice, wine)).toEqual({ text: fullChart(pinLimit) });
+  });
+});
+
+describe('the pin button beside a town’s name', () => {
+  it('pins the town once and removes that pin on the next press', async () => {
+    const book = soloPinBook(memoryStore());
+    const made = await toggleTownPin(book, venice);
+    expect(made.text).toBe('Pinned Venice.');
+    expect(pinText(made.pinned!)).toBe('Venice');
+    expect(townPin(book.pins.value, venice.id)?.id).toBe(made.pinned!.id);
+    expect((await toggleTownPin(book, venice)).text).toBe('Unpinned Venice.');
+    expect(book.pins.value).toEqual([]);
+  });
+
+  it('leaves the pins of goods at that town alone', async () => {
+    const book = soloPinBook(memoryStore());
+    await toggleProductPin(book, venice, { id: 'wine', name: 'Wine' });
+    await toggleTownPin(book, venice);
+    await toggleTownPin(book, venice);
+    expect(book.pins.value.map((p) => p.good)).toEqual(['wine']);
   });
 });
 

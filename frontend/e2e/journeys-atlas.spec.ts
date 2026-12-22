@@ -7,14 +7,14 @@ test.use({ viewport: { width: 980, height: 600 } });
 test('port names follow the waterfront, night sky, HUD and chart', async ({ page }) => {
   await page.clock.setFixedTime(new Date('2026-12-13T22:00:00Z'));
   await page.goto('/?quality=low&port=gn-2974733');
-  const ports = page.getByRole('list', { name: 'Ports in view' });
+  const ports = page.getByRole('list', { name: 'Ports and landmarks in view' });
   const name = ports.getByRole('listitem').filter({ hasText: 'Sète' });
   await expect(name).toBeVisible({ timeout: 90000 });
   await expect(ports).toHaveClass(/night/);
   await expect(name).toBeInViewport({ ratio: 1 });
   await expect(name).toHaveCSS('pointer-events', 'none');
   await expect(page.getByTestId('active-ground')).toHaveCount(0);
-  const quay = page.locator('[data-port="gn-2974733"]');
+  const quay = page.getByTestId('quick-actions');
   await expect(quay.getByRole('button', { name: 'Dock at Sète' })).toBeVisible();
   await expect(quay.getByRole('button', { name: 'Row clear of shore' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Row clear of shore' })).toHaveCount(1);
@@ -53,7 +53,7 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await expect(page.getByRole('combobox', { name: 'Graphics quality' })).toHaveCount(0);
   const settings = page.getByRole('button', { name: 'Sailing menu' });
   await settings.click();
-  const menu = page.getByRole('dialog', { name: 'Sailing menu' });
+  const menu = page.getByRole('dialog', { name: 'Menu' });
   const quality = menu.getByLabel('Graphics quality');
   await expect(quality).toHaveValue('low');
   await expect(menu.locator('#recommendation')).toContainText(/low|medium|high/i);
@@ -65,7 +65,7 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await expect(quality).toHaveValue('auto');
   await expect(menu.getByLabel('Mute sound')).toBeChecked();
   await quality.selectOption('low');
-  await menu.getByRole('button', { name: 'Done' }).click();
+  await menu.getByRole('button', { name: 'Close' }).click();
   await visit.click({ timeout: 60000 });
   const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
   await expect(page.getByLabel('Venice on foot')).toBeVisible({ timeout: 60000 });
@@ -99,24 +99,25 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   const search = atlas.getByRole('searchbox');
   await search.fill('Piraeus');
   await search.press('Enter');
-  await expect(atlas.locator('.details strong')).toHaveText('Athens (Piraeus) · GR');
-  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
-  // Away from the quay the trade desk plans a cargo: no Buy button, the reason and a chart action instead.
+  await expect(atlas.locator('.details strong')).toHaveText('Athens (Piraeus)');
+  await atlas.getByRole('button', { name: 'Market prices' }).click();
+  // Nobody has brought news of Athens yet: the desk says how to get it and names what the town makes.
   const market = atlas.getByRole('region', { name: 'Local market' });
   await expect(market).toContainText('Prices only · trade at the quay');
-  await market.getByTestId('market-grain').click();
+  await expect(market.getByRole('heading', { name: 'You have no prices for Athens (Piraeus) yet' })).toBeVisible();
+  await expect(market).toContainText('hail a merchant that has just left it');
+  await expect(market).toContainText('Makes Olive oil');
   await expect(market.getByRole('button', { name: 'Buy Grain' })).toHaveCount(0);
-  await expect(market.getByText('Trading opens at the quay.')).toBeVisible();
   await expect(market.getByRole('button', { name: 'Show Athens (Piraeus) on the chart' }).first()).toBeVisible();
   await atlas.getByRole('button', { name: '‹ Map' }).click();
   await search.fill('Venice');
   await search.press('Enter');
-  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
+  await atlas.getByRole('button', { name: 'Market prices' }).click();
   await expect(market).toContainText('Moored · trading open');
   // The ledger ranks what to buy here by its best buyer. Its row opens the slip on that buyer at the
   // Best quantity, so the slip's profit per trip is the row's.
   const top = market.getByRole('listbox', { name: 'Buy here' }).getByRole('option').first();
-  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,]+ km/, { timeout: 30000 });
+  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,.]+ nm/, { timeout: 30000 });
   const lead = (await top.locator('.lead b').textContent())!.trim();
   await top.click();
   const slip = market.getByRole('complementary', { name: 'Order slip' });
@@ -124,7 +125,7 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   const hops = market.getByRole('button', { name: 'Short hops' });
   await hops.click();
   await expect(hops).toHaveAttribute('aria-pressed', 'true');
-  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,]+ km/);
+  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,.]+ nm/);
   await market.getByRole('button', { name: 'Best trip' }).click();
   await market.getByTestId('market-grain').click();
   await market.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
@@ -137,8 +138,9 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await expect(atlas.getByRole('status')).toContainText(
     `Bought 5 × Grain for ${(paid / 100).toFixed(2)} silver (avg ${(paid / 500).toFixed(2)})`,
   );
-  // The slip moves to the sacks aboard, ready to sell all five.
-  await expect(market.getByTestId('cargo-grain')).toHaveAttribute('aria-selected', 'true');
+  // The slip stays on buying, so a double click cannot sell the sacks straight back.
+  await expect(buyGrain).toBeVisible();
+  await market.getByTestId('cargo-grain').click();
   await expect(market.getByTestId('cargo-grain').getByTestId('paid-hold')).toHaveText(
     `Paid ${(Math.round(paid / 5) / 100).toFixed(2)} each`,
   );
@@ -153,18 +155,48 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   await atlas.getByRole('button', { name: '‹ Map' }).click();
   await search.fill('Constantinople');
   await search.press('Enter');
-  await atlas.getByRole('button', { name: 'Plot approach' }).click();
+  await atlas.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
   await atlas.getByRole('button', { name: 'Close', exact: true }).click();
-  await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 20000 });
+  await expect(page.getByTestId('course')).toBeVisible({ timeout: 20000 });
   await expect(page.getByTestId('compass-waypoint')).toBeVisible();
   await page.keyboard.press('m');
   await search.fill('Constantinople');
   await search.press('Enter');
+  await atlas.getByText('More about this place').click();
+  await expect(atlas.getByText('Landmark · Hagia Sophia')).toBeVisible();
   await atlas.getByRole('button', { name: 'Start solo here' }).click({ timeout: 60000 });
   await expect(page.getByRole('button', { name: 'Dock at Istanbul' })).toBeVisible({ timeout: 60000 });
-  await settings.click();
-  await expect(page.getByText('Hagia Sophia')).toBeVisible();
+});
+
+test('a lighthouse is named at sea, tells its story on the chart and gives a course its end', async ({ page }) => {
+  await page.clock.setFixedTime(new Date('2026-06-21T14:00:00Z'));
+  await page.addInitScript(() => {
+    localStorage.setItem(
+      'maestrale.mediterranean.solo.v1',
+      JSON.stringify({ pos: { x: -413300, z: 616700 }, headingRad: 0.7 }),
+    );
+  });
+  await page.goto('/?quality=low');
+  const name = page.locator('.port-name.sight', { hasText: 'Fanale of Livorno' });
+  await expect(name).toBeVisible({ timeout: 60000 });
+  await expect(name).toContainText('Lighthouse');
+  await page.keyboard.press('m');
+  const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
+  const mark = atlas.getByRole('button', { name: 'Fanale of Livorno · Lighthouse' });
+  await mark.click();
+  const card = atlas.locator('.details');
+  await expect(card.locator('strong').first()).toHaveText('Fanale of Livorno');
+  await expect(card).toContainText('Lighthouse · Near Livorno');
+  await expect(card).toContainText('raised by the Republic of Pisa');
+  await card.getByRole('button', { name: 'Pin this place' }).click();
+  await expect(card.getByLabel('Note')).toHaveValue('Fanale of Livorno');
+  await card.getByRole('button', { name: 'Set course', exact: true }).click();
+  await expect(atlas.getByText('Course to Fanale of Livorno')).toBeVisible({ timeout: 30000 });
+  await expect(card).toContainText('Your course ends here.');
+  await atlas.getByRole('button', { name: 'Layers' }).click();
+  await atlas.getByRole('checkbox', { name: /Lights and landmarks/ }).uncheck();
+  await expect(atlas.locator('.sight-mark')).toHaveCount(0);
 });
 
 test('fishing zones stay visible across zoom levels and plot the marked water', async ({ page }) => {
@@ -173,11 +205,13 @@ test('fishing zones stay visible across zoom levels and plot the marked water', 
   await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 60000 });
   await page.keyboard.press('m');
   const chart = page.getByRole('region', { name: 'Mediterranean atlas' });
-  const layer = chart.getByRole('button', { name: 'Fishing zones' });
-  const ground = chart.getByRole('button', { name: /Plot fishing ground near Venice/ });
+  const layers = chart.getByRole('button', { name: 'Layers' });
+  const layer = chart.getByRole('checkbox', { name: 'Fishing grounds' });
+  const ground = chart.getByRole('button', { name: /^Fishing ground near Venice/ });
   await expect(chart).toBeVisible();
   await expect(ground).toHaveCount(0);
-  await chart.getByRole('button', { name: 'Find nearest fishing ground' }).click();
+  await layers.click();
+  await chart.getByRole('button', { name: 'Nearest ground' }).click();
   await expect(ground).toBeVisible({ timeout: 30000 });
   await expect(ground).toHaveAccessibleName(/Reef \(220 m\) · Anchor in \d+ m water/);
   await page.screenshot({ path: 'lab-captures/port-marks/fishing-local.png' });
@@ -187,21 +221,24 @@ test('fishing zones stay visible across zoom levels and plot the marked water', 
   await page.screenshot({ path: 'lab-captures/port-marks/fishing-overview.png' });
   await group.click();
   await expect(chart.getByTestId('active-eta')).toHaveCount(0);
-  await layer.click();
+  await layers.click();
+  await layer.uncheck();
   await expect(chart.locator('.fish-mark')).toHaveCount(0);
-  await chart.getByRole('button', { name: 'Find nearest offshore ground' }).click();
+  await layer.check();
   await expect(chart.locator('.fish-legend')).toBeVisible();
+  await chart.getByRole('button', { name: 'Nearest offshore' }).click();
   await expect(chart.getByRole('button', { name: /Venice–Istria/ }).first()).toBeVisible({ timeout: 30000 });
   await page.screenshot({ path: 'lab-captures/port-marks/fishing-offshore-chart.png' });
-  await chart.getByRole('button', { name: 'Find nearest fishing ground' }).click();
-  await expect(layer).toHaveAttribute('aria-pressed', 'true');
+  await layers.click();
+  await expect(layer).toBeChecked();
+  await chart.getByRole('button', { name: 'Nearest ground' }).click();
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(ground).toBeVisible();
   await page.screenshot({ path: 'lab-captures/port-marks/fishing-phone.png' });
   await ground.click();
   await expect(chart).toHaveAttribute('data-page', 'route');
   await expect(chart.getByTestId('active-eta')).toHaveCount(0);
-  await chart.getByRole('button', { name: 'Sail to centre' }).click();
+  await chart.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
 });
 
@@ -253,7 +290,7 @@ test('offshore shoal hove-to fishing with live tuna boil wildlife', async ({ pag
   await page.goto('/?quality=medium');
   await expect(page.getByTestId('active-ground')).toContainText(shoal.name, { timeout: 60000 });
   await expect(page.getByTestId('active-ground')).toContainText('Birds working');
-  const fishBtn = page.getByTestId('fish-action');
+  const fishBtn = page.getByTestId('quick-fish');
   await expect(fishBtn).toBeEnabled({ timeout: 30000 });
   await expect(fishBtn).toHaveText('Cast nets');
   await expect
@@ -290,7 +327,7 @@ test('offshore shallow bank allows anchoring far from shore with reef schools', 
   );
   await page.goto('/?quality=medium');
   await expect(page.getByTestId('active-ground')).toContainText(bank.name, { timeout: 60000 });
-  const fishBtn = page.getByTestId('fish-action');
+  const fishBtn = page.getByTestId('quick-fish');
   await page.keyboard.press('x');
   await expect(fishBtn).toBeEnabled({ timeout: 30000 });
   await expect(fishBtn).toHaveText('Cast nets');
@@ -317,7 +354,7 @@ test('offshore trolling lane trails lines under way without stopping', async ({ 
   );
   await page.goto('/?quality=medium');
   await expect(page.getByTestId('active-ground')).toContainText(lane.name, { timeout: 60000 });
-  const fishBtn = page.getByTestId('fish-action');
+  const fishBtn = page.getByTestId('quick-fish');
   await page.keyboard.press('w');
   await page.keyboard.press('w');
   await expect(fishBtn).toBeEnabled({ timeout: 45000 });

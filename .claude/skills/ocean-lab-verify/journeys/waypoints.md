@@ -17,7 +17,7 @@ and `$S/unit.sh apps/ocean-lab/src/atlas/course.test.ts`. Read state with `windo
 | Click the 3D sea, then **H** twice | The target changes and the chevrons follow it. **H** hides the chevrons and the label, and **H** again shows them. |
 
 Plot from the inset. Check **Est.** at the helm and the remaining time on the chart.
-From a fresh Venice start, search for **Trieste**, press Enter and choose **Plot approach**.
+From a fresh Venice start, search for **Trieste**, press Enter and choose **Set course**.
 Reopen the chart and expand the itinerary. Expect multiple legs out of the lagoon and a
 cumulative estimate to each stop in real sailing time. The calculation holds current weather
 constant and accounts for tacking. It cannot predict later wind changes.

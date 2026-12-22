@@ -331,7 +331,7 @@ onBeforeUnmount(() => {
     <template v-if="!editing && !blocked">
       <header>
         <div class="location">
-          <h1>{{ name }}</h1>
+          <h1>{{ name }}<slot name="pin" /></h1>
           <span>{{ district }}</span>
           <small v-if="harbour">{{ owner }} · {{ harbour.tour ? 'Preview' : 'Docked' }}</small
           ><small v-else>Held by {{ owner }}</small>
@@ -582,23 +582,28 @@ kbd {
   footer {
     padding: 0.45rem;
   }
+  /* The town's name has a row of its own, so a long one never breaks beside the buttons. */
+  header {
+    flex-direction: column;
+    gap: 0.35rem;
+  }
   .options {
     box-sizing: border-box;
     flex-wrap: wrap;
     justify-content: flex-end;
-    flex-shrink: 0;
-    max-width: calc(100% - 7em);
+    align-self: flex-end;
+    max-width: 100%;
     gap: 0.08em;
     font-size: 0.9em;
   }
   .location {
-    padding: 0.35em 0.4em;
+    padding: 0.35em 2.5em 0.35em 0.6em;
   }
   h1 {
-    font-size: 1.15em;
+    font-size: 1.25em;
   }
   .location span {
-    font-size: 0.65em;
+    font-size: 0.75em;
     letter-spacing: 0.05em;
   }
   .desktop {
@@ -618,15 +623,6 @@ kbd {
   .quay nav button {
     padding-inline: 0.15em;
     overflow-wrap: anywhere;
-  }
-}
-@media (max-width: 360px) {
-  .options {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-  }
-  .options button:last-child {
-    grid-column: 1 / -1;
   }
 }
 @media (max-width: 680px) and (max-height: 600px), (max-width: 1000px) and (max-height: 500px) {

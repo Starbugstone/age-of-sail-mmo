@@ -49,7 +49,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut, true));
 <template>
   <dialog ref="dialog" aria-labelledby="hold-heading" @close="emit('close')" @keydown.stop>
     <header>
-      <h2 id="hold-heading">Inventory</h2>
+      <h2 id="hold-heading">Cargo</h2>
       <span v-if="cargo">{{ (cargo.purse / 100).toFixed(2) }} silver</span>
       <button autofocus @click="dialog?.close()">Close <kbd>Esc</kbd></button>
     </header>

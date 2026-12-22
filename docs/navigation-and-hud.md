@@ -68,3 +68,14 @@ The game sets the mix before the first gesture starts Web Audio. A slider previe
 - One-shots: a 4 Hz Poisson scheduler (rates adapt immediately), a minimum gap per kind, never the same variant twice running, random pitch ±6–10 %, gain and stereo position; a fixed pool of voices per kind is the voice budget (an event is skipped, not cut, when the pool is busy). Gulls scale with shore proximity; distant thunder only in a storm (its visual equivalent is still to do).
 - The effects bus also carries the commanded anchor sounds. The chain starts on release, the splash follows the water impact and the hand winch loops during weighing. Pausing the simulation silences these cues. Each resumes at its simulation-time offset.
 - The ambient and effects buses feed the master volume and compressor. Diagnostics shows both bus sliders and the recording load status.
+
+## Mediterranean sea view and chart
+
+The rules above describe the island fixture. The Mediterranean game follows the same layout principles with its own components in `frontend/apps/ocean-lab/src/atlas`.
+
+- `SeaToolbar.vue` holds **Menu**, **Cargo** (I), **Ships** (N) and **Market book** (B). `HelmKeys.vue` lists every key in the menu.
+- `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change.
+- The chart's side panel reads from top to bottom: the course (`CourseCard.vue`), the place chosen, then the ports or the pins.
+- `ChartLayers.vue` chooses what the chart draws: pins, known markets, food shortages, fishing grounds, villages, shore sites, and lights and landmarks. `sights.ts` places the landmark marks: from a 700 km view inwards, beside a port's name and never on it, lighthouses first, with their own names from 90 km. Coloured price marks always carry a text age in the lists.
+- Escape goes back one step before it closes the chart.
+- Every town name carries `TownPin.vue`. Use `PlacesNamed.vue` under a text that names several towns.

@@ -1,15 +1,27 @@
-import bank from '@shared/data/economy/bank.json';
 import { feedingBout, fishingGrounds, offshoreGrounds, type Bank } from './fishing';
 import { fishingMarks, type FishingMark } from './fishingChart';
 import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
-import { loadGrid } from './relief';
+import { elevation, loadGrid } from './relief';
 import { drawCoast, type Shading } from './chartSheet';
-import { distance } from './geography';
 import { mobileWaypoints } from './mobileWaypoints';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
+import { remainingM } from './bound';
+import { isChosen } from './course';
+import { portRange as range } from './portSearch';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+
+/** What the chart draws beyond the coast and the towns. */
+export type ChartLayers = {
+  pins: boolean;
+  prices: boolean;
+  food: boolean;
+  fishing: boolean;
+  villages: boolean;
+  sites: boolean;
+  sights: boolean;
+};
 
 export type Town = (typeof atlas.towns)[number];
 export type Site = (typeof atlas.sites)[number];
@@ -53,8 +65,9 @@ export interface ShipMark {
   target: Vec2 | null;
   /** Stops still ahead, active stop first. Defaults to the target alone. */
   legs?: readonly Vec2[];
+  /** The stops the captain chose (course.ts, isChosen). */
+  picks?: readonly Vec2[];
 }
-const range = (metres: number) => (metres < 1000 ? Math.round(metres) + ' m' : (metres / 1852).toFixed(1) + ' nm');
 export type Hit = { x: number; y: number; place: Town | Site; radius: number; square?: boolean };
 export type LabelBox = { l: number; t: number; r: number; b: number };
 
@@ -62,9 +75,13 @@ export type LabelBox = { l: number; t: number; r: number; b: number };
 // tints. Clip them to the vector coast so kilometre-scale samples never draw
 // a false coastline. Fade them out before individual samples become visible.
 let tint: Shading | undefined;
+let dry: ((p: Vec2) => boolean) | undefined;
+/** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
+export const onDryLand = (p: Vec2) => !!dry?.(p);
 export async function prepareChart() {
   if (tint) return;
   const grid = await loadGrid();
+  dry = ({ x, z }) => elevation(grid, x, z) > 0;
   const width = 1320,
     height = 540;
   function layer(dry: boolean) {
@@ -246,13 +263,7 @@ export function draw(
       (town ? place.rank > (s * east > 175 ? 4 : s * east > 115 ? 3 : s * east > 40 ? 2 : 1) : s * east < 100)
     )
       continue;
-    const name = miniature
-      ? ''
-      : town
-        ? place.name + (place.rank === bank.portRank ? ' · Bank' : '')
-        : active
-          ? 'Shore site'
-          : '';
+    const name = miniature ? '' : town ? place.name : active ? 'Shore site' : '';
     ctx.font = (active ? 'bold 16px' : town && place.rank === 1 ? 'bold 14px' : '13px') + ' Georgia';
     const length = name ? ctx.measureText(name).width : 0;
     const tx = x + length + 10 > w ? x - 8 - length : x + 8;
@@ -453,8 +464,17 @@ export function draw(
       const radius = miniature ? 6.5 : 8.5;
       ctx.textAlign = 'center';
       ctx.font = `bold ${miniature ? 9 : 11}px Georgia`;
-      const badges = compact ? mobileWaypoints(marks, p, used, w, h) : null;
-      marks.forEach((point, i) => {
+      // Number only the stops the captain chose. The pilot's marks round the coast are small dots.
+      const chosen = marks.filter((_, i) => isChosen(stops, i, ship.picks));
+      ctx.fillStyle = '#962d19';
+      for (const mark of marks) {
+        if (chosen.includes(mark)) continue;
+        ctx.beginPath();
+        ctx.arc(mark.x, mark.y, miniature ? 1.8 : 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const badges = compact ? mobileWaypoints(chosen, p, used, w, h) : null;
+      chosen.forEach((point, i) => {
         const t = badges ? badges.get(i) : point;
         if (!t) return;
         if (t.x !== point.x || t.y !== point.y) {
@@ -475,21 +495,17 @@ export function draw(
         ctx.fillText(String(i + 1), t.x, t.y + (miniature ? 3 : 4));
       });
       if (!miniature && !compact) {
-        const t = marks[0]!;
-        const text =
-          `Waypoint ${stops.length > 1 ? '1 of ' + stops.length : ''}`.trim() +
-          ' · ' +
-          range(distance(ship.pos, stops[0]!));
+        // The whole way still to sail, under the last mark and clear of the port's name.
+        const t = marks.at(-1)!;
+        const text = range(remainingM(ship.pos, stops));
         ctx.font = 'bold 13px Georgia';
-        const length = ctx.measureText(text).width;
-        const tx = t.x + radius + 6 + length > w ? t.x - radius - 6 - length : t.x + radius + 6;
-        ctx.textAlign = 'left';
+        ctx.textAlign = 'center';
         ctx.lineWidth = 3.5;
         ctx.lineJoin = 'round';
         ctx.strokeStyle = '#fff4ce';
-        ctx.strokeText(text, tx, t.y + 4);
+        ctx.strokeText(text, t.x, t.y + radius + 14);
         ctx.fillStyle = '#7a2414';
-        ctx.fillText(text, tx, t.y + 4);
+        ctx.fillText(text, t.x, t.y + radius + 14);
       }
     }
     ctx.save();
