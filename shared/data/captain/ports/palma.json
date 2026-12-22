@@ -6,10 +6,18 @@
   "slope": "rolling",
   "fronts": ["mills", "customs"],
   "paint": {
-    "shutter": "#236068",
-    "banner": "#b96b2c",
-    "tiles": "#ad603b",
-    "copper": "#578275"
+    "shutter": "#3c6b4a",
+    "banner": "#c8932e",
+    "tiles": "#ad703b",
+    "copper": "#7f9b86",
+    "plaster": ["#e4c48a", "#f0dba8", "#d6ad70", "#f5e9cb", "#cf9c62"]
+  },
+  "form": {
+    "storeys": 3.4,
+    "core": 430,
+    "wall": 430,
+    "wallHigh": 11,
+    "wallColour": "#e0c088"
   },
   "landmark": {
     "mesh": "la-seu",
@@ -21,6 +29,58 @@
     "base": 8.2,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "cathedral",
+      "name": "La Seu on its bastion",
+      "at": [175, 90],
+      "size": 1.4,
+      "crag": 11,
+      "wall": "#e9c98d",
+      "trim": "#f6e2b4",
+      "count": 1,
+      "high": 48,
+      "tower": "noble"
+    },
+    {
+      "kind": "palace",
+      "name": "Almudaina",
+      "at": [-165, 70],
+      "size": 0.95,
+      "wall": "#dcb87a",
+      "count": 2,
+      "tower": "noble",
+      "high": 34
+    },
+    {
+      "kind": "castle",
+      "name": "Bellver Castle",
+      "at": [-400, 240],
+      "size": 1.2,
+      "crag": 48,
+      "count": 4,
+      "wall": "#efdcae",
+      "high": 42
+    },
+    {
+      "kind": "mills",
+      "name": "Mills of Es Jonquet",
+      "at": [-280, 130],
+      "count": 5
+    },
+    {
+      "kind": "church",
+      "name": "Sant Francesc",
+      "at": [300, 210],
+      "size": 0.95,
+      "wall": "#e2bf82",
+      "roof": "#ad703b",
+      "domes": 0,
+      "count": 1,
+      "high": 44,
+      "tower": "octagon"
+    }
+  ],
   "quay": "Cathedral Steps",
   "street": "Lane of the Salt Baskets",
   "market": {

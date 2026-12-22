@@ -10,7 +10,16 @@
     "shutter": "#284e4a",
     "banner": "#a93e2c",
     "tiles": "#b86a39",
-    "copper": "#437479"
+    "copper": "#6e9a8a",
+    "plaster": ["#ecd9ae", "#e0c188", "#f3e8cd", "#d9ae78", "#e9c9a4"],
+    "stone": "#efe3c4"
+  },
+  "form": {
+    "storeys": 3.3,
+    "core": 330,
+    "wall": 300,
+    "wallHigh": 12,
+    "wallColour": "#e9dab6"
   },
   "landmark": {
     "mesh": "elefante",
@@ -22,6 +31,57 @@
     "base": 9.3,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Castello quarter",
+      "at": [60, 260],
+      "size": 1.5,
+      "crag": 42,
+      "count": 7,
+      "wall": "#efe2bf",
+      "tower": "square",
+      "high": 30
+    },
+    {
+      "kind": "tower",
+      "name": "Tower of San Pancrazio",
+      "at": [-120, 230],
+      "size": 1.3,
+      "crag": 30,
+      "tower": "noble",
+      "high": 44,
+      "wall": "#f3ead2"
+    },
+    {
+      "kind": "church",
+      "name": "Santa Maria",
+      "at": [210, 240],
+      "size": 0.9,
+      "crag": 26,
+      "wall": "#f0e2bd",
+      "roof": "#6e9a8a",
+      "count": 1,
+      "high": 34,
+      "tower": "baroque"
+    },
+    {
+      "kind": "church",
+      "name": "Our Lady of Bonaria",
+      "at": [380, 120],
+      "size": 0.95,
+      "wall": "#f3ead2",
+      "roof": "#d8d0b8",
+      "count": 0
+    },
+    {
+      "kind": "columns",
+      "name": "Roman columns",
+      "at": [-270, 140],
+      "count": 5,
+      "high": 13
+    }
+  ],
   "quay": "Cork Quay",
   "street": "Elephant Stair",
   "market": {

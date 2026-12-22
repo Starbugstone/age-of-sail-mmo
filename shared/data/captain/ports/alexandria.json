@@ -6,10 +6,18 @@
   "slope": "level",
   "fronts": ["garden", "depot"],
   "paint": {
-    "shutter": "#1d727b",
+    "shutter": "#6b4a32",
     "banner": "#c45927",
     "tiles": "#c98749",
-    "copper": "#347e85"
+    "copper": "#7a9a86",
+    "plaster": ["#d9b47c", "#e8cc98", "#c79a62", "#f2e2bd", "#dba878"]
+  },
+  "form": {
+    "storeys": 3,
+    "core": 420,
+    "wall": 440,
+    "wallHigh": 11,
+    "wallColour": "#d3b07c"
   },
   "landmark": {
     "mesh": "qaitbay",
@@ -21,6 +29,71 @@
     "base": 7.3,
     "viewY": 12
   },
+  "skyline": [
+    {
+      "kind": "columns",
+      "name": "Pompey’s Pillar",
+      "at": [-150, 200],
+      "size": 1.3,
+      "crag": 12,
+      "count": 1,
+      "high": 40
+    },
+    {
+      "kind": "obelisk",
+      "name": "Cleopatra’s Needles",
+      "at": [165, 60],
+      "count": 2,
+      "size": 1.3,
+      "high": 36,
+      "wall": "#c98468"
+    },
+    {
+      "kind": "prayer-hall",
+      "name": "Mosque of Abu al-Abbas",
+      "at": [-190, 80],
+      "size": 1.1,
+      "domes": 5,
+      "count": 1,
+      "tower": "tiered",
+      "high": 60,
+      "wall": "#efdcb2",
+      "roof": "#e6cf9c"
+    },
+    {
+      "kind": "mosque",
+      "name": "Terbana Mosque",
+      "at": [90, 250],
+      "size": 0.85,
+      "count": 2,
+      "tower": "tiered",
+      "high": 46,
+      "wall": "#e3c28c",
+      "roof": "#d8bc86"
+    },
+    {
+      "kind": "palms",
+      "name": "Palms of the eastern harbour",
+      "at": [270, 110],
+      "count": 22,
+      "size": 1.4
+    },
+    {
+      "kind": "palms",
+      "name": "Canal palms",
+      "at": [-310, 130],
+      "count": 16,
+      "size": 1.35
+    },
+    {
+      "kind": "domes",
+      "name": "Okelle of the Franks",
+      "at": [240, 210],
+      "count": 5,
+      "wall": "#dcb884",
+      "roof": "#e9d2a2"
+    }
+  ],
   "quay": "Citadel Quay",
   "street": "Cotton Walk",
   "market": {

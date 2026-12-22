@@ -3,6 +3,7 @@ import { clamp01, coverBuilder, pigment, smooth } from './coastalCover';
 import { coastalMesh, radius, side } from './coastalMesh';
 import type { Vec2 } from '@aos/contracts';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+import { cityHills, type CityHills } from './cityHills';
 import { type Coast, distance, ports } from './geography';
 import type { Land, Settlement } from './settlement';
 import { districtExtent } from './townStyles';
@@ -68,10 +69,20 @@ function nearestQuay(x: number, z: number) {
   return { clearance, nearest };
 }
 
+const raised = new WeakMap<Coast, CityHills>();
+/** The hills of the great ports over this coast, worked out once. */
+export function hillsOver(coast: Coast) {
+  let hills = raised.get(coast);
+  if (!hills) raised.set(coast, (hills = cityHills((x, z) => coast.signedDistance(x, z))));
+  return hills;
+}
+
 /** The coast and the height of the dry land as the terrain draws it, without the small
  * dunes and banks: enough to choose where a house or a road can stand. */
 export function surveyLand(coast: Coast, grid: Uint8Array, dem: () => ElevationAt | undefined): Land {
+  const hills = hillsOver(coast);
   return {
+    hills,
     shore: (x, z) => coast.signedDistance(x, z),
     ground(x, z) {
       const d = coast.signedDistance(x, z);
@@ -80,7 +91,7 @@ export function surveyLand(coast: Coast, grid: Uint8Array, dem: () => ElevationA
       const altitude = measured ?? elevation(grid, x, z);
       const rise = smooth(155, 400, nearestQuay(x, z).clearance);
       const weight = min(1, d / (measured === undefined ? 460 : 72));
-      return min(0.75, d * 0.15) + rise * weight * max(0, altitude - 0.75);
+      return hills.lift(x, z, min(0.75, d * 0.15) + rise * weight * max(0, altitude - 0.75), d);
     },
   };
 }
@@ -138,6 +149,7 @@ export type Terrain = ReturnType<typeof relief>;
  * land gets the decorative banks, cultivation and quay foundations. */
 export function relief(center: Vec2, coast: Coast, grid: Uint8Array, dem?: ElevationAt, plan?: Settlement) {
   const { east, north, pitch, triangles, post, surface } = coastalMesh();
+  const hills = hillsOver(coast);
   const heights = new Float32Array(side * side);
   const cover = coverBuilder(heights);
   const positions = new Float32Array(east.length * 3);
@@ -187,6 +199,7 @@ export function relief(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Eleva
       // barrier beaches. Keep the whole first triangle at the waterline.
       const berm = smooth(12, 21, d) * (1 - smooth(29, 64, d)) * max(0, 0.64 + 0.76 * fleck - 0.37 * grove);
       h = min(0.75, d * 0.15) + rise * max(0, weight * (max(0, altitude - 0.75) + detail) + dunes + berm);
+      h = hills.lift(x, z, h, d);
 
       const extent = nearest ? 500 / nearest.rank ** 0.62 : 0;
       // Metres outside the walkable district and its terraces.

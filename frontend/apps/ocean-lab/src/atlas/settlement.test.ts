@@ -8,7 +8,8 @@ import { farTown } from './farTown';
 import { Coast, distance, ports } from './geography';
 import { pointsOfInterest } from './pointsOfInterest';
 import { relief, surveyLand } from './relief';
-import { createSettlements, growth, quayMargin, walled } from './settlement';
+import { quayMargin } from './cityHills';
+import { createSettlements, growth, walled } from './settlement';
 import { drawSettlement, footing, placeRadius, sight } from './settlementArt';
 
 const read = (file: string) => gunzipSync(readFileSync(new URL(file, import.meta.url)));

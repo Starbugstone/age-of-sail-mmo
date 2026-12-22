@@ -11,6 +11,64 @@
     "x": -6,
     "z": 60
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Fort Lovrijenac",
+      "at": [-195, 80],
+      "size": 1.05,
+      "crag": 34,
+      "count": 4,
+      "wall": "#ddd2ba",
+      "tower": "square",
+      "high": 30
+    },
+    {
+      "kind": "church",
+      "name": "Cathedral of the Assumption",
+      "at": [150, 130],
+      "size": 1.05,
+      "wall": "#f1ebdd",
+      "roof": "#7f98a0",
+      "count": 0
+    },
+    {
+      "kind": "tower",
+      "name": "Franciscan and Dominican towers",
+      "at": [-100, 210],
+      "tower": "arcaded",
+      "count": 2,
+      "high": 46,
+      "wall": "#ede4d0"
+    },
+    {
+      "kind": "castle",
+      "name": "Revelin",
+      "at": [235, 110],
+      "size": 1,
+      "count": 4,
+      "wall": "#dfd4bc",
+      "tower": "square",
+      "high": 24
+    },
+    {
+      "kind": "church",
+      "name": "Saint Blaise",
+      "at": [40, 250],
+      "size": 0.8,
+      "wall": "#f5efe2",
+      "roof": "#6f9a88",
+      "count": 0
+    },
+    {
+      "kind": "star-fort",
+      "name": "Imperial height",
+      "at": [60, 480],
+      "size": 0.7,
+      "crag": 22,
+      "count": 4
+    }
+  ],
   "quay": "Old Port",
   "street": "Salt Gate",
   "market": {
@@ -22,5 +80,21 @@
       "Keep those sacks off the wet planks. The sea’s had this salt once already.",
       "I know every porter at the Salt Gate by the way he knots a sack."
     ]
+  },
+  "paint": {
+    "shutter": "#2f5f4c",
+    "banner": "#a5322c",
+    "tiles": "#d0592c",
+    "copper": "#7fa093",
+    "plaster": ["#efe8da", "#e3dbc9", "#f5efe2", "#d9cdb7", "#ecdcc0"]
+  },
+  "form": {
+    "storeys": 3.7,
+    "core": 360,
+    "houses": 1000,
+    "wall": 330,
+    "wallHigh": 19,
+    "wallColour": "#e6dcc6",
+    "sides": 15
   }
 }

@@ -1,4 +1,5 @@
 import type { Style } from '../port/district';
+import type { TowerForm } from './towers';
 
 /**
  * How each shore of the Mediterranean builds: the style of a town from its country and place
@@ -12,6 +13,9 @@ export interface Manner {
   bastion: 'square' | 'round';
   /** Windmills of the open country: cloth jibs in the east, latticed sails in the west. */
   mill?: 'jib' | 'lattice';
+  /** The bell tower of a parish, and the minaret of a quarter. */
+  bells: TowerForm;
+  minaret: TowerForm;
   /** Quays laid in long slabs with a diagonal rib, as in Venice and her ports. */
   slabbedQuay?: boolean;
   /** Dry country behind the town: low bare ridges instead of green hills. */
@@ -19,22 +23,22 @@ export interface Manner {
 }
 
 export const manners: Record<Style, Manner> = {
-  venetian: { lime: false, bastion: 'square', slabbedQuay: true },
-  ligurian: { lime: false, bastion: 'round' },
-  provencal: { lime: false, bastion: 'round', mill: 'lattice' },
-  catalan: { lime: false, bastion: 'round', mill: 'lattice' },
-  andalusian: { lime: true, bastion: 'square', mill: 'lattice' },
-  tyrrhenian: { lime: false, bastion: 'round', mill: 'lattice' },
-  sicilian: { lime: false, bastion: 'round', mill: 'lattice' },
-  maltese: { lime: false, bastion: 'square', mill: 'lattice', arid: true },
-  dalmatian: { lime: false, bastion: 'round', slabbedQuay: true },
-  aegean: { lime: true, bastion: 'square', mill: 'jib', arid: true },
-  hellenic: { lime: false, bastion: 'round', mill: 'jib' },
-  ottoman: { lime: false, bastion: 'round', mill: 'jib' },
-  levantine: { lime: false, bastion: 'square' },
-  maghrebi: { lime: true, bastion: 'square' },
-  tunisian: { lime: true, bastion: 'square', arid: true },
-  egyptian: { lime: true, bastion: 'square', arid: true },
+  venetian: { bells: 'campanile', minaret: 'pencil', lime: false, bastion: 'square', slabbedQuay: true },
+  ligurian: { bells: 'striped', minaret: 'pencil', lime: false, bastion: 'round' },
+  provencal: { bells: 'cage', minaret: 'pencil', lime: false, bastion: 'round', mill: 'lattice' },
+  catalan: { bells: 'octagon', minaret: 'pencil', lime: false, bastion: 'round', mill: 'lattice' },
+  andalusian: { bells: 'giralda', minaret: 'square', lime: true, bastion: 'square', mill: 'lattice' },
+  tyrrhenian: { bells: 'majolica', minaret: 'pencil', lime: false, bastion: 'round', mill: 'lattice' },
+  sicilian: { bells: 'baroque', minaret: 'pencil', lime: false, bastion: 'round', mill: 'lattice' },
+  maltese: { bells: 'baroque', minaret: 'pencil', lime: false, bastion: 'square', mill: 'lattice', arid: true },
+  dalmatian: { bells: 'arcaded', minaret: 'pencil', lime: false, bastion: 'round', slabbedQuay: true },
+  aegean: { bells: 'bellcote', minaret: 'pencil', lime: true, bastion: 'square', mill: 'jib', arid: true },
+  hellenic: { bells: 'bellcote', minaret: 'pencil', lime: false, bastion: 'round', mill: 'jib' },
+  ottoman: { bells: 'bellcote', minaret: 'pencil', lime: false, bastion: 'round', mill: 'jib' },
+  levantine: { bells: 'bellcote', minaret: 'balcony', lime: false, bastion: 'square' },
+  maghrebi: { bells: 'giralda', minaret: 'square', lime: true, bastion: 'square' },
+  tunisian: { bells: 'baroque', minaret: 'eight', lime: true, bastion: 'square', arid: true },
+  egyptian: { bells: 'baroque', minaret: 'tiered', lime: true, bastion: 'square', arid: true },
 };
 
 /** Whose bells or calls to prayer a town wakes to: it decides the parish buildings. */

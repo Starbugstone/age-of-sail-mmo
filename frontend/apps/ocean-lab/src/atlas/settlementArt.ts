@@ -5,12 +5,23 @@ import { distance, ports } from './geography';
 import { outerQuay } from './outerQuay';
 import type { PointOfInterest } from './pointsOfInterest';
 import type { Terrain } from './relief';
+import { drawMonument } from './monuments';
 import { manners } from './regions';
-import { coloursOf, paletteOf, type Building, type Curtain, type Land, type Settlement } from './settlement';
+import { tower } from './towers';
+import {
+  coloursOf,
+  faithAt,
+  formOf,
+  paletteOf,
+  type Building,
+  type Curtain,
+  type Land,
+  type Settlement,
+} from './settlement';
 import { house, type Drawing } from './settlementHouse';
 import * as shore from './shoreArt';
 import { slab, type Stand } from './shoreArt';
-import { arch, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
+import { arch, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import { districtExtent, mix, occlusion, roofTone, type Palette } from './townStyles';
 
 /**
@@ -49,27 +60,10 @@ function landmark({ s, b, foot }: Drawing) {
   const { kind, seed: r } = b;
   slab(m, p.slate, 0, 0, 14, 14, foot, 1, 0.85);
   if (kind === 'fort' || kind === 'bell') {
-    const bell = kind === 'bell',
-      w = bell ? 5.9 : 9.1,
-      h = (bell ? 21 : 15) + r * 7;
-    if (lod < 2) {
-      belfry(m, p, 0, 0, 0, w, h, bell && p.flatRoof < 0.7);
-      for (const dir of [-1, 1]) cypress(m, dir * 5.9, 0.9, dir * 4.9, 8.5 + r * 6, 1);
-      return;
-    }
-    slab(m, bell ? p.plaster[1]! : p.stone, 0, 0, w, w, 0, h, 0.9);
-    slab(m, p.stone, 0, 0, w * 1.16, w * 1.16, h, h + 1, 0.95);
-    if (bell && p.flatRoof < 0.7)
-      m.turn(
-        p.copper,
-        0,
-        0,
-        [
-          [h + 1, w * 0.6],
-          [h + w * 1.6, 0],
-        ],
-        4,
-      );
+    const { bells, minaret } = manners[s.style];
+    if (kind === 'bell') tower(m, p, faithAt(b.town) === 'sunni' ? minaret : bells, 6.4, 24 + r * 9, lod, foot);
+    else tower(m, p, 'noble', 9, 17 + r * 7, lod, foot, { wall: p.stone });
+    if (lod < 2) for (const dir of [-1, 1]) cypress(m, dir * 5.9, 0.9, dir * 4.9, 8.5 + r * 6, 1);
     return;
   }
   const height = kind === 'dome' ? 12.4 + r * 4.5 : 15 + r * 5;
@@ -115,8 +109,9 @@ function landmark({ s, b, foot }: Drawing) {
 /** A corner tower of the town wall: round where Genoa and the Turks built, else square. */
 function bastion({ s, b, foot }: Drawing) {
   const { m, palette: p, lod } = s;
-  const stone = mix(p.stone, 0xb59b75, 0.3),
-    high = 10.4 + 3 * b.seed;
+  const { wallHigh = 7.2, wallColour } = formOf(b.town);
+  const stone = wallColour ? Number.parseInt(wallColour.slice(1), 16) : mix(p.stone, 0xb59b75, 0.3),
+    high = (10.4 + 3 * b.seed) * (wallHigh / 7.2);
   if (manners[s.style].bastion === 'square' || b.seed > 0.7) {
     m.walls(
       stone,
@@ -171,12 +166,13 @@ function gate({ s, foot }: Drawing) {
 function curtain(
   m: Masonry,
   p: Palette,
-  { a, b }: Curtain,
+  { a, b, town }: Curtain,
   center: Vec2,
   ground: (x: number, z: number) => number,
   lod: number,
 ) {
-  const stone = mix(p.stone, 0xb59b75, 0.3);
+  const { wallHigh = 7.2, wallColour } = formOf(town);
+  const stone = wallColour ? Number.parseInt(wallColour.slice(1), 16) : mix(p.stone, 0xb59b75, 0.3);
   const span = distance(a, b),
     n = max(1, Math.round(span / 12)),
     yaw = atan2(a.z - b.z, b.x - a.x);
@@ -187,7 +183,7 @@ function curtain(
       mid = at((i + 0.5) / n);
     const from = ground(u.x, u.z),
       to = ground(v.x, v.z);
-    const top = Math.round((max(from, to) + 7.2) * 1.4) / 1.4,
+    const top = Math.round((max(from, to) + wallHigh) * 1.4) / 1.4,
       length = span / n + 0.1;
     m.place(mid.x, mid.z, yaw, () => {
       slab(m, stone, 0, 0, length, 2.6, min(from, to) - 1.8, top, 0.9 + 0.04 * (i % 3));
@@ -388,6 +384,8 @@ export function drawSettlement(
       switch (b.kind) {
         case 'house':
           return house(d);
+        case 'monument':
+          return drawMonument(s, b.monument!, foot);
         case 'bastion':
           return bastion(d);
         case 'gate':

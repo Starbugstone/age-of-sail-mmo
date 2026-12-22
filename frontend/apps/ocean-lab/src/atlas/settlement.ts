@@ -1,7 +1,10 @@
 import type { Vec2 } from '@aos/contracts';
-import { districts, type Style } from '../port/district';
+import { districts, type CityForm, type Style } from '../port/district';
 import { pigment, smooth } from './coastalCover';
+import { dryRound, placeIn, quayMargin, spotNear, type CityHills } from './cityHills';
 import { distance, ports } from './geography';
+
+import { monumentRoom, type Monument } from './monuments';
 import { faithOf, manners } from './regions';
 import { townForm, townPalette } from './townForm';
 import { districtExtent, styles, type Palette } from './townStyles';
@@ -39,11 +42,24 @@ export interface Land {
   readonly shore: (x: number, z: number) => number;
   /** Metres above the sea, as the terrain will be drawn. */
   readonly ground: (x: number, z: number) => number;
+  /** The heights raised under the monuments of the great ports. */
+  readonly hills: CityHills;
 }
 
 export type CountryKind = 'farm' | 'chapel' | 'windmill' | 'watchtower' | 'koubba' | 'fold' | 'boats';
 export type BuildingKind =
-  'house' | 'bell' | 'dome' | 'fort' | 'hall' | 'church' | 'mosque' | 'bastion' | 'gate' | 'beacon' | CountryKind;
+  | 'house'
+  | 'monument'
+  | 'bell'
+  | 'dome'
+  | 'fort'
+  | 'hall'
+  | 'church'
+  | 'mosque'
+  | 'bastion'
+  | 'gate'
+  | 'beacon'
+  | CountryKind;
 
 export interface Building extends Vec2 {
   kind: BuildingKind;
@@ -59,6 +75,8 @@ export interface Building extends Vec2 {
   style: Style;
   /** The town it belongs to, whose own colours it takes. Country buildings have none. */
   town?: string;
+  /** What to draw, for one of the city's own great buildings. */
+  monument?: Monument;
   /** Drawn on Low and up, on Medium and up, or on High only. */
   tier: 0 | 1 | 2;
 }
@@ -111,6 +129,11 @@ export function paletteOf(town: Port['town']): Palette {
   if (!palette) painted.set(town.id, (palette = townPalette(town, styleOf(town))));
   return palette;
 }
+/** Whose towers stand over a town. */
+export const faithAt = (town?: string) => faithOf(byId.get(town ?? '')?.country ?? '');
+
+/** What this city does differently from others of its rank. */
+export const formOf = (town?: string): CityForm => (town && districts.ports[town]?.form) || {};
 const painted = new Map<string, Palette>();
 const byId = new Map(ports.map((p) => [p.town.id, p.town]));
 /** The colours of a building: those of its town, or of the region in open country. */
@@ -158,16 +181,6 @@ const steepness = (land: Land, x: number, z: number) => {
   const g = gradient(land.ground, x, z, 9);
   return hypot(g.x, g.z);
 };
-
-/** Metres outside the walkable quay district and its terraces. */
-export function quayMargin(port: Port, x: number, z: number) {
-  const { halfWidth, back } = districtExtent(port.town.rank);
-  const c = cos(port.headingRad),
-    s = sin(port.headingRad);
-  const u = x - port.x,
-    v = z - port.z;
-  return max(abs(u * c - v * s) - halfWidth, u * s + v * c - back);
-}
 
 const roadStep = 12;
 
@@ -242,6 +255,7 @@ function valleyRoad(land: Land, port: Port, bearing: number, length: number) {
 export function walled(town: Port['town']) {
   const profile = districts.ports[town.id];
   if (!growth.wall[town.rank as 1] || profile?.harbour === 'lagoon') return false;
+  if (profile?.form?.wall !== undefined) return profile.form.wall > 0;
   return town.rank === 1 || profile?.harbour === 'fortified' || roll(Number(town.id.slice(3)), town.rank, 0x77) < 0.42;
 }
 
@@ -250,13 +264,16 @@ function townWall(land: Land, port: Port, roads: Vec2[][], buildings: Building[]
   const { town } = port;
   if (!walled(town)) return { curtains, radius: 0 };
   const style = styleOf(town),
-    radius = growth.wall[town.rank as 1],
+    form = formOf(town.id),
+    radius = form.wall ?? growth.wall[town.rank as 1],
     id = Number(town.id.slice(3));
-  const sides = town.rank === 1 ? 17 : 12;
+  const sides = form.sides ?? (town.rank === 1 ? 17 : 12);
+  // A square medina was laid out with a rope: its corners do not wander.
+  const wander = sides < 9 ? 0 : 0.2;
   const corners = Array.from({ length: sides }, (_, i) => {
     const a = port.headingRad + (2 * PI * (i + 0.5)) / sides;
     // The wall gives way before steep ground and water instead of ending at them.
-    for (let r = radius * (0.9 + 0.2 * roll(id, i, 0x31)); r > radius * 0.62; r -= 14) {
+    for (let r = radius * (1 - wander / 2 + wander * roll(id, i, 0x31)); r > radius * 0.62; r -= 14) {
       const p = { x: port.x + r * sin(a), z: port.z + r * cos(a) };
       if (land.shore(p.x, p.z) > 17 && quayMargin(port, p.x, p.z) > 26 && steepness(land, p.x, p.z) < 0.5) return p;
     }
@@ -331,6 +348,7 @@ function townWall(land: Land, port: Port, roads: Vec2[][], buildings: Building[]
  * halls of the skyline, then give every quarter outside them its own parish church. */
 function civicBuildings(port: Port, lots: Building[], land: Land) {
   const { rank, country, lon } = port.town;
+  const own = Boolean(districts.ports[port.town.id]?.skyline);
   const c = cos(port.headingRad),
     s = sin(port.headingRad);
   const reach = [0, 500, 325, 253, 150][rank]!;
@@ -357,7 +375,8 @@ function civicBuildings(port: Port, lots: Building[], land: Land) {
     }
     if (lot) crown(lot, kind);
   }
-  if (rank < 4)
+  // A city with a skyline of its own needs no borrowed towers.
+  if (rank < 4 && !own)
     for (const dir of [-1, 1]) {
       accent(dir * 0.48, 0.12, dir > 0 ? 'fort' : 'hall');
       if (rank < 3) {
@@ -369,8 +388,9 @@ function civicBuildings(port: Port, lots: Building[], land: Land) {
         accent(dir * 0.25, 0.68, dir > 0 ? 'bell' : 'dome');
       }
     }
-  if (rank < 4) accent(0, 0.53, 'hall');
-  else accent(lots.length % 2 ? 0.62 : -0.62, 0.3, muslim ? 'mosque' : 'church');
+  if (rank < 4) {
+    if (!own) accent(0, 0.53, 'hall');
+  } else accent(lots.length % 2 ? 0.62 : -0.62, 0.3, muslim ? 'mosque' : 'church');
   if (rank === 4) return chosen;
   const parish = rank === 1 ? 270 : 230;
   for (const lot of lots) {
@@ -380,6 +400,61 @@ function civicBuildings(port: Port, lots: Building[], land: Land) {
     crown(lot, muslim ? 'mosque' : 'church');
   }
   return chosen;
+}
+
+/** An angle brought within half a turn of zero. */
+const bend = (a: number) => atan2(sin(a), cos(a));
+
+/** Set the city's own great buildings on real ground: each as near to its place in the
+ * profile as the coast and the hills allow, clear of the quay and of one another. */
+function placeMonuments(land: Land, port: Port): Building[] {
+  const { town } = port,
+    style = styleOf(town);
+  const placed: (Building & { room: number })[] = [];
+  const others = ports.filter((p) => p !== port && distance(p, port) < 3000);
+  function set(monument: Monument, at: Vec2, n: number) {
+    const room = monumentRoom(monument);
+    placed.push({
+      kind: 'monument',
+      monument,
+      ...at,
+      // It faces the harbour from wherever it found room.
+      yaw: port.headingRad + 0.35 * bend(atan2(at.x - port.x, at.z - port.z) - port.headingRad) + (monument.yaw ?? 0),
+      w: room * 1.1,
+      l: room * 1.1,
+      floors: 3,
+      seed: roll(Number(town.id.slice(3)), n, 0xd7),
+      style,
+      town: town.id,
+      tier: 0,
+      room,
+    });
+  }
+  const skyline = districts.ports[town.id]?.skyline ?? [];
+  // The heights were raised for these: they stand exactly on top.
+  for (const hill of land.hills.of(port)) set(hill.monument, hill, skyline.indexOf(hill.monument));
+  for (const [n, spec] of skyline.entries()) {
+    if (spec.crag) continue;
+    // Better a little smaller than missing from the skyline.
+    for (const shrink of [1, 0.84, 0.7, 0.6]) {
+      const monument = { ...spec, size: shrink * (spec.size ?? 1) };
+      const room = monumentRoom(monument);
+      const at = spotNear(
+        placeIn(port, spec.at),
+        330,
+        (p) =>
+          quayMargin(port, p.x, p.z) > room * 0.7 &&
+          others.every((o) => quayMargin(o, p.x, p.z) > room) &&
+          placed.every((o) => distance(o, p) > 0.92 * (o.room + room)) &&
+          steepness(land, p.x, p.z) < 0.3 &&
+          dryRound(land.shore, p, room * 0.8),
+      );
+      if (!at) continue;
+      set(monument, at, n);
+      break;
+    }
+  }
+  return placed.map(({ room: _, ...b }) => b);
 }
 
 /** A small harbour light on the point that sees the most water, for the busier ports without
@@ -435,7 +510,8 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
     style = styleOf(town);
   const reach = growth.reach[rank],
     depth = growth.depth[rank],
-    core = growth.core[rank];
+    form = formOf(town.id),
+    core = form.core ?? growth.core[rank];
   const others = ports.filter((p) => p !== port && distance(p, port) < reach + 2000);
   const mine = (x: number, z: number, r: number) =>
     others.every((o) => distance(o, { x, z }) / growth.reach[o.town.rank as 1] > r / reach);
@@ -453,6 +529,16 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
   const { curtains, radius: wall } = townWall(land, port, roads, buildings);
   const light = harbourLight(land, port, lights, style);
   if (light) buildings.push(light);
+  const monuments = placeMonuments(land, port);
+  const squares = monuments.map((b) => ({ x: b.x, z: b.z, room: monumentRoom(b.monument!) }));
+  const inSquare = (p: Vec2, margin: number) => squares.some((q) => distance(p, q) < q.room + margin);
+  // A wall gives way to what stands across its line.
+  for (let i = curtains.length - 1; i >= 0; i--) {
+    const { a, b } = curtains[i]!;
+    if ([0, 0.25, 0.5, 0.75, 1].some((t) => inSquare({ x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t }, 1)))
+      curtains.splice(i, 1);
+  }
+  for (let i = buildings.length - 1; i >= 0; i--) if (inSquare(buildings[i]!, 6)) buildings.splice(i, 1);
   const towers = new Neighbours<Vec2>(40);
   for (const { a, b } of curtains)
     for (let t = 0, span = distance(a, b); t <= span; t += 8)
@@ -483,7 +569,7 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
       if (others.some((o) => distance(o, { x, z }) < 260 && quayMargin(o, x, z) < 13)) continue;
       const lane = kerb.nearest(x, z, 40);
       if (lane && lane.range < 11.5) continue;
-      if (towers.nearest(x, z, 15)) continue;
+      if (towers.nearest(x, z, 15) || inSquare({ x, z }, 4)) continue;
       const slope = steepness(land, x, z);
       const limit = growth.steep[0] * old + growth.steep[1] * (1 - old);
       const altitude = land.ground(x, z);
@@ -513,8 +599,8 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
       else if (slope > 0.1) back = gradient(land.ground, x, z, 14);
       // Gables turn to the street here and there. In the packed old town fewer do.
       const across = other > 0.72 + 0.16 * old;
-      const storeys = 1.35 + (growth.storeys[rank] - 1.35) * old ** 1.6 + 0.25 * thin;
-      const floors = max(1, min(5, Math.round(storeys + 2.3 * (seed - 0.5))));
+      const storeys = 1.35 + ((form.storeys ?? growth.storeys[rank]) - 1.35) * old ** 1.6 + 0.25 * thin;
+      const floors = max(1, min(6, Math.round(storeys + 2.3 * (seed - 0.5))));
       lots.push({
         kind: 'house',
         x,
@@ -533,7 +619,7 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
     }
   // Keep the surest lots when a wide plain would take more houses than the budget.
   lots.sort((a, b) => a.rankOrder - b.rankOrder);
-  lots.length = min(lots.length, growth.houses[rank]);
+  lots.length = min(lots.length, form.houses ?? growth.houses[rank]);
   const civic = civicBuildings(port, lots, land);
   for (const { rankOrder: _, ...lot } of lots) {
     if (lot.kind === 'house') {
@@ -543,6 +629,7 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
     }
     buildings.push(lot);
   }
+  buildings.push(...monuments);
   return { buildings, curtains, roads, trees: orchards(land, port, reach, core, wall, buildings, roads), taken: [] };
 }
 

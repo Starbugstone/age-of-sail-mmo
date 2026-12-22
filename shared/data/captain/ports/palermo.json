@@ -8,8 +8,20 @@
   "paint": {
     "shutter": "#386051",
     "banner": "#a54729",
-    "tiles": "#b45c2b",
-    "copper": "#567c70"
+    "tiles": "#b98352",
+    "copper": "#b8483a",
+    "plaster": [
+      "#e6c083",
+      "#f0d49c",
+      "#d8a060",
+      "#f3e3bd",
+      "#dd9168",
+      "#c97a58"
+    ]
+  },
+  "form": {
+    "storeys": 3.2,
+    "core": 480
   },
   "landmark": {
     "mesh": "eremiti",
@@ -21,6 +33,76 @@
     "base": 7.8,
     "viewY": 14
   },
+  "skyline": [
+    {
+      "kind": "cathedral",
+      "name": "Cathedral of Palermo",
+      "at": [150, 190],
+      "size": 1.05,
+      "wall": "#e2b870",
+      "trim": "#f0d59c",
+      "domes": 1,
+      "count": 2,
+      "high": 48,
+      "tower": "noble"
+    },
+    {
+      "kind": "domes",
+      "name": "San Cataldo",
+      "at": [-150, 90],
+      "count": 3,
+      "size": 1.1,
+      "wall": "#e4c184",
+      "roof": "#c2453a"
+    },
+    {
+      "kind": "palace",
+      "name": "Palace of the Normans",
+      "at": [-120, 320],
+      "size": 1.1,
+      "crag": 10,
+      "wall": "#dcb06c",
+      "count": 2,
+      "tower": "noble",
+      "high": 34
+    },
+    {
+      "kind": "church",
+      "name": "La Martorana",
+      "at": [60, 300],
+      "size": 0.8,
+      "wall": "#ecca8d",
+      "roof": "#c2453a",
+      "count": 1,
+      "high": 40,
+      "tower": "baroque"
+    },
+    {
+      "kind": "palms",
+      "name": "Royal gardens",
+      "at": [-240, 190],
+      "count": 16,
+      "size": 1.25
+    },
+    {
+      "kind": "palms",
+      "name": "Conca d’Oro palms",
+      "at": [290, 110],
+      "count": 12,
+      "size": 1.2
+    },
+    {
+      "kind": "church",
+      "name": "San Domenico",
+      "at": [310, 240],
+      "size": 1,
+      "wall": "#f0d49c",
+      "roof": "#b98352",
+      "count": 2,
+      "high": 38,
+      "tower": "baroque"
+    }
+  ],
   "quay": "Granary Quay",
   "street": "The Cloister Walk",
   "market": {

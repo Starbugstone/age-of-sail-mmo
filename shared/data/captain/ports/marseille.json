@@ -6,10 +6,23 @@
   "slope": "rolling",
   "fronts": ["depot", "sheds"],
   "paint": {
-    "shutter": "#365c82",
-    "banner": "#b33f29",
-    "tiles": "#af6341",
-    "copper": "#668371"
+    "shutter": "#7d9db0",
+    "banner": "#35588c",
+    "tiles": "#c87f57",
+    "copper": "#7f9b94",
+    "plaster": [
+      "#f3e4c6",
+      "#ebcb95",
+      "#e9c4a6",
+      "#f1e8d8",
+      "#dfb07b",
+      "#f6ead2"
+    ]
+  },
+  "form": {
+    "storeys": 3.5,
+    "core": 470,
+    "wall": 0
   },
   "landmark": {
     "mesh": "if",
@@ -21,6 +34,68 @@
     "base": 7.5,
     "viewY": 13
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Fort Saint-Jean",
+      "at": [-185, 50],
+      "size": 1.05,
+      "count": 5,
+      "wall": "#ecca9c",
+      "tower": "square",
+      "high": 36
+    },
+    {
+      "kind": "star-fort",
+      "name": "Fort Saint-Nicolas",
+      "at": [215, 70],
+      "size": 1,
+      "count": 5
+    },
+    {
+      "kind": "church",
+      "name": "Notre-Dame de la Garde",
+      "at": [250, 330],
+      "size": 0.85,
+      "crag": 62,
+      "wall": "#f0e6d2",
+      "trim": "#6d7a78",
+      "roof": "#8fa6a3",
+      "count": 1,
+      "high": 36,
+      "tower": "striped"
+    },
+    {
+      "kind": "church",
+      "name": "La Vieille Charité",
+      "at": [-120, 220],
+      "size": 1.05,
+      "wall": "#f1dcb8",
+      "trim": "#f8ecd4",
+      "roof": "#e6d3b0"
+    },
+    {
+      "kind": "mills",
+      "name": "Mills of the Butte des Moulins",
+      "at": [-290, 210],
+      "count": 4
+    },
+    {
+      "kind": "tower",
+      "name": "Bell tower of the Accoules",
+      "at": [40, 240],
+      "size": 1.1,
+      "tower": "cage",
+      "high": 44
+    },
+    {
+      "kind": "arsenal",
+      "name": "Arsenal of the galleys",
+      "at": [360, 130],
+      "count": 6,
+      "wall": "#eddcba"
+    }
+  ],
   "quay": "Quai des Savonniers",
   "street": "Rue des Cuves",
   "market": {

@@ -7,9 +7,23 @@
   "fronts": ["depot", "palazzo"],
   "paint": {
     "shutter": "#2d6764",
-    "banner": "#b33b28",
-    "tiles": "#ab5b35",
-    "copper": "#356e6f"
+    "banner": "#d69a2c",
+    "tiles": "#c0703f",
+    "copper": "#2f62a8",
+    "plaster": [
+      "#f7f0e2",
+      "#f3dfb2",
+      "#e8c98c",
+      "#fbf6ea",
+      "#dba76c",
+      "#f0c9a4"
+    ]
+  },
+  "form": {
+    "storeys": 3.4,
+    "core": 440,
+    "wall": 400,
+    "wallHigh": 9
   },
   "landmark": {
     "mesh": "serranos",
@@ -21,6 +35,65 @@
     "base": 8.7,
     "viewY": 14
   },
+  "skyline": [
+    {
+      "kind": "cathedral",
+      "name": "Cathedral and Miguelete",
+      "at": [130, 210],
+      "size": 0.95,
+      "wall": "#e6c68e",
+      "trim": "#f3deb2",
+      "domes": 1,
+      "roof": "#2f62a8",
+      "count": 1,
+      "high": 62,
+      "tower": "octagon"
+    },
+    {
+      "kind": "church",
+      "name": "San Pío V",
+      "at": [-160, 130],
+      "size": 1.1,
+      "wall": "#f7efdd",
+      "roof": "#2f62a8",
+      "count": 2,
+      "high": 34,
+      "tower": "baroque"
+    },
+    {
+      "kind": "church",
+      "name": "Escuelas Pías",
+      "at": [-40, 300],
+      "size": 1.25,
+      "wall": "#efd9ad",
+      "roof": "#2b6fb0",
+      "count": 0
+    },
+    {
+      "kind": "tower",
+      "name": "Torre de Santa Catalina",
+      "at": [240, 120],
+      "size": 1.05,
+      "tower": "octagon",
+      "high": 54,
+      "wall": "#eccf98",
+      "roof": "#2f62a8"
+    },
+    {
+      "kind": "arsenal",
+      "name": "Atarazanas",
+      "at": [-300, 70],
+      "count": 5,
+      "wall": "#c98d62"
+    },
+    {
+      "kind": "palms",
+      "name": "Huerta palms",
+      "at": [330, 190],
+      "count": 14,
+      "size": 1.2
+    }
+  ],
   "quay": "Saffron Quay",
   "street": "The Silk Walk",
   "market": {

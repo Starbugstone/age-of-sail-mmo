@@ -5,7 +5,7 @@ import manifest from '@shared/data/world/mediterranean/manifest.json';
 import { Coast, distance, inChart, ports } from './geography';
 import { pointOfInterestLabels, pointsOfInterest, pointsOfInterestNear } from './pointsOfInterest';
 import { Fairways, hazard } from './navigation';
-import { quayMargin } from './settlement';
+import { quayMargin } from './cityHills';
 import { footing } from './settlementArt';
 
 const bytes = gunzipSync(

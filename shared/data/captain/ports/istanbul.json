@@ -6,10 +6,26 @@
   "slope": "steep",
   "fronts": ["han", "garden"],
   "paint": {
-    "shutter": "#664533",
-    "banner": "#9e2f35",
+    "shutter": "#4f352a",
+    "banner": "#b0252f",
     "tiles": "#99452f",
-    "copper": "#4d877a"
+    "copper": "#8498a0",
+    "plaster": [
+      "#a8543c",
+      "#d9b98a",
+      "#8a5a3e",
+      "#e3d8bf",
+      "#9aa892",
+      "#c98a5c",
+      "#b8705a"
+    ]
+  },
+  "form": {
+    "storeys": 3.5,
+    "core": 560,
+    "wall": 540,
+    "wallHigh": 12,
+    "wallColour": "#cfa684"
   },
   "landmark": {
     "mesh": "sophia",
@@ -21,6 +37,74 @@
     "base": 8.7,
     "viewY": 16
   },
+  "skyline": [
+    {
+      "kind": "mosque",
+      "name": "Mosque of Sultan Ahmed",
+      "at": [205, 130],
+      "size": 1.45,
+      "count": 6,
+      "high": 66,
+      "wall": "#e6e0d2"
+    },
+    {
+      "kind": "mosque",
+      "name": "Süleymaniye",
+      "at": [-215, 240],
+      "size": 1.55,
+      "crag": 22,
+      "count": 4,
+      "high": 70,
+      "wall": "#ebe3d2"
+    },
+    {
+      "kind": "tower",
+      "name": "Galata Tower",
+      "at": [-330, 80],
+      "size": 1.7,
+      "tower": "eight",
+      "high": 52,
+      "wall": "#d9c6a4",
+      "roof": "#7b878c"
+    },
+    {
+      "kind": "palace",
+      "name": "Topkapı Palace",
+      "at": [370, 150],
+      "size": 1.25,
+      "crag": 10,
+      "wall": "#ece2cc",
+      "roof": "#8498a0",
+      "count": 1,
+      "tower": "campanile",
+      "high": 42
+    },
+    {
+      "kind": "aqueduct",
+      "name": "Aqueduct of Valens",
+      "at": [10, 390],
+      "size": 1,
+      "count": 16
+    },
+    {
+      "kind": "mosque",
+      "name": "Yeni Cami",
+      "at": [-170, 50],
+      "size": 0.9,
+      "count": 2,
+      "high": 52,
+      "wall": "#e0d8c6"
+    },
+    {
+      "kind": "domes",
+      "name": "Grand Bazaar",
+      "at": [90, 280],
+      "count": 6,
+      "size": 1.05,
+      "wall": "#cfae88",
+      "roof": "#8b9aa0"
+    }
+  ],
   "quay": "Quay of the Horn",
   "street": "Lantern Street",
   "market": {

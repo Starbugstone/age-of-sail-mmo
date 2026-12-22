@@ -6,10 +6,25 @@
   "slope": "rolling",
   "fronts": ["han", "stoa"],
   "paint": {
-    "shutter": "#23545c",
+    "shutter": "#5b4636",
     "banner": "#983e3c",
     "tiles": "#a44b31",
-    "copper": "#558573"
+    "copper": "#8b98a0",
+    "plaster": [
+      "#c96a4c",
+      "#e9cfa0",
+      "#a8765a",
+      "#dfd6c0",
+      "#b9b896",
+      "#efe0c2"
+    ]
+  },
+  "form": {
+    "storeys": 3,
+    "core": 460,
+    "wall": 480,
+    "wallHigh": 11,
+    "wallColour": "#c98f6a"
   },
   "landmark": {
     "mesh": "white-tower",
@@ -21,6 +36,74 @@
     "base": 7.2,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "domes",
+      "name": "Rotunda of Galerius",
+      "at": [175, 150],
+      "size": 2.3,
+      "count": 1,
+      "wall": "#c07a58",
+      "roof": "#a8573c"
+    },
+    {
+      "kind": "tower",
+      "name": "Minaret of the Rotunda",
+      "at": [230, 150],
+      "size": 1.1,
+      "tower": "pencil",
+      "high": 50
+    },
+    {
+      "kind": "castle",
+      "name": "Heptapyrgion",
+      "at": [-40, 470],
+      "size": 1.5,
+      "crag": 34,
+      "count": 7,
+      "wall": "#c48c68",
+      "tower": "square"
+    },
+    {
+      "kind": "church",
+      "name": "Hagia Sophia of Thessaloniki",
+      "at": [-150, 130],
+      "size": 1.1,
+      "wall": "#c67f5c",
+      "trim": "#efd9b4",
+      "roof": "#8b98a0",
+      "count": 0
+    },
+    {
+      "kind": "arch",
+      "name": "Arch of Galerius",
+      "at": [330, 90],
+      "size": 1.1,
+      "count": 3,
+      "wall": "#d8b48c"
+    },
+    {
+      "kind": "church",
+      "name": "Saint Demetrius",
+      "at": [60, 280],
+      "size": 1.1,
+      "wall": "#bf6f50",
+      "trim": "#f0dcb8",
+      "roof": "#a44b31",
+      "domes": 0,
+      "count": 2,
+      "high": 30,
+      "tower": "noble"
+    },
+    {
+      "kind": "mosque",
+      "name": "Hamza Bey Mosque",
+      "at": [-290, 130],
+      "size": 0.8,
+      "count": 1,
+      "high": 48
+    }
+  ],
   "quay": "White Tower Quay",
   "street": "Street of Lamps",
   "market": {

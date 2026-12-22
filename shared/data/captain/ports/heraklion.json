@@ -7,9 +7,25 @@
   "fronts": ["sheds", "rampart"],
   "paint": {
     "shutter": "#265573",
-    "banner": "#99472a",
+    "banner": "#a3352b",
     "tiles": "#ae673a",
-    "copper": "#4f8391"
+    "copper": "#8a5a48",
+    "plaster": [
+      "#e2b478",
+      "#d68f5c",
+      "#f0d6a2",
+      "#c97a52",
+      "#f5e6c6",
+      "#e8c088"
+    ]
+  },
+  "form": {
+    "storeys": 3,
+    "core": 400,
+    "wall": 430,
+    "wallHigh": 17,
+    "wallColour": "#d3ab78",
+    "sides": 11
   },
   "landmark": {
     "mesh": "koules",
@@ -21,6 +37,59 @@
     "base": 10.6,
     "viewY": 12
   },
+  "skyline": [
+    {
+      "kind": "arsenal",
+      "name": "Venetian arsenals",
+      "at": [185, 50],
+      "count": 6,
+      "size": 1.2,
+      "wall": "#dcb27c"
+    },
+    {
+      "kind": "star-fort",
+      "name": "Martinengo bastion",
+      "at": [40, 360],
+      "size": 1.05,
+      "crag": 12,
+      "count": 5
+    },
+    {
+      "kind": "church",
+      "name": "Saint Titus",
+      "at": [-150, 140],
+      "size": 1.15,
+      "wall": "#edd9b0",
+      "trim": "#f8ecd0",
+      "roof": "#b7604a",
+      "count": 1,
+      "high": 36,
+      "tower": "baroque"
+    },
+    {
+      "kind": "palace",
+      "name": "Loggia of Francesco Morosini",
+      "at": [-190, 60],
+      "size": 0.75,
+      "wall": "#e6cd9d",
+      "trim": "#f6e8c6"
+    },
+    {
+      "kind": "mosque",
+      "name": "Mosque of the Vizier",
+      "at": [310, 170],
+      "size": 0.75,
+      "count": 1,
+      "high": 44,
+      "wall": "#e9d3a6"
+    },
+    {
+      "kind": "mills",
+      "name": "Mills of Heraklion",
+      "at": [-340, 150],
+      "count": 5
+    }
+  ],
   "quay": "Quay of the Lion",
   "street": "Oil Press Row",
   "market": {

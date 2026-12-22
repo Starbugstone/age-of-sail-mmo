@@ -10,7 +10,20 @@
     "shutter": "#406357",
     "banner": "#ae3827",
     "tiles": "#b85931",
-    "copper": "#58897c"
+    "copper": "#6f8f94",
+    "plaster": [
+      "#efe4cc",
+      "#c98a62",
+      "#a9b6a4",
+      "#e6c890",
+      "#d8d0bd",
+      "#b0694c"
+    ]
+  },
+  "form": {
+    "storeys": 2.7,
+    "core": 420,
+    "wall": 0
   },
   "landmark": {
     "mesh": "kadifekale",
@@ -22,6 +35,58 @@
     "base": 7.8,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Kadifekale heights",
+      "at": [80, 440],
+      "size": 1.7,
+      "crag": 56,
+      "count": 8,
+      "wall": "#c9a57c",
+      "tower": "square"
+    },
+    {
+      "kind": "mosque",
+      "name": "Hisar Mosque",
+      "at": [-165, 120],
+      "size": 1.1,
+      "count": 1,
+      "high": 54,
+      "wall": "#efe6d2"
+    },
+    {
+      "kind": "domes",
+      "name": "Kızlarağası Han",
+      "at": [170, 80],
+      "count": 6,
+      "size": 1.1,
+      "wall": "#d6a884",
+      "roof": "#9a8d80"
+    },
+    {
+      "kind": "columns",
+      "name": "Agora of Smyrna",
+      "at": [270, 190],
+      "count": 9,
+      "high": 13
+    },
+    {
+      "kind": "mills",
+      "name": "Mills of Smyrna",
+      "at": [-310, 140],
+      "count": 4
+    },
+    {
+      "kind": "mosque",
+      "name": "Kemeraltı Mosque",
+      "at": [-40, 260],
+      "size": 0.75,
+      "count": 1,
+      "high": 42,
+      "wall": "#f3ead8"
+    }
+  ],
   "quay": "Fig Quay",
   "street": "Hill of the Baskets",
   "market": {

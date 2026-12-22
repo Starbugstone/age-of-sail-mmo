@@ -8,8 +8,15 @@
   "paint": {
     "shutter": "#2f7771",
     "banner": "#9d4c30",
-    "tiles": "#b47248",
-    "copper": "#4a8f7e"
+    "tiles": "#c28a52",
+    "copper": "#4a8f7e",
+    "plaster": ["#f3e8cf", "#e9d3a4", "#faf4e4", "#dcbf88", "#efdcb4"]
+  },
+  "form": {
+    "storeys": 1.8,
+    "core": 310,
+    "houses": 800,
+    "wall": 0
   },
   "landmark": {
     "mesh": "sidi-ghazi",
@@ -21,6 +28,53 @@
     "base": 7.2,
     "viewY": 12
   },
+  "skyline": [
+    {
+      "kind": "prayer-hall",
+      "name": "Atiq Mosque",
+      "at": [-160, 90],
+      "size": 1.05,
+      "domes": 7,
+      "count": 1,
+      "tower": "eight",
+      "high": 38,
+      "wall": "#faf4e4",
+      "roof": "#4a8f7e"
+    },
+    {
+      "kind": "castle",
+      "name": "Ottoman fort of Benghazi",
+      "at": [165, 60],
+      "size": 1.05,
+      "count": 4,
+      "wall": "#e3c893",
+      "tower": "square",
+      "high": 24
+    },
+    {
+      "kind": "palms",
+      "name": "Palms of the salt lagoon",
+      "at": [-290, 90],
+      "count": 26,
+      "size": 1.45
+    },
+    {
+      "kind": "palms",
+      "name": "Shore palms",
+      "at": [280, 70],
+      "count": 22,
+      "size": 1.4
+    },
+    {
+      "kind": "domes",
+      "name": "Tombs of the holy men",
+      "at": [70, 210],
+      "count": 4,
+      "size": 0.9,
+      "wall": "#fbf7ea",
+      "roof": "#fbf7ea"
+    }
+  ],
   "quay": "Date Palm Landing",
   "street": "Lane of the Wells",
   "market": {

@@ -8,8 +8,18 @@
   "paint": {
     "shutter": "#355746",
     "banner": "#a52b23",
-    "tiles": "#b15934",
-    "copper": "#3e8679"
+    "tiles": "#b9683c",
+    "copper": "#6d9088",
+    "plaster": ["#dfc08a", "#e9d3a2", "#cfa870", "#f3e6c8", "#d3a87c"],
+    "stone": "#e6cd9c"
+  },
+  "form": {
+    "storeys": 2.8,
+    "core": 370,
+    "wall": 390,
+    "wallHigh": 17,
+    "wallColour": "#d8b47c",
+    "sides": 14
   },
   "landmark": {
     "mesh": "marine-gate",
@@ -21,6 +31,62 @@
     "base": 9,
     "viewY": 13
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Palace of the Grand Master",
+      "at": [-150, 190],
+      "size": 1.7,
+      "crag": 17,
+      "count": 6,
+      "wall": "#deba80",
+      "tower": "square",
+      "high": 40
+    },
+    {
+      "kind": "mills",
+      "name": "Mills of the harbour mole",
+      "at": [215, 40],
+      "count": 5
+    },
+    {
+      "kind": "mosque",
+      "name": "Mosque of Suleiman",
+      "at": [70, 240],
+      "size": 0.8,
+      "count": 1,
+      "high": 50,
+      "wall": "#cf7f68"
+    },
+    {
+      "kind": "tower",
+      "name": "Saint Nicholas tower",
+      "at": [330, 70],
+      "size": 1.6,
+      "tower": "noble",
+      "high": 34,
+      "wall": "#e0c08a"
+    },
+    {
+      "kind": "church",
+      "name": "Our Lady of the Castle",
+      "at": [170, 150],
+      "size": 0.85,
+      "wall": "#e6cb96",
+      "roof": "#b9683c",
+      "domes": 0,
+      "count": 1,
+      "high": 34,
+      "tower": "noble"
+    },
+    {
+      "kind": "palms",
+      "name": "Palms of the Kos gate",
+      "at": [-270, 90],
+      "count": 10,
+      "size": 1.15
+    }
+  ],
   "quay": "Mill Quay",
   "street": "Gate Street",
   "market": {

@@ -6,10 +6,24 @@
   "slope": "steep",
   "fronts": ["stoa", "sheds"],
   "paint": {
-    "shutter": "#215c89",
+    "shutter": "#2d6a96",
     "banner": "#407685",
-    "tiles": "#b76640",
-    "copper": "#39748e"
+    "tiles": "#c36a3c",
+    "copper": "#39748e",
+    "plaster": [
+      "#f8eed6",
+      "#f0d9a8",
+      "#e9bb8c",
+      "#fbf7ec",
+      "#e3cfa2",
+      "#efc98a"
+    ]
+  },
+  "form": {
+    "storeys": 2.7,
+    "core": 360,
+    "wall": 0,
+    "houses": 1150
   },
   "landmark": {
     "mesh": "parthenon",
@@ -21,6 +35,64 @@
     "base": 11.6,
     "viewY": 14
   },
+  "skyline": [
+    {
+      "kind": "temple",
+      "name": "The Acropolis",
+      "at": [-175, 210],
+      "size": 1.15,
+      "crag": 66,
+      "count": 15,
+      "high": 0.96,
+      "yaw": 0.5
+    },
+    {
+      "kind": "church",
+      "name": "Chapel on Lycabettus",
+      "at": [215, 300],
+      "size": 0.6,
+      "crag": 84,
+      "wall": "#fbf8f0",
+      "roof": "#3a78b0",
+      "count": 1,
+      "high": 24,
+      "tower": "bellcote"
+    },
+    {
+      "kind": "columns",
+      "name": "Temple of Olympian Zeus",
+      "at": [160, 120],
+      "size": 1.2,
+      "count": 8,
+      "high": 19
+    },
+    {
+      "kind": "arch",
+      "name": "Arch of Hadrian",
+      "at": [235, 70],
+      "size": 1,
+      "wall": "#efe2c4"
+    },
+    {
+      "kind": "church",
+      "name": "Panagia Kapnikarea",
+      "at": [-60, 300],
+      "size": 0.75,
+      "domes": 3,
+      "wall": "#dfae7c",
+      "trim": "#f3e2bd",
+      "roof": "#b5643c"
+    },
+    {
+      "kind": "temple",
+      "name": "Temple of Hephaestus",
+      "at": [-310, 120],
+      "size": 0.85,
+      "crag": 14,
+      "count": 11,
+      "high": 0.98
+    }
+  ],
   "quay": "Piraeus Steps",
   "street": "The Olive Walk",
   "market": {

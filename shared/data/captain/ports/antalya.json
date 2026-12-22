@@ -8,8 +8,24 @@
   "paint": {
     "shutter": "#217884",
     "banner": "#b34429",
-    "tiles": "#9e492d",
-    "copper": "#397d72"
+    "tiles": "#a94e2c",
+    "copper": "#4a8f9a",
+    "plaster": [
+      "#f1e2c2",
+      "#d9a06c",
+      "#9a6a48",
+      "#efd0a0",
+      "#c4b795",
+      "#e9dcc2"
+    ]
+  },
+  "form": {
+    "storeys": 2.6,
+    "core": 330,
+    "wall": 330,
+    "wallHigh": 13,
+    "wallColour": "#d0b186",
+    "sides": 12
   },
   "landmark": {
     "mesh": "yivli",
@@ -21,6 +37,59 @@
     "base": 8,
     "viewY": 16
   },
+  "skyline": [
+    {
+      "kind": "tower",
+      "name": "Hıdırlık Tower",
+      "at": [190, 60],
+      "size": 2.2,
+      "tower": "octagon",
+      "high": 26,
+      "wall": "#d9bb8c"
+    },
+    {
+      "kind": "arch",
+      "name": "Hadrian’s Gate",
+      "at": [170, 210],
+      "size": 1.35,
+      "count": 3,
+      "wall": "#efe4cc"
+    },
+    {
+      "kind": "tower",
+      "name": "Kesik Minare",
+      "at": [-130, 180],
+      "size": 1.3,
+      "tower": "pencil",
+      "high": 30,
+      "wall": "#d3a57c"
+    },
+    {
+      "kind": "mosque",
+      "name": "Tekeli Mehmet Pasha Mosque",
+      "at": [-190, 110],
+      "size": 0.95,
+      "count": 1,
+      "high": 48
+    },
+    {
+      "kind": "castle",
+      "name": "Cliff wall of the harbour",
+      "at": [-60, 300],
+      "size": 1.1,
+      "crag": 22,
+      "count": 5,
+      "wall": "#cbab7e",
+      "tower": "square"
+    },
+    {
+      "kind": "palms",
+      "name": "Orange groves",
+      "at": [310, 180],
+      "count": 12,
+      "size": 1.1
+    }
+  ],
   "quay": "Fluted Tower Quay",
   "street": "Barrel Makers’ Steps",
   "market": {

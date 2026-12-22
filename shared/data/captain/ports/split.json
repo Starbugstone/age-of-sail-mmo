@@ -8,8 +8,14 @@
   "paint": {
     "shutter": "#3a5e55",
     "banner": "#99482e",
-    "tiles": "#a54c35",
-    "copper": "#587873"
+    "tiles": "#c25a35",
+    "copper": "#6a8f85",
+    "plaster": ["#f1ead9", "#e6d9bd", "#d8c39a", "#f5efe2", "#e9cba0"]
+  },
+  "form": {
+    "storeys": 3.3,
+    "core": 350,
+    "wall": 0
   },
   "landmark": {
     "mesh": "split",
@@ -21,6 +27,65 @@
     "base": 8,
     "viewY": 16
   },
+  "skyline": [
+    {
+      "kind": "tower",
+      "name": "Tower of Saint Domnius",
+      "at": [-140, 110],
+      "size": 1.35,
+      "tower": "arcaded",
+      "high": 62,
+      "wall": "#efe4ca"
+    },
+    {
+      "kind": "palace",
+      "name": "Seaward front of Diocletian",
+      "at": [165, 50],
+      "size": 1.35,
+      "wall": "#e6d6b4",
+      "trim": "#f1e6cc",
+      "count": 2,
+      "tower": "noble",
+      "high": 30
+    },
+    {
+      "kind": "tower",
+      "name": "Venetian tower of the Riva",
+      "at": [-190, 50],
+      "size": 1.2,
+      "tower": "octagon",
+      "high": 30,
+      "wall": "#e3d3b0"
+    },
+    {
+      "kind": "columns",
+      "name": "Peristyle",
+      "at": [60, 170],
+      "count": 6,
+      "high": 15
+    },
+    {
+      "kind": "church",
+      "name": "Chapel on Marjan",
+      "at": [-330, 240],
+      "size": 0.7,
+      "crag": 54,
+      "wall": "#f5efe2",
+      "roof": "#c25a35",
+      "domes": 0,
+      "count": 1,
+      "high": 26,
+      "tower": "bellcote"
+    },
+    {
+      "kind": "star-fort",
+      "name": "Gripe fortress",
+      "at": [330, 230],
+      "size": 0.8,
+      "crag": 22,
+      "count": 4
+    }
+  ],
   "quay": "Palace Quay",
   "street": "Joiners’ Street",
   "market": {

@@ -9,8 +9,15 @@
   "paint": {
     "shutter": "#2f6576",
     "banner": "#a84831",
-    "tiles": "#ac4e2e",
-    "copper": "#5d8a75"
+    "tiles": "#b9683c",
+    "copper": "#7f9b94",
+    "plaster": ["#ecd2a0", "#f3e6c8", "#dcb27c", "#f8f0de", "#e6c08e"]
+  },
+  "form": {
+    "storeys": 2.2,
+    "core": 290,
+    "houses": 820,
+    "wall": 0
   },
   "landmark": {
     "mesh": "kolossi",
@@ -22,6 +29,60 @@
     "base": 7,
     "viewY": 13
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Castle of Limassol",
+      "at": [-165, 60],
+      "size": 1,
+      "count": 4,
+      "wall": "#dcbc86",
+      "tower": "square",
+      "high": 28
+    },
+    {
+      "kind": "church",
+      "name": "Ayia Napa",
+      "at": [150, 130],
+      "size": 1,
+      "wall": "#ecd4a4",
+      "trim": "#f8ecd0",
+      "roof": "#b9683c",
+      "count": 2,
+      "high": 34,
+      "tower": "baroque"
+    },
+    {
+      "kind": "mosque",
+      "name": "Kebir Mosque",
+      "at": [-120, 200],
+      "size": 0.75,
+      "count": 1,
+      "high": 40,
+      "wall": "#efdcb4"
+    },
+    {
+      "kind": "columns",
+      "name": "Columns of Amathus",
+      "at": [330, 90],
+      "count": 7,
+      "high": 12
+    },
+    {
+      "kind": "palms",
+      "name": "Shore palms",
+      "at": [235, 60],
+      "count": 13,
+      "size": 1.2
+    },
+    {
+      "kind": "palms",
+      "name": "Garden palms",
+      "at": [-280, 130],
+      "count": 10,
+      "size": 1.15
+    }
+  ],
   "quay": "Millers’ Quay",
   "street": "Cane Street",
   "market": {

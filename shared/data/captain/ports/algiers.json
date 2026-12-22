@@ -7,10 +7,20 @@
   "slope": "steep",
   "fronts": ["garden", "souk"],
   "paint": {
-    "shutter": "#256050",
+    "shutter": "#2b7a6e",
     "banner": "#b74723",
-    "tiles": "#387464",
-    "copper": "#297267"
+    "tiles": "#2f7d5b",
+    "copper": "#2d8464",
+    "plaster": ["#fefdf8", "#fcfaf2", "#fffefa", "#f3efe2", "#fdfcf6"]
+  },
+  "form": {
+    "storeys": 3.7,
+    "core": 560,
+    "houses": 1700,
+    "wall": 560,
+    "wallHigh": 11,
+    "wallColour": "#f0e6cc",
+    "sides": 9
   },
   "landmark": {
     "mesh": "djamaa-el-kebir",
@@ -22,6 +32,67 @@
     "base": 7,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Kasbah of the Deys",
+      "at": [30, 450],
+      "size": 1.45,
+      "crag": 36,
+      "count": 5,
+      "wall": "#f6eed8",
+      "tower": "square",
+      "high": 30
+    },
+    {
+      "kind": "mosque",
+      "name": "Djamaa el-Djedid",
+      "at": [-165, 60],
+      "size": 1.05,
+      "count": 1,
+      "tower": "square",
+      "high": 44,
+      "wall": "#fffdf6",
+      "roof": "#fbf7ea"
+    },
+    {
+      "kind": "prayer-hall",
+      "name": "Ketchaoua Mosque",
+      "at": [150, 150],
+      "size": 1.1,
+      "count": 2,
+      "tower": "eight",
+      "high": 46,
+      "wall": "#fbf5e4",
+      "roof": "#2d8464"
+    },
+    {
+      "kind": "tower",
+      "name": "Lighthouse of the Peñón",
+      "at": [240, 40],
+      "size": 1.6,
+      "tower": "octagon",
+      "high": 44,
+      "wall": "#f3ead2"
+    },
+    {
+      "kind": "palace",
+      "name": "Palace of the Dey",
+      "at": [-130, 240],
+      "size": 1,
+      "wall": "#fdfaf0",
+      "trim": "#fffdf6",
+      "domes": 3
+    },
+    {
+      "kind": "star-fort",
+      "name": "Fort l’Empereur",
+      "at": [-330, 330],
+      "size": 0.95,
+      "crag": 26,
+      "count": 4
+    }
+  ],
   "quay": "Copper Quay",
   "street": "Lane of the Founders",
   "market": {

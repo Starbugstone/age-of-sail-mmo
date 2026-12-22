@@ -2,6 +2,7 @@ import { tau, type Masonry } from '../port/masonry';
 import type { Style } from '../port/district';
 import { cypress, flag, iron, panel, timber } from './townArchitecture';
 import { manners } from './regions';
+import { tower } from './towers';
 import { mix, occlusion, type Palette } from './townStyles';
 
 /**
@@ -24,7 +25,7 @@ export interface Stand {
   readonly lamp: (x: number, y: number, z: number, power: number) => void;
 }
 
-const lime = 0xf5efe2,
+export const lime = 0xf5efe2,
   glow = 0xffd68a;
 
 /** A box without the underside nobody can see. */
@@ -118,7 +119,7 @@ export function hip(m: Masonry, tile: number, w: number, l: number, eave: number
 }
 
 /** A wall that follows the ground in level steps, as dry-stone builders lay it. */
-function run(
+export function run(
   { m, ground }: Stand,
   color: number,
   ax: number,
@@ -143,7 +144,7 @@ function run(
   }
 }
 
-function drum(
+export function drum(
   m: Masonry,
   color: number,
   x: number,
@@ -160,12 +161,12 @@ function drum(
   ]);
 }
 
-function merlons(m: Masonry, color: number, r: number, y: number, count: number, size = 1) {
+export function merlons(m: Masonry, color: number, r: number, y: number, count: number, size = 1) {
   for (let i = 0; i < count; i++)
     m.place(0, 0, (i * tau) / count, () => slab(m, color, 0, -r, 1.25 * size, 0.7 * size, y, y + 1.2 * size));
 }
 
-function battlement(m: Masonry, color: number, w: number, y: number, size = 1) {
+export function battlement(m: Masonry, color: number, w: number, y: number, size = 1) {
   const n = Math.max(3, Math.round(w / (2.5 * size)));
   for (let side = 0; side < 4; side++)
     m.place(0, 0, (side * Math.PI) / 2, () => {
@@ -174,7 +175,7 @@ function battlement(m: Masonry, color: number, w: number, y: number, size = 1) {
     });
 }
 
-function dome(m: Masonry, color: number, x: number, z: number, y: number, r: number, sides: number, tall = 1) {
+export function dome(m: Masonry, color: number, x: number, z: number, y: number, r: number, sides: number, tall = 1) {
   const profile: [number, number][] = [];
   const steps = sides > 10 ? 5 : 3;
   for (let i = 0; i <= steps; i++) {
@@ -185,7 +186,7 @@ function dome(m: Masonry, color: number, x: number, z: number, y: number, r: num
 }
 
 /** Dark openings on all four fronts of a square tower. */
-function slits(m: Masonry, w: number, levels: readonly number[], width = 0.8, height = 1.7) {
+export function slits(m: Masonry, w: number, levels: readonly number[], width = 0.8, height = 1.7) {
   for (let side = 0; side < 4; side++)
     m.place(0, 0, (side * Math.PI) / 2, () => {
       for (const y of levels) panel(m, iron, 0, y, -w / 2 - 0.06, width, height);
@@ -809,39 +810,11 @@ export function church(s: Stand, w: number, l: number, foot: number) {
       m.place(0, 0, (side * Math.PI) / 2, () => {
         for (const t of [-0.28, 0, 0.28]) panel(m, iron, t * l, h * 0.45, -w / 2 - 0.08, 0.9, 2.2);
       });
-  const t = w * 0.36,
-    high = h * (1.9 + 0.7 * s.seed);
-  m.place((s.seed > 0.5 ? 1 : -1) * (w / 2 + t / 2), l * 0.24, 0, () => {
-    m.walls(
-      wall,
-      0,
-      0,
-      t,
-      t,
-      [
-        [foot, 0.7],
-        [2, 1],
-        [high - 1.4, 1],
-        [high, 0.76],
-      ],
-      0.98,
-    );
-    slab(m, p.stone, 0, 0, t * 1.16, t * 1.16, high, high + 0.4);
-    slits(m, t, [high - t * 0.95], t * 0.42, t * 0.66);
-    if (white || p.flatRoof > 0.6) dome(m, white ? p.shutter : p.copper, 0, 0, high + 0.4, t * 0.5, 8);
-    else
-      m.turn(
-        s.seed > 0.7 ? p.copper : p.tiles,
-        0,
-        0,
-        [
-          [high + 0.4, t * 0.76],
-          [high + t * (0.8 + s.seed), 0],
-        ],
-        4,
-        0.95,
-      );
-  });
+  const t = w * 0.4,
+    high = h * (2.1 + 0.8 * s.seed);
+  m.place((s.seed > 0.5 ? 1 : -1) * (w / 2 + t / 2), l * 0.24, 0, () =>
+    tower(m, p, manners[s.style].bells, t, high, s.lod && 2, foot, white ? { wall: lime, roof: p.shutter } : {}),
+  );
   if (asleepLess(s)) panel(s.glass, glow, 0, h * 0.72, f - 0.16, w * 0.13, w * 0.13);
 }
 const asleepLess = (s: Stand) => s.seed > 0.3;
@@ -872,59 +845,10 @@ export function mosque(s: Stand, foot: number) {
         panel(m, u || side ? p.shutter : 0x4a352a, u * w, u || side ? 2 : 0, -w / 2 - 0.08, 1.4, 2.6);
     });
   const side = (s.seed > 0.5 ? 1 : -1) * (w / 2 + 1.4),
-    high = 19 + 7 * s.seed;
-  m.place(side, w * 0.3, 0, () => {
-    if (west) {
-      m.walls(
-        wall,
-        0,
-        0,
-        3.8,
-        3.8,
-        [
-          [foot, 0.7],
-          [2, 1],
-          [high - 1, 1],
-          [high, 0.8],
-        ],
-        0.99,
-      );
-      slab(m, p.copper, 0, 0, 4.1, 4.1, high - 3.2, high - 2.5);
-      slab(m, wall, 0, 0, 1.9, 1.9, high, high + 3.6);
-      slits(m, 3.8, [high * 0.45, high * 0.7], 0.7, 1.6);
-      dome(m, p.copper, 0, 0, high + 3.6, 1.1, 8);
-    } else {
-      drum(
-        m,
-        p.stone,
-        0,
-        0,
-        foot,
-        [
-          [0, 1.9],
-          [4, 1.8],
-          [5, 1.15],
-          [high, 1.05],
-          [high, 1.8],
-          [high + 0.9, 1.8],
-          [high + 0.9, 0.95],
-          [high + 4, 0.92],
-        ],
-        8,
-        1,
-      );
-      m.turn(
-        p.slate,
-        0,
-        0,
-        [
-          [high + 4, 1.2],
-          [high + 9.5, 0],
-        ],
-        8,
-      );
-    }
-  });
+    high = 22 + 8 * s.seed;
+  m.place(side, w * 0.3, 0, () =>
+    tower(m, p, manners[s.style].minaret, west ? 4.6 : 4, high, s.lod && 2, foot, west ? { wall: lime } : {}),
+  );
   // The ring of lamps on the gallery, for the evening prayer.
   const r = west ? 1.4 : 1;
   s.glass.turn(

@@ -12,6 +12,73 @@
     "z": 59,
     "viewY": 19.2
   },
+  "skyline": [
+    {
+      "kind": "church",
+      "name": "Santa Maria della Salute",
+      "at": [-205, 95],
+      "size": 1.25,
+      "domes": 3,
+      "wall": "#f1ebdf",
+      "trim": "#faf6ee",
+      "roof": "#8fa6a3",
+      "count": 2,
+      "high": 26,
+      "tower": "baroque"
+    },
+    {
+      "kind": "palace",
+      "name": "Doge’s Palace",
+      "at": [178, 70],
+      "size": 1.05,
+      "wall": "#e9b9a0",
+      "trim": "#f6eee0"
+    },
+    {
+      "kind": "church",
+      "name": "San Giorgio Maggiore",
+      "at": [330, 90],
+      "size": 1,
+      "domes": 1,
+      "wall": "#c8745a",
+      "trim": "#f7f1e6",
+      "roof": "#8fa6a3",
+      "count": 1,
+      "high": 46,
+      "tower": "campanile"
+    },
+    {
+      "kind": "tower",
+      "name": "Campanili of San Polo",
+      "at": [-90, 230],
+      "tower": "campanile",
+      "count": 3,
+      "high": 50
+    },
+    {
+      "kind": "arsenal",
+      "name": "Arsenal of Venice",
+      "at": [470, 120],
+      "count": 5,
+      "wall": "#b86a4c"
+    },
+    {
+      "kind": "cathedral",
+      "name": "Santi Giovanni e Paolo",
+      "at": [90, 330],
+      "size": 0.9,
+      "wall": "#b86046",
+      "trim": "#f0e4d2",
+      "count": 0
+    },
+    {
+      "kind": "tower",
+      "name": "Frari campanile",
+      "at": [-330, 250],
+      "tower": "campanile",
+      "high": 58
+    }
+  ],
   "quay": "Riva degli Schiavoni",
   "street": "Calle dei Vetrai",
   "bridge": "Ponte dei Vetrai",
@@ -24,5 +91,24 @@
       "Hold the blue one up to the sun. That’s the colour of the lagoon before a storm.",
       "Count the glasses again once you’re over the bridge. My nephew’s always losing one to the canal."
     ]
+  },
+  "paint": {
+    "shutter": "#204d4a",
+    "banner": "#b02e2b",
+    "tiles": "#ae4a31",
+    "copper": "#6f9c93",
+    "plaster": [
+      "#c96a4c",
+      "#e9d6b4",
+      "#d98a5e",
+      "#b5523a",
+      "#e6bd84",
+      "#f0cdbb",
+      "#f3e6cf"
+    ]
+  },
+  "form": {
+    "storeys": 3.6,
+    "core": 520
   }
 }

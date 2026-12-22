@@ -1,4 +1,5 @@
 import type { Vec2 } from '@aos/contracts';
+import type { Monument } from '../atlas/monuments';
 import catalogue from '@shared/data/captain/districts.json';
 import { stops, type Stop, type StreetPlan } from './paths';
 
@@ -65,6 +66,22 @@ export interface Canal {
   bridges: [number, number][];
 }
 
+/** Tuning of one city against the defaults of its rank in `growth`. */
+export interface CityForm {
+  /** Storeys in the middle of the old town. */
+  storeys?: number;
+  /** Radius of the packed old town, metres. */
+  core?: number;
+  /** Houses, at most. */
+  houses?: number;
+  /** Town wall: its radius and height in metres. 0 leaves the city open. */
+  wall?: number;
+  wallHigh?: number;
+  wallColour?: string;
+  /** Straight sides of the wall: few make a square medina, many a round town. */
+  sides?: number;
+}
+
 export interface Configuration {
   plan?: string;
   counters?: [Counter, Counter, Counter];
@@ -74,6 +91,10 @@ export interface Configuration {
   civic?: Civic;
   harbour?: 'lagoon' | 'mole' | 'fortified' | 'beach';
   slope?: 'level' | 'rolling' | 'steep';
+  /** The great buildings of this city's own skyline, the most important first. */
+  skyline?: Monument[];
+  /** How this city differs from the usual town of its rank. */
+  form?: CityForm;
   /** From port to starboard as seen by an arriving captain. */
   fronts?: [Frontage, Frontage];
   /** Colours of this city where they differ from its region. */
