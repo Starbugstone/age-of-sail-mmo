@@ -70,12 +70,14 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/markets/product/{commodity}/survey` | [Surveyed offers](#product-offers) for one good across ports |
 | POST | `/api/v1/markets/{port}` | [Market orders](#markets) and [hull repairs](#hull-condition-and-repairs) → 200 `{board, receipt}` |
 | GET | `/api/v1/markets/{port}/leads` | [Trade leads](#trade-leads): the best buyers for each good listed here and each good aboard |
+| GET | `/api/v1/outposts` | [Outposts](#outposts) this fleet has visited: `{serverTimeMs, entries: {outpost: {observedAt, stock}}}` |
+| GET, POST | `/api/v1/outposts/{outpost}` | [Stores and sales of provisions](#outposts) → 200 `{board, receipt}` |
 | GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
 | GET | `/api/v1/markets/history/{commodity}?port=gn-3164603` | [Price history](#price-history) of one good at one port, or its map average without `port` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
 | POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?, gunPairs?, wear?}` |
 | POST | `/api/v1/movement/anchor/{down,up}` | `{epoch}` → `{anchored, serverTimeMs}` for captains and guests. Dropping can return `too_deep` or `too_fast`. |
-| POST | `/api/v1/movement/dock/{port}` | `{epoch}` → `{port, epoch}` after a live quay check. A sailing voyage or an unsafe approach gives `not_at_quay`. |
+| POST | `/api/v1/movement/dock/{port}` | `{epoch}` → `{port, epoch}` after a live quay check. A sailing voyage or an unsafe approach gives `not_at_quay`. `{port}` may also be an [outpost](#outposts): the ship then lies off where she stopped, and the refusals are `not_lying_off` and `outpost_closed`. |
 | POST | `/api/v1/movement/hail/{target}` | `{epoch}` → `{untilMs}` for a live actor within 1,500 m. Only the recipient sees `hailing: true` for 12 seconds. Negative targets request [NPC news](#market-notes-and-news). |
 | POST | `/api/v1/movement/voyage` | Set, replace or cancel a voyage that sails on while the captain is offline (registered captains; a guest gets 403 `registered_only`): see [voyage](#voyage) |
 
@@ -234,6 +236,14 @@ A village food line can include `residentReserve`. The physical stock remains vi
 `GET /api/v1/markets/history/{commodity}` returns 403 `market_fog` for signed-in players, including queries with a port. Global history would expose unobserved prices.
 
 Transactions, lock order, ledger invariants and failure cases: [backend README](../backend/README.md#command-runner).
+
+### Outposts
+
+`/api/v1/outposts/{outpost}` sells food to a fort, tower, light, monastery or shore works. `{outpost}` is an id from [`points-of-interest.json`](../shared/data/world/mediterranean/points-of-interest.json). Rules and balance: [outpost provisions](economy.md#outpost-provisions). Registered captains only. A guest may dock, and keeps its sales in its own page. All three routes share the market's rate limit and honour the captain pin.
+
+- **`GET`** answers `{board: {lines, stock, observedAt, serverTimeMs, purse, hold, cost, refits}, receipt: null}` while the ship lies off. Elsewhere `lines` is absent and `stock` is what the fleet saw on its last visit, or `{}` if it never called. An outpost has no buy price in any answer.
+- **`POST {commandId, commodity, units, epoch, minTotal}`** sells, with exactly these five fields. `minTotal` is the least the sale may earn. The receipt is `{outpostId, outpostName, commodity, units, epoch, minTotal, total, stockAfter, kind: "outpost", commandId, appliedAtMs, revision, purseMinor}`. The same `commandId` returns the same receipt.
+- **Errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `outpost_unknown`; 409 `outpost_closed`, `not_wanted`, `helm_required`, `not_lying_off` (more than 475 m off, anchored, sails set, oars out or moving), `not_aboard` and `store_full` (both with `available`), `price_changed` (with `units`, `total` and `minTotal`), `idempotency_conflict`; 422 `invalid_order`, `unknown_goods`; 429 and 503 `busy`.
 
 ### Market moves
 

@@ -6,6 +6,7 @@ import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { pinBookKey, type PinNotice } from './chartPins';
 import PinToggle from './PinToggle.vue';
+import QuantityPicker from './QuantityPicker.vue';
 import { towns } from './directory';
 import { ladderProceeds, townKm, type Buyer } from './leads';
 import {
@@ -340,9 +341,6 @@ function settle() {
   if (qtyText.value === '') qtyText.value = null;
 }
 const quickPicks = computed(() => presets(side.value, max.value, best.value));
-const tick = computed(() =>
-  best.value && max.value > 1 && best.value < max.value ? (100 * (best.value - 1)) / (max.value - 1) : null,
-);
 
 // The bill: what it costs or earns here, and what it should make there.
 const buyBill = computed(() => {
@@ -440,7 +438,7 @@ function submit() {
   if (!valid.value || total.value === null || props.busy || props.pending) return;
   emit('order', side.value, qty.value, total.value);
 }
-const field = ref<HTMLInputElement>();
+const field = ref<{ focus: () => void }>();
 const primary = ref<HTMLButtonElement>();
 /** Focus the slip's first useful control (Enter on a ledger row). */
 function focus() {
@@ -615,61 +613,19 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
         </p>
       </div>
 
-      <div class="qty">
-        <div class="qty-top">
-          <label :for="'qty-' + good.id">Quantity</label>
-          <span class="stepper">
-            <button type="button" :aria-label="'Fewer ' + good.unitPlural" :disabled="!(qty > 1)" @click="set(qty - 1)">
-              −
-            </button>
-            <input
-              :id="'qty-' + good.id"
-              ref="field"
-              :value="qtyText ?? suggested"
-              type="number"
-              min="1"
-              :max="Math.max(1, max)"
-              inputmode="numeric"
-              :aria-label="'Quantity of ' + good.name"
-              @input="typed(($event.target as HTMLInputElement).value)"
-              @blur="settle"
-            />
-            <button
-              type="button"
-              :aria-label="'More ' + good.unitPlural"
-              :disabled="!(qty < max)"
-              @click="set(qty + 1)"
-            >
-              +
-            </button>
-          </span>
-        </div>
-        <div v-if="max > 1" class="slider">
-          <span v-if="tick !== null" class="mark" :style="{ left: tick + '%' }" aria-hidden="true"
-            >Best {{ best }}</span
-          >
-          <input
-            type="range"
-            min="1"
-            :max="max"
-            :value="valid ? qty : suggested"
-            :aria-label="'Quantity slider for ' + good.name"
-            @input="set(Number(($event.target as HTMLInputElement).value))"
-          />
-        </div>
-        <div class="presets">
-          <button
-            v-for="p in quickPicks"
-            :key="p.label"
-            type="button"
-            :class="{ best: p.best }"
-            :aria-pressed="valid && qty === p.units"
-            @click="set(p.units)"
-          >
-            {{ p.label }}
-          </button>
-        </div>
-      </div>
+      <QuantityPicker
+        ref="field"
+        :good="good"
+        :text="qtyText"
+        :suggested="suggested"
+        :qty="qty"
+        :max="max"
+        :picks="quickPicks"
+        :best="best"
+        @set="set"
+        @typed="typed"
+        @settle="settle"
+      />
 
       <dl v-if="side === 'buy' && buyBill" class="sum">
         <dt>{{ canTrade ? 'You pay' : 'You would pay about' }}</dt>

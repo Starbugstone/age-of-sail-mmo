@@ -26,7 +26,7 @@ $run = $argv[1];
 if (!preg_match('/^[a-f0-9]{10}$/D', $run)) {
     throw new InvalidArgumentException('Invalid journey id.');
 }
-foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume'] as $case) {
+foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume', 'fort'] as $case) {
     $tag = $case.$run;
     $email = 'gsea-'.$tag.'@example.com';
     if ('clear' === $argv[2]) {
@@ -37,15 +37,22 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
     $userId = (int) $db->lastInsertId();
     $db->insert('fleet_bank', ['user_id' => $userId, 'balance_minor' => 'bank' === $case ? $second : 150000]);
     // Raider 136459 circles the offshore toll fixture. Offline journeys start in the Ionian Sea.
-    if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume'], true)) {
+    // The provisions journey lies off Fort Sant'Andrea with grain aboard.
+    if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume', 'fort'], true)) {
         $captains = new CaptainStore($db);
         $captains->seed($userId, MarketService::LOOK, MarketService::HULL, new DateTimeImmutable('now', new DateTimeZone('UTC')));
-        $actor = Actor::captain($userId, (int) $captains->activeId($userId));
+        $captainId = (int) $captains->activeId($userId);
+        $actor = Actor::captain($userId, $captainId);
+        if ('fort' === $case) {
+            $db->insert('captain_cargo', ['captain_id' => $captainId, 'store' => 'hold', 'commodity_id' => 'grain', 'units' => 12, 'cost_minor' => 2400]);
+        }
         $store = new MovementStore($db);
         $store->withLockedRow($actor, static function (?array $row, int $id) use ($store, $userId, $case): void {
             $intent = Intent::hold(0);
             $t = time() * 1000 - 120000;
-            [$x, $z] = 'toll' === $case ? [110122, -209138] : ['watch' === $case ? 219400 : 219300, -55660];
+            [$x, $z] = match ($case) {
+                'toll' => [110122, -209138], 'fort' => [-229205, 827842], 'watch' => [219400, -55660], default => [219300, -55660],
+            };
             $plan = new Plan($id, 'sea:mediterranean', 1, 1, $t, new Pose($x, $z, 0, 0), [], $t, 'open', ['rev' => 0, 'fromDeg' => 315, 'kn' => 12, 'sea' => 'breeze'], $intent);
             $store->save([
                 'id' => $id, 'user_id' => $userId, 'guest_key' => null, 'guest_label' => null, 'removed_at_ms' => null,

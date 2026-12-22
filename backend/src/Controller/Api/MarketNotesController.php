@@ -44,7 +44,8 @@ final class MarketNotesController
             if ($get) {
                 $now = (int) $clock->now()->format('Uv');
                 $ship = $movement->findCaptains([$captain])[$captain] ?? null;
-                $port = $ship && $ship['lease_until_ms'] > $now ? ($ship['town_walk']['port'] ?? null) : null;
+                // An outpost has no tavern, quay news or bulletin.
+                $port = $ship && $ship['lease_until_ms'] > $now && !isset($ship['town_walk']['outpost']) ? ($ship['town_walk']['port'] ?? null) : null;
                 $result = ['offers' => $this->notes->inbox($captain), 'rumours' => is_string($port) ? $tavern->hear($port, $id) : [],
                     'bulletin' => is_string($port) ? $news->issue($port, $id, $now) : null,
                     'reports' => is_string($port) ? $tavern->foodReports($port, $now) : [], 'serverTimeMs' => $now];

@@ -1,5 +1,6 @@
 import type { Vec2 } from '@aos/contracts';
 import type { LabelBox } from './chart';
+import type { OutpostNews } from './outpostStores';
 import { pointOfInterestLabels, pointsOfInterest, type PointOfInterest } from './pointsOfInterest';
 
 /** Beyond this width the marks would only hide the ports they belong to. */
@@ -14,6 +15,8 @@ export interface SightMark {
   y: number;
   title: string;
   name: string;
+  /** What the captain knows of the needs of a place that takes provisions. */
+  needs?: OutpostNews;
 }
 
 /**
@@ -27,6 +30,7 @@ export function sightMarks(
   project: (p: Vec2) => { x: number; y: number },
   labels: readonly LabelBox[] = [],
   chosen?: string,
+  needs?: (id: string) => OutpostNews | undefined,
 ): SightMark[] {
   if (!w || !h || spanM > sightSpanM) return [];
   const taken: LabelBox[] = [...labels];
@@ -56,11 +60,13 @@ export function sightMarks(
     const wide = box(x, y, half + 8 + place.name.length * 7);
     const named = spanM <= namedSpanM && wide.r < w && free(wide);
     taken.push(named ? wide : box(x, y));
+    const news = needs?.(place.id);
     marks.push({
       place,
       x,
       y,
-      title: `${place.name} · ${pointOfInterestLabels[place.kind]}`,
+      ...(news ? { needs: news } : {}),
+      title: [place.name, pointOfInterestLabels[place.kind], news?.short].filter(Boolean).join(' · '),
       name: named ? place.name : '',
     });
   }
