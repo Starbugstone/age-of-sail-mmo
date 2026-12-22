@@ -4,6 +4,24 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Surf and splashes on 22 December 2026
+
+Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails, except in the bow rows. A splash fills only part of the time, so its median hides the busiest frames. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.
+
+| View                            | GPU and preset |    Before, ms |     After, ms |
+| ------------------------------- | -------------- | ------------: | ------------: |
+| Open sea, breeze                | Intel, Medium  | 23.95 / 23.89 | 23.84 / 24.01 |
+| Headland with surf, breeze      | Intel, Medium  | 31.21 / 33.28 | 32.30 / 34.72 |
+| Headland with surf, storm       | Intel, Medium  | 32.67 / 32.16 | 33.72 / 35.96 |
+| Headland with surf, breeze      | Intel, Low     | 26.71 / 26.58 | 27.07 / 26.93 |
+| Headland with surf, breeze      | RTX, High      |   2.95 / 2.96 |   3.26 / 3.40 |
+| Bow into a rough open sea, 8 kn | Intel, Low     |   9.36 / 9.39 |   9.43 / 9.45 |
+| Bow into a rough open sea, 8 kn | Intel, Medium  | 26.76 / 26.83 | 26.60 / 27.08 |
+
+Rows can be compared only across, because other work was running on the machine: the Low view took 12.7 ms before the change in a quieter hour. Earlier runs of a plainer surf, without the extra foam web, put Medium 4 to 5 ms above the old build at the same headland. Expect between 1 and 5 ms there. The maintainer accepted a few lost frames for the look of the coast. Automatic already picks Low on that Intel adapter.
+
+The Intel compiler reacts to small edits in the water shader. Removing the old shore foam from the open sea's program made it 2.4 ms slower, and removing only part of it 5 ms slower. The open sea therefore keeps its old program unchanged and the surf has its own. Loading the same build twice is the only way to see a difference this small. A timing condition the compiler can prove false also misleads, because it deletes the code under test.
+
 ## Sea colour, foam and bow wave on 22 December 2026
 
 Development servers of `af10cd76` (before) and the branch with the new [sea colour, foam web and bow wave](sea-rendering.md#sea-colour-by-region) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Both builds stay loaded in one browser and take turns of 2 seconds, with the other page frozen. The first half second of each turn is dropped. Each row has five or six turns per build. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The last column is the median of the differences between neighbouring turns.

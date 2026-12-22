@@ -33,7 +33,11 @@ export const bedLightGLSL = `
                           +.38*caustic*(1.-smoothstep(1.,8.,depth)));
     deep=shallowBody(deep,depth,view.y,rock,bed,shafts);`;
 
-export const shoreSurfGLSL = `
+/**
+ * Lapping foam along any shoal. The open sea's program keeps it: it shows until the coast's own program with
+ * the breakers is ready, and without it Intel's compiler builds a slower program (docs/rendering-measurements.md).
+ */
+export const lappingFoamGLSL = `
   float surf=0., surfSignal=0.;
   if(dist<450. && depth<3. && depth>-.36){
     float reach=1.-smoothstep(350.,450.,dist);
@@ -78,4 +82,17 @@ export const shoreSurfGLSL = `
     surf*=mix(.32,1.46,tongue)+.32*exposed;
     surf+=reach*edge*exposed*tongue*(.23+.62*spill+.28*drain)*(.32+.68*force);
     #endif
+  }`;
+
+/** White water of the breakers (surf.ts) and of the thin sheet on the beach, ready for the foam web. */
+export const shoreSurfGLSL = `
+  float surf=rollWhite,surfSignal=surf;
+  if(depth<9. && dist<surfState.z){
+    // The compression signal already includes lost wave height in the
+    // shallows. Give that foam over to the breakers as the bed rises.
+    float offshoreFoam=1.-(1.-smoothstep(.72,1.,dist/surfState.z))*(1.-smoothstep(1.,9.,depth));
+    lip*=offshoreFoam;
+    rim*=offshoreFoam;
+    boil*=offshoreFoam;
+    whitecaps*=offshoreFoam;
   }`;

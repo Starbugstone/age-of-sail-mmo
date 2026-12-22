@@ -303,6 +303,12 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     dir = { x: 0, y: 0 };
   return {
     mat,
+    /** What the sheets of the same bow are thrown from (splash.ts). */
+    get launches() {
+      return history && wash && washStrength > 0.04 && mesh.isEnabled()
+        ? { samples: history.samples, wash, washStrength, phase: history.phase }
+        : undefined;
+    },
     reset() {
       history?.reset();
       mesh.setEnabled(false);

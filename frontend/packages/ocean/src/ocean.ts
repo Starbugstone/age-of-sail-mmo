@@ -43,6 +43,8 @@ import {
 } from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
 import type { SurfacePulses } from './surfacePulses';
+import { burstSites, createBowSplash, createShoreBursts } from './splash';
+import { surf, surfHeight, surfReachM } from './surf';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
 import { seaLook } from './seaLook';
@@ -133,6 +135,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'hullAttitudes',
         'visibility',
         'surfPhase',
+        'surfState',
         'rainAmount',
         'breaking',
         'windStrength',
@@ -196,6 +199,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const wakes = new WakeField(scene);
   const rain = createParticles(scene, 'rain');
   const crests = createParticles(scene, 'crest');
+  const bowSplash = createBowSplash(scene, foam);
+  const shoreBursts = createShoreBursts(scene, foam);
   crests.mat.setTexture('foamMap', foam);
   const assist = createWindAssist(scene);
   let assistMode: WindAssistMode = 'off';
@@ -244,6 +249,11 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   let fallback: ReturnType<typeof sampleShore> | undefined;
   let lastSurfTime: number | undefined;
   let surfPhase = 0;
+  let coastal = false;
+  // Whether the live program carries the breakers. Out of reach of a coast the sea does without them.
+  let surfing = false;
+  // Crests passed, tallest breaker, drawing range (surf.ts).
+  const surfState = { x: 0, y: 0, z: 0 };
   const bowPose = { x: 0, y: 0, z: 0, w: 1 },
     bowAttitude = { x: 0, y: 0, z: 0, w: 0 },
     bowDimensions = { x: 1, y: 1, z: 0 };
@@ -264,8 +274,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   }
   // Babylon keys each effect by the exact order of its defines. Reapply them
   // together for both the live water and its off-screen compiler.
-  function program(mat: ShaderMaterial, q: QualityPreset, local: boolean) {
+  function program(mat: ShaderMaterial, q: QualityPreset, local: boolean, coast: boolean) {
     if (pulses) mat.setDefine('LOCAL_SURGE', local);
+    mat.setDefine('SURF', coast);
     mat.setDefine('SHIP_LIGHT', q === 'high' && !!focusShip);
     defineQuality(mat, q);
   }
@@ -278,7 +289,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     quality = q;
     updateShipLight();
     wakes.setQuality(q);
-    program(material, q, surge);
+    program(material, q, surge, surfing);
     for (const mat of surfaces) mat.setFloat('gridEdge', gridEdge(q)).setFloat('gridMaxEdge', gridMaxEdge(q));
 
     // At chase height a pixel covers several times as much sea along the
@@ -294,20 +305,23 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const variants = new Map<string, ShaderMaterial>();
   let requested: QualityPreset | undefined = quality;
   let requestedSurge = surge;
-  function request(q: QualityPreset, local: boolean) {
-    if (requested === undefined || (q === requested && local === requestedSurge)) return;
+  let requestedSurf = surfing;
+  function request(q: QualityPreset, local: boolean, coast: boolean) {
+    if (requested === undefined || (q === requested && local === requestedSurge && coast === requestedSurf)) return;
     requested = q;
     requestedSurge = local;
-    if (q === quality && local === surge) return;
+    requestedSurf = coast;
+    if (q === quality && local === surge && coast === surfing) return;
     function commit() {
-      if (q !== requested || local !== requestedSurge) return;
+      if (q !== requested || local !== requestedSurge || coast !== requestedSurf) return;
       surge = local;
+      surfing = coast;
       if (q !== quality) meshQuality(q);
-      else program(material, q, local);
+      else program(material, q, local, coast);
     }
     if (!hasDrawn) return commit();
 
-    const key = local ? q + ' surge' : q;
+    const key = q + (local ? ' surge' : '') + (coast ? ' surf' : '');
     let variant = variants.get(key);
     if (!variant) {
       variant = new ShaderMaterial(
@@ -321,7 +335,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     }
     // Keep define order identical to meshQuality so Babylon reuses this
     // program. Only the live High preset allocates a mirror and shadow map.
-    program(variant, q, local);
+    program(variant, q, local, coast);
     if (variant.isReady(water)) return commit();
     variant.getEffect().executeWhenCompiled(commit);
   }
@@ -348,12 +362,12 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     setFocusShip(root, key) {
       focusShip = { root, key };
       updateShipLight();
-      if (quality === 'high') program(material, quality, surge);
+      if (quality === 'high') program(material, quality, surge, surfing);
     },
     setSurge(enabled) {
       if (!pulses || !requested || enabled === requestedSurge) return;
       if (!enabled) pulses.clear();
-      request(requested, enabled);
+      request(requested, enabled, requestedSurf);
     },
     // The ship and wake retain this sampler for the entire voyage.
     sampler:
@@ -403,6 +417,14 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
           ? (x, z) => (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ ? 80 : -elevationAt(x, z))
           : undefined;
       waves.atlas = b && waves.depthAt ? new PhaseAtlas(b, waves.depthAt, undefined, shore?.swellPhases) : undefined;
+      const atlas = waves.atlas;
+      coastal = !!atlas?.coastal;
+      if (requested) request(requested, requestedSurge, coastal);
+      shoreBursts.setSites(
+        b && coastal && atlas && elevationAt ? burstSites(b, elevationAt, (x, z) => atlas.openAt(x, z)) : [],
+        region.x,
+        region.y,
+      );
       if (waves.atlas) {
         const { data, size } = waves.atlas;
         phaseTexture = RawTexture.CreateRGBATexture(
@@ -448,7 +470,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       assistMode = mode;
     },
     setQuality(q) {
-      request(q, requestedSurge);
+      request(q, requestedSurge, requestedSurf);
     },
     update(ctx, player) {
       shipLight?.update();
@@ -493,7 +515,10 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
 
       if (!ctx.reducedMotion || lastSurfTime === undefined) {
         surfPhase = (surfPhase + (ctx.timeSec - (lastSurfTime ?? 0)) * surfRadiansPerSecond) % (2 * Math.PI);
+        surfState.x = (surfState.x + (ctx.timeSec - (lastSurfTime ?? 0)) / surf.secondsPerCrest) % surf.crestCycle;
       }
+      surfState.y = coastal ? surfHeight(waves.amplitudeSum) : 0;
+      surfState.z = coastal ? surfReachM[quality] : 0;
       lastSurfTime = ctx.timeSec;
       bowAttitude.w = wakes.updateContacts(eye.x, eye.z, w.visibilityM, player);
       if (player) {
@@ -543,6 +568,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setFloat('windStrength', clamp(air.speedMs / 11, 0.12, 1.35))
         .setFloat('rainAmount', ctx.reducedMotion ? 0 : w.precipitation * clamp((0.72 - w.breaking) / 0.12, 0, 1))
         .setFloat('surfPhase', surfPhase)
+        .setVector3('surfState', surfState)
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
       const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
@@ -556,6 +582,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       const newSea = spraySerial !== waves.resetSerial;
       if (newSea || ctx.reducedMotion) stemTime = -Infinity;
       spraySerial = waves.resetSerial;
+      let thrown: { from: ReturnType<typeof createParticles>['launches']; heading: number } | undefined;
       for (let i = 0; i < spray.length; i++) {
         const { source, drops, stern } = spray[i]!;
         if (newSea) drops.reset();
@@ -606,9 +633,14 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
           stern.y,
           source === player ? waves : undefined,
         );
+        if (source === player) thrown = { from: drops.launches, heading: h };
       }
+      bowSplash.update(ctx, quality, thrown?.from, thrown?.heading ?? 0, wind, air.speedMs, w.breaking, sprayLight);
+      shoreBursts.update(ctx, quality, surfState.x, surfState.y, wind, air.speedMs, sprayLight);
     },
     dispose() {
+      bowSplash.dispose();
+      shoreBursts.dispose();
       requested = undefined;
       for (const variant of variants.values()) variant.dispose(false, false, true);
       variants.clear();
