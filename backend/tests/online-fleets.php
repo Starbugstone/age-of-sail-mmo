@@ -3,7 +3,12 @@
 declare(strict_types=1);
 
 use App\Captain\CaptainStore;
+use App\Economy\CommandKey;
+use App\Economy\Effects;
 use App\Economy\FleetBank;
+use App\Economy\ItemGrant;
+use App\Economy\Ledger;
+use App\Economy\LedgerLine;
 use App\Kernel;
 use App\Market\MarketService;
 use App\Movement\Actor;
@@ -44,7 +49,21 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
         $captainId = (int) $captains->activeId($userId);
         $actor = Actor::captain($userId, $captainId);
         if ('fort' === $case) {
-            $db->insert('captain_cargo', ['captain_id' => $captainId, 'store' => 'hold', 'commodity_id' => 'grain', 'units' => 12, 'cost_minor' => 2400]);
+            $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+            $state = $captains->loadLocked($captains->lockForUser($userId) ?? throw new LogicException('No test captain.'), 'Fort');
+            foreach ([
+                'create' => new Effects(purseDeltaMinor: 30000, itemsAdded: [new ItemGrant(MarketService::HULL, 0)], receipt: ['startingPurseMinor' => 30000], ledger: [LedgerLine::silver(30000, 'grant:start')]),
+                'market' => new Effects(purseDeltaMinor: -2400, cargoDeltas: ['hold' => ['grain' => 12]], receipt: ['settlementId' => 'gn-3164603', 'commodity' => 'grain', 'side' => 'buy', 'total' => 2400, 'units' => 12], ledger: [
+                    LedgerLine::silver(-2400, 'market:gn-3164603'), new LedgerLine('hold', 'grain', 12, 'market:gn-3164603'),
+                ]),
+            ] as $kind => $effects) {
+                $next = $effects->applyTo($state);
+                $captains->write($state, $next, $effects, $now);
+                $receipt = $captains->insertReceipt($captainId, CommandKey::of('server:journey:'.$kind, $kind, []), $kind, $effects->receipt ?? [], $next->revision, $now);
+                (new Ledger($db))->append($state, $receipt, $effects->ledger, $now);
+                $state = $next;
+            }
+            $captains->setCost($captainId, 'hold', 'grain', 2400);
         }
         $store = new MovementStore($db);
         $store->withLockedRow($actor, static function (?array $row, int $id) use ($store, $userId, $case): void {

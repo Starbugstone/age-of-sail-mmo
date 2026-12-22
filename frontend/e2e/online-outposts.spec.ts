@@ -16,7 +16,7 @@ test('a captain supplies Fort Sant’Andrea, loses one reply and finds the sale 
   const visit = page.getByTestId('outpost-visit');
   const purse = visit.getByTestId('outpost-purse');
   await expect(visit.getByTestId('provision-grain')).toContainText('12 sacks aboard', { timeout: 60000 });
-  await expect(purse).toHaveText('300.00 silver');
+  await expect(purse).toHaveText('276.00 silver');
   const total = Number(await visit.getByTestId('outpost-total').textContent());
 
   // The sale reaches the server and its answer is lost: the same order is asked again, and pays once.
@@ -32,13 +32,13 @@ test('a captain supplies Fort Sant’Andrea, loses one reply and finds the sale 
   await expect(visit.getByRole('button', { name: 'Sell Grain' })).toBeDisabled();
   await visit.getByRole('button', { name: 'Retry sale' }).click();
   await expect(visit.getByTestId('outpost-receipt')).toContainText('Sold 12 sacks of grain', { timeout: 60000 });
-  await expect(purse).toHaveText((300 + total).toFixed(2) + ' silver');
+  await expect(purse).toHaveText((276 + total).toFixed(2) + ' silver');
   await page.screenshot({ path: 'lab-captures/outposts/online-sold.png' });
 
   await page.reload();
   await expect(dock).toBeVisible({ timeout: 240000 });
   await dock.press('Enter');
-  await expect(purse).toHaveText((300 + total).toFixed(2) + ' silver', { timeout: 60000 });
+  await expect(purse).toHaveText((276 + total).toFixed(2) + ' silver', { timeout: 60000 });
   await expect(visit.getByTestId('provision-grain')).toContainText('None aboard');
   const seen = (await (await page.request.get('/api/v1/outposts')).json()) as { entries: Record<string, unknown> };
   expect(Object.keys(seen.entries)).toEqual(['sant-andrea']);
