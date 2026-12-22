@@ -291,7 +291,7 @@ final class MovementData
         return null !== $this->fishingGroundAt($pose, $port, $ms);
     }
 
-    /** @param FishingGround $ground */
+    /** @param array{id:string,x:float,z:float,boutMultiplier:float,...} $ground */
     public function feedingBout(array $ground, int $ms): bool
     {
         if ($ground['boutMultiplier'] <= 1.0) {
@@ -334,14 +334,20 @@ final class MovementData
 
     public function solarElevationDeg(float $x, float $z, int $ms): float
     {
-        $manifest = $this->manifest();
-        $originLat = Json::float($manifest['originLat'] ?? 38.0);
-        $originLon = Json::float($manifest['originLon'] ?? 15.0);
-        $east = 111320.0 * cos(deg2rad($originLat));
-        $lat = $originLat + $z / 111320.0;
-        $lon = $originLon + $x / $east;
+        return Solar::elevationDeg($ms, Json::float($this->manifest()['originLat'] ?? 38.0) + $z / 111320.0, $this->longitude($x));
+    }
 
-        return Solar::elevationDeg($ms, $lat, $lon);
+    /** Apparent solar hour at this easting, as the sky over the ship shows it. */
+    public function solarHour(float $x, int $ms): float
+    {
+        return Solar::hour($ms, $this->longitude($x));
+    }
+
+    private function longitude(float $x): float
+    {
+        $manifest = $this->manifest();
+
+        return Json::float($manifest['originLon'] ?? 15.0) + $x / (111320.0 * cos(deg2rad(Json::float($manifest['originLat'] ?? 38.0))));
     }
 
     private static function fnv1a32(string $s): int

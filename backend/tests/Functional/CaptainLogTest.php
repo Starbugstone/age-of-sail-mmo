@@ -1,0 +1,370 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Captain\CaptainRoster;
+use App\Economy\LedgerAudit;
+use App\Log\Logbook;
+use App\Log\LogRules;
+use App\Market\OutpostRules;
+use App\Migrations\Version20261223090000;
+use App\Movement\MovementData;
+use App\Movement\MovementService;
+use App\Movement\Shipping;
+use App\Tests\ParallelWorkers;
+use App\World\WorldMap;
+use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
+use Doctrine\DBAL\Schema\Schema;
+use Psr\Log\NullLogger;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+/** The captain's log (docs/captains-log.md): written by the server from what it saw happen. */
+final class CaptainLogTest extends WebCase
+{
+    use ClockSensitiveTrait;
+
+    private const API = '/api/v1/captain/log';
+    private const JOIN = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
+    private const VENICE = 'gn-3164603';
+    private const NOON = '2026-12-22 12:10:00 UTC';
+    private const BUY = ['commandId' => 'log-grain-buy-0001', 'epoch' => 1, 'commodity' => 'grain', 'side' => 'buy', 'units' => 40, 'maxTotal' => 20000];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        static::mockTime(self::NOON);
+    }
+
+    /** Signs in, puts to sea off Venice and answers with the captain. */
+    private function sailor(string $name): int
+    {
+        $this->client->loginUser($this->user($name));
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseIsSuccessful();
+
+        return (int) $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE id = ?', [$this->json()['plan']['actorId']]);
+    }
+
+    /** Moves the ship, lying still, and keeps its lease running at the mocked time. */
+    private function place(int $captain, float $x, float $z): void
+    {
+        $now = (int) static::getContainer()->get('clock')->now()->format('Uv');
+        $this->db()->executeStatement(
+            "UPDATE movement_actor SET town_walk = NULL, lease_until_ms = ?, plan_end_ms = ?, plan = JSON_SET(plan, '$.t0', CAST(? AS SIGNED), '$.start.x', CAST(? AS DOUBLE), '$.start.z', CAST(? AS DOUBLE), '$.legs', JSON_ARRAY(), '$.wind.sea', 'breeze') WHERE captain_id = ?",
+            [$now + 60000, $now + 60000, $now, $x, $z, $captain],
+        );
+    }
+
+    /**
+     * Twenty seconds under full sail, by the order any browser sends.
+     *
+     * @param array<string,string> $tab
+     */
+    private function makeSail(array $tab = []): void
+    {
+        $this->postJson('/api/v1/movement/intent', ['epoch' => 1, 'seq' => 1, 'headingDeg' => 90, 'sails' => 'full', 'rowing' => false], $tab);
+        self::assertResponseIsSuccessful();
+        static::mockTime('2026-12-22 12:10:20 UTC');
+    }
+
+    /**
+     * @return list<string> the entries of the answer as "kind:id"
+     */
+    private function log(int $known = 0): array
+    {
+        $this->postJson(self::API, ['known' => $known]);
+        self::assertResponseIsSuccessful();
+
+        return array_values(array_map(static fn (array $e): string => $e['kind'].':'.$e['id'], $this->json()['entries']));
+    }
+
+    /**
+     * @param list<string> $expected
+     * @param list<string> $actual
+     */
+    private static function assertWrites(array $expected, array $actual): void
+    {
+        self::assertEqualsCanonicalizing($expected, $actual);
+    }
+
+    public function testTheFirstDaysOfACaptainAreWrittenDownOnce(): void
+    {
+        $captain = $this->sailor('Marco');
+        $this->place($captain, 219300, -55660);
+        self::assertSame([], $this->log(), 'A ship lying in open water has done nothing yet.');
+        $venice = static::getContainer()->get(WorldMap::class)->settlement(self::VENICE) ?? self::fail();
+        $berth = MovementService::harbourSpawn($venice['harbour'], $venice['quay']);
+        $this->place($captain, $berth->x, $berth->z);
+        self::assertContains('landmark:'.self::VENICE, $this->log());
+        $known = $this->json()['total'];
+        $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        self::assertWrites(['port:'.self::VENICE, 'goal:first-dock'], $this->log($known));
+        self::assertSame(self::VENICE, array_column($this->json()['entries'], 'near', 'kind')['port']);
+        $known = $this->json()['total'];
+        $this->place($captain, 219300, -55660);
+        $this->makeSail();
+        self::assertSame(['goal:first-sail'], $this->log($known));
+        $total = $this->json()['total'];
+
+        // Nothing new: the same page again, whole for a browser that has none of it.
+        self::assertSame([], $this->log($total));
+        self::assertCount($total, $this->log());
+        self::assertSame($total, $this->json()['total']);
+        self::assertFalse($this->json()['backlog']);
+        self::assertFalse($this->json()['more']);
+    }
+
+    public function testASaleCountsItsRealProfitAndProvisionsSupplyAnOutpost(): void
+    {
+        $captain = $this->sailor('Marco');
+        $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
+        $market = '/api/v1/markets/'.self::VENICE;
+        $this->postJson($market, self::BUY);
+        self::assertResponseIsSuccessful();
+        $this->log();
+        $known = $this->json()['total'];
+
+        $loss = ['commandId' => 'log-grain-sell-001', 'side' => 'sell', 'units' => 5, 'minTotal' => 1] + self::BUY;
+        unset($loss['maxTotal']);
+        $this->postJson($market, $loss);
+        self::assertResponseIsSuccessful();
+        self::assertLessThan(0, $this->json()['receipt']['profit'], 'Selling back at once costs the spread.');
+        self::assertSame(['good:grain'], $this->log($known));
+        self::assertArrayNotHasKey('profitable', $this->json()['counters']);
+
+        $fort = static::getContainer()->get(OutpostRules::class)->find('sant-andrea')['approach'] ?? self::fail();
+        $this->place($captain, $fort['x'], $fort['z']);
+        $sale = ['commandId' => 'log-fort-sale-0001', 'commodity' => 'grain', 'units' => 10, 'epoch' => 1, 'minTotal' => 1];
+        $this->postJson('/api/v1/outposts/sant-andrea', $sale);
+        self::assertResponseIsSuccessful();
+        $profit = $this->json()['receipt']['profit'];
+        self::assertGreaterThan(0, $profit);
+        $this->postJson('/api/v1/outposts/sant-andrea', $sale);
+        $fresh = $this->log();
+        foreach (['outpost:sant-andrea', 'goal:first-outpost', 'goal:first-profit', 'place:sant-andrea'] as $entry) {
+            self::assertContains($entry, $fresh);
+        }
+        self::assertSame($profit, $this->json()['counters']['profitMinor'], 'A repeated order is one sale.');
+        self::assertSame(1, $this->json()['counters']['profitable']);
+        $this->log();
+        self::assertSame($profit, $this->json()['counters']['profitMinor'], 'A repeated request counts nothing twice.');
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll(), 'The log moves no silver.');
+    }
+
+    public function testANightAndTheCreaturesOfTheSeaAreSeenFromTheShipsOwnPlace(): void
+    {
+        $captain = $this->sailor('Marco');
+        static::mockTime('2026-07-01 08:54:30 UTC');
+        $this->place($captain, -222901, 820434);
+        self::assertSame(['species:striped-dolphin'], $this->log());
+
+        static::mockTime('2026-12-22 22:10:00 UTC');
+        $this->place($captain, 219300, -55660);
+        self::assertSame(['goal:first-night'], $this->log(1));
+        static::mockTime('2026-12-23 02:10:00 UTC');
+        $this->place($captain, 219300, -55660);
+        self::assertSame([], $this->log(2));
+        self::assertSame(1, $this->json()['counters']['nights']);
+
+        // Asleep at the quay is not a night at sea.
+        static::mockTime('2026-12-24 22:10:00 UTC');
+        $quay = (static::getContainer()->get(WorldMap::class)->settlement(self::VENICE) ?? self::fail())['quay'];
+        $this->place($captain, $quay['x'], $quay['z']);
+        $this->log(2);
+        self::assertSame(1, $this->json()['counters']['nights']);
+    }
+
+    public function testAShipWhoseCaptainLeftTheHelmReportsNothing(): void
+    {
+        $captain = $this->sailor('Marco');
+        $this->place($captain, 219300, -55660);
+        $this->makeSail();
+        $this->db()->executeStatement('UPDATE movement_actor SET lease_until_ms = 1');
+        self::assertSame([], $this->log());
+    }
+
+    public function testAHailCountsOncePerCrewAndNeedsAnOpenedLog(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $this->sailor('Marco');
+        $spawn = static::getContainer()->get(MovementData::class)->spawn();
+        $now = (int) static::getContainer()->get('clock')->now()->format('Uv');
+        $crews = [];
+        foreach (static::getContainer()->get(Shipping::class)->nearbyFleet($spawn, $now) as $entry) {
+            if ($entry['range'] <= 1500) {
+                $crews[] = -$entry['ship']['id'];
+            }
+        }
+        self::assertGreaterThanOrEqual(2, \count($crews));
+        $hail = function (int $crew): void {
+            $this->postJson('/api/v1/movement/hail/'.$crew, ['epoch' => 1]);
+            self::assertResponseIsSuccessful();
+        };
+        $hail($crews[0]);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain_log'));
+        $this->log();
+        self::assertArrayNotHasKey('hails', $this->json()['counters']);
+
+        $hail($crews[0]);
+        $hail($crews[0]);
+        self::assertContains('goal:first-hail', $this->log());
+        self::assertSame(1, $this->json()['counters']['hails']);
+        $hail($crews[1]);
+        $this->log();
+        self::assertSame(2, $this->json()['counters']['hails']);
+        $this->postJson('/api/v1/movement/hail/-999999', ['epoch' => 1]);
+        self::assertGreaterThanOrEqual(400, $this->client->getResponse()->getStatusCode());
+        $this->log();
+        self::assertSame(2, $this->json()['counters']['hails'], 'A refused hail is no hail.');
+    }
+
+    public function testReceiptsOfFishingSignalsAndPrizesAreRead(): void
+    {
+        $captain = $this->sailor('Marco');
+        $this->place($captain, 219300, -55660);
+        $this->receipt($captain, 'fishing', ['side' => 'cast', 'settlementId' => self::VENICE, 'units' => 0]);
+        $this->receipt($captain, 'fishing', ['side' => 'haul', 'settlementId' => self::VENICE, 'units' => 12, 'groundKind' => 'reef']);
+        $this->receipt($captain, 'signal', ['action' => 'menace', 'reputation' => -16, 'silverMinor' => 700]);
+        self::assertWrites(['ground:reef', 'goal:first-catch', 'goal:polite-request', 'goal:no-friend-of-the-exchange'], $this->log());
+        self::assertEquals(['catches' => 1, 'fishUnits' => 12, 'menace' => 1, 'infamy' => 16, 'plunderMinor' => 700], $this->json()['counters']);
+        $this->receipt($captain, 'kraken_prize', []);
+        self::assertSame(['goal:kraken-toll'], $this->log(4));
+    }
+
+    public function testALongHistoryIsWrittenUpInPagesAsOldNews(): void
+    {
+        $captain = $this->sailor('Marco');
+        $this->place($captain, 219300, -55660);
+        for ($i = 0; $i <= Logbook::BATCH; ++$i) {
+            $this->receipt($captain, 'fishing', ['side' => 'haul', 'settlementId' => self::VENICE, 'units' => 1, 'groundKind' => 'reef']);
+        }
+        $this->log();
+        self::assertTrue($this->json()['more']);
+        self::assertTrue($this->json()['backlog']);
+        self::assertSame(Logbook::BATCH, $this->json()['counters']['catches']);
+        $this->log($this->json()['total']);
+        self::assertFalse($this->json()['more']);
+        self::assertSame(Logbook::BATCH + 1, $this->json()['counters']['catches']);
+    }
+
+    public function testOnlyACountIsTakenFromTheBrowser(): void
+    {
+        $this->sailor('Marco');
+        foreach ([[], ['known' => -1], ['known' => '0'], ['known' => 1.5], ['known' => 5001], ['known' => 0, 'entries' => [['kind' => 'goal', 'id' => 'first-profit']]], ['known' => 0, 'x' => 1]] as $body) {
+            $this->postJson(self::API, $body);
+            self::assertResponseStatusCodeSame(422);
+            self::assertSame('invalid_input', $this->errorCode());
+        }
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain_log'));
+        $this->client->request('GET', self::API);
+        self::assertResponseStatusCodeSame(405);
+    }
+
+    public function testEachCaptainKeepsTheirOwnLogAndGuestsNone(): void
+    {
+        $user = $this->user('Marco');
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $first = $roster->commission($user, 'Marco', self::VENICE);
+        $this->depositFixture($user, $first);
+        $second = $roster->commission($user, 'Bianca', self::VENICE);
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', self::JOIN, ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first]);
+        self::assertResponseIsSuccessful();
+        $this->place($first, 219300, -55660);
+        $this->makeSail(['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first]);
+        foreach ([[$first, 1], [$second, 0]] as [$captain, $entries]) {
+            $this->postJson(self::API, ['known' => 0], ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $captain]);
+            self::assertResponseIsSuccessful();
+            self::assertCount($entries, $this->json()['entries']);
+        }
+        $this->client->loginUser($this->user('Stranger'));
+        $this->postJson(self::API, ['known' => 0]);
+        self::assertSame('no_captain', $this->errorCode());
+        $this->postJson(self::API, ['known' => 0], ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $first]);
+        self::assertResponseStatusCodeSame(409);
+        self::assertSame('captain_unknown', $this->errorCode());
+
+        $this->client->restart();
+        $this->postJson('/api/v1/auth/guest', []);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseIsSuccessful();
+        $this->postJson(self::API, ['known' => 0]);
+        self::assertResponseStatusCodeSame(401);
+        self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain_log'));
+    }
+
+    #[SkipDatabaseRollback]
+    public function testTwoTabsAtOnceWriteOneLog(): void
+    {
+        $captain = $this->sailor('Marco');
+        try {
+            for ($i = 0; $i < 12; ++$i) {
+                $this->receipt($captain, 'fishing', ['side' => 'haul', 'settlementId' => self::VENICE, 'units' => 2, 'groundKind' => 'reef']);
+            }
+            $answers = ParallelWorkers::run('log-worker.php', array_fill(0, 3, [(string) $captain, self::NOON]));
+            self::assertCount(1, array_unique($answers));
+            self::assertSame(12, json_decode($answers[0], true, 8, \JSON_THROW_ON_ERROR)['counters']['catches']);
+            self::assertSame(1, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain_log'));
+        } finally {
+            $this->db()->executeStatement('DELETE FROM user_account WHERE id = (SELECT user_id FROM captain WHERE id = ?)', [$captain]);
+        }
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain_log_entry'), 'A deleted account takes its logs along.');
+    }
+
+    #[SkipDatabaseRollback]
+    public function testTheMigrationGoesDownAndUpAndTheReceiptsFillTheLogAgain(): void
+    {
+        $db = $this->db();
+        $schema = $db->createSchemaManager();
+        $tables = $schema->listTableNames();
+        $run = static function (string $way) use ($db): void {
+            $migration = new Version20261223090000($db, new NullLogger());
+            $migration->$way(new Schema());
+            foreach ($migration->getSql() as $query) {
+                $db->executeStatement($query->getStatement());
+            }
+        };
+        $captain = $this->sailor('Marco');
+        try {
+            $this->receipt($captain, 'fishing', ['side' => 'haul', 'settlementId' => self::VENICE, 'units' => 2, 'groundKind' => 'reef']);
+            $before = $this->log();
+            $run('down');
+            self::assertEqualsCanonicalizing(array_values(array_diff($tables, ['captain_log', 'captain_log_entry'])), $schema->listTableNames());
+            $run('up');
+            self::assertContains('goal:first-catch', $before);
+            self::assertSame($before, $this->log());
+        } finally {
+            if (!$schema->tablesExist(['captain_log', 'captain_log_entry'])) {
+                $run('up');
+            }
+            $db->executeStatement('DELETE FROM user_account WHERE id = (SELECT user_id FROM captain WHERE id = ?)', [$captain]);
+        }
+        self::assertEqualsCanonicalizing($tables, $schema->listTableNames());
+    }
+
+    public function testEveryGoalNamesAMeasureTheServerKeeps(): void
+    {
+        $rules = static::getContainer()->get(LogRules::class);
+        $log = new \App\Log\LogState();
+        $data = json_decode((string) file_get_contents(\dirname(__DIR__, 3).'/shared/data/captain/log.json'), true, 16, \JSON_THROW_ON_ERROR);
+        $kept = array_keys(json_decode((string) file_get_contents(\dirname(__DIR__, 3).'/shared/data/captain/log-parity.json'), true, 16, \JSON_THROW_ON_ERROR)['measures']);
+        foreach ($data['goals'] as $goal) {
+            self::assertContains($goal['measure'], $kept, $goal['id']);
+            self::assertSame(0, $rules->measured($log, $goal['measure']), $goal['id']);
+            self::assertLessThanOrEqual(40, \strlen($goal['id']), 'It must fit captain_log_entry.entry_id.');
+        }
+    }
+
+    /** @param array<string,mixed> $response */
+    private function receipt(int $captain, string $command, array $response): void
+    {
+        static $n = 0;
+        $this->db()->insert('action_receipt', [
+            'captain_id' => $captain, 'command_id' => 'log-receipt-'.++$n, 'command' => $command, 'request_hash' => hash('sha256', (string) $n, true),
+            'response' => json_encode((object) $response, \JSON_THROW_ON_ERROR), 'revision_after' => 0, 'created_at' => '2026-12-22 12:00:00',
+        ]);
+    }
+}

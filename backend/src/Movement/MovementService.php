@@ -65,6 +65,7 @@ final class MovementService
         private readonly \App\Market\SupplyWeather $weather,
         private readonly Repairs $repairs,
         private readonly \App\Market\OutpostStore $outposts,
+        private readonly \App\Log\Logbook $log,
     ) {
     }
 
@@ -342,6 +343,7 @@ final class MovementService
                     $port = $origin['port'];
                     $departure = $contact['plan']['departedAt'] ?? ($start + $origin['departMs']);
                     $this->activity->record($actor->userId, 'hail');
+                    $this->log->hailed($ship, $target, $now);
                     $answer = ['untilMs' => $now + 12000];
                     if ($rival || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
                         return $answer;
@@ -376,6 +378,7 @@ final class MovementService
             }
             $this->activity->record($actor->userId, 'hail');
             $this->store->hail($ship['id'], $target, $now + 12000);
+            $this->log->hailed($ship, $target, $now);
 
             return ['untilMs' => $now + 12000];
         });

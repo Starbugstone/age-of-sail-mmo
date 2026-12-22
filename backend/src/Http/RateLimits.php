@@ -38,6 +38,7 @@ final class RateLimits
         #[Target('market_moves.limiter')] private readonly RateLimiterFactoryInterface $marketMoves,
         #[Target('port_arrivals.limiter')] private readonly RateLimiterFactoryInterface $portArrivals,
         #[Target('chart_pins.limiter')] private readonly RateLimiterFactoryInterface $chartPins,
+        #[Target('captain_log.limiter')] private readonly RateLimiterFactoryInterface $captainLog,
     ) {
     }
 
@@ -133,6 +134,12 @@ final class RateLimits
     public function chartPins(int $userId): void
     {
         self::consume($this->chartPins, 'user:'.$userId);
+    }
+
+    /** Bringing the captain's log up to date. */
+    public function captainLog(int $userId): void
+    {
+        self::consume($this->captainLog, 'user:'.$userId);
     }
 
     /** New guest sessions per client address. */

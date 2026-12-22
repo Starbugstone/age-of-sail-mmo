@@ -483,12 +483,13 @@ final class MarketService
             $delta = $buy ? $order['units'] : -$order['units'];
             $silver = $buy ? -$total : $total;
             $counterparty = 'market:'.$id;
-            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
+            $cost = $buy ? null : CostBasis::share($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $order['units']);
+            $profit = null === $cost ? null : $total - $cost;
+            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta, ...($buy ? [] : ['profit' => $profit])], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
             $entry = $this->book->entries($userId, $id)[$id] ?? null;
             $age = isset($entry['snapshot'][$stockId]) ? max(0, (int) $now->format('Uv') - $entry['observedAt']) : null;
-            $cost = $buy ? null : CostBasis::share($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $order['units']);
-            $this->activity->record($userId, $order['side'], $age, null === $cost ? null : $total - $cost);
+            $this->activity->record($userId, $order['side'], $age, $profit);
             $this->moves->recordOrder($state->id, $result['receiptId'], $id, $stockId, $order['side'], $order['units'], $total, $line, $stock, $stock - $delta, $now);
             $basis = [['hold', $commodity, CostBasis::after($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $delta, $buy ? $total : 0)]];
             // merchant_flow holds the merchant units inside this stock, so a later read recovers only
