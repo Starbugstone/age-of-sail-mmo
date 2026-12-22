@@ -21,7 +21,7 @@ export const growth = {
   /** Radius of the packed old town. */
   core: [0, 400, 270, 180, 112],
   /** Storeys in the middle of the old town. Suburbs come down to one or two. */
-  storeys: [0, 3.5, 3.1, 2.8, 2.7],
+  storeys: [0, 3.05, 2.75, 2.5, 2.4],
   /** Houses in a town, at most. */
   houses: [0, 1500, 720, 330, 130],
   lattice: 13.4,
@@ -422,7 +422,7 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
       const old = 1 - smooth(core * 0.84, core * 1.3, r);
       const thin = 1 - r / reach;
       // Reject on the cheap bound first: most of the lattice lies in the sea or the hills.
-      if (draw > max(0.93 * old, 0.74 * thin)) continue;
+      if (draw > max(0.95 * old, 0.92 * thin ** 0.5)) continue;
       const x = port.x + u * c + v * sn,
         z = port.z + v * c - u * sn;
       const d = land.shore(x, z);
@@ -438,11 +438,13 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
       const quarter = smooth(-0.3, 0.3, pigment(0.0068 * x + 0.002 * z, 0.0068 * z - 0.002 * x));
       const ribbon = 0.72 * thin ** 1.15 * (1 - smooth(depth * 0.2, depth, d)) * (0.12 + 0.88 * quarter);
       const frontage = lane ? 0.62 * thin ** 0.7 * (1 - smooth(18, 34, lane.range)) : 0;
-      // An open field of fire outside the wall keeps the old town readable from the sea.
+      // Everyone wants to live by the water: the front fills up before the lanes behind it.
+      const seafront = 0.92 * (1 - smooth(34, 74, d)) * (1 - smooth(0.34, 0.9, r / reach));
+      // A field of fire lies open outside the wall, except where the harbour suburb lines the water.
       const glacis = wall ? smooth(wall * 1.02, wall * 1.22, r) + (1 - smooth(wall * 0.9, wall, r)) : 1;
       const chance =
-        max(0.93 * old, ribbon, frontage) *
-        min(1, 0.18 + glacis) *
+        max(0.95 * old, ribbon, frontage, seafront) *
+        min(1, 0.18 + glacis + 0.85 * seafront) *
         (1 - smooth(limit - 0.12, limit, slope)) *
         (1 - smooth(150, 240, altitude));
       if (draw > chance) continue;
@@ -459,7 +461,7 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
       else if (slope > 0.1) back = gradient(land.ground, x, z, 14);
       // Gables turn to the street here and there. In the packed old town fewer do.
       const across = other > 0.72 + 0.16 * old;
-      const storeys = 1.35 + (growth.storeys[rank] - 1.35) * old + 0.25 * thin;
+      const storeys = 1.35 + (growth.storeys[rank] - 1.35) * old ** 1.6 + 0.25 * thin;
       const floors = max(1, min(5, Math.round(storeys + 2.3 * (seed - 0.5))));
       lots.push({
         kind: 'house',
@@ -467,8 +469,8 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
         z,
         yaw: atan2(back.x, back.z) + 0.24 * (other - 0.5) + (across ? PI / 2 : 0),
         open: across,
-        w: 6.8 + 4.6 * roll(j, i, id ^ 0x4444),
-        l: 7.4 + 3.4 * roll(i, j, id ^ 0x2222),
+        w: 7.5 + 4.2 * roll(j, i, id ^ 0x4444),
+        l: 7.8 + 3.2 * roll(i, j, id ^ 0x2222),
         floors,
         seed,
         style,

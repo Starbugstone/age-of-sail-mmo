@@ -75,7 +75,7 @@ function house({ s, b, foot, facing, edge }: Drawing) {
   const flat = (r * 17) % 1 < p.flatRoof;
   const tile = roofTone(p, 0, b.x, b.z);
   const top = 3.1 * floors + 0.6;
-  const rise = 1.2 + 1.5 * other;
+  const rise = 1.9 + 1.3 * other;
   const seen = (face: number) => facing(face) > edge;
   const spans = (face: number) => (face % 2 ? l : w);
   const bays = (face: number) => (spans(face) > 10.2 ? 3 : 2);
@@ -182,7 +182,7 @@ function house({ s, b, foot, facing, edge }: Drawing) {
   if (s.style === 'straits' && floors > 1 && !lod && r < 0.72) {
     const bay = w * 0.52,
       front = -l / 2 - 1.15;
-    slab(m, mix(plaster, 0x7a4f35, 0.45), 0, front + 0.6, bay, 1.2, 3, top - 0.25, shade);
+    slab(m, mix(plaster, 0x9a6a48, 0.35), 0, front + 0.6, bay, 1.2, 3, top - 0.25, shade);
     slab(m, tile, 0, front + 0.5, bay + 0.7, 1.7, top - 0.25, top - 0.05, shade);
     for (let floor = 1; floor < floors; floor++)
       for (const u of [-0.32, 0, 0.32])
