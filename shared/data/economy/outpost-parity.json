@@ -1,0 +1,4852 @@
+{
+  "note": "Pinned by frontend/apps/ocean-lab/src/atlas/outposts.test.ts and backend/tests/Unit/Market/OutpostParityTest.php. Regenerate with UPDATE_PARITY=1 npx vitest run outposts after an intended rule or tuning change.",
+  "outposts": {
+    "fanale-livorno": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            235,
+            674,
+            1069,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            350,
+            684,
+            1303,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            327,
+            1220,
+            1984,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "lanterna-montorsoli": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            235,
+            674,
+            1069,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 0,
+          "eaten": [
+            7,
+            5,
+            0
+          ],
+          "quotes": [
+            341,
+            1279,
+            2325,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "porto-pi": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            235,
+            674,
+            1069,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            350,
+            684,
+            1303,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            327,
+            1220,
+            1984,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "barcelona-llum": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 0,
+          "eaten": [
+            5,
+            4,
+            0
+          ],
+          "quotes": [
+            246,
+            707,
+            1316,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            312,
+            893,
+            1656,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "planier": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            235,
+            674,
+            1069,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 0,
+          "eaten": [
+            7,
+            5,
+            0
+          ],
+          "quotes": [
+            341,
+            1279,
+            2325,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "st-elmo-light": {
+      "crew": "The garrison",
+      "people": 120,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 24,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 9,
+          "eaten": [
+            43,
+            32,
+            9
+          ],
+          "quotes": [
+            272,
+            4754,
+            7916,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 14,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            26,
+            19,
+            6
+          ],
+          "quotes": [
+            295,
+            2866,
+            4891,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 14,
+            "value": 343,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 9,
+          "eaten": [
+            26,
+            19,
+            9
+          ],
+          "quotes": [
+            367,
+            3258,
+            5395,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 7,
+            "value": 306,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 0,
+          "eaten": [
+            13,
+            9,
+            0
+          ],
+          "quotes": [
+            385,
+            2391,
+            4069,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "ahirkapi": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 0,
+          "eaten": [
+            5,
+            4,
+            0
+          ],
+          "quotes": [
+            246,
+            707,
+            1316,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 2,
+            "value": 450,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            459,
+            897,
+            1710,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            312,
+            893,
+            1656,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "fenerbahce": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 0,
+          "eaten": [
+            5,
+            4,
+            0
+          ],
+          "quotes": [
+            246,
+            707,
+            1316,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 2,
+            "value": 450,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            459,
+            897,
+            1710,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            312,
+            893,
+            1656,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "chania-light": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 2,
+          "eaten": [
+            5,
+            4,
+            2
+          ],
+          "quotes": [
+            224,
+            438,
+            833,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 2,
+            "value": 450,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            438,
+            855,
+            1250,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            327,
+            1220,
+            1984,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "rhodes-st-nicholas": {
+      "crew": "The garrison",
+      "people": 60,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 12,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            21,
+            16,
+            2
+          ],
+          "quotes": [
+            288,
+            2776,
+            4666,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 7,
+            "value": 256,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 1,
+          "eaten": [
+            13,
+            9,
+            1
+          ],
+          "quotes": [
+            310,
+            1915,
+            3082,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 7,
+            "value": 450,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 1,
+          "eaten": [
+            13,
+            9,
+            1
+          ],
+          "quotes": [
+            545,
+            3366,
+            5418,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 3,
+            "value": 306,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            312,
+            893,
+            1417,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "penon-algiers": {
+      "crew": "The lighthouse",
+      "people": 16,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 3,
+            "value": 231,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            235,
+            674,
+            1069,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 2,
+            "value": 450,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            438,
+            855,
+            1250,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            327,
+            1220,
+            1984,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "maidens-tower": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 0,
+          "eaten": [
+            7,
+            5,
+            0
+          ],
+          "quotes": [
+            257,
+            965,
+            1755,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            261,
+            510,
+            972,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 2,
+            "value": 450,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            459,
+            897,
+            1710,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            297,
+            581,
+            850,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "sant-andrea": {
+      "crew": "The garrison",
+      "people": 88,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 17,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 5,
+          "eaten": [
+            31,
+            23,
+            5
+          ],
+          "quotes": [
+            278,
+            3640,
+            5989,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 10,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 3,
+          "eaten": [
+            18,
+            13,
+            3
+          ],
+          "quotes": [
+            306,
+            2407,
+            3886,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 10,
+            "value": 343,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            18,
+            13,
+            6
+          ],
+          "quotes": [
+            371,
+            2326,
+            4014,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 5,
+            "value": 306,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 3,
+          "eaten": [
+            9,
+            7,
+            3
+          ],
+          "quotes": [
+            312,
+            1162,
+            1882,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "torre-serpe": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": "The tower stands in ruins. Nobody here needs provisions.",
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            246,
+            921,
+            1497,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            249,
+            486,
+            711,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "mortella": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            235,
+            674,
+            1250,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            249,
+            486,
+            711,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            350,
+            684,
+            1303,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "parata": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            246,
+            921,
+            1497,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            261,
+            510,
+            972,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            297,
+            581,
+            850,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "torre-truglia": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            246,
+            921,
+            1497,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            249,
+            486,
+            711,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "torre-astura": {
+      "crew": "The garrison",
+      "people": 45,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 9,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 4,
+          "eaten": [
+            17,
+            12,
+            4
+          ],
+          "quotes": [
+            263,
+            1638,
+            2799,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 5,
+            "value": 256,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 3,
+          "eaten": [
+            9,
+            7,
+            3
+          ],
+          "quotes": [
+            261,
+            972,
+            1574,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 5,
+            "value": 343,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 0,
+          "eaten": [
+            9,
+            7,
+            0
+          ],
+          "quotes": [
+            399,
+            1832,
+            3258,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "comino": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            235,
+            674,
+            1250,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            249,
+            486,
+            711,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            350,
+            684,
+            1303,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "ghallis": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            246,
+            921,
+            1497,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            261,
+            510,
+            972,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            297,
+            581,
+            850,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "torre-horadada": {
+      "crew": "The watch",
+      "people": 24,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 4,
+            "value": 231,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 0,
+          "eaten": [
+            7,
+            5,
+            0
+          ],
+          "quotes": [
+            257,
+            965,
+            1755,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 2,
+            "value": 256,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            261,
+            510,
+            972,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 2,
+            "value": 343,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            333,
+            651,
+            953,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            297,
+            581,
+            850,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "lerins": {
+      "crew": "The monastery",
+      "people": 58,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 11,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 7,
+          "eaten": [
+            20,
+            15,
+            7
+          ],
+          "quotes": [
+            247,
+            1755,
+            2872,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 6,
+            "value": 256,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 4,
+          "eaten": [
+            11,
+            8,
+            4
+          ],
+          "quotes": [
+            261,
+            972,
+            1751,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 6,
+            "value": 343,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 1,
+          "eaten": [
+            11,
+            8,
+            1
+          ],
+          "quotes": [
+            399,
+            2150,
+            3494,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 6,
+            "value": 306,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            341,
+            1562,
+            2761,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "san-fruttuoso": {
+      "crew": "The monastery",
+      "people": 34,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 6,
+            "value": 231,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 1,
+          "eaten": [
+            11,
+            8,
+            1
+          ],
+          "quotes": [
+            268,
+            1448,
+            2353,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 4,
+            "value": 256,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            273,
+            1021,
+            1659,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 4,
+            "value": 343,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            350,
+            1001,
+            1857,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 4,
+            "value": 306,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            312,
+            893,
+            1656,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "simonopetra": {
+      "crew": "The monastery",
+      "people": 52,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 10,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 1,
+          "eaten": [
+            18,
+            13,
+            1
+          ],
+          "quotes": [
+            294,
+            2545,
+            4086,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 6,
+            "value": 256,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 1,
+          "eaten": [
+            11,
+            8,
+            1
+          ],
+          "quotes": [
+            297,
+            1605,
+            2608,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 6,
+            "value": 343,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            382,
+            1751,
+            3095,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 6,
+            "value": 306,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 3,
+          "eaten": [
+            11,
+            8,
+            3
+          ],
+          "quotes": [
+            327,
+            1489,
+            2420,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "vatopedi": {
+      "crew": "The monastery",
+      "people": 94,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 18,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 9,
+          "eaten": [
+            33,
+            24,
+            9
+          ],
+          "quotes": [
+            260,
+            3208,
+            5332,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 11,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            20,
+            15,
+            6
+          ],
+          "quotes": [
+            282,
+            2016,
+            3466,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 11,
+            "value": 343,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            20,
+            15,
+            8
+          ],
+          "quotes": [
+            355,
+            2239,
+            3898,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 11,
+            "value": 306,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            20,
+            15,
+            2
+          ],
+          "quotes": [
+            380,
+            3329,
+            5602,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "esphigmenou": {
+      "crew": "The monastery",
+      "people": 63,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 12,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 7,
+          "eaten": [
+            21,
+            16,
+            7
+          ],
+          "quotes": [
+            252,
+            2007,
+            3295,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 7,
+            "value": 256,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 4,
+          "eaten": [
+            13,
+            9,
+            4
+          ],
+          "quotes": [
+            273,
+            1246,
+            2188,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 7,
+            "value": 343,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 1,
+          "eaten": [
+            13,
+            9,
+            1
+          ],
+          "quotes": [
+            415,
+            2566,
+            4130,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 7,
+            "value": 306,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 2,
+          "eaten": [
+            13,
+            9,
+            2
+          ],
+          "quotes": [
+            356,
+            1918,
+            3313,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "tremiti": {
+      "crew": "The monastery",
+      "people": 52,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 10,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            18,
+            13,
+            8
+          ],
+          "quotes": [
+            232,
+            1264,
+            2212,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 6,
+            "value": 256,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 0,
+          "eaten": [
+            11,
+            8,
+            0
+          ],
+          "quotes": [
+            310,
+            1678,
+            2918,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 6,
+            "value": 343,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            382,
+            1751,
+            3095,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 6,
+            "value": 306,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 3,
+          "eaten": [
+            11,
+            8,
+            3
+          ],
+          "quotes": [
+            327,
+            1489,
+            2420,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "rethymno": {
+      "crew": "The garrison",
+      "people": 204,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 40,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 12,
+          "eaten": [
+            73,
+            53,
+            12
+          ],
+          "quotes": [
+            279,
+            8282,
+            14027,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 24,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 9,
+          "eaten": [
+            43,
+            32,
+            9
+          ],
+          "quotes": [
+            301,
+            5269,
+            8773,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 24,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 9,
+          "eaten": [
+            43,
+            32,
+            9
+          ],
+          "quotes": [
+            530,
+            9262,
+            15422,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 12,
+            "value": 306,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 9,
+          "eaten": [
+            21,
+            16,
+            9
+          ],
+          "quotes": [
+            314,
+            2248,
+            3706,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "spinalonga": {
+      "crew": "The garrison",
+      "people": 115,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 23,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            42,
+            31,
+            8
+          ],
+          "quotes": [
+            274,
+            4568,
+            7758,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 13,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 5,
+          "eaten": [
+            24,
+            18,
+            5
+          ],
+          "quotes": [
+            299,
+            2880,
+            4714,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 13,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 5,
+          "eaten": [
+            24,
+            18,
+            5
+          ],
+          "quotes": [
+            526,
+            5064,
+            8286,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 6,
+            "value": 306,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 0,
+          "eaten": [
+            11,
+            8,
+            0
+          ],
+          "quotes": [
+            370,
+            2005,
+            3488,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "souda": {
+      "crew": "The garrison",
+      "people": 96,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 19,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 11,
+          "eaten": [
+            35,
+            25,
+            11
+          ],
+          "quotes": [
+            254,
+            3136,
+            5239,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 11,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 7,
+          "eaten": [
+            20,
+            15,
+            7
+          ],
+          "quotes": [
+            274,
+            1945,
+            3183,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 11,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 7,
+          "eaten": [
+            20,
+            15,
+            7
+          ],
+          "quotes": [
+            481,
+            3420,
+            5596,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 5,
+            "value": 306,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 1,
+          "eaten": [
+            9,
+            7,
+            1
+          ],
+          "quotes": [
+            341,
+            1562,
+            2550,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "frangokastello": {
+      "crew": "The garrison",
+      "people": 51,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 10,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 3,
+          "eaten": [
+            18,
+            13,
+            3
+          ],
+          "quotes": [
+            276,
+            2172,
+            3506,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 6,
+            "value": 256,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            285,
+            1307,
+            2310,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 6,
+            "value": 450,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            502,
+            2297,
+            4061,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 3,
+            "value": 306,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 0,
+          "eaten": [
+            5,
+            4,
+            0
+          ],
+          "quotes": [
+            327,
+            937,
+            1744,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "corfu-old": {
+      "crew": "The garrison",
+      "people": 168,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 33,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 24,
+          "eaten": [
+            60,
+            44,
+            24
+          ],
+          "quotes": [
+            242,
+            4524,
+            7876,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 20,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 16,
+          "eaten": [
+            36,
+            26,
+            16
+          ],
+          "quotes": [
+            260,
+            2801,
+            4902,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 20,
+            "value": 343,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            36,
+            26,
+            6
+          ],
+          "quotes": [
+            413,
+            6148,
+            10414,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 10,
+            "value": 306,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 4,
+          "eaten": [
+            18,
+            13,
+            4
+          ],
+          "quotes": [
+            354,
+            2511,
+            4279,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "methoni": {
+      "crew": "The garrison",
+      "people": 156,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 31,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 18,
+          "eaten": [
+            57,
+            42,
+            18
+          ],
+          "quotes": [
+            254,
+            4952,
+            8534,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 18,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 11,
+          "eaten": [
+            33,
+            24,
+            11
+          ],
+          "quotes": [
+            278,
+            3196,
+            5336,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 18,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 12,
+          "eaten": [
+            33,
+            24,
+            12
+          ],
+          "quotes": [
+            479,
+            5130,
+            8892,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 9,
+            "value": 306,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 3,
+          "eaten": [
+            17,
+            12,
+            3
+          ],
+          "quotes": [
+            361,
+            2532,
+            4069,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "trinitat": {
+      "crew": "The garrison",
+      "people": 64,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 12,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            21,
+            16,
+            2
+          ],
+          "quotes": [
+            288,
+            2776,
+            4666,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 7,
+            "value": 256,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 1,
+          "eaten": [
+            13,
+            9,
+            1
+          ],
+          "quotes": [
+            310,
+            1915,
+            3082,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 7,
+            "value": 343,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 3,
+          "eaten": [
+            13,
+            9,
+            3
+          ],
+          "quotes": [
+            382,
+            2052,
+            3315,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 3,
+            "value": 306,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            312,
+            893,
+            1417,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "peniscola": {
+      "crew": "The garrison",
+      "people": 88,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 17,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 5,
+          "eaten": [
+            31,
+            23,
+            5
+          ],
+          "quotes": [
+            278,
+            3640,
+            5989,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 10,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 3,
+          "eaten": [
+            18,
+            13,
+            3
+          ],
+          "quotes": [
+            306,
+            2407,
+            3886,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 10,
+            "value": 343,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            18,
+            13,
+            6
+          ],
+          "quotes": [
+            371,
+            2326,
+            4014,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 5,
+            "value": 306,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 3,
+          "eaten": [
+            9,
+            7,
+            3
+          ],
+          "quotes": [
+            312,
+            1162,
+            1882,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "collioure": {
+      "crew": "The garrison",
+      "people": 88,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 17,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 10,
+          "eaten": [
+            31,
+            23,
+            10
+          ],
+          "quotes": [
+            253,
+            2695,
+            4647,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 10,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 7,
+          "eaten": [
+            18,
+            13,
+            7
+          ],
+          "quotes": [
+            267,
+            1668,
+            2718,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 10,
+            "value": 343,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            18,
+            13,
+            2
+          ],
+          "quotes": [
+            423,
+            3343,
+            5630,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 5,
+            "value": 306,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 1,
+          "eaten": [
+            9,
+            7,
+            1
+          ],
+          "quotes": [
+            341,
+            1562,
+            2550,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "aragonese": {
+      "crew": "The garrison",
+      "people": 125,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 25,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 3,
+          "eaten": [
+            45,
+            33,
+            3
+          ],
+          "quotes": [
+            294,
+            6109,
+            10066,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 15,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 3,
+          "eaten": [
+            27,
+            20,
+            3
+          ],
+          "quotes": [
+            317,
+            3858,
+            6303,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 15,
+            "value": 343,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            27,
+            20,
+            6
+          ],
+          "quotes": [
+            399,
+            4223,
+            7194,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 7,
+            "value": 306,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 4,
+          "eaten": [
+            13,
+            9,
+            4
+          ],
+          "quotes": [
+            327,
+            1489,
+            2616,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "kilitbahir": {
+      "crew": "The garrison",
+      "people": 88,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 17,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 3,
+          "eaten": [
+            31,
+            23,
+            3
+          ],
+          "quotes": [
+            289,
+            4006,
+            6562,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 10,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            18,
+            13,
+            2
+          ],
+          "quotes": [
+            316,
+            2495,
+            4202,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 10,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            18,
+            13,
+            2
+          ],
+          "quotes": [
+            555,
+            4386,
+            7387,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 5,
+            "value": 306,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 3,
+          "eaten": [
+            9,
+            7,
+            3
+          ],
+          "quotes": [
+            312,
+            1162,
+            1882,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "rumeli-hisari": {
+      "crew": "The garrison",
+      "people": 156,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 31,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 22,
+          "eaten": [
+            57,
+            42,
+            22
+          ],
+          "quotes": [
+            243,
+            4332,
+            7532,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 18,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 14,
+          "eaten": [
+            33,
+            24,
+            14
+          ],
+          "quotes": [
+            262,
+            2586,
+            4518,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 18,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 1,
+          "eaten": [
+            33,
+            24,
+            1
+          ],
+          "quotes": [
+            584,
+            9063,
+            14796,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 9,
+            "value": 306,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 4,
+          "eaten": [
+            17,
+            12,
+            4
+          ],
+          "quotes": [
+            348,
+            2170,
+            3708,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "bodrum": {
+      "crew": "The garrison",
+      "people": 115,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 23,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 14,
+          "eaten": [
+            42,
+            31,
+            14
+          ],
+          "quotes": [
+            251,
+            3572,
+            6167,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 13,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            24,
+            18,
+            8
+          ],
+          "quotes": [
+            276,
+            2222,
+            3838,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 13,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 9,
+          "eaten": [
+            24,
+            18,
+            9
+          ],
+          "quotes": [
+            473,
+            3788,
+            6261,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 6,
+            "value": 306,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            341,
+            1562,
+            2761,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "kizkalesi": {
+      "crew": "The garrison",
+      "people": 64,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 12,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            21,
+            16,
+            6
+          ],
+          "quotes": [
+            259,
+            2073,
+            3555,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 7,
+            "value": 256,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 3,
+          "eaten": [
+            13,
+            9,
+            3
+          ],
+          "quotes": [
+            285,
+            1532,
+            2474,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 7,
+            "value": 450,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 4,
+          "eaten": [
+            13,
+            9,
+            4
+          ],
+          "quotes": [
+            480,
+            2190,
+            3847,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 3,
+            "value": 306,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 0,
+          "eaten": [
+            5,
+            4,
+            0
+          ],
+          "quotes": [
+            327,
+            937,
+            1744,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "sibenik-nicholas": {
+      "crew": "The garrison",
+      "people": 64,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 12,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            21,
+            16,
+            2
+          ],
+          "quotes": [
+            288,
+            2776,
+            4666,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 7,
+            "value": 256,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 1,
+          "eaten": [
+            13,
+            9,
+            1
+          ],
+          "quotes": [
+            310,
+            1915,
+            3082,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 7,
+            "value": 343,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 3,
+          "eaten": [
+            13,
+            9,
+            3
+          ],
+          "quotes": [
+            382,
+            2052,
+            3315,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 3,
+            "value": 306,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            312,
+            893,
+            1417,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "sidon": {
+      "crew": "The garrison",
+      "people": 51,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 10,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            18,
+            13,
+            6
+          ],
+          "quotes": [
+            250,
+            1566,
+            2703,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 6,
+            "value": 256,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 4,
+          "eaten": [
+            11,
+            8,
+            4
+          ],
+          "quotes": [
+            261,
+            972,
+            1751,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 6,
+            "value": 450,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 4,
+          "eaten": [
+            11,
+            8,
+            4
+          ],
+          "quotes": [
+            459,
+            1710,
+            3078,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 3,
+            "value": 306,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 1,
+          "eaten": [
+            5,
+            4,
+            1
+          ],
+          "quotes": [
+            312,
+            893,
+            1417,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "atlit": {
+      "crew": "The garrison",
+      "people": 105,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 21,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 13,
+          "eaten": [
+            38,
+            28,
+            13
+          ],
+          "quotes": [
+            250,
+            3323,
+            5576,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 12,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            21,
+            16,
+            8
+          ],
+          "quotes": [
+            271,
+            1945,
+            3372,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 12,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            21,
+            16,
+            8
+          ],
+          "quotes": [
+            477,
+            3420,
+            5928,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 6,
+            "value": 306,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            341,
+            1562,
+            2761,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "kyrenia": {
+      "crew": "The garrison",
+      "people": 96,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 19,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 11,
+          "eaten": [
+            35,
+            25,
+            11
+          ],
+          "quotes": [
+            254,
+            3136,
+            5239,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 11,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 7,
+          "eaten": [
+            20,
+            15,
+            7
+          ],
+          "quotes": [
+            274,
+            1945,
+            3183,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 11,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 7,
+          "eaten": [
+            20,
+            15,
+            7
+          ],
+          "quotes": [
+            481,
+            3420,
+            5596,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 5,
+            "value": 306,
+            "flow": 0,
+            "swing": 25
+          },
+          "lean": 1,
+          "eaten": [
+            9,
+            7,
+            1
+          ],
+          "quotes": [
+            341,
+            1562,
+            2550,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "paphos": {
+      "crew": "The garrison",
+      "people": 33,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 6,
+            "value": 231,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 3,
+          "eaten": [
+            11,
+            8,
+            3
+          ],
+          "quotes": [
+            246,
+            1124,
+            1826,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 3,
+            "value": 256,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 2,
+          "eaten": [
+            5,
+            4,
+            2
+          ],
+          "quotes": [
+            249,
+            486,
+            924,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 3,
+            "value": 450,
+            "flow": 0,
+            "swing": 15
+          },
+          "lean": 2,
+          "eaten": [
+            5,
+            4,
+            2
+          ],
+          "quotes": [
+            438,
+            855,
+            1624,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "kelibia": {
+      "crew": "The garrison",
+      "people": 105,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 21,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 13,
+          "eaten": [
+            38,
+            28,
+            13
+          ],
+          "quotes": [
+            250,
+            3323,
+            5576,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 12,
+            "value": 256,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            21,
+            16,
+            8
+          ],
+          "quotes": [
+            271,
+            1945,
+            3372,
+            null
+          ]
+        },
+        {
+          "good": "figs",
+          "line": {
+            "target": 12,
+            "value": 450,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 8,
+          "eaten": [
+            21,
+            16,
+            8
+          ],
+          "quotes": [
+            477,
+            3420,
+            5928,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 6,
+            "value": 306,
+            "flow": 0,
+            "swing": 30
+          },
+          "lean": 2,
+          "eaten": [
+            11,
+            8,
+            2
+          ],
+          "quotes": [
+            341,
+            1562,
+            2761,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "aci-castello": {
+      "crew": "The garrison",
+      "people": 39,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 7,
+            "value": 231,
+            "flow": 0,
+            "swing": 35
+          },
+          "lean": 0,
+          "eaten": [
+            13,
+            9,
+            0
+          ],
+          "quotes": [
+            290,
+            1804,
+            3072,
+            null
+          ]
+        },
+        {
+          "good": "salted-fish",
+          "line": {
+            "target": 4,
+            "value": 256,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 0,
+          "eaten": [
+            7,
+            5,
+            0
+          ],
+          "quotes": [
+            285,
+            1070,
+            1945,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 4,
+            "value": 343,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            366,
+            1368,
+            2223,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            297,
+            581,
+            850,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "scopello": {
+      "crew": "The works",
+      "people": 40,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 8,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 4,
+          "eaten": [
+            14,
+            10,
+            4
+          ],
+          "quotes": [
+            257,
+            1382,
+            2370,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 4,
+            "value": 343,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 0,
+          "eaten": [
+            7,
+            5,
+            0
+          ],
+          "quotes": [
+            382,
+            1433,
+            2606,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "trapani-salt": {
+      "crew": "The works",
+      "people": 40,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 8,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 6,
+          "eaten": [
+            14,
+            10,
+            6
+          ],
+          "quotes": [
+            235,
+            1069,
+            1865,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 4,
+            "value": 343,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 1,
+          "eaten": [
+            7,
+            5,
+            1
+          ],
+          "quotes": [
+            366,
+            1368,
+            2223,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            297,
+            581,
+            850,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "stagnone": {
+      "crew": "The works",
+      "people": 40,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 8,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 4,
+          "eaten": [
+            14,
+            10,
+            4
+          ],
+          "quotes": [
+            257,
+            1382,
+            2370,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 4,
+            "value": 343,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 0,
+          "eaten": [
+            7,
+            5,
+            0
+          ],
+          "quotes": [
+            382,
+            1433,
+            2606,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        true
+      ]
+    },
+    "secovlje": {
+      "crew": "The works",
+      "people": 40,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 8,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 4,
+          "eaten": [
+            14,
+            10,
+            4
+          ],
+          "quotes": [
+            257,
+            1382,
+            2370,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 4,
+            "value": 343,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 3,
+          "eaten": [
+            7,
+            5,
+            3
+          ],
+          "quotes": [
+            333,
+            953,
+            1507,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 0,
+          "eaten": [
+            4,
+            3,
+            0
+          ],
+          "quotes": [
+            312,
+            610,
+            1162,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    },
+    "ston": {
+      "crew": "The works",
+      "people": 40,
+      "closed": null,
+      "stores": [
+        {
+          "good": "grain",
+          "line": {
+            "target": 8,
+            "value": 231,
+            "flow": 0,
+            "swing": 40
+          },
+          "lean": 2,
+          "eaten": [
+            14,
+            10,
+            2
+          ],
+          "quotes": [
+            279,
+            1728,
+            2918,
+            null
+          ]
+        },
+        {
+          "good": "wine",
+          "line": {
+            "target": 4,
+            "value": 343,
+            "flow": 0,
+            "swing": 20
+          },
+          "lean": 2,
+          "eaten": [
+            7,
+            5,
+            2
+          ],
+          "quotes": [
+            350,
+            1001,
+            1857,
+            null
+          ]
+        },
+        {
+          "good": "olive-oil",
+          "line": {
+            "target": 2,
+            "value": 306,
+            "flow": 0,
+            "swing": 10
+          },
+          "lean": 1,
+          "eaten": [
+            4,
+            3,
+            1
+          ],
+          "quotes": [
+            297,
+            581,
+            850,
+            null
+          ]
+        }
+      ],
+      "reach": [
+        true,
+        true,
+        true,
+        false
+      ]
+    }
+  }
+}

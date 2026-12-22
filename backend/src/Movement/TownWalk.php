@@ -32,6 +32,10 @@ final class TownWalk
      */
     public function advance(?array $old, mixed $order, int $now): ?array
     {
+        // A ship lying off an outpost has nowhere to walk. Making sail ends the visit.
+        if (isset($old['outpost'])) {
+            return $old;
+        }
         // A poll sent before the dock response may arrive after it. Only a
         // visible visit is closed by a poll without a walk.
         if (null === $order) {

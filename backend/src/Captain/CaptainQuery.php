@@ -212,6 +212,7 @@ final class CaptainQuery
                 ? ('' !== $str('groundName') ? 'Cast nets at '.$str('groundName') : 'Cast nets')
                 : 'Hauled '.$this->quantity($fish, (int) $str('units')).' of '.mb_strtolower($name($fish)).('' !== $str('groundName') ? ' at '.$str('groundName') : ''),
             'market' => \sprintf('%s %s %s at %s', 'buy' === $str('side') ? 'Bought' : 'Sold', $this->quantity($str('commodity'), (int) $str('units')), (isset($this->catalog->fish()[$str('commodity')]) ? 'of ' : '').mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
+            'outpost' => \sprintf('Sold %d %s to %s', (int) $str('units'), mb_strtolower($name($str('commodity'))), $str('outpostName')),
             'transfer' => \sprintf('store' === $str('side') ? 'Stored %s %s%s in the entrepôt at %s' : 'Took %s %s%s from the entrepôt at %s', $this->quantity($str('commodity'), (int) $str('units')), isset($this->catalog->fish()[$str('commodity')]) ? 'of ' : '', mb_strtolower($name($str('commodity'))), $port($str('settlementId'))),
             'refit' => \sprintf('Fitted %s at %s', mb_strtolower($itemName($str('itemId'))), $port($str('settlementId'))),
             default => ucfirst($command),

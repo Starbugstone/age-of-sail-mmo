@@ -602,6 +602,14 @@ final class MarketService
         return $this->spendAtSea($state, $effects, $key, 'toll', $now, $duel);
     }
 
+    /** A sale to an outpost. The caller holds the captain, ship and inventory locks.
+     * @return array<string,mixed>
+     */
+    public function settleProvisions(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    {
+        return $this->spendAtSea($state, $effects, $key, 'outpost', $now);
+    }
+
     public function settleAmmunition(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
     {
         $this->spendAtSea($state, $effects, $key, 'kraken_ammo', $now);

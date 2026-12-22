@@ -6,6 +6,18 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-22 — Forts take provisions
+
+The maintainer came across a fort with nothing to do there and asked to dock and sell food to such places across the map. They have nothing to sell in return. The details below are implementation choices.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Where | [52 inhabited places](economy.md#outpost-provisions): forts, towers, lights, monasteries, salt pans and a tuna works. Mills, temples and ruins do not buy. | Landmarks now have a rule on the server. This replaces the "no prices, berths or rules" of the clear sea view entry below. |
+| Docking | The ship lies off and the boat goes in. She stays where she stopped. | No berth had to be drawn, and no ship can be put aground by docking. |
+| Reward | A side trip earns 4 to 37 silver and always less than half of the best cargo between ports nearby. | Welcome to a new captain with grain aboard, and no substitute for trading. |
+| Needs | Shown only as the fleet last saw them. | A captain has to call to learn what a place lacks. |
+| Hostile forts | Left out. The `closed` list in the shared data already refuses a ship with a reason. | Faction control can use the same refusal later. |
+
 ## 2026-12-22 — A fleet starts neutral
 
 The maintainer asked that a fleet start at 0, move towards the Pirates below it and towards the Merchants above it, and that the standing belong to the entire fleet. Before, a score of 0 already counted as Merchant. The steps and rules below are implementation choices made to meet that request.

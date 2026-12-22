@@ -193,6 +193,8 @@ interface Callbacks {
   joinStatus(status: 'retrying' | 'catching_up' | null): void;
   /** "Names over ships" on the shared sea, or 'off' while the HUD is hidden. */
   nameplates(): NameplateFilter;
+  /** A few words under the name of a fort, light or monastery, such as "short of grain". */
+  placeNote?: (id: string) => string;
 }
 
 const saveKey = 'maestrale.mediterranean.solo.v1';
@@ -485,7 +487,7 @@ export async function sail(
   };
   ocean.addWakeSource(wake);
   const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
-  const portNames = new PortNameplates(scene, canvas);
+  const portNames = new PortNameplates(scene, canvas, ui.placeNote);
   // Leave the compass and the warning line clear in both fleet layers,
   // including a wrapped status on short phones. No per-frame layout reads.
   const labelInset = (width: number) =>

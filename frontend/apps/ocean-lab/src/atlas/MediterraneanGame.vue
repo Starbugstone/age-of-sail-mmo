@@ -32,6 +32,8 @@ import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
 import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
+import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
+import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
 import { helmActions, quayAdvice, type HelmActionKind } from './helmActions';
 import { boundFor, remainingM } from './bound';
@@ -39,6 +41,7 @@ import { learnPrices } from './soloBook';
 import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
 const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
+const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
 import { maxHull } from './repairs';
@@ -288,10 +291,16 @@ function changeQuality(choice: GraphicsChoice) {
   saveGraphics(choice);
 }
 const seaNews = ref<string[]>([]);
-const docked = shallowRef<Town>(),
+const docked = shallowRef<Town | Outpost>(),
   ashore = shallowRef<{ bookChange?: string; town: Town; preview?: EnvironmentState; market?: boolean }>(),
   docking = ref(false),
   dockError = ref('');
+// Lying off a fort, light or monastery that takes provisions: the boat goes in, the captain stays aboard.
+const outpost = computed(() => (docked.value && 'crew' in docked.value ? docked.value : undefined));
+const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? docked.value : undefined));
+const provisions = ref(false);
+const outpostBook = createOutpostBook(services, store);
+provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);
 const look = shallowRef<CaptainLook>(starterLook);
 function dress(next: CaptainLook) {
@@ -311,7 +320,9 @@ function openBook() {
   bookOpen.value = true;
 }
 /** The windows opened from the sea view. Under one, the helm's own keys rest. */
-const windowOpen = computed(() => contactsOpen.value || inventoryOpen.value || bookOpen.value || movesOpen.value);
+const windowOpen = computed(
+  () => contactsOpen.value || inventoryOpen.value || bookOpen.value || movesOpen.value || provisions.value,
+);
 const bookOwner = { online: services, sharedSea: online, store };
 const contactsOpen = ref(false),
   selectedShip = ref<number | null>(null);
@@ -351,6 +362,8 @@ const quickActions = computed(() =>
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock') {
     if (town.value) void land(town.value);
+  } else if (kind === 'outpost') {
+    void lieOff();
   } else if (kind === 'fish') {
     void game?.fish();
   } else {
@@ -366,6 +379,7 @@ function board() {
 }
 function undock() {
   docked.value = undefined;
+  provisions.value = false;
   menu.value = false;
   canvas.focus();
 }
@@ -410,16 +424,38 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
   game.visit(online && docked.value?.id === place.id ? place.id : undefined);
   game.walk(berth);
 }
+/** Dock at the nearest outpost and open the boat's errand. The ship stays on the water where she stopped. */
+async function lieOff() {
+  const near = ship.value && outpostNear(ship.value.pos);
+  if (!near || !ship.value || !game || docking.value || dockingAdvice(ship.value, near.range)) return;
+  const { epoch } = ship.value;
+  menu.value = false;
+  dockError.value = '';
+  docking.value = true;
+  try {
+    if (online) {
+      if (!epoch) throw Error('Waiting for the shared sea.');
+      await dock(near.outpost.id, epoch);
+    }
+    if (epoch !== ship.value.epoch || dockingAdvice(ship.value, outpostRange(near.outpost, ship.value.pos)))
+      throw Error('The ship moved. Try docking again.');
+    game.moor();
+    helmMinimized.value = false;
+    docked.value = near.outpost;
+    provisions.value = true;
+  } catch (e) {
+    dockError.value = e instanceof Error ? e.message : 'Could not dock. Try again.';
+    menu.value = compact.value;
+  } finally {
+    docking.value = false;
+  }
+}
 watch(ship, (now, old) => {
   if (!docked.value || !now) return;
-  if (
-    now.epoch !== old?.epoch ||
-    now.range >= 475 ||
-    now.nearby.town.id !== docked.value.id ||
-    now.speed >= 1 ||
-    now.sails !== 'furled' ||
-    now.rowing
-  ) {
+  const adrift = outpost.value
+    ? outpostRange(outpost.value, now.pos) >= outpostRangeM
+    : now.range >= 475 || now.nearby.town.id !== docked.value.id;
+  if (now.epoch !== old?.epoch || adrift || now.speed >= 1 || now.sails !== 'furled' || now.rowing) {
     board();
     undock();
     dockError.value = 'Mooring ended. Check your position and dock again.';
@@ -627,6 +663,8 @@ onMounted(async () => {
   window.addEventListener('keydown', key);
   if (services) {
     void refreshMoves();
+    // Without it the chart only says that a place takes provisions.
+    void outpostBook.load().catch(() => undefined);
     feedTimer = window.setInterval(() => {
       if (!document.hidden) void refreshMoves();
     }, FEED_MS);
@@ -663,11 +701,12 @@ onMounted(async () => {
         chart: () => toggleChart(),
         selectShip,
         atHelm,
-        covered: () => chart.value || settings.value || inventoryOpen.value || !!ashore.value,
+        covered: () => chart.value || settings.value || inventoryOpen.value || provisions.value || !!ashore.value,
         hidden: () => hide.value,
         fail: (text) => (error.value = text),
         joinStatus: (value) => (joinStatus.value = value),
         nameplates: () => (hide.value ? 'off' : nameplates.value),
+        placeNote: outpostBook.caption,
       },
       store,
       // Offline voyages are for registered captains; a guest's courses stay local.
@@ -1098,7 +1137,7 @@ onBeforeUnmount(() => {
             @click="runQuickAction(action.kind)"
           >
             <svg
-              v-if="action.kind === 'dock'"
+              v-if="action.kind === 'dock' || action.kind === 'outpost'"
               width="16"
               height="16"
               viewBox="0 0 16 16"
@@ -1220,14 +1259,18 @@ onBeforeUnmount(() => {
           <div v-if="docked" class="berth">
             <div>
               <strong>Docked at {{ docked.name }}</strong
-              ><TownPin :id="docked.id" />
+              ><TownPin v-if="quayTown" :id="quayTown.id" />
               <small v-if="ship.refits?.length" class="fitted"
                 >Fitted · {{ ship.refits.map((id) => fittingNames[id]).join(' · ') }}</small
               >
             </div>
-            <button class="gold" @click="land(docked, undefined, true)">Market</button>
-            <FleetBank v-if="services && docked.rank === bank.portRank" :berth="docked.id" :epoch="ship.epoch" />
-            <button @click="land(docked)">Go ashore</button><button @click="undock">Undock</button>
+            <button v-if="outpost" class="gold" @click="provisions = true">Provisions</button>
+            <template v-else-if="quayTown">
+              <button class="gold" @click="land(quayTown, undefined, true)">Market</button>
+              <FleetBank v-if="services && quayTown.rank === bank.portRank" :berth="quayTown.id" :epoch="ship.epoch" />
+              <button @click="land(quayTown)">Go ashore</button>
+            </template>
+            <button @click="undock">Undock</button>
           </div>
           <div v-else class="orders" :inert="docking">
             <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
@@ -1266,6 +1309,16 @@ onBeforeUnmount(() => {
         </section>
       </div>
     </template>
+    <OutpostVisit
+      v-if="provisions && outpost && ship && game"
+      :outpost="outpost"
+      :online="services"
+      :store="store"
+      :epoch="ship.epoch ?? 0"
+      :utc-now="game.utcNow"
+      @close="provisions = false"
+      @cargo="cargo"
+    />
     <p v-if="hide && hideHint" class="plaque hide-hint" role="status">Controls hidden · press H to show them</p>
     <WorldAtlas
       v-if="chart && ship"
