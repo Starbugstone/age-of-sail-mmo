@@ -1,8 +1,14 @@
 {
   "access": {
-    "open": ["Merchants", "Pirates"],
+    "open": ["Merchants", "Neutral", "Pirates"],
     "merchantsOnly": ["Merchants"],
-    "piratesOnly": ["Pirates"]
+    "piratesOnly": ["Pirates"],
+    "notPirates": ["Merchants", "Neutral"],
+    "notMerchants": ["Pirates", "Neutral"]
+  },
+  "hostile": {
+    "Merchants": ["Pirates"],
+    "Pirates": ["Merchants", "Neutral"]
   },
   "tollPercent": 20,
   "tollMinMinor": 500,
@@ -19,12 +25,13 @@
   "cooldownMs": 30000,
   "sameShipMs": 180000,
   "paidPerDay": 6,
+  "member": 15,
   "trust": 25,
   "bonusMinor": 350,
   "actions": {
-    "warn": { "access": "merchantsOnly", "target": "Merchants", "reputation": 10, "silverMinor": 150, "label": "Signal safe passage", "trusted": "Guide the convoy" },
+    "warn": { "access": "notPirates", "target": "Merchants", "reputation": 10, "silverMinor": 150, "label": "Signal safe passage", "trusted": "Guide the convoy" },
     "menace": { "access": "open", "target": "Merchants", "reputation": -15, "silverMinor": 300, "label": "Demand tribute" },
     "report": { "access": "open", "target": "Pirates", "reputation": 15, "silverMinor": 300, "label": "Report pirate" },
-    "inform": { "access": "piratesOnly", "target": "Pirates", "reputation": -10, "silverMinor": 150, "label": "Sell convoy route", "trusted": "Broker a prize" }
+    "inform": { "access": "notMerchants", "target": "Pirates", "reputation": -10, "silverMinor": 150, "label": "Sell convoy route", "trusted": "Broker a prize" }
   }
 }

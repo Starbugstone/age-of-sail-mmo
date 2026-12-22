@@ -32,6 +32,7 @@ final class TollService
         private readonly Shipping $shipping,
         private readonly MarketService $market,
         private readonly TollRules $rules,
+        private readonly SignalRules $factions,
         private readonly Patrols $patrols,
     ) {
     }
@@ -92,7 +93,7 @@ final class TollService
                         return $stored['response'];
                     }
                 }
-                if ($standing['reputation'] < 0 || null === ($position = $this->movement->tollPosition($id, $epoch))) {
+                if (!$this->factions->hostile('Pirates', $standing['reputation']) || null === ($position = $this->movement->tollPosition($id, $epoch))) {
                     return null;
                 }
                 [$pose, $now, $ship, $duel] = $position;

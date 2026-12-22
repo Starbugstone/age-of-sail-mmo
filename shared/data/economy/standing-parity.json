@@ -1,0 +1,93 @@
+[
+  {
+    "reputation": -100,
+    "side": "Pirates",
+    "label": "Pirates · Trusted",
+    "signals": ["menace", "report", "inform"],
+    "rivals": ["Merchants"]
+  },
+  {
+    "reputation": -25,
+    "side": "Pirates",
+    "label": "Pirates · Trusted",
+    "signals": ["menace", "report", "inform"],
+    "rivals": ["Merchants"]
+  },
+  {
+    "reputation": -24,
+    "side": "Pirates",
+    "label": "Pirates",
+    "signals": ["menace", "report", "inform"],
+    "rivals": ["Merchants"]
+  },
+  {
+    "reputation": -15,
+    "side": "Pirates",
+    "label": "Pirates",
+    "signals": ["menace", "report", "inform"],
+    "rivals": ["Merchants"]
+  },
+  {
+    "reputation": -14,
+    "side": "Neutral",
+    "label": "Neutral · Leaning Pirate",
+    "signals": ["warn", "menace", "report", "inform"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": -1,
+    "side": "Neutral",
+    "label": "Neutral · Leaning Pirate",
+    "signals": ["warn", "menace", "report", "inform"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": 0,
+    "side": "Neutral",
+    "label": "Neutral",
+    "signals": ["warn", "menace", "report", "inform"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": 1,
+    "side": "Neutral",
+    "label": "Neutral · Leaning Merchant",
+    "signals": ["warn", "menace", "report", "inform"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": 14,
+    "side": "Neutral",
+    "label": "Neutral · Leaning Merchant",
+    "signals": ["warn", "menace", "report", "inform"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": 15,
+    "side": "Merchants",
+    "label": "Merchants",
+    "signals": ["warn", "menace", "report"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": 24,
+    "side": "Merchants",
+    "label": "Merchants",
+    "signals": ["warn", "menace", "report"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": 25,
+    "side": "Merchants",
+    "label": "Merchants · Trusted",
+    "signals": ["warn", "menace", "report"],
+    "rivals": ["Pirates"]
+  },
+  {
+    "reputation": 100,
+    "side": "Merchants",
+    "label": "Merchants · Trusted",
+    "signals": ["warn", "menace", "report"],
+    "rivals": ["Pirates"]
+  }
+]

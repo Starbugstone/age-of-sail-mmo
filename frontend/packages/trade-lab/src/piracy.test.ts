@@ -25,7 +25,7 @@ describe('merchant raids and captain reputation', () => {
   it('resolves one explicit order in a single save, with per-merchant cooldowns surviving reload', () => {
     const { a, ship, storage, load } = fixture();
     const before = a.snapshot();
-    expect(before.piracy).toMatchObject({ faction: 'Merchants', standing: 'Neutral', reputation: 0 });
+    expect(before.piracy).toMatchObject({ faction: 'Neutral', standing: 'Neutral', reputation: 0 });
     expect(before.piracy.targets[0]).toMatchObject({ id: first, rangeM: piracy.rangeM, reason: '' });
     expect(a.raid(first, before.patrol.nextId).ok).toBe(true);
     expect(storage.writes).toBe(1);
@@ -105,7 +105,9 @@ describe('merchant raids and captain reputation', () => {
       for (let i = 0; i < 180; i++) c.observe(0.05);
       expect(c.state().encounter).toBeNull();
       expect(load().snapshot().piracy).toMatchObject(
-        reputation < 0 ? { reputation: -10, standing: 'Pirate' } : { reputation: 100, standing: 'Trusted' },
+        reputation < 0
+          ? { reputation: -10, faction: 'Neutral', standing: 'Neutral' }
+          : { reputation: 100, standing: 'Trusted' },
       );
     }
   });

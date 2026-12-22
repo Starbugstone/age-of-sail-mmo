@@ -8,6 +8,7 @@ use App\Captain\CaptainStore;
 use App\Duel\AtSea;
 use App\Duel\Duel;
 use App\Economy\CommandKey;
+use App\Faction\SignalRules;
 use App\Kraken\SeaEncounter;
 use App\Settings\GameSettings;
 use App\Shipyard\Refits;
@@ -57,6 +58,7 @@ final class MovementService
         private readonly CaptainStore $captains,
         private readonly TownWalk $towns,
         private readonly OfflineSafety $safety,
+        private readonly SignalRules $factions,
         private readonly \App\Market\MarketBook $book,
         private readonly \App\Market\MarketActivity $activity,
         private readonly \App\Market\FishingBoats $boats,
@@ -325,8 +327,7 @@ final class MovementService
                     if (-$npc['id'] !== $target || $contact['range'] > 1500) {
                         continue;
                     }
-                    $db = $this->captains->connection();
-                    $pirate = null !== $actor->userId && (int) $db->fetchOne('SELECT reputation FROM fleet_standing WHERE user_id = ?', [$actor->userId]) < 0;
+                    $rival = null !== $actor->userId && $this->factions->hostile('Merchants', $this->reputation($actor->userId));
                     $lane = $contact['lane'];
                     $start = $contact['plan']['startMs'];
                     $stops = Shipping::stops($lane);
@@ -335,7 +336,7 @@ final class MovementService
                     $departure = $contact['plan']['departedAt'] ?? ($start + $origin['departMs']);
                     $this->activity->record($actor->userId, 'hail');
                     $answer = ['untilMs' => $now + 12000];
-                    if ($pirate || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
+                    if ($rival || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
                         return $answer;
                     }
                     // Departure is constant for this leg. The strict upsert is also the replay guard.

@@ -18,7 +18,7 @@ The [M0B playtest](gameplay-demo.md) covers the experience of sailing, reading t
 
 ## Factions and port access
 
-The demo starts with two factions, **Merchants** and **Pirates**. A captain can raid an NPC merchant and lose reputation with merchants, or defeat the Red Kestrel to regain it. [Piracy and reputation](piracy.md) describes the demo rules. Velastra and Torre Grigia currently admit both factions.
+There are two factions, **Merchants** and **Pirates**. A new fleet belongs to neither. Its standing starts neutral at 0, moves towards the Pirates below 0 and towards the Merchants above, and is shared by every captain of the fleet. [Fleet standing steps](piracy.md#fleet-standing-steps) lists the thresholds and what each side may do. In the demo, a captain can raid an NPC merchant and lose reputation with merchants, or defeat the Red Kestrel to regain it. [Piracy and reputation](piracy.md) describes the demo rules. Velastra and Torre Grigia currently admit both factions.
 
 The full game will add more factions. Some ports will deny entry to members of specified factions. Show access on the chart before a captain commits to a voyage, and check eligibility on the server when docking. The faction roster and each port’s admission rules are still open.
 

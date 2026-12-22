@@ -205,7 +205,8 @@ Each account keeps one book. A captain who docks writes an exact snapshot of tha
 
 1. **NPC hail.** Hailing an NPC merchant (`/api/v1/movement/hail/{target}`) adds that ship's last port of call to the book as `source: hail`, with `observed_at` set to when the ship left that port. A rival faction gives nothing, or a deliberately vague line. One entry per ship per voyage, so repeated hails give no extra information.
 2. **Player notes** ([decided](#answers-2026-12-17)). Two players docked in the same port, or within hail range at sea, can give or sell one port entry or the whole book, **only within the same faction**.
-   - The faction is that of each **player** (fleet standing from phase 0, with Pirates below zero reputation). It is checked when the offer is made and again when it is accepted, because standing can change in between.
+   - Changed on 2026-12-22: neutral fleets deal with both sides, and only Merchants and Pirates refuse each other ([decision](decisions.md#2026-12-22--a-fleet-starts-neutral)).
+   - The side is that of each **player** (fleet standing from phase 0). It is checked when the offer is made and again when it is accepted, because standing can change in between.
    - The receiver keeps the original `observed_at` and gets `source: shared` with the giving captain’s name (the account display name for unnamed captains).
    - A sale moves silver between the two captains' purses through the ledger, with an idempotent command key. The seller's own book is unchanged.
    - **Limits against mule accounts** ([decided](#answers-2026-12-17)), in `market-book.json`: a maximum price per note (`noteMaxPriceMinor`), a maximum number of notes **sold** per player per UTC day (`notesSoldPerDay`, default 10) and a maximum number **bought** per player per UTC day (`notesBoughtPerDay`, default 10). Giving a note for free has no silver limit. Every sale writes an audit event so administrators can spot a pattern.

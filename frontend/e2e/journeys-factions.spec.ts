@@ -3,7 +3,7 @@ import { expect, test } from './support/lab';
 
 test.use({ viewport: { width: 1100, height: 720 } });
 
-test('a merchant captain can hail a hostile pirate, report the ship and keep the reward after reload', async ({
+test('a neutral captain can hail a hostile pirate, report the ship and keep the reward after reload', async ({
   page,
 }) => {
   await page.addInitScript(() => {
@@ -12,24 +12,24 @@ test('a merchant captain can hail a hostile pirate, report the ship and keep the
   await page.goto('/?quality=low');
   const nearby = page.getByRole('button', { name: /Nearby ships.*Pirates/ });
   const dialog = page.getByRole('dialog', { name: 'Nearby ships' });
-  const standing = dialog.getByRole('region', { name: 'Your faction' });
+  const standing = dialog.getByRole('region', { name: 'Fleet standing' });
   const confirm = dialog.getByRole('button', { name: 'Confirm signal' });
   await nearby.click({ timeout: 120000 });
   await expect(dialog).not.toContainText('Challenging you');
-  await expect(standing).toContainText('Merchants · Neutral');
+  await expect(standing).toContainText('Fleet standing · Neutral');
   await dialog.getByRole('button', { name: /^Pirates ·/ }).click();
   await dialog
     .getByRole('button', { name: /NPC · Pirates/ })
     .first()
     .click();
   await dialog.getByRole('button', { name: 'Hail', exact: true }).click();
-  await expect(dialog.getByRole('status')).toContainText('guild');
+  await expect(dialog.getByRole('status')).toContainText('stranger');
   await expect(dialog).toContainText('Hostile · Refuses trade information');
   await expect(dialog.getByTestId('hail-card')).toHaveCount(0);
-  await expect(dialog.getByRole('button', { name: /Sell convoy route/ })).toHaveCount(0);
+  await expect(dialog.getByRole('button', { name: /Sell convoy route/ })).toBeVisible();
   await expect(dialog).not.toContainText('Patrol ·');
   await dialog.getByRole('button', { name: /Report pirate/ }).click();
-  await expect(dialog).toContainText('New standing · Merchants · Neutral · +15');
+  await expect(dialog).toContainText('New fleet standing · Merchants · +15');
   await dialog.getByRole('button', { name: 'Cancel' }).click();
   await expect(standing).toContainText('6 paid signals');
   await dialog.getByRole('button', { name: /Report pirate/ }).click();
@@ -73,7 +73,7 @@ test('demanding tribute reverses both crews’ responses while the dialog is ope
   await expect(card).toContainText('Prices');
   await dialog.getByRole('button', { name: /Demand tribute/ }).click();
   await dialog.getByRole('button', { name: 'Confirm signal' }).click();
-  await expect(dialog.getByRole('region', { name: 'Your faction' })).toContainText('Pirates');
+  await expect(dialog.getByRole('region', { name: 'Fleet standing' })).toContainText('Pirates');
   await expect(card).toHaveCount(0);
   await expect(news).toHaveCount(0);
   await expect(dialog).not.toContainText('Passage ·');
