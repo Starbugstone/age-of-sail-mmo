@@ -742,7 +742,7 @@ it('rounds out the swell trough without adding mean height or energy', () => {
 it('limits the local bow wave by speed and beam and removes it when stopped', () => {
   expect(bowRise(0, 9)).toBe(0);
   expect(bowRise(1.85, 9)).toBeGreaterThan(0.09);
-  expect(bowRise(4, 9)).toBeCloseTo((16 * 0.32) / (2 * 9.81));
-  expect(bowRise(14, 5)).toBeCloseTo(0.3);
-  expect(bowRise(14, 11)).toBe(0.48);
+  expect(bowRise(4, 9)).toBeCloseTo((16 * 0.95) / (2 * 9.81));
+  expect(bowRise(14, 5)).toBeCloseTo(0.65);
+  expect(bowRise(14, 11)).toBe(1.15);
 });
