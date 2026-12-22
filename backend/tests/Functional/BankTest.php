@@ -172,8 +172,8 @@ final class BankTest extends WebCase
         $market = $c->get(MarketService::class);
         self::assertSame(1, $c->get(FleetBank::class)->portRank);
         self::assertCount(32, $roster->homePorts());
-        foreach ([-50, 50] as $rep) {
-            $user = $this->user($rep < 0 ? 'Pirate' : 'Merchant');
+        foreach (['Pirate' => -50, 'Neutral' => 0, 'Merchant' => 50] as $name => $rep) {
+            $user = $this->user($name);
             $uid = (int) $user->getId();
             $id = $roster->ensureActive($uid);
             $actor = Actor::captain($uid, $id);

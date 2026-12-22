@@ -2,6 +2,7 @@ import terms from '@shared/data/economy/factions.json';
 import { hails } from '@shared/data/world/mediterranean/merchants.json';
 import { inSentence, phrase } from './dialogue';
 import { fnv1a32 } from './fishing';
+import { hostile, type Side } from './factions';
 import { company, type Faction } from './fleet';
 import type { Vec2 } from '@aos/contracts';
 import { distance, loadedCoast, ports } from './geography';
@@ -35,12 +36,12 @@ export function allowsChallenge(pos: Vec2, coast = loadedCoast()) {
 }
 
 // A challenge is a signal from an armed crew. Other human captains are outside this system.
-export function challengeTarget(source: Contact, nearby: readonly Contact[], player?: Faction) {
+export function challengeTarget(source: Contact, nearby: readonly Contact[], player?: Side) {
   const flag = source.passage?.faction;
   if (source.kind !== 'NPC' || !flag || !company(-source.id).armed) return;
   let closest = terms.challengeRangeM;
   let target: Contact | 'you' | undefined;
-  if (player && player !== flag && source.range <= closest) {
+  if (player && hostile(flag, player) && source.range <= closest) {
     closest = source.range;
     target = 'you';
   }
@@ -54,16 +55,30 @@ export function challengeTarget(source: Contact, nearby: readonly Contact[], pla
   return target;
 }
 
-// Only allied merchants can give a shared guest a dated market observation.
+// Merchants give news to their own side and to neutral fleets.
 // Guest standing lives in this page, so hostile greetings stay local.
-export function guestMerchantNews(ship: Contact, player: Faction | undefined) {
-  return ship.kind === 'NPC' && ship.passage?.faction === 'Merchants' && player === 'Merchants';
+export function guestMerchantNews(ship: Contact, player: Side | undefined) {
+  return ship.kind === 'NPC' && ship.passage?.faction === 'Merchants' && !!player && !hostile('Merchants', player);
 }
 
 const greetings = new Map(Object.entries(hails));
 
 // Rivals get no interpolated details, even when asked directly about trade.
-function refusal(faction: Faction, threat: boolean, seed: number) {
+function refusal(faction: Faction, player: Side, threat: boolean, seed: number) {
+  if (player === 'Neutral')
+    return threat
+      ? phrase(seed, [
+          'No friends at your masthead, stranger? Then nobody will miss your purse.',
+          'You sail for nobody, stranger. Heave to and count out your silver!',
+          'Our guns don’t ask whose side you’re on, stranger.',
+          'Pick a side or pay your way, stranger. The guns are run out.',
+        ])
+      : phrase(seed, [
+          'We don’t know you, stranger. You’ll get no word from us.',
+          'Bring us something worth hearing, stranger, and then we’ll talk.',
+          'Friend of the guild or friend of ours? Make up your mind, stranger.',
+          'Sail on, stranger. We talk to our own.',
+        ]);
   if (faction === 'Pirates')
     return threat
       ? phrase(seed, [
@@ -94,11 +109,12 @@ function refusal(faction: Faction, threat: boolean, seed: number) {
       ]);
 }
 
-export function npcReply(ship: Contact, player: Faction | undefined, trade: boolean, exposed: boolean) {
+export function npcReply(ship: Contact, player: Side | undefined, trade: boolean, exposed: boolean) {
   const trip = ship.passage;
   if (!player || ship.kind !== 'NPC' || !trip || ship.range > terms.rangeM) return '';
   const seed = fnv1a32(`${ship.id}/${trip.departedAt ?? 0}`);
-  if (player !== trip.faction) return `“${refusal(trip.faction, company(-ship.id).armed && exposed, seed)}”`;
+  if (hostile(trip.faction, player))
+    return `“${refusal(trip.faction, player, company(-ship.id).armed && exposed, seed)}”`;
   if (!trade) return `“${phrase(seed, greetings.get(trip.role) ?? ['Fair winds, Captain.'])}”`;
   if (trip.faction === 'Pirates') {
     const watch =

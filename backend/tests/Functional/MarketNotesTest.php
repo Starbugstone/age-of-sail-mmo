@@ -83,10 +83,21 @@ final class MarketNotesTest extends WebCase
         $snapshot['grain'] = $grain;
         $book->write((int) $seller->userId, self::PORT, self::NOW + 2, 'hail', 'Swift', $snapshot);
         $order = $this->offer($seller);
-        $this->db()->update('fleet_standing', ['reputation' => -1], ['user_id' => $seller->userId]);
-        $this->refused('note_faction', fn () => $this->offer($seller));
-        $this->refused('note_faction', fn () => $accept($u, $id, $order));
-        $this->db()->update('fleet_standing', ['reputation' => 0], ['user_id' => $seller->userId]);
+        $stand = function (int $sellerScore, int $buyerScore) use ($seller, $u): void {
+            $this->db()->update('fleet_standing', ['reputation' => $sellerScore], ['user_id' => $seller->userId]);
+            $this->db()->update('fleet_standing', ['reputation' => $buyerScore], ['user_id' => $u]);
+        };
+        // A neutral fleet deals with either side. Only Merchants and Pirates refuse each other.
+        foreach ([[-15, 0], [0, -15], [15, 0], [0, 15], [-14, 14], [0, 0]] as $scores) {
+            $stand(...$scores);
+            $order = $this->offer($seller);
+        }
+        foreach ([[-15, 15], [15, -15]] as $scores) {
+            $stand(...$scores);
+            $this->refused('note_faction', fn () => $this->offer($seller));
+            $this->refused('note_faction', fn () => $accept($u, $id, $order));
+        }
+        $stand(0, 0);
         self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE counterparty LIKE 'note:%'"));
         $receipt = $accept($u, $id, $order);
         self::assertSame($receipt, $accept($u, $id, $order));
@@ -275,7 +286,7 @@ final class MarketNotesTest extends WebCase
             $this->db()->delete('market_book_entry', ['account_id' => $actor->userId]);
             $signals = static::getContainer()->get(\App\Faction\SignalService::class);
             $signals->standing((int) $actor->userId, true);
-            $this->db()->update('fleet_standing', ['reputation' => -1], ['user_id' => $actor->userId]);
+            $this->db()->update('fleet_standing', ['reputation' => -15], ['user_id' => $actor->userId]);
             $movement->hail($actor, 1, $target);
             self::assertSame([], $this->book()->entries($actor->userId));
             $this->db()->update('fleet_standing', ['reputation' => 0], ['user_id' => $actor->userId]);

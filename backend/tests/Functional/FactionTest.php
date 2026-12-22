@@ -94,6 +94,40 @@ final class FactionTest extends WebCase
         self::assertSame('captain_unknown', $this->errorCode());
     }
 
+    public function testANeutralFleetLeansEitherWayAndEveryCaptainSeesTheSameStanding(): void
+    {
+        $clock = static::mockTime('2026-12-13 12:00:00 UTC');
+        $user = $this->user('Undecided');
+        $this->client->loginUser($user);
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $first = $roster->commission($user, 'First mate', 'gn-3164603');
+        $this->depositFixture($user, $first);
+        $captains = [$first, $roster->commission($user, 'Second mate', 'gn-3164603')];
+        $standings = function () use ($captains): array {
+            return array_map(function (int $id): mixed {
+                $this->client->request('GET', self::API, server: ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $id]);
+
+                return $this->json()['standing'];
+            }, $captains);
+        };
+        self::assertSame([0, 0], array_column($standings(), 'reputation'));
+        // Each captain acts once, first towards the Pirates and then towards the Merchants.
+        foreach ([['inform', 'Pirates', -10], ['warn', 'Merchants', 0], ['warn', 'Merchants', 10]] as $sequence => [$action, $faction, $expected]) {
+            if ($sequence) {
+                $clock->sleep(181);
+            }
+            $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $captains[$sequence % 2]];
+            $this->postJson('/api/v1/movement/join', self::JOIN, $pin);
+            self::assertResponseIsSuccessful();
+            $target = $this->target($faction, (int) $clock->now()->format('Uv'));
+            $this->postJson(self::API, ['commandId' => 'neutral-signal-00'.$sequence, 'epoch' => $this->json()['epoch'], 'targetId' => $target, 'action' => $action, 'sequence' => $sequence], $pin);
+            self::assertResponseIsSuccessful();
+            [$first, $second] = $standings();
+            self::assertSame($expected, $first['reputation']);
+            self::assertSame($first, $second);
+        }
+    }
+
     #[SkipDatabaseRollback]
     public function testConcurrentCaptainsAdvanceTheFleetOnce(): void
     {
@@ -168,7 +202,7 @@ final class FactionTest extends WebCase
             $this->postJson(self::API, [...$order, ...$bad]);
             self::assertResponseStatusCodeSame(422);
         }
-        $this->postJson(self::API, [...$order, 'targetId' => $this->target('Pirates'), 'action' => 'inform']);
+        $this->postJson(self::API, [...$order, 'targetId' => $this->target('Pirates')]);
         self::assertSame('invalid_signal', $this->errorCode());
         $this->postJson(self::API, [...$order, 'targetId' => -1]);
         self::assertSame('out_of_range', $this->errorCode());

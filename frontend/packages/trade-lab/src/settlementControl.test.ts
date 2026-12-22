@@ -75,7 +75,8 @@ describe('regional settlement control', () => {
   });
 
   it.each([
-    { reputation: 0, faction: 'Merchants' },
+    { reputation: 0, faction: 'Neutral' },
+    { reputation: 15, faction: 'Merchants' },
     { reputation: -25, faction: 'Pirates' },
   ])('allows $faction to dock and trade at both ports regardless of control', ({ reputation, faction }) => {
     const storage = new MemoryStorage();

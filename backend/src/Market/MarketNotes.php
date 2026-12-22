@@ -8,6 +8,7 @@ use App\Audit\AuditLog;
 use App\Audit\AuditType;
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
+use App\Faction\SignalRules;
 use App\Faction\SignalService;
 use App\Movement\MovementService;
 use Doctrine\DBAL\Connection;
@@ -25,7 +26,7 @@ final class MarketNotes
     /** @var array{noteMaxPriceMinor:int,notesSoldPerDay:int,notesBoughtPerDay:int} */
     private array $rules;
 
-    public function __construct(string $sharedDataDir, private readonly Connection $db, private readonly SignalService $signals, private readonly CaptainStore $captains, private readonly MovementService $movement, private readonly MarketService $market, private readonly MarketBook $book, private readonly AuditLog $audit, private readonly MarketActivity $activity, private readonly ClockInterface $clock)
+    public function __construct(string $sharedDataDir, private readonly Connection $db, private readonly SignalService $signals, private readonly SignalRules $factions, private readonly CaptainStore $captains, private readonly MovementService $movement, private readonly MarketService $market, private readonly MarketBook $book, private readonly AuditLog $audit, private readonly MarketActivity $activity, private readonly ClockInterface $clock)
     {
         $this->rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-book.json'), true, 8, JSON_THROW_ON_ERROR);
     }
@@ -72,7 +73,7 @@ final class MarketNotes
                 $owners = [$user, $peer];
                 sort($owners);
                 foreach ($owners as $owner) {
-                    $pirate[$owner] = $this->signals->standing($owner, true)['reputation'] < 0;
+                    $reputation[$owner] = $this->signals->standing($owner, true)['reputation'];
                 }
                 $ids = [$id => $user, $other => $peer];
                 ksort($ids);
@@ -87,8 +88,8 @@ final class MarketNotes
 
                     return $stored['response'];
                 }
-                if ($pirate[$user] !== $pirate[$peer]) {
-                    throw new MarketRefusal('note_faction', 'Only fleets of the same faction can exchange notes.');
+                if ($this->factions->opposed($reputation[$user], $reputation[$peer])) {
+                    throw new MarketRefusal('note_faction', 'A Merchant fleet and a Pirate fleet cannot exchange notes.');
                 }
                 $now = $this->movement->meeting($id, $order['epoch'], $other);
                 $ms = (int) $now->format('Uv');

@@ -2,24 +2,55 @@
 
 ## Mediterranean faction signals
 
-Open **Ships** at the helm, or press **N**. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Crews flying your colours answer hails and share trade news. Rivals answer angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Cancelling a faction signal costs nothing. An armed pirate can separately demand a toll. Captains and guests can exchange greetings but cannot be targeted by faction orders.
+Open **Ships** at the helm, or press **N**. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Merchants share news with Merchant and neutral fleets, pirates only with Pirate fleets. Everyone else answers angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Cancelling a faction signal costs nothing. An armed pirate can separately demand a toll. Captains and guests can exchange greetings but cannot be targeted by faction orders.
 
-Convoy escorts, raiders and prize runners are armed. Each challenges the closest rival in sight within 800 m, including your ship only in isolated water. Your position must be more than 12 km from every port approach and berth and more than 2.5 km from shore. Both boundaries are sheltered. Docked captains and visitors ashore are always safe. You can still hail and report pirates in sheltered water. NPC crews can still challenge one another. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Only an explicit refusal or demand for tribute can start a firefight with an NPC. Other players never become targets.
+Convoy escorts, raiders and prize runners are armed. Escorts treat Pirate fleets as rivals. Raiders and prize runners treat Merchant and neutral fleets as rivals. Each challenges the closest rival in sight within 800 m, including your ship only in isolated water. Your position must be more than 12 km from every port approach and berth and more than 2.5 km from shore. Both boundaries are sheltered. Docked captains and visitors ashore are always safe. You can still hail and report pirates in sheltered water. NPC crews can still challenge one another. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Only an explicit refusal or demand for tribute can start a firefight with an NPC. Other players never become targets.
 
 | Target | Signal | Reputation | Silver |
 | --- | --- | ---: | ---: |
 | Pirate | Report pirate | +15 | 3.00 |
-| Pirate | Sell convoy route (Pirate captains only) | −10 | 1.50 |
-| Merchant | Signal safe passage (Merchant captains only) | +10 | 1.50 |
+| Pirate | Sell convoy route (Pirate and neutral fleets) | −10 | 1.50 |
+| Merchant | Signal safe passage (Merchant and neutral fleets) | +10 | 1.50 |
 | Merchant | Demand tribute | −15 | 3.00 |
 
-All captains on your account share one faction, reputation, daily reward limit and both cooldowns. Only the captain who sends the signal receives the silver. You start with the Merchants at 0. A negative score joins the Pirates. Demand tribute to lose standing. Report pirates to regain it. Both orders work from either side. Return to 0 to switch back. At +25, **Guide the convoy** replaces Signal safe passage and pays 5 silver. At −25, **Broker a prize** replaces Sell convoy route and pays 5 silver. The premium applies from your next signal and lasts while you keep the faction's trust. Reputation stops at ±100. Your first six signals per UTC day pay silver, then only reputation can change. Wait 30 seconds between orders and three minutes before signalling the same ship again. No signal changes another ship, port ownership, prices or cargo.
+All captains on your account share one faction, reputation, daily reward limit and both cooldowns. Only the captain who sends the signal receives the silver. Every fleet starts [neutral at 0](#fleet-standing-steps). Demand tribute to move towards the Pirates. Report pirates to move towards the Merchants. Both orders work from any side. At +25, **Guide the convoy** replaces Signal safe passage and pays 5 silver. At −25, **Broker a prize** replaces Sell convoy route and pays 5 silver. The premium applies from your next signal and lasts while you keep the faction's trust. Reputation stops at ±100. Your first six signals per UTC day pay silver, then only reputation can change. Wait 30 seconds between orders and three minutes before signalling the same ship again. No signal changes another ship, port ownership, prices or cargo.
 
 The [roster](../shared/data/world/mediterranean/merchants.json) combines original ship names, home ports, twelve crew roles and sail dyes with the game's three existing rigs and painted pirate flag. Each vessel keeps its role and faction when an administrator moves or renames it. Three in every twelve scheduled crews fly pirate colours. Pirates draw names from a separate register. They circle offshore without docking or carrying market deliveries, even after reassignment. The public market carriers keep their existing slots. Solo and shared play use the same [terms](../shared/data/economy/factions.json) and timetables. The solo save keeps standing and the latest receipt with the purse in `maestrale.solo.trade.v1`. Guest play uses page memory only. Neither can transfer earnings to an account.
 
+### Fleet standing steps
+
+Standing belongs to the account, never to one captain. It is one scale from −100 to +100. Below 0 the fleet moves towards the Pirates, above 0 towards the Merchants.
+
+| Reputation | Label | Side |
+| --- | --- | --- |
+| −100 to −25 | Pirates · Trusted | Pirates |
+| −24 to −15 | Pirates | Pirates |
+| −14 to −1 | Neutral · Leaning Pirate | Neutral |
+| 0 | Neutral | Neutral |
+| +1 to +14 | Neutral · Leaning Merchant | Neutral |
+| +15 to +24 | Merchants | Merchants |
+| +25 to +100 | Merchants · Trusted | Merchants |
+
+`member` (15) and `trust` (25) in the [shared terms](../shared/data/economy/factions.json) set the steps. From 0, one report or one demand for tribute joins a side. Signal safe passage and Sell convoy route only make the fleet lean. The two member steps are 30 points apart and the strongest signal moves 15, so a single signal can leave a side but never reach the other one. The server rejects terms that break this rule.
+
+A rule asks for the side, not for the sign of the score:
+
+| Situation | Pirate fleet | Neutral fleet | Merchant fleet |
+| --- | --- | --- | --- |
+| Report pirate, Demand tribute | Yes | Yes | Yes |
+| Signal safe passage | No | Yes | Yes |
+| Sell convoy route | Yes | Yes | No |
+| Merchant crews share news and passages | No | Yes | Yes |
+| Pirate crews share tips | Yes | No | No |
+| Pirate patrols challenge and demand tolls | No | Yes | Yes |
+| Convoy escorts challenge | Yes | No | No |
+| Market notes with other fleets | Pirate, neutral | All | Merchant, neutral |
+
+`hostile` in the shared terms lists the sides each NPC faction treats as rivals. It drives challenges, tolls, refused hails and [offline departure](#offline-departure). [Shared samples](../shared/data/economy/standing-parity.json) check the steps, signals and rivals in PHP and TypeScript. Stored scores keep their value, and no migration is needed.
+
 ### Pirate tolls
 
-A signed-in Merchant at sea has 45 seconds to answer an armed patrol that demands silver. The server checks the same ten nearby ships and the closest rival within 800 m. A live captain can receive a demand while following a plotted course, at anchor or fishing in exposed water. Refusing while still in one of those activities closes the offer without starting a fight. Docking, sailing an offline voyage or joining the Pirates excludes the ship. Guests and solo captains keep the warning alone.
+A signed-in Merchant or neutral fleet's ship at sea has 45 seconds to answer an armed patrol that demands silver. The server checks the same ten nearby ships and the closest rival within 800 m. A live captain can receive a demand while following a plotted course, at anchor or fishing in exposed water. Refusing while still in one of those activities closes the offer without starting a fight. Docking, sailing an offline voyage or joining the Pirates excludes the ship. Guests and solo captains keep the warning alone.
 
 **Pay toll** buys five minutes of safe passage for this captain with that patrol. **Refuse toll** can start an [armed pursuit](npc-combat.md) in open water. If you sail on without answering, the offer expires quietly. A patrol waits three minutes before another attempt after an unanswered or skipped challenge. A patrol that gives chase waits at least a minute beyond the scheduled end of the fight. A merchant sailing closer cannot cancel an existing offer while the patrol remains in sight and in range. Entering shelter prevents new demands. An open demand remains valid until its original deadline while the other eligibility checks still hold. Rejoining in range can restore an open demand with its original deadline.
 
@@ -31,13 +62,13 @@ The [tuning defaults](../shared/data/economy/factions.json) currently offer a to
 
 The [generator](../tools/world/mediterranean/patrols.mjs) places a patrol circle for each pirate off the fairway it watches. Every circuit stays over 100 m from merchant tracks and over 31 m from shore. A route number identifies the water being watched. The original vessel number selects the station on that route. PHP and TypeScript use the same centre, radius, period (1,500 ms per metre of radius) and start time. The server uses this position for visibility, contact and signal range. Deploy the timetable, server and client together. No new database migration is needed.
 
-Both the server and solo game check the access list for each signal against the current reputation before payment. The same policies can be assigned to future zones. `open` admits both factions, `merchantsOnly` requires a nonnegative score and `piratesOnly` requires a negative score. Unknown policies deny access. No current Mediterranean port or sea area is restricted. Future chart previews and server admission checks must use the same policy.
+Both the server and solo game check the access list for each signal against the current reputation before payment. The same policies can be assigned to future zones. `open` admits every side, `merchantsOnly` and `piratesOnly` admit members of one side, and `notPirates` and `notMerchants` also admit neutral fleets. Unknown policies deny access. No current Mediterranean port or sea area is restricted. Future chart previews and server admission checks must use the same policy.
 
 ### Offline departure
 
 **Ships** marks protected ships **under way, offline**. You can follow their course. Hails require a live recipient, and faction orders including tribute require a negative NPC id matched to the server timetable. No shared-sea command boards, damages or loots another player. The island demo's combat and chase are local only.
 
-The helm must be clear of active combat before an offline voyage can begin. For [offline safety](movement-sync.md#offline-safety), the server checks all scheduled ships in the local search before the ten-ship display limit. It uses the fleet's current rival faction, including Merchant crews when the captain flies Pirate colours. The [shared terms](../shared/data/economy/factions.json) set these defaults in priority order.
+The helm must be clear of active combat before an offline voyage can begin. For [offline safety](movement-sync.md#offline-safety), the server checks all scheduled ships in the local search before the ten-ship display limit. It uses the fleet's current rivals: Merchant crews for a Pirate fleet, pirates for a Merchant or neutral fleet. The [shared terms](../shared/data/economy/factions.json) set these defaults in priority order.
 
 | Refusal | Server observation |
 | --- | --- |
@@ -81,7 +112,7 @@ A successful attack or threat blocks both hostile orders against that merchant f
 
 ### Factions
 
-The two demo factions are **Merchants** and **Pirates**. A new captain starts with the Merchants at 0 reputation. A negative score makes the captain a Pirate. At 0 or above the captain belongs to the Merchants, with Neutral standing until the score reaches 25 and Trusted standing from 25 onwards. Sinking or capturing the Red Kestrel earns 15 points per victory, up to 100. For example, a new captain who raids once drops to −25. Two victories bring that score to +5.
+The two demo factions are **Merchants** and **Pirates**. The demo keeps its own score in the local voyage and uses the same [steps](#fleet-standing-steps). A new captain starts neutral at 0, becomes a Pirate at −15, joins the Merchants at +15 and is Trusted from +25. Sinking or capturing the Red Kestrel earns 15 points per victory, up to 100. For example, a new captain who raids once drops to −25 and is a Pirate. Two victories bring that score to +5, which is neutral.
 
 The [demo snapshot](../shared/data/economy/lab-settlement-control.json) gives Velastra to the Merchants and Torre Grigia to the Pirates as examples. Both factions can dock and trade at both ports. Changing your reputation or reloading a voyage never changes the owner. The demo has no player targets or simulated faction wars.
 

@@ -141,7 +141,10 @@ onMounted(() => {
     <p v-for="line in rumours" :key="line">{{ line }}</p>
     <PlacesNamed :ids="[...reports.map((r) => r.port), ...portsNamed([...rumours, ...(seaNews ?? [])])]" />
     <h3>Market notes</h3>
-    <p>Meet at the same quay or within hail range. Only newer entries pass between allies.</p>
+    <p>
+      Meet at the same quay or within hail range. Only newer entries pass. Merchant and Pirate fleets cannot exchange
+      notes with each other.
+    </p>
     <button :disabled="busy" @click="refresh(pending)">{{ pending ? 'Retry command' : 'Refresh offers' }}</button>
     <p role="status">{{ notice }}</p>
     <article v-for="offer in offers" :key="offer.offerId">
