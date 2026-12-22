@@ -163,6 +163,25 @@ describe('a fort that takes provisions', () => {
     expect(helmActions(reading({ pos: fort.approach }), free).map((a) => a.kind)).toEqual(['dock', 'outpost']);
     expect(helmActions(reading({ pos: fort.approach, range: 4000 }), { docked: true, docking: false })).toEqual([]);
   });
+  it('is offered while the pilot eases her onto the last mark, but not on the way there', () => {
+    const { x, z } = fort.approach;
+    const easing = { pos: { x: x + 20, z }, range: 4000, speed: 0.9, target: { x, z }, legs: [{ x, z }] };
+    expect(helmActions(reading(easing), free)).toEqual([action]);
+    const passing: Partial<Reading>[] = [
+      { pos: { x: x + 60, z } },
+      { speed: 1.2 },
+      { sails: 'full' },
+      {
+        legs: [
+          { x, z },
+          { x: x + 900, z },
+        ],
+      },
+      // The server refuses the quay until its own voyage has ended.
+      { voyage: { status: 'sailing', remainingSeconds: 8 } },
+    ];
+    for (const not of passing) expect(helmActions(reading({ ...easing, ...not }), free)).toEqual([]);
+  });
   it('waits until she has stopped in reach with everything stowed', () => {
     const at = { pos: fort.approach, range: 4000 };
     const underway: Partial<Reading>[] = [{ speed: 2 }, { sails: 'reefed' }, { rowing: true }, { anchored: true }];

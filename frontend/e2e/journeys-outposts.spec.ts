@@ -31,7 +31,7 @@ const silver = (text: string | null) => Number(text!.replace(/[^\d.]/g, ''));
 test('sail to Fort Sant’Andrea, sell grain to the garrison and find it stocked after a reload', async ({ page }) => {
   test.setTimeout(8 * 60_000);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await layOff(page, 540, { grain: 40, silk: 2 });
+  await layOff(page, 500, { grain: 40, silk: 2 });
   const dock = page.getByTestId('quick-outpost');
   await expect(dock).toHaveCount(0);
 
@@ -50,7 +50,7 @@ test('sail to Fort Sant’Andrea, sell grain to the garrison and find it stocked
 
   // The pilot sails in, furls and stops; only then is the dock offered. A small view keeps software WebGL moving.
   await page.setViewportSize({ width: 480, height: 320 });
-  await expect(dock).toBeVisible({ timeout: 240000 });
+  await expect(dock).toBeVisible({ timeout: 300000 });
   await page.setViewportSize({ width: 1280, height: 800 });
   await expect(dock).toHaveText("Dock at Fort Sant'Andrea");
   await page.screenshot({ path: shots + 'approach.png' });

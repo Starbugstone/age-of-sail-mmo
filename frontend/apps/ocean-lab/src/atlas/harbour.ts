@@ -1,14 +1,23 @@
+import { distance } from './geography';
 import type { Board } from './markets';
 import { readLook, type CaptainLook } from '../port/appearance';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
+
+/**
+ * Alone at sea the pilot's last metres need not hold up the dock: she drifts them at a crawl for a
+ * quarter of a minute, and mooring ends the course. Online the server ends the voyage itself.
+ */
+const easingIn = ({ target, legs, voyage, pos }: Reading) =>
+  !voyage && !!target && legs.length < 2 && distance(target, pos) < 40;
 
 /** Why the ship cannot dock at the nearest town or, given its range, at an outpost. */
 export function dockingAdvice(ship: Reading, range = ship.range, place = 'the quay') {
   if (ship.anchored) return 'Weigh anchor before docking.';
   if (range >= 475) return `Approach within 475 m of ${place}.`;
   if (ship.recovering) return 'Rowing clear. Wait or cancel to dock.';
-  if (ship.target || ship.voyage?.status === 'sailing') return 'Cancel the pilot or wait for arrival.';
+  if ((ship.target && !easingIn(ship)) || ship.voyage?.status === 'sailing')
+    return 'Cancel the pilot or wait for arrival.';
   if (ship.sails !== 'furled' || ship.rowing) return 'Furl sails and stow oars to dock.';
   if (ship.speed >= 1) return 'Slow below 1 kn to dock.';
   return '';

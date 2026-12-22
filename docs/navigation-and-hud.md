@@ -4,7 +4,7 @@ How the captain steers, plans a route and reads the ship: the compass, minimap a
 
 ## Leaving the berth
 
-A waypoint or active route planned at the berth takes effect on **Undock**. Without an order the ship stays furled. See the [departure test](gameplay-demo.md#planning-before-undocking).
+In solo play **Dock** appears as soon as the pilot has furled, slowed below 1 kn and come within 40 m of her last mark, and docking ends the course. Online it waits until the server has ended the voyage. A waypoint or active route planned at the berth takes effect on **Undock**. Without an order the ship stays furled. See the [departure test](gameplay-demo.md#planning-before-undocking).
 
 ## Compass and charts
 
