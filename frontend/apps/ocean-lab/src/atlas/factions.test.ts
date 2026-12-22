@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest';
+import parity from '@shared/data/economy/standing-parity.json';
 import { hails } from '@shared/data/world/mediterranean/merchants.json';
 import { captainFetch, CAPTAIN_HEADER } from '../account/captainPin';
 import { findTowns } from './directory';
 import {
   admits,
   allegiance,
+  hostile,
+  standingStep,
   playerFaction,
   localStanding,
   neutral,
@@ -36,12 +39,10 @@ function contact(slot: number): Contact {
 const pirate = contact(22);
 
 it('previews the same faction terms as the server, including the premium and standing limits', () => {
-  expect(allegiance(0)).toBe('Merchants · Neutral');
-  expect(allegiance(-1)).toBe('Pirates');
-  expect(allegiance(25)).toBe('Merchants · Trusted');
-  expect(allegiance(-25)).toBe('Pirates · Trusted');
-  expect(signalOffers(neutral, 'Pirates', now)).toMatchObject([{ action: 'report', silverMinor: 300, change: 15 }]);
-  expect(signalOffers({ ...neutral, reputation: -1 }, 'Pirates', now)).toMatchObject([
+  expect(signalOffers({ ...neutral, reputation: 15 }, 'Pirates', now)).toMatchObject([
+    { action: 'report', silverMinor: 300, change: 15 },
+  ]);
+  expect(signalOffers(neutral, 'Pirates', now)).toMatchObject([
     { action: 'report', silverMinor: 300, change: 15 },
     { action: 'inform', silverMinor: 150, change: -10 },
   ]);
@@ -60,18 +61,42 @@ it('previews the same faction terms as the server, including the premium and sta
   });
 });
 
-it('applies the same access rules to zones and cooperative signals on either side of zero', () => {
-  for (const score of [-100, -1, 0, 100]) {
+it('names the same fleet standing steps, signals and rivals as the server', () => {
+  for (const { reputation, side, label, signals, rivals } of parity) {
+    expect(playerFaction(reputation)).toBe(side);
+    expect(standingStep(reputation)).toEqual({ side, label });
+    expect(allegiance(reputation)).toBe(label);
+    const offers = (['Merchants', 'Pirates'] as const).flatMap((crew) =>
+      signalOffers({ ...neutral, reputation }, crew, now).map((offer) => offer.action),
+    );
+    expect(offers).toEqual(signals);
+    expect((['Merchants', 'Pirates'] as const).filter((crew) => hostile(crew, playerFaction(reputation)))).toEqual(
+      rivals,
+    );
+  }
+});
+
+it('never carries a fleet from one side straight into the other with one signal', () => {
+  for (let reputation = -100; reputation <= 100; reputation++) {
+    const before = playerFaction(reputation);
+    for (const crew of ['Merchants', 'Pirates'] as const) {
+      for (const offer of signalOffers({ ...neutral, reputation }, crew, now)) {
+        expect([before, 'Neutral']).toContain(before === 'Neutral' ? 'Neutral' : playerFaction(offer.reputation));
+      }
+    }
+  }
+});
+
+it('applies the same access rules to zones and cooperative signals on every side', () => {
+  for (const score of [-100, -15, -14, 0, 14, 15, 100]) {
     const flag = playerFaction(score);
     expect(admits('open', flag)).toBe(true);
-    expect(admits('piratesOnly', flag)).toBe(score < 0);
-    expect(admits('merchantsOnly', flag)).toBe(score >= 0);
+    expect(admits('piratesOnly', flag)).toBe(score <= -15);
+    expect(admits('merchantsOnly', flag)).toBe(score >= 15);
     expect(admits('unknown', flag)).toBe(false);
   }
   const store = memoryStore();
   const trader = contact(20);
-  expect(() => soloSignal(store, { ...order, action: 'inform' }, [pirate], now)).toThrow('unavailable');
-  expect(store.getItem(soloTradeKey)).toBeNull();
   const demand = { ...order, targetId: trader.id, action: 'menace' as const };
   soloSignal(store, demand, [trader], now);
   const warning = { ...demand, action: 'warn' as const, sequence: 1, commandId: 'refused-warning-01' };
@@ -99,12 +124,38 @@ it('denies trade advice in both directions, including direct requests and missin
   }
 });
 
+it('lets a neutral fleet hear merchants, while pirates turn it away in their own words', () => {
+  const trader = contact(21);
+  expect(guestMerchantNews(trader, 'Neutral')).toBe(true);
+  expect(npcReply(trader, 'Neutral', true, true)).toBe(npcReply(trader, 'Merchants', true, true));
+  for (const exposed of [true, false]) {
+    const reply = npcReply(pirate, 'Neutral', true, exposed);
+    expect(reply).toContain('stranger');
+    expect(reply).not.toContain(pirate.passage!.home);
+  }
+});
+
+it('a neutral captain can take a first solo step in either direction', () => {
+  for (const [target, action, reputation] of [
+    [pirate, 'inform', -10],
+    [contact(20), 'warn', 10],
+  ] as const) {
+    const store = memoryStore();
+    soloSignal(store, { ...order, targetId: target.id, action }, [target], now);
+    expect(localStanding(store).reputation).toBe(reputation);
+    expect(playerFaction(reputation)).toBe('Neutral');
+  }
+});
+
 it('armed crews challenge the nearest rival, including the player, and leave allies alone', () => {
   const raider = { ...pirate, x: 0, z: 0, range: 400 };
   const escort = { ...contact(19), x: 500, z: 0, range: 900 };
   const trader = { ...contact(20), x: 200, z: 0 };
   expect(challengeTarget(raider, [escort], 'Merchants')).toBe('you');
   expect(challengeTarget(raider, [escort, trader], 'Merchants')).toBe(trader);
+  expect(challengeTarget(raider, [escort], 'Neutral')).toBe('you');
+  expect(challengeTarget({ ...escort, range: 400 }, [], 'Neutral')).toBeUndefined();
+  expect(challengeTarget({ ...escort, range: 400 }, [], 'Pirates')).toBe('you');
   expect(challengeTarget(raider, [escort], 'Pirates')).toBe(escort);
   expect(challengeTarget(escort, [trader, raider], 'Merchants')).toBe(raider);
   expect(challengeTarget(escort, [trader], 'Pirates')).toBeUndefined();

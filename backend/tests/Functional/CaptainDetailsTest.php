@@ -91,7 +91,7 @@ final class CaptainDetailsTest extends WebCase
         self::assertCount(4, $crawler->filter('svg.swatch circle[fill^="#"]'), 'Each dye shows the colour the game draws.');
 
         $standing = $this->section($crawler, 'cd-standing-h');
-        self::assertStringContainsString('Merchants · Neutral', $standing);
+        self::assertStringContainsString('Neutral · Leaning Merchant', $standing);
         self::assertStringContainsString('Reputation +10', $standing);
 
         self::assertStringContainsString('Two-masted merchant brig', $this->section($crawler, 'cd-ship-h'));
@@ -117,7 +117,7 @@ final class CaptainDetailsTest extends WebCase
         self::assertStringContainsString('Reputation +10', $this->section($other, 'cd-standing-h'));
         self::assertStringNotContainsString('Signalled safe passage', $this->section($other, 'cd-log-h'));
         $this->client->request('GET', '/account/captains');
-        self::assertSelectorTextContains('body', 'Fleet standing · Merchants · Neutral · Reputation +10');
+        self::assertSelectorTextContains('body', 'Fleet standing · Neutral · Leaning Merchant · Reputation +10');
 
         self::assertSame($before, $this->state($owner), 'Reading the details changes neither the default captain, the ships nor the economy.');
         self::assertSame($second, $roster->active((int) $owner->getId()));
@@ -141,7 +141,8 @@ final class CaptainDetailsTest extends WebCase
         self::assertStringContainsString('Waiting at Naples', $head);
         self::assertStringContainsString('paid at the first trade', $this->section($crawler, 'cd-record-h'));
         self::assertMatchesRegularExpression('/Figure\s*Female/', $this->section($crawler, 'cd-look-h'));
-        self::assertStringContainsString('Merchants · Neutral', $this->section($crawler, 'cd-standing-h'));
+        self::assertStringContainsString('Neutral', $this->section($crawler, 'cd-standing-h'));
+        self::assertStringNotContainsString('Leaning', $this->section($crawler, 'cd-standing-h'));
         self::assertStringContainsString('Reputation 0', $this->section($crawler, 'cd-standing-h'));
         self::assertStringContainsString('Only the admiral receives a starting purse', $this->section($crawler, 'cd-ship-h'));
         self::assertStringContainsString('0 of 120 000 kg used', $this->section($crawler, 'cd-hold-h'));

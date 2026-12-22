@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\Faction\SignalRules;
+
 /** The live browser can sail through danger. Only unattended sailing needs clearance. */
 final class OfflineSafety
 {
@@ -12,7 +14,7 @@ final class OfflineSafety
     private readonly int $challengeM;
     private readonly int $pursuitM;
 
-    public function __construct(string $sharedDataDir, private readonly ChallengeWaters $waters)
+    public function __construct(string $sharedDataDir, private readonly ChallengeWaters $waters, private readonly SignalRules $factions)
     {
         $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
         $this->hostileM = 1000 * Json::float($terms['offlineHostileKm']);
@@ -33,10 +35,9 @@ final class OfflineSafety
     /** @param list<array{observer:Pose,range:float,ship:array{armed:bool,faction:string}}> $fleet */
     public function refusal(array $fleet, int $reputation, ?int $lastChallengeMs, int $now): ?string
     {
-        $ally = $reputation < 0 ? 'Pirates' : 'Merchants';
         $reason = null;
         foreach ($fleet as $other) {
-            if ($other['ship']['faction'] === $ally || $other['range'] > $this->hostileM) {
+            if (!$this->factions->hostile($other['ship']['faction'], $reputation) || $other['range'] > $this->hostileM) {
                 continue;
             }
             if (null === $reason && !$this->waters->allows($other['observer'])) {

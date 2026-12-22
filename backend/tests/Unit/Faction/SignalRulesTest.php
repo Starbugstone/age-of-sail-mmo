@@ -94,10 +94,12 @@ final class SignalRulesTest extends TestCase
 
     public function testAccessFollowsStandingAndUnknownPoliciesDenyEntry(): void
     {
-        foreach ([-100, -1, 0, 100] as $score) {
+        foreach ([-100, -15, -14, 0, 14, 15, 100] as $score) {
             self::assertTrue($this->rules->admits('open', $score));
-            self::assertSame($score < 0, $this->rules->admits('piratesOnly', $score));
-            self::assertSame($score >= 0, $this->rules->admits('merchantsOnly', $score));
+            self::assertSame($score <= -15, $this->rules->admits('piratesOnly', $score));
+            self::assertSame($score >= 15, $this->rules->admits('merchantsOnly', $score));
+            self::assertSame($score > -15, $this->rules->admits('notPirates', $score));
+            self::assertSame($score < 15, $this->rules->admits('notMerchants', $score));
             self::assertFalse($this->rules->admits('unknown', $score));
         }
     }
@@ -134,6 +136,8 @@ final class SignalRulesTest extends TestCase
         foreach ([
             ['Pirates', 'report', -5, 10, 300],
             ['Merchants', 'menace', 0, -15, 300],
+            ['Merchants', 'warn', 0, 10, 150],
+            ['Pirates', 'inform', 0, -10, 150],
             ['Merchants', 'warn', 24, 34, 150],
             ['Merchants', 'warn', 25, 35, 500],
             ['Pirates', 'inform', -25, -35, 500],

@@ -30,17 +30,32 @@ export const hailRange = terms.rangeM;
 export const paidRemaining = (s: Standing, now: number) =>
   terms.paidPerDay - (day(s.appliedAtMs) === day(now) ? s.paid : 0);
 
-export function playerFaction(score: number): Faction {
-  return score < 0 ? 'Pirates' : 'Merchants';
+/** The side a whole fleet belongs to. Between the two member steps it belongs to neither. */
+export type Side = Faction | 'Neutral';
+
+// Mirror Faction/SignalRules: standing-parity.json checks both.
+export function playerFaction(score: number): Side {
+  if (score <= -terms.member) return 'Pirates';
+  return score >= terms.member ? 'Merchants' : 'Neutral';
 }
 
-export function admits(access: string, faction: Faction) {
-  return Object.hasOwn(terms.access, access) && terms.access[access as keyof typeof terms.access].includes(faction);
+export function standingStep(score: number): { side: Side; label: string } {
+  const side = playerFaction(score);
+  if (side !== 'Neutral') return { side, label: side + (Math.abs(score) >= terms.trust ? ' · Trusted' : '') };
+  return { side, label: side + (score ? ` · Leaning ${score < 0 ? 'Pirate' : 'Merchant'}` : '') };
 }
 
-export function allegiance(score: number) {
-  if (score < 0) return score <= -terms.trust ? 'Pirates · Trusted' : 'Pirates';
-  return score >= terms.trust ? 'Merchants · Trusted' : 'Merchants · Neutral';
+export const allegiance = (score: number) => standingStep(score).label;
+
+export function admits(access: string, side: Side) {
+  const sides: Record<string, string[]> = terms.access;
+  return Object.hasOwn(sides, access) && sides[access]!.includes(side);
+}
+
+/** Whether NPC crews of a faction treat this fleet as a rival: challenges, tolls and refused news. */
+export function hostile(crew: Faction, side: Side) {
+  const rivals: string[] = terms.hostile[crew];
+  return rivals.includes(side);
 }
 
 export function signalOffers(s: Standing, faction: Faction, now: number) {
