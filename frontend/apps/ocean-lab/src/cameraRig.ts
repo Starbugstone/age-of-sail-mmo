@@ -3,6 +3,8 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import { angleDelta, clamp, type QualityPreset, type ShipVisualSpec, type Vec2 } from '@aos/contracts';
 import { fleet } from '@aos/trade-lab';
+import { CameraDirector, type Steerable } from './cameraDirector';
+import { OrbitAxis } from './orbitFeel';
 
 const CLOSE_RADIUS_M = 38;
 const FAR_RADIUS_M = 650;
@@ -57,12 +59,18 @@ function ease(t: number) {
   return t * t * (3 - 2 * t);
 }
 
+/** The view stands a little off the wake, so the masts never hide the way ahead. */
+export const ASTERN_ORBIT = 0.14;
+/** Tilt range about the eye height each zoom gives, radians: down onto the deck, up to the sky. */
+const TILT_DOWN = -0.62;
+const TILT_UP = 0.34;
+
 /**
  * One continuous zoom from close chase to elevated tactical view (concept art: close, medium, far
  * are one camera). Follows the logical horizontal position, ignores hull pitch/roll so the horizon
  * stays stable, and only lightly follows heave.
  */
-export class CameraRig {
+export class CameraRig implements Steerable {
   readonly camera: ArcRotateCamera;
   // Positive travel scales the radius, negative travel scales the viewing window at 38 m.
   private gestureZoom = SAILING_ZOOM;
@@ -107,6 +115,54 @@ export class CameraRig {
 
   /** User orbit offset around the ship, radians. */
   orbitOffset = 0;
+  /** User tilt from the zoom's own angle, radians, positive towards the horizon and the sky. */
+  tilt = 0;
+  /** Metres the view trails along the course while the ship gathers way. Presentation only. */
+  trailM = 0;
+  readonly director = new CameraDirector(this);
+  private readonly yawAxis = new OrbitAxis();
+  private readonly tiltAxis = new OrbitAxis();
+  get alpha(): number {
+    return this.camera.alpha;
+  }
+
+  /** The hand is on the view: stop any glide or camera move at once. */
+  grab(): boolean {
+    const running = !!(this.yawAxis.velocity || this.tiltAxis.velocity);
+    this.yawAxis.velocity = this.tiltAxis.velocity = 0;
+    this.director.yield();
+    return running;
+  }
+
+  /** A drag of the view, radians. */
+  orbit(yawRad: number, tiltRad: number): void {
+    this.orbitOffset += yawRad;
+    this.yawAxis.push(yawRad);
+    const tilt = clamp(this.tilt + tiltRad, TILT_DOWN, TILT_UP);
+    this.tiltAxis.push(tilt - this.tilt);
+    this.tilt = tilt;
+  }
+
+  /** The hand let go at this speed, radians per second. */
+  fling(yawRadS: number, tiltRadS: number): void {
+    if (this.reducedMotion) return;
+    this.yawAxis.velocity = yawRadS;
+    this.tiltAxis.velocity = tiltRadS;
+  }
+
+  nudge(yawRad: number, zoom: number, tiltRad: number): void {
+    this.orbitOffset += yawRad;
+    this.camera.alpha += yawRad;
+    this.tilt = clamp(this.tilt + tiltRad, TILT_DOWN, TILT_UP);
+    this.gestureZoom = clamp(this.gestureZoom + zoom, this.minZoom, 1);
+    this.wheelTarget = clamp(this.wheelTarget + zoom, this.minZoom, 1);
+  }
+
+  /** Bring the view back behind the ship, level. */
+  recentre(headingRad: number): void {
+    this.grab();
+    this.director.play({ bearing: headingRad - ASTERN_ORBIT, tilt: 0, seconds: 0.9 });
+  }
   /** Turn with the ship's heading (`cameraFollowsHeading`). Off, the yaw holds where it is. */
   followHeading = true;
   reducedMotion = false;
@@ -141,6 +197,7 @@ export class CameraRig {
       'wheel',
       (e) => {
         e.preventDefault();
+        this.director.yield();
         const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.clientHeight : 1);
         this.wheelTarget = clamp(Math.max(this.minZoom, this.wheelTarget) + pixels * 0.0008, this.minZoom, 1);
       },
@@ -151,12 +208,18 @@ export class CameraRig {
   pinchZoom(factor: number): void {
     // Keep the distance under the fingers proportional throughout a pinch.
     if (!Number.isFinite(factor) || factor <= 0) return;
+    this.director.yield();
     const start = Math.max(this.minZoom, this.gestureZoom);
     this.gestureZoom = this.wheelTarget = clamp(start + Math.log(factor) / Math.log(RADIUS_RATIO), this.minZoom, 1);
   }
 
   /** Wheel notches arrive in jumps. Ease across the intermediate detail levels even on a paused sea. */
   advanceZoom(frameSec: number): void {
+    this.director.step(frameSec);
+    if (this.yawAxis.velocity || this.tiltAxis.velocity)
+      this.orbit(this.yawAxis.glide(frameSec), this.tiltAxis.glide(frameSec));
+    this.camera.alpha += this.yawAxis.step(frameSec);
+    this.tiltAxis.step(frameSec);
     // Temporarily return to chase for tracked shots. The first gesture there starts at chase.
     const goal = Math.max(this.minZoom, this.wheelTarget);
     const gap = goal - this.gestureZoom;
@@ -250,14 +313,22 @@ export class CameraRig {
 
     this.heave += (heaveM - this.heave) * (1 - Math.exp(-dtSec / (this.reducedMotion ? 3 : 1.2)));
     this.target.set(shipX, lift + this.heave * (this.reducedMotion ? 0.1 : 0.35), shipZ);
+    if (this.trailM && !this.reducedMotion) {
+      const trail = this.trailM * this.sailingFocus;
+      this.target.x -= Math.sin(headingRad) * trail;
+      this.target.z -= Math.cos(headingRad) * trail;
+    }
 
     // Behind the ship: camera offset = -forward. ArcRotate position = (cos α sin β, cos β, sin α sin β).
     const behind = Math.atan2(-Math.cos(headingRad), -Math.sin(headingRad));
     // Hold the yaw the camera has now, so handing the helm to a pilot or zooming out never snaps the view.
     if (this.followHeading) this.heldYaw = null;
-    else this.heldYaw ??= this.snapNext ? behind : this.camera.alpha - this.orbitOffset;
+    else this.heldYaw ??= this.snapNext ? behind : this.camera.alpha - this.orbitOffset + this.yawAxis.lead;
     const yaw = this.heldYaw ?? behind;
-    let desiredAlpha = watchBearing === undefined ? yaw + this.orbitOffset : -Math.PI / 2 - watchBearing;
+    // The hand's own part of the turn is shown by its axis (advanceZoom), not by this slower follow.
+    if (this.snapNext) this.yawAxis.lead = this.tiltAxis.lead = 0;
+    let desiredAlpha =
+      watchBearing === undefined ? yaw + this.orbitOffset - this.yawAxis.lead : -Math.PI / 2 - watchBearing;
     const boarding = !!boardSide && !this.reducedMotion;
     if (boardSide) this.rail = boardSide;
     this.boardingFocus += (Number(boarding) - this.boardingFocus) * (this.snapNext ? 1 : 1 - Math.exp(-dtSec * 1.65));
@@ -300,6 +371,12 @@ export class CameraRig {
     this.camera.alpha += d * turn;
     this.camera.beta = beta;
     this.camera.radius = radius;
+    const tilt = (this.tilt - this.tiltAxis.lead) * this.sailingFocus;
+    // Keep the eye clear of the crests however far up the captain looks.
+    if (tilt) {
+      const floor = clamp((2.5 + this.significantHeightM - this.target.y) / radius, -1, 1);
+      this.camera.beta = Math.min(beta + tilt, Math.max(beta, Math.acos(floor)));
+    }
     // A cancelled cast has no haul animation to ease the camera home.
     const tow = tracking || this.reducedMotion ? 0 : this.towSpread;
     this.towFocus = Math.max(tow, this.towFocus * (1 - turn));
