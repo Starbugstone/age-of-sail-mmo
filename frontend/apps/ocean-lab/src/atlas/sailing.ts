@@ -1136,11 +1136,12 @@ export async function sail(
           dispatch(sea.merchants, at);
           syncGear(sea, at);
         },
-        onJoin(plan, current, surveyAtJoin) {
+        onJoin(plan, current, surveyAtJoin, order) {
           epoch = plan.epoch;
           if (surveyAtJoin) survey(surveyAtJoin);
           const { x, z, h, v } = current;
-          helm.sails = plan.intent?.sails ?? 'furled';
+          // A lease lost while the tab slept starts a new plan with furled sails. Keep what the captain set.
+          helm.sails = order?.sails ?? plan.intent?.sails ?? 'furled';
           sim.reset({
             pos: { x, z },
             headingRad: h,
@@ -1150,7 +1151,7 @@ export async function sail(
             sails: helm.sails,
             sailFill: 0,
           });
-          sim.setRowing(plan.intent?.rowing ?? false);
+          sim.setRowing(order?.rowing ?? plan.intent?.rowing ?? false);
           joined = true;
           forceSnap = true;
         },

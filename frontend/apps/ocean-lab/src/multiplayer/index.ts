@@ -87,7 +87,8 @@ export interface MultiplayerHost {
   onDuel?(duel: Duel | undefined, at: number, plan: MovementPlan, opponent?: MovementPlan): void;
   onHullContact?(): void;
   placeShips?(samples: RemoteSample[]): RemoteSample[];
-  onJoin?(plan: MovementPlan, current: TrajectoryPose, condition?: HullCondition): void;
+  /** `order`: after an automatic re-join, the helm order this tab gave last and is about to repeat. */
+  onJoin?(plan: MovementPlan, current: TrajectoryPose, condition?: HullCondition, order?: HelmOrder): void;
   onState?(state: SyncState): void;
   /** A voyage reported by a join, a sync or a voyage command; null when there is none. */
   onVoyage?(voyage: VoyageReport | null, source: VoyageSource): void;
@@ -208,7 +209,12 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       // A new epoch starts a new intent sequence: give the helm's order again.
       if (plan.epoch !== orderEpoch) {
         // A resumed voyage starts its plan at a checkpoint up to one step in the past.
-        host.onJoin?.(plan, evaluatePlan(plan, client.serverNow()), joined?.condition);
+        host.onJoin?.(
+          plan,
+          evaluatePlan(plan, client.serverNow()),
+          joined?.condition,
+          client.waitingOrder ?? undefined,
+        );
         orderEpoch = plan.epoch;
         lastOrder = null;
       }
@@ -236,9 +242,23 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   }
 
   const onVisibility = (): void => client.setHidden(document.hidden);
-  const onPageHide = (): void => void client.leave();
+  const onWake = (): void => client.wake();
+  let leftWithPage = false;
+  const onPageHide = (): void => {
+    leftWithPage = client.isActive();
+    void client.leave();
+  };
+  // Back and forward can restore this very page, with the ship it left on the way out.
+  const onPageShow = (event: PageTransitionEvent): void => {
+    if (event.persisted && leftWithPage) client.join(host.sceneId, host.hullId);
+    leftWithPage = false;
+  };
   document.addEventListener('visibilitychange', onVisibility);
+  // Chrome freezes a tab left in the background and thaws it with this event.
+  document.addEventListener('resume', onWake);
+  window.addEventListener('online', onWake);
   window.addEventListener('pagehide', onPageHide);
+  window.addEventListener('pageshow', onPageShow);
   client.setHidden(document.hidden);
   showState();
   client.join(host.sceneId, host.hullId);
@@ -378,7 +398,10 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       disposed = true;
       for (const off of unsubscribe) off();
       document.removeEventListener('visibilitychange', onVisibility);
+      document.removeEventListener('resume', onWake);
+      window.removeEventListener('online', onWake);
       window.removeEventListener('pagehide', onPageHide);
+      window.removeEventListener('pageshow', onPageShow);
       void client.leave();
       roster.clear();
       fleet.dispose();
