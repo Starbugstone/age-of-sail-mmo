@@ -230,6 +230,8 @@ export class SyncClient {
   private pollBaseMs = 0;
   private failures = 0;
   private retryAtMs = Number.NEGATIVE_INFINITY;
+  /** Set by `wake` while a request is out: if that one fails, the next follows at once. */
+  private retrySoon = false;
 
   private leaving: { epoch: number | null; done: () => void } | null = null;
   private leavePromise: Promise<void> | null = null;
@@ -398,10 +400,32 @@ export class SyncClient {
     this.pump();
   }
 
-  /** Slow the polls down while the tab is hidden. Becoming visible polls as soon as one is due. */
+  /** The helm order that will be sent next: after a re-join, the one the player last gave. */
+  get waitingOrder(): HelmOrder | null {
+    return this.pendingOrder;
+  }
+
+  /**
+   * Slow the polls down while the tab is hidden. Becoming visible polls as soon as one is due and
+   * drops any wait left over from failures while nobody was looking.
+   */
   setHidden(hidden: boolean): void {
     if (this.hidden === hidden) return;
     this.hidden = hidden;
+    if (hidden) this.pump();
+    else this.wake();
+  }
+
+  /**
+   * The player or the network is back: try again now. A sleeping tab or a computer waking up has
+   * often failed several times, and the ship stands still until the client is live again.
+   */
+  wake(): void {
+    if (!this.isActive()) return;
+    this.failures = 0;
+    this.retryAtMs = Number.NEGATIVE_INFINITY;
+    // A request sent before the pause may still fail on a dead connection.
+    this.retrySoon = this.inFlight;
     this.pump();
   }
 
@@ -849,6 +873,7 @@ export class SyncClient {
 
   private markReachable(): void {
     this.failures = 0;
+    this.retrySoon = false;
     this.retryAtMs = Number.NEGATIVE_INFINITY;
     this.setState('live');
   }
@@ -863,7 +888,10 @@ export class SyncClient {
     let delay = Math.min(this.tuning.pollMs * 2 ** this.failures, this.maxBackoffMs);
     const leaseLeftMs = this.leaseRetryWindowMs();
     if (leaseLeftMs !== null) delay = Math.min(delay, Math.max(leaseLeftMs, MIN_RETRY_MS));
-    this.failures += 1;
+    if (this.retrySoon) {
+      this.retrySoon = false;
+      delay = MIN_RETRY_MS;
+    } else this.failures += 1;
     this.retryAtMs = this.deps.now() + delay;
     this.setState('reconnecting');
     this.errorListeners.emit(error);
@@ -880,9 +908,10 @@ export class SyncClient {
   }
 
   /**
-   * The server no longer has this session. Join again with the same scene and hull, but only
-   * after the usual backoff: a join takes control from any other tab, so it must not be fired
-   * the instant a request is refused, nor in a loop.
+   * The server no longer has this session. Join again with the same scene and hull. A plain join
+   * takes control from any other tab, so it waits for the usual backoff. A join that names the
+   * epoch it resumes cannot: the server refuses it if another tab has joined since, so the first
+   * one follows at once. A join that is itself refused always backs off, so this never loops.
    */
   private rejoin(request: Request, error: SyncError): void {
     // The helm's last order must survive the new epoch, which starts with furled sails. Not
@@ -892,6 +921,11 @@ export class SyncClient {
     this.lastOrder = null;
     this.needJoin = true;
     if (this.currentEpoch !== null && this.currentEpoch >= 1) this.resumeEpoch = this.currentEpoch;
+    if (request.kind !== 'join') {
+      // The server answered, so failures from before no longer count.
+      this.failures = 0;
+      this.retrySoon = this.joinId !== null && this.resumeEpoch !== null;
+    }
     this.fail({ ...request, intent: null }, error);
   }
 
