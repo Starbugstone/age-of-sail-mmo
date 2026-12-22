@@ -64,7 +64,7 @@ One plate always shows the side the whole fleet is on, with its number, and the 
 - **The panel.** Selecting the plate shows the named step, the scale from pirates to merchants with the neutral stretch marked, what moves it, the exact purse and, once the captain has opened the bank, the last balance seen. Standing belongs to the fleet. The purse belongs to this captain alone ([captains](captains.md)). Escape closes the panel before the window under it.
 - **Changes.** The difference takes the place of the unit for 4.5 seconds, with an arrow for its direction, and is announced once to screen readers. Reduced motion drops the fade.
 
-Both numbers are for display only, and the server still decides every order. Standing arrives with the movement sync. `usePurse.ts` reads the purse from replies the game already asks for: market boards, the hold, the bank and tolls. It requests `GET /api/v1/captain/inventory` on joining, on docking, after an order whose reply has no purse, after a toll or a hunt's result, and on returning to the tab after ten seconds. Requests close together become one, and there is no timer. A page read while an order was under way is dropped and asked for again. A solo voyage reads its own save after each write.
+Both numbers are for display only, and the server still decides every order. Standing arrives with the movement sync. `usePurse.ts` reads the purse from replies the game already asks for: market and outpost boards, the hold, the bank and tolls. It requests `GET /api/v1/captain/inventory` on joining, on docking, after an order whose reply has no purse, after a toll or a hunt's result, and on returning to the tab after ten seconds. Requests close together become one, and there is no timer. A page read while an order was under way is dropped and asked for again. A solo voyage reads its own save after each write.
 
 ## Sound
 
@@ -86,8 +86,10 @@ The game sets the mix before the first gesture starts Web Audio. A slider previe
 The rules above describe the island fixture. The Mediterranean game follows the same layout principles with its own components in `frontend/apps/ocean-lab/src/atlas`.
 
 - `SeaToolbar.vue` holds **Menu**, **Cargo** (I), **Ships** (N) and **Market book** (B). `HelmKeys.vue` lists every key in the menu.
-- `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change.
+- `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change. An [outpost](economy.md#outpost-provisions) in reach adds its own dock button after the town's, and gets the same advice when no town is near.
 - The chart's side panel reads from top to bottom: the course (`CourseCard.vue`), the place chosen, then the ports or the pins.
 - `ChartLayers.vue` chooses what the chart draws: pins, known markets, food shortages, fishing grounds, villages, shore sites, and lights and landmarks. `sights.ts` places the landmark marks: from a 700 km view inwards, beside a port's name and never on it, lighthouses first, with their own names from 90 km. Coloured price marks always carry a text age in the lists.
+- A place that takes provisions carries a small badge on its mark: a sack, `!` when it was short at the last visit, a tick when it was well stocked. The mark's label, the place card and the name over the sea view say the same in words.
+- `OutpostVisit.vue` is the window of a docked outpost. It uses the trade desk's styles and the quantity control shared with the order slip (`QuantityPicker.vue`). On a phone the sale sits under the list in one scrolling column.
 - Escape goes back one step before it closes the chart.
 - Every town name carries `TownPin.vue`. Use `PlacesNamed.vue` under a text that names several towns.

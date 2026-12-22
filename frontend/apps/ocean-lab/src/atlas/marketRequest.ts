@@ -1,6 +1,7 @@
 import type { DuelOrder, KrakenOrder } from '@aos/net-sync';
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import type { SignalOrder } from './factions';
+import type { ProvisionOrder } from './outpostStores';
 import type { RepairOrder } from './repairs';
 import type { History } from './priceHistory';
 import { parseLeads, type LeadBook } from './tradeLeads';
@@ -52,6 +53,7 @@ type Outgoing =
   | Order
   | Refit
   | RepairOrder
+  | ProvisionOrder
   | SignalOrder
   | KrakenOrder
   | DuelOrder

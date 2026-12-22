@@ -64,6 +64,7 @@ final class MovementService
         private readonly \App\Market\FishingBoats $boats,
         private readonly \App\Market\SupplyWeather $weather,
         private readonly Repairs $repairs,
+        private readonly \App\Market\OutpostStore $outposts,
     ) {
     }
 
@@ -205,21 +206,27 @@ final class MovementService
     public function dock(Actor $actor, int $epoch, string $port): array
     {
         $this->guardGuestPlay($actor);
-        $quay = $this->world->settlement($port)['quay'] ?? throw MovementException::of('not_at_quay');
-        $change = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay, $port): int {
+        // An outpost has no quay: the ship lies off where she stopped and her boat goes in.
+        $outpost = $this->outposts->rules->find($port);
+        if (null !== $outpost && null !== $this->outposts->rules->closed($port)) {
+            throw MovementException::of('outpost_closed');
+        }
+        $quay = $this->world->settlement($port)['quay'] ?? $outpost['approach'] ?? throw MovementException::of('not_at_quay');
+        $change = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay, $port, $outpost): int {
             $now = $this->now();
             $ship = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
             $this->duels->disengage($ship, $now);
             $this->claim($ship, $epoch, $now);
             $pose = $ship['plan']->evaluate(min($now, $ship['plan_end_ms']));
-            if ($ship['anchored'] || VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600 || hypot($pose->x - $quay['x'], $pose->z - $quay['z']) >= 475) {
-                throw MovementException::of('not_at_quay');
+            if ($ship['anchored'] || VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600
+                || !(null === $outpost ? hypot($pose->x - $quay['x'], $pose->z - $quay['z']) < 475 : $this->outposts->rules->inReach($outpost, $pose))) {
+                throw MovementException::of(null === $outpost ? 'not_at_quay' : 'not_lying_off');
             }
             $newVisit = ($ship['town_walk']['port'] ?? null) !== $port;
             if ($newVisit) {
-                $change = $this->book->observe($actor->userId, $port, $now);
-                $ship['town_walk'] = $this->towns->dock($port, $now);
+                $change = null === $outpost ? $this->book->observe($actor->userId, $port, $now) : $this->outposts->observe($actor->userId, $outpost, $now);
+                $ship['town_walk'] = null === $outpost ? $this->towns->dock($port, $now) : ['port' => $port, 'at' => $now, 'outpost' => true];
             }
             // Take the last drift off at the actual mooring. A retry at rest is a read.
             if ($pose->v > 0) {

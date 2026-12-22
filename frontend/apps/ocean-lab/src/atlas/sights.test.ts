@@ -49,3 +49,13 @@ it('is what the helm says a course set for it is bound for', () => {
     expect(bound).toEqual({ name: place.name, town: null });
   }
 });
+
+it('says in the label what the captain knows of the needs of a place', () => {
+  const needs = (id: string) =>
+    id === light.id ? { state: 'short' as const, short: 'short of grain', text: '' } : undefined;
+  const marks = sightMarks(40000, 900, 600, over(light.pos, 40000), [], undefined, needs);
+  const mark = marks.find((m) => m.place === light)!;
+  expect(mark.title).toBe(`${light.name} · Lighthouse · short of grain`);
+  expect(mark.needs?.state).toBe('short');
+  expect(marks.filter((m) => m !== mark).every((m) => !m.needs)).toBe(true);
+});

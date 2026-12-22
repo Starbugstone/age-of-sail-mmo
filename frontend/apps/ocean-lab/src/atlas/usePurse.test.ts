@@ -93,6 +93,8 @@ it('never lets a page read before a trade undo it', async () => {
 it('ignores amounts that are not whole coins and replies about something else', () => {
   expect(purseIn('captain/inventory', { purse: 1.5 })).toBeUndefined();
   expect(purseIn('captain/inventory', { purse: -1 })).toBeUndefined();
+  expect(purseIn('outposts/sant-andrea', { board: { purse: 31200 }, receipt: null })).toBe(31200);
+  expect(purseIn('outposts', { entries: {} })).toBeUndefined();
   expect(purseIn('markets/gn-1/leads', { goods: [] })).toBeUndefined();
   expect(purseIn('market-book', { purse: 3 })).toBeUndefined();
   expect(purseIn('bank', null)).toBeUndefined();

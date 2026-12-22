@@ -52,7 +52,7 @@ security:
         # The movement routes, and nothing else, also admit a guest session
         # (App\Security\SharedSeaVoter, docs/movement-sync.md#guests). A guest reaches the
         # voyage route only to be refused with registered_only, not signed out by a 401.
-        - { path: '^/api/v1/movement/(join|intent|sync|leave|voyage|kraken|duel|anchor/(down|up)|dock/gn-[0-9]{1,10}|hail/-?[1-9][0-9]{0,9})$', methods: [POST], roles: SHARED_SEA }
+        - { path: '^/api/v1/movement/(join|intent|sync|leave|voyage|kraken|duel|anchor/(down|up)|dock/[a-z][a-z0-9-]{1,31}|hail/-?[1-9][0-9]{0,9})$', methods: [POST], roles: SHARED_SEA }
         - { path: ^/api/v1/market-book$, methods: [GET], roles: SHARED_SEA }
         - { path: ^/api/v1/, roles: ROLE_USER }
 

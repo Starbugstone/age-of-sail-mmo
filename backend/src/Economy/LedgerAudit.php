@@ -277,6 +277,9 @@ final class LedgerAudit
                    AND l.asset=COALESCE(JSON_VALUE(r.response,'$.commodity'), 'fresh-fish')
                    AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 9 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
                OR (r.command = 'transfer' AND l.account IN ('hold', 'entrepot') AND l.counterparty IN ('hold', 'entrepot') AND l.account <> l.counterparty)
+               OR (r.command = 'outpost' AND r.captain_id = l.captain_id AND l.counterparty = COALESCE(CONCAT('outpost:', JSON_VALUE(r.response, '$.outpostId')), '')
+                   AND ((l.account = 'purse' AND l.delta = JSON_VALUE(r.response, '$.total') AND l.delta >= JSON_VALUE(r.response, '$.minTotal'))
+                     OR (l.account = 'hold' AND l.asset = JSON_VALUE(r.response, '$.commodity') AND -l.delta = JSON_VALUE(r.response, '$.units'))))
                OR (l.account IN ('purse', 'hold') AND l.counterparty LIKE 'market:%' AND r.command = 'market'))",
             [$from, $to, array_keys($this->catalog->fish())],
             [ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::STRING],
@@ -286,11 +289,11 @@ final class LedgerAudit
 
         foreach ($this->db->fetchFirstColumn(
             "SELECT r.id FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
-             WHERE r.captain_id BETWEEN ? AND ? AND r.command IN ('kraken_ammo', 'kraken_prize', 'duel_ammo')
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command IN ('kraken_ammo', 'kraken_prize', 'duel_ammo', 'outpost')
              GROUP BY r.id, r.command HAVING COUNT(l.id) <> IF(r.command = 'kraken_prize', 1, 2)
                OR COUNT(DISTINCT l.asset) <> COUNT(l.id)", [$from, $to],
         ) as $id) {
-            $problems[] = 'invariant 5: unbalanced encounter receipt '.$id;
+            $problems[] = 'invariant 5: unbalanced receipt '.$id;
         }
 
         // Use the accepted quote, so later changes to the yard rate cannot invalidate old receipts.

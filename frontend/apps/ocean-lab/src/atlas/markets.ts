@@ -79,10 +79,12 @@ export type Board = Partial<Observation> & {
   /** Regional events in force at this town (server boards only; check with parseEvents). */
   events?: unknown;
 };
-type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
+export type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
   shipyard?: { item: string }[];
   /** The stock after the last order, its tick, and the merchant units inside it (absent before #30: none). */
   markets: Record<string, { units: number; tick: number; merchant?: number }>;
+  /** An outpost's store after the last sale to it (outpostStores.ts). */
+  outposts?: Record<string, { units: number; tick: number }>;
   relief?: Record<string, { good: string; observedAt: number }>;
   cost?: Costs;
 };

@@ -3,9 +3,10 @@ import { readLook, type CaptainLook } from '../port/appearance';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 
-export function dockingAdvice(ship: Reading) {
+/** Why the ship cannot dock at the nearest town or, given its range, at an outpost. */
+export function dockingAdvice(ship: Reading, range = ship.range, place = 'the quay') {
   if (ship.anchored) return 'Weigh anchor before docking.';
-  if (ship.range >= 475) return 'Approach within 475 m of the quay.';
+  if (range >= 475) return `Approach within 475 m of ${place}.`;
   if (ship.recovering) return 'Rowing clear. Wait or cancel to dock.';
   if (ship.target || ship.voyage?.status === 'sailing') return 'Cancel the pilot or wait for arrival.';
   if (ship.sails !== 'furled' || ship.rowing) return 'Furl sails and stow oars to dock.';
