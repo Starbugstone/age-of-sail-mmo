@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Side } from './fleetStanding';
+import type { Side } from './factions';
 
 /** One outline per side, so the shape alone tells them apart: a crossed ensign, a bare pennant, a torn black flag. */
 defineProps<{ side?: Side }>();

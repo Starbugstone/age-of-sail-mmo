@@ -180,13 +180,11 @@
   border-radius: 5px;
   background: linear-gradient(90deg, #a34a35, #4d3a35 38%, #27404c 50%, #2c5552 62%, #3f9c89);
 }
-/* The middle is neutral: a tick across the bar. */
-.scale::after {
-  content: '';
+/* The neutral stretch, between the two steps where a side begins. */
+.scale b {
   position: absolute;
-  inset: -4px auto -4px calc(50% - 1px);
-  width: 2px;
-  background: #efdbb7;
+  inset-block: -4px;
+  border-inline: 2px solid #efdbb7;
 }
 .scale i {
   position: absolute;

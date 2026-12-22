@@ -1,14 +1,9 @@
-/** What the fleet standing plate says (FleetStanding.vue, docs/navigation-and-hud.md#fleet-standing-and-purse). */
-export type Side = 'Pirates' | 'Neutral' | 'Merchants';
+import { member, trust } from '@shared/data/economy/factions.json';
+import { standingStep } from './factions';
 
-/**
- * The single place that names a score. Switch it to `standingStep` from factions.ts once that is on
- * develop (branch feat/neutral-standing): it answers the same shape, with the named steps.
- */
-export function fleetStep(score: number): { side: Side; label: string } {
-  const side = score < 0 ? 'Pirates' : score > 0 ? 'Merchants' : 'Neutral';
-  return { side, label: side };
-}
+// What the fleet standing plate says (FleetStanding.vue, docs/navigation-and-hud.md#fleet-standing-and-purse).
+/** Where a side counts the fleet as its own, and where it trusts it. */
+export const steps = { member, trust };
 
 export const signedScore = (n: number) => (n > 0 ? '+' + n : n < 0 ? '−' + -n : '0');
 
@@ -45,7 +40,7 @@ export function changeSentence(score: { now?: number; delta: number }, purse: { 
     );
   if (score.delta && score.now !== undefined)
     lines.push(
-      `Fleet standing ${score.delta > 0 ? 'up' : 'down'} ${Math.abs(score.delta)}: ${fleetStep(score.now).label}, ${signedScore(score.now)}.`,
+      `Fleet standing ${score.delta > 0 ? 'up' : 'down'} ${Math.abs(score.delta)}: ${standingStep(score.now).label}, ${signedScore(score.now)}.`,
     );
   return lines.join(' ');
 }

@@ -4,13 +4,14 @@ import FactionPennant from './FactionPennant.vue';
 import {
   changeSentence,
   exactSilver,
-  fleetStep,
   plateSilver,
   scalePercent,
   scoreChange,
   signedScore,
   silverChange,
+  steps,
 } from './fleetStanding';
+import { standingStep } from './factions';
 
 /**
  * The fleet's faction standing and the captain's purse, always in sight
@@ -27,7 +28,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ check: [] }>();
 
-const step = computed(() => (props.score === undefined ? undefined : fleetStep(props.score)));
+const step = computed(() => (props.score === undefined ? undefined : standingStep(props.score)));
 const summary = computed(
   () =>
     'Fleet standing: ' +
@@ -117,7 +118,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport :to="host ?? 'body'" :disabled="!host">
-    <section ref="plate" class="fleet-standing" :class="{ covering: !!host }" aria-label="Fleet standing and purse">
+    <section ref="plate" class="fleet-standing" :class="{ covering: !!host }" aria-label="Faction and purse">
       <button
         ref="toggle"
         type="button"
@@ -167,12 +168,17 @@ onBeforeUnmount(() => {
             <span>{{ signedScore(score!) }}</span>
           </p>
           <div class="scale" aria-hidden="true">
+            <b :style="{ left: scalePercent(-steps.member) + '%', right: 100 - scalePercent(steps.member) + '%' }"></b>
             <i :style="{ left: scalePercent(score!) + '%' }"></i>
           </div>
           <p class="ends">
-            <span>Pirates<br /><small>−100</small></span>
-            <span>Neutral<br /><small>0</small></span>
-            <span>Merchants<br /><small>+100</small></span>
+            <span
+              >Pirates<br /><small>from {{ signedScore(-steps.member) }}</small></span
+            >
+            <span>Neutral<br /><small>between</small></span>
+            <span
+              >Merchants<br /><small>from {{ signedScore(steps.member) }}</small></span
+            >
           </p>
         </template>
         <p v-else>{{ scoreFailed ? 'Could not read the standing.' : 'Reading the standing…' }}</p>
@@ -180,6 +186,7 @@ onBeforeUnmount(() => {
         <ul>
           <li>Report a pirate, or warn a merchant: towards the merchants.</li>
           <li>Demand tribute, or sell a convoy route: towards the pirates.</li>
+          <li>From {{ steps.trust }}, either side trusts the fleet and pays more for some signals.</li>
         </ul>
         <h3>Purse</h3>
         <p class="reading">

@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   changeSentence,
   exactSilver,
-  fleetStep,
   plateSilver,
   scalePercent,
   scoreChange,
@@ -11,14 +10,7 @@ import {
 } from './fleetStanding';
 
 describe('the fleet standing plate', () => {
-  it('names the side, with zero alone as neutral', () => {
-    expect([-100, -1, 0, 1, 100].map((n) => fleetStep(n).side)).toEqual([
-      'Pirates',
-      'Pirates',
-      'Neutral',
-      'Merchants',
-      'Merchants',
-    ]);
+  it('signs the score and places it on the scale', () => {
     expect([-15, 0, 15].map(signedScore)).toEqual(['−15', '0', '+15']);
     expect([-100, -50, 0, 100, 400].map(scalePercent)).toEqual([0, 25, 50, 100, 100]);
   });
@@ -47,6 +39,9 @@ describe('the fleet standing plate', () => {
     );
     expect(changeSentence({ now: 15, delta: 0 }, { now: 24800, delta: -5500 })).toBe(
       'Purse down 55.00 to 248.00 silver.',
+    );
+    expect(changeSentence({ now: 5, delta: 5 }, { delta: 0 })).toBe(
+      'Fleet standing up 5: Neutral · Leaning Merchant, +5.',
     );
     expect(changeSentence({ delta: 0 }, { delta: 0 })).toBe('');
   });
