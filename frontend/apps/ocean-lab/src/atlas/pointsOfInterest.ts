@@ -5,7 +5,8 @@ import type { Style } from '../port/district';
 /**
  * Named places along the shore: old lights, sea forts, temples, monasteries, mills and works.
  * Real places at their real positions, moved to dry land where the game's coastline differs.
- * Visual and informative only: no place here can be entered, collides or changes a rule.
+ * None can be entered and none collides. The inhabited ones buy provisions from a ship lying off
+ * (outposts.ts); the rest are visual and informative only.
  */
 export type PointOfInterestKind =
   'lighthouse' | 'watchtower' | 'fort' | 'temple' | 'ruin' | 'monastery' | 'windmill' | 'tonnara' | 'salt-pans';

@@ -51,6 +51,59 @@ Rank-four villages set aside 40% of each listed grain, fresh fish and salted fis
 
 A lead is a buyer elsewhere that pays more than the good costs here: priced along the buyer's own curve, capped by its room below twice its reserve and by your purse, hold and the local stock, using the suggested load. Each good keeps the three most profitable buyers within 1,500 km in a straight line, plus the best silver per km. The rules are shared by the browser (`leads.ts`) and the server (`MarketLeads`) and pinned by [`leads-parity.json`](../shared/data/economy/leads-parity.json); limits are tuning defaults in [coastal-markets.json](../shared/data/economy/coastal-markets.json) (`leads`). A solo voyage computes them from its own save, memoized per half-hour and save. Online the market reads [`GET /api/v1/markets/{port}/leads`](api.md#trade-leads) after each board read: destination prices come from the half-hourly survey, the local side is live. If the leads cannot be read, the ledger shows prices without leads and trading still works.
 
+## Outpost provisions
+
+Forts, towers, lights, monasteries and shore works outside the towns buy food. They sell nothing. A captain stops within 475 m of the place or of its landing water, furls, and presses **Dock at Fort Sant'Andrea** in the same row of buttons as any quay. The ship lies off where she stopped and the boat goes in, so she is never moved onto a shoal or a beach. **Undock** always frees the helm.
+
+Rules and tuning are in [`outposts.json`](../shared/data/economy/outposts.json). The server ([`OutpostRules.php`](../backend/src/Market/OutpostRules.php)) and the browser ([`outposts.ts`](../frontend/apps/ocean-lab/src/atlas/outposts.ts)) read the same file and pin the same [parity fixture](../shared/data/economy/outpost-parity.json).
+
+| Kind | Places | Buys | Room in all its stores |
+| --- | ---: | --- | ---: |
+| Fortress | 23 | grain, salted fish, wine, olive oil | 28 to 200 units |
+| Lighthouse | 11 | grain, wine, olive oil | 18 (the forts of Saint Elmo and Saint Nicholas carry a light and a garrison: 118 and 58) |
+| Watchtower | 8 | grain, salted fish, wine, olive oil | 20 |
+| Monastery | 6 | grain, salted fish, wine, olive oil | 36 to 102 |
+| Salt pans | 4 | grain, wine, olive oil | 28 |
+| Tuna works | 1 | grain, wine, olive oil | 28 |
+
+- Ottoman and Maghrebi garrisons and keepers take figs in place of wine.
+- Salt pans and the tuna works had crews who lived beside the work, far from a market, so they buy. The tuna works needs no salted fish. Windmills do not buy: their millers lived in the town below. Temples and ruins had nobody to feed.
+- A light or fort drawn as part of a port town is supplied through that port's market.
+- The Torre del Serpe was already a ruin. It is listed under `closed` with the sentence the captain reads. A fort held by a hostile faction can be refused in the same place, before any order is priced. No faction rule uses it yet, and fortress guns do not fire.
+
+### Stores and prices
+
+- Each good has its own store. The number of people sets its size. A place holds three days of food when full.
+- The people eat on the fixed half-hour ticks of the markets, computed from the elapsed server time when somebody looks or sells. Nothing runs in the background and no row is written for the passing of time.
+- Boats of their own keep every place at 5 to 40% of its store. The share is fixed per place and good. A place nobody has supplied stands at that level and needs no database row.
+- The price follows the [order curve](#order-pricing) of the markets. The balanced value is 25% above the good's base price and the swing is at most 40%. An empty store pays most. A full one buys nothing. Payments are whole soldi.
+- A sale carries the least it may earn, as at a quay, with the same 2% tolerance.
+
+### Balance
+
+Tuning defaults, measured by the deterministic test in [`outposts.test.ts`](../frontend/apps/ocean-lab/src/atlas/outposts.test.ts). A captain with 300 silver buys the most profitable mix at the best of the five nearest ports, at rest, and sells it to a place nobody has supplied. The comparison is the best single cargo for the same purse between one of those ports and any port within 500 km.
+
+| Kind | Profit per trip (silver) | Return on the cargo's cost | Share of the best port-to-port cargo |
+| --- | ---: | ---: | ---: |
+| Fortress | 8 to 37 | 21 to 37% | 2 to 44% |
+| Lighthouse | 4 to 12, garrisoned 23 and 29 | 14 to 49% | 4 to 18% |
+| Watchtower | 4 to 7 | 19 to 34% | 1 to 6% |
+| Monastery | 8 to 14 | 26 to 36% | 12 to 36% |
+| Salt pans | 4 to 7 | 12 to 38% | 3 to 6% |
+| Tuna works | 10 | 34% | 18% |
+
+Fort Sant'Andrea takes 38 units bought at Venice, 4 km away, for 83 silver and returns 17 silver of profit. The best cargo from those ports to another port earns 381. A second load on the same day earns nothing, because the first leaves the price below the cost at the port. The full profit returns after three days. The test fails if any trip earns under 3 or over 40 silver, returns half its cost or more, or reaches half of the best port-to-port cargo nearby. These figures exclude sailing time and have not been checked against real play.
+
+### What the captain knows
+
+The chart and the name over a place say that it **takes provisions**. How short it is stays unknown until the fleet has visited. After a visit the name, the chart mark and the place card show what was seen and when: short of a good, room for more, or well stocked. That record does not change until the next visit.
+
+Signed-in fleets keep this record on the server (`outpost_sighting`). A solo voyage keeps it in the browser under `maestrale.mediterranean.outposts.v1`, and its stores beside its purse. A guest's stores and record last as long as its page, as with the rest of a guest's economy.
+
+### Transactions
+
+A sale locks the captain, the ship, her voyage, the hold and then one `outpost_stock` row, the place where a market order takes its stall. The purse, the hold, the store, the receipt and two ledger lines (`outpost:<id>`) commit together. The first sale of a good inserts the unsupplied level, so two captains racing to a new store start from the same figure. The same command id returns the stored receipt, also after a reload under a new epoch. Requests and refusals: [API](api.md#outposts). Rollback: [backend migrations](../backend/README.md#migrations-and-rollback).
+
 ## Find a market for a product
 
 Open the **Find ports** tab in any market, or **Find ports** on the order slip to open it on that good. Search all 25 goods by name, including cargo this town does not trade. The nearest quays come first by default. Narrow the list by town, country, importer or exporter. Use **Next** to see more. Each row shows buy and sell prices. **Stock** estimates how much you can buy. **Room** estimates how much you can deliver. A scarce market may already be empty or full.

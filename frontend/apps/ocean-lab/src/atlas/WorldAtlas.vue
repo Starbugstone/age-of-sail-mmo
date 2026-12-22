@@ -58,6 +58,9 @@ import ChartPins from './ChartPins.vue';
 import PinEditor from './PinEditor.vue';
 import PinIcon from './PinIcon.vue';
 import SightIcon from './SightIcon.vue';
+import NeedsBadge from './NeedsBadge.vue';
+import { outpostById } from './outposts';
+import { outpostBookKey, outpostNews, wants } from './outpostStores';
 import { sightMarks } from './sights';
 import { pointOfInterestAt, pointOfInterestLabels, type PointOfInterest } from './pointsOfInterest';
 import {
@@ -305,10 +308,26 @@ const foodMarks = computed(() => {
         ];
   });
 });
+// Places that take provisions, with what the captain saw on the last visit (docs/economy.md#outpost-provisions).
+const outpostBook = inject(outpostBookKey, null);
+function outpostNeeds(id: string) {
+  const outpost = outpostById(id);
+  return outpost && !outpost.closed
+    ? outpostNews(outpost, outpostBook?.seen.value[id], props.utcNow?.() ?? Date.now())
+    : undefined;
+}
 const sights = computed(() => {
   const { w, h } = size.value;
   if (!layers.value.sights || placing.value) return [];
-  return sightMarks(view.value.spanM, w, h, (p) => worldToCanvas(p, view.value, w, h), labels.value, sight.value?.id);
+  return sightMarks(
+    view.value.spanM,
+    w,
+    h,
+    (p) => worldToCanvas(p, view.value, w, h),
+    labels.value,
+    sight.value?.id,
+    outpostNeeds,
+  );
 });
 const pinSize = computed(() => pinScale(view.value.spanM));
 const marks = computed(() => {
@@ -476,6 +495,7 @@ const point = computed(
 );
 /** The named light, fort or ruin the card describes, pinned or not. */
 const sight = computed(() => spot.value?.sight ?? (freePin.value && pointOfInterestAt(freePin.value)));
+const sightOutpost = computed(() => sight.value && outpostById(sight.value.id));
 /** Where Set course sails: off the quay of a port, else the place itself. */
 const destination = computed(() => selected.value?.approach ?? sight.value?.approach ?? freePin.value ?? spot.value);
 /** The present course already ends there: offering to set it again would only confuse. */
@@ -1084,7 +1104,8 @@ onBeforeUnmount(() => {
         :aria-pressed="sight === mark.place"
         @click="chooseSight(mark.place)"
       >
-        <SightIcon :kind="mark.place.kind" /><span v-if="mark.name" aria-hidden="true">{{ mark.name }}</span>
+        <SightIcon :kind="mark.place.kind" /><span v-if="mark.name" aria-hidden="true">{{ mark.name }}</span
+        ><NeedsBadge v-if="mark.needs" :state="mark.needs.state" />
       </button>
       <button
         v-for="mark in foodMarks"
@@ -1194,6 +1215,15 @@ onBeforeUnmount(() => {
         >
         <small v-if="spot?.note">{{ spot.note }}</small>
         <small v-if="sight">{{ sight.blurb }}</small>
+        <template v-if="sightOutpost">
+          <small v-if="sightOutpost.closed" data-testid="outpost-news">{{ sightOutpost.closed }}</small>
+          <small v-else data-testid="outpost-news" class="outpost-news">
+            <NeedsBadge :state="outpostNeeds(sightOutpost.id)!.state" />
+            <span
+              ><b>Buys {{ wants(sightOutpost) }}.</b><br />{{ outpostNeeds(sightOutpost.id)!.text }}</span
+            >
+          </small>
+        </template>
         <small v-if="town" class="price-news" data-testid="price-news">{{
           priceNews(town.id) ?? 'No prices known. Dock there, or hail a ship that has just left it.'
         }}</small>
@@ -1688,6 +1718,19 @@ button.sight-mark {
     serif;
   white-space: nowrap;
   box-shadow: 0 1px 2px #40221266;
+}
+button.sight-mark :deep(.needs) {
+  position: absolute;
+  right: -5px;
+  top: -6px;
+}
+.outpost-news {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5em;
+}
+.outpost-news :deep(.needs) {
+  margin-top: 0.15em;
 }
 button.sight-mark.named {
   padding-right: 8px;

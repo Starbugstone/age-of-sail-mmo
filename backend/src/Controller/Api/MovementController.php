@@ -69,7 +69,7 @@ final class MovementController
         return $this->act($user, $request, fn (Actor $actor): array => $this->movement->anchor($actor, $body->epoch, 'down' === $order), intent: true);
     }
 
-    #[Route('/api/v1/movement/dock/{port}', name: 'api_movement_dock', requirements: ['port' => 'gn-[0-9]{1,10}'], methods: ['POST'])]
+    #[Route('/api/v1/movement/dock/{port}', name: 'api_movement_dock', requirements: ['port' => '[a-z][a-z0-9-]{1,31}'], methods: ['POST'])]
     public function dock(#[CurrentUser] ?User $user, Request $request, string $port, #[MapRequestPayload] EpochRequest $body): JsonResponse
     {
         return $this->act($user, $request, fn (Actor $actor): array => $this->movement->dock($actor, $body->epoch, $port), intent: true);

@@ -1,0 +1,57 @@
+{
+  "version": 1,
+  "rangeM": 475,
+  "storeDays": 3,
+  "premiumPercent": 25,
+  "swingPercent": 40,
+  "leanPercent": { "from": 5, "spread": 36 },
+  "bands": { "shortBelowPercent": 35, "stockedFromPercent": 85 },
+  "crews": {
+    "garrison": {
+      "name": "The garrison",
+      "peoplePerSize2": 5,
+      "storePer100": { "grain": 40, "salted-fish": 24, "wine": 24, "olive-oil": 12 }
+    },
+    "watch": {
+      "name": "The watch",
+      "people": 24,
+      "storePer100": { "grain": 40, "salted-fish": 24, "wine": 24, "olive-oil": 12 }
+    },
+    "keepers": {
+      "name": "The lighthouse",
+      "people": 16,
+      "storePer100": { "grain": 40, "wine": 20, "olive-oil": 60 }
+    },
+    "monks": {
+      "name": "The monastery",
+      "peoplePerSize2": 3,
+      "storePer100": { "grain": 40, "salted-fish": 24, "wine": 24, "olive-oil": 24 }
+    },
+    "workers": {
+      "name": "The works",
+      "people": 40,
+      "storePer100": { "grain": 40, "wine": 24, "olive-oil": 12 }
+    }
+  },
+  "kinds": {
+    "fort": "garrison",
+    "watchtower": "watch",
+    "lighthouse": "keepers",
+    "monastery": "monks",
+    "tonnara": "workers",
+    "salt-pans": "workers"
+  },
+  "crewAt": { "st-elmo-light": "garrison", "rhodes-st-nicholas": "garrison" },
+  "peopleAt": { "st-elmo-light": 120, "rhodes-st-nicholas": 60 },
+  "withoutWine": {
+    "instead": "figs",
+    "at": [
+      "ahirkapi", "fenerbahce", "chania-light", "rhodes-st-nicholas", "penon-algiers", "maidens-tower",
+      "rethymno", "spinalonga", "souda", "frangokastello", "methoni", "kilitbahir", "rumeli-hisari", "bodrum",
+      "kizkalesi", "sidon", "atlit", "kyrenia", "paphos", "kelibia"
+    ]
+  },
+  "closed": {
+    "torre-serpe": "The tower stands in ruins. Nobody here needs provisions."
+  }
+}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { helmActions, quayAdvice } from './helmActions';
+import { outpostById } from './outposts';
 import type { Reading } from './sailing';
 
 function reading(overrides: Partial<Reading> = {}): Reading {
@@ -149,6 +150,27 @@ describe('helmActions', () => {
     expect(helmActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
+  });
+});
+
+describe('a fort that takes provisions', () => {
+  const fort = outpostById('sant-andrea')!;
+  const free = { docked: false, docking: false };
+  const action = { kind: 'outpost', label: "Dock at Fort Sant'Andrea", disabled: false };
+
+  it('offers its dock beside the town’s, which stays first', () => {
+    expect(helmActions(reading({ pos: fort.approach, range: 4000 }), free)).toEqual([action]);
+    expect(helmActions(reading({ pos: fort.approach }), free).map((a) => a.kind)).toEqual(['dock', 'outpost']);
+    expect(helmActions(reading({ pos: fort.approach, range: 4000 }), { docked: true, docking: false })).toEqual([]);
+  });
+  it('waits until she has stopped in reach with everything stowed', () => {
+    const at = { pos: fort.approach, range: 4000 };
+    const underway: Partial<Reading>[] = [{ speed: 2 }, { sails: 'reefed' }, { rowing: true }, { anchored: true }];
+    for (const not of underway) expect(helmActions(reading({ ...at, ...not }), free)).toEqual([]);
+    const out = { x: fort.approach.x + 700, z: fort.approach.z };
+    expect(helmActions(reading({ ...at, pos: out }), free)).toEqual([]);
+    expect(quayAdvice(reading({ ...at, pos: out }))).toBe("Approach within 475 m of Fort Sant'Andrea.");
+    expect(quayAdvice(reading({ ...at, sails: 'reefed' }))).toBe('Furl sails and stow oars to dock.');
   });
 });
 

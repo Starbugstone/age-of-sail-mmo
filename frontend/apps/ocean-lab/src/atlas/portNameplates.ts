@@ -22,7 +22,7 @@ type Port = Pick<(typeof ports)[number], 'x' | 'z' | 'headingRad'> & {
   kind?: string;
   topM?: number;
 };
-type Mark = { label: HTMLDivElement; screen: Vector3; landmark?: AbstractMesh | null };
+type Mark = { label: HTMLDivElement; what?: HTMLElement; screen: Vector3; landmark?: AbstractMesh | null };
 
 /** Lights, forts and ruins are named like ports, a size smaller. A town's own landmark goes by the town's name. */
 const places: Port[] = [
@@ -116,6 +116,8 @@ export class PortNameplates {
   constructor(
     private readonly scene: Scene,
     private readonly canvas: HTMLCanvasElement,
+    /** What the captain knows of a named place that is no port: it follows its kind. */
+    private readonly note?: (id: string) => string,
   ) {
     this.layer.className = 'port-names';
     this.layer.setAttribute('role', 'list');
@@ -145,14 +147,13 @@ export class PortNameplates {
         label.className = 'port-name';
         label.setAttribute('role', 'listitem');
         label.textContent = port.town.name;
-        if (port.kind) {
+        const what = port.kind ? document.createElement('small') : undefined;
+        if (what) {
           label.classList.add('sight');
-          const what = document.createElement('small');
-          what.textContent = port.kind;
           label.append(what);
         }
         this.layer.append(label);
-        this.labels.set(port, { label, screen: new Vector3() });
+        this.labels.set(port, { label, what, screen: new Vector3() });
       }
     }
   }
@@ -163,7 +164,12 @@ export class PortNameplates {
     if (this.viewport.width < 2 || this.viewport.height < 2) this.resize();
     const transform = this.scene.getTransformMatrix();
     const candidates = Array.from(this.labels, ([port, mark]) => {
-      const { label, screen } = mark;
+      const { label, what, screen } = mark;
+      if (what) {
+        const note = this.note?.(port.town.id);
+        const text = note ? port.kind + ' · ' + note : port.kind!;
+        if (what.textContent !== text) what.textContent = text;
+      }
       const range = distance(port, pos);
       const opacity = rangeOpacity(range, PORT_NAMES, reducedMotion);
       const visible = opacity > 0 && projectPort(port, origin, transform, this.viewport, screen);
