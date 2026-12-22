@@ -18,7 +18,7 @@ export const loft = {
   sternRake: 0.01293,
   counterRun: 1.17,
   // Height of the design waterline above the wave, in the unscaled loft.
-  liftStart: 0.51,
+  liftStart: 1.2,
   liftClear: 2.78,
   fore: [0.46, 0.17, 0.34],
   aft: [0.169, 0.2, 0.125],
@@ -108,10 +108,9 @@ export function sprayStrength(speedMs: number, breaking: number, upSlope: number
 export const surfRadiansPerMetre = 3.2;
 export const surfRadiansPerSecond = 1.45;
 
-/** A fraction of the available velocity head. Limit the visible rise to the
- * smaller of 6% of beam or 48 cm on the largest vessel. */
+/** Height of the water piled against the stem: the velocity head, which is what a bluff bow
+ * stops. Limit the visible rise to the smaller of 13% of beam or 1.15 m on the largest vessel. */
 export function bowRise(speedMs: number, beamM: number) {
   const speed = Math.max(0, speedMs);
-  const fraction = 0.32 + 0.36 * Math.max(0, 1 - (speed / 4) ** 2);
-  return Math.min(0.48, 0.06 * beamM, (speed ** 2 * fraction) / (2 * 9.81));
+  return Math.min(1.15, 0.13 * beamM, (0.95 * speed ** 2) / (2 * 9.81));
 }

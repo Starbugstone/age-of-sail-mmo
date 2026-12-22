@@ -1,10 +1,15 @@
 import { clamp, type WakeSource, type WaveSampler } from '@aos/contracts';
-import { immersedWidth } from './wakeGeometry';
+import { bowRise, immersedWidth, waterline } from './wakeGeometry';
 
 // Keep the same seven probes per side, closer together where the bow narrows.
 // The last pair on each side also anchors the leading sheets of spray.
 const stations = [-0.38, -0.22, -0.04, 0.13, 0.275, 0.365, 0.424] as const;
 export const sprayStations = stations.length;
+/** Sheets leave the top of the bow wave the water shader draws, not the sea underneath it. */
+export function sheetRise(hull: Pick<WakeSource, 'speedMs' | 'beamM' | 'lengthM'>, alongM: number) {
+  const fore = clamp((2 * alongM) / (waterline.bow * hull.lengthM) - 0.6, 0, 1);
+  return 0.75 * fore * bowRise(hull.speedMs(), hull.beamM);
+}
 export function sampleHullWash(points: Float32Array, hull: WakeSource, waves: WaveSampler, time: number) {
   const p = hull.position();
   const heading = hull.headingRad();
@@ -45,7 +50,7 @@ export function sampleHullWash(points: Float32Array, hull: WakeSource, waves: Wa
         }
       }
       points[k] = x + longitudinal * dx + lateral * dz;
-      points[k + 1] = level;
+      points[k + 1] = level + sheetRise(hull, along);
       points[k + 2] = z + longitudinal * dz - lateral * dx;
       // The windward face of a cross-sea can slap one side as the other drains.
       points[k + 3] = clamp(0.38 - 2.8 * forward - 1.8 * sign * across + 0.16 * immersion, 0, 1);

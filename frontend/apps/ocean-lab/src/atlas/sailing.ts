@@ -106,7 +106,7 @@ import type { SoloStore } from './soloStore';
 import { resolveLook, starterLook, type CaptainLook } from '../port/appearance';
 import { berth, townSound, walkRoute } from '../port/paths';
 import { districtFor, type District } from '../port/district';
-import { sunlight, skyPhase } from './sun';
+import { coordinates, sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 import type { CaptureShot } from './captureShot';
 import { ResolutionPacer } from './resolution';
@@ -349,6 +349,8 @@ export async function sail(
   const pulses = sighting ? new SurfacePulses() : undefined;
   const sharedPulses = online && voyages && !sighting ? new SurfacePulses() : undefined;
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
+  const place = coordinates(start.pos);
+  ocean.setSeaPlace(place.lat, place.lon);
   const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
@@ -1494,6 +1496,8 @@ export async function sail(
       sunUtc = utc;
       sun = sunlight(utc, m.pos);
       environment.setSun(sun);
+      const { lat, lon } = coordinates(m.pos);
+      ocean.setSeaPlace(lat, lon);
     }
     environment.update(ctx);
     attitude = combat

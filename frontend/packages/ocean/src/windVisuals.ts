@@ -8,6 +8,10 @@ export const swellTileM = 391;
 const middleBandSpeedMs = (tileM: number) => Math.sqrt((9.81 * tileM) / (6.3 * 2 * Math.PI));
 export const chopTileM = 19.7;
 export const rippleTileM = 4.65;
+// One tile of the foam web. High shears a second copy across it at twice this size.
+export const laceTileM = 6.2;
+// Spent foam follows the surface drift, about a tenth of the travel of the gusts.
+const laceDriftFraction = 0.1;
 const rippleSpeedMs = middleBandSpeedMs(rippleTileM);
 const crossX = 0.79,
   crossY = 0.49;
@@ -15,7 +19,7 @@ const chopRate = middleBandSpeedMs(chopTileM) / (chopTileM * Math.hypot(crossX, 
 export const windBudget = {
   low: { rain: 0, bow: 0, crest: 0, windrows: false },
   medium: { rain: 330, bow: 160, crest: 320, windrows: false },
-  high: { rain: 750, bow: 384, crest: 960, windrows: true },
+  high: { rain: 750, bow: 640, crest: 960, windrows: true },
 } as const satisfies Record<QualityPreset, { rain: number; bow: number; crest: number; windrows: boolean }>;
 
 /** Five full-density bow plumes fit in the lab budget. Larger groups share the same index budget. */
@@ -97,7 +101,7 @@ export class SurfaceWind {
     this.shortUV.x = (0.74 * a * 0.029) % 1;
     this.shortUV.y = (0.38 * a * 0.029) % 1;
     // The coarser web repeats once for every two tiles of the fine foam.
-    this.laceUV.x = (a * 0.055 * 0.58) % 2;
+    this.laceUV.x = ((a * laceDriftFraction) / laceTileM) % 2;
 
     if (assist === 'animated') {
       this.hatchOffset.x += this.down.x * travel;
