@@ -5,7 +5,8 @@ import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
 import { allowsChallenge, challengeTarget, guestMerchantNews, npcReply } from './encounters';
 import type { Faction } from './fleet';
-import { allegiance, hailRange, paidRemaining, playerFaction } from './factions';
+import terms from '@shared/data/economy/factions.json';
+import { allegiance, hailRange, hostile, paidRemaining, playerFaction } from './factions';
 import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
 import MarketNotes from './MarketNotes.vue';
 import { hail } from './harbour';
@@ -48,7 +49,9 @@ const { standing, review, offers, selectedOffer, notice, sending, retry, wait, f
 const flag = computed(() =>
   standing.value && !sending.value && !retry.value ? playerFaction(standing.value.reputation) : undefined,
 );
-const ally = computed(() => !!flag.value && target.value?.passage?.faction === flag.value);
+/** Crews who share news and passages: a neutral fleet has no rivals among the merchants. */
+const friendly = (crew?: Faction) => !!crew && !!flag.value && !hostile(crew, flag.value);
+const ally = computed(() => friendly(target.value?.passage?.faction));
 const exposed = computed(() => allowsChallenge(props.ship.pos));
 const invitation = computed(() => {
   const c = target.value,
@@ -196,14 +199,14 @@ async function greet() {
       />
       <button autofocus @click="dialog?.close()">Close</button>
     </header>
-    <section class="standing" aria-label="Your faction">
+    <section class="standing" aria-label="Fleet standing">
       <template v-if="standing">
-        <strong>{{ allegiance(standing.reputation) }}</strong>
+        <strong>Fleet standing · {{ allegiance(standing.reputation) }}</strong>
         <span>{{ signed(standing.reputation) }} reputation</span>
         <small>{{ paidRemaining(standing, ship.utcMs) }} paid signals left today</small>
       </template>
       <template v-else-if="failure">{{ failure }} <button @click="load">Check standing</button></template>
-      <span v-else>Checking faction standing…</span>
+      <span v-else>Checking fleet standing…</span>
     </section>
     <div v-if="notice || retry || sending" class="notice" role="alert">
       {{ sending ? 'Sending signal…' : notice }}
@@ -242,7 +245,7 @@ async function greet() {
               >{{ c.offlineVoyage ? ' · under way, offline' : c.away ? ' · Away' : ''
               }}{{ c.hailing ? ' · Hailing you' : '' }}</small
             >
-            <small v-if="flag === 'Merchants' && carriesNews(c, book)" class="fresh"
+            <small v-if="friendly('Merchants') && carriesNews(c, book)" class="fresh"
               >News for you · left {{ c.passage!.from }} {{ since(c.passage!.departedAt!, ship.utcMs) }}</small
             >
           </button>
@@ -376,7 +379,9 @@ async function greet() {
             <p>
               <strong>{{ selectedOffer.label }}</strong> · Earn {{ silver(selectedOffer.silverMinor) }}
             </p>
-            <p>New standing · {{ allegiance(selectedOffer.reputation) }} · {{ signed(selectedOffer.reputation) }}</p>
+            <p>
+              New fleet standing · {{ allegiance(selectedOffer.reputation) }} · {{ signed(selectedOffer.reputation) }}
+            </p>
             <p v-if="selectedOffer.action === 'menace' && online && !guest && exposed">
               A convoy escort may give chase. Fight or sail clear. Hull damage lasts until repaired.
             </p>
@@ -406,10 +411,15 @@ async function greet() {
         <h3>Faction signals</h3>
         <p v-if="selected !== null" role="status">Ship out of sight.</p>
         <p>Choose an NPC here, or tap or right-click its ship at sea. Signal within 1,500 m.</p>
-        <p>Report pirates to gain Merchant favour. Demand tribute to lose favour and join the Pirates below 0.</p>
         <p>
-          At +25 the Merchants trust you. At −25 the Pirates do. Trusted captains can earn 5 silver per signal for their
-          faction.
+          Your whole fleet shares one standing. It starts neutral at 0. Report pirates or signal safe passage to lean
+          towards the Merchants. Demand tribute or sell a convoy route to lean towards the Pirates.
+        </p>
+        <p>
+          At +{{ terms.member }} your fleet joins the Merchants, at −{{ terms.member }} the Pirates. At ±{{
+            terms.trust
+          }}
+          they trust you and pay 5 silver for some signals.
         </p>
         <p>Six paid signals a day. Wait 30 seconds between signals and three minutes per ship.</p>
       </section>

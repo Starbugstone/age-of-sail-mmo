@@ -682,7 +682,7 @@ test('journeys-factions shares tribute with another captain on the next sync', a
       await tab.goto(`${links[i]}&quality=low`);
       await liveOnSea(tab);
       await tab.getByRole('button', { name: /Nearby ships/ }).click({ timeout: WORLD_MS });
-      await expect(tab.getByRole('region', { name: 'Your faction' })).toContainText('Merchants · Neutral');
+      await expect(tab.getByRole('region', { name: 'Fleet standing' })).toContainText('Fleet standing · Neutral');
     }
     const ships = other.getByRole('dialog', { name: 'Nearby ships' });
     await ships
@@ -692,7 +692,7 @@ test('journeys-factions shares tribute with another captain on the next sync', a
     await ships.getByRole('button', { name: /Demand tribute/ }).click();
     await ships.getByRole('button', { name: 'Confirm signal' }).click();
     await expect(ships.getByRole('alert')).toContainText('-15 reputation');
-    const standing = page.getByRole('region', { name: 'Your faction' });
+    const standing = page.getByRole('region', { name: 'Fleet standing' });
     await expect(standing).toContainText('Pirates', { timeout: 30000 });
     await expect(standing).toContainText('-15 reputation');
     await expect(standing).toContainText('5 paid signals');

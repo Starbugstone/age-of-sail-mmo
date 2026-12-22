@@ -1,6 +1,6 @@
 # Naval combat with NPC captains
 
-On the shared Mediterranean, a signed-in merchant can **Pay toll**, **Refuse toll** or keep sailing. Paying buys safe passage from that patrol for five minutes. Letting the demand expire costs nothing. An explicit refusal can start a pursuit. **Demand tribute** can bring a convoy escort into action if the order leaves your fleet with Pirate standing.
+On the shared Mediterranean, a signed-in captain of a Merchant or neutral fleet can **Pay toll**, **Refuse toll** or keep sailing. Paying buys safe passage from that patrol for five minutes. Letting the demand expire costs nothing. An explicit refusal can start a pursuit. **Demand tribute** can bring a convoy escort into action if the order leaves your fleet on the [Pirate side](piracy.md#fleet-standing-steps).
 
 **You can always try to sail away, even in an unarmed ship.** You have a 15-second head start. The helm suggests a bearing and distance. **Row clear** means the wind is too close to the suggested heading for the sails to draw. Use **Oars** or steer onto a reach. Reaching either of these distances ends the fight.
 
@@ -31,8 +31,8 @@ Only a signed-in captain’s pirate and escort pursuits can leave this damage. [
 - A live captain in exposed water can receive a toll while anchored, fishing or sailing a plotted course. The server checks again when the captain answers. Refusal during any of these activities closes the demand and leaves the activity intact. A captain ashore or sailing offline receives no toll.
 - A live Kraken fight or an accepted duel takes priority. A pending player invitation ends if a pursuit starts. Further tolls and Kraken admission wait for the pursuit to end. A scheduled crew needs at least one gun pair that fits its current hull to fight.
 - Refusal requires a valid, unexpired [toll](piracy.md#pirate-tolls) from an armed patrol still within 800 m. The patrol waits at least 60 seconds beyond the scheduled end of the fight before another demand. The existing poor-purse cargo rule grants passage without a fight.
-- A merchant can receive help from one armed **Convoy escort** within 800 m of both the player and the pirate. It must also be in exposed water. The nearest eligible escort turns its battery on the pirate. Its hits reduce the pirate's hull without adding to the player's hit count.
-- A confirmed tribute demand can instead make the escort your opponent. The targeted merchant must be within 800 m and the resulting fleet reputation below zero. The same range and water checks apply to its escort. A threatened escort may defend itself. Without an eligible escort the ordinary faction order stands alone.
+- A captain who refuses a toll can receive help from one armed **Convoy escort** within 800 m of both the player and the pirate. It must also be in exposed water. The nearest eligible escort turns its battery on the pirate. Its hits reduce the pirate's hull without adding to the player's hit count.
+- A confirmed tribute demand can instead make the escort your opponent. The targeted merchant must be within 800 m and the resulting fleet reputation on the Pirate side (−15 or below). The same range and water checks apply to its escort. A threatened escort may defend itself. Without an eligible escort the ordinary faction order stands alone.
 
 ## Sailing and gunnery
 

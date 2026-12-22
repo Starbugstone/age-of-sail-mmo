@@ -97,7 +97,7 @@ final class SignalService
                         continue;
                     }
                     $effects = $this->rules->signal($standing, $ms, $order['targetId'], $ship['faction'], $contact['range'], $order['action']);
-                    $crews = 'menace' === $order['action'] && ($effects->receipt['reputation'] ?? 0) < 0
+                    $crews = 'menace' === $order['action'] && 'Pirates' === $this->rules->side((int) ($effects->receipt['reputation'] ?? 0))
                         ? $this->patrols->crews($row, $fleet, $order['targetId'], $ms) : null;
                     if (!$crews) {
                         // Patrols already verified the target with the escort when both were selected.

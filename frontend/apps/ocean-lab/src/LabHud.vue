@@ -775,8 +775,9 @@ const resetStats = (): void => {
           <dd>
             Right-click a merchant ship or tap it on a touchscreen. You can also choose Piracy and follow a ship by
             name. Within {{ piracy.rangeM }} m, trade wine, menace the crew for tribute, pay a bribe or confirm an
-            attack. Attacks damage your hull. Both threats and attacks cost reputation. Below zero you become a pirate.
-            Defeat the Red Kestrel to regain up to {{ piracy.recovery }} reputation. Both ports still welcome you.
+            attack. Attacks damage your hull. Both threats and attacks cost reputation. At −{{ piracy.member }} you
+            become a pirate. Defeat the Red Kestrel to regain up to {{ piracy.recovery }} reputation. Both ports still
+            welcome you.
           </dd>
           <dt>Pirate hunt</dt>
           <dd>
