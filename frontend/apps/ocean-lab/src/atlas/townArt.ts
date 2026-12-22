@@ -3,6 +3,7 @@ import { Masonry, tau } from '../port/masonry';
 import type { Frontage } from '../port/district';
 import { quayKit } from '../port/artQuay';
 import type { Plan } from './town';
+import { manners } from './regions';
 import { randomFor } from './townForm';
 import { tideCourse, weed } from './tideLine';
 import { flag, iron, timber } from './townArchitecture';
@@ -14,7 +15,7 @@ import { harbourWalls, slipway } from './townHarbour';
 function paving(m: Masonry, plan: Plan) {
   const { streets, palette: p } = plan;
   const random = randomFor(streets.seed ^ 0x726f7365);
-  const old = plan.style === 'adriatic' || plan.style === 'lagoon';
+  const old = manners[plan.style].slabbedQuay;
   // Dark lime mortar in the joints, under the dressed surface.
   const { canal } = streets;
   const left = canal ? canal.x - canal.width / 2 : 33;

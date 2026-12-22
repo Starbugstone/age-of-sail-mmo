@@ -5,14 +5,15 @@ import manifest from '@shared/data/world/mediterranean/manifest.json';
 import { Coast, distance, inChart, ports } from './geography';
 import { pointOfInterestLabels, pointsOfInterest, pointsOfInterestNear } from './pointsOfInterest';
 import { Fairways, hazard } from './navigation';
-import { quayMargin } from './settlement';
+import { quayMargin } from './cityHills';
+import { hillsOver } from './relief';
 import { footing } from './settlementArt';
 
 const bytes = gunzipSync(
   readFileSync(new URL('../../../../../shared/data/world/mediterranean/shore.bin', import.meta.url)),
 );
 const coast = new Coast(new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
-const land = { shore: (x: number, z: number) => coast.signedDistance(x, z), ground: () => 4 };
+const land = { shore: (x: number, z: number) => coast.signedDistance(x, z), ground: () => 4, hills: hillsOver(coast) };
 
 /** Metres from the sea. The chart measures 512 m at most, so look farther by hand. */
 function toSea(x: number, z: number) {

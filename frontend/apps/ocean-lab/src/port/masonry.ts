@@ -26,6 +26,8 @@ export class Masonry {
   private uv: number[] = [];
   /** Sparse: quad number, then a shade for each of its four corners. */
   private ramps: number[] = [];
+  /** First of the two quads of every window and door, for whoever lights them. */
+  readonly openings: number[] = [];
 
   /** Place a group of details on a different facade without adding scene nodes. */
   place(x: number, z: number, yaw: number, draw: () => void, elevation = 0) {
@@ -145,6 +147,29 @@ export class Masonry {
         this.face(color, point(a, lower), point(b, lower), point(b, upper), point(a, upper), shade, shades);
       }
     }
+  }
+
+  /** Lamplight behind the openings drawn since quad `from`: a copy of each chosen one goes
+   * into `glass`, a hand's breadth in front of the dark one. */
+  light(from: number, glass: Masonry, color: number, chosen: (n: number) => boolean) {
+    for (const [n, first] of this.openings.entries()) {
+      if (first < from || !chosen(n)) continue;
+      for (const quad of [first, first + 1]) {
+        const corner = (i: number): Point => {
+          const at = 3 * (4 * quad + i);
+          return [0, 1, 2].map((k) => this.positions[at + k]! + 0.09 * this.normals[3 * quad + k]!) as Point;
+        };
+        glass.face(color, corner(0), corner(1), corner(2), corner(3));
+      }
+    }
+  }
+
+  /** The seaward edge of what was built since quad `from`, within `half` metres of the middle. */
+  front(from: number, half: number) {
+    let z = 0;
+    for (let i = 12 * from; i < this.positions.length; i += 3)
+      if (Math.abs(this.positions[i]!) < half) z = Math.min(z, this.positions[i + 2]!);
+    return z;
   }
 
   data(usage: 'render' | 'collision'): MasonryData {

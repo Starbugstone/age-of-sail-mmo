@@ -1,7 +1,6 @@
 {
   "plan": "crescent",
   "mirror": false,
-  "style": "ochre",
   "civic": "dome",
   "harbour": "mole",
   "slope": "steep",
@@ -9,8 +8,21 @@
   "paint": {
     "shutter": "#255852",
     "banner": "#bd3826",
-    "tiles": "#b64725",
-    "copper": "#4e8873"
+    "tiles": "#b8622f",
+    "copper": "#5a8f62",
+    "plaster": [
+      "#f0c464",
+      "#c24f3e",
+      "#e8a68b",
+      "#f3dfae",
+      "#e0893f",
+      "#e9c27c",
+      "#d56a4e"
+    ]
+  },
+  "form": {
+    "storeys": 3.9,
+    "core": 520
   },
   "landmark": {
     "mesh": "nuovo",
@@ -22,6 +34,74 @@
     "base": 9.6,
     "viewY": 13
   },
+  "skyline": [
+    {
+      "kind": "star-fort",
+      "name": "Castel Sant’Elmo",
+      "at": [-140, 420],
+      "size": 1.05,
+      "crag": 48
+    },
+    {
+      "kind": "palace",
+      "name": "Certosa di San Martino",
+      "at": [-20, 370],
+      "size": 0.9,
+      "crag": 30,
+      "wall": "#f8f3e6",
+      "trim": "#ffffff",
+      "roof": "#b8622f"
+    },
+    {
+      "kind": "castle",
+      "name": "Castel dell’Ovo",
+      "at": [-250, 60],
+      "size": 1,
+      "crag": 9,
+      "count": 4,
+      "wall": "#d8b678",
+      "tower": "square"
+    },
+    {
+      "kind": "church",
+      "name": "Santa Maria del Carmine",
+      "at": [210, 110],
+      "size": 0.95,
+      "count": 1,
+      "high": 62,
+      "tower": "majolica",
+      "wall": "#efd9a8",
+      "roof": "#d9a838"
+    },
+    {
+      "kind": "church",
+      "name": "San Gennaro",
+      "at": [120, 290],
+      "size": 1.1,
+      "domes": 3,
+      "wall": "#e6c98f",
+      "roof": "#4f8f6a"
+    },
+    {
+      "kind": "church",
+      "name": "Santa Maria della Sanità",
+      "at": [340, 260],
+      "size": 0.95,
+      "wall": "#f0c464",
+      "roof": "#3f8a78",
+      "count": 2,
+      "high": 30,
+      "tower": "majolica"
+    },
+    {
+      "kind": "palace",
+      "name": "Palazzo Reale",
+      "at": [-330, 150],
+      "size": 1,
+      "wall": "#c24f3e",
+      "trim": "#e6d2ae"
+    }
+  ],
   "quay": "Castle Basin",
   "street": "Coral Lane",
   "market": {

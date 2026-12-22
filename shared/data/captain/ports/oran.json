@@ -2,7 +2,6 @@
   "plan": "riva",
   "mirror": true,
   "counters": ["market", "tavern", "inventory"],
-  "style": "courtyard",
   "civic": "loggia",
   "harbour": "fortified",
   "slope": "steep",
@@ -11,7 +10,15 @@
     "shutter": "#344955",
     "banner": "#ae4a2d",
     "tiles": "#b66a43",
-    "copper": "#50776b"
+    "copper": "#50776b",
+    "plaster": ["#f3e4c2", "#fdf9ee", "#e6c48c", "#f8efd9", "#dba878"]
+  },
+  "form": {
+    "storeys": 2.7,
+    "core": 340,
+    "wall": 380,
+    "wallHigh": 13,
+    "wallColour": "#cfa673"
   },
   "landmark": {
     "mesh": "santa-cruz",
@@ -23,6 +30,59 @@
     "base": 8,
     "viewY": 16
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Santa Cruz on Murdjadjo",
+      "at": [-215, 340],
+      "size": 1.25,
+      "crag": 95,
+      "count": 5,
+      "wall": "#d3ac7a",
+      "tower": "square",
+      "high": 26
+    },
+    {
+      "kind": "castle",
+      "name": "Rosalcazar",
+      "at": [190, 110],
+      "size": 1.35,
+      "crag": 20,
+      "count": 6,
+      "wall": "#d9b27e",
+      "high": 26
+    },
+    {
+      "kind": "prayer-hall",
+      "name": "Pasha Mosque",
+      "at": [-120, 170],
+      "size": 0.95,
+      "count": 1,
+      "tower": "eight",
+      "high": 52,
+      "wall": "#fbf5e6",
+      "roof": "#50776b",
+      "domes": 4
+    },
+    {
+      "kind": "church",
+      "name": "Saint Louis",
+      "at": [80, 230],
+      "size": 0.95,
+      "wall": "#f3dfb6",
+      "roof": "#b66a43",
+      "count": 1,
+      "high": 40,
+      "tower": "giralda"
+    },
+    {
+      "kind": "palms",
+      "name": "Ravine palms",
+      "at": [310, 90],
+      "count": 12,
+      "size": 1.25
+    }
+  ],
   "quay": "Aïdour Steps",
   "street": "Tanners’ Rise",
   "market": {

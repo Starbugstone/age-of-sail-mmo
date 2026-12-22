@@ -2,7 +2,6 @@
   "plan": "arsenal",
   "mirror": true,
   "counters": ["inventory", "market", "tavern"],
-  "style": "courtyard",
   "civic": "loggia",
   "harbour": "mole",
   "slope": "steep",
@@ -10,8 +9,18 @@
   "paint": {
     "shutter": "#476d53",
     "banner": "#ba5832",
-    "tiles": "#b9673b",
-    "copper": "#488975"
+    "tiles": "#c4683e",
+    "copper": "#5f94a0",
+    "plaster": ["#f0e2c0", "#e2c794", "#f8f2e2", "#d3b27c", "#ead6ac"]
+  },
+  "form": {
+    "storeys": 1.9,
+    "core": 260,
+    "houses": 620,
+    "wall": 240,
+    "wallHigh": 8,
+    "wallColour": "#e0ca9a",
+    "sides": 8
   },
   "landmark": {
     "mesh": "carmel",
@@ -23,6 +32,55 @@
     "base": 7.6,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "church",
+      "name": "Stella Maris",
+      "at": [-190, 300],
+      "size": 1.15,
+      "crag": 72,
+      "wall": "#f3e8cc",
+      "trim": "#fdf6e4",
+      "roof": "#c9b98f",
+      "count": 0
+    },
+    {
+      "kind": "castle",
+      "name": "Burj al-Salam",
+      "at": [150, 180],
+      "size": 0.95,
+      "crag": 24,
+      "count": 4,
+      "wall": "#e3cb98",
+      "tower": "square",
+      "high": 28
+    },
+    {
+      "kind": "mosque",
+      "name": "Small Mosque of Haifa",
+      "at": [-130, 90],
+      "size": 0.7,
+      "count": 1,
+      "tower": "balcony",
+      "high": 30,
+      "wall": "#f3e6c4",
+      "roof": "#6f9a88"
+    },
+    {
+      "kind": "palms",
+      "name": "Bay palms",
+      "at": [210, 50],
+      "count": 16,
+      "size": 1.25
+    },
+    {
+      "kind": "palms",
+      "name": "Dune palms",
+      "at": [320, 80],
+      "count": 12,
+      "size": 1.2
+    }
+  ],
   "quay": "Carmel Landing",
   "street": "Pilgrims’ Steps",
   "market": {

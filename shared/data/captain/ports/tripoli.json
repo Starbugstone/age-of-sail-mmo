@@ -2,16 +2,24 @@
   "plan": "arsenal",
   "mirror": false,
   "counters": ["tavern", "market", "inventory"],
-  "style": "courtyard",
   "civic": "loggia",
   "harbour": "fortified",
   "slope": "rolling",
   "fronts": ["souk", "rampart"],
   "paint": {
-    "shutter": "#246465",
+    "shutter": "#2f8a7e",
     "banner": "#b64627",
-    "tiles": "#a85331",
-    "copper": "#40796a"
+    "tiles": "#3f8f6c",
+    "copper": "#3f9470",
+    "plaster": ["#fbf8ef", "#f3ecd8", "#e9d6ae", "#dfe6df", "#f6e3c4"]
+  },
+  "form": {
+    "storeys": 2.5,
+    "core": 380,
+    "wall": 360,
+    "wallHigh": 13,
+    "wallColour": "#e6cfa2",
+    "sides": 8
   },
   "landmark": {
     "mesh": "saraya",
@@ -23,6 +31,66 @@
     "base": 7.6,
     "viewY": 13
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Assaraya al-Hamra",
+      "at": [185, 60],
+      "size": 1.55,
+      "crag": 8,
+      "count": 6,
+      "wall": "#c9704e",
+      "tower": "square",
+      "high": 32
+    },
+    {
+      "kind": "arch",
+      "name": "Arch of Marcus Aurelius",
+      "at": [-150, 80],
+      "size": 1.3,
+      "wall": "#efe6d2",
+      "domes": 1,
+      "roof": "#efe6d2"
+    },
+    {
+      "kind": "prayer-hall",
+      "name": "Karamanli Mosque",
+      "at": [-60, 220],
+      "size": 1.05,
+      "domes": 5,
+      "count": 1,
+      "tower": "eight",
+      "high": 50,
+      "wall": "#faf6ea",
+      "roof": "#3f9470"
+    },
+    {
+      "kind": "prayer-hall",
+      "name": "Gurgi Mosque",
+      "at": [-230, 170],
+      "size": 0.85,
+      "domes": 4,
+      "count": 1,
+      "tower": "eight",
+      "high": 44,
+      "wall": "#f3ead2",
+      "roof": "#3f9470"
+    },
+    {
+      "kind": "palms",
+      "name": "Palms of the Menshia",
+      "at": [330, 140],
+      "count": 26,
+      "size": 1.45
+    },
+    {
+      "kind": "star-fort",
+      "name": "Spanish fort",
+      "at": [-360, 60],
+      "size": 0.8,
+      "count": 4
+    }
+  ],
   "quay": "Red Castle Quay",
   "street": "Palm Court",
   "market": {

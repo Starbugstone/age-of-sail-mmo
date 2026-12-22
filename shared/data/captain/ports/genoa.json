@@ -1,7 +1,6 @@
 {
   "plan": "hill",
   "mirror": false,
-  "style": "riviera",
   "civic": "loggia",
   "harbour": "mole",
   "slope": "steep",
@@ -13,6 +12,64 @@
     "z": 56,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "church",
+      "name": "Santa Maria di Carignano",
+      "at": [255, 190],
+      "size": 1.25,
+      "crag": 20,
+      "domes": 5,
+      "wall": "#efe2cb",
+      "roof": "#8b9a97",
+      "count": 2,
+      "high": 34,
+      "tower": "baroque"
+    },
+    {
+      "kind": "cathedral",
+      "name": "San Lorenzo",
+      "at": [-150, 150],
+      "size": 0.9,
+      "wall": "#f0e8da",
+      "trim": "#5b615e",
+      "count": 1,
+      "high": 44,
+      "tower": "striped"
+    },
+    {
+      "kind": "tower",
+      "name": "Towers of the Embriaci",
+      "at": [150, 170],
+      "tower": "noble",
+      "count": 4,
+      "high": 48,
+      "wall": "#b0795a"
+    },
+    {
+      "kind": "palace",
+      "name": "Palazzo San Giorgio",
+      "at": [-190, 60],
+      "size": 0.8,
+      "wall": "#d8776a",
+      "trim": "#f0e0c2",
+      "roof": "#8b8d8a"
+    },
+    {
+      "kind": "star-fort",
+      "name": "Forte Sperone",
+      "at": [20, 470],
+      "size": 0.75,
+      "crag": 26
+    },
+    {
+      "kind": "arsenal",
+      "name": "Darsena of the galleys",
+      "at": [-390, 70],
+      "count": 5,
+      "wall": "#d9a878"
+    }
+  ],
   "quay": "Porto Antico",
   "street": "Salita del Molo",
   "market": {
@@ -24,5 +81,27 @@
       "I sent a boy up to the lantern with a jug. He’s been admiring the view since noon.",
       "Give that cask a tap. Hear how little room I’ve left for air?"
     ]
+  },
+  "paint": {
+    "shutter": "#2f6a4e",
+    "banner": "#c22f2b",
+    "tiles": "#7f8482",
+    "copper": "#6a8f86",
+    "plaster": [
+      "#d9875a",
+      "#cf7a63",
+      "#ecc074",
+      "#e6a486",
+      "#bd5f48",
+      "#f2dfbb",
+      "#e3ac5e",
+      "#a9b296"
+    ]
+  },
+  "form": {
+    "storeys": 4.9,
+    "core": 520,
+    "wall": 560,
+    "wallHigh": 9
   }
 }

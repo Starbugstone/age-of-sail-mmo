@@ -41,6 +41,47 @@ Each city name opens its profile. Each landmark links to a historical or archite
 | [Istanbul](../shared/data/captain/ports/istanbul.json) | [Hagia Sophia](https://smarthistory.org/hagia-sophia-as-a-mosque/) | Four fine spires, a broad lead-coloured dome and cascading half-domes. | Timber oriels · Palm garden | Emine · salted fish |
 | [İzmir](../shared/data/captain/ports/izmir.json) | [Kadifekale](https://www.visitizmir.org/en/Destination/15075) | High rock plinth following the ridge of Mount Pagos beneath the keep. | Gabled warehouses · Timber oriels | Kemal · dried figs |
 
+## Skylines behind the quay
+
+The landmark above stands at the quay. Behind it each home port has five to seven larger buildings of its own, its own wall colours, house heights and town wall, and in 26 of them a height with a castle, church or temple on top. *Storeys* is the average in the old town.
+
+| Home port | Storeys | Town wall | Monuments |
+| --- | --- | --- | --- |
+| Limassol | 2.2 | Open | Castle of Limassol; Ayia Napa; Kebir Mosque; Columns of Amathus; Shore palms; Garden palms |
+| Algiers | 3.7 | Walled, 11 m | Kasbah of the Deys on a 36 m height; Fort l’Empereur on a 26 m height. Djamaa el-Djedid; Ketchaoua Mosque; Lighthouse of the Peñón; Palace of the Dey |
+| Oran | 2.7 | Walled, 13 m | Santa Cruz on Murdjadjo on a 95 m height; Rosalcazar on a 20 m height. Pasha Mosque; Saint Louis; Ravine palms |
+| Alexandria | 3.0 | Walled, 11 m | Pompey’s Pillar on a 12 m height. Cleopatra’s Needles; Mosque of Abu al-Abbas; Terbana Mosque; Palms of the eastern harbour; Canal palms; Okelle of the Franks |
+| Barcelona | 4.2 | Walled, 10 m | Castle of Montjuïc on a 60 m height. Cathedral of the Holy Cross; Drassanes shipyards; Santa Maria del Pi; Llotja de Mar; Ciutadella; Roman wall towers |
+| Málaga | 2.9 | Walled, 9 m | Gibralfaro on a 58 m height; Upper Alcazaba on a 24 m height. Cathedral of the Incarnation; Nasrid Atarazanas; Palms of the Alameda; San Juan |
+| Palma | 3.4 | Walled, 11 m | La Seu on its bastion on a 11 m height; Bellver Castle on a 48 m height. Almudaina; Mills of Es Jonquet; Sant Francesc |
+| Valencia | 3.4 | Walled, 9 m | Cathedral and Miguelete; San Pío V; Escuelas Pías; Torre de Santa Catalina; Atarazanas; Huerta palms |
+| Marseille | 3.5 | Open | Notre-Dame de la Garde on a 62 m height. Fort Saint-Jean; Fort Saint-Nicolas; La Vieille Charité; Mills of the Butte des Moulins; Bell tower of the Accoules; Arsenal of the galleys |
+| Gibraltar | 2.7 | Walled, 14 m | Moorish Castle on a 54 m height; Signal tower on the Rock on a 80 m height. Grand Battery; King’s Bastion; Santa María la Coronada |
+| Heraklion | 3.0 | Walled, 17 m | Martinengo bastion on a 12 m height. Venetian arsenals; Saint Titus; Loggia of Francesco Morosini; Mosque of the Vizier; Mills of Heraklion |
+| Athens (Piraeus) | 2.7 | Open | The Acropolis on a 58 m height; Chapel on Lycabettus on a 74 m height; Temple of Hephaestus on a 14 m height. Temple of Olympian Zeus; Arch of Hadrian; Panagia Kapnikarea |
+| Rhodes | 2.8 | Walled, 17 m | Palace of the Grand Master on a 17 m height. Mills of the harbour mole; Mosque of Suleiman; Saint Nicholas tower; Our Lady of the Castle; Palms of the Kos gate |
+| Thessaloniki | 3.0 | Walled, 11 m | Heptapyrgion on a 34 m height. Rotunda of Galerius; Minaret of the Rotunda; Hagia Sophia of Thessaloniki; Arch of Galerius; Saint Demetrius; Hamza Bey Mosque |
+| Dubrovnik | 3.7 | Walled, 19 m | Fort Lovrijenac on a 34 m height; Imperial height on a 22 m height. Cathedral of the Assumption; Franciscan and Dominican towers; Revelin; Saint Blaise |
+| Split | 3.3 | Open | Chapel on Marjan on a 54 m height; Gripe fortress on a 22 m height. Tower of Saint Domnius; Seaward front of Diocletian; Venetian tower of the Riva; Peristyle |
+| Haifa | 1.9 | Walled, 8 m | Stella Maris on a 72 m height; Burj al-Salam on a 24 m height. Small Mosque of Haifa; Bay palms; Dune palms |
+| Cagliari | 3.3 | Walled, 12 m | Castello quarter on a 42 m height; Tower of San Pancrazio on a 30 m height; Santa Maria on a 26 m height. Our Lady of Bonaria; Roman columns |
+| Genoa | 4.9 | Walled, 9 m | Santa Maria di Carignano on a 20 m height; Forte Sperone on a 26 m height. San Lorenzo; Towers of the Embriaci; Palazzo San Giorgio; Darsena of the galleys |
+| Naples | 3.9 | Open | Castel Sant’Elmo on a 48 m height; Certosa di San Martino on a 30 m height; Castel dell’Ovo on a 9 m height. Santa Maria del Carmine; San Gennaro; Santa Maria della Sanità; Palazzo Reale |
+| Palermo | 3.2 | Open | Palace of the Normans on a 10 m height. Cathedral of Palermo; San Cataldo; La Martorana; Royal gardens; Conca d’Oro palms; San Domenico |
+| Venice | 3.6 | Open | Santa Maria della Salute; Doge’s Palace; San Giorgio Maggiore; Campanili of San Polo; Arsenal of Venice; Santi Giovanni e Paolo; Frari campanile |
+| Beirut | 2.9 | Walled, 10 m | Sea castle of Beirut on a 8 m height; Seraglio on the hill on a 16 m height. Burj of Emir Fakhreddine; Emir Assaf Mosque; Khan of the silk merchants; Roman columns of Berytus |
+| Benghazi | 1.8 | Open | Atiq Mosque; Ottoman fort of Benghazi; Palms of the salt lagoon; Shore palms; Tombs of the holy men |
+| Tripoli | 2.5 | Walled, 13 m | Assaraya al-Hamra on a 8 m height. Arch of Marcus Aurelius; Karamanli Mosque; Gurgi Mosque; Palms of the Menshia; Spanish fort |
+| Tangier | 2.9 | Walled, 13 m | Kasbah on the height on a 36 m height. Great Mosque of Tangier; York Castle battery; Minaret of the Kasbah; Palms of the Grand Socco; Bab el-Bahr |
+| Valletta | 4.1 | Walled, 15 m | Fort Saint Elmo on a 8 m height; Saint James Cavalier on a 14 m height. Our Lady of Mount Carmel; Spire of Saint Paul’s; Auberge de Castille; Church of the Jesuits |
+| Tunis (La Goulette) | 2.4 | Open | Kasbah of La Goulette; Zitouna Mosque; Sidi Mahrez Mosque; Hammouda Pasha Mosque; Lake palms; Tourbet el Bey |
+| Sfax | 2.3 | Walled, 17 m | Kasbah of Sfax; Mosque of Sidi Amar; Bab Diwan; Olive press palms; Cisterns of the Aghlabids |
+| Antalya | 2.6 | Walled, 13 m | Cliff wall of the harbour on a 22 m height. Hıdırlık Tower; Hadrian’s Gate; Kesik Minare; Tekeli Mehmet Pasha Mosque; Orange groves |
+| Istanbul | 3.5 | Walled, 12 m | Süleymaniye on a 22 m height; Topkapı Palace on a 10 m height. Mosque of Sultan Ahmed; Galata Tower; Aqueduct of Valens; Yeni Cami; Grand Bazaar |
+| İzmir | 2.7 | Open | Kadifekale heights on a 56 m height. Hisar Mosque; Kızlarağası Han; Agora of Smyrna; Mills of Smyrna; Kemeraltı Mosque |
+
+The names say which real building a shape stands for. The shapes are generic for their kind (`church`, `cathedral`, `mosque`, `castle`, `mills` and so on), with the right number and form of towers, domes or minarets. They are bigger than life and moved to where a captain can see them from the anchorage. Several are later than the 1650s the game takes its cues from, such as the Salute in Venice, finished in 1687. They are there because they are how people recognise the city. The other 973 ports keep the generated town of their region.
+
 ## How the miniatures interpret the ports
 
 The art takes its cues from the Mediterranean around 1650. The game compresses each skyline onto a terrace behind the walkable quay. It shifts some buildings several kilometres, exaggerates carvings and uses stronger colours so players can pick out a city in a small view. The painting, proportions, poses, harbour works, shop names and characters are original game designs. The references above informed the silhouettes. No photographs, scans or third-party models are in the assets.
@@ -55,6 +96,8 @@ A few places call for particular care when reading the models.
 ## How to change a home port
 
 See [waterfront setup](mediterranean.md#setting-up-a-town) for the shared layout and [landmarks](mediterranean.md#landmarks) for the Blender build. The 32 profiles have 32 distinct combinations of two [frontages](../frontend/apps/ocean-lab/src/atlas/townFronts.ts). A frontage occupies a 38 m strip beyond the walkable district. Ranks, trade and weather still come from the atlas and economy data.
+
+To change the skyline, edit `skyline`, `form` and `paint` in the profile as described in [regional towns and city skylines](mediterranean.md#regional-towns-and-city-skylines). `skylines.test.ts` refuses two cities with the same set of monuments or the same plaster colours, a monument that finds no dry ground and one that costs too many faces.
 
 A keeper’s display comes from [local wares](../frontend/apps/ocean-lab/src/atlas/townWares.ts). Match the good to a local product or export. Use three short, original stories that make sense regardless of the live stock. The coastal skyline, 3D preview and town walk share the same landmark transform, including the direction it faces. The directory camera has a separate aim height. The walk camera tilts up once its arm nears the paving.
 

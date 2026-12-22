@@ -175,6 +175,8 @@ describe('roofs and limewash by block', () => {
         }
         expect(wear.by).toBeLessThanOrEqual(0.35);
       }
+      // Fired clay stays red: only slate and glazed tiles are another colour to begin with.
+      if (rgb(palette.tiles)[0] <= rgb(palette.tiles)[1]) continue;
       // Red stays the strongest channel: a roof never weathers out of terracotta.
       for (const tone of tones.keys()) expect(rgb(tone)[0]).toBeGreaterThan(Math.max(rgb(tone)[1], rgb(tone)[2]));
     }

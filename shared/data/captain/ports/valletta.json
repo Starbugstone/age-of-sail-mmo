@@ -1,7 +1,6 @@
 {
   "plan": "steps",
   "mirror": false,
-  "style": "island",
   "civic": "dome",
   "harbour": "fortified",
   "slope": "steep",
@@ -10,7 +9,16 @@
     "shutter": "#326050",
     "banner": "#b03024",
     "tiles": "#c4834b",
-    "copper": "#5c826b"
+    "copper": "#c9b98f",
+    "plaster": ["#f0d9a6", "#e8cc92", "#f4e4bc", "#e0c18b", "#f1ddb2"]
+  },
+  "form": {
+    "storeys": 4.1,
+    "core": 560,
+    "wall": 520,
+    "wallHigh": 15,
+    "wallColour": "#e6cb95",
+    "sides": 13
   },
   "landmark": {
     "mesh": "john",
@@ -22,6 +30,64 @@
     "base": 10,
     "viewY": 14
   },
+  "skyline": [
+    {
+      "kind": "church",
+      "name": "Our Lady of Mount Carmel",
+      "at": [-150, 150],
+      "size": 1.6,
+      "wall": "#efd8a4",
+      "trim": "#f7e8c4",
+      "roof": "#d9c08c",
+      "count": 0
+    },
+    {
+      "kind": "tower",
+      "name": "Spire of Saint Paul’s",
+      "at": [-60, 190],
+      "size": 1.2,
+      "tower": "striped",
+      "high": 52,
+      "wall": "#efd8a4",
+      "trim": "#e3c68e",
+      "roof": "#d9c08c"
+    },
+    {
+      "kind": "star-fort",
+      "name": "Fort Saint Elmo",
+      "at": [330, 90],
+      "size": 1.05,
+      "crag": 8,
+      "count": 4
+    },
+    {
+      "kind": "palace",
+      "name": "Auberge de Castille",
+      "at": [170, 170],
+      "size": 1,
+      "wall": "#f0dba8",
+      "trim": "#fbeecb"
+    },
+    {
+      "kind": "star-fort",
+      "name": "Saint James Cavalier",
+      "at": [60, 340],
+      "size": 0.8,
+      "crag": 14,
+      "count": 4
+    },
+    {
+      "kind": "church",
+      "name": "Church of the Jesuits",
+      "at": [300, 260],
+      "size": 0.95,
+      "wall": "#ecd49c",
+      "roof": "#b0483a",
+      "count": 2,
+      "high": 36,
+      "tower": "baroque"
+    }
+  ],
   "quay": "Quay of the Knights",
   "street": "Carpenters’ Rise",
   "market": {

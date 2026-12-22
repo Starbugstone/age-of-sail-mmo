@@ -1,8 +1,11 @@
 import { tau, type Masonry } from '../port/masonry';
 import { arch, bankRungs, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import type { Plan } from './town';
+import { faithOf, manners } from './regions';
+import { tower } from './towers';
+import { terraceHouse } from './terraceHouse';
 import { randomFor } from './townForm';
-import { bankTone, litRuns, litWindows, occlusion, roofTone, sightline, washTone } from './townStyles';
+import { bankTone, litRuns, occlusion, roofTone, sightline } from './townStyles';
 import { harbourGate, hillside, ramparts } from './townHarbour';
 import { waterfrontFront } from './townFronts';
 
@@ -75,6 +78,13 @@ function bastion(m: Masonry, plan: Plan, x: number, z: number, r: number, h: num
   flag(m, x, h + 5.6, z, 1.58, banner);
 }
 
+/** The bell tower or minaret that a town of this shore builds. */
+function parishTower(m: Masonry, plan: Plan, x: number, y: number, z: number, w: number, h: number) {
+  const { bells, minaret } = manners[plan.style];
+  const form = faithOf(plan.culture) === 'sunni' ? minaret : bells;
+  m.place(x, z, 0, () => tower(m, plan.palette, form, w, h, 1), y);
+}
+
 function customsHouse(
   m: Masonry,
   glass: Masonry,
@@ -119,64 +129,6 @@ function customsHouse(
   if (plan.rank === 1 && x * plan.jetty > 0)
     cupola(m, p, x, level + h + (p.flatRoof > 0.38 ? 0.2 : 1.39), z + depth / 2, 4.52, true);
   else if (plan.rank <= 2) flag(m, x, level + h + (p.flatRoof > 0.38 ? 0.2 : 2.61), z + depth / 2, 1.34, p.banner);
-}
-
-function terraceHouse(
-  m: Masonry,
-  glass: Masonry,
-  plan: Plan,
-  x: number,
-  y: number,
-  z: number,
-  w: number,
-  d: number,
-  random: () => number,
-) {
-  const p = plan.palette;
-  const floors = 2 + Math.floor(random() * (plan.rank < 3 ? 3 : 2));
-  const top = y + 3.02 * floors + random();
-  const wall = p.plaster[Math.floor(random() * p.plaster.length)]!;
-  const tone = (0.83 + random() * 0.22) * washTone(plan.streets.seed, x, z);
-  const yaw = (random() - 0.5) * 0.18;
-  m.place(x, z, yaw, () => {
-    const flat = random() < p.flatRoof;
-    m.walls(wall, 0, d / 2, w, d, wallRungs(y, top, !flat), tone);
-    m.box(p.slate, 0, y + 0.43, d / 2, w + 0.14, 0.86, d + 0.12);
-    m.box(p.stone, 0, top - 0.27, d / 2, w + 0.26, 0.26, d + 0.37);
-    if (flat) {
-      m.box(p.stone, 0, top, d / 2, w + 0.42, 0.4, d + 0.43);
-      m.box(wall, w * 0.21, top + 0.96, d * 0.58, w * 0.42, 1.93, d * 0.43, tone);
-      m.box(p.stone, w * 0.21, top + 1.97, d * 0.58, w * 0.44, 0.18, d * 0.47);
-    } else {
-      tiledRoof(m, w, d, top, roofTone(p, plan.streets.seed, x, z), false);
-      if (random() < 0.5) m.box(wall, w * 0.27, top + 1.11, d * 0.68, 0.83, 4.02, 0.96, tone);
-    }
-    for (let side = 0; side < 4; side++) {
-      const span = side % 2 ? d : w;
-      m.place(
-        side === 1 ? -w / 2 : side === 3 ? w / 2 : 0,
-        side === 2 ? d : side ? d / 2 : 0,
-        (side * Math.PI) / 2,
-        () => {
-          for (let i = 0; i < floors; i++) {
-            const elevation = y + 0.85 + i * 3.02;
-            for (const j of [-1, 0, 1]) {
-              const u = j * span * 0.31;
-              panel(m, j % 2 ? p.shutter : iron, u, elevation, -0.12, span * 0.143, 1.62, 0.74);
-              if (side === 0 && i !== 0) panel(m, p.stone, u, elevation - 0.2, -0.18, span * 0.188, 0.24);
-            }
-          }
-        },
-      );
-    }
-  });
-  // One draw a floor used to light a single window on each. Keep the draws: every house
-  // after this one then keeps its height, colour and roof.
-  for (let i = 0; i < floors; i++) random();
-  glass.place(x, z, yaw, () => {
-    for (const [floor, column] of litWindows(plan.streets.seed, x, z, floors, 3, floors))
-      panel(glass, 0xffc478, (column - 1) * w * 0.31, y + 0.99 + floor * 3.02, -0.22, 0.91, 1.23);
-  });
 }
 
 /** Where one side of a terrace row opens into sightline lanes. A row of `lots`, each `span`
@@ -259,7 +211,7 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
         terraceHouse(m, glass, plan, x, 0, 1.31, 13, 9, random);
         if (front === 'garden' || front === 'mills' || front === 'souk' || front === 'stoa')
           cypress(m, x, 0, 13.96, 12 + random() * 5, 0.88);
-        else belfry(m, p, x, 0, 13.96, 4.64, 19 + random() * 10, plan.style !== 'courtyard' && dir === hillSide);
+        else parishTower(m, plan, x, 0, 13.96, 5.4, 21 + random() * 10);
       }
       if (dir === Math.sign(plan.jetty) || rank === 1) bastion(m, plan, support, 1.3, 6.12, 7.8 + random() * 2);
       else belfry(m, p, support, 0, 4.4, 4.84, 15, false);
@@ -360,11 +312,11 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
       arch(m, hall + i * 2.91, y + 6.05, z - 6.08, 0.79, 2.5, p.stone, 5);
       panel(m, p.shutter, hall + i * 2.91, y + 10.92, z - 6.08, 1.11, 1.8);
     }
-    if (plan.fronts && (plan.harbour === 'fortified' || plan.style === 'riviera')) {
+    if (plan.fronts && (plan.harbour === 'fortified' || plan.style === 'provencal' || plan.style === 'ligurian')) {
       m.place(hall, z - 6, 0, () => tiledRoof(m, 15, 12, y + 14.2, p.tiles, false));
       flag(m, hall, y + 17.18, z, 1.42, p.banner);
     } else cupola(m, p, hall, y + 14, z, 6, true);
-    belfry(m, p, hall + hillSide * 10.46, y, z - 1.2, 4.7, 17.1 + random() * 5, plan.style !== 'courtyard');
+    parishTower(m, plan, hall + hillSide * 11, y, z - 1.2, 5.4, 22 + random() * 6);
   }
 }
 
@@ -372,7 +324,7 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
  * Layer distant ridges behind the inland streets, leaving the basin open. */
 export function hinterland(m: Masonry, plan: Plan) {
   const phase = plan.streets.seed % 61;
-  const steep = plan.style === 'courtyard' ? 0.56 : Math.min(plan.rise / 2.45, 1.24);
+  const steep = manners[plan.style].arid ? 0.56 : Math.min(plan.rise / 2.45, 1.24);
   for (let ridge = 0; ridge < 3; ridge++) {
     const r = 171 + ridge * 72;
     const point = (i: number, base: boolean): [number, number, number] => {
@@ -387,7 +339,7 @@ export function hinterland(m: Masonry, plan: Plan) {
         0.85 * Math.sin(t * 49);
       return [r * Math.sin(a), base ? -4 : 3 + steep * height, 25 + r * Math.cos(a)];
     };
-    const paint = ridge ? 0x7f9193 : plan.style === 'courtyard' ? 0xb19673 : 0x72815e;
+    const paint = ridge ? 0x7f9193 : manners[plan.style].arid ? 0xb19673 : 0x72815e;
     for (let i = 0; i < 128; i++)
       m.face(paint, point(i, true), point(i + 1, true), point(i + 1, false), point(i, false));
   }

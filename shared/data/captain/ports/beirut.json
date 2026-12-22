@@ -2,16 +2,23 @@
   "plan": "crescent",
   "mirror": false,
   "counters": ["inventory", "tavern", "market"],
-  "style": "courtyard",
   "civic": "dome",
   "harbour": "mole",
   "slope": "rolling",
   "fronts": ["han", "souk"],
   "paint": {
-    "shutter": "#2c6e67",
+    "shutter": "#2c6e8a",
     "banner": "#b7522d",
-    "tiles": "#c77946",
-    "copper": "#528277"
+    "tiles": "#c8573a",
+    "copper": "#528277",
+    "plaster": ["#e6c48c", "#f0dab0", "#d4a468", "#f6ead0", "#e2a878"]
+  },
+  "form": {
+    "storeys": 2.9,
+    "core": 350,
+    "wall": 330,
+    "wallHigh": 10,
+    "wallColour": "#d8b27a"
   },
   "landmark": {
     "mesh": "omari",
@@ -23,6 +30,64 @@
     "base": 7.7,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Sea castle of Beirut",
+      "at": [-175, 50],
+      "size": 1.05,
+      "crag": 8,
+      "count": 5,
+      "wall": "#dcb87e",
+      "tower": "square",
+      "high": 30
+    },
+    {
+      "kind": "tower",
+      "name": "Burj of Emir Fakhreddine",
+      "at": [160, 170],
+      "size": 1.6,
+      "tower": "noble",
+      "high": 48,
+      "wall": "#e0bc84"
+    },
+    {
+      "kind": "mosque",
+      "name": "Emir Assaf Mosque",
+      "at": [-90, 210],
+      "size": 0.8,
+      "count": 1,
+      "tower": "balcony",
+      "high": 36,
+      "wall": "#e9cd98",
+      "roof": "#7f9b86"
+    },
+    {
+      "kind": "domes",
+      "name": "Khan of the silk merchants",
+      "at": [195, 60],
+      "count": 6,
+      "wall": "#e3c08a",
+      "roof": "#ecd3a2"
+    },
+    {
+      "kind": "palace",
+      "name": "Seraglio on the hill",
+      "at": [40, 330],
+      "size": 1.05,
+      "crag": 16,
+      "wall": "#ecd4a2",
+      "trim": "#f8ecd0",
+      "roof": "#c8573a"
+    },
+    {
+      "kind": "columns",
+      "name": "Roman columns of Berytus",
+      "at": [290, 150],
+      "count": 5,
+      "high": 16
+    }
+  ],
   "quay": "Silk Quay",
   "street": "Street of the Dyers",
   "market": {

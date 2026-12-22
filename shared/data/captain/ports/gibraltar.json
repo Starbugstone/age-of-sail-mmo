@@ -1,7 +1,6 @@
 {
   "plan": "arsenal",
   "mirror": false,
-  "style": "ochre",
   "civic": "loggia",
   "harbour": "fortified",
   "slope": "steep",
@@ -10,7 +9,15 @@
     "shutter": "#28506c",
     "banner": "#923422",
     "tiles": "#b97143",
-    "copper": "#48635e"
+    "copper": "#48635e",
+    "plaster": ["#f4ead2", "#e9d3a8", "#fbf6ea", "#dcb98a", "#c98a62"]
+  },
+  "form": {
+    "storeys": 2.7,
+    "core": 300,
+    "wall": 330,
+    "wallHigh": 14,
+    "wallColour": "#cbbd9e"
   },
   "landmark": {
     "mesh": "homage",
@@ -22,6 +29,55 @@
     "base": 10.3,
     "viewY": 15.6
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Moorish Castle",
+      "at": [90, 230],
+      "size": 1.3,
+      "crag": 54,
+      "count": 5,
+      "wall": "#c89a6c",
+      "tower": "noble",
+      "high": 46
+    },
+    {
+      "kind": "star-fort",
+      "name": "Grand Battery",
+      "at": [-190, 60],
+      "size": 1.05,
+      "count": 4
+    },
+    {
+      "kind": "star-fort",
+      "name": "King’s Bastion",
+      "at": [250, 50],
+      "size": 0.9,
+      "count": 4
+    },
+    {
+      "kind": "tower",
+      "name": "Signal tower on the Rock",
+      "at": [-60, 330],
+      "size": 1.1,
+      "crag": 80,
+      "tower": "noble",
+      "high": 26,
+      "wall": "#e6d9bb"
+    },
+    {
+      "kind": "church",
+      "name": "Santa María la Coronada",
+      "at": [160, 130],
+      "size": 0.75,
+      "wall": "#fbf6ea",
+      "roof": "#b97143",
+      "domes": 0,
+      "count": 1,
+      "high": 34,
+      "tower": "giralda"
+    }
+  ],
   "quay": "Rock Quay",
   "street": "Oil Carriers’ Stair",
   "market": {

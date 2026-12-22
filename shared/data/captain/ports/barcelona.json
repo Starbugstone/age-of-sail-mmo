@@ -1,16 +1,31 @@
 {
   "plan": "riva",
   "mirror": false,
-  "style": "ochre",
   "civic": "loggia",
   "harbour": "mole",
   "slope": "rolling",
   "fronts": ["sheds", "customs"],
   "paint": {
-    "shutter": "#395d47",
-    "banner": "#a82e24",
-    "tiles": "#b95935",
-    "copper": "#4e7a70"
+    "shutter": "#4d5d3f",
+    "banner": "#c8932e",
+    "tiles": "#b2663e",
+    "copper": "#5d847c",
+    "plaster": [
+      "#d9b67d",
+      "#c98f5e",
+      "#e6cb98",
+      "#b9774f",
+      "#d8a06a",
+      "#efdcb4",
+      "#c06a4c"
+    ]
+  },
+  "form": {
+    "storeys": 4.2,
+    "core": 480,
+    "wall": 470,
+    "wallHigh": 10,
+    "wallColour": "#cfae7a"
   },
   "landmark": {
     "mesh": "mar",
@@ -22,6 +37,69 @@
     "base": 7,
     "viewY": 15
   },
+  "skyline": [
+    {
+      "kind": "cathedral",
+      "name": "Cathedral of the Holy Cross",
+      "at": [150, 210],
+      "size": 1.15,
+      "wall": "#c9a874",
+      "trim": "#dcc196",
+      "count": 2,
+      "high": 48,
+      "tower": "octagon"
+    },
+    {
+      "kind": "arsenal",
+      "name": "Drassanes shipyards",
+      "at": [-195, 70],
+      "count": 7,
+      "wall": "#d8bb88"
+    },
+    {
+      "kind": "star-fort",
+      "name": "Castle of Montjuïc",
+      "at": [-430, 230],
+      "size": 1.05,
+      "crag": 60,
+      "count": 4
+    },
+    {
+      "kind": "cathedral",
+      "name": "Santa Maria del Pi",
+      "at": [-60, 300],
+      "size": 0.8,
+      "wall": "#cfae7a",
+      "trim": "#e2c79c",
+      "count": 1,
+      "high": 54,
+      "tower": "octagon"
+    },
+    {
+      "kind": "palace",
+      "name": "Llotja de Mar",
+      "at": [190, 60],
+      "size": 0.8,
+      "wall": "#e0c591",
+      "trim": "#f0dcb2"
+    },
+    {
+      "kind": "star-fort",
+      "name": "Ciutadella",
+      "at": [380, 130],
+      "size": 1.05,
+      "count": 5
+    },
+    {
+      "kind": "tower",
+      "name": "Roman wall towers",
+      "at": [20, 170],
+      "tower": "noble",
+      "count": 3,
+      "high": 34,
+      "wall": "#c79d68"
+    }
+  ],
   "quay": "Quay of the Porters",
   "street": "Fishmongers’ Lane",
   "market": {

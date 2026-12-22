@@ -43,7 +43,10 @@ it('keeps the same lamps and streets as detail increases, and only caches the la
 it('extends the city silhouette with rank, preserving the smaller lagoon towns', () => {
   const city = planFor('gn-3164603');
   const village = planFor('gn-3173962');
-  expect(city.palette).toBe(village.palette);
+  // The same lagoon tradition, in the city's own colours.
+  expect(city.palette.flatRoof).toBe(village.palette.flatRoof);
+  expect(city.palette.stone).toBe(village.palette.stone);
+  expect(city.palette.plaster).not.toEqual(village.palette.plaster);
   expect(city.terraces).toBeGreaterThan(village.terraces);
   expect(city.halfWidth).toBeGreaterThan(village.halfWidth);
   expect(city.streets.name).not.toBe(village.streets.name);

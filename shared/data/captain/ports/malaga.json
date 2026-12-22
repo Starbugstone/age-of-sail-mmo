@@ -1,16 +1,30 @@
 {
   "plan": "steps",
   "mirror": false,
-  "style": "ochre",
   "civic": "belfry",
   "harbour": "fortified",
   "slope": "steep",
   "fronts": ["garden", "mills"],
   "paint": {
-    "shutter": "#346052",
-    "banner": "#ad382b",
-    "tiles": "#b05b32",
-    "copper": "#68835e"
+    "shutter": "#2c5a41",
+    "banner": "#b8372c",
+    "tiles": "#b9683e",
+    "copper": "#5a8a7c",
+    "plaster": [
+      "#fcf8ee",
+      "#fbf5e8",
+      "#f7f1e6",
+      "#fdfaf3",
+      "#efc777",
+      "#f2d9a2"
+    ]
+  },
+  "form": {
+    "storeys": 2.9,
+    "core": 380,
+    "wall": 360,
+    "wallHigh": 9,
+    "wallColour": "#cf9a68"
   },
   "landmark": {
     "mesh": "alcazaba",
@@ -22,6 +36,67 @@
     "base": 11.3,
     "viewY": 13
   },
+  "skyline": [
+    {
+      "kind": "castle",
+      "name": "Gibralfaro",
+      "at": [120, 330],
+      "size": 1.35,
+      "crag": 58,
+      "count": 7,
+      "wall": "#cf9560",
+      "tower": "square",
+      "high": 26
+    },
+    {
+      "kind": "cathedral",
+      "name": "Cathedral of the Incarnation",
+      "at": [-160, 120],
+      "size": 1.05,
+      "wall": "#ecd2a4",
+      "trim": "#f6e6c4",
+      "domes": 1,
+      "count": 1,
+      "high": 66,
+      "tower": "giralda"
+    },
+    {
+      "kind": "castle",
+      "name": "Upper Alcazaba",
+      "at": [200, 170],
+      "size": 1,
+      "crag": 24,
+      "count": 6,
+      "wall": "#d29a66",
+      "tower": "square"
+    },
+    {
+      "kind": "arsenal",
+      "name": "Nasrid Atarazanas",
+      "at": [-300, 60],
+      "count": 4,
+      "wall": "#f7efdd"
+    },
+    {
+      "kind": "palms",
+      "name": "Palms of the Alameda",
+      "at": [-250, 190],
+      "count": 12,
+      "size": 1.2
+    },
+    {
+      "kind": "church",
+      "name": "San Juan",
+      "at": [-60, 280],
+      "size": 0.8,
+      "wall": "#fbf5e8",
+      "roof": "#b9683e",
+      "domes": 0,
+      "count": 1,
+      "high": 40,
+      "tower": "giralda"
+    }
+  ],
   "quay": "Alcazaba Steps",
   "street": "Street of the Pans",
   "market": {
