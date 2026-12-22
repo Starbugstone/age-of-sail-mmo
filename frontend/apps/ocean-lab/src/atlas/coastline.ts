@@ -162,6 +162,7 @@ export function createCoastline(
       bounds: { minX, minZ, maxX: minX + 2 * radius, maxZ: minZ + 2 * radius },
       nodeAligned: true,
       elevationTexture: texture,
+      swellPhases: data.swell,
       reflectionMeshes: indices.length
         ? [
             mesh,

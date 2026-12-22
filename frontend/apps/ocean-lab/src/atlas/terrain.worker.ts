@@ -1,6 +1,7 @@
 import { coastalDem, type ElevationAt } from './coastalDem';
 import type { Vec2 } from '@aos/contracts';
-import { coastalMesh } from './coastalMesh';
+import { PhaseAtlas } from '@aos/ocean/dispersion';
+import { coastalMesh, nearElevation, radius, step } from './coastalMesh';
 import { farTown, type FarTown } from './farTown';
 import { distance, loadCoast, ports } from './geography';
 import { pointsOfInterest } from './pointsOfInterest';
@@ -12,6 +13,8 @@ import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } fr
 
 /** The land around the captain and everything built on it, in one message. */
 export interface CoastTile extends Terrain {
+  /** How the swell bends and slows over this seabed, for the ocean. */
+  swell: Float32Array;
   town: SettlementMeshes;
   farTowns: FarTown[];
 }
@@ -78,6 +81,8 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
   const mesh = coastalMesh();
   const town = drawSettlement(plan, places, tile, (x, z) => mesh.surface(tile.positions, x, z));
   const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
-  const message: CoastTile = { ...tile, town, farTowns };
+  const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
+  const swell = new PhaseAtlas(patch, (x, z) => -nearElevation(tile.heights, x / step, z / step)).data;
+  const message: CoastTile = { ...tile, town, farTowns, swell };
   self.postMessage(message, { transfer: buffers(message) });
 };

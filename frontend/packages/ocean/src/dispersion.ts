@@ -66,7 +66,13 @@ export class PhaseAtlas {
     readonly bounds: Bounds2,
     depthAt: (x: number, z: number) => number,
     readonly size = 257,
+    /** The finished table of an equal patch, when a worker has already built it. It holds no position. */
+    ready?: Float32Array,
   ) {
+    if (ready) {
+      this.data = ready;
+      return;
+    }
     const n = size,
       dx = (bounds.maxX - bounds.minX) / (n - 1),
       dz = (bounds.maxZ - bounds.minZ) / (n - 1);

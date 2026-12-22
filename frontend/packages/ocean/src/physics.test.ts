@@ -581,6 +581,23 @@ describe('waterplane support and displacement', () => {
 });
 
 describe('stationary finite-depth waves', () => {
+  it('takes a table built elsewhere, whatever the position of the patch', () => {
+    const bed = (x: number, z: number) =>
+      14 + 9 * Math.sin(x / 90) + 6 * Math.cos(z / 70) - 12 * Math.exp(-(x * x) / 9e4);
+    const [x0, z0] = [-4096, 2048];
+    const bounds = { minX: x0, minZ: z0, maxX: x0 + 2048, maxZ: z0 + 2048 };
+    const here = new PhaseAtlas(bounds, (x, z) => bed(x - x0, z - z0));
+    const worker = new PhaseAtlas({ minX: 0, minZ: 0, maxX: 2048, maxZ: 2048 }, bed);
+    expect(worker.data).toEqual(here.data);
+    const never = () => {
+      throw new Error('The table was built twice');
+    };
+    const ready = new PhaseAtlas(bounds, never, undefined, worker.data);
+    const [a, b] = [new Float64Array(12), new Float64Array(12)];
+    expect(ready.sample(x0 + 700, z0 + 311, a)).toBe(here.sample(x0 + 700, z0 + 311, b));
+    expect(a).toEqual(b);
+  });
+
   it('shelters an enclosed bay continuously without damping open water or rotating phase', () => {
     const bounds = { minX: -800, minZ: -800, maxX: 800, maxZ: 800 };
     const depth = (x: number, z: number) => (Math.hypot(x, z) > 75 && Math.hypot(x, z) < 195 && z > -90 ? -10 : 80);

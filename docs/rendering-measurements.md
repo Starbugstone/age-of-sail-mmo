@@ -19,6 +19,17 @@ The gain comes from drawing fewer pixels. On this adapter Automatic settled on t
 
 The GeForce RTX 2060 in the same machine draws High at about 6.9 ms, so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
 
+## Coast tiles without a stall on 22 December 2026
+
+A new 2 km shore tile arrives about every 490 m of sailing. The ocean used to compute the tile's swell table on the main thread. The terrain worker now sends it with the tile. Development servers of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge, GeForce RTX 2060, 1600 × 900, graphics Low, full sail along the coast south of Livorno for 65 seconds from the same position (1,666 and 1,665 m). Tasks of 60 ms or more on the main thread, from the Long Tasks API:
+
+| Build | Stalls ms |
+| --- | --- |
+| before | 83, 180, 168, 136 |
+| after | 74 |
+
+One run of each. A tile takes longer to prepare in the worker, about 1.3 to 1.6 s before this change and slightly more with it, but it is requested well ahead of the ship.
+
 ## Water and hull motion on 13 December 2026
 
 The [surface and scene timings](provenance/ocean.md#gpu-cost-near-the-ship-and-the-coast) compare all three presets in open water, a storm, a 5× deck close-up and three views around Velastra. The [reflection test](provenance/ocean.md#reflections-near-the-horizon) measures the darkest flecks while orbiting. See the [wave response replay](ship-physics.md#wave-response-replay-13-december-2026) for how closely the three hulls follow the surface.

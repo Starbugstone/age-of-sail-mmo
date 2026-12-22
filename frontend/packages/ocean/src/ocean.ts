@@ -384,7 +384,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         b && elevationAt
           ? (x, z) => (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ ? 80 : -elevationAt(x, z))
           : undefined;
-      waves.atlas = b && waves.depthAt ? new PhaseAtlas(b, waves.depthAt) : undefined;
+      waves.atlas = b && waves.depthAt ? new PhaseAtlas(b, waves.depthAt, undefined, shore?.swellPhases) : undefined;
       if (waves.atlas) {
         const { data, size } = waves.atlas;
         phaseTexture = RawTexture.CreateRGBATexture(
