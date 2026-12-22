@@ -27,6 +27,8 @@ import type { OnlineAccount } from '../gameBoot';
 import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
 import { useFactionStanding } from './useFactionSignals';
+import FleetStanding from './FleetStanding.vue';
+import { usePurse } from './usePurse';
 import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
@@ -103,7 +105,8 @@ const online = guest
 const services = online && !guest;
 // A review capture (dev server, solo) keeps everything in this page and leaves the real save alone.
 const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
-const store = guest || capturing ? memoryStore() : browserStore();
+const purse = usePurse(services, guest || capturing ? memoryStore() : browserStore());
+const { store } = purse;
 // Shore reports are private chart annotations. Keep shared play out of the solo save.
 function journalStorage() {
   if (!services) return store;
@@ -335,6 +338,9 @@ const toll = useToll(duel.pursuit);
 const { demand, safe, notice: tollNotice, sending, failure } = toll;
 const reputation = useFactionStanding(services, store);
 watch(ship, reputation.load, { once: true });
+watch(ship, () => void purse.check(), { once: true });
+// Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.
+watch([tollNotice, () => kraken.battle.value?.result, () => docked.value?.id], () => purse.refresh(1500));
 const challenger = computed(() => {
   const standing = reputation.standing.value;
   const nearby = ship.value?.contacts;
@@ -743,7 +749,7 @@ onBeforeUnmount(() => {
   <main
     class="sailing"
     :class="{ online, compact, expanded: menu, minimized, hunting: combatHud }"
-    :style="GuestBanner ? { top: `calc(var(--safe-top) + ${stripHeight}px)` } : undefined"
+    :style="GuestBanner ? { '--strip': stripHeight + 'px' } : undefined"
     aria-label="Mediterranean sailing"
   >
     <div v-if="error || !ship?.ready || joinStatus" class="loading plaque">
@@ -1344,6 +1350,16 @@ onBeforeUnmount(() => {
       @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="cargo"
     />
+    <FleetStanding
+      v-if="ship && !hide"
+      :score="reputation.standing.value?.reputation"
+      :score-failed="!!reputation.failure.value"
+      :purse="purse.minor.value"
+      :purse-failed="purse.failed.value"
+      :bank="purse.bankMinor.value"
+      :guest="guest"
+      @check="(reputation.load(), purse.check())"
+    />
   </main>
 </template>
 
@@ -1407,7 +1423,7 @@ onBeforeUnmount(() => {
 }
 .sailing {
   position: fixed;
-  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+  inset: calc(var(--safe-top) + var(--strip, 0px)) var(--safe-right) var(--safe-bottom) var(--safe-left);
   font:
     14px/1.35 system-ui,
     sans-serif;

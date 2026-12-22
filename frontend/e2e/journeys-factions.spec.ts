@@ -37,8 +37,8 @@ test('a neutral captain can hail a hostile pirate, report the ship and keep the 
   await expect(dialog.getByRole('alert')).toContainText('+15 reputation · 3.00 silver');
   await expect(dialog.getByRole('button', { name: /Report pirate/ })).toBeDisabled();
   await dialog.getByRole('button', { name: 'Close' }).click();
-  await page.getByRole('button', { name: 'Cargo' }).click();
-  await expect(page.getByRole('dialog', { name: 'Cargo' })).toContainText('303.00 silver');
+  await expect(page.getByTestId('hud-purse')).toHaveText('303.00');
+  await expect(page.getByTestId('fleet-standing')).toContainText('Merchants');
 
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();

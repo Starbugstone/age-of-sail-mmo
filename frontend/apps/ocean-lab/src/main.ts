@@ -3,6 +3,7 @@ import './safeArea.css';
 import Mediterranean from './atlas/MediterraneanGame.vue';
 import './atlas/mobileProposal.css';
 import './atlas/mobileMarket.css';
+import './atlas/standingRoom.css';
 import { bootGame, practiceKind, type StartWorld } from './gameBoot';
 import { loadOnline } from './mode';
 

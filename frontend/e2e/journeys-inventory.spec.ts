@@ -32,7 +32,7 @@ test('inspect cargo under way, split a stack ashore and keep its cost across rel
   await partial.click();
   await expect(inventory).toContainText('Paid 1.86 silver per sack on average');
   await expect(inventory.getByRole('button', { name: 'Deposit' })).toHaveCount(0);
-  await expect(inventory).toContainText('169.80 silver');
+  await expect(page.getByTestId('hud-purse')).toHaveText('169.80');
   await page.screenshot({ path: 'lab-captures/preprod/inventory/hold.png' });
   await aboard.getByRole('button', { name: /Next/ }).click();
   await expect(aboard.getByRole('button', { name: /Chios mastic/ })).toBeVisible();

@@ -290,9 +290,6 @@ const status = computed(
         </div>
         <div v-if="board" class="money">
           <div class="stat">
-            <span>Purse</span><strong data-testid="outpost-purse">{{ silver(board.purse) }} silver</strong>
-          </div>
-          <div class="stat">
             <span>Hold</span><strong>{{ tonnes(availableKg(board) - mass(board.hold)) }} t free</strong>
           </div>
         </div>

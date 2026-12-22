@@ -198,7 +198,6 @@ onMounted(() => load());
       </div>
     </div>
     <div class="account">
-      <strong v-if="board">Purse {{ silver(board.purse) }}</strong>
       <span role="status">{{
         inspection || (busy ? (ordering ? 'Confirming order…' : 'Checking the ship’s papers…') : receipt)
       }}</span>
@@ -307,6 +306,11 @@ svg {
   margin: 0.85em 0;
   gap: 0.2em 1em;
   flex-wrap: wrap;
+}
+.account:has(span:empty) {
+  margin: 0 0 0.85em;
+  padding: 0;
+  border: 0;
 }
 [role='alert'] {
   color: #ffc5a4;

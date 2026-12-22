@@ -63,7 +63,7 @@ test('sail to Fort Sant’Andrea, sell grain to the garrison and find it stocked
   await expect(grain).toHaveAttribute('aria-selected', 'true');
   await expect(grain).toContainText('40 sacks aboard');
   await expect(grain).toContainText('Short');
-  const purse = visit.getByTestId('outpost-purse');
+  const purse = page.getByTestId('hud-purse');
   expect(silver(await purse.textContent())).toBe(300);
   await page.screenshot({ path: shots + 'visit-desktop.png' });
 

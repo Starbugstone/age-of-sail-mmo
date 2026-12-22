@@ -1,0 +1,126 @@
+import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { requestInventory, watchReplies } from './marketRequest';
+import { soloInventory, soloTradeKey } from './markets';
+import type { SoloStore } from './soloStore';
+
+const amount = (value: unknown) =>
+  typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1e12 ? value : undefined;
+type Money = { purse?: unknown; purseMinor?: unknown; balanceMinor?: unknown; board?: { purse?: unknown } | null };
+/** Orders that can move silver. The guns' own orders (kraken, duel) never do. */
+const paid = /^(markets\/|outposts\/|bank\/|market-notes|movement\/factions)/;
+
+/** The purse in a reply the game asked for anyway: a market or outpost board, the hold, the bank or a toll. */
+export function purseIn(path: string, reply: unknown) {
+  const body = (reply && typeof reply === 'object' ? reply : {}) as Money;
+  if (path === 'captain/inventory') return amount(body.purse);
+  if (path === 'bank' || path === 'movement/factions/toll') return amount(body.purseMinor);
+  return /^(markets|outposts)\//.test(path) ? amount(body.board?.purse) : undefined;
+}
+
+/** Tells the plate when a solo rule writes the save that holds the purse. */
+export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
+  return {
+    getItem: (key) => store.getItem(key),
+    setItem(key, value) {
+      store.setItem(key, value);
+      if (key === soloTradeKey) changed();
+    },
+  };
+}
+
+/**
+ * The current captain's purse, for display only. Online it follows the replies that already carry
+ * it, and asks for the hold once on joining, after an order whose reply has no purse, when
+ * `refresh` is told of an event, and on returning to the tab. There is no timer. Solo it reads the
+ * save after each write.
+ */
+export function createPurse(online: boolean, base: SoloStore) {
+  const minor = ref<number>();
+  const bankMinor = ref<number>();
+  const failed = ref(false);
+  let sailing = 0; // paid orders without an answer yet
+  let settled = 0; // paid orders begun or answered: a page read across one may be older than it
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let checkedAt = 0;
+
+  function solo() {
+    try {
+      minor.value = amount(soloInventory(base).purse);
+    } catch {
+      minor.value = undefined;
+    }
+    failed.value = minor.value === undefined;
+  }
+  async function check() {
+    if (!online) return solo();
+    checkedAt = Date.now();
+    failed.value = false;
+    try {
+      await requestInventory();
+    } catch {
+      failed.value = true;
+    }
+  }
+  /** Several events at once make one request. */
+  function refresh(delayMs = 400) {
+    clearTimeout(timer);
+    timer = setTimeout(() => void check(), delayMs);
+  }
+  function reply(path: string, order: boolean) {
+    const paying = order && paid.test(path);
+    if (paying) ++sailing;
+    const begun = paying ? ++settled : settled;
+    return (body?: unknown) => {
+      if (paying) {
+        --sailing;
+        ++settled;
+      }
+      const purse = purseIn(path, body);
+      if (purse !== undefined && (paying || (!sailing && begun === settled))) {
+        minor.value = purse;
+        failed.value = false;
+        if (path === 'bank') bankMinor.value = amount((body as Money).balanceMinor);
+      } else if (paying || purse !== undefined) refresh();
+    };
+  }
+  const stop = () => clearTimeout(timer);
+  const stale = () => Date.now() - checkedAt > 10_000;
+  return {
+    minor,
+    bankMinor,
+    failed,
+    refresh,
+    check,
+    reply,
+    stale,
+    stop,
+    store: online ? base : watchedStore(base, solo),
+  };
+}
+
+export function usePurse(online: boolean, base: SoloStore) {
+  const purse = createPurse(online, base);
+  const returned = () => {
+    if (!document.hidden && purse.stale()) purse.refresh(0);
+  };
+  // The same solo voyage traded in another tab.
+  const saved = (e: StorageEvent) => {
+    if (e.key === soloTradeKey) void purse.check();
+  };
+  onMounted(() => {
+    if (online) {
+      watchReplies(purse.reply);
+      document.addEventListener('visibilitychange', returned);
+    } else {
+      void purse.check();
+      window.addEventListener('storage', saved);
+    }
+  });
+  onBeforeUnmount(() => {
+    purse.stop();
+    if (online) watchReplies(undefined);
+    document.removeEventListener('visibilitychange', returned);
+    window.removeEventListener('storage', saved);
+  });
+  return purse;
+}

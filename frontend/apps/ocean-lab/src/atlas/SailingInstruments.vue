@@ -209,7 +209,7 @@ button:active {
   outline-offset: 3px;
 }
 dialog {
-  width: min(22rem, var(--safe-width) - 5rem);
+  width: min(24.8rem, var(--safe-width) - 2.2rem);
   max-height: calc(var(--safe-height) - 5rem);
   padding: 1.4rem;
   font:
