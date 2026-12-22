@@ -74,7 +74,7 @@ describe('bursts on the rocks', () => {
         }
         return most;
       };
-      expect(draw('low')).toBe(0);
+      expect(draw('low')).toBe(splashBudget.low.bursts);
       expect(draw('medium')).toBe(splashBudget.medium.bursts);
       expect(draw('high')).toBe(splashBudget.high.bursts);
       expect(draw('high', true)).toBe(0);
@@ -91,7 +91,7 @@ describe('bow splash', () => {
     phase: 0,
   };
 
-  it('draws sheets on Medium and High and nothing on Low or with reduced motion', () => {
+  it('draws sheets on every preset and nothing with reduced motion', () => {
     stage((scene, foam) => {
       const splash = createBowSplash(scene, foam);
       const camera = new FreeCamera('eye', new Vector3(0, 10, -30), scene);
@@ -104,7 +104,7 @@ describe('bow splash', () => {
       };
       expect(shown('high', false, launches)).toBe(1);
       expect(shown('medium', false, launches)).toBe(1);
-      expect(shown('low', false, launches)).toBe(0);
+      expect(shown('low', false, launches)).toBe(1);
       expect(shown('high', true, launches)).toBe(0);
       expect(shown('high', false, undefined)).toBe(0);
       splash.dispose();

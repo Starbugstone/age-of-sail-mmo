@@ -93,6 +93,7 @@ For each port, accept an NPC hail or player note only when its original `observe
 The playable sea stays the Mediterranean, cut at the northern Bosphorus and at the chart frame west of Gibraltar. The Black Sea is drawn on the chart but has no towns, lanes or NPC traffic. This is intended, not a bug: for most of the reference period the straits were closed to foreign merchant ships.
 
 The maintainer wants to open the Black Sea and the Atlantic later, each as an expansion that could bring a new faction (possibly as DLC). Until then, work concentrates on balancing and polishing the Mediterranean. When an expansion starts, it needs:
+
 - a rebuilt coast, towns and fairways (`tools/world/mediterranean/build.py`, `navigation.py`)
 - new weather points, port goods and NPC routes
 - possibly a larger chart frame (the north edge is 47° N)
@@ -721,4 +722,4 @@ The maintainer asked for small towns that may look generic, great ports that are
 
 ## 2026-12-22 · Surf is drawn, not simulated
 
-The maintainer asked for shores with real waves and a bow that throws a splash. Crests follow the charted depth and one shared clock, with no solver, extra pass or network state. The cost is accuracy: waves always arrive square to the shore, whatever the swell direction, and the drawn breakers do not rock a ship at anchor. Keeping them out of the sampler means [server movement](movement-sync.md) and grounding are untouched. High works the surf out per pixel. Medium and Low take it from the mesh, because each extra term in the water shader costs integrated graphics over the whole view. See [surf](sea-rendering.md#surf).
+The maintainer asked for shores with real waves and a bow that throws a splash. Crests follow the charted depth and one shared clock, with no solver, extra pass or network state. The cost is accuracy: waves always arrive square to the shore, whatever the swell direction, and the drawn breakers do not rock a ship at anchor. Keeping them out of the sampler means [server movement](movement-sync.md) and grounding are untouched. High works the surf out per pixel. Medium and Low take it from the mesh, because each extra term in the water shader costs integrated graphics over the whole view. The maintainer then accepted a few lost frames for a stunning coast, so both also get the torn foam and turquoise water of High, and Low gets the bow splash and the bursts on rock. See [surf](sea-rendering.md#surf).

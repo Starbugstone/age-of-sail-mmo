@@ -15,8 +15,8 @@ import type { SurfaceWind } from './windVisuals';
  * curtain rises, leans over and tears by itself. Drops (particles.ts) fly on from where it breaks up.
  */
 export const splashBudget = {
-  low: { columns: 0, rows: 0, bursts: 0 },
-  medium: { columns: 12, rows: 9, bursts: 5 },
+  low: { columns: 18, rows: 9, bursts: 3 },
+  medium: { columns: 20, rows: 11, bursts: 5 },
   high: { columns: 22, rows: 14, bursts: 10 },
 } as const satisfies Record<QualityPreset, { columns: number; rows: number; bursts: number }>;
 const maxBursts = splashBudget.high.bursts;

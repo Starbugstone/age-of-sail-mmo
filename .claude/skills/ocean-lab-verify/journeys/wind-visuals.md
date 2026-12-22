@@ -15,9 +15,9 @@ button "Wind lines · <mode>"). Spec: docs/wind-physics.md §11 and docs/art-and
 
 | Preset | Rain quads | Bow spray quads per bow | Crest spume quads | Windrows |
 | --- | --- | --- | --- | --- |
-| low | 0 | 0 | 0 | no |
+| low    | 0          | 80                      | 0                 | no       |
 | medium | 330 | 160 | 320 | no |
-| high | 750 | 384 | 960 | yes |
+| high   | 750        | 640                     | 960               | yes      |
 
 Every preset has cat's-paws (surface patches drifting downwind at 0.42 × wind speed in world
 metres on the simulation clock, contrast rising with the gust factor) and spume streaks from
@@ -25,7 +25,7 @@ Beaufort 6 (10.8 m/s). Bow spray is shared by at most five full-density bows.
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | `$S/lab-eval.sh 'paused=1&sea=storm&windKn=30&sails=reefed&reducedMotion=0'` with, for each preset, `c.setQuality(q); c.setPose({x:0,z:-1470,headingDeg:90,speedKn:6}); c.step(2); await c.nextFrames(3); return c.inspect().effects` | low: `rain` false, `spray` 0; medium and high: `rain` true, `spray` 5 (player + four NPCs). Then `c.setReducedMotion(true)`, `step(0.5)`, 3 frames: rain false, spray 0 |
+| 1   | `$S/lab-eval.sh 'paused=1&sea=storm&windKn=30&sails=reefed&reducedMotion=0'` with, for each preset, `c.setQuality(q); c.setPose({x:0,z:-1470,headingDeg:90,speedKn:6}); c.step(2); await c.nextFrames(3); return c.inspect().effects` | low: `rain` false, `spray` 5; medium and high: `rain` true, `spray` 5 (player + four NPCs). Then `c.setReducedMotion(true)`, `step(0.5)`, 3 frames: rain false, spray 0                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 2 | Open `/?paused=1&quality=low&reducedMotion=0` with no preference | `windAssist` starts `off`. Help → Wind lines starts with `aria-pressed=false`. Enable it and expect animated trails. |
 | 3 | Reopen with `reducedMotion=1` | Opt-in survives reload as static lines. `setReducedMotion(false)` restores animation. Disable the lines in Help and check that reload keeps them off. |
 | 4 | `webgl-probe.sh windAssist` reads the submitted WebGL draw and pixels | One blended instanced draw after the water, with depth testing and no depth write. Existing ribbon centres advance at the effective wind speed, including a ×1.15 gust. The same ribbon draws thinner at twice the distance. The brig masks a ribbon behind the sails, a ribbon in front remains visible, and the vessel envelope suppresses ribbons within the rig even with depth testing disabled. Storm fog density rises with the scene, and darkness and overcast dim the ink. Dismissal survives reload. Reduced motion keeps the positions and lifetime phase fixed, including during a gust. Animated and static trails both change a small number of pixels. Writes `lab-captures/wind/hud/draws.json`. |
