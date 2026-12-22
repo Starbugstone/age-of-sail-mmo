@@ -88,8 +88,27 @@ function makeMesh() {
       const row = Math.max(0, Math.min(width - 1, Math.round(z / s) + mid));
       return indices[row * width + col]!;
     },
+    /** Height of the drawn triangles at any point of the tile, so that a house stands on
+     * the mesh and not on the finer survey under it. `positions` belongs to this tile. */
+    surface(this: void, positions: Float32Array, x: number, z: number) {
+      const r = Math.max(Math.abs(x), Math.abs(z));
+      const level = r <= radius ? 0 : band[Math.ceil(Math.min(r, horizon) / 512)]!;
+      const { width, indices } = rings[level]!;
+      const s = step << level,
+        mid = (width - 1) / 2;
+      const u = Math.max(0, Math.min(width - 1, x / s + mid)),
+        v = Math.max(0, Math.min(width - 1, z / s + mid));
+      const i = Math.min(width - 2, Math.floor(u)),
+        j = Math.min(width - 2, Math.floor(v));
+      const at = (col: number, row: number) => positions[3 * indices[row * width + col]! + 1]!;
+      return corner(at(i, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), u - i, v - j);
+    },
   };
 }
+
+/** The SW–NE diagonal that every square of the land and of the ocean shader is split along. */
+const corner = (a: number, b: number, c: number, d: number, fx: number, fz: number) =>
+  fx >= fz ? a + fx * (b - a) + fz * (d - b) : a + fx * (d - c) + fz * (c - a);
 
 let shared: ReturnType<typeof makeMesh> | undefined;
 export const coastalMesh = () => (shared ??= makeMesh());
@@ -99,12 +118,6 @@ export const coastalMesh = () => (shared ??= makeMesh());
 export function nearElevation(heights: Float32Array, u: number, v: number) {
   const i = Math.min(side - 2, Math.floor(u)),
     j = Math.min(side - 2, Math.floor(v));
-  const fx = u - i,
-    fz = v - j;
   const k = j * side + i;
-  const a = heights[k]!,
-    b = heights[k + 1]!,
-    c = heights[k + side]!,
-    d = heights[k + side + 1]!;
-  return fx >= fz ? a + fx * (b - a) + fz * (d - b) : a + fx * (d - c) + fz * (c - a);
+  return corner(heights[k]!, heights[k + 1]!, heights[k + side]!, heights[k + side + 1]!, u - i, v - j);
 }
