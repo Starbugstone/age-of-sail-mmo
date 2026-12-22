@@ -1,7 +1,8 @@
 import type { Building } from './settlement';
-import { gable, hip, shell, slab, type Stand } from './shoreArt';
+import { bayLight, traditions, storeys, pitch, roof, lights, oriel, hasBay, opening, columns } from './houseKit';
+import { shell, slab, type Stand } from './shoreArt';
 import { cypress, iron, panel, wallRungs } from './townArchitecture';
-import { asleep, bankTone, litRoom, mix, occlusion, roofTone, washTone } from './townStyles';
+import { asleep, bankTone, litRoom, occlusion, roofTone, washTone } from './townStyles';
 
 /** The houses of the sprawling town, drawn inside the terrain worker at three distances. */
 const { min, PI, sin } = Math;
@@ -21,18 +22,23 @@ export interface Drawing {
 /** A town house: shaded walls, a roof of its own kind, windows on every storey. */
 export function house({ s, b, foot, facing, edge }: Drawing) {
   const { m, glass, palette: p, lod } = s;
-  const { w, l, floors, seed: r } = b;
+  const { l, seed: r } = b;
+  const t = traditions[s.style],
+    w = b.w * t.width,
+    floors = storeys(t, b.floors);
+  const projected = floors > 1 && hasBay(t, r) && r > 0.44 && !lod;
   const other = 0.5 + 0.5 * sin(r * 311);
   const shade = (0.76 + 0.24 * other) * washTone(0, b.x, b.z);
   const plaster = p.plaster[Math.floor(r * 53) % p.plaster.length]!;
   const shutter = other < 0.38 ? p.shutter : 0x503932;
   const flat = (r * 17) % 1 < p.flatRoof;
   const tile = roofTone(p, 0, b.x, b.z);
-  const top = 3.1 * floors + 0.6;
-  const rise = 1.9 + 1.3 * other;
+  const top = 3.1 * floors + 0.25 + 0.75 * other;
+  const rise = pitch(t, l, other);
   const seen = (face: number) => facing(face) > edge;
   const spans = (face: number) => (face % 2 ? l : w);
-  const bays = (face: number) => (spans(face) > 10.2 ? 3 : 2);
+  const bays = (face: number) =>
+    !face && !lod ? columns(t, 3) : t.sparse || (face && (floors > 3 || r < 0.51)) ? 1 : 2;
   if (lod === 2) {
     // A few walls and one slope: at this range the light on them is the whole house.
     const ramp = [occlusion.foot, occlusion.foot, 0.94, 0.94];
@@ -42,7 +48,8 @@ export function house({ s, b, foot, facing, edge }: Drawing) {
         out = -spans(face + 1) / 2;
       m.place(0, 0, (face * PI) / 2, () => {
         m.face(plaster, [-half, foot, out], [half, foot, out], [half, top, out], [-half, top, out], shade, ramp);
-        panel(m, shutter, 0, top - 2.3, out - 0.12, half * 1.1, 1.1, 0.8 * shade + 0.2);
+        if (!t.sparse || r > 0.55)
+          panel(m, shutter, (r - 0.5) * half, top - 2.3, out - 0.12, t.sparse ? 0.66 : 1.12, 1.1, shade);
       });
     }
     if (flat)
@@ -93,12 +100,12 @@ export function house({ s, b, foot, facing, edge }: Drawing) {
   }
   // The footing shows where the ground falls away: dressed stone, as the terraces are.
   if (foot < -0.8 || !lod) slab(m, bankTone(p), 0, 0, w + 0.3, l + 0.3, foot, 0.42, shade);
-  if (flat) {
-    slab(m, p.stone, 0, 0, w + 0.5, l + 0.5, top - 0.1, top + 0.45, shade);
-    if (other > 0.42) slab(m, plaster, w * 0.21, 0, w * 0.42, l * 0.53, top + 0.4, top + 2.6, shade);
-  } else if (other > 0.7 && floors > 1) hip(m, tile, w, l, top, rise, shade);
-  else gable(m, tile, plaster, w, l, top, rise, shade);
-  if (!flat && other > 0.3 && !lod) slab(m, p.stone, w * 0.27, l * 0.12, 0.85, 0.8, top, top + rise + 1.1, shade);
+  roof(m, t, p, plaster, tile, w, l, top, flat, other, shade, lod || Number(!flat && r < 0.57));
+  if (!lod && t.width < 0.93 && r < 0.16) {
+    const wing = b.w - w;
+    slab(m, plaster, w / 2, 0, wing, l * 0.58, foot, top * 0.62, shade * 0.9);
+    slab(m, flat ? p.stone : tile, w / 2, 0, wing, l * 0.61, top * 0.62, top * 0.62 + 0.24, shade);
+  }
   if (r > 0.9) cypress(m, w / 2 + 0.9, 0, -l * 0.3, 6 + 7 * other, 0.92);
   for (let face = 0; face < 4; face++) {
     // Backs are turned to the hill: nobody at sea counts their windows.
@@ -107,40 +114,39 @@ export function house({ s, b, foot, facing, edge }: Drawing) {
       n = bays(face),
       front = -spans(face + 1) / 2 - 0.08;
     m.place(0, 0, (face * PI) / 2, () => {
-      if (!lod) panel(m, 0x84604b, 0, top - 0.42, front, span, 0.42, shade);
-      for (let floor = 0; floor < floors; floor++)
+      if (!lod && !face) panel(m, 0x84604b, 0, top - 0.42, front, span, 0.42, shade);
+      for (let floor = 0; floor < floors; floor++) {
+        if (!lod && !face && floor === floors - 1 && floor > 0 && !projected && r > 0.32) {
+          m.place(0, front, 0, () => lights(m, t, p, w, n, floor * 3.1 + 0.89, true, false));
+          continue;
+        }
+        if (lod && floor % 2 === 0 && floor !== floors - 1) continue;
+        if (t.sparse && floor < 1 && face) continue;
         for (let bay = 0; bay < n; bay++) {
-          const door = !bay && !floor && !face;
+          const door = bay === Math.floor(n / 2) && !floor && !face;
           // Open shutters leave a dark room behind them, closed ones show their paint.
           const open = (r * 97 + floor * 0.37 + bay * 0.61 + face * 0.23) % 1 < 0.42;
-          const u = span * ((bay + 0.5) / n - 0.5);
+          if (!face && !lod && !floor && bay !== Math.floor(n / 2)) continue;
+          const u = !face && !lod ? opening(t, w, n, bay) : span * ((bay + 0.5) / n - 0.5);
           panel(
             m,
             open ? iron : shutter,
             u,
             floor * 3.1 + (door ? 0 : 0.95),
             front,
-            door ? 1.5 : 1.3,
-            door ? 2.5 : 1.6,
+            door ? 1.5 : t.sparse ? 0.62 : 1.01,
+            door ? 2.5 : t.sparse ? 0.89 : 1.42,
             shade,
           );
         }
-      if (lod || face % 2 || other < 0.62) return;
+      }
+      if (!face && projected) m.place(0, -l / 2, 0, () => oriel(m, t, p, plaster, w, 3.18, top, r, false));
+      if (lod || face || projected || other < 0.62) return;
       const cloth = r < 0.53 ? p.shutter : p.banner,
         a = span * 0.33;
-      m.face(cloth, [-a, 2.5, front - 1.5], [a, 2.5, front - 1.5], [a, 3.2, front], [-a, 3.2, front]);
-      panel(m, cloth, 0, 2.2, front - 1.5, a * 2, 0.3);
+      m.face(cloth, [-a, 2.5, front - 1.19], [a, 2.5, front - 1.19], [a, 3.2, front], [-a, 3.2, front]);
+      panel(m, cloth, 0, 2.2, front - 1.19, a * 2, 0.3);
     });
-  }
-  // Timber bays hang over the lanes on the Straits, one room wide and full of windows.
-  if (s.style === 'ottoman' && floors > 1 && !lod && r < 0.72) {
-    const bay = w * 0.52,
-      front = -l / 2 - 1.15;
-    slab(m, mix(plaster, 0x9a6a48, 0.35), 0, front + 0.6, bay, 1.2, 3, top - 0.25, shade);
-    slab(m, tile, 0, front + 0.5, bay + 0.7, 1.7, top - 0.25, top - 0.05, shade);
-    for (let floor = 1; floor < floors; floor++)
-      for (const u of [-0.32, 0, 0.32])
-        panel(m, u ? iron : 0x5a463a, u * bay, floor * 3.1 + 0.8, front - 0.06, bay * 0.24, 1.75);
   }
   if (asleep(0, b.x, b.z)) return;
   for (let face = 0; face < 4; face++) {
@@ -149,8 +155,22 @@ export function house({ s, b, foot, facing, edge }: Drawing) {
       front = -spans(face + 1) / 2 - 0.16;
     const cap = floors > 1 ? (floors + (face % 2)) >> 1 : 1;
     glass.place(0, 0, (face * PI) / 2, () => {
-      for (const [floor, bay] of litRoom(0, b.x, b.z, floors, n, cap, face))
-        panel(glass, amber, spans(face) * ((bay + 0.5) / n - 0.5), floor * 3.1 + 1.06, front, 1.14, 1.2, shade);
+      for (const [floor, bay] of litRoom(0, b.x, b.z, floors, n, cap, face)) {
+        if (!face && projected && (floor === 1 || (floor > 1 && (t.bay === 'timber' || t.bay === 'casbah')))) {
+          glass.place(0, -l / 2, 0, () => bayLight(glass, t, w, 3.18 + (floor - 1) * 3.1, bay, amber));
+          continue;
+        }
+        panel(
+          glass,
+          amber,
+          !face && !lod ? opening(t, w, n, bay) : spans(face) * ((bay + 0.5) / n - 0.5),
+          floor * 3.1 + (t.sparse ? 1.31 : 1.06),
+          front - 0.12,
+          t.sparse ? 0.52 : 0.81,
+          t.sparse ? 0.68 : 1.13,
+          shade,
+        );
+      }
     });
   }
 }

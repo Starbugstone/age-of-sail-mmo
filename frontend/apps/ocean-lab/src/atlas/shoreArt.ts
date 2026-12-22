@@ -1021,18 +1021,20 @@ export function farm(s: Stand, w: number, l: number, foot: number) {
   const { m, palette: p, ground } = s;
   const wall = p.plaster[Math.floor(s.seed * 97) % p.plaster.length]!;
   const flat = s.seed < p.flatRoof;
+  const blind = p.flatRoof > 0.8;
   shell(m, wall, w, l, foot, 6.6, 0.95, flat ? 0.8 : 0.66);
   if (flat) {
     slab(m, p.stone, 0, 0, w + 0.4, l + 0.4, 6.6, 7.1);
     slab(m, wall, w * 0.24, 0.6, w * 0.36, l * 0.6, 7.1, 9.2, 0.97);
-  } else hip(m, p.tiles, w, l, 6.6, 2.3, 1);
+  } else hip(m, p.tiles, w, l, 6.6, 1.45 + s.seed, 1);
   if (s.lod < 2)
     for (let face = 0; face < 4; face++) {
       const span = face % 2 ? l : w,
         out = -(face % 2 ? w : l) / 2 - 0.08;
       m.place(0, 0, (face * Math.PI) / 2, () => {
         for (const u of face % 2 ? [-0.22, 0.22] : [-0.34, 0, 0.34]) {
-          panel(m, p.shutter, u * span, 4, out, 1.1, 1.4);
+          if (!blind || !u) panel(m, p.shutter, u * span, 4, out, blind ? 0.62 : 1, blind ? 0.85 : 1.4);
+          if (blind && face) continue;
           panel(
             m,
             u || face ? p.shutter : 0x503932,

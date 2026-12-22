@@ -23,9 +23,9 @@ export function districtExtent(rank: number) {
 
 export const styles: Record<Style, Palette> = {
   venetian: {
-    plaster: [0xd5856a, 0xede0c5, 0xe7a977, 0xcc714a, 0xe4c38e, 0xf3cdc0],
+    plaster: [0xd99c8c, 0xf7eccf, 0xe8c999, 0xb97156, 0xf0dfbb, 0xf3cdc0],
     stone: 0xf5dfc2,
-    tiles: 0xae4a31,
+    tiles: 0xb16a49,
     paving: 0xb19d87,
     slate: 0x5c655f,
     shutter: 0x204d4a,
@@ -34,9 +34,9 @@ export const styles: Record<Style, Palette> = {
     flatRoof: 0.06,
   },
   ligurian: {
-    plaster: [0xd9824f, 0xd8776a, 0xefbd62, 0xeda488, 0xf2dcb4, 0xc9674f],
+    plaster: [0xd69c72, 0xe8beaa, 0xe5c68e, 0xf4e7d3, 0xf2dcb4, 0xc48976],
     stone: 0xefdfc6,
-    tiles: 0x8b8d8a,
+    tiles: 0x71777a,
     paving: 0xcdb99c,
     slate: 0x6d7270,
     shutter: 0x2f6a4e,
@@ -75,7 +75,7 @@ export const styles: Record<Style, Palette> = {
     shutter: 0x2c5a41,
     banner: 0xb8372c,
     copper: 0x5a7f6c,
-    flatRoof: 0.28,
+    flatRoof: 0.64,
   },
   tyrrhenian: {
     plaster: [0xf0c464, 0xc95f47, 0xe8a68b, 0xf3e3c4, 0xd8bb8c, 0xf1cfa4],
