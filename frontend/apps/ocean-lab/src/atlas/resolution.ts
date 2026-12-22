@@ -1,0 +1,105 @@
+// Automatic graphics keep the frame rate by rendering the 3D view at a lower resolution than the
+// window when the graphics card cannot keep up. The HUD and charts are HTML and stay sharp.
+export const sharpness = [1, 0.85, 0.75, 0.66] as const;
+
+const windowMs = 1000,
+  minFrames = 12,
+  slowMs = 20.5, // Under about 49 frames a second.
+  smoothMs = 17.6, // A steady 60 Hz display, or faster.
+  targetMs = 16.7,
+  helped = 0.93, // A step down must shorten the frame by at least this much to be worth keeping.
+  climbAfter = 8, // Smooth windows in a row before trying a sharper picture.
+  holdMs = 60_000,
+  hopelessMs = 24; // Under about 42 frames a second at the softest picture.
+
+const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1]!;
+
+/** Chooses a render scale from the time between frames. Returns the new scale when it changes. */
+export class ResolutionPacer {
+  private level = 0;
+  private gaps: number[] = [];
+  private spentMs = 0;
+  private smooth = 0;
+  private settling = true;
+  private before: { level: number; frameMs: number } | null = null;
+  private heldUntil = 0;
+  private slowAtFloor = 0;
+  private ceiling = 0;
+  private ceilingUntil = 0;
+
+  get scale(): number {
+    return sharpness[this.level]!;
+  }
+
+  /** The softest picture is still slow, so only a simpler preset can help. */
+  get exhausted() {
+    return this.slowAtFloor >= 2;
+  }
+
+  reset() {
+    this.level = this.smooth = this.slowAtFloor = this.heldUntil = this.ceiling = this.ceilingUntil = 0;
+    this.before = null;
+    this.restart(true);
+  }
+
+  /** The picture was paused or covered: the next gap says nothing about the graphics card. */
+  skip() {
+    this.restart(true);
+  }
+
+  frame(gapMs: number, now: number): number | null {
+    // A tab switch, a shader compile or a garbage collection is not a steady load.
+    if (gapMs > 250) return null;
+    this.gaps.push(gapMs);
+    this.spentMs += gapMs;
+    if (this.spentMs < windowMs || this.gaps.length < minFrames) return null;
+    const frameMs = median(this.gaps);
+    const settled = !this.settling;
+    this.restart(false);
+    // The first window after a change still holds frames queued at the old size.
+    return settled ? this.judge(frameMs, now) : null;
+  }
+
+  private judge(frameMs: number, now: number): number | null {
+    const { before } = this;
+    this.before = null;
+    this.slowAtFloor = this.level === sharpness.length - 1 && frameMs > hopelessMs ? this.slowAtFloor + 1 : 0;
+    if (before && before.level < this.level && frameMs > before.frameMs * helped) {
+      // The processor is the limit, so a softer picture bought nothing. Give the sharpness back.
+      this.heldUntil = now + holdMs;
+      return this.go(before.level);
+    }
+    if (before && before.level > this.level && frameMs > smoothMs) {
+      this.ceiling = before.level;
+      this.ceilingUntil = now + holdMs;
+      return this.go(before.level);
+    }
+    if (frameMs > slowMs && this.level < sharpness.length - 1 && now >= this.heldUntil) {
+      this.smooth = 0;
+      // Cost follows the pixel count, the square of the scale.
+      const wanted = this.scale * Math.sqrt(targetMs / frameMs);
+      const found = sharpness.findIndex((s) => s <= wanted);
+      const next = Math.min(this.level + 2, Math.max(this.level + 1, found < 0 ? sharpness.length - 1 : found));
+      this.before = { level: this.level, frameMs };
+      return this.go(next);
+    }
+    this.smooth = frameMs <= smoothMs ? this.smooth + 1 : 0;
+    const top = now < this.ceilingUntil ? this.ceiling : 0;
+    if (this.smooth < climbAfter || this.level <= top) return null;
+    this.smooth = 0;
+    this.before = { level: this.level, frameMs };
+    return this.go(this.level - 1);
+  }
+
+  private go(level: number) {
+    this.level = level;
+    this.restart(true);
+    return this.scale;
+  }
+
+  private restart(settling: boolean) {
+    this.gaps = [];
+    this.spentMs = 0;
+    this.settling = settling;
+  }
+}

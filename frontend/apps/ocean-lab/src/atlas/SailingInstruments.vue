@@ -96,6 +96,7 @@ defineExpose({ openSettings, closeSettings });
         </select>
         <p id="recommendation">
           Recommended <strong>{{ recommendation }}</strong>
+          <template v-if="quality === 'auto'">. Detail drops when that keeps sailing smooth.</template>
         </p>
         <details>
           <summary>Graphics adapter</summary>

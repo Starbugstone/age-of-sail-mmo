@@ -109,6 +109,7 @@ import { districtFor, type District } from '../port/district';
 import { sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 import type { CaptureShot } from './captureShot';
+import { ResolutionPacer } from './resolution';
 import type { CaptureControl } from './capture';
 import type { BattleReading } from './kraken/battle';
 import type { KrakenInspection } from './kraken';
@@ -167,6 +168,8 @@ export interface Reading extends Passage {
 }
 interface Callbacks {
   graphics(renderer: string): QualityPreset;
+  /** Automatic graphics may soften the 3D view to keep the frame rate. */
+  adaptive?(): boolean;
   bindAudio(audio: SeaAudio): void;
   readonly audioRunning?: (running: boolean) => void;
   report(value: Reading): void;
@@ -1220,7 +1223,9 @@ export async function sail(
     setup ? setup.utcMs + (timeSec - setup.timeSec) * 1000 : (session?.serverNowMs() ?? Date.now());
   const renderScale = (q: QualityPreset) =>
     q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio);
+  const pacer = new ResolutionPacer();
   function setQuality(q: QualityPreset) {
+    pacer.reset();
     if (q !== quality) {
       quality = q;
       merchants.setQuality(q);
@@ -1680,8 +1685,16 @@ export async function sail(
   engine.runRenderLoop(() => {
     if (capture) return capture.tick();
     const now = performance.now(),
-      dtSec = Math.min(0.2, (now - last) / 1000);
+      gapMs = now - last,
+      dtSec = Math.min(0.2, gapMs / 1000);
     last = now;
+    if (!ui.adaptive?.() || !ready || !terrainBuilt || document.hidden || ui.covered()) pacer.skip();
+    else {
+      const scale = pacer.frame(gapMs, now);
+      // Resizing clears the canvas, so do it just before the frame that fills it again.
+      if (scale !== null) engine.setHardwareScalingLevel(renderScale(quality) / scale);
+      else if (pacer.exhausted && quality !== 'low') setQuality(quality === 'high' ? 'medium' : 'low');
+    }
     frame(now, practice && (!ready || !terrainBuilt) ? 0 : dtSec, true);
   });
   void Promise.all([ocean.firstDraw, waitForShipDraw(ship)]).then(() => {
