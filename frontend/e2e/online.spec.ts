@@ -78,7 +78,8 @@ async function openVeniceMarket(page: Page): Promise<void> {
   await expect(market(page)).toBeVisible({ timeout: WORLD_MS });
 }
 const market = (page: Page) => page.getByRole('region', { name: 'Local market' });
-const purseText = (page: Page) => market(page).locator('strong').first();
+/** The purse on the standing plate, in sight over every window. */
+const purseText = (page: Page) => page.getByTestId('hud-purse');
 
 /** The shared-sea client holds a live session with an epoch (`window.__aosMultiplayer`, src/multiplayer). */
 const liveOnSea = (page: Page) =>
@@ -183,7 +184,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const after = (await (await page.request.get(marketPath)).json()) as { board: Board };
   expect(after.board.hold.grain).toBe((before.board.hold.grain ?? 0) + 5);
   expect(after.board.purse).toBeLessThan(before.board.purse);
-  await expect(purseText(page)).toHaveText(`${(after.board.purse / 100).toFixed(2)} silver`);
+  await expect(purseText(page)).toHaveText((after.board.purse / 100).toFixed(2));
   // The trade desk shows live Venice prices and the recorded cost, without global prices.
   const grain = market(page).getByTestId('cargo-grain');
   const paid = Math.round(after.board.cost!.hold.grain! / after.board.hold.grain!);
@@ -252,7 +253,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   // Reload: the server answers the same purse and hold; nothing of the captain is kept in the browser.
   await page.reload();
   await openVeniceMarket(page);
-  await expect(purseText(page)).toHaveText(`${(after.board.purse / 100).toFixed(2)} silver`, { timeout: 30_000 });
+  await expect(purseText(page)).toHaveText((after.board.purse / 100).toFixed(2), { timeout: 30_000 });
   const reloaded = (await (await page.request.get(marketPath)).json()) as { board: Board };
   expect(reloaded.board).toMatchObject({ purse: after.board.purse, hold: { grain: after.board.hold.grain } });
   expect(await gameKeys(page)).toEqual([]);
@@ -262,15 +263,15 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   const yard = page.getByRole('dialog', { name: 'Shipyard' });
   await yard.getByRole('button', { name: 'Fit long sweeps · 55.00 silver' }).click({ timeout: WORLD_MS });
   await expect(yard.getByRole('status')).toContainText('Long sweeps fitted for 55.00 silver');
-  const balance = `${((after.board.purse - 5500) / 100).toFixed(2)} silver`;
-  await expect(yard).toContainText(balance);
+  const balance = ((after.board.purse - 5500) / 100).toFixed(2);
+  await expect(purseText(page)).toHaveText(balance);
   await boardShip(page);
   await expect(page.getByText('Fitted · Long sweeps')).toBeVisible();
   await page.getByRole('button', { name: 'Cargo', exact: true }).click();
   const inventory = page.getByRole('dialog', { name: 'Cargo' });
   await inventory.getByRole('button', { name: /Grain, 5 of 64/ }).click({ timeout: 30_000 });
   await expect(inventory).toContainText('5 sacks · 250 kg');
-  await expect(inventory).toContainText(balance);
+  await expect(purseText(page)).toHaveText(balance);
   await expect(inventory.getByRole('button', { name: 'Deposit' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(inventory).toBeHidden();
@@ -381,8 +382,7 @@ test('a guest sails the shared sea with a solo market in this page only: no stor
   // The solo market: a local purchase debits the local purse.
   await openVeniceMarket(page);
   await expect(market(page)).toContainText('Solo market');
-  // The purse counts up when the market opens, so wait for the whole sum.
-  const start = '300.00 silver';
+  const start = '300.00';
   await expect(purseText(page)).toHaveText(start);
   await market(page).getByTestId('market-grain').click();
   await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('25');
@@ -1206,8 +1206,7 @@ test('offshore pirate toll settles against silver aboard', async ({ browser }) =
     const log = page.getByRole('region', { name: 'Voyage log' });
     await expect(log).toContainText('Paid 60.00 silver');
     await expect(log).toContainText('240.00 silver');
-    await page.keyboard.press('i');
-    await expect(page.getByRole('dialog')).toContainText('240.00 silver');
+    await expect(purseText(page)).toHaveText('240.00');
   } finally {
     await page.context().close();
   }

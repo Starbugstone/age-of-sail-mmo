@@ -35,21 +35,44 @@ export class OrderRefused extends Error {
   }
 }
 
+/**
+ * Told of every request made here, then of its reply (nothing when it failed), so the purse on the
+ * HUD follows the replies the game asks for anyway (usePurse.ts).
+ */
+export type ReplyWatch = (path: string, order: boolean) => (reply?: unknown) => void;
+let replies: ReplyWatch | undefined;
+export function watchReplies(next: ReplyWatch | undefined) {
+  replies = next;
+}
+
 export type NoteOrder = { commandId: string; epoch: number } & (
   { recipient: string; port: string; priceMinor: number } | { seller: number; offerId: string }
 );
-export async function read<T>(
+type Outgoing =
+  | Order
+  | Refit
+  | RepairOrder
+  | SignalOrder
+  | KrakenOrder
+  | DuelOrder
+  | NoteOrder
+  | { commandId: string; epoch: number; action: 'pay' | 'refuse'; targetId: number; issuedMs: number }
+  | { commandId: string; epoch: number; amountMinor: number };
+
+export async function read<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch) {
+  const settled = replies?.(path, !!order);
+  try {
+    const reply = await send<T>(path, order, signal, fetchImpl);
+    settled?.(reply);
+    return reply;
+  } catch (e) {
+    settled?.();
+    throw e;
+  }
+}
+async function send<T>(
   path: string,
-  order?:
-    | Order
-    | Refit
-    | RepairOrder
-    | SignalOrder
-    | KrakenOrder
-    | DuelOrder
-    | NoteOrder
-    | { commandId: string; epoch: number; action: 'pay' | 'refuse'; targetId: number; issuedMs: number }
-    | { commandId: string; epoch: number; amountMinor: number },
+  order?: Outgoing,
   signal?: AbortSignal,
   fetchImpl: typeof fetch = fetch,
 ): Promise<T> {

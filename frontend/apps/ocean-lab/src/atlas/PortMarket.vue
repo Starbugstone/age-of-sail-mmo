@@ -402,7 +402,7 @@ function compareProduct(port: Town, id: string) {
   if (layout.value.single) openSheet();
 }
 
-// Purse and hold ease to their new values (instantly under reduced motion).
+// The hold eases to its new value (instantly under reduced motion).
 function tween(source: () => number | undefined) {
   const shown = ref(source() ?? 0);
   let frame = 0;
@@ -425,7 +425,6 @@ function tween(source: () => number | undefined) {
   onBeforeUnmount(() => cancelAnimationFrame(frame));
   return shown;
 }
-const purseShown = tween(() => board.value?.purse);
 const loadKg = computed(() => (board.value ? mass(board.value.hold) : 0));
 const cargoCapacityKg = computed(() => availableKg(board.value ?? {}));
 const freeShown = tween(() => (board.value ? cargoCapacityKg.value - loadKg.value : undefined));
@@ -666,9 +665,6 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
         ><i aria-hidden="true"></i>{{ pill[0] }}<span class="more">{{ pill[1] }}</span></span
       >
       <div v-if="board && !storage" class="money">
-        <div class="stat">
-          <span>Purse</span><strong>{{ silver(Math.round(purseShown)) }} silver</strong>
-        </div>
         <div class="stat">
           <span>Hold</span><strong>{{ tonnes(freeShown) }} t free</strong>
           <meter

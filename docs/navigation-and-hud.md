@@ -54,6 +54,18 @@ The [safe area](../frontend/apps/ocean-lab/src/safeArea.css) applies to controls
 
 The [sailing camera](../frontend/apps/ocean-lab/src/cameraRig.ts) uses the space reserved for the closed instruments and helm. A resize observer measures that space on layout changes. The default opening view pulls back enough to see the coast above the sails. An explicit zoom takes precedence, and opening the instruments or rotating the phone preserves the chosen zoom. [Mediterranean phone journeys](../frontend/e2e/journeys-instruments.spec.ts) exercise touch input, viewport changes and menu focus.
 
+## Fleet standing and purse
+
+One plate always shows the side the whole fleet is on, with its number, and the silver the current captain carries. It is `FleetStanding.vue` in `frontend/apps/ocean-lab/src/atlas`, and [the standing journey](../frontend/e2e/journeys-standing.spec.ts) checks it at sea, on the chart, ashore, in windows and docked, on a phone and a wide screen.
+
+- **Place.** Left of the small chart on a wide screen, in the top right corner ashore and on a portrait phone, beside the compass on a phone held sideways. `standingRoom.css` moves other controls out of its way. In a duel or a Kraken hunt on a phone, the whole report starts below it. **H** hides it with the other controls.
+- **Windows.** A modal window covers and disables what is behind it, so the plate moves into the window on top and keeps its place. Windows open below it.
+- **Reading it.** Each side has its own flag shape and its name: a crossed ensign for the merchants, a torn black flag with a skull for the pirates, a bare pennant for neutral. `fleetStep` in `fleetStanding.ts` is the only place that names a score. The purse is exact below 10,000 silver, then shortened and rounded down. A dash means the value is not known yet.
+- **The panel.** Selecting the plate shows the scale from pirates to merchants, what moves it, the exact purse and, once the captain has opened the bank, the last balance seen. Standing belongs to the fleet. The purse belongs to this captain alone ([captains](captains.md)). Escape closes the panel before the window under it.
+- **Changes.** The difference takes the place of the unit for 4.5 seconds, with an arrow for its direction, and is announced once to screen readers. Reduced motion drops the fade.
+
+Both numbers are for display only, and the server still decides every order. Standing arrives with the movement sync. `usePurse.ts` reads the purse from replies the game already asks for: market boards, the hold, the bank and tolls. It requests `GET /api/v1/captain/inventory` on joining, on docking, after an order whose reply has no purse, after a toll or a hunt's result, and on returning to the tab after ten seconds. Requests close together become one, and there is no timer. A page read while an order was under way is dropped and asked for again. A solo voyage reads its own save after each write.
+
 ## Sound
 
 In the Mediterranean, **Settings** has **Mute sound**, **Master volume**, **Ambience** and **Effects**. **Town sound** toggles the same mute. Signed-in players keep the [mix on their account](api.md#account-sound) across captains, tabs and devices. The solo demo keeps the mix in this browser under `maestrale.mediterranean.solo.sound.v1`. With storage blocked, solo changes last for this page. Guest changes always last for this page only. Neither guests nor signed-in players read or write the solo mix.

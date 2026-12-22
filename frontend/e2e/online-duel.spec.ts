@@ -153,7 +153,7 @@ test('a shipwright confirms one payment after a lost reply and offers an afforda
       const panel = yard.getByTestId('hull-repairs');
       await expect(panel).toBeVisible(wait);
       await expect(yard.getByTestId('shipyard-hull')).toHaveText('35 / 100');
-      await expect(yard).toContainText(index ? 'Purse 42.40 silver' : 'Purse 76.00 silver');
+      await expect(page.getByTestId('hud-purse')).toHaveText(index ? '42.40' : '76.00');
       await expect.poll(() => yard.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
       const review = panel.getByRole('button', { name: /Review repair/ });
       if (index) {
@@ -190,15 +190,15 @@ test('a shipwright confirms one payment after a lost reply and offers an afforda
       expect(requests[1]).toBe(requests[0]);
       await expect(yard.getByTestId('shipyard-hull')).toHaveText(index ? '77 / 100' : '37 / 100');
       if (index) {
-        await expect(yard).toContainText('Purse 0.40 silver');
+        await expect(page.getByTestId('hud-purse')).toHaveText('0.40');
         await expect(panel).toContainText('You need 0.60 silver more');
         await expect(review).toHaveCount(0);
       } else {
-        await expect(yard).toContainText('Purse 74.00 silver');
+        await expect(page.getByTestId('hud-purse')).toHaveText('74.00');
         await review.click();
         await panel.getByRole('button', { name: 'Pay 63.00 silver' }).click();
         await expect(panel).toContainText('Hull sound');
-        await expect(yard).toContainText('Purse 11.00 silver');
+        await expect(page.getByTestId('hud-purse')).toHaveText('11.00');
       }
       await yard.getByRole('button', { name: 'Back to town' }).click();
       await page.getByTestId('port-board').click();

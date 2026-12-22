@@ -1281,7 +1281,7 @@
   }
   .trade-desk .money {
     flex: 0 0 100%;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: 0.8em;
     min-width: 0;
     margin-left: 0;
@@ -1293,7 +1293,7 @@
     gap: 0.4em;
     min-width: 0;
   }
-  /* "300.00 silver" and "120.0 t free" say what they are: the labels stay for screen readers only. */
+  /* "120.0 t free" says what it is: the label stays for screen readers only. */
   .trade-desk .stat span {
     position: absolute;
     width: 1px;

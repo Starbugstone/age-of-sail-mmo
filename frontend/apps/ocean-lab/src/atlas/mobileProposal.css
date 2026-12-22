@@ -873,9 +873,9 @@
 }
 .sailing.compact .wildlife-banner {
   position: absolute;
-  top: 12px;
-  left: 82px;
-  max-width: min(280px, 100% - 104px);
+  top: 80px;
+  left: 10px;
+  max-width: min(320px, 100% - 20px);
   padding: 8px 12px;
   background: #102b38e8;
   color: var(--sea-type);
@@ -883,11 +883,6 @@
   border-left: 3px solid var(--sea-gold);
   pointer-events: none;
   border-radius: 0 8px 8px 0;
-}
-@media (orientation: landscape) and (min-width: 540px) {
-  .sailing.compact .wildlife-banner {
-    top: 78px;
-  }
 }
 .sailing.compact .atlas .chart .waypoint-summary {
   position: absolute;
