@@ -4,6 +4,25 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Sea colour, foam and bow wave on 22 December 2026
+
+Development servers of `af10cd76` (before) and the branch with the new [sea colour, foam web and bow wave](sea-rendering.md#sea-colour-by-region) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Both builds stay loaded in one browser and take turns of 2 seconds, with the other page frozen. The first half second of each turn is dropped. Each row has five or six turns per build. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The last column is the median of the differences between neighbouring turns.
+
+| View | GPU and preset | Size | GPU p50 before, ms | GPU p50 after, ms | Paired difference, ms |
+| --- | --- | --- | ---: | ---: | ---: |
+| Breeze, chase view under full sail | Intel, Medium | 1920 × 1080 | 27.71 | 24.32 | −3.31 |
+| Breeze, chase view under full sail | Intel, Low | 1280 × 720 | 5.41 | 5.46 | +0.05 |
+| Breeze, chase view under full sail | RTX, High | 1920 × 1080 | 1.90 | 1.85 | −0.03 |
+| Storm, hove to | Intel, Medium | 1920 × 1080 | 20.37 | 20.41 | +0.04 |
+| Storm, hove to | Intel, Low | 1280 × 720 | 4.62 | 4.65 | +0.06 |
+| Storm, hove to | RTX, High | 1920 × 1080 | 1.96 | 1.43 | −0.18 |
+
+The baseline against itself differed by 0.03 ms on Medium and 0.01 ms on Low in the storm. The RTX switches clock speed between turns, so its two rows show only that High did not become noticeably dearer.
+
+The breeze gain on Medium comes from leaving the shader early where foam is too thin to see. The first version of this change cost Medium 2.4 ms in the storm. Nearly all of it came from a few extra operations in the hull contact block of [`hullWater.ts`](../frontend/packages/ocean/src/hullWater.ts). The same shape written with the original number of operations costs nothing measurable. Time a storm on Intel after any edit there.
+
+An earlier build of the branch, before those savings, was also compared in production demo builds from the harbour at Venice on Intel Medium. The difference was +0.07 ms with a wide spread. The final build was not timed there. These are short windows on one machine and do not prove sustained play or phone performance.
+
 ## Automatic resolution on 22 December 2026
 
 Production builds of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, 1920 × 1080 at DPR 1, graphics set to Automatic. Each window is 8 seconds, after 14 (before) or 24 (after) seconds of settling. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The sailing rows have the brig under way in the lagoon.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { EnvironmentState, SeaStateId } from '@aos/contracts';
 import look from '@shared/data/ocean/sea-look.json';
-import { seaLook, seaRoom, seaRoomGLSL, seaVeil, seaVeilGLSL } from './seaLook';
+import { seaLook, seaRoom, seaRoomGLSL, seaVeil, seaVeilGLSL, skylineVeil, skylineVeilGLSL } from './seaLook';
 import { waveGLSL } from './waves';
 import { waterFragment, waterVertex } from './waterShader';
 import { MarineClimate } from './weather';
@@ -90,11 +90,26 @@ describe('aerial veil over the far sea', () => {
 
   it('is applied once per vertex, and every preset fades to the horizon through it', () => {
     expect(waterVertex).toContain(seaVeilGLSL);
-    expect(waterVertex).toMatch(/float veil=seaLook\.y\*seaVeil\(length\(base-cameraPosition\)\);/);
+    expect(waterVertex).toMatch(/float veil=seaLook\.y\*seaVeil\(eyeRange\);/);
+    expect(waterVertex).toContain('veil+=(1.-veil)*seaLook.y*skylineVeil(cameraPosition.y/max(1.,eyeRange));');
     // Medium folds the veil into its per-vertex fog. The other presets carry it to their per-pixel fog.
     expect(waterVertex).toMatch(/mediumHaze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-veil\);/);
     expect(waterFragment).toMatch(/float haze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-airVeil\);/);
     expect(waterFragment).not.toContain('seaVeil(');
+  });
+});
+
+describe('air over the skyline', () => {
+  it('thickens the last degree of sea only, and matches the shader', () => {
+    const { fromSlope, strength } = look.skyline;
+    expect(skylineVeil(0)).toBe(strength);
+    expect(skylineVeil(fromSlope)).toBe(0);
+    expect(skylineVeil(1)).toBe(0);
+    // From the chase camera, about 10 m up, the water beside the ship stays clear.
+    expect(skylineVeil(10 / 300)).toBe(0);
+    expect(strength).toBeLessThan(0.8);
+    expect(skylineVeilGLSL).toContain(`return ${strength}*(1.-smoothstep(0.,${fromSlope},grazing));`);
+    expect(waterVertex).toContain(skylineVeilGLSL);
   });
 });
 
@@ -133,9 +148,8 @@ describe('sea room for the whitecap families', () => {
     expect(waterVertex.split('phaseGroup(').length).toBe(waveGLSL.split('phaseGroup(').length);
   });
 
-  it('thins the families only, and tears a breeze whitecap with the foam already fetched', () => {
+  it('thins the families only, and dissolves every foam against the same two lookups', () => {
     expect(waterFragment).toContain('float capGroup=1.+9.*seaLook.x*seaRoom*smoothstep(.62,.74,family);');
-    expect(waterFragment).toContain('+whitecaps*mix(1.,1.6*tornCap*tornCap,seaLook.x);');
     expect(waterFragment.split('textureGrad(foamMap,').length - 1).toBe(2);
   });
 });

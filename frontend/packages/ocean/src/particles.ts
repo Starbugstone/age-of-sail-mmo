@@ -146,8 +146,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     float burst=(aft || wash)?0.:smoothstep(.64,.98,impact);
     float speed=min(7.,birth.w);
     float entry=hash(group+19.);
-    float launch=(1.68+3.45*impact+3.8*burst)*(.71+.34*jet+.28*seed);
-    float outward=(1.5+3.1*impact+1.7*burst)*(.84+.34*jet+.28*seed);
+    float launch=(2.1+4.3*impact+4.6*burst)*(.71+.34*jet+.28*seed);
+    float outward=(1.9+3.6*impact+2.2*burst)*(.84+.34*jet+.28*seed);
     float astern=speed*(.52+.25*entry)+.6*seed;
     vec3 foot=emitter;
     mist=sheet?1.:(lane==5. || (aft && jet>.4)?1.:0.);
@@ -184,6 +184,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         impact=0.;
       }
     }
+    // Mist rolls off the shoulder of the bow wave. Only the heavy drops climb the planking.
+    if(!sheet) launch*=1.-.42*mist;
     vec2 drift=wind*windSpeed*(.044+.076*mist);
     vec2 travel=across*outward-direction*astern;
     p=foot;
@@ -199,7 +201,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     if(sheet){
       // Short and rooted. A narrow, faster fork overtops the wider veil.
       float fork=lane==4.?1.:0.;
-      float reach=clamp(p.y-foot.y,.0,.35+1.42*impact+2.25*burst);
+      float reach=clamp(p.y-foot.y,.0,.45+1.9*impact+2.7*burst);
       p.y=foot.y+reach*(.91+.19*fork);
       foot.y-=.18;
       float span=(wash?.71:(.56-.34*fork))*(.74+.54*seed+.76*burst);
@@ -220,7 +222,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       vec2 motion=vec2(dot(right,velocity),dot(up,velocity));
       float rate=length(motion);
       vec2 axis=motion/max(.001,rate);
-      float radius=mix(.018+.032*seed,.15+.17*seed+.24*t,mist)*(.78+.36*impact);
+      float radius=mix(.022+.036*seed,.26+.30*seed+.62*t,mist)*(.78+.36*impact);
       vec2 streak=radius*uv+axis*dot(axis,uv)*min(.105,.014*rate);
       p+=right*streak.x+up*streak.y;
       sprayUV=vec2(seed,hash(id+28.))+.16*uv;
@@ -250,7 +252,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
               : `
           float fade=1.-smoothstep(.05,1.,dot(uv,uv));
           vec3 spray=texture2D(foamMap,sprayUV,mist>1.5?.25:-.45).rgb;
-          float veil=.085+.78*smoothstep(.25,.89,spray.g+.54*spray.r+.30*spray.b);
+          float veil=.16+.40*smoothstep(.10,.85,.35*spray.g+.65*spray.b);
           if(mist>1.5){
             // Stretch the foam pores into filaments and let the rim tear
             // apart first. Keep a translucent connection to the water.
@@ -258,7 +260,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
             float strands=smoothstep(.19+.37*rim,.91,.54*spray.g+.39*spray.r+.52*spray.b);
             fade=(1.-smoothstep(.12,1.,abs(uv.x)))*(1.-smoothstep(.32,1.,uv.y));
             fade*=smoothstep(-1.,-.71,uv.y)*(mix(.19,.012,rim)+.68*strands);
-          }else fade*=mix(1.,veil,mist);`
+          }else fade*=mix(1.,veil*fade,mist);`
           }
           gl_FragColor=vec4(spumeLight(airLight.x,airLight.y,airLight.z),alpha*fade);}`
           : dropletFragment,

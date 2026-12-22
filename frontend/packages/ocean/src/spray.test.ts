@@ -8,6 +8,7 @@ import { createParticles } from './particles';
 import { createEnvironment } from './sky';
 import {
   bowImpact,
+  bowRise,
   entrySpray,
   immersedWidth,
   sprayStrength,
@@ -15,7 +16,7 @@ import {
   wakeStrength,
   waterline,
 } from './wakeGeometry';
-import { sampleHullWash, SprayHistory, sprayHz, spraySlots, sprayStations } from './spray';
+import { sampleHullWash, sheetRise, SprayHistory, sprayHz, spraySlots, sprayStations } from './spray';
 import { crestSpray, SurfaceWind, windBudget } from './windVisuals';
 import { wavesAtSailingWind } from './weather';
 
@@ -52,7 +53,7 @@ describe('breaking water and airborne spray', () => {
         const step = (x - points[4 * i - 4]!) * dx + (z - points[4 * i - 2]!) * dz;
         expect(step).toBeGreaterThan(0);
       }
-      expect(points[4 * i + 1]).toBeCloseTo(waves.sample(x, z, 4).height, 5);
+      expect(points[4 * i + 1]).toBeCloseTo(waves.sample(x, z, 4).height + sheetRise(hull, along * hull.lengthM), 5);
       expect(points[4 * i + 3]).toBe(side > 0 ? 0 : 1);
     }
   });
@@ -79,9 +80,15 @@ describe('breaking water and airborne spray', () => {
     const inverse = Quaternion.RotationYawPitchRoll(pose.headingRad, -pose.pitchRad, -pose.rollRad).conjugate();
     for (let i = 0; i < points.length; i += 4) {
       const x = points[i]!,
-        y = points[i + 1]!,
+        y = water(points[i]!, points[i + 2]!),
         z = points[i + 2]!;
-      expect(y).toBeCloseTo(water(x, z), 5);
+      // The bow probes stand on top of the bow wave. The hull is fitted to the sea below it.
+      const rise = points[i + 1]! - y;
+      const station = (i / 4) % sprayStations;
+      expect(rise).toBeGreaterThanOrEqual(-1e-6);
+      expect(rise).toBeLessThanOrEqual(bowRise(5, beamM));
+      if (station < 3) expect(rise).toBeCloseTo(0, 5);
+      if (station === sprayStations - 1) expect(rise).toBeCloseTo(0.75 * bowRise(5, beamM), 5);
       const local = new Vector3(x - pos.x, y - pose.heaveM, z - pos.z).rotateByQuaternionToRef(inverse, new Vector3());
       const sign = i < 4 * sprayStations ? 1 : -1;
       const clearance = sign * local.x - immersedWidth(lengthM, beamM, local.z, local.y);
@@ -129,7 +136,7 @@ describe('breaking water and airborne spray', () => {
       camera.radius = 130;
       camera.getViewMatrix(true);
       expect(draw(windBudget.high.bow)).toBe(0);
-      expect(mesh.subMeshes[0]!.indexCount).toBe(384 * 6);
+      expect(mesh.subMeshes[0]!.indexCount).toBe(640 * 6);
       camera.radius = 38;
       camera.getViewMatrix(true);
       ctx.reducedMotion = true;
@@ -157,7 +164,7 @@ describe('breaking water and airborne spray', () => {
     expect(entrySpray(1, 0, -3, 1)).toBeLessThanOrEqual(0.64);
     const strike = entrySpray(0.65, 0, 2, 0.94);
     expect(strike).toBeGreaterThan(0.9);
-    expect(entrySpray(0.65, 1.645, 2, 0.94)).toBeCloseTo(strike / 2);
+    expect(entrySpray(0.65, 1.99, 2, 0.94)).toBeCloseTo(strike / 2);
     expect(entrySpray(0, 0, 3, 0.94)).toBeGreaterThan(0.64);
     expect(entrySpray(1, -2, 12, 1)).toBe(1);
   });
@@ -176,7 +183,7 @@ describe('breaking water and airborne spray', () => {
     expect(bowImpact(0.9, -0.5, -2, 0)).toBe(0);
     expect(bowImpact(0.9, 0, 2.4, 0)).toBeCloseTo(0.9);
     expect(bowImpact(0.9, 0.5, 0, 0)).toBe(1);
-    expect(bowImpact(0.9, 0.5, 0, 1.645)).toBeCloseTo(0.5);
+    expect(bowImpact(0.9, 0.5, 0, 1.99)).toBeCloseTo(0.5);
     expect(bowImpact(0.9, 0.5, 3, 3)).toBe(0);
   });
 
@@ -418,7 +425,7 @@ describe('breaking water and airborne spray', () => {
     for (let tick = 1; tick <= 240; tick++) {
       const previous = field.laceUV.x;
       field.update(wind, tick / 12, false, 'off');
-      const wrap = field.laceUV.x - previous + (10 * 0.42 * 0.055 * 0.58) / 12;
+      const wrap = field.laceUV.x - previous + (10 * 0.42 * 0.1) / 6.2 / 12;
       expect(wrap / 2).toBeCloseTo(Math.round(wrap / 2), 8);
     }
   });

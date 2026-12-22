@@ -11,7 +11,7 @@ The cloud and water artwork was created for this project by the ocean implementa
 | `shared/data/ocean/sky.json` (`deck`, `observed.coverCurve`) | `frontend/packages/ocean/art/measure_deck.py` measures `cloud-light.webp`: the deck height at which views shifted by one tile agree best, and the shader cover that matches each observed cloud fraction. | Numbers only, no image. Rerun after re-baking the atlas. |
 | `frontend/packages/ocean/art/wind-packets.webp` | The same script superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch, crossed by a rotated 391 m sample of the same tile. |
 | `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum with broad crossing angular lobes. RG stores slopes, B a multiscale foam envelope with a weak downwind bias and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
-| `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` distorts two scales of periodic noise contours into torn, open arcs and fine bubbles. | Mipmapped breakup of spilling whitecaps and their residue. |
+| `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` packs seeded discs on a torus and keeps the walls between them. R holds the open web of an old raft, G fine bubble walls and B a slow raft density, each equalised by rank. | Mipmapped threshold for all foam: crests, bow wave, wake, surf and residue. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
 
 ## Crossing chop and the waterline, 13 December 2026

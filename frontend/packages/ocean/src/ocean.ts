@@ -46,6 +46,8 @@ import type { SurfacePulses } from './surfacePulses';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
 import { seaLook } from './seaLook';
+import { createSeaTone, seaTone } from './seaTone';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createShipLight } from './shipLight';
 
 export interface OceanOptions {
@@ -70,6 +72,8 @@ export interface LabOcean extends OceanSystem {
   /** Read-only wake history of one source (or all) at lab time t, for the lab's verification hook. */
   wakeStats(timeSec: number, source?: WakeSource): { samples: number; oldestAgeSec: number | null };
   setFallbackShore(query: WorldQuery): void;
+  /** Where on the real map the water is, for the colour of the sea there. */
+  setSeaPlace(latDeg: number, lonDeg: number): void;
 }
 
 function defineQuality(material: ShaderMaterial, quality: QualityPreset) {
@@ -110,6 +114,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'patchContrast',
         'spumeStrength',
         'seaLook',
+        'seaDeep',
+        'seaLit',
+        'seaGlow',
         'cloudShadow',
         'cloudEdge',
         'wakeBounds',
@@ -276,8 +283,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
 
     // At chase height a pixel covers several times as much sea along the
     // sightline as across it. Keep transverse ripples and foam edges sharp.
-    chop.anisotropicFilteringLevel = foam.anisotropicFilteringLevel = q === 'high' ? 4 : q === 'medium' ? 2 : 1;
-    detail.anisotropicFilteringLevel = q === 'high' ? 4 : 1;
+    chop.anisotropicFilteringLevel = q === 'high' ? 4 : q === 'medium' ? 2 : 1;
+    detail.anisotropicFilteringLevel = foam.anisotropicFilteringLevel = q === 'high' ? 4 : 1;
   }
   meshQuality(quality);
 
@@ -318,8 +325,19 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     if (variant.isReady(water)) return commit();
     variant.getEffect().executeWhenCompiled(commit);
   }
+  const tone = createSeaTone();
+  function setSeaPlace(latDeg: number, lonDeg: number) {
+    seaTone(latDeg, lonDeg, tone);
+    material
+      .setVector3('seaDeep', Vector3.FromArray(tone.deep))
+      .setVector3('seaLit', Vector3.FromArray(tone.lit))
+      .setVector3('seaGlow', Vector3.FromArray(tone.glow));
+  }
+  // The island fixture's chart stands in for the open Ionian (shared/data/world/weather-regions.json).
+  setSeaPlace(38.6, 19.3);
   return {
     surface: water,
+    setSeaPlace,
     firstDraw,
     get bowImpact() {
       return impact;

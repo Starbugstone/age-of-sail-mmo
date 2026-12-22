@@ -56,3 +56,16 @@ export const seaVeilGLSL = `float seaVeil(float d){
     .map((band) => `${glsl(band.weight)}*smoothstep(${glsl(band.fromM)},${glsl(band.toM)},d)`)
     .join('+')});
 }`;
+
+/**
+ * Air over the last degree of sea below the skyline. `grazing` is the eye's height over its distance
+ * to the water: the veil above works by distance, which a low camera compresses into a few pixels.
+ */
+export function skylineVeil(grazing: number): number {
+  return look.skyline.strength * (1 - ramp(0, look.skyline.fromSlope, grazing));
+}
+
+/** The same skyline for the vertex shader. */
+export const skylineVeilGLSL = `float skylineVeil(float grazing){
+  return ${glsl(look.skyline.strength)}*(1.-smoothstep(0.,${glsl(look.skyline.fromSlope)},grazing));
+}`;

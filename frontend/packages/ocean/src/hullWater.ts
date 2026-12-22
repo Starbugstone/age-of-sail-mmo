@@ -70,9 +70,9 @@ export const hullWaterGLSL = `
         float width=.38+.49*breaking+(.46+1.47*bow+1.22*peel)*thrust;
         float fringe=(side+fleck)/width;
         float skirt=smoothstep(-1.28,-.38,side)*(1.-smoothstep(.0,1.13,fringe+.48*(swirl-.5)));
-        float crest=.32*breaking*immersed+(.22+.73*bow*slap+.44*peel)*thrust;
+        float crest=.32*breaking*immersed+(.55+1.25*bow*slap+.60*peel)*thrust;
         float lip=1.-smoothstep(.035,.31+.24*bow,abs(side-.075+.38*fleck));
-        float lace=lip*(.13*breaking*immersed+.41*thrust+.42*shoulderPush);
+        float lace=lip*(.20*breaking*immersed+.85*thrust+.62*shoulderPush);
         #ifndef WATER_LOW
         // A face can break against a stopped hull. Leave dark gaps between
         // the crests and let the bright edge stand clear of the seam.
@@ -111,17 +111,18 @@ export const hullWaterGLSL = `
         waterlineShade=max(waterlineShade,ends*(1.-smoothstep(-.24,1.14,side+.32*ripples.b)));
         #ifndef WATER_LOW
         waterlineShade*=1.-.85*strike;
-        // The divergent pressure ridge hands over to the aged wave field.
-        float arm=abs(lateral)-${waterline.bowOffsetBeam}*beamM-${kelvinSpread}*aft;
+        // The divergent pressure ridge follows the hull's shoulder, then hands over to the aged wave field.
+        // Every extra live value here costs milliseconds on integrated GPUs. Time a storm after any edit.
+        float arm=min(abs(lateral)-${waterline.bowOffsetBeam}*beamM-${kelvinSpread}*aft,side-.36);
         float widthM=.1*beamM+.032*max(aft,0.);
         float offset=arm/widthM+1.23*(swirl-.5)+.52*(chop.b-.5)+.29*ripples.r;
-        if(abs(offset)<3.5 && speed>.001){
+        if(abs(offset)<3.5 && speed>.03){
           float shoulder=exp(-.5*offset*offset)*(1.-smoothstep(3.,3.5,abs(offset)));
-          float train=speed*smoothstep(-.3,1.8,aft)*smoothstep(stern,stern+.105,along);
-          train*=mix(1.,immersed*(.71+.43*slap+.28*crossFlow),bow);
+          float train=(speed-.03)*smoothstep(-.3,1.8,aft)*smoothstep(stern,stern+.105,along);
+          train*=mix(1.,immersed*(1.10+.66*slap+.43*crossFlow),bow);
           pressureSlope+=train*offset*shoulder*(.26+.18*broken)
                         *(right*sign(lateral)+${kelvinSpread}*forward);
-          contact+=train*shoulder*(.25+.75*broken)*(1.-.7*smoothstep(.34,.95,aft*hullSize.w));
+          contact+=train*shoulder*(.80+broken)*(1.-.62*smoothstep(.34,.95,aft*hullSize.w));
         }
         #endif
       }`;
