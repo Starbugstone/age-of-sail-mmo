@@ -21,6 +21,25 @@ The first version of the pacer accepted 24 ms frames at its softest picture and 
 
 The GeForce RTX 2060 in the same machine holds a 6.9 ms p50 at 1920 × 1080 (p95 8.9 ms at Venice, 8.8 ms sailing), so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
 
+## City skylines on 22 December 2026
+
+Production demo builds of `235c5693` (before) and the branch with regional houses and city skylines (after), headless Edge on the same workstation, 1920 × 1080 at DPR 1. Both builds were loaded at once and measured in turn, 2.6 seconds each for three or four rounds, with the other one stopped. The ship lies still at the harbour approach. Other work used the GPUs at the same time, so compare rows of one port only.
+
+| GPU, preset, port | Build | Frame p50 ms | Frame p95 ms | GPU p50 ms | CPU p50 ms | Triangles |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Intel UHD, Low, Algiers | before | 13.2 | 15.5 | 11.29 | 6.2 | 361k |
+| | after | 13.2 | 15.1 | 11.28 | 6.5 | 353k |
+| Intel UHD, Medium, Venice | before | 39.1 | 65.7 | 35.67 | 4.8 | 638k |
+| | after | 38.6 | 64.9 | 35.60 | 4.3 | 654k |
+| Intel UHD, Medium, Valletta | before | 36.3 | 73.2 | 33.20 | 6.2 | 580k |
+| | after | 35.4 | 64.9 | 32.22 | 5.5 | 585k |
+| RTX 2060, High, Genoa | before | 7.0 | 16.6 | 4.11 | 3.7 | 1,200k |
+| | after | 7.0 | 18.8 | 4.16 | 3.9 | 1,233k |
+| RTX 2060, High, Istanbul | before | 7.4 | 20.8 | 3.58 | 6.1 | 1,198k |
+| | after | 7.2 | 22.3 | 4.14 | 5.5 | 1,174k |
+
+Frame times do not change. GPU time at Istanbul rose by about half a millisecond in one pair and 0.1 ms in another. The largest tile, Valletta, has 467,308 vertices on High (budget 480,000, up from 460,000).
+
 ## Coast tiles without a stall on 22 December 2026
 
 A new 2 km shore tile arrives about every 490 m of sailing. The ocean used to compute the tile's swell table on the main thread. The terrain worker now sends it with the tile. Development servers of `d1bfd06a` (before) and the branch with the larger towns (after), headless Edge, GeForce RTX 2060, 1600 × 900, graphics Low, full sail along the coast south of Livorno for 65 seconds from the same position (1,666 and 1,665 m). Tasks of 60 ms or more on the main thread, from the Long Tasks API:

@@ -16,23 +16,25 @@ const homes = ports.filter((p) => p.town.rank === 1);
 const profile = (id: string) => districts.ports[id]!;
 
 function draw(spec: Monument, lod: Stand['lod']) {
-  const m = new Masonry();
+  const m = new Masonry(),
+    glass = new Masonry();
+  let lamps = 0;
   const port = homes[0]!;
   drawMonument(
     {
       m,
-      glass: new Masonry(),
+      glass,
       palette: coloursOf({ town: port.town.id, style: styleOf(port.town) }),
       style: styleOf(port.town),
       ground: (x, z) => 0.02 * x - 0.01 * z,
       lod,
       seed: 0.4,
-      lamp: () => undefined,
+      lamp: () => void lamps++,
     },
     spec,
     -2,
   );
-  return m;
+  return { m, glass, lamps, quads: m.quads };
 }
 
 describe('the skylines of the home ports', () => {
@@ -99,7 +101,7 @@ describe('the skylines of the home ports', () => {
     for (const { town } of homes)
       for (const spec of profile(town.id).skyline!) {
         const [near, across, far] = ([0, 1, 2] as const).map((lod) => draw(spec, lod));
-        const { positions } = Masonry.pack([near!]);
+        const { positions } = Masonry.pack([near!.m]);
         expect(positions.length, spec.name).toBeGreaterThan(0);
         expect(positions.every(Number.isFinite), spec.name).toBe(true);
         expect(across!.quads, spec.name).toBeLessThanOrEqual(near!.quads);
@@ -108,5 +110,15 @@ describe('the skylines of the home ports', () => {
           heavy.push(`${town.name}: ${spec.name} ${near!.quads}/${far!.quads}`);
       }
     expect(heavy).toEqual([]);
+  });
+
+  it('light the windows and doors of the great buildings after dark', () => {
+    for (const { town } of homes)
+      for (const spec of profile(town.id).skyline!.filter((m) => ['church', 'cathedral', 'mosque'].includes(m.kind))) {
+        const { m, glass, lamps } = draw(spec, 0);
+        expect(lamps, spec.name).toBeGreaterThanOrEqual(2);
+        expect(glass.quads, spec.name).toBeGreaterThan(0);
+        expect(glass.quads, spec.name).toBeLessThan(2 * m.openings.length);
+      }
   });
 });

@@ -48,6 +48,7 @@ export function pyramid(m: Masonry, color: number, w: number, y: number, h: numb
 export function opening(m: Masonry, x: number, y: number, z: number, w: number, h: number, color = iron) {
   const a = w / 2,
     s = y + h - a;
+  m.openings.push(m.quads);
   m.face(color, [x - a, y, z], [x + a, y, z], [x + a, s, z], [x - a, s, z], 1.25);
   m.face(color, [x - a, s, z], [x + a, s, z], [x + a * 0.45, y + h, z], [x - a * 0.45, y + h, z], 1);
 }

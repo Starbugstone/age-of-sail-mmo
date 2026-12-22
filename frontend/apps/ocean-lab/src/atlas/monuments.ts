@@ -411,13 +411,16 @@ function mosque(s: Stand, spec: Monument, look: Look, k: number, foot: number) {
     [-1, -1.04],
   ];
   const high = spec.high ?? 48;
-  for (const [i, [x, z]] of corners.slice(0, spec.count ?? 2).entries())
+  for (const [i, [x, z]] of corners.slice(0, spec.count ?? 2).entries()) {
+    // The balcony lamps that Ottoman cities hang out on feast nights.
+    s.lamp(x * (w / 2 + 2.4 * k), high * (i > 3 ? 0.6 : 0.73), 6 * k + z * w * 0.72 - 3 * k, 0.34);
     m.place(x * (w / 2 + 2.4 * k), 6 * k + z * w * 0.72, 0, () =>
       tower(m, s.palette, spec.tower ?? 'pencil', 5.2 * k, high * (i > 3 ? 0.82 : 1), lod, foot, {
         wall: tint(spec.wall),
         roof: spec.tower && spec.tower !== 'pencil' ? look.roof : undefined,
       }),
     );
+  }
 }
 
 /** A western mosque: long ranges of tiled roofs or rows of white domes round a court, and one
@@ -808,8 +811,54 @@ function acropolis(s: Stand, spec: Monument, k: number, foot: number) {
   shore.temple(s, spec.count ?? 11, spec.high ?? 0.9, k);
 }
 
+/** Lamps at the doors and fires on the walls, by kind: how many, how high and how strong. */
+const lamps: Partial<Record<MonumentKind, readonly [across: number, up: number, power: number][]>> = {
+  church: [
+    [-5, 4, 0.36],
+    [5, 4, 0.36],
+  ],
+  cathedral: [
+    [-7, 4.5, 0.38],
+    [7, 4.5, 0.38],
+  ],
+  mosque: [
+    [-9, 4, 0.3],
+    [0, 4.6, 0.36],
+    [9, 4, 0.3],
+  ],
+  'prayer-hall': [
+    [-8, 4, 0.32],
+    [8, 4, 0.32],
+  ],
+  palace: [
+    [-14, 4, 0.34],
+    [0, 4, 0.34],
+    [14, 4, 0.34],
+  ],
+  arsenal: [[0, 5, 0.42]],
+  castle: [
+    [-9, 14, 0.5],
+    [9, 14, 0.5],
+  ],
+  'star-fort': [
+    [-12, 9, 0.46],
+    [12, 9, 0.46],
+  ],
+  temple: [
+    [-9, 3, 0.44],
+    [9, 3, 0.44],
+  ],
+  arch: [
+    [-4, 4, 0.36],
+    [4, 4, 0.36],
+  ],
+  tower: [[0, 5, 0.3]],
+  domes: [[0, 4, 0.34]],
+};
+
 export function drawMonument(s: Stand, spec: Monument, base: number) {
   const { m, palette: p } = s;
+  const from = m.quads;
   const k = spec.size ?? 1;
   const look: Look = {
     wall: tint(spec.wall) ?? p.stone,
@@ -864,6 +913,10 @@ export function drawMonument(s: Stand, spec: Monument, base: number) {
     }
   };
   draw();
+  // After dark: some of its windows, whole runs of them, and the lamps in front.
+  m.light(from, s.glass, shore.glow, (n) => Math.sin(n * 0.9 + 40 * s.seed) + 0.6 * Math.sin(n * 2.3) > 0.35);
+  for (const [across, up, power] of lamps[spec.kind] ?? [])
+    s.lamp(across * k, up * k, m.front(from, (Math.abs(across) + 3) * k) - 1.2, power);
   if (['church', 'cathedral', 'palace'].includes(spec.kind) && s.lod < 2)
     for (const x of [-1, 1]) {
       const u = x * 24 * k,
