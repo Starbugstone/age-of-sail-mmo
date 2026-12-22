@@ -104,8 +104,7 @@ export function sprayStrength(speedMs: number, breaking: number, upSlope: number
   return Math.min(1, underway + (1 - 0.78 * underway) * slap);
 }
 
-// At a fixed phase, increasing time moves the crest towards decreasing depth.
-export const surfRadiansPerMetre = 3.2;
+/** Clock of the rain rings. */
 export const surfRadiansPerSecond = 1.45;
 
 /** Height of the water piled against the stem: the velocity head, which is what a bluff bow

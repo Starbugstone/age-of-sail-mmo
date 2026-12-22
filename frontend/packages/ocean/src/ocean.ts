@@ -43,6 +43,8 @@ import {
 } from './wakeGeometry';
 import { surfaceUniforms } from './surfaceEffects';
 import type { SurfacePulses } from './surfacePulses';
+import { burstSites, createBowSplash, createShoreBursts } from './splash';
+import { surf, surfHeight, surfReachM } from './surf';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
 import { seaLook } from './seaLook';
@@ -133,6 +135,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'hullAttitudes',
         'visibility',
         'surfPhase',
+        'surfState',
         'rainAmount',
         'breaking',
         'windStrength',
@@ -196,6 +199,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const wakes = new WakeField(scene);
   const rain = createParticles(scene, 'rain');
   const crests = createParticles(scene, 'crest');
+  const bowSplash = createBowSplash(scene, foam);
+  const shoreBursts = createShoreBursts(scene, foam);
   crests.mat.setTexture('foamMap', foam);
   const assist = createWindAssist(scene);
   let assistMode: WindAssistMode = 'off';
@@ -244,6 +249,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   let fallback: ReturnType<typeof sampleShore> | undefined;
   let lastSurfTime: number | undefined;
   let surfPhase = 0;
+  let coastal = false;
+  // Crests passed, tallest breaker, drawing range (surf.ts).
+  const surfState = { x: 0, y: 0, z: 0 };
   const bowPose = { x: 0, y: 0, z: 0, w: 1 },
     bowAttitude = { x: 0, y: 0, z: 0, w: 0 },
     bowDimensions = { x: 1, y: 1, z: 0 };
@@ -403,6 +411,13 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
           ? (x, z) => (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ ? 80 : -elevationAt(x, z))
           : undefined;
       waves.atlas = b && waves.depthAt ? new PhaseAtlas(b, waves.depthAt, undefined, shore?.swellPhases) : undefined;
+      const atlas = waves.atlas;
+      coastal = !!atlas?.coastal;
+      shoreBursts.setSites(
+        b && coastal && atlas && elevationAt ? burstSites(b, elevationAt, (x, z) => atlas.openAt(x, z)) : [],
+        region.x,
+        region.y,
+      );
       if (waves.atlas) {
         const { data, size } = waves.atlas;
         phaseTexture = RawTexture.CreateRGBATexture(
@@ -493,7 +508,10 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
 
       if (!ctx.reducedMotion || lastSurfTime === undefined) {
         surfPhase = (surfPhase + (ctx.timeSec - (lastSurfTime ?? 0)) * surfRadiansPerSecond) % (2 * Math.PI);
+        surfState.x = (surfState.x + (ctx.timeSec - (lastSurfTime ?? 0)) / surf.secondsPerCrest) % surf.crestCycle;
       }
+      surfState.y = coastal ? surfHeight(waves.amplitudeSum) : 0;
+      surfState.z = coastal ? surfReachM[quality] : 0;
       lastSurfTime = ctx.timeSec;
       bowAttitude.w = wakes.updateContacts(eye.x, eye.z, w.visibilityM, player);
       if (player) {
@@ -543,6 +561,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setFloat('windStrength', clamp(air.speedMs / 11, 0.12, 1.35))
         .setFloat('rainAmount', ctx.reducedMotion ? 0 : w.precipitation * clamp((0.72 - w.breaking) / 0.12, 0, 1))
         .setFloat('surfPhase', surfPhase)
+        .setVector3('surfState', surfState)
         .setFloat('visibility', w.visibilityM)
         .setFloat('breaking', w.breaking);
       const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
@@ -556,6 +575,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       const newSea = spraySerial !== waves.resetSerial;
       if (newSea || ctx.reducedMotion) stemTime = -Infinity;
       spraySerial = waves.resetSerial;
+      let thrown: { from: ReturnType<typeof createParticles>['launches']; heading: number } | undefined;
       for (let i = 0; i < spray.length; i++) {
         const { source, drops, stern } = spray[i]!;
         if (newSea) drops.reset();
@@ -606,9 +626,14 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
           stern.y,
           source === player ? waves : undefined,
         );
+        if (source === player) thrown = { from: drops.launches, heading: h };
       }
+      bowSplash.update(ctx, quality, thrown?.from, thrown?.heading ?? 0, wind, air.speedMs, w.breaking, sprayLight);
+      shoreBursts.update(ctx, quality, surfState.x, surfState.y, wind, air.speedMs, sprayLight);
     },
     dispose() {
+      bowSplash.dispose();
+      shoreBursts.dispose();
       requested = undefined;
       for (const variant of variants.values()) variant.dispose(false, false, true);
       variants.clear();

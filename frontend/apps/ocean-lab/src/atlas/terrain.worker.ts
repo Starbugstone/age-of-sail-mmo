@@ -29,6 +29,13 @@ export type TerrainRequest = { center: Vec2; base: string } | { townId: string; 
 /** Metres at which the quays of a distant port still show. */
 const farQuay = 7000;
 
+/** Piers and moored ships break the sea in front of a port's quay. Surf runs free again at `openM`. */
+const berth = { calmM: 60, openM: 170, least: 0.25 };
+const berthSurf = (m: number) => {
+  const t = Math.min(1, Math.max(0, (m - berth.calmM) / (berth.openM - berth.calmM)));
+  return berth.least + (1 - berth.least) * t * t * (3 - 2 * t);
+};
+
 let dem: ElevationAt | undefined;
 const world = Promise.all([loadGrid(), loadCoast()])
   .then(([grid, coast]) => {
@@ -82,7 +89,16 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
   const town = drawSettlement(plan, places, tile, (x, z) => mesh.surface(tile.positions, x, z));
   const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
   const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
-  const swell = new PhaseAtlas(patch, (x, z) => -nearElevation(tile.heights, x / step, z / step)).data;
+  const berths = ports
+    .filter((p) => distance(p, center) < radius * Math.SQRT2 + berth.openM)
+    .map((p) => ({ x: p.x - center.x + radius, z: p.z - center.z + radius }));
+  const swell = new PhaseAtlas(
+    patch,
+    (x, z) => -nearElevation(tile.heights, x / step, z / step),
+    undefined,
+    undefined,
+    (x, z) => berths.reduce((least, p) => Math.min(least, berthSurf(Math.hypot(x - p.x, z - p.z))), 1),
+  ).data;
   const message: CoastTile = { ...tile, town, farTowns, swell };
   self.postMessage(message, { transfer: buffers(message) });
 };

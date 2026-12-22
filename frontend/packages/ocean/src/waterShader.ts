@@ -6,6 +6,7 @@ import { shoreDepthGLSL } from './shore';
 import { seaRoomGLSL, seaVeilGLSL, skylineVeilGLSL } from './seaLook';
 import { cloudShadowGLSL, cloudShadowLook } from './cloudShadow';
 import { horizonGLSL } from './sky';
+import { surfFragmentGLSL, surfFragmentLiteGLSL, surfGLSL, surfVertexGLSL } from './surf';
 import { kelvinSpread, lanternRangeSquared, loft, wakeTexelM, waterline } from './wakeGeometry';
 import { chopTileM, laceTileM, packetTileM, rippleTileM, swellTileM } from './windVisuals';
 import { waveGLSL } from './waves';
@@ -88,6 +89,7 @@ uniform vec4 bowPose, bowAttitude;
 uniform vec3 bowDimensions;
 uniform mat4 viewProjection;
 uniform vec2 seaLook;
+uniform vec2 windTo;
 uniform vec3 seaDeep,seaLit;
 #ifdef WATER_MEDIUM
 uniform float visibility;
@@ -118,6 +120,7 @@ ${shallowBodyGLSL}
 ${cloudShadowGLSL}
 #endif
 ${shoreDepthGLSL}
+${surfGLSL}
 ${seaVeilGLSL}
 ${skylineVeilGLSL}
 ${seaRoomGLSL}
@@ -167,6 +170,7 @@ void main(){
   #endif
   // White horses need sea room: the shelter the swell already reads, and the depth under it.
   seaRoom=seaRoomAt(shoreExposure,seabedDepth);
+${surfVertexGLSL}
   #ifndef WATER_LOW
   // Secondary water displaced by the moving hull, after the incident waves
   // used by buoyancy. The vessel must not lift itself on its own bow wave.
@@ -288,6 +292,8 @@ ${cloudShadowGLSL}
 uniform sampler2D packetMap,chopMap,shoreMap;
 uniform vec4 shoreBounds;
 ${shoreDepthGLSL}
+uniform highp sampler2D phaseMap;
+${surfGLSL}
 uniform vec2 packetDrift;
 uniform int lampCount;
 uniform vec4 lampBounds;
@@ -425,10 +431,8 @@ void main(){
   float depth=seabedDepth+surfacePos.y;
   float depthFootprint=fwidth(depth);
   #ifdef WATER_HIGH
-  // One sounding serves the wind shadow, bed light and shore break.
-  vec2 bedGradient=vec2(0.);
-  if(dist<450. && abs(seabedDepth)<28.)
-    depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient)+surfacePos.y;
+${surfFragmentGLSL}
+  // The same sounding serves the wind shadow, bed light and shore break.
   float onshore=-dot(bedGradient*shoreBounds.zw,windTo);
   float lee=smoothstep(.03,.24,-onshore)*(1.-smoothstep(3.,20.,depth))*(1.-smoothstep(320.,450.,dist));
   gustMask*=1.-.85*lee;
@@ -483,7 +487,11 @@ void main(){
   // Grazing pixels cover several facets. Average the long-wave face as that
   // footprint grows, while the filtered chop still turns the reflected light.
   float unresolvedFace=smoothstep(.04,.40,footprintWidth);
-  vec3 waveN=normalize(mix(normal,vec3(0.,1.,0.),.57*unresolvedFace));
+  // Only High needs the bed this early. Elsewhere the surf waits until the slope is used, to keep fewer values alive.
+  #ifndef WATER_HIGH
+${surfFragmentLiteGLSL}
+  #endif
+  vec3 waveN=normalize(mix(normal,vec3(0.,1.,0.),.57*unresolvedFace)-vec3(rollSlope.x,0.,rollSlope.y));
   #ifndef WATER_LOW
   if(dot(pressureSlope,pressureSlope)>0.)waveN=normalize(waveN+vec3(pressureSlope.x,0.,pressureSlope.y)*wakeGloss);
   #endif
@@ -517,9 +525,6 @@ void main(){
     float rock=smoothstep(.13,.48,length(bedGradient*shoreBounds.zw));
 ${bedLightGLSL}
   }
-  #elif defined(WATER_MEDIUM)
-  vec2 bedGradient=vec2(0.);
-  if(dist<450. && abs(seabedDepth)<5.) depth=depthAt((p-shoreBounds.xy)*shoreBounds.zw,bedGradient)+surfacePos.y;
   #endif
   #ifndef WATER_LOW
   // Backlit steep faces transmit more, while thin crests admit skylight from every direction.
@@ -558,6 +563,8 @@ ${bedLightGLSL}
     // Meadows of sea grass and weed: dark, blue-green and sharp-edged against the sand.
     deep=mix(deep,mix(seaDeep,vec3(.03,.17,.19),.6)*(.22+.78*day),shoal*(.05+.62*smoothstep(.50,.66,siltPatch)));
   }
+  // Sunlight comes through the thin wall of a wave about to break.
+  deep=mix(deep,(seaGlow*.62+vec3(.05,.20,.19))*(.24+.76*day)*(1.-.45*overcast),.62*rollFace);
   float openWater=distant*smoothstep(4.,20.,depth);
   float facet=.62*(swell.r-.5)+.62*(longRipple.g-.5);
   // The gust shade below already darkens the bright air patches. In a breeze the travelling
@@ -787,7 +794,7 @@ ${shoreSurfGLSL}
   // A gale combs spent foam into long threads down the wind, over crest and trough alike.
   float threads=smoothstep(.40,.74,chop.a+.22*(longRipple.b-.3))*broken;
   foam+=threads*(.10+.62*seaRoom)*smoothstep(.72,1.3,windStrength);
-  float signal=max(foam,max(surfSignal,max(contact+wash,max(wake.r,wakeSpill))));
+  float signal=max(foam,max(surf,max(contact+wash,max(wake.r,wakeSpill))));
   #ifdef WATER_MEDIUM
   // Once all screen derivatives are known, open water without foam, shadows or
   // lanterns needs only its atmospheric fade. Preserve the full treatment at night.
