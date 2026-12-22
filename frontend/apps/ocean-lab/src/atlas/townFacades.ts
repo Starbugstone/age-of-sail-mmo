@@ -1,7 +1,20 @@
+import {
+  steps,
+  batter,
+  bayLight,
+  traditions,
+  roof,
+  storeys,
+  columns,
+  lights,
+  hasBay,
+  opening,
+  oriel,
+} from './houseKit';
 import { houseKit } from '../port/artHouses';
 import type { Masonry } from '../port/masonry';
 import type { quayKit } from '../port/artQuay';
-import { arch, belfry, cupola, flag, iron, panel, tiledRoof, timber, wallRungs } from './townArchitecture';
+import { arch, belfry, cupola, flag, iron, panel, timber, wallRungs } from './townArchitecture';
 import type { House, Plan } from './town';
 import { randomFor } from './townForm';
 import { wares } from './townWares';
@@ -177,10 +190,16 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
   const lampSites: [number, number][] = [];
   for (const h of plan.houses) {
     const random = randomFor(h.seed);
-    const { width: w, depth: d, height: top } = h;
+    const { width: w, depth: d } = h;
+    const t = traditions[plan.style],
+      r = h.seed / 4294967296;
+    const original = Math.floor(h.height / 3.1),
+      floors = h.use === 'chapel' ? original : Math.max(2, storeys(t, original));
+    const top = h.height + 3.1 * (floors - original);
+    const projected = hasBay(t, r) && h.use !== 'chapel';
     const { door, windowAt } = houseKit(m, random, false);
-    const floors = Math.floor(top / 3.1);
-    const bays = Math.max(2, Math.floor(w / 2.39));
+
+    const bays = columns(t, Math.max(2, Math.floor(w / 2.65)));
     const radius = Math.min(w, d) * 0.4;
     const tiles = roofTone(p, plan.streets.seed, h.x, h.z);
     m.place(h.x, h.z, 0, () => {
@@ -188,18 +207,16 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
       m.box(p.slate, 0, 0.38, d / 2, w + 0.13, 0.76, d + 0.13);
       m.box(p.stone, 0, 0.77, d / 2, w + 0.22, 0.11, d + 0.22, 0.77);
       m.box(p.stone, 0, top - 0.19, d / 2, w + 0.39, 0.26, d + 0.37);
-      if (h.flat) {
-        m.box(p.stone, 0, top, d / 2, w + 0.57, 0.26, d + 0.57);
-        for (const z of [0, d]) m.box(h.paint, 0, top + 0.42, z, w, 0.74, 0.3);
-        for (const dir of [-1, 1]) m.box(h.paint, (dir * w) / 2, top + 0.42, d / 2, 0.3, 0.74, d);
-        if (h.use !== 'chapel') {
-          m.box(h.paint, -w * 0.2, top + 0.91, d * 0.66, w * 0.36, 1.82, d * 0.41);
-          m.box(p.stone, -w * 0.2, top + 1.82, d * 0.66, w * 0.37 + 0.22, 0.17, d * 0.41 + 0.24);
+      if (h.use !== 'chapel') {
+        m.place(0, d / 2, 0, () => roof(m, t, p, h.paint, tiles, w, d, top, h.flat, r, 1, 0, detail));
+        if (t.crown === 'wind') batter(m, h.paint, w, d, 0, top);
+        if (h.flat) {
+          for (const z of [0, d]) m.box(h.paint, 0, top + 0.51, z, w, 0.73, 0.23);
+          for (const dir of [-1, 1]) m.box(h.paint, (dir * w) / 2, top + 0.51, d / 2, 0.22, 0.73, d);
+        } else if (detail) {
+          const e = t.bay === 'timber' ? 0.65 : 0.28;
+          m.box(timber, 0, top - 0.12, d / 2, w + 2 * e, 0.21, d + 2 * e, 0.8);
         }
-      } else {
-        tiledRoof(m, w, d, top, tiles, detail);
-        m.box(h.paint, -w * 0.24, top + 1.1, d * 0.57, 0.69, 3.88, 0.75);
-        m.box(tiles, -w * 0.24, top + 3.03, d * 0.57, 0.87, 0.19, 0.93);
       }
       if (h.use === 'chapel') {
         const civic = plan.streets.civic;
@@ -231,24 +248,52 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
       if (detail) door(0, 0, h.use === 'inventory' ? 1.22 : 0.89);
       else arch(m, 0, 0, -0.14, 0.98, 1.95, p.stone, 5);
       if (h.awning) shadeCloth(m, Math.min(w - 0.61, 8.2), h.cloth);
-      for (let floor = 1; floor < floors; floor++) {
-        const y = 1.69 + floor * 3.1;
-        for (let i = 0; i < bays; i++) {
-          const x = w * ((i + 0.5) / bays - 0.5);
-          if (detail && floor === 1) windowAt(x, y, 0, p.shutter);
-          else {
-            panel(m, p.stone, x, y - 0.94, -0.08, 1.23, 1.81);
-            panel(m, 0x2a3535, x, y - 0.78, -0.15, 1.02, 1.55);
-            for (const s of [-1, 1]) panel(m, p.shutter, x + s * 0.73, y - 0.78, -0.13, 0.36, 1.55);
-          }
+      if (t.blue) {
+        panel(m, p.shutter, 0, 0, -0.3, 1.71, 2.1);
+        for (const side of [-1, 1]) {
+          panel(m, iron, side * 0.02, 0, -0.31, 0.036, 2.1);
+          for (let i = 0; i < 8; i++)
+            for (const u of [0.14, 0.69]) panel(m, 0xdeaf5b, side * u, 0.14 + 0.26 * i, -0.33, 0.06, 0.062);
         }
       }
-      if (h.balcony) balcony(m, quay, w * 0.65, p.stone, detail);
+      if (projected) oriel(m, t, p, h.paint, w, 3.71, top, r, detail);
+      for (let floor = 1; floor < floors; floor++) {
+        if (projected && (floor === 1 || t.bay === 'timber' || t.bay === 'casbah')) continue;
+        const y = 0.91 + floor * 3.1;
+        if (detail && floor === 1 && t.windows === 'shutters') {
+          for (let i = 0; i < bays; i++) windowAt(opening(t, w, bays, i), y + 0.78, 0, p.shutter);
+        } else lights(m, t, p, w, bays, y, floor === floors - 1, detail);
+      }
+      if (!projected && (h.balcony || t.windows === 'wood' || t.windows === 'corbels')) {
+        const trim = t.windows === 'wood' ? timber : p.stone;
+        balcony(m, quay, w * 0.65, trim, detail);
+        if (t.windows === 'corbels')
+          for (const s of [-1, 0, 1]) {
+            const u = s * w * 0.24;
+            for (let j = 0; j < 3; j++)
+              m.box(trim, u, 3.18 + j * 0.21, -0.18 - j * 0.15, 0.27 + 0.1 * j, 0.21, 0.4 + j * 0.31, 0.8 + j * 0.08);
+          }
+      } else if (t.stairs && !h.use && !h.awning) {
+        steps(m, h.paint, p.shutter, w, 0);
+      }
+      if (detail && !projected && !h.use && r < 0.36) {
+        panel(m, timber, 0, 5.92, -0.55, w * 0.81, 0.04);
+        for (let i = -2; i <= 2; i++)
+          panel(
+            m,
+            i % 2 ? h.cloth : 0xfff0d0,
+            i * w * 0.139,
+            4.96 + 0.12 * Math.cos(i * 4),
+            -0.56,
+            w * 0.12,
+            0.97 - 0.12 * Math.cos(i * 4),
+          );
+      }
       if (h.use) colours(m, w / 2 - 0.73, 6.11, h.cloth);
       for (let side = 1; side < 4; side++) {
         const back = side === 2;
         const span = back ? w : d;
-        const count = Math.max(1, Math.floor(span / 2.43));
+        const count = t.sparse ? 1 : Math.max(1, Math.floor(span / 3.1));
         m.place(back ? 0 : side === 1 ? -w / 2 : w / 2, back ? d : d / 2, (side * Math.PI) / 2, () => {
           for (let floor = 0; floor < floors; floor++) {
             for (let i = 0; i < count; i++) {
@@ -257,6 +302,10 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
               if (!floor && back && i === Math.floor(count / 2)) {
                 if (detail) door(x, 0, 0.7);
                 else panel(m, timber, x, 0, -0.13, 1.44, 2.55);
+                continue;
+              }
+              if (t.sparse) {
+                if (floor) panel(m, t.blue ? p.shutter : iron, x, y - 0.41, -0.11, 0.61, 0.85);
                 continue;
               }
               panel(m, 0x2a3535, x, y - 0.72, -0.11, 1.02, 1.44);
@@ -346,8 +395,21 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
     // Every third bay used to stay dark. A lit house now shows a run of neighbouring
     // bays, never more of them than it showed before, and some houses stay dark.
     for (const [, bay] of litWindows(plan.streets.seed, h.x, h.z, 1, bays, bays - Math.ceil(bays / 3))) {
-      const x = h.x + w * ((bay + 0.5) / bays - 0.5);
-      for (const side of [-1, 1]) panel(glass, 0xffdb88, x + side * 0.222, 4.18, h.z - 0.251, 0.34, 0.76);
+      if (projected) {
+        glass.place(h.x, h.z, 0, () => bayLight(glass, t, w, 3.71, bay, 0xffdb88));
+        continue;
+      }
+      const x = h.x + opening(t, w, bays, bay);
+      for (const side of [-1, 1])
+        panel(
+          glass,
+          0xffdb88,
+          x + side * (t.sparse ? 0.13 : 0.19),
+          t.sparse ? 4.43 : 4.18,
+          h.z - 0.251,
+          t.sparse ? 0.21 : 0.28,
+          0.69,
+        );
     }
   }
   return lampSites;

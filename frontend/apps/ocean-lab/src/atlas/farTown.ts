@@ -3,7 +3,8 @@ import { districts } from '../port/district';
 import type { Town } from './chart';
 import silhouettes from './landmarkSilhouettes.json';
 import { roll } from './settlement';
-import { gable, slab } from './shoreArt';
+import { traditions, pitch, storeys as regionalFloors } from './houseKit';
+import { gable, hip, slab } from './shoreArt';
 import { landmarks, terraceRise, townForm, townPalette } from './townForm';
 import { bankTone, districtExtent, roofTone, washTone } from './townStyles';
 
@@ -37,15 +38,18 @@ export function farTown(town: Town): FarTown {
   const id = Number(town.id.slice(3));
   function home(i: number, row: number, x: number, z: number, y: number, w: number, depth: number, storeys: number) {
     const r = roll(i, row, id);
-    const top = y + 3.1 * storeys + 1.2 * r,
+    const t = traditions[form.style];
+    w *= t.width;
+    const top = y + 3.1 * regionalFloors(t, storeys) + 1.2 * r,
       shade = (0.8 + 0.2 * roll(row, i, id)) * washTone(id, x, z);
     const wall = p.plaster[Math.floor(r * 53) % p.plaster.length]!;
     m.place(x, z, 0.16 * (r - 0.5), () => {
       slab(m, wall, 0, 0, w, depth, y - 0.5, top, shade);
       if (roll(i, row, id ^ 0x21) < p.flatRoof) {
         if (r > 0.5) slab(m, wall, w * 0.2, 0, w * 0.4, depth * 0.5, top, top + 2, shade);
-      } else gable(m, roofTone(p, id, x, z), wall, w, depth, top, 1.6 + r, shade);
-      for (const u of [-0.28, 0.28])
+      } else if (t.gable) gable(m, roofTone(p, id, x, z), wall, w, depth, top, pitch(t, depth, r), shade);
+      else hip(m, roofTone(p, id, x, z), w, depth, top, pitch(t, depth, r), shade);
+      for (const u of t.sparse ? [0.14] : [-0.22, 0.22])
         m.face(
           p.shutter,
           [u * w - 0.7, top - 2.4, -depth / 2 - 0.15],
