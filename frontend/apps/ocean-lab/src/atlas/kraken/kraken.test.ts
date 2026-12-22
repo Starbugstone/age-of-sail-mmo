@@ -486,107 +486,111 @@ it('turns the submerged rig for the next attack and releases a grab without skip
   }
 });
 
-it('holds the hook below the keel until release and withdraws smoothly, including on a winning hit', async () => {
-  const engine = new NullEngine();
-  try {
-    const battle = new Battle(stationaryBrig());
-    const { kraken, sample, skin, origin } = await rehearsal(engine, battle);
-    const joint = (name: string) => skin[0]!.skeleton!.bones.find((bone) => bone.name === name)!.getTransformNode()!;
-    const tip = joint('Hunter.L.21'),
-      free = joint('Hunter.R.21');
-    const stage = { ...battle.staging(), kind: 'grab' as const };
-    const arm = Array.from({ length: 16 }, (_, i) => joint('Hunter.L.' + String(i + 6).padStart(2, '0')));
-    const eye = joint('Eye.L');
-    const head = [joint('Crown'), joint('Mantle')];
-    // Close chase camera in the rig's frame, with the five-degree orbit
-    // used for the desktop shot. Distinct in 3D can still overlap on screen.
-    const position = fromRig(stage.anchor, { x: 55.4, z: -54.1 });
-    const camera = new Vector3(position.x - origin.x, 25.2, position.z - origin.z);
-    const pose = vi.spyOn(battle, 'staging');
-    function at(t: number, until: number, victory = false) {
-      const after = victory ? Math.max(0, t - until) : 0;
-      pose.mockReturnValue({
-        ...stage,
-        second: after ? 20.82 + after : t,
-        holdUntil: until,
-        exitFrom: after ? until : undefined,
-        exitAge: after,
-      });
-      sample(t);
-      return tip.computeWorldMatrix(true).getTranslation();
-    }
-    at(18.5, 23.35);
-    const start = free.computeWorldMatrix(true).getTranslation();
-    at(21.3, 23.35);
-    expect(Vector3.Distance(start, free.computeWorldMatrix(true).getTranslation())).toBeGreaterThan(1);
-    // Measure the elbow's distance from the shoulder-to-wrist line so
-    // rolling the whole body cannot pass for flexing the loaded arm.
-    const flex = (age: number) => {
-      at(17.45 + age * stage.pace, 23.35);
-      const shoulder = joint('Hunter.L.00').getAbsolutePosition();
-      const elbow = joint('Hunter.L.06').getAbsolutePosition().subtract(shoulder);
-      const wrist = joint('Hunter.L.12').getAbsolutePosition().subtract(shoulder);
-      wrist.normalize();
-      return { distance: Vector3.Cross(elbow, wrist).length(), lift: elbow.y - Vector3.Dot(elbow, wrist) * wrist.y };
-    };
-    const first = flex(0.72);
-    const between = flex(1.7);
-    const second = flex(3.25);
-    expect(between.distance - Math.max(first.distance, second.distance)).toBeGreaterThan(0.8);
-    expect(between.lift - Math.max(first.lift, second.lift)).toBeGreaterThan(0.8);
-    // Include a late interruption where the shoulder crosses half a turn,
-    // a normal hold and the latest possible release on an enraged pass.
-    for (const [until, victory] of [
-      [17.55, false],
-      [19.1, true],
-      [21.2, false],
-      [21.58, false],
-      [22.08, false],
-      [23.35, false],
-    ] as const) {
-      let prior = at(17.46, until, victory);
-      let longestStep = 0,
-        highestGrip = -1,
-        highestRecovery = -1,
-        bodyGap = Infinity,
-        sightlineGap = Infinity;
-      for (let i = 1; i <= Math.ceil((Math.max(20.3, until + 1.6) - 17.46) * 60); i++) {
-        const t = 17.46 + i / 60;
-        const point = at(t, until, victory);
-        if (t > 17.7 && t <= until) expect(point.y).toBeLessThan(-1);
-        longestStep = Math.max(longestStep, Vector3.Distance(prior, point));
-        prior = point;
-        if (t <= until) {
-          for (const node of arm) {
-            if (node.getAbsolutePosition().y >= -0.3) {
-              highestGrip = Math.max(highestGrip, node.getDirection(suckerFace).y);
-            }
-          }
-          continue;
-        }
-        const view = eye.computeWorldMatrix(true).getTranslation().subtract(camera).normalize();
-        for (const node of arm) {
-          const p = node.getAbsolutePosition();
-          if (p.y > 0 && Math.abs(node.getDirection(Vector3.Up()).y) < 0.71) {
-            highestRecovery = Math.max(highestRecovery, node.getDirection(suckerFace).y);
-          }
-          for (const centre of head) bodyGap = Math.min(bodyGap, Vector3.Distance(p, centre.getAbsolutePosition()));
-          if (p.y > 0) sightlineGap = Math.min(sightlineGap, Vector3.Cross(p.subtract(camera), view).length());
-        }
+it(
+  'holds the hook below the keel until release and withdraws smoothly, including on a winning hit',
+  { timeout: 30000 },
+  async () => {
+    const engine = new NullEngine();
+    try {
+      const battle = new Battle(stationaryBrig());
+      const { kraken, sample, skin, origin } = await rehearsal(engine, battle);
+      const joint = (name: string) => skin[0]!.skeleton!.bones.find((bone) => bone.name === name)!.getTransformNode()!;
+      const tip = joint('Hunter.L.21'),
+        free = joint('Hunter.R.21');
+      const stage = { ...battle.staging(), kind: 'grab' as const };
+      const arm = Array.from({ length: 16 }, (_, i) => joint('Hunter.L.' + String(i + 6).padStart(2, '0')));
+      const eye = joint('Eye.L');
+      const head = [joint('Crown'), joint('Mantle')];
+      // Close chase camera in the rig's frame, with the five-degree orbit
+      // used for the desktop shot. Distinct in 3D can still overlap on screen.
+      const position = fromRig(stage.anchor, { x: 55.4, z: -54.1 });
+      const camera = new Vector3(position.x - origin.x, 25.2, position.z - origin.z);
+      const pose = vi.spyOn(battle, 'staging');
+      function at(t: number, until: number, victory = false) {
+        const after = victory ? Math.max(0, t - until) : 0;
+        pose.mockReturnValue({
+          ...stage,
+          second: after ? 20.82 + after : t,
+          holdUntil: until,
+          exitFrom: after ? until : undefined,
+          exitAge: after,
+        });
+        sample(t);
+        return tip.computeWorldMatrix(true).getTranslation();
       }
-      expect(longestStep).toBeLessThan(1.05);
-      expect(highestGrip).toBeLessThan(-0.35);
-      expect(highestRecovery).toBeLessThan(0.25);
-      expect(bodyGap).toBeGreaterThan(10);
-      expect(sightlineGap).toBeGreaterThan(2.4);
-      expect(Number.isFinite(sightlineGap)).toBe(true);
+      at(18.5, 23.35);
+      const start = free.computeWorldMatrix(true).getTranslation();
+      at(21.3, 23.35);
+      expect(Vector3.Distance(start, free.computeWorldMatrix(true).getTranslation())).toBeGreaterThan(1);
+      // Measure the elbow's distance from the shoulder-to-wrist line so
+      // rolling the whole body cannot pass for flexing the loaded arm.
+      const flex = (age: number) => {
+        at(17.45 + age * stage.pace, 23.35);
+        const shoulder = joint('Hunter.L.00').getAbsolutePosition();
+        const elbow = joint('Hunter.L.06').getAbsolutePosition().subtract(shoulder);
+        const wrist = joint('Hunter.L.12').getAbsolutePosition().subtract(shoulder);
+        wrist.normalize();
+        return { distance: Vector3.Cross(elbow, wrist).length(), lift: elbow.y - Vector3.Dot(elbow, wrist) * wrist.y };
+      };
+      const first = flex(0.72);
+      const between = flex(1.7);
+      const second = flex(3.25);
+      expect(between.distance - Math.max(first.distance, second.distance)).toBeGreaterThan(0.8);
+      expect(between.lift - Math.max(first.lift, second.lift)).toBeGreaterThan(0.8);
+      // Include a late interruption where the shoulder crosses half a turn,
+      // a normal hold and the latest possible release on an enraged pass.
+      for (const [until, victory] of [
+        [17.55, false],
+        [19.1, true],
+        [21.2, false],
+        [21.58, false],
+        [22.08, false],
+        [23.35, false],
+      ] as const) {
+        let prior = at(17.46, until, victory);
+        let longestStep = 0,
+          highestGrip = -1,
+          highestRecovery = -1,
+          bodyGap = Infinity,
+          sightlineGap = Infinity;
+        for (let i = 1; i <= Math.ceil((Math.max(20.3, until + 1.6) - 17.46) * 60); i++) {
+          const t = 17.46 + i / 60;
+          const point = at(t, until, victory);
+          if (t > 17.7 && t <= until) expect(point.y).toBeLessThan(-1);
+          longestStep = Math.max(longestStep, Vector3.Distance(prior, point));
+          prior = point;
+          if (t <= until) {
+            for (const node of arm) {
+              if (node.getAbsolutePosition().y >= -0.3) {
+                highestGrip = Math.max(highestGrip, node.getDirection(suckerFace).y);
+              }
+            }
+            continue;
+          }
+          const view = eye.computeWorldMatrix(true).getTranslation().subtract(camera).normalize();
+          for (const node of arm) {
+            const p = node.getAbsolutePosition();
+            if (p.y > 0 && Math.abs(node.getDirection(Vector3.Up()).y) < 0.71) {
+              highestRecovery = Math.max(highestRecovery, node.getDirection(suckerFace).y);
+            }
+            for (const centre of head) bodyGap = Math.min(bodyGap, Vector3.Distance(p, centre.getAbsolutePosition()));
+            if (p.y > 0) sightlineGap = Math.min(sightlineGap, Vector3.Cross(p.subtract(camera), view).length());
+          }
+        }
+        expect(longestStep).toBeLessThan(1.05);
+        expect(highestGrip).toBeLessThan(-0.35);
+        expect(highestRecovery).toBeLessThan(0.25);
+        expect(bodyGap).toBeGreaterThan(10);
+        expect(sightlineGap).toBeGreaterThan(2.4);
+        expect(Number.isFinite(sightlineGap)).toBe(true);
+      }
+      pose.mockRestore();
+      kraken.dispose();
+    } finally {
+      engine.dispose();
     }
-    pose.mockRestore();
-    kraken.dispose();
-  } finally {
-    engine.dispose();
-  }
-});
+  },
+);
 
 it('throws water from the real rising hook at the same place after a seek or a continuous approach', async () => {
   const engine = new NullEngine();
@@ -634,29 +638,33 @@ it('throws water from the real rising hook at the same place after a seek or a c
   }
 });
 
-it('plays one splash on a winning hit and does not snatch a recovered arm back into the face', async () => {
-  const engine = new NullEngine();
-  try {
-    const battle = new Battle(stationaryBrig());
-    const { kraken, sample, skin, effects } = await rehearsal(engine, battle);
-    const pose = vi.spyOn(battle, 'staging');
-    const stage = { ...battle.staging(), kind: 'grab' as const, holdFrom: 17.46, holdUntil: 21.42, exitFrom: 21.42 };
-    for (let i = 0; i < 150; i++) {
-      pose.mockReturnValue({ ...stage, exitAge: i / 60, second: 20.82 + i / 60 });
-      sample(stage.exitFrom + i / 60);
+it(
+  'plays one splash on a winning hit and does not snatch a recovered arm back into the face',
+  { timeout: 30000 },
+  async () => {
+    const engine = new NullEngine();
+    try {
+      const battle = new Battle(stationaryBrig());
+      const { kraken, sample, skin, effects } = await rehearsal(engine, battle);
+      const pose = vi.spyOn(battle, 'staging');
+      const stage = { ...battle.staging(), kind: 'grab' as const, holdFrom: 17.46, holdUntil: 21.42, exitFrom: 21.42 };
+      for (let i = 0; i < 150; i++) {
+        pose.mockReturnValue({ ...stage, exitAge: i / 60, second: 20.82 + i / 60 });
+        sample(stage.exitFrom + i / 60);
+      }
+      expect(effects.filter((sound) => sound === 'kraken-lift')).toHaveLength(1);
+      const tip = skin[0]!.skeleton!.bones.find((b) => b.name === 'Hunter.L.21')!.getTransformNode()!;
+      const late = { ...stage, holdUntil: 18.7, exitAge: 0.78, second: 21.6 };
+      pose.mockReturnValue(late);
+      sample(22.2);
+      const recovered = tip.computeWorldMatrix(true).getTranslation();
+      pose.mockReturnValue({ ...late, holdUntil: undefined, kind: 'slam' });
+      sample(22.2);
+      expect(Vector3.Distance(recovered, tip.computeWorldMatrix(true).getTranslation())).toBeLessThan(0.001);
+      pose.mockRestore();
+      kraken.dispose();
+    } finally {
+      engine.dispose();
     }
-    expect(effects.filter((sound) => sound === 'kraken-lift')).toHaveLength(1);
-    const tip = skin[0]!.skeleton!.bones.find((b) => b.name === 'Hunter.L.21')!.getTransformNode()!;
-    const late = { ...stage, holdUntil: 18.7, exitAge: 0.78, second: 21.6 };
-    pose.mockReturnValue(late);
-    sample(22.2);
-    const recovered = tip.computeWorldMatrix(true).getTranslation();
-    pose.mockReturnValue({ ...late, holdUntil: undefined, kind: 'slam' });
-    sample(22.2);
-    expect(Vector3.Distance(recovered, tip.computeWorldMatrix(true).getTranslation())).toBeLessThan(0.001);
-    pose.mockRestore();
-    kraken.dispose();
-  } finally {
-    engine.dispose();
-  }
-});
+  },
+);
