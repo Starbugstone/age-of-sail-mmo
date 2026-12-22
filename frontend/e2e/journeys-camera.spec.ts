@@ -89,14 +89,14 @@ test('the camera turns with the ship only under the manual helm at sailing zoom'
     const box = (await mini.boundingBox())!;
     // Open water between Venice and the Lido (journeys-navigation): bearing about 130°, a long turn from 315°.
     await mini.click({ position: { x: box.width * (0.5 + 942 / 3400), y: box.height / 2 + (box.width * 825) / 3400 } });
-    await expect(page.getByText(/Pilot ·/)).toBeVisible({ timeout: 60_000 });
+    await expect(page.getByTestId('course')).toBeVisible({ timeout: 60_000 });
     await headingSwing(page, before.heading, 20);
     const after = await read(page);
     expect(after.follows).toBe(false);
     yaw.waypoint = { headingDeg: turn(before.heading, after.heading), cameraDeg: turn(before.alpha, after.alpha) };
     expect.soft(Math.abs(yaw.waypoint.cameraDeg)).toBeLessThan(2);
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(page.getByText(/Pilot ·/)).toBeHidden({ timeout: 60_000 });
+    await expect(page.getByTestId('course')).toBeHidden({ timeout: 60_000 });
     await expect.poll(async () => (await read(page)).follows, { timeout: 60_000 }).toBe(true);
   });
 

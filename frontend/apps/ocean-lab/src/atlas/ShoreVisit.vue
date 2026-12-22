@@ -234,7 +234,7 @@ async function save() {
       v-if="panel"
       ref="dialog"
       :class="{ book: cargoPanel, yard: panel === 'shipyard' }"
-      :aria-label="panel"
+      :aria-label="panel === 'inventory' ? 'Entrepôt' : panel"
       @cancel="ordering && $event.preventDefault()"
       @close="left"
     >

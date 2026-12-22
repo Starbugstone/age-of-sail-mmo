@@ -214,7 +214,9 @@ async function openMenu(wind = false) {
   menuButton.value?.focus({ preventScroll: true });
   if (inset.value && insetView.value && ship.value)
     draw(inset.value, insetView.value, undefined, false, ship.value, true);
-  if (tools.value) tools.value.scrollTop = wind ? tools.value.scrollHeight : 0;
+  if (!tools.value) return;
+  tools.value.scrollTop = 0;
+  if (wind) tools.value.querySelector('.conditions')?.scrollIntoView({ block: 'start' });
 }
 const expanded = computed(() => !compact.value || menu.value);
 function resizeHud() {

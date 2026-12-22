@@ -888,7 +888,7 @@ onBeforeUnmount(() => {
       <button v-if="visiting && !marketOpen" @click="marketOpen = true">Market</button>
       <button type="button" @click="$emit('close')">Close</button>
     </header>
-    <div v-show="!visiting && !marketOpen" class="chart" @keydown.esc="cancelPlacing">
+    <div v-show="!visiting && !marketOpen" class="chart" @keydown.esc="cancelPlacing" @wheel.prevent="wheel">
       <canvas
         ref="canvas"
         tabindex="0"
@@ -899,7 +899,6 @@ onBeforeUnmount(() => {
             : 'North up. Arrow keys pan, plus and minus zoom. Choose a place, then Set course. Enter sets course for the chosen place or the centre. P pins it.'
         "
         @keydown="key"
-        @wheel.prevent="wheel"
         @pointerdown="press"
         @pointermove="drag"
         @pointerup="release"
@@ -1077,6 +1076,7 @@ onBeforeUnmount(() => {
         :food="foodReports.size"
         :sites="sites.length"
         @close="layersOpen = false"
+        @wheel.stop
         @fishing="findFishing"
         @offshore="findOffshore"
       />

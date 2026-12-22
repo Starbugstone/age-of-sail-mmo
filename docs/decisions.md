@@ -6,6 +6,21 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-22 — A clear sea view and prices learned by sailing
+
+The maintainer asked for an uncluttered sea view, options that explain themselves, market news gathered by visiting ports and meeting ships, a pin beside every town named and a better chart. These choices follow from that request.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Solo prices | A solo voyage keeps a [market book](economy.md#market-book) in the browser. This replaces the full information that solo play had since 2026-12-17. | A new captain starts with the home port and three regional charts and learns the rest by docking and hailing. Leads and comparisons use known ports only. |
+| Hailing | One order, **Hail for news**, brings an allied merchant's greeting, her last port and its prices. The separate **Ask about trade** is gone. | Ships with prices newer than the captain's are marked **News for you**. The server rules for what a hail may reveal are unchanged. |
+| The helm | One toolbar, a captioned minimap, one course line and gold buttons for what can be done now. Notices appear only when they have something to say. | Coordinates, sightings and credits moved to **Menu**. Keys I, N, B and M open the four main windows. |
+| The chart | A tap describes a place. **Set course** and **Add stop** act on it. | A stray click no longer replaces a voyage. Shift-click still appends a stop at once. |
+| Course marks | Only the stops the captain chose are numbered. The pilot's marks are dots, listed on request. | A course read back from the server names only its end, so there only the end is numbered. |
+| Overlays | One **Layers** panel. Fishing grounds start off. | The whole-sea view shows towns, prices and the course first. |
+| Town pins | One small pin button beside a town's name everywhere, using the pin rules below. | A town carries at most one plain pin from this button. |
+| Distances | Nautical miles everywhere, metres under one kilometre. | The chart, the market and the helm agree. |
+
 ## 2026-12-20 — Practice duels on short polling
 
 Keep the [optional two-captain trial](duels.md) on the existing one-second encounter poll. Both captains must agree at the helm in exposed waters. The server samples both ships' plans at firing time, spends real ammunition and resolves the volley. Each ship's temporary hull score resets after combat. Players can sail clear without opening a menu. Trading and progression never require a fight.
@@ -24,7 +39,7 @@ Store the text in the existing snapshot so a later event or copy edit cannot cha
 
 ## 2026-12-17 — Market book always on online, with no toggle
 
-Online captains use their fleet’s dated observations for remote prices. Guests use the session book. The standalone lab retains full information. There is no administrator or player switch. The API omits the redundant mode flag, so deploy the client and API together. Existing setting rows are ignored and old audit entries remain readable.
+Online captains use their fleet’s dated observations for remote prices. Guests use the session book. The standalone lab retained full information until [2026-12-22](#2026-12-22--a-clear-sea-view-and-prices-learned-by-sailing). There is no administrator or player switch. The API omits the redundant mode flag, so deploy the client and API together. Existing setting rows are ignored and old audit entries remain readable.
 
 The scheduled housekeeping job keeps 14 days of stock changes by default. [Late returns](economy.md#transactions-and-recovery) outside that window leave the book unchanged because the arrival price cannot be reconstructed reliably.
 

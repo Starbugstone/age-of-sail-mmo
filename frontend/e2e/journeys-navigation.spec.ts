@@ -35,7 +35,7 @@ test('Mediterranean routing from the minimap and atlas reaches the helm', async 
   const box = (await mini.boundingBox())!;
   // Open water between Venice and the Lido, on the north-up 3.4 km inset.
   await mini.click({ position: { x: box.width * (0.5 + 942 / 3400), y: box.height / 2 + (box.width * 825) / 3400 } });
-  const pilot = page.getByText(/Pilot ·/);
+  const pilot = page.getByTestId('course');
   await expect(pilot).toBeVisible({ timeout: 15000 });
   await expect(page.getByTestId('waypoint-eta')).toHaveText(/Est\. \d+ (s|min)/);
   await page.keyboard.press('m');
@@ -51,13 +51,14 @@ test('Mediterranean routing from the minimap and atlas reaches the helm', async 
   await map.click({
     position: { x: rect.width * (0.5 + 942 / 12000), y: rect.height / 2 + (825 * rect.width) / 12000 },
   });
+  await atlas.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 30000 });
   const first = (await inspect(page)).target;
   await map.click({
     modifiers: ['Shift'],
     position: { x: rect.width * (0.5 + 1150 / 12000), y: rect.height / 2 + (960 * rect.width) / 12000 },
   });
-  await expect(atlas.locator('summary')).toBeVisible();
+  await expect(atlas.locator('.itinerary')).toBeVisible();
   expect((await inspect(page)).legs[0]).toEqual(first);
   await atlas.getByRole('button', { name: 'Close', exact: true }).click();
   await expect(pilot).toBeVisible({ timeout: 15000 });
@@ -116,7 +117,7 @@ test('a waypoint plotted on the chart shows on chart, inset and sea, and the pil
   test.setTimeout(9 * 60_000);
   await page.goto('/?quality=low');
   await page.getByRole('button', { name: 'Dock at Venice' }).waitFor({ timeout: 150_000 });
-  const pilot = page.getByText(/Pilot ·/);
+  const pilot = page.getByTestId('course');
   const start = await inspect(page);
   expect(start.target).toBeNull();
   expect(start.arrow.visible).toBe(false);
@@ -130,6 +131,7 @@ test('a waypoint plotted on the chart shows on chart, inset and sea, and the pil
   await map.click({
     position: { x: rect.width * (0.5 + 942 / 12000), y: rect.height / 2 + (825 * rect.width) / 12000 },
   });
+  await atlas.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 30_000 });
   await page.keyboard.press('m');
   await expect(pilot).toBeVisible({ timeout: 60_000 });
@@ -221,15 +223,15 @@ test('the atlas plots out of the Venice lagoon, lists real times and protects be
   const search = atlas.getByRole('searchbox');
   await search.fill('Trieste');
   await search.press('Enter');
-  await atlas.getByRole('button', { name: 'Plot approach' }).click();
+  await atlas.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(atlas.getByTestId('active-eta')).toBeVisible({ timeout: 60000 });
   const route = await inspect(page);
   expect(route.legs.length).toBeGreaterThan(2);
-  await atlas.locator('summary').click();
-  const rows = atlas.locator('.leg');
+  await atlas.getByRole('button', { name: /^Show the pilot’s \d+ marks/ }).click();
+  const rows = atlas.locator('.itinerary li');
   await expect(rows).toHaveCount(route.legs.length);
-  await expect(rows.last()).toContainText(/\d+ (min|h|d).*Destination/);
-  const mark = atlas.getByRole('button', { name: 'Find waypoint 1', exact: true });
+  await expect(rows.last()).toContainText(/Trieste.*\d+ (min|h|d)/);
+  const mark = atlas.getByRole('button', { name: 'Find Pilot’s mark on the chart' }).first();
   await mark.focus();
   await page.keyboard.press('Enter');
   const rect = (await atlas.locator('.chart canvas').boundingBox())!;
@@ -245,7 +247,7 @@ test('the atlas plots out of the Venice lagoon, lists real times and protects be
   expect(afterDrag.legs.at(-1)).toEqual(route.legs.at(-1));
   if (JSON.stringify(afterDrag.legs) === JSON.stringify(route.legs))
     await expect(atlas.getByRole('status')).toBeVisible();
-  const remove = atlas.getByRole('button', { name: 'Remove waypoint 1', exact: true });
+  const remove = atlas.getByRole('button', { name: 'Remove Pilot’s mark' }).first();
   await remove.focus();
   await page.keyboard.press('Enter');
   const after = await inspect(page);
@@ -296,7 +298,7 @@ test('drop anchor on a daily fishing ground, haul once and weigh anchor', async 
   await expect(page.getByRole('button', { name: /Nets drying/ })).toBeDisabled({ timeout: 20000 });
   expect(await page.evaluate(() => localStorage.getItem('maestrale.solo.trade.v1'))).toContain('"fresh-fish":4');
   await page.keyboard.press('i');
-  const hold = page.getByRole('dialog', { name: 'Inventory' });
+  const hold = page.getByRole('dialog', { name: 'Cargo' });
   await hold.getByRole('button', { name: /Fresh fish, 4 of 64/ }).click();
   await expect(hold).toContainText('4 crates · 100 kg');
   await expect(hold).toContainText('25 kg per crate');
@@ -326,7 +328,7 @@ test('night lamp catch survives reload and sells at the normal Venice fish marke
   await expect(page.getByTestId('active-ground')).toContainText('Shrieking Eels · +1.50 silver per crate', {
     timeout: 90000,
   });
-  const fish = page.getByTestId('fish-action');
+  const fish = page.getByTestId('quick-fish');
   await fish.click();
   await expect(fish).toContainText('Nets soaking', { timeout: 20000 });
   await page.clock.setFixedTime(night + 121000);

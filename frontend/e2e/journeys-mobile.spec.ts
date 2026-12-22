@@ -47,7 +47,6 @@ test('touch navigation from the helm through a Venice trading call', async ({ pa
   await expect(page.getByLabel('Graphics quality')).toBeVisible();
   await shot('03-settings');
   await tap('Done');
-  await tap('Sailing menu');
   await page.getByRole('button', { name: /^Ships in sight/ }).tap();
   await expect(page.getByRole('dialog', { name: 'Nearby ships' })).toBeVisible();
   await shot('06-ships');
@@ -82,18 +81,15 @@ test('touch navigation from the helm through a Venice trading call', async ({ pa
   await expect(chart).toHaveAttribute('data-page', 'map');
   await tap('Zoom world out');
   await shot('04-adriatic');
-  await tap('Towns');
-  await expect(chart.getByLabel('Find a town')).toBeVisible();
+  await tap('Ports');
+  await expect(chart.getByLabel('Find a port')).toBeVisible();
   await shot('04-towns');
-  await chart.getByLabel('Find a town').fill('Trieste');
-  await chart
-    .getByRole('navigation', { name: 'Town directory' })
-    .getByRole('button', { name: /Trieste/ })
-    .tap();
-  await expect(button('Plot approach')).toBeVisible();
-  await expect(button('Plot approach')).toBeInViewport({ ratio: 1 });
+  await chart.getByLabel('Find a port').fill('Trieste');
+  await chart.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().tap();
+  await expect(button('Set course')).toBeVisible();
+  await expect(button('Set course')).toBeInViewport({ ratio: 1 });
   await shot('05-course');
-  await tap('Pin town');
+  await tap('Pin Trieste');
   const editor = chart.getByTestId('pin-editor');
   await editor.getByRole('button', { name: 'Alert' }).tap();
   await editor.getByLabel('Note').fill('Check the grain price');
@@ -102,14 +98,10 @@ test('touch navigation from the helm through a Venice trading call', async ({ pa
   await shot('05-pin-edit');
   await tap('Pins (1)');
   await shot('05-pins');
-  await tap('Towns');
-  await chart.getByLabel('Find a town').fill('Venice');
-  await chart
-    .getByRole('navigation', { name: 'Town directory' })
-    .getByRole('button', { name: /Venice/ })
-    .first()
-    .tap();
-  await tap('Market');
+  await tap('Ports');
+  await chart.getByLabel('Find a port').fill('Venice');
+  await chart.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().tap();
+  await tap('Market prices');
   const market = page.getByRole('region', { name: 'Local market' });
   const grain = market.getByTestId('market-grain');
   await expect(grain).toBeVisible();
@@ -164,8 +156,8 @@ test('touch navigation from the helm through a Venice trading call', async ({ pa
     await page.setViewportSize({ width, height });
     await tap('Map');
     await expect(button('Place pin')).toBeInViewport({ ratio: 1 });
-    await tap('Towns');
-    await expect(chart.getByLabel('Find a town')).toBeInViewport({ ratio: 1 });
+    await tap('Ports');
+    await expect(chart.getByLabel('Find a port')).toBeInViewport({ ratio: 1 });
     await shot('chart-' + width);
     await tap('Pins (3)');
     await expect(chart.getByRole('navigation', { name: 'Pins' })).toBeVisible();
@@ -209,30 +201,24 @@ test('phone route overview fits an Adriatic sailing plan and numbered stops', as
   await expect(chart).toHaveAttribute('data-page', 'map');
   await shot('04-open-chart');
   const selectTown = async (name: string) => {
-    await tap('Towns');
-    await chart.getByLabel('Find a town').fill(name);
-    await chart
-      .getByRole('navigation', { name: 'Town directory' })
-      .getByRole('button', { name: new RegExp('^' + name + ' ·') })
-      .first()
-      .tap();
+    await tap('Ports');
+    await chart.getByLabel('Find a port').fill(name);
+    await chart.getByRole('navigation', { name: 'Town directory' }).locator('button[data-metres]').first().tap();
   };
   await selectTown('Pula');
-  await tap('Plot approach');
+  await tap('Set course');
   await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 45_000 });
   await selectTown('Zadar');
   await tap('Add stop');
-  await tap('Plot approach');
-  await expect(chart.locator('.itinerary summary')).toBeVisible({ timeout: 45_000 });
+  await expect(chart.locator('.itinerary')).toBeVisible({ timeout: 45_000 });
   await expect(chart.locator('.chart .notice')).toHaveCount(0, { timeout: 45_000 });
   await tap('Route');
   await shot('05-voyage');
-  await chart.getByRole('button', { name: /Show full route/ }).tap();
+  await chart.getByRole('button', { name: 'Show course' }).tap();
   await expect(chart).toHaveAttribute('data-page', 'map');
   await shot('05-plotted-route');
   await tap('Route');
-  await chart.locator('.itinerary summary').tap();
-  await tap('Find waypoint 2');
+  await tap('Find Zadar on the chart');
   await expect(chart).toHaveAttribute('data-page', 'map');
 });
 

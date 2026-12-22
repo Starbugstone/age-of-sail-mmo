@@ -55,7 +55,7 @@ test('a trailing net sails past the feeding tuna on the Venice–Istria run', as
   );
   await page.waitForFunction(() => '__maestrale' in window);
   await sample(page, 0);
-  await page.getByTestId('fish-action').click();
+  await page.getByTestId('quick-fish').click();
   const before = await sample(page, 5);
   await page.screenshot({ path: 'lab-captures/atlas/towed-before.png' });
   const after = await sample(page, 12);

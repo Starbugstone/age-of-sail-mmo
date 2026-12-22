@@ -2,7 +2,7 @@
 
 ## Mediterranean faction signals
 
-Open **Nearby ships** at the helm. On a phone, open **Sailing menu** first. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Crews flying your colours answer hails and share trade news. Rivals answer angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Cancelling a faction signal costs nothing. An armed pirate can separately demand a toll. Captains and guests can exchange greetings but cannot be targeted by faction orders.
+Open **Ships** at the helm, or press **N**. Filter by **Pirates** to find black flags and red sails, or **Merchants** to find traders, escorts and pilots. The same orders open when you tap or right-click a visible NPC. Follow to get within 1,500 m. Crews flying your colours answer hails and share trade news. Rivals answer angrily and withhold routes and cargo tips. Public market prices remain visible. Review the projected standing and silver before you confirm. Cancelling a faction signal costs nothing. An armed pirate can separately demand a toll. Captains and guests can exchange greetings but cannot be targeted by faction orders.
 
 Convoy escorts, raiders and prize runners are armed. Each challenges the closest rival in sight within 800 m, including your ship only in isolated water. Your position must be more than 12 km from every port approach and berth and more than 2.5 km from shore. Both boundaries are sheltered. Docked captains and visitors ashore are always safe. You can still hail and report pirates in sheltered water. NPC crews can still challenge one another. The helm warns you when you are challenged. **Nearby ships** shows whom each crew challenges. Only an explicit refusal or demand for tribute can start a firefight with an NPC. Other players never become targets.
 
@@ -35,7 +35,7 @@ Both the server and solo game check the access list for each signal against the 
 
 ### Offline departure
 
-**Nearby ships** marks protected ships **under way, offline**. You can follow their course. Hails require a live recipient, and faction orders including tribute require a negative NPC id matched to the server timetable. No shared-sea command boards, damages or loots another player. The island demo's combat and chase are local only.
+**Ships** marks protected ships **under way, offline**. You can follow their course. Hails require a live recipient, and faction orders including tribute require a negative NPC id matched to the server timetable. No shared-sea command boards, damages or loots another player. The island demo's combat and chase are local only.
 
 The helm must be clear of active combat before an offline voyage can begin. For [offline safety](movement-sync.md#offline-safety), the server checks all scheduled ships in the local search before the ten-ship display limit. It uses the fleet's current rival faction, including Merchant crews when the captain flies Pirate colours. The [shared terms](../shared/data/economy/factions.json) set these defaults in priority order.
 

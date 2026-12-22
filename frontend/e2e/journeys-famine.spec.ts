@@ -17,10 +17,10 @@ test('hear of a food shortage ashore, find it on the chart and plot a relief run
   await page.getByRole('button', { name: 'Undock' }).press('Enter', { timeout: 90000 });
   await page.keyboard.press('m');
   const chart = page.getByRole('region', { name: 'Mediterranean atlas' });
-  await chart.getByRole('checkbox', { name: /Food reports/ }).check();
+  await chart.getByLabel('Ports to list').selectOption('food');
   const directory = chart.getByRole('navigation', { name: 'Town directory' });
-  await expect(directory.getByRole('button')).toHaveCount(3);
-  await directory.getByRole('button', { name: /Lido di Jesolo/ }).click();
+  await expect(directory.locator('button[data-metres]')).toHaveCount(3);
+  await directory.locator('button[data-metres]').filter({ hasText: 'Lido di Jesolo' }).click();
   await expect(chart.locator('.details')).toContainText('Famished · Tavern · just now');
   await expect(chart.locator('.details')).toContainText('Fresh report · Direct sail');
   const mark = chart.getByRole('button', { name: /Lido di Jesolo · Famished · Tavern/ });
@@ -28,6 +28,6 @@ test('hear of a food shortage ashore, find it on the chart and plot a relief run
   await mark.click();
   await expect(chart.locator('.details .food-label')).toBeInViewport();
   await page.screenshot({ path: 'lab-captures/atlas/shortage-chart.png' });
-  await chart.getByRole('button', { name: 'Plot approach' }).click();
+  await chart.getByRole('button', { name: 'Set course', exact: true }).click();
   await expect(chart.getByTestId('active-eta')).toBeVisible({ timeout: 60000 });
 });

@@ -4,6 +4,21 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Automatic resolution on 22 December 2026
+
+Production builds of `d1bfd06a` (before) and `97b77abf` (after) with the same assets, headless Edge on the Windows workstation, i7-10750H, Intel UHD 0x9BC4 via ANGLE Direct3D 11, 1920 × 1080 at DPR 1, graphics set to Automatic. GPU time comes from `EXT_disjoint_timer_query_webgl2`. The Venice row gives two windows of each build. The sailing row has the brig under way in the lagoon.
+
+| View | Build | Frame p50 ms | Frame p95 ms | GPU p50 ms |
+| --- | --- | ---: | ---: | ---: |
+| Venice | before | 37.7 / 37.6 | 64.1 / 61.5 | 34.8 / 34.5 |
+| Venice | after | 13.7 / 13.3 | 17.8 / 17.1 | 11.5 / 11.5 |
+| Sailing | before | 44.1 | 80.5 | 39.6 |
+| Sailing | after | 14.0 | 17.2 | 12.2 |
+
+The gain comes from drawing fewer pixels. On this adapter Automatic settled on the Low preset with a 1088 × 612 3D view after about 18 seconds. The view is stretched to the window, so the sea is softer while text and the chart stay sharp. A fixed Low, Medium or High choice keeps its full resolution and its old cost. With the pace held, the water took about 47% of the GPU time and multisampling about 24%.
+
+The GeForce RTX 2060 in the same machine draws High at about 6.9 ms, so Automatic never softens the view there. These are short windows on one machine and do not prove sustained play or phone performance.
+
 ## Water and hull motion on 13 December 2026
 
 The [surface and scene timings](provenance/ocean.md#gpu-cost-near-the-ship-and-the-coast) compare all three presets in open water, a storm, a 5× deck close-up and three views around Velastra. The [reflection test](provenance/ocean.md#reflections-near-the-horizon) measures the darkest flecks while orbiting. See the [wave response replay](ship-physics.md#wave-response-replay-13-december-2026) for how closely the three hulls follow the surface.

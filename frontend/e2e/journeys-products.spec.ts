@@ -1,4 +1,5 @@
 import type { Locator } from '@playwright/test';
+import { seedMarketBook } from './support/book';
 import { expect, test } from './support/lab';
 
 async function nearestFirst(rows: Locator) {
@@ -15,6 +16,9 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await page.setViewportSize({ width: 1120, height: 720 });
   await page.goto('/?quality=low');
   await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
+  await seedMarketBook(page, { named: ['Sète'] });
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
   await page.keyboard.press('m');
   const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
   const directory = atlas.getByRole('navigation', { name: 'Town directory' });
@@ -30,7 +34,7 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await nearestFirst(towns);
   await traded.selectOption('');
   await towns.first().click();
-  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
+  await atlas.getByRole('button', { name: 'Market prices' }).click();
   const market = atlas.getByRole('region', { name: 'Local market' });
   const slip = market.getByRole('complementary', { name: 'Order slip' });
   // Every good is ranked by its best buyer; the slip lists the lead buyers and "Other port…" by name.
@@ -43,11 +47,11 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await expect(slip.getByRole('radio', { name: /Sète/ })).toBeChecked();
   await expect(slip).toContainText(/Sells at Sète for about\s*\d+\.\d\d/);
   await expect(slip).toContainText(/Profit per trip\s*[+−±]\d+\.\d\d/);
-  await market.getByRole('tab', { name: 'All goods' }).click();
+  await market.getByRole('tab', { name: 'Find ports' }).click();
   const finder = market.getByRole('region', { name: 'Find a product' });
   const search = finder.getByRole('searchbox', { name: 'Search products' });
   await expect(search).toBeFocused();
-  await expect(finder.getByRole('button')).toHaveCount(23);
+  await expect(finder.getByRole('button')).toHaveCount(25);
   await page.screenshot({ path: 'lab-captures/preprod/market/products.png' });
   await search.fill('unknown');
   await expect(finder).toContainText('No matching products');
@@ -122,10 +126,10 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await nearestFirst(rows);
   await finder.getByLabel('Filter product ports').fill('Marghera');
   await finder.getByRole('button', { name: 'Show Marghera on chart' }).click();
-  await expect(atlas.locator('.details strong')).toHaveText('Marghera · IT');
-  await expect(atlas.getByRole('button', { name: 'Plot approach' })).toBeVisible();
+  await expect(atlas.locator('.details strong')).toHaveText('Marghera');
+  await expect(atlas.getByRole('button', { name: 'Set course', exact: true })).toBeVisible();
 
-  await atlas.getByRole('button', { name: 'Market', exact: true }).click();
+  await atlas.getByRole('button', { name: 'Market prices' }).click();
   const remote = market.getByTestId('market-grain');
   await expect(remote).toContainText(/(Plenty in stock|Low stock|Scarce stock)/);
   await expect(remote).not.toContainText(/\d+ in stock/);
@@ -136,7 +140,8 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await market.getByRole('button', { name: 'Find ports for Grain' }).click();
   await expect(rows.first()).toContainText(/Stock · (plenty|low|scarce)/);
 
-  // Another trade empties the Venice stall. A visible search refreshes without losing its filter.
+  // Another trade empties the Venice stall. Away from the quay the captain keeps the prices they saw
+  // there: a visible search refreshes their age without losing its filter.
   const townFilter = finder.getByLabel('Filter product ports');
   await townFilter.fill('Venice');
   await expect(rows).toHaveCount(1);
@@ -152,8 +157,7 @@ test('look up a cargo by product, page through the nearest buyers and compare re
     );
   });
   await page.clock.fastForward(61000);
-  await expect(rows.first()).toContainText('Stock · scarce');
-  // The posted price follows the live stock: an empty stall quotes the top of the curve.
-  await expect(rows.first()).toContainText('Buy 2.20');
+  await expect(rows.first()).toContainText(/[1-9] min ago · seen in port/);
+  await expect(rows.first()).toContainText('Stock · plenty');
   await expect(townFilter).toHaveValue('Venice');
 });
