@@ -180,7 +180,8 @@ Every call checks, in this order: the row exists (`not_joined`), the epoch is cu
 | Lost intent response | The client resends the same `seq`. The server answers `stale` with the plan it already stored. |
 | Delayed sync answer after a newer intent | The client orders plans by (epoch, rev) and drops the older one |
 | Tab sleeps | Polls stop. Manual sailing stops at the plan's end, at most `segmentMaxMs` later. A cleared offline voyage continues. When the lease expires, nearby rosters mark a registered ship [away](#away-ships) and remove a guest ship. |
-| Tab wakes after the lease | Sync answers `lease_expired`. The client joins again with its `joinId` and `resumeEpoch` (new epoch) and resumes from the frozen pose, unless another tab joined meanwhile, in which case it gets `superseded`. |
+| Tab wakes after the lease | Sync answers `lease_expired`. The client joins again with its `joinId` and `resumeEpoch` (new epoch) and resumes from the frozen pose, unless another tab joined meanwhile, in which case it gets `superseded`. Coming back drops any wait left from failed requests and the re-join follows the refusal at once, so the ship answers the helm within about a second instead of standing still for up to a minute. She keeps the sails and oars the captain had set. |
+| Back or forward restores the page | `pagehide` had left the sea, so `pageshow` joins again. |
 | Second tab joins | First tab gets `superseded` and stops sending. The UI must say so. |
 | Join answer lost | The client retries with the same `joinId`. The server replays the epoch it already granted. |
 | Server clock vs client clock | The client estimates the offset from the minimum round-trip sample and slews it. It never trusts its own wall clock for game time. |
@@ -397,7 +398,7 @@ Pure TypeScript, no Babylon, DOM or wall clock. The game provides the transport 
 - `protocol`: parsers for every answer. A roster entry must carry `kind` (`captain` or `guest`) and a `name` of at most 64 characters, or the whole answer is refused.
 - `roster`: `Roster.apply(entries, serverNow)` reports spawned, updated (newer plan, or a changed name, kind or hull) and departed actors. A departed actor fades for `departFadeMs` before it is removed. An actor that returns while fading is restored.
 - `owner`: `reconcileOwner(local, serverPose, dtSec)`. The local simulator keeps control inside `ownerDeadbandM` and `ownerDeadbandDeg`. Beyond that, the excess error closes with time constant `ownerCorrectionSec`. Past `ownerSnapM` it snaps.
-- `syncClient`: `SyncClient`. One request in flight, intents before polls unless a poll is overdue (then the poll goes first, so intents cannot starve polls on slow links), latest intent wins. It polls at the server's `nextPollMs` (`hiddenPollMs` while hidden) and backs off on errors up to 30 s. It sends one `joinId` per instance, joins again automatically with backoff after `lease_expired` or `not_joined` (with `resumeEpoch`), and stops on `superseded` or 401.
+- `syncClient`: `SyncClient`. One request in flight, intents before polls unless a poll is overdue (then the poll goes first, so intents cannot starve polls on slow links), latest intent wins. It polls at the server's `nextPollMs` (`hiddenPollMs` while hidden) and backs off on errors up to 30 s. It sends one `joinId` per instance, joins again automatically after `lease_expired` or `not_joined` (with `resumeEpoch`, at once the first time and with backoff if that join fails; without a `joinId` always after the backoff), `wake()` clears the backoff when the tab, the network or a frozen page comes back, and it stops on `superseded` or 401.
 
 ## Follow-ups
 

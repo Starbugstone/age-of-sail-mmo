@@ -764,8 +764,9 @@ describe('SyncClient: failures', () => {
     expect(h.timers.nextDelayMs).toBe(250);
     await h.timers.advance(250);
     await h.transport.drop();
-    // Past the margin the lease no longer shortens the wait.
-    expect(h.timers.nextDelayMs).toBe(pollMs * 2);
+    // Past the margin the lease no longer shortens the wait. The poll that was out when the tab
+    // came back does not count as a failure.
+    expect(h.timers.nextDelayMs).toBe(pollMs);
   });
 
   it('backs off pollMs·2^n up to 30 s, then recovers', async () => {
@@ -903,6 +904,71 @@ describe('SyncClient: failures', () => {
     await h.answerIntent();
     await h.timers.advance(pollMs);
     expect(h.transport.last.body).toEqual({ epoch: 2 });
+  });
+
+  it('is live again within a second of coming back to a tab that slept through its lease', async () => {
+    const h = new Harness('tab-identity');
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    h.client.setHidden(true);
+    // The network goes with the computer: every request in the next two minutes is lost.
+    while (h.timers.nowMs < 120_000) {
+      if (h.transport.open[0]) await h.transport.drop();
+      await h.timers.advance(h.timers.nextDelayMs ?? Number.NaN);
+    }
+    if (h.transport.open[0]) await h.transport.drop();
+    expect(h.timers.nextDelayMs).toBe(30_000);
+    expect(h.client.state).toBe('reconnecting');
+
+    const backAtMs = h.timers.nowMs;
+    h.client.setHidden(false);
+    expect(h.transport.open[0]?.kind).toBe('sync');
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(h.timers.nextDelayMs ?? Number.NaN);
+    expect(h.transport.last.body).toMatchObject({ resumeEpoch: 1 });
+    await h.answerJoin();
+    expect(h.client.state).toBe('live');
+    expect(h.timers.nowMs - backAtMs).toBeLessThan(1000);
+    // She sails on under the order she had.
+    expect(h.transport.last.body).toEqual({ epoch: 2, seq: 1, ...east });
+  });
+
+  it('offers the last helm order while the join that restores it is announced', async () => {
+    const h = new Harness('tab-identity');
+    await h.joined();
+    h.client.steer(east);
+    await h.answerIntent();
+    const waiting: unknown[] = [];
+    h.client.onOwnPlan((_plan, join) => join && waiting.push(h.client.waitingOrder));
+    await h.timers.advance(60_000 - h.timers.nowMs);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(h.timers.nextDelayMs ?? Number.NaN);
+    await h.answerJoin();
+    expect(waiting).toEqual([east]);
+  });
+
+  it('follows a request that dies on the old connection at once, then backs off as usual', async () => {
+    const h = new Harness('tab-identity');
+    await h.joined();
+    await h.timers.advance(pollMs);
+    expect(h.transport.open[0]?.kind).toBe('sync');
+    h.client.wake();
+    await h.transport.drop();
+    expect(h.timers.nextDelayMs).toBe(250);
+    await h.timers.advance(250);
+    await h.transport.drop();
+    expect(h.timers.nextDelayMs).toBe(pollMs);
+  });
+
+  it('does not wake a client another tab has replaced', async () => {
+    const h = new Harness('tab-identity');
+    await h.joined();
+    await h.timers.advance(pollMs);
+    await h.transport.respond(409, apiError('superseded'));
+    h.client.wake();
+    await h.timers.advance(600_000);
+    expect(h.transport.kinds).toEqual(['join', 'sync']);
   });
 
   it('re-joins after an intent is refused for an expired lease, and keeps that order', async () => {
