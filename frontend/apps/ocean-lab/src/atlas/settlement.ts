@@ -530,7 +530,12 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
   const light = harbourLight(land, port, lights, style);
   if (light) buildings.push(light);
   const monuments = placeMonuments(land, port);
-  const squares = monuments.map((b) => ({ x: b.x, z: b.z, room: monumentRoom(b.monument!) }));
+  const hills = land.hills.of(port);
+  // Nobody but its garrison lives under the wall of a height.
+  const squares = monuments.map(({ x, z, monument }) => {
+    const hill = hills.find((h) => h.monument === monument);
+    return { x, z, room: hill ? hill.top + 0.24 * hill.run : monumentRoom(monument!) };
+  });
   const inSquare = (p: Vec2, margin: number) => squares.some((q) => distance(p, q) < q.room + margin);
   // A wall gives way to what stands across its line.
   for (let i = curtains.length - 1; i >= 0; i--) {

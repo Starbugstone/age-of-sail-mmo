@@ -676,14 +676,14 @@ export function fort(s: Stand, r: number, corners: number) {
 }
 
 /** Doric, six columns by `along`, some fallen: `standing` is the share still upright. */
-export function temple(s: Stand, along: number, standing: number) {
+export function temple(s: Stand, along: number, standing: number, k = 1) {
   const { m, ground } = s;
   // Honey-coloured limestone in Magna Graecia, white marble round the Aegean.
   const gold = s.style === 'sicilian' || s.style === 'tyrrhenian' ? 0xe2c08c : 0xefe6d2;
-  const pitch = 3.7,
+  const pitch = 3.7 * k,
     w = 5 * pitch,
     l = (along - 1) * pitch,
-    h = 8.2;
+    h = 8.2 * k;
   let top = 0,
     low = 0;
   for (const x of [-w / 2 - 2, 0, w / 2 + 2])
@@ -713,9 +713,9 @@ export function temple(s: Stand, along: number, standing: number) {
       x,
       z,
       [
-        [y, 0.98],
-        [y + height * 0.5, 0.92],
-        [y + height, 0.76],
+        [y, 0.98 * k],
+        [y + height * 0.5, 0.92 * k],
+        [y + height, 0.76 * k],
       ],
       sides,
       0.94 + 0.06 * Math.sin(i * 7),
@@ -726,20 +726,20 @@ export function temple(s: Stand, along: number, standing: number) {
         x,
         z,
         [
-          [y + h, 0.78],
-          [y + h + 0.55, 1.2],
+          [y + h, 0.78 * k],
+          [y + h + 0.55, 1.2 * k],
         ],
         sides,
         0.86,
       );
-      slab(m, gold, x, z, 2.4, 2.4, y + h + 0.55, y + h + 1);
+      slab(m, gold, x, z, 2.4 * k, 2.4 * k, y + h + 0.55, y + h + 1);
     } else
       m.turn(
         gold,
         x,
         z,
         [
-          [y + height, 0.76],
+          [y + height, 0.76 * k],
           [y + height, 0],
         ],
         sides,
@@ -756,10 +756,10 @@ export function temple(s: Stand, along: number, standing: number) {
       gold,
       (x + u) / 2,
       (z + v) / 2,
-      alongX ? pitch + 1.6 : 1.7,
-      alongX ? 1.7 : pitch + 1.6,
+      alongX ? pitch + 1.6 : 1.7 * k,
+      alongX ? 1.7 * k : pitch + 1.6,
       y + h + 1,
-      y + h + 2.9,
+      y + h + 1 + 1.9 * k,
       0.96,
     );
   }

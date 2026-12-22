@@ -67,7 +67,8 @@ export interface Monument {
 const tint = (hex?: string) => (hex === undefined ? undefined : Number.parseInt(hex.slice(1), 16));
 
 /** Metres round its middle that a monument keeps clear of houses. */
-export function monumentRoom({ kind, size: k = 1, count = 1 }: Monument) {
+export function monumentRoom(spec: Monument) {
+  const { kind, size: k = 1, count = 1 } = spec;
   const own = {
     church: 27,
     cathedral: 34,
@@ -78,7 +79,7 @@ export function monumentRoom({ kind, size: k = 1, count = 1 }: Monument) {
     palace: 34,
     arsenal: 11 + 7 * count,
     tower: 9 + 6 * (count - 1),
-    temple: 30,
+    temple: spec.crag ? 36 : 28,
     columns: 6 + 3 * count,
     obelisk: 9 + 6 * (count - 1),
     mills: 9 * count,
@@ -778,6 +779,34 @@ function domes(s: Stand, spec: Monument, look: Look, k: number, foot: number) {
       });
 }
 
+/** A temple on a walled terrace, with its gate and a smaller shrine beside it. */
+function acropolis(s: Stand, spec: Monument, k: number, foot: number) {
+  const { m, palette: p } = s;
+  if (spec.crag) {
+    const r = monumentRoom(spec) * 0.93,
+      stone = mix(p.stone, 0xb79a6e, 0.4),
+      sides = 11;
+    for (let i = 0; i < sides; i++) {
+      const at = (n: number): [number, number] => {
+        const a = (n * tau) / sides,
+          d = r * (1 + 0.09 * Math.sin(n * 2.1));
+        return [d * Math.cos(a), d * Math.sin(a) * 0.86];
+      };
+      const [x, z] = at(i),
+        [u, v] = at((i + 1) % sides);
+      m.place((x + u) / 2, (z + v) / 2, Math.atan2(-(v - z), u - x), () =>
+        slab(m, stone, 0, 0, Math.hypot(u - x, v - z) + 0.4, 2, foot - 8, 3.4, 0.9 + 0.05 * (i % 3)),
+      );
+    }
+    m.place(-r * 0.62, -r * 0.1, 0.3, () => {
+      slab(m, 0xefe6d2, 0, 0, 11 * k, 8 * k, foot, 6.6 * k);
+      gable(m, 0xe0d3ba, 0xefe6d2, 11.6 * k, 8 * k, 6.6 * k, 2 * k, 1);
+      for (let i = 0; i < 4; i++) slab(m, 0xf6efe0, (i - 1.5) * 2.7 * k, -4.6 * k, 0.9 * k, 0.9 * k, foot, 6.6 * k);
+    });
+  }
+  shore.temple(s, spec.count ?? 11, spec.high ?? 0.9, k);
+}
+
 export function drawMonument(s: Stand, spec: Monument, base: number) {
   const { m, palette: p } = s;
   const k = spec.size ?? 1;
@@ -808,7 +837,7 @@ export function drawMonument(s: Stand, spec: Monument, base: number) {
       case 'tower':
         return lone(s, spec, k, base);
       case 'temple':
-        return shore.temple(s, spec.count ?? 11, spec.high ?? 0.9);
+        return acropolis(s, spec, k, base);
       case 'columns':
         return shore.columns(s, spec.count ?? 2, spec.high ?? 14, base);
       case 'obelisk':

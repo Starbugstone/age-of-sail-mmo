@@ -39,19 +39,19 @@
     {
       "kind": "temple",
       "name": "The Acropolis",
-      "at": [-175, 210],
-      "size": 1.15,
-      "crag": 66,
+      "at": [-185, 215],
+      "size": 1.75,
+      "crag": 58,
       "count": 15,
-      "high": 0.96,
-      "yaw": 0.5
+      "high": 0.98,
+      "yaw": 1.05
     },
     {
       "kind": "church",
       "name": "Chapel on Lycabettus",
-      "at": [215, 300],
+      "at": [290, 330],
       "size": 0.6,
-      "crag": 84,
+      "crag": 74,
       "wall": "#fbf8f0",
       "roof": "#3a78b0",
       "count": 1,

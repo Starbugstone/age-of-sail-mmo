@@ -2,6 +2,7 @@ import { tau, type Masonry } from '../port/masonry';
 import { arch, bankRungs, belfry, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
 import type { Plan } from './town';
 import { faithOf, manners } from './regions';
+import { tower } from './towers';
 import { terraceHouse } from './terraceHouse';
 import { randomFor } from './townForm';
 import { bankTone, litRuns, occlusion, roofTone, sightline } from './townStyles';
@@ -75,6 +76,13 @@ function bastion(m: Masonry, plan: Plan, x: number, z: number, r: number, h: num
     12,
   );
   flag(m, x, h + 5.6, z, 1.58, banner);
+}
+
+/** The bell tower or minaret that a town of this shore builds. */
+function parishTower(m: Masonry, plan: Plan, x: number, y: number, z: number, w: number, h: number) {
+  const { bells, minaret } = manners[plan.style];
+  const form = faithOf(plan.culture) === 'sunni' ? minaret : bells;
+  m.place(x, z, 0, () => tower(m, plan.palette, form, w, h, 1), y);
 }
 
 function customsHouse(
@@ -203,7 +211,7 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
         terraceHouse(m, glass, plan, x, 0, 1.31, 13, 9, random);
         if (front === 'garden' || front === 'mills' || front === 'souk' || front === 'stoa')
           cypress(m, x, 0, 13.96, 12 + random() * 5, 0.88);
-        else belfry(m, p, x, 0, 13.96, 4.64, 19 + random() * 10, faithOf(plan.culture) !== 'sunni' && dir === hillSide);
+        else parishTower(m, plan, x, 0, 13.96, 5.4, 21 + random() * 10);
       }
       if (dir === Math.sign(plan.jetty) || rank === 1) bastion(m, plan, support, 1.3, 6.12, 7.8 + random() * 2);
       else belfry(m, p, support, 0, 4.4, 4.84, 15, false);
@@ -308,7 +316,7 @@ export function skyline(m: Masonry, glass: Masonry, plan: Plan, detail = true) {
       m.place(hall, z - 6, 0, () => tiledRoof(m, 15, 12, y + 14.2, p.tiles, false));
       flag(m, hall, y + 17.18, z, 1.42, p.banner);
     } else cupola(m, p, hall, y + 14, z, 6, true);
-    belfry(m, p, hall + hillSide * 10.46, y, z - 1.2, 4.7, 17.1 + random() * 5, faithOf(plan.culture) !== 'sunni');
+    parishTower(m, plan, hall + hillSide * 11, y, z - 1.2, 5.4, 22 + random() * 6);
   }
 }
 
