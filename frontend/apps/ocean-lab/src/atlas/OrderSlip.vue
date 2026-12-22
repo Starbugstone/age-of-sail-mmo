@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { availableKg } from './armament';
 import { stockId, catchBonus } from './fishCatch';
-import { age } from './marketBook';
+import { aged } from './marketBook';
 import { computed, inject, nextTick, ref, shallowRef, watch } from 'vue';
 import type { Town } from './chart';
 import { pinBookKey, type PinNotice } from './chartPins';
@@ -19,7 +19,6 @@ import {
   profitableUnits,
   publicQuote,
   quote,
-  soloMarket,
   type Board,
   type Commodity,
 } from './markets';
@@ -62,9 +61,9 @@ const props = defineProps<{
   /** Lead buyers for buying here and for the stack aboard, best first. */
   buyers: readonly Buyer[];
   heldBuyers: readonly Buyer[];
-  /** Destination to show first: a lead buyer's port, or another port chosen in All goods. */
+  /** Destination to show first: a lead buyer's port, or another port chosen in Find ports. */
   initialPort?: string;
-  /** The port the captain chose in All goods (Compare): kept even when it leaves the leads. */
+  /** The port the captain chose in Find ports (Compare): kept even when it leaves the leads. */
   fixedPort?: string;
   ports: PortList;
   showOnChart?: (town: Town) => void;
@@ -233,13 +232,12 @@ watch(
     if (!port) return;
     let live = true;
     cleanup(() => (live = false));
-    if (props.board.guestMarkets) {
-      otherBoard.value = props.board.guestMarkets[port.id];
-      if (!otherBoard.value) otherError.value = 'Unknown market';
+    if (props.board.known) {
+      otherBoard.value = props.board.known[port.id];
+      if (!otherBoard.value) otherError.value = 'No prices known yet';
       return;
     }
-    const read = props.online ? requestMarket(port.id) : Promise.resolve().then(() => soloMarket(props.store, port));
-    void read.then(
+    void requestMarket(port.id).then(
       (b) => live && (otherBoard.value = b),
       () => live && (otherError.value = 'Prices at ' + port.name + ' are unavailable.'),
     );
@@ -540,7 +538,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ portName(b.port) }}</b
                   ><small
-                    >{{ b.km.toLocaleString('en') }} km {{ age(b)
+                    >{{ b.km.toLocaleString('en') }} km{{ aged(b)
                     }}<span class="rest"> · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span></small
                   ></span
                 >
@@ -562,7 +560,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ other ? other.name : 'Other port…' }}</b
                   ><small v-if="otherDestination"
-                    >{{ otherDestination.km.toLocaleString('en') }} km {{ age(otherBoard ?? undefined)
+                    >{{ otherDestination.km.toLocaleString('en') }} km{{ aged(otherBoard)
                     }}<span class="rest">
                       · pays {{ silver(otherDestination.sell) }} · room {{ otherDestination.roomBand }}</span
                     ></small

@@ -9,7 +9,6 @@ import {
   typedUnits,
   buyerDestination,
   fillStamp,
-  freshness,
   leadValue,
   noLeadNote,
   pickLead,
@@ -164,11 +163,6 @@ describe('order slip', () => {
   it('words a price move with its percentage', () => {
     expect(priceMoveText(29763, 30520)).toBe('Price moved: 297.63 → 305.20 (+2.5%).');
     expect(priceMoveText(17799, 17500)).toBe('Price moved: 177.99 → 175.00 (−1.7%).');
-  });
-  it('says how fresh the prices and leads are', () => {
-    expect(freshness(true, null)).toBe('Prices live');
-    expect(freshness(false, 12 * 60000 + 5000)).toBe('Posted prices · leads from the survey 12 min ago');
-    expect(freshness(true, 20000)).toBe('Prices live · leads from the survey just now');
   });
   it('stamps a fill with what changed', () => {
     expect(fillStamp('buy', 44, null, 0)).toBe('+44 aboard');

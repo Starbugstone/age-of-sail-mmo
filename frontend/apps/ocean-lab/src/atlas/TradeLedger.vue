@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { age } from './marketBook';
+import { aged } from './marketBook';
 import { computed, inject, nextTick, ref, watch } from 'vue';
 import PinIcon from './PinIcon.vue';
 import { defaultGlyph, pinBookKey } from './chartPins';
@@ -21,7 +21,10 @@ import type { LeadStatus } from './tradeLeads';
  * (the market selects it and, in one pane, opens the order sheet).
  */
 const props = defineProps<{
+  /** How old the shown prices are; empty at the quay, where they are live. */
   observation: string;
+  /** The port's name when the captain knows nothing of its market. */
+  unknown?: string;
   held: HeldRow[];
   buy: BuyRow[];
   selected: LedgerPick | null;
@@ -144,7 +147,7 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
                 ><PinIcon :icon="defaultGlyph" /></span
               >{{ r.bestName }}<span v-if="pinned(r.best.port, r.id)" class="sr"> (pinned on your chart)</span>
               {{ r.best.profit !== null ? signed(r.best.profit) : 'pays ' + silver(r.best.proceeds) }} ·
-              {{ r.best.km.toLocaleString('en') }} km {{ age(r.best) }}</span
+              {{ r.best.km.toLocaleString('en') }} km{{ aged(r.best) }}</span
             >
             <span v-else-if="status === 'loading'">Reading the survey…</span>
           </span>
@@ -193,7 +196,7 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
           <b>{{ silver(r.buy) }}</b><small v-if="observation">{{ observation }}</small>
           <small v-if="r.versus" class="versus" :class="r.versus.band" data-testid="versus-average"
             >{{ chipParts(r.versus.chip)[0] }}<span class="word">{{ chipParts(r.versus.chip)[1] }}</span
-            ><span class="sr"> against the map average of {{ silver(r.versus.average) }}</span></small
+            ><span class="sr"> against the average price you know, {{ silver(r.versus.average) }}</span></small
           >
         </span>
         <span class="lead">
@@ -204,7 +207,7 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
               <span v-if="pinned(r.lead.port, r.id)" class="pinned" data-testid="lead-pinned"
                 ><PinIcon :icon="defaultGlyph" /></span
               >{{ r.leadName }}<span v-if="pinned(r.lead.port, r.id)" class="sr"> (pinned on your chart)</span> ·
-              {{ r.lead.km.toLocaleString('en') }} km {{ age(r.lead) }}</span
+              {{ r.lead.km.toLocaleString('en') }} km{{ aged(r.lead) }}</span
             >
           </template>
           <span v-else-if="status === 'loading'" class="none">Reading the survey…</span>
@@ -216,6 +219,9 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
         }}</span>
       </div>
     </div>
-    <p v-if="!buy.length" class="ledger-note">Nothing is traded at this quay.</p>
+    <p v-if="!buy.length" class="ledger-note">
+      <template v-if="unknown">You have no prices for {{ unknown }} yet. Dock there, or hail a merchant that has just left it.</template
+      ><template v-else>Nothing is traded at this quay.</template>
+    </p>
   </div>
 </template>

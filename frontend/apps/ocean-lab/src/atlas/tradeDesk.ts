@@ -177,16 +177,6 @@ export function priceMoveText(from: number, to: number) {
   );
 }
 
-/** The footer's freshness note: live at the quay, posted elsewhere, and the survey's age online. */
-export function freshness(atQuay: boolean, surveyAgeMs: number | null) {
-  const parts = [atQuay ? 'Prices live' : 'Posted prices'];
-  if (surveyAgeMs !== null) {
-    const min = Math.max(0, Math.floor(surveyAgeMs / 60000));
-    parts.push('leads from the survey ' + (min < 1 ? 'just now' : min + ' min ago'));
-  }
-  return parts.join(' · ');
-}
-
 /** A short "+44 aboard" or "+23.14" stamp for the row after a fill. */
 export function fillStamp(side: 'buy' | 'sell', units: number, profit: number | null, proceeds: number) {
   if (side === 'buy') return '+' + units.toLocaleString('en') + ' aboard';

@@ -2,15 +2,23 @@
 import { computed, inject, ref } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import PinIcon from './PinIcon.vue';
-import { defaultGlyph, pinBookKey, productPin, toggleProductPin, type PinNotice } from './chartPins';
+import {
+  defaultGlyph,
+  pinBookKey,
+  productPin,
+  toggleProductPin,
+  toggleTownPin,
+  townPin,
+  type PinNotice,
+} from './chartPins';
 
 /**
- * The markets' small pin button (docs/chart-pins.md): one press pins `good` on `town` on the
- * captain's chart, a second press removes the pin. It shows nothing where there is no chart to pin
- * on. The press changes nothing else: not the selected buyer, the quantity or the focus.
+ * The small pin button beside every town's name (docs/chart-pins.md): one press pins the town, or
+ * `good` at the town, on the captain's chart; a second press removes the pin. It shows nothing where
+ * there is no chart to pin on. The press changes nothing else: not the selection or the focus.
  */
 const props = defineProps<{
-  good: { readonly id: string; readonly name: string };
+  good?: { readonly id: string; readonly name: string };
   town: { readonly id: string; readonly name: string; readonly pos: Vec2 };
   /** The surface it sits on: the cream order slip, or a dark page. */
   tone?: 'paper' | 'dark';
@@ -19,14 +27,21 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ notice: [PinNotice] }>();
 const book = inject(pinBookKey, null);
-const pin = computed(() => (book ? productPin(book.pins.value, props.town.id, props.good.id) : undefined));
+const pin = computed(() => {
+  if (!book) return undefined;
+  return props.good
+    ? productPin(book.pins.value, props.town.id, props.good.id)
+    : townPin(book.pins.value, props.town.id);
+});
 const busy = ref(false),
   failed = ref(false),
   fresh = ref(false);
 let timer = 0;
-const where = computed(() => props.good.name + ' at ' + props.town.name);
+const where = computed(() => (props.good ? props.good.name + ' at ' : '') + props.town.name);
 const tip = computed(() =>
-  pin.value
+  failed.value
+    ? book?.error.value
+    : pin.value
     ? pin.value.note
       ? `Pinned: “${pin.value.note}” · press to unpin`
       : 'Pinned on your chart · press to unpin'
@@ -35,12 +50,14 @@ const tip = computed(() =>
 async function press() {
   if (!book || busy.value) return;
   busy.value = true;
-  const notice = await toggleProductPin(book, props.town, props.good);
+  const notice = props.good
+    ? await toggleProductPin(book, props.town, props.good)
+    : await toggleTownPin(book, props.town);
   busy.value = false;
   window.clearTimeout(timer);
   failed.value = !notice.pinned && !notice.removed;
   fresh.value = !!notice.pinned;
-  timer = window.setTimeout(() => (failed.value = fresh.value = false), failed.value ? 2000 : 400);
+  timer = window.setTimeout(() => (failed.value = fresh.value = false), failed.value ? 4000 : 400);
   emit('notice', notice);
 }
 </script>
@@ -173,7 +190,7 @@ async function press() {
   transform: translateY(-50%);
   visibility: hidden;
 }
-.pin-toggle:is(:hover, :focus-visible) .tip {
+.pin-toggle:is(:hover, :focus-visible, .failed) .tip {
   visibility: visible;
 }
 @media (hover: none) {

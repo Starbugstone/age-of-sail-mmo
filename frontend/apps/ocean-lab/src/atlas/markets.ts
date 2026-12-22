@@ -65,7 +65,7 @@ export type Costs = { hold: Record<string, number | null>; entrepot: Record<stri
 export type IndexEntry = { average: number; ports: number };
 export type News = { port: string; name: string; commodity: string; kind: 'short' | 'glut'; km: number };
 export type Board = Partial<Observation> & {
-  guestMarkets?: Record<string, Board>;
+  known?: Record<string, Board>;
   refits?: string[];
   lines?: Record<string, Line>;
   quotes?: Record<string, PublicQuote>;
