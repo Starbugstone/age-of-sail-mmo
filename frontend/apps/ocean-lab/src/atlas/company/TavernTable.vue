@@ -2,11 +2,11 @@
 /** The table by the tavern window: officers who wait in this port, and the way to the wardroom. */
 import { computed } from 'vue';
 import LogInk from '../captainLog/LogInk.vue';
-import { officers, type Company } from './companyRules';
+import { officers, type Company, type OfficerId } from './companyRules';
 import OfficerFace from './OfficerFace.vue';
 
 const props = defineProps<{ company: Company; port: string }>();
-defineEmits<{ talk: [] }>();
+defineEmits<{ talk: [OfficerId] }>();
 const waiting = computed(() =>
   officers.filter((o) => o.taverns.includes(props.port) && !props.company.crew.includes(o.id)),
 );
@@ -20,7 +20,7 @@ const waiting = computed(() =>
       <div>
         <strong>{{ o.name }}, {{ o.post.toLowerCase() }}</strong>
         <p>“{{ o.lines.found }}”</p>
-        <button type="button" aria-haspopup="dialog" @click="$emit('talk')">Hear the terms</button>
+        <button type="button" aria-haspopup="dialog" @click="$emit('talk', o.id)">Hear the terms</button>
       </div>
     </li>
   </ul>

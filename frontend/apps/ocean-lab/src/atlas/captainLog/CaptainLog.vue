@@ -7,7 +7,7 @@ import { computed, onMounted, ref } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import type { Town } from '../chart';
 import WardroomPage from '../company/WardroomPage.vue';
-import { terms } from '../company/companyRules';
+import { terms, type OfficerId } from '../company/companyRules';
 import type { useCompany } from '../company/useCompany';
 import { portRange } from '../portSearch';
 import { regionOf } from '../regionalEvents';
@@ -47,6 +47,8 @@ const props = defineProps<{
   port?: Town;
   sharedGuest: boolean;
   page?: LogPage;
+  /** Whose terms to show in the wardroom. */
+  meeting?: OfficerId;
 }>();
 const emit = defineEmits<{ close: []; choose: [goal: string]; course: [to: Vec2]; retry: []; order: [CompanyOrder] }>();
 
@@ -310,6 +312,7 @@ onMounted(() => dialog.value?.showModal());
               :ship="ship"
               :port="port"
               :shared-guest="sharedGuest"
+              :meeting="meeting"
               :sending="sending"
               :failure="crewFailure"
               @order="emit('order', $event)"

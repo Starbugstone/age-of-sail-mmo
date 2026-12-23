@@ -77,7 +77,7 @@ import QuestTracker from './captainLog/QuestTracker.vue';
 import LogMoment from './captainLog/LogMoment.vue';
 import type { LogPage } from './captainLog/logPages';
 import { useCompany } from './company/useCompany';
-import { mayChoose, spaceKg } from './company/companyRules';
+import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
 import TavernTable from './company/TavernTable.vue';
 import { coordinates, draw, prepareChart, type Town } from './chart';
 import { distance } from './geography';
@@ -358,8 +358,10 @@ const officersNote = computed(() => {
 });
 const logOpen = ref(false);
 const logPage = ref<LogPage>();
-function openLog(page?: LogPage) {
+const meeting = ref<OfficerId>();
+function openLog(page?: LogPage, officer?: OfficerId) {
   logPage.value = page;
+  meeting.value = officer;
   game?.steer(0);
   if (menu.value) closeMenu();
   logOpen.value = true;
@@ -943,7 +945,7 @@ onBeforeUnmount(() => {
         <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog()" />
       </template>
       <template #table>
-        <TavernTable :company="company" :port="ashore.town.id" @talk="openLog('Wardroom')" />
+        <TavernTable :company="company" :port="ashore.town.id" @talk="openLog('Wardroom', $event)" />
       </template>
     </ShoreVisit>
     <template v-else-if="!chart && !hide">
@@ -1541,6 +1543,7 @@ onBeforeUnmount(() => {
       :port="quayTown"
       :shared-guest="guest && online"
       :page="logPage"
+      :meeting="meeting"
       @order="wardroom.order"
       @close="logOpen = false"
       @choose="captainLog.choose"

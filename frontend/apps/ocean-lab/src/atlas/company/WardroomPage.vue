@@ -3,7 +3,7 @@
  * The wardroom, a page of the captain's log (docs/ships-company.md): who has a berth, what each does
  * for the ship now and asks for it, who waits in this port, and where the others were heard of.
  */
-import { computed, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, useTemplateRef } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import type { Town } from '../chart';
 import { renown, type LogState } from '../captainLog/logRules';
@@ -33,6 +33,8 @@ const props = defineProps<{
   /** The town she lies in. Orders about officers are given there. */
   port?: Town;
   sharedGuest: boolean;
+  /** Whose terms the captain asked to hear. */
+  meeting?: OfficerId;
   sending: boolean;
   failure?: string;
 }>();
@@ -69,6 +71,12 @@ const refusal = (id: OfficerId) =>
 const lastPort = computed(() => towns.find((t) => t.id === props.company.port)?.name);
 const open = ref<OfficerId | undefined>(crew.value.find((c) => c.choosing)?.id);
 const leaving = ref<OfficerId>();
+const cards = useTemplateRef<HTMLElement[]>('cards');
+// The book opens its dialog after this page is mounted.
+onMounted(async () => {
+  await nextTick();
+  cards.value?.find((card) => card.dataset.officer === props.meeting)?.scrollIntoView({ block: 'center' });
+});
 
 function order(action: CompanyOrder['action'], officer: OfficerId | '', total = 0, fork: 0 | 1 = 0) {
   leaving.value = undefined;
@@ -85,7 +93,7 @@ function order(action: CompanyOrder['action'], officer: OfficerId | '', total = 
     </div>
     <div>
       <span>{{ company.unpaid ? 'Owed' : 'Due at the next port' }}</span>
-      <b>{{ silver(due(company, ship.pos)) }}</b>
+      <b>{{ silver(due(company, port?.pos ?? ship.pos)) }}</b>
       <small>{{ company.owed && !company.unpaid ? silver(company.owed) + ' of it in shares' : 'silver' }}</small>
     </div>
     <div v-if="company.paid && lastPort">
@@ -190,7 +198,7 @@ function order(action: CompanyOrder['action'], officer: OfficerId | '', total = 
   <template v-if="waiting.length">
     <h4>Waiting in {{ port!.name }}</h4>
     <ul class="officers">
-      <li v-for="o in waiting" :key="o.id">
+      <li v-for="o in waiting" :key="o.id" ref="cards" :data-officer="o.id">
         <OfficerCard :id="o.id" :company="company">
           <p class="tale">{{ o.story }}</p>
           <div class="sign">
