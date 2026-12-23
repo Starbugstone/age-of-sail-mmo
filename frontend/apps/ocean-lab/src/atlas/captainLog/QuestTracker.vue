@@ -2,6 +2,7 @@
 /** The goal in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
 import { computed, shallowRef, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
+import { UiIcon } from '@aos/ui';
 import { portRange } from '../portSearch';
 import { nextStep, progress, type Bearings, type Step } from './logGuide';
 import { paths, type Goal, type LogState } from './logRules';
@@ -41,11 +42,7 @@ function act() {
     data-testid="quest-tracker"
   >
     <button type="button" class="book" aria-label="Captain’s log" aria-haspopup="dialog" @click="emit('open')">
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path
-          d="M5 4.500C5 3.500 6 3 7 3h12v15H7c-1.200 0-2 .7-2 1.700S5.800 21.500 7 21.500h12V18M5 4.500v15M9 7.500h6M9 11h6"
-        />
-      </svg>
+      <UiIcon name="log" />
     </button>
     <button
       type="button"
@@ -174,6 +171,7 @@ p {
   font-size: 13px;
 }
 .book {
+  --icon: 23px;
   flex: none;
   display: grid;
   place-items: center;
@@ -181,14 +179,7 @@ p {
   height: 44px;
   padding: 0;
   border-right: 1px solid #cda45e59;
-}
-.book svg {
-  width: 23px;
-  fill: none;
-  stroke: var(--bright);
-  stroke-width: 1.7;
-  stroke-linecap: round;
-  stroke-linejoin: round;
+  color: var(--bright);
 }
 .next {
   display: grid;

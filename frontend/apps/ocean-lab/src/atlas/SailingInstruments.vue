@@ -78,6 +78,7 @@ defineExpose({ openSettings, closeSettings });
     <slot v-if="compact && !collapsed"></slot>
     <dialog
       ref="settings"
+      class="m-window"
       :class="{ wide: !compact }"
       aria-labelledby="settings-title"
       @keydown.stop
@@ -147,29 +148,9 @@ defineExpose({ openSettings, closeSettings });
 </template>
 
 <style scoped>
-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 0.75rem;
-}
-header button {
-  font-size: 1.35em;
-  padding: 0;
-  width: 36px;
-}
-header h2,
-h3 {
-  margin: 0;
-}
-h3 {
-  font:
-    600 1.15em Georgia,
-    serif;
-  color: #ffdf9e;
-}
 section {
-  --compass-size: 6.25em;
+  --compass-size: 104px;
+  --compass-gap: 0.85em;
   width: 18em;
 }
 footer,
@@ -181,111 +162,92 @@ footer,
 footer {
   justify-content: space-between;
   margin-top: 0.25em;
-  border-top: 1px solid #d5b27552;
+  border-top: 1px solid var(--m-line);
   padding-top: 0.48em;
 }
 small,
 a {
-  color: #efdbb7;
+  color: var(--m-dim);
 }
 button,
 :deep(select) {
   font: inherit;
-  color: #ffe4ae;
-  border-radius: 4px;
-  background: #1a3745;
-  border: 1px solid #ac925e;
+  font-weight: 700;
+  color: var(--m-title);
+  border-radius: 6px;
+  background: var(--m-raised);
+  border: 1px solid var(--m-brass);
   padding: 0.45em 0.75em;
   cursor: pointer;
-  min-height: 36px;
+  min-height: 40px;
 }
-button:hover,
-button:active {
-  background: #ffdc95;
-  color: #102633;
+:deep(option) {
+  background: #1c120b;
 }
 :focus-visible {
-  outline: 2px solid #96edff;
+  outline: 2px solid var(--m-focus);
   outline-offset: 3px;
 }
 dialog {
-  width: min(24.8rem, var(--safe-width) - 2.2rem);
-  max-height: calc(var(--safe-height) - 5rem);
-  padding: 1.4rem;
-  font:
-    1rem/1.45 system-ui,
-    sans-serif;
-  color: #fff4d6;
-  background: #102633;
-  border: 1px solid #d5b275;
-  border-radius: 8px;
-  box-shadow:
-    inset 0 0 0 4px #0f202c,
-    0 8px 36px #07162588;
+  width: min(26rem, var(--safe-width) - 1.5rem);
 }
-dialog::backdrop {
-  background: #081822aa;
+header button {
+  width: 40px;
+  padding: 0;
+  font-size: 1.35em;
 }
 /* On a wide screen the captain and the keys stand on the left, the settings on the right. */
 .wide {
-  width: min(46rem, var(--safe-width) - 5rem);
+  width: min(50rem, var(--safe-width) - 5rem);
 }
 .wide[open] {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   align-items: start;
-  column-gap: 2rem;
 }
 .wide header {
   grid-column: 1 / -1;
 }
 .wide form {
-  margin-top: 0;
-  padding: 0 0 0 2rem;
-  border-top: 0;
-  border-left: 1px solid #d5b27552;
+  margin-block: 1.2rem;
+  border-left: 1px solid var(--m-line);
 }
 .aboard {
   display: grid;
   gap: 1rem;
+  padding: 1.2rem 1.6rem;
 }
 form {
-  border-top: 1px solid #d5b27552;
-  padding-top: 0.75em;
-  margin-top: 0.75em;
   display: grid;
-  gap: 0.5em;
+  gap: 0.6em;
+  padding: 0 1.6rem;
+  margin-block: 1rem;
 }
-h2 {
-  margin: 0 0 0.4em;
-  font:
-    600 1.6em Georgia,
-    serif;
-  color: #ffdf9e;
+label {
+  font-weight: 700;
 }
 p {
   margin: 0;
 }
 strong {
   text-transform: capitalize;
-  color: #a9e7ef;
+  color: var(--m-sea);
 }
 summary {
   cursor: pointer;
-  color: #efdbb7;
-  font-size: 0.88em;
+  color: var(--m-dim);
 }
 #adapter {
   overflow-wrap: anywhere;
 }
 .sound {
-  border-top: 1px solid #d5b27552;
+  border-top: 1px solid var(--m-line);
   margin-top: 0.5em;
   padding-top: 0.8em;
   cursor: pointer;
 }
 input {
-  accent-color: #ffdf9e;
+  accent-color: var(--m-title);
   width: 1.15em;
   height: 1.15em;
 }
@@ -315,13 +277,6 @@ input {
     grid-row: 2;
   }
 }
-@media (max-width: 870px), (max-height: 520px) {
-  section {
-    --compass-size: 6.7em;
-    --compass-gap: 0.45em;
-    width: 18em;
-  }
-}
 .collapsed {
   --compass-size: 64px;
   width: var(--compass-size);
@@ -329,7 +284,7 @@ input {
   border-radius: 50%;
   padding: 0;
   background: none;
-  box-shadow: 0 2px 8px #06141c80;
+  box-shadow: 0 2px 8px #0008;
 }
 .collapsed :deep(.readings) {
   display: none;
@@ -343,6 +298,6 @@ input {
   touch-action: manipulation;
 }
 .expand:active {
-  background: #ffe4ae33;
+  background: var(--m-tint);
 }
 </style>

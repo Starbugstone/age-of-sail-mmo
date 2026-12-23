@@ -47,10 +47,10 @@ onMounted(() => {
 onBeforeUnmount(() => window.removeEventListener('keydown', shortcut, true));
 </script>
 <template>
-  <dialog ref="dialog" aria-labelledby="hold-heading" @close="emit('close')" @keydown.stop>
+  <dialog ref="dialog" class="m-window" aria-labelledby="hold-heading" @close="emit('close')" @keydown.stop>
     <header>
       <h2 id="hold-heading">Cargo</h2>
-      <button autofocus @click="dialog?.close()">Close <kbd>Esc</kbd></button>
+      <button autofocus @click="dialog?.close()">Close <kbd class="m-key">Esc</kbd></button>
     </header>
     <div v-if="condition" class="condition">
       <strong>Hull {{ condition.hull }} / {{ maxHull }}</strong>
@@ -68,95 +68,34 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut, true));
   </dialog>
 </template>
 <style scoped>
-dialog {
-  pointer-events: auto;
-  width: min(31rem, var(--safe-width, 100dvw) - 1rem);
-  max-width: none;
-  max-height: calc(var(--safe-height, 100dvh) - 1rem);
-  padding: 0;
-  border: 1px solid var(--brass, #dab075);
-  border-radius: 0.55rem;
-  background: var(--deep, #132b3b);
-  color: var(--foam, #f3e9d6);
-  box-shadow: 0 12px 60px #031019ab;
-  font: 0.94rem/1.4 system-ui;
-  box-sizing: border-box;
-}
-dialog[open] {
-  display: block;
-  overflow: auto;
-  overscroll-behavior: contain;
-}
-dialog::backdrop {
-  background: #05121ca0;
-}
-.condition {
+.condition,
+footer {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 0.25em 0.8em;
-  padding: 0.55em 1em;
-  background: #1b3d48;
+  padding: 0.65em 1.15em;
+}
+.condition {
+  border-bottom: 1px solid var(--m-line);
 }
 .condition strong {
-  color: #ffda98;
+  color: var(--m-title);
 }
-header,
 footer {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 0.7em;
-  overflow-wrap: anywhere;
-  padding: 0.75em 1em;
-  background: var(--night, #0f2230);
+  flex-wrap: nowrap;
+  color: var(--m-dim);
 }
-header {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  border-bottom: 1px solid var(--brass-dim, #b99661);
-}
-footer {
-  font-size: 0.93em;
-  color: var(--mist, #a9b9c0);
-}
-h2 {
-  margin: 0;
-  font: 600 1.55em var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
-  color: var(--brass, #dab075);
+footer button {
+  flex: none;
 }
 p {
   padding: 1em;
 }
-button {
-  background: var(--deep, #132b3b);
-  border: 1px solid var(--brass-dim, #b99661);
-  color: var(--foam, #f3e9d6);
-  border-radius: 0.35em;
-  font: inherit;
-  padding: 0.25em 0.65em;
-  flex: none;
-  cursor: pointer;
-  min-height: 44px;
-  touch-action: manipulation;
-}
-button:hover {
-  background: #345f6a;
-}
-button:focus-visible {
-  outline: 2px solid var(--brass, #dab075);
-  outline-offset: 2px;
-}
 @media (max-width: 460px), (max-height: 520px) {
   kbd {
     display: none;
-  }
-  header,
-  footer {
-    padding: 0.45em 0.7em;
-  }
-  h2 {
-    font-size: 1.25em;
   }
 }
 </style>

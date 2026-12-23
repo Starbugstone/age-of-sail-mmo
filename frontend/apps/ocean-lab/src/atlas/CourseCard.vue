@@ -98,9 +98,9 @@ const way = computed(() => portRange(remainingM(props.ship.pos, legs.value)));
   flex: none;
   gap: 0.45em;
   padding: 0.6em 0.7em;
-  border: 1px solid #867249;
-  border-left: 3px solid #d9694f;
-  background: #10212b;
+  border: 1px solid var(--m-brass);
+  border-left: 3px solid var(--m-bad);
+  background: var(--m-panel);
 }
 .head {
   display: flex;
@@ -113,10 +113,8 @@ const way = computed(() => portRange(remainingM(props.ship.pos, legs.value)));
   min-width: 0;
 }
 strong {
-  font:
-    600 1.12em Georgia,
-    serif;
-  color: #ffda98;
+  font: 600 1.12em var(--m-serif);
+  color: var(--m-title);
 }
 small {
   font-size: 0.86em;
@@ -135,7 +133,7 @@ li {
   flex-wrap: wrap;
   gap: 0.3em;
   padding-top: 0.3em;
-  border-top: 1px solid #86724955;
+  border-top: 1px solid var(--m-line);
 }
 .stop {
   display: inline-flex;
@@ -159,16 +157,16 @@ button {
   flex: none;
   min-height: 34px;
   padding: 0.25em 0.6em;
-  border: 1px solid #ac925e;
+  border: 1px solid var(--m-brass);
   border-radius: 0.28em;
-  background: #233843;
-  color: #ffe4ae;
+  background: var(--m-raised);
+  color: var(--m-title);
   font: inherit;
   cursor: pointer;
 }
 button:is(:hover, :focus-visible) {
-  background: #ffda98;
-  color: #112630;
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
 button.name {
   padding-inline: 0.2em;
@@ -176,7 +174,7 @@ button.name {
   background: none;
 }
 button.name:is(:hover, :focus-visible) {
-  color: #ffda98;
+  color: var(--m-title);
   text-decoration: underline;
 }
 button.quiet {

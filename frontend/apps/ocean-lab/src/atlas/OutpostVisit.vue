@@ -449,9 +449,6 @@ const status = computed(
   background: none;
   pointer-events: auto;
 }
-.outpost-visit::backdrop {
-  background: #03111ab8;
-}
 /* A trade desk with one side: the wanted goods, and the sale of the one chosen. */
 .trade-desk.provisions .top {
   border-bottom: 0;
@@ -461,14 +458,14 @@ const status = computed(
   padding: 0.35em 0.8em;
   border: 1px solid var(--brass-dim);
   border-radius: 6px;
-  background: #244958;
+  background: var(--m-raised);
   color: var(--foam);
 }
 .trade-desk.provisions .terms {
   margin: 0;
   padding: 0.55em 1.15em;
-  border-block: 1px solid #dab07533;
-  background: #dab07514;
+  border-block: 1px solid var(--m-line);
+  background: var(--m-tint);
   flex-shrink: 0;
 }
 .trade-desk.provisions .terms b {
@@ -569,7 +566,7 @@ const status = computed(
     z-index: 2;
     margin-inline: -0.4em;
     padding: 0.4em 0.4em 0.6em;
-    background: #ddcba6;
+    background: var(--m-paper-tile) #e9d9b5;
   }
   .trade-desk.provisions .bill-foot > .cta {
     position: relative;

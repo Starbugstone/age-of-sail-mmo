@@ -14,6 +14,6 @@ defineProps<{ online: boolean; source: string; stale: boolean }>();
 <style scoped>
 small,
 a {
-  color: #efdbb7;
+  color: var(--m-dim);
 }
 </style>

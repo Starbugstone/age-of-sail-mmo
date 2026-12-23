@@ -64,6 +64,13 @@ import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice }
 import SailingInstruments from './SailingInstruments.vue';
 import MobileTools from './MobileTools.vue';
 import SeaToolbar from './SeaToolbar.vue';
+import { UiIcon, type IconName } from '@aos/ui';
+import CaptainPlate from './CaptainPlate.vue';
+import LoadingScreen from './LoadingScreen.vue';
+import SeaBanner from './SeaBanner.vue';
+import TargetFrame from './TargetFrame.vue';
+import { createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
+import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import QuestTracker from './captainLog/QuestTracker.vue';
@@ -406,6 +413,16 @@ const flow = useSeaFlow({
   },
 });
 const quickActions = computed(() => (menu.value ? [] : flow.actions.value));
+const actionIcons: Record<HelmActionKind, IconName> = {
+  dock: 'anchor',
+  moor: 'anchor',
+  outpost: 'anchor',
+  market: 'market',
+  fish: 'fish',
+  net: 'fish',
+  recover: 'oars',
+  course: 'coast',
+};
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock' || kind === 'market') {
     if (town.value) void land(town.value, undefined, kind === 'market');
@@ -421,6 +438,29 @@ function runQuickAction(kind: HelmActionKind) {
     rowClear();
   }
 }
+const captainName = computed(() => {
+  if (identity?.kind === 'captain') return identity.displayName;
+  return identity?.label ?? 'Captain';
+});
+const chosen = computed(() =>
+  selectedShip.value === null ? undefined : ship.value?.contacts.find((c) => c.id === selectedShip.value),
+);
+const banner = ref<InstanceType<typeof SeaBanner>>();
+const landfall = createLandfall();
+const discovery = createDiscoveries();
+watch(ship, (now) => {
+  if (!now?.ready || ashore.value) return;
+  const news = landfall(now.nearby.town, now.range, now.seaBasin);
+  if (news && !combatHud.value) banner.value?.announce(news);
+});
+watch(
+  () => ship.value?.sightings,
+  (sightings) => {
+    const news = sightings && discovery(sightings);
+    if (news) banner.value?.announce(news);
+  },
+);
+let purseOnArrival: number | undefined;
 const atHelm = () => !docked.value && !ashore.value && !docking.value;
 function board() {
   if (ashore.value?.town.id === docked.value?.id) seaNews.value = [];
@@ -437,6 +477,8 @@ async function leaveShore(chartAt?: Town) {
   if (chartAt) compareCourse(chartAt.id);
 }
 function undock() {
+  const bill = docked.value && reckoning(docked.value.name, purseOnArrival, purse.minor.value);
+  if (bill) banner.value?.announce(bill);
   docked.value = undefined;
   provisions.value = false;
   menu.value = false;
@@ -471,6 +513,8 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
       game.moor();
       helmMinimized.value = false;
       docked.value = place;
+      purseOnArrival = purse.minor.value;
+      banner.value?.announce(portAnnouncement(place, ship.value.seaBasin));
     } catch (e) {
       dockError.value = e instanceof Error ? e.message : 'Could not dock. Try again.';
       menu.value = compact.value;
@@ -523,6 +567,7 @@ async function lieOff() {
     game.moor();
     helmMinimized.value = false;
     docked.value = near.outpost;
+    purseOnArrival = purse.minor.value;
     provisions.value = true;
   } catch (e) {
     dockError.value = e instanceof Error ? e.message : 'Could not dock. Try again.';
@@ -623,6 +668,14 @@ function key(e: KeyboardEvent) {
     if (open) {
       e.preventDefault();
       open();
+      return;
+    }
+  }
+  if (pressed(e, 'KeyE') && !chart.value && !settings.value && !hide.value && ship.value?.ready) {
+    const action = quickActions.value.find((a) => !a.disabled);
+    if (action && !combatHud.value) {
+      e.preventDefault();
+      runQuickAction(action.kind);
       return;
     }
   }
@@ -835,19 +888,15 @@ onBeforeUnmount(() => {
     :style="GuestBanner ? { '--strip': stripHeight + 'px' } : undefined"
     aria-label="Mediterranean sailing"
   >
-    <div v-if="error || !ship?.ready || joinStatus" class="loading plaque">
-      <div role="status">
-        <template v-if="error">{{ error }}</template>
-        <template v-else-if="joinStatus === 'catching_up'">Catching up on your voyage…</template>
-        <template v-else-if="joinStatus === 'retrying'"
-          >Could not join the shared sea. Retrying automatically.</template
-        >
-        <template v-else>{{ online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…' }}</template>
-      </div>
-      <button v-if="joinStatus === 'retrying' || error" @click="reload">
-        {{ guest ? 'Back to sign-in' : 'Reload' }}
-      </button>
-    </div>
+    <LoadingScreen v-if="error || !ship?.ready || joinStatus" :failed="!!error" :resumed="!!account">
+      <template v-if="error">{{ error }}</template>
+      <template v-else-if="joinStatus === 'catching_up'">Catching up on your voyage…</template>
+      <template v-else-if="joinStatus === 'retrying'">Could not join the shared sea. Retrying automatically.</template>
+      <template v-else>{{ online ? 'Joining the Mediterranean…' : 'Preparing the Mediterranean…' }}</template>
+      <template v-if="joinStatus === 'retrying' || error" #action>
+        <button @click="reload">{{ guest ? 'Back to sign-in' : 'Reload' }}</button>
+      </template>
+    </LoadingScreen>
     <ShoreVisit
       v-else-if="ashore && game"
       :town="ashore.town"
@@ -952,6 +1001,16 @@ onBeforeUnmount(() => {
         <span v-else-if="minimized && ship.target" class="flag" aria-hidden="true">◆</span>
       </button>
       <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
+        <CaptainPlate
+          v-if="expanded"
+          :look="look"
+          :name="captainName"
+          :sea="ship.seaBasin"
+          :hull="ship.condition?.hull ?? maxHull"
+          :load="ship.loadFraction"
+          :crew="crewWatch(ship, !!docked)"
+          :sails="ship.sails"
+        />
         <SeaToolbar
           v-if="!compact"
           :docked="!!docked"
@@ -1020,16 +1079,32 @@ onBeforeUnmount(() => {
             aria-label="Set waypoint on water or open chart for keyboard navigation"
             @click="plotInset"
           ></canvas>
-          <div class="whereabouts" :data-port="town?.id">
-            <span
-              ><strong :title="caption && ship.range < 2300 ? caption : ship.seaBasin">{{ town?.name }}</strong>
-              <small>{{ range(ship.range) }}</small></span
-            >
-            <TownPin v-if="town" :id="town.id" />
+          <svg v-if="!compact" class="rim" viewBox="0 0 184 184" aria-hidden="true">
+            <defs>
+              <linearGradient id="map-brass" x2=".5" y2="1">
+                <stop stop-color="#ffe9b4" />
+                <stop offset=".35" stop-color="#a87632" />
+                <stop offset=".7" stop-color="#efcb86" />
+                <stop offset="1" stop-color="#7a5524" />
+              </linearGradient>
+            </defs>
+            <circle cx="92" cy="92" r="87" fill="none" stroke="#0b0603" stroke-width="10" />
+            <circle cx="92" cy="92" r="87" fill="none" stroke="url(#map-brass)" stroke-width="7" />
+            <circle cx="92" cy="92" r="87" fill="none" stroke="#2a1808" stroke-width="4" stroke-dasharray="1.2 6.392" />
+            <path d="M92 1l5 8-5 9-5-9Z" fill="#ffeec4" stroke="#0b0603" />
+          </svg>
+          <div class="plate">
+            <div class="whereabouts" :data-port="town?.id">
+              <span
+                ><strong :title="caption && ship.range < 2300 ? caption : ship.seaBasin">{{ town?.name }}</strong>
+                <small>{{ range(ship.range) }}</small></span
+              >
+              <TownPin v-if="town" :id="town.id" />
+            </div>
+            <button aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
+              {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" class="m-key" aria-hidden="true">M</kbd>
+            </button>
           </div>
-          <button aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
-            {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" aria-hidden="true">M</kbd>
-          </button>
         </div>
         <div v-if="!compact || !menu" id="quest-slot" class="quest-slot">
           <QuestTracker
@@ -1193,6 +1268,16 @@ onBeforeUnmount(() => {
         </button>
       </div>
       <div id="duel-notices"></div>
+      <TargetFrame
+        v-if="chosen && !compact && !combatHud && !showDuel && !windowOpen && !demand"
+        class="target"
+        :contact="chosen"
+        :following="ship.following === chosen.id"
+        @open="contactsOpen = true"
+        @follow="game?.escort(chosen.id)"
+        @stop="game?.cancel()"
+        @clear="selectedShip = null"
+      />
       <div class="helm-stack">
         <VoyageHint
           v-if="!menu && !combatHud && !showDuel && !windowOpen && !minimized"
@@ -1255,65 +1340,11 @@ onBeforeUnmount(() => {
             :data-testid="'quick-' + action.kind"
             @click="runQuickAction(action.kind)"
           >
-            <svg
-              v-if="action.kind === 'dock' || action.kind === 'outpost' || action.kind === 'moor'"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <circle cx="8" cy="3.2" r="1.4" />
-              <path d="M8 4.8v8.4M5 7h6M3.5 10.5a4.5 4.5 0 0 0 9 0" />
-            </svg>
-            <svg
-              v-else-if="action.kind === 'market'"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M8 2v11.5M5 13.5h6M2.5 4h11M3.7 4.2 1.6 9h4.2ZM12.3 4.2 10.2 9h4.2Z" />
-            </svg>
-            <svg
-              v-else-if="action.kind === 'fish' || action.kind === 'net'"
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M1.5 8c2.4-3.4 6.8-3.4 9.6 0-2.8 3.4-7.2 3.4-9.6 0Zm9.6 0 3.4-2.6v5.2Z" />
-              <circle cx="4.8" cy="7.5" r="0.6" fill="currentColor" stroke="none" />
-            </svg>
-            <svg
-              v-else
-              width="16"
-              height="16"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.6"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-              aria-hidden="true"
-            >
-              <path d="M3 13 13 3M7.5 3H13v5.5" />
-            </svg>
+            <UiIcon :name="actionIcons[action.kind]" />
             <span>{{ action.label }}</span>
+            <kbd v-if="!compact && action === quickActions.find((a) => !a.disabled)" class="m-key" aria-hidden="true"
+              >E</kbd
+            >
           </button>
         </div>
         <section v-show="!menu && !minimized" id="sailing-helm" class="helm plaque" aria-label="Helm">
@@ -1407,36 +1438,31 @@ onBeforeUnmount(() => {
           </div>
           <div v-else class="orders" :inert="docking">
             <button aria-label="Steer port" @pointerdown="steer($event, -1)" @lostpointercapture="game?.steer(0)">
-              {{ compact ? '‹' : '‹ A' }}
+              <UiIcon name="port" /><kbd v-if="!compact" class="m-key" aria-hidden="true">A</kbd>
             </button>
-            <button :aria-label="compact ? 'Reduce sail' : undefined" @click="game?.trim(-1)">
-              <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
-                <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
-                <path d="M1 12h10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              </svg>
-              <template v-else>− S</template>
+            <button aria-label="Reduce sail" @click="game?.trim(-1)">
+              <UiIcon name="lessSail" /><kbd v-if="!compact" class="m-key" aria-hidden="true">S</kbd>
             </button>
-            <button :aria-label="compact ? 'Raise sail' : undefined" @click="game?.trim(1)">
-              <svg v-if="compact" width="31" height="24" viewBox="0 0 31 24" aria-hidden="true">
-                <path d="M14 19 25 3v16ZM27 10l3 9h-3Z" fill="currentColor" />
-                <path d="M1 12h10M6 7v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
-              </svg>
-              <template v-else>+ W</template>
+            <button aria-label="Raise sail" @click="game?.trim(1)">
+              <UiIcon name="moreSail" /><kbd v-if="!compact" class="m-key" aria-hidden="true">W</kbd>
             </button>
-            <button :aria-pressed="ship.rowing" @click="game?.row()">Oars</button>
+            <button :aria-pressed="ship.rowing" @click="game?.row()">
+              <UiIcon name="oars" />Oars<kbd v-if="!compact" class="m-key" aria-hidden="true">O</kbd>
+            </button>
             <button
               v-if="(fightingKraken || duelling) && !ship.anchored"
               class="heave-to"
               title="Furl sail and ship the oars (X)"
               @click="game?.anchor()"
             >
-              Heave to
+              <UiIcon name="lessSail" />Heave to
             </button>
             <button v-else :disabled="ship.weighing" :aria-pressed="ship.anchored" @click="game?.anchor()">
-              {{ ship.weighing ? 'Raising…' : ship.anchored ? 'Weigh' : 'Anchor' }}
+              <UiIcon name="anchor" />{{ ship.weighing ? 'Raising…' : ship.anchored ? 'Weigh' : 'Anchor'
+              }}<kbd v-if="!compact" class="m-key" aria-hidden="true">X</kbd>
             </button>
             <button aria-label="Steer starboard" @pointerdown="steer($event, 1)" @lostpointercapture="game?.steer(0)">
-              {{ compact ? '›' : 'D ›' }}
+              <UiIcon name="starboard" /><kbd v-if="!compact" class="m-key" aria-hidden="true">D</kbd>
             </button>
           </div>
         </section>
@@ -1478,6 +1504,7 @@ onBeforeUnmount(() => {
       @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="cargo"
     />
+    <SeaBanner v-if="ship?.ready && !hide" ref="banner" :class="{ ashore: !!ashore }" />
     <CaptainLog
       v-if="logOpen && ship"
       :log="logged"
@@ -1511,7 +1538,7 @@ onBeforeUnmount(() => {
   position: fixed;
   inset: 0;
   z-index: 40;
-  background: #0a1c26;
+  background: var(--m-deep);
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.42s ease-out;
@@ -1525,7 +1552,7 @@ onBeforeUnmount(() => {
   width: min(24rem, 92vw);
   box-sizing: border-box;
   text-align: center;
-  color: #ffdf9e;
+  color: var(--m-title);
 }
 .toll button {
   min-height: 44px;
@@ -1544,6 +1571,7 @@ onBeforeUnmount(() => {
 .signals .plaque.hail {
   position: static;
   min-height: 44px;
+  padding-inline: 1.2em;
 }
 .berth {
   display: flex;
@@ -1557,7 +1585,7 @@ onBeforeUnmount(() => {
 }
 .berth .fitted {
   display: block;
-  color: #ffda98;
+  color: var(--m-title);
 }
 .location small {
   max-width: 16em;
@@ -1571,22 +1599,18 @@ onBeforeUnmount(() => {
   z-index: 11;
   box-sizing: border-box;
   padding: 0.45em 0.9em;
-  border-bottom: 1px solid #d5b275b3;
-  background: #102633f0;
-  color: #fff4d6;
-  font:
-    13px/1.35 system-ui,
-    sans-serif;
+  border-bottom: 1px solid var(--m-brass);
+  background: var(--m-panel);
+  color: var(--m-text);
+  font: 13px/1.35 var(--m-sans);
 }
 .sailing {
   position: fixed;
   inset: calc(var(--safe-top) + var(--strip, 0px)) var(--safe-right) var(--safe-bottom) var(--safe-left);
-  font:
-    14px/1.35 system-ui,
-    sans-serif;
+  font: 14px/1.35 var(--m-sans);
   pointer-events: none;
-  color: #fff4d6;
-  font-variant-numeric: tabular-nums;
+  color: var(--m-text);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 .tools,
 #mobile-course,
@@ -1597,41 +1621,21 @@ onBeforeUnmount(() => {
 .full {
   position: absolute;
   pointer-events: auto;
-  border: 1px solid #d5b275b3;
-  border-radius: 6px;
-  background: #102633e8;
-  box-shadow:
-    0 2px 12px #0f172540,
-    inset 0 0 0 3px #142631;
+  border-radius: 8px;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
   padding: 0.75em;
 }
 .full {
   inset: 0.65em;
   z-index: 10;
-  background: #102633;
-}
-.loading {
-  display: grid;
-  justify-items: center;
-  gap: 0.75em;
-  width: max-content;
-  max-width: calc(100% - 3em);
-  text-align: center;
-  top: 50%;
-  left: 50%;
-  transform: translate(-50%, -50%);
-  font:
-    20px Georgia,
-    serif;
 }
 strong {
-  font:
-    600 1.27em Georgia,
-    serif;
-  color: #ffdf9e;
+  font: 600 1.18em var(--m-serif);
+  color: var(--m-title);
 }
 small {
-  color: #efdbb7;
+  color: var(--m-dim);
 }
 .location,
 .conditions,
@@ -1639,6 +1643,11 @@ small {
 .helm {
   display: grid;
   gap: 0.32em;
+}
+.captain-plate {
+  position: absolute;
+  top: 0.8em;
+  left: 0.8em;
 }
 .location {
   top: 1em;
@@ -1650,10 +1659,10 @@ small {
   margin-bottom: 0.85em;
 }
 .sailing:not(.compact) .location {
-  top: 4.75em;
+  top: 9em;
   width: fit-content;
-  max-width: min(25em, 40vw);
-  padding: 0.5em 0.65em;
+  max-width: min(23em, 40vw);
+  padding: 0.6em 0.85em;
   font-size: 13px;
   gap: 0.24em;
 }
@@ -1662,31 +1671,31 @@ small {
   text-wrap: balance;
 }
 .sailing:not(.compact) .conditions {
-  padding: 0.52em;
+  padding: 5px 0.9em 5px 5px;
+  border-radius: 57px 10px 10px 57px;
   font-size: 13px;
-  width: 17.5em;
+  width: auto;
 }
 .ground-banner {
   display: flex;
   flex-direction: column;
   gap: 0.15em;
-  padding: 0.25em 0.45em;
-  border-radius: 4px;
-  background: #10323f;
-  border: 1px solid #4fa9a888;
-  font-size: 0.86em;
+  padding: 0.3em 0.55em;
+  border-left: 3px solid var(--m-sea);
+  background: #1c434a80;
+  font-size: 0.92em;
 }
 .bout-pill {
-  color: #ffda98;
-  font-weight: 600;
+  color: var(--m-title);
+  font-weight: 700;
 }
 .sighting-note {
-  color: #cdebe9;
+  color: var(--m-sea);
   font-style: italic;
 }
 .sea-log {
-  font-size: 0.85em;
-  border-top: 1px solid #ac925e55;
+  font-size: 0.9em;
+  border-top: 1px solid var(--m-line);
   padding-top: 0.35em;
 }
 .sea-log ul {
@@ -1697,14 +1706,44 @@ small {
   top: 1em;
   right: 1em;
   justify-items: center;
-  overflow: hidden;
-  padding: 0.45em;
+}
+/* A round chart in a brass ring, with its name on a plate below. */
+.sailing:not(.compact) .map {
+  gap: 0;
+  width: 178px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+}
+.sailing:not(.compact) .map canvas {
+  box-sizing: border-box;
+  width: 170px;
+  height: 170px;
+  border-radius: 50%;
+}
+.sailing:not(.compact) .map .rim {
+  position: absolute;
+  top: -7px;
+  left: -3px;
+  width: 184px;
+  height: 184px;
+  pointer-events: none;
+}
+.sailing:not(.compact) .map .plate {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 5px;
+  box-sizing: border-box;
+  width: 172px;
+  margin-top: -14px;
+  padding: 7px 10px 9px;
+  border-radius: 7px;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
 }
 .map canvas {
   cursor: crosshair;
-  width: 12em;
-  height: 7.4em;
-  border-radius: 2px;
 }
 .whereabouts {
   display: flex;
@@ -1712,8 +1751,6 @@ small {
   justify-content: space-between;
   box-sizing: border-box;
   width: 100%;
-  max-width: 12em;
-  padding: 0 0.15em;
 }
 .whereabouts > span {
   display: grid;
@@ -1726,26 +1763,32 @@ small {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.map > button {
+.map .plate > button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5em;
   width: 100%;
-  max-width: 12em;
-  padding-block: 0.3em;
-}
-kbd {
-  margin-left: 0.3em;
-  padding: 0 0.3em;
-  border: 1px solid currentColor;
-  border-radius: 3px;
-  font:
-    600 0.82em/1.35 system-ui,
-    sans-serif;
-  opacity: 0.62;
+  padding-block: 0.25em;
 }
 .quest-slot {
   position: absolute;
-  top: 214px;
+  top: 262px;
   right: 1em;
   width: 250px;
+}
+.target {
+  position: absolute;
+  z-index: 3;
+  top: max(1em, var(--slip-end, 0px) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+}
+/* Between the captain and the purse when both leave the room, else a row lower. */
+@media (max-width: 1460px) {
+  .target {
+    top: max(126px, var(--slip-end, 0px) + 8px);
+  }
 }
 /* On a phone it is one line under the captain's standing, beside the compass. */
 .compact .quest-slot {
@@ -1781,12 +1824,12 @@ kbd {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.32em;
+  gap: 7px;
 }
 .course {
   flex-wrap: wrap;
-  padding: 0 0.35em 0.3em;
-  border-bottom: 1px solid #d5b27533;
+  padding: 0 0.35em 0.4em;
+  border-bottom: 1px solid var(--m-line);
 }
 .bound {
   display: grid;
@@ -1802,17 +1845,31 @@ kbd {
   justify-content: space-between;
   gap: 0.32em;
   padding: 0.25em 0.6em;
-  font-size: 0.85em;
+  font-size: 0.92em;
 }
 .away.moves {
   flex-wrap: wrap;
-  border-left: 3px solid #ffdd97;
+  border-left: 3px solid var(--m-title);
 }
 .away.moves span {
   flex: 1 1 14em;
 }
 .readings {
-  padding: 0.25em 0.6em;
+  padding: 0 0.5em;
+}
+.sailing:not(.compact) .readings {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  font-size: 15px;
+}
+.sailing:not(.compact) .readings strong {
+  min-width: 3.3em;
+  padding: 1px 10px 2px;
+  border: 1px solid #7d5c2c;
+  border-radius: 14px;
+  background: #0a0604;
+  font-size: 17px;
+  text-align: center;
 }
 .rig-reading {
   display: flex;
@@ -1821,109 +1878,114 @@ kbd {
   gap: 0.55em;
   white-space: nowrap;
 }
-.rig-reading small {
-  color: #ffce8a;
-  font-weight: 600;
+.rig-reading > span::first-letter {
+  text-transform: uppercase;
 }
-button {
+.rig-reading small {
+  color: var(--m-bad);
+  font-weight: 700;
+}
+button:where(:not(.action-slot, .clear)) {
   font: inherit;
-  color: #ffe4ae;
-  border-radius: 4px;
-  background: #1a3745;
-  border: 1px solid #ac925e;
-  padding: 0.45em 0.75em;
+  font-weight: 700;
+  color: var(--m-title);
+  border-radius: 5px;
+  background: var(--m-raised);
+  border: 1px solid #7d5c2c;
+  box-shadow: inset 0 1px #ffffff1f;
+  padding: 0.45em 0.8em;
   cursor: pointer;
   touch-action: none;
   user-select: none;
   white-space: nowrap;
+  transition: filter var(--m-quick);
 }
 .orders button {
+  position: relative;
   flex: 1;
-  min-height: 42px;
 }
-.berth .gold {
-  color: #102633;
-  background: #ffdc95;
-  font-weight: 650;
+.sailing:not(.compact) .orders button {
+  --icon: 25px;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  width: 62px;
+  height: 54px;
+  padding: 2px;
+  background: radial-gradient(circle at 50% 28%, #35535d, #1a2d36 60%, #101d24);
+  font-size: 12px;
+  line-height: 1.1;
 }
-button:active,
-button[aria-pressed='true'] {
-  color: #102633;
-  background: #ffdc95;
+.orders .m-key {
+  position: absolute;
+  top: -5px;
+  left: -4px;
+}
+.sailing:not(.compact) .orders button:is(:first-child, :last-child) {
+  --icon: 31px;
+}
+.sailing:not(.compact) .orders button:is(:first-child) .m-key {
+  z-index: 1;
+}
+button.gold.gold,
+button:where(:not(.action-slot, .clear)):active,
+button:where(:not(.action-slot, .clear))[aria-pressed='true'],
+.sailing:not(.compact) .orders button:is(:active, [aria-pressed='true']) {
+  color: var(--m-ink);
+  border-color: #ffe9b4;
+  background: var(--m-gold);
+}
+button:focus-visible {
+  outline: 2px solid var(--m-focus);
+  outline-offset: 2px;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
 }
 @media (hover: hover) {
-  button:hover {
-    color: #102633;
-    background: #ffdc95;
+  button:where(:not(.action-slot, .clear)):hover:enabled {
+    border-color: #ffe9b4;
+    filter: brightness(1.2);
   }
 }
-.map:hover {
-  background: #193644;
-  color: #fff1d2;
-}
-@media (max-width: 1100px) and (min-height: 521px) {
+/* A narrower window: the captain, the notes and the compass keep to the left edge. */
+@media (max-width: 960px) and (min-height: 521px) {
   .sailing:not(.compact) .tools {
     display: flex;
     flex-direction: column;
     align-items: flex-start;
     gap: 0.6em;
-    padding: 1em;
+    padding: 0.8em;
   }
-  .sailing:not(.compact) :is(.location, .conditions) {
+  .sailing:not(.compact) :is(.captain-plate, .location, .conditions) {
     position: static;
+  }
+  .target {
+    top: 74px;
+    right: 208px;
+    left: auto;
+    transform: none;
+  }
+}
+/* A short one: the goal stands beside the small chart, not between it and the action bar. */
+@media (max-width: 1180px) and (max-height: 660px) {
+  .sailing:not(.compact) .quest-slot {
+    top: 72px;
+    right: 208px;
+    width: 230px;
+  }
+  .target {
+    top: 214px;
   }
 }
 @media (max-width: 870px) {
-  .sailing {
-    font-size: 12px;
-  }
   .location {
     max-width: min(16em, var(--safe-width) - 14em);
     overflow-wrap: anywhere;
   }
   .location button {
     white-space: normal;
-  }
-  .map canvas {
-    width: 8em;
-    height: 6.5em;
-  }
-  .online:not(.compact) .tools {
-    padding-top: 3em;
-  }
-  .online .map {
-    top: 3em;
-  }
-  .orders button {
-    padding: 0.4em 0.5em;
-  }
-}
-@media (min-width: 480px) and (max-height: 520px) {
-  .sailing {
-    font-size: 11px;
-  }
-  .conditions,
-  .online .conditions {
-    left: calc(50% + 1.65em);
-    top: 1em;
-    bottom: auto;
-    transform: translateX(-50%);
-  }
-  .online .conditions {
-    top: 3em;
-  }
-  .location {
-    max-width: calc(50% - 11.5em);
-  }
-  .helm {
-    bottom: 0.45em;
-  }
-  .orders button {
-    min-height: 35px;
-  }
-  .conditions {
-    padding: 0.4em;
-    gap: 0;
   }
 }
 </style>
@@ -1937,7 +1999,7 @@ button[aria-pressed='true'] {
   display: grid;
   grid-template-rows: 1fr auto auto;
   justify-items: center;
-  gap: 6px;
+  gap: 10px;
 }
 /* A tablet on its side has its thumb controls in two pods: the hint stands under the gold actions. */
 @media (orientation: landscape) and (min-width: 540px) {
@@ -1959,7 +2021,9 @@ button[aria-pressed='true'] {
   position: static;
   transform: none;
   min-width: 340px;
-  max-width: min(27em, 100% - 32px);
+  max-width: min(30em, 100% - 32px);
+  padding: 9px 12px 12px;
+  gap: 7px;
 }
 /* The course or the quay orders share one row with their buttons. */
 .sailing:not(.compact) .helm:has(.berth, .course) {

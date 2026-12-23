@@ -68,111 +68,149 @@ defineExpose({ open });
 </script>
 <template>
   <button v-if="!externalButton" type="button" aria-haspopup="dialog" @click="open">Bank</button>
-  <dialog ref="dialog" aria-label="Fleet bank" @cancel="busy && $event.preventDefault()" @close="emit('open', false)">
-    <button class="close" :disabled="busy" @click="dialog?.close()">Close bank</button>
-    <h2>Fleet bank</h2>
-    <p role="status">{{ busy ? 'Checking the ledger…' : notice }}</p>
-    <template v-if="statement">
-      <p>
-        Bank <strong>{{ silver(statement.balanceMinor) }}</strong> · Purse
-        <strong>{{ silver(statement.purseMinor) }}</strong> aboard. Pirates can demand a share when you sail.
-      </p>
-      <label
-        >Amount in silver
-        <input
-          v-model.trim="amount"
-          inputmode="decimal"
-          maxlength="14"
-          :disabled="busy || !!pending"
-          placeholder="0.00"
-      /></label>
-      <p>
-        Withdrawal fee ({{ statement.withdrawFeeBp / 100 }}%) {{ silver(fee) }} · Total debit {{ silver(minor + fee) }}
-      </p>
-      <div v-if="!pending">
-        <button :disabled="busy || !epoch || !minor || minor > statement.purseMinor" @click="refresh('deposit')">
-          Deposit
-        </button>
-        <button
-          :disabled="busy || !epoch || !minor || minor + fee > statement.balanceMinor"
-          @click="refresh('withdraw')"
-        >
-          Withdraw
-        </button>
-      </div>
-      <h3>Recent movements</h3>
-      <p v-if="!statement.recent.length">No movements yet.</p>
-      <ol>
-        <li v-for="(line, i) in statement.recent" :key="i">
-          {{ age(Date.parse(line.created_at.replace(' ', 'T') + 'Z')) }} · {{ line.captain }} ·
-          {{
-            line.counterparty === 'sink:fee'
-              ? 'Fee'
-              : line.counterparty === 'sink:commission'
-                ? 'Commission'
-                : line.delta > 0
-                  ? 'Deposit'
-                  : 'Withdrawal'
-          }}
-          {{ silver(line.delta) }}
-        </li>
-      </ol>
-    </template>
-    <button :disabled="busy" @click="refresh()">{{ pending ? 'Retry transfer' : 'Refresh' }}</button>
+  <dialog
+    ref="dialog"
+    class="m-window"
+    aria-label="Fleet bank"
+    @cancel="busy && $event.preventDefault()"
+    @close="emit('open', false)"
+  >
+    <header>
+      <h2>Fleet bank</h2>
+      <button :disabled="busy" @click="dialog?.close()">Close bank</button>
+    </header>
+    <div class="m-paper m-sheet sheet">
+      <p role="status">{{ busy ? 'Checking the ledger…' : notice }}</p>
+      <template v-if="statement">
+        <dl class="accounts">
+          <div>
+            <dt>Bank{{ ' ' }}</dt>
+            <dd>{{ silver(statement.balanceMinor) }}</dd>
+          </div>
+          <div>
+            <dt>Purse{{ ' ' }}</dt>
+            <dd>{{ silver(statement.purseMinor) }}</dd>
+          </div>
+        </dl>
+        <p>Pirates can demand a share of the purse at sea, never of the bank.</p>
+        <label
+          >Amount in silver
+          <input
+            v-model.trim="amount"
+            inputmode="decimal"
+            maxlength="14"
+            :disabled="busy || !!pending"
+            placeholder="0.00"
+        /></label>
+        <p>
+          Withdrawal fee ({{ statement.withdrawFeeBp / 100 }}%) {{ silver(fee) }} · Total debit
+          {{ silver(minor + fee) }}
+        </p>
+        <div v-if="!pending" class="orders">
+          <button
+            class="m-primary"
+            :disabled="busy || !epoch || !minor || minor > statement.purseMinor"
+            @click="refresh('deposit')"
+          >
+            Deposit
+          </button>
+          <button
+            :disabled="busy || !epoch || !minor || minor + fee > statement.balanceMinor"
+            @click="refresh('withdraw')"
+          >
+            Withdraw
+          </button>
+        </div>
+        <h3>Recent movements</h3>
+        <p v-if="!statement.recent.length">No movements yet.</p>
+        <ol>
+          <li v-for="(line, i) in statement.recent" :key="i">
+            <span
+              >{{
+                line.counterparty === 'sink:fee'
+                  ? 'Fee'
+                  : line.counterparty === 'sink:commission'
+                    ? 'Commission'
+                    : line.delta > 0
+                      ? 'Deposit'
+                      : 'Withdrawal'
+              }}{{ ' ' }}</span
+            >
+            <b :class="{ out: line.delta < 0 }">{{ silver(line.delta) }}</b>
+            <small>{{ line.captain }} · {{ age(Date.parse(line.created_at.replace(' ', 'T') + 'Z')) }}</small>
+          </li>
+        </ol>
+      </template>
+      <button :disabled="busy" @click="refresh()">{{ pending ? 'Retry transfer' : 'Refresh' }}</button>
+    </div>
   </dialog>
 </template>
 <style scoped>
-dialog {
-  color: #fff4d6;
-  background: #102633;
-  border: 1px solid #b99661;
-  border-radius: 0.5rem;
-  width: min(30rem, 85vw);
-  max-height: 80dvh;
-  pointer-events: auto;
-  text-align: left;
-  font:
-    1rem/1.45 Georgia,
-    serif;
-  white-space: normal;
+.sheet {
+  display: grid;
+  gap: 0.7em;
 }
-dialog::backdrop {
-  background: #041923aa;
+.sheet > * {
+  margin: 0;
 }
-h2,
-h3,
-strong {
-  color: #ffda98;
+.accounts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6em;
 }
-.close {
-  float: right;
+.accounts div {
+  padding: 0.55em 0.8em;
+  border: 1px solid var(--m-line);
+  border-radius: 4px;
+  background: var(--m-deep);
 }
-input,
-button {
-  border: 1px solid #b99661;
-  border-radius: 0.35rem;
-  padding: 0.55rem;
-  font: inherit;
+.accounts :is(dt, dd) {
+  margin: 0;
+}
+.accounts dt {
+  color: var(--m-dim);
+  font-size: 0.9em;
+}
+.accounts dd {
+  color: var(--m-title);
+  font: 600 1.25em/1.3 var(--m-serif);
+}
+label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8em;
+  font-weight: 700;
 }
 input {
-  width: 8em;
-  background: #fff4d6;
-  color: #102633;
+  width: 9em;
+  text-align: right;
 }
-button {
-  background: #143645;
-  color: #fff4d6;
-  cursor: pointer;
-}
-button + button {
-  margin-left: 0.5rem;
-}
-button:disabled {
-  opacity: 0.55;
-  cursor: default;
+.orders {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6em;
 }
 ol {
-  padding-left: 1.4rem;
-  font-size: 0.94rem;
+  display: grid;
+  gap: 1px;
+  padding: 0;
+  list-style: none;
+}
+li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 0.8em;
+  padding: 0.35em 0;
+  border-bottom: 1px dotted var(--m-line);
+}
+li b {
+  color: var(--m-good);
+}
+li b.out {
+  color: var(--m-bad);
+}
+li small {
+  grid-column: 1 / -1;
 }
 </style>

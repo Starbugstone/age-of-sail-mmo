@@ -4,6 +4,9 @@ import { bindWaterInput, LONG_PRESS_MS } from './waterInput';
 // Plain Node cannot load the components beside the gesture in @aos/ui.
 vi.mock('../../../packages/ui/src/ChartCanvas.vue', () => ({ default: {} }));
 vi.mock('../../../packages/ui/src/CompassRose.vue', () => ({ default: {} }));
+vi.mock('../../../packages/ui/src/ActionSlot.vue', () => ({ default: {} }));
+vi.mock('../../../packages/ui/src/HelpNote.vue', () => ({ default: {} }));
+vi.mock('../../../packages/ui/src/UiIcon.vue', () => ({ default: {} }));
 
 const pointer = (type: string, x: number, y: number, timeStamp: number, extra: Record<string, unknown> = {}) => {
   const event = new Event(type);

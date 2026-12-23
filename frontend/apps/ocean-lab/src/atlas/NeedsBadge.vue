@@ -24,7 +24,7 @@ defineProps<{ state: OutpostNews['state'] }>();
   flex: none;
   width: 14px;
   height: 14px;
-  fill: #fbf0d0;
+  fill: var(--m-text);
   stroke: #4a3a22;
   stroke-width: 1.2;
   stroke-linecap: round;
@@ -40,10 +40,10 @@ defineProps<{ state: OutpostNews['state'] }>();
 }
 .needs.short {
   fill: #a13d1c;
-  stroke: #fff4dc;
+  stroke: var(--m-text);
 }
 .needs.stocked {
-  fill: #1d6668;
-  stroke: #fff4dc;
+  fill: var(--m-ink);
+  stroke: var(--m-text);
 }
 </style>

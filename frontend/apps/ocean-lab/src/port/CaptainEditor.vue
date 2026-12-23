@@ -141,11 +141,12 @@ onBeforeUnmount(() => resize.disconnect());
   max-height: min(88%, 100% - 2em - 1rem);
   display: flex;
   flex-direction: column;
-  background: #112634f5;
-  color: var(--hud-ink);
-  border: 1px solid var(--hud-border);
-  border-radius: 0.5em;
-  box-shadow: 0 0.4em 2em #08142277;
+  background: var(--m-panel);
+  color: var(--m-text);
+  border-radius: 10px;
+  box-shadow:
+    var(--m-frame),
+    0 0.4em 2em #000a;
 }
 /* Keep the view switch and both actions reachable while scrolling the wardrobe. */
 h2,
@@ -162,10 +163,8 @@ footer {
   scroll-padding-block: 4px;
 }
 h2 {
-  font:
-    600 1.4em Georgia,
-    serif;
-  color: var(--hud-gold);
+  font: 600 1.4em var(--m-serif);
+  color: var(--m-title);
   margin: 0;
 }
 .preview,
@@ -185,7 +184,7 @@ h2 {
   min-height: 40px;
 }
 .preview svg {
-  color: var(--hud-gold);
+  color: var(--m-title);
 }
 fieldset {
   border: none;
@@ -202,15 +201,15 @@ legend {
   grid-template-columns: repeat(2, 1fr);
 }
 .figure button[aria-pressed='true'] {
-  color: #ffda98;
-  background: #294354;
+  color: var(--m-title);
+  background: var(--m-raised);
 }
 .outfit fieldset button {
   padding: 3px;
   height: 40px;
 }
 .outfit fieldset button[aria-pressed='true'] {
-  border: 2px solid #ffdf97;
+  border: 2px solid var(--m-title);
 }
 legend b {
   font-weight: normal;
@@ -243,14 +242,14 @@ label {
 }
 footer {
   padding-top: 0.6em;
-  background: #112634;
+  background: var(--m-panel);
 }
 footer button {
   min-height: 42px;
 }
 .outfit button[type='submit'] {
-  background: #ffda98;
-  color: #112634;
+  background: var(--m-gold);
+  color: var(--m-ink);
   font-weight: 600;
 }
 @media (max-width: 680px), (max-height: 500px) {
@@ -281,7 +280,7 @@ footer button {
   }
   legend b {
     display: block;
-    color: var(--hud-gold);
+    color: var(--m-title);
   }
   .outfit fieldset button {
     min-width: 0;
