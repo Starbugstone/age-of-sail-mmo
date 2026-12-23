@@ -81,6 +81,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [API and data model](docs/api.md)
 - [Chart pins](docs/chart-pins.md)
 - [The captain's log](docs/captains-log.md)
+- [Stories](docs/stories.md)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)
 - [Game client: code layout and ownership](docs/client.md)

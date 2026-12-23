@@ -6,6 +6,8 @@ A story, a list of goals and a record of what a captain has seen. It opens with 
 - **Discoveries.** Great ports, their landmarks, 70 places of note and nine sea creatures, each with a drawing, the date and the nearest port. Each coast shows how much of it has been seen.
 - **Honours.** Renown from goals and discoveries gives a rank from Deckhand to Admiral. Goals of one path earn its pennant and titles.
 
+The log also carries the captain's [stories](stories.md): a page of tales, and one for what the ship wears.
+
 Nothing in the log gates content. It pays no silver, cargo or standing, and no other rule reads it, so finishing a goal never changes the economy.
 
 ## Rules

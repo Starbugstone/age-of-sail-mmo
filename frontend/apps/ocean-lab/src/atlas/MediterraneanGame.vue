@@ -849,6 +849,7 @@ onMounted(async () => {
     const { sail } = await import('./sailing').catch((cause: unknown) => {
       throw new Error('Part of the game could not be downloaded. Check the connection and reload.', { cause });
     });
+    const shot = capturing ? captureShot(params, online) : null;
     game = await sail(
       canvas,
       online,
@@ -890,10 +891,10 @@ onMounted(async () => {
       store,
       // Offline voyages are for registered captains; a guest's courses stay local.
       online && !guest,
-      capturing ? captureShot(params, online) : null,
+      shot,
     );
     void outfit.then(dress);
-    game.turnOut(shipDressed.value);
+    game.turnOut(shot?.dress || shipDressed.value);
     canvas.focus();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
