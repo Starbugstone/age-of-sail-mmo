@@ -32,24 +32,26 @@
     {
       "kind": "prayer-hall",
       "name": "Atiq Mosque",
-      "at": [-160, 90],
-      "size": 1.05,
+      "at": [-150, 120],
+      "size": 1.45,
       "domes": 7,
       "count": 1,
       "tower": "eight",
-      "high": 38,
+      "high": 58,
       "wall": "#faf4e4",
-      "roof": "#4a8f7e"
+      "roof": "#4a8f7e",
+      "crag": 6
     },
     {
       "kind": "castle",
       "name": "Ottoman fort of Benghazi",
-      "at": [165, 60],
-      "size": 1.05,
+      "at": [185, 90],
+      "size": 1.45,
       "count": 4,
-      "wall": "#e3c893",
+      "wall": "#e0b478",
       "tower": "square",
-      "high": 24
+      "high": 34,
+      "crag": 8
     },
     {
       "kind": "palms",
@@ -69,10 +71,17 @@
       "kind": "domes",
       "name": "Tombs of the holy men",
       "at": [70, 210],
-      "count": 4,
-      "size": 0.9,
+      "count": 5,
+      "size": 1.25,
       "wall": "#fbf7ea",
       "roof": "#fbf7ea"
+    },
+    {
+      "kind": "columns",
+      "name": "Columns of Berenice",
+      "at": [350, 150],
+      "count": 6,
+      "high": 17
     }
   ],
   "quay": "Date Palm Landing",

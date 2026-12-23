@@ -130,7 +130,7 @@ const vertexSource = `precision highp float;
     if(kind<.5){
       // Never smaller than a point of light, however far.
       float waver=1.+.06*sin(now*5.3+seed*40.)+.04*sin(now*11.9+seed*70.);
-      span=vec2(size*waver*max(13.,.0135*range));
+      span=vec2(waver*max(size*max(13.,.0135*range),.0052*range));
       strength*=night*haze*max(0.,1.-pow(range/15000.,3.));
       p+=toEye*min(4.*min(1.,size*2.),range/3.)/range;
     } else if(kind<1.5){

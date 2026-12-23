@@ -127,7 +127,7 @@ const glsl = {
       vec4 art=texture(facadePaint,vec3(bayUV.xy,layer));
       baseColor.rgb=mix(baseColor.rgb,art.rgb*(.86+.14*baseColor.g),art.a);
       // Lanterns and open doors warm the foot of every wall along the street.
-      facadeGlow=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.40*exp(-max(0.,street)*.24);
+      facadeGlow=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*exp(-max(0.,street)*.18);
       if(lit>.01){
         float lamp=texture(facadeLights,vec3(bayUV.xy,layer)).r;
         // Far off a window is smaller than a pixel, and still the brightest thing in it.
