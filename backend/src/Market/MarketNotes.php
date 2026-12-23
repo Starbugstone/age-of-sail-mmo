@@ -11,6 +11,7 @@ use App\Economy\CommandKey;
 use App\Faction\SignalRules;
 use App\Faction\SignalService;
 use App\Movement\MovementService;
+use App\World\SharedData;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Clock\ClockInterface;
@@ -28,7 +29,9 @@ final class MarketNotes
 
     public function __construct(string $sharedDataDir, private readonly Connection $db, private readonly SignalService $signals, private readonly SignalRules $factions, private readonly CaptainStore $captains, private readonly MovementService $movement, private readonly MarketService $market, private readonly MarketBook $book, private readonly AuditLog $audit, private readonly MarketActivity $activity, private readonly ClockInterface $clock)
     {
-        $this->rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-book.json'), true, 8, JSON_THROW_ON_ERROR);
+        /** @var array{noteMaxPriceMinor:int,notesSoldPerDay:int,notesBoughtPerDay:int} $rules */
+        $rules = SharedData::json($sharedDataDir.'/economy/market-book.json');
+        $this->rules = $rules;
     }
 
     /** @return list<Offer> */

@@ -252,7 +252,7 @@ final class SeaEncounter
             // Read the same bounded, unlocked traffic snapshot as a helm order.
             $plans = [];
             $pose = $plan->evaluate($now);
-            foreach ($this->movement->contactPlans($plan->sceneId, $now, $plan->actorId, false) as $nearby) {
+            foreach ($this->movement->contactPlans($plan->sceneId, $now, $plan->actorId, false, $pose, 400) as $nearby) {
                 $other = $nearby['plan']->evaluate($now);
                 if (hypot($pose->x - $other->x, $pose->z - $other->z) < 400) {
                     $plans[] = $nearby['plan'];

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Kraken;
 
 use App\Movement\Json;
+use App\World\SharedData;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
@@ -26,10 +27,16 @@ final class Schedule
 
     public function __construct(string $sharedDataDir, #[Autowire('%env(MARKET_EVENT_SEED)%')] private readonly string $seed = '')
     {
-        $this->rules = json_decode((string) file_get_contents($sharedDataDir.'/pve/kraken-online.json'), true, flags: JSON_THROW_ON_ERROR);
-        $this->fight = json_decode((string) file_get_contents($sharedDataDir.'/pve/kraken.json'), true, flags: JSON_THROW_ON_ERROR);
-        $this->gunnery = json_decode((string) file_get_contents($sharedDataDir.'/pve/gunnery.json'), true, flags: JSON_THROW_ON_ERROR);
-        $this->groundScale = Json::float(Json::decode((string) file_get_contents($sharedDataDir.'/sailing/voyage.json'))['groundScale']);
+        /** @var array{periodMs:int,durationMs:int,announceLeadMs:int,rumourRadiusM:int,encounterPollMs:int,maxParticipants:int,maxFightMs:int,strengthPerExtra:int,rewardSilver:int,rewardPerExtraSilver:int,roundsPerPair:int,areas:non-empty-list<Area>} $rules */
+        $rules = SharedData::json($sharedDataDir.'/pve/kraken-online.json');
+        $this->rules = $rules;
+        /** @var array{choreography:array{cycleMs:int,impactMs:int,plungeMs:int,exposedMs:int,diveMs:int,wrist:array{x:float,z:float}},strength:int,clearanceM:int,escapeRadiusM:int,ship:array{hull:int,repairs:int,patch:int,repairSec:int,braceSec:int,braceRecoverySec:int},attacks:array<string,array{warningSec:int,damage:int,radiusM:int}>,gripSec:int,fury:array{threshold:float,extraDamage:int,shorterWarningSec:int}} $fight */
+        $fight = SharedData::json($sharedDataDir.'/pve/kraken.json');
+        $this->fight = $fight;
+        /** @var array{layDegrees:int,rippleSec:float,flightMps:int} $gunnery */
+        $gunnery = SharedData::json($sharedDataDir.'/pve/gunnery.json');
+        $this->gunnery = $gunnery;
+        $this->groundScale = Json::float(SharedData::json($sharedDataDir.'/sailing/voyage.json')['groundScale']);
         $r = $this->rules;
         if ($r['maxParticipants'] < 1 || $r['maxParticipants'] > 12 || $r['maxFightMs'] < 30000 || $r['maxFightMs'] > 1200000
             || $r['encounterPollMs'] < 1000 || $r['encounterPollMs'] > 2000 || $r['roundsPerPair'] < 4

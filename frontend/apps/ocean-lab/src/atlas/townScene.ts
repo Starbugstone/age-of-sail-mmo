@@ -1,7 +1,7 @@
 import { sunlight } from './sun';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { Scene } from '@babylonjs/core/scene';
+import type { Scene } from '@babylonjs/core/scene';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
@@ -16,6 +16,7 @@ import { townArt } from './townArt';
 import { paintFacades, torchlight } from './facadeMaterial';
 import { fillLight } from './townStyles';
 import { harbourWater } from '../port/artWater';
+import { closeVisit, openVisit } from '../port/visitScene';
 import { townPlan } from './town';
 import type { Town } from './chart';
 import { loadLabShip } from '../modelAssets';
@@ -82,7 +83,7 @@ export function preview(
   utcNow: () => number = Date.now,
 ) {
   const engine = new Engine(canvas, true, { stencil: true }, false);
-  const scene = new Scene(engine);
+  const scene = openVisit(engine);
   const camera = new FreeCamera('Visitor', Vector3.Zero(), scene);
   camera.minZ = 0.08;
   camera.maxZ = 30000;
@@ -184,8 +185,7 @@ export function preview(
       water.dispose();
       shadows.dispose();
       sky.dispose();
-      scene.dispose();
-      engine.dispose();
+      closeVisit(scene);
     },
   };
 }

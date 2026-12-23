@@ -6,6 +6,20 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — Small answers and less server work
+
+The maintainer asked for client-server calls as small as possible, no duplicate code, and the least server work that keeps security and play intact. The choices below follow from that request. [Measurements and estimate](hosting-estimate.md)
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Movement polls | The tab names what it holds and gets [only the changed parts](movement-sync.md#small-answers). Parts are named by their content. A numbered cursor was the alternative. | The server stores nothing per tab. A lost answer is recovered by asking for everything. Six characters per ship held go up with each poll. |
+| Poll rate | [6 s in quiet water](movement-sync.md#quiet-water), 3 s with any ship within 5 km, 1 s in a fight. | Half the calls of a lone ship. Nothing in view is updated less often. |
+| Reads that repeat | [ETag and 304](api.md#unchanged-answers), kept in the tab's memory. The browser's disk cache was the alternative. | No private answer stays on a shared computer. The server still computes the answer. |
+| Market moves | No longer polled. | The server has kept that list empty since prices became the fleet's own knowledge. |
+| Definitions in `shared/data` | Decoded once per release into [PHP files that OPcache holds](deployment.md#what-the-server-keeps-ready). | No Redis, APCu or extra service. The first request after a release builds them. |
+| Sessions | [Written when they change](../backend/README.md#sessions-and-csrf), at most every two minutes in use. | A poll writes nothing. An idle session ends up to two minutes sooner than before. |
+| Compression | Apache compresses JSON, scripts, styles and SVG with Brotli, else deflate. | Costs a little CPU per answer and saves most of a market or arrivals answer. |
+
 ## 2026-12-22 — Forts take provisions
 
 The maintainer came across a fort with nothing to do there and asked to dock and sell food to such places across the map. They have nothing to sell in return. The details below are implementation choices.
@@ -727,3 +741,9 @@ The maintainer asked for shores with real waves and a bow that throws a splash. 
 ## 2026-12-23 · Windows are painted, crowds are one draw
 
 The maintainer asked for three times the richness in the towns at the same frame rate. Window geometry could not give it: a town already used its vertex budget. A wall now names a picture in its spare vertex byte and one array texture holds all the fronts, so shutters, balconies, washing and lamplight cost no triangles. Figures, boats and birds share one draw call and move in the vertex shader, as do lamps and smoke. The cost is a 0.76 MB download, up to 22 MB of texture memory on Medium and High and 6 MB on Low, and windows without depth when seen from a few metres. We accepted turning lighthouse beams although they came later than the period. See [painted fronts and living quays](mediterranean.md#painted-fronts-and-living-quays).
+
+## 2026-12-23 · The helm first, everything else behind it
+
+One script held the whole game, so a player waited for the chart, the market and every town before the first screen. The start is now [split by what it needs first](client.md#loading), and the rest follows in idle time once the helm is ready. We chose a few named files over many small ones: a browser fetches them side by side, a returning player keeps the engine and the charts across releases, and a tab left open across a release already holds what it needs to dock. Models are gzipped in the build instead of by the host, because GitHub Pages and the shared host both send `.glb` files as they are. We left out a service worker. It would save the same downloads as the cache headers and could keep a player on an old release.
+
+When neither a softer picture nor a simpler preset lets a machine keep up, automatic graphics [hold an even 30 frames a second](client.md#frame-pacing). The cost is that a machine able to reach 45 shows 30. The maintainer asked for motion that looks fluid, and an uneven rate shows as judder in every swell.

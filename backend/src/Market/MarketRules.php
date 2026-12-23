@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Market;
 
+use App\World\SharedData;
+
 /**
  * @phpstan-type Line array{target:int,value:int,flow:int,swing:int,cause?:string,bonusMinor?:int,substituteBp?:int,residentReserve?:int}
  *
@@ -26,18 +28,23 @@ final class MarketRules
      * recovery rate far below the default): the projection then starts at most this many ticks back.
      */
     public const MAX_CATCHUP_TICKS = 1440;
+    /** Every definition that moves a price or a listing. */
+    private const SOURCES = [
+        'economy/coastal-markets.json', 'economy/commodities.json', 'economy/goods.json', 'economy/port-goods.json', 'economy/market-events.json',
+        'economy/market-regions.json', 'economy/lab-trade.json', 'world/mediterranean/fishing-boats.json', 'world/mediterranean/fishing-grounds.json',
+    ];
     /** @var Rules */
     private array $rules;
     /** @var array<string,int> */
-    private array $mass = [];
+    private array $mass;
     /** @var array<string,string> */
-    private array $names = [];
+    private array $names;
     /** @var array<string,string> ground kind to cargo id */
-    private array $catches = ['reef' => 'fresh-fish'];
+    private array $catches;
     /** @var array<string,int> extra soldi per crate, only for caught cargo */
-    private array $bonuses = [];
+    private array $bonuses;
     /** @var array<string,Good> speciality and luxury goods, in catalogue order after the staples */
-    private array $goods = [];
+    private array $goods;
     /** @var array<string,Trade> */
     private array $towns;
     /** @var array<int,array<int,int>> units by route and call kind */
@@ -58,47 +65,58 @@ final class MarketRules
      */
     public function __construct(string $sharedDataDir, ?int $marketEventSeed = null, bool $marketEvents = true)
     {
-        /** @var Rules $rules */
-        $rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/coastal-markets.json'), true, 32, \JSON_THROW_ON_ERROR);
-        $this->rules = $rules;
+        $files = array_map(static fn (string $file): string => $sharedDataDir.'/'.$file, self::SOURCES);
+        ['rules' => $this->rules, 'mass' => $this->mass, 'names' => $this->names, 'catches' => $this->catches, 'bonuses' => $this->bonuses, 'goods' => $this->goods,
+            'towns' => $this->towns, 'freight' => $this->freight, 'produceBias' => $this->produceBias, 'wantBias' => $this->wantBias, 'digest' => $digest] = SharedData::compiled('market-rules', $files, static fn (): array => self::read($sharedDataDir, $files));
         $this->boats = new FishingBoats($sharedDataDir, new \App\Movement\MovementData($sharedDataDir));
+        $this->events = new RegionalEvents($sharedDataDir, $marketEventSeed, $marketEvents);
+        $this->version = substr(md5($digest.($marketEventSeed ?? 'public').($marketEvents ? '' : 'calm')), 0, 12);
+    }
+
+    /**
+     * @param list<string> $files every source, whose text decides the version
+     *
+     * @return array{rules:Rules,mass:array<string,int>,names:array<string,string>,catches:array<string,string>,bonuses:array<string,int>,goods:array<string,Good>,towns:array<string,Trade>,freight:array<int,array<int,int>>,produceBias:int,wantBias:int,digest:string}
+     */
+    private static function read(string $dir, array $files): array
+    {
+        /** @var Rules $rules */
+        $rules = SharedData::json($dir.'/economy/coastal-markets.json');
         /** @var array{commodities:list<array{id:string,name:string,unitMassKg:int}>,offshoreCatches:array<string,array{id:string,name:string,bonusMinor:int}>} $data */
-        $data = json_decode((string) file_get_contents($sharedDataDir.'/economy/commodities.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $data = SharedData::json($dir.'/economy/commodities.json');
+        $mass = $names = $listed = $bonuses = [];
+        $catches = ['reef' => 'fresh-fish'];
         foreach ($data['commodities'] as $c) {
-            $this->mass[$c['id']] = $c['unitMassKg'];
-            $this->names[$c['id']] = $c['name'];
+            $mass[$c['id']] = $c['unitMassKg'];
+            $names[$c['id']] = $c['name'];
         }
-        $catalogue = (string) file_get_contents($sharedDataDir.'/economy/goods.json');
-        $table = (string) file_get_contents($sharedDataDir.'/economy/port-goods.json');
         /** @var array{produceBias:int,wantBias:int,goods:list<Good>} $goods */
-        $goods = json_decode($catalogue, true, 32, \JSON_THROW_ON_ERROR);
+        $goods = SharedData::json($dir.'/economy/goods.json');
         foreach ($goods['goods'] as $good) {
-            $this->goods[$good['id']] = $good;
-            $this->mass[$good['id']] = $good['unitMassKg'];
-            $this->names[$good['id']] = $good['name'];
+            $listed[$good['id']] = $good;
+            $mass[$good['id']] = $good['unitMassKg'];
+            $names[$good['id']] = $good['name'];
         }
         $previous = 0;
         foreach (['bank', 'shoal', 'trolling-lane', 'lamp'] as $kind) {
             $catch = $data['offshoreCatches'][$kind];
             $id = $catch['id'];
-            if (isset($this->mass[$id]) || $catch['bonusMinor'] <= $previous) {
+            if (isset($mass[$id]) || $catch['bonusMinor'] <= $previous) {
                 throw new \LogicException('Each harder ground needs a distinct catch and a larger sale bonus.');
             }
-            $this->catches[$kind] = $id;
-            $this->mass[$id] = $this->mass['fresh-fish'];
-            $this->names[$id] = $catch['name'];
-            $previous = $this->bonuses[$id] = $catch['bonusMinor'];
+            $catches[$kind] = $id;
+            $mass[$id] = $mass['fresh-fish'];
+            $names[$id] = $catch['name'];
+            $previous = $bonuses[$id] = $catch['bonusMinor'];
         }
-        $this->produceBias = $goods['produceBias'];
-        $this->wantBias = $goods['wantBias'];
         /** @var array{towns:array<string,Trade>,freight:array<int,array<int,int>>} $ports */
-        $ports = json_decode($table, true, 32, \JSON_THROW_ON_ERROR);
-        $this->towns = $ports['towns'];
-        $this->freight = $ports['freight'];
-        $events = (string) file_get_contents($sharedDataDir.'/economy/market-events.json').file_get_contents($sharedDataDir.'/economy/market-regions.json');
-        $this->events = new RegionalEvents($sharedDataDir, $marketEventSeed, $marketEvents);
-        $routes = file_get_contents($sharedDataDir.'/world/mediterranean/fishing-boats.json').file_get_contents($sharedDataDir.'/world/mediterranean/fishing-grounds.json').file_get_contents($sharedDataDir.'/economy/lab-trade.json');
-        $this->version = substr(md5($routes.json_encode($data['offshoreCatches'], \JSON_THROW_ON_ERROR).$catalogue.$table.$events.json_encode($this->rules, \JSON_THROW_ON_ERROR).($marketEventSeed ?? 'public').($marketEvents ? '' : 'calm')), 0, 12);
+        $ports = SharedData::json($dir.'/economy/port-goods.json');
+
+        return [
+            'rules' => $rules, 'mass' => $mass, 'names' => $names, 'catches' => $catches, 'bonuses' => $bonuses, 'goods' => $listed,
+            'towns' => $ports['towns'], 'freight' => $ports['freight'], 'produceBias' => $goods['produceBias'], 'wantBias' => $goods['wantBias'],
+            'digest' => md5(implode('', array_map(static fn (string $file): string => SharedData::text($file), $files))),
+        ];
     }
 
     /** The container's factory: the schedule seed from MARKET_EVENT_SEED (see eventSeed()). */

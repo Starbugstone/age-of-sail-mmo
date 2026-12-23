@@ -6,6 +6,7 @@ namespace App\Chart;
 
 use App\Economy\InvalidInput;
 use App\Market\MarketRules;
+use App\World\SharedData;
 use App\World\WorldMap;
 use Doctrine\DBAL\Connection;
 use Psr\Clock\ClockInterface;
@@ -39,8 +40,8 @@ final class ChartPins
         private readonly ClockInterface $clock,
         string $sharedDataDir,
     ) {
-        $config = json_decode((string) file_get_contents($sharedDataDir.'/world/chart-pins.json'), true, 8, \JSON_THROW_ON_ERROR);
-        if (!\is_array($config) || !\is_int($config['limit'] ?? null) || !\is_int($config['noteLength'] ?? null) || !\is_array($config['glyphs'] ?? null)) {
+        $config = SharedData::json($sharedDataDir.'/world/chart-pins.json');
+        if (!\is_int($config['limit'] ?? null) || !\is_int($config['noteLength'] ?? null) || !\is_array($config['glyphs'] ?? null)) {
             throw new \RuntimeException('shared/data/world/chart-pins.json is not a chart pin definition.');
         }
         $this->limit = $config['limit'];

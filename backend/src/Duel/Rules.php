@@ -9,6 +9,7 @@ use App\Movement\Json;
 use App\Movement\MovementData;
 use App\Movement\Sailing;
 use App\Shipyard\Guns;
+use App\World\SharedData;
 
 /**
  * @phpstan-type Round array{station:int,dueMs:int,x:float,z:float,damage:int,hitX?:float,hitZ?:float}
@@ -29,14 +30,14 @@ final class Rules
         public readonly Guns $guns,
         public readonly MovementData $data,
     ) {
-        $this->duel = array_map(static fn (mixed $n): int => Json::int($n), Json::decode((string) file_get_contents($sharedDataDir.'/pve/duel.json')));
-        $this->npc = array_map(static fn (mixed $n): int => Json::int($n), Json::decode((string) file_get_contents($sharedDataDir.'/pve/npc-combat.json')));
+        $this->duel = array_map(static fn (mixed $n): int => Json::int($n), SharedData::json($sharedDataDir.'/pve/duel.json'));
+        $this->npc = array_map(static fn (mixed $n): int => Json::int($n), SharedData::json($sharedDataDir.'/pve/npc-combat.json'));
         if ($this->npc['decisionMs'] < $this->duel['pollMs'] || $this->npc['fightMs'] > $this->duel['fightMs']
             || $this->npc['warningMs'] < $this->npc['decisionMs'] || $this->npc['clearanceM'] >= $this->npc['engageM']
             || $this->npc['retreatHull'] >= $this->duel['hull'] || $this->npc['gunPairs'] > 4 || min($this->npc) < 1) {
             throw new \LogicException('Invalid NPC combat settings.');
         }
-        $guns = Json::decode((string) file_get_contents($sharedDataDir.'/pve/gunnery.json'));
+        $guns = SharedData::json($sharedDataDir.'/pve/gunnery.json');
         $this->gunnery = [
             'layDegrees' => Json::int($guns['layDegrees']),
             'rippleSec' => Json::float($guns['rippleSec']),

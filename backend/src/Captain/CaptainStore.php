@@ -7,8 +7,10 @@ namespace App\Captain;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
 use App\Economy\FleetBank;
+use App\Market\MarketBook;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
  * DBAL access to captain, captain_cargo and captain_ship_item. An account may have several
@@ -23,7 +25,8 @@ final class CaptainStore
 {
     private const DATETIME = 'Y-m-d H:i:s';
 
-    public function __construct(private readonly Connection $db, private readonly ?\App\Market\MarketBook $book = null)
+    /** @param (\Closure(): MarketBook)|null $book built only for a new captain, since every call reads captains */
+    public function __construct(private readonly Connection $db, #[AutowireServiceClosure(MarketBook::class)] private readonly ?\Closure $book = null)
     {
     }
 
@@ -262,10 +265,11 @@ final class CaptainStore
         );
         $id = (int) $this->db->lastInsertId();
         if (null !== $homePort && null !== $this->book) {
-            $ports = $this->book->seeds($homePort);
+            $book = ($this->book)();
+            $ports = $book->seeds($homePort);
             sort($ports);
             foreach ($ports as $port) {
-                $this->book->observe($userId, $port, (int) $now->format('Uv'), 'seeded');
+                $book->observe($userId, $port, (int) $now->format('Uv'), 'seeded');
             }
         }
         $this->db->executeStatement('UPDATE user_account SET active_captain_id = ? WHERE id = ?', [$id, $userId]);
