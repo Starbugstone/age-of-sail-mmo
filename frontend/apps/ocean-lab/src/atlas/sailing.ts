@@ -37,7 +37,7 @@ import type {
 import { heldMotion, sharedSea } from './onlineKraken/scene';
 import { duelScene } from './duel/scene';
 import { PatrolFleet } from './duel/patrol';
-import { createBoilHeard, createSeaAudio, hearBoils, type SeaAudio } from '@aos/audio';
+import { createSeaAudio, type SeaAudio } from '@aos/audio';
 import { createEnvironment, createOcean, createBuoyancy, SurfacePulses } from '@aos/ocean';
 import {
   FIXED_STEP_SEC,
@@ -97,6 +97,7 @@ import {
 } from './fishing';
 import {
   createSeaSightings,
+  gullsOverNets,
   mediterraneanWildlifeEvents,
   wildlifeConditions,
   type SeaSighting,
@@ -116,6 +117,8 @@ import {
   type Company,
 } from './company/companyRules';
 import { readSoloCompany } from './company/soloCompany';
+import { createSeaFinds } from './seaFinds';
+import { createSeaSound } from './seaSound';
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
 import { gunPairs, armamentKg } from './armament';
 import { fittedBrig, savedRefits, type Refit } from './shipyard';
@@ -250,6 +253,7 @@ export interface SailingInspection {
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
+  finds: ReturnType<ReturnType<typeof createSeaFinds>['inspect']>;
   kraken: KrakenInspection | null;
   battle: BattleReading | null;
   gunnery: RangeReading | null;
@@ -511,7 +515,8 @@ export async function sail(
     assets: { baseUrl: assetBaseUrl + 'wildlife/' },
     fixture: false,
   });
-  const heardBoil = createBoilHeard();
+  const seaSound = createSeaSound(audio, wildlife);
+  const finds = createSeaFinds(scene, ocean.sampler, world, origin);
   let initialSightings: SeaSighting[] = [];
   if (!online) {
     try {
@@ -1671,7 +1676,10 @@ export async function sail(
       wildlifePos = { x: m.pos.x, z: m.pos.z };
       const cond = wildlifeConditions(utc, seaState, sun.hour);
       const seen = creaturesPercent(hands, msToKnots(m.speedMs));
-      const events = mediterraneanWildlifeEvents(world, m.pos, origin, utcSec, cond, seen);
+      const events = [
+        ...mediterraneanWildlifeEvents(world, m.pos, origin, utcSec, cond, seen),
+        ...gullsOverNets(fishers, origin, utcSec, cond),
+      ];
       wildlife.setEvents(events, cond, utcSec);
       const obs = sightings.observe(events, m.pos, m.headingRad, origin, utcSec, seen);
       if (obs.changed && !online && !shot) {
@@ -1684,6 +1692,18 @@ export async function sail(
     }
     if (!ui.covered()) {
       wildlife.update(ctx);
+      seaSound.frame(ctx, attitude);
+      finds.update(ctx, {
+        pos: m.pos,
+        local,
+        headingRad: m.headingRad,
+        speedMs: m.speedMs,
+        hull: ship.spec,
+        utcMs: utc,
+        solarHour: sun.hour,
+        windMs: wind.speedMs,
+        weather: environment.optics.climate.weather,
+      });
       beast?.update(ctx);
       combat?.update(ctx);
       duel?.update(ctx, utc, quality === 'low', rebase);
@@ -1772,25 +1792,25 @@ export async function sail(
           awayNote: away,
         }),
       );
-      if (audio.started) {
-        const boil = hearBoils(wildlife.boils, local.x, local.z, heardBoil);
-        const gulls = wildlife.companyGulls;
-        audio.update({
+      seaSound.report(
+        {
           town: walking ? townSound(walking, sun.hour, streets) : null,
-          apparentWindMs: apparent.speedMs * feel.windGain,
+          pos: m.pos,
+          local,
+          apparent,
+          windGain: feel.windGain,
           speedMs: m.speedMs,
           sailFill: m.sailFill,
           seaState,
-          shoreProximity: Math.max(0, 1 + world.signedDistance(m.pos.x, m.pos.z) / 350),
-          closeness: 1 - rig.zoom,
-          boilDistanceM: boil.distanceM,
-          boilStrength: boil.strength,
-          gullCount: gulls.count,
-          gullDistanceM: gulls.nearestM,
-          gullBearing: Math.atan2(gulls.x - local.x, gulls.z - local.z) - m.headingRad,
-          reducedMotion,
-        });
-      }
+          signedDistanceM: world.signedDistance(m.pos.x, m.pos.z),
+          zoom: rig.zoom,
+          precipitation: environment.optics.climate.weather.precipitation,
+          port: nearby,
+          solarHour: sun.hour,
+          utcMs: utc,
+        },
+        reducedMotion,
+      );
     }
   }
   // Dev server only: the condition is a build-time constant, so builds carry no capture code.
@@ -1894,6 +1914,7 @@ export async function sail(
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
+      finds: finds.inspect(),
       kraken: (kraken ?? encounter?.current?.kraken)?.inspect() ?? null,
       battle: fight?.read() ?? null,
       gunnery: gunnery?.read() ?? null,
@@ -2022,6 +2043,7 @@ export async function sail(
       bower.dispose();
       net.dispose();
       wildlife.dispose();
+      finds.dispose();
       encounter?.dispose();
       kraken?.dispose();
       fight?.dispose();

@@ -20,6 +20,16 @@ The maintainer asked for progression that changes play: officers found by explor
 | Movement | Officers' bits travel with the refits through the same course revision. | Helm, pilot and offline voyage use one hull. The 3% limit on attentive helming holds. |
 | Storage | One JSON column in the captain row. A table for each officer was the alternative. | No query is added to a poll, a board or a sale, and no lock anywhere. |
 
+## 2026-12-23 — Sound and life at sea
+
+The maintainer asked for a sea that sounds and feels alive. The details below are implementation choices.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| New recordings | Field recordings from the Mediterranean where one was found: crickets on Mljet, bells in Naples and Palermo. Rain is CC BY, so its [credit](provenance/audio.md#weather-and-the-coast) has to stay. | 0.45 MB more in the build, fetched only when the weather or coast calls for it. |
+| Music under way | None added. | The pursuit piece stays the only music. |
+| Life to come upon | Rafts of gulls, birds over working nets, wreckage, dawn mist and a lit wake are [scenery only](wildlife.md#912-small-things-to-come-upon). | No reward, no rule and no server call. Birds that point to fish still mean fish. |
+
 ## 2026-12-23 — A captain's log
 
 The maintainer asked for progression: a story to begin with, goals to choose from, and discoveries to collect. They also asked for the smallest possible calls and the least possible server work. The choices below follow from that.
