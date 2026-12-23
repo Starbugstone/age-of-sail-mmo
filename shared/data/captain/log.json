@@ -9,17 +9,60 @@
     "underWayKn": 2
   },
   "hailAgainMs": 180000,
-  "renown": { "greatPort": 5, "port": 1, "landmark": 3, "place": 4, "species": 6, "outpost": 3 },
+  "renown": {
+    "greatPort": 5,
+    "port": 1,
+    "landmark": 3,
+    "place": 4,
+    "species": 6,
+    "outpost": 3
+  },
   "ranks": [
-    { "title": "Deckhand", "renown": 0, "line": "Knows which end of the ship goes first." },
-    { "title": "Able Seaman", "renown": 40, "line": "Hands, reefs, steers, and complains in three languages." },
-    { "title": "Boatswain", "renown": 110, "line": "The rigging behaves when this one looks up." },
-    { "title": "Master's Mate", "renown": 220, "line": "Trusted with the chart, and once with the rum." },
-    { "title": "Sailing Master", "renown": 380, "line": "Asks the wind for directions and gets an answer." },
-    { "title": "Lieutenant", "renown": 600, "line": "Harbour masters find a berth without being asked." },
-    { "title": "Post-Captain", "renown": 900, "line": "Taverns fall quiet, then order another round." },
-    { "title": "Commodore", "renown": 1300, "line": "Has a cove, a cocktail and two sea shanties to the name." },
-    { "title": "Admiral", "renown": 1800, "line": "The Middle Sea keeps its own log of this one." }
+    {
+      "title": "Deckhand",
+      "renown": 0,
+      "line": "Knows which end of the ship goes first."
+    },
+    {
+      "title": "Able Seaman",
+      "renown": 40,
+      "line": "Hands, reefs, steers, and complains in three languages."
+    },
+    {
+      "title": "Boatswain",
+      "renown": 110,
+      "line": "The rigging behaves when this one looks up."
+    },
+    {
+      "title": "Master's Mate",
+      "renown": 220,
+      "line": "Trusted with the chart, and once with the rum."
+    },
+    {
+      "title": "Sailing Master",
+      "renown": 380,
+      "line": "Asks the wind for directions and gets an answer."
+    },
+    {
+      "title": "Lieutenant",
+      "renown": 600,
+      "line": "Harbour masters find a berth without being asked."
+    },
+    {
+      "title": "Post-Captain",
+      "renown": 900,
+      "line": "Taverns fall quiet, then order another round."
+    },
+    {
+      "title": "Commodore",
+      "renown": 1300,
+      "line": "Has a cove, a cocktail and two sea shanties to the name."
+    },
+    {
+      "title": "Admiral",
+      "renown": 1800,
+      "line": "The Middle Sea keeps its own log of this one."
+    }
   ],
   "species": [
     "striped-dolphin",

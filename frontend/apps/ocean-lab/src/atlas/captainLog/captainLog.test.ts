@@ -1,0 +1,268 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, nextTick, shallowRef } from 'vue';
+import { pointsOfInterest } from '../pointsOfInterest';
+import { nearestPort, ports } from '../geography';
+import { landFish, soloMarket } from '../markets';
+import { memoryStore } from '../soloStore';
+import type { Reading } from '../sailing';
+import { landmarks } from '../town';
+import { nextStep, trackedGoal } from './logGuide';
+import { creaturePages, regionPages, tallies } from './logPages';
+import { deedKey, lookout } from './lookout';
+import { emptyLog, goals, has, isGreatPort, record, speciesIds } from './logRules';
+import { entryLine, moments } from './moments';
+import { applyNews, cachedLog, cacheLog, passNews, readWhole, unread, type LogNews } from './serverLog';
+import { creatures, sketches, sketchOf } from './sketches';
+import { noteDeed, readSoloLog } from './soloLog';
+import { useCaptainLog } from './useCaptainLog';
+
+const venice = ports.find((p) => p.town.name === 'Venice')!;
+const noon = Date.parse('2026-06-21T12:00Z');
+const at = (x: number, z: number, more: Partial<Reading> = {}): Reading =>
+  ({
+    ready: true,
+    pos: { x, z },
+    speed: 0,
+    range: Math.hypot(nearestPort({ x, z }).x - x, nearestPort({ x, z }).z - z),
+    nearby: nearestPort({ x, z }),
+    phase: 'Daylight',
+    utcMs: noon,
+    sightings: [],
+    contacts: [],
+    loadFraction: 0,
+    ...more,
+  }) as unknown as Reading;
+const offVenice = at(venice.x + 20000, venice.z - 20000);
+
+describe('the lookout', () => {
+  it('reports only what the log lacks', () => {
+    const log = emptyLog();
+    const near = { ...at(venice.x, venice.z), speed: 4 };
+    const seen = lookout(near, null, log);
+    expect(seen.map(deedKey)).toContain('sail');
+    expect(seen.map(deedKey)).toContain('landmark:' + venice.town.id);
+    for (const deed of seen) record(log, deed, noon, venice.town.id);
+    expect(lookout(near, null, log)).toEqual([]);
+    expect(lookout(near, venice.town.id, log).map(deedKey)).toEqual(['port:' + venice.town.id]);
+  });
+  it('counts a night once, and only clear of a port', () => {
+    const night = { ...offVenice, phase: 'Night' as Reading['phase'] };
+    const log = emptyLog();
+    expect(lookout(night, null, log)).toEqual([{ type: 'night' }]);
+    record(log, { type: 'night' }, noon, null);
+    expect(lookout(night, null, log)).toEqual([]);
+    expect(lookout({ ...night, range: 100 }, null, emptyLog()).map(deedKey)).not.toContain('night');
+  });
+});
+
+const grain = { commandId: 'a', epoch: 1, commodity: 'grain', units: 10 };
+describe('the solo log', () => {
+  it('writes trade and fishing in the save that holds them', () => {
+    const store = memoryStore();
+    soloMarket(store, venice.town, { ...grain, side: 'buy', maxTotal: 1e6 }, noon);
+    expect(readSoloLog(store).entries.size).toBe(0);
+    soloMarket(store, venice.town, { ...grain, side: 'sell', minTotal: 1 }, noon);
+    expect(has(readSoloLog(store), 'good', 'grain')).toBe(true);
+    expect(readSoloLog(store).counters.profitable).toBeUndefined();
+    landFish(store, 3);
+    expect(readSoloLog(store).counters).toMatchObject({ catches: 1, fishUnits: 3 });
+    expect(has(readSoloLog(store), 'goal', 'first-catch')).toBe(true);
+  });
+  it('starts again from a save it cannot read', () => {
+    const store = memoryStore();
+    store.setItem('maestrale.captain.log.v1', '{');
+    expect(readSoloLog(store)).toEqual(emptyLog());
+  });
+});
+
+describe('the guide', () => {
+  it('leads through the chapter, then to the goal nearest its end, unless the captain chose', () => {
+    const log = emptyLog();
+    expect(trackedGoal(log, false, null)?.id).toBe('first-sail');
+    expect(trackedGoal(log, false, 'five-harbours')?.id).toBe('five-harbours');
+    for (const g of goals.filter((g) => g.path === 'chapter'))
+      log.entries.set('goal:' + g.id, { kind: 'goal', id: g.id, at: noon, near: null });
+    for (const { town } of ports.slice(0, 4)) record(log, { type: 'port', id: town.id }, noon, null);
+    expect(trackedGoal(log, false, null)?.id).toBe('five-harbours');
+    for (const g of goals) log.entries.set('goal:' + g.id, { kind: 'goal', id: g.id, at: noon, near: null });
+    expect(trackedGoal(log, true, 'first-sail')).toBeUndefined();
+  });
+  it('has words for every goal, and a place to go for the first port', () => {
+    for (const goal of goals) expect(nextStep(goal, emptyLog(), offVenice).text, goal.id).toMatch(/\.$/);
+    const dock = nextStep(
+      goals.find((g) => g.id === 'first-dock')!,
+      emptyLog(),
+      offVenice,
+    );
+    expect(dock.place?.name).toBe(offVenice.nearby.town.name);
+    expect(dock.place?.range).toBeCloseTo(offVenice.range);
+  });
+});
+
+describe('news from the log', () => {
+  it('tells of the goal, then the title, then what was seen', () => {
+    const log = emptyLog();
+    const fresh = [
+      ...record(log, { type: 'sail' }, noon, null),
+      ...record(log, { type: 'sale', good: 'grain', profit: 500 }, noon, null),
+      ...record(log, { type: 'port', id: venice.town.id }, noon, null),
+    ];
+    const news = moments(log, fresh);
+    expect(news.map((m) => m.kind)).toEqual(['goal', 'goal', 'goal', 'title', 'found']);
+    expect(news.at(-1)).toMatchObject({ title: 'Venice', renown: 5, sketch: 'port' });
+    expect(fresh.map(entryLine)).toContain('Called at Venice');
+    expect(moments(log, [])).toEqual([]);
+  });
+});
+
+describe('the discoveries', () => {
+  it('give every sight a coast and a drawing', () => {
+    const regions = regionPages(emptyLog());
+    expect(regions.flatMap((r) => r.sights)).toHaveLength(32 + pointsOfInterest.length);
+    for (const s of regions.flatMap((r) => r.sights)) expect(sketches, s.name).toHaveProperty(s.sketch);
+    for (const { town } of ports.filter((p) => isGreatPort(p.town.id)))
+      expect(sketchOf(landmarks[town.id]!.mesh), town.name).not.toBe('port');
+    expect(Object.keys(creatures).sort()).toEqual([...speciesIds].sort());
+  });
+  it('count by coast and in all', () => {
+    const log = emptyLog();
+    record(log, { type: 'port', id: venice.town.id }, noon, venice.town.id);
+    record(log, { type: 'landmark', id: venice.town.id }, noon, venice.town.id);
+    record(log, { type: 'species', id: 'fin-whale' }, noon, null);
+    const coast = regionPages(log).find((r) => r.seen)!;
+    expect(coast).toMatchObject({ seen: 1, calls: [{ name: 'Venice' }] });
+    expect(tallies(log).map((t) => t.seen)).toEqual([1, 1, 0, 1]);
+    expect(
+      creaturePages(log)
+        .filter((c) => c.entry)
+        .map((c) => c.name),
+    ).toEqual(['Fin whale']);
+  });
+});
+
+const whole: LogNews = {
+  version: 4,
+  entries: [['port', venice.town.id, noon, venice.town.id]],
+  counters: { hails: 1 },
+};
+describe('the server’s log', () => {
+  it('takes each change once and in order', () => {
+    const { known } = readWhole(unread, whole);
+    const next = applyNews(known, {
+      version: 5,
+      entries: [['goal', 'first-hail', noon, null]],
+      counters: { hails: 2 },
+    })!;
+    expect(next.fresh).toEqual([{ kind: 'goal', id: 'first-hail', at: noon, near: null }]);
+    expect(next.known.log.counters).toEqual({ hails: 2 });
+    expect(next.known.log.entries.size).toBe(2);
+    expect(applyNews(next.known, { version: 5, entries: [], counters: { hails: 9 } })).toEqual({
+      known: next.known,
+      fresh: [],
+    });
+    expect(applyNews(next.known, { version: 7 })).toBeNull();
+  });
+  it('keeps a copy for each captain', () => {
+    const store = memoryStore();
+    const { known } = readWhole(unread, whole);
+    cacheLog(store, 12, known);
+    expect(cachedLog(store, 12)).toEqual(known);
+    expect(cachedLog(store, 13)).toBe(unread);
+    expect(readWhole(known, { version: 4 })).toEqual({ known, fresh: [] });
+  });
+});
+
+describe('useCaptainLog', () => {
+  const ship = shallowRef<Reading>();
+  let unmount = () => {};
+  const mount = (online: boolean, store = memoryStore()) => {
+    const scope = effectScope();
+    unmount = () => scope.stop();
+    return scope.run(() => useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef() }))!;
+  };
+  const answers: LogNews[] = [];
+  const fetched = vi.fn(() => Promise.resolve(Response.json(answers.shift() ?? whole)));
+  beforeEach(() => {
+    vi.stubGlobal('fetch', fetched);
+    vi.stubGlobal('window', new EventTarget());
+    fetched.mockClear();
+    answers.length = 0;
+    ship.value = undefined;
+  });
+  afterEach(() => {
+    unmount();
+    vi.unstubAllGlobals();
+  });
+  const settled = async () => {
+    await nextTick();
+    await new Promise((r) => setTimeout(r));
+  };
+
+  it('writes solo sights as they come and tells of them', async () => {
+    const book = mount(false);
+    ship.value = { ...offVenice, speed: 4 };
+    await settled();
+    expect(book.news.value.map((m) => m.title)).toEqual(['Slip the Moorings']);
+    book.told();
+    expect(book.news.value).toEqual([]);
+    book.hailed(7);
+    expect(book.log.value.counters.hails).toBe(1);
+    expect(fetched).not.toHaveBeenCalled();
+  });
+  it('reads the server’s log once and then lives on the answers of other orders', async () => {
+    const store = memoryStore();
+    const book = mount(true, store);
+    ship.value = offVenice;
+    await settled();
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(book.loaded.value).toBe(true);
+    expect(book.news.value).toEqual([]);
+    passNews({ ok: true, log: { version: 5, entries: [['goal', 'first-hail', noon, null]], counters: { hails: 1 } } });
+    expect(book.news.value.map((m) => m.title)).toEqual(['Speak Her']);
+    passNews({ ok: true });
+    ship.value = { ...offVenice, utcMs: noon + 5000 };
+    await settled();
+    expect(fetched).toHaveBeenCalledTimes(1);
+
+    // The next voyage names the version it has.
+    unmount();
+    answers.push({ version: 5 });
+    const again = mount(true, store);
+    expect(has(again.log.value, 'goal', 'first-hail')).toBe(true);
+    ship.value = { ...offVenice, utcMs: noon + 10000 };
+    await settled();
+    expect(fetched).toHaveBeenLastCalledWith('/api/v1/captain/log?version=5', expect.anything());
+  });
+  it('asks for a look at a new sight and never writes it itself', async () => {
+    const book = mount(true);
+    ship.value = offVenice;
+    await settled();
+    expect(book.look()).toBe(false);
+    const passing = { ...offVenice, speed: 4 };
+    ship.value = { ...passing, utcMs: noon + 2000 };
+    await settled();
+    expect(book.look()).toBe(true);
+    expect(book.look()).toBe(false);
+    expect(book.log.value.counters.sailed).toBeUndefined();
+    ship.value = { ...passing, utcMs: noon + 4000 };
+    await settled();
+    expect(book.look()).toBe(false);
+    ship.value = { ...passing, utcMs: noon + 70000 };
+    await settled();
+    expect(book.look()).toBe(true);
+  });
+  it('reads again when a change went missing', async () => {
+    const book = mount(true);
+    ship.value = offVenice;
+    await settled();
+    answers.push({
+      version: 9,
+      entries: [...whole.entries!, ['goal', 'kraken-toll', noon, null]],
+      counters: { kraken: 1 },
+    });
+    passNews({ log: { version: 9, entries: [], counters: { hails: 5 } } });
+    await settled();
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(book.news.value.map((m) => m.title)).toContain('It Had Too Many Arms');
+  });
+});

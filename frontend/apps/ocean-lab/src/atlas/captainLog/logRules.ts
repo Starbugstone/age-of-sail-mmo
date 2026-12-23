@@ -212,7 +212,7 @@ export function entryRenown({ kind, id }: Pick<LogEntry, 'kind' | 'id'>): number
 export const renown = (log: LogState) => [...log.entries.values()].reduce((sum, e) => sum + entryRenown(e), 0);
 
 export function rankOf(points: number) {
-  const index = ranks.findLastIndex((r) => points >= r.renown);
+  const index = ranks.filter((r) => points >= r.renown).length - 1;
   return { ...ranks[index]!, index, next: ranks[index + 1] ?? null };
 }
 /** Goals of a path the captain can reach: some need the shared sea. */

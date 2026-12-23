@@ -40,7 +40,10 @@ describe('the goals', () => {
   it('have ids of their own, a path, and words short enough to read at the helm', () => {
     expect(new Set(goals.map((g) => g.id)).size).toBe(goals.length);
     for (const g of goals) {
-      expect(paths.map((p) => p.id), g.id).toContain(g.path);
+      expect(
+        paths.map((p) => p.id),
+        g.id,
+      ).toContain(g.path);
       expect(g.id.length, g.id).toBeLessThanOrEqual(40);
       expect(g.title.length, g.id).toBeLessThanOrEqual(36);
       expect(g.task.length, g.id).toBeLessThanOrEqual(60);

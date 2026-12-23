@@ -1,6 +1,7 @@
 import { distance } from './geography';
 import type { Board } from './markets';
 import { readLook, type CaptainLook } from '../port/appearance';
+import { passNews } from './captainLog/serverLog';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 
@@ -52,6 +53,7 @@ async function call(path: string, method: string, data?: unknown) {
     port?: string;
   };
   if (!res.ok) throw Error(result.error?.message ?? 'Service unavailable. Try again.');
+  passNews(result);
   return result;
 }
 export async function dock(port: string, epoch: number) {
