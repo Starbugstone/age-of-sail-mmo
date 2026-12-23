@@ -1,8 +1,9 @@
 import { dockingAdvice } from './harbour';
 import { outpostNear } from './outposts';
 import type { Reading } from './sailing';
+import { canMoor, canNet, type StandingOrder } from './standingOrder';
 
-export type HelmActionKind = 'dock' | 'outpost' | 'fish' | 'recover';
+export type HelmActionKind = 'dock' | 'market' | 'outpost' | 'moor' | 'fish' | 'net' | 'recover' | 'course';
 
 export interface HelmAction {
   kind: HelmActionKind;
@@ -12,11 +13,22 @@ export interface HelmAction {
 
 /**
  * What the captain can do right now, as the gold buttons above the helm on every screen: docking,
- * casting or hauling, rowing clear of shore. Work under way (mooring, nets soaking) stays there too,
+ * casting or hauling, stopping to do either, rowing clear of shore, taking up a dropped course. Work under way (mooring, nets soaking) stays there too,
  * so feedback is always in the same place.
  */
-export function helmActions(ship: Reading, state: { docked: boolean; docking: boolean }): HelmAction[] {
+export function helmActions(
+  ship: Reading,
+  state: { docked: boolean; docking: boolean; order?: StandingOrder; lostCourse?: string },
+): HelmAction[] {
   if (state.docked) return [];
+  if (state.order && !state.docking)
+    return [
+      {
+        kind: state.order,
+        label: state.order === 'moor' ? 'Slowing to dock…' : 'Slowing to fish…',
+        disabled: true,
+      },
+    ];
   const actions: HelmAction[] = [];
   const town = ship.nearby.town;
   if (town && !dockingAdvice(ship)) {
@@ -25,6 +37,9 @@ export function helmActions(ship: Reading, state: { docked: boolean; docking: bo
       label: state.docking ? 'Mooring…' : 'Dock at ' + town.name,
       disabled: state.docking,
     });
+    if (!state.docking) actions.push({ kind: 'market', label: 'Market', disabled: false });
+  } else if (canMoor(ship) && !state.docking) {
+    actions.push({ kind: 'moor', label: ship.anchored ? 'Weigh and dock' : 'Stop and dock', disabled: false });
   }
   // A fort or light near a town keeps its own button, after the town's.
   const near = outpostNear(ship.pos);
@@ -41,6 +56,9 @@ export function helmActions(ship: Reading, state: { docked: boolean; docking: bo
       label: ship.netLabel,
       disabled: !ship.canFish,
     });
+  } else if (canNet(ship) && !state.docking) {
+    const lying = ship.speed < 1 && ship.activeGround?.method === 'anchor';
+    actions.push({ kind: 'net', label: lying ? 'Anchor and fish' : 'Stop and fish', disabled: false });
   }
   if (ship.canRecover) {
     actions.push({
@@ -49,6 +67,8 @@ export function helmActions(ship: Reading, state: { docked: boolean; docking: bo
       disabled: state.docking,
     });
   }
+  if (state.lostCourse && !state.docking && !actions.length)
+    actions.push({ kind: 'course', label: 'Back to course · ' + state.lostCourse, disabled: false });
   return actions;
 }
 

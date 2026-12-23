@@ -50,6 +50,8 @@ import {
   shallowest,
   currentDraft,
 } from '@aos/sailing-model';
+import { HelmFeel } from './helmFeel';
+import { frameMoment } from './seaFraming';
 import { createBower, createFishingNet, netPose, turnHelm, waitForShipDraw, type NetInspection } from '@aos/ships';
 import { createWildlife, type GroundFishState, type WildlifeInspection } from '@aos/wildlife-view';
 import { decodeOffThread } from '../assetLoading';
@@ -153,6 +155,8 @@ export interface Reading extends Passage {
   activeGround: Bank | null;
   fishBout: boolean;
   fishHint: string;
+  /** The nets could go out here now if she lay still. */
+  fishOnceStopped?: boolean;
   utcMs: number;
   canFish: boolean;
   netsOut: boolean;
@@ -192,6 +196,8 @@ interface Callbacks {
   selectShip(id: number): void;
   atHelm(): boolean;
   covered(): boolean;
+  /** What the captain has open that the camera may turn to: the quay alongside, a ship's card. */
+  looking?(): { quay?: Vec2; ship?: number };
   /** The player hid the HUD: keep the sea clear of navigation aids too. */
   hidden(): boolean;
   fail(message: string): void;
@@ -223,6 +229,8 @@ export interface SailingInspection {
   net: NetInspection;
   crew: CrewInspection;
   damageFraction: number;
+  /** What the last frame showed of the captain's orders, to time how soon each is answered. */
+  felt: { sails: SailPlan; rudder: number; rollRad: number; viewRad: number; viewM: number };
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
@@ -601,6 +609,7 @@ export async function sail(
     clearCourse();
     if (!duel?.active() && (session?.voyageActive || voyage?.status === 'stopped')) session?.cancelVoyage();
     voyage = null;
+    answer();
   }
   /** Online, the course becomes a voyage the server sails even after this tab closes. */
   function sendVoyage(stops: readonly Vec2[]) {
@@ -697,14 +706,25 @@ export async function sail(
     if (practice && (!fight || fight.battle.outcome)) return;
     if (anchored()) return notify('Weigh anchor to sail.');
     manual();
+    if (value !== helm.sails) audio.handle('canvas', value === 'furled' ? 0.7 : 1);
     helm.sails = value;
+    answer();
   }
   function row() {
     if (practice && (!fight || fight.battle.outcome)) return;
     if (anchored()) return notify('Weigh anchor to row.');
     manual();
     sim.setRowing(!sweepsOrdered(sim.authoritative().rowing));
+    answer();
   }
+  /** Take the way off her: sails furled, oars in, no pilot. */
+  function stop() {
+    cancel();
+    helm.sails = 'furled';
+    helm.buttonRudder = 0;
+    sim.setRowing(false);
+  }
+  const recentre = () => rig.recentre(sim.current().headingRad);
   let held = false,
     busy = false,
     lastOrder = 0;
@@ -849,6 +869,12 @@ export async function sail(
       activeGround,
       fishBout: bout,
       fishHint,
+      fishOnceStopped:
+        !!activeGround &&
+        activeGround.method !== 'troll' &&
+        !methodReady &&
+        nets.kind === 'idle' &&
+        (!activeGround.nightOnly || lampOpen),
       netLabel,
       netsOut: out,
       weighing: weighing(),
@@ -976,6 +1002,7 @@ export async function sail(
       if (action === 'escape') cancel();
       if (action === 'row') row();
       if (action === 'anchor') void anchor();
+      if (action === 'recentre') recentre();
     },
     // A window over the sea keeps the keys: Escape closes it and never drops the course.
     () => live && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
@@ -983,6 +1010,9 @@ export async function sail(
     cancel,
   );
   helm.sails = setup?.sails ?? 'furled';
+  const feel = new HelmFeel();
+  /** Show the order in the readings with the next frame, not at their next turn. */
+  const answer = () => (lastHud = -Infinity);
   const plotting = 'Plotting a safe course…';
   function notify(text: string) {
     message = text;
@@ -1302,6 +1332,8 @@ export async function sail(
     timeSec = setup?.timeSec ?? 0,
     attitude: ShipPose | null = null,
     rudder = 0,
+    ordered = 0,
+    gusting = false,
     terrainBuilt = false;
   /** One pass of the game loop. `draw` is false only while a capture steps the simulation. */
   function frame(now: number, frameSec: number, draw: boolean) {
@@ -1402,7 +1434,7 @@ export async function sail(
             helm.sails = cmd.sails;
           }
         }
-        rudder = turnHelm(rudder, input, FIXED_STEP_SEC);
+        ordered = input;
         const pivot =
           !online &&
           helm.sails === 'furled' &&
@@ -1435,6 +1467,13 @@ export async function sail(
     if (lifting && !weighing()) notify('Anchor weighed.');
     timeSec += dtSec;
     const m = sim.current();
+    // Under the captain's hand the blade answers this frame, whenever the next fixed step falls.
+    if (!route && !recovery) {
+      const hand = helm.rudder();
+      if (hand && hand !== ordered && m.speedMs > 1) audio.handle('creak', m.speedMs / 5);
+      ordered = hand;
+    }
+    rudder = turnHelm(rudder, ordered, dtSec);
     if (lastCanvas && m.sails !== lastCanvas) haulUntilSec = timeSec + 4;
     lastCanvas = m.sails;
     const rebase = forceSnap || distance(m.pos, origin) > 8192;
@@ -1458,6 +1497,16 @@ export async function sail(
     beast?.displace(timeSec, reducedMotion, pull);
     const sailing = sailingWind(wind);
     const apparent = apparentWind(sailing, m.headingRad, m.speedMs);
+    feel.step(
+      dtSec,
+      timeSec,
+      { rudder: ordered, speedMs: m.speedMs, sails: helm.sails, windSpeedMs: sailing.speedMs },
+      reducedMotion,
+    );
+    if (gusting !== feel.gust > 0.3) {
+      gusting = !gusting;
+      if (gusting && m.sailFill > 0.2) audio.handle('canvas', 0.5 * feel.gust);
+    }
     const pose = buoyancy.step(
       dtSec,
       timeSec,
@@ -1469,13 +1518,14 @@ export async function sail(
         headingRad: m.headingRad,
         speedMs: m.speedMs,
         yawRateRadS: m.yawRateRadS,
-        windHeelRad: windHeel(apparent, m.sailFill),
+        windHeelRad: windHeel(apparent, m.sailFill) * feel.heelGain,
         loadFraction,
       },
       waterHeightsM,
     );
     const nets = drawGear(utc, rebase);
     rig.towSpread = 'towed' in nets && nets.towed ? netPose(nets).spread : 0;
+    rig.trailM = feel.surgeM;
     rig.advanceZoom(frameSec);
     rig.followHeading = cameraFollowsHeading({
       manualHelm: route === null,
@@ -1521,7 +1571,7 @@ export async function sail(
       ? combat.pose(pose, pull)
       : gunnery
         ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) }
-        : pose;
+        : feel.apply(pose);
     const kick = duel?.roll(timeSec);
     if (kick) attitude = { ...attitude, rollRad: attitude.rollRad + kick };
     ship.applyPose(attitude);
@@ -1540,7 +1590,7 @@ export async function sail(
       rudder,
       reducedMotion,
       apparentWindRelRad: apparent.relRad,
-      apparentWindSpeedMs: apparent.speedMs,
+      apparentWindSpeedMs: apparent.speedMs * feel.windGain,
       sails: m.sails,
       sailFill: m.sailFill,
       speedMs: m.speedMs,
@@ -1614,6 +1664,26 @@ export async function sail(
     }
     if (now - lastHud > 200) {
       lastHud = now;
+      // Under a window the view waits, so the captain comes back to see the move.
+      if (!ui.covered()) {
+        const look = ui.looking?.();
+        const hailed = look?.ship === undefined ? undefined : contacts.find((c) => c.id === look.ship);
+        const end = route && !paused && following === null && !nextLeg(route) ? activeLeg(route).stop : undefined;
+        frameMoment(
+          rig,
+          practice || shot || combat || duel?.active()
+            ? undefined
+            : {
+                pos: m.pos,
+                headingRad: m.headingRad,
+                quay: look?.quay,
+                hailed,
+                nets: 'towed' in nets && nets.towed ? 0 : net.workingSide(),
+                end,
+                idle: !route && helm.sails === 'furled' && !sweepsOrdered(m.rowing),
+              },
+        );
+      }
       const nearby = nearestPort(m.pos);
       // Hails and following use the timed position, before the local pilots make room.
       contacts = nearbyContacts(m.pos, [...roster, ...sharedShips], (id) => !!session?.hailing(id));
@@ -1666,7 +1736,7 @@ export async function sail(
         const gulls = wildlife.companyGulls;
         audio.update({
           town: walking ? townSound(walking, sun.hour, streets) : null,
-          apparentWindMs: apparent.speedMs,
+          apparentWindMs: apparent.speedMs * feel.windGain,
           speedMs: m.speedMs,
           sailFill: m.sailFill,
           seaState,
@@ -1773,6 +1843,13 @@ export async function sail(
       net: net.inspect(),
       crew: ship.inspectCrew(),
       damageFraction: ship.damageFraction,
+      felt: {
+        sails: m.sails,
+        rudder,
+        rollRad: attitude?.rollRad ?? 0,
+        viewRad: rig.camera.alpha,
+        viewM: rig.camera.radius,
+      },
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
       wildlife: wInsp,
@@ -1831,6 +1908,8 @@ export async function sail(
       sim.reset({ ...state, speedMs: 0, yawRateRadS: 0, anchor: undefined });
     },
     plot,
+    stop,
+    recentre,
     pause,
     automatic,
     edit,

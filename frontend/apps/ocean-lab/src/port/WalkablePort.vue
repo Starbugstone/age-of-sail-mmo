@@ -41,9 +41,12 @@ const emit = defineEmits<{
   service: [service: PortService];
   customise: [];
   cancelEdit: [];
+  /** The town's panels are up. Its scene follows when built. */
+  shown: [];
 }>();
 const editing = computed(() => !!props.preview);
 const captainReady = ref(false);
+const standing = ref(false);
 const canvas = ref<HTMLCanvasElement | null>(null);
 const labels = ref<HTMLDivElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
@@ -89,10 +92,17 @@ function interact(stop: Stop) {
   if (stop.id !== 'chapel') emit('service', stop.id);
 }
 
+/** A second tap on the way, or the button beside Stop, is there at once. */
+function arrive() {
+  const stop = walk.arrive();
+  if (stop) interact(stop);
+}
+
 function visit(stop: Stop) {
   if (props.blocked || editing.value) return;
   message.value = '';
   if (near.value?.id === stop.id && stop.id !== 'chapel') return interact(stop);
+  if (target.value?.id === stop.id) return arrive();
   walk.walkTo(stop, stop);
   target.value = walk.destination;
   tracking = true;
@@ -222,6 +232,7 @@ onMounted(async () => {
   const surface = canvas.value!;
   const { signal } = keys;
   surface.focus();
+  emit('shown');
   window.addEventListener('keydown', keydown, { signal });
   window.addEventListener('keyup', (event) => walk.keys.delete(event.code), { signal });
   window.addEventListener('blur', cancel, { signal });
@@ -298,6 +309,7 @@ onMounted(async () => {
       crowd(editing.value ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
       visitors.update(props.visitors, walk.p, dt, props.reducedMotion, editing.value);
       scene.render();
+      standing.value = true;
       visitors.project();
       if (!editing.value && !props.blocked) project();
     });
@@ -317,6 +329,7 @@ onBeforeUnmount(() => {
   <section class="quay" data-testid="walkable-port" :aria-label="name + ' on foot'">
     <canvas
       ref="canvas"
+      :class="{ standing }"
       :data-captain-ready="captainReady"
       tabindex="0"
       :aria-label="
@@ -385,6 +398,7 @@ onBeforeUnmount(() => {
           <template v-if="message">{{ message }}</template>
           <template v-else-if="target"
             >Walking to {{ target.id === 'board' ? 'your ship' : target.label }} ·
+            <button type="button" @click="arrive">Go straight there</button>
             <button type="button" @click="cancel">Stop</button></template
           >
           <template v-else-if="near && near.id !== 'chapel'">
@@ -452,6 +466,15 @@ canvas {
   touch-action: none;
   outline: none;
   cursor: grab;
+  opacity: 0;
+}
+canvas.standing {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  canvas {
+    transition: opacity 0.3s ease-out;
+  }
 }
 canvas:active {
   cursor: grabbing;

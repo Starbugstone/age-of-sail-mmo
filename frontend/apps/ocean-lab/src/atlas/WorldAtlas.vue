@@ -1245,7 +1245,9 @@ onBeforeUnmount(() => {
           >
         </template>
         <div class="card-actions">
-          <button v-if="atHuntCentre" class="plot" @click="$emit('close')">Return to helm</button>
+          <button v-if="atHuntCentre || (ship && headedThere)" class="plot" @click="$emit('close')">
+            Return to helm
+          </button>
           <button
             v-else-if="ship && destination && !headedThere"
             class="plot"
