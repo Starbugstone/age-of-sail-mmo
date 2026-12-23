@@ -22,7 +22,7 @@ export type Bearings = Pick<
   | 'phase'
   | 'range'
   | 'contacts'
-  | 'loadFraction'
+  | 'laden'
   | 'nearby'
   | 'sails'
   | 'headingRad'
@@ -167,7 +167,7 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
       if (!found) return { text: 'Every garrison has been supplied.' };
       const { name, approach } = found.item;
       return {
-        text: (ship.loadFraction > 0 ? 'Lie off ' : 'Load grain, wine, oil or fish, then lie off ') + name + '.',
+        text: (ship.laden ? 'Lie off ' : 'Load grain, wine, oil or fish, then lie off ') + name + '.',
         place: { name, at: approach, range: found.range },
       };
     }
@@ -176,7 +176,7 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
     case 'bestProfitMinor':
     case 'goods': {
       const { town } = ship.nearby;
-      if (ship.loadFraction > 0) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
+      if (ship.laden) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
       return {
         text: 'Buy what ' + town.name + ' makes cheaply and ask in the tavern where it sells.',
         // At the berth there is no course to set: the market is one button away.

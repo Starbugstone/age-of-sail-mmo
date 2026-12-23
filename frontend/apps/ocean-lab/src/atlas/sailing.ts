@@ -136,6 +136,8 @@ import type { RangeReading } from './gunnery/drill';
 import type { Practice } from './gunnery/practice';
 
 export interface Reading extends Passage {
+  /** Cargo aboard, beside guns and the officers' gear. */
+  laden: boolean;
   condition?: HullCondition;
   /** Observed sky over the ship; absent while the sky follows the sea state. */
   sky?: SkyObservation;
@@ -1738,6 +1740,9 @@ export async function sail(
           seaState,
           sky: environment.environment.sky,
           loadFraction,
+          laden:
+            loadFraction * cargoCapacityKg - armamentKg(refits) - Math.max(0, spaceKg(company)) >
+            cargoCapacityKg / 1000,
           refits,
           hands,
           condition,
