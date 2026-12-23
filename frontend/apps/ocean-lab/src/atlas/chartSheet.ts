@@ -87,15 +87,21 @@ function discard(sheet: Sheet | undefined) {
   if (sheet && 'close' in sheet.canvas) sheet.canvas.close();
 }
 
-const basinSpec: SheetSpec = {
-  ...sheetSpec({ center: { x: 0, z: 0 }, spanM: 2.06 * bounds.maxX, rotationRad: 0 }, { w: 1280, h: 700, d: 1 }, false),
-  opacity: 1,
-};
+const wholeSea = sheetSpec(
+  { center: { x: 0, z: 0 }, spanM: 2.06 * bounds.maxX, rotationRad: 0 },
+  { w: 1280, h: 700, d: 1 },
+  false,
+);
+/** The sheet being drawn is the basin. */
+let basinDrawing = false;
+const basinDue = () => !basin || (relief && !basin.opacity);
 
 function receive(canvas: ImageBitmap) {
   const sheet = { ...drawing!, canvas };
-  if (drawing === basinSpec) basin = sheet;
-  else {
+  if (basinDrawing) {
+    discard(basin);
+    basin = sheet;
+  } else {
     discard(outgoing);
     outgoing = chartSheet;
     chartSheet = sheet;
@@ -103,8 +109,7 @@ function receive(canvas: ImageBitmap) {
   }
   drawing = undefined;
   ready?.();
-  if (relief && !basin) request(basinSpec);
-  if (opening && !chartSheet) request(opening);
+  if (opening && (basinDue() || !chartSheet)) request(opening);
 }
 
 function send(message: SheetRequest) {
@@ -123,24 +128,25 @@ async function giveUp() {
   ready?.();
 }
 
-/** One sheet at a time. The repaint that follows it asks for the next, if the view has moved on. */
+/**
+ * One sheet at a time, and the basin before any other: it needs no surveyed shore, so it is there
+ * first. The repaint that follows a sheet asks for the next, if the view has moved on.
+ */
 function request(spec: SheetSpec) {
   if (drawing || alone) return;
-  drawing = spec;
-  send({ spec });
+  basinDrawing = basinDue();
+  drawing = basinDrawing ? { ...wholeSea, opacity: relief ? 1 : 0 } : spec;
+  send({ spec: drawing });
 }
 
-/**
- * Gives the worker the relief, then draws ahead of the first look at the chart: the whole sea,
- * which needs no surveyed shore and so is there first, and the view the chart opens on.
- */
+/** Gives the worker the relief, then draws the basin and `first`, the view the chart opens on, ahead of its opening. */
 export function prepareSheet(grid: Uint8Array, first?: ChartView) {
   if (alone) return;
   const font = new URL(import.meta.env.BASE_URL + 'assets/ui/libre-caslon-text.woff2', document.baseURI).href;
   send({ grid, font });
   relief = true;
   if (first) opening = sheetSpec(first, { w: innerWidth, h: innerHeight, d: Math.min(2, devicePixelRatio) }, false);
-  request(basinSpec);
+  if (basinDue()) request(wholeSea);
 }
 
 /** Less than half a margin is left on some side: time to engrave the next sheet, before the edge shows. */

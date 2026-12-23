@@ -184,10 +184,12 @@ export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartO
     if (!active && (x < -260 || y < -20 || x > w + 260 || y > h + 20)) continue;
     if (!active && hamlet) {
       if (x < 0 || y < 0 || x > w || y > h) continue;
-      ctx.fillStyle = '#5b3a20';
-      ctx.beginPath();
-      ctx.arc(x, y, villages ? 2.75 : 1.75, 0, Math.PI * 2);
-      ctx.fill();
+      if (villages || free({ l: x, r: x, t: y, b: y })) {
+        ctx.fillStyle = '#5b3a20';
+        ctx.beginPath();
+        ctx.arc(x, y, villages ? 2.75 : 1.75, 0, Math.PI * 2);
+        ctx.fill();
+      }
       hits.push({ x, y, place, radius: villages ? 3 : 2 });
       continue;
     }
@@ -283,7 +285,7 @@ export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartO
     options.fishing(fishingMarks(view.spanM, w, h, ship.utcMs, project, used));
   }
   if (ship && at) {
-    drawContacts(ctx, ship, at, project, s);
+    drawContacts(ctx, ship, at, project, s, used);
     drawCourse(ctx, ship, at, project, { w, h, used, compact, miniature: false, times });
     drawShip(ctx, at, ship.headingRad, 1.15);
   }
@@ -409,11 +411,14 @@ function drawContacts(
   at: Point,
   project: (p: Vec2) => Point,
   s: number,
+  used: LabelBox[],
 ) {
-  for (const contact of ship.contacts ?? []) {
-    const p = project(contact);
-    if (Math.hypot(p.x - at.x, p.y - at.y) < 16) continue;
-    const pirate = contact.passage?.faction === 'Pirates';
+  // Pirates last, over the others. Their names come first, so in a crowd they are the ones written.
+  const seen = (ship.contacts ?? [])
+    .map((contact) => ({ ...contact, ...project(contact), pirate: contact.passage?.faction === 'Pirates' }))
+    .filter((p) => Math.hypot(p.x - at.x, p.y - at.y) >= 16)
+    .sort((a, b) => Number(a.pirate) - Number(b.pirate));
+  for (const { pirate, ...p } of seen) {
     ctx.beginPath();
     if (pirate) {
       ctx.moveTo(p.x, p.y - 5.5);
@@ -426,12 +431,19 @@ function drawContacts(
     ctx.lineWidth = 1.4;
     ctx.fill();
     ctx.stroke();
-    if (s < 0.02) continue;
-    ctx.font = `500 11px ${engraverFont}`;
-    ctx.textAlign = 'left';
+    used.push({ l: p.x - 5, r: p.x + 5, t: p.y - 5, b: p.y + 5 });
+  }
+  if (s < 0.02) return;
+  const font = `500 11px ${engraverFont}`;
+  ctx.textAlign = 'left';
+  ctx.strokeStyle = halo;
+  for (const { pirate, name, ...p } of seen.reverse()) {
+    const label = (pirate ? 'Pirate · ' : '') + name;
+    const box = { l: p.x + 6, r: p.x + 8 + widthOf(ctx, font, label), t: p.y - 7, b: p.y + 7 };
+    if (used.some((b) => overlaps(box, b))) continue;
+    used.push(box);
+    ctx.font = font;
     ctx.lineWidth = 3;
-    ctx.strokeStyle = halo;
-    const label = (pirate ? 'Pirate · ' : '') + contact.name;
     ctx.strokeText(label, p.x + 7, p.y + 4);
     ctx.fillStyle = pirate ? '#7c1410' : '#1f4b54';
     ctx.fillText(label, p.x + 7, p.y + 4);

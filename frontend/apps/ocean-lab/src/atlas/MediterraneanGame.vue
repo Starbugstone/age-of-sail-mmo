@@ -77,7 +77,7 @@ import QuestTracker from './captainLog/QuestTracker.vue';
 import LogMoment from './captainLog/LogMoment.vue';
 import { coordinates, drawInset, prepareChart, type Town } from './chart';
 import { distance } from './geography';
-import { loadLater } from './later';
+import { idle, loadLater } from './later';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
@@ -234,8 +234,7 @@ async function openMenu(wind = false) {
   menu.value = true;
   await nextTick();
   menuButton.value?.focus({ preventScroll: true });
-  if (inset.value && insetView.value && ship.value)
-    drawInset(inset.value, insetView.value, ship.value);
+  if (inset.value && insetView.value && ship.value) drawInset(inset.value, insetView.value, ship.value);
   if (!tools.value) return;
   tools.value.scrollTop = 0;
   if (wind) tools.value.querySelector('.conditions')?.scrollIntoView({ block: 'start' });
@@ -374,9 +373,11 @@ watch(ship, () => void purse.check(), { once: true });
 watch(
   () => ship.value?.ready || undefined,
   () =>
-    void loadLater()
+    // The chart is engraved on a worker, so it does not wait behind the other parts.
+    void idle()
       .then(() => prepareChart(ship.value?.pos))
-      .catch(() => undefined),
+      .catch(() => undefined)
+      .then(() => loadLater()),
   { once: true },
 );
 // Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.

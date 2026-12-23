@@ -84,12 +84,15 @@ describe('the chart sheet worker', () => {
 
   it('shows the last sheet stretched to its true place until the next one is ready', async () => {
     const { drawCoast, onSheet } = await import('./chartSheet');
+    drawCoast(ctx, view, screen, false, false);
+    answer(picture()); // The basin always comes first.
+    posted.length = 0;
+    drawImage.mockClear();
     const repaint = vi.fn();
     onSheet(repaint);
     drawCoast(ctx, view, screen, false, false);
     drawCoast(ctx, view, screen, false, false);
     expect(posted).toHaveLength(1);
-    expect(drawImage).not.toHaveBeenCalled();
 
     const first = picture();
     answer(first);
@@ -130,10 +133,14 @@ describe('the chart sheet worker', () => {
   it('draws the sheet again with the relief once that has loaded', async () => {
     const { drawCoast, prepareSheet } = await import('./chartSheet');
     drawCoast(ctx, basin, screen, false, false);
-    answer(picture());
+    const bare = picture();
+    answer(bare);
     expect(posted.at(-1)).toMatchObject({ spec: { opacity: 0, detailed: false } });
     prepareSheet(new Uint8Array());
-    drawCoast(ctx, basin, screen, false, false);
     expect(posted.at(-1)).toMatchObject({ spec: { opacity: 1 } });
+    answer(picture());
+    expect(bare.close).toHaveBeenCalledOnce();
+    drawCoast(ctx, basin, screen, false, false);
+    expect(posted.at(-1)).toMatchObject({ spec: { opacity: 1, center: { x: 0, z: 0 } } });
   });
 });
