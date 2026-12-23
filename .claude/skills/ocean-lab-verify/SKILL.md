@@ -215,11 +215,15 @@ or a suspected widespread regression. Full journeys and `all` take the machine-w
 resume only the missing checks. Investigate failures individually and report any remaining gaps.
 
 **Load-sensitive journeys** (rerun alone on a quiet host before calling a failure a regression):
-`waypoints: click open water in 3D…` (the badge moving after a camera orbit; one pixel read took
-133 s under parallel load) and `HiDPI chart › waypoints…`, both in `journeys.spec.ts`, as recorded in [waypoints](journeys/waypoints.md); `helm: raise sail` (real time,
-see [helm](journeys/helm.md)); online `one account sails two captains in two tabs at once`
-(`online.spec.ts`): at load 15–16 both tabs' timers stalled for 25–40 s, one tab's 50 s movement
-lease ran out and its sync answered 409 `lease_expired`, which the journey counts as a console error.
+
+- `journeys.spec.ts`: `waypoints: click open water in 3D…` (the badge moving after a camera orbit;
+  one pixel read took 133 s under parallel load) and `HiDPI chart › waypoints…`, see
+  [waypoints](journeys/waypoints.md); `helm: raise sail` (real time, see [helm](journeys/helm.md)).
+- `journeys-log.spec.ts`: at load 28–43 (2026-12-23) it missed the 5 s waits for the log to open or
+  close, though the failure page showed the step done.
+- `online.spec.ts`: `one account sails two captains in two tabs at once`. At load 15–16 both tabs'
+  timers stalled for 25–40 s, one tab's 50 s movement lease ran out and its sync answered 409
+  `lease_expired`, which the journey counts as a console error.
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
 
