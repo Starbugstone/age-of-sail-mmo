@@ -291,4 +291,47 @@ describe('useCaptainLog', () => {
     expect(fetched).toHaveBeenCalledTimes(2);
     expect(book.news.value.map((m) => m.title)).toContain('It Had Too Many Arms');
   });
+  it('reads again when an action wrote more than the read under way brings', async () => {
+    const goals = (...ids: string[]) => ids.map((id) => ['goal', id, noon, null] as const);
+    // First while the log is read for the first time, then while a gap is read.
+    answers.push({ ...whole, version: 5 }, { version: 6, entries: goals('first-hail'), counters: {} });
+    const book = mount(true);
+    ship.value = { ...offVenice, utcMs: noon };
+    passNews({ log: { version: 6, entries: goals('first-hail'), counters: {} } });
+    await settled();
+    expect(has(book.log.value, 'goal', 'first-hail')).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(2);
+
+    answers.push(
+      { version: 7, entries: goals('first-hail'), counters: {} },
+      { version: 9, entries: goals('first-hail', 'first-sail'), counters: {} },
+    );
+    passNews({ log: { version: 8, entries: [], counters: {} } });
+    passNews({ log: { version: 9, entries: goals('first-sail'), counters: {} } });
+    await settled();
+    expect(has(book.log.value, 'goal', 'first-sail')).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(4);
+  });
+  it('does not read for ever when the server stays behind', async () => {
+    answers.push(...Array.from({ length: 9 }, () => ({ ...whole, version: 5 })));
+    mount(true);
+    ship.value = { ...offVenice, utcMs: noon };
+    passNews({ log: { version: 6, entries: [], counters: {} } });
+    await settled();
+    await settled();
+    expect(fetched.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+  it('keeps one chosen goal for each captain, and starts from the choice made before that', () => {
+    const settings = memoryStore();
+    settings.setItem('maestrale.captain.log.goal.v1', 'first-hail');
+    const as = (online: boolean, captain: number | null) =>
+      effectScope().run(() =>
+        useCaptainLog({ online, captain, store: memoryStore(), settings, ship, docked: shallowRef() }),
+      )!;
+    expect(as(true, 12).goal.value?.id).toBe('first-hail');
+    as(true, 12).choose('first-sail');
+    expect(as(true, 12).goal.value?.id).toBe('first-sail');
+    expect(as(true, 13).goal.value?.id).toBe('first-hail');
+    expect(as(false, null).goal.value?.id).toBe('first-hail');
+  });
 });

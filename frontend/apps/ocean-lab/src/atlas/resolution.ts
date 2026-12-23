@@ -13,7 +13,13 @@ const windowMs = 1000,
   climbAfter = 8, // Smooth windows in a row before trying a sharper picture.
   holdMs = 60_000,
   // Every second frame of a 60 Hz display, every third at 90 Hz, every fourth at 120 Hz.
-  steadyGapMs = 26;
+  steadyGapMs = 26,
+  // Displays of 50 Hz and less have no even pace near 30, and dropping frames there only slows the picture.
+  slowestHoldMs = 35,
+  // Slower than any display in use: the browser was busy.
+  slowestDisplayMs = 26,
+  looks = 4, // Frames left out, one at a time, to see how soon the display asks for the next.
+  apart = 6;
 
 // A warm phone keeps up for a while after it cools and then slows again. Each failed try waits longer,
 // so the picture does not change every minute.
@@ -21,11 +27,13 @@ const patienceMs = [holdMs, 4 * holdMs, 10 * holdMs] as const;
 const patience = (tries: number) => patienceMs[Math.min(tries, patienceMs.length - 1)]!;
 
 // One slow second while the coast loads looks like a step that did not help, so the first retry is soon.
-const retryMs = [5_000, 20_000, holdMs] as const;
+const retryMs = [5_000, 20_000, ...patienceMs] as const;
 
-const median = (values: number[]) => values.sort((a, b) => a - b)[values.length >> 1]!;
+const simpler = { high: 'medium', medium: 'low' } as const;
+/** The first seconds of a preset also compile its shaders. */
+const trialWindows = 3;
 
-/** Chooses a render scale from the time between frames. Returns the new scale when it changes. */
+/** Chooses a render scale and a preset from the time between frames. */
 export class ResolutionPacer {
   private level = 0;
   private gaps: number[] = [];
@@ -42,14 +50,25 @@ export class ResolutionPacer {
   private stuck = 0;
   private steadyUntil = 0;
   private retries = 0;
+  /** The last frame time at full sharpness. */
+  private sharpMs = 0;
+  /** A simpler preset on trial, and what to return to when it does not help. */
+  private trial: { preset: QualityPreset; level: number; frameMs: number; windows: number } | null = null;
+  /** Every simpler preset was as slow. */
+  private stubborn = false;
+  /** Time between frames the display asks for, when known. */
+  private displayMs = 0;
+  private lookAfter = 0;
+  private looking: { left: number; wait: number; from: number } | null = null;
+
+  constructor(private chosen: QualityPreset = 'medium') {}
 
   get scale(): number {
     return sharpness[this.level]!;
   }
 
-  /** The softest picture is still slow, so only a simpler preset can help. */
-  get exhausted() {
-    return this.slowAtFloor >= 2;
+  get preset(): QualityPreset {
+    return this.chosen;
   }
 
   /** Neither a softer picture nor a simpler preset helped: an even 30 frames a second looks smoother than 40 uneven ones. */
@@ -57,23 +76,40 @@ export class ResolutionPacer {
     return this.steadyUntil > 0;
   }
 
-  /** False for a display frame to leave out while `steady`. */
+  /** False for a display frame to leave out: while `steady`, and a few times to time the display. */
   due(gapMs: number) {
+    const { looking } = this;
+    if (looking) {
+      if (looking.from) {
+        const askedMs = gapMs - looking.from;
+        if (askedMs > 1) this.displayMs = this.displayMs ? Math.min(this.displayMs, askedMs) : askedMs;
+        looking.from = 0;
+        looking.wait = apart;
+        if (!--looking.left) this.looking = null;
+      } else if (!looking.wait--) {
+        looking.from = gapMs;
+        return false;
+      }
+    }
     return !this.steady || gapMs >= steadyGapMs;
   }
 
-  reset() {
+  reset(preset = this.chosen) {
+    this.chosen = preset;
     this.level = this.smooth = this.misses = this.slowAtFloor = this.heldUntil = this.ceiling = this.ceilingUntil = 0;
-    this.climbs = this.stuck = this.steadyUntil = this.retries = 0;
-    this.before = null;
+    this.climbs = this.stuck = this.steadyUntil = this.retries = this.sharpMs = this.displayMs = this.lookAfter = 0;
+    this.before = this.trial = this.looking = null;
+    this.stubborn = false;
     this.restart(true);
   }
 
   /** The picture was paused or covered: the next gap says nothing about the graphics card. */
   skip() {
+    this.looking = null;
     this.restart(true);
   }
 
+  /** Returns the scale when it or the preset changes. */
   frame(gapMs: number, now: number): number | null {
     // A tab switch, a shader compile or a garbage collection is not a steady load.
     if (gapMs > 250) return null;
@@ -86,46 +122,93 @@ export class ResolutionPacer {
     this.gaps.push(gapMs);
     this.spentMs += gapMs;
     if (this.spentMs < windowMs || this.gaps.length < minFrames) return null;
-    const frameMs = median(this.gaps);
+    const gaps = this.gaps.sort((a, b) => a - b);
+    const frameMs = gaps[gaps.length >> 1]!;
+    const quickMs = gaps[Math.floor(gaps.length / 10)]!;
     const settled = !this.settling;
     this.restart(false);
     // The first window after a change still holds frames queued at the old size.
-    return settled ? this.judge(frameMs, now) : null;
+    return settled && this.sees(frameMs, quickMs, now) ? this.judge(frameMs, now) : null;
+  }
+
+  /** Slow frames at an even pace may be all that the display asks for. False while that is being timed. */
+  private sees(frameMs: number, quickMs: number, now: number) {
+    if (frameMs <= Math.max(slowMs, 1.1 * this.displayMs)) return true;
+    if (quickMs < 0.8 * frameMs) this.displayMs = quickMs;
+    else if (now >= this.lookAfter) {
+      this.displayMs = 0;
+      this.lookAfter = now + holdMs;
+      this.looking = { left: looks, wait: apart, from: 0 };
+      return frameMs > 1.1 * slowestDisplayMs;
+    }
+    if (this.displayMs > slowestDisplayMs) this.displayMs = 0;
+    return true;
   }
 
   private judge(frameMs: number, now: number): number | null {
-    const { before } = this;
+    const { before, trial } = this;
     this.before = null;
-    const helpless = frameMs > slowMs && (this.exhausted || this.misses > 2);
-    this.stuck = helpless ? this.stuck + 1 : 0;
-    if (this.stuck > 1) this.steadyUntil = now + patience(this.retries++);
-    this.slowAtFloor = this.level === sharpness.length - 1 && frameMs > slowMs ? this.slowAtFloor + 1 : 0;
+    const floor = sharpness.length - 1;
+    const slow = frameMs > Math.max(slowMs, 1.1 * this.displayMs);
+    const smooth = frameMs <= Math.max(smoothMs, 1.05 * this.displayMs);
+    if (!slow) this.stuck = 0;
+    this.slowAtFloor = slow && this.level === floor ? this.slowAtFloor + 1 : 0;
+    if (!this.level) this.sharpMs = frameMs;
+    if (trial) {
+      if (frameMs > trial.frameMs * helped) {
+        if (++trial.windows < trialWindows) return null;
+        if (this.chosen !== 'low') return this.simplify(trial);
+        this.chosen = trial.preset;
+        this.trial = null;
+        this.stubborn = true;
+        return this.go(trial.level);
+      }
+      this.trial = null;
+    }
     if (before && before.level < this.level && frameMs > before.frameMs * helped) {
       // The processor is the limit, so a softer picture bought nothing. Give the sharpness back.
       this.heldUntil = now + retryMs[Math.min(this.misses++, retryMs.length - 1)]!;
       return this.go(before.level);
     }
-    if (before && before.level < this.level) this.misses = 0;
-    if (before && before.level > this.level && frameMs > smoothMs) {
+    if (before && before.level < this.level) {
+      this.misses = 0;
+      this.stubborn = false;
+    }
+    if (before && before.level > this.level && !smooth) {
       this.ceiling = before.level;
       this.ceilingUntil = now + patience(this.climbs++);
       return this.go(before.level);
     }
-    if (frameMs > slowMs && this.level < sharpness.length - 1 && now >= this.heldUntil) {
+    if (slow && this.level < floor && now >= this.heldUntil) {
       this.smooth = 0;
       // Cost follows the pixel count, the square of the scale.
       const wanted = this.scale * Math.sqrt(targetMs / frameMs);
       const found = sharpness.findIndex((s) => s <= wanted);
-      const next = Math.min(this.level + 2, Math.max(this.level + 1, found < 0 ? sharpness.length - 1 : found));
+      const next = Math.min(this.level + 2, Math.max(this.level + 1, found < 0 ? floor : found));
       this.before = { level: this.level, frameMs };
       return this.go(next);
     }
-    this.smooth = frameMs <= smoothMs ? this.smooth + 1 : 0;
+    if (slow && (this.slowAtFloor > 1 || this.misses > 2)) {
+      if (this.chosen !== 'low' && !this.stubborn)
+        return this.simplify({ preset: this.chosen, level: this.level, frameMs: this.sharpMs, windows: 0 });
+      const evenMs = this.displayMs && Math.ceil(steadyGapMs / this.displayMs) * this.displayMs;
+      if (++this.stuck > 1 && !this.looking && evenMs <= slowestHoldMs)
+        this.steadyUntil = now + patience(this.retries++);
+      return null;
+    }
+    this.smooth = smooth ? this.smooth + 1 : 0;
     const top = now < this.ceilingUntil ? this.ceiling : 0;
     if (this.smooth < climbAfter || this.level <= top) return null;
     this.smooth = 0;
     this.before = { level: this.level, frameMs };
     return this.go(this.level - 1);
+  }
+
+  private simplify(trial: NonNullable<typeof this.trial>) {
+    if (this.chosen !== 'low') this.chosen = simpler[this.chosen];
+    this.trial = { ...trial, windows: 0 };
+    this.slowAtFloor = 0;
+    return this.go(0);
   }
 
   private go(level: number) {

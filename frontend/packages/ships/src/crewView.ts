@@ -75,25 +75,24 @@ interface Hand {
   readonly line: poses.Line;
 }
 
-function turnTo(
-  yaw: number,
-  out: Float32Array,
-  offset: number,
-  at: Vec3,
-  from: readonly [number, number, number],
-  roll = 0,
-) {
+function turnTo(yaw: number, out: Float32Array, offset: number, at: Vec3, roll = 0) {
   // A fitting stands square to the deck: turn about the mast axis, or about its own spindle.
   const c = Math.cos(yaw),
     s = Math.sin(yaw),
     cr = Math.cos(roll),
     sr = Math.sin(roll);
-  const m = [c * cr, c * sr, s, -sr, cr, 0, -s * cr, -s * sr, c];
-  for (let i = 0; i < 3; i++) {
-    for (let j = 0; j < 3; j++) out[offset + 4 * i + j] = m[3 * i + j]!;
-    out[offset + 4 * i + 3] =
-      [at.x, at.y, at.z][i]! - m[3 * i]! * from[0] - m[3 * i + 1]! * from[1] - m[3 * i + 2]! * from[2];
-  }
+  out[offset] = c * cr;
+  out[offset + 1] = c * sr;
+  out[offset + 2] = s;
+  out[offset + 3] = at.x;
+  out[offset + 4] = -sr;
+  out[offset + 5] = cr;
+  out[offset + 6] = 0;
+  out[offset + 7] = at.y;
+  out[offset + 8] = -s * cr;
+  out[offset + 9] = -s * sr;
+  out[offset + 10] = c;
+  out[offset + 11] = at.z;
 }
 
 /** The watch on one ship: a sewn mesh for each camera band, posed through one small texture. */
@@ -102,6 +101,8 @@ export function createCrew(options: CrewOptions) {
   const scene = root.getScene();
   const tiller = spec.id === 'lateen-coaster';
   const captainAt = spec.crewStations.find((p) => p.job === 'captain')!;
+  const [hx, hy, hz] = (tiller ? helm.helm.pintle : helm.helm.hub) as [number, number, number];
+  const helmPivot = { x: captainAt.x + hx, y: captainAt.y + hy, z: captainAt.z + hz };
   const spindle = spec.anchors.capstan!;
   const deckhands = spec.crewStations.filter((p) => p.job !== 'captain');
   const shipSeed = vesselPhase(vesselId) / (2 * Math.PI);
@@ -233,6 +234,7 @@ export function createCrew(options: CrewOptions) {
     captain.outfit = outfit;
     look = next;
     paintRow(hands.length - 1, outfit);
+    settled = false;
   }
 
   const target = createStance();
@@ -240,6 +242,36 @@ export function createCrew(options: CrewOptions) {
   const feet = createStance().feet;
   let active: CrewLod = 'hidden';
   let last = -Infinity;
+  /** What the picture depends on in reduced motion, as last posed. */
+  const posed = { x: 0, z: 0, rudder: 0, angle: 0, damage: 0, netSide: 0 as RigState['netSide'], hauling: false };
+  let settled = false;
+  /** In reduced motion men stand still, so a pose holds until an order, the helm or the wind changes it. */
+  function unchanged(time: number, rig: RigState, angle: number) {
+    const { x, z } = beat.wind;
+    const rudder = rig.rudder ?? 0,
+      damage = Math.max(rig.damageFraction ?? 0, rig.priorDamageFraction ?? 0),
+      hauling = time < (rig.haulUntilSec ?? -Infinity);
+    if (
+      settled &&
+      Math.abs(x - posed.x) < 0.01 &&
+      Math.abs(z - posed.z) < 0.01 &&
+      Math.abs(rudder - posed.rudder) < 0.002 &&
+      angle === posed.angle &&
+      damage === posed.damage &&
+      rig.netSide === posed.netSide &&
+      hauling === posed.hauling
+    )
+      return true;
+    Object.assign(posed, { x, z, rudder, angle, damage, netSide: rig.netSide, hauling });
+    return false;
+  }
+  const task = { key: '', on: captainAt, leap: 0 };
+  function doing(key: string, on: DeckStation, leap = 0) {
+    task.key = key;
+    task.on = on;
+    task.leap = leap;
+    return task;
+  }
 
   /** Choose what one man does now and pose him for it. Returns the planks he stands on and his height above them. */
   function work(
@@ -249,19 +281,19 @@ export function createCrew(options: CrewOptions) {
     angle: number,
     grip: SweepGrip | undefined,
     patrol: ReturnType<typeof sailingWatch>[number],
-  ): { key: string; on: DeckStation; leap: number } {
+  ) {
     const { station, line } = hand;
     const { calm, time } = beat;
     const party = rig.boarding;
     if (station.job === 'captain') {
       hand.activity = calm ? 'idle' : 'helm';
       poses.steer(target, station, beat, rig.rudder ?? 0, tiller, party?.rush?.bearingRad);
-      return { key: party?.rush ? 'hail' : 'helm', on: station, leap: 0 };
+      return doing(party?.rush ? 'hail' : 'helm', station);
     }
     if (patrol) {
       hand.activity = 'patrol';
       poses.patrol(target, patrol, beat);
-      return { key: 'patrol', on: { ...patrol }, leap: 0 };
+      return doing('patrol', patrol);
     }
     const atSweep = grip && grip.attendance > 0;
     if (party?.rush && !atSweep) {
@@ -282,9 +314,9 @@ export function createCrew(options: CrewOptions) {
             { x: on.x + 1.3 * Math.sin(yaw), y: on.y + 0.55, z: on.z + 1.3 * Math.cos(yaw) },
             line,
           );
-          return { key: 'grapnel', on, leap: 0 };
+          return doing('grapnel', on);
         } else poses.board(target, on, beat, walk, age < sec ? feet : undefined, 0, caught ? 1 : 0.55);
-        return { key: 'rush', on: { ...on }, leap: 0 };
+        return doing('rush', on);
       }
     }
     if (party && !party.rush && i < 4) {
@@ -304,7 +336,7 @@ export function createCrew(options: CrewOptions) {
         : undefined;
       const crossing = calm ? 0 : Math.sin(Math.PI * leap);
       poses.board(target, on, beat, walk, walk && feet, crossing, party.age > 2.6 ? 1 : 0.35);
-      return { key: 'boarding', on, leap: crossing > 0 || on.y > station.y + 1.2 ? crossing : 0 };
+      return doing('boarding', on, crossing > 0 || on.y > station.y + 1.2 ? crossing : 0);
     }
     const damage = Math.max(rig.damageFraction ?? 0, rig.priorDamageFraction ?? 0);
     const activity = (hand.activity = atSweep
@@ -329,7 +361,7 @@ export function createCrew(options: CrewOptions) {
         const steps = Math.max(2, Math.round(Math.hypot(grip!.x - from.x, grip!.z - from.z) / 0.55));
         const walk = tread(feet, route, grip!.attendance, 0, 1, steps);
         poses.row(target, on, beat, grip!, grip!.attendance, walk, feet);
-        return { key: 'rowing', on, leap: 0 };
+        return doing('rowing', on);
       }
       case 'capstan': {
         const route = (a: number) => atHandspike(station, spindle.z, spec.capstanDeck, -a);
@@ -337,7 +369,7 @@ export function createCrew(options: CrewOptions) {
         const round = Math.hypot(station.x, station.z - spindle.z) * 2 * Math.PI;
         const walk = tread(feet, route, -angle, 0, 2 * Math.PI, Math.round(round / 0.5));
         poses.heave(target, on, beat, spindle, walk, feet);
-        return { key: 'capstan', on, leap: 0 };
+        return doing('capstan', on);
       }
       case 'lookout':
         poses.lookout(target, station, beat);
@@ -346,28 +378,28 @@ export function createCrew(options: CrewOptions) {
         const aside = !!party && !party.rush && crowded(station, party);
         const on = clearOfSweeps(station, spec.beamM, aside ? GIVE_WAY : 0.4);
         poses.coil(target, on, beat, pin!, line);
-        return { key: aside ? 'aside' : activity, on, leap: 0 };
+        return doing(aside ? 'aside' : activity, on);
       }
       case 'hauling': {
         const on = clearOfSweeps(station, spec.beamM, 0.52);
         poses.haul(target, on, beat, pin!, line);
-        return { key: activity, on, leap: 0 };
+        return doing(activity, on);
       }
       case 'haul net': {
         const on = clearOfSweeps(station, spec.beamM, 0.36);
         poses.haulNet(target, on, beat, pin!, line);
-        return { key: activity, on, leap: 0 };
+        return doing(activity, on);
       }
       case 'securing': {
         const on = clearOfSweeps(station, spec.beamM, 0.5);
         poses.caulk(target, on, beat);
-        return { key: activity, on, leap: 0 };
+        return doing(activity, on);
       }
       default:
         if (station.job === 'lookout') poses.lookout(target, station, beat);
         else poses.standEasy(target, station, beat);
     }
-    return { key: activity, on: station, leap: 0 };
+    return doing(activity, station);
   }
 
   return {
@@ -396,7 +428,7 @@ export function createCrew(options: CrewOptions) {
       }
       active = lod;
       if (lod === 'hidden') return;
-      if (lod === 'simple' && shown && !calm && time > last && time - last < DISTANT_STEP_SEC) return;
+      if (lod === 'simple' && shown && time > last && time - last < DISTANT_STEP_SEC) return;
       const breeze = Math.min(1.5, rig.apparentWindSpeedMs / 11);
       beat.time = time;
       beat.calm = calm;
@@ -404,10 +436,14 @@ export function createCrew(options: CrewOptions) {
       beat.wind.x = -Math.sin(rig.apparentWindRelRad) * breeze;
       beat.wind.z = -Math.cos(rig.apparentWindRelRad) * breeze;
       Object.assign(finish.wind, beat.wind, { clock: calm ? 0 : time % 1000 });
+      const still = calm && !rig.boarding && !grips;
+      if (still && unchanged(time, rig, angle) && shown) return;
+      settled = still;
       // A jump of the clock is a new scene, not a change of work.
       const jumped = calm || time < last || time - last > 1;
       last = time;
-      hands.forEach((hand, i) => {
+      for (let i = 0; i < hands.length; i++) {
+        const hand = hands[i]!;
         beat.seed = hand.seed;
         beat.size = hand.outfit.size;
         hand.line.radius = 0;
@@ -430,14 +466,16 @@ export function createCrew(options: CrewOptions) {
         if (i < deckhands.length) {
           const row = rowAt(lineRow + i);
           const { nodes, radius } = hand.line;
-          nodes.forEach((p, k) => {
+          const thick = t < 1 ? radius * ease(0.6, 1, t) : radius;
+          for (let k = 0; k < nodes.length; k++) {
+            const p = nodes[k]!;
             texels[row + 4 * k] = p.x;
             texels[row + 4 * k + 1] = p.y;
             texels[row + 4 * k + 2] = p.z;
-            texels[row + 4 * k + 3] = t < 1 ? radius * ease(0.6, 1, t) : radius;
-          });
+            texels[row + 4 * k + 3] = thick;
+          }
         }
-      });
+      }
       poseHelm(rig.rudder ?? 0);
       figures.update(texels);
       if (lod === 'full') shade.upload();
@@ -462,10 +500,9 @@ export function createCrew(options: CrewOptions) {
   function poseHelm(rudder: number) {
     const row = rowAt(helmRow);
     const at = (name: 'post' | 'wheel' | 'tiller') => row + JOINT_FLOATS * joint(name);
-    turnTo(0, texels, at('post'), captainAt, [0, 0, 0]);
-    const place = ([x, y, z]: number[]) => ({ x: captainAt.x + x!, y: captainAt.y + y!, z: captainAt.z + z! });
-    if (tiller) turnTo(-poses.TILLER_TRAVEL * rudder, texels, at('tiller'), place(helm.helm.pintle), [0, 0, 0]);
-    else turnTo(0, texels, at('wheel'), place(helm.helm.hub), [0, 0, 0], poses.WHEEL_TRAVEL * rudder);
+    turnTo(0, texels, at('post'), captainAt);
+    if (tiller) turnTo(-poses.TILLER_TRAVEL * rudder, texels, at('tiller'), helmPivot);
+    else turnTo(0, texels, at('wheel'), helmPivot, poses.WHEEL_TRAVEL * rudder);
   }
 }
 
