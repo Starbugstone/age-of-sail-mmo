@@ -1,6 +1,7 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, onTestFinished, vi } from 'vitest';
+import voyage from '@shared/data/sailing/voyage.json';
 import { WakeField } from './wake';
 import { wakeTexelM, waterline } from './wakeGeometry';
 
@@ -142,4 +143,25 @@ it('replays identical pressure stamps after resetting an odd number of records',
   expect(first.some((value, i) => i % 4 === 3 && value > 0)).toBe(true);
   replay();
   expect(pixels.every((value, i) => value === first[i])).toBe(true);
+});
+
+it('breaks white along the arms of the V, clear of the churned lane', () => {
+  const { field, pixels } = setup();
+  const vessel = ship(30, 8, 0);
+  field.add(vessel);
+  for (let t = 0; t <= 8; t += 0.125) {
+    vessel.pos.z = 5 * voyage.groundScale * t;
+    field.advance(t);
+  }
+  field.paint(8, 0, vessel.pos.z);
+  // White water summed over the hundred metres astern, by distance from the track.
+  const across = Array.from({ length: 40 }, (_, col) => {
+    let sum = 0;
+    for (let row = 0; row * wakeTexelM < 100; row++) sum += pixels[4 * ((192 - row) * 384 + 192 + col)]!;
+    return sum;
+  });
+  const lane = Math.ceil(10 / wakeTexelM);
+  expect(Math.max(...across.slice(lane))).toBeGreaterThan(200);
+  const arm = across.indexOf(Math.max(...across.slice(lane)));
+  expect(arm * wakeTexelM).toBeLessThan(40);
 });

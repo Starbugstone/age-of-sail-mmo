@@ -32,7 +32,7 @@ try {
     window.waterProfile = { draws: 0, samples: [], disjoint: 0, record: false };
     api.getUniformLocation = function (program, name) {
       const location = lookup.call(this, program, name);
-      if (name === 'windStrength' && location) waterPrograms.add(program);
+      if (name === 'airStrength' && location) waterPrograms.add(program);
       return location;
     };
     api.useProgram = function (program) {
