@@ -146,7 +146,7 @@ it('carries every lamp with the hull and puts them out in daylight', async () =>
       const world = root.computeWorldMatrix(true);
       places.forEach((at, i) => {
         const expected = Vector3.TransformCoordinates(new Vector3(at.x, at.y, at.z), world);
-        const [lx, ly, lz, strength] = lamps.data.subarray(4 * i);
+        const [lx, ly, lz, strength] = [0, 4, 8, 12].map((row) => lamps.data[row + i]);
         expect(lx).toBeCloseTo(expected.x, 3);
         expect(ly).toBeCloseTo(expected.y, 3);
         expect(lz).toBeCloseTo(expected.z, 3);

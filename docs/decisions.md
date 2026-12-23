@@ -726,6 +726,6 @@ The maintainer asked for shores with real waves and a bow that throws a splash. 
 
 ## 2026-12-23 · Rig shade is projected, and lamps belong to the ship
 
-The maintainer asked for richer ships at the same frame rate. A shadow map for Medium would redraw the ship's 37,000 triangles every frame. We project flat sail, mast and shroud outlines along the sun in the ship's own shader instead. The cost is accuracy: a sail throws the shade of its outline, not of its folds, and hull, crew and cargo throw none. We also dropped the player's two scene point lights for lamps inside the ship shaders. Every ship now lights her deck the same way, and no other material pays for the lights. Lamps do not light the sea or other ships.
+The maintainer asked for richer ships at the same frame rate. A shadow map for Medium would redraw the ship's 37,000 triangles every frame. We draw 15 flat sail, mast and shroud outlines along the sun into a small texture instead, and the ship's shaders look it up. A first version tested every outline in the pixel shader and cost 4.5 to 6 ms on the Intel GPU. The cost is accuracy: a sail throws the shade of its outline, not of its folds, and hull, crew and cargo throw none. We also dropped the player's two scene point lights for lamps inside the ship shaders. Every ship now lights her deck the same way, and no other material pays for the lights. Lamps do not light the sea or other ships.
 
 NPC variety comes from two extra rigs on existing hulls and from uniforms. New hulls would need their own sailing and collision data on the server.

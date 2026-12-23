@@ -37,39 +37,64 @@ const course = {
   shrouds: [],
 };
 
-/** Evaluate the first pane as the fragment shader does: how far across and down the sheet a ray crosses. */
-function crossing(shade: RigShade, x: number, y: number, z: number) {
+/** Look a point of the ship up as her shaders do: where it falls on the veil, and how far behind the main canvas. */
+function lookup(shade: RigShade, x: number, y: number, z: number) {
   const p = Vector3.TransformCoordinates(new Vector3(x, y, z), root.computeWorldMatrix(true)).subtract(root.position);
   const row = (k: number) =>
     shade.data[k]! * p.x + shade.data[k + 1]! * p.y + shade.data[k + 2]! * p.z + shade.data[k + 3]!;
-  return { lift: row(0), across: row(4), down: row(8) };
+  return { at: [row(0), row(4)] as const, behind: row(12) };
 }
 
-it('finds where the sun crosses a sail, whichever way the ship heads', () => {
+/** Where a point of the first sheet, half widths across and lengths down, is drawn on the veil. */
+function drawn(across: number, down: number) {
+  const corners = scene.customRenderTargets[0]!.renderList![0]!.getVerticesData('position')!;
+  const u = (across / 1.2 + 1.3) / 2.6,
+    v = (down + 0.4) / 1.8;
+  return [0, 1].map((axis) => {
+    const at = (k: number) => corners[3 * k + axis]!;
+    return 0.5 + 0.5 * ((1 - v) * ((1 - u) * at(0) + u * at(1)) + v * (u * at(2) + (1 - u) * at(3)));
+  });
+}
+
+it('drops the shade of a sail along the sun, whichever way the ship heads', () => {
   const shade = new RigShade(root, course, [yard]);
   for (const heading of [0, 1.1, -2.6]) {
     root.position.set(300, 1, -80);
     root.rotationQuaternion = Quaternion.RotationAxis(Vector3.Up(), heading);
     // Keep the sun forty-five degrees above the bow.
     sun.direction = Vector3.TransformNormal(new Vector3(0, -1, -1), root.computeWorldMatrix(true));
-    shade.update(0, 0, 'sheets');
-    const at = crossing(shade, 2.5, 3, -7);
-    expect(at.lift).toBeGreaterThan(1);
-    expect(at.across).toBeCloseTo(0.5, 4);
-    expect(at.down).toBeCloseTo(0.5, 4);
-    expect(crossing(shade, 2.5, 3, 7).lift).toBeLessThan(0);
+    shade.update(0, 0, true);
+    const deck = lookup(shade, 2.5, 3, -7);
+    const sheet = drawn(0.5, 0.5);
+    for (const axis of [0, 1]) expect(deck.at[axis]).toBeCloseTo(sheet[axis]!, 4);
+    expect(deck.behind).toBeGreaterThan(1);
+    expect(lookup(shade, 2.5, 3, 7).behind).toBeLessThan(0);
   }
 });
 
 it('follows a braced yard and shrinks to the furled roll', () => {
   const shade = new RigShade(root, course, [yard]);
   yard.angle = Math.PI / 6;
-  shade.update(0, 0, 'sheets');
-  expect(crossing(shade, 5 * Math.cos(yard.angle), 14 - 9, -5 * Math.sin(yard.angle) - 9).across).toBeCloseTo(1, 4);
-  expect(crossing(shade, 0, 3, -7).down).toBeCloseTo(0.5, 4);
-  shade.update(1, 0, 'sheets');
-  expect(crossing(shade, 0, 3, -7).down).toBeGreaterThan(5);
+  shade.update(0, 0, true);
+  const arm = lookup(shade, 5 * Math.cos(yard.angle), 14, -5 * Math.sin(yard.angle));
+  const sheet = drawn(1, 0);
+  for (const axis of [0, 1]) expect(arm.at[axis]).toBeCloseTo(sheet[axis]!, 4);
+  const length = () => Math.hypot(...[0, 1].map((axis) => drawn(0, 1)[axis]! - drawn(0, 0)[axis]!));
+  const set = length();
+  shade.update(1, 0, true);
+  expect(length() / set).toBeCloseTo(0.07, 3);
+});
+
+it('draws no veil at night, on Low or for a ship without one', () => {
+  const shade = new RigShade(root, course, [yard]);
+  shade.update(0, 0, false);
+  expect(scene.customRenderTargets).toHaveLength(0);
+  shade.update(0, 0, true);
+  const [veil] = scene.customRenderTargets;
+  expect(veil!.refreshRate).toBe(1);
   sun.direction = Vector3.Up();
-  shade.update(0, 0, 'shrouds');
-  expect(shade.sheets + shade.fans).toBe(0);
+  shade.update(0, 0, true);
+  expect(veil!.refreshRate).toBe(0);
+  shade.dispose();
+  expect(scene.customRenderTargets).toHaveLength(0);
 });

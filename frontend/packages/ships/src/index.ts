@@ -339,11 +339,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           rest.multiplyToRef(turn, rotation);
         }
         const reef = upperReef(trim);
-        shade.update(
-          trim.gather,
-          reef,
-          quality === 'low' || distance > 320 ? 'none' : distance < 120 ? 'shrouds' : 'sheets',
-        );
+        shade.update(trim.gather, reef, !options.traffic && quality === 'medium' && distance < 320);
         const weights = clothWeights(trim, calm, phase);
         if (cloth) {
           cloth.gather = trim.gather;
@@ -382,6 +378,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       dispose() {
         battery.dispose();
         halo.dispose();
+        shade.dispose();
         smoulder?.dispose();
         sweeps?.dispose();
         crew.dispose();

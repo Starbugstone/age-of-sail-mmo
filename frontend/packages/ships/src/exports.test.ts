@@ -10,7 +10,6 @@ import { describe, expect, it } from 'vitest';
 import { createHullOrnaments } from './hullOrnaments';
 import { loftScale } from './hullDamage';
 import { linenEndV } from './canvasMaterial';
-import { MAX_SHEETS } from './rigShade';
 import { oakCourses, oakStartV } from './wetTimber';
 import { atHandspike, clearOfSweeps, GIVE_WAY, type DeckStation } from './crew';
 import { plant } from './gait';
@@ -475,7 +474,6 @@ describe.each([
   it('records the outline of every sail on its own joint for the shade it throws', () => {
     const canvas = spec.shade.canvas.map(({ joint }) => joint);
     expect(new Set(canvas).size).toBe(canvas.length);
-    expect(canvas.length + spec.shade.masts.length).toBeLessThanOrEqual(MAX_SHEETS);
     for (const { joint, corners } of spec.shade.canvas) {
       expect(
         document.nodes!.some((node) => node.name === joint),
