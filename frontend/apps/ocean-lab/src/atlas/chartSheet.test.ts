@@ -113,6 +113,20 @@ describe('the chart sheet worker', () => {
     expect(second.close).not.toHaveBeenCalled();
   });
 
+  it('engraves the whole sea before the view the chart opens on, so no zoom meets bare paper', async () => {
+    vi.stubGlobal('innerWidth', 1600);
+    vi.stubGlobal('innerHeight', 900);
+    vi.stubGlobal('devicePixelRatio', 1);
+    const { drawCoast, prepareSheet } = await import('./chartSheet');
+    prepareSheet(new Uint8Array(), view);
+    expect(posted.at(-1)).toMatchObject({ spec: { detailed: false, center: { x: 0, z: 0 } } });
+    const sea = picture();
+    answer(sea);
+    expect(posted.at(-1)).toMatchObject({ spec: { detailed: true, center: view.center } });
+    drawCoast(ctx, basin, screen, false, false);
+    expect(drawImage.mock.lastCall![0]).toBe(sea);
+  });
+
   it('draws the sheet again with the relief once that has loaded', async () => {
     const { drawCoast, prepareSheet } = await import('./chartSheet');
     drawCoast(ctx, basin, screen, false, false);

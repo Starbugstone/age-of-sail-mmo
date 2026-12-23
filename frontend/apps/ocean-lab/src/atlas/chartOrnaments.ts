@@ -252,9 +252,18 @@ export function neatLine(ctx: Layer, { width, height, scale, project }: Plate) {
 
 /** The title, on a scroll laid over the empty desert. */
 export function cartouche(ctx: Layer, { width, height, scale, project }: Plate) {
-  const { x, y } = project(atCoordinates(3.4, 31.2));
-  const k = min(1.25, (scale * metresEast * 9.4) / 250);
-  if (k < 0.55 || scale * metresEast > 90) return;
+  if (scale * metresEast > 90) return;
+  let { x, y } = project(atCoordinates(3.4, 31.2));
+  let k = min(1.25, (scale * metresEast * 9.4) / 250);
+  if (k < 0.55) {
+    // Too small for the desert: a tall page has room for it above the frame.
+    const top = project({ x: 0, z: bounds.maxZ });
+    const sea = (bounds.maxX - bounds.minX) * scale;
+    if (top.y < 0.3 * height || sea < 300) return;
+    k = min(1, sea / 370);
+    x = top.x;
+    y = top.y - 74 * k;
+  }
   if (x < -160 * k || y < -80 * k || x > width + 160 * k || y > height + 80 * k) return;
   ctx.save();
   ctx.translate(x, y);

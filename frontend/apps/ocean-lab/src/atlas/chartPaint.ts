@@ -190,32 +190,40 @@ export function paintSheet(surface: Surface, spec: SheetSpec, relief: ChartRelie
   graticule(layer, plate);
   rhumbLines(layer, plate);
   if (relief && opacity > 0) {
-    engraveHills(layer, plate, relief, center);
+    engraveHills(layer, plate, relief, center, d);
     soundings(layer, plate, relief, center, d);
   }
   compassRose(layer, plate);
   writeSeaNames(layer, plate);
-  cartouche(layer, plate);
   layer.restore();
   neatLine(layer, plate);
+  cartouche(layer, plate);
 }
 
-function engraveHills(ctx: Layer, { width, height, scale }: Plate, relief: ChartRelief, center: Vec2) {
+function engraveHills(ctx: Layer, { width, height, scale }: Plate, relief: ChartRelief, center: Vec2, density: number) {
   ctx.fillStyle = '#4a3018';
   ctx.globalAlpha = 0.72;
   // Many small paths: one of twenty thousand strokes takes ten times as long to fill.
   let strokes = new Path2D(),
     held = 0;
   const corner = { x: center.x - width / 2 / scale, z: center.z + height / 2 / scale };
-  hachures(relief, corner, 1 / scale, width, height, ([a, b, c, d, e, f]) => {
-    strokes.moveTo(a, b);
-    strokes.lineTo(c, d);
-    strokes.lineTo(e, f);
-    strokes.closePath();
-    if (++held % 200) return;
-    ctx.fill(strokes);
-    strokes = new Path2D();
-  });
+  hachures(
+    relief,
+    corner,
+    1 / scale,
+    width,
+    height,
+    ([a, b, c, d, e, f]) => {
+      strokes.moveTo(a, b);
+      strokes.lineTo(c, d);
+      strokes.lineTo(e, f);
+      strokes.closePath();
+      if (++held % 200) return;
+      ctx.fill(strokes);
+      strokes = new Path2D();
+    },
+    density,
+  );
   ctx.fill(strokes);
   ctx.globalAlpha = 1;
 }

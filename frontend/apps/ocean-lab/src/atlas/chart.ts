@@ -10,6 +10,7 @@ import { mobileWaypoints } from './mobileWaypoints';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import { remainingM } from './bound';
 import { isChosen } from './course';
+import { crosses, overlaps, type LabelBox } from './chartLabels';
 import { loadedCoast } from './geography';
 import { portRange as range } from './portSearch';
 import { engraverFont, metresEast as east, metresNorth as north, seaNames } from './chartNames';
@@ -63,8 +64,8 @@ export interface ShipMark {
   windFromRad?: number;
   windSpeedMs?: number;
 }
+export type { LabelBox };
 export type Hit = { x: number; y: number; place: Town | Site; radius: number; square?: boolean };
-export type LabelBox = { l: number; t: number; r: number; b: number };
 
 let dry: ((p: Vec2) => boolean) | undefined;
 /** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
@@ -81,7 +82,8 @@ export async function prepareChart(ship?: Vec2) {
 
 /** What the chart writes under a port: how its prices stand, and what the hold's cargo fetches there. */
 export interface PortMark {
-  color: string;
+  /** Absent while its prices are unknown. */
+  color?: string;
   sale?: { text: string; best: boolean };
 }
 export interface ChartOptions {
@@ -99,6 +101,8 @@ export interface ChartOptions {
   compact?: boolean;
   /** Time to each stop ahead, in words. */
   times?: readonly string[];
+  /** The place the captain's log points to, under its medallion. */
+  goal?: Vec2;
 }
 
 const paperInk = '#2e1f10',
@@ -133,8 +137,6 @@ function widthOf(ctx: CanvasRenderingContext2D, font: string, text: string) {
   }
   return width;
 }
-const overlaps = (a: LabelBox, b: LabelBox) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t;
-
 export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartOptions = {}) {
   const { selected, ship, villages = false, interacting = false, compact = false, market, times } = options;
   const hits: Hit[] = [];
@@ -148,6 +150,12 @@ export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartO
 
   const at = ship && project(ship.pos);
   if (at) used.push({ l: at.x - 11, r: at.x + 11, t: at.y - 12, b: at.y + 12 });
+  if (options.goal) {
+    const { x, y } = project(options.goal);
+    used.push({ l: x - 20, r: x + 20, t: y - 47, b: y - 4 });
+  }
+  const course = ship && at ? [at, ...stopsOf(ship).map(project)] : [];
+  const onCourse = (box: LabelBox) => course.some((p, i) => i > 0 && crosses(course[i - 1]!, p, box));
   for (const { size, letters } of seaNames(s, project, w, h))
     for (const { x, y } of letters)
       used.push({ l: x - size * 0.4, r: x + size * 0.4, t: y - size * 0.45, b: y + size * 0.45 });
@@ -206,10 +214,16 @@ export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartO
       [x - 9 - wide, y + 5],
       [x - wide / 2, y + 20],
       [x - wide / 2, y - 9 - (sale ? 13 : 0)],
+      // Further off, clear of the ship lying at the quay.
+      [x + 18, y + 7],
+      [x - 18 - wide, y + 7],
+      [x - wide / 2, y + 30],
     ] as const;
     const inside = (b: LabelBox) => b.l >= 0 && b.r <= w;
+    const open = spots.filter(([l, base], i) => (i < 4 || first) && inside(box(l, base)) && free(box(l, base)));
     const spot =
-      spots.find(([l, base]) => inside(box(l, base)) && free(box(l, base))) ??
+      open.find(([l, base]) => !onCourse(box(l, base))) ??
+      open[0] ??
       (active ? (spots.find(([l, base]) => inside(box(l, base))) ?? spots[0]) : undefined);
     const dot = { l: x - 5, r: x + 5, t: y - 5, b: y + 5 };
     if (!spot && !free(dot)) continue;
@@ -419,6 +433,8 @@ function drawContacts(
   }
 }
 
+const stopsOf = (ship: ShipMark) => (ship.legs?.length ? ship.legs : ship.target ? [ship.target] : []);
+
 function drawCourse(
   ctx: CanvasRenderingContext2D,
   ship: ShipMark,
@@ -440,7 +456,7 @@ function drawCourse(
     times?: readonly string[];
   },
 ) {
-  const stops = ship.legs?.length ? ship.legs : ship.target ? [ship.target] : [];
+  const stops = stopsOf(ship);
   if (!stops.length) return;
   // Always draw the entire course. Phone labels can move or disappear when
   // compressed, with the current waypoint also named above the chart.

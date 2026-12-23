@@ -187,7 +187,11 @@ const fetched = computed(() =>
 const portMark = (id: string) => {
   if (!knowledge.value || !layers.value.prices) return;
   const sale = saleOf(fetched.value, id);
-  return { color: marketMark(knowledge.value, id, product.value).color, ...(sale ? { sale } : {}) };
+  const known = id in knowledge.value.entries;
+  return {
+    ...(known ? { color: marketMark(knowledge.value, id, product.value).color } : {}),
+    ...(sale ? { sale } : {}),
+  };
 };
 /** "Prices 2 h ago · seen in port", or nothing for a port the captain knows nothing about. */
 function priceNews(id: string) {
@@ -715,6 +719,7 @@ function paint() {
       market: knowledge.value && layers.value.prices ? portMark : undefined,
       compact: props.compact,
       times: times.value,
+      goal: goalMark.value && step.value?.place?.at,
     });
     hits = sheet.hits;
     seen.value = { view: at, w: el.clientWidth, h: el.clientHeight, labels: sheet.labels, grounds };
@@ -2022,6 +2027,17 @@ aside,
   justify-content: space-between;
   gap: 0.5em;
   pointer-events: none;
+}
+/* On a phone they stand over the chart's buttons, within reach of the thumb. */
+.atlas[data-page] .plates {
+  top: auto;
+  bottom: 57px;
+  left: 5px;
+  right: 5px;
+  align-items: flex-end;
+}
+.atlas[data-page] .plate-wind .said {
+  display: none;
 }
 .plate-goal,
 .plate-wind {

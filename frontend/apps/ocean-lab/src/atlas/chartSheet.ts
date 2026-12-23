@@ -65,6 +65,8 @@ let arrivedAt = 0;
 let basin: Sheet | undefined;
 let worker: Worker | undefined;
 let drawing: SheetSpec | undefined;
+/** The first look at the chart, still to be drawn ahead of its opening. */
+let opening: SheetSpec | undefined;
 /** The worker has the relief grid. */
 let relief = false;
 /** The worker's file is missing or fails, so the page draws the coast itself, without the relief. */
@@ -102,6 +104,7 @@ function receive(canvas: ImageBitmap) {
   drawing = undefined;
   ready?.();
   if (relief && !basin) request(basinSpec);
+  if (opening && !chartSheet) request(opening);
 }
 
 function send(message: SheetRequest) {
@@ -127,14 +130,17 @@ function request(spec: SheetSpec) {
   send({ spec });
 }
 
-/** Gives the worker the relief, and draws `opening` ahead of the first look at the chart. */
-export function prepareSheet(grid: Uint8Array, opening?: ChartView) {
+/**
+ * Gives the worker the relief, then draws ahead of the first look at the chart: the whole sea,
+ * which needs no surveyed shore and so is there first, and the view the chart opens on.
+ */
+export function prepareSheet(grid: Uint8Array, first?: ChartView) {
   if (alone) return;
   const font = new URL(import.meta.env.BASE_URL + 'assets/ui/libre-caslon-text.woff2', document.baseURI).href;
   send({ grid, font });
   relief = true;
-  if (!opening || chartSheet) return;
-  request(sheetSpec(opening, { w: innerWidth, h: innerHeight, d: Math.min(2, devicePixelRatio) }, false));
+  if (first) opening = sheetSpec(first, { w: innerWidth, h: innerHeight, d: Math.min(2, devicePixelRatio) }, false);
+  request(basinSpec);
 }
 
 /** Less than half a margin is left on some side: time to engrave the next sheet, before the edge shows. */

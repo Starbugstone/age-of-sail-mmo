@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { crosses } from './chartLabels';
 import { seaNames } from './chartNames';
 import { ChartRelief, hachures, type Hachure } from './chartRelief';
 import { saleOf, sales } from './chartSales';
@@ -97,4 +98,13 @@ describe('what the hold fetches', () => {
     expect(sales(book, {}, '').ports.size).toBe(0);
     expect(sales(undefined, { grain: 1 }, '').best).toBeUndefined();
   });
+});
+
+it('knows a course that runs through a name from one that passes beside it', () => {
+  const name = { l: 10, r: 60, t: 10, b: 25 };
+  expect(crosses({ x: 0, y: 0 }, { x: 80, y: 40 }, name)).toBe(true);
+  expect(crosses({ x: 30, y: 15 }, { x: 40, y: 18 }, name)).toBe(true);
+  expect(crosses({ x: 0, y: 30 }, { x: 80, y: 30 }, name)).toBe(false);
+  expect(crosses({ x: 0, y: 0 }, { x: 8, y: 80 }, name)).toBe(false);
+  expect(crosses({ x: 0, y: 17 }, { x: 5, y: 17 }, name)).toBe(false);
 });

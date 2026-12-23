@@ -79,8 +79,10 @@ export function hachures(
   width: number,
   height: number,
   emit: (stroke: Hachure) => void,
+  /** A denser screen takes a finer burin. */
+  fine = 1,
 ) {
-  const q = 4.2;
+  const q = 4.2 / Math.sqrt(fine);
   const cell = q * metresPerPx;
   const interval = min(300, 5.2 * metresPerPx ** 0.6);
   const i0 = floor(corner.x / cell) - 1,
@@ -115,8 +117,8 @@ export function hachures(
         y = (j + j0 + 0.5) * q + corner.z / metresPerPx + uy * toLevel + ux * (grain - 0.5) * 3.4;
       const shade = 0.5 + 0.5 * (0.7071 * ux + 0.7071 * uy);
       const steep = min(1, 7 / run);
-      const weight = (0.22 + 1.05 * steep) * (0.3 + 1.05 * shade);
-      if (weight < 0.24) continue;
+      const weight = ((0.22 + 1.05 * steep) * (0.3 + 1.05 * shade)) / Math.sqrt(fine);
+      if (weight < 0.24 / fine) continue;
       const length = min(run * 0.86, 4 + 9 * steep) * (0.8 + 0.4 * grain);
       emit([
         x - uy * weight * 0.62,
