@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\Company\Officers;
 use App\Shipyard\Refits;
 use App\Weather\Solar;
 use App\World\SharedData;
@@ -33,6 +34,7 @@ final class MovementData
     private array $files = [];
 
     private ?CoastGuard $coast = null;
+    private ?Officers $officers = null;
 
     public function __construct(
         private readonly string $sharedDataDir,
@@ -107,6 +109,15 @@ final class MovementData
         $yard = $refits ? $this->read('economy/lab-shipyard.json') : [];
         $rowing = ($refits & Refits::SWEEPS) ? Json::float($yard['rowingMultiplier'] ?? null) : 1.0;
         $acceleration = ($refits & Refits::CANVAS) ? Json::float($yard['accelerationTimeMultiplier'] ?? null) : 1.0;
+        $boatswain = $this->officers()->atSea($refits, 'boatswain');
+        $gather = (int) ($boatswain['gather'] ?? 0);
+        $turn = (int) ($boatswain['turn'] ?? 0);
+        $angles = Json::floats($polar['twaDeg'] ?? null);
+        $factors = Json::floats($polar['speedFactor'] ?? null);
+        $edge = (int) ($this->officers()->atSea($refits, 'pilot')['closeHauled'] ?? 0);
+        if ($edge > 0) {
+            $factors = array_map(static fn (float $factor, float $deg): float => $deg <= Officers::CLOSE_DEG ? $factor * (100 + $edge) / 100 : $factor, $factors, $angles);
+        }
 
         return new Hull(
             $id,
@@ -114,16 +125,21 @@ final class MovementData
             Json::float($h['cargoCapacityKg'] ?? null),
             Json::float($h['rowingSpeedMs'] ?? null) * $rowing,
             Json::float($h['maxSpeedMs'] ?? null),
-            Json::float($h['accelTimeSec'] ?? null) * $acceleration,
+            Json::float($h['accelTimeSec'] ?? null) * $acceleration * (100 - $gather) / 100,
             Json::float($h['coastTimeSec'] ?? null),
-            Json::float($h['maxYawRateRadS'] ?? null),
-            Json::floats($polar['twaDeg'] ?? null),
-            Json::floats($polar['speedFactor'] ?? null),
+            Json::float($h['maxYawRateRadS'] ?? null) * (100 + $turn) / 100,
+            $angles,
+            $factors,
             // Leave room to turn a loaded hull in the illustrative 1:4 shallows.
             ceil(hypot(Json::float($h['lengthM'] ?? null), Json::float($h['beamM'] ?? null)) / 2 + 4 * Json::float($h['draftLoadedM'] ?? null)),
             Json::float($physics['capsuleLengthM'] ?? null),
             Json::float($physics['capsuleRadiusM'] ?? null),
         );
+    }
+
+    public function officers(): Officers
+    {
+        return $this->officers ??= new Officers($this->sharedDataDir);
     }
 
     public function canAnchor(Pose $pose, string $hull, int $ms): bool

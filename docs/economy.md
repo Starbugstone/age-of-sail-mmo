@@ -406,6 +406,10 @@ One transaction adds the item at its paid price to `captain_ship_item`, debits t
 
 Solo uses the same prices and multipliers. The yard rereads the trade save under the market's browser lock where available and commits the purse and fitting receipts in one storage write. Old saves start with no fittings. Failed writes grant nothing. Use one tab where browser locks are unavailable.
 
+### Officers' wages and prices
+
+[Officers](ships-company.md) are paid at docking and signed on at a quay. That silver leaves the economy through `sink:company`. The smuggler and the chaplain change the total of the captain's own order in towns of rank 3 and below by 3 to 4%, and the surgeon adds 6 to 9% at outposts. The change is made on the finished total, after the live stock has priced the order, so posted prices and other captains are not affected. Buying and selling back in one port still loses silver. [Balance by style of play](ships-company.md#balance)
+
 ### Expected arrivals
 
 Public prices let many captains chase the same spike. Each port shows a coarse hint of the traffic due on its lanes, for example "Busy lane: 9 traders bound for Venice within the hour", so a captain can judge the race before a long passage. It appears on the chart's town card and on the chosen resale port, and as a tag on busy and crowded towns in the town directory, the market's resale list and the product search's port rows. `atlas/arrivals.ts` (`arrivalHint`, `laneTag`, `loadArrivals`) holds the board and the wording for any other list.

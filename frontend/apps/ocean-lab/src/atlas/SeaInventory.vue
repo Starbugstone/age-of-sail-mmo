@@ -12,6 +12,8 @@ const props = defineProps<{
   online: boolean;
   store: SoloStore;
   refits?: readonly string[];
+  /** Hold the officers' gear takes. */
+  berthKg: number;
   condition?: HullCondition;
 }>();
 const emit = defineEmits<{ close: [] }>();
@@ -59,7 +61,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcut, true));
         {{ (((maxHull - condition.hull) * condition.pricePerPointMinor) / 100).toFixed(2) }} silver for all damage
       </span>
     </div>
-    <CargoInventory v-if="cargo" :cargo="online ? { ...cargo, refits: [...(refits ?? [])] } : cargo" />
+    <CargoInventory v-if="cargo" :cargo="online ? { ...cargo, refits: [...(refits ?? [])], berthKg } : cargo" />
     <p v-else role="status">{{ error || 'Reading cargo…' }}</p>
     <footer>
       <span>Visit the entrepôt ashore to transfer cargo.</span>

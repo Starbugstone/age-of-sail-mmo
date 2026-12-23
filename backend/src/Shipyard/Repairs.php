@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Shipyard;
 
 use App\Captain\CaptainState;
+use App\Company\CompanyState;
+use App\Company\Officers;
 use App\Duel\Rules;
 use App\Economy\Effects;
 use App\Economy\LedgerLine;
@@ -31,7 +33,7 @@ final class Repairs
     private readonly int $battered;
     private readonly int $price;
 
-    public function __construct(private readonly Connection $db, string $sharedDataDir, Rules $rules)
+    public function __construct(private readonly Connection $db, string $sharedDataDir, Rules $rules, private readonly Officers $officers)
     {
         $terms = SharedData::json($sharedDataDir.'/ships/repairs.json');
         $this->maximum = Json::int($terms['maxHull'] ?? null);
@@ -85,13 +87,15 @@ final class Repairs
     public function condition(?int $captain, string $hullId, bool $locked = false): array
     {
         $item = null === $captain ? null : $this->db->fetchAssociative(
-            'SELECT hull_damage, condition_revision FROM captain_ship_item WHERE captain_id = ? AND item_id = ?'.($locked ? ' FOR UPDATE' : ''),
-            [$captain, $hullId],
+            'SELECT i.hull_damage, i.condition_revision, c.company FROM captain c
+             LEFT JOIN captain_ship_item i ON i.captain_id = c.id AND i.item_id = ? WHERE c.id = ?'.($locked ? ' FOR UPDATE' : ''),
+            [$hullId, $captain],
         );
 
         return [
             'hullId' => $hullId, 'hull' => $this->maximum - (int) ($item['hull_damage'] ?? 0),
-            'revision' => (int) ($item['condition_revision'] ?? 0), 'pricePerPointMinor' => $this->price,
+            'revision' => (int) ($item['condition_revision'] ?? 0),
+            'pricePerPointMinor' => $this->officers->repairPrice(CompanyState::read($item['company'] ?? null), $this->price),
         ];
     }
 
@@ -127,12 +131,13 @@ final class Repairs
         $current = $this->condition($captain->id, $hullId, true);
         $before = $current['hull'];
         $units = $order['units'];
+        $price = $this->officers->repairPrice($captain->company, $this->price);
         if (!$captain->owns($hullId) || $order['commodity'] !== $hullId
             || ($order['hullBefore'] ?? null) !== $before || ($order['conditionRevision'] ?? null) !== $current['revision']
-            || $units < 1 || $units > $this->maximum - $before || ($order['total'] ?? null) !== $units * $this->price) {
+            || $units < 1 || $units > $this->maximum - $before || ($order['total'] ?? null) !== $units * $price) {
             throw new MarketRefusal('repair_changed', 'Check the hull and the shipwright’s current price.');
         }
-        $total = $units * $this->price;
+        $total = $units * $price;
         if ($total > $captain->purseMinor) {
             throw new MarketRefusal('insufficient_balance', 'The purse cannot cover these repairs.');
         }
@@ -144,7 +149,7 @@ final class Repairs
             purseDeltaMinor: -$total,
             receipt: [
                 'settlementId' => $port, 'hullId' => $hullId, 'hullBefore' => $before, 'hullAfter' => $after,
-                'conditionRevision' => $revision, 'units' => $units, 'pricePerPointMinor' => $this->price,
+                'conditionRevision' => $revision, 'units' => $units, 'pricePerPointMinor' => $price,
                 'total' => $total, 'purseMinor' => $captain->purseMinor - $total,
             ],
             ledger: [LedgerLine::silver(-$total, 'sink:repair')],

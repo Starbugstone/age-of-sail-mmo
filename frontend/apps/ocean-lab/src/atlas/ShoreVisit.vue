@@ -279,6 +279,7 @@ async function save() {
       <template v-else-if="panel === 'tavern'">
         <h2>{{ town.name }} · Tavern</h2>
         <div class="m-paper m-sheet">
+          <slot v-if="!tour" name="table" />
           <div v-if="reports.length" class="food-talk" data-testid="tavern-food">
             <strong>Food shortages · marked on your chart</strong>
             <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index, town.id) }}</p>

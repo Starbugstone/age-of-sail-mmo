@@ -147,7 +147,7 @@ final class CaptainQuery
         return [
             'name' => $state->name,
             'purse' => $money($state->purseMinor),
-            'hull' => ['name' => $itemName($state->activeHull), 'capacityKg' => $this->catalog->cargoCapacityKg($state->activeHull, array_keys($state->items))],
+            'hull' => ['name' => $itemName($state->activeHull), 'capacityKg' => $this->catalog->cargoCapacityKg($state->activeHull, array_keys($state->items)) - $this->catalog->officers()->spaceKg($state->company)],
             'items' => array_map(fn (array $i): array => [
                 'name' => $itemName($i['itemId']),
                 'kind' => $economy->isHull($i['itemId']) ? 'Hull' : 'Outfit',
@@ -165,6 +165,18 @@ final class CaptainQuery
                 'silver' => 0 === $r['silverDeltaMinor'] ? '—' : ($r['silverDeltaMinor'] > 0 ? '+' : '−').$money(abs($r['silverDeltaMinor'])),
             ], $this->store->receiptsOf($state->id, null, self::RECEIPTS)),
         ];
+    }
+
+    private function companyOrder(string $action, string $officer): string
+    {
+        $name = $this->catalog->officers()->all[$officer]['name'] ?? $officer;
+
+        return match ($action) {
+            'hire' => 'Signed on '.$name,
+            'release' => 'Put '.$name.' ashore',
+            'fork' => 'Chose a speciality for '.$name,
+            default => 'Settled the officers\' wages',
+        };
     }
 
     private function quantity(string $id, int $units): int|string
@@ -187,6 +199,8 @@ final class CaptainQuery
         return match ($command) {
             'create' => 'Captain commissioned',
             'commission' => 'Commissioned captain',
+            'wages' => \sprintf('Paid the officers at %s', $port($str('settlementId'))),
+            'company' => $this->companyOrder($str('action'), $str('officer')),
             'repair' => \sprintf('Repaired hull from %d to %d at %s', (int) $str('hullBefore'), (int) $str('hullAfter'), $port($str('settlementId'))),
             'kraken_ammo' => 'Opened a powder keg and a crate of round shot for the Kraken hunt',
             'duel_ammo' => isset($r['npc']) ? 'Opened a powder keg and a crate of round shot against an NPC crew' : 'Opened a powder keg and a crate of round shot for a practice duel',

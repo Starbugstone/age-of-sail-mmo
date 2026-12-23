@@ -24,8 +24,9 @@ export function armamentKg(refits: readonly string[] = []) {
 export function gunCrew(refits: readonly string[]) {
   return refits.reduce((total, id) => total + (definitions.get(id)?.crew ?? 0), 0);
 }
-export function availableKg(manifest: { refits?: readonly string[] }) {
-  return cargoCapacityKg - armamentKg(manifest.refits);
+/** Hold left for cargo under the guns and what the officers brought (company/companyRules.ts). */
+export function availableKg(manifest: { refits?: readonly string[]; berthKg?: number }) {
+  return cargoCapacityKg - armamentKg(manifest.refits) - (manifest.berthKg ?? 0);
 }
 export function fittingProblem(refits: readonly string[], cargoKg: number, id: string) {
   const pair = definitions.get(id);

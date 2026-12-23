@@ -6,7 +6,13 @@ export const maxHull = rules.maxHull;
 /** A roster poll can arrive after a later shipyard purchase. */
 export function observeHull(hullId: string, last: HullCondition | undefined, report: HullCondition) {
   const current = last?.hullId === hullId ? last : undefined;
-  if (report.hullId !== hullId || (current && current.revision >= report.revision)) return current;
+  // The same damage can be quoted afresh: a carpenter came aboard or went ashore.
+  const known = current && report.revision <= current.revision;
+  if (
+    report.hullId !== hullId ||
+    (known && (report.revision < current.revision || report.pricePerPointMinor === current.pricePerPointMinor))
+  )
+    return current;
   return report;
 }
 

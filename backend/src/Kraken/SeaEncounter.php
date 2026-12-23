@@ -8,6 +8,7 @@ use App\Movement\MovementStore;
 use App\Movement\Plan;
 use App\Movement\Pose;
 use App\Shipyard\Guns;
+use App\Shipyard\Refits;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -263,7 +264,7 @@ final class SeaEncounter
             $next->attempt = $empty ? 1 : $fight->attempt + 1;
             $fight = $next;
         }
-        if ($fight->join($this->schedule, $plan, $row['lease_until_ms'], $row['refits'] ?? 0, $now)) {
+        if ($fight->join($this->schedule, $plan, $row['lease_until_ms'], Refits::fitted($row['refits'] ?? 0), $now)) {
             $this->track($fight, $row, $now, $resume);
             $this->store->assign($row['id'], $window);
             $row['encounter_ms'] = $window;

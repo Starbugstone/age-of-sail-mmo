@@ -9,6 +9,8 @@ import { has, isGreatPort, speciesIds, type EntryKind, type LogEntry, type LogSt
 import { sketchOf } from './sketches';
 import { speciesNames } from './species';
 
+export type LogPage = 'Goals' | 'Discoveries' | 'Honours' | 'Wardroom';
+
 /** One page of the discoveries: a sight, drawn, and when it was logged. */
 export interface Sight {
   readonly key: string;
