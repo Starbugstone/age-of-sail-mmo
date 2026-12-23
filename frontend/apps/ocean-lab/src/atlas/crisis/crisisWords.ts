@@ -1,0 +1,125 @@
+import type { Announcement } from '../announcements';
+import { goodsById } from '../markets';
+import { crisisKind, thanksUnits, type CrisisPage, type Stage } from './crisisRules';
+
+/**
+ * What a captain reads about a town in trouble (docs/town-crises.md#what-a-captain-reads). Every
+ * figure comes from the page or the shared rules, so no sentence can promise another.
+ */
+const names: Record<string, Record<Stage, string>> = {
+  fever: { warning: 'Fever soon', peak: 'Fever outbreak', better: 'Fever cleared', worse: 'Fever shortage' },
+};
+export const stageName = (page: CrisisPage) => names[page.kind]![page.stage];
+
+/** Whole days, hours or minutes, never less than is left. */
+export function timeLeft(ms: number) {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return minutes + ' min';
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours + ' h' + (hours < 6 && minutes % 60 ? ' ' + (minutes % 60) + ' min' : '');
+  return Math.floor(hours / 24) + ' d' + (hours % 24 ? ' ' + (hours % 24) + ' h' : '');
+}
+const goods = (page: CrisisPage) => crisisKind(page.kind).needs.map((id) => goodsById.get(id)!.name.toLowerCase());
+export const needed = (page: CrisisPage) => goods(page).join(' or ');
+const percent = (n: number) => Math.abs(n) + '%';
+
+export function crisisRibbon(page: CrisisPage, town: string): Announcement {
+  const kind = crisisKind(page.kind);
+  const detail = {
+    warning: 'It will need ' + needed(page) + '. Bring some.',
+    peak: 'Sell ' + needed(page) + ' there: it pays ' + percent(kind.peakValuePercent) + ' more.',
+    better: 'Its own goods cost ' + percent(kind.betterValuePercent) + ' less for everyone.',
+    worse: 'Its own goods cost ' + percent(kind.worseValuePercent) + ' more for everyone.',
+  }[page.stage];
+  return { kind: 'crisis', title: town + ': ' + stageName(page).toLowerCase(), detail, stage: page.stage };
+}
+
+/** One line for the helm, the quay and the market. */
+export function crisisLine(page: CrisisPage, nowMs: number) {
+  const left = timeLeft(page.untilMs - nowMs);
+  if (page.stage === 'warning') return 'Starts in ' + left + '. Bring ' + needed(page) + '.';
+  if (page.stage === 'peak')
+    return page.met
+      ? 'Enough food has come. Relief starts within half an hour.'
+      : 'Sell ' + needed(page) + ' here. ' + page.got + ' of ' + page.goal + ' units, ' + left + ' left.';
+  const { betterValuePercent, worseValuePercent } = crisisKind(page.kind);
+  if (page.stage === 'better') return 'Its own goods cost ' + percent(betterValuePercent) + ' less for ' + left + '.';
+  return 'Its own goods cost ' + percent(worseValuePercent) + ' more for ' + left + '.';
+}
+
+export interface CrisisText {
+  readonly lead: string;
+  /** What each part means, heading first. */
+  readonly rows: readonly (readonly [heading: string, words: string])[];
+}
+export function crisisText(page: CrisisPage, town: string, solo: boolean): CrisisText {
+  const kind = crisisKind(page.kind);
+  const food = needed(page);
+  const everyone = solo ? '' : ', for every captain';
+  const good = town + ' sells its own goods for ' + percent(kind.betterValuePercent) + ' less' + everyone + '.';
+  const bad =
+    town +
+    ' sells no ' +
+    food +
+    ' for a day, and its own goods cost ' +
+    percent(kind.worseValuePercent) +
+    ' more' +
+    everyone +
+    '.';
+  const free = ['If you stay away', 'You lose no silver, standing or welcome.'] as const;
+  const brought = solo ? 'You brought ' + page.got : 'All captains together brought ' + page.got;
+  if (page.stage === 'warning')
+    return {
+      lead: 'Fever is coming to ' + town + '. It will need food from the sea.',
+      rows: [
+        ['What you can do', 'Load ' + food + ' elsewhere. Sales count only once the outbreak starts.'],
+        ['Until then', town + ' keeps its own ' + goods(page).join(' and ') + ' and sells none.'],
+        ['If enough comes', good],
+        ['If too little comes', bad],
+        free,
+      ],
+    };
+  if (page.stage === 'peak')
+    return {
+      lead: town + ' has fever and needs food.',
+      rows: [
+        [
+          'What you can do',
+          'Sell ' +
+            food +
+            ' in the ' +
+            town +
+            ' market. It pays ' +
+            percent(kind.peakValuePercent) +
+            ' more, and every unit counts.',
+        ],
+        page.met
+          ? ['Enough has come', 'Relief starts within half an hour. ' + good]
+          : ['If ' + page.goal + ' units come in time', good],
+        ...(page.met ? [] : [['If too little comes', bad] as const]),
+        free,
+      ],
+    };
+  if (page.stage === 'better')
+    return {
+      lead: 'The fever is over. ' + brought + ' units of food.',
+      rows: [['What changed', good + ' It sells food again.']],
+    };
+  return {
+    lead: 'Too little food came. ' + brought + ' of the ' + page.goal + ' units it needed.',
+    rows: [
+      ['What changed', bad],
+      ['What you lost', 'Nothing of your own: no silver, standing or welcome.'],
+    ],
+  };
+}
+
+/** What this captain's own fleet did, and how far the pennant is. */
+export function yourPart(page: CrisisPage) {
+  if (page.stage === 'warning') return '';
+  if (page.yours >= thanksUnits) return page.yours + ' units. You earned the saffron pennant.';
+  const missing = thanksUnits - page.yours;
+  const units = page.yours ? page.yours + (page.yours === 1 ? ' unit. ' : ' units. ') : 'Nothing yet. ';
+  if (page.stage !== 'peak') return page.yours ? units.trim() : 'Nothing this time.';
+  return units + (page.yours ? missing + ' more earn' : 'Sell ' + missing + ' units to earn') + ' a saffron pennant.';
+}

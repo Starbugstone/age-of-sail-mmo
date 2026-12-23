@@ -3,8 +3,9 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { UiIcon } from '@aos/ui';
 import type { Announcement } from './announcements';
+import CrisisSign from './crisis/CrisisSign.vue';
 
-const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200 };
+const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200, crisis: 8000 };
 const marks = { port: 'anchor', discovery: 'laurel', silver: 'coins' } as const;
 const now = shallowRef<Announcement>();
 const turn = ref(0);
@@ -31,7 +32,8 @@ onBeforeUnmount(() => clearTimeout(timer));
 <template>
   <div class="sea-banner" role="status" data-testid="sea-banner">
     <div v-if="now" :key="turn" class="ribbon" :class="now.kind" :style="{ '--shown': SHOWN_MS[now.kind] + 'ms' }">
-      <UiIcon :name="marks[now.kind]" />
+      <CrisisSign v-if="now.stage" :stage="now.stage" class="trouble" />
+      <UiIcon v-else-if="now.kind !== 'crisis'" :name="marks[now.kind]" />
       <p class="m-rule">
         <strong>{{ now.title }}</strong>
       </p>
@@ -71,6 +73,10 @@ onBeforeUnmount(() => clearTimeout(timer));
   color: #f5d797;
   animation: ribbon var(--shown) ease-out both;
 }
+.ribbon .trouble {
+  width: 46px;
+  height: 46px;
+}
 .ribbon p {
   width: 100%;
   margin: 2px 0 0;
@@ -88,6 +94,12 @@ onBeforeUnmount(() => clearTimeout(timer));
 }
 .ribbon:not(.port) strong {
   font-size: clamp(19px, 3vw, 25px);
+}
+.ribbon.crisis strong {
+  font-size: clamp(22px, 3.6vw, 32px);
+}
+.ribbon.crisis span {
+  font-style: normal;
 }
 @keyframes ribbon {
   0% {

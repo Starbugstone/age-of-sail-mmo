@@ -416,7 +416,7 @@ const warnings = computed(() => {
 });
 const invalidReason = computed(() => {
   if (valid.value) return '';
-  if (side.value === 'buy' && prices.value?.residentsOnly) return 'Only deliveries are open for this food.';
+  if (side.value === 'buy' && prices.value?.residentsOnly) return 'The town keeps this food. You can only sell here.';
   if (max.value < 1)
     return side.value === 'buy'
       ? props.board.purse < (prices.value?.buy ?? 0)
@@ -467,7 +467,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
           <template v-else>Not traded at {{ town.name }}</template>
         </p>
         <p v-if="bonus">Fresh fish price + {{ silver(bonus) }} silver per crate</p>
-        <p v-if="prices?.residentsOnly">All remaining food of this kind is for residents.</p>
+        <p v-if="prices?.residentsOnly">The town keeps this food for its own people.</p>
         <p v-else-if="line?.residentReserve && !bonus">
           The village keeps {{ unitsOf(line.residentReserve) }} for residents.
         </p>

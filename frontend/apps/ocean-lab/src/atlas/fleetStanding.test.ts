@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   changeSentence,
@@ -45,4 +46,33 @@ describe('the fleet standing plate', () => {
     );
     expect(changeSentence({ delta: 0 }, { delta: 0 })).toBe('');
   });
+});
+
+/** WCAG contrast of two #rrggbb colours. */
+function contrast(a: string, b: string) {
+  const light = (hex: string) =>
+    [0.2126, 0.7152, 0.0722].reduce((sum, weight, i) => {
+      const c = parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16) / 255;
+      return sum + weight * (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+    }, 0);
+  const [hi, lo] = [light(a), light(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+it('keeps every pennant clear of the plate, in a paper window too', () => {
+  const read = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const pennant = read('./FactionPennant.vue');
+  const theme = read('../../../../packages/ui/src/theme.css');
+  // The plate brings its own wood wherever it hangs, and nothing after `.m-wood` takes it away.
+  expect(read('./FleetStanding.vue')).toContain('class="fleet-standing m-wood"');
+  const wood = theme.slice(theme.indexOf('.m-wood {'), theme.indexOf('.m-paper {'));
+  const plate = /--m-panel:.*(#[0-9a-f]{6});/.exec(wood)![1]!;
+  const outline = (rule: string) =>
+    new RegExp(rule.replace(/[[\].]/g, '\\$&') + ' \\{[^}]*stroke: (#[0-9a-f]{6})').exec(pennant)![1]!;
+  for (const [side, rule] of [
+    ['Neutral', '.pennant'],
+    ['Merchants', "[data-side='Merchants'] .cloth"],
+    ['Pirates', "[data-side='Pirates'] .cloth"],
+  ] as const)
+    expect(contrast(outline(rule), plate), side).toBeGreaterThan(4.5);
 });

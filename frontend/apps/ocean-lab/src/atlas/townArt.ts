@@ -14,6 +14,7 @@ import { canalWorks } from './townCanal';
 import { harbourWalls, slipway } from './townHarbour';
 import { harbourLife, type QuayStage } from './quayLife';
 import { portMoment } from './portMoments';
+import { bustle, crisisQuay } from './crisis/crisisQuay';
 import { Cast, cat, Glows, gull } from './townLife';
 
 function paving(m: Masonry, plan: Plan) {
@@ -301,7 +302,7 @@ export const quayM = 1.65;
 
 /** The boats, birds, porters and lamps of the sea view, round a captain on foot. */
 function ashore(m: Masonry, glass: Masonry, plan: Plan) {
-  const { rank, streets, halfWidth, palette, style, culture: country } = plan;
+  const { rank, streets, halfWidth, palette, style, culture: country, trouble } = plan;
   const cast = new Cast(),
     glows = new Glows();
   const berth = { x: 0, z: 0, headingRad: 0, halfWidth, seed: streets.seed, country };
@@ -320,8 +321,10 @@ function ashore(m: Masonry, glass: Masonry, plan: Plan) {
   const lower = (batch: Masonry, draw: () => void) => batch.place(0, 0, 0, draw, -quayM);
   lower(m, () =>
     lower(glass, () => {
-      harbourLife(stage, { rank, country, style }, berth, streets.canal, 38);
-      portMoment(stage, streets.id, berth);
+      const busy = trouble ? { bustle: bustle[trouble] } : {};
+      harbourLife(stage, { rank, country, style, ...busy }, berth, streets.canal, 38);
+      if (trouble) crisisQuay(stage, berth, trouble, streets.canal);
+      else portMoment(stage, streets.id, berth);
     }),
   );
   const random = randomFor(streets.seed ^ 0x63617473);

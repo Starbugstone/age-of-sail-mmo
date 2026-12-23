@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CrisisCall from './crisis/CrisisCall.vue';
+import { crisisKey } from './crisis/useCrisis';
 import { availableKg } from './armament';
 import { age, priceAge, type MarketBook } from './marketBook';
 import { learnPrices, soloBook } from './soloBook';
@@ -145,6 +147,12 @@ function measure() {
   if (next.single !== layout.value.single || next.short !== layout.value.short) layout.value = next;
 }
 
+const crisis = inject(crisisKey, null);
+/** The town's own crisis, over the prices it moves. */
+const trouble = computed(() => {
+  const page = crisis?.page.value;
+  return page?.port === props.town.id ? page : undefined;
+});
 const busy = ref(false),
   message = ref('');
 /** An order (not a refresh) is in flight. */
@@ -681,6 +689,15 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
         </div>
       </div>
     </header>
+    <CrisisCall
+      v-if="trouble && crisis && !storage"
+      class="in-market"
+      :page="trouble"
+      :town="town.name"
+      :solo="crisis.solo"
+      :now-ms="crisis.nowMs.value"
+      @open="crisis.open()"
+    />
     <!-- The town's entrepôt is a transfers-only window, as compact as before the trade desk. -->
     <nav v-if="!storage" class="bar" aria-label="Market sections">
       <div ref="tabList" class="tabs" role="tablist" @keydown="tabKey">

@@ -9,6 +9,7 @@
   width: max-content;
   font: calc(14px * var(--lab-ui-scale, 1)) / 1.35 var(--m-sans);
   color: var(--m-text);
+  color-scheme: dark;
   font-variant-numeric: tabular-nums;
   text-align: left;
   pointer-events: none;

@@ -16,7 +16,8 @@ import { standingStep } from './factions';
 /**
  * The fleet's faction standing and the captain's purse, always in sight
  * (docs/navigation-and-hud.md#fleet-standing-and-purse). A modal window covers and disables
- * everything behind it, so the plate moves into the window on top and stays at the same place.
+ * everything behind it, so the plate moves into the window on top and stays at the same place. It
+ * keeps its dark wood there: the three pennants are drawn for it and would fade on paper.
  */
 const props = defineProps<{
   score?: number;
@@ -118,7 +119,7 @@ onBeforeUnmount(() => {
 
 <template>
   <Teleport :to="host ?? 'body'" :disabled="!host">
-    <section ref="plate" class="fleet-standing" :class="{ covering: !!host }" aria-label="Faction and purse">
+    <section ref="plate" class="fleet-standing m-wood" :class="{ covering: !!host }" aria-label="Faction and purse">
       <button
         ref="toggle"
         type="button"

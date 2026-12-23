@@ -37,6 +37,8 @@ export interface Custom {
   rank: number;
   country: string;
   style: string;
+  /** How busy the harbour is beside an ordinary day (crisis/crisisQuay.ts). */
+  bustle?: number;
 }
 
 const paints = [0xb23b2e, 0x2f6d86, 0x3c7a4e, 0xd2a13f, 0xe4dac2, 0x2d3b59, 0x8c4a2c];
@@ -334,7 +336,7 @@ export function harbourLife(
   /** Half the width of the stretch where a captain walks among townspeople of flesh and blood. */
   walked = 0,
 ) {
-  const { rank } = custom,
+  const { rank, bustle = 1 } = custom,
     { palette: p } = s,
     c = cos(port.headingRad),
     n = sin(port.headingRad);
@@ -361,7 +363,7 @@ export function harbourLife(
     store.m.place(q.x, q.z, port.headingRad, () => cargo(store, 0, quay, 0, r(k, 3)));
   }
 
-  const crowd = [0, 110, 72, 40, 20][rank]!;
+  const crowd = floor([0, 110, 72, 40, 20][rank]! * bustle);
   for (let k = 0; k < crowd; k++) {
     const x = (2 * r(k, 4) - 1) * half;
     const open = abs(x) < 31;
@@ -395,7 +397,7 @@ export function harbourLife(
   for (let k = 0; k < (half - 20) / 2.1; k++) {
     const side = k % 2 ? 1 : -1,
       x = side * (23 + 2.1 * k + 1.4 * r(k, 11));
-    if (abs(x) > half || r(k, 12) > 0.8) continue;
+    if (abs(x) > half || r(k, 12) > 0.8 * bustle) continue;
     // The piers.
     if (abs(abs(x) - 29) < 8 || (rank < 3 && abs(abs(x) - 46) < 8)) continue;
     const boat = localCraft(custom, r(k, 13));
@@ -405,7 +407,7 @@ export function harbourLife(
       craft(f, boat),
     );
   }
-  const ships = [0, 5, 2, 0, 0][rank]!;
+  const ships = floor([0, 5, 2, 0, 0][rank]! * min(1, 2 * bustle));
   for (let k = 0, berth = half + 14; k < ships * 4 && berth < half + 260; k++) {
     const side = k % 2 ? 1 : -1,
       length = 27 + 9 * r(k, 16);
@@ -427,7 +429,8 @@ export function harbourLife(
   }
 
   // Ferries, fishermen and lateen boats going about their business.
-  const traffic = [0, 9, 6, 3, 2][rank]!;
+  // A fever keeps the bay empty.
+  const traffic = floor([0, 9, 6, 3, 2][rank]! * bustle);
   for (let k = 0; k < traffic * 3; k++) {
     if (k % 3 && r(k, 23) > 0.5) continue;
     const side = k % 2 ? 1 : -1,

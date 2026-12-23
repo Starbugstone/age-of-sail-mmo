@@ -10,6 +10,7 @@ import { drawShoreLife, lifeRoom, shoreLife } from './coastalLife';
 import { relief, loadGrid, shoreAround, surveyLand, surveyor, type Terrain } from './relief';
 import { createSettlements } from './settlement';
 import type { Plan } from './town';
+import type { Trouble } from './crisis/crisisRules';
 import { townArt } from './townArt';
 import type { PackedMasonry } from '../port/masonry';
 import { buffers } from './transfer';
@@ -37,7 +38,7 @@ export interface TownModel {
   id: string;
   art: ReturnType<typeof townArt>;
 }
-export type TerrainRequest = { center: Vec2; base: string } | { townId: string; plan: Plan };
+export type TerrainRequest = { center: Vec2; base: string; trouble?: Trouble } | { townId: string; plan: Plan };
 
 /** Metres at which the quays of a distant port still show. */
 const farQuay = 7000;
@@ -80,7 +81,7 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
     self.postMessage(model, { transfer: buffers(model) });
     return;
   }
-  const { center, base } = data;
+  const { center, base, trouble } = data;
   const [ready, heights] = await Promise.all([world, coastalDem(center, base)]);
   if (!ready) {
     self.postMessage(null);
@@ -102,7 +103,7 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
   const tile = relief(center, coast, grid, dem, plan);
   const mesh = coastalMesh();
   const surface = (x: number, z: number) => mesh.surface(tile.positions, x, z);
-  const town = drawSettlement(plan, places, tile, surface);
+  const town = drawSettlement(plan, places, tile, surface, trouble);
   const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
   const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
   const berths = ports

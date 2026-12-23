@@ -57,18 +57,20 @@ final class Schedule
         if (!$this->enabled || $tick >= $ends) {
             return null;
         }
-        $town = $this->town($cycle);
 
         return [
             'cycle' => $cycle, 'kind' => $c['kinds'][RegionalEvents::hash($this->seed.'/kind/'.$cycle) % \count($c['kinds'])]['id'],
-            'port' => $c['towns'][$town === $this->town($cycle - 1) ? ($town + 1) % \count($c['towns']) : $town],
+            'port' => $this->town($cycle),
             'starts' => $starts, 'peak' => $peak, 'after' => $after, 'ends' => $ends,
         ];
     }
 
-    private function town(int $cycle): int
+    /** Odd and even cycles draw from different halves, so no town is struck twice running. */
+    private function town(int $cycle): string
     {
-        return RegionalEvents::hash($this->seed.'/town/'.$cycle) % \count($this->config['towns']);
+        $towns = $this->config['towns'];
+
+        return $towns[2 * (RegionalEvents::hash($this->seed.'/town/'.$cycle) % intdiv(\count($towns), 2)) + abs($cycle % 2)];
     }
 
     /**
