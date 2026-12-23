@@ -39,7 +39,12 @@ Docking in a new browser per load, three loads per build in turn. The panels of 
 | RTX, High | 665 / 728 / 726 | 79 / 75 / 391 | 841 / 912 / 927 | 1260 / 1229 / 1929 |
 | Intel, Low | 902 / 699 / 749 | 107 / 78 / 102 | 1085 / 887 / 933 | 1577 / 1096 / 1406 |
 
-**A first visit on a fast line is not quicker.** In those same new browsers, loading from the same machine, the helm was ready after 12.1, 11.6 and 12.9 s before and 12.3, 12.6 and 13.5 s after on the RTX, and after 6.3, 8.6 and 7.6 s before and 8.9, 8.0 and 8.0 s after on Intel. Compiling the shaders for the first time probably takes most of that wait, since later loads in the same browser are three times as quick on the RTX, and this work does not shorten it. Later loads in the frame-cost run were ready after 3.1 to 4.4 s before and 2.6 to 3.8 s after. A slow line gains more, because less is downloaded: 13.4 MB in 78 requests before and 8.7 MB in 42 after, both compressed as the host sends them.
+**A first visit is not quicker.** In those same new browsers, loading from the same machine, the helm was ready after 12.1, 11.6 and 12.9 s before and 12.3, 12.6 and 13.5 s after on the RTX, and after 6.3, 8.6 and 7.6 s before and 8.9, 8.0 and 8.0 s after on Intel. Compiling the shaders for the first time probably takes most of that wait, since later loads in the same browser are three times as quick on the RTX, and this work does not shorten it. Later loads in the frame-cost run were ready after 3.1 to 4.4 s before and 2.6 to 3.8 s after. The download before the helm fell from 13.4 to 8.7 MB on Low and from 15.9 to 11.2 MB on High, compressed as the host sends it. That did not bring the helm forward on a 20 Mbit/s line with 40 ms of delay either, again with a new browser for each of three loads per build:
+
+| GPU and preset | First paint before, ms | First paint after, ms | Helm ready before, ms | Helm ready after, ms |
+| --- | --- | --- | --- | --- |
+| RTX, High | 2260 / 2060 / 2572 | 2220 / 1916 / 2372 | 14558 / 13046 / 16815 | 13116 / 14285 / 15434 |
+| Intel, Low | 1356 / 1264 / 1204 | 732 / 892 / 824 | 10460 / 10039 / 8963 | 11349 / 9724 / 9277 |
 
 These are short windows on one machine and do not prove sustained play or phone performance.
 
