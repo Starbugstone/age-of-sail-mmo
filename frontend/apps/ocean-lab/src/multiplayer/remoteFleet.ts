@@ -151,6 +151,8 @@ interface RemoteShip {
 
 /** A remote ship under way below this water speed is drawn with furled sails. */
 const SAILING_SPEED_MS = 0.3;
+/** Past the edge of the picture by more than any hull reaches: such a ship moves ten times a second. */
+const ASIDE_M = 60;
 
 export class RemoteFleet {
   private readonly ships = new Map<number, RemoteShip>();
@@ -271,8 +273,18 @@ export class RemoteFleet {
     if (ctx.dtSec === 0 || ship.owedSec > 0.1 || sample.duel || sample.opacity !== ship.opacity) return false;
     // The world's origin moved.
     if (Math.abs(sample.x - ship.pos.x) + Math.abs(sample.z - ship.pos.z) > 20) return false;
+    if (this.outOfView(ship)) return true;
     const range = Math.hypot(sample.x - ctx.focus.x, sample.z - ctx.focus.z);
     return !takesTurn(ship.actorId, this.frame, range, ctx.camera.fov);
+  }
+
+  /** Astern of the camera or well to one side. A ship above or below the picture can still show in the water. */
+  private outOfView({ pos }: RemoteShip) {
+    const planes = this.opts.scene.frustumPlanes;
+    return [0, 2, 3].some((i) => {
+      const side = planes[i];
+      return side && side.normal.x * pos.x + side.normal.z * pos.z + side.d < -ASIDE_M;
+    });
   }
 
   setQuality(q: QualityPreset): void {

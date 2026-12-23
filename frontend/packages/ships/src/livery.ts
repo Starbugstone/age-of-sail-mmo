@@ -48,15 +48,16 @@ export const liveryUniforms = {
 };
 
 export function bindLivery(buffer: UniformBuffer, { paint, timber, sails, folds, mark, flag }: Livery) {
-  buffer.updateFloat4('hullPaint', ...(paint ?? white), Number(!!paint));
-  buffer.updateFloat3('timberTone', ...(timber ?? white));
-  buffer.updateFloat3('sailDye', ...(sails ?? white));
-  buffer.updateFloat3('foldDye', ...(folds ?? sails ?? white));
-  buffer.updateFloat4('sailMark', ...(mark?.pigment ?? white), SAIL_MARKS[mark?.pattern ?? 'plain']);
-  const [field, charge, edge] = flag?.colours ?? [white, white, white];
-  buffer.updateFloat4('flagField', ...field, FLAGS[flag?.design ?? 'house']);
-  buffer.updateFloat3('flagCharge', ...charge);
-  buffer.updateFloat3('flagEdge', ...edge);
+  const colour = (name: string, [r, g, b]: Pigment = white) => buffer.updateFloat3(name, r, g, b);
+  const tagged = (name: string, [r, g, b]: Pigment = white, tag: number) => buffer.updateFloat4(name, r, g, b, tag);
+  tagged('hullPaint', paint, Number(!!paint));
+  colour('timberTone', timber);
+  colour('sailDye', sails);
+  colour('foldDye', folds ?? sails);
+  tagged('sailMark', mark?.pigment, SAIL_MARKS[mark?.pattern ?? 'plain']);
+  tagged('flagField', flag?.colours[0], FLAGS[flag?.design ?? 'house']);
+  colour('flagCharge', flag?.colours[1]);
+  colour('flagEdge', flag?.colours[2]);
 }
 
 export const liveryGlsl = `

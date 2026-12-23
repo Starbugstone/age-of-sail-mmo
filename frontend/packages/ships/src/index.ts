@@ -2,6 +2,7 @@ import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { MorphTarget } from '@babylonjs/core/Morph/morphTarget';
@@ -165,6 +166,36 @@ export function waitForShipDraw(ship: ShipVisual): Promise<void> {
   });
 }
 
+/** Babylon works out and uploads linked bones on every frame. Do so only when a joint has moved. */
+export function restSkeleton(skeleton: Skeleton) {
+  const nodes = skeleton.bones.flatMap((bone) => bone.getTransformNode() ?? []);
+  const held = new Float64Array(10 * nodes.length).fill(NaN);
+  const prepare = skeleton.prepare.bind(skeleton);
+  skeleton.prepare = (force) => {
+    let moved = !!force,
+      at = 0;
+    const hold = (value: number) => {
+      if (held[at] !== value) {
+        held[at] = value;
+        moved = true;
+      }
+      at++;
+    };
+    const holdAll = ({ x, y, z }: Vector3 | Quaternion) => {
+      hold(x);
+      hold(y);
+      hold(z);
+    };
+    for (const { position, rotationQuaternion, rotation, scaling } of nodes) {
+      holdAll(position);
+      holdAll(rotationQuaternion ?? rotation);
+      hold(rotationQuaternion?.w ?? 0);
+      holdAll(scaling);
+    }
+    if (moved) prepare(force);
+  };
+}
+
 export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<ShipVisual> {
   const spec = options.rig ? rigs[options.rig] : catalogue.get(options.id);
   if (spec?.id !== options.id) throw new RangeError(`Unknown ship "${options.id}"`);
@@ -194,6 +225,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const detail = createShipDetail(root, !!options.traffic);
     const levels = groupDetails(assets.meshes, detail);
     if (!levels.has(1) || !levels.has(2)) throw new Error(`Missing ship LOD in ${spec.id}`);
+    restSkeleton(skeleton);
     const joints = skeleton.bones.flatMap((bone) => {
       const node = bone.getTransformNode();
       if (!node || bone.getIndex() < 0 || bone.name === 'Belay' || bone.name === 'Bower' || bone.name === 'Capstan')

@@ -19,7 +19,9 @@ export function swellElevation(s: number, steepness: number, harmonic = 1) {
 const windSeaInLee = 0.12;
 const fundamentalFade = [0.65, 1.55] as const;
 const harmonicFade = [0.55, 1.35] as const;
-function resolvedBand(radians: number, [start, end]: readonly [number, number]) {
+function resolvedBand(radians: number, range: readonly [number, number]) {
+  const start = range[0],
+    end = range[1];
   const u = Math.min(1, Math.max(0, (radians - start) / (end - start)));
   return 1 - u * u * (3 - 2 * u);
 }
@@ -34,7 +36,6 @@ const groupZ = [0.013, 0.023] as const;
 const groupFrequency = [0.055, 0.042] as const;
 const groupBendX = [12, 6] as const;
 const groupBendZ = [-8, 13] as const;
-const groups = [0, 1] as const;
 export class SwellSpread {
   x = 0;
   z = 0;
@@ -44,7 +45,7 @@ export class SwellSpread {
   zz = 0;
   set(x: number, z: number, t: number) {
     this.x = this.z = this.xx = this.xz = this.zx = this.zz = 0;
-    for (const i of groups) {
+    for (let i = 0; i < 2; i++) {
       const phase = groupX[i] * x + groupZ[i] * z - groupFrequency[i] * t;
       const sine = Math.sin(phase),
         cosine = Math.cos(phase);
@@ -401,7 +402,7 @@ export class Spectrum implements WaveSampler {
         if (withNormal) {
           const nx = zy * zx - zz * xy,
             nz = xz * xy - xx * zy;
-          const invLength = det > 0 ? 1 / Math.max(1e-6, Math.hypot(nx, det, nz)) : 0;
+          const invLength = det > 0 ? 1 / Math.max(1e-6, Math.sqrt(nx * nx + det * det + nz * nz)) : 0;
           this.result.normal.x = nx * invLength;
           this.result.normal.y = det > 0 ? det * invLength : 1;
           this.result.normal.z = nz * invLength;

@@ -172,8 +172,8 @@ export function createPirateFlag({ root, spec }: Pick<ShipVisual, 'root' | 'spec
       if (t === lastTime) return;
       lastTime = t;
       ripple(t);
-      cloth.updateVerticesData(VertexBuffer.PositionKind, positions);
-      cloth.updateVerticesData(VertexBuffer.NormalKind, normals);
+      cloth.getVertexBuffer(VertexBuffer.PositionKind)!.update(positions);
+      cloth.getVertexBuffer(VertexBuffer.NormalKind)!.update(normals);
     },
     dispose() {
       cloth.dispose(false, true);

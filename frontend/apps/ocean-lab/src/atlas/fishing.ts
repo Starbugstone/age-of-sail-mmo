@@ -154,7 +154,7 @@ export function closestPointOnGround(ground: Pick<Bank, 'x' | 'z' | 'kind' | 'fr
 }
 
 export function distanceToGround(ground: Pick<Bank, 'x' | 'z' | 'kind' | 'from' | 'to'>, pos: Vec2): number {
-  const closest = closestPointOnGround(ground, pos);
+  const closest = ground.kind === 'trolling-lane' ? closestPointOnGround(ground, pos) : ground;
   return Math.hypot(pos.x - closest.x, pos.z - closest.z);
 }
 

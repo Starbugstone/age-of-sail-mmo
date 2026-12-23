@@ -31,7 +31,6 @@ const deepM = 80,
   bedSlope = 0.25,
   flatM = deepM / bedSlope;
 type Chunk = { start: number; end: number; minX: number; maxX: number; minZ: number; maxZ: number };
-type Edge = { x: number; z: number; dx: number; dz: number; inv: number };
 let active: Coast | undefined;
 /** A forecast can read the loaded chart without loading it on its own. */
 export const loadedCoast = () => active;
@@ -54,7 +53,8 @@ export class Coast implements WorldQuery {
   readonly bounds = bounds;
   private bands = new Map<number, number[]>();
   private rings: Chunk[][] = [];
-  private cells = new Map<number, Edge[]>();
+  /** Shore edges round each cell, five numbers an edge: start, run and one over the length squared. */
+  private cells = new Map<number, Float64Array>();
   private row = NaN;
   private crossings: number[] = [];
   private region?: { x: number; z: number; radius2: number; sign: number };
@@ -184,22 +184,31 @@ export class Coast implements WorldQuery {
           if (Math.max(p[n]!, p[n + 2]!) >= (i - 1) * cell && Math.min(p[n]!, p[n + 2]!) <= (i + 2) * cell)
             nearby.add(n);
         }
-      edges = Array.from(nearby, (n) => {
+      edges = new Float64Array(5 * nearby.size);
+      let at = 0;
+      for (const n of nearby) {
         const x = p[n]!,
           z = p[n + 1]!,
           dx = p[n + 2]! - x,
           dz = p[n + 3]! - z;
-        return { x, z, dx, dz, inv: 1 / (dx * dx + dz * dz || 1) };
-      });
+        edges.set([x, z, dx, dz, 1 / (dx * dx + dz * dz || 1)], at);
+        at += 5;
+      }
       if (this.cells.size >= 512) this.cells.clear();
       this.cells.set(key, edges);
     }
     let d2 = cell * cell;
-    for (const e of edges) {
-      const u = x - e.x,
-        v = z - e.z,
-        t = Math.min(1, Math.max(0, (u * e.dx + v * e.dz) * e.inv));
-      d2 = Math.min(d2, (u - t * e.dx) ** 2 + (v - t * e.dz) ** 2);
+    for (let k = 0; k < edges.length; k += 5) {
+      const u = x - edges[k]!,
+        v = z - edges[k + 1]!,
+        dx = edges[k + 2]!,
+        dz = edges[k + 3]!;
+      let t = (u * dx + v * dz) * edges[k + 4]!;
+      t = t > 1 ? 1 : t > 0 ? t : 0;
+      const a = u - t * dx,
+        b = v - t * dz,
+        next = a * a + b * b;
+      if (next < d2) d2 = next;
     }
     // The nearest edge bounds an open disc on one side of the coast. Successive
     // hull probes inside it need a fresh depth, but can skip the ray across the basin.
