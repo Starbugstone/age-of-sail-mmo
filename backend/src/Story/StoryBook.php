@@ -20,6 +20,7 @@ use Doctrine\DBAL\Exception\RetryableException;
  * fleet standing (when a choice can move it), captain, ship, cargo and then the captain's stories.
  *
  * @phpstan-import-type Row from StoryStore
+ * @phpstan-import-type CaptainRow from CaptainStore
  *
  * @phpstan-type Order array{epoch:int,encounter:string,choice:string}
  */
@@ -140,7 +141,7 @@ final class StoryBook
         });
     }
 
-    /** @return array{id:int,user_id:int,name:string|null,home_port:string|null,purse_minor:int,active_hull:string,look:array<string,string|bool>,guide_enabled:bool,guide_oil_units:int,guide_stored_oil_units:int,guide_profit_minor:int,revision:int,created_at:\DateTimeImmutable} */
+    /** @return CaptainRow */
     private function captain(int $userId, int $captainId): array
     {
         $captain = $this->captains->lock($captainId, $userId) ?? throw new MarketRefusal('captain_unknown', 'Select your captain again.');
