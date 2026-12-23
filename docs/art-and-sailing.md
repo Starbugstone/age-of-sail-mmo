@@ -35,10 +35,11 @@ A review of the capture sheets against the concept art fixed these points. They 
 - **Clouds throw soft shadows.** On a day with broken cloud, broad patches of shade drift over the sea and the hills with the clouds that throw them. Shaded water is a little darker and loses its glitter, and shaded slopes turn cooler. The shade stays gentle, and it is absent at night, at a low sun and under a closed storm sky. Until ships take the shade too, the water round the ship stays in the sun with it.
 - **Sheltered water is quiet.** White horses belong to open water. A lagoon, a harbour bay or water close under the land keeps the breeze's ripples and plain crests without them. Where caps do break they are torn, lacy foam and never solid white strokes.
 - **By day in clear air the far sea pales into the sky.** The sea takes a scaled copy of the land's aerial veil, so the horizon is soft and open water no longer ends in a dark line under a pale coast.
-- **Timber darkens as the lamps come up.** Twilight and dense cloud reduce the sun and sky light on the hull and deck. The stern lamps still pick out nearby boards, and the canvas keeps its warm backlight.
+- **Timber darkens as the lamps come up.** Twilight and dense cloud reduce the sun and sky light on the hull and deck. The stern and mast lamps light the deck and the feet of the sails, and the canvas keeps its warm backlight.
 - **The stern wake has two pale curls.** A narrower trail of bubbles stirs the darker water between them, with less surface foam than either curl.
 - **Contact foam follows the sea as well as the speed.** A hull working in a seaway shows foam at the waterline when nearly stopped, widest at the bow.
 - **Wind trails are thin strokes of sea mist above the waves.** Their tapered tails stream downwind and their fuller tips sometimes curl. The strokes stay still under reduced motion.
+- **A ship is known by her canvas first.** Lateen rigs, sail marks and hull paint tell the coasts apart. Corsairs sail dark canvas on xebecs and feluccas. Flags are invented house colours, never those of a state, and labels always name the faction.
 - **Canvas shows the wind strength:** nearly flat at 2 kn, about three quarters of full camber at 12 kn on a reach.
 - **The close chase view keeps the stern and waterline above the helm controls.**
 
