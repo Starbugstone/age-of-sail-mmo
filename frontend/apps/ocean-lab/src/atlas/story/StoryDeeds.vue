@@ -13,7 +13,7 @@ defineProps<{ deeds: Deed[] }>();
       <StoryArt :name="encounter.art" />
       <span
         ><strong>{{ encounter.title }}</strong> <b>{{ choice.label }}</b> <span>{{ end.brief }}</span>
-        <span class="came">{{ came || 'Nothing changed.' }}</span>
+        <span class="came">{{ came || end.then?.task || 'Nothing changed.' }}</span>
         <small>{{ dateline({ at: row[3], near: row[4] }) }}</small></span
       >
     </li>

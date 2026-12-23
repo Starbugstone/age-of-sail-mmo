@@ -77,7 +77,9 @@ const told = computed(() => deeds(props.state));
       <h4>What you decided</h4>
       <StoryDeeds :deeds="told.slice(0, 3)" />
       <details v-if="told.length > 3" class="older">
-        <summary>{{ count(told.length - 3, 'older decision') }}</summary>
+        <summary>
+          <strong>{{ count(told.length - 3, 'older decision') }}</strong>
+        </summary>
         <StoryDeeds :deeds="told.slice(3)" />
       </details>
     </template>
