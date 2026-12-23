@@ -855,3 +855,11 @@ The first schedule opened one hunt for one hour in every eight. The maintainer f
 A victory used to close the hunt for everyone until the next window, which on a busy server would empty the sea. A beaten Kraken now rests ten minutes and rises for captains who have not fought him during this stay. The prize is unchanged and still paid once per captain per stay, so the silver he adds is bounded by captains and not by attempts. The next crew's fight takes over the stored header, so an unpaid share of the earlier crew is settled from its own claim, on that captain's next poll or by cron.
 
 Because a hunt is now always open, the closer polling and the extra membership query that used to come with an open window apply only near a hunting ground and to captains who are really polling fast. Idle ships cost what they did before. See the [hunt rules](pve.md#online-kraken-hunt).
+
+## 2026-12-23 · A solo voyage meets the same two Kraken
+
+The solo game and the public demo had no Kraken outside the practice scene. We gave them the shared schedule and the shared helm, chart and scene, fed by a small authority in the page. The practice fight already held every combat rule in TypeScript, so it now accepts a real ground, the ship's own guns and a time limit. Porting the server's encounter would have made a second engine to keep in step, most of it for crews that a solo voyage does not have.
+
+Online, a captain fights each Kraken once per stay. Alone, that rule would empty the sea for up to four hours after every hunt, so he returns after the ten-minute rest instead. A captain can therefore earn more from him than online, about 120 silver for each rest and fight. That silver stays in the browser and never enters the shared economy.
+
+A closed tab stops a solo hunt, where online it goes on. There is no server to carry it, and a captain who comes back to a sunk ship learns nothing. The fight is saved with the purse and hold in one record, because two records could disagree after a crash: a prize paid twice, or powder spent on a shot never fired. See the [solo rules](pve.md#solo-kraken-hunt).

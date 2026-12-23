@@ -28,6 +28,7 @@ import {
 import type {
   SeaState,
   RosterEntry,
+  KrakenOrder,
   KrakenReport,
   KrakenReceipt,
   MovementPlan,
@@ -35,6 +36,7 @@ import type {
   HullCondition,
 } from '@aos/net-sync';
 import { heldMotion, sharedSea } from './onlineKraken/scene';
+import { soloKraken } from './soloKraken';
 import { duelScene } from './duel/scene';
 import { PatrolFleet } from './duel/patrol';
 import { createSeaAudio, type SeaAudio } from '@aos/audio';
@@ -207,6 +209,7 @@ interface Callbacks {
   standing(value: unknown, toll?: unknown): void;
   /** The captain's log wants the server's lookout on the next poll. */
   look?(): boolean;
+  /** Without it a solo voyage meets no Kraken. */
   kraken?(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   krakenPlan?(plan: MovementPlan): void;
   duel?(duel: Duel | undefined, at: number, plan: MovementPlan, opponent?: MovementPlan): void;
@@ -406,7 +409,8 @@ export async function sail(
     practice?.kind === 'sighting' ||
     (!practice && import.meta.env.DEV && shot !== null && new URLSearchParams(location.search).get('kraken') === '1');
   const pulses = sighting ? new SurfacePulses() : undefined;
-  const sharedPulses = online && voyages && !sighting ? new SurfacePulses() : undefined;
+  const soloHunts = !online && !practice && !shot && !!ui.kraken;
+  const sharedPulses = ((online && voyages) || soloHunts) && !sighting ? new SurfacePulses() : undefined;
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const place = coordinates(start.pos);
   ocean.setSeaPlace(place.lat, place.lon);
@@ -436,6 +440,18 @@ export async function sail(
         motion: () => sim.authoritative(),
       })
     : undefined;
+  const solo =
+    soloHunts && encounter
+      ? soloKraken({
+          store,
+          refits: () => refits,
+          motion: () => sim.authoritative(),
+          report: (report, at, plan) => ui.kraken?.(report, at, plan),
+          stage: (report, at) => encounter.sync(report, at),
+          cargo: () => cargo(savedCargoKg(store)),
+          place: savePlace,
+        })
+      : undefined;
   let grippedUntil = 0;
   let inHunt = false;
   const duel: ReturnType<typeof duelScene> | undefined =
@@ -1359,6 +1375,10 @@ export async function sail(
   }
   setQuality(quality);
   function save() {
+    savePlace();
+    solo?.keep(utcNow());
+  }
+  function savePlace() {
     if (online || shot || practice) return;
     const { pos, headingRad } = sim.authoritative();
     try {
@@ -1498,7 +1518,7 @@ export async function sail(
           !online &&
           helm.sails === 'furled' &&
           !(rowing ?? sweepsOrdered(before.rowing)) &&
-          (fight || alongside(before, fleet));
+          (fight || inHunt || alongside(before, fleet));
         const next = stepShip(
           before,
           fight?.battle.outcome
@@ -1521,9 +1541,13 @@ export async function sail(
         }
         const checked = soloContact(world, before, next, hull, fleet, secondsAgo);
         if (checked !== next) contactUntil = timeSec + 2;
-        return checked;
+        return solo ? solo.step(before, checked) : checked;
       });
     if (lifting && !weighing()) notify('Anchor weighed.');
+    if (solo) {
+      solo.frame(utc, !!walking);
+      inHunt = solo.fighting;
+    }
     timeSec += dtSec;
     const m = sim.current();
     // Under the captain's hand the blade answers this frame, whenever the next fixed step falls.
@@ -1957,6 +1981,7 @@ export async function sail(
   return {
     utcNow,
     fired: (receipt: KrakenReceipt) => encounter?.fire(receipt),
+    huntOrder: (order: KrakenOrder) => solo?.order(order, utcNow()),
     duelReport(report: Duel | undefined, at: number) {
       const before = duel?.active();
       duel?.report(report, at);

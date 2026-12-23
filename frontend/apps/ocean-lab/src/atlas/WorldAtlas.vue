@@ -92,6 +92,7 @@ import { portAt, sightBound } from './bound';
 import CourseCard from './CourseCard.vue';
 import ChartLayers from './ChartLayers.vue';
 import TownPin from './TownPin.vue';
+import krakenRules from '@shared/data/pve/kraken-online.json';
 import HuntSign from './kraken/HuntSign.vue';
 import { atHuntStation, huntMark, huntNotice, insideHunt, routeEntersHunt, type HuntNotice } from './kraken/huntChart';
 const marketOpen = ref(false);
@@ -306,6 +307,8 @@ const pin = computed(() => book.pins.value.find((p) => p.id === pinId.value));
 const freePin = computed(() => (pin.value && !pin.value.port ? { x: pin.value.x, z: pin.value.z } : undefined));
 /** The pin removed last, until the next pin action: Undo puts it back. */
 const removed = shallowRef<ChartPin>();
+/** How long a Kraken stays under after a solo hunt. */
+const restMin = krakenRules.restMs / 60000;
 const hunts = computed(() => props.krakenWindows.flatMap((area) => huntNotice(area, props.krakenNowMs) ?? []));
 /** The Kraken under the chosen place, else the nearest to the ship. */
 const hunt = computed(() => hunts.value.find((h) => insideHunt(h.area, point.value)) ?? hunts.value[0]);
@@ -1351,10 +1354,19 @@ onBeforeUnmount(() => {
             <b v-if="lateForHunt">The Kraken may have moved on before you arrive.<br /></b>
             Hunting here {{ hunt.until }}, then he moves on.<br />
             <template v-if="withinHunt">You’re inside the hunting ground.</template>
-            <template v-else>Sail inside {{ formatSize(hunt.area.radiusM) }} while online to join.</template>
-            Sail or row out to escape. One fight per captain until he moves.
+            <template v-else
+              >Sail inside {{ formatSize(hunt.area.radiusM) }}
+              {{ sharedSea ? 'while online to join.' : 'to start the hunt.' }}</template
+            >
+            Sail or row out to escape.
+            {{
+              sharedSea
+                ? 'One fight per captain until he moves.'
+                : `He dives after a hunt and returns in ${restMin} minutes.`
+            }}
           </small>
-          <small
+          <small v-if="!sharedSea">{{ hunt.area.rewardSilver }} silver for beating him.</small>
+          <small v-else
             >Up to {{ hunt.area.maxParticipants }} ships · {{ hunt.area.rewardSilver }} silver
             <template v-if="hunt.area.rewardPerExtraSilver">
               + {{ hunt.area.rewardPerExtraSilver }} per extra ship</template
