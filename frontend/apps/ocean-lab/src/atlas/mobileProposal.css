@@ -415,8 +415,6 @@
   scrollbar-color: #a98a55 transparent;
 }
 .sailing.compact .atlas .directory .details {
-  background: var(--m-raised);
-  border-color: var(--m-line);
   border-radius: 10px;
   font-size: 13px;
   gap: 6px;
