@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Controller\Api;
 
 use App\Captain\CaptainQuery;
-use App\Captain\CaptainRefusal;
 use App\Economy\CommandInput;
 use App\Economy\FleetBank;
 use App\Entity\User;
@@ -119,24 +118,18 @@ final class MarketController
         if (!$this->limiter->create('user:'.$id)->consume()->isAccepted()) {
             return ApiError::response('busy', 'Please wait before refreshing.', 429);
         }
-        try {
-            $captainId = $this->pin->fromRequest($request, $id);
+        $captainId = $this->pin->fromRequest($request, $id);
 
-            $result = $action($id, $captainId);
-            if ($request->isMethod('GET')) {
-                if (isset($result['board']) || isset($result['leads'])) {
-                    $this->activity->record($id, 'desk');
-                } elseif (isset($result['offers'])) {
-                    $this->activity->record($id, 'survey');
-                }
+        $result = $action($id, $captainId);
+        if ($request->isMethod('GET')) {
+            if (isset($result['board'])) { // The leads are read with it.
+                $this->activity->record($id, 'desk');
+            } elseif (isset($result['offers'])) {
+                $this->activity->record($id, 'survey');
             }
-
-            return new JsonResponse($result, headers: ['Cache-Control' => 'private, no-store']);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
-        } catch (MarketRefusal $e) {
-            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), extra: $e->extra);
         }
+
+        return new JsonResponse($result, headers: ['Cache-Control' => 'private, no-store']);
     }
 
     private function market(User $user, string $port, Request $request, ?OrderRequest $order = null): JsonResponse

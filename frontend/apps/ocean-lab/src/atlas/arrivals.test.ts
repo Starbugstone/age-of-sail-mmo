@@ -105,7 +105,7 @@ describe('expected arrivals', () => {
   });
 
   it('computes solo boards locally and caches them for the tick', async () => {
-    const get = vi.fn<(url: string) => Promise<Response>>();
+    const get = vi.fn<typeof fetch>();
     const first = await loadArrivals(false, T0, get);
     expect(await loadArrivals(false, T0 + 599999, get)).toBe(first);
     expect((await loadArrivals(false, T0 + 600000, get))?.fromMs).toBe(T0 + 600000);
@@ -114,7 +114,7 @@ describe('expected arrivals', () => {
 
   it('fetches the server board once per tick and backs off after a failure', async () => {
     const server = board({ [venice.id]: { level: 'crowded', npcTraders: 15 } });
-    const get = vi.fn((url: string) => {
+    const get = vi.fn<typeof fetch>((url) => {
       expect(url).toBe('/api/v1/arrivals');
       return Promise.resolve(new Response(JSON.stringify({ serverTimeMs: T0, ...server })));
     });

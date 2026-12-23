@@ -25,7 +25,7 @@ use Psr\Clock\ClockInterface;
 final class GameSettings
 {
     public const GUEST_PLAY = 'guest_play';
-    private const GUEST_PLAY_DEFAULT = true;
+    public const GUEST_PLAY_DEFAULT = true;
 
     /** How many captains an account may have unless it has its own limit (docs/captains.md#limits). */
     public const CAPTAIN_LIMIT = 'captain_limit';

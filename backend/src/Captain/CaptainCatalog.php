@@ -7,6 +7,7 @@ namespace App\Captain;
 use App\Economy\CommandInput;
 use App\Economy\Rules\EconomyCatalogue;
 use App\Shipyard\Guns;
+use App\World\SharedData;
 
 /**
  * The shared data definitions the server rules read (../shared/data, the same files the game
@@ -59,11 +60,15 @@ final class CaptainCatalog
     public function rulesVersion(): string
     {
         if (null === $this->rulesVersion) {
-            $joined = '';
-            foreach ($this->rulesFiles() as $relative) {
-                $joined .= $relative."\n".hash('sha256', $this->read($relative))."\n";
-            }
-            $this->rulesVersion = substr(hash('sha256', $joined), 0, 12);
+            $files = $this->rulesFiles();
+            $this->rulesVersion = SharedData::compiled('rules-version', array_map(fn (string $f): string => $this->path($f), $files), function () use ($files): array {
+                $joined = '';
+                foreach ($files as $relative) {
+                    $joined .= $relative."\n".hash('sha256', SharedData::text($this->path($relative)))."\n";
+                }
+
+                return [substr(hash('sha256', $joined), 0, 12)];
+            })[0];
         }
 
         return $this->rulesVersion;
@@ -159,7 +164,7 @@ final class CaptainCatalog
         }
         if (null === $this->goods) {
             /** @var array{goods: list<Commodity>} $data */
-            $data = json_decode($this->read('economy/goods.json'), true, 32, \JSON_THROW_ON_ERROR);
+            $data = $this->json('economy/goods.json');
             $this->goods = [];
             foreach ($data['goods'] as $g) {
                 $this->goods[$g['id']] = ['id' => $g['id'], 'name' => $g['name'], 'unitMassKg' => $g['unitMassKg'], 'stackLimit' => $g['stackLimit']];
@@ -254,22 +259,10 @@ final class CaptainCatalog
         ];
     }
 
-    private function read(string $relative): string
-    {
-        $raw = @file_get_contents($this->path($relative));
-        if (false === $raw) {
-            throw new \RuntimeException(\sprintf('Cannot read shared data file "%s".', $relative));
-        }
-
-        return $raw;
-    }
-
     /** @return array<array-key, mixed> */
     private function json(string $relative): array
     {
-        $data = json_decode($this->read($relative), true, 64, \JSON_THROW_ON_ERROR);
-
-        return self::obj($data, $relative);
+        return SharedData::json($this->path($relative));
     }
 
     private function path(string $relative): string

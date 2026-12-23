@@ -1,10 +1,11 @@
+import { apiRequest } from '../apiRequest';
 import { span } from './eventNotes';
 import { goodsById } from './markets';
 
 /**
  * The market moves feed (docs/api.md#market-moves): large orders other captains placed, and
- * regional market events (harvests, storms, blockades) once they start. The game reads it when it opens and about once a minute, never on
- * the movement poll. Everything the server sends is checked here before the HUD uses it.
+ * regional market events (harvests, storms, blockades) once they start. The game reads it when it
+ * joins and when the moves dialog opens, never on a timer. Everything the server sends is checked here before the HUD uses it.
  */
 export type OrderMove = {
   readonly kind: 'order';
@@ -254,20 +255,10 @@ export function awaySummary(mine: Mine | null) {
   );
 }
 
-/** Folded away in the demo build, which has no server (mode.ts). */
-const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/markets/';
-async function call(path: string, method: string, body?: unknown, fetchImpl: typeof fetch = fetch) {
-  const res = await fetchImpl(api + path, {
-    method,
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    cache: 'no-store',
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(10000),
-  });
-  // The online build's session store opens "sign in again" over the scene (src/account/online.ts).
-  if (res.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
-  const data: unknown = await res.json().catch(() => null);
-  if (!res.ok) {
+async function call(path: string, method: 'GET' | 'POST' | 'PUT', body?: unknown, fetchImpl?: typeof fetch) {
+  const answer = await apiRequest('markets/' + path, { method, body, fetch: fetchImpl });
+  const data = answer.body;
+  if (!answer.ok) {
     const message = isObject(data) && isObject(data.error) ? data.error.message : undefined;
     throw Error(typeof message === 'string' ? message : 'Market moves unavailable.');
   }

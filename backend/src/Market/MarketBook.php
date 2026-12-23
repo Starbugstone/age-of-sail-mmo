@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Market;
 
 use App\Movement\Pose;
+use App\World\SharedData;
 use App\World\WorldMap;
 use Doctrine\DBAL\Connection;
 use Psr\Clock\ClockInterface;
@@ -33,9 +34,9 @@ final class MarketBook
         private readonly ClockInterface $clock,
         string $sharedDataDir,
     ) {
-        $config = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-book.json'), true, 16, \JSON_THROW_ON_ERROR);
+        $config = SharedData::json($sharedDataDir.'/economy/market-book.json');
         $this->retentionMs = 86_400_000 * (int) $config['stockChangeRetentionDays'];
-        $this->urgentPercent = json_decode((string) file_get_contents($sharedDataDir.'/economy/rumours.json'), true, 16, \JSON_THROW_ON_ERROR)['food']['urgentPercent'];
+        $this->urgentPercent = SharedData::json($sharedDataDir.'/economy/rumours.json')['food']['urgentPercent'];
         $this->spacingMetres = 1000 * (int) $config['seedSpacingKm'];
     }
 

@@ -30,7 +30,7 @@ final class ShipTraffic
         $seconds = ($path->endMs - $at) / 1000;
         $reach = 31 + $top * $this->data->voyage()->groundScale * $seconds;
         $near = [];
-        foreach ($this->store->contactPlans($scene, $at, $id, $guest) as $candidate) {
+        foreach ($this->store->contactPlans($scene, $at, $id, $guest, $path->start, $reach + 35 * $seconds) as $candidate) {
             $p = $candidate['plan']->evaluate($at);
             $range = hypot($p->x - $path->start->x, $p->z - $path->start->z);
             if ($range <= $reach + 35 * $seconds) {
