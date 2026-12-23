@@ -21,30 +21,56 @@ export const phaseCacheSlot = (ix: number, iz: number) => (Math.imul(ix, 7385609
 
 const swellBands = definition.bands.filter((b) => !b.windSea).length;
 
-/** Fraction of nearby bearings blocked by dry ground, with less weight on distant headlands.
- * Kept in the first unused wind-sea strip for a single vertex fetch. */
-function coastalShelter(depth: Float32Array, n: number, dx: number, dz: number, data: Float32Array) {
+/** How much of the open sea dies out at a point: 0.7 at most behind land, more in a landlocked reach or a port. */
+export const shelter = {
+  /** Share of the bearings that must meet land for a bay to calm, and for it to lie still. */
+  closedFrom: 0.56,
+  closedTo: 0.85,
+  /** What is left of the sea in still water. */
+  stillness: 0.92,
+} as const;
+const headlandReachesM = [45, 105, 210, 340] as const;
+const bayReachesM = [...headlandReachesM, 500, 700, 940];
+
+/**
+ * Fraction of the open sea that the land keeps out: nearby bearings blocked by dry ground, with less weight on
+ * distant headlands, then the calm of water that land closes in on most sides. `calmAt` adds the calm of
+ * a port, from zero to one. Kept in the first unused wind-sea strip for a single vertex fetch.
+ */
+function coastalShelter(
+  depth: Float32Array,
+  n: number,
+  dx: number,
+  dz: number,
+  data: Float32Array,
+  calmAt: (x: number, z: number) => number = () => 0,
+) {
   const spokes = Array.from({ length: 16 }, (_, i) => {
     const angle = (i * Math.PI) / 8;
-    return [45, 105, 210, 340].map(
+    return bayReachesM.map(
       (r) => [Math.round((r * Math.sin(angle)) / dx), Math.round((r * Math.cos(angle)) / dz)] as const,
     );
   });
   const blocked = new Float32Array(n * n);
   for (let z = 0; z < n; z++)
     for (let x = 0; x < n; x++) {
-      let sum = 0;
+      let sum = 0,
+        closed = 0;
       for (const ray of spokes) {
         for (let j = 0; j < ray.length; j++) {
           const [u, v] = ray[j]!;
           if (x + u < 0 || z + v < 0 || x + u >= n || z + v >= n) break;
           if (depth[(z + v) * n + x + u]! <= 0) {
-            sum += 1 - 0.22 * j;
+            if (j < headlandReachesM.length) sum += 1 - 0.22 * j;
+            closed += 1 - 0.04 * j;
             break;
           }
         }
       }
-      blocked[z * n + x] = Math.min(0.7, (1.35 * sum) / spokes.length);
+      const lee = Math.min(0.7, (1.35 * sum) / spokes.length);
+      const t = clamp((closed / spokes.length - shelter.closedFrom) / (shelter.closedTo - shelter.closedFrom), 0, 1);
+      const open = (1 - shelter.stillness * t * t * (3 - 2 * t)) * (1 - shelter.stillness * calmAt(x, z));
+      blocked[z * n + x] = 1 - (1 - lee) * open;
     }
   packPosts(blocked, n, data, 1);
 }
@@ -121,6 +147,8 @@ export class PhaseAtlas {
     ready?: Float32Array,
     /** Share of the surf let through at a point, for harbour works the chart does not show. */
     surfAt?: (x: number, z: number) => number,
+    /** Calm of a harbour at a point, zero to one, where moles and moored ships break the sea. */
+    calmAt?: (x: number, z: number) => number,
   ) {
     if (ready) {
       this.data = ready;
@@ -133,8 +161,10 @@ export class PhaseAtlas {
     this.data = new Float32Array(n * n * 4 * Math.ceil(definition.bands.length / 4));
     for (let j = 0; j < n; j++)
       for (let i = 0; i < n; i++) depth[j * n + i] = depthAt(bounds.minX + i * dx, bounds.minZ + j * dz);
-    coastalShelter(depth, n, dx, dz, this.data);
-    coastalFetch(depth, n, dx, dz, this.data, surfAt && ((i, j) => surfAt(bounds.minX + i * dx, bounds.minZ + j * dz)));
+    const atPost = (query?: (x: number, z: number) => number) =>
+      query && ((i: number, j: number) => query(bounds.minX + i * dx, bounds.minZ + j * dz));
+    coastalShelter(depth, n, dx, dz, this.data, atPost(calmAt));
+    coastalFetch(depth, n, dx, dz, this.data, atPost(surfAt));
     definition.bands.forEach((band, bandIndex) => {
       // Only fixed-heading swell propagates in from the boundary. Wind sea is locally generated.
       if (band.windSea) return;
@@ -190,7 +220,7 @@ export class PhaseAtlas {
   /** False when no shore lies in the patch, so the sea can skip its soundings. */
   get coastal(): boolean {
     const n = this.size;
-    for (let k = 8 * n * n; k < 12 * n * n; k += 4) if (this.data[k]! > 0) return true;
+    for (let k = 4 * n * n; k < 12 * n * n; k += 4) if (this.data[k]! > 0) return true;
     return false;
   }
   /** How open the coast lies at a point, as the breakers read it (coastalFetch). */

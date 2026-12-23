@@ -37,6 +37,13 @@ const berthSurf = (m: number) => {
   return berth.least + (1 - berth.least) * t * t * (3 - 2 * t);
 };
 
+/** Moles, moored ships and the holding ground of a port keep the swell out. The open sea is back at `openM`. */
+const roads = { calmM: 420, openM: 1250 };
+const harbourCalm = (m: number) => {
+  const t = Math.min(1, Math.max(0, (roads.openM - m) / (roads.openM - roads.calmM)));
+  return t * t * (3 - 2 * t);
+};
+
 let dem: ElevationAt | undefined;
 const world = Promise.all([loadGrid(), loadCoast()])
   .then(([grid, coast]) => {
@@ -82,14 +89,19 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
   const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
   const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
   const berths = ports
-    .filter((p) => distance(p, center) < radius * Math.SQRT2 + berth.openM)
+    .filter((p) => distance(p, center) < radius * Math.SQRT2 + roads.openM)
     .map((p) => ({ x: p.x - center.x + radius, z: p.z - center.z + radius }));
+  const calmAt = (x: number, z: number) =>
+    berths.reduce((calmest, p) => Math.max(calmest, harbourCalm(Math.hypot(x - p.x, z - p.z))), 0);
   const swell = new PhaseAtlas(
     patch,
     (x, z) => -nearElevation(tile.heights, x / step, z / step),
     undefined,
     undefined,
-    (x, z) => berths.reduce((least, p) => Math.min(least, berthSurf(Math.hypot(x - p.x, z - p.z))), 1),
+    (x, z) =>
+      berths.reduce((least, p) => Math.min(least, berthSurf(Math.hypot(x - p.x, z - p.z))), 1) *
+      (1 - 0.8 * calmAt(x, z)),
+    calmAt,
   ).data;
   const message: CoastTile = { ...tile, town, farTowns, swell };
   self.postMessage(message, { transfer: buffers(message) });

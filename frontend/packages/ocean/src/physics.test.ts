@@ -605,8 +605,9 @@ describe('stationary finite-depth waves', () => {
     const phases = new Float64Array(12);
     expect(atlas.sample(-600, 0, phases)).toBe(1);
     const shelter = atlas.sample(0, 0, phases);
-    expect(shelter).toBeGreaterThan(0.29);
-    expect(shelter).toBeLessThan(0.58);
+    // Land all round but for one mouth: a tenth of the sea at least, and no more than ripples.
+    expect(shelter).toBeGreaterThan(0.05);
+    expect(shelter).toBeLessThan(0.3);
     expect(atlas.sample(-0.00001, -75, phases)).toBeCloseTo(atlas.sample(0.00001, -75, phases), 5);
     const waves = new MarineClimate({ seaState: 'rough', wind: { fromRad: 1, speedMs: 11 }, timeOfDayHours: 12 }).waves;
     waves.depthAt = depth;
@@ -620,8 +621,8 @@ describe('stationary finite-depth waves', () => {
       exposed = rms(0);
     waves.atlas = atlas;
     expect(rms(-600)).toBeCloseTo(offshore, 6);
-    expect(rms(0)).toBeLessThan(0.72 * exposed);
-    expect(rms(0)).toBeGreaterThan(0.18 * exposed);
+    expect(rms(0)).toBeLessThan(0.3 * exposed);
+    expect(rms(0)).toBeGreaterThan(0.02 * exposed);
   });
   it('solves dispersion and progressively shortens the wavelength while shoaling', () => {
     for (const deep of [0.06, 0.4, 1.35]) {
