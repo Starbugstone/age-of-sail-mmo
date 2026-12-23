@@ -6,3 +6,4 @@ export { createOcean, type OceanOptions } from './ocean';
 export { SurfacePulses } from './surfacePulses';
 export { createAnchorSpray } from './particles';
 export { landCloudShadow, type CloudShadowMode } from './landCloudShadow';
+export { default as chopUrl } from '../art/wind-chop.webp?url';

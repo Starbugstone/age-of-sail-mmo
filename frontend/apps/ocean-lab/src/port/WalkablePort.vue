@@ -13,6 +13,7 @@ import { slices } from './slices';
 import { closeVisit, openVisit, prepareShaders } from './visitScene';
 import { projectSigns } from './signs';
 import { createPeople } from './people';
+import { faithOf } from '../atlas/regions';
 import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
 import { Walk, walkKeys } from './walk';
 import { PortCamera, type CaptainPreview } from './portCamera';
@@ -41,12 +42,13 @@ const emit = defineEmits<{
   service: [service: PortService];
   customise: [];
   cancelEdit: [];
-  /** The town's panels are up. Its scene follows when built. */
-  shown: [];
+  /** The first picture of the town is drawn. */
+  standing: [];
 }>();
 const editing = computed(() => !!props.preview);
 const captainReady = ref(false);
 const standing = ref(false);
+const patienceMs = 700;
 const canvas = ref<HTMLCanvasElement | null>(null);
 const labels = ref<HTMLDivElement | null>(null);
 const signs = ref<HTMLDivElement | null>(null);
@@ -194,6 +196,7 @@ function frame(elapsed: number) {
       tracking = false;
       camera.yaw += turn * dt * 1.95;
     }
+    if (walk.keys.size || walk.route.length) camera.hurry();
     const moving = walk.speed > 0;
     arrived = walk.step(motionTime, camera.yaw);
     near.value = nearbyStop(walk.p, streets);
@@ -232,7 +235,6 @@ onMounted(async () => {
   const surface = canvas.value!;
   const { signal } = keys;
   surface.focus();
-  emit('shown');
   window.addEventListener('keydown', keydown, { signal });
   window.addEventListener('keyup', (event) => walk.keys.delete(event.code), { signal });
   window.addEventListener('blur', cancel, { signal });
@@ -263,7 +265,7 @@ onMounted(async () => {
       pause,
     ));
     // Fetch the captain while the first set of townspeople is being built.
-    void createCaptain(scene)
+    const arrived = createCaptain(scene)
       .then((model) => {
         if (signal.aborted) return;
         captain = model;
@@ -288,8 +290,10 @@ onMounted(async () => {
       props.harbour?.utcNow,
       streets?.id,
       streets,
-      neighbourhood?.market?.good,
+      props.harbour?.plan.wares?.[0] ?? neighbourhood?.market?.good,
       pause,
+      town.light,
+      neighbourhood && faithOf(neighbourhood.culture),
     );
     const visitors = createVisitors(scene, shadows, labels.value!, props.quality, streets);
     const project = projectSigns(scene, surface, signs.value!, stops);
@@ -302,6 +306,10 @@ onMounted(async () => {
       closeVisit(scene);
     };
     await prepareShaders(scene, pause);
+    // The captain stands on the quay in its first picture, unless the model is slow to come.
+    await Promise.race([arrived, new Promise((resolve) => setTimeout(resolve, patienceMs))]);
+    if (signal.aborted) return;
+    if (!props.reducedMotion && !props.position) camera.land(-Math.sign(props.harbour?.plan.jetty ?? 1));
     engine.runRenderLoop(() => {
       if (signal.aborted || (props.blocked && !editing.value)) return;
       const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
@@ -309,7 +317,10 @@ onMounted(async () => {
       crowd(editing.value ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
       visitors.update(props.visitors, walk.p, dt, props.reducedMotion, editing.value);
       scene.render();
-      standing.value = true;
+      if (!standing.value) {
+        standing.value = true;
+        emit('standing');
+      }
       visitors.project();
       if (!editing.value && !props.blocked) project();
     });
@@ -471,7 +482,7 @@ canvas.standing {
 }
 @media (prefers-reduced-motion: no-preference) {
   canvas {
-    transition: opacity 0.3s ease-out;
+    transition: opacity 0.6s ease-in-out;
   }
 }
 canvas:active {

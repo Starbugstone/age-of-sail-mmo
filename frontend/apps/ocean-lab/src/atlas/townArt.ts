@@ -12,6 +12,9 @@ import { streetBuildings } from './townFacades';
 import { hinterland, skyline } from './townSkyline';
 import { canalWorks } from './townCanal';
 import { harbourWalls, slipway } from './townHarbour';
+import { harbourLife, type QuayStage } from './quayLife';
+import { portMoment } from './portMoments';
+import { Cast, cat, Glows, gull } from './townLife';
 
 function paving(m: Masonry, plan: Plan) {
   const { streets, palette: p } = plan;
@@ -281,7 +284,8 @@ function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
   else pier(m, jetty, random, plan);
   if (rank < 3) pier(m, -jetty * 1.58, random, plan);
   const sign = Math.sign(jetty);
-  for (let i = 0; i < 6 - rank; i++) {
+  // On foot the harbour has its own boats: see `ashore`.
+  for (let i = detail ? 6 : 0; i < 6 - rank; i++) {
     const x = i === 0 ? -sign * 25 : i === 1 ? sign * 41 : i === 2 ? -sign * 62 : i === 3 ? sign * 66 : -sign * 80;
     if (Math.abs(x) > halfWidth - 4) continue;
     m.place(x, -8.56 - random() * 1.14, random() * 0.56 - 0.28, () =>
@@ -290,6 +294,57 @@ function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
   }
   if (detail) paving(m, plan);
   else pavement(m, plan);
+}
+
+/** Height of the quay above the sea in the life of a harbour. The walk stands at zero. */
+export const quayM = 1.65;
+
+/** The boats, birds, porters and lamps of the sea view, round a captain on foot. */
+function ashore(m: Masonry, glass: Masonry, plan: Plan) {
+  const { rank, streets, halfWidth, palette, style, culture: country } = plan;
+  const cast = new Cast(),
+    glows = new Glows();
+  const berth = { x: 0, z: 0, headingRad: 0, halfWidth, seed: streets.seed, country };
+  const stage: QuayStage = {
+    m,
+    tiers: [m, m, m],
+    glass,
+    cast,
+    glows,
+    palette,
+    center: berth,
+    surface: () => quayM,
+    seabed: (_, z) => (z > -5 ? 1 : -6),
+    lamp: () => {},
+  };
+  const lower = (batch: Masonry, draw: () => void) => batch.place(0, 0, 0, draw, -quayM);
+  lower(m, () =>
+    lower(glass, () => {
+      harbourLife(stage, { rank, country, style }, berth, streets.canal, 38);
+      portMoment(stage, streets.id, berth);
+    }),
+  );
+  const random = randomFor(streets.seed ^ 0x63617473);
+  const open = (x: number) => !streets.canal || Math.abs(x - streets.canal.x) > streets.canal.width / 2 + 0.6;
+  for (let i = 0; i < 9; i++) {
+    const x = 2 * Math.round(random() * 14 - 7) + (i % 2 ? 1 : -1) * 16 * random();
+    const post = 2 * Math.round(x / 2);
+    // None beside the gangway, where one would fill the first view of the town.
+    if (post % 4 && Math.abs(post) > 5 && open(post))
+      cast.add(i < 3 ? 0 : 1, 'stand', [post, quayM + 0.54, -4.87], random(), [0, 0, 0, 0], (figure) => gull(figure));
+  }
+  // A cat keeps an eye on every counter that sells something.
+  for (const { use, x, z, width } of plan.houses)
+    if (use === 'market' || use === 'tavern' || random() < 0.4)
+      cast.add(
+        1,
+        'stand',
+        [x + (random() < 0.5 ? -1 : 1) * (width / 2 - 2.3), quayM, z - 1.25],
+        random(),
+        [0, 0, 0, 0],
+        (figure) => cat(figure, random()),
+      );
+  return { life: cast.pack(), glows: glows.pack() };
 }
 
 export function townArt(plan: Plan, quality: QualityPreset | 'sea') {
@@ -309,6 +364,7 @@ export function townArt(plan: Plan, quality: QualityPreset | 'sea') {
   quay.fountain(plan.streets.fountain.x, plan.streets.fountain.z);
   for (const tree of plan.streets.trees) quay.olive(tree.x, tree.z);
   const sites = streetBuildings(m, glass, quay, plan, detail);
+  const life = detail ? ashore(m, glass, plan) : undefined;
   m.clad(0, manners[plan.style].lime ? () => bare : stoneCoat, roofCoat);
-  return { buildings: m.data('render'), lamps: glass.data('render'), sites };
+  return { buildings: m.data('render'), lamps: glass.data('render'), sites, ...life };
 }
