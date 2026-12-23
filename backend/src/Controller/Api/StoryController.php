@@ -4,11 +4,9 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Captain\CaptainRefusal;
 use App\Economy\CommandInput;
 use App\Economy\InvalidInput;
 use App\Entity\User;
-use App\Http\ApiError;
 use App\Http\CaptainPin;
 use App\Http\JsonBody;
 use App\Http\RateLimits;
@@ -93,10 +91,7 @@ final class StoryController
         } catch (InvalidInput) {
             throw self::invalid();
         }
-        try {
-            return new JsonResponse($action($id, $this->pin->required($request, $id), $body), headers: ['Cache-Control' => 'private, no-store']);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
-        }
+
+        return new JsonResponse($action($id, $this->pin->required($request, $id), $body), headers: ['Cache-Control' => 'private, no-store']);
     }
 }
