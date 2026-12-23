@@ -209,7 +209,7 @@ final class CrisisTest extends WebCase
         $this->heard();
         $this->goal(40);
         $this->order($port, 'sell', 40, 'relief-sell-001');
-        self::assertSame(['peak', true], [$this->json()['crisis']['stage'], $this->json()['crisis']['met']]);
+        self::assertSame(['peak', true, ($peak + 1) * 1_800_000], [$this->json()['crisis']['stage'], $this->json()['crisis']['met'], $this->json()['crisis']['untilMs']], 'The clock now counts to the relief.');
         self::assertSame(intdiv($this->calm($peak) * 125, 100), $this->lines()['grain']['value'], 'No price moves within a half hour.');
 
         $this->at($peak + 1);
@@ -326,5 +326,25 @@ final class CrisisTest extends WebCase
             $run('up');
         }
         self::assertEqualsCanonicalizing($tables, $schema->listTableNames());
+    }
+
+    public function testACountMadeAgainInTheSameCrisisStillAddsUp(): void
+    {
+        ['port' => $port, 'cycle' => $cycle, 'peak' => $peak] = $this->crisis;
+        $captain = $this->sailor('Marco', 40);
+        $this->at($peak);
+        $this->berth($captain, $port);
+        $this->heard();
+        $this->order($port, 'sell', 12, 'before-drop-0001');
+        self::assertSame(12, $this->json()['crisis']['got']);
+        // What dropping and making the tables again leaves of them.
+        $this->db()->executeStatement('DELETE FROM town_crisis');
+        $this->audit();
+        self::assertSame([0, 0], [$this->heard()['got'], $this->heard()['yours']]);
+        $this->order($port, 'sell', 5, 'after-drop-00001');
+        self::assertSame([5, 5, 1], [$this->json()['crisis']['got'], $this->json()['crisis']['yours'], $this->json()['crisis']['fleets']]);
+        $this->audit();
+        $this->db()->executeStatement('UPDATE town_crisis_help SET units = 4 WHERE cycle = ?', [$cycle]);
+        self::assertNotSame([], static::getContainer()->get(LedgerAudit::class)->crises(), 'Later sales are still held against it.');
     }
 }

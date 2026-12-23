@@ -92,15 +92,15 @@ final class Schedule
     }
 
     /**
-     * The first tick after this stage.
+     * The first tick after this stage. Once the goal is reached that is the next half hour.
      *
      * @param Crisis $crisis
      * @param Stage  $stage
      */
-    public static function until(array $crisis, string $stage): int
+    public static function until(array $crisis, string $stage, ?int $metTick): int
     {
         return match ($stage) {
-            'warning' => $crisis['peak'], 'peak' => $crisis['after'], default => $crisis['ends'],
+            'warning' => $crisis['peak'], 'peak' => null === $metTick ? $crisis['after'] : $metTick + 1, default => $crisis['ends'],
         };
     }
 

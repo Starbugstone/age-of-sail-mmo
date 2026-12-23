@@ -276,7 +276,7 @@ The rules are in [stories](stories.md). Registered captains only. All of it hono
 The rules are in [town crises](town-crises.md). Registered captains only. There is no endpoint of their own.
 
 - **Asking:** `POST /api/v1/movement/sync` takes an optional `crisis`, the `v` of the state you hold, or `""` for none. Anything but a string of up to 48 characters is a 422. Without the field nothing is read or sent.
-- **Answer:** `crisis: {v, id, kind, port, stage, untilMs, goal, got, fleets, yours, met?}`, or `{v: "calm"}` between crises. It is left out when you hold that very state. `stage` is `warning`, `peak`, `better` or `worse`. `untilMs` is when it ends by the clock. `met: true` during `peak` means the relief starts with the next half hour.
+- **Answer:** `crisis: {v, id, kind, port, stage, untilMs, goal, got, fleets, yours, met?}`, or `{v: "calm"}` between crises. It is left out when you hold that very state. `stage` is `warning`, `peak`, `better` or `worse`. `untilMs` is when the stage ends. `met: true` during `peak` means that the goal is reached: `untilMs` is then the next half hour, when the relief starts.
 - **Helping:** sell a needed good through the [market](#markets). The receipt then carries `crisis`, the number of the crisis it counted for, and the answer carries the new state.
 
 ### Ship's company

@@ -22,7 +22,8 @@ function next() {
   timer = setTimeout(next, SHOWN_MS[now.value.kind]);
 }
 function announce(news: Announcement) {
-  if (waiting.length < 3) waiting.push(news);
+  // A town in trouble is told once for each stage, so it is never the one left out.
+  if (waiting.length < 3 || news.kind === 'crisis') waiting.push(news);
   if (!timer) next();
 }
 defineExpose({ announce });

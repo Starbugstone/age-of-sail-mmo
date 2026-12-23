@@ -5,14 +5,16 @@ import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
 import { crisisText, stageName, timeLeft, yourPart } from './crisisWords';
 
-const props = defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number }>();
+const props = defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number; pennant: boolean }>();
 const text = computed(() => crisisText(props.page, props.town, props.solo));
-const mine = computed(() => yourPart(props.page));
+const mine = computed(() => yourPart(props.page, props.pennant));
 const left = computed(() => timeLeft(props.page.untilMs - props.nowMs));
-const clock = computed(
-  () =>
-    ({ warning: 'Starts in ', peak: 'Time left: ', better: 'Lasts ', worse: 'Lasts ' })[props.page.stage] + left.value,
-);
+const clock = computed(() => {
+  if (props.page.stage === 'peak' && props.page.met) return 'Relief starts in ' + left.value;
+  return (
+    { warning: 'Starts in ', peak: 'Time left: ', better: 'Lasts ', worse: 'Lasts ' }[props.page.stage] + left.value
+  );
+});
 const share = computed(() => Math.min(100, Math.floor((100 * props.page.got) / props.page.goal)));
 const from = computed(() => {
   if (props.solo) return 'Solo world: only your own sales count here.';

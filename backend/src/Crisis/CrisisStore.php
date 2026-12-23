@@ -14,6 +14,8 @@ use Doctrine\DBAL\Connection;
  */
 final class CrisisStore
 {
+    /** Named so that the index on scene and lease bounds the count. */
+    private const SCENE = 'sea:mediterranean';
     private const WEEK_MS = 7 * 86400 * 1000;
 
     public function __construct(private readonly Connection $db)
@@ -25,7 +27,29 @@ final class CrisisStore
     {
         $row = $this->db->fetchAssociative('SELECT goal, delivered, met_tick, fleets FROM town_crisis WHERE cycle = ?'.($lock ? ' FOR UPDATE' : ''), [$cycle]);
 
-        return false === $row ? null : [
+        return false === $row ? null : self::tally($row);
+    }
+
+    /**
+     * The shared count and one fleet's part, from the same moment: two reads could fall on either side of a sale.
+     *
+     * @return array{tally:Tally,yours:int}|null null until somebody's request opened it
+     */
+    public function seen(int $cycle, int $userId, bool $lock = false): ?array
+    {
+        $row = $this->db->fetchAssociative('SELECT c.goal, c.delivered, c.met_tick, c.fleets, h.units FROM town_crisis c LEFT JOIN town_crisis_help h ON h.cycle = c.cycle AND h.user_id = ? WHERE c.cycle = ?'.($lock ? ' FOR UPDATE' : ''), [$userId, $cycle]);
+
+        return false === $row ? null : ['tally' => self::tally($row), 'yours' => (int) $row['units']];
+    }
+
+    /**
+     * @param array<string,mixed> $row
+     *
+     * @return Tally
+     */
+    private static function tally(array $row): array
+    {
+        return [
             'goal' => (int) $row['goal'], 'delivered' => (int) $row['delivered'],
             'met' => null === $row['met_tick'] ? null : (int) $row['met_tick'], 'fleets' => (int) $row['fleets'],
         ];
@@ -34,16 +58,20 @@ final class CrisisStore
     /**
      * Opens a crisis with its goal, once: of two requests at the same moment the first one's goal
      * stands. The update clause takes the exclusive lock at once, where INSERT IGNORE would share it.
+     * The last receipt before it bounds what the audit may expect of this row, also after the table
+     * was dropped and made again in the middle of a crisis.
      */
     public function open(int $cycle, string $port, string $kind, int $goal): void
     {
-        $this->db->executeStatement('INSERT INTO town_crisis (cycle, port_id, kind, goal) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE goal = goal', [$cycle, $port, $kind, $goal]);
+        // Read by itself: inside the insert it would lock the end of the receipts against every other order.
+        $last = (int) $this->db->fetchOne('SELECT MAX(id) FROM action_receipt');
+        $this->db->executeStatement('INSERT INTO town_crisis (cycle, port_id, kind, goal, after_receipt) VALUES (?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE goal = goal', [$cycle, $port, $kind, $goal, $last]);
     }
 
     /** Fleets with a captain at sea in the last week, counted up to $most. */
     public function active(int $nowMs, int $most): int
     {
-        return (int) $this->db->fetchOne('SELECT COUNT(*) FROM (SELECT DISTINCT user_id FROM movement_actor WHERE user_id IS NOT NULL AND lease_until_ms > ? LIMIT '.$most.') seen', [$nowMs - self::WEEK_MS]);
+        return (int) $this->db->fetchOne('SELECT COUNT(*) FROM (SELECT DISTINCT user_id FROM movement_actor WHERE scene_id = ? AND lease_until_ms > ? AND user_id IS NOT NULL LIMIT '.$most.') seen', [self::SCENE, $nowMs - self::WEEK_MS]);
     }
 
     public function brought(int $cycle, int $userId, bool $lock = false): int

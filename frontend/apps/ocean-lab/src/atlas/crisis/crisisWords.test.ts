@@ -53,11 +53,17 @@ describe('what a captain reads about a crisis', () => {
   });
 
   it('counts down to the pennant', () => {
-    expect(yourPart(page('peak', { yours: 0 }))).toBe('Nothing yet. Sell 10 units to earn a saffron pennant.');
-    expect(yourPart(page('peak'))).toBe('4 units. 6 more earn a saffron pennant.');
-    expect(yourPart(page('peak', { yours: 12 }))).toBe('12 units. You earned the saffron pennant.');
-    expect(yourPart(page('warning'))).toBe('');
-    expect(yourPart(page('worse', { yours: 0 }))).toBe('Nothing this time.');
+    expect(yourPart(page('peak', { yours: 0 }), false)).toBe('Nothing yet. Sell 10 units to earn a saffron pennant.');
+    expect(yourPart(page('peak'), false)).toBe('4 units. 6 more earn a saffron pennant.');
+    expect(yourPart(page('peak', { yours: 12 }), true)).toBe('12 units. You have the saffron pennant.');
+    expect(yourPart(page('warning'), false)).toBe('');
+    expect(yourPart(page('worse', { yours: 0 }), false)).toBe('Nothing this time.');
+  });
+
+  it('promises no pennant to a captain who has it, nor to a second one of a fleet that is done', () => {
+    expect(yourPart(page('peak'), true)).toBe('4 units. You have the saffron pennant.');
+    expect(yourPart(page('peak', { yours: 12 }), false)).toBe('12 units. Your fleet has done its part.');
+    expect(yourPart(page('worse', { yours: 0 }), true)).toBe('Nothing this time.');
   });
 
   it('never shows less time than is left', () => {

@@ -18,7 +18,7 @@ Then come 36 quiet hours.
 - The needed goods are grain and salted fish. **Help is an ordinary sale** of them in that town during the outbreak. There is no promise to keep and no button that only gives.
 - The goal is 180 units for each four fleets seen in the last week, at least 180 and at most 1,260. It is fixed once for each crisis. Every town can take at least 2,150 units in 48 hours, even when ships call only every six hours; [a test](../backend/tests/Unit/Crisis/ScheduleTest.php) keeps the goal well below that.
 - Units count for the whole 48 hours, also after the goal is reached, so a late helper can still earn the thanks.
-- A fleet that sold 10 units earns the saffron pennant and a page in the log. The captain whose sale passes 10 gets them, once for each captain, ever.
+- A fleet that sold 10 units earns the saffron pennant and a page in the log. The captain whose sale passes 10 gets them, once for each captain, ever. The board says so to a captain who has it already, and to another captain of a fleet that has done its part.
 - Ignoring a crisis costs a captain no silver, no standing and no welcome. The prices of the aftermath are the same for everyone, helper or not.
 
 ## What a captain reads
@@ -56,15 +56,15 @@ The count and the pennant belong to the account. Several captains of one fleet a
 
 ## Online
 
-A page that wants news sends the state it holds as `crisis` on a [movement poll](api.md#town-crises) it sends anyway: when it opens, at a new berth, when the board is opened, soon after a stage has run out, and otherwise every three minutes. The answer to a counted sale carries the new state by itself.
+A page that wants news sends the state it holds as `crisis` on a [movement poll](api.md#town-crises) it sends anyway: when it opens, at a new berth, when the board is opened, soon after a stage has run out, and otherwise every three minutes. The answer to a counted sale carries the new state by itself. A slow poll that arrives after it is recognised as older and left aside; the same older state a second time is believed. An open market reads its board again when the town's stage changes.
 
 Queries were counted from the MariaDB query log on 23 December 2026. Bytes are JSON before compression.
 
 | Action | Queries added | Bytes added |
 | --- | --- | --- |
 | Ordinary poll | 0 | 0 |
-| Poll that asks | 1 read, 2 once a fleet has helped | about 150 when something changed, otherwise 0 |
-| The first poll of all in a new crisis | 3 more | about 150 |
+| Poll that asks | 1 read | about 150 when something changed, otherwise 0 |
+| The first poll of all in a new crisis | 4 more | about 150 |
 | Reading the board of the town, during the outbreak or after it | 1 read | 0 |
 | An order in the town, during the outbreak or after it | 1 locking read | 0 |
 | A counted sale | 5 statements in all, and up to 4 for the pennant | about 170 |
@@ -72,9 +72,9 @@ Queries were counted from the MariaDB query log on 23 December 2026. Bytes are J
 
 ### Storage and locks
 
-`town_crisis` has one row for each crisis: goal, units delivered, fleets, and the half hour in which the goal was reached. `town_crisis_help` has one row for each fleet that helped. The stage is never stored.
+`town_crisis` has one row for each crisis: goal, units delivered, fleets, and the half hour in which the goal was reached. `town_crisis_help` has one row for each fleet that helped. The stage is never stored. `after_receipt` is the last receipt before the row was made. The audit expects only later sales in it.
 
-The two tables come after `port_stock` in the [lock order](../backend/README.md#lock-order). From the outbreak on, an order in the town locks the crisis row right after the stock, reads the outcome from the locked row and prices with it. The stock, the prices, the outcome and the count all use the same half hour, read once under the lock. The count, the part, the receipt, the ledger lines and the pennant commit together.
+The crisis row comes right after `port_stock` in the [lock order](../backend/README.md#lock-order). From the outbreak on, an order in the town locks it there, reads the outcome from the locked row and prices with it. The fleet's row is locked after the receipt, the ledger and the log. Only a sale that already holds the crisis row touches it, so no two sales can wait for each other over it. The stock, the prices, the outcome and the count all use the same half hour, read once under the lock. The count, the part, the receipt, the ledger lines and the pennant commit together.
 
 ### Failures and rollback
 
@@ -84,8 +84,8 @@ The two tables come after `port_stock` in the [lock order](../backend/README.md#
 - **Two first requests of a new crisis** both insert. The first goal stands.
 - **A lost answer** leaves the page with an older state. It names that state on its next question and gets the new one.
 - **A captain who was offline** finds the present stage. Nothing was lost by being away.
-- **A deleted account** takes its part along. The shared count stays, so an outcome never turns back.
+- **A deleted account** takes its part along. The shared count stays, so an outcome never turns back. A fleet's first counted sale checks the account through its foreign key. If the account is being deleted at that moment, the database ends one of the two transactions and nothing of it remains.
 - **Deploying:** run the migration first, then the code. The previous release runs on the new schema. It sells at calm prices, counts nothing, and its audit does not know the new check.
-- **Rolling back:** put the code back first, then run `down()` if wanted. It drops the counts and the outcome of the present crisis. Silver, cargo, stock, receipts and pennants stay.
+- **Rolling back:** put the code back first, then run `down()` if wanted. It drops the counts and the outcome of the present crisis. Silver, cargo, stock, receipts and pennants stay. If `up()` runs again in the same crisis, the count starts at nothing and the audit stays clean, because it leaves the sales from before aside.
 - **While two releases run side by side**, a sale through the old one is not counted.
 - `MARKET_EVENTS=0` switches the crises off together with the regional events. A new `MARKET_EVENT_SEED` moves the crisis to another town and other hours.

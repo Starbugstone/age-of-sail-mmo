@@ -622,6 +622,13 @@ onMounted(() => {
     if (!document.hidden && !retry.value && tab.value !== 'store') void load(undefined, true);
   }, 60000);
 });
+/** The board read before the town's trouble took its next turn shows the wrong prices. */
+let dressed = trouble.value?.stage;
+watch([() => trouble.value?.stage, tab, busy, retry], ([stage]) => {
+  if (stage === dressed || tab.value === 'store' || busy.value || retry.value) return;
+  dressed = stage;
+  void load(undefined, true);
+});
 onBeforeUnmount(() => {
   window.clearInterval(refreshTimer);
   window.clearTimeout(stampTimer);

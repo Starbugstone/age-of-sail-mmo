@@ -71,7 +71,7 @@ import CaptainPlate from './CaptainPlate.vue';
 import LoadingScreen from './LoadingScreen.vue';
 import SeaBanner from './SeaBanner.vue';
 import TargetFrame from './TargetFrame.vue';
-import { createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
+import { type Announcement, createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
 import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
@@ -352,6 +352,11 @@ const crisis = useCrisis({
 });
 const { page: crisisPage, nowMs: crisisNow } = crisis;
 const crisisOpen = ref(false);
+// The board belongs to one crisis: it closes with it, and so frees the helm.
+watch(
+  () => crisisPage.value?.id,
+  () => (crisisOpen.value = false),
+);
 const crisisTown = computed(() => towns.find((t) => t.id === crisisPage.value?.port));
 provide(crisisKey, { page: crisisPage, nowMs: crisisNow, solo: !services, open: () => (crisisOpen.value = true) });
 /** Near enough to see the quay, or on it: the notice stays for as long as the ship does. */
@@ -545,29 +550,30 @@ const chosen = computed(() =>
 const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
-/** Instead of its byname, a town in trouble is announced with that. */
-function troubleAt(port: string) {
+let crisisTold = '';
+/** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
+function announceTown(port: string, usual?: Announcement) {
+  if (!banner.value) return;
   const page = crisisPage.value;
-  return page?.port === port && crisisTown.value ? crisisRibbon(page, crisisTown.value.name, !services) : undefined;
+  const stage = page && page.id + '/' + page.stage;
+  const troubled = page?.port === port && crisisTown.value && crisisTold !== stage;
+  if (troubled) crisisTold = stage!;
+  const news = troubled ? crisisRibbon(page, crisisTown.value.name, !services) : usual;
+  if (news) banner.value.announce(news);
 }
 // Every captain hears of a new stage once, wherever they sail.
 watch(
   () =>
     [ship.value?.ready && !joinStatus.value && !!banner.value, crisisPage.value?.id, crisisPage.value?.stage] as const,
-  ([ready, id, stage]) => {
-    const page = crisisPage.value;
-    if (!ready || !page || crisisTold === id + '/' + stage) return;
-    crisisTold = id + '/' + stage;
-    const news = troubleAt(page.port);
-    if (news) banner.value?.announce(news);
+  ([ready]) => {
+    if (ready && crisisPage.value) announceTown(crisisPage.value.port);
   },
   { flush: 'post' },
 );
-let crisisTold = '';
 watch(ship, (now) => {
   if (!now?.ready || ashore.value) return;
   const news = landfall(now.nearby.town, now.range, now.seaBasin);
-  if (news && !combatHud.value) banner.value?.announce(troubleAt(now.nearby.town.id) ?? news);
+  if (news && !combatHud.value) announceTown(now.nearby.town.id, news);
 });
 watch(
   () => ship.value?.sightings,
@@ -636,7 +642,7 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
       docked.value = place;
       wardroom.arrived(place, game.utcNow());
       purseOnArrival = purse.minor.value;
-      banner.value?.announce(troubleAt(place.id) ?? portAnnouncement(place, ship.value.seaBasin));
+      announceTown(place.id, portAnnouncement(place, ship.value.seaBasin));
     } catch (e) {
       dockError.value = e instanceof Error ? e.message : 'Could not dock. Try again.';
       menu.value = compact.value;
@@ -1631,6 +1637,7 @@ onBeforeUnmount(() => {
       :town="crisisTown.name"
       :solo="!services"
       :now-ms="crisisNow"
+      :pennant="!!stories.state.value?.done.some(([page]) => page === 'town-crisis')"
       @close="crisisOpen = false"
       @course="crisisChart"
     />

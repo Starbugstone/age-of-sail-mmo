@@ -2,7 +2,7 @@ import { onScopeDispose, shallowRef, type InjectionKey } from 'vue';
 import { readNews } from '../captainLog/serverLog';
 import { soloPart } from '../markets';
 import type { SoloStore } from '../soloStore';
-import { soloCrises, soloPage, type CrisisNews, type CrisisPage } from './crisisRules';
+import { isOlder, soloCrises, soloPage, type CrisisNews, type CrisisPage } from './crisisRules';
 
 /** How often a poll that goes out anyway asks for a newer state. Its own sales answer with it at once. */
 const ASK_MS = 180_000;
@@ -21,7 +21,16 @@ export function useCrisis(o: { online: boolean; store: SoloStore; now(): number 
   let askedAt = -Infinity;
   let wanted = true;
 
+  let doubted = '';
+
   function heard(news: CrisisNews) {
+    // The same older state twice is no late answer: the server has gone back, so follow it.
+    if (isOlder(news, page.value) && doubted !== news.v) {
+      doubted = news.v;
+      wanted = true;
+      return;
+    }
+    doubted = '';
     held = news.v;
     page.value = 'port' in news ? news : undefined;
   }

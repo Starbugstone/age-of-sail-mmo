@@ -394,6 +394,7 @@ final class LedgerAudit
             "SELECT s.user_id, s.cycle FROM (
                SELECT c.user_id, JSON_VALUE(r.response, '$.crisis') AS cycle, SUM(JSON_VALUE(r.response, '$.units')) AS units
                FROM action_receipt r JOIN captain c ON c.id = r.captain_id
+               JOIN town_crisis t ON t.cycle = JSON_VALUE(r.response, '$.crisis') AND r.id > t.after_receipt
                WHERE r.command = 'market' AND JSON_VALUE(r.response, '$.crisis') IS NOT NULL GROUP BY 1, 2
              ) s LEFT JOIN town_crisis_help h ON h.cycle = s.cycle AND h.user_id = s.user_id
              WHERE COALESCE(h.units, 0) < s.units",

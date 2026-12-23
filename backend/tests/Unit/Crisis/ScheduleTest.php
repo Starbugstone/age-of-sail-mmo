@@ -70,6 +70,14 @@ final class ScheduleTest extends TestCase
         }
     }
 
+    public function testAStageEndsWithTheHoursOrWithTheHalfHourOfTheGoal(): void
+    {
+        $crisis = (new Schedule(self::dir()))->at((int) self::parity()['from'] + 120) ?? self::fail('No crisis.');
+        ['peak' => $peak, 'after' => $after, 'ends' => $ends] = $crisis;
+        self::assertSame([$peak, $after, $ends, $ends], array_map(static fn (string $stage) => Schedule::until($crisis, $stage, null), ['warning', 'peak', 'better', 'worse']));
+        self::assertSame([$peak + 4, $after], [Schedule::until($crisis, 'peak', $peak + 3), Schedule::until($crisis, 'peak', $after - 1)]);
+    }
+
     public function testTheGoalGrowsWithTheCaptainsWithinBounds(): void
     {
         $schedule = new Schedule(self::dir());

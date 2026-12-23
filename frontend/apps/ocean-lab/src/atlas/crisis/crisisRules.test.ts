@@ -23,6 +23,7 @@ import {
   createCrises,
   dress,
   helped,
+  isOlder,
   soloCrises,
   soloPage,
   stageEnd,
@@ -104,12 +105,21 @@ describe('the town crisis', () => {
     expect(stageOf(first, undefined, peak)).toBe('peak');
     expect(stageOf(first, undefined, after)).toBe('worse');
     expect([stageOf(first, peak + 3, peak + 3), stageOf(first, peak + 3, peak + 4)]).toEqual(['peak', 'better']);
-    expect((['warning', 'peak', 'better', 'worse'] as const).map((s) => stageEnd(first, s))).toEqual([
-      peak,
-      after,
-      ends,
-      ends,
-    ]);
+    const ending = (['warning', 'peak', 'better', 'worse'] as const).map((s) => stageEnd(first, s, undefined));
+    expect(ending).toEqual([peak, after, ends, ends]);
+    expect(stageEnd(first, 'peak', peak + 3)).toBe(peak + 4);
+  });
+
+  it('knows news from before the page it holds', () => {
+    const page = soloPage(crises, { cycle: first.cycle, units: 20 }, at(first.peak))!;
+    expect(isOlder(page, undefined)).toBe(false);
+    expect(isOlder({ v: 'calm' }, page)).toBe(false);
+    expect(isOlder({ ...page, got: 30 }, page)).toBe(false);
+    expect(isOlder({ ...page, got: 19 }, page)).toBe(true);
+    expect(isOlder({ ...page, got: 30, yours: 0 }, page)).toBe(true);
+    expect(isOlder({ ...page, stage: 'warning' }, page)).toBe(true);
+    expect(isOlder({ ...page, id: page.id - 1 }, page)).toBe(true);
+    expect(isOlder({ ...page, id: page.id + 1, got: 0, yours: 0, stage: 'warning' }, page)).toBe(false);
   });
 
   it('counts only needed food, in that town, during the fever', () => {

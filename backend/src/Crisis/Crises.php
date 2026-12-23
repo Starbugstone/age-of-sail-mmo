@@ -105,6 +105,8 @@ final class Crises implements ResetInterface
             $tally['met'] ??= $tick;
         }
         $this->store->save($cycle, $tally, $userId, $units);
+        // The board in the answer to this sale prices on the outcome that the sale itself decided.
+        $this->known[$cycle] = $tally;
         $enough = $this->schedule->config['thanksUnits'];
         if ($before < $enough && $before + $units >= $enough) {
             $this->thank($captainId, $crisis['port'], $nowMs);
@@ -127,7 +129,7 @@ final class Crises implements ResetInterface
     }
 
     /**
-     * Puts the state of the sea's crisis in this answer: two indexed reads, and three more statements for
+     * Puts the state of the sea's crisis in this answer: one indexed read, and four more statements for
      * the first captain of all to hear of it. Nothing is sent when the page holds this very state.
      */
     public function tell(int $userId, int $nowMs, ?string $held = null): void
@@ -139,12 +141,12 @@ final class Crises implements ResetInterface
 
             return;
         }
-        $tally = $this->store->find($crisis['cycle']);
-        if (null === $tally) {
+        $seen = $this->store->seen($crisis['cycle'], $userId);
+        if (null === $seen) {
             $this->open($crisis, $nowMs);
-            $tally = $this->store->find($crisis['cycle'], lock: true) ?? throw new \LogicException('The crisis was just opened.');
+            $seen = $this->store->seen($crisis['cycle'], $userId, lock: true) ?? throw new \LogicException('The crisis was just opened.');
         }
-        $page = $this->page($crisis, $tally, 0 === $tally['fleets'] ? 0 : $this->store->brought($crisis['cycle'], $userId), $tick);
+        $page = $this->page($crisis, $seen['tally'], $seen['yours'], $tick);
         $this->news = $held === $page['v'] ? null : $page;
     }
 
@@ -168,7 +170,7 @@ final class Crises implements ResetInterface
             // Names this very state, for a page to say what it holds.
             'v' => implode('.', [$crisis['cycle'], $stage, $tally['delivered'], $yours]),
             'id' => $crisis['cycle'], 'kind' => $crisis['kind'], 'port' => $crisis['port'], 'stage' => $stage,
-            'untilMs' => Schedule::TICK_MS * Schedule::until($crisis, $stage),
+            'untilMs' => Schedule::TICK_MS * Schedule::until($crisis, $stage, $tally['met']),
             'goal' => $tally['goal'], 'got' => $tally['delivered'], 'fleets' => $tally['fleets'], 'yours' => $yours,
         ] + (null === $tally['met'] ? [] : ['met' => true]);
     }

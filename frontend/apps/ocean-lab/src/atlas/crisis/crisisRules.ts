@@ -97,10 +97,18 @@ export function stageOf(crisis: Crisis, met: number | undefined, tick: number): 
   if (met !== undefined && tick > met) return 'better';
   return tick < crisis.after ? 'peak' : 'worse';
 }
-/** The first tick after this stage. */
-export function stageEnd(crisis: Crisis, stage: Stage) {
+/** The first tick after this stage. Once the goal is reached that is the next half hour. */
+export function stageEnd(crisis: Crisis, stage: Stage, met: number | undefined) {
   if (stage === 'warning') return crisis.peak;
-  return stage === 'peak' ? crisis.after : crisis.ends;
+  if (stage === 'peak') return met === undefined ? crisis.after : met + 1;
+  return crisis.ends;
+}
+const order: Record<Stage, number> = { warning: 0, peak: 1, better: 2, worse: 2 };
+/** Whether this news is from before the page: a slow poll can arrive after the answer to a sale. */
+export function isOlder(news: CrisisNews, page: CrisisPage | undefined) {
+  if (!page || !('port' in news)) return false;
+  if (news.id !== page.id) return news.id < page.id;
+  return order[news.stage] < order[page.stage] || news.got < page.got || news.yours < page.yours;
 }
 
 /**
@@ -176,7 +184,7 @@ export function soloPage(crises: Crises, part: SoloPart | undefined, now: number
     kind: crisis.kind,
     port: crisis.port,
     stage,
-    untilMs: tickMs * stageEnd(crisis, stage),
+    untilMs: tickMs * stageEnd(crisis, stage, mine?.met),
     goal: config.goal.solo,
     got: units,
     fleets: units ? 1 : 0,

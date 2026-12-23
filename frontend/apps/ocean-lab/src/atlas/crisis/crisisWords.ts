@@ -139,12 +139,14 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
   };
 }
 
-/** What this captain's own fleet did, and how far the pennant is. */
-export function yourPart(page: CrisisPage) {
+/** What this captain's own fleet did, and how far the pennant is. `pennant`: this captain has it already. */
+export function yourPart(page: CrisisPage, pennant: boolean) {
   if (page.stage === 'warning') return '';
-  if (page.yours >= thanksUnits) return page.yours + ' units. You earned the saffron pennant.';
   const missing = thanksUnits - page.yours;
   const units = page.yours ? page.yours + (page.yours === 1 ? ' unit. ' : ' units. ') : 'Nothing yet. ';
-  if (page.stage !== 'peak') return page.yours ? units.trim() : 'Nothing this time.';
+  if (page.stage !== 'peak' && !page.yours) return 'Nothing this time.';
+  if (pennant) return units + 'You have the saffron pennant.';
+  if (missing <= 0) return units + 'Your fleet has done its part.';
+  if (page.stage !== 'peak') return units.trim();
   return units + (page.yours ? missing + ' more earn' : 'Sell ' + missing + ' units to earn') + ' a saffron pennant.';
 }

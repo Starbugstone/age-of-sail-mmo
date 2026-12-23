@@ -5,7 +5,7 @@ import CrisisBoard from './CrisisBoard.vue';
 import type { CrisisPage } from './crisisRules';
 import { stageName } from './crisisWords';
 
-defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number }>();
+defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number; pennant: boolean }>();
 const emit = defineEmits<{ close: []; course: [] }>();
 const dialog = ref<HTMLDialogElement>();
 onMounted(() => dialog.value?.showModal());
@@ -18,7 +18,7 @@ onMounted(() => dialog.value?.showModal());
       <button type="button" class="close" autofocus @click="dialog?.close()">Close</button>
     </header>
     <div class="m-paper m-sheet">
-      <CrisisBoard :page="page" :town="town" :solo="solo" :now-ms="nowMs" />
+      <CrisisBoard :page="page" :town="town" :solo="solo" :now-ms="nowMs" :pennant="pennant" />
       <button type="button" class="chart" @click="emit('course')">Show on chart</button>
     </div>
   </dialog>
