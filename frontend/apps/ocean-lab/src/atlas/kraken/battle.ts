@@ -2,7 +2,7 @@ import { msToKnots, sweepsOrdered, wrapAngle, type ShipMotionState, type Vec2 } 
 import { FIXED_STEP_SEC, VOYAGE_SCALE } from '@aos/sailing-model';
 import tuning from '@shared/data/pve/kraken.json';
 import gunnery from '@shared/data/pve/gunnery.json';
-import { battery, degrees, discharge, gunState, lay, magazine, type Ball, type Side } from '../gunnery/drill';
+import { degrees, discharge, gunState, lay, magazine, type Ball, type Magazine, type Side } from '../gunnery/drill';
 import { StrikeAim } from './aim';
 import { CYCLE_SEC, IMPACT_SEC, PLUNGE_SEC, fromRig, lair, type Breach } from './choreography';
 import { flinch, jolt } from './poise';
@@ -80,11 +80,53 @@ export function blowFrom(ship: { pos: Vec2; headingRad: number }, from: Vec2, br
   return { side: Math.sin(a), fore: Math.cos(a), strength: braced ? 0.4 : 1 };
 }
 
+/** Off the bow of a ship under way, led along the course she holds now. Near the rim he turns back
+ * towards the middle, so a captain on the way out leaves the danger behind. Attack::breach is the
+ * server's twin, and kraken-strike-parity.json holds the two together. */
+export function rise({ pos, headingRad, speedMs }: ShipMotionState, centre: Vec2, side: number, turn: number): Breach {
+  const lead = Math.min(90, speedMs * VOYAGE_SCALE * 9);
+  const yaw = side * turn;
+  const anchor = fromRig({ ...pos, bearing: headingRad }, { x: 42 * Math.sin(yaw), z: lead + 42 * Math.cos(yaw) });
+  if (distance(anchor, centre) <= tuning.escapeRadiusM - 12) return { ...anchor, bearing: headingRad + yaw };
+  const back = bearing(pos, centre) + side * 0.68;
+  return { ...fromRig({ ...pos, bearing: back }, { x: 0, z: 58 }), bearing: back };
+}
+
+/** A hunt on a real voyage: a marked ground, the guns and rounds aboard, and a time when he leaves. */
+export interface Hunt {
+  readonly centre: Vec2;
+  readonly guns: Magazine['fitted'];
+  readonly limitSec: number;
+  /** The draws behind each breach, 0 to 1. */
+  draw(wave: number, salt: number): number;
+}
+/** Everything that has to survive a reload. The magazine keeps its counts and reloads, not its guns. */
+const kept = [
+  'tick',
+  'course',
+  'previous',
+  'wave',
+  'hull',
+  'strength',
+  'repairs',
+  'repairUntil',
+  'braceUntil',
+  'braceReady',
+  'landed',
+  '_salvo',
+  'lastHit',
+  'lastBlow',
+  'lastLoss',
+  'cursor',
+  'revision',
+] as const;
+export type BattleRecord = Record<string, unknown> & { guns: Omit<Magazine, 'fitted'> };
+
 /** Pure 30 Hz encounter. The renderer follows this clock and never reports hits.
  * The ship, each breach and each threatened patch of water have world coordinates. */
 export class Battle {
   readonly centre: Vec2;
-  readonly guns = magazine(tuning.ship.rounds);
+  readonly guns: Magazine;
   readonly seed: number;
   private tick = 0;
   private ship: ShipMotionState;
@@ -105,16 +147,40 @@ export class Battle {
   private _salvo: Ball[] = [];
   lastHit = -Infinity;
   lastBlow = -Infinity;
+  private lastLoss = 0;
+  /** Counts every change to the fight. */
+  private cursor = 1;
+  /** Counts what makes an order out of date: a new pass or an earlier order. */
+  private revision = 1;
+  /** He left before either side won. */
+  private lapsed = false;
   blow?: Blow;
   private aim = new StrikeAim();
 
-  constructor(initial: ShipMotionState, seed = tuning.seed) {
+  constructor(
+    initial: ShipMotionState,
+    seed = tuning.seed,
+    private hunt?: Hunt,
+  ) {
     this.ship = initial;
     this.seed = seed;
-    const opening = lair(initial);
-    this.centre = { x: opening.x, z: opening.z };
+    this.guns = hunt ? magazine(0, 0, hunt.guns) : magazine(tuning.ship.rounds);
+    const opening = hunt ? rise(initial, hunt.centre, 1, Math.PI / 2) : lair(initial);
+    this.centre = hunt?.centre ?? { x: opening.x, z: opening.z };
     this.course = pass(opening, 'slam', 0, 1, false);
     this.follow(0);
+  }
+  /** Plain data. JSON turns "never" (-Infinity) into null, and resuming leaves those alone. */
+  record(): BattleRecord {
+    const { fitted: _, ...guns } = this.guns;
+    return structuredClone({ ...Object.fromEntries(kept.map((key) => [key, this[key]])), guns });
+  }
+  static resume({ guns, ...saved }: BattleRecord, ship: ShipMotionState, hunt: Hunt) {
+    const battle = new Battle(ship, undefined, hunt);
+    for (const key of kept)
+      if (saved[key] !== null && saved[key] !== undefined) Object.assign(battle, { [key]: saved[key] });
+    Object.assign(battle.guns, guns);
+    return battle;
   }
   get time() {
     return this.tick * FIXED_STEP_SEC;
@@ -220,6 +286,7 @@ export class Battle {
     return Math.tanh(recoil * 0.88);
   }
   private random(salt: number) {
+    if (this.hunt) return this.hunt.draw(this.wave, salt);
     let n = Math.imul(this.seed + this.wave * 31 + salt, 0x9e3779b1);
     n = Math.imul(n ^ (n >>> 16), 0x85ebca6b);
     return ((n ^ (n >>> 13)) >>> 0) / 4294967296;
@@ -227,23 +294,16 @@ export class Battle {
   private nextPass() {
     this.previous = this.anchor;
     this.wave++;
+    this.cursor++;
+    this.revision++;
     const furious = this.strength <= tuning.strength * tuning.fury.threshold;
     const kind = attacks[(this.wave - 1) % attacks.length]!;
     // Choose a point off the bow only while submerged. Reckon ahead on the
     // old course once, so a change of helm or a burst of speed can foil it.
-    const { headingRad: heading, pos, speedMs } = this.ship;
-    const lead = Math.min(90, speedMs * VOYAGE_SCALE * 9);
-    const side = this.random(1) < 0.5 ? -1 : 1;
-    const yaw = side * (0.68 + this.random(2) * 0.97);
-    let anchor = fromRig({ ...pos, bearing: heading }, { x: 42 * Math.sin(yaw), z: lead + 42 * Math.cos(yaw) });
-    let facing = heading + yaw;
-    if (distance(anchor, this.centre) > tuning.escapeRadiusM - 12) {
-      // A captain reaching the edge should be leaving the danger behind.
-      facing = bearing(pos, this.centre) + side * 0.68;
-      anchor = fromRig({ ...pos, bearing: facing }, { x: 0, z: 58 });
-    }
+    const side = this.random(1) < 0.5 === !!this.hunt ? 1 : -1;
+    const anchor = rise(this.ship, this.centre, side, 0.68 + this.random(2) * 0.97);
     const speed = (furious ? 1.06 : 0.91) + this.random(3) * 0.12;
-    this.course = pass({ ...anchor, bearing: facing }, kind, this.time, speed, furious);
+    this.course = pass(anchor, kind, this.time, speed, furious);
   }
   private firingSolution() {
     const { pos, headingRad } = this.ship;
@@ -252,10 +312,11 @@ export class Battle {
     const aim = lay(headingRad, { bearing: course });
     // The mantle is wider than a hulk. Hold the shot if it would arrive after the dive.
     const bears = Math.abs(aim.error) <= gunnery.layDegrees + Math.atan2(5, range) * degrees;
-    const flight = range / gunnery.flightMps + (battery.length - 1) * gunnery.rippleSec;
+    const flight = range / gunnery.flightMps + Math.max(0, this.guns.fitted.length - 1) * gunnery.rippleSec;
     const exposed =
       this.second >= tuning.choreography.exposedMs / 1000 &&
-      this.second + flight * this.course.speed < tuning.choreography.diveMs / 1000;
+      this.second + flight * this.course.speed < tuning.choreography.diveMs / 1000 &&
+      this.time + flight < (this.hunt?.limitSec ?? Infinity);
     const bank = (side: Side) => gunState(this.guns, side, this.time, range);
     const port = bank('port'),
       starboard = bank('starboard');
@@ -319,6 +380,8 @@ export class Battle {
       }));
       this.landed = 0;
     }
+    this.cursor++;
+    this.revision++;
     return true;
   }
   private notice(text: string) {
@@ -328,6 +391,7 @@ export class Battle {
   private finish(result: Outcome) {
     if (this.course.hold && this.gripped) this.course.hold.until = this.time;
     this._outcome = result;
+    this.cursor++;
     this.resolvedAt = this.time;
   }
   private resolveShots() {
@@ -335,6 +399,7 @@ export class Battle {
       const shot = this.salvo[this.landed++]!;
       this.strength = Math.max(0, this.strength - shot.damage);
       this.guns.hits++;
+      this.cursor++;
       this.lastHit = this.time;
       if (!this.strength) return this.finish('victory');
       if (this.course.kind === 'grab' && (this.warning || this.gripped)) {
@@ -353,11 +418,13 @@ export class Battle {
   private strike() {
     const attack = this.course;
     attack.resolved = true;
+    this.cursor++;
     if (attack.broken) return;
     if (!this.threatened) return this.notice('Clear of the strike');
     const damage = tuning.attacks[attack.kind].damage + (attack.furious ? tuning.fury.extraDamage : 0);
     const loss = this.bracing ? Math.ceil(damage / 4) : damage;
-    this.hull = Math.max(0, this.hull - loss);
+    this.lastLoss = Math.min(this.hull, loss);
+    this.hull -= this.lastLoss;
     this.lastBlow = this.time;
     this.blow = blowFrom(this.ship, attack.anchor, this.bracing);
     if (attack.kind === 'grab' && !this.bracing && this.hull > 0) {
@@ -372,7 +439,12 @@ export class Battle {
     const text = this.repairing ? 'Repair interrupted' : this.bracing ? 'Braced' : 'Hull hit';
     this.repairUntil = 0;
     this.notice(text + ' · −' + loss);
-    if (!this.hull) this.finish('sunk');
+    if (this.hull) return;
+    // Rounds already in the air still count for a crew that goes down fighting.
+    const flying = this.hunt ? this.salvo.slice(this.landed).reduce((sum, s) => sum + s.damage, 0) : 0;
+    if (flying < this.strength) return this.finish('sunk');
+    this.strength = 0;
+    this.finish('victory');
   }
   /** Do not let the keel cross a surfaced head. Preserve tangent movement
    * and the ability to turn at rest. The arms and the wake remain passable. */
@@ -405,6 +477,11 @@ export class Battle {
     // Pivoting still works under the hook. Freeze the last contact when
     // the ship breaks free so the residual foam cannot follow the helm.
     if (this.course.hold && this.gripped) this.course.hold.headingRad = this.ship.headingRad;
+    if (this.hunt && this.time >= this.hunt.limitSec) {
+      this.lapsed = true;
+      this.finish('escaped');
+      return this.ship;
+    }
     this.resolveShots();
     if (this.outcome) return this.ship;
     if (distance(this.ship.pos, this.centre) >= tuning.escapeRadiusM) {
@@ -414,12 +491,26 @@ export class Battle {
     if (this.repairUntil && !this.repairing) {
       this.repairUntil = 0;
       this.repairs--;
+      this.cursor++;
       this.hull = Math.min(tuning.ship.hull, this.hull + tuning.ship.patch);
       this.notice('Hull patched');
     }
     if (!this.course.resolved && this.time >= this.course.strike) this.strike();
     if (!this.outcome && this.second >= CYCLE_SEC) this.nextPass();
     return this.ship;
+  }
+  /** For the helm and the stage of the shared sea, in seconds on this fight's own clock. */
+  snapshot() {
+    const { cursor, revision, wave, hull, strength, repairs, course, lapsed, lastLoss, resolvedAt } = this;
+    const { braceUntil, repairUntil, gripUntil, canBrace, canRepair } = this;
+    const { side, canFire, range, ...bank } = this.firingSolution();
+    const inReach = bank[side].pieces.filter((gun) => gun.reach);
+    return {
+      ...{ cursor, revision, wave, hull, strength, repairs, course, lapsed, lastLoss, resolvedAt },
+      ...{ braceUntil, repairUntil, gripUntil, canBrace, canRepair, side, canFire, range },
+      ready: bank[side].ready,
+      reload: inReach.length ? Math.min(...inReach.map((gun) => gun.wait)) : null,
+    };
   }
   read() {
     const ship = this.ship;

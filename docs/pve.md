@@ -79,7 +79,7 @@ This disposable demo assumes one browser tab. It has no database migration or lo
 
 ## The shared Mediterranean
 
-The [timed Kraken hunt](#online-kraken-hunt) is optional for signed-in captains. The pirate patrol above still belongs to the [island demo](gameplay-demo.md). Trading, exploration and ordinary sailing continue independently of the hunt. Shared hosting with request-driven PHP and MariaDB remains the target. The separate [practice duel](duels.md) requires two captains to consent. A captain can take part in only one of these encounters at a time.
+The [timed Kraken hunt](#online-kraken-hunt) is optional. Signed-in captains meet him on the shared sea, and a [solo voyage](#solo-kraken-hunt) has its own. The pirate patrol above still belongs to the [island demo](gameplay-demo.md). Trading, exploration and ordinary sailing continue independently of the hunt. Shared hosting with request-driven PHP and MariaDB remains the target. The separate [practice duel](duels.md) requires two captains to consent. A captain can take part in only one of these encounters at a time.
 
 ## Levels of cooperation
 
@@ -109,6 +109,25 @@ The encounter runs at the sailing model’s 30 Hz step. Each pass plays a 28-sec
 Each tick advances the brig, resolves incoming rounds, checks for escape, completes any due repair and then applies a due attack. A winning shot takes precedence over escape and either takes precedence over a simultaneous blow. Fire orders consume ammunition immediately. A gun must be loaded, in range and on the correct side, with enough time left for its round to reach the exposed mantle. Hits use the committed firing solution. The display follows the resolved state even with reduced motion.
 
 The seed, help pause, example prize, combat clock and orders belong to the isolated practice tab. No player inventory, shared position or saved voyage is accepted or changed. The numbers are [tuning defaults](../shared/data/pve/kraken.json) for a local playtest. Network timing and rewards need separate validation.
+
+## Solo Kraken hunt
+
+A solo voyage, including the [public demo](client.md#online-mode), has the same two Kraken as the shared sea, on the same schedule and with the same helm, chart marks and scene. Sail inside the 720 m ring to start the hunt. Sail or row out to end it. Attacks, reloads, bracing, patches and ammunition follow the [online rules](#at-the-helm). These things differ:
+
+- One captain fights, so the prize is always 120 silver and the health bar has no group resistance.
+- After any hunt, won or not, he stays under for ten minutes and rises again in the same waters, or in his next ones if his stay ended meanwhile. The same captain can then fight him again. Online that is one fight per stay.
+- Opening the chart, the hold or the settings stops the sea and the fight together. Closing the game stops them too. If his stay ends before the captain returns, the hunt is over without a prize.
+- The Kraken strikes a fight hull of 100, as online. Losing costs the hunt and the ammunition already opened. The ship, cargo and purse stay as they were.
+
+A guest never meets him, on the shared sea or on a voyage kept in the page only.
+
+### Who decides, and what is saved
+
+The [practice fight](../frontend/apps/ocean-lab/src/atlas/kraken/battle.ts) decides a solo hunt. It takes the ship's own guns, the marked ground and the time limit, and draws each breach as the server does. [`SoloHunt`](../frontend/apps/ocean-lab/src/atlas/soloKraken/hunt.ts) gives it the voyage's save and answers with the reports and receipts of the [movement sync](movement-sync.md), so the online helm and scene are used unchanged. No order leaves the page. The rules load within 2.2 km of a Kraken and the model within 1.5 km. Elsewhere the voyage looks at the schedule once a second.
+
+The hunt is saved in the same record as the purse and hold. A broadside writes its rounds, the opened keg and crate and the state of the fight together. If that write fails, nothing was fired. The end of a hunt pays the prize, removes the hunt and sets the rest in one write, so a reload or a second tab finds nothing left to pay. A prize is shown only once it is saved. Blows, hits and repairs are saved as they happen and the rest every ten seconds. After a crash the fight resumes with the last hull and strength written.
+
+Two fixtures keep the page and the server in agreement: [where and when he hunts](../shared/data/pve/kraken-schedule-parity.json) and [where each breach strikes](../shared/data/pve/kraken-strike-parity.json). One difference is deliberate. The server also searches for clear water among several ships before a breach, and a solo hunt has only one ship to clear.
 
 ## Online Kraken hunt
 

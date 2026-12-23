@@ -17,8 +17,12 @@ const unavailable: Record<KrakenAction, string> = {
 };
 
 /** The order response and the next poll can arrive in either order. The server
- * cursor orders combat changes and time orders equally recent cooldown readings. */
-export function useKraken(onShot: (receipt: KrakenReceipt) => void) {
+ * cursor orders combat changes and time orders equally recent cooldown readings.
+ * `send` carries an order to whoever decides the fight: the server, or this page on a solo voyage. */
+export function useKraken(
+  onShot: (receipt: KrakenReceipt) => void,
+  send: (order: KrakenOrder) => unknown = (order) => read<unknown>('movement/kraken', order),
+) {
   const currentReport = shallowRef<KrakenReport>();
   // A withdrawal is sent once. Keep the receipt on deck until it is dismissed.
   const finalReport = shallowRef<KrakenReport>();
@@ -92,7 +96,7 @@ export function useKraken(onShot: (receipt: KrakenReceipt) => void) {
         : { commandId: newCommandId(), epoch, id: b.id, revision: b.revision, order: action };
     retry = command;
     try {
-      const answer = await read<unknown>('movement/kraken', command);
+      const answer = await send(command);
       if (!isKrakenReceipt(answer) || answer.commandId !== command.commandId || answer.battle.id !== command.id)
         throw new Error('No matching order receipt.');
       const current = currentReport.value;
