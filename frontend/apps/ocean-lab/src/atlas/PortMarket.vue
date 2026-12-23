@@ -197,7 +197,11 @@ const leads = useTradeLeads({
       setTimeout(resolve);
     }),
 });
-watch(board, (b) => void leads.refresh(b));
+const shown = (b?: Board) => b && JSON.stringify([b.purse, b.hold, b.stock, b.refits]);
+watch(board, (b, before) => {
+  // Online the leads follow what the board shows: the minute refresh of a still market asks for nothing.
+  if (!props.online || leads.status.value === 'unavailable' || shown(b) !== shown(before)) void leads.refresh(b);
+});
 
 /** The average of the other ports in the captain's book, once there are enough to compare with. */
 const knownAverage = computed(() => {

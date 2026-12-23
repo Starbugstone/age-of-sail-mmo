@@ -25,8 +25,7 @@ use Psr\Clock\ClockInterface;
 final class GameSettings
 {
     public const GUEST_PLAY = 'guest_play';
-    /** As stored: '1' open, '0' closed. */
-    public const GUEST_PLAY_DEFAULT = '1';
+    public const GUEST_PLAY_DEFAULT = true;
 
     /** How many captains an account may have unless it has its own limit (docs/captains.md#limits). */
     public const CAPTAIN_LIMIT = 'captain_limit';
@@ -47,7 +46,7 @@ final class GameSettings
     {
         $value = $this->db->fetchOne('SELECT value FROM game_setting WHERE name = ?', [self::GUEST_PLAY]);
 
-        return '1' === (false === $value ? self::GUEST_PLAY_DEFAULT : $value);
+        return false === $value ? self::GUEST_PLAY_DEFAULT : '1' === $value;
     }
 
     /** One primary-key read; an unreadable stored value reads as the default. */
@@ -102,7 +101,7 @@ final class GameSettings
             [self::GUEST_PLAY],
         );
         if (false === $row) {
-            return new GuestPlay('1' === self::GUEST_PLAY_DEFAULT);
+            return new GuestPlay(self::GUEST_PLAY_DEFAULT);
         }
 
         return new GuestPlay(
@@ -124,7 +123,7 @@ final class GameSettings
     public function setGuestPlay(bool $on, User $admin): bool
     {
         return $this->write(self::GUEST_PLAY, $on ? '1' : '0', $admin, function (string|false $stored) use ($on): ?array {
-            $old = '1' === (false === $stored ? self::GUEST_PLAY_DEFAULT : $stored);
+            $old = false === $stored ? self::GUEST_PLAY_DEFAULT : '1' === $stored;
 
             return $old === $on ? null : [AuditType::SETTINGS_GUEST_PLAY, ['old' => $old ? 'on' : 'off', 'new' => $on ? 'on' : 'off']];
         });

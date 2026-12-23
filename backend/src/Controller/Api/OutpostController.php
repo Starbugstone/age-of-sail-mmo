@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Captain\CaptainRefusal;
 use App\Economy\CommandInput;
 use App\Economy\InvalidInput;
 use App\Entity\User;
@@ -78,12 +77,7 @@ final class OutpostController
         if (!$this->limiter->create('user:'.$id)->consume()->isAccepted()) {
             return ApiError::response('busy', 'Please wait before refreshing.', 429);
         }
-        try {
-            return new JsonResponse($action($id, $this->pin->fromRequest($request, $id)), headers: ['Cache-Control' => 'private, no-store']);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
-        } catch (MarketRefusal $e) {
-            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), extra: $e->extra);
-        }
+
+        return new JsonResponse($action($id, $this->pin->fromRequest($request, $id)), headers: ['Cache-Control' => 'private, no-store']);
     }
 }

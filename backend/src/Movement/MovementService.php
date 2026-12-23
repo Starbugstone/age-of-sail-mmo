@@ -10,11 +10,14 @@ use App\Duel\Duel;
 use App\Economy\CommandKey;
 use App\Faction\SignalRules;
 use App\Kraken\SeaEncounter;
+use App\Market\MarketBook;
+use App\Market\OutpostStore;
 use App\Settings\GameSettings;
 use App\Shipyard\Refits;
 use App\Shipyard\Repairs;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
  * Join, intent, sync, leave and voyages for server-approved movement plans
@@ -43,6 +46,13 @@ final class MovementService
 {
     private const WIND_HOLDS_MS = 30000;
 
+    /**
+     * The market services load every price rule, which a sync never reads: they are built on first use.
+     *
+     * @param \Closure():MarketBook   $book
+     * @param \Closure():OutpostStore $outposts
+     * @param \Closure():ShipLoadout  $loadout
+     */
     public function __construct(
         private readonly MovementStore $store,
         private readonly SeaEncounter $kraken,
@@ -50,7 +60,7 @@ final class MovementService
         private readonly WorldMap $world,
         private readonly MovementData $data, private readonly Shipping $shipping,
         private readonly ShipTraffic $traffic,
-        private readonly ShipLoadout $loadout,
+        #[AutowireServiceClosure(ShipLoadout::class)] private readonly \Closure $loadout,
         private readonly ClockInterface $clock,
         private readonly MovementWind $wind,
         private readonly GameSettings $guestPlay,
@@ -62,13 +72,28 @@ final class MovementService
         private readonly TownWalk $towns,
         private readonly OfflineSafety $safety,
         private readonly SignalRules $factions,
-        private readonly \App\Market\MarketBook $book,
+        #[AutowireServiceClosure(MarketBook::class)] private readonly \Closure $book,
         private readonly \App\Market\MarketActivity $activity,
         private readonly \App\Market\FishingBoats $boats,
         private readonly \App\Market\SupplyWeather $weather,
         private readonly Repairs $repairs,
-        private readonly \App\Market\OutpostStore $outposts,
+        #[AutowireServiceClosure(OutpostStore::class)] private readonly \Closure $outposts,
     ) {
+    }
+
+    private function book(): MarketBook
+    {
+        return ($this->book)();
+    }
+
+    private function outposts(): OutpostStore
+    {
+        return ($this->outposts)();
+    }
+
+    private function loadout(): ShipLoadout
+    {
+        return ($this->loadout)();
     }
 
     /** @return array{catchingUp: true}|array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, voyage?: VoyageAnswer, duel?:array<string,mixed>, condition?:Condition} */
@@ -210,8 +235,8 @@ final class MovementService
     {
         $this->guardGuestPlay($actor);
         // An outpost has no quay: the ship lies off where she stopped and her boat goes in.
-        $outpost = $this->outposts->rules->find($port);
-        if (null !== $outpost && null !== $this->outposts->rules->closed($port)) {
+        $outpost = $this->outposts()->rules->find($port);
+        if (null !== $outpost && null !== $this->outposts()->rules->closed($port)) {
             throw MovementException::of('outpost_closed');
         }
         $quay = $this->world->settlement($port)['quay'] ?? $outpost['approach'] ?? throw MovementException::of('not_at_quay');
@@ -223,12 +248,12 @@ final class MovementService
             $this->claim($ship, $epoch, $now);
             $pose = $ship['plan']->evaluate(min($now, $ship['plan_end_ms']));
             if ($ship['anchored'] || VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600
-                || !(null === $outpost ? hypot($pose->x - $quay['x'], $pose->z - $quay['z']) < 475 : $this->outposts->rules->inReach($outpost, $pose))) {
+                || !(null === $outpost ? hypot($pose->x - $quay['x'], $pose->z - $quay['z']) < 475 : $this->outposts()->rules->inReach($outpost, $pose))) {
                 throw MovementException::of(null === $outpost ? 'not_at_quay' : 'not_lying_off');
             }
             $newVisit = ($ship['town_walk']['port'] ?? null) !== $port;
             if ($newVisit) {
-                $change = null === $outpost ? $this->book->observe($actor->userId, $port, $now) : $this->outposts->observe($actor->userId, $outpost, $now);
+                $change = null === $outpost ? $this->book()->observe($actor->userId, $port, $now) : $this->outposts()->observe($actor->userId, $outpost, $now);
                 $ship['town_walk'] = null === $outpost ? $this->towns->dock($port, $now) : ['port' => $port, 'at' => $now, 'outpost' => true];
             }
             // Take the last drift off at the actual mooring. A retry at rest is a read.
@@ -351,7 +376,7 @@ final class MovementService
                         return $answer;
                     }
                     // Departure is constant for this leg. The strict upsert is also the replay guard.
-                    $changed = $this->book->observe($actor->userId, $port, $departure, 'hail', true, $npc['name']);
+                    $changed = $this->book()->observe($actor->userId, $port, $departure, 'hail', true, $npc['name']);
 
                     if (!$changed) {
                         return $answer + ['news' => 'No newer news.'];
@@ -361,7 +386,7 @@ final class MovementService
                     $news = $label.' · '.($this->world->settlement($port)['name'] ?? $port).' · '.$npc['name'];
                     // Only describe the accepted observation. A guest has different, local stocks.
                     if (null !== $actor->userId) {
-                        $entry = $this->book->entries($actor->userId, $port)[$port];
+                        $entry = $this->book()->entries($actor->userId, $port)[$port];
                         foreach ($entry['snapshot'] as $item) {
                             if ('Famished' === ($item['quote']['cause'] ?? null)) {
                                 $news .= ' · Famished when we left, '.intdiv(max(0, $now - $departure), 60000).' min ago.';
@@ -940,7 +965,7 @@ final class MovementService
         }
         $state = $evaluator->at($course, $cp->sailing() ? $this->keeper->bestCheckpoint($course, $cp, $now) : $cp, $now);
         if (VoyageCheckpoint::ARRIVED === $state->status && null !== $state->endedAtMs) {
-            $this->book->arrival((int) $row['user_id'], $state->pose, $state->endedAtMs);
+            $this->book()->arrival((int) $row['user_id'], $state->pose, $state->endedAtMs);
         }
         $voyage = $this->withCheckpoint([...$voyage, 'away_sailed_m' => max(0.0, $state->sailedM - $atDeparture)], $state);
         if (!$state->complete) {
@@ -1266,7 +1291,7 @@ final class MovementService
     private function loadoutForJoin(Actor $actor, string $hullId): ?Loadout
     {
         if (null !== $actor->captainId) {
-            return $this->loadout->forJoin($actor->captainId, $hullId);
+            return $this->loadout()->forJoin($actor->captainId, $hullId);
         }
         $hull = $this->data->hull($hullId);
 

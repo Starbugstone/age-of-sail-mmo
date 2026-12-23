@@ -5,6 +5,7 @@
  * `fetch` or the wall clock.
  */
 import { ServerClock } from './clock';
+import { newId } from './ids';
 import {
   isCommandId,
   isJoinId,
@@ -164,12 +165,6 @@ class Listeners<A extends unknown[]> {
   }
 }
 
-function defaultCommandId(): string {
-  const c = globalThis.crypto;
-  if (typeof c.randomUUID === 'function') return c.randomUUID();
-  return Array.from(c.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 function sameOrder(a: HelmOrder, b: HelmOrder): boolean {
   return (
     a.headingDeg === b.headingDeg &&
@@ -251,7 +246,7 @@ export class SyncClient {
       throw new RangeError('joinId must be 8 to 64 characters from A-Z, a-z, 0-9, _ and -');
     }
     this.joinId = options.joinId ?? null;
-    this.newCommandId = options.newCommandId ?? defaultCommandId;
+    this.newCommandId = options.newCommandId ?? newId;
     this.nextPollMs = this.tuning.pollMs;
   }
 

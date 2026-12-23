@@ -177,7 +177,7 @@ final class MovementStore
              WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.$box.'
                AND (m.guest_key IS NULL OR COALESCE((SELECT s.value FROM game_setting s WHERE s.name = ?), ?) = \'1\')
              ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
-            [$sceneId, $nowMs, $exceptActorId, ...$bounds, GameSettings::GUEST_PLAY, GameSettings::GUEST_PLAY_DEFAULT],
+            [$sceneId, $nowMs, $exceptActorId, ...$bounds, GameSettings::GUEST_PLAY, (string) (int) GameSettings::GUEST_PLAY_DEFAULT],
         );
 
         return array_map(static fn (array $r): array => [

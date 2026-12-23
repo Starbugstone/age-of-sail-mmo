@@ -19,7 +19,6 @@ use App\Http\CaptainPin;
 use App\Http\JsonBody;
 use App\Http\RateLimits;
 use App\Kraken\Orders;
-use App\Market\MarketRefusal;
 use App\Movement\Actor;
 use App\Movement\EpochRequest;
 use App\Movement\IntentRequest;
@@ -158,11 +157,7 @@ final class MovementController
      */
     private function act(?User $user, Request $request, callable $action, bool $intent = false, bool $join = false, bool $poll = false): JsonResponse
     {
-        try {
-            $actor = $this->actor($user, $request, $join);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), Response::HTTP_CONFLICT);
-        }
+        $actor = $this->actor($user, $request, $join);
         if (null === $actor) {
             return ApiError::response('unauthenticated', 'Sign in first.', Response::HTTP_UNAUTHORIZED);
         }
@@ -176,15 +171,6 @@ final class MovementController
             return new JsonResponse($answer, isset($answer['catchingUp']) ? Response::HTTP_ACCEPTED : Response::HTTP_OK);
         } catch (RetryableException) {
             throw CommandAborted::busy();
-        } catch (MarketRefusal $e) {
-            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), [], $e->extra);
-        } catch (MovementException $e) {
-            $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status, $e->fields, $e->extra);
-            if (Response::HTTP_SERVICE_UNAVAILABLE === $e->status) {
-                $response->headers->set('Retry-After', '30');
-            }
-
-            return $response;
         }
     }
 
