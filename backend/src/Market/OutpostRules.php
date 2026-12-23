@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Market;
 
 use App\Movement\Pose;
+use App\World\SharedData;
 
 /**
  * Forts, towers, lights, monasteries and works that take provisions (docs/economy.md#outpost-provisions).
@@ -49,7 +50,7 @@ final class OutpostRules
     private static function read(string $file): array
     {
         /** @var array<string,mixed> */
-        return json_decode((string) file_get_contents($file), true, 32, \JSON_THROW_ON_ERROR);
+        return SharedData::json($file);
     }
 
     /** @return Outpost|null null for a port, a place nobody lives in, or an unknown id */

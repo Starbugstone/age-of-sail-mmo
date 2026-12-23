@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\World\SharedData;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /** Mirror atlas/encounters.ts. Policy follows the captain, even when a patrol straddles the boundary. */
@@ -19,7 +20,7 @@ final class ChallengeWaters
 
     public function __construct(private readonly string $sharedDataDir, private readonly MovementData $data, private readonly CacheInterface $cache)
     {
-        $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
+        $terms = SharedData::json($sharedDataDir.'/economy/factions.json');
         $this->portM = 1000 * Json::float($terms['challengeMinPortKm']);
         $this->shoreM = Json::float($terms['challengeMinShoreM']);
     }
@@ -69,7 +70,7 @@ final class ChallengeWaters
 
         return $this->cache->get('challenge_ports_'.md5($path.filemtime($path).':'.$this->portM), function () use ($path) {
             /** @var array{towns:list<array{approach:array{x:int,z:int},landing:array{x:int,z:int}}>} $atlas */
-            $atlas = Json::decode((string) file_get_contents($path));
+            $atlas = SharedData::json($path);
             $grid = [];
             foreach ($atlas['towns'] as $town) {
                 $a = $town['approach'];
