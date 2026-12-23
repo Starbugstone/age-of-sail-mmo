@@ -133,12 +133,30 @@ The game sets the mix before the first gesture starts Web Audio. A slider previe
 
 - Decision (2026-12-07): recorded CC0 field recordings replace the synthesised layers where recordings sound better; the synthesised voices stay as the fallback before decoding finishes or when a file fails, so the game never goes silent or throws.
 - One data file, `frontend/packages/audio/src/sounds.ts`, drives the prepare script (`tools/audio/prepare-sailing-audio.mjs`), the engine and the **Sound credits** dialog in **Help**; [`docs/provenance/audio.md`](provenance/audio.md) lists every file and is checked against it by `apps/ocean-lab/src/audioAssets.test.ts`.
-- MP3 (44.1 kHz; 96 kbps stereo loops, 64 kbps mono wind and windlass loops and one-shots): every browser decodes it with `decodeAudioData`. Loops are seam-cross-faded offline; the engine also skips any MP3 priming a decoder leaves in (`loopBounds`). 32 files, 2.80 MiB in plain Git.
-- Loading is lazy: `start()` runs on the first pointer or key gesture, creates the `AudioContext` and fetches the files from the URL the app passes (`${BASE_URL}assets/audio/`).
+- MP3 (44.1 kHz; 96 kbps stereo loops, 64 kbps mono wind and windlass loops and one-shots): every browser decodes it with `decodeAudioData`. Loops are seam-cross-faded offline; the engine also skips any MP3 priming a decoder leaves in (`loopBounds`). 58 files, 4.41 MiB in plain Git.
+- Loading is lazy: `start()` runs on the first pointer or key gesture, creates the `AudioContext` and fetches the files from the URL the app passes (`${BASE_URL}assets/audio/`). On a voyage, rain, crickets, bells and dogs wait until first wanted.
 - Mix: `levels.ts` maps `SoundConditions` (apparent wind, speed, sea state, sail fill, shore proximity, camera closeness, optional storm intensity) to layer gains and one-shot rates; equal-power cross-fades calm↔rough sea and light↔strong wind. Pure and unit-tested; `writeLayerLevels` fills a preallocated object.
 - One-shots: a 4 Hz Poisson scheduler (rates adapt immediately), a minimum gap per kind, never the same variant twice running, random pitch ±6–10 %, gain and stereo position; a fixed pool of voices per kind is the voice budget (an event is skipped, not cut, when the pool is busy). Gulls scale with shore proximity; distant thunder only in a storm (its visual equivalent is still to do).
 - The effects bus also carries the commanded anchor sounds. The chain starts on release, the splash follows the water impact and the hand winch loops during weighing. Pausing the simulation silences these cues. Each resumes at its simulation-time offset.
 - The ambient and effects buses feed the master volume and compressor. Diagnostics shows both bus sliders and the recording load status.
+
+### What the captain hears
+
+[`seaSound.ts`](../frontend/apps/ocean-lab/src/atlas/seaSound.ts) reports what the view draws and where she sails; [`levels.ts`](../frontend/packages/audio/src/levels.ts) turns that into levels. All numbers are tuning defaults, set from measured loudness and not yet judged by ear.
+
+| Sound | Follows |
+| --- | --- |
+| Wind | Apparent wind: up to 15 % louder and brighter on a beat, softer on a run. A passing gust is heard too. |
+| Canvas | Load on the sails. Pinched within 43° of the apparent wind, the luff shakes more often. |
+| Creaks | How fast the drawn hull rolls, from the side that takes the strain |
+| Rain | The rain in the [weather](weather-service.md) over the ship, on deck and ashore |
+| Town | Voices from 1,600 m, full at 200 m, duller with distance and nearly gone at night. A bell about once a minute by day. Far dogs by night. |
+| Crickets | A coast close by, at night, from April to October |
+| Gulls | Drawn birds, the shore and the town, one tenth as many calls at night |
+| Whales and dolphins | [Each spout drawn](wildlife.md#94-sound) |
+| Thunder | A chance roll in a storm. `SeaAudio.thunder` can instead time a clap to a drawn flash by its distance, at 343 m/s. |
+
+Weather and places fade over about 12 seconds, the ship's own sounds over 2. The recordings for rain, crickets, bells and dogs load when first wanted, so a voyage that meets none of them downloads none. Everything passes through the ambience or effects volume and the mute.
 
 ## Mediterranean sea view and chart
 

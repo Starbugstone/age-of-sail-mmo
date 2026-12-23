@@ -4,6 +4,22 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Sound and life at sea on 23 December 2026
+
+Production demo builds of `57fb1032` (before) and `d03c3ee3` (after), headless Edge on the same workstation, DPR 1, under sail off Venice. One pass each, before first, with 6 seconds measured after a 12-second warm-up. Medians, in milliseconds.
+
+| GPU, preset | Size | Scene | GPU before | GPU after | CPU before | CPU after | Draws before / after |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Intel UHD, Low | 1280 × 720 | Day | 19.85 | 19.29 | 6.9 | 7.0 | 25 / 26 |
+| Intel UHD, Low | 1280 × 720 | Night, wake lit | 22.57 | 22.21 | 7.2 | 7.0 | 28 / 29 |
+| Intel UHD, Medium | 1920 × 1080 | Day | 43.00 | 31.18 | 8.6 | 6.8 | 31 / 32 |
+| Intel UHD, Medium | 1920 × 1080 | Night, wake lit | 40.42 | 42.12 | 6.9 | 8.5 | 32 / 33 |
+| Intel UHD, Medium | 1920 × 1080 | Dawn, thin mist | 36.75 | 35.87 | 8.0 | 10.0 | 32 / 33 |
+| RTX 2060, High | 1920 × 1080 | Day | 2.61 | 2.80 | 6.9 | 7.1 | 46 / 47 |
+| RTX 2060, High | 1920 × 1080 | Night, wake lit | 2.85 | 3.01 | 7.1 | 7.3 | 50 / 51 |
+
+The budget was 0.2 ms of GPU time and 0.1 ms of CPU time. The GPU budget holds on the RTX and on Intel Low. Intel Medium is not settled: the night row is 1.70 ms over, but the day row fell by 11.82 ms between builds, so other work on the machine moved these numbers more than the change can. The CPU columns move both ways by up to 2.0 ms and settle nothing. The mist stood at 18 % of its full strength, sound was off, and no wreckage was in view.
+
 ## Water and shore on 23 December 2026
 
 Production builds of `6aa9f6f0` (before) and the water branch (after), headless Edge on the Windows workstation, i7-10750H, 1920 × 1080 at DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Low draws at 1280 × 720. Each window is 6 seconds after 8 seconds of settling. Other work was running on the machine. In these builds Medium and Low still had the [mirrored shore](sea-rendering.md#sheltered-water), and Medium the far swell.
@@ -473,7 +489,6 @@ Windows Edge 158 ran the main 6d6e34b and revised production builds on Intel UHD
 | Storm | Low | 7.5 / 8.3 | 7.5 / 9.4 | 3.09 / 3.13 | 3.09 / 3.23 | 10 → 10 |
 | Storm | Medium | 15.7 / 17.5 | 14.2 / 16.7 | 6.24 / 6.42 | 4.99 / 5.09 | 19 → 19 |
 | Storm | High | 16.5 / 19.0 | 18.9 / 21.1 | 7.03 / 7.18 | 9.41 / 9.88 | 21 → 21 |
-
 
 At native 1080p on Intel UHD, Medium's paused frame median was 14.4 ms at midday and 14.2 ms in the 40 kn storm. Both medians are below the 16.7 ms target. Both p95s round to 16.7 ms, leaving no measurable p95 margin at this precision. Main measured 15.5 / 15.7 ms at p50 on the same poses. The coastal Medium median was 16.8 ms. High spent its largest increment on the close, charted bed at Cala Velastra.
 
