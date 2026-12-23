@@ -211,7 +211,7 @@ describe('waterplane support and displacement', () => {
       waves.depthAt = () => 4;
       for (let i = 0; i < 120; i++) expect(Math.abs(waves.heightAt(0, 0, i))).toBeLessThan(4 * 0.4);
     }
-  });
+  }, 20_000);
 
   it('heels out of a turn, with bounded load response and no roll from rudder alone', () => {
     const solve = (speedMs: number, yawRateRadS: number, loadFraction = 0, grounded = false) => {

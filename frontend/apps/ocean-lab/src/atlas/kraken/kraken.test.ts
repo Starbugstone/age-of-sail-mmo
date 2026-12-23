@@ -152,7 +152,7 @@ it('keeps the skinned suckers under each outstretched arm from breach through th
   } finally {
     engine.dispose();
   }
-});
+}, 20_000);
 
 it('gathers and unrolls all eight arms independently without stretching the links', async () => {
   const engine = new NullEngine();

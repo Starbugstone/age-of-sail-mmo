@@ -2,13 +2,15 @@
 import PortDestinationIcon from './PortDestinationIcon.vue';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { Engine } from '@babylonjs/core/Engines/engine';
-import { Scene } from '@babylonjs/core/scene';
 import { angleDelta, type EnvironmentState, type QualityPreset, type Vec2 } from '@aos/contracts';
 import type { CaptainLook } from './appearance';
 import type { RosterEntry } from '@aos/net-sync';
 import { createVisitors } from './visitors';
 import { createCaptain } from './captain';
 import { buildVelastra, type HarbourSetting } from './velastra';
+import { waterfrontOffThread } from './waterfront';
+import { slices } from './slices';
+import { closeVisit, openVisit, prepareShaders } from './visitScene';
 import { projectSigns } from './signs';
 import { createPeople } from './people';
 import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
@@ -60,6 +62,7 @@ const keys = new AbortController();
 let camera: PortCamera | undefined;
 let captain: Awaited<ReturnType<typeof createCaptain>> | undefined;
 let dispose: (() => void) | undefined;
+let town: Awaited<ReturnType<typeof buildVelastra>> | undefined;
 let lastSaved = walk.p;
 let lastSaveAt = 0;
 let tracking = false;
@@ -213,7 +216,9 @@ watch(
   { deep: true },
 );
 
-onMounted(() => {
+watch(editing, (active) => captain?.illuminate(active, town?.lampLevel ?? 0));
+
+onMounted(async () => {
   const surface = canvas.value!;
   const { signal } = keys;
   surface.focus();
@@ -221,24 +226,31 @@ onMounted(() => {
   window.addEventListener('keyup', (event) => walk.keys.delete(event.code), { signal });
   window.addEventListener('blur', cancel, { signal });
   window.addEventListener('pagehide', save, { signal });
+  const pause = slices(signal);
   try {
+    const drawn = waterfrontOffThread(!!props.torre, props.quality, props.harbour?.plan);
+    // The town's panels show before its scene takes the graphics card.
+    await pause(true);
     const engine = new Engine(surface, true, { stencil: true, powerPreference: 'high-performance' }, false);
     dispose = () => engine.dispose();
     if (engine.webGLVersion < 2) throw new Error('Velastra requires WebGL 2.');
     if (props.quality === 'low') engine.setHardwareScalingLevel(1.5);
-    const scene = new Scene(engine);
+    const scene = openVisit(engine);
+    dispose = () => closeVisit(scene);
     camera = new PortCamera(scene, surface);
-    const town = buildVelastra(
+    const buildings = await drawn;
+    await pause(true);
+    const { shadows } = (town = await buildVelastra(
       scene,
       () => props.environment,
       props.hullId,
       () => props.damageFraction,
       props.reducedMotion,
       props.quality,
-      props.torre,
+      buildings,
       props.harbour,
-    );
-    watch(editing, (active) => captain?.illuminate(active, town.lampLevel));
+      pause,
+    ));
     // Fetch the captain while the first set of townspeople is being built.
     void createCaptain(scene)
       .then((model) => {
@@ -247,36 +259,38 @@ onMounted(() => {
         captainReady.value = true;
         for (const mesh of model.root.getChildMeshes()) {
           mesh.receiveShadows = true;
-          town.shadows.addShadowCaster(mesh, false);
+          shadows.addShadowCaster(mesh, false);
         }
         model.dress(props.look);
-        model.illuminate(editing.value, town.lampLevel);
+        model.illuminate(editing.value, town?.lampLevel ?? 0);
       })
       .catch((error: unknown) => {
         if (signal.aborted) return;
         console.warn('Captain unavailable', error);
         failed.value = true;
       });
-    const crowd = createPeople(
+    await pause(true);
+    const crowd = await createPeople(
       scene,
-      town.shadows,
+      shadows,
       props.harbour?.plan.rank,
       props.harbour?.utcNow,
       streets?.id,
       streets,
       neighbourhood?.market?.good,
+      pause,
     );
-    const visitors = createVisitors(scene, town.shadows, labels.value!, props.quality, streets);
+    const visitors = createVisitors(scene, shadows, labels.value!, props.quality, streets);
     const project = projectSigns(scene, surface, signs.value!, stops);
     const resize = new ResizeObserver(() => engine.resize());
     resize.observe(surface);
     dispose = () => {
       resize.disconnect();
       engine.stopRenderLoop();
-      town.dispose();
-      scene.dispose();
-      engine.dispose();
+      town?.dispose();
+      closeVisit(scene);
     };
+    await prepareShaders(scene, pause);
     engine.runRenderLoop(() => {
       if (signal.aborted || (props.blocked && !editing.value)) return;
       const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
@@ -288,6 +302,7 @@ onMounted(() => {
       if (!editing.value && !props.blocked) project();
     });
   } catch (error: unknown) {
+    if (signal.aborted) return;
     console.warn('Velastra unavailable', error);
     failed.value = true;
   }
