@@ -22,22 +22,25 @@ async function inSight(page: Page, side: string, purse: string | RegExp) {
   await expect(page.getByTestId('hud-purse')).toHaveText(purse);
   await expect(plate).toBeInViewport({ ratio: 1 });
   await expect
-    .poll(() =>
-      plate.evaluate((el) => {
-        const r = el.getBoundingClientRect();
-        const problems = [];
-        for (const x of [r.left + 4, r.x + r.width / 2, r.right - 4])
-          if (!el.contains(document.elementFromPoint(x, r.y + r.height / 2))) problems.push('covered at ' + x);
-        for (const other of document.querySelectorAll<HTMLElement>('button, a, input, select, h1, h2, .conditions')) {
-          if (other === el || !other.checkVisibility({ visibilityProperty: true })) continue;
-          const o = other.getBoundingClientRect();
-          if (o.right <= r.left || o.left >= r.right || o.bottom <= r.top || o.top >= r.bottom) continue;
-          // What lies behind an open window is out of play.
-          const top = document.elementFromPoint(o.x + o.width / 2, o.y + o.height / 2);
-          if (top && other.contains(top)) problems.push('over ' + (other.ariaLabel ?? other.innerText));
-        }
-        return problems;
-      }),
+    .poll(
+      () =>
+        plate.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          const problems = [];
+          for (const x of [r.left + 4, r.x + r.width / 2, r.right - 4])
+            if (!el.contains(document.elementFromPoint(x, r.y + r.height / 2))) problems.push('covered at ' + x);
+          for (const other of document.querySelectorAll<HTMLElement>('button, a, input, select, h1, h2, .conditions')) {
+            if (other === el || !other.checkVisibility({ visibilityProperty: true })) continue;
+            const o = other.getBoundingClientRect();
+            if (o.right <= r.left || o.left >= r.right || o.bottom <= r.top || o.top >= r.bottom) continue;
+            // What lies behind an open window is out of play.
+            const top = document.elementFromPoint(o.x + o.width / 2, o.y + o.height / 2);
+            if (top && other.contains(top)) problems.push('over ' + (other.ariaLabel ?? other.innerText));
+          }
+          return problems;
+        }),
+      // Software WebGL can hold one frame for longer than the default wait.
+      { timeout: 60_000 },
     )
     .toEqual([]);
 }

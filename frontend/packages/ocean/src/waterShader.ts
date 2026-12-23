@@ -696,7 +696,14 @@ ${bedLiteGLSL}
   // swell facet carries the distant light and dark instead.
   facet+=.24*breezeLook*(swell.r-.5);
   // Dark troughs and lit crests, from the mesh while it carries the wave and from the swells beyond it.
-  facet+=2.1*(swellFace.z+haven.y*surfacePos.y/max(.4,amplitudeSum));
+  // Seen from high above they would lie there like stripes, so they soften as the eye looks down.
+  float swellRise=surfacePos.y/max(.4,amplitudeSum);
+  #ifndef FAR_SWELL
+  // Nothing carries the swell past the even mesh here: let it die out well before that edge.
+  vec2 fromCentre=abs(p-gridCentre);
+  swellRise*=1.-smoothstep(120.,430.,max(fromCentre.x,fromCentre.y));
+  #endif
+  facet+=2.1*(1.-.72*smoothstep(.10,.42,view.y))*(swellFace.z+haven.y*swellRise);
   if(openWater>0.){
     float waveLight=clamp(.50+1.12*facet*(.32+.68*breeze)+(.67-.40*breezeLook)*(field.b-.5),0.,1.);
     vec3 sea=mix(seaDeep*1.05,seaLit*1.04,waveLight);

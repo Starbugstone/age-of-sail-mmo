@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { foodJournal, foodNewsKey } from './foodNews';
 import { useChallengeWarning, useToll } from './useToll';
-import FleetBank from './FleetBank.vue';
 import terms from '@shared/data/economy/factions.json';
 import bank from '@shared/data/economy/bank.json';
 import {
@@ -32,7 +31,6 @@ import { usePurse } from './usePurse';
 import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
-import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
@@ -50,6 +48,9 @@ const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const loadAtlas = () => twice(() => import('./WorldAtlas.vue'));
 const WorldAtlas = defineAsyncComponent(loadAtlas);
+const FleetBank = defineAsyncComponent(() => twice(() => import('./FleetBank.vue')));
+const SeaInventory = defineAsyncComponent(() => twice(() => import('./SeaInventory.vue')));
+const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
 import { maxHull } from './repairs';
@@ -79,7 +80,6 @@ import LogMoment from './captainLog/LogMoment.vue';
 import type { LogPage } from './captainLog/logPages';
 import { useCompany } from './company/useCompany';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
-import TavernTable from './company/TavernTable.vue';
 import { coordinates, drawInset, type Town } from './chart';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
