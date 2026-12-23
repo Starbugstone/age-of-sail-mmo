@@ -58,7 +58,7 @@ Queries counted from the MariaDB query log, bytes read from a captain's first vo
 
 The log row is always the **last** lock of a transaction, after the captain, ship, cargo and stock rows. Creating the row locks the captain first, in a statement of its own. A hook that finds no row skips it: the receipts are counted when the log is first opened. Hails and sights before that are not.
 
-`receipt_cursor` is the last receipt counted. Opening the log counts every later one, 200 at a time (`more: true` asks for the next batch). Captains from before this release therefore start with the sales, catches and ports their receipts prove.
+`receipt_cursor` is the last receipt counted. Opening the log counts every later one, 200 at a time (`more: true` asks for the next batch). A deed made in play first counts the receipts still waiting before it. With a whole batch waiting it leaves them to the next opening, so none is skipped. Captains from before this release therefore start with the sales, catches and ports their receipts prove.
 
 ### Failures and rollback
 

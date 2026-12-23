@@ -306,6 +306,27 @@ final class CaptainLogTest extends WebCase
         self::assertSame(Logbook::BATCH + 1, $this->json()['counters']['catches']);
     }
 
+    public function testADeedBetweenTwoPagesLosesNoEarlierReceipt(): void
+    {
+        $captain = $this->sailor('Marco');
+        for ($i = 0; $i < Logbook::BATCH + 50; ++$i) {
+            $this->receipt($captain, 'fishing', ['side' => 'haul', 'settlementId' => self::VENICE, 'units' => 1, 'groundKind' => 'reef']);
+        }
+        $this->log();
+        self::assertTrue($this->json()['more']);
+
+        $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
+        $this->postJson('/api/v1/markets/'.self::VENICE, self::BUY);
+        $sale = ['commandId' => 'log-between-pages', 'side' => 'sell', 'units' => 5, 'minTotal' => 1] + self::BUY;
+        unset($sale['maxTotal']);
+        $this->postJson('/api/v1/markets/'.self::VENICE, $sale);
+        self::assertResponseIsSuccessful();
+        self::assertContains('good:grain', $this->news());
+
+        $this->log();
+        self::assertSame(Logbook::BATCH + 50, $this->json()['counters']['catches']);
+    }
+
     public function testNothingButAVersionIsTakenFromTheBrowser(): void
     {
         $captain = $this->sailor('Marco');

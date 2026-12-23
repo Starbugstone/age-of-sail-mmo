@@ -11,7 +11,7 @@ use Symfony\Contracts\Service\ResetInterface;
 /**
  * Keeps each captain's log (docs/captains-log.md) inside the actions the server already verifies:
  * a receipt being written, a docking, a hail, a poll whose lookout reports something. Each costs
- * one read and at most one write of one row, and its answer carries what changed (LogAnswer).
+ * a read or two and at most one write of one row, and its answer carries what changed (LogAnswer).
  * Nothing here moves silver, cargo or standing, and no other rule reads a log.
  *
  * @phpstan-import-type Entry from LogState
@@ -59,18 +59,9 @@ final class Logbook implements ResetInterface
         if ([] !== $missed) {
             $log = $this->store->transactional(function () use ($captainId, $missed): LogState {
                 $log = $this->store->find($captainId, lock: true) ?? throw new \LogicException('The log was just opened.');
-                $known = \count($log->entries);
-                foreach ($missed as $receipt) {
-                    if ($receipt['id'] > $log->receiptCursor) {
-                        [$port, $deeds] = Receipts::deeds($receipt['command'], $receipt['response']);
-                        foreach ($deeds as $deed) {
-                            ($this->rules)()->record($log, $deed, $receipt['at'], $port);
-                        }
-                        $log->receiptCursor = $receipt['id'];
-                    }
-                }
+                $fresh = $this->count($log, $missed);
                 ++$log->version;
-                $this->store->save($captainId, $log, \count($log->entries) > $known);
+                $this->store->save($captainId, $log, [] !== $fresh);
 
                 return $log;
             });
@@ -85,17 +76,27 @@ final class Logbook implements ResetInterface
 
     /**
      * A receipt just written, in its own transaction and under its captain's lock. A repeated
-     * command answers its first receipt and never comes here, so it counts once.
+     * command answers its first receipt and never comes here, so it counts once. Earlier receipts
+     * still waiting are counted with it; a longer backlog is left whole for read() to page through.
      *
      * @param array<string,mixed> $receipt
      */
-    public function acted(int $captainId, string $command, array $receipt, int $receiptId, int $now): void
+    public function acted(int $captainId, string $command, array $receipt): void
     {
-        [$port, $deeds] = Receipts::deeds($command, $receipt);
+        [, $deeds] = Receipts::deeds($command, $receipt);
         // The port was written down on docking.
-        $deeds = array_values(array_filter($deeds, static fn (array $deed): bool => 'port' !== $deed['type']));
+        if ([] === array_filter($deeds, static fn (array $deed): bool => 'port' !== $deed['type'])) {
+            return;
+        }
+        $log = $this->store->find($captainId, lock: true);
+        $waiting = null === $log ? [] : $this->store->receipts($captainId, $log->receiptCursor, self::BATCH);
+        if (null === $log || self::BATCH === \count($waiting)) {
+            return;
+        }
+        $before = $log->counters;
+        $fresh = $this->count($log, $waiting);
         // A prize is paid by whichever ship polls first, so that answer may be another captain's.
-        $this->write($captainId, $deeds, $now, $port, $receiptId, tell: 'kraken_prize' !== $command);
+        $this->keep($captainId, $log, $fresh, array_diff_assoc($log->counters, $before), tell: 'kraken_prize' !== $command);
     }
 
     /**
@@ -141,7 +142,7 @@ final class Logbook implements ResetInterface
      *
      * @param list<Deed> $deeds
      */
-    private function write(int $captainId, array $deeds, int $now, ?string $port, ?int $receiptId = null, bool $tell = true): void
+    private function write(int $captainId, array $deeds, int $now, ?string $port): void
     {
         $log = [] === $deeds ? null : $this->store->find($captainId, lock: true);
         if (null === $log) {
@@ -153,11 +154,41 @@ final class Logbook implements ResetInterface
             array_push($fresh, ...($this->rules)()->record($log, $deed, $now, $port));
         }
         $moved = array_diff_assoc($log->counters, $before);
-        if ([] === $fresh && [] === $moved && null === $receiptId) {
-            return;
+        if ([] !== $fresh || [] !== $moved) {
+            $this->keep($captainId, $log, $fresh, $moved);
         }
+    }
+
+    /**
+     * Counts receipts the log has not reached yet, oldest first.
+     *
+     * @param list<array{id:int,command:string,response:array<string,mixed>,at:int}> $receipts
+     *
+     * @return list<Entry>
+     */
+    private function count(LogState $log, array $receipts): array
+    {
+        $fresh = [];
+        foreach ($receipts as $receipt) {
+            if ($receipt['id'] > $log->receiptCursor) {
+                [$port, $deeds] = Receipts::deeds($receipt['command'], $receipt['response']);
+                foreach ($deeds as $deed) {
+                    array_push($fresh, ...($this->rules)()->record($log, $deed, $receipt['at'], $port));
+                }
+                $log->receiptCursor = $receipt['id'];
+            }
+        }
+
+        return $fresh;
+    }
+
+    /**
+     * @param list<Entry>       $fresh
+     * @param array<string,int> $moved
+     */
+    private function keep(int $captainId, LogState $log, array $fresh, array $moved, bool $tell = true): void
+    {
         ++$log->version;
-        $log->receiptCursor = $receiptId ?? $log->receiptCursor;
         $this->store->save($captainId, $log, [] !== $fresh);
         if ($tell) {
             $this->news = ['version' => $log->version, 'entries' => LogStore::rows($fresh), 'counters' => (object) $moved];

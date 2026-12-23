@@ -686,7 +686,7 @@ final class MarketService
         $this->captains->write($state, $next, $effects, $now);
         $receiptId = $this->captains->insertReceipt($state->id, $key, $kind, $receipt, $next->revision, $now);
         $this->ledger->append($state, $receiptId, $effects->ledger, $now);
-        $this->log->acted($state->id, $kind, $receipt, $receiptId, (int) $now->format('Uv'));
+        $this->log->acted($state->id, $kind, $receipt);
 
         return ['state' => $next, 'receipt' => $receipt, 'receiptId' => $receiptId];
     }
