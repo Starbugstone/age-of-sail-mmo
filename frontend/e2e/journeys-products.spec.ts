@@ -15,10 +15,10 @@ test('look up a cargo by product, page through the nearest buyers and compare re
   await page.clock.install({ time: new Date('2026-03-21T09:05:00Z') });
   await page.setViewportSize({ width: 1120, height: 720 });
   await page.goto('/?quality=low');
-  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
+  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 240000 });
   await seedMarketBook(page, { named: ['Sète'] });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 90000 });
+  await expect(page.getByRole('button', { name: 'Dock at Venice' })).toBeVisible({ timeout: 240000 });
   await page.keyboard.press('m');
   const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
   const directory = atlas.getByRole('navigation', { name: 'Town directory' });

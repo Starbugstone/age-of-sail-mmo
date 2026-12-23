@@ -1,11 +1,12 @@
 <script setup lang="ts">
 /** News from the log, one slip of paper at a time over whatever is open: a goal, a title or a discovery. */
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import LogInk from './LogInk.vue';
 import LogSketch from './LogSketch.vue';
-import OfficerFace from '../company/OfficerFace.vue';
+import { twice } from '../later';
 import type { Moment } from './moments';
 
+const OfficerFace = defineAsyncComponent(() => twice(() => import('../company/OfficerFace.vue')));
 const props = defineProps<{ moment: Moment }>();
 const emit = defineEmits<{ told: [] }>();
 const SHOWN_MS = { goal: 5600, title: 6500, found: 4200, officer: 7500, wages: 4200 };
@@ -40,7 +41,7 @@ onBeforeUnmount(() => {
   <div ref="slip" popover="manual" class="slip" :class="moment.kind" role="status" data-testid="log-moment">
     <LogInk />
     <button :key="moment.kind + moment.title" type="button" aria-label="Dismiss" class="paper" @click="emit('told')">
-      <OfficerFace v-if="moment.face" :id="moment.face" class="face" />
+      <span v-if="moment.face" class="face"><OfficerFace :id="moment.face" /></span>
       <LogSketch v-else-if="moment.sketch" :name="moment.sketch" class="picture" />
       <span v-else class="seal" aria-hidden="true">
         <svg viewBox="0 0 24 24">
