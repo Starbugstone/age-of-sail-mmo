@@ -7,7 +7,7 @@ import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Scene } from '@babylonjs/core/scene';
-import { chopUrl, type createEnvironment } from '@aos/ocean';
+import { chopUrl, filmGradeGLSL, type createEnvironment } from '@aos/ocean';
 
 /** Sheltered harbour ripples in the colours of the open sea: two reads of its own chop, or three when `rich`. */
 export function harbourWater(
@@ -40,6 +40,7 @@ export function harbourWater(
     #endif
     uniform float t,daylight,lamps;
     uniform vec3 eye,horizon,sunDir,sunColour;
+    ${filmGradeGLSL}
     void main(){
       vec2 p=basin;
       vec3 toEye=eye-vec3(p.x,-1.6,p.y);
@@ -77,7 +78,7 @@ export function harbourWater(
       vec4 image=texture2D(harbour,clamp(uv,0.,1.));
       col=mix(col,image.rgb*vec3(.77,.85,.85),image.a*(.37+.4*fresnel));
       #endif
-      gl_FragColor=vec4(col,1.);
+      gl_FragColor=vec4(filmGrade(col),1.);
     }`,
     },
     {

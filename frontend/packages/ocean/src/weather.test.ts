@@ -11,7 +11,8 @@ describe('observedSky', () => {
   it('opens a clear sky and closes a full one', () => {
     const clear = observedSky({ cloud: 0, rainMm: 0 });
     const full = observedSky({ cloud: 1, rainMm: 0 });
-    expect(clear.cloudCover).toBe(sky.observed.coverCurve[0]![1]);
+    expect(clear.cloudCover).toBe(0);
+    expect(full.cloudCover).toBe(1);
     expect(clear.overcast).toBe(0);
     expect(full.overcast).toBeCloseTo(sky.observed.overcast.max, 9);
     expect(full.precipitation).toBe(0);

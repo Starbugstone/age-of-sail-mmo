@@ -257,7 +257,7 @@ The painted sky follows the observed cloud cover and rain. It is visual only: no
 
 | Value | Rule |
 | --- | --- |
-| `cloudCover` (the shader's cover) | Interpolated from `coverCurve`, measured so the cloud deck covers the observed fraction of the sky at least 30° up. 0 % shows a clear sky; the deck alone reaches about 84 %. |
+| `cloudCover` (share of the sky under low cloud) | The observed fraction. The baked clouds cover the same share of the sky at least 30° up to within 0.03 up to a half. Above that the grey deck closes the rest. |
 | `overcast` (grey deck, dim sun) | 0.6 × smoothstep(0.7, 1, cloud), plus 0.3 × rain weight × cloud, at most 0.96. A dry overcast is grey; rain on a full sky approaches the storm preset. Scattered cloud stays bright. |
 | `precipitation` (rain drawn) | 0.9 × smoothstep(0.1 mm, 4 mm, rain). |
 
@@ -267,9 +267,9 @@ Sea state still sets the waves, breaking and visibility. With a reading, a mistr
 
 **In port.** The quay opens with the ship’s current cloud and rain reading. While docked it follows subsequent readings from the sailing session. A walking tour from the chart uses the destination preview’s weather snapshot instead. Both town views calculate the sun from the voyage clock and the town’s coordinates, with its bearing turned into the harbour’s local axes. Reduced motion holds cloud drift and water animation still while daylight and weather continue to change.
 
-**Drifting clouds** (`CloudDrift`, `frontend/packages/ocean/src/cloudDrift.ts`). The atlas is a view from below of a curved deck that repeats every tile (`art/bake.py`). Both shaders project a view ray onto that deck (`deckPoint`), shift the point by the drift and project it back (`deckRay`), so clouds overhead cross the sky fastest and clouds near the horizon slowest. The deck moves downwind, veered 15° with height, at 1.6 × the surface wind over a 1500 m deck: about 0.5° a second overhead in a 13 m/s wind aloft. The atlas is sharp only near its own zenith. The drift is therefore read less a whole number of tiles, which shows the same clouds. When it passes half a tile, a second view on the nearer tile fades in over 24 s. Both views are drawn only during that fade. A step longer than the fade (`control.step()`, a hidden tab) re-anchors at once. Reduced motion holds the clouds. `art/measure_deck.py` fits the deck height (93 voxels: tile period 2.75 deck heights, curvature 0.00837) and the cover curve from the atlas. Rerun it after a re-bake. Shifted views agree with a correlation of 0.62–0.72 across elevation bands. The fade therefore also reads as the clouds changing shape.
+**Kind of sky** (`skyCharacter()`, `frontend/packages/ocean/src/skyCharacter.ts`). The same reading can stand for many skies. Smooth noise over the chart (260 km) and the clock (5 hours) sets the ice cloud, the height of the tallest clouds, the summer haze, the dawn mist and the depth of colour at sunset. Without a cloud reading it also moves the cover round the preset. It is a pure function of weather, place and time, so two captains in the same waters see the same sky.
 
-The [cloud shadows](sea-rendering.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026) on the sea and the hills subtract the same drift from a flat copy of the deck, so they move with the clouds and hold still under reduced motion.
+**Drifting clouds** (`cloudTrack()` and `cloudField()`, `frontend/packages/ocean/src/cloudDrift.ts`). The place of the clouds follows from the shared clock alone: the ship's place less the wind aloft times the UTC time. The wind aloft is the surface wind veered 15°, rounded to one of 16 headings and three speeds, so small changes of wind do not move the whole sky. A wind that wavers across a boundary keeps its track. When the track does change, the next panorama fades in with the new one. Reduced motion holds the clouds. The [baked sky](sea-rendering.md#the-baked-sky) describes how they are drawn, and the [cloud shadows](sea-rendering.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026) use the same field.
 
 The lab sets a reading with `control.setEnvironment({ cloud, rainMm })`, and `cloud: null` returns to the preset.
 

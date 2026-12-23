@@ -81,14 +81,13 @@ The clear-air weight scales a copy of the land's aerial veil: the same four dist
 
 Two changes to the daytime sea and coast. All numbers are tuning defaults in `shared/data/ocean/cloud-shadow.json` and `shared/data/ocean/sea-look.json`.
 
-**Cloud shadows.** The clouds of the painted deck now shade the sea and the hills below them, and the shadows drift with the clouds.
+**Cloud shadows.** The [baked clouds](#the-baked-sky) shade the sea and the hills below them, and the shadows drift with them.
 
-- **Source.** The sky atlas is a view of the deck from below. Read as a shadow, it stretches every distant cloud into a ray that points away from the ship. `art/bake_cloud_shadow.py` therefore lays the same deck out flat: `cloud-shadow.webp` holds the atlas opacity over one repeating tile, 128 texels for 4,129 m, softened by 70 m. [How well the tile matches the dome](provenance/ocean.md#cloud-shadows-and-sheltered-whitecaps-17-december-2026)
-- **Geometry.** [`cloudShadow.ts`](../frontend/packages/ocean/src/cloudShadow.ts) holds the lookup as GLSL and as plain functions. A point on the ground is shaded by the deck point that lies toward the sun from it, by the sun's slope times the height of the deck above that ground. A hillside 600 m up is therefore shaded nearer its cloud than the sea below. The lookup then subtracts the dome's drift (`CloudDrift`), so a shadow moves at the speed and heading of the cloud that throws it. The dome's two views of the drift differ by whole tiles, which the repeating texture reads alike, so one lookup is enough even while the dome cross-fades.
-- **Strength.** Daylight × the sun's height (the sine of its elevation rising from 0.12 to 0.32) × the open sky (overcast falling from 0.6 to 0.2). Breeze and Calm get full strength, Rough about a third, Storm none. At night, at a low sun and under a closed deck the strength is exactly zero and the shaders skip the lookup.
-- **Edges.** Shade begins and is complete at the two densities between which the dome draws a cloud's edge for the current cover, with a small offset. More cover shades more sea.
+- **Source.** `SkyBake.paintShadow()` draws the same cloud masses from above into a 256 × 256 map, 17 deck heights (25.5 km) wide and centred on the ship. It is redrawn every 1.5 seconds. Between two drawings the lookup subtracts the drift.
+- **Geometry.** [`cloudShadow.ts`](../frontend/packages/ocean/src/cloudShadow.ts) holds the lookup as GLSL and as plain functions. A point on the ground is shaded by the deck point that lies toward the sun from it, by the sun's slope times the height of the deck above that ground. A hillside 600 m up is therefore shaded nearer its cloud than the sea below.
+- **Strength.** Daylight × the sun's height (the sine of its elevation rising from 0.12 to 0.32) × the open sky (overcast falling from 0.6 to 0.2). Breeze and Calm get full strength, Rough about a third, Storm none. At night, at a low sun and under a closed deck the strength is exactly zero and the shaders skip the lookup. When the wind aloft turns, the shadows fade out, take the new track and return over six seconds.
 - **What a full shadow removes.** On the sea: 70% of the sun's glitter and of the light through the crests, about a quarter of the water's own colour (× 0.70, 0.75, 0.82), 12% of the reflected sky and 20% of the foam light. The reflected clouds stay. On land: the ground keeps × 0.66, 0.72, 0.82 where a ridge has not shaded it already, and tree crowns lose 30%.
-- **Range.** No shadow falls within 300 m of the ship, and the shadows reach full strength 750 m off. They fade out again between 6 and 12 km from the ship, before the deck's own horizon and before the repeat of the tile shows.
+- **Range.** No shadow falls within 300 m of the ship, and the shadows reach full strength 750 m off. They fade out again between 6 and 12 km from the ship.
 
 | Preset | Sea | Hill ground | Trees |
 | ------------------------------ | --: | -----: | ----: |
@@ -96,18 +95,13 @@ Two changes to the daytime sea and coast. All numbers are tuning defaults in `sh
 | Medium | one lookup a vertex | one lookup a vertex | one lookup a vertex |
 | High | one lookup a pixel | one lookup a pixel | one lookup a vertex |
 
-The cost is one more texture (128 × 128, 5.5 kB on disk) and the lookups in the table. No preset gains a draw call or a pass. Frame time on a real GPU has not been measured for this change.
-
 Limits, by design or for later:
 
 - Ships, towns and the island fixture's land (`packages/world`) are not shaded. A ship on shaded water would stay sunlit and the close views would lose their sun glitter, so the water within 300 m of the ship stays in the sun with it: a shadow that drifts over the ship opens round it. Set `range.clearFromDeck` and `range.clearToDeck` to zero once ships take the shade. A town or a quay further off can still stand sunlit on a shaded hill.
-- The shadows are anchored on the ship like the painted sky. They cross the sea with the wind aloft, but the ship does not sail through them by its own speed.
-- A session starts with the deck undrifted and the ship under the clear zenith of the atlas, so at a high sun the nearest shadows then lie about a kilometre off. They close in as the deck drifts.
-- One cloud pattern repeats every 4.1 km, as it does in the sky.
 
 **Sheltered whitecaps.** The breeze look raised whitecap families everywhere, including lagoons and harbour bays. The gain of the families now scales with the sea room, `seaRoomAt()` in [`seaLook.ts`](../frontend/packages/ocean/src/seaLook.ts): the coastal shelter value rising from 0.55 to 0.95 times the charted depth rising from 25 to 60 m. Both are values the vertex shader already has (the shelter from the phase texture, the depth from the shore tile), so no lookup is added. The Venice lagoon is charted 19–46 m deep and the bay of Dubrovnik 14–37 m, and both lose the grouped caps. Water outside the shore tile reads 80 m and keeps them, as does deep water off a steep coast. The plain crests of the breeze remain everywhere.
 
-**To check.** Run the [visual review](client.md#visual-review) for `venice-overview-far`, `dubrovnik-approach`, `hills`, `headland`, `amalfi-hills`, `sea-breeze-far`, `tyrrhenian`, `sea-storm` and `sea-night` on Medium and High. The lagoon and the bay should be free of white dashes, the open-sea caps should be lacy, and soft shade should lie on parts of the hills and of the distant sea. The storm and night pairs should not differ from the previous commit. The close ship views should keep their sun glitter beside the hull. The review stills let the deck drift for only 5–10 s. To see a shadow drift up to the ship and open round it, open the [island fixture](island-fixture.md) at `paused=1&t=100&sea=breeze&windFrom=315&windKn=13&sails=full&zoom=0.72&orbit=10&hour=14&heading=250&quality=high&hud=0` and compare stills after `control.step(10)` and `control.step(150)`. `cloudShadow.test.ts` covers the geometry against `cloudDrift.ts`, the strength for each preset, the clear water round the ship and the far range, and the number of lookups on each preset. `seaLook.test.ts` covers the sea room.
+**To check.** Run the [visual review](client.md#visual-review) for `venice-overview-far`, `dubrovnik-approach`, `hills`, `headland`, `amalfi-hills`, `sea-breeze-far`, `tyrrhenian`, `sea-storm` and `sea-night` on Medium and High. The lagoon and the bay should be free of white dashes, the open-sea caps should be lacy, and soft shade should lie on parts of the hills and of the distant sea. The storm and night pairs should not differ from the previous commit. The close ship views should keep their sun glitter beside the hull. To see a shadow drift up to the ship and open round it, open the [island fixture](island-fixture.md) at `paused=1&t=100&sea=breeze&windFrom=315&windKn=13&sails=full&zoom=0.72&orbit=10&hour=14&heading=250&quality=high&hud=0` and compare stills after `control.step(10)` and `control.step(150)`. `cloudShadow.test.ts` covers the geometry against `cloudDrift.ts`, the strength for each preset, the clear water round the ship and the far range, and the number of lookups on each preset. `seaLook.test.ts` covers the sea room.
 
 ### Sheltered water
 
@@ -208,8 +202,33 @@ The [follow-up timings](rendering-measurements.md#stern-lantern-follow-up-timing
 
 ### Light, weather and the coastline
 
-At sunrise and sunset, each disc and its path of reflected light follow its own altitude. Twilight and overcast drive the intensity of windows, deck lights and harbour beacons. The dome samples the existing cloud atlas towards the sun for shaded banks and bright edges. High adds finer billows and shafts of light. Medium turns the reflected sky gradient with individual water facets while retaining the broad cloud reflection from the vertices.
+At sunrise and sunset, each disc and its path of reflected light follow its own altitude. Twilight and overcast drive the intensity of windows, deck lights and harbour beacons.
 
 While sailing, the rig, wake spray and small waves follow the interpolated visual wind. Wind textures turn about the ship to keep the water under the hull continuous even several kilometres from chart zero. The existing 14-second forecast blend can be interrupted. Paused weather edits still apply immediately for controlled comparisons. Navigation continues to use the selected weather revision and its existing gust policy.
 
 The sail shape follows changes in fill over a 0.42 s time constant. Reefing eases the topgallants and outer jib into their authored furled positions over a 0.85 s time constant while the remaining sails gather halfway. This uses the existing rig joints and leaves reefed drive at 60%. Fold shading follows the cloth motion. The watch scans the horizon and braces against pitch and roll, with less movement at the hands on the rig. The ports use wind-driven striped awnings, pennants, evening lights and, on Medium and High, smoke from the chimney caps. See [scenery construction and distance transitions](provenance/world.md#distance-transitions).
+
+## The baked sky
+
+The clouds are a volume with level bases, rounded tops and light passing through them. They are far wider than tall, and only the heart of a tall cell climbs. Ray marching that volume for every pixel of every frame would cost more than the sea, so [`skyBake.ts`](../frontend/packages/ocean/src/skyBake.ts) marches it off screen into a panorama, one narrow strip at a time. The dome only looks up the result.
+
+- **Panorama.** Width is the bearing and height is the square root of the sine of the elevation, which gives the low sky the most rows. The channels hold opacity, sunlight and sky light sent to the eye, and the share of the air below the clouds that stands in the sun (used for shafts of light). Colour is not baked, so the light can change without a new bake.
+- **Cross-fade.** Two finished panoramas are on show while a third is painted. The dome fades from one to the next and moves each one with the wind and the ship since it was painted (`deckPoint`, `panorama`). A jump in place, hour or weather paints a full panorama at once.
+- **Preset.** Low bakes 1536 × 448, Medium 2048 × 512 and High 4096 × 1024. Sizes, steps, strip widths and cycle times are in `shared/data/ocean/sky.json`.
+- **Reflection.** The finished sky is drawn into a 256 × 256 octahedral map with mipmaps every 8 frames on High and every 24 on Low and Medium, and every 6 while lightning glows. The sea mirrors that one map on every preset.
+- **After the frame.** The strips, the reflection and the shadow map are painted once the frame is drawn, one of them per frame. Painted at its start, they made the GPU begin early and wait for the CPU, and the slowest frames on High took 8 to 11 ms instead of 3 to 4 ms. On an integrated GPU the change of target alone costs about 1 ms, so Low and Medium paint wider strips less often.
+- **Colour.** [`skyPalette.ts`](../frontend/packages/ocean/src/skyPalette.ts) blends seven sets of colours by the height of the sun. The sky, the fog, the clouds and the sea's horizon read the same uniforms, so they always agree.
+- **Night.** [`starField.ts`](../frontend/packages/ocean/src/starField.ts) draws the bright stars at their real places plus a seeded field of faint ones, turned by the clock and the ship's latitude. Clouds hide them. The Milky Way lies on its real plane. The moon has a phase from the date but never wanes past the half, because a moonless sea was too dark to sail.
+- **Mist.** A quiet dawn can lay mist on the water. It shortens the visibility of the fog and softens the horizon.
+
+[What decides the clouds over a place and hour](weather-service.md#sky-on-the-client) is in the weather notes.
+
+### Film grade
+
+[`filmGrade.ts`](../frontend/packages/ocean/src/filmGrade.ts) holds one short function that finishes every surface: an S-shaped tone curve that eases off below white, a little more for light above one, and shadows that lean blue while highlights lean warm. It is a polynomial because it runs for every fragment of every surface. On Low and Medium the pixels of the sea, the hulls and the land pay nothing: the sea grades its haze and body colour at the vertices, and standard and PBR materials keep their plain colours, which the curve hardly moves. The dome there uses a shorter form with one curve per channel. A grey comes out the same, and strong colours are a touch less saturated. Numbers are in `shared/data/ocean/grade.json`. Standard and PBR materials get it from a material plugin that `createEnvironment()` registers. A custom shader calls `filmGrade()` on its last line. There is no full-screen pass, because reading the picture back costs a tile-based phone GPU more than the arithmetic. Colours in the palettes are the values before the grade.
+
+A new custom shader that skips the grade looks slightly paler and flatter than its surroundings.
+
+### Rain, squalls and lightning
+
+Tall cells drop curtains of rain, painted into the panorama and leaning with the wind. Under rain the near drops are long streaks round the camera. [`lightning.ts`](../frontend/packages/ocean/src/lightning.ts) derives each strike from the clock and the rain, so ships in the same storm see the same one. A strike is one soft swell of light with no flicker, and two are never less than five seconds apart. Reduced motion turns the lightning and the near rain off and holds the clouds still.
