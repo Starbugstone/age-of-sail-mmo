@@ -27,7 +27,7 @@ Lacquered wood, brass and ink on aged paper, on every screen. [`theme.css`](../f
 - **Top left.** `CaptainPlate.vue`: portrait, name, hull, hold and sail, and what the crew is doing (`crewWatch.ts`). The game has no crew numbers, so it shows none.
 - **Top right.** The fleet's side and purse, then the round chart with the nearest place under it. The goal in hand from [the captain's log](captains-log.md) hangs below it, in `#quest-slot`.
 - **Bottom.** The compass, the helm, and the action bar. Other screens join the bar through the default slot of `SeaToolbar.vue` with an `ActionSlot` of their own.
-- **Middle.** The one thing to do now, such as **Dock at Venice**, is a gold button above the helm. **E** presses the first one that is ready ([orders in one tap](#orders-in-one-tap)).
+- **Middle.** The one thing to do now, such as **Dock at Venice**, is a gold button above the helm. **E** presses the first one that is ready ([orders in one tap](#orders-in-one-tap)). A [story](stories.md) that waits is one quiet slip of paper under it, and **E** opens it when there is no order to give.
 - **Chosen ship.** `TargetFrame.vue` shows the ship picked in **Ships**: side, trade, range, speed, **Signals** and **Shadow**.
 - **News.** `SeaBanner.vue` announces a landfall with the town's motto (`townMottos.json`), a first sighting, and what a call in port did to the purse. `announcements.ts` decides when.
 

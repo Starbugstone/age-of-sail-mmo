@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllEnvs());
 describe('capture shot parameters', () => {
   it('reads a full shot on a dev server', () => {
     const shot = captureShot(
-      SHOT + '&t=40&zoom=0.12&orbit=30&sea=storm&windFrom=30&windKn=40&speedKn=6&sails=reefed&hud=0',
+      SHOT + '&t=40&zoom=0.12&orbit=30&sea=storm&windFrom=30&windKn=40&speedKn=6&sails=reefed&hud=0&dress=1.0.2.0.0.3',
       false,
     )!;
     expect(shot.pos).toEqual({ x: -190000, z: 790000 });
@@ -23,6 +23,8 @@ describe('capture shot parameters', () => {
     expect(shot.speedMs).toBeCloseTo(6 * 0.514444, 3);
     expect(shot.sails).toBe('reefed');
     expect(shot.hud).toBe(false);
+    expect(shot.dress).toBe('1.0.2.0.0.3');
+    expect(() => captureShot(SHOT + '&dress=gold', false)).toThrow('dress=gold');
     expect(shot.paused).toBe(true);
   });
 

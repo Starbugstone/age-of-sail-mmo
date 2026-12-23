@@ -1,5 +1,6 @@
 import type { Company } from '../company/companyRules';
 import type { SoloStore } from '../soloStore';
+import type { StoryNews } from '../story/serverStory';
 import { emptyLog, entryKey, type Counters, type EntryKind, type LogEntry, type LogState } from './logRules';
 
 /** Kind, id, UTC ms and nearest port, as the server stores and sends an entry. */
@@ -59,17 +60,21 @@ export function cacheLog(store: SoloStore, captain: number, { version, log }: Se
   store.setItem(cacheKey(captain), JSON.stringify({ version, entries, counters: log.counters } satisfies LogNews));
 }
 
-let reader: ((news: LogNews) => void) | undefined;
-export function readNews(next: typeof reader) {
-  reader = next;
+/** What an answer may carry beside its own business, and who on this page reads it. */
+interface Carried {
+  log: LogNews;
+  story: StoryNews;
+  company: Company;
 }
-let companyReader: ((company: Company) => void) | undefined;
-export function readCompanyNews(next: typeof companyReader) {
-  companyReader = next;
+const readers: { [K in keyof Carried]?: ((news: Carried[K]) => void) | undefined } = {};
+export function readNews<K extends keyof Carried>(part: K, next: (typeof readers)[K]) {
+  readers[part] = next;
 }
-/** Every answer of the game's server passes here: an action that changed the log or the officers says how. */
+/** Every answer of the game's server passes here: an action that changed the log, the stories or the officers says how. */
 export function passNews(reply: unknown) {
   if (!reply || typeof reply !== 'object') return;
-  if ('log' in reply) reader?.(reply.log as LogNews);
-  if ('company' in reply) companyReader?.(reply.company as Company);
+  const { log, story, company } = reply as Partial<Carried>;
+  if (log) readers.log?.(log);
+  if (story) readers.story?.(story);
+  if (company) readers.company?.(company);
 }

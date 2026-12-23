@@ -1,9 +1,35 @@
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { ShipLamps } from './shipLamps';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { Pigment } from '@aos/contracts';
+import { MAST_LAMP, type ShipLamps } from './shipLamps';
+
+/** Lantern glass with a plain flame in it. */
+export const GLASS = [1, 0.41, 0.09] as const;
+
+/** Coloured glass is for the lanterns. The cabin lights share their material, darkened by vertex, and keep a plain flame. */
+export class CabinGlass extends MaterialPluginBase {
+  constructor(material: PBRMaterial) {
+    super(material, 'CabinGlass', 183, undefined, true, true);
+  }
+  override getClassName() {
+    return 'CabinGlass';
+  }
+  override getCustomCode(stage: string) {
+    if (stage !== 'fragment') return null;
+    return {
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+#ifdef VERTEXCOLOR
+  if (vColor.r < .5) finalEmissive = max(finalEmissive.r, max(finalEmissive.g, finalEmissive.b)) * vec3(${GLASS.map((c) => c.toFixed(2)).join()});
+#endif`,
+    };
+  }
+}
 
 /** The most a halo may reach, as a share of its distance: 35 pixels on a full screen. */
 const NEAR_HALO = '.028';
@@ -45,7 +71,9 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
       uniform mat4 world, view, projection;
       varying vec2 at;
       varying float haze;
+      varying float stern;
       void main() {
+        stern = step(${MAST_LAMP + 1}., abs(uv.x));
         vec4 eye = view * world * vec4(position, 1.);
         float range = length(eye.xyz);
         at = sign(uv);
@@ -58,18 +86,20 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
       }`,
       fragmentSource: `precision highp float;
       uniform float glow;
+      uniform vec3 tint;
       varying vec2 at;
       varying float haze;
+      varying float stern;
       void main() {
         float r = length(at);
         float fade = max(0., 1. - r);
         float light = fade * fade * (.3 + .9 / (1. + 110. * r * r));
-        gl_FragColor = vec4(vec3(1., .57, .22) * light * glow * haze, 1.);
+        gl_FragColor = vec4(mix(vec3(1., .57, .22), tint, stern) * light * glow * haze, 1.);
       }`,
     },
     {
       attributes: ['position', 'uv'],
-      uniforms: ['world', 'view', 'projection', 'glow'],
+      uniforms: ['world', 'view', 'projection', 'glow', 'tint'],
       needAlphaBlending: true,
     },
   );
@@ -77,7 +107,11 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
   mesh.material = material;
+  const colour = new Color3();
+  const tint = (glass: Pigment = [1, 0.57, 0.22]) => material.setColor3('tint', colour.set(...glass));
+  tint();
   return {
+    tint,
     update(glow: number) {
       mesh.setEnabled(glow > 0);
       material.setFloat('glow', glow);

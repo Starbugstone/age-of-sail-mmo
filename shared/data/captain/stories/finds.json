@@ -1,0 +1,483 @@
+{
+  "sets": {
+    "iberia": {
+      "title": "The Peninsula by Lamplight",
+      "words": "A year of quays between Tangier roads and the French border, and an orange in every pocket.",
+      "ornament": "trim-orange"
+    },
+    "provence": {
+      "title": "The Mistral Coast",
+      "words": "You have been blown past every part of it at least once.",
+      "ornament": "pennant-mistral"
+    },
+    "tyrrhenian": {
+      "title": "The Coast of Towers",
+      "words": "Each tower can see the next. You have now stood at all of them and seen why.",
+      "ornament": "trim-umber"
+    },
+    "sicily": {
+      "title": "Sicily, All the Way Round",
+      "words": "Three corners, two seas, one mountain that never leaves you alone.",
+      "ornament": "emblem-eye"
+    },
+    "italian-adriatic": {
+      "title": "The Venetian Gulf",
+      "words": "A sea that a city once married, and still writes to.",
+      "ornament": "figurehead-gryphon"
+    },
+    "dalmatia": {
+      "title": "The Thousand Channels",
+      "words": "Every pilot has a different count of the islands, and every one of them is right.",
+      "ornament": "pennant-chequer"
+    },
+    "greece": {
+      "title": "The Whole of the Archipelago",
+      "words": "It took the Greeks ten years to get home through this. You took notes.",
+      "ornament": "figurehead-owl"
+    },
+    "anatolia": {
+      "title": "From the Bosphorus to the Rocks",
+      "words": "Two continents and one long breakfast.",
+      "ornament": "emblem-moon"
+    },
+    "levant": {
+      "title": "The Morning Shore",
+      "words": "Where the sun comes up first, and the merchants before it.",
+      "ornament": "lantern-gold"
+    },
+    "barbary": {
+      "title": "The Coast of the Setting Sun",
+      "words": "You came in by daylight, asked for water, and were given tea.",
+      "ornament": "emblem-anchor"
+    },
+    "ifriqiya": {
+      "title": "The Shore of the Lotus-Eaters",
+      "words": "They say those who eat the fruit here forget to go home. You very nearly did.",
+      "ornament": "figurehead-heron"
+    }
+  },
+  "finds": {
+    "porto-pi": {
+      "kind": "survey",
+      "text": "You take the bearing of the light from three places while the keeper’s hens inspect the boat. The old chart had it forty paces out, and had been right until they moved it."
+    },
+    "barcelona-llum": {
+      "kind": "clue",
+      "text": "The keeper’s daughter waves you up. On the desk there are thirty years of ledgers and a finger-mark on every page numbered the ninth. She sees you see it.",
+      "arc": "covered-lamps"
+    },
+    "torre-horadada": {
+      "kind": "view",
+      "text": "From the top you can count eleven sails and tell the watchman the trade of each. He gets nine. He says that two of yours are clouds, and is right about one."
+    },
+    "trinitat": {
+      "kind": "find",
+      "text": "In the counterscarp somebody has scratched a ship, very small and exact, with every line where it should be. It must have been a long watch. You add a gull."
+    },
+    "peniscola": {
+      "kind": "view",
+      "text": "The sea goes in under the rock and breathes. The town says that it is the old pope still arguing. He held out here for years, against everyone, and the view may explain it."
+    },
+    "gn-3128760": {
+      "kind": "find",
+      "text": "Among the ropewalks a stone is worn hollow where porters have rested their loads for three hundred years. You put your bundle in it. It fits, of course."
+    },
+    "gn-2514256": {
+      "kind": "survey",
+      "text": "The mole has grown by a cable since your chart was drawn. You pace it, with six boys pacing behind you, all of them counting aloud and none of them agreeing."
+    },
+    "gn-2512989": {
+      "kind": "view",
+      "text": "At one hour in the morning the great window throws the whole of itself on the opposite wall. A canon has set his chair there. He moves over to make room."
+    },
+    "gn-2509954": {
+      "kind": "find",
+      "text": "The silk clerks keep a brass yard by the gate, to settle arguments. The one on your ship turns out to be short by a thumbnail. You buy a new one, and say nothing of the past."
+    },
+    "gn-2411585": {
+      "kind": "survey",
+      "text": "You sound the bay for a morning. The apes watch from the rock, and when your people put down the lead-line to eat, one of them picks it up and looks at the mark."
+    },
+    "planier": {
+      "kind": "survey",
+      "text": "The islet is flat, white and nearly all gulls. You take soundings round it. Barthélemy the keeper brings you his own figures, and will not say how he got the ones for the ninth of October.",
+      "arc": "covered-lamps"
+    },
+    "mortella": {
+      "kind": "view",
+      "text": "The walls are so thick that the summer has not got in yet. A goat has. From the roof there is Italy, if you have good eyes and want it to be there."
+    },
+    "parata": {
+      "kind": "view",
+      "text": "At sunset the islands off the point go the colour of blood oranges. The tower guard have seen it four thousand times. They have come out to look all the same."
+    },
+    "lerins": {
+      "kind": "find",
+      "text": "A brother shows you the well: sweet water, on an islet in the salt sea. He has no opinion about how. He offers you a cup, and it tastes of stone and thyme."
+    },
+    "collioure": {
+      "kind": "find",
+      "text": "The anchovy women let you into the salting house on condition that you do not talk. A jar comes back with you. The boat’s crew talk about nothing else until Toulon."
+    },
+    "gn-2995469": {
+      "kind": "clue",
+      "text": "The couriers speak of a lady who throws casks into the sea and writes down where they go. They think it is grief. The label on the last cask says Nadia Sabbagh, cartographer, care of the port of Genoa.",
+      "officer": "cartographer"
+    },
+    "lanterna-genova": {
+      "kind": "find",
+      "text": "On the stair the lampmen have cut their names, one beneath the other, for a hundred and fifty years. They get neater towards the top, where there is more light."
+    },
+    "fanale-livorno": {
+      "kind": "survey",
+      "text": "You fix the shoals of the Meloria from the gallery, with bearings that will save somebody’s keel. The lampman lends you his pencil and asks for it back twice."
+    },
+    "torre-truglia": {
+      "kind": "view",
+      "text": "The tower was built to look out for corsairs. The old man who lives there now looks out for his brother-in-law, who owes him a mule."
+    },
+    "torre-astura": {
+      "kind": "find",
+      "text": "The water is so clear that you can see the walls of Roman fish-tanks beneath the boat. There are fish in them. They have had no orders to leave."
+    },
+    "capo-colonna": {
+      "kind": "survey",
+      "text": "There is one column where there used to be forty-eight. It is still the best sea-mark on this coast. You draw it from both sides and it looks as if it were waiting for somebody."
+    },
+    "paestum": {
+      "kind": "find",
+      "text": "Buffalo stand about between the columns like people early for a sermon. The boatman gives you a rose, one of the kind that flowers twice. The Romans wrote about them."
+    },
+    "san-fruttuoso": {
+      "kind": "clue",
+      "text": "In the cove the monks mend a boat they will not discuss. One plank is better than the rest. A Ragusan carpenter, Jozo Radman, put it in and called the others liars. He went on to Messina to choose timber.",
+      "officer": "carpenter"
+    },
+    "aragonese": {
+      "kind": "view",
+      "text": "You cross the bridge on foot with the sea working on both sides. At the top there is a garden, four lemon trees and a nun, asleep, with a book on her face."
+    },
+    "gn-2525473": {
+      "kind": "find",
+      "text": "There is an elephant on the tower, in white stone, no bigger than a dog. Somebody has polished one foot by touching it. You touch it. It seems to be the thing to do."
+    },
+    "gn-3176219": {
+      "kind": "find",
+      "text": "In a cellar near the exchange they still write marine policies on the bench where, they say, the thing was invented. The clerk will insure anything except the bench."
+    },
+    "gn-3172394": {
+      "kind": "view",
+      "text": "Vesuvius smokes a little after dinner, like everybody else. From the mole you draw its outline for the pilot book, and a fishwife corrects the left-hand side."
+    },
+    "lanterna-montorsoli": {
+      "kind": "survey",
+      "text": "You time the strait by the light: how long each eddy lasts and where it begins. The fishermen have words for eleven sorts of current. You write them down, with their gestures."
+    },
+    "st-elmo-light": {
+      "kind": "view",
+      "text": "The two harbours lie open on either hand like a book. A gunner names every battery for you, and then his wife’s cousin’s house, in the same tone."
+    },
+    "comino": {
+      "kind": "find",
+      "text": "There is a farmer here, and cumin, and a very large tower. He says that he hardly notices the tower. The cumin comes back aboard and everything tastes of it for a week."
+    },
+    "ghallis": {
+      "kind": "survey",
+      "text": "From here a fire can be seen by the next tower, and from there by the next. You work out how fast bad news goes round Malta. It takes about as long as boiling an egg."
+    },
+    "selinunte": {
+      "kind": "clue",
+      "text": "The temples lie as they fell, all in one direction, like corn. A shepherd says the earth did that. Lately, he says, at night, he has heard it clearing its throat out at sea.",
+      "arc": "one-night-island"
+    },
+    "aci-castello": {
+      "kind": "view",
+      "text": "Black rocks stand in the sea where the blind giant threw them after Ulysses. He was not far out, considering. You take bearings on all of them, in case he starts again."
+    },
+    "scopello": {
+      "kind": "clue",
+      "text": "The great nets hang from the vaults like the insides of a cathedral. Nobody is mending them. The women who should be are sitting in a row and looking at the rope.",
+      "arc": "one-night-island"
+    },
+    "trapani-salt": {
+      "kind": "find",
+      "text": "The salt lies in white hills under tile hats. They let you break the crust of the newest pan, which is pink. It crackles like frost, in the full heat of August."
+    },
+    "stagnone": {
+      "kind": "survey",
+      "text": "The lagoon is a foot deep for miles. Under the water there is a road that carts used to take to the island. You walk your survey, with your boots round your neck."
+    },
+    "gn-2523920": {
+      "kind": "find",
+      "text": "Five red domes, a garden, and a gardener who tells you who built it: Arabs, for Normans, out of a Greek idea. He himself is from Catania and takes no side."
+    },
+    "gn-2562305": {
+      "kind": "find",
+      "text": "The floor of the great church is all tombs, in coloured marble, with skeletons that look rather cheerful. A sacristan makes you take off your boots, so as not to wake them."
+    },
+    "sant-andrea": {
+      "kind": "survey",
+      "text": "You take the depths of the Lido channel under the eyes of the fort. A sergeant asks whom the figures are for. You say for the Republic. He says that in that case the third is wrong."
+    },
+    "torre-serpe": {
+      "kind": "find",
+      "text": "They say that a serpent used to climb the tower each night and drink the lamp oil, and so saved the town, since no raider could find it. You leave a saucer. It is empty by morning."
+    },
+    "brindisi-columns": {
+      "kind": "find",
+      "text": "One column stands and one has fallen down. This was the end of the Appian Way. People came this far, looked at the sea, and either went on or opened a tavern."
+    },
+    "tremiti": {
+      "kind": "clue",
+      "text": "The shearwaters cry at night like babies, and they say that they are the crew of Diomedes. A friar, Fra Anselm, sat up with them for a week. He said that it did them good to be heard, and took the boat to Otranto.",
+      "officer": "chaplain"
+    },
+    "gn-3164603": {
+      "kind": "view",
+      "text": "From the bell-tower you can see all the city and none of the water, since the roofs hide the canals. A foreigner beside you asks where they keep it. The bell answers."
+    },
+    "sibenik-nicholas": {
+      "kind": "survey",
+      "text": "The passage is a bent finger of rock and you mark both joints. The fort on the corner has never been taken. The garrison say that this is because nobody has ever found the door."
+    },
+    "secovlje": {
+      "kind": "find",
+      "text": "The salters grow a living skin on the floor of the pans, so that the salt comes up clean. It took four hundred years to learn. They let you look, but not step."
+    },
+    "ston": {
+      "kind": "view",
+      "text": "Three miles of wall go over the mountain to guard five fields of salt. When you have climbed it, somebody hands you a pinch. After the climb it tastes like something worth a wall."
+    },
+    "gn-3201047": {
+      "kind": "find",
+      "text": "Over one gate is written, in Latin, that no gold in the world buys liberty. Under it a man sells very good knives, and will take gold."
+    },
+    "gn-3190261": {
+      "kind": "view",
+      "text": "The town lives inside an emperor’s house. There is washing in the vestibule and a cobbler in the guardroom, and the sphinx has seen it all and has somebody’s cat between her paws."
+    },
+    "chania-light": {
+      "kind": "survey",
+      "text": "The harbour silts on the east side, and you mark where. A boatman tells you his grandfather said so to the Venetians, and his father to the Turks. He is pleased to have it in writing."
+    },
+    "rhodes-st-nicholas": {
+      "kind": "clue",
+      "text": "The tower guard keeps a chart on the wall with an island on it that you do not know. He bought it from Kyra Zinovia. He has been to look for it twice, with bread and cheese.",
+      "arc": "paper-island"
+    },
+    "sounion": {
+      "kind": "view",
+      "text": "You come round the cape as the sun goes behind the columns, and every man on deck stops what he is doing. For once the boatswain lets them."
+    },
+    "aphaia": {
+      "kind": "find",
+      "text": "Pine needles, a quail, and twenty-five columns that hold up nothing but the afternoon. In the grass is a chip of marble with a little blue paint still on it. You put it back."
+    },
+    "assos": {
+      "kind": "view",
+      "text": "Lesbos is so near that you can hear its dogs. Aristotle lived up here for three years and looked at fish. The fish are still here, and do not seem to hold it against him."
+    },
+    "knidos": {
+      "kind": "survey",
+      "text": "Two harbours, back to back, one for each wind. You survey both before noon. The ancients had thought of everything except what to do with all this marble afterwards."
+    },
+    "delos": {
+      "kind": "find",
+      "text": "No one may be born here and no one may die here; that was the old law. The lizards ignore it. A row of stone lions looks east, very thin, as if they had been told to wait."
+    },
+    "simonopetra": {
+      "kind": "view",
+      "text": "The monastery stands on its rock with seven rows of balconies hung over nothing at all. A monk leans out from the topmost and lowers you a basket. There is bread in it, still warm."
+    },
+    "vatopedi": {
+      "kind": "find",
+      "text": "The refectory clock keeps Byzantine time, in which the day begins at sunset. You set your watch by it for a joke and arrive everywhere for a week in excellent time for something else."
+    },
+    "esphigmenou": {
+      "kind": "survey",
+      "text": "The sea comes up to the wall and sometimes through the door. They ask you to mark a safe depth for the boat with the oil. You do it twice, since they are too polite to say hurry."
+    },
+    "rethymno": {
+      "kind": "find",
+      "text": "Inside the walls there is a mosque with a very fine dome and a church with a very fine door, and one gardener who does for both and prefers the shade of the dome."
+    },
+    "spinalonga": {
+      "kind": "view",
+      "text": "They say that the garrison here has not been told of the peace, and has decided not to ask. A sentry shares his figs with you and wants to know who is Doge."
+    },
+    "souda": {
+      "kind": "survey",
+      "text": "It is the best anchorage in the island and you spend a day proving it. Four empires have measured this bay. You find their marks on one rock, one above another, like a child’s height on a door."
+    },
+    "frangokastello": {
+      "kind": "clue",
+      "text": "A square castle on an empty beach. At dawn, they say, an army of dew walks past it to the sea. The shepherd had it from a Dr Attias, who set his leg, saw the army twice, sober, and sailed for Haifa to think.",
+      "officer": "surgeon"
+    },
+    "corfu-old": {
+      "kind": "find",
+      "text": "The Republic pays the garrison in promises and olives. In the powder store there are bats, on the strength of the regiment, the sergeant says, and drawing rations."
+    },
+    "methoni": {
+      "kind": "view",
+      "text": "The castle goes out into the sea until it has no more land to stand on, and then goes on a bit. Walk to the end at evening and you have a lion on the wall for company."
+    },
+    "mykonos-mills": {
+      "kind": "find",
+      "text": "The miller lets you put your hand on the great shaft. The whole mill leans and creaks and works like a ship close-hauled. He has never been to sea. He says that he has never had to."
+    },
+    "rhodes-mills": {
+      "kind": "survey",
+      "text": "You use the three mills as a leading mark and write it in the pilot book. When you tell the miller he goes out and whitewashes the seaward sides, since he is now official."
+    },
+    "gn-261745": {
+      "kind": "clue",
+      "text": "On a bastion facing the sea, low down, someone has cut a small island into the stone. The guard has never noticed it. There are eleven tiny numbers under it.",
+      "arc": "paper-island"
+    },
+    "gn-255274": {
+      "kind": "view",
+      "text": "The Parthenon has been a temple, a church and a mosque, and lately a powder store, which was a mistake. It is broken in the middle. It is still the only thing you can look at."
+    },
+    "gn-400666": {
+      "kind": "find",
+      "text": "The street of the Knights has an inn for every tongue. The present landlord speaks none of them but does a voice for each. The English one makes your gunner laugh until he has to be led out."
+    },
+    "gn-734077": {
+      "kind": "find",
+      "text": "In the port you hear Castilian two hundred years old, kept by the families that Spain sent away. The baker says good morning to you as nobody has in Toledo since Columbus."
+    },
+    "ahirkapi": {
+      "kind": "survey",
+      "text": "Below the old palace the current runs like a river that is late for something. You time it with chips of wood, and the palace gardeners lay bets from the wall."
+    },
+    "fenerbahce": {
+      "kind": "view",
+      "text": "It is a garden with a lamp in it. Families have come with melons and quilts to watch the ships. You are a ship. They watch you, and one of them raises a slice."
+    },
+    "maidens-tower": {
+      "kind": "find",
+      "text": "Every boatman has a different story about the maiden, the snake and the basket of figs. The lamp-keeper has heard them all. He keeps a cat, he says, against snakes, and grows his own figs."
+    },
+    "side-apollo": {
+      "kind": "view",
+      "text": "Five columns stand at the very edge, and the sea shines straight through them. Antony gave Cleopatra this shore, they say. One can see how it would have been hard to follow."
+    },
+    "kilitbahir": {
+      "kind": "survey",
+      "text": "The name means the lock of the sea, and the castle is built like a clover leaf. You note the set of the current past its foot. A gunner on the wall notes you."
+    },
+    "rumeli-hisari": {
+      "kind": "find",
+      "text": "It was built in four months, by masons who were each told what would happen if it was five. You find one stone laid upside down. You decide to keep that to yourself."
+    },
+    "bodrum": {
+      "kind": "find",
+      "text": "The Knights built it out of one of the Seven Wonders, which was lying about. High in one wall you find half a marble lion. He has the look of one who used to have a better position."
+    },
+    "kizkalesi": {
+      "kind": "view",
+      "text": "The castle stands in the sea with no way in that you can find until you swim round it. Inside there is a mosaic floor and perfect silence, and a turtle who was here before you."
+    },
+    "gn-323777": {
+      "kind": "find",
+      "text": "The minaret is fluted like a bundle of reeds, and was once blue all over. In the cracks it still is. A child shows you where to stand to see it, and waits for you to say something."
+    },
+    "gn-745044": {
+      "kind": "view",
+      "text": "You go up to the gallery of Hagia Sophia by a ramp made for a horse. The dome does not seem to stand on anything. An old man on the stairs says that is because it is hung, from above."
+    },
+    "gn-311046": {
+      "kind": "clue",
+      "text": "In the caravanserai three nations stuff mussels the way Concetta Lo Bue showed them. She left her last ship on a point of principle about cumin, and cooks in Limassol until somebody apologises.",
+      "officer": "cook"
+    },
+    "caesarea": {
+      "kind": "find",
+      "text": "The aqueduct goes along the beach and stops in the sand as if it had forgotten what it came for. Under the last arch some fishermen have a table. There is always a chair too many."
+    },
+    "sidon": {
+      "kind": "survey",
+      "text": "The castle road is under water at spring tide and you mark the hours. The dyers used to make purple here out of shells. There is still a whole hill of them, by the wall, quite white."
+    },
+    "atlit": {
+      "kind": "view",
+      "text": "The pilgrims built it to be impregnable, and it was, so in the end they simply locked up and went home. The gate is still shut. The wall beside the gate is not there any more."
+    },
+    "kyrenia": {
+      "kind": "survey",
+      "text": "You take the mouth of the little harbour, which is barely two ships wide. A sponge-diver tells you there is a wreck outside so old that her cargo is almonds. You put a small cross on the chart."
+    },
+    "paphos": {
+      "kind": "find",
+      "text": "The goddess came ashore here on a shell. The custodian of the castle is more interested in his beans, but will point out the rock. It has been worn smooth by being pointed at."
+    },
+    "gn-146384": {
+      "kind": "find",
+      "text": "They still press the Knights’ sweet wine at Kolossi. The old woman at the press claims that one of the sugar kettles is a crusader helmet. It is certainly the right size."
+    },
+    "gn-361058": {
+      "kind": "view",
+      "text": "The fort stands where the great lighthouse stood, and is made of it. When you know that you can see the big pale blocks. All night you catch yourself looking up at where the light would be."
+    },
+    "gn-294801": {
+      "kind": "find",
+      "text": "Elijah’s cave is kept by a dervish and visited by everybody: Jews, Christians, Muslims, Druze. They take off their shoes at the same mat. Finding your own again is the only quarrel."
+    },
+    "gn-276781": {
+      "kind": "clue",
+      "text": "The silk carts come down from the mountain at night with bells on. A Venetian lady, Zanetta Briati, once counted the bales as they passed, for pleasure. She got a different total from the customs, and was right. She is in Syracuse now, they say, with relief.",
+      "officer": "supercargo"
+    },
+    "penon-algiers": {
+      "kind": "survey",
+      "text": "The mole that joins the islet to the town was built from the ruins of the fort that used to fire on it. You sound along the whole of it. They bring you coffee at the halfway mark."
+    },
+    "tipasa": {
+      "kind": "find",
+      "text": "Wormwood, broken columns, and the sea coming in blue under the olives. You had meant to stay an hour. A boy with goats has to come and tell you that your ship is calling you."
+    },
+    "gn-2507480": {
+      "kind": "view",
+      "text": "The white town goes up the hill in steps. Every roof has a view of the sea, because by custom no one may build in front of a neighbour’s. You think about this for some time."
+    },
+    "gn-2485926": {
+      "kind": "clue",
+      "text": "The bay is sheltered by a mountain with a fort on its head. An old gunner under it names the calibre of each shot by ear. One person ever corrected him, he says: Catalina Ferrer, in Palma, and she was eleven.",
+      "officer": "gunner"
+    },
+    "gn-2530335": {
+      "kind": "find",
+      "text": "The English held Tangier for twenty years, built an immense mole and then blew it up and went home. The boatmen moor to the bits. They call the best one Monday."
+    },
+    "leptis": {
+      "kind": "find",
+      "text": "The sand has kept the market: the marble counters, with cups cut in them for a pint, a half and a quarter. You try the pint. The Romans gave good measure, or this one was watched."
+    },
+    "sabratha": {
+      "kind": "view",
+      "text": "A theatre with its back to the sea. You stand on the stage and say your own name, not loudly, and it comes back from the top row as if somebody had been expecting you."
+    },
+    "kelibia": {
+      "kind": "survey",
+      "text": "From the fort on a clear day there is Sicily, a line no thicker than a thread. You take the bearing. The fishermen say that they have cousins on it, and wave, in case."
+    },
+    "gn-88319": {
+      "kind": "find",
+      "text": "Here was the garden of the Hesperides, they say, with the golden apples. There is a garden. It has a wall, a well and quinces. The gardener lets you have one, which was more than Hercules got."
+    },
+    "gn-2210247": {
+      "kind": "find",
+      "text": "Behind the castle there is a Roman arch with a shop built into it. The shopkeeper has hung his lamps from an emperor. He takes them down so that you can see his face, and puts them back."
+    },
+    "gn-2470656": {
+      "kind": "clue",
+      "text": "In the hatmakers’ market a man offers you tea, silence, and lace at half price. The lace comes from a Mistress Pryke, who can come and go on any beach in this sea. She takes her own tea in Tangier.",
+      "officer": "smuggler"
+    },
+    "gn-2467454": {
+      "kind": "survey",
+      "text": "The tide here goes out as it does nowhere else in this sea, by the height of a man, and leaves the boats sitting. You mark it to the hour. The crabs go by, on business."
+    }
+  }
+}

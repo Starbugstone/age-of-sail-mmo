@@ -32,8 +32,9 @@ const otherPackagesExcept = (...allowed) => ({
       : '@aos/contracts is the base package and imports no other @aos package.',
 });
 const packageInternals = {
-  // Second entries: the swell table, for the terrain worker (the main one loads Babylon), and the interface's stylesheet.
-  group: ['@aos/*/**', '!@aos/ocean/dispersion', '!@aos/ui/theme.css'],
+  // Second entries: the swell table, for the terrain worker (the main one loads Babylon), the carvings,
+  // which load with the first ship that wears one, and the interface's stylesheet.
+  group: ['@aos/*/**', '!@aos/ocean/dispersion', '!@aos/ships/carving', '!@aos/ui/theme.css'],
   message: 'Import a package through its entry point (@aos/<name>), not its internal files.',
 };
 

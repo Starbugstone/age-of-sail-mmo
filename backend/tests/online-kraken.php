@@ -43,7 +43,7 @@ if ('clear' === $mode) {
 }
 if ('audit' === $mode) {
     $paid = $db->fetchFirstColumn('SELECT share_minor FROM encounter_settlement WHERE starts_ms = ? AND paid_ms IS NOT NULL', [$id]);
-    $audit = new LedgerAudit($db, App\Tests\Captains::catalog());
+    $audit = new LedgerAudit($db, App\Tests\Captains::catalog(), dirname(__DIR__, 2).'/shared/data');
     if ($audit->checkAll() || count($paid) !== $size) {
         throw new LogicException('Ledger mismatch or missing settlements.');
     }

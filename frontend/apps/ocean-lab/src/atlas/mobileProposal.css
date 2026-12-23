@@ -316,13 +316,13 @@
    leaving specialised controls such as the order ticket to the trade desk. */
 .sailing.compact dialog:not(.book) {
   box-sizing: border-box;
-  width: min(37rem, var(--safe-width) - 16px);
+  width: min(var(--sheet-width, 37rem), var(--safe-width) - 16px);
   max-width: calc(var(--safe-width) - 16px);
   max-height: calc(var(--safe-height) - 16px);
   overscroll-behavior: contain;
   color: var(--m-text);
   border-radius: 16px;
-  background: var(--m-panel);
+  background: var(--sheet, var(--m-panel));
   border: 1px solid var(--m-line);
   box-shadow: var(--sea-shadow);
   scrollbar-color: #a98a55 transparent;

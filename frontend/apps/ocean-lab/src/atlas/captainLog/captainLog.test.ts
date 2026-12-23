@@ -12,7 +12,8 @@ import { deedKey, lookout } from './lookout';
 import { emptyLog, goals, has, isGreatPort, record, speciesIds } from './logRules';
 import { entryLine, moments } from './moments';
 import { applyNews, cachedLog, cacheLog, passNews, readWhole, unread, type LogNews } from './serverLog';
-import { creatures, sketches, sketchOf } from './sketches';
+import { creatures, sketches } from './sketches';
+import { sketchOf } from './sketchOf';
 import { readSoloLog } from './soloLog';
 import { useCaptainLog } from './useCaptainLog';
 
@@ -204,7 +205,9 @@ describe('useCaptainLog', () => {
   const mount = (online: boolean, store = memoryStore()) => {
     const scope = effectScope();
     unmount = () => scope.stop();
-    return scope.run(() => useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef() }))!;
+    return scope.run(() =>
+      useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef(), story: () => 3 }),
+    )!;
   };
   const answers: LogNews[] = [];
   const fetched = vi.fn(() => Promise.resolve(Response.json(answers.shift() ?? whole)));
@@ -257,7 +260,7 @@ describe('useCaptainLog', () => {
     expect(has(again.log.value, 'goal', 'first-hail')).toBe(true);
     ship.value = { ...offVenice, utcMs: noon + 10000 };
     await settled();
-    expect(fetched).toHaveBeenLastCalledWith('/api/v1/captain/log?version=5', expect.anything());
+    expect(fetched).toHaveBeenLastCalledWith('/api/v1/captain/log?version=5&story=3', expect.anything());
   });
   it('asks for a look at a new sight and never writes it itself', async () => {
     const book = mount(true);
@@ -326,7 +329,7 @@ describe('useCaptainLog', () => {
     settings.setItem('maestrale.captain.log.goal.v1', 'first-hail');
     const as = (online: boolean, captain: number | null) =>
       effectScope().run(() =>
-        useCaptainLog({ online, captain, store: memoryStore(), settings, ship, docked: shallowRef() }),
+        useCaptainLog({ online, captain, store: memoryStore(), settings, ship, docked: shallowRef(), story: () => -1 }),
       )!;
     expect(as(true, 12).goal.value?.id).toBe('first-hail');
     as(true, 12).choose('first-sail');

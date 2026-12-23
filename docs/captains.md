@@ -55,7 +55,7 @@ Each game tab sails one captain. The game picks it when the world loads, from, i
 2. the captain this tab sailed before a reload (`sessionStorage` key `aos.online.tabCaptain.v1`, which is per tab);
 3. the account's default captain.
 
-Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. On same-origin requests, [the fetch wrapper](../frontend/apps/ocean-lab/src/account/captainPin.ts) sends `X-Maestrale-Captain: ID` for movement (`/api/v1/movement/…`), quay markets (`/api/v1/markets/…`), market notes (`/api/v1/market-notes`), the fleet bank (`/api/v1/bank…`), wardrobe (`/api/v1/captain/look`), inventory (`/api/v1/captain/inventory`), outposts (`/api/v1/outposts…`), the log (`/api/v1/captain/log`) and chart pins (`/api/v1/captain/pins…`).
+Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. On same-origin requests, [the fetch wrapper](../frontend/apps/ocean-lab/src/account/captainPin.ts) sends `X-Maestrale-Captain: ID` for movement (`/api/v1/movement/…`), quay markets (`/api/v1/markets/…`), market notes (`/api/v1/market-notes`), the fleet bank (`/api/v1/bank…`), wardrobe (`/api/v1/captain/look`), inventory (`/api/v1/captain/inventory`), outposts (`/api/v1/outposts…`), the log (`/api/v1/captain/log`), stories (`/api/v1/captain/story/…`) and chart pins (`/api/v1/captain/pins…`).
 
 On the server, `App\Http\CaptainPin` reads the header. It only chooses among the signed-in account's own captains: the session still decides the account, and an id that is malformed or not the account's is refused with `409 captain_unknown` before any lock or write. Without the header, a request acts on the default captain, as clients from before this feature do. Each captain has their own movement row, epoch and lease, and their own intent rate-limit bucket (`captain:ID`), so two tabs sailing two captains do not interfere. Each sees the other captain's ship on the shared sea like any other player's.
 
@@ -88,6 +88,7 @@ Lowering a limit keeps existing captains; the account just cannot commission mor
 | `captain.watched_goods` | Up to 8 commodity ids the captain watches in the [market moves](economy.md#market-moves) feed; null for none. |
 | `captain.market_moves_seen_id` | The newest market move this captain was shown; the "while you were away" summary starts after it. |
 | `user_account.market_name_hidden` | The account appears as "a merchant" in market moves instead of by its captains' names. One choice for every captain of the account (`/account`). |
+| `captain_story.captain_id` | The captain whose [stories](stories.md#storage-and-locks) these are; cascades with the captain. |
 | `captain_log.captain_id` | The captain whose [log](captains-log.md#storage-and-locks) this is; cascades with the captain. |
 | `captain.company` | The captain's [officers](ships-company.md#storage-and-locks) as JSON; null before the first is found. |
 | `captain_chart_pin.captain_id` | The captain whose [chart pin](chart-pins.md#storage-and-concurrency) this is; cascades with the captain. |

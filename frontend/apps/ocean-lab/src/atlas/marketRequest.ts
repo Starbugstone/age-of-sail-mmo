@@ -7,6 +7,7 @@ import type { SignalOrder } from './factions';
 import type { ProvisionOrder } from './outpostStores';
 import type { RepairOrder } from './repairs';
 import type { History } from './priceHistory';
+import type { Dress } from './story/dress';
 import { parseLeads, type LeadBook } from './tradeLeads';
 
 /** A shipyard order: a fixed price, so an exact total rather than a limit. */
@@ -60,7 +61,10 @@ type Outgoing =
   | NoteOrder
   | { commandId: string; epoch: number; action: 'pay' | 'refuse'; targetId: number; issuedMs: number }
   | ({ commandId: string; epoch: number } & CompanyOrder)
-  | { commandId: string; epoch: number; amountMinor: number };
+  | { commandId: string; epoch: number; amountMinor: number }
+  | { commandId: string; epoch: number; encounter: string; choice: string }
+  | { epoch: number; sight: string }
+  | { dress: Dress };
 
 export async function read<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch) {
   const settled = replies?.(path, !!order);

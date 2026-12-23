@@ -1,0 +1,38 @@
+import type { SketchName } from './sketches';
+
+const byMesh: Readonly<Record<string, SketchName>> = {
+  lanterna: 'lighthouse',
+  if: 'fort',
+  koules: 'fort',
+  qaitbay: 'fort',
+  alcazaba: 'castle',
+  nuovo: 'castle',
+  homage: 'castle',
+  kolossi: 'castle',
+  kadifekale: 'castle',
+  'santa-cruz': 'castle',
+  saraya: 'castle',
+  'tangier-kasbah': 'castle',
+  campanile: 'tower',
+  'white-tower': 'tower',
+  minceta: 'tower',
+  elefante: 'tower',
+  'djamaa-el-kebir': 'mosque',
+  omari: 'mosque',
+  sophia: 'mosque',
+  yivli: 'mosque',
+  'sidi-ghazi': 'mosque',
+  'yussef-dey': 'mosque',
+  sfax: 'mosque',
+  'la-seu': 'church',
+  mar: 'church',
+  split: 'church',
+  carmel: 'church',
+  eremiti: 'church',
+  john: 'church',
+  serranos: 'gate',
+  'marine-gate': 'gate',
+  parthenon: 'temple',
+};
+/** The drawing for a great port's landmark, by its model. Apart from the drawings, which load later. */
+export const sketchOf = (mesh: string): SketchName => byMesh[mesh] ?? 'port';

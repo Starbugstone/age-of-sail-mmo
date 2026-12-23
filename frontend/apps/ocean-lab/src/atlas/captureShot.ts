@@ -4,7 +4,7 @@ import { knotsToMs, type SailPlan, type SeaStateId, type Vec2 } from '@aos/contr
  * A fixed framing of the solo Mediterranean game for before/after review captures
  * (docs/client.md#visual-review). Read from the URL on a dev server only:
  *
- *   ?shot=1&pos=x,z&heading=deg&utc=ISO&t=sec&paused=1&zoom=&orbit=&sea=&windFrom=&windKn=&speedKn=&sails=&hud=0
+ *   ?shot=1&pos=x,z&heading=deg&utc=ISO&t=sec&paused=1&zoom=&orbit=&sea=&windFrom=&windKn=&speedKn=&sails=&hud=0&dress=
  *
  * It mirrors the island fixture's test parameters. It only changes what this page draws: the ship
  * starts where the shot says on a private clock, with a page-only save. It never runs on the
@@ -28,6 +28,8 @@ export interface CaptureShot {
   readonly speedMs: number;
   readonly sails: SailPlan;
   readonly hud: boolean;
+  /** What she wears (docs/stories.md#on-the-ship). */
+  readonly dress?: string;
 }
 
 const SEAS: readonly SeaStateId[] = ['calm', 'breeze', 'rough', 'storm'];
@@ -103,6 +105,8 @@ export function captureShot(search: string | URLSearchParams, online: boolean): 
   const sails = choice('sails', SAILS) ?? 'furled';
   const paused = flag('paused', true);
   const hud = flag('hud', true);
+  const dress = params.get('dress') ?? '';
+  if (dress && !/^\d{1,3}(\.\d{1,3}){5}$/.test(dress)) problems.push(`dress=${dress} (expected six codes)`);
   if (problems.length) throw new RangeError(`Capture shot refused: ${problems.join('; ')}`);
   return {
     pos: { x: x!, z: z! },
@@ -118,5 +122,6 @@ export function captureShot(search: string | URLSearchParams, online: boolean): 
     speedMs: knotsToMs(speedKn),
     sails,
     hud,
+    dress,
   };
 }
