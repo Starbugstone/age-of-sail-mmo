@@ -37,19 +37,19 @@ The server decides everything from what it already verified. The page never repo
 
 - **Orders.** `MarketService::apply` writes every economy receipt. It hands the new receipt to [`Logbook`](../backend/src/Log/Logbook.php) in the same transaction. A repeated command answers its first receipt before it gets there, so it counts once.
 - **Docking and hails** add their entry in the transaction that accepts them.
-- **Sights at sea.** The page runs the same lookout on what it draws. When it sees something the log lacks, its next poll carries `look: true`. The server then checks the ship's stored plan, the sun and the wildlife schedule for itself. A false `look` finds nothing. A poll without it does no log work.
+- **Sights at sea.** The page runs the same lookout on what it draws. When it sees something the log lacks, its next poll carries `look: true`. The server then checks the ship's stored plan, the sun and the wildlife schedule for itself. A false `look` finds nothing. The same sight is offered at most once a minute, and a creature only within three minutes of surfacing. A poll without it does no log work.
 - **Answers.** An action that changed the log carries `log` with the new version, new entries and changed counters. The page applies it when the version is the next one. Otherwise a change went missing, and it reads the log again.
 - **Reading.** The page reads the whole log once when the game opens, naming the version it kept from last time. An unchanged log answers with its version alone. There is no polling.
 
 ### Cost
 
-Counted from the MariaDB query log on 23 December 2026.
+Queries counted from the MariaDB query log, bytes read from a captain's first voyage online, on 23 December 2026.
 
 | Action | Added queries | Added bytes in the answer |
 | --- | --- | --- |
 | Poll without `look`, buying, storing, repairing | 0 | 0 |
 | Sale, haul, signal, first docking, hail, `look` | 1 locking read, and 1 update when something changed | 0, or about 60 plus 60 for each new entry |
-| Opening the game | 2 reads, and 1 update when old receipts were missing | about 15 when unchanged |
+| Opening the game | 2 reads, and 1 update when old receipts were missing | 13 when unchanged |
 | A captain's first opening | 1 insert more | |
 
 ### Storage and locks
@@ -69,7 +69,7 @@ The log row is always the **last** lock of a transaction, after the captain, shi
 
 ## On screen
 
-[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone and on the quay. Its button sets a course when the step has a place; ashore it opens the log, and a course set from there boards the ship first. It follows the goal the captain chose, else the opening story, else the goal nearest its end. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
+[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone and on the quay. Its button sets a course when the step has a place; ashore it opens the log, and a course set from there boards the ship first. It follows the goal the captain chose, else the opening story, else the goal nearest its end. The first goal reads the wind: with sail up and the bow in it, the step says to turn. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
 
 ### Drawings
 

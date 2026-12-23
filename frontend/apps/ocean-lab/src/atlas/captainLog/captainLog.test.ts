@@ -30,6 +30,10 @@ const at = (x: number, z: number, more: Partial<Reading> = {}): Reading =>
     sightings: [],
     contacts: [],
     loadFraction: 0,
+    sails: 'furled',
+    headingRad: 0,
+    windFromRad: Math.PI / 2,
+    noGoHalfAngleRad: 0.8,
     ...more,
   }) as unknown as Reading;
 const offVenice = at(venice.x + 20000, venice.z - 20000);
@@ -44,6 +48,16 @@ describe('the lookout', () => {
     for (const deed of seen) record(log, deed, noon, venice.town.id);
     expect(lookout(near, null, log)).toEqual([]);
     expect(lookout(near, venice.town.id, log).map(deedKey)).toEqual(['port:' + venice.town.id]);
+  });
+  it('offers a creature while it is near, not one seen on an earlier voyage', () => {
+    const met = (ago: number) =>
+      lookout(
+        at(0, 0, { sightings: [{ speciesId: 'fin-whale', name: '', sea: '', count: 1, lastSeenMs: noon - ago }] }),
+        null,
+        emptyLog(),
+      ).map(deedKey);
+    expect(met(5000)).toContain('species:fin-whale');
+    expect(met(3_600_000)).not.toContain('species:fin-whale');
   });
   it('counts a night once, and only clear of a port', () => {
     const night = { ...offVenice, phase: 'Night' as Reading['phase'] };
@@ -96,6 +110,13 @@ describe('the guide', () => {
     );
     expect(dock.place?.name).toBe(offVenice.nearby.town.name);
     expect(dock.place?.range).toBeCloseTo(offVenice.range);
+  });
+  it('tells a captain stuck in irons to turn, not to raise the sails that are up', () => {
+    const sail = goals.find((g) => g.id === 'first-sail')!;
+    const hint = (more: Partial<Reading>) => nextStep(sail, emptyLog(), { ...offVenice, ...more }).text;
+    expect(hint({})).toContain('Raise sail');
+    expect(hint({ sails: 'full', windFromRad: 0.3 })).toContain('dead ahead');
+    expect(hint({ sails: 'full' })).toContain('drawing');
   });
   it('sets no course to the port the ship lies in', () => {
     const profit = goals.find((g) => g.id === 'first-profit')!;

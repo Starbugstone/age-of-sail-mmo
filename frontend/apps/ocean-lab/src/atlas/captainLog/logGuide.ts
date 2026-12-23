@@ -1,4 +1,4 @@
-import type { Vec2 } from '@aos/contracts';
+import { isInNoGoSector, type Vec2 } from '@aos/contracts';
 import { distance, ports } from '../geography';
 import { fishingGrounds, groundKindLabel, nearestBank } from '../fishing';
 import { outposts } from '../outposts';
@@ -15,7 +15,20 @@ export interface Step {
   readonly text: string;
   readonly place?: { readonly name: string; readonly at: Vec2; readonly range: number };
 }
-export type Bearings = Pick<Reading, 'pos' | 'utcMs' | 'phase' | 'range' | 'contacts' | 'loadFraction' | 'nearby'>;
+export type Bearings = Pick<
+  Reading,
+  | 'pos'
+  | 'utcMs'
+  | 'phase'
+  | 'range'
+  | 'contacts'
+  | 'loadFraction'
+  | 'nearby'
+  | 'sails'
+  | 'headingRad'
+  | 'windFromRad'
+  | 'noGoHalfAngleRad'
+>;
 
 const open = (log: LogState, online: boolean) => goals.filter((g) => (online || !g.online) && !has(log, 'goal', g.id));
 
@@ -81,7 +94,10 @@ function toCrew({ contacts }: Bearings, faction: 'Merchants' | 'Pirates' | null,
 export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
   switch (goal.measure) {
     case 'sailed':
-      return { text: 'Raise sail at the helm, or tap the chart and let the pilot steer.' };
+      if (ship.sails === 'furled') return { text: 'Raise sail at the helm, or tap the chart and let the pilot steer.' };
+      if (isInNoGoSector(ship.headingRad, ship.windFromRad, ship.noGoHalfAngleRad))
+        return { text: 'The wind is dead ahead. Hold ‹ or › to turn until the sails fill.' };
+      return { text: 'The sails are drawing. Let her gather way.' };
     case 'ports':
       return toPort(ship, 'Drop sail near', (id) => !has(log, 'port', id), ', then dock');
     case 'greatPorts':

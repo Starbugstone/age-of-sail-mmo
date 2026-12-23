@@ -3,6 +3,8 @@ import type { Reading } from '../sailing';
 import { entryKey, has, isGreatPort, sight, type Deed, type LogState } from './logRules';
 
 const DAY = 86_400_000;
+/** An older sighting has swum off, or comes from another voyage: the server would not find it. */
+const FRESH_MS = 180_000;
 type Watch = Pick<Reading, 'pos' | 'speed' | 'range' | 'nearby' | 'phase' | 'utcMs' | 'sightings'>;
 
 /**
@@ -25,8 +27,9 @@ export function lookout(ship: Watch, docked: string | null, log: LogState): Deed
   for (const { id, pos } of pointsOfInterest)
     if (Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z) <= sight.placeM && !log.entries.has(entryKey('place', id)))
       deeds.push({ type: 'place', id });
-  for (const { speciesId } of ship.sightings)
-    if (!has(log, 'species', speciesId)) deeds.push({ type: 'species', id: speciesId });
+  for (const { speciesId, lastSeenMs } of ship.sightings)
+    if (ship.utcMs - lastSeenMs < FRESH_MS && !has(log, 'species', speciesId))
+      deeds.push({ type: 'species', id: speciesId });
   return deeds;
 }
 /** One thing in sight, however often it is reported. */
