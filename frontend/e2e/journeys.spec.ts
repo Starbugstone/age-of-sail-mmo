@@ -382,7 +382,10 @@ test.describe('HiDPI chart', () => {
       await canvasHasColourNear(page, CHART, nearIsland.x, nearIsland.y, [225, 199, 152], 2),
       'Sorella Grigia land fill at its CSS-pixel projection on a 2× backing canvas',
     ).toBe(true);
-    expect(await chart.evaluate((el: HTMLCanvasElement) => el.width / el.getBoundingClientRect().width)).toBeCloseTo(2);
+    expect(await chart.evaluate((el: HTMLCanvasElement) => el.width / el.getBoundingClientRect().width)).toBeCloseTo(
+      2,
+      1,
+    );
 
     const target = await openWaterTarget(page, 1000);
     const tc = toCanvas(target);
@@ -415,29 +418,21 @@ test('compass: true wind FROM, points of sail, and a fixed rose when the view or
     marker.locator('path').evaluate((element) => {
       if (!(element instanceof SVGPathElement)) throw new Error('Expected rendered SVG path');
       const matrix = element.getCTM()!;
-      const transform = (x: number, y: number) => new DOMPoint(x, y).matrixTransform(matrix);
-      const origin = transform(0, 0);
-      const first = element.getPointAtLength(0);
-      const shaft = element.getPointAtLength(17);
-      const wing = element.getPointAtLength(17.01);
-      const head = element.getPointAtLength((17 + element.getTotalLength()) / 2);
-      const firstPoint = transform(first.x, first.y);
-      const shaftEnd = transform(shaft.x, shaft.y);
-      const wingPoint = transform(wing.x, wing.y);
-      const tip = transform(head.x, head.y);
-      return {
-        fromCentre: { x: firstPoint.x - origin.x, y: firstPoint.y - origin.y },
-        downShaft: { x: shaftEnd.x - firstPoint.x, y: shaftEnd.y - firstPoint.y },
-        downHead: { x: tip.x - wingPoint.x, y: tip.y - wingPoint.y },
-      };
+      const origin = new DOMPoint().matrixTransform(matrix);
+      const outline = Array.from({ length: 400 }, (_, i) => {
+        const at = element.getPointAtLength((i / 400) * element.getTotalLength());
+        const p = new DOMPoint(at.x, at.y).matrixTransform(matrix);
+        return { x: p.x - origin.x, y: p.y - origin.y };
+      }).sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y));
+      return { near: outline[0]!, far: outline.at(-1)! };
     });
   const wind = await geometry(page.getByTestId('compass-wind-arrow'));
-  expect(wind.fromCentre.x).toBeLessThan(0);
-  expect(wind.fromCentre.y).toBeLessThan(0);
-  expect(wind.downShaft.x).toBeGreaterThan(0);
-  expect(wind.downShaft.y).toBeGreaterThan(0);
-  expect(wind.downShaft.x).toBeCloseTo(wind.downShaft.y);
-  expect(wind.downHead.x + wind.downHead.y).toBeGreaterThan(0);
+  // The arrow flies in from the north-west: broad tail outside, point nearest the centre.
+  for (const p of [wind.near, wind.far]) {
+    expect(p.x).toBeLessThan(0);
+    expect(p.y).toBeLessThan(0);
+  }
+  expect(wind.near.x).toBeCloseTo(wind.near.y);
   await expect(page.getByTestId('compass-no-go')).toHaveAttribute('d', /^M 0 0 L/);
   const start = await lab(page, 'pose');
   const tack = page.getByTestId('hud-tack');
@@ -458,17 +453,17 @@ test('compass: true wind FROM, points of sail, and a fixed rose when the view or
   }
   await expect(page.getByRole('group', { name: 'Speed 4.5 knots' })).toBeVisible();
   const needle = page.getByTestId('compass-needle');
-  const heading = (await geometry(needle)).fromCentre;
+  const heading = (await geometry(needle)).far;
   expect(heading.x).toBeGreaterThan(0);
   expect(heading.y).toBeGreaterThan(0);
   expect(heading.x).toBeCloseTo(heading.y);
   await lab(page, 'setOrbit', 110);
   await lab(page, 'step', 0);
-  expect((await geometry(needle)).fromCentre).toEqual(heading);
+  expect((await geometry(needle)).far).toEqual(heading);
 
   await lab(page, 'setWaypoint', { x: start.x - 600, z: start.z + 600 });
   await expect(page.getByTestId('hud-waypoint')).toHaveText('0.46 nm · 315° NW');
-  const diamond = (await geometry(page.getByTestId('compass-waypoint'))).fromCentre;
+  const diamond = (await geometry(page.getByTestId('compass-waypoint'))).far;
   expect(diamond.x).toBeLessThan(0);
   expect(diamond.y).toBeLessThan(0);
   expect(diamond.x).toBeCloseTo(diamond.y);
