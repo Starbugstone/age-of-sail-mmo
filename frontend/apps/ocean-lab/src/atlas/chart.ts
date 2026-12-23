@@ -146,7 +146,9 @@ export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartO
   const { ctx, w, h, d, project, fading } = sheet;
   const s = w / view.spanM;
   const degree = s * east;
-  const free = (box: LabelBox) => !used.some((b) => overlaps(box, b));
+  // The numbered stops keep their places: no name or picture goes under them.
+  const stops: LabelBox[] = [];
+  const free = (box: LabelBox) => !used.some((b) => overlaps(box, b)) && !stops.some((b) => overlaps(box, b));
 
   const at = ship && project(ship.pos);
   if (at) used.push({ l: at.x - 11, r: at.x + 11, t: at.y - 12, b: at.y + 12 });
@@ -155,6 +157,9 @@ export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartO
     used.push({ l: x - 20, r: x + 20, t: y - 47, b: y - 4 });
   }
   const course = ship && at ? [at, ...stopsOf(ship).map(project)] : [];
+  course.slice(1).forEach(({ x, y }, i) => {
+    if (isChosen(stopsOf(ship!), i, ship!.picks)) stops.push({ l: x - 9, r: x + 9, t: y - 9, b: y + 9 });
+  });
   const onCourse = (box: LabelBox) => course.some((p, i) => i > 0 && crosses(course[i - 1]!, p, box));
   for (const { size, letters } of seaNames(s, project, w, h))
     for (const { x, y } of letters)

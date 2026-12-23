@@ -1312,7 +1312,7 @@ onBeforeUnmount(() => {
       <div v-if="chosen" v-show="!compact || list === 'route'" class="details m-paper" aria-live="polite">
         <div class="card-head">
           <strong>{{ town ? town.name : selected ? 'Empty shore' : pin ? pinHeading(pin) : spot?.name }}</strong>
-          <TownPin v-if="town" :id="town.id" @notice="townPinned" />
+          <TownPin v-if="town" :id="town.id" tone="paper" @notice="townPinned" />
           <button type="button" class="close-card" aria-label="Close this card" @click="clearSelection">×</button>
         </div>
         <small class="where"
@@ -1323,6 +1323,7 @@ onBeforeUnmount(() => {
             }}<TownPin
               v-if="spot || selected || pin?.note"
               :id="nearTown.id"
+              tone="paper"
               @notice="removed = $event.removed" /></template
           ><template v-if="ship && destination"> · {{ portRange(distance(ship.pos, point)) }}</template
           ><span
@@ -2358,6 +2359,10 @@ small {
     flex-wrap: wrap;
     font-size: 0.88em;
     margin-bottom: 0.45em;
+  }
+  .card-head,
+  .card-actions {
+    flex: 1 1 100%;
   }
   nav {
     max-height: 12em;
