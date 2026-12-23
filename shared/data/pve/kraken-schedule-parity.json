@@ -1,0 +1,564 @@
+{
+    "cases": [
+        {
+            "seed": "",
+            "now": 897768000000,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897760800000,
+                    "endsMs": 897775200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897768000001,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897760800000,
+                    "endsMs": 897775200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897775199999,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897760800000,
+                    "endsMs": 897775200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897775200000,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897775200000,
+                    "endsMs": 897789600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897782399999,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897775200000,
+                    "endsMs": 897789600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897782400000,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897782400000,
+                    "endsMs": 897796800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897775200000,
+                    "endsMs": 897789600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897818400000,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897811200000,
+                    "endsMs": 897825600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897818400000,
+                    "endsMs": 897832800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897840012345,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897840000000,
+                    "endsMs": 897854400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897832800000,
+                    "endsMs": 897847200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897854400000,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897854400000,
+                    "endsMs": 897868800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897847200000,
+                    "endsMs": 897861600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "",
+            "now": 897926400000,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897926400000,
+                    "endsMs": 897940800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897919200000,
+                    "endsMs": 897933600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897768000000,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897760800000,
+                    "endsMs": 897775200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897768000001,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897760800000,
+                    "endsMs": 897775200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897775199999,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897760800000,
+                    "endsMs": 897775200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897775200000,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897775200000,
+                    "endsMs": 897789600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897782399999,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897768000000,
+                    "endsMs": 897782400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897775200000,
+                    "endsMs": 897789600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897782400000,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897782400000,
+                    "endsMs": 897796800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897775200000,
+                    "endsMs": 897789600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897818400000,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897811200000,
+                    "endsMs": 897825600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897818400000,
+                    "endsMs": 897832800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897840012345,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897840000000,
+                    "endsMs": 897854400000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897832800000,
+                    "endsMs": 897847200000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897854400000,
+            "open": [
+                {
+                    "name": "Gulf of Lion",
+                    "x": -968000,
+                    "z": 448000,
+                    "startsMs": 897854400000,
+                    "endsMs": 897868800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Cretan Sea",
+                    "x": 875000,
+                    "z": -245000,
+                    "startsMs": 897847200000,
+                    "endsMs": 897861600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        },
+        {
+            "seed": "test",
+            "now": 897926400000,
+            "open": [
+                {
+                    "name": "Northern Adriatic",
+                    "x": -177600,
+                    "z": 788800,
+                    "startsMs": 897926400000,
+                    "endsMs": 897940800000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                },
+                {
+                    "name": "Ionian Sea",
+                    "x": 153000,
+                    "z": -43000,
+                    "startsMs": 897919200000,
+                    "endsMs": 897933600000,
+                    "radiusM": 720,
+                    "maxParticipants": 8,
+                    "rewardSilver": 120,
+                    "rewardPerExtraSilver": 30
+                }
+            ]
+        }
+    ]
+}

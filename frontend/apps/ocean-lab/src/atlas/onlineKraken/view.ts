@@ -26,6 +26,11 @@ export async function prepareSea(h: SharedSea) {
         origin: h.origin,
         start: h.motion(),
         onImpact: (kind, pace, strength) => h.audio.impact(kind, pace, strength),
+      }).catch((cause: unknown) => {
+        // The scene has let go of the download, and the view already holds its shots and warning mark.
+        view.dispose();
+        preloaded.dispose();
+        throw cause;
       });
       return {
         stage,

@@ -38,6 +38,8 @@ export interface Round extends Ball {
 }
 
 export interface Magazine {
+  /** The guns on each side. */
+  readonly fitted: typeof battery;
   charges: number;
   shot: number;
   hits: number;
@@ -53,13 +55,14 @@ export interface Drill extends Magazine {
   landed: number;
 }
 
-export function magazine(count: number, charges = count): Magazine {
+export function magazine(count: number, charges = count, fitted = battery): Magazine {
   return {
+    fitted,
     charges,
     shot: count,
     hits: 0,
     fired: 0,
-    reload: { port: battery.map(() => 0), starboard: battery.map(() => 0) },
+    reload: { port: fitted.map(() => 0), starboard: fitted.map(() => 0) },
   };
 }
 
@@ -101,7 +104,7 @@ export function lay(heading: number, mark: Pick<Mark, 'bearing'>) {
 }
 
 export function gunState(drill: Magazine, side: Side, now: number, distanceM: number) {
-  const pieces = battery.map(({ gun }, i) => ({
+  const pieces = drill.fitted.map(({ gun }, i) => ({
     reach: distanceM <= gun.rangeM,
     wait: Math.max(0, drill.reload[side][i]! - now),
   }));
@@ -117,7 +120,7 @@ export function readiness(drill: Drill, side: Side, now: number) {
 export function discharge(mag: Magazine, side: Side, distanceM: number, now: number) {
   const { pieces, ready } = gunState(mag, side, now, distanceM);
   const rounds: Pick<Ball, 'station' | 'fired' | 'arrives' | 'damage'>[] = [];
-  for (const [i, { gun, station }] of battery.entries()) {
+  for (const [i, { gun, station }] of mag.fitted.entries()) {
     if (rounds.length === ready) break;
     if (!pieces[i]!.reach || pieces[i]!.wait > 0) continue;
     const fired = now + rounds.length * tuning.rippleSec;
