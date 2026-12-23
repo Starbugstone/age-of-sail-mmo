@@ -99,6 +99,8 @@ export interface SeaAudio {
    * minimum gap, so it may be called for every fall.
    */
   fishSplash(slash: boolean): void;
+  /** The crew handling canvas or the helm under load, at once on the captain's order. `strength` is 0 to 1. */
+  handle(kind: 'canvas' | 'creak', strength: number): void;
   /** What is sounding, for the verification recipes: not for the frame loop. */
   inspect(): SeaAudioInspection;
   /** Master volume 0..1. */
@@ -113,6 +115,8 @@ export interface SeaAudio {
 
 const GLIDE_SEC = 0.6;
 const TICK_SEC = 0.25;
+/** Handling sounds beside the ambient flaps and creaks (levels.ts): heard, never startling. Tuning defaults. */
+const HANDLING_GAIN = { canvas: 0.45, creak: 0.35 };
 
 /**
  * Gain trims that bring the normalised recordings (-25..-28 LUFS loops, -21..-26 LUFS one-shots)
@@ -756,6 +760,10 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       }
       fireUntil = 0;
       if (ctx.state === 'running' && buses.effects) playImpact(ctx, buses.effects, clips, kind, pace, strength);
+    },
+    handle(kind, strength) {
+      if (!ctx || muted) return;
+      playShot(kind, HANDLING_GAIN[kind] * clamp(strength, 0, 1));
     },
     fishSplash(slash) {
       if (!ctx || ctx.state !== 'running' || muted || !haveLevels) return;

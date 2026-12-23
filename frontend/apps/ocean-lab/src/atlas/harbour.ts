@@ -3,6 +3,7 @@ import { apiRequest } from '../apiRequest';
 import { distance } from './geography';
 import type { Board } from './markets';
 import { readLook, type CaptainLook } from '../port/appearance';
+import { passNews } from './captainLog/serverLog';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 
@@ -47,6 +48,7 @@ async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown
   });
   const reply = (body ?? {}) as Reply;
   if (!ok || !body) throw Error(reply.error?.message ?? 'Service unavailable. Try again.');
+  passNews(reply);
   return reply;
 }
 export async function dock(port: string, epoch: number) {

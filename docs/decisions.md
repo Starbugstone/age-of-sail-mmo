@@ -6,6 +6,18 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — A captain's log
+
+The maintainer asked for progression: a story to begin with, goals to choose from, and discoveries to collect. They also asked for the smallest possible calls and the least possible server work. The choices below follow from that.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Reward | Renown, titles and pennants. No silver. | Goals cannot be farmed and mint nothing. Trade stays the only way to grow rich. |
+| Gates | None. A title opens no port, price or order. | A captain may ignore the log and miss nothing but the fun. |
+| Paths | Five paths run side by side after the opening chapter. | A pirate may also be a cartographer. |
+| Proof | The server writes the log inside orders it already checks. The page can only ask it to look. | [No request of its own](captains-log.md#cost) beyond one versioned read when the game opens. |
+| Storage | One row per captain with compact JSON. | One read and one write at most for an action. The entries are not queried across captains. |
+
 ## 2026-12-23 — Small answers and less server work
 
 The maintainer asked for client-server calls as small as possible, no duplicate code, and the least server work that keeps security and play intact. The choices below follow from that request. [Measurements and estimate](hosting-estimate.md)
@@ -743,6 +755,24 @@ The maintainer asked for shores with real waves and a bow that throws a splash. 
 The old sky was one picture of clouds for every hour and place. We wanted volumetric clouds that change with weather, clock and position at no extra frame time. Ray marching per pixel was far over the budget, and a set of finished sky pictures would repeat and cost megabytes. The browser therefore paints its own panorama off screen, one strip a frame, from 222 kB of noise, and the three old cloud images are gone. The cost is that the clouds change shape every twenty seconds or so, not every frame. Position, kind of sky and lightning come from the shared clock and the chart, so captains agree without any network traffic.
 
 Tone mapping is a function at the end of each shader, not a post-processing pass. A pass would treat every material alike with no edits, but a phone GPU then has to store and read back the full picture. The cost is that each new custom shader has to call [`filmGrade()`](sea-rendering.md#film-grade) itself.
+
+## 2026-12-23 · Rig shade is projected, and lamps belong to the ship
+
+The maintainer asked for richer ships at the same frame rate. A shadow map for Medium would redraw the ship's 37,000 triangles every frame. We draw 15 flat sail, mast and shroud outlines along the sun into a small texture instead, and the ship's shaders look it up. A first version tested every outline in the pixel shader and cost 4.5 to 6 ms on the Intel GPU. The cost is accuracy: a sail throws the shade of its outline, not of its folds, and hull, crew and cargo throw none. We also dropped the player's two scene point lights for lamps inside the ship shaders. Every ship now lights her deck the same way, and no other material pays for the lights. Lamps do not light the sea or other ships.
+
+NPC variety comes from two extra rigs on existing hulls and from uniforms. New hulls would need their own sailing and collision data on the server.
+
+## 2026-12-23 · Feel is drawn, orders are carried out
+
+The maintainer asked for fluid play with little latency. Two choices follow. First, the answer to the helm, the sails and a gust is drawn from the captain's order on the same frame, beside the movement model and never inside it, so it is identical alone and online and cannot change where a ship goes. Gusts are therefore a picture and a sound: the wind reading and boat speed stay steady. Second, one-tap orders such as **Stop and dock** run the ordinary commands in turn on the client. We preferred that to looser docking and fishing rules, which would have needed the server and changed the balance. See [orders in one tap](navigation-and-hud.md#orders-in-one-tap) and [how the view answers the hand](navigation-and-hud.md#how-the-view-answers-the-hand).
+
+## 2026-12-23 · Windows are painted, crowds are one draw
+
+The maintainer asked for three times the richness in the towns at the same frame rate. Window geometry could not give it: a town already used its vertex budget. A wall now names a picture in its spare vertex byte and one array texture holds all the fronts, so shutters, balconies, washing and lamplight cost no triangles. Figures, boats and birds share one draw call and move in the vertex shader, as do lamps and smoke. The cost is a 0.76 MB download, up to 22 MB of texture memory on Medium and High and 6 MB on Low, and windows without depth when seen from a few metres. We accepted turning lighthouse beams although they came later than the period. See [painted fronts and living quays](mediterranean.md#painted-fronts-and-living-quays).
+
+## 2026-12-23 · The wild coast is carved and painted, not surveyed
+
+The maintainer asked for coasts worth sailing along at the same frame rate. The terrain worker now carves gullies, rock beds and sea cliffs into the smooth survey and stands crags, woods, hamlets and ruins on it, all from chart metres and a table of regional characters. We chose drawn detail over a finer elevation set because 90 m posts are the best free data for the whole basin and a finer one would cost far more download. A baked relief atlas carries the far hills, so richness costs one lookup a pixel instead of more triangles or noise in the shader. The price is worker time when a tile builds, which is why the atlas follows its tile in a second message. The [waterline, depths and server terrain](mediterranean.md#geography-and-provenance) are untouched: what a ship can hit is still exactly what the chart shows.
 
 ## 2026-12-23 · The helm first, everything else behind it
 

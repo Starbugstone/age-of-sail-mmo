@@ -5,9 +5,12 @@ import { decodeTile, sampler } from './coastalDem';
 import { contactSize, coverBuilder } from './coastalCover';
 import { nearElevation, radius, side, step } from './coastalMesh';
 import { Coast, ports } from './geography';
+import { bareHabit } from './coastalRegions';
 import { relief } from './relief';
 import { districtExtent } from './townStyles';
 import { instanceAxes } from './coastalScatter';
+
+const habit = { ...bareHabit(), craggy: 0.6, wooded: 0.3, scrubby: 0.5, olive: 0.4, pine: 0.4, cypress: 0.1 };
 
 it('anchors small groves and their shade to the same chart metres after a 512 m patch shift', () => {
   const heights = new Float32Array(side * side).fill(3);
@@ -26,6 +29,9 @@ it('anchors small groves and their shade to the same chart metres after a 512 m 
           slope: 0.1,
           grove: 0.76,
           dry: 0,
+          cove: 0,
+          wood: 0,
+          habit,
           farm: 0,
           sx: 0.1,
           sz: 0,
@@ -145,6 +151,9 @@ it('beds compact ledges in the same sloping plane across a tile snap', () => {
           sz,
           grove: -0.6,
           dry: 0,
+          cove: 0,
+          wood: 0,
+          habit,
           farm: 0,
         });
     const { stones, contact } = cover.finish();
@@ -203,6 +212,9 @@ it('keeps the fine beds around the Bay of Kotor parallel to the slope', () => {
         district: 80,
         grove: -0.6,
         dry: 0,
+        cove: 0,
+        wood: 0,
+        habit,
         farm: 0,
       });
   const { stones, contact } = cover.finish();
@@ -232,6 +244,9 @@ it('moves admitted shore stones downhill without spending another instance or cr
         sz: 0,
         grove: -0.5,
         dry: 0,
+        cove: 0,
+        wood: 0,
+        habit,
         farm: 0,
       });
     return cover.finish().stones;

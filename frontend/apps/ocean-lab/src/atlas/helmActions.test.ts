@@ -1,63 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { helmActions, quayAdvice } from './helmActions';
 import { outpostById } from './outposts';
+import { reading } from './readingFixture';
 import type { Reading } from './sailing';
-
-function reading(overrides: Partial<Reading> = {}): Reading {
-  return {
-    pos: { x: 0, z: 0 },
-    headingRad: 0,
-    speed: 0,
-    windFromRad: 0,
-    windSpeedMs: 5,
-    seaState: 'breeze',
-    loadFraction: 0,
-    sailingWindMs: 5,
-    noGoHalfAngleRad: 0.7,
-    source: 'live',
-    stale: false,
-    contacts: [],
-    following: null,
-    canRecover: false,
-    recovering: false,
-    phase: 'day',
-    sails: 'furled',
-    rowing: false,
-    rowingPhase: 'stowed',
-    target: null,
-    legs: [],
-    message: '',
-    ready: true,
-    nearby: {
-      town: { id: 'santa-flavia', name: 'Santa Flavia' },
-    } as Reading['nearby'],
-    range: 180,
-    seaBasin: 'Tyrrhenian Sea',
-    bank: {} as Reading['bank'],
-    offshoreBank: {} as Reading['offshoreBank'],
-    activeGround: null,
-    fishBout: false,
-    fishHint: '',
-    utcMs: 0,
-    canFish: false,
-    netsOut: false,
-    netLabel: 'Sail inside a marked fishing ground',
-    wildlifeNotice: null,
-    sightings: [],
-    paused: false,
-    manual: false,
-    anchored: false,
-    weighing: false,
-    voyage: null,
-    awayNote: null,
-    ...overrides,
-  };
-}
 
 describe('helmActions', () => {
   it('offers Dock when moored in range with sails furled and speed under 1 kn', () => {
     expect(helmActions(reading(), { docked: false, docking: false })).toEqual([
       { kind: 'dock', label: 'Dock at Santa Flavia', disabled: false },
+      { kind: 'market', label: 'Market', disabled: false },
     ]);
   });
 
@@ -67,20 +18,34 @@ describe('helmActions', () => {
     ]);
   });
 
-  it('hides Dock when docking conditions are not met', () => {
-    const blocked: Partial<Reading>[] = [
-      { range: 500 },
+  it('offers to stop first while she is not ready to dock, and nothing out of reach', () => {
+    const free = { docked: false, docking: false };
+    const underWay: Partial<Reading>[] = [
       { sails: 'reefed' },
       { rowing: true },
       { speed: 1.2 },
-      { anchored: true },
-      { target: { x: 100, z: 100 } },
+      { target: { x: 100, z: 100 }, legs: [{ x: 100, z: 100 }] },
       { voyage: { status: 'sailing', remainingSeconds: 30 } },
-      { recovering: true },
     ];
-    for (const patch of blocked) {
-      expect(helmActions(reading(patch), { docked: false, docking: false })).toEqual([]);
-    }
+    for (const patch of underWay)
+      expect(helmActions(reading(patch), free)).toEqual([{ kind: 'moor', label: 'Stop and dock', disabled: false }]);
+    expect(helmActions(reading({ anchored: true }), free)[0]!.label).toBe('Weigh and dock');
+    for (const patch of [{ range: 500 }, { recovering: true }]) expect(helmActions(reading(patch), free)).toEqual([]);
+  });
+
+  it('says what the crew is doing under a standing order', () => {
+    const state = { docked: false, docking: false, order: 'moor' as const, lostCourse: 'Zadar' };
+    expect(helmActions(reading({ speed: 3 }), state)).toEqual([
+      { kind: 'moor', label: 'Slowing to dock…', disabled: true },
+    ]);
+  });
+
+  it('offers a dropped course only when nothing here comes first', () => {
+    const state = { docked: false, docking: false, lostCourse: 'Zadar' };
+    expect(helmActions(reading({ range: 4000 }), state)).toEqual([
+      { kind: 'course', label: 'Back to course · Zadar', disabled: false },
+    ]);
+    expect(helmActions(reading(), state).map((a) => a.kind)).toEqual(['dock', 'market']);
   });
 
   it('returns no quick actions while already docked', () => {
@@ -145,6 +110,7 @@ describe('helmActions', () => {
   it('surfaces Row clear of shore alongside Dock or on its own when stranded', () => {
     expect(helmActions(reading({ canRecover: true }), { docked: false, docking: false })).toEqual([
       { kind: 'dock', label: 'Dock at Santa Flavia', disabled: false },
+      { kind: 'market', label: 'Market', disabled: false },
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
     expect(helmActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
@@ -160,7 +126,11 @@ describe('a fort that takes provisions', () => {
 
   it('offers its dock beside the town’s, which stays first', () => {
     expect(helmActions(reading({ pos: fort.approach, range: 4000 }), free)).toEqual([action]);
-    expect(helmActions(reading({ pos: fort.approach }), free).map((a) => a.kind)).toEqual(['dock', 'outpost']);
+    expect(helmActions(reading({ pos: fort.approach }), free).map((a) => a.kind)).toEqual([
+      'dock',
+      'market',
+      'outpost',
+    ]);
     expect(helmActions(reading({ pos: fort.approach, range: 4000 }), { docked: true, docking: false })).toEqual([]);
   });
   it('is offered while the pilot eases her onto the last mark, but not on the way there', () => {

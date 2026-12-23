@@ -50,9 +50,14 @@ const props = defineProps<{
   previewWeather?: EnvironmentState;
   /** Straight to the market from the helm of a docked ship; closing it returns aboard. */
   market?: boolean;
+  /** A book is open over the town. */
+  blocked?: boolean;
 }>();
 const emit = defineEmits<{
   board: [];
+  shown: [];
+  /** Leave for the helm with the chart open on this port. */
+  chart: [Town];
   cargo: [number];
   refit: [Refit[]];
   survey: [HullCondition];
@@ -167,14 +172,15 @@ async function save() {
 }
 </script>
 <template>
-  <div class="shore">
+  <div class="shore" :class="{ alongside: market }">
     <WalkablePort
+      v-if="!market"
       :name="town.name"
       :visitors="visitors"
       :owner="town.country"
       :muted="muted"
       :position="position"
-      :blocked="!!panel || !!draft || banking"
+      :blocked="!!panel || !!draft || banking || blocked"
       :reduced-motion="reduced"
       :preview="draft && preview"
       :look="draft ?? look"
@@ -184,6 +190,7 @@ async function save() {
       :environment="env"
       :harbour="{ sun, plan, utcNow, tour }"
       @mute="emit('mute')"
+      @shown="emit('shown')"
       @return-aboard="emit('board')"
       @move="move"
       @service="service"
@@ -191,6 +198,7 @@ async function save() {
       @cancel-edit="closeEditor"
     >
       <template #pin><TownPin :id="town.id" /></template>
+      <template v-if="!tour" #goal><slot name="goal" /></template>
       <template #bank
         ><button v-if="online && !sharedGuest && !tour" @click="notes?.open()">News &amp; notes</button>
         <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
@@ -248,6 +256,7 @@ async function save() {
         :online="online"
         :ship="tour ? undefined : ship"
         :store="store"
+        :show-on-chart="tour ? undefined : (place) => emit('chart', place)"
         @cargo="emit('cargo', $event)"
         @trading="ordering = $event"
       >
@@ -344,6 +353,20 @@ async function save() {
   --hud-gold: #ffda98;
   --hud-ink: #fff4d6;
   --hud-border: #b99661;
+}
+/* The market from the helm: the ship at her quay stays in view behind it. */
+.shore.alongside {
+  background: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: open-window 0.16s ease-out;
+  }
+  @keyframes open-window {
+    from {
+      opacity: 0.5;
+    }
+  }
 }
 dialog {
   background: #102633;

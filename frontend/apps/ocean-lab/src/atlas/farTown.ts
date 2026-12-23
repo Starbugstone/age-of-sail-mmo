@@ -3,17 +3,17 @@ import { districts } from '../port/district';
 import type { Town } from './chart';
 import silhouettes from './landmarkSilhouettes.json';
 import { roll } from './settlement';
+import { baysOf, facade, storey } from './facadePaint';
 import { traditions, pitch, storeys as regionalFloors } from './houseKit';
 import { gable, hip, slab } from './shoreArt';
 import { landmarks, terraceRise, townForm, townPalette } from './townForm';
-import { bankTone, districtExtent, roofTone, washTone } from './townStyles';
+import { bankTone, districtExtent, occlusion, roofTone, washTone } from './townStyles';
 
 /** The waterfront of a port too far off for its full model: the same quay, terraces and
  * monument in under two hundred boxes. The real waterfront takes its place at about 2.3 km. */
 export interface FarTown {
   id: string;
   walls: PackedMasonry;
-  windows: PackedMasonry;
 }
 
 interface Silhouette {
@@ -29,8 +29,7 @@ interface Silhouette {
 }
 
 export function farTown(town: Town): FarTown {
-  const m = new Masonry(),
-    glass = new Masonry();
+  const m = new Masonry();
   const form = townForm(town),
     p = townPalette(town, form.style),
     rise = terraceRise(form);
@@ -40,35 +39,39 @@ export function farTown(town: Town): FarTown {
     const r = roll(i, row, id);
     const t = traditions[form.style];
     w *= t.width;
-    const top = y + 3.1 * regionalFloors(t, storeys) + 1.2 * r,
+    const floors = regionalFloors(t, storeys),
+      top = y + storey * floors + 1.2 * r,
       shade = (0.8 + 0.2 * roll(row, i, id)) * washTone(id, x, z);
     const wall = p.plaster[Math.floor(r * 53) % p.plaster.length]!;
+    const flat = roll(i, row, id ^ 0x21) < p.flatRoof;
     m.place(x, z, 0.16 * (r - 0.5), () => {
-      slab(m, wall, 0, 0, w, depth, y - 0.5, top, shade);
-      if (roll(i, row, id ^ 0x21) < p.flatRoof) {
+      for (const face of [0, 1, 3])
+        m.place(0, 0, (face * Math.PI) / 2, () =>
+          facade(m, {
+            style: form.style,
+            color: wall,
+            shade,
+            half: (face % 2 ? depth : w) / 2,
+            out: -(face % 2 ? w : depth) / 2,
+            base: y,
+            top,
+            floors,
+            bays: baysOf(face % 2 ? depth : w),
+            key: [40 + 9 * i + face, 60 + 7 * row],
+            side: face !== 0,
+            foot: occlusion.foot,
+            eave: occlusion.eave,
+            lod: 1,
+          }),
+        );
+      if (flat) {
+        const a = w / 2,
+          b = depth / 2;
+        m.face(p.stone, [-a, top, -b], [a, top, -b], [a, top, b], [-a, top, b], shade);
         if (r > 0.5) slab(m, wall, w * 0.2, 0, w * 0.4, depth * 0.5, top, top + 2, shade);
       } else if (t.gable) gable(m, roofTone(p, id, x, z), wall, w, depth, top, pitch(t, depth, r), shade);
       else hip(m, roofTone(p, id, x, z), w, depth, top, pitch(t, depth, r), shade);
-      for (const u of t.sparse ? [0.14] : [-0.22, 0.22])
-        m.face(
-          p.shutter,
-          [u * w - 0.7, top - 2.4, -depth / 2 - 0.15],
-          [u * w + 0.7, top - 2.4, -depth / 2 - 0.15],
-          [u * w + 0.7, top - 0.9, -depth / 2 - 0.15],
-          [u * w - 0.7, top - 0.9, -depth / 2 - 0.15],
-        );
     });
-    if (r > 0.4)
-      slab(
-        glass,
-        0xfcbb69,
-        x + (r - 0.7) * w,
-        z - depth / 2 - 0.5,
-        1.5,
-        0.3,
-        y + 1 + (r > 0.7 ? 3 : 0),
-        y + 2.3 + (r > 0.7 ? 3 : 0),
-      );
   }
   slab(m, p.paving, 0, 17, halfWidth * 2, 44, -4.2, 0);
   const mark = landmarks[town.id];
@@ -130,5 +133,5 @@ export function farTown(town: Town): FarTown {
       base,
     );
   }
-  return { id: town.id, walls: Masonry.pack([m]), windows: Masonry.pack([glass]) };
+  return { id: town.id, walls: Masonry.pack([m]) };
 }

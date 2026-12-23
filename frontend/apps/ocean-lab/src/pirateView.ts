@@ -18,6 +18,7 @@ import { patrol, patrolPose, type Encounter, type TradeLabSave } from '@aos/trad
 import { createPirateFlag } from './pirateFlag';
 import { createHullOrnaments } from '@aos/ships';
 import { loadLabShip } from './modelAssets';
+import { corsair } from './atlas/livery';
 import { foundering, recoil, shock } from './battleStaging';
 import { createGunSmoke } from './gunSmoke';
 
@@ -27,8 +28,8 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
   const pirate = await loadLabShip(scene, {
     id,
     instanceId: 'red-kestrel',
-    redOchreSails: true,
-    shaderLanterns: true,
+    rig: 'xebec',
+    livery: corsair,
     assetBaseUrl,
   });
   const colours = createPirateFlag(pirate);

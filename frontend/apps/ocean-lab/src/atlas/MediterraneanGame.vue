@@ -37,12 +37,16 @@ import { appearance, dock, dockingAdvice } from './harbour';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
-import { helmActions, quayAdvice, type HelmActionKind } from './helmActions';
+import { quayAdvice, type HelmActionKind } from './helmActions';
+import { useSeaFlow } from './useSeaFlow';
+import { useVeil } from './useVeil';
+import VoyageHint from './VoyageHint.vue';
 import { boundFor, remainingM } from './bound';
 import { learnPrices } from './soloBook';
 import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
-const ShoreVisit = defineAsyncComponent(() => import('./ShoreVisit.vue'));
+const loadShore = () => import('./ShoreVisit.vue');
+const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const WorldAtlas = defineAsyncComponent(() => import('./WorldAtlas.vue'));
 import { arrivalTimes, duration } from './arrival';
@@ -61,6 +65,9 @@ import SailingInstruments from './SailingInstruments.vue';
 import MobileTools from './MobileTools.vue';
 import SeaToolbar from './SeaToolbar.vue';
 import TownPin from './TownPin.vue';
+import { useCaptainLog } from './captainLog/useCaptainLog';
+import QuestTracker from './captainLog/QuestTracker.vue';
+import LogMoment from './captainLog/LogMoment.vue';
 import { coordinates, draw, prepareChart, type Town } from './chart';
 import { distance } from './geography';
 import { loadLater } from './later';
@@ -82,6 +89,7 @@ import {
 } from './marketMoves';
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const MarketMovesDialog = defineAsyncComponent(() => import('./MarketMovesDialog.vue'));
+const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
 import {
   NAMEPLATE_FILTERS,
   NAMEPLATE_FILTER_LABELS,
@@ -311,6 +319,21 @@ function dress(next: CaptainLook) {
   look.value = next;
   game?.dress(next);
 }
+const captainLog = useCaptainLog({
+  online: services,
+  captain: identity?.kind === 'captain' ? identity.captainId : null,
+  store,
+  settings: capturing ? memoryStore() : browserStore(),
+  ship,
+  docked,
+});
+const { log: logged, goal: quest, news: logNews, loaded: logLoaded, failure: logFailure } = captainLog;
+const logOpen = ref(false);
+function openLog() {
+  game?.steer(0);
+  if (menu.value) closeMenu();
+  logOpen.value = true;
+}
 const inventoryOpen = ref(false);
 function openInventory() {
   game?.steer(0);
@@ -325,7 +348,8 @@ function openBook() {
 }
 /** The windows opened from the sea view. Under one, the helm's own keys rest. */
 const windowOpen = computed(
-  () => contactsOpen.value || inventoryOpen.value || bookOpen.value || movesOpen.value || provisions.value,
+  () =>
+    contactsOpen.value || inventoryOpen.value || bookOpen.value || movesOpen.value || provisions.value || logOpen.value,
 );
 const bookOwner = { online: services, sharedSea: online, store };
 const contactsOpen = ref(false),
@@ -371,12 +395,24 @@ function rowClear() {
   menu.value = false;
   game?.recover();
 }
-const quickActions = computed(() =>
-  !menu.value && ship.value ? helmActions(ship.value, { docked: Boolean(docked.value), docking: docking.value }) : [],
-);
+const flow = useSeaFlow({
+  ship,
+  docked: computed(() => !!docked.value),
+  docking,
+  onChart: chart,
+  game: () => game,
+  dock: async () => {
+    if (town.value) await land(town.value);
+  },
+});
+const quickActions = computed(() => (menu.value ? [] : flow.actions.value));
 function runQuickAction(kind: HelmActionKind) {
-  if (kind === 'dock') {
-    if (town.value) void land(town.value);
+  if (kind === 'dock' || kind === 'market') {
+    if (town.value) void land(town.value, undefined, kind === 'market');
+  } else if (kind === 'moor' || kind === 'net') {
+    flow.give(kind);
+  } else if (kind === 'course') {
+    void flow.resume();
   } else if (kind === 'outpost') {
     void lieOff();
   } else if (kind === 'fish') {
@@ -391,6 +427,14 @@ function board() {
   ashore.value = undefined;
   game?.visit();
   canvas.focus();
+}
+const veil = useVeil();
+let townShown: (() => void) | undefined;
+/** From town back to the helm. The market opened from the helm has no town to leave. */
+async function leaveShore(chartAt?: Town) {
+  if (ashore.value?.market) board();
+  else await veil.across(board);
+  if (chartAt) compareCourse(chartAt.id);
 }
 function undock() {
   docked.value = undefined;
@@ -435,9 +479,18 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
       docking.value = false;
     }
   }
-  ashore.value = { town: place, preview, bookChange, market };
-  game.visit(online && docked.value?.id === place.id ? place.id : undefined);
-  game.walk(berth);
+  const goAshore = () => {
+    ashore.value = { town: place, preview, bookChange, market };
+    game?.visit(online && docked.value?.id === place.id ? place.id : undefined);
+    game?.walk(berth);
+  };
+  if (market) goAshore();
+  else
+    await veil.across(() => {
+      const shown = new Promise<void>((resolve) => (townShown = resolve));
+      goAshore();
+      return shown;
+    }, loadShore());
 }
 /** Dock at the nearest outpost and open the boat's errand. The ship stays on the water where she stopped. */
 async function lieOff() {
@@ -514,6 +567,11 @@ async function plot(p: Vec2, append = false) {
   if (docked.value) undock();
   await game?.plot(p, append);
 }
+/** The log can be read on the quay too, and a course from there boards the ship first. */
+async function sailFor(p: Vec2) {
+  if (ashore.value) await leaveShore();
+  await plot(p);
+}
 const hideHint = ref(false);
 let hintTimer = 0;
 function key(e: KeyboardEvent) {
@@ -544,9 +602,11 @@ function key(e: KeyboardEvent) {
       ? openInventory
       : pressed(e, 'KeyB')
         ? openBook
-        : pressed(e, 'KeyN') && !docked.value
-          ? () => selectShip(null)
-          : undefined;
+        : pressed(e, 'KeyL')
+          ? openLog
+          : pressed(e, 'KeyN') && !docked.value
+            ? () => selectShip(null)
+            : undefined;
     if (open) {
       e.preventDefault();
       open();
@@ -652,6 +712,7 @@ watch(
       inventoryOpen.value =
       movesOpen.value =
       bookOpen.value =
+      logOpen.value =
       helmMinimized.value =
       hide.value =
         false;
@@ -704,6 +765,7 @@ onMounted(async () => {
           reputation.sync(value);
           toll.sync(patrol);
         },
+        look: captainLog.look,
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         course: (legs, message, picks) => {
@@ -713,6 +775,10 @@ onMounted(async () => {
         chart: () => toggleChart(),
         selectShip,
         atHelm,
+        looking: () => ({
+          quay: docked.value && ('landing' in docked.value ? docked.value.landing : docked.value.pos),
+          ship: contactsOpen.value ? (selectedShip.value ?? undefined) : undefined,
+        }),
         covered: () => chart.value || settings.value || inventoryOpen.value || provisions.value || !!ashore.value,
         hidden: () => hide.value,
         fail: (text) => (error.value = text),
@@ -786,14 +852,21 @@ onBeforeUnmount(() => {
       :quality="quality === 'auto' ? recommendation : quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
-      @board="board"
+      :blocked="logOpen"
+      @shown="townShown?.()"
+      @board="leaveShore()"
+      @chart="leaveShore"
       @cargo="cargo"
       @refit="game.refit"
       @survey="game.survey"
       @move="game.walk"
       @dress="dress"
       @mute="changeSound({ muted: !sound.muted })"
-    />
+    >
+      <template #goal>
+        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog" />
+      </template>
+    </ShoreVisit>
     <template v-else-if="!chart && !hide">
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
       <MobileTools
@@ -877,6 +950,7 @@ onBeforeUnmount(() => {
           @cargo="openInventory"
           @ships="selectShip(null)"
           @book="openBook"
+          @log="openLog"
         />
         <section v-show="compact ? menu : seaNotes" class="location plaque">
           <template v-if="compact">
@@ -888,6 +962,7 @@ onBeforeUnmount(() => {
             <button aria-haspopup="dialog" data-testid="open-book" @click="openBook">
               Market book<template v-if="pending.length"> · {{ pending.length }} new</template>
             </button>
+            <button aria-haspopup="dialog" @click="openLog">Captain’s log</button>
             <template v-if="!docked && !ship.anchored">
               <button @click="plotBank">Fishing ground · {{ range(ship.bank.range) }}</button>
               <button v-if="ship.offshoreBank.id !== ship.bank.id" @click="plotOffshore">
@@ -942,6 +1017,17 @@ onBeforeUnmount(() => {
           <button aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
             {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" aria-hidden="true">M</kbd>
           </button>
+        </div>
+        <div v-if="!compact || !menu" id="quest-slot" class="quest-slot">
+          <QuestTracker
+            v-if="quest && logLoaded && !minimized && !combatHud && !showDuel && !demand"
+            :goal="quest"
+            :log="logged"
+            :ship="ship"
+            :compact="compact"
+            @open="openLog"
+            @course="plot"
+          />
         </div>
         <SailingInstruments
           ref="instruments"
@@ -1036,6 +1122,8 @@ onBeforeUnmount(() => {
         @invite="duel.invite"
         @pursuit="duel.pursuit"
         @news="seaNews.push($event)"
+        @hailed="captainLog.hailed"
+        @look="selectedShip = $event"
         @close="contactsOpen = false"
         @follow="game?.escort($event)"
         @stop="game?.cancel()"
@@ -1093,6 +1181,14 @@ onBeforeUnmount(() => {
       </div>
       <div id="duel-notices"></div>
       <div class="helm-stack">
+        <VoyageHint
+          v-if="!menu && !combatHud && !showDuel && !windowOpen && !minimized"
+          class="hint"
+          :ship="ship"
+          :docked="!!docked"
+          :store="store"
+          :canvas="canvas"
+        />
         <Teleport
           v-if="showDuel && challenge && !menu && !windowOpen && !settings"
           to="#duel-notices"
@@ -1147,7 +1243,7 @@ onBeforeUnmount(() => {
             @click="runQuickAction(action.kind)"
           >
             <svg
-              v-if="action.kind === 'dock' || action.kind === 'outpost'"
+              v-if="action.kind === 'dock' || action.kind === 'outpost' || action.kind === 'moor'"
               width="16"
               height="16"
               viewBox="0 0 16 16"
@@ -1162,7 +1258,21 @@ onBeforeUnmount(() => {
               <path d="M8 4.8v8.4M5 7h6M3.5 10.5a4.5 4.5 0 0 0 9 0" />
             </svg>
             <svg
-              v-else-if="action.kind === 'fish'"
+              v-else-if="action.kind === 'market'"
+              width="16"
+              height="16"
+              viewBox="0 0 16 16"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 2v11.5M5 13.5h6M2.5 4h11M3.7 4.2 1.6 9h4.2ZM12.3 4.2 10.2 9h4.2Z" />
+            </svg>
+            <svg
+              v-else-if="action.kind === 'fish' || action.kind === 'net'"
               width="16"
               height="16"
               viewBox="0 0 16 16"
@@ -1329,6 +1439,7 @@ onBeforeUnmount(() => {
       @close="provisions = false"
       @cargo="cargo"
     />
+    <div class="veil" :class="{ drawn: veil.drawn.value }" aria-hidden="true"></div>
     <p v-if="hide && hideHint" class="plaque hide-hint" role="status">Controls hidden · press H to show them</p>
     <WorldAtlas
       v-if="chart && ship"
@@ -1354,6 +1465,21 @@ onBeforeUnmount(() => {
       @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="cargo"
     />
+    <CaptainLog
+      v-if="logOpen && ship"
+      :log="logged"
+      :ship="ship"
+      :goal="quest"
+      :online="services"
+      :name="identity?.kind === 'captain' ? identity.displayName : undefined"
+      :loaded="logLoaded"
+      :failure="logFailure"
+      @close="logOpen = false"
+      @choose="captainLog.choose"
+      @course="sailFor"
+      @retry="captainLog.fetchLog"
+    />
+    <LogMoment v-if="logNews[0] && !combatHud && !hide" :moment="logNews[0]" @told="captainLog.told" />
     <FleetStanding
       v-if="ship && !hide"
       :score="reputation.standing.value?.reputation"
@@ -1368,6 +1494,20 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
+.veil {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: #0a1c26;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.42s ease-out;
+}
+.veil.drawn {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity 0.14s linear;
+}
 .toll {
   width: min(24rem, 92vw);
   box-sizing: border-box;
@@ -1588,6 +1728,22 @@ kbd {
     sans-serif;
   opacity: 0.62;
 }
+.quest-slot {
+  position: absolute;
+  top: 214px;
+  right: 1em;
+  width: 250px;
+}
+/* On a phone it is one line under the captain's standing, beside the compass. */
+.compact .quest-slot {
+  top: 58px;
+  right: 6px;
+  width: auto;
+  max-width: min(300px, 100% - 92px);
+}
+.quest-slot:empty {
+  display: none;
+}
 .hide-hint {
   bottom: 1em;
   left: 50%;
@@ -1769,6 +1925,15 @@ button[aria-pressed='true'] {
   grid-template-rows: 1fr auto auto;
   justify-items: center;
   gap: 6px;
+}
+/* A tablet on its side has its thumb controls in two pods: the hint stands under the gold actions. */
+@media (orientation: landscape) and (min-width: 540px) {
+  .sailing.compact .hint {
+    position: absolute;
+    top: calc(var(--standing-room, 12px) + 60px);
+    left: 50%;
+    transform: translateX(-50%);
+  }
 }
 @media (max-width: 355px) {
   .sailing.compact.hunting .orders button.heave-to {
