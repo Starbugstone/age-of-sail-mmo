@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { foodJournal, foodNewsKey } from './foodNews';
 import { useChallengeWarning, useToll } from './useToll';
-import FleetBank from './FleetBank.vue';
 import terms from '@shared/data/economy/factions.json';
 import bank from '@shared/data/economy/bank.json';
 import {
@@ -32,7 +31,6 @@ import { usePurse } from './usePurse';
 import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
-import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
@@ -48,7 +46,11 @@ import { berth } from '../port/paths';
 const loadShore = () => twice(() => import('./ShoreVisit.vue'));
 const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
-const WorldAtlas = defineAsyncComponent(() => import('./WorldAtlas.vue'));
+const loadAtlas = () => twice(() => import('./WorldAtlas.vue'));
+const WorldAtlas = defineAsyncComponent(loadAtlas);
+const FleetBank = defineAsyncComponent(() => twice(() => import('./FleetBank.vue')));
+const SeaInventory = defineAsyncComponent(() => twice(() => import('./SeaInventory.vue')));
+const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
 import { maxHull } from './repairs';
@@ -78,10 +80,10 @@ import LogMoment from './captainLog/LogMoment.vue';
 import type { LogPage } from './captainLog/logPages';
 import { useCompany } from './company/useCompany';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
-import TavernTable from './company/TavernTable.vue';
-import { coordinates, draw, prepareChart, type Town } from './chart';
+import { coordinates, drawInset, type Town } from './chart';
+import { useLateChart } from './useLateChart';
 import { distance } from './geography';
-import { loadLater, twice } from './later';
+import { idle, loadLater, twice } from './later';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
@@ -238,8 +240,7 @@ async function openMenu(wind = false) {
   menu.value = true;
   await nextTick();
   menuButton.value?.focus({ preventScroll: true });
-  if (inset.value && insetView.value && ship.value)
-    draw(inset.value, insetView.value, undefined, false, ship.value, true);
+  if (inset.value && insetView.value && ship.value) drawInset(inset.value, insetView.value, ship.value);
   if (!tools.value) return;
   tools.value.scrollTop = 0;
   if (wind) tools.value.querySelector('.conditions')?.scrollIntoView({ block: 'start' });
@@ -399,9 +400,12 @@ watch(ship, () => void purse.check(), { once: true });
 watch(
   () => ship.value?.ready || undefined,
   () =>
-    void loadLater()
-      .then(() => prepareChart(ship.value?.pos))
-      .catch(() => undefined),
+    // The chart is engraved on a worker, so it does not wait behind the other parts.
+    void idle()
+      .then(() => import('./chartDraw'))
+      .then(({ prepareChart }) => prepareChart(ship.value?.pos))
+      .catch(() => undefined)
+      .then(() => loadLater()),
   { once: true },
 );
 // Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.
@@ -624,9 +628,13 @@ watch(ship, (now, old) => {
   }
 });
 const atlas = ref<{ back(): boolean }>();
+const lateChart = useLateChart(loadAtlas, () => {
+  if (!chart.value) toggleChart();
+});
 function toggleChart() {
   if (!ship.value?.ready || ashore.value || docking.value || windowOpen.value) return;
   menu.value = false;
+  if (!chart.value && !lateChart.ready()) return;
   chart.value = !chart.value;
   if (!chart.value) {
     game?.abortPlot();
@@ -906,7 +914,7 @@ onMounted(async () => {
 watchEffect(
   () => {
     if (expanded.value && !chart.value && inset.value && insetView.value && ship.value)
-      draw(inset.value, insetView.value, undefined, false, ship.value, true);
+      drawInset(inset.value, insetView.value, ship.value);
   },
   { flush: 'post' },
 );
@@ -1528,6 +1536,9 @@ onBeforeUnmount(() => {
     />
     <div class="veil" :class="{ drawn: veil.drawn.value }" aria-hidden="true"></div>
     <p v-if="hide && hideHint" class="plaque hide-hint" role="status">Controls hidden · press H to show them</p>
+    <p v-if="lateChart.notice.value && !hide" class="plaque hide-hint late-chart" role="status">
+      {{ lateChart.notice.value }}
+    </p>
     <WorldAtlas
       v-if="chart && ship"
       ref="atlas"
@@ -1545,6 +1556,8 @@ onBeforeUnmount(() => {
       :store="store"
       :utc-now="game?.utcNow"
       :focus="chartFocus"
+      :goal="logLoaded ? quest : undefined"
+      :log="logged"
       @close="toggleChart()"
       @ashore="land"
       @depart="depart"
@@ -1861,6 +1874,14 @@ small {
   padding: 0.5em 1em;
   transform: translateX(-50%);
   pointer-events: none;
+}
+/* Over open sky, clear of the helm and the plaques on every layout. */
+.late-chart {
+  top: 32%;
+  bottom: auto;
+  box-sizing: border-box;
+  width: max-content;
+  max-width: calc(100% - 2em);
 }
 .conditions {
   bottom: 1em;

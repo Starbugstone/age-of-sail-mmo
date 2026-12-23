@@ -1,7 +1,7 @@
 import type { Vec2, WorldQuery } from '@aos/contracts';
 import movement from '@shared/data/sailing/movement.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
-import atlas from '@shared/data/world/mediterranean/atlas.json';
+import { towns } from '@shared/data/world/mediterranean/atlas.json';
 
 export const { bounds, spawn } = manifest;
 export function inChart(x: number, z: number) {
@@ -9,7 +9,7 @@ export function inChart(x: number, z: number) {
   return x >= bounds.minX + m && x <= bounds.maxX - m && z >= bounds.minZ + m && z <= bounds.maxZ - m;
 }
 export const distance = (a: Vec2, b: Vec2) => Math.hypot(a.x - b.x, a.z - b.z);
-export const ports = atlas.towns.map((town) => {
+export const ports = towns.map((town) => {
   const { landing: a, approach: b } = town;
   return { town, x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, headingRad: Math.atan2(a.x - b.x, a.z - b.z) };
 });

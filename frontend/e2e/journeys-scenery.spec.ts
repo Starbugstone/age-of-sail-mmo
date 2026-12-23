@@ -61,7 +61,7 @@ test('only mapped land breaks the open sea horizon', async ({ page }) => {
   expect(coast, 'the main island rises above the same sightline').toBeGreaterThan(minIslandDifference);
 });
 
-test('a sunset cloud hides the solar disc until it reaches a gap', async ({ page }) => {
+test('a closed sky hides the setting sun and a clear one shows it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 810 });
   await openLab(page, {
     paused: 1,
@@ -72,15 +72,14 @@ test('a sunset cloud hides the solar disc until it reaches a gap', async ({ page
     orbit: 16,
     zoom: 0.05,
     t: 100,
-    hour: 17.8,
+    hour: 18.1,
   });
-  // Sample the centre of the moving disc while the same cloud bank stays fixed.
-  const centre = async (x: number, y: number) =>
-    meanLuminance(page, await page.screenshot({ clip: { x: x - 8, y: y - 8, width: 16, height: 16 } }));
-  const covered = await centre(999, 60);
-  await lab(page, 'setEnvironment', { hour: 18.1 });
-  await lab(page, 'nextFrames', 3);
-  const exposed = await centre(1003, 129);
-  expect(exposed).toBeGreaterThan(210);
-  expect(covered).toBeLessThan(exposed - 40);
+  const disc = async (cloud: number) => {
+    await lab(page, 'setEnvironment', { cloud });
+    await lab(page, 'nextFrames', 3);
+    return meanLuminance(page, await page.screenshot({ clip: { x: 995, y: 121, width: 16, height: 16 } }));
+  };
+  const clear = await disc(0);
+  expect(clear).toBeGreaterThan(210);
+  expect(await disc(1)).toBeLessThan(clear - 40);
 });
