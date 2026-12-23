@@ -11,6 +11,13 @@ const SHOWN_MS = { goal: 5600, title: 6500, found: 4200 };
 const slip = ref<HTMLElement>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** Where the slip ends, so notices of the game stand under it (standingRoom.css). */
+const root = document.documentElement.style;
+function makeRoom(el?: HTMLElement) {
+  if (el) root.setProperty('--slip-end', el.offsetTop + el.offsetHeight + 'px');
+  else root.removeProperty('--slip-end');
+}
+
 /** Shown again each time, so it stays above a market or book opened since. */
 async function show() {
   clearTimeout(timer);
@@ -18,10 +25,14 @@ async function show() {
   await nextTick();
   if (slip.value?.matches(':popover-open')) slip.value.hidePopover();
   slip.value?.showPopover();
+  makeRoom(slip.value);
 }
 onMounted(show);
 watch(() => props.moment, show);
-onBeforeUnmount(() => clearTimeout(timer));
+onBeforeUnmount(() => {
+  clearTimeout(timer);
+  makeRoom();
+});
 </script>
 
 <template>
@@ -155,6 +166,17 @@ b small {
 @media (min-width: 721px) and (min-height: 521px) {
   .slip {
     top: calc(var(--safe-top, 0px) + 74px);
+  }
+}
+/* A narrower window: under the captain's plate, and on a short one under the goal beside the chart. */
+@media (min-width: 721px) and (max-width: 1180px) and (min-height: 521px) {
+  .slip {
+    top: calc(var(--safe-top, 0px) + 126px);
+  }
+}
+@media (min-width: 721px) and (max-width: 1180px) and (min-height: 521px) and (max-height: 660px) {
+  .slip {
+    top: calc(var(--safe-top, 0px) + 214px);
   }
 }
 @keyframes unroll {
