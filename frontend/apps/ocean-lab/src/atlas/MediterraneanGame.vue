@@ -75,7 +75,7 @@ import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import LogMoment from './captainLog/LogMoment.vue';
-import { coordinates, draw, prepareChart, type Town } from './chart';
+import { coordinates, drawInset, prepareChart, type Town } from './chart';
 import { distance } from './geography';
 import { loadLater } from './later';
 import { headingDeg } from '../multiplayer/intent';
@@ -235,7 +235,7 @@ async function openMenu(wind = false) {
   await nextTick();
   menuButton.value?.focus({ preventScroll: true });
   if (inset.value && insetView.value && ship.value)
-    draw(inset.value, insetView.value, undefined, false, ship.value, true);
+    drawInset(inset.value, insetView.value, ship.value);
   if (!tools.value) return;
   tools.value.scrollTop = 0;
   if (wind) tools.value.querySelector('.conditions')?.scrollIntoView({ block: 'start' });
@@ -854,7 +854,7 @@ onMounted(async () => {
 watchEffect(
   () => {
     if (expanded.value && !chart.value && inset.value && insetView.value && ship.value)
-      draw(inset.value, insetView.value, undefined, false, ship.value, true);
+      drawInset(inset.value, insetView.value, ship.value);
   },
   { flush: 'post' },
 );
@@ -1484,6 +1484,8 @@ onBeforeUnmount(() => {
       :store="store"
       :utc-now="game?.utcNow"
       :focus="chartFocus"
+      :goal="logLoaded ? quest : undefined"
+      :log="logged"
       @close="toggleChart()"
       @ashore="land"
       @depart="depart"

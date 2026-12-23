@@ -13,6 +13,7 @@ import {
 } from 'vue';
 import { type EnvironmentState, type Vec2, msToKnots, clamp } from '@aos/contracts';
 import type { KrakenWindow } from '@aos/net-sync';
+import { UiIcon } from '@aos/ui';
 import {
   panChart,
   transformChart,
@@ -49,8 +50,12 @@ import { chartMarker } from './chartMarker';
 import { arrivalTimes, duration, type Passage } from './arrival';
 import { landmarks } from './town';
 import bank from '@shared/data/economy/bank.json';
-import { profile, commodities } from './markets';
+import { profile, commodities, soloInventory } from './markets';
 import { distance } from './geography';
+import { easedView, Glide } from './chartMotion';
+import { sales, saleOf } from './chartSales';
+import { nextStep, type Step, type Bearings } from './captainLog/logGuide';
+import type { Goal, LogState } from './captainLog/logRules';
 import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
@@ -103,7 +108,7 @@ const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
 const props = withDefaults(
   defineProps<{
     compact?: boolean;
-    ship?: ShipMark;
+    ship?: ShipMark & Partial<Bearings>;
     passage?: Passage;
     utcNow?: () => number;
     online?: boolean;
@@ -117,6 +122,9 @@ const props = withDefaults(
     offlineStatus?: string;
     /** Town id to open on, for Compare course from the market moves feed. */
     focus?: string;
+    /** The goal in hand and the log it is measured by. */
+    goal?: Goal;
+    log?: LogState;
   }>(),
   {
     compact: false,
@@ -132,6 +140,8 @@ const props = withDefaults(
     voyageSeconds: null,
     offlineStatus: '',
     focus: undefined,
+    goal: undefined,
+    log: undefined,
   },
 );
 const knowledge = shallowRef<MarketBook>();
@@ -166,10 +176,19 @@ const layers = ref<Layers>({
   villages: false,
   sites: false,
   sights: true,
+  ships: true,
+  goal: true,
 });
 const layersOpen = ref(false);
-const portMark = (id: string) =>
-  knowledge.value && layers.value.prices ? marketMark(knowledge.value, id, product.value) : undefined;
+/** What the hold, or the good being looked for, fetches in each port with known prices. */
+const fetched = computed(() =>
+  sales(knowledge.value, props.online ? {} : soloInventory(props.store).hold, product.value),
+);
+const portMark = (id: string) => {
+  if (!knowledge.value || !layers.value.prices) return;
+  const sale = saleOf(fetched.value, id);
+  return { color: marketMark(knowledge.value, id, product.value).color, ...(sale ? { sale } : {}) };
+};
 /** "Prices 2 h ago · seen in port", or nothing for a port the captain knows nothing about. */
 function priceNews(id: string) {
   const entry = knowledge.value?.entries[id];
@@ -223,7 +242,13 @@ function refreshArrivals() {
 }
 const lane = computed(() => (town.value ? arrivalHint(arrivals.value, town.value) : undefined));
 const view = shallowRef<ChartView>({ center: { x: 0, z: 0 }, spanM: 4000000, rotationRad: 0 });
-const scale = computed(() => chartScale(view.value.spanM));
+/**
+ * What the last frame drew: the marks over the canvas follow it, so they never run ahead of the coast.
+ * `view` is where the captain asked to be, at once; the drawing eases there.
+ */
+const seen = shallowRef({ view: view.value, w: 0, h: 0, labels: [] as LabelBox[], grounds: [] as FishingMark[] });
+const project = (p: Vec2) => worldToCanvas(p, seen.value.view, seen.value.w, seen.value.h);
+const scale = computed(() => chartScale(seen.value.view.spanM));
 const visiting = ref(false);
 /** Which ports the directory lists. */
 const lists = {
@@ -234,7 +259,8 @@ const lists = {
   landmarks: 'Ports with a landmark',
 } as const;
 const only = ref<keyof typeof lists>('all');
-const pageSize = ref(60);
+/** A screenful first, so that the chart opens at once; the rest of the page follows when the sheet is up. */
+const pageSize = ref(14);
 const product = ref('');
 // Keep a stable list under the pointer while the ship moves between HUD samples.
 const reference = shallowRef({ ...(props.ship?.pos ?? view.value.center) });
@@ -280,23 +306,21 @@ const pin = computed(() => book.pins.value.find((p) => p.id === pinId.value));
 const freePin = computed(() => (pin.value && !pin.value.port ? { x: pin.value.x, z: pin.value.z } : undefined));
 /** The pin removed last, until the next pin action: Undo puts it back. */
 const removed = shallowRef<ChartPin>();
-const size = shallowRef({ w: 0, h: 0 });
-const labels = shallowRef<LabelBox[]>([]);
 const hunt = computed(() => huntNotice(props.krakenWindow, props.krakenNowMs));
 const seaMark = computed(() => {
   if (!hunt.value) return null;
-  const { w, h } = size.value;
+  const { w, h, labels, view: at } = seen.value;
   const { area } = hunt.value;
-  return huntMark(worldToCanvas(area, view.value, w, h), (w * area.radiusM) / view.value.spanM, w, h, labels.value);
+  return huntMark(project(area), (w * area.radiusM) / at.spanM, w, h, labels);
 });
 const foodMarks = computed(() => {
-  const { w, h } = size.value;
+  const { w, h } = seen.value;
   if (!w || !h || placing.value || !layers.value.food) return [];
   return [...foodReports.value].flatMap(([id, { label, age }]) => {
     const place = towns.find((t) => t.id === id);
     if (!place) return [];
-    const { x, y } = worldToCanvas(place.pos, view.value, w, h);
-    const showAge = town.value === place || view.value.spanM < 250000;
+    const { x, y } = project(place.pos);
+    const showAge = town.value === place || seen.value.view.spanM < 250000;
     const inset = showAge ? 52 : 15;
     return x < 0 || x > w || y < 0 || y > h
       ? []
@@ -320,23 +344,15 @@ function outpostNeeds(id: string) {
     : undefined;
 }
 const sights = computed(() => {
-  const { w, h } = size.value;
+  const { w, h } = seen.value;
   if (!layers.value.sights || placing.value) return [];
-  return sightMarks(
-    view.value.spanM,
-    w,
-    h,
-    (p) => worldToCanvas(p, view.value, w, h),
-    labels.value,
-    sight.value?.id,
-    outpostNeeds,
-  );
+  return sightMarks(seen.value.view.spanM, w, h, project, seen.value.labels, sight.value?.id, outpostNeeds);
 });
-const pinSize = computed(() => pinScale(view.value.spanM));
+const pinSize = computed(() => pinScale(seen.value.view.spanM));
 const marks = computed(() => {
-  const { w, h } = size.value;
+  const { w, h } = seen.value;
   if (!layers.value.pins || !w || !h) return [];
-  return layoutPins(book.pins.value, (p) => worldToCanvas(p, view.value, w, h), w, h, view.value.spanM, pinId.value);
+  return layoutPins(book.pins.value, project, w, h, seen.value.view.spanM, pinId.value);
 });
 const townPins = computed(() => {
   const byTown = new Map<string, ChartPin[]>();
@@ -442,7 +458,7 @@ function restorePin() {
 function zoomPins(mark: PinMark) {
   const xs = mark.pins.map((p) => p.x);
   const zs = mark.pins.map((p) => p.z);
-  const aspect = size.value.w / Math.max(1, size.value.h);
+  const aspect = seen.value.w / Math.max(1, seen.value.h);
   const extent = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...zs) - Math.min(...zs)) * aspect);
   clearSelection();
   move(mark.at, Math.max(8000, Math.min(view.value.spanM / 4, extent * 2.5)));
@@ -457,16 +473,20 @@ function cancelPlacing(e: KeyboardEvent) {
   e.stopPropagation();
   placing.value = false;
 }
-const filtered = computed(() =>
-  matchingPorts(nearest.value, search.value, product.value).filter(
+const filtered = computed(() => {
+  const key = normal(search.value.trim());
+  const begins = (name: string) => normal(name).startsWith(key);
+  const found = matchingPorts(nearest.value, search.value, product.value).filter(
     ({ town }) =>
       only.value === 'all' ||
       (only.value === 'known' && !!knowledge.value?.entries[town.id]) ||
       (only.value === 'food' && foodReports.value.has(town.id)) ||
       (only.value === 'villages' && town.rank === 4) ||
       (only.value === 'landmarks' && !!landmarks[town.id]),
-  ),
-);
+  );
+  // A name that begins as typed comes before one that only contains it, or that answers by another name.
+  return key ? found.sort((a, b) => Number(begins(b.town.name)) - Number(begins(a.town.name))) : found;
+});
 watch([product, search, only], () => {
   pageSize.value = 60;
 });
@@ -542,19 +562,48 @@ function findHunt() {
   });
 }
 /** The pointed-at place, drawn as a ring until the captain sails or looks elsewhere. */
-const spotMark = computed(() => {
-  const { w, h } = size.value;
-  if (!spot.value || spot.value.sight || !w || !h) return null;
-  return worldToCanvas(spot.value, view.value, w, h);
+const spotMark = computed(() => (spot.value && !spot.value.sight && seen.value.w ? project(spot.value) : null));
+/** The next step of the goal in hand, when it has a place. */
+const step = shallowRef<Step>();
+watch(
+  [() => props.goal, () => props.log, reference],
+  () => {
+    step.value =
+      props.goal && props.log && props.ship
+        ? nextStep(props.goal, props.log, props.ship as ShipMark & Bearings)
+        : undefined;
+  },
+  { immediate: true },
+);
+const goalMark = computed(() => {
+  const place = step.value?.place;
+  const { w, h } = seen.value;
+  if (!place || !w || placing.value || !layers.value.goal) return;
+  const { x, y } = project(place.at);
+  return x < 0 || y < 0 || x > w || y > h ? undefined : { x, y };
+});
+function showGoal() {
+  const place = step.value?.place;
+  if (!place) return;
+  const port = portAt(place.at);
+  if (port) select(port);
+  else {
+    chooseSpot(place.at, place.name, step.value!.text);
+    move(place.at, Math.min(190000, view.value.spanM));
+  }
+}
+const points = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+const wind = computed(() => {
+  const { windFromRad: from, windSpeedMs } = props.ship ?? {};
+  if (from === undefined || windSpeedMs === undefined) return;
+  const point = points[((Math.round((from * 8) / Math.PI) % 16) + 16) % 16];
+  return { turn: from + Math.PI, text: point + ' ' + Math.round(msToKnots(windSpeedMs)) + ' kn' };
 });
 const nearTown = computed(() => (town.value || !chosen.value ? undefined : townNear(point.value)));
 const legEstimate = (p: Vec2) => (props.passage ? duration(arrivalTimes(props.passage, [p])[0]!) : undefined);
 const berth = computed(() => (town.value ? coordinates(waterfront(town.value)) : null));
 const geo = computed(() => coordinates(point.value));
-const grounds = shallowRef<FishingMark[]>([]);
-function setGrounds(marks: FishingMark[]) {
-  grounds.value = marks;
-}
+const grounds = computed(() => seen.value.grounds);
 const portNames = new Map(towns.map((t) => [t.id, t.name]));
 function formatSize(m: number) {
   return m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
@@ -572,8 +621,9 @@ function fishingTitle(mark: FishingMark) {
 function markBadge(mark: FishingMark) {
   if (mark.count > 1) return String(mark.count);
   const b = mark.bank;
-  if (!b.offshore) return view.value.spanM <= 50000 ? 'Reef' : '';
-  if (view.value.spanM <= 140000) return b.name;
+  const { spanM } = seen.value.view;
+  if (!b.offshore) return spanM <= 50000 ? 'Reef' : '';
+  if (spanM <= 140000) return b.name;
   switch (b.kind) {
     case 'shoal':
       return mark.bout ? 'Shoal · Boil' : 'Shoal';
@@ -619,8 +669,6 @@ function findOffshore() {
   canvas.value?.focus();
 }
 const observer = new ResizeObserver(() => {
-  const el = canvas.value;
-  if (el) size.value = { w: el.clientWidth, h: el.clientHeight };
   if (full) fit();
   else paint();
 });
@@ -628,30 +676,49 @@ let full = true,
   frame = 0,
   zoomEnd = 0,
   hits: Hit[] = [];
+/** The drawing on its way to `view`, or nothing once it is there. */
+let easing: { from: ChartView; since: number } | undefined;
+const still = matchMedia('(prefers-reduced-motion: reduce)');
+const easeMs = 190;
+/** Where the drawing is now: the eased place on the way to `view`. */
+function drawn() {
+  if (!easing) return view.value;
+  const t = (performance.now() - easing.since) / easeMs;
+  if (t >= 1) easing = undefined;
+  return easing ? easedView(easing.from, view.value, Math.max(0, t)) : view.value;
+}
+/** Sends the drawing to `view` over a few frames, from wherever it is. A long way off it arrives at once. */
+function ease(from: ChartView) {
+  const to = view.value;
+  const near =
+    Math.hypot(to.center.x - from.center.x, to.center.z - from.center.z) < 1.5 * Math.max(from.spanM, to.spanM);
+  easing = near && seen.value.w && !still.matches ? { from, since: performance.now() } : undefined;
+}
 function paint() {
   // Coalesce updates. A delayed frame must still paint even when a new ship
   // position arrives before every animation callback.
   if (frame || visiting.value || marketOpen.value) return;
   frame = requestAnimationFrame(() => {
     frame = 0;
-    if (!layers.value.fishing) grounds.value = [];
-    if (canvas.value) {
-      const sheet = draw(
-        canvas.value,
-        view.value,
-        selected.value,
-        layers.value.sites,
-        props.ship,
-        false,
-        layers.value.villages || only.value === 'villages',
-        !!zoomEnd,
-        layers.value.fishing ? setGrounds : undefined,
-        knowledge.value && layers.value.prices ? portMark : undefined,
-        props.compact,
-      );
-      hits = sheet.hits;
-      labels.value = sheet.labels;
-    }
+    const el = canvas.value;
+    if (!el) return;
+    let grounds: FishingMark[] = [];
+    const at = drawn();
+    const sheet = draw(el, at, {
+      selected: selected.value,
+      sites: layers.value.sites,
+      ship: layers.value.ships || !props.ship ? props.ship : { ...props.ship, contacts: [] },
+      villages: layers.value.villages || only.value === 'villages',
+      interacting: !!zoomEnd || !!easing,
+      landing: view.value,
+      fishing: layers.value.fishing ? (marks) => (grounds = marks) : undefined,
+      market: knowledge.value && layers.value.prices ? portMark : undefined,
+      compact: props.compact,
+      times: times.value,
+    });
+    hits = sheet.hits;
+    seen.value = { view: at, w: el.clientWidth, h: el.clientHeight, labels: sheet.labels, grounds };
+    if (easing || sheet.fading) paint();
   });
 }
 /** Frame the remaining voyage with room below its last mark for the chart controls. */
@@ -678,12 +745,17 @@ function span() {
   return Math.max(bounds.maxX * 2, (bounds.maxZ * 2 * el.clientWidth) / Math.max(1, el.clientHeight)) * 1.015;
 }
 function fit() {
+  const from = drawn();
   full = true;
   view.value = { center: { x: 0, z: 0 }, spanM: span(), rotationRad: 0 };
+  ease(from);
 }
-function move(center: Vec2, spanM = view.value.spanM) {
+function move(center: Vec2, spanM = view.value.spanM, eased = true) {
+  const from = drawn();
   full = false;
   view.value = { center: boundedChartCentre(center, bounds), spanM, rotationRad: 0 };
+  if (eased) ease(from);
+  else easing = undefined;
 }
 function showOnChart(place: Town) {
   marketOpen.value = false;
@@ -706,7 +778,8 @@ function select(place: Town | Site) {
     move({ x: (p.x + c.x) / 2, z: (p.z + c.z) / 2 }, Math.min(190000, Math.max(extent, view.value.spanM)));
   } else move(place.landing, Math.min(190000, view.value.spanM));
 }
-function zoom(factor: number, anchor?: AnchoredZoom) {
+/** `held`: the fingers set the scale themselves, so the drawing follows without easing. */
+function zoom(factor: number, anchor?: AnchoredZoom, held = false) {
   const el = canvas.value!;
   const p = { x: el.clientWidth / 2, y: el.clientHeight / 2 };
   // Reproject the current land layer during a wheel burst or pinch.
@@ -727,7 +800,7 @@ function zoom(factor: number, anchor?: AnchoredZoom) {
     span(),
   );
   if (next.spanM >= span()) fit();
-  else move(next.center, next.spanM);
+  else move(next.center, next.spanM, !held);
 }
 function wheel(e: WheelEvent) {
   // From the canvas, not the event target: the wheel also turns over a pin or a fishing mark.
@@ -739,11 +812,14 @@ function wheel(e: WheelEvent) {
 function pan(dx: number, dy: number) {
   const el = canvas.value!;
   clearSelection();
-  move(panChart(view.value, dx, dy, el.clientWidth, el.clientHeight));
+  move(panChart(view.value, dx, dy, el.clientWidth, el.clientHeight), view.value.spanM, false);
 }
+/** The chart runs on a little after a flick, and stops under a finger. */
+const glide = new Glide(pan);
 function press(e: PointerEvent) {
   const kind = gesture.start(e);
   if (!kind) return;
+  glide.stop();
   const el = canvas.value!;
   el.setPointerCapture(e.pointerId);
   moving.value = undefined;
@@ -762,21 +838,29 @@ function drag(e: PointerEvent) {
   const motion = gesture.move(e);
   if (motion?.kind === 'drag') {
     if (moving.value) moving.value = { ...moving.value, x: e.offsetX, y: e.offsetY };
-    else pan(motion.dx, motion.dy);
+    else {
+      glide.track(motion.dx, motion.dy, e.timeStamp);
+      pan(motion.dx, motion.dy);
+    }
   }
   if (motion?.kind === 'pinch') {
     const { from, to, factor } = motion.zoom,
       rect = canvas.value!.getBoundingClientRect();
-    zoom(factor, {
+    zoom(
       factor,
-      from: { x: from.x - rect.x, y: from.y - rect.y },
-      to: { x: to.x - rect.x, y: to.y - rect.y },
-    });
+      {
+        factor,
+        from: { x: from.x - rect.x, y: from.y - rect.y },
+        to: { x: to.x - rect.x, y: to.y - rect.y },
+      },
+      true,
+    );
   }
 }
 function release(e: PointerEvent) {
   const kind = gesture.end(e, e.type !== 'pointerup');
   if (!kind) return;
+  if (kind === 'drag' && !moving.value && !still.matches) glide.release(e.timeStamp);
   if (moving.value) {
     const { index, original } = moving.value;
     moving.value = undefined;
@@ -830,7 +914,9 @@ function key(e: KeyboardEvent) {
   const dy = Number(e.key === 'ArrowUp') - Number(e.key === 'ArrowDown');
   if (dx || dy) {
     e.preventDefault();
-    pan(dx * 70, dy * 70);
+    clearSelection();
+    const el = canvas.value!;
+    move(panChart(view.value, dx * 70, dy * 70, el.clientWidth, el.clientHeight));
   }
   if (e.key === '+' || e.key === '=') zoom(0.5);
   if (e.key === '-') zoom(2);
@@ -892,6 +978,7 @@ onMounted(() => {
     .then(paint)
     .catch(() => undefined);
   observer.observe(canvas.value!);
+  rest = window.setTimeout(() => (pageSize.value = Math.max(60, pageSize.value)), 350);
   refreshArrivals();
   const focused = props.focus ? towns.find((t) => t.id === props.focus) : undefined;
   if (focused) select(focused);
@@ -899,9 +986,12 @@ onMounted(() => {
   else if (props.ship) move(props.ship.pos, openingSpanM);
   else fit();
 });
+let rest = 0;
 const stopSheets = onSheet(paint);
 onBeforeUnmount(() => {
   stopSheets();
+  glide.stop();
+  clearTimeout(rest);
   observer.disconnect();
   clearTimeout(zoomEnd);
   cancelAnimationFrame(frame);
@@ -1132,6 +1222,16 @@ onBeforeUnmount(() => {
         @town="showTownPins"
         @zoom="zoomPins"
       />
+      <button
+        v-if="goalMark && goal"
+        class="goal-mark"
+        :style="{ left: goalMark.x + 'px', top: goalMark.y + 'px' }"
+        :aria-label="'Goal · ' + goal.title + ' · ' + step!.place!.name"
+        :title="goal.title + ' · ' + step!.text"
+        @click="showGoal"
+      >
+        <UiIcon name="laurel" />
+      </button>
       <span
         v-if="spotMark"
         class="spot"
@@ -1159,6 +1259,21 @@ onBeforeUnmount(() => {
             : 'Tap the chart to place a pin. Escape cancels.'
           : ship?.message
       }}</span>
+      <div class="plates">
+        <button v-if="goal && step?.place" type="button" class="plate-goal" data-testid="chart-goal" @click="showGoal">
+          <UiIcon name="log" />
+          <span
+            ><strong>{{ goal.title }}</strong
+            ><small>{{ step.place.name }} · {{ portRange(step.place.range) }}</small></span
+          >
+        </button>
+        <span v-if="wind" class="plate-wind" :title="'Wind from the ' + wind.text">
+          <svg viewBox="0 0 24 24" aria-hidden="true" :style="{ transform: 'rotate(' + wind.turn + 'rad)' }">
+            <path d="M12 2 18 21 12 16.5 6 21Z" />
+          </svg>
+          <span class="said">Wind from </span>{{ wind.text }}
+        </span>
+      </div>
       <aside>
         <button :aria-pressed="layersOpen" :aria-expanded="layersOpen" @click="layersOpen = !layersOpen">Layers</button>
         <button :aria-pressed="placing" @click="placeOnChart">
@@ -1172,7 +1287,7 @@ onBeforeUnmount(() => {
         {{ sightBound(legs.at(-1)!)?.name ?? portAt(legs.at(-1)!)?.name ?? 'Open water'
         }}<template v-if="times.length"> · {{ times.at(-1) }} to go</template>
       </span>
-      <div class="scale" :style="{ width: scale.percent + '%' }">{{ scale.nm }} nm</div>
+      <div class="scale" :style="{ width: scale.percent + '%' }"><i aria-hidden="true"></i>{{ scale.nm }} nm</div>
     </div>
     <div v-show="!visiting && !marketOpen && list !== 'map'" ref="directory" class="directory">
       <CourseCard
@@ -1189,7 +1304,7 @@ onBeforeUnmount(() => {
       <p v-if="compact && list === 'route' && !chosen" class="hint">
         Tap a port or open water on the chart, then choose Set course.
       </p>
-      <div v-if="chosen" v-show="!compact || list === 'route'" class="details" aria-live="polite">
+      <div v-if="chosen" v-show="!compact || list === 'route'" class="details m-paper" aria-live="polite">
         <div class="card-head">
           <strong>{{ town ? town.name : selected ? 'Empty shore' : pin ? pinHeading(pin) : spot?.name }}</strong>
           <TownPin v-if="town" :id="town.id" @notice="townPinned" />
@@ -1408,7 +1523,22 @@ onBeforeUnmount(() => {
           {{ ship ? 'your ship' : 'the chart centre' }} first</small
         >
         <nav aria-label="Town directory">
-          <div v-for="{ town: t, metres, kind } in filtered.slice(0, pageSize)" :key="t.id" class="entry">
+          <div
+            v-for="{ town: t, metres, kind } in filtered.slice(0, pageSize)"
+            :key="t.id"
+            v-memo="[
+              t === town,
+              metres,
+              kind,
+              product,
+              foodReports,
+              knowledge,
+              reportTime,
+              townPins.get(t.id),
+              arrivals,
+            ]"
+            class="entry"
+          >
             <button type="button" :data-metres="metres" :aria-pressed="t === town" @click="select(t)">
               <span class="port-line"
                 ><b>{{ t.name }}</b> <small>{{ portRange(metres) }}</small></span
@@ -1529,10 +1659,8 @@ footer {
   grid-column: 1/-1;
 }
 h2 {
-  font:
-    600 clamp(1em, 2.4vw, 1.55em) Georgia,
-    serif;
-  color: #ffda98;
+  font: 600 clamp(1em, 2.4vw, 1.55em) var(--m-serif);
+  color: var(--m-title);
   margin: 0;
   text-align: center;
 }
@@ -1563,8 +1691,8 @@ h2 {
 }
 .hunt-warning {
   padding-left: 0.6em;
-  border-left: 3px solid #f4966d;
-  color: #ffe3ba;
+  border-left: 3px solid var(--m-bad);
+  color: var(--m-text);
   line-height: 1.4;
 }
 .hunt-area {
@@ -1616,10 +1744,12 @@ h2 {
 .drag-mark {
   pointer-events: none;
   position: absolute;
-  background: #10212b;
-  color: #ffda98;
-  border: 1px solid #ffda98;
-  padding: 0.6em;
+  z-index: 2;
+  background: var(--m-panel);
+  color: var(--m-title);
+  border-radius: 6px;
+  box-shadow: var(--m-frame);
+  padding: 0.6em 0.8em;
 }
 .notice {
   top: 0.6em;
@@ -1633,7 +1763,21 @@ h2 {
 .chart {
   position: relative;
   overflow: hidden;
-  border: 1px solid #bc9e67;
+  border-radius: 4px;
+  box-shadow:
+    0 0 0 1px #0b0603,
+    0 0 0 3px #7a5524,
+    0 0 0 4px #0b0603;
+}
+/* The sheet darkens towards its edges, as paper does that has lain rolled for years. */
+.chart::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: radial-gradient(120% 120% at 50% 45%, transparent 62%, #5a35123d);
+  box-shadow: inset 0 0 26px #5a351240;
+  pointer-events: none;
 }
 canvas {
   width: 100%;
@@ -1687,11 +1831,8 @@ nav button.pin-row {
   min-height: 0;
   padding: 0.1em 0.5em;
 }
-.pin-error {
-  color: #ffc9b8;
-}
 canvas:focus-visible {
-  outline: 3px solid #f4c783;
+  outline: 3px solid #14565c;
   outline-offset: -4px;
 }
 .grounds {
@@ -1715,9 +1856,7 @@ button.sight-mark {
   border-radius: 12px;
   background: #fbf0d0;
   color: #4a3a22;
-  font:
-    600 12px Georgia,
-    serif;
+  font: 600 12px var(--m-serif);
   white-space: nowrap;
   box-shadow: 0 1px 2px #40221266;
 }
@@ -1762,9 +1901,7 @@ button.food-mark {
   border: 2px solid #fff0c1;
   color: #fff0c1;
   border-radius: 16px;
-  font:
-    bold 12px Georgia,
-    serif;
+  font: bold 12px var(--m-serif);
   white-space: nowrap;
   box-shadow: 0 2px 4px #40221288;
 }
@@ -1780,8 +1917,12 @@ button.food-mark:focus-visible {
   color: #fff0c1;
   outline: 2px solid #542815;
 }
-.atlas .food-label {
-  color: #ffc286;
+.atlas .food-label,
+.pin-error {
+  color: var(--m-bad);
+}
+button[aria-pressed='true'] .food-label {
+  color: #7a2414;
 }
 button.fish-mark {
   position: absolute;
@@ -1791,9 +1932,7 @@ button.fish-mark {
   gap: 0.3em;
   min-height: 28px;
   padding: 3px 7px;
-  font:
-    bold 12px Georgia,
-    serif;
+  font: bold 12px var(--m-serif);
   background: #075858;
   border: 1.5px solid #fff4ce;
   color: #fff4ce;
@@ -1848,15 +1987,115 @@ aside {
   font-size: clamp(11px, 2.8vw, 1em);
 }
 .scale {
-  left: 0.65em;
-  background: #f5e6bf;
-  color: #2b2924;
+  z-index: 1;
+  left: 0.8em;
+  color: #2a1c10;
   text-align: center;
-  border: solid #2b2924;
-  border-width: 0 2px 2px;
+  text-shadow:
+    0 0 3px #f1e4c1,
+    0 0 3px #f1e4c1,
+    0 0 6px #f1e4c1;
   pointer-events: none;
   white-space: nowrap;
-  font-size: 0.86em;
+  font: 700 0.86em/1.3 var(--m-serif);
+}
+/* The bar itself: five black and white parts between two rules. */
+.scale i {
+  display: block;
+  height: 5px;
+  margin-bottom: 1px;
+  border: 1px solid #2a1c10;
+  background: repeating-linear-gradient(90deg, #2a1c10 0 20%, #f6ebcb 20% 40%);
+  box-shadow: 0 0 0 1.5px #f1e4c1cc;
+}
+aside,
+.plates {
+  z-index: 1;
+}
+.plates {
+  position: absolute;
+  top: 0.6em;
+  left: 0.6em;
+  right: 0.6em;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5em;
+  pointer-events: none;
+}
+.plate-goal,
+.plate-wind {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0.3em 0.8em;
+  border: 0;
+  border-radius: 7px;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
+  color: var(--m-text);
+  pointer-events: auto;
+}
+.plate-goal {
+  --icon: 1.35em;
+  min-width: 0;
+  max-width: 22em;
+  text-align: left;
+  color: var(--m-title);
+}
+.plate-goal span {
+  display: grid;
+  min-width: 0;
+  line-height: 1.25;
+}
+.plate-goal :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.plate-goal small {
+  color: var(--m-dim);
+}
+.plate-wind {
+  flex: none;
+  margin-left: auto;
+  font-weight: 700;
+}
+.plate-wind .said {
+  font-weight: 400;
+  color: var(--m-dim);
+}
+.plate-wind svg {
+  width: 20px;
+  height: 20px;
+  fill: var(--m-sea);
+}
+button.goal-mark {
+  position: absolute;
+  --icon: 22px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 2px solid #5f3d12;
+  border-radius: 50%;
+  background: var(--m-gold);
+  color: #3a2208;
+  transform: translate(-50%, calc(-100% - 9px));
+  box-shadow:
+    0 0 0 2px #fff4ce,
+    0 3px 6px #40221288;
+}
+button.goal-mark::after {
+  content: '';
+  position: absolute;
+  top: calc(100% + 3px);
+  border: 5px solid transparent;
+  border-top-color: #5f3d12;
 }
 .directory,
 .details,
@@ -1900,24 +2139,23 @@ nav {
 }
 .card-actions .plot {
   flex: 1 1 100%;
-  color: #112630;
-  background: #ffda98;
-  font-weight: 650;
-}
-.card-actions .plot:hover {
-  background: #fff0cc;
+  min-height: 44px;
+  color: var(--m-ink);
+  background: var(--m-gold);
+  border-color: #a87632;
+  font-weight: 700;
 }
 .goods {
   display: grid;
   gap: 0.15em;
 }
 .goods b,
-[aria-pressed='false'] .port-line b {
-  color: #ffda98;
+.port-line b {
+  color: var(--m-title);
 }
 .quiet,
 .hint {
-  color: #cdbf9d;
+  color: var(--m-dim);
 }
 .hint {
   margin: 0;
@@ -1932,7 +2170,7 @@ nav {
 }
 summary {
   cursor: pointer;
-  color: #ffda98;
+  color: var(--m-title);
   font-size: 0.92em;
   line-height: 2;
 }
@@ -1972,16 +2210,16 @@ summary {
   overflow: auto;
 }
 .details {
-  background: #10212b;
-  border: 1px solid #867249;
-  padding: 0.6em;
+  padding: 0.7em 0.8em 0.8em;
+  border-radius: 4px;
   min-height: fit-content;
 }
 strong {
-  font:
-    600 1.16em Georgia,
-    serif;
-  color: #ffda98;
+  font: 600 1.16em var(--m-serif);
+  color: var(--m-title);
+}
+.details small {
+  color: var(--m-dim);
 }
 nav {
   overflow: auto;
@@ -2015,17 +2253,24 @@ nav button {
 button {
   min-height: 2.55em;
   flex-shrink: 0;
-  background: #233843;
-  color: #ffe4ae;
-  border: 1px solid #ac925e;
-  border-radius: 0.28em;
+  background: var(--m-raised);
+  color: var(--m-title);
+  border: 1px solid var(--m-brass);
+  border-radius: 6px;
   font: inherit;
   cursor: pointer;
+  touch-action: manipulation;
 }
-button:hover,
 button[aria-pressed='true'] {
-  background: #ffda98;
-  color: #112630;
+  --m-title: var(--m-ink);
+  --m-dim: var(--m-ink-soft);
+  background: var(--m-gold);
+  color: var(--m-ink);
+}
+@media (hover: hover) {
+  button:hover {
+    filter: brightness(1.12);
+  }
 }
 input[type='search'],
 select {
@@ -2036,16 +2281,23 @@ select {
   padding: 0.55em;
   margin-top: 0.3em;
 }
+input[type='search'],
 select {
-  border: 1px solid #ac925e;
-  background: #233843;
-  color: #ffe4ae;
-  border-radius: 0.28em;
+  border: 1px solid var(--m-brass);
+  background: var(--m-deep);
+  color: var(--m-text);
+  border-radius: 5px;
+}
+select {
   margin: 0;
   min-width: 0;
 }
+select option {
+  color: #2a1c10;
+  background: #f3e6c4;
+}
 a {
-  color: #ffda98;
+  color: var(--m-title);
 }
 footer,
 small {

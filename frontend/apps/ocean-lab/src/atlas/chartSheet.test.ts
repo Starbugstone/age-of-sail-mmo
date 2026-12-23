@@ -62,6 +62,7 @@ describe('the chart sheet worker', () => {
     vi.resetModules();
     posted.length = 0;
     drawImage.mockClear();
+    vi.stubGlobal('document', { baseURI: 'http://localhost/' });
     vi.stubGlobal(
       'Worker',
       class {
@@ -76,7 +77,10 @@ describe('the chart sheet worker', () => {
       },
     );
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('shows the last sheet stretched to its true place until the next one is ready', async () => {
     const { drawCoast, onSheet } = await import('./chartSheet');
@@ -99,9 +103,14 @@ describe('the chart sheet worker', () => {
     const [, x, , width] = drawImage.mock.lastCall! as [unknown, number, number, number];
     expect(width).toBeCloseTo(2746);
     expect(x + width / 2).toBeCloseTo(screen.w / 2);
+    const second = picture();
+    answer(second);
+    // The new sheet fades in over the old one, which is let go once it is covered.
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
     expect(first.close).not.toHaveBeenCalled();
-    answer(picture());
+    expect(drawCoast(ctx, { ...view, spanM: view.spanM / 2 }, screen, false, false)).toBe(false);
     expect(first.close).toHaveBeenCalledOnce();
+    expect(second.close).not.toHaveBeenCalled();
   });
 
   it('draws the sheet again with the relief once that has loaded', async () => {
