@@ -138,7 +138,7 @@ In the tables a `\|` inside a filter is an escaped bar: type a plain `|` in the 
 | Chart pins: pin a town, open water or a good from the market; marks, notes, the Pins list, clusters; per captain online | spec only | `run.sh journeys journeys-pins` (1 test: **Pin Venice** beside the name, mark and note, a good's icon, one-shot **Place pin** with the foot on the tapped water and no waypoint, **P** pins the chosen place or the centre, Remove and Undo, the trade desk's small pin buttons (tooltip, buyer left as chosen, receipt **Show on chart** and **Undo**, the ledger's pinned mark, the port itself, **Other port…** and its "Pinned for" choices), the same button in **Find ports**, the Pins list, a ringed cluster at Fit that zooms apart, reload, phone widths). `unit.sh chartPins captainPin` covers tidying, one pin per good per town, the limit, the solo and online books (mocked fetch) and layout. Signed in: `make journeys-online E2E_ARGS='-g "chart pins"'` (two captains of one account in two tabs: the PUT carries the tab's captain header, the other captain's chart stays empty, nothing in localStorage, the pin survives a reload). PHPUnit `--filter ChartPins`. | `apps/ocean-lab/src/atlas/chartPins.ts`, `ChartPins.vue`, `PinEditor.vue`, `PinIcon.vue`, `WorldAtlas.vue`, `ProductFinder.vue`, `shared/data/world/chart-pins.json`, `backend/src/Chart/ChartPins.php`, docs/chart-pins.md |
 | Solo market book, hails that bring prices, food shortages on the chart | spec only | `run.sh journeys journeys-factions` (**Hail for news**, the price card, hostile crews give none), `journeys-famine` (the directory's **Food shortages** list and the report on the place card); `unit.sh soloBook bookTable hailNews marketBook bound` | `apps/ocean-lab/src/atlas/soloBook.ts`, `marketKnowledge.ts`, `MarketBookDialog.vue`, `hailNews.ts`, `ShipsNearby.vue` |
 | Captain's log, goals, discoveries, ranks; officers; stories with choices; ship ornaments (app, backend) | [captain](journeys/captain.md) | `run.sh journeys journeys-log` (2 tests, desktop and phone); `evals/captain-company.js` plays a story, signs on an officer and hangs an ornament; `unit.sh logRules captainLog companyRules company.test storyRules useStories turnOut`; PHPUnit log, company and story tests with parity | `apps/ocean-lab/src/atlas/captainLog/`, `company/`, `story/`, `shared/data/captain/`, `backend/src/Log/`, `Company/`, `Story/` |
-| Gunnery practice, the Kraken, battle deck, duels and pirate tolls (app, backend) | [battles](journeys/battles.md) | `run.sh journeys journeys-gunnery journeys-battle journeys-kraken` (8 tests); online hunts (two Kraken always at sea) and duels only through `tools/kraken/local.sh` and `tools/duel/local.sh` | `apps/ocean-lab/src/atlas/gunnery/`, `kraken/`, `duel/`, `onlineKraken/` |
+| Gunnery practice, the Kraken, battle deck, duels and pirate tolls (app, backend) | [battles](journeys/battles.md) | `run.sh journeys journeys-gunnery journeys-battle journeys-kraken journeys-hunt` (9 tests, the last a solo hunt with a prize); online hunts (two Kraken always at sea) and duels only through `tools/kraken/local.sh` and `tools/duel/local.sh` | `apps/ocean-lab/src/atlas/gunnery/`, `kraken/`, `soloKraken/`, `duel/`, `onlineKraken/` |
 | One-tap orders (**E**), first-voyage hints, announcements, captain's plate, target frame, shared look | [hud](journeys/hud.md#mediterranean-instruments) | `unit.sh helmActions useSeaFlow firstVoyage announcements`; `journeys-instruments` and `journeys-mobile` press the orders (`quick-<kind>`: dock, market, outpost, moor, fish, net, recover, course) | `apps/ocean-lab/src/atlas/helmActions.ts`, `useSeaFlow.ts`, `firstVoyage.ts`, `SeaBanner.vue`, `CaptainPlate.vue`, `TargetFrame.vue`, `packages/ui/src/theme.css`, `UiIcon.vue`, `ActionSlot.vue`, docs/navigation-and-hud.md |
 | Phone: a full trading call from the helm, route overview, town shortcuts; the town stays in view ashore | spec only | `run.sh journeys journeys-mobile` (3 tests; market news sits behind **News**). The view of the town ashore: `VIEWPORT=390x844` stills by eye | `apps/ocean-lab/src/atlas/ShoreVisit.vue`, `TownVisit.vue`, `MobileTools.vue` |
 | Towns on foot: painted fronts, residents, shop keepers, walk from quay to market (app port) | spec only | `run.sh journeys journeys-districts` (5 towns: Venice, Genoa, Dubrovnik, Haifa, Palermo; the keeper is named and greets differently the second time); `unit.sh port/ visitScene facadePaint facadeMaterial` | `apps/ocean-lab/src/port/visitScene.ts`, `port/district.ts`, `apps/ocean-lab/src/atlas/facadePaint.ts` |
@@ -227,7 +227,12 @@ resume only the missing checks. Investigate failures individually and report any
   close, though the failure page showed the step done.
 - `journeys-kraken.spec.ts` (`the Kraken breaks the surface…`) and `journeys-battle.spec.ts` (`phone
   captain turns, fires…`): the same night both ran out of their whole-test limits (180 s and 300 s)
-  twice, in a screenshot or a stepped frame. No assertion had failed.
+  twice, in a screenshot or a stepped frame. At load 18–30 all seven of their tests passed first time.
+- `journeys-products.spec.ts`: its reload runs under Playwright's fake clock. On 2026-12-23 the loading screen
+  outlasted the 300 s limit twice at load 20 and took 107 s once at load 10. Four reloads without that
+  clock, with and without the seeded market book, took 14–24 s.
+- `journeys-famine.spec.ts`: expects the tavern's report to read "just now" after the walk back aboard. A
+  slow walk makes it "2 min ago".
 - `online.spec.ts`: `one account sails two captains in two tabs at once`. At load 15–16 both tabs'
   timers stalled for 25–40 s, one tab's 50 s movement lease ran out and its sync answered 409
   `lease_expired`, which the journey counts as a console error.
@@ -398,9 +403,9 @@ For a fixed step and a state snapshot run
   Mediterranean game: launch smoke in `ocean-lab.spec.ts`; ports ashore, quay market and fishing
   grounds in `journeys-atlas.spec.ts`; chart pins in `journeys-pins.spec.ts`; sky, routes, row clear, anchored and night fishing in
   `journeys-navigation.spec.ts`; phones in `journeys-instruments.spec.ts` and `journeys-mobile.spec.ts`;
-  the camera, captain's log, five towns, sightings, trailed nets, gunnery, the solo battle and the
-  Kraken in `journeys-camera`, `-log`, `-districts`, `-wildlife`, `-trolling`, `-gunnery`, `-battle` and
-  `-kraken`; `-standing`, `-outposts`, `-products`, `-inventory`, `-shipyard`, `-factions` and `-famine`
+  the camera, captain's log, five towns, sightings, trailed nets, gunnery, the practice battle, the Kraken
+  and the solo hunt in `journeys-camera`, `-log`, `-districts`, `-wildlife`, `-trolling`, `-gunnery`,
+  `-battle`, `-kraken` and `-hunt`; `-standing`, `-outposts`, `-products`, `-inventory`, `-shipyard`, `-factions` and `-famine`
   as named; offline voyages in `journeys-offline.spec.ts` (skips unless
   `AOS_E2E_ONLINE=1`, so `run.sh journeys-full` reports it skipped); the online build in `online.spec.ts`,
   `journeys-bank`, `journeys-market-book`, `journeys-market-notes` and `online-outposts`

@@ -17,6 +17,14 @@ tab. They never touch the captain's voyage or call the API. The addresses are `/
 
 Live state: `window.__maestrale.inspect()` has `battle`, `gunnery` and `kraken`, each `null` when idle.
 
+## Solo hunt
+
+A solo voyage meets the same two Kraken without a server: `$S/run.sh journeys journeys-hunt` (1 test). The
+chart's sign names both grounds, the ship sails into the ring, one broadside opens a keg and a crate, a
+reload goes on with the same fight, and the win pays 120 silver once. The hunt lives in
+`maestrale.solo.trade.v1` under `kraken`, beside the purse and hold.
+`$S/unit.sh soloKraken kraken/schedule` covers the save, the rest after a hunt and the schedule shared with the server.
+
 ## Online hunts and duels
 
 `tools/kraken/local.sh` and `tools/duel/local.sh` each start their own Compose project with a private
@@ -47,6 +55,6 @@ spec counts the `304` of an unchanged `/movement/factions` read as an error. Jud
 steps until `online-duel.spec.ts` accepts 304.
 
 Two Kraken are always at sea, so **M** shows a mark for each and the sign in the chart's header
-(`.hunt-link`) goes from one to the other. This is the shared sea only: a solo voyage has no hunt.
+(`.hunt-link`) goes from one to the other, on the shared sea and on a solo voyage.
 
 `run.sh` does not know the suites `kraken` and `duel`; only these scripts provide their fixtures.
