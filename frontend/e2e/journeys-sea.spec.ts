@@ -227,7 +227,7 @@ test('first playable frame has water, hull and rig, then sea and bow spray', { t
         if (!kinds.has(program)) {
           const has = (name: string) => this.getUniformLocation(program, name) !== null;
           const kind =
-            has('windStrength') && has('wakeMap')
+            has('airStrength') && has('wakeMap')
               ? 'sea'
               : has('launchPhase')
                 ? 'bow'
