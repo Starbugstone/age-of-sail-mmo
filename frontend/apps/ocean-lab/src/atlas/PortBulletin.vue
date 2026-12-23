@@ -17,7 +17,7 @@ const talk = computed(() => harbourTalk(props.news));
     </header>
     <p v-for="(warning, index) in news.storms" :key="warning.port" class="warning" data-testid="trade-storm">
       <strong>Storm off {{ portName(warning.port) }}</strong
-      ><TownPin :id="warning.port" /> · {{ age(warning.observedAt) }}<br />
+      ><TownPin :id="warning.port" tone="paper" /> · {{ age(warning.observedAt) }}<br />
       {{ talk.storm(index) }}
       <small v-if="warning.attribution"
         >{{ warning.attribution.text }} · derived sea state ·
@@ -43,7 +43,7 @@ const talk = computed(() => harbourTalk(props.news));
     </p>
     <p v-for="(r, index) in news.relief" :key="r.port" data-testid="relief-news">
       <strong>Relief reached {{ portName(r.port) }}</strong
-      ><TownPin :id="r.port" />
+      ><TownPin :id="r.port" tone="paper" />
       <small>{{ age(r.observedAt) }}</small>
       {{ talk.relief(r.good, index) }}
     </p>
@@ -51,7 +51,7 @@ const talk = computed(() => harbourTalk(props.news));
 </template>
 <style scoped>
 .bulletin {
-  border-block: 1px solid #b9966188;
+  border-block: 1px solid var(--m-line);
   padding: 0.8rem 0;
   margin: 0.8rem 0;
   overflow-wrap: anywhere;
@@ -64,11 +64,11 @@ header {
   gap: 0.3rem;
 }
 strong {
-  color: #ffda98;
+  color: var(--m-title);
 }
 small {
   display: block;
-  color: #dfcfaf;
+  color: var(--m-dim);
 }
 ul {
   list-style: none;
@@ -81,7 +81,7 @@ p {
 }
 .warning {
   padding-inline-start: 0.7rem;
-  border-inline-start: 3px solid #eca577;
+  border-inline-start: 3px solid var(--m-bad);
 }
 a {
   color: inherit;

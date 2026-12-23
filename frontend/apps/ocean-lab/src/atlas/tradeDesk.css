@@ -4,21 +4,21 @@
  * gain and loss always carry a sign, an arrow or a word as well as a colour.
  */
 .trade-desk {
-  --night: #0f2230;
-  --deep: #132b3b;
-  --brass: #dab075;
-  --brass-dim: #b99661;
-  --canvas: #e8dbbd;
-  --ink: #2b2219;
-  --ink-soft: #5d4d3b;
-  --foam: #f3e9d6;
-  --mist: #a9b9c0;
-  --tide: #79c6c6;
-  --tide-ink: #1d6668;
-  --terra: #d99073;
-  --terra-ink: #94452a;
-  --serif: 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif;
-  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --night: #1a110b;
+  --deep: #241810;
+  --brass: #e3bb77;
+  --brass-dim: #a98349;
+  --canvas: #e9d9b5;
+  --ink: #2a1c10;
+  --ink-soft: #5b452c;
+  --foam: #f8ecd3;
+  --mist: #cbb893;
+  --tide: #94d9dc;
+  --tide-ink: #14565c;
+  --terra: #ffb199;
+  --terra-ink: #8c2716;
+  --serif: var(--m-serif);
+  --sans: var(--m-sans);
   pointer-events: auto;
   position: relative;
   box-sizing: border-box;
@@ -32,13 +32,12 @@
   justify-self: center;
   overflow: hidden;
   color: var(--foam);
-  background:
-    radial-gradient(120% 80% at 0% 0%, #1b3d52 0%, transparent 55%), linear-gradient(180deg, var(--deep), var(--night));
-  border: 1px solid #dab07566;
+  background: var(--m-panel);
+  border: 1px solid var(--m-line);
   border-radius: 10px;
   box-shadow:
-    0 18px 50px #02090fcc,
-    inset 0 1px 0 #f3e9d61a;
+    0 18px 50px var(--m-shade),
+    inset 0 1px 0 var(--m-line);
   font: calc(14px * var(--lab-ui-scale, 1)) / 1.4 var(--sans);
   font-variant-numeric: tabular-nums;
   color-scheme: dark;
@@ -82,7 +81,7 @@
   align-items: center;
   gap: 0.6em 1em;
   padding: 0.85em 1.15em 0.7em;
-  border-bottom: 1px solid #dab07533;
+  border-bottom: 1px solid var(--m-line);
   flex-shrink: 0;
 }
 .trade-desk .port h2 {
@@ -107,13 +106,13 @@
 }
 .trade-desk .quay.open {
   color: var(--tide);
-  border-color: #79c6c666;
+  border-color: var(--m-sea);
   background: #79c6c614;
 }
 .trade-desk .quay.away {
   color: var(--brass);
-  border-color: #dab07566;
-  background: #dab07512;
+  border-color: var(--m-line);
+  background: var(--m-tint);
 }
 .trade-desk .quay i {
   width: 7px;
@@ -171,7 +170,7 @@
   gap: 0.25em 0.9em;
   min-height: 3em;
   padding: 0 1.15em;
-  border-bottom: 1px solid #dab07526;
+  border-bottom: 1px solid var(--m-line);
   flex-shrink: 0;
 }
 .trade-desk .tabs {
@@ -232,7 +231,7 @@
   min-height: 0;
   overflow: auto;
   padding: 0.4em 0 0.85em;
-  border-right: 1px solid #dab07526;
+  border-right: 1px solid var(--m-line);
 }
 .trade-desk .ledger-head {
   display: flex;
@@ -269,7 +268,7 @@
   color: var(--mist);
 }
 .trade-desk .sort button[aria-pressed='true'] {
-  background: #dab0752b;
+  background: var(--m-tint);
   color: var(--foam);
 }
 .trade-desk .row {
@@ -438,7 +437,8 @@
   border-radius: 8px;
   color: var(--ink);
   background:
-    radial-gradient(140% 90% at 100% 0%, #fff8e6 0%, transparent 60%), linear-gradient(180deg, #ecdfc2, #ddcba6);
+    radial-gradient(130% 90% at 50% 0, #fff6da8c, transparent 62%),
+    var(--m-paper-tile) #e9d9b5;
   box-shadow:
     0 1px 0 #fff6 inset,
     0 10px 24px #0007,
@@ -767,7 +767,7 @@
   padding: 0.55em 0.65em;
   border: 1px solid var(--terra-ink);
   border-radius: 6px;
-  background: #fff7e8;
+  background: #f7edd2;
 }
 .trade-desk .moved p {
   margin: 0 0 0.45em;
@@ -808,11 +808,14 @@
   padding: 0.75em 0.7em;
   border: 0;
   border-radius: 7px;
-  background: var(--ink);
-  color: var(--canvas);
+  background: linear-gradient(#9c3426, #7a2319 55%, #5f1a12);
+  color: #fff3d8;
   font-size: 1.07em;
   font-weight: 700;
-  box-shadow: 0 2px 0 #000a;
+  box-shadow:
+    inset 0 1px #ffffff40,
+    0 2px 0 #3d0f09,
+    0 4px 8px #0005;
 }
 .trade-desk .cta:active:enabled {
   transform: translateY(1px);
@@ -828,8 +831,8 @@
   box-shadow: none;
 }
 .trade-desk .unknown .cta.plan {
-  border-color: var(--brass, #dab075);
-  color: #ffda98;
+  border-color: var(--brass, var(--m-brass));
+  color: var(--m-title);
 }
 .trade-desk .closed {
   margin: 0.6em 0 0;
@@ -917,8 +920,8 @@
   gap: 0.7em;
   min-height: 2.85em;
   padding: 0.5em 1.15em;
-  border-top: 1px solid #dab07533;
-  background: #0b1a24;
+  border-top: 1px solid var(--m-line);
+  background: #0a0604b8;
   font-size: 0.93em;
   flex-shrink: 0;
 }
@@ -934,7 +937,7 @@
   padding: 0.3em 0.7em;
   border: 1px solid var(--brass);
   border-radius: 6px;
-  background: #dab07522;
+  background: var(--m-tint);
 }
 .trade-desk .receipt .fresh {
   margin-left: auto;
@@ -962,10 +965,11 @@
     z-index: 2;
     box-shadow:
       0 2px 0 #000a,
-      0 0 0 5px #e2d2b0;
+      0 0 0 5px #e2d2b0,
+      0 14px 0 5px #e2d2b0;
   }
   .trade-desk .bill-foot > .cta.plan {
-    background: #e2d2b0;
+    background: var(--m-paper-tile) #e9d9b5;
   }
 }
 @container market (max-width: 52em) {
@@ -984,7 +988,7 @@
     -webkit-tap-highlight-color: transparent;
   }
   .trade-desk .row:active {
-    background: #dab07533;
+    background: var(--m-tint);
   }
   .trade-desk .row .icon {
     grid-area: icon;
@@ -1043,10 +1047,10 @@
     top: 0.3em;
     right: 0.7em;
     padding: 0 0.55em;
-    border: 1px solid #79c6c655;
+    border: 1px solid var(--m-sea);
     border-radius: 999px;
     background: var(--night);
-    box-shadow: 0 2px 6px #06141c80;
+    box-shadow: 0 2px 6px #0008;
   }
   .trade-desk .ledger-head small,
   .trade-desk .rumours:not([open]) {
@@ -1170,7 +1174,7 @@
     margin-inline: -0.85em;
     padding: 0.55em 0.85em 0.45em;
     border-bottom: 1px solid #8a6a3d33;
-    background: #efe3c8;
+    background: var(--m-paper-tile) #e9d9b5;
   }
   .trade-desk .bill-head > div {
     min-width: 0;
@@ -1218,7 +1222,7 @@
     margin-inline: -0.85em;
     padding: 0.5em 0.85em 0.7em;
     border-top: 1px solid #8a6a3d55;
-    background: #ddcba6;
+    background: var(--m-paper-tile) #e9d9b5;
     box-shadow: 0 -6px 12px -8px #0008;
   }
   .trade-desk .bill-foot > * {
@@ -1324,9 +1328,9 @@
     order: 3;
     min-height: 0;
     padding: 0;
-    border-top: 1px solid #dab07540;
+    border-top: 1px solid var(--m-line);
     border-bottom: 0;
-    background: #0b1a24;
+    background: var(--m-deep);
   }
   .trade-desk .tabs {
     display: grid;
@@ -1346,7 +1350,7 @@
   }
   .trade-desk .tabs button[aria-selected='true'] {
     border-top-color: var(--brass);
-    background: #dab07514;
+    background: var(--m-tint);
   }
   .trade-desk .rumours {
     display: none;
@@ -1373,7 +1377,7 @@
     z-index: 3;
     display: block;
     visibility: hidden;
-    background: #02090fb8;
+    background: var(--m-deep);
     opacity: 0;
     transition:
       opacity 0.2s,

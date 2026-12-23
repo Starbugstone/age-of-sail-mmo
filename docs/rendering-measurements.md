@@ -4,6 +4,21 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Interface in wood, brass and paper on 23 December 2026
+
+Demo build with the [new look](navigation-and-hud.md#the-look) (after) against the development server of `6aa9f6f0` (before), headless Edge on the Windows workstation, i7-10750H, DPR 1. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each window lasts 14 s with the helm on screen. The two builds alternate in one browser. The figures are the mean of the medians.
+
+| View | GPU and preset | Size | Pairs | GPU before, ms | GPU after, ms | CPU before, ms | CPU after, ms |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Venice roads | Intel, Low | 1280 × 720 | 5 | 14.67 | 14.88 | 5.42 | 5.44 |
+| Under sail | Intel, Low | 1280 × 720 | 5 | 15.63 | 15.85 | 5.12 | 5.48 |
+| Venice roads | Intel, Medium | 1920 × 1080 | 2 | 34.17 | 34.20 | 5.40 | 5.90 |
+| Under sail | Intel, Medium | 1920 × 1080 | 2 | 37.07 | 37.02 | 6.50 | 5.65 |
+| Venice roads | RTX, High | 1920 × 1080 | 5 | 3.59 | 3.46 | 5.98 | 6.94 |
+| Under sail | RTX, High | 1920 × 1080 | 5 | 4.16 | 3.99 | 7.06 | 6.86 |
+
+Other work ran on the machine, and the CPU column is mostly that. The same build's median moved by 2 to 3 ms between loads. The 1 ms rise in the Venice roads on RTX comes from two of five loads. The change touches no per-frame code. A separate count in Chromium over four alternating 5 s windows found no layout work in either build, and 0.59 ms of style work per frame before against 0.61 ms after. Measure the CPU again on a quiet machine before drawing more from it. The fonts and pictures add 0.37 MB to the first visit.
+
 ## Hero ships on 23 December 2026
 
 Production demo builds of `6aa9f6f0` (before) and the branch with the [hero ship pass](provenance/ships.md) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The builds take turns, each window lasting 6 seconds after 10 seconds of settling. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per window. Other work was running on the machine, so rows can be compared only across.

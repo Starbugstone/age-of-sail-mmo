@@ -2,23 +2,16 @@
    product finder use the same labelled chart pin with its own touch area. */
 @media (max-width: 700px), (pointer: coarse) and (max-width: 1024px) {
   .market.trade-desk {
-    --night: #0c212a;
-    --deep: #12313e;
-    --foam: #fff3da;
-    --mist: #b9d1d1;
-    --brass: #f8cf85;
-    --touch-edge: #b7cfc93d;
-    --touch-gold: linear-gradient(#ffe1a3, #eab466);
     font-variant-numeric: tabular-nums;
   }
   .market.trade-desk .top {
-    background: linear-gradient(105deg, #173d4b, var(--night));
-    border-color: var(--touch-edge);
+    background: var(--m-panel);
+    border-color: var(--m-line);
   }
   .market.trade-desk .top h2,
   .market.trade-desk .ledger-head h3 {
     color: var(--brass);
-    font-family: Georgia, serif;
+    font-family: var(--m-serif);
   }
   .market.trade-desk :is(.sort, .tabs) button {
     min-height: 44px;
@@ -31,9 +24,9 @@
   }
   .market.trade-desk .tabs button[aria-selected='true'],
   .market.trade-desk .sort button[aria-pressed='true'] {
-    color: #102530;
+    color: var(--m-ink);
     border-color: transparent;
-    background: var(--touch-gold);
+    background: var(--m-gold);
   }
   .market.trade-desk .ledger-head {
     background: var(--night);
@@ -43,15 +36,15 @@
     margin: 0 6px 6px;
     width: calc(100% - 12px);
     min-height: 68px;
-    border: 1px solid var(--touch-edge);
-    border-radius: 11px;
-    background: #153340;
+    border: 1px solid var(--m-line);
+    border-radius: 9px;
+    background: #0a060480;
     padding: 9px;
     gap: 4px 8px;
   }
   .market.trade-desk .ledger .row[aria-selected='true'] {
     border-color: var(--brass);
-    background: #204554;
+    background: var(--m-tint);
     box-shadow: inset 3px 0 var(--brass);
   }
   .market.trade-desk .row .name {
@@ -67,7 +60,7 @@
     line-height: 1.35;
   }
   .market.trade-desk .row .gain {
-    color: #8fe6ca;
+    color: var(--m-good);
   }
   .market.trade-desk .bill .shut,
   .market.trade-desk .receipt .retry {
@@ -82,8 +75,8 @@
     scroll-snap-align: start;
   }
   .market.trade-desk .buyer.on {
-    box-shadow: inset 3px 0 #175b58;
-    border-color: #175b58;
+    box-shadow: inset 3px 0 #14565c;
+    border-color: #14565c;
   }
   .market.trade-desk .buyer label {
     min-height: 46px;
@@ -133,8 +126,8 @@
     padding: 5px 8px;
     border-radius: 8px;
     background: #fffaf080;
-    color: #174542;
-    border: 1px solid #175b5855;
+    color: var(--m-ink);
+    border: 1px solid #14565c66;
     text-decoration: none;
     font-weight: 600;
     touch-action: manipulation;
@@ -142,9 +135,7 @@
   .market.trade-desk :is(.bill, .finder) button.pin-toggle::before {
     content: 'Pin';
     order: 1;
-    font:
-      600 12px/1.1 system-ui,
-      sans-serif;
+    font: 600 12px/1.1 var(--m-sans);
   }
   .market.trade-desk .bill .bill-head button.pin-toggle[aria-pressed='false']::before {
     content: 'Pin here';
@@ -154,9 +145,9 @@
   }
   .market.trade-desk .finder .results article {
     margin: 6px;
-    border: 1px solid var(--touch-edge);
+    border: 1px solid var(--m-line);
     border-radius: 11px;
-    background: #153340;
+    background: var(--m-raised);
     padding: 8px;
     gap: 7px;
   }
