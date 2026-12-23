@@ -11,6 +11,12 @@ for (const { name, use } of views)
 
     test('the first goal leads to sea and the log keeps it', async ({ page }) => {
       test.setTimeout(8 * 60_000);
+      // A day with the wind abeam at the start, so raising sail is enough.
+      await page.addInitScript(() => {
+        const now = Date.now.bind(Date);
+        const ahead = Date.parse('2026-06-21T13:30:00Z') - now();
+        Date.now = () => now() + ahead;
+      });
       await page.goto('/?quality=low');
       const tracker = page.getByTestId('quest-tracker');
       await expect(tracker).toContainText('Slip the Moorings', { timeout: 240_000 });
