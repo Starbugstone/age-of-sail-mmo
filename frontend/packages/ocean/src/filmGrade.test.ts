@@ -27,3 +27,11 @@ it('grades every way out of the water shader', () => {
   for (const output of outputs) expect(output).toContain('filmGrade(');
   expect(waterFragment).toContain(filmGradeGLSL);
 });
+
+it('gives a grey the same tone in the short form of Low and Medium', () => {
+  const [, short] = /defined\(WATER_LOW\)\nvec3 filmGrade\(vec3 c\)\{([^}]*)\}/.exec(filmGradeGLSL)!;
+  const [k1, k2, k3] = [...short!.matchAll(/vec3\(([^)]*)\)/g)].map((m) => m[1]!.split(',').map(Number));
+  for (let v = 0; v <= 1; v += 0.05)
+    for (const [i, full] of filmGrade([v, v, v]).entries())
+      expect(Math.abs(v * (k1![i]! + v * (k2![i]! + v * k3![i]!)) - full)).toBeLessThan(0.012);
+});

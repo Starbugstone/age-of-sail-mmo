@@ -111,7 +111,7 @@ vec3 skyColor(vec3 d,vec3 airHorizon){
   air+=(airGlow+.12*airSun)*beams*(cloud.a-.62)*1.25*smoothstep(.10,.45,1.-cloud.a+.2);
   float moonUp=smoothstep(-.03,.10,moonDir.y)*skyMood.y;
   vec3 moonGlow=vec3(.36,.47,.66)*moonUp;
-  air+=moonGlow*(.10*exp(-5.*moonArc)+.24*exp(-90.*moonArc)+.34/(1.+3400.*moonArc));
+  if(night>0.) air+=moonGlow*(.10*exp(-5.*moonArc)+.24*exp(-90.*moonArc)+.34/(1.+3400.*moonArc));
 
   #ifdef SKY_LIGHTS
   if(night>.02){
@@ -143,16 +143,18 @@ vec3 skyColor(vec3 d,vec3 airHorizon){
       float lit=smoothstep(-.10,.32,dot(n,vec3(moonFace.x,0.,moonFace.y)));
       vec3 rock=vec3(1.04,1.0,.90)*(.94-.34*smoothstep(.36,.74,maria)+.13*(pits-.5))*(.80+.20*n.z);
       // The dark side shows the glow of the air in front of it, never a hole.
-        air=mix(air,air*(1.-lit)+rock*mix(.03,1.12,lit),moon*night);
+      air=mix(air,air*(1.-lit)+rock*mix(.03,1.12,lit),moon*night);
     }
   }
   #endif
 
   vec3 cloudy=cloudLit*direct*.86+cloudShade*fill;
   // Moonlight and the last of the day reach only the edges nearest their source.
-  cloudy+=moonGlow*night*exp(-14.*moonArc)*(.80*direct+.20*fill);
-  float bolt=flash.w*(.10+.90*exp(-14.*(1.-max(0.,dot(d,flash.xyz)))));
-  cloudy+=vec3(.70,.78,1.05)*bolt*(fill*1.3+.10*opacity);
+  if(night>0.) cloudy+=moonGlow*night*exp(-14.*moonArc)*(.80*direct+.20*fill);
+  if(flash.w>0.){
+    float bolt=flash.w*(.10+.90*exp(-14.*(1.-max(0.,dot(d,flash.xyz)))));
+    cloudy+=vec3(.70,.78,1.05)*bolt*(fill*1.3+.10*opacity);
+  }
   float far=smoothstep(.0,.20,e);
   cloudy=mix(airHorizon*opacity*(.96+.10*direct),cloudy,.22+.78*far);
   vec3 color=air*(1.-opacity)+cloudy;

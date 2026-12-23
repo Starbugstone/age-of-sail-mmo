@@ -11,7 +11,7 @@ import { clamp, type EnvironmentState, type EnvironmentSystem, type QualityPrese
 import { CloudLayer } from './cloudLayer';
 import { CloudShadows } from './cloudShadow';
 import { daylight, lampBrightness } from './daylight';
-import { filmGrade, filmGradeGLSL, gradeMaterials } from './filmGrade';
+import { filmGrade, filmGradeGLSL, gradeMaterials, setGradeQuality } from './filmGrade';
 import { strikeAt, type Strike } from './lightning';
 import type { SkyPlace } from './skyCharacter';
 import { SkyPalette } from './skyPalette';
@@ -343,6 +343,8 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     setQuality(quality) {
       optics.setQuality(quality);
       material.setDefine('SKY_DETAIL', quality !== 'low');
+      material.setDefine('FILM_LITE', quality !== 'high');
+      setGradeQuality(scene, quality);
     },
     dispose() {
       dome.dispose();

@@ -9,7 +9,7 @@
   "drift": { "veerDeg": 15, "headings": 16, "hysteresis": 0.2, "speeds": [{ "belowMs": 8, "aloftMs": 11 }, { "belowMs": 14, "aloftMs": 17 }, { "belowMs": 1000, "aloftMs": 26 }] },
   "character": { "spanKm": 260, "spanHours": 5, "coverSwing": 0.62, "cirrus": 0.85 },
   "bake": {
-    "low": { "width": 1024, "height": 320, "steps": 110, "stride": 0.016, "cycleSec": 14 },
+    "low": { "width": 1536, "height": 448, "steps": 110, "stride": 0.016, "cycleSec": 14 },
     "medium": { "width": 2048, "height": 512, "steps": 150, "stride": 0.0115, "cycleSec": 12 },
     "high": { "width": 4096, "height": 1024, "steps": 220, "stride": 0.008, "cycleSec": 9 }
   },

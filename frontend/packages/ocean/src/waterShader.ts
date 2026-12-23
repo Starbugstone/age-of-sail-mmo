@@ -302,7 +302,8 @@ void main(){
   vec2 p=surfacePos.xz;
   vec3 view=vec3(-eyeLocal.x,cameraPosition.y-surfacePos.y,-eyeLocal.y);
   float dist=length(view); view/=max(.01,dist);
-  if(dist>=visibility){gl_FragColor=vec4(filmGrade(hazeColor),1.);return;}
+  // At the rim of the grid multisampling carries hazeColor past the ends of its triangle.
+  if(dist>=visibility){gl_FragColor=vec4(filmGrade(clamp(hazeColor,min(airLow,airSun),max(airLow,airSun))),1.);return;}
   // Look up the passing air mass in wind coordinates. Broad gust fronts break into
   // narrower downwind tails; the water remains anchored when the camera orbits.
   vec2 across=vec2(windTo.y,-windTo.x);
