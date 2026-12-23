@@ -19,4 +19,5 @@ $service = $container->get(MovementService::class);
 $actor = Actor::captain((int) $argv[1], (int) $argv[2]);
 $join = $service->join($actor, 'sea:mediterranean', 'hero-merchant');
 echo "joined\n";
+fgets(\STDIN); // Dock when the test says so, or at once when it sends nothing.
 $service->dock($actor, $join['epoch'] ?? throw new LogicException('New captain has an unfinished voyage.'), 'gn-3164603');
