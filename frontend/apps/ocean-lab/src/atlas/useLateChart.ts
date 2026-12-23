@@ -2,6 +2,7 @@ import { ref } from 'vue';
 import { inTime } from './useVeil';
 
 const failed = 'The chart did not load. Check the connection and open it again.';
+const READ_MS = 10_000;
 
 /**
  * Opens the chart once its files are here. The ship sails on while they load. A file that fails or is
@@ -25,6 +26,9 @@ export function useLateChart(load: () => Promise<unknown>, open: () => void, lim
         },
         () => {
           notice.value = failed;
+          setTimeout(() => {
+            if (!asking) notice.value = '';
+          }, READ_MS);
         },
       )
       .finally(() => (asking = false));

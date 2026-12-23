@@ -48,3 +48,14 @@ it('gives up on a late file, and does not open by itself once it comes', async (
   await settle();
   expect(open).not.toHaveBeenCalled();
 });
+
+it('takes the note away once it has been read', async () => {
+  vi.useFakeTimers();
+  const chart = useLateChart(() => Promise.reject(Error('offline')), vi.fn());
+  chart.ready();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(chart.notice.value).toMatch(/did not load/);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(chart.notice.value).toBe('');
+  vi.useRealTimers();
+});

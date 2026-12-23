@@ -1536,7 +1536,9 @@ onBeforeUnmount(() => {
     />
     <div class="veil" :class="{ drawn: veil.drawn.value }" aria-hidden="true"></div>
     <p v-if="hide && hideHint" class="plaque hide-hint" role="status">Controls hidden · press H to show them</p>
-    <p v-if="lateChart.notice.value && !hide" class="plaque hide-hint" role="status">{{ lateChart.notice.value }}</p>
+    <p v-if="lateChart.notice.value && !hide" class="plaque hide-hint late-chart" role="status">
+      {{ lateChart.notice.value }}
+    </p>
     <WorldAtlas
       v-if="chart && ship"
       ref="atlas"
@@ -1872,6 +1874,13 @@ small {
   padding: 0.5em 1em;
   transform: translateX(-50%);
   pointer-events: none;
+}
+/* Over open sky, clear of the helm and the plaques on every layout. */
+.late-chart {
+  top: 32%;
+  bottom: auto;
+  width: max-content;
+  max-width: calc(100% - 2em);
 }
 .conditions {
   bottom: 1em;
