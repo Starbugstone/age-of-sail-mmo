@@ -145,6 +145,12 @@ b small {
   fill: #5f2413;
   stroke: #5f2413;
 }
+/* On a phone, below the goal it may have just changed. */
+@media (max-width: 720px) and (min-height: 521px) {
+  .slip {
+    top: calc(var(--safe-top, 0px) + 106px);
+  }
+}
 /* Below the toolbar where there is one, so news never covers a button. */
 @media (min-width: 721px) and (min-height: 521px) {
   .slip {

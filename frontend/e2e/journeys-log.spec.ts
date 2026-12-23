@@ -22,6 +22,8 @@ for (const { name, use } of views)
       const book = page.getByTestId('captain-log');
       await expect(book.getByRole('heading', { name: 'Deckhand' })).toBeVisible();
       await expect(book.locator('[data-goal="first-sail"]')).toContainText('On the tracker');
+      // Dark ink on paper, whatever a phone's shared window style says.
+      await expect(book.locator('[data-goal="first-sail"]')).toHaveCSS('color', 'rgb(42, 28, 16)');
       await book.getByRole('tab', { name: 'Discoveries' }).click();
       await expect(book.locator('details[open]')).toHaveAttribute('data-region', 'italian-adriatic');
       await page.keyboard.press('Escape');

@@ -52,6 +52,8 @@ h2 {
     linear-gradient(90deg, transparent 15.8rem, #6e4a1c40 17.4rem, #fff6da66 17.7rem, transparent 19rem),
     radial-gradient(120% 120% at 50% 50%, transparent 62%, #6e4a1c52),
     var(--m-paper-tile, none) #e9d9b5;
+  /* On the page itself: a phone's shared sheet style sets light type on the window. */
+  color: var(--ink);
 }
 p,
 h3,
@@ -444,12 +446,7 @@ details .cards {
 
 @media (max-width: 760px) {
   .captain-log {
-    width: 100vw;
-    height: 100dvh;
-    margin: 0;
-    border: 0;
-    border-radius: 0;
-    padding: var(--safe-top, 0) 0 var(--safe-bottom, 0);
+    height: calc(var(--safe-height, 100dvh) - 16px);
   }
   header {
     padding: 0.4em 0.6em 0.4em 0.9em;

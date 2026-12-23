@@ -163,7 +163,8 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
       if (ship.loadFraction > 0) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
       return {
         text: 'Buy what ' + town.name + ' makes cheaply and ask in the tavern where it sells.',
-        place: { name: town.name, at: town.approach, range: ship.range },
+        // At the berth there is no course to set: the market is one button away.
+        place: ship.range > 500 ? { name: town.name, at: town.approach, range: ship.range } : undefined,
       };
     }
     case 'hails':

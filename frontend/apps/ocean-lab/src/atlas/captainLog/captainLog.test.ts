@@ -97,6 +97,11 @@ describe('the guide', () => {
     expect(dock.place?.name).toBe(offVenice.nearby.town.name);
     expect(dock.place?.range).toBeCloseTo(offVenice.range);
   });
+  it('sets no course to the port the ship lies in', () => {
+    const profit = goals.find((g) => g.id === 'first-profit')!;
+    expect(nextStep(profit, emptyLog(), { ...offVenice, range: 350 }).place).toBeUndefined();
+    expect(nextStep(profit, emptyLog(), { ...offVenice, range: 9000 }).place?.range).toBe(9000);
+  });
 });
 
 describe('news from the log', () => {
