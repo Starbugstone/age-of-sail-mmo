@@ -6,7 +6,7 @@ import { nearestPort } from '../geography';
 import { regionName, regionOf } from '../regionalEvents';
 import { landmarks } from '../town';
 import { has, isGreatPort, speciesIds, type EntryKind, type LogEntry, type LogState } from './logRules';
-import { sketchOf } from './sketches';
+import { sketchOf } from './sketchOf';
 import { speciesNames } from './species';
 
 export type LogPage = 'Goals' | 'Stories' | 'Discoveries' | 'Honours' | 'Wardroom' | 'Ship';

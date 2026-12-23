@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { basename } from 'node:path';
 import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import type { ShipVisual } from '@aos/contracts';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
@@ -14,6 +15,14 @@ import { FLAGS, SAIL_MARKS } from './livery';
 function resolveAssetUrl(url: string) {
   const data = readFileSync('apps/ocean-lab/public/assets/ships/' + basename(url));
   return 'data:' + (url.endsWith('.glb') ? 'model/gltf-binary' : 'image/png') + ';base64,' + data.toString('base64');
+}
+
+/** Enough frames for the shipwright to finish, one step a frame. */
+function sail(ship: ShipVisual, camera: FreeCamera, frames = 20) {
+  const ctx = { camera, focus: Vector3.Zero(), dtSec: 1 / 60, timeSec: 20 };
+  const rig = { sails: 'full', sailFill: 1, speedMs: 4, lightsOn: false } as const;
+  for (let i = 0; i < frames; i++)
+    ship.updateRig(ctx, { ...rig, apparentWindRelRad: Math.PI / 2, apparentWindSpeedMs: 14 });
 }
 
 it('knows how to make every ornament a captain can win', () => {
@@ -30,7 +39,7 @@ it('carves within the stem and the stern board, with sound facets', () => {
   for (const { slot, id, look } of ornaments) {
     const board = 'board' in look ? look.board : undefined;
     if (slot !== 'figurehead' && !board) continue;
-    const { positions, normals, indices } = carve(slot === 'figurehead' ? id.slice(11) : undefined, board);
+    const { positions, normals, indices } = carve(slot === 'figurehead' ? id.slice(11) : undefined, board)!.parts[0]!();
     expect(indices.length / 3, id).toBeGreaterThan(80);
     expect(indices.length / 3, id).toBeLessThan(2400);
     expect(Math.max(...indices)).toBeLessThan(positions.length / 3);
@@ -48,20 +57,27 @@ it('joins the carving to the hull and takes it off again without another mesh', 
   const engine = new NullEngine();
   try {
     const scene = new Scene(engine);
-    new FreeCamera('Chase', new Vector3(0, 8, -42), scene);
+    const camera = new FreeCamera('Chase', new Vector3(0, 8, -42), scene);
     const ship = await loadShip(scene, { id: 'hero-merchant', resolveAssetUrl });
     const hull = ship.root.getChildMeshes(false, (m) => m.name === 'LOD0_Hull')[0] as Mesh;
     const meshes = scene.meshes.length;
     const bare = [hull.getTotalVertices(), hull.getTotalIndices()];
     ship.setDress({});
     expect(hull.getTotalVertices()).toBe(bare[0]);
-    ship.setDress({ figurehead: 'lion', board: 'TURTLE', lantern: [0, 1, 0] });
-    const { positions, indices } = carve('lion', 'TURTLE');
-    expect(hull.getTotalVertices()).toBe(bare[0]! + positions.length / 3);
-    expect(hull.getTotalIndices()).toBe(bare[1]! + indices.length);
+    const carving = carve('lion', 'TURTLE')!;
+    ship.setDress({ carving, lantern: [0, 1, 0] });
+    expect(hull.getTotalVertices()).toBe(bare[0]);
+    sail(ship, camera);
+    const cut = carving.parts.map((part) => part());
+    expect(hull.getTotalVertices()).toBe(bare[0]! + cut[0]!.positions.length / 3 + cut[1]!.positions.length / 3);
+    expect(hull.getTotalIndices()).toBe(bare[1]! + cut[0]!.indices.length + cut[1]!.indices.length);
+    expect(Math.max(...hull.getIndices()!)).toBe(hull.getTotalVertices() - 1);
     expect(hull.subMeshes).toHaveLength(1);
     expect(hull.subMeshes[0]!.indexCount).toBe(hull.getTotalIndices());
+    ship.setDress({ carving: carve('dolphin') });
+    sail(ship, camera, 4);
     ship.setDress({});
+    sail(ship, camera);
     expect([hull.getTotalVertices(), hull.getTotalIndices()]).toEqual(bare);
     expect(scene.meshes).toHaveLength(meshes);
     ship.dispose();

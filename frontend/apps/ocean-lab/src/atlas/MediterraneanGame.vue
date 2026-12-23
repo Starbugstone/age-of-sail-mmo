@@ -74,13 +74,10 @@ import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
-import StoryCall from './story/StoryCall.vue';
 import QuestTracker from './captainLog/QuestTracker.vue';
-import LogMoment from './captainLog/LogMoment.vue';
 import type { LogPage } from './captainLog/logPages';
 import { useCompany } from './company/useCompany';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
-import TavernTable from './company/TavernTable.vue';
 import { coordinates, draw, prepareChart, type Town } from './chart';
 import { distance } from './geography';
 import { loadLater, twice } from './later';
@@ -102,6 +99,9 @@ import {
 } from './marketMoves';
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const MarketMovesDialog = defineAsyncComponent(() => import('./MarketMovesDialog.vue'));
+const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
+const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
+const LogMoment = defineAsyncComponent(() => twice(() => import('./captainLog/LogMoment.vue')));
 const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
 const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
 import {

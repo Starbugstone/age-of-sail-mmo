@@ -8,7 +8,7 @@ import { newCommandId, OrderRefused, read, requestInventory } from '../marketReq
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import type { SoloStore } from '../soloStore';
-import { dressCode, dressOf, type Dress } from './dress';
+import type { Dress } from './dress';
 import type * as Engine from './engine';
 import { applyStory, type ServerStory, type StoryNews } from './serverStory';
 import type { Regard } from './storyData';
@@ -225,7 +225,7 @@ export function useStories(o: {
       await read('captain/story/dress', { dress });
       return;
     }
-    const { readSoloStory, saveSoloStory } = engine.value!;
+    const { dressCode, readSoloStory, saveSoloStory } = engine.value!;
     const next = { ...readSoloStory(o.store), dress: dressCode(dress) };
     saveSoloStory(o.store, next);
     keepSolo(next);
@@ -244,7 +244,7 @@ export function useStories(o: {
   return {
     state: computed(() => known.value?.state),
     dress: computed(() => known.value?.dress ?? ''),
-    worn: computed(() => dressOf(known.value?.dress)),
+    worn: computed((): Dress => engine.value?.dressOf(known.value?.dress) ?? {}),
     now: () => clock.value?.now ?? Date.now(),
     call,
     choose,

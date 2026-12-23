@@ -17,7 +17,7 @@ import { createSmoulder } from './smoulder';
 import { loftScale, smokeStrength } from './hullDamage';
 import { CanvasMaterial, timberLight } from './canvasMaterial';
 import { dressed, type Livery } from './livery';
-import { carve, CarvedHull } from './carving';
+import { CarvedHull } from './carvedHull';
 import { RigShade, type RigJoint, type RigPlan } from './rigShade';
 import { CabinGlass, createLampHalo, GLASS } from './lampHalo';
 import { FLAME, ShipLamps } from './shipLamps';
@@ -270,6 +270,15 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       .filter((mesh) => /^LOD[01]_Hull$/.test(mesh.name))
       .map((mesh) => new CarvedHull(mesh, loftScale(spec)));
     let carved = '';
+    let carving: Iterator<void> | undefined;
+    function* recarve(parts: NonNullable<ShipDress['carving']>['parts'] = []): Generator<void> {
+      const cuts = [];
+      for (const cut of parts) {
+        cuts.push(cut());
+        yield;
+      }
+      for (const hull of hulls) yield* hull.join(cuts);
+    }
     const turn = Quaternion.Identity();
     const up = Vector3.Up();
     return {
@@ -285,11 +294,10 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         halo.tint(dress.lantern);
         litColor.set(...(dress.lantern ?? GLASS));
         litColor.scaleToRef(brightness, glass.emissiveColor);
-        const wanted = [dress.figurehead, dress.board].join('|');
-        if (wanted === carved || (!carved && wanted === '|')) return;
+        const wanted = dress.carving?.name ?? '';
+        if (wanted === carved) return;
         carved = wanted;
-        const carving = carve(dress.figurehead, dress.board);
-        for (const hull of hulls) hull.set(carving);
+        carving = recarve(dress.carving?.parts);
       },
       inspectCrew: () => crew.inspect(),
       get pose() {
@@ -307,6 +315,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         quality = preset;
       },
       updateRig(ctx, rig) {
+        if (carving?.next().done) carving = undefined;
         const damage = rig.damageFraction ?? 0;
         const prior = rig.priorDamageFraction ?? 0;
         if (cloth) cloth.damage = Math.max(damage, prior);

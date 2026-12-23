@@ -6,7 +6,8 @@ import { nearestPort, ports } from '../geography';
 import { soloInventory, soloTradeKey } from '../markets';
 import type { Reading } from '../sailing';
 import { memoryStore } from '../soloStore';
-import { dressCode, dressOf, ornaments, shipDress } from './dress';
+import { dressCode, dressOf, ornaments } from './dress';
+import { shipDress } from './shipDress';
 import { applyStory, type StoryNews } from './serverStory';
 import { readSoloStory, saveSoloStory } from './soloStory';
 import { scenes } from './storyArt';
@@ -48,7 +49,7 @@ describe('the ship’s ornaments', () => {
     expect(dressCode(dress)).toBe('2.4.1.0.3.12');
     expect(dressCode({})).toBe('');
     expect(dressOf('99.0.x')).toEqual({});
-    expect(shipDress('2.4.1.0.3.12')).toMatchObject({ figurehead: 'dolphin', board: 'NINTH OF OCTOBER' });
+    expect(shipDress('2.4.1.0.3.12')).toMatchObject({ carving: { name: 'dolphin|NINTH OF OCTOBER' } });
     expect(new Set(ornaments.map((o) => o.slot + o.code)).size).toBe(ornaments.length);
   });
 });

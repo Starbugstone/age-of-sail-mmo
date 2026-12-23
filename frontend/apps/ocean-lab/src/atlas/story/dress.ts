@@ -1,9 +1,9 @@
-import type { ShipDress } from '@aos/contracts';
 import catalogue from '@shared/data/captain/stories/ornaments.json';
 
 /**
  * What a captain hangs on the ship (docs/stories.md#on-the-ship). One code per slot, joined by
- * points, is all that travels: `0` is the yard's own work and an unknown code shows as that.
+ * points, is all that travels: `0` is the yard's own work and an unknown code shows as that. The first
+ * screen does without this catalogue: import it lazily, or its types alone.
  */
 export type Slot = 'figurehead' | 'emblem' | 'lantern' | 'trim' | 'pennant' | 'name';
 export interface Ornament {
@@ -32,19 +32,4 @@ export function dressOf(code = ''): Dress {
 export function dressCode(dress: Dress) {
   const codes = slots.map(({ id }) => ornamentById.get(dress[id] ?? '')?.code ?? 0);
   return codes.some(Boolean) ? codes.join('.') : '';
-}
-/** The same for the shipwright. */
-export function shipDress(code?: string): ShipDress {
-  const { figurehead, emblem, lantern, trim, pennant, name } = dressOf(code);
-  const look = (id?: string) => ornamentById.get(id ?? '')?.look;
-  const { pattern, pigment } = (look(emblem) ?? {}) as { pattern?: string; pigment?: never };
-  const { design, colours } = (look(pennant) ?? {}) as { design?: string; colours?: never };
-  return {
-    figurehead: figurehead?.slice('figurehead-'.length),
-    mark: pattern ? { pattern, pigment: pigment! } : undefined,
-    lantern: look(lantern)?.rgb as ShipDress['lantern'],
-    paint: look(trim)?.paint as ShipDress['paint'],
-    flag: design ? { design, colours: colours! } : undefined,
-    board: look(name)?.board as string | undefined,
-  };
 }

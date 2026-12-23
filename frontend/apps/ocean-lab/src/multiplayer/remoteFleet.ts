@@ -27,7 +27,7 @@ import { visibleWear } from '@aos/ships';
 import { loadLabShip } from '../modelAssets';
 import { company } from '../atlas/fleet';
 import { turnout } from '../atlas/livery';
-import { shipDress } from '../atlas/story/dress';
+import { turnOut } from '../atlas/story/turnOut';
 import { createPirateFlag } from '../pirateFlag';
 import type { ActorKind } from '@aos/net-sync';
 import { createLoadQueue } from './loadQueue';
@@ -211,8 +211,9 @@ export class RemoteFleet {
       const ship = this.ships.get(sample.actorId);
       if (!ship) continue;
       if (ship.visual && ship.dress !== sample.dress) {
-        ship.dress = sample.dress;
-        ship.visual.setDress(shipDress(sample.dress));
+        const { dress } = sample;
+        ship.dress = dress;
+        void turnOut(ship.visual, dress, () => !ship.disposed && ship.dress === dress);
       }
       ship.owedSec += ctx.dtSec;
       if (ship.pose && ship.visible && this.resting(ship, sample, ctx)) {

@@ -1,11 +1,9 @@
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
-import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { CarvedPart, ShipCarving } from '@aos/contracts';
 
 /**
  * A captain's figurehead and name board, carved in the brig's own coordinates (hull.py, beakhead.py)
- * and joined to the hull's mesh: they cost no draw call, no texture and no shader
- * (docs/stories.md#on-the-ship). The figure stands at the end of the cutwater, under the bowsprit.
+ * and joined to the hull's mesh (carvedHull.ts): they cost no draw call, no texture and no shader
+ * (docs/stories.md#on-the-ship). Loaded with the first ship that wears one: import it lazily. The figure stands at the end of the cutwater, under the bowsprit.
  * The board lies on the fascia over the stern windows.
  */
 type V3 = readonly [number, number, number];
@@ -39,7 +37,7 @@ function smooth(knots: readonly Knot[]): readonly Knot[] {
   });
 }
 
-export class Carving {
+export class Carving implements CarvedPart {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
   readonly uvs: number[] = [];
@@ -590,55 +588,16 @@ export function carveBoard(c: Carving, words: string) {
     }
   });
 }
-export function carve(figurehead?: string, board?: string) {
-  const carving = new Carving();
-  figures[figurehead ?? '']?.(carving);
-  if (board) carveBoard(carving, board);
-  return carving;
-}
-
-const kinds = [
-  [VertexBuffer.PositionKind, 3],
-  [VertexBuffer.NormalKind, 3],
-  [VertexBuffer.UVKind, 2],
-  [VertexBuffer.ColorKind, 4],
-] as const;
-type Bare = { readonly data: ReadonlyMap<string, Float32Array>; readonly indices: Uint32Array };
-
-/** Joins a carving to the hull's own vertices, and takes the last one off again. */
-export class CarvedHull {
-  private bare?: Bare;
-  constructor(
-    private readonly mesh: AbstractMesh,
-    private readonly scale: { x: number; y: number; z: number },
-  ) {}
-
-  set(carving: Carving) {
-    const mesh = this.mesh as Mesh;
-    if (!carving.indices.length && !this.bare) return;
-    this.bare ??= {
-      data: new Map(kinds.map(([kind]) => [kind, Float32Array.from(mesh.getVerticesData(kind)!)])),
-      indices: Uint32Array.from(mesh.getIndices()!),
-    };
-    const { data, indices } = this.bare;
-    const first = data.get(VertexBuffer.PositionKind)!.length / 3;
-    const { x, y, z } = this.scale;
-    const added = {
-      [VertexBuffer.PositionKind]: carving.positions.map((v, i) => v / [x, y, z][i % 3]!),
-      [VertexBuffer.NormalKind]: carving.normals,
-      [VertexBuffer.UVKind]: carving.uvs,
-      [VertexBuffer.ColorKind]: carving.colors,
-    };
-    for (const [kind, size] of kinds) {
-      const own = data.get(kind)!;
-      const all = new Float32Array(own.length + added[kind]!.length);
-      all.set(own);
-      all.set(added[kind]!, own.length);
-      mesh.setVerticesData(kind, all, false, size);
-    }
-    const order = new Uint32Array(indices.length + carving.indices.length);
-    order.set(indices);
-    carving.indices.forEach((at, i) => (order[indices.length + i] = first + at));
-    mesh.setIndices(order);
-  }
+/** What to cut for a figurehead and a name, in parts that each fit in a frame. Undefined when there is nothing to cut. */
+export function carve(figurehead?: string, board?: string): ShipCarving | undefined {
+  const work = [figurehead && figures[figurehead], board && ((c: Carving) => carveBoard(c, board))].filter((w) => !!w);
+  if (!work.length) return undefined;
+  return {
+    name: [figurehead, board].join('|'),
+    parts: work.map((cut) => () => {
+      const carving = new Carving();
+      cut(carving);
+      return carving;
+    }),
+  };
 }

@@ -1,6 +1,6 @@
 import { portName } from '../captainLog/moments';
 import { pointsOfInterest } from '../pointsOfInterest';
-import { sketchOf } from '../captainLog/sketches';
+import { sketchOf } from '../captainLog/sketchOf';
 import { landmarks } from '../town';
 import { finds } from './storyData';
 

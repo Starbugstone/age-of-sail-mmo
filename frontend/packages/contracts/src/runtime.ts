@@ -133,14 +133,27 @@ export interface BuoyancyInput {
 
 /** Linear colour. */
 export type Pigment = readonly [number, number, number];
+/** Triangles in the coordinates of the ship, for joining to her hull. */
+export interface CarvedPart {
+  readonly positions: readonly number[];
+  readonly normals: readonly number[];
+  readonly uvs: readonly number[];
+  readonly colors: readonly number[];
+  readonly indices: readonly number[];
+}
+/** A figurehead and a name board. Each part is cut when the ship is ready for it. */
+export interface ShipCarving {
+  /** The same name means the same carving. */
+  readonly name: string;
+  readonly parts: readonly (() => CarvedPart)[];
+}
 /** What a captain hangs on the ship (docs/stories.md#on-the-ship). A name the shipwright does not know shows as nothing. */
 export interface ShipDress {
-  readonly figurehead?: string | undefined;
+  readonly carving?: ShipCarving | undefined;
   readonly mark?: { readonly pattern: string; readonly pigment: Pigment } | undefined;
   readonly lantern?: Pigment | undefined;
   readonly paint?: Pigment | undefined;
   readonly flag?: { readonly design: string; readonly colours: readonly [Pigment, Pigment, Pigment] } | undefined;
-  readonly board?: string | undefined;
 }
 
 /** A loaded, renderable ship. Owned by @aos/ships. */
@@ -152,7 +165,7 @@ export interface ShipVisual {
   readonly damageFraction: number;
   /** Render the mounted broadside. Returns true if the fitted meshes changed. */
   setGunPairs(pairs: number): boolean;
-  /** Turns the ship out as her captain chose, whole: what is left out is the yard's own. */
+  /** Turns the ship out as her captain chose, whole: what is left out is the yard's own. Carvings follow over the next frames. */
   setDress(dress: ShipDress): void;
   inspectCrew(): CrewInspection;
   applyPose(pose: ShipPose): void;

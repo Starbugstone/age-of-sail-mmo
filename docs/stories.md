@@ -84,7 +84,7 @@ A choice is one transaction. It locks fleet standing first when the choice can m
 
 Six slots: figurehead, sails, lanterns, trim, pennant and name. Six codes such as `2.3.1.3.2.7` say what a ship wears; 0 is the yard's own work. They travel in the roster entry, so every captain in sight sees them.
 
-Nothing here adds a draw call, a texture or a shader program, on any preset. Trim, emblems, pennants and lantern light are uniforms and patterns of the [livery shader](../frontend/packages/ships/src/livery.ts). A figurehead and the name board are one to two and a half thousand triangles that [`carving.ts`](../frontend/packages/ships/src/carving.ts) joins to the close and medium hull meshes.
+Nothing here adds a draw call, a texture or a shader program, on any preset. Trim, emblems, pennants and lantern light are uniforms and patterns of the [livery shader](../frontend/packages/ships/src/livery.ts). A figurehead and the name board are one to two and a half thousand triangles that [`carving.ts`](../frontend/packages/ships/src/carving.ts) joins to the close and medium hull meshes. The ornaments load with the first ship in sight that wears one, or in idle time ([`turnOut.ts`](../frontend/apps/ocean-lab/src/atlas/story/turnOut.ts)). The ship joins them to her hull in small steps, one a frame.
 
 Capture shots take `&dress=2.3.1.3.2.7`.
 

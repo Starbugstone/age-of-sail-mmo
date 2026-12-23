@@ -12,7 +12,8 @@ import { deedKey, lookout } from './lookout';
 import { emptyLog, goals, has, isGreatPort, record, speciesIds } from './logRules';
 import { entryLine, moments } from './moments';
 import { applyNews, cachedLog, cacheLog, passNews, readWhole, unread, type LogNews } from './serverLog';
-import { creatures, sketches, sketchOf } from './sketches';
+import { creatures, sketches } from './sketches';
+import { sketchOf } from './sketchOf';
 import { readSoloLog } from './soloLog';
 import { useCaptainLog } from './useCaptainLog';
 

@@ -3,7 +3,7 @@ import { pointsOfInterest } from '../pointsOfInterest';
 import type { OfficerId } from '../company/companyRules';
 import { ports } from '../geography';
 import { landmarks } from '../town';
-import { sketchOf } from './sketches';
+import { sketchOf } from './sketchOf';
 import { speciesNames } from './species';
 import { entryRenown, goalById, honourOf, paths, rankOf, renown, type LogEntry, type LogState } from './logRules';
 
