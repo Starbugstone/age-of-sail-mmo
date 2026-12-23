@@ -20,7 +20,11 @@ import { townPlan } from './town';
 import { createWaterfront, fillLight } from './townScene';
 
 /** Started before the engine, so the elevation downloads beside everything else. */
-export const terrainWorker = () => new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
+export function terrainWorker(fail: (message: string) => void) {
+  const worker = new Worker(new URL('./terrain.worker.ts', import.meta.url), { type: 'module' });
+  worker.onerror = () => fail('The coastline could not be loaded.');
+  return worker;
+}
 
 /** Keep the high-resolution seabed under the ship while the next patch is built off-thread. */
 export function createCoastline(
@@ -102,7 +106,6 @@ export function createCoastline(
     land.onDisposeObservable.addOnce(() => dusk.remove());
     return { mirrored, density, far };
   }
-  worker.onerror = () => fail('The coastline could not be loaded.');
   function seat(root: TransformNode, port: (typeof ports)[number]) {
     root.rotation.y = port.headingRad;
     root.position.set(port.x - origin.x, 1.65, port.z - origin.z);

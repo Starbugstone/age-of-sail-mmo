@@ -276,7 +276,7 @@ export async function sail(
   // A constant null in a build, so the bundler drops every capture branch below.
   const shot = import.meta.env.DEV && !online ? requested : null;
   const setup = practice?.scene ?? shot;
-  const terrain = terrainWorker();
+  const terrain = terrainWorker((text) => ui.fail(text));
   const world = await loadCoast();
   if (setup && !navigable(world, setup.pos, setup.headingRad))
     throw new Error(`Capture shot refused: the brig cannot float at ${setup.pos.x},${setup.pos.z}.`);

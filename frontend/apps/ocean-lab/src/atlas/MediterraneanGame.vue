@@ -688,7 +688,9 @@ onMounted(async () => {
   }
   try {
     const outfit = appearance(services, store).catch(() => starterLook);
-    const { sail } = await import('./sailing');
+    const { sail } = await import('./sailing').catch((cause: unknown) => {
+      throw new Error('Part of the game could not be downloaded. Check the connection and reload.', { cause });
+    });
     game = await sail(
       canvas,
       online,
