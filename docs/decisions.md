@@ -18,6 +18,16 @@ The maintainer asked for story choices with consequences, places worth sailing t
 | Requests | Offers ride on docking, `look` and the log. | [No polling](stories.md#what-an-action-costs). |
 | Choice and log | The log still pays nothing. Stories are a table and a set of rules of their own. | The log's promise holds. |
 
+## 2026-12-23 — Sound and life at sea
+
+The maintainer asked for a sea that sounds and feels alive. The details below are implementation choices.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| New recordings | Field recordings from the Mediterranean where one was found: crickets on Mljet, bells in Naples and Palermo. Rain is CC BY, so its [credit](provenance/audio.md#weather-and-the-coast) has to stay. | 0.45 MB more in the build, fetched only when the weather or coast calls for it. |
+| Music under way | None added. | The pursuit piece stays the only music. |
+| Life to come upon | Rafts of gulls, birds over working nets, wreckage, dawn mist and a lit wake are [scenery only](wildlife.md#912-small-things-to-come-upon). | No reward, no rule and no server call. Birds that point to fish still mean fish. |
+
 ## 2026-12-23 — A captain's log
 
 The maintainer asked for progression: a story to begin with, goals to choose from, and discoveries to collect. They also asked for the smallest possible calls and the least possible server work. The choices below follow from that.

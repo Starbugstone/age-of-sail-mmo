@@ -16,6 +16,7 @@ import {
   BIRD_PLUNGE,
   BIRD_RISE,
   BIRD_SIT,
+  BIRD_WHEEL,
   BOIL_SLOTS,
   FISH_HIDDEN,
   FISH_LEAP,
@@ -47,6 +48,7 @@ import {
   type WildlifeMotionOptions,
 } from '../pose';
 import { ShipCompany, createFishGlide, flightSpec, flyingFishGlide } from './company';
+import { FLUSH_RANGE_M, FLUSH_SPEED_MS, RAFT_GONE_SEC, createRaftBird, raftBird, raftRadiusM } from './raft';
 import { ADULT_LENGTH_M, SIZE_VARIATION } from '../pelagic';
 
 // Individuals vary the time between leaps, but keep the same brief stroke through the surface.
@@ -87,7 +89,9 @@ interface Group {
   seed: number;
   distance: number;
   priority: number;
+  /** When dolphins took the bow, or a raft of gulls was put up, and which way it fled. */
   rideStart: number;
+  fledRad: number;
   raft?: { x: number; z: number };
 }
 const smooth = (t: number) => {
@@ -122,6 +126,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       seed: scheduleHash(event.key) | 0,
       distance: 0,
       rideStart: Infinity,
+      fledRad: 0,
     };
   }
   function ambient(id: string, count: number) {
@@ -266,10 +271,99 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       boilCount++;
     }
   }
+  const rafted = createRaftBird();
+  /** What the sound hears of a gull: only one that is drawn, by its range from the camera. */
+  function hearGull(ctx: FrameContext, x: number, y: number, z: number) {
+    const eye = ctx.camera.globalPosition;
+    const range = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
+    if (range >= COMPANY_GULLS_HEARD_M) return;
+    companyGulls.count++;
+    if (range >= companyGulls.nearestM) return;
+    companyGulls.nearestM = range;
+    companyGulls.x = x;
+    companyGulls.y = y;
+    companyGulls.z = z;
+  }
+  /** Gulls resting on the sea, or working over a boat that is hauling her nets. */
+  function drawFlock(g: Group, ctx: FrameContext, ship: ReturnType<WildlifeMotionOptions['ship']>, utc: number) {
+    const t = ctx.timeSec,
+      reduced = !!ctx.reducedMotion,
+      boat = g.event.flock === 'boat';
+    wildlifePosition(g.event, utc, pos);
+    const cx = pos.x,
+      cz = pos.z;
+    if (world.elevationAt(cx, cz) > -1 || samplesUsed >= cap) return;
+    const dx = cx - ship.pos.x,
+      dz = cz - ship.pos.z;
+    if (
+      !boat &&
+      g.rideStart === Infinity &&
+      ship.speedMs >= FLUSH_SPEED_MS &&
+      Math.hypot(dx, dz) < FLUSH_RANGE_M + raftRadiusM(g.event.count)
+    ) {
+      g.rideStart = utc;
+      g.fledRad = Math.atan2(dx, dz);
+    }
+    const since = utc - g.rideStart;
+    if (since > RAFT_GONE_SEC) return;
+    const centre = sample(cx, cz, t);
+    const n = reduced ? Math.ceil(g.event.count / 2) : g.event.count;
+    for (let i = 0; i < n && animals < budget.animals && g.batch.count < g.batch.capacity; i++) {
+      let x: number, y: number, z: number, heading: number, pitch: number, roll: number, state: number;
+      let phase = (t / 9 + g.phase + i * 0.381966) % 1;
+      if (boat) {
+        const act = boilBird(
+          g.seed,
+          i,
+          utc,
+          15,
+          GULL_MS,
+          utc - g.event.startUtcSec,
+          g.event.endUtcSec - utc,
+          reduced,
+          wheeler,
+        ).act;
+        x = cx + wheeler.dx;
+        z = cz + wheeler.dz;
+        // Clear of her yards, and down to the water only beside the net.
+        y = centre + wheeler.heightM + (act === BIRD_WHEEL ? 5 : 0);
+        heading = wheeler.headingRad;
+        pitch = wheeler.pitch;
+        roll = wheeler.roll;
+        if (act === BIRD_PLUNGE) phase = wheeler.phase;
+        state = act === BIRD_PLUNGE ? plunge : act === BIRD_SIT ? rest : act === BIRD_RISE || phase < 0.4 ? fly : glide;
+      } else {
+        raftBird(g.seed, i, since, g.fledRad, rafted);
+        x = cx + rafted.dx;
+        z = cz + rafted.dz;
+        const top = !rafted.flying && samplesUsed < cap ? sample(x, z, t) : centre;
+        y = rafted.flying ? centre * Math.max(0, 1 - rafted.heightM / 6) + rafted.heightM : top;
+        heading = rafted.headingRad;
+        pitch = rafted.pitch;
+        roll = reduced ? 0 : rafted.roll;
+        state = !rafted.flying ? rest : rafted.beating ? fly : glide;
+      }
+      if (reduced && Math.hypot(x - ctx.camera.globalPosition.x, z - ctx.camera.globalPosition.z) < 15) continue;
+      const slot = g.batch.count++;
+      g.batch.restSurface[slot] = state === rest ? REST_SURFACE.floating : REST_SURFACE.none;
+      const o = slot * POSE_STRIDE,
+        data = g.batch.data;
+      data[o] = x;
+      data[o + 1] = y;
+      data[o + 2] = z;
+      data[o + 3] = heading;
+      data[o + 4] = pitch;
+      data[o + 5] = roll;
+      data[o + 6] = phase;
+      data[o + 7] = state;
+      animals++;
+      if (state !== rest) hearGull(ctx, x, y, z);
+    }
+  }
   function setEvents(events: readonly WildlifeEvent[], next: WildlifeConditions, utc: number) {
     const ship = options.ship();
     syncUtc = utc;
-    const previous = new Map(groups.map((g) => [g.event.key, g.rideStart]));
+    const previous = new Map(groups.map((g) => [g.event.key, g]));
     const updated: Group[] = [];
     for (const event of events) {
       const g = group(event);
@@ -290,7 +384,9 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
         }
       }
       g.distance = Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z);
-      g.rideStart = previous.get(event.key) ?? Infinity;
+      const before = previous.get(event.key);
+      g.rideStart = before?.rideStart ?? Infinity;
+      g.fledRad = before?.fledRad ?? 0;
       updated.push(g);
     }
     groups = updated.sort(
@@ -345,20 +441,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
       data[o] = x;
       data[o + 1] = y;
       data[o + 2] = z;
-      if (g === gull) {
-        // What the sound hears of the company: only birds that are drawn, by their range from the camera.
-        const eye = ctx.camera.globalPosition;
-        const range = Math.hypot(x - eye.x, y - eye.y, z - eye.z);
-        if (range < COMPANY_GULLS_HEARD_M) {
-          companyGulls.count++;
-          if (range < companyGulls.nearestM) {
-            companyGulls.nearestM = range;
-            companyGulls.x = x;
-            companyGulls.y = y;
-            companyGulls.z = z;
-          }
-        }
-      }
+      if (g === gull) hearGull(ctx, x, y, z);
       data[o + 3] = company.headingRad(i);
       data[o + 4] = company.pitch(i);
       data[o + 5] = ctx.reducedMotion ? 0 : company.roll(i);
@@ -407,6 +490,7 @@ export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMo
     if (animals >= budget.animals || g.batch.count >= g.batch.capacity) return;
     if (utc < g.event.startUtcSec || utc >= g.event.endUtcSec) return;
     if (g.kind === 'boil') return drawBoil(g, ctx, utc);
+    if (g.event.flock) return drawFlock(g, ctx, ship, utc);
     const t = ctx.timeSec;
     wildlifePosition(g.event, utc, pos);
     const skimmer = g.species.behaviours.includes('skim');
