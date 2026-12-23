@@ -136,9 +136,9 @@ float emblem(float kind, vec2 p) {
 }
 vec3 markedSail(vec2 sheet) {
   float kind = sailMark.w, on;
-  if (kind > 4.5) on = emblem(kind, (sheet - vec2(.5, .47)) * vec2(4.4, 3.5));
-  else
-  if (kind < 1.5) on = step(.5, fract(3. * sheet.x + .25));
+  // The jibs, forward of the foremast, are cut too much on the cross to carry a device.
+  if (kind > 4.5) on = emblem(kind, (sheet - vec2(.5, .47)) * vec2(3.8, -3.)) * step(vLoft.z, 8.);
+  else if (kind < 1.5) on = step(.5, fract(3. * sheet.x + .25));
   else if (kind < 2.5) on = step(.36, sheet.y) - step(.6, sheet.y);
   else if (kind < 3.5) on = step(abs(sheet.x - .5) * 1.5 + .12, sheet.y);
   else on = 1. - smoothstep(.2, .215, length((sheet - vec2(.5, .47)) * vec2(1.25, 1.)));

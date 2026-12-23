@@ -19,7 +19,7 @@ import { CanvasMaterial, timberLight } from './canvasMaterial';
 import { dressed, type Livery } from './livery';
 import { carve, CarvedHull } from './carving';
 import { RigShade, type RigJoint, type RigPlan } from './rigShade';
-import { createLampHalo } from './lampHalo';
+import { CabinGlass, createLampHalo, GLASS } from './lampHalo';
 import { FLAME, ShipLamps } from './shipLamps';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
@@ -72,9 +72,6 @@ export function poseToTransform(root: TransformNode, pose: ShipPose): void {
     root.rotationQuaternion,
   );
 }
-
-/** Lantern glass with a plain flame in it. */
-const GLASS = [1, 0.41, 0.09] as const;
 
 const clothNames = [
   'Gather',
@@ -234,6 +231,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       finish.subSurface.translucencyColor = new Color3(1, 0.78, 0.52);
       finish.subSurface.maximumThickness = 0.08;
     }
+    new CabinGlass(glass);
     const litColor = new Color3(...GLASS);
     glass.emissiveColor.set(0, 0, 0);
     const watch = sweepWatch(spec.crewStations);

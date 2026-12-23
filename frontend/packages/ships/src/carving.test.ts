@@ -32,7 +32,7 @@ it('carves within the stem and the stern board, with sound facets', () => {
     if (slot !== 'figurehead' && !board) continue;
     const { positions, normals, indices } = carve(slot === 'figurehead' ? id.slice(11) : undefined, board);
     expect(indices.length / 3, id).toBeGreaterThan(80);
-    expect(indices.length / 3, id).toBeLessThan(1400);
+    expect(indices.length / 3, id).toBeLessThan(2400);
     expect(Math.max(...indices)).toBeLessThan(positions.length / 3);
     for (let i = 0; i < positions.length; i += 3) {
       const [x, y, z] = positions.slice(i, i + 3) as [number, number, number];

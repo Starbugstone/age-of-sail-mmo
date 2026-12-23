@@ -25,6 +25,20 @@ const unit = (a: V3): V3 => {
   return [a[0] / l, a[1] / l, a[2] / l];
 };
 
+type Knot = readonly [number, number, number, number];
+/** One more knot between every two, on the curve through all of them. */
+function smooth(knots: readonly Knot[]): readonly Knot[] {
+  if (knots.length < 3) return knots;
+  return knots.flatMap((b, i) => {
+    const c = knots[i + 1];
+    if (!c) return [b];
+    const a = knots[i - 1] ?? b;
+    const d = knots[i + 2] ?? c;
+    const between = b.map((_, k) => (9 * (b[k]! + c[k]!) - a[k]! - d[k]!) / 16) as unknown as Knot;
+    return [b, between];
+  });
+}
+
 export class Carving {
   readonly positions: number[] = [];
   readonly normals: number[] = [];
@@ -33,13 +47,14 @@ export class Carving {
   readonly indices: number[] = [];
 
   /** One flat or shaded facet whose front looks along `out`. */
-  private facet(points: readonly V3[], normals: readonly V3[], out: V3, wood: Wood, tone: number) {
+  private facet(points: readonly V3[], normals: readonly V3[], out: V3, wood: Wood, tones: readonly number[]) {
     const first = this.positions.length / 3;
     const [u, v] = swatch[wood];
     points.forEach((p, i) => {
       this.positions.push(...p);
       this.normals.push(...normals[i]!);
       this.uvs.push(u + 0.02 * p[0], v + 0.006 * Math.sin(9 * p[1] + 7 * p[2]));
+      const tone = tones[i]!;
       this.colors.push(tone, tone, tone, 1);
     });
     const front = dot(cross(sub(points[1]!, points[0]!), sub(points[2]!, points[0]!)), out) > 0;
@@ -53,7 +68,7 @@ export class Carving {
       points.map(() => n),
       out,
       wood,
-      tone,
+      points.map(() => tone),
     );
   }
   /** A thin wing, ear or fin, seen from both sides. */
@@ -62,15 +77,13 @@ export class Carving {
     this.plate(points, n, wood, tone);
     this.plate(points, [-n[0], -n[1], -n[2]], wood, tone * 0.8);
   }
-  /** A limb along a spine of [x, y, z, radius], `flat` times as deep as it is wide. */
-  limb(
-    spine: readonly (readonly [number, number, number, number])[],
-    wood: Wood = 'gilt',
-    flat = 1,
-    sides = 8,
-    tone = 1,
-  ) {
-    const ring = spine.map(([x, y, z, r], i): { at: V3; out: V3 }[] => {
+  /**
+   * A limb along a spine of [x, y, z, radius], `flat` times as deep as it is wide. The chisel runs
+   * along it: every second edge lies in a groove, and what faces down keeps the dirt.
+   */
+  limb(knots: readonly Knot[], wood: Wood = 'gilt', flat = 1, sides = 12, tone = 1) {
+    const spine = smooth(knots);
+    const ring = spine.map(([x, y, z, r], i): { at: V3; out: V3; tone: number }[] => {
       const a = spine[Math.max(0, i - 1)]!;
       const b = spine[Math.min(spine.length - 1, i + 1)]!;
       const along = unit([b[0] - a[0], b[1] - a[1], b[2] - a[2]]);
@@ -82,6 +95,7 @@ export class Carving {
         const s = Math.sin(t);
         const out = unit([side[0] * c + across[0] * s, side[1] * c + across[1] * s, side[2] * c + across[2] * s]);
         return {
+          tone: tone * (k % 2 ? 0.62 : 1) * (0.78 + 0.22 * Math.min(1, out[1] + 0.7)),
           at: [
             x + r * (side[0] * c + across[0] * s * flat),
             y + r * (side[1] * c + across[1] * s * flat),
@@ -101,7 +115,7 @@ export class Carving {
           four.map((c) => c.out),
           out,
           wood,
-          tone,
+          four.map((c) => c.tone),
         );
       }
   }
@@ -110,7 +124,7 @@ export class Carving {
       [-1, -0.72, 0, 0.72, 1].map((t) => [x, y, z + r * long * t, r * Math.sqrt(Math.max(0.0004, 1 - t * t))] as const),
       wood,
       1,
-      8,
+      6,
       tone,
     );
   }
@@ -141,10 +155,10 @@ const figures: Readonly<Record<string, (c: Carving) => void>> = {
         [0, 3.5, 16.95, 0.17],
         [0, 3.78, 17.3, 0.27],
         [0, 4.25, 17.52, 0.33],
-        [0, 4.68, 17.6, 0.3],
-        [0, 4.92, 17.86, 0.22],
+        [0, 4.66, 17.66, 0.33],
+        [0, 4.88, 17.94, 0.24],
         [0, 4.86, 18.14, 0.12],
-        [0, 4.74, 18.36, 0.06],
+        [0, 4.84, 18.42, 0.07],
       ],
       'gilt',
       1.12,
@@ -172,7 +186,7 @@ const figures: Readonly<Record<string, (c: Carving) => void>> = {
       8,
       1.5,
     );
-    eyes(c, 4.92, 17.98, 0.17);
+    eyes(c, 4.94, 18, 0.19);
   },
   lion(c) {
     c.limb(
@@ -196,6 +210,17 @@ const figures: Readonly<Record<string, (c: Carving) => void>> = {
       9,
       0.72,
     );
+    for (const [n, near, far, z] of [
+      [15, 0.3, 0.6, 17.56],
+      [13, 0.24, 0.47, 17.72],
+    ] as const)
+      for (let i = 0; i < n; i++) {
+        const at = (turn: number, reach: number, back: number): V3 => {
+          const a = ((i + turn) * Math.PI * 2) / n;
+          return [reach * Math.sin(a), 4.68 + reach * Math.cos(a), z - back];
+        };
+        c.leaf([at(-0.62, near, 0), at(0.25, far, 0.24), at(0.62, near, 0)], 'gilt', i % 2 ? 0.8 : 0.62);
+      }
     c.ball([0, 4.7, 17.72], 0.28);
     c.ball([0, 4.6, 17.96], 0.15);
     c.ball([0, 4.65, 18.1], 0.05, 'pitch');
@@ -216,10 +241,11 @@ const figures: Readonly<Record<string, (c: Carving) => void>> = {
         [0, 3.85, 17.0, 0.34],
         [0, 4.3, 17.15, 0.27],
         [0, 4.7, 17.28, 0.2],
-        [0, 4.92, 17.42, 0.19],
-        [0, 4.82, 17.7, 0.16],
-        [0, 4.58, 17.98, 0.11],
-        [0, 4.5, 18.08, 0.09],
+        [0, 4.95, 17.38, 0.2],
+        [0, 4.88, 17.6, 0.2],
+        [0, 4.7, 17.84, 0.14],
+        [0, 4.58, 18, 0.14],
+        [0, 4.52, 18.08, 0.07],
       ],
       'gilt',
       1.15,
@@ -246,7 +272,8 @@ const figures: Readonly<Record<string, (c: Carving) => void>> = {
         [s * 0.25, 3.6, 17.62, 0.07],
       ]);
     });
-    eyes(c, 4.9, 17.6, 0.15);
+    c.pair((s) => c.ball([s * 0.09, 4.62, 18.08], 0.03, 'pitch'));
+    eyes(c, 4.95, 17.64, 0.18);
   },
   siren(c) {
     c.limb(
@@ -322,12 +349,13 @@ const figures: Readonly<Record<string, (c: Carving) => void>> = {
       for (let i = 0; i < 4; i++)
         c.leaf(
           [
-            [s * 0.24, 4.12 - i * 0.12, 17.16],
-            [s * (0.72 - i * 0.05), 4.86 - i * 0.28, 16.7 - i * 0.05],
-            [s * (0.62 - i * 0.05), 4.6 - i * 0.28, 16.55],
+            [s * 0.24, 4.3 - i * 0.13, 17.2],
+            [s * (0.62 - i * 0.04), 4.92 - i * 0.24, 17.02 - i * 0.06],
+            [s * (0.8 - i * 0.05), 4.98 - i * 0.3, 16.62 - i * 0.05],
+            [s * (0.6 - i * 0.05), 4.56 - i * 0.26, 16.62],
           ],
           'gilt',
-          1 - i * 0.1,
+          i % 2 ? 0.66 : 0.95,
         );
       c.leaf([
         [s * 0.09, 4.94, 17.44],

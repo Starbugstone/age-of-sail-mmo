@@ -1,3 +1,5 @@
+import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
+import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Constants } from '@babylonjs/core/Engines/constants';
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -6,6 +8,28 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Pigment } from '@aos/contracts';
 import { MAST_LAMP, type ShipLamps } from './shipLamps';
+
+/** Lantern glass with a plain flame in it. */
+export const GLASS = [1, 0.41, 0.09] as const;
+
+/** Coloured glass is for the lanterns. The cabin lights share their material, darkened by vertex, and keep a plain flame. */
+export class CabinGlass extends MaterialPluginBase {
+  constructor(material: PBRMaterial) {
+    super(material, 'CabinGlass', 183, undefined, true, true);
+  }
+  override getClassName() {
+    return 'CabinGlass';
+  }
+  override getCustomCode(stage: string) {
+    if (stage !== 'fragment') return null;
+    return {
+      CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: `
+#ifdef VERTEXCOLOR
+  if (vColor.r < .5) finalEmissive = max(finalEmissive.r, max(finalEmissive.g, finalEmissive.b)) * vec3(${GLASS.map((c) => c.toFixed(2)).join()});
+#endif`,
+    };
+  }
+}
 
 /** A soft halo at each burning lamp, in one draw. From afar it keeps a few pixels, so a ship still shows at night. */
 export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
