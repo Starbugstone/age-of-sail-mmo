@@ -20,6 +20,23 @@ Production demo builds of `57fb1032` (before) and `d03c3ee3` (after), headless E
 
 The budget was 0.2 ms of GPU time and 0.1 ms of CPU time. The GPU budget holds on the RTX and on Intel Low. Intel Medium is not settled: the night row is 1.70 ms over, but the day row fell by 11.82 ms between builds, so other work on the machine moved these numbers more than the change can. The CPU columns move both ways by up to 2.0 ms and settle nothing. The mist stood at 18 % of its full strength, sound was off, and no wreckage was in view.
 
+## Water and shore on 23 December 2026
+
+Production builds of `6aa9f6f0` (before) and the water branch (after), headless Edge on the Windows workstation, i7-10750H, 1920 × 1080 at DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Low draws at 1280 × 720. Each window is 6 seconds after 8 seconds of settling. Other work was running on the machine. In these builds Medium and Low still had the [mirrored shore](sea-rendering.md#sheltered-water), and Medium the far swell.
+
+| View    | GPU and preset | GPU p50 before, ms | GPU p50 after, ms | CPU p50 before / after, ms |
+| ------- | -------------- | -----------------: | ----------------: | -------------------------: |
+| Venice  | RTX, High      |               2.59 |              3.04 |                  7.6 / 8.2 |
+| Sailing | RTX, High      |               2.97 |              3.48 |                  7.3 / 7.4 |
+| Venice  | Intel, Medium  |              34.48 |             37.09 |                  6.5 / 7.6 |
+| Sailing | Intel, Medium  |              34.41 |             38.34 |                  6.9 / 7.1 |
+| Venice  | Intel, Low     |              14.48 |             14.16 |                  5.1 / 5.8 |
+| Sailing | Intel, Low     |              14.46 |             15.38 |                  5.9 / 5.6 |
+
+The target was 2 ms less than before on Medium and 1.5 ms less on Low, so the mirror and the far swell are now off on both. The final setting has not been timed. In the open sea on Medium the water draw alone took 23.1 ms before and after, and 20.8 ms with the far swell removed.
+
+Removing one part of the Medium water at a time, near Genoa, gave the largest savings for the hull contact block (3.9 ms, although few pixels run it) and for replacing `smoothstep` with straight ramps (1.8 ms). On Low the same two gave 0.6 and 0.7 ms. The far swell cost 5.5 ms in the open sea before its sines became parabolas.
+
 ## Interface in wood, brass and paper on 23 December 2026
 
 Demo build with the [new look](navigation-and-hud.md#the-look) (after) against the development server of `6aa9f6f0` (before), headless Edge on the Windows workstation, i7-10750H, DPR 1. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each window lasts 14 s with the helm on screen. The two builds alternate in one browser. The figures are the mean of the medians.
@@ -472,7 +489,6 @@ Windows Edge 158 ran the main 6d6e34b and revised production builds on Intel UHD
 | Storm | Low | 7.5 / 8.3 | 7.5 / 9.4 | 3.09 / 3.13 | 3.09 / 3.23 | 10 → 10 |
 | Storm | Medium | 15.7 / 17.5 | 14.2 / 16.7 | 6.24 / 6.42 | 4.99 / 5.09 | 19 → 19 |
 | Storm | High | 16.5 / 19.0 | 18.9 / 21.1 | 7.03 / 7.18 | 9.41 / 9.88 | 21 → 21 |
-
 
 At native 1080p on Intel UHD, Medium's paused frame median was 14.4 ms at midday and 14.2 ms in the 40 kn storm. Both medians are below the 16.7 ms target. Both p95s round to 16.7 ms, leaving no measurable p95 margin at this precision. Main measured 15.5 / 15.7 ms at p50 on the same poses. The coastal Medium median was 16.8 ms. High spent its largest increment on the close, charted bed at Cala Velastra.
 

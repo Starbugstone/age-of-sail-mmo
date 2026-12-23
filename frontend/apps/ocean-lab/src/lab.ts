@@ -360,9 +360,10 @@ export async function startLab(
   // mask the two most extensive draws. The far ocean reaches past the sky
   // dome, so draw the dome first with its existing depth writes disabled.
   function opaqueOrder(mesh: AbstractMesh) {
-    if (mesh === ocean.surface) return 3;
+    if (mesh === ocean.surface) return 4;
     if (mesh === environment.dome) return 2;
-    return mesh.isDescendantOf(ship.root) ? 0 : 1;
+    if (!mesh.isDescendantOf(ship.root)) return 1;
+    return ocean.mirrorsWorld ? 3 : 0;
   }
   scene.setRenderingOrder(
     0,
