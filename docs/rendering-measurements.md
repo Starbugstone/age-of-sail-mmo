@@ -6,17 +6,21 @@ Record new frame-time figures with the browser, GPU, resolution and preset, as t
 
 ## Baked sky and film grade on 23 December 2026
 
-Production build of `6aa9f6f0` (before) and the development server of `42c5e2f5` (after), headless Edge on the Windows workstation, i7-10750H, 1920 × 1080 at DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each value is the GPU time of a 5 second window at the starting view, after 6 seconds to settle, with the builds taking turns.
+Production demo builds: the baseline `6aa9f6f0`, develop at `0318937c`, and this branch with that develop merged (`40074a6f`). The gap between the last two is what the sky and the grade cost. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The three builds are open in one browser and take turns of 2.5 seconds with the others frozen, 8 turns each on Intel and 12 on the RTX. Every turn counts. "Venice" lies at the berth, "sail" is under way. Figures are GPU times over all frames.
 
-| GPU and preset | p50 before, ms | p50 after, ms | p95 before, ms | p95 after, ms |
-| --- | ---: | ---: | ---: | ---: |
-| Intel, Low | 14.33 / 14.22 | 14.53 / 14.40 | 15.66 / 15.42 | 15.68 / 15.70 |
-| Intel, Medium | 34.37 / 33.47 | 35.13 / 35.02 | 36.79 / 34.78 | 36.22 / 36.25 |
-| RTX, High | 2.63 / 2.91 / 2.94 | 2.93 / 3.13 / 3.07 | 3.79 / 3.81 / 4.55 | 8.27 / 9.64 / 10.94 |
+| GPU and preset | View | p50 baseline / develop / branch, ms | p95 baseline / develop / branch, ms |
+| --- | --- | ---: | ---: |
+| Intel, Low, 1280 × 720 | Venice | 9.43 / 7.86 / 8.08 | 9.86 / 8.49 / 8.66 |
+| Intel, Medium, 1920 × 1080 | Venice | 45.32 / 37.57 / 37.36 | 49.19 / 40.96 / 41.20 |
+| Intel, Medium, 1920 × 1080 | Sail | 35.54 / 29.17 / 29.86 | 37.69 / 31.10 / 31.81 |
+| RTX, High, 1920 × 1080 | Venice | 3.02 / 2.93 / 2.96 | 5.99 / 4.32 / 5.20 |
+| RTX, High, 1920 × 1080 | Sail | 3.53 / 3.28 / 3.55 | 8.07 / 23.07 / 9.73 |
 
-The slowest frames on RTX High became two to three times longer. They stay when the painting of the clouds or of the reflected sky is cut out, so the cause is still open. CPU time per frame moved by less than the spread between runs of one build, except on Low, where it rose from 4.4 to 5.1 ms with a development server against a production build.
+CPU p50 per frame rose by 0.2 to 0.3 ms over develop. Two pages of one build differed by up to 0.25 ms in Medium's p50, so smaller gaps mean nothing. The RTX changes its clock in bursts that slow all three builds, which is why its p95 under sail does not settle anything.
 
-Earlier builds of the branch, which graded every pixel, were 3 to 4.5 ms above the old build on Medium, and a cheaper formula did not help. Moving the grade of the sea to its vertices brought the difference to about 1.2 ms. The next commit, `907f6ac4`, also took the grade off the other materials on Low and Medium. Without a baseline beside it, it measured 14.56 / 14.53 ms on Low, 35.77 / 35.50 ms on Medium and 2.70 ms on High, so that last step brought no visible gain. These are short windows on a machine that was running other work.
+**Slow frames on High.** An earlier build of the branch had a p95 of 8 to 11 ms where the baseline had 4. Off-screen painting at the start of a frame made the GPU begin early and then wait for the CPU, and the timer counted the wait. The painting now [follows the frame](sea-rendering.md#the-baked-sky). The slow frames that remain come in runs, in the baseline too, and not at the intervals of the painting.
+
+**Medium.** Three changes removed most of the 1.2 ms that the first version added. The grade of the sea moved to its vertices, the colour of the air takes one division instead of two exponentials at every pixel, and wider strips are painted less often, because a change of render target cost about 1 ms however little was painted.
 
 ## Sound and life at sea on 23 December 2026
 
