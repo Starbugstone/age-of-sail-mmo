@@ -1689,6 +1689,7 @@ h2 {
   border-radius: 24px;
   background: linear-gradient(110deg, #642627, #35222a);
   color: #ffe0aa;
+  font-weight: 400;
 }
 .atlas header button.hunt-link:hover {
   border-color: #ffdf9a;

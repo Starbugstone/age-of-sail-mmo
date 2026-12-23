@@ -197,7 +197,7 @@
   height: auto;
   border-radius: 6px;
 }
-.expanded .tools button,
+.expanded .tools button:where(:not(.pin-toggle)),
 .expanded .conditions :deep(button) {
   min-height: 44px;
   touch-action: manipulation;
