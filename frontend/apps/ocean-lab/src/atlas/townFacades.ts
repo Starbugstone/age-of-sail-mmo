@@ -17,6 +17,8 @@ import type { quayKit } from '../port/artQuay';
 import { arch, belfry, cupola, flag, iron, panel, timber, wallRungs } from './townArchitecture';
 import type { House, Plan } from './town';
 import { randomFor } from './townForm';
+import { bare, coat } from './facadePaint';
+import type { MarketGood } from '../port/district';
 import { wares } from './townWares';
 import { asleep, litRuns, litWindows, roofTone, washTone } from './townStyles';
 
@@ -50,7 +52,7 @@ function shadeCloth(m: Masonry, span: number, cloth: number) {
   }
 }
 
-function counter(m: Masonry, quay: Quay, h: House, random: () => number, market: Plan['market']) {
+function counter(m: Masonry, quay: Quay, h: House, random: () => number, stock: MarketGood[]) {
   const { use, width: w } = h;
   for (const dir of [-1, 1]) {
     const x = dir * (w / 2 - 1.11);
@@ -88,8 +90,9 @@ function counter(m: Masonry, quay: Quay, h: House, random: () => number, market:
       m.box(0xc39561, x, 0.8, -0.48, 1.57, 0.16, 0.75);
       for (let j = 0; j < 3; j++) m.box(0xc28b51, x, 0.15 + j * 0.24, -0.85, 1.46, 0.18, 0.07);
       for (const side of [-1, 1]) m.box(timber, x + side * 0.65, 0.44, -0.88, 0.08, 0.81, 0.09);
-      if (use === 'market' && market) {
-        wares(m, market.good, x);
+      const good = stock[dir === 1 ? 0 : stock.length - 1];
+      if (use === 'market' && good) {
+        wares(m, good, x);
       } else if (use === 'market') {
         for (let i = 0; i < 19; i++)
           m.turn(
@@ -203,7 +206,10 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
     const radius = Math.min(w, d) * 0.4;
     const tiles = roofTone(p, plan.streets.seed, h.x, h.z);
     m.place(h.x, h.z, 0, () => {
+      // Up close one house in five still shows the masonry that the others hide under plaster.
+      if (detail && r > 0.2) m.coat = coat.plaster;
       m.walls(h.paint, 0, d / 2, w, d, wallRungs(0, top, !h.flat), washTone(plan.streets.seed, h.x, h.z));
+      m.coat = bare;
       m.box(p.slate, 0, 0.38, d / 2, w + 0.13, 0.76, d + 0.13);
       m.box(p.stone, 0, 0.77, d / 2, w + 0.22, 0.11, d + 0.22, 0.77);
       m.box(p.stone, 0, top - 0.19, d / 2, w + 0.39, 0.26, d + 0.37);
@@ -322,7 +328,7 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
         });
       }
       if (detail) {
-        counter(m, quay, h, random, plan.market);
+        counter(m, quay, h, random, plan.wares ?? (plan.market ? [plan.market.good] : []));
         if (!h.gallery) {
           const side = h.seed % 2 ? 1 : -1;
           for (let i = 0; i < 28; i++) {

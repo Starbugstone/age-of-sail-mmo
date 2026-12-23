@@ -1,3 +1,4 @@
+import type { MarketGood } from '../port/district';
 import shipping from '@shared/data/world/mediterranean/shipping.json';
 import corsairs from '@shared/data/world/mediterranean/corsairs.json';
 import { districts } from '../port/district';
@@ -71,5 +72,6 @@ export function townPlan(town: Town) {
   return { ...code, houses, palette, jetty, terraces, halfWidth, rise, seat };
 }
 
-export type Plan = ReturnType<typeof townPlan>;
+/** `wares`: what the counters show ashore, the town's own produce first. */
+export type Plan = ReturnType<typeof townPlan> & { wares?: MarketGood[] };
 export type House = Plan['houses'][number];

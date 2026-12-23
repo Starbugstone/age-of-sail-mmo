@@ -3,10 +3,11 @@ import { portrait } from '../portrait';
 import { FigureMesh, type Binding } from './figureMesh';
 import { chin, forward, type FigureRig } from './figureRig';
 import type { MarketGood } from './district';
+import type { Faith } from '../atlas/regions';
 
 type Garb = 'coat' | 'waistcoat' | 'apron' | 'smith';
-type Hat = 'straw' | 'felt' | 'cap' | 'kerchief' | 'bare';
-interface Dress {
+type Hat = 'straw' | 'felt' | 'cap' | 'kerchief' | 'bare' | 'turban' | 'fez' | 'veil';
+export interface Dress {
   garb: Garb;
   hat: Hat;
   coat: string;
@@ -17,6 +18,10 @@ interface Dress {
   height: number;
   beard: boolean;
   variant: number;
+  /** A gown, a robe or a pleated kilt over the breeches: its colour and how high the hem hangs. */
+  skirt?: readonly [colour: string, hemM: number];
+  /** What a porter carries on the head, or over one shoulder. */
+  load?: 'basket' | 'jar' | 'sack';
 }
 
 // The four fixed traders in service order, then nine independent street outfits.
@@ -48,6 +53,11 @@ export const townsfolk: Dress[] = (
   beard,
   variant,
 }));
+Object.assign(townsfolk[2]!, { skirt: ['#5c2f40', 0.1] });
+Object.assign(townsfolk[4]!, { load: 'sack' });
+Object.assign(townsfolk[6]!, { load: 'basket' });
+Object.assign(townsfolk[8]!, { hat: 'veil', skirt: ['#35595c', 0.09] });
+Object.assign(townsfolk[11]!, { skirt: ['#7a4937', 0.12], load: 'jar' });
 
 const leather = '#56352b',
   brass = '#e3b260',
@@ -74,6 +84,56 @@ export const stallholders = {
   dates: { ...townsfolk[5]!, hat: 'kerchief', coat: '#9a5237', sash: '#57a090', variant: 29 },
   figs: { ...townsfolk[0]!, hat: 'straw', coat: '#5d4b68', sash: '#ac8742', variant: 30 },
 } satisfies Record<MarketGood, Dress>;
+/** Whether a counter has a display of this good, and somebody dressed to sell it. */
+export const displayed = (good?: string): good is MarketGood => !!good && good in stallholders;
+
+type Fashion = Partial<Omit<Dress, 'garb' | 'height' | 'variant'>>;
+/** The same people dressed for the eastern and southern shores, and for the Greek islands. */
+const fashions: Partial<Record<Faith, readonly Fashion[]>> = {
+  sunni: [
+    { hat: 'turban', skirt: ['#e6d8b8', 0.12], sash: '#b0392f', beard: true },
+    { hat: 'turban', skirt: ['#d9c79f', 0.1], coat: '#2d5d57' },
+    { hat: 'veil', skirt: ['#75354c', 0.09], coat: '#75354c' },
+    { hat: 'fez', sash: '#c8963c' },
+    { hat: 'turban', load: 'sack', sash: '#3d6f7c' },
+    { hat: 'turban', skirt: ['#f0e6cf', 0.12], coat: '#38557d', beard: true },
+    { hat: 'fez', skirt: ['#53694e', 0.42], load: 'basket' },
+    { hat: 'turban', skirt: ['#825735', 0.13], beard: true },
+    { hat: 'veil', skirt: ['#e9dcc0', 0.09], coat: '#e9dcc0', sash: '#e9dcc0' },
+    { hat: 'turban', skirt: ['#6c3832', 0.1], sash: '#e4c25d' },
+    { hat: 'fez', skirt: ['#dccfae', 0.14] },
+    { hat: 'veil', skirt: ['#2f6f7b', 0.1], coat: '#2f6f7b', load: 'jar' },
+    { hat: 'turban', skirt: ['#c9a463', 0.12], coat: '#596749' },
+  ],
+  greek: [
+    { hat: 'fez', skirt: ['#f3ecda', 0.5] },
+    {},
+    { hat: 'veil', skirt: ['#2c4a63', 0.1] },
+    { hat: 'fez' },
+    { hat: 'fez', load: 'sack' },
+    { skirt: ['#f3ecda', 0.48], hat: 'fez' },
+    { load: 'basket' },
+    { hat: 'fez', skirt: ['#efe6d0', 0.52], coat: '#2f3f63' },
+    { hat: 'veil', skirt: ['#3b3a4c', 0.09], coat: '#3b3a4c' },
+    {},
+    { hat: 'fez' },
+    { hat: 'veil', skirt: ['#8a3b3b', 0.1], load: 'jar' },
+    {},
+  ],
+};
+const wardrobe = new Map<string, Dress>();
+
+/** Who stands at counter or lane `index` of a town: dressed for its shore and, at the market
+ * counter, for the good that the town sells. The same object every time, so its mesh is kept. */
+export function dressOf(index: number, faith: Faith, good?: MarketGood): Dress {
+  const plain = good ? stallholders[good] : townsfolk[index]!;
+  const local = fashions[faith]?.[index];
+  if (!local) return plain;
+  const key = faith + plain.variant;
+  let dress = wardrobe.get(key);
+  if (!dress) wardrobe.set(key, (dress = { ...plain, ...local }));
+  return dress;
+}
 const blend = (value: number) => Math.min(1, Math.max(0, value));
 type Limb = FigureRig['limbs'][number];
 
@@ -600,11 +660,158 @@ function garments(m: FigureMesh, dress: Dress, rig: FigureRig) {
   m.button(brass, buckle, 0.016, 1.016, 0.19, 0.018, 0.003, 0.003);
 }
 
-function millinery(m: FigureMesh, dress: Dress, head: number) {
+/** The front swings with the leading leg, as the apron does. The back hangs from the hips. */
+function skirts(m: FigureMesh, { build: b, skirt }: Dress, rig: FigureRig) {
+  if (!skirt) return;
+  const [colour, hem] = skirt;
+  const hips = rig.hips.getIndex(),
+    front = rig.apron.getIndex();
+  const wide = 0.17 + 0.075 * blend((1 - hem) / 0.9);
+  const at = (t: number) => hem + (0.95 - hem) * t;
+  m.cut(
+    colour,
+    (_x, y, z) => [hips, front, blend((0.97 - y) / 0.2) * blend(0.35 + z * 7)],
+    [
+      [hem, (wide - 0.015) * b, wide * 0.88, 0, 0, 0.6],
+      [hem + 0.004, wide * b, wide * 0.94, 0, 0, 1.12],
+      [hem + 0.03, wide * b, wide * 0.94, 0, 0, 0.9],
+      [at(0.3), (wide - 0.012) * b, wide * 0.97],
+      [at(0.62), (wide * 0.55 + 0.092) * b, wide * 0.55 + 0.095],
+      [at(0.88), 0.186 * b, 0.165, 0, 0, 0.95],
+      [1.02, 0.158 * b, 0.122, 0, 0, 0.75],
+    ],
+    26,
+    hem > 0.3 ? 0.055 : 0.036,
+  );
+}
+
+function burden(m: FigureMesh, { load, build }: Dress, head: number, chest: number) {
+  const y = chin + 0.27;
+  if (load === 'sack') {
+    const x = 0.2 * build;
+    m.cut(
+      '#c9ad7d',
+      chest,
+      [
+        [1.44, 0.03, 0.08, -0.05, x, 0.6],
+        [1.47, 0.1, 0.24, -0.05, x, 0.8],
+        [1.56, 0.12, 0.33, -0.05, x],
+        [1.66, 0.105, 0.27, -0.05, x, 1.1],
+        [1.71, 0.05, 0.15, -0.05, x, 1.12],
+        [1.72, 0.001, 0.001, -0.05, x],
+      ],
+      14,
+      0.03,
+    );
+  } else if (load === 'basket') {
+    m.cut('#a9793f', head, [
+      [y, 0.09, 0.09, forward, 0, 0.6],
+      [y + 0.02, 0.17, 0.17, forward, 0, 0.85],
+      [y + 0.12, 0.215, 0.215, forward],
+      [y + 0.15, 0.225, 0.225, forward, 0, 1.2],
+      [y + 0.15, 0.2, 0.2, forward, 0, 0.7],
+      [y + 0.13, 0.001, 0.001, forward, 0, 0.6],
+    ]);
+    for (let i = 0; i < 9; i++) {
+      const a = i * 2.4,
+        r = 0.055 * Math.sqrt(i);
+      const fruit = ['#d8862c', '#b8402f', '#8fa046'][i % 3]!;
+      m.button(fruit, head, r * Math.sin(a), y + 0.155, forward + r * Math.cos(a), 0.055, 0.05, 0.055);
+    }
+  } else if (load === 'jar')
+    m.cut('#b8744a', head, [
+      [y, 0.06, 0.06, forward, 0, 0.6],
+      [y + 0.06, 0.12, 0.12, forward, 0, 0.9],
+      [y + 0.16, 0.155, 0.155, forward],
+      [y + 0.26, 0.1, 0.1, forward, 0, 1.08],
+      [y + 0.31, 0.045, 0.045, forward, 0, 0.8],
+      [y + 0.35, 0.066, 0.066, forward, 0, 1.15],
+      [y + 0.34, 0.001, 0.001, forward, 0, 0.4],
+    ]);
+}
+
+function millinery(m: FigureMesh, dress: Dress, head: number, chest: number) {
   const { hat, sash, coat } = dress;
   if (hat === 'bare') return;
   const y = chin,
     z = forward;
+  if (hat === 'turban') {
+    m.cut(
+      '#f1e7d2',
+      head,
+      [
+        [y + 0.132, 0.098, 0.122, z - 0.005, 0, 0.66],
+        [y + 0.148, 0.124, 0.147, z - 0.005, 0, 0.95],
+        [y + 0.185, 0.139, 0.162, z - 0.007],
+        [y + 0.222, 0.13, 0.151, z - 0.01, 0, 1.06],
+        [y + 0.244, 0.104, 0.122, z - 0.012, 0, 0.9],
+        [y + 0.244, 0.078, 0.092, z - 0.012, 0, 0.66],
+      ],
+      24,
+      0.034,
+    );
+    m.cut(sash, head, [
+      [y + 0.232, 0.08, 0.094, z - 0.012, 0, 0.8],
+      [y + 0.266, 0.066, 0.079, z - 0.012],
+      [y + 0.286, 0.032, 0.039, z - 0.012, 0, 1.1],
+      [y + 0.289, 0.001, 0.001, z - 0.012],
+    ]);
+    return;
+  }
+  if (hat === 'fez') {
+    m.cut('#9f322b', head, [
+      [y + 0.142, 0.097, 0.123, z - 0.005, 0, 0.7],
+      [y + 0.152, 0.101, 0.126, z - 0.006, 0, 1.08],
+      [y + 0.21, 0.092, 0.113, z - 0.01],
+      [y + 0.28, 0.078, 0.094, z - 0.016, 0, 1.05],
+      [y + 0.287, 0.07, 0.085, z - 0.016, 0, 1.15],
+      [y + 0.287, 0.001, 0.001, z - 0.016],
+    ]);
+    m.cut(
+      '#2b2a33',
+      head,
+      [
+        [y + 0.15, 0.012, 0.014, z - 0.13, 0.05, 0.8],
+        [y + 0.2, 0.008, 0.009, z - 0.127, 0.048],
+        [y + 0.285, 0.005, 0.006, z - 0.09, 0.03],
+      ],
+      6,
+    );
+    return;
+  }
+  if (hat === 'veil') {
+    // From the crown over the shoulders, open round the face.
+    const folds = [
+      [0.284, 0.004, 0.005, 0],
+      [0.272, 0.062, 0.08, 0],
+      [0.225, 0.108, 0.133, 0.1],
+      [0.16, 0.12, 0.146, 0.52],
+      [0.06, 0.114, 0.142, 0.78],
+      [-0.03, 0.108, 0.128, 0.62],
+      [-0.09, 0.128, 0.122, 0.16],
+      [-0.16, 0.2, 0.142, 0.08],
+      [-0.25, 0.225, 0.158, 0.1],
+    ] as const;
+    m.surface(
+      coat,
+      (_x, py) => [head, chest, blend((y + 0.02 - py) / 0.1)],
+      folds.length,
+      24,
+      (r, u) => {
+        const [lift, w, d, open] = folds[r]!;
+        const a = open + u * (2 * Math.PI - 2 * open);
+        const pleat = (r < 3 ? 0.004 : 0.018) * Math.sin(9 * a + 1.3 * r);
+        const edge = r > 1 && (u === 0 || u === 1);
+        return [
+          w * (1 + pleat) * Math.sin(a),
+          y + lift - 0.04 * blend(-lift * 5) * Math.abs(Math.cos(a)),
+          z - 0.012 + d * (1 + pleat) * Math.cos(a),
+          (edge ? 1.18 : 0.98) + 6 * pleat,
+        ];
+      },
+    );
+    return;
+  }
   if (hat === 'cap' || hat === 'kerchief') {
     const cap = hat === 'cap';
     const cloth = cap ? sash : coat;
@@ -712,7 +919,7 @@ function millinery(m: FigureMesh, dress: Dress, head: number) {
   );
 }
 
-// The two quays use the same thirteen outfits and joint order. Only packed
+// The quays of one shore use the same thirteen outfits and joint order. Only packed
 // bind-pose data survives a visit, never a scene, skeleton, or GPU resource.
 const outfits = new WeakMap<Dress, VertexData>();
 
@@ -726,7 +933,9 @@ export function townsperson(dress: Dress, rig: FigureRig) {
   }
   garments(mesh, dress, rig);
   const head = rig.head.getIndex();
-  millinery(mesh, dress, head);
+  skirts(mesh, dress, rig);
+  millinery(mesh, dress, head, rig.chest.getIndex());
+  burden(mesh, dress, head, rig.chest.getIndex());
   const { skin, hair, variant, beard, hat } = dress;
   const data = mesh.dress(portrait({ skin, hair, variant, beard, covered: hat !== 'bare' }), head, chin, forward);
   outfits.set(dress, data);
