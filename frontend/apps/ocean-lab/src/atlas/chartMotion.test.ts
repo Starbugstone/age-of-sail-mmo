@@ -1,18 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { canvasToWorld, transformChart } from '../../../../packages/ui/src/chartView';
 import { easedView, Glide } from './chartMotion';
 
 const from = { center: { x: 1000, z: -4000 }, spanM: 80000, rotationRad: 0 };
 
 describe('an easing zoom', () => {
   it('starts and ends at the two views and keeps the anchored place on its pixel', () => {
-    const anchor = { x: 210, y: 90 };
-    const to = transformChart(from, { factor: 0.5, from: anchor, to: anchor }, 800, 600, 8000, 4e6);
+    // 190 px left of the middle of a chart 800 px wide, and 210 px above it.
+    const under = ({ center, spanM }: typeof from) => {
+      const perPx = spanM / 800;
+      return { x: center.x - 190 * perPx, z: center.z + 210 * perPx };
+    };
+    const place = under(from);
+    const to = { ...from, center: { x: place.x + 190 * 50, z: place.z - 210 * 50 }, spanM: 40000 };
     expect(easedView(from, to, 0)).toEqual(from);
     expect(easedView(from, to, 1).spanM).toBeCloseTo(to.spanM);
-    const place = canvasToWorld(anchor.x, anchor.y, from, 800, 600);
     for (const t of [0.2, 0.5, 0.9]) {
-      const held = canvasToWorld(anchor.x, anchor.y, easedView(from, to, t), 800, 600);
+      const held = under(easedView(from, to, t));
       expect(held.x).toBeCloseTo(place.x, 3);
       expect(held.z).toBeCloseTo(place.z, 3);
     }
