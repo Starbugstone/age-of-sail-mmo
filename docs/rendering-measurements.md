@@ -27,7 +27,7 @@ CPU profiles of unminified builds on High showed what the frame did for nothing:
 - **Traffic.** A ship behind the camera, or more than 60 m outside the side of the picture, now moves ten times a second. Her soundings of the shore read packed numbers.
 - **Smaller things.** Wake far from the wake map is no longer worked out. The helm searches the page for an open window only while a rudder order is given. Several loops no longer make garbage.
 
-In 60 seconds under sail on High, no frame took more than 50 ms, and the heap after a forced collection grew from 55.6 to 58.6 MB. Develop was not measured the same way, and one minute does not tell a leak from caches that are still filling.
+In 60 seconds under sail on High, no frame took more than 50 ms, and the heap after a forced collection grew from 55.6 to 58.6 MB. Develop grew from 55.4 to 58.1 MB in the same minute, so the growth is not new. One minute does not tell a leak from caches that are still filling.
 
 ## Baked sky and film grade on 23 December 2026
 
