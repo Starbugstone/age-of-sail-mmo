@@ -21,5 +21,4 @@ echo "ready\n";
 if (!$barrier || !flock($barrier, LOCK_SH)) {
     throw new LogicException('Missing local race barrier.');
 }
-$page = $log->update((int) $captain, 0);
-echo json_encode(['total' => $page['total'], 'counters' => $page['counters']], JSON_THROW_ON_ERROR);
+echo json_encode($log->read((int) $captain, null), JSON_THROW_ON_ERROR);

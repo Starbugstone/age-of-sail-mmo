@@ -7,18 +7,18 @@ namespace App\Entity;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\ORM\Mapping as ORM;
 
-/** A captain's log: its running totals and the last receipt it has counted. Written through DBAL (App\Log\LogStore). */
+/** A captain's log in one row: discoveries, goals reached and running totals. Written through DBAL (App\Log\LogStore). */
 #[ORM\Entity]
 class CaptainLog
 {
     #[ORM\Id]
-    #[ORM\GeneratedValue]
-    #[ORM\Column(options: ['unsigned' => true])]
-    private ?int $id = null;
-
     #[ORM\OneToOne]
     #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     private Captain $captain;
+
+    /** One more for every change, so a browser can tell a log it already has. */
+    #[ORM\Column(options: ['unsigned' => true])]
+    private int $version = 0;
 
     #[ORM\Column(type: Types::BIGINT, options: ['unsigned' => true])]
     private int $receiptCursor = 0;
@@ -31,8 +31,9 @@ class CaptainLog
     #[ORM\Column(type: Types::JSON)]
     private array $hailed = [];
 
-    #[ORM\Column(type: Types::BIGINT)]
-    private int $updatedAtMs = 0;
+    /** @var list<array{string,string,int,?string}> kind, id, UTC ms, nearest port */
+    #[ORM\Column(type: Types::JSON)]
+    private array $entries = [];
 
     private function __construct(Captain $captain)
     {

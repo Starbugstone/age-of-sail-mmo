@@ -13,6 +13,8 @@ final class EpochRequest
         #[Assert\Range(min: 1, max: 2000000000)]
         public int $epoch = 0,
         public mixed $town = null,
+        /** The page's lookout sees something its log lacks: the server looks for itself. */
+        public bool $look = false,
     ) {
     }
 }

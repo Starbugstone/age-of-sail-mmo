@@ -36,7 +36,7 @@ final class ApiRouteScanTest extends WebCase
                 $checked[] = $method.' '.$path;
             }
         }
-        foreach (['GET /api/v1/captain', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'PUT /api/v1/captain/guide', 'POST /api/v1/captain/log', 'GET /api/v1/markets/gn-1', 'POST /api/v1/markets/gn-1', 'GET /api/v1/outposts', 'GET /api/v1/outposts/gn-1', 'POST /api/v1/outposts/gn-1', 'GET /api/v1/me', 'GET /api/v1/captain/pins', 'PUT /api/v1/captain/pins/0123456789abcdef0123456789abcdef', 'DELETE /api/v1/captain/pins/0123456789abcdef0123456789abcdef'] as $expected) {
+        foreach (['GET /api/v1/captain', 'POST /api/v1/captain', 'PUT /api/v1/captain/look', 'PUT /api/v1/captain/guide', 'GET /api/v1/captain/log', 'GET /api/v1/markets/gn-1', 'POST /api/v1/markets/gn-1', 'GET /api/v1/outposts', 'GET /api/v1/outposts/gn-1', 'POST /api/v1/outposts/gn-1', 'GET /api/v1/me', 'GET /api/v1/captain/pins', 'PUT /api/v1/captain/pins/0123456789abcdef0123456789abcdef', 'DELETE /api/v1/captain/pins/0123456789abcdef0123456789abcdef'] as $expected) {
             self::assertContains($expected, $checked);
         }
         foreach ($checked as $route) {

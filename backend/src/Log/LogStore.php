@@ -8,23 +8,23 @@ use App\Movement\Json;
 use Doctrine\DBAL\Connection;
 
 /**
- * DBAL access to captain_log and captain_log_entry. The captain_log row is the only lock a log
- * takes and always the last one of its transaction (docs/captains-log.md#locks).
+ * DBAL access to captain_log. Its row is the only lock a log takes and always the last one of its
+ * transaction (docs/captains-log.md#storage-and-locks).
  *
  * @phpstan-import-type Entry from LogState
  */
 final class LogStore
 {
+    private const COLUMNS = 'SELECT version, receipt_cursor, counters, hailed, entries FROM captain_log WHERE captain_id = ?';
+
     public function __construct(private readonly Connection $db)
     {
     }
 
-    /** One statement of its own: its foreign key check must not wait for a captain while a log is locked. */
+    /** Locks the captain before the new log, the order every trade takes them in. */
     public function open(int $captainId): void
     {
-        if (false === $this->db->fetchOne('SELECT 1 FROM captain_log WHERE captain_id = ?', [$captainId])) {
-            $this->db->executeStatement("INSERT INTO captain_log (captain_id, receipt_cursor, counters, hailed, updated_at_ms) VALUES (?, 0, '{}', '[]', 0) ON DUPLICATE KEY UPDATE captain_id = captain_id", [$captainId]);
-        }
+        $this->db->executeStatement("INSERT INTO captain_log (captain_id, version, receipt_cursor, counters, hailed, entries) SELECT id, 0, 0, '{}', '[]', '[]' FROM captain WHERE id = ? ON DUPLICATE KEY UPDATE captain_id = captain_log.captain_id", [$captainId]);
     }
 
     /**
@@ -40,19 +40,20 @@ final class LogStore
     }
 
     /** Null before the captain's log was first opened. */
-    public function lock(int $captainId): ?LogState
+    public function find(int $captainId, bool $lock = false): ?LogState
     {
-        $row = $this->db->fetchAssociative('SELECT id, receipt_cursor, counters, hailed FROM captain_log WHERE captain_id = ? FOR UPDATE', [$captainId]);
+        $row = $this->db->fetchAssociative(self::COLUMNS.($lock ? ' FOR UPDATE' : ''), [$captainId]);
         if (false === $row) {
             return null;
         }
         $entries = [];
-        foreach ($this->db->fetchAllAssociative('SELECT kind, entry_id, at_ms, near_port FROM captain_log_entry WHERE log_id = ? ORDER BY at_ms, kind, entry_id', [$row['id']]) as $e) {
-            $entries[$e['kind'].':'.$e['entry_id']] = ['kind' => (string) $e['kind'], 'id' => (string) $e['entry_id'], 'at' => (int) $e['at_ms'], 'near' => null === $e['near_port'] ? null : (string) $e['near_port']];
+        foreach (Json::decode((string) $row['entries']) as $entry) {
+            [$kind, $id, $at, $near] = array_values(Json::arr($entry));
+            $entries[Json::str($kind).':'.Json::str($id)] = ['kind' => Json::str($kind), 'id' => Json::str($id), 'at' => Json::int($at), 'near' => null === $near ? null : Json::str($near)];
         }
 
         return new LogState(
-            (int) $row['id'],
+            (int) $row['version'],
             array_map(Json::int(...), Json::decode((string) $row['counters'])),
             $entries,
             array_map(static fn (mixed $h): array => ['ship' => Json::int(Json::arr($h)['ship']), 'at' => Json::int(Json::arr($h)['at'])], array_values(Json::decode((string) $row['hailed']))),
@@ -78,22 +79,26 @@ final class LogStore
         }, $this->db->fetchAllAssociative('SELECT id, command, response, created_at FROM action_receipt WHERE captain_id = ? AND id > ? ORDER BY id LIMIT '.$limit, [$captainId, $after]));
     }
 
-    /**
-     * @param list<Entry> $fresh
-     */
-    public function save(LogState $log, array $fresh, int $now): void
+    /** One write, of the columns that changed: most deeds only move a counter. */
+    public function save(int $captainId, LogState $log, bool $newEntries): void
     {
         $this->db->update('captain_log', [
+            'version' => $log->version,
             'receipt_cursor' => $log->receiptCursor,
             'counters' => json_encode((object) $log->counters, \JSON_THROW_ON_ERROR),
             'hailed' => json_encode($log->hailed, \JSON_THROW_ON_ERROR),
-            'updated_at_ms' => $now,
-        ], ['id' => $log->id]);
-        foreach (array_chunk($fresh, 100) as $rows) {
-            $this->db->executeStatement(
-                'INSERT INTO captain_log_entry (log_id, kind, entry_id, at_ms, near_port) VALUES '.implode(', ', array_fill(0, \count($rows), '(?, ?, ?, ?, ?)')),
-                array_merge(...array_map(static fn (array $e): array => [$log->id, $e['kind'], $e['id'], $e['at'], $e['near']], $rows)),
-            );
-        }
+        ] + ($newEntries ? ['entries' => json_encode(self::rows($log->entries), \JSON_THROW_ON_ERROR)] : []), ['captain_id' => $captainId]);
+    }
+
+    /**
+     * Entries as the table and the API write them: kind, id, UTC ms and nearest port.
+     *
+     * @param array<array-key,Entry> $entries
+     *
+     * @return list<array{string,string,int,?string}>
+     */
+    public static function rows(array $entries): array
+    {
+        return array_map(static fn (array $e): array => [$e['kind'], $e['id'], $e['at'], $e['near']], array_values($entries));
     }
 }

@@ -85,7 +85,7 @@ final class MovementController
     public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, SignalRules $factions, TollService $tolls, Orders $orders): JsonResponse
     {
         return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $factions, $tolls, $orders): array {
-            $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement);
+            $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement, $body->look);
             $duelling = in_array($reply['duel']['phase'] ?? '', ['countdown', 'fighting'], true);
             if (null !== $actor->userId && !isset($reply['kraken']['pollMs']) && !$duelling) {
                 if (null !== $settlement) {

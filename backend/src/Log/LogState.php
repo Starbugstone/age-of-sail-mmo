@@ -16,7 +16,7 @@ final class LogState
      * @param array<string,Entry>          $entries  by "kind:id"
      * @param list<array{ship:int,at:int}> $hailed   the crews hailed lately
      */
-    public function __construct(public readonly int $id = 0, public array $counters = [], public array $entries = [], public array $hailed = [], public int $receiptCursor = 0)
+    public function __construct(public int $version = 0, public array $counters = [], public array $entries = [], public array $hailed = [], public int $receiptCursor = 0)
     {
     }
 

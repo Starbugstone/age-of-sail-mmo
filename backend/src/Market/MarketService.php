@@ -14,6 +14,7 @@ use App\Economy\FleetBank;
 use App\Economy\ItemGrant;
 use App\Economy\Ledger;
 use App\Economy\LedgerLine;
+use App\Log\Logbook;
 use App\Movement\MovementData;
 use App\Movement\MovementException;
 use App\Movement\MovementService;
@@ -39,7 +40,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs, private readonly Logbook $log)
     {
     }
 
@@ -684,6 +685,7 @@ final class MarketService
         $this->captains->write($state, $next, $effects, $now);
         $receiptId = $this->captains->insertReceipt($state->id, $key, $kind, $receipt, $next->revision, $now);
         $this->ledger->append($state, $receiptId, $effects->ledger, $now);
+        $this->log->acted($state->id, $kind, $receipt, $receiptId, (int) $now->format('Uv'));
 
         return ['state' => $next, 'receipt' => $receipt, 'receiptId' => $receiptId];
     }
