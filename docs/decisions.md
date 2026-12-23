@@ -6,6 +6,21 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — One town crisis for the whole sea
+
+The maintainer had met a "virus outbreak" that was only a story page, and asked for such missions to be server-wide, with an effect on the world. The old page is retired and a shared [town crisis](town-crises.md) takes its place. Captains who already chose something there keep their choice, ornament and log. Astra and Neon reviewed the design before it was built and the result at the end. The choices below are implementation choices, and every number is a tuning default.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| What helping is | An ordinary sale of the needed goods (Neon). A separate gift button was the alternative. | One known action, one price, one receipt. Nothing new can be farmed. |
+| If nobody helps | The town's own goods cost 10% more for a day and it sells no grain or salted fish. | The outcome is real for everybody and mild for each. No captain is punished. |
+| Reward | A pennant and a log page for 10 units. No extra silver, no ranking of helpers (Astra). | Small fleets reach it. Nobody is shown up. |
+| When things happen | Worked out from UTC time on request, as for the Kraken. | No cron job, no daemon. |
+| The goal | Grows with the fleets seen in the last week, and is fixed when the crisis opens (Astra). | Nobody can move it during the crisis. |
+| Prices and outcome in one order | Read under one lock, for one half hour (Astra). | A quote and its fill cannot use two outcomes. |
+| Being noticed | A mark on the chart, a slip near the town, and flags, smoke or cloth on its quay. Each stage has its own shape (Neon). | A captain who opens no page still sees it. Nothing opens by itself. |
+| The standing plate | Always wood, also over a paper page. | The fleet's pennant keeps its contrast for all three sides. |
+
 ## 2026-12-23 — Stories say what they do
 
 The maintainer found the stories "unreadable, no impact and not understandable", and could not tell whether refusing changed anything for the world. The words and pages were rewritten; prices, odds and rewards are unchanged. The proposals came from cold readings by two other models, Astra and Neon. [What a page says](stories.md#what-a-page-says)
