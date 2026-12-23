@@ -15,6 +15,7 @@ import { limewash, masonryMesh } from '../port/artMesh';
 import { townArt } from './townArt';
 import { fillLight } from './townStyles';
 import { harbourWater } from '../port/artWater';
+import { closeEngine } from '../port/closeEngine';
 import { townPlan } from './town';
 import type { Town } from './chart';
 import { loadLabShip } from '../modelAssets';
@@ -174,8 +175,7 @@ export function preview(
       water.dispose();
       shadows.dispose();
       sky.dispose();
-      scene.dispose();
-      engine.dispose();
+      closeEngine(scene);
     },
   };
 }

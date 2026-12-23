@@ -11,6 +11,7 @@ import { createCaptain } from './captain';
 import { buildVelastra, type HarbourSetting } from './velastra';
 import { waterfrontOffThread } from './waterfront';
 import { slices } from './slices';
+import { closeEngine } from './closeEngine';
 import { projectSigns } from './signs';
 import { createPeople } from './people';
 import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
@@ -236,6 +237,7 @@ onMounted(async () => {
     if (engine.webGLVersion < 2) throw new Error('Velastra requires WebGL 2.');
     if (props.quality === 'low') engine.setHardwareScalingLevel(1.5);
     const scene = new Scene(engine);
+    dispose = () => closeEngine(scene);
     camera = new PortCamera(scene, surface);
     const buildings = await drawn;
     await pause(true);
@@ -286,8 +288,7 @@ onMounted(async () => {
       resize.disconnect();
       engine.stopRenderLoop();
       town?.dispose();
-      scene.dispose();
-      engine.dispose();
+      closeEngine(scene);
     };
     engine.runRenderLoop(() => {
       if (signal.aborted || (props.blocked && !editing.value)) return;
