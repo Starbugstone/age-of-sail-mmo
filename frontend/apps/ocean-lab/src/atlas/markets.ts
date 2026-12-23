@@ -421,10 +421,12 @@ function mounted(store: SoloStore, save?: Saved | null) {
 }
 /** The solo purse and hold, for the officers' pay. */
 export function soloTill(store: SoloStore): Till {
-  const { purse, hold } = soloInventory(store);
+  const inventory = soloInventory(store);
+  const { purse, hold } = inventory;
   return {
     purse,
     hold,
+    freeKg: availableKg(inventory) - mass(hold),
     pay(minor) {
       const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
       store.setItem(soloTradeKey, JSON.stringify({ hold, markets: {}, ...save, purse: purse - minor }));

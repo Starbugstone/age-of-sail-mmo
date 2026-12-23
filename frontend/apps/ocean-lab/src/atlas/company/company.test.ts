@@ -7,7 +7,7 @@ import { passNews } from '../captainLog/serverLog';
 import { readSoloLog, soloLogKey } from '../captainLog/soloLog';
 import { purseIn } from '../usePurse';
 import { nearestPort } from '../geography';
-import { landFish, soloInventory, soloMarket, soloTill, soloTradeKey } from '../markets';
+import { cargoCapacityKg, goodsById, landFish, soloInventory, soloMarket, soloTill, soloTradeKey } from '../markets';
 import type { Reading } from '../sailing';
 import { memoryStore, type SoloStore } from '../soloStore';
 import { creatures } from '../captainLog/sketches';
@@ -30,6 +30,7 @@ import { useCompany } from './useCompany';
 const townOf = (id: string) => towns.find((t) => t.id === id)!;
 const venice = townOf('gn-3164603');
 const chioggia = townOf('gn-3178784');
+const dubrovnik = townOf('gn-3201047');
 const noon = Date.UTC(2026, 5, 21, 11);
 /** Every great port called at: renown for the first two berths. */
 function seasoned(store: SoloStore) {
@@ -102,6 +103,26 @@ describe('a solo voyage’s officers', () => {
     expect(readSoloCompany(store)).toEqual(emptyCompany);
     store.setItem(soloCompanyKey, JSON.stringify({ rev: 3, crew: ['cook'], xp: { cook: 1 } }));
     expect(readSoloCompany(store)).toEqual({ ...emptyCompany, rev: 3, crew: ['cook'], xp: { cook: 1 } });
+  });
+
+  it('cannot bring their gear into a full hold, nor leave cargo without room', () => {
+    const laden = (store: SoloStore, kg: number) => {
+      const units = Math.floor(kg / goodsById.get('salted-fish')!.unitMassKg);
+      store.setItem(soloTradeKey, JSON.stringify({ purse: 90_000, hold: { 'salted-fish': units }, markets: {} }));
+    };
+    const full = memoryStore();
+    seasoned(full);
+    laden(full, cargoCapacityKg);
+    expect(() => sign(full, chioggia, 'fisher')).toThrow(/Insufficient cargo space/);
+    expect(readSoloCompany(full).crew).toEqual([]);
+    expect(soloInventory(full).purse).toBe(90_000);
+    const stowed = memoryStore();
+    seasoned(stowed);
+    sign(stowed, dubrovnik, 'carpenter');
+    laden(stowed, cargoCapacityKg + 1000);
+    const release = { action: 'release', officer: 'carpenter', fork: 0, total: 0 } as const;
+    expect(() => soloOrder(stowed, dubrovnik, release, () => soloTill(stowed))).toThrow(/Insufficient cargo space/);
+    expect(readSoloCompany(stowed).crew).toEqual(['carpenter']);
   });
 
   it('cannot be signed on with an empty purse', () => {

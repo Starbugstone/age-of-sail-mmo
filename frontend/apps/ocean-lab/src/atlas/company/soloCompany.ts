@@ -11,6 +11,7 @@ import {
   payday,
   release,
   settle,
+  spaceKg,
   specialise,
   terms,
   worked,
@@ -50,6 +51,8 @@ export function crewWorked(store: SoloStore, command: string, deed: Deed, portRa
 export interface Till {
   readonly purse: number;
   readonly hold: Readonly<Record<string, number>>;
+  /** Room left in the hold. */
+  readonly freeKg: number;
   readonly pay: (minor: number) => void;
 }
 /** Mirrors Wardroom::docked: whoever waits here is found, and the officers are paid. */
@@ -83,10 +86,16 @@ export function soloOrder(
   till: () => Till,
 ) {
   const company = readSoloCompany(store);
-  const { purse, pay } = till();
+  const { purse, freeKg, pay } = till();
   const spend = (minor: number) => {
     if (purse < minor) throw Error('Not enough silver aboard.');
     pay(minor);
+  };
+  /** An officer brings gear, and the carpenter's extra room goes ashore with him. */
+  const muster = (next: Company, minor = 0) => {
+    if (spaceKg(next) - spaceKg(company) > freeKg) throw Error('Insufficient cargo space.');
+    spend(minor);
+    keep(store, next);
   };
   if (action === 'pay') {
     if (!company.owed) throw Error('Nothing is owed.');
@@ -94,14 +103,13 @@ export function soloOrder(
     return keep(store, settle(company));
   }
   if (!id || (action !== 'hire' && !company.crew.includes(id))) throw Error('That officer is not aboard.');
-  if (action === 'release') return keep(store, release(company, id));
+  if (action === 'release') return muster(release(company, id));
   if (action === 'fork') {
     if (!mayChoose(company, id)) throw Error('There is nothing to choose now.');
-    return keep(store, specialise(company, id, fork));
+    return muster(specialise(company, id, fork));
   }
   const log = readSoloLog(store);
   const problem = hireProblem(company, id, port.id, port.rank, renown(log));
   if (problem) throw Error(problem);
-  spend(officerById.get(id)!.signMinor);
-  keep(store, hire(company, id, port.id, log.entries.size));
+  muster(hire(company, id, port.id, log.entries.size), officerById.get(id)!.signMinor);
 }
