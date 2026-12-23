@@ -146,6 +146,8 @@ export class CanvasMaterial extends MaterialPluginBase {
   override prepareDefines(defines: MaterialDefines, _scene: Scene, mesh: AbstractMesh) {
     defines.STORM_REEF = mesh.isVerticesDataPresent('reefPosition');
     defines.RIGGED = defines.NUM_BONE_INFLUENCERS > 0 || !!defines.MORPHTARGETS;
+    // Light shines through canvas, never through planks.
+    if (!defines.RIGGED) defines.SUBSURFACE = defines.SS_TRANSLUCENCY = false;
   }
 
   private readonly scale;
@@ -268,11 +270,7 @@ if (vAlbedoUV.y < ${linenEndV}) finalDiffuse *= mix(foldDye, sailDye, clamp(surf
           `CUSTOM_LIGHT${i}_COLOR`,
           `
         #if defined(DIRLIGHT${i}) && !defined(SHADOW${i})
-          #ifdef RIGGED
-          diffuse${i}.rgb *= rigShade(vPositionW - shipAt, 0.);
-          #else
-          diffuse${i}.rgb *= rigShade(vPositionW - shipAt, 1. - smoothstep(6., 7.5, vLoft.y));
-          #endif
+          diffuse${i}.rgb *= rigShade(vPositionW - shipAt);
         #endif
         #if (defined(DIRLIGHT${i}) || defined(HEMILIGHT${i})) && !defined(RIGGED)
           // Rigid hull and deck only. Her own lamps keep their full strength.

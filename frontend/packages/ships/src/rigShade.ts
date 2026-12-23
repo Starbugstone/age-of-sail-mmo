@@ -349,11 +349,19 @@ export const rigShadeUniforms = {
 
 export const rigShade = `
 uniform sampler2D rigVeil;
-// Below the rail every sail stands between the deck and the sun. Aloft, only what is behind it lies in its shade.
-float rigShade(vec3 fromShip, float low) {
+#ifdef RIGGED
+// Of the canvas aloft, only what is behind a mast's sails lies in their shade.
+float rigShade(vec3 fromShip) {
+  vec4 at = vec4(fromShip, 1.);
+  vec2 veil = texture2D(rigVeil, vec2(dot(rigPlanes[0], at), dot(rigPlanes[1], at))).rg;
+  veil = mix(vec2(1.), veil, clamp(4. * vec2(dot(rigPlanes[2], at), dot(rigPlanes[3], at)) - 3.4, 0., 1.));
+  return veil.x * veil.y;
+}
+#else
+// Below the rail every sail stands between the deck and the sun.
+float rigShade(vec3 fromShip) {
   vec4 at = vec4(fromShip, 1.);
   vec3 veil = texture2D(rigVeil, vec2(dot(rigPlanes[0], at), dot(rigPlanes[1], at))).rgb;
-  vec2 behind = max(smoothstep(.8, 1.1, vec2(dot(rigPlanes[2], at), dot(rigPlanes[3], at))), low);
-  veil = mix(vec3(1.), veil, vec3(behind, low));
-  return veil.x * veil.y * veil.z;
-}`;
+  return mix(veil.x * veil.y * veil.z, 1., clamp(.7 * vLoft.y - 4.2, 0., 1.));
+}
+#endif`;
