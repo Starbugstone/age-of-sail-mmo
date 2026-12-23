@@ -43,6 +43,15 @@ export class Walk {
     if (this.route.length) this.destination = stop;
   }
 
+  /** Be there now: the captain has seen the walk before. */
+  arrive(): Stop | undefined {
+    const stop = this.destination;
+    const end = this.route.at(-1);
+    this.cancel();
+    if (end) this.p = end;
+    return stop && nearbyStop(this.p, this.streets)?.id === stop.id ? stop : undefined;
+  }
+
   // Ease into a stride and turn towards a new lane before accelerating along it.
   // Never coast after a key release, interruption or arrival at a counter.
   private advance(dt: number, x: number, z: number, target: number, timeToStop = Infinity) {

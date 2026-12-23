@@ -21,6 +21,41 @@ The target was 2 ms less than before on Medium and 1.5 ms less on Low, so the mi
 
 Removing one part of the Medium water at a time, near Genoa, gave the largest savings for the hull contact block (3.9 ms, although few pixels run it) and for replacing `smoothstep` with straight ramps (1.8 ms). On Low the same two gave 0.6 and 0.7 ms. The far swell cost 5.5 ms in the open sea before its sines became parabolas.
 
+## From input to the first changed frame on 23 December 2026
+
+Production builds of `6aa9f6f0` with only the timing hook added (before) and `bb65e38a` (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High, one page after the other in one browser. The time runs from the event's own time stamp to the first frame that shows the order: the blade, the canvas, the view or the open window. Median of six inputs, four for windows and two for docking. The phone is an emulated 390 × 844 touch screen on the same computer. Other work was running on the machine.
+
+| Order                                   | Desktop before | Desktop after | Phone before | Phone after |
+| --------------------------------------- | -------------: | ------------: | -----------: | ----------: |
+| Helm: the rudder moves                  |          26 ms |         14 ms |       115 ms |      118 ms |
+| Sail: the canvas moves                  |          21 ms |         26 ms |        55 ms |       67 ms |
+| Sail: the reading changes               |         139 ms |         23 ms |       176 ms |       49 ms |
+| Drag: the view turns                    |          36 ms |         41 ms |        26 ms |       32 ms |
+| Drag: the view has made 90% of the turn |        1256 ms |        121 ms |      1234 ms |      112 ms |
+| Wheel: the view comes closer            |          29 ms |         27 ms |            – |           – |
+| Market opens                            |         106 ms |         26 ms |       139 ms |       86 ms |
+| Chart opens                             |         281 ms |        269 ms |       141 ms |      176 ms |
+| Chart closes                            |          31 ms |         32 ms |        16 ms |       33 ms |
+| Dock: first answer                      |         133 ms |         97 ms |       145 ms |      146 ms |
+
+On the desktop the rudder went from the fourth frame after the key to the first. On the phone it was already the first frame. Differences of 10 ms or so are within what this busy machine does by itself. The chart still opens over the 100 ms target, and docking does on the phone. The longest pause of the page is 245 ms for the chart, 423 ms for the market on the phone and 220 ms on the desktop.
+
+## Taps and seconds round the main loops on 23 December 2026
+
+Production builds of `6aa9f6f0` (before) and `bb65e38a` with [orders in one tap](navigation-and-hud.md) (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High. A script plays each loop with real clicks or touches and counts them. The time runs from the first tap until the next screen can be used. Other work was running on the machine, so differences under half a second mean nothing.
+
+| Loop                                          | Desktop before | Desktop after | Phone before  | Phone after   |
+| --------------------------------------------- | -------------- | ------------- | ------------- | ------------- |
+| On foot at the quay to the market open        | 1 tap, 5.5 s   | 2 taps, 0.6 s | 1 tap, 5.4 s  | 2 taps, 0.7 s |
+| At the quay by ship to the market open        | 2 taps, 6.0 s  | 1 tap, 0.4 s  | 2 taps, 5.6 s | 1 tap, 0.2 s  |
+| That market back to sea                       | 3 taps, 5.8 s  | 2 taps, 0.7 s | 3 taps, 5.6 s | 2 taps, 0.6 s |
+| The market in town back to sea                | 3 taps, 5.8 s  | 4 taps, 0.9 s | 3 taps, 5.7 s | 4 taps, 0.9 s |
+| 10 kn under full sail to on foot in Venice    | 3 taps, 13.5 s | 1 tap, 13.7 s | 3 taps, 13.5 s | 1 tap, 13.9 s |
+| 10 kn under full sail to nets out on a bank   | 4 taps, 13.5 s | 1 tap, 13.3 s | 4 taps, 13.5 s | 1 tap, 13.2 s |
+| Dock button to on foot in Venice, second pair | 1 tap, 2.4 s   | 1 tap, 2.0 s  | 1 tap, 1.7 s  | 1 tap, 1.8 s  |
+
+Stopping takes as long as it did because the ship loses her way under the same rules. In town the second tap, on **Go straight there**, is optional: the walk is still there. These builds came before the [quay built in slices](client.md#loading), which shortens the pause on going ashore.
+
 ## Painted houses and living quays on 23 December 2026
 
 Production demo builds of `6aa9f6f0` (before) and `9300d2af` (after), headless Edge on the same workstation, DPR 1. The two builds were loaded in turn, twice each, with 6 seconds measured after a 12-second warm-up. Each figure is the mean of the two p50 values. Low draws 853 × 480 pixels in a 1280 × 720 window; the others draw 1920 × 1080.
