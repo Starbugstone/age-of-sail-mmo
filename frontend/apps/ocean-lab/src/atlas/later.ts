@@ -23,6 +23,10 @@ export function idle() {
   });
 }
 
+/** Asks once more for a file that failed. Browsers do not remember a failed one. */
+export const twice = <T>(load: () => Promise<T>, pauseMs = 400) =>
+  load().catch(() => new Promise((resolve) => setTimeout(resolve, pauseMs)).then(load));
+
 /** One file at a time, between frames. A failure waits for the player to open that part. */
 export async function loadLater(parts = later, pause = idle) {
   for (const load of parts) {

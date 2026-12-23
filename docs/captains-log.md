@@ -65,13 +65,13 @@ The log row is always the **last** lock of a transaction, after the captain, shi
 ### Failures and rollback
 
 - An action that rolls back takes its log entry with it.
-- A lost answer is noticed by the version gap at the next change, or at the next opening.
+- A lost answer is noticed by the version gap at the next change, or at the next opening. The page remembers the highest version any answer named, and reads again when a read under way comes back older.
 - A Kraken prize may be paid during another captain's poll. It is counted at once and shown to its owner at their next change or opening.
 - The migration adds one table. The previous release runs on the new schema, and receipts it writes are counted later. `down()` drops the table. That loses sights and hails. A later `up()` writes sales, catches and ports again from the receipts.
 
 ## On screen
 
-[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone and on the quay. Its button sets a course when the step has a place; ashore it opens the log, and a course set from there boards the ship first. It follows the goal the captain chose, else the opening story, else the goal nearest its end. The first goal reads the wind: with sail up and the bow in it, the step says to turn. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
+[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone and on the quay. Its button sets a course when the step has a place; ashore it opens the log, and a course set from there boards the ship first. It follows the goal the captain chose, kept in this browser for each captain, else the opening story, else the goal nearest its end. The first goal reads the wind: with sail up and the bow in it, the step says to turn. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
 
 ### Drawings
 

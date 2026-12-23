@@ -158,83 +158,133 @@ export function mixStance(out: Stance, a: Stance, b: Stance, t: number) {
 /** Copy a stance without sharing any part of it. */
 export const copyStance = (out: Stance, from: Stance) => mixStance(out, from, from, 0);
 
-type V = [number, number, number];
-type M = [number, number, number, number, number, number, number, number, number];
-const dot = (a: V, b: V) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const cross = (a: V, b: V): V => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+// The solver runs for every man on every frame, so its vectors and matrices are made once and
+// each helper writes its answer into the first argument, which may also be one of the others.
+type V = Float64Array;
+type M = Float64Array;
+const vec = (x = 0, y = 0, z = 0): V => Float64Array.of(x, y, z);
+const matrix = (): M => new Float64Array(9);
+function set(o: V, x: number, y: number, z: number): V {
+  o[0] = x;
+  o[1] = y;
+  o[2] = z;
+  return o;
+}
+const dot = (a: V, b: V) => a[0]! * b[0]! + a[1]! * b[1]! + a[2]! * b[2]!;
+const cross = (o: V, a: V, b: V) =>
+  set(o, a[1]! * b[2]! - a[2]! * b[1]!, a[2]! * b[0]! - a[0]! * b[2]!, a[0]! * b[1]! - a[1]! * b[0]!);
 // Math.hypot guards against overflow at many times the cost of a plain root.
-const size3 = (a: V) => Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]);
-const sub = (a: V, b: V): V => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const along = (a: V, d: V, k: number): V => [a[0] + d[0] * k, a[1] + d[1] * k, a[2] + d[2] * k];
-function unit(a: V, spare: V): V {
+const size3 = (a: V) => Math.sqrt(a[0]! * a[0]! + a[1]! * a[1]! + a[2]! * a[2]!);
+const sub = (o: V, a: V, b: V) => set(o, a[0]! - b[0]!, a[1]! - b[1]!, a[2]! - b[2]!);
+const along = (o: V, a: V, d: V, k: number) => set(o, a[0]! + d[0]! * k, a[1]! + d[1]! * k, a[2]! + d[2]! * k);
+/** a k + b h */
+const blend = (o: V, a: V, k: number, b: V, h: number) =>
+  set(o, a[0]! * k + b[0]! * h, a[1]! * k + b[1]! * h, a[2]! * k + b[2]! * h);
+function unit(o: V, a: V, spare: V): V {
   const n = size3(a);
-  return n > 1e-6 ? [a[0] / n, a[1] / n, a[2] / n] : spare;
+  return n > 1e-6 ? set(o, a[0]! / n, a[1]! / n, a[2]! / n) : set(o, spare[0]!, spare[1]!, spare[2]!);
 }
+const UP = vec(0, 1, 0),
+  DOWN = vec(0, -1, 0),
+  AHEAD = vec(0, 0, 1),
+  ASTERN = vec(0, 0, -1),
+  STARBOARD = vec(1, 0, 0),
+  PORT = vec(-1, 0, 0),
+  HERE = vec();
 /** The part of a square to the unit axis. */
-function square(a: V, axis: V): V {
+function square(o: V, a: V, axis: V): V {
   const d = dot(a, axis);
-  const x = a[0] - axis[0] * d,
-    y = a[1] - axis[1] * d,
-    z = a[2] - axis[2] * d;
+  const x = a[0]! - axis[0]! * d,
+    y = a[1]! - axis[1]! * d,
+    z = a[2]! - axis[2]! * d;
   const n = Math.sqrt(x * x + y * y + z * z);
-  if (n > 1e-4) return [x / n, y / n, z / n];
+  if (n > 1e-4) return set(o, x / n, y / n, z / n);
   // Any perpendicular will do when the hint runs along the limb.
-  return unit(cross(axis, Math.abs(axis[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]), [1, 0, 0]);
+  return unit(o, cross(o, axis, Math.abs(axis[1]!) < 0.9 ? UP : STARBOARD), STARBOARD);
 }
-const apply = (m: M, v: V): V => [
-  m[0] * v[0] + m[1] * v[1] + m[2] * v[2],
-  m[3] * v[0] + m[4] * v[1] + m[5] * v[2],
-  m[6] * v[0] + m[7] * v[1] + m[8] * v[2],
-];
-function times(a: M, b: M): M {
-  return [
-    a[0] * b[0] + a[1] * b[3] + a[2] * b[6],
-    a[0] * b[1] + a[1] * b[4] + a[2] * b[7],
-    a[0] * b[2] + a[1] * b[5] + a[2] * b[8],
-    a[3] * b[0] + a[4] * b[3] + a[5] * b[6],
-    a[3] * b[1] + a[4] * b[4] + a[5] * b[7],
-    a[3] * b[2] + a[4] * b[5] + a[5] * b[8],
-    a[6] * b[0] + a[7] * b[3] + a[8] * b[6],
-    a[6] * b[1] + a[7] * b[4] + a[8] * b[7],
-    a[6] * b[2] + a[7] * b[5] + a[8] * b[8],
-  ];
+function apply(o: V, m: M, v: V) {
+  const x = v[0]!,
+    y = v[1]!,
+    z = v[2]!;
+  return set(
+    o,
+    m[0]! * x + m[1]! * y + m[2]! * z,
+    m[3]! * x + m[4]! * y + m[5]! * z,
+    m[6]! * x + m[7]! * y + m[8]! * z,
+  );
+}
+function times(o: M, a: M, b: M): M {
+  const b0 = b[0]!,
+    b1 = b[1]!,
+    b2 = b[2]!,
+    b3 = b[3]!,
+    b4 = b[4]!,
+    b5 = b[5]!,
+    b6 = b[6]!,
+    b7 = b[7]!,
+    b8 = b[8]!;
+  for (let i = 0; i < 9; i += 3) {
+    const x = a[i]!,
+      y = a[i + 1]!,
+      z = a[i + 2]!;
+    o[i] = x * b0 + y * b3 + z * b6;
+    o[i + 1] = x * b1 + y * b4 + z * b7;
+    o[i + 2] = x * b2 + y * b5 + z * b8;
+  }
+  return o;
 }
 /** Yaw, then pitch, then roll about the turned axes. */
-export function turned(yaw: number, pitch: number, roll: number): M {
+export function turned(yaw: number, pitch: number, roll: number, o = matrix()): M {
   const cy = Math.cos(yaw),
     sy = Math.sin(yaw),
     cp = Math.cos(pitch),
     sp = Math.sin(pitch),
     cr = Math.cos(roll),
     sr = Math.sin(roll);
-  return [
-    cy * cr - sy * sp * sr,
-    cy * sr + sy * sp * cr,
-    sy * cp,
-    -cp * sr,
-    cp * cr,
-    -sp,
-    -sy * cr - cy * sp * sr,
-    -sy * sr + cy * sp * cr,
-    cy * cp,
-  ];
+  o[0] = cy * cr - sy * sp * sr;
+  o[1] = cy * sr + sy * sp * cr;
+  o[2] = sy * cp;
+  o[3] = -cp * sr;
+  o[4] = cp * cr;
+  o[5] = -sp;
+  o[6] = -sy * cr - cy * sp * sr;
+  o[7] = -sy * sr + cy * sp * cr;
+  o[8] = cy * cp;
+  return o;
 }
+const third = vec(),
+  toThird = vec();
 /** The rotation taking one right-angled pair of unit axes to another. */
-function carry(a: V, b: V, toA: V, toB: V): M {
-  const c = cross(a, b),
-    toC = cross(toA, toB);
-  const row = (i: 0 | 1 | 2, j: 0 | 1 | 2) => toA[i] * a[j] + toB[i] * b[j] + toC[i] * c[j];
-  return [row(0, 0), row(0, 1), row(0, 2), row(1, 0), row(1, 1), row(1, 2), row(2, 0), row(2, 1), row(2, 2)];
+function carry(o: M, a: V, b: V, toA: V, toB: V): M {
+  const c = cross(third, a, b),
+    toC = cross(toThird, toA, toB);
+  for (let i = 0; i < 3; i++) {
+    const x = toA[i]!,
+      y = toB[i]!,
+      z = toC[i]!;
+    for (let j = 0; j < 3; j++) o[3 * i + j] = x * a[j]! + y * b[j]! + z * c[j]!;
+  }
+  return o;
 }
+const midX = vec(),
+  midY = vec(),
+  midZ = vec();
 /** Half way between two turns, squared up again. */
-function between(a: M, b: M): M {
-  const y = unit([a[1] + b[1], a[4] + b[4], a[7] + b[7]], [0, 1, 0]);
-  const z = square([a[2] + b[2], a[5] + b[5], a[8] + b[8]], y);
-  const x = cross(y, z);
-  return [x[0], y[0], z[0], x[1], y[1], z[1], x[2], y[2], z[2]];
+function between(o: M, a: M, b: M): M {
+  const y = unit(midY, set(midY, a[1]! + b[1]!, a[4]! + b[4]!, a[7]! + b[7]!), UP);
+  const z = square(midZ, set(midZ, a[2]! + b[2]!, a[5]! + b[5]!, a[8]! + b[8]!), y);
+  const x = cross(midX, y, z);
+  for (let i = 0; i < 3; i++) {
+    o[3 * i] = x[i]!;
+    o[3 * i + 1] = y[i]!;
+    o[3 * i + 2] = z[i]!;
+  }
+  return o;
 }
 
-const pivot = wardrobe.pivots as unknown as Record<string, V>;
+const pivot = Object.fromEntries(
+  Object.entries(wardrobe.pivots).map(([name, [x, y, z]]) => [name, vec(x, y, z)]),
+) as Record<string, V>;
 const { upper: UPPER, fore: FORE, grip: GRIP, thigh: THIGH, shin: SHIN, ankle: ANKLE } = wardrobe.limbs;
 const [GRIP_ALONG, GRIP_DEEP] = GRIP as [number, number];
 const LEG = 0.996 * (THIGH + SHIN);
@@ -242,195 +292,273 @@ const ARM = 0.996 * (UPPER + FORE);
 /** Ball and heel ahead of the ankle. */
 export const BALL = 0.115,
   HEEL = -0.05;
-const armLine = (side: string) => unit(sub(pivot['hand' + side]!, pivot['upper' + side]!), [0, -1, 0]);
-const lines = { L: armLine('L'), R: armLine('R') };
-const palms = { L: square([1, 0, 0], lines.L), R: square([-1, 0, 0], lines.R) };
-const DOWN: V = [0, -1, 0],
-  AHEAD: V = [0, 0, 1],
-  ASTERN: V = [0, 0, -1];
-
-/** Two rigid bones from a to as near b as they reach, bending towards the pole. */
-function bend(a: V, b: V, first: number, second: number, pole: V) {
-  const gap = sub(b, a);
-  const line = unit(gap, DOWN);
-  const d = Math.min(0.9985 * (first + second), Math.max(Math.abs(first - second) + 0.02, size3(gap)));
-  const t = (first * first - second * second + d * d) / (2 * d);
-  const out = Math.sqrt(Math.max(0, first * first - t * t));
-  const side = square(pole, line);
-  const middle = along(along(a, line, t), side, out);
-  const end = along(a, line, d);
-  return { middle, end, side, first: unit(sub(middle, a), line), second: unit(sub(end, middle), line) };
-}
 
 const at = (name: JointName) => JOINT_FLOATS * joint(name);
 const slot = Object.fromEntries(JOINTS.map((name) => [name, at(name as JointName)]));
 
+/** Where a joint is written and the point it turns about. */
+const part = (name: string, from = pivot[name]!) => ({ slot: slot[name]!, from });
+/** The way from one joint to the next in the modelled stance. */
+const link = (a: string, b: string) => sub(vec(), pivot[b]!, pivot[a]!);
+
+interface Limb {
+  middle: V;
+  end: V;
+  side: V;
+  first: V;
+  second: V;
+}
+const limb = (): Limb => ({ middle: vec(), end: vec(), side: vec(), first: vec(), second: vec() });
+const span = vec(),
+  straight = vec();
+/** Two rigid bones from a to as near b as they reach, bending towards the pole. */
+function bend(o: Limb, a: V, b: V, first: number, second: number, pole: V) {
+  const gap = sub(span, b, a);
+  const d = Math.min(0.9985 * (first + second), Math.max(Math.abs(first - second) + 0.02, size3(gap)));
+  const line = unit(straight, gap, DOWN);
+  const t = (first * first - second * second + d * d) / (2 * d);
+  const out = Math.sqrt(Math.max(0, first * first - t * t));
+  square(o.side, pole, line);
+  along(o.middle, along(o.middle, a, line, t), o.side, out);
+  along(o.end, a, line, d);
+  unit(o.first, sub(o.first, o.middle, a), line);
+  unit(o.second, sub(o.second, o.end, o.middle), line);
+}
+
+const flat = matrix(),
+  toe = vec();
 /** Ankle over a planted, rolled or lifted sole. */
-function ankle(foot: Sole, size: number): { at: V; turn: M } {
+function ankle(o: { at: V; turn: M }, foot: Sole, size: number) {
   // Bed the sole on the crowned, sheered planks before rolling it.
   const s = Math.sin(foot.yaw),
     c = Math.cos(foot.yaw);
   const ahead = Math.atan(foot.slopeX * s + foot.slopeZ * c),
     aside = Math.atan(foot.slopeX * c - foot.slopeZ * s);
-  const turn = turned(foot.yaw, foot.pitch - ahead, -aside);
+  turned(foot.yaw, foot.pitch - ahead, -aside, o.turn);
   const hinge = foot.pitch > 0 ? BALL : HEEL;
-  const flat = turned(foot.yaw, -ahead, -aside);
-  const toe = apply(flat, [0, 0, hinge * size]);
-  const up = apply(turn, [0, ANKLE * size, -hinge * size]);
-  return { at: [foot.x + toe[0] + up[0], foot.y + toe[1] + up[1], foot.z + toe[2] + up[2]], turn };
+  apply(toe, turned(foot.yaw, -ahead, -aside, flat), set(toe, 0, 0, hinge * size));
+  const up = apply(o.at, o.turn, set(o.at, 0, ANKLE * size, -hinge * size));
+  set(o.at, foot.x + toe[0]! + up[0]!, foot.y + toe[1]! + up[1]!, foot.z + toe[2]! + up[2]!);
 }
+
+const legs = (['L', 'R'] as const).map((side) => ({
+  thigh: part('thigh' + side),
+  shin: part('shin' + side),
+  foot: part('foot' + side),
+  tail: part('tail' + side),
+  toHip: link('pelvis', 'thigh' + side),
+  toTail: link('pelvis', 'tail' + side),
+  hip: vec(),
+  ankle: { at: vec(), turn: matrix() },
+}));
+const arms = (['L', 'R'] as const).map((side) => {
+  const line = unit(vec(), link('upper' + side, 'hand' + side), DOWN);
+  return {
+    clavicle: part('clavicle' + side),
+    upper: part('upper' + side),
+    fore: part('fore' + side),
+    hand: part('hand' + side),
+    fingers: part('fingers' + side),
+    toCollar: link('chest', 'clavicle' + side),
+    toShoulder: link('chest', 'upper' + side),
+    toUpper: link('clavicle' + side, 'upper' + side),
+    toFingers: link('hand' + side, 'fingers' + side),
+    outwards: side === 'L' ? PORT : STARBOARD,
+    line,
+    palm: square(vec(), side === 'L' ? STARBOARD : PORT, line),
+    elbow: square(vec(), ASTERN, line),
+  };
+});
+const body = {
+  pelvis: part('pelvis'),
+  spine: part('spine'),
+  chest: part('chest'),
+  neck: part('neck'),
+  head: part('head'),
+  queue: part('queue'),
+  knot: part('knot'),
+  ends: part('ends'),
+};
+const gear = {
+  coil: part('coil', HERE),
+  iron: part('iron', HERE),
+  mallet: part('mallet', HERE),
+  cutlass: part('cutlass', HERE),
+  glass: part('glass', HERE),
+};
+const toSpine = link('pelvis', 'spine'),
+  toChest = link('spine', 'chest'),
+  toNeck = link('chest', 'neck'),
+  toHead = link('neck', 'head'),
+  toQueue = link('head', 'queue'),
+  toKnot = link('chest', 'knot'),
+  toEnds = link('pelvis', 'ends');
+
+const stand = matrix(),
+  pelvisTurn = matrix(),
+  spineTurn = matrix(),
+  chestTurn = matrix(),
+  headTurn = matrix(),
+  neckTurn = matrix(),
+  handTurn = matrix(),
+  collarTurn = matrix(),
+  m = matrix(),
+  n = matrix();
+const pelvis = vec(),
+  spine = vec(),
+  chest = vec(),
+  neck = vec(),
+  head = vec(),
+  collar = vec(),
+  shoulder = vec(),
+  point = vec(),
+  pole = vec(),
+  bar = vec(),
+  facing = vec(),
+  fingers = vec(),
+  inward = vec(),
+  resting = vec(),
+  reached = vec(),
+  tips = vec(),
+  fist = vec(),
+  u = vec(),
+  v = vec(),
+  w = vec();
+const leg = limb(),
+  arm = limb();
 
 /** Pose every joint of a man of the given size. Feet and hands come first, the body gives way to them. */
 export function solveFigure(p: Stance, size: number, out: Float32Array, offset = 0) {
-  function write(name: string, m: M, to: V, scale = size, from: V = pivot[name]!) {
-    const o = offset + slot[name]!;
-    const [x, y, z] = from;
-    for (let i = 0, k = o; i < 9; i += 3, k += 4) {
-      const a = scale * m[i]!,
-        b = scale * m[i + 1]!,
-        c = scale * m[i + 2]!;
+  function write(joint: { slot: number; from: V }, turn: M, to: V, scale = size) {
+    const x = joint.from[0]!,
+      y = joint.from[1]!,
+      z = joint.from[2]!;
+    for (let i = 0, k = offset + joint.slot; i < 3; i++, k += 4) {
+      const a = scale * turn[3 * i]!,
+        b = scale * turn[3 * i + 1]!,
+        c = scale * turn[3 * i + 2]!;
       out[k] = a;
       out[k + 1] = b;
       out[k + 2] = c;
-      out[k + 3] = to[i / 3]! - a * x - b * y - c * z;
+      out[k + 3] = to[i]! - a * x - b * y - c * z;
     }
   }
-  const { root, hips } = p;
-  const stand = turned(root.yaw, 0, 0);
-  const pelvisTurn = times(stand, turned(hips.yaw, hips.pitch, hips.roll));
-  const port = ankle(p.feet.port, size),
-    starboard = ankle(p.feet.starboard, size);
-  const pelvis = apply(stand, [size * hips.x, size * (pivot.pelvis![1] + hips.y), size * hips.z]);
-  pelvis[0] += root.x;
-  pelvis[1] += root.y;
-  pelvis[2] += root.z;
-  const from = (m: M, origin: V, a: string, b: string): V => along(origin, apply(m, sub(pivot[b]!, pivot[a]!)), size);
-  const hipL = from(pelvisTurn, pelvis, 'pelvis', 'thighL'),
-    hipR = from(pelvisTurn, pelvis, 'pelvis', 'thighR');
+  /** The next joint along a turned link. */
+  const from = (o: V, turn: M, origin: V, way: V) => along(o, origin, apply(o === origin ? w : o, turn, way), size);
+
+  const { root, hips, back, loose } = p;
+  turned(root.yaw, 0, 0, stand);
+  times(pelvisTurn, stand, turned(hips.yaw, hips.pitch, hips.roll, m));
+  ankle(legs[0]!.ankle, p.feet.port, size);
+  ankle(legs[1]!.ankle, p.feet.starboard, size);
+  apply(pelvis, stand, set(pelvis, size * hips.x, size * (pivot.pelvis![1]! + hips.y), size * hips.z));
+  set(pelvis, pelvis[0]! + root.x, pelvis[1]! + root.y, pelvis[2]! + root.z);
   // Settle until both legs reach the deck.
   let sink = 0;
-  for (const [hip, foot] of [
-    [hipL, port.at],
-    [hipR, starboard.at],
-  ] as const) {
-    const across = Math.min(0.95 * LEG * size, Math.hypot(hip[0] - foot[0], hip[2] - foot[2]));
-    sink = Math.max(sink, hip[1] - foot[1] - Math.sqrt((LEG * size) ** 2 - across * across));
+  for (const { hip, toHip, ankle: foot } of legs) {
+    from(hip, pelvisTurn, pelvis, toHip);
+    const across = Math.min(0.95 * LEG * size, Math.hypot(hip[0]! - foot.at[0]!, hip[2]! - foot.at[2]!));
+    sink = Math.max(sink, hip[1]! - foot.at[1]! - Math.sqrt((LEG * size) ** 2 - across * across));
   }
-  for (const v of [pelvis, hipL, hipR]) v[1] -= sink;
-  write('pelvis', pelvisTurn, pelvis);
-  for (const [side, hip, foot, sole] of [
-    ['L', hipL, port, p.feet.port],
-    ['R', hipR, starboard, p.feet.starboard],
-  ] as const) {
-    const knees: V = [Math.sin(sole.yaw), 0.12, Math.cos(sole.yaw)];
-    const leg = bend(hip, foot.at, THIGH * size, SHIN * size, knees);
-    write('thigh' + side, carry(DOWN, AHEAD, leg.first, square(leg.side, leg.first)), hip);
-    write('shin' + side, carry(DOWN, AHEAD, leg.second, square(leg.side, leg.second)), leg.middle);
-    write('foot' + side, foot.turn, leg.end);
+  pelvis[1]! -= sink;
+  write(body.pelvis, pelvisTurn, pelvis);
+  apply(facing, stand, AHEAD);
+  for (let i = 0; i < 2; i++) {
+    const { hip, ankle: foot, thigh, shin, foot: sole, tail, toTail } = legs[i]!;
+    hip[1]! -= sink;
+    const { yaw } = i ? p.feet.starboard : p.feet.port;
+    bend(leg, hip, foot.at, THIGH * size, SHIN * size, set(u, Math.sin(yaw), 0.12, Math.cos(yaw)));
+    write(thigh, carry(m, DOWN, AHEAD, leg.first, square(u, leg.side, leg.first)), hip);
+    write(shin, carry(m, DOWN, AHEAD, leg.second, square(u, leg.side, leg.second)), leg.middle);
+    write(sole, foot.turn, leg.end);
     // Coat tails fall straight, but a raised thigh carries them forward and the stride throws them back.
-    const lift = -Math.asin(Math.max(-0.7, Math.min(0.9, dot(leg.first, apply(stand, AHEAD)))));
-    const tail = times(pelvisTurn, turned(0, 0.45 * lift - 0.7 * hips.pitch + p.loose.z, 0.5 * p.loose.x));
-    write('tail' + side, tail, from(pelvisTurn, pelvis, 'pelvis', 'tail' + side));
+    const lift = -Math.asin(Math.max(-0.7, Math.min(0.9, dot(leg.first, facing))));
+    times(m, pelvisTurn, turned(0, 0.45 * lift - 0.7 * hips.pitch + loose.z, 0.5 * loose.x, m));
+    write(tail, m, from(u, pelvisTurn, pelvis, toTail));
   }
 
-  const { back } = p;
-  const spineTurn = times(pelvisTurn, turned(0.4 * back.yaw, 0.45 * back.pitch, 0.5 * back.roll));
-  const chestTurn = times(spineTurn, turned(0.6 * back.yaw, 0.55 * back.pitch, 0.5 * back.roll));
-  const spine = from(pelvisTurn, pelvis, 'pelvis', 'spine');
-  const chest = from(spineTurn, spine, 'spine', 'chest');
-  write('spine', spineTurn, spine);
-  write('chest', chestTurn, chest);
-  const headTurn = times(stand, turned(p.head.yaw, p.head.pitch, p.head.roll));
-  const neckTurn = between(chestTurn, headTurn);
-  const neck = from(chestTurn, chest, 'chest', 'neck');
-  const head = from(neckTurn, neck, 'neck', 'head');
-  write('neck', neckTurn, neck);
-  write('head', headTurn, head);
-  const sway = turned(0, 0.8 * p.loose.z, 0.8 * p.loose.x);
-  write(
-    'queue',
-    times(headTurn, turned(0, 0.5 * p.loose.z - 0.4 * p.head.pitch, p.loose.x)),
-    from(headTurn, head, 'head', 'queue'),
-  );
-  write(
-    'knot',
-    times(chestTurn, turned(0, 0.35 * p.loose.z - 0.5 * back.pitch, 0.5 * p.loose.x)),
-    from(chestTurn, chest, 'chest', 'knot'),
-  );
-  write(
-    'ends',
-    times(pelvisTurn, times(turned(0, -0.8 * hips.pitch, 0), sway)),
-    from(pelvisTurn, pelvis, 'pelvis', 'ends'),
-  );
+  times(spineTurn, pelvisTurn, turned(0.4 * back.yaw, 0.45 * back.pitch, 0.5 * back.roll, m));
+  times(chestTurn, spineTurn, turned(0.6 * back.yaw, 0.55 * back.pitch, 0.5 * back.roll, m));
+  write(body.spine, spineTurn, from(spine, pelvisTurn, pelvis, toSpine));
+  write(body.chest, chestTurn, from(chest, spineTurn, spine, toChest));
+  times(headTurn, stand, turned(p.head.yaw, p.head.pitch, p.head.roll, m));
+  between(neckTurn, chestTurn, headTurn);
+  write(body.neck, neckTurn, from(neck, chestTurn, chest, toNeck));
+  write(body.head, headTurn, from(head, neckTurn, neck, toHead));
+  times(m, headTurn, turned(0, 0.5 * loose.z - 0.4 * p.head.pitch, loose.x, m));
+  write(body.queue, m, from(u, headTurn, head, toQueue));
+  times(m, chestTurn, turned(0, 0.35 * loose.z - 0.5 * back.pitch, 0.5 * loose.x, m));
+  write(body.knot, m, from(u, chestTurn, chest, toKnot));
+  times(m, turned(0, -0.8 * hips.pitch, 0, m), turned(0, 0.8 * loose.z, 0.8 * loose.x, n));
+  write(body.ends, times(m, pelvisTurn, m), from(u, pelvisTurn, pelvis, toEnds));
 
-  for (const side of ['L', 'R'] as const) {
-    const h = side === 'L' ? p.left : p.right;
-    const sign = side === 'L' ? -1 : 1;
-    const point: V = [h.x, h.y, h.z];
-    const line = lines[side],
-      palm = palms[side];
-    const collar = from(chestTurn, chest, 'chest', 'clavicle' + side);
-    let shoulder = from(chestTurn, chest, 'chest', 'upper' + side);
+  for (let i = 0; i < 2; i++) {
+    const h = i ? p.right : p.left;
+    const joints = arms[i]!;
+    const { line, palm, elbow } = joints;
+    set(point, h.x, h.y, h.z);
+    from(collar, chestTurn, chest, joints.toCollar);
+    from(shoulder, chestTurn, chest, joints.toShoulder);
     // The collarbone follows a long or a high reach.
-    const pull = sub(point, shoulder);
+    const pull = sub(u, point, shoulder);
     const far = size3(pull);
     const give = size * 0.055 * Math.max(0, Math.min(1, (far / (size * ARM) - 0.72) / 0.4));
-    const resting = unit(sub(shoulder, collar), [sign, 0, 0]);
-    const raised = along(shoulder, unit(pull, DOWN), give);
-    const reached = unit(sub(raised, collar), resting);
-    const clavicleTurn = times(carry(resting, square(AHEAD, resting), reached, square(AHEAD, reached)), chestTurn);
-    shoulder = from(clavicleTurn, collar, 'clavicle' + side, 'upper' + side);
-    write('clavicle' + side, clavicleTurn, collar);
+    unit(resting, sub(resting, shoulder, collar), joints.outwards);
+    const raised = along(u, shoulder, unit(u, pull, DOWN), give);
+    unit(reached, sub(reached, raised, collar), resting);
+    carry(m, resting, square(u, AHEAD, resting), reached, square(v, AHEAD, reached));
+    times(collarTurn, m, chestTurn);
+    from(shoulder, collarTurn, collar, joints.toUpper);
+    write(joints.clavicle, collarTurn, collar);
 
-    const pole: V = [h.ex, h.ey, h.ez];
-    const bar = unit([h.ux, h.uy, h.uz], [0, 1, 0]);
-    const facing: V = [h.px, h.py, h.pz];
-    let fingers = unit(sub(point, shoulder), DOWN);
-    let inward = palm;
-    let arm = bend(shoulder, point, UPPER * size, FORE * size, pole);
+    set(pole, h.ex, h.ey, h.ez);
+    unit(bar, set(bar, h.ux, h.uy, h.uz), UP);
+    set(facing, h.px, h.py, h.pz);
+    unit(fingers, sub(fingers, point, shoulder), DOWN);
+    bend(arm, shoulder, point, UPPER * size, FORE * size, pole);
     // The fist squares itself to the bar, which moves the wrist, which turns the forearm.
-    for (let i = 0; i < 3; i++) {
-      const open = square(facing, arm.second);
-      const f = square(i ? arm.second : fingers, bar);
-      let n = cross(bar, f);
-      if (dot(n, facing) < 0) n = [-n[0], -n[1], -n[2]];
-      fingers = unit(along(along([0, 0, 0], arm.second, 1 - h.hold), f, h.hold), arm.second);
-      inward = square(along(along([0, 0, 0], open, 1 - h.hold), n, h.hold), fingers);
-      const wrist = along(along(point, fingers, -h.hold * GRIP_ALONG * size), inward, -h.hold * GRIP_DEEP * size);
-      arm = bend(shoulder, wrist, UPPER * size, FORE * size, pole);
+    for (let turn = 0; turn < 3; turn++) {
+      const f = square(u, turn ? arm.second : fingers, bar);
+      const across = cross(v, bar, f);
+      if (dot(across, facing) < 0) set(across, -across[0]!, -across[1]!, -across[2]!);
+      unit(fingers, blend(fingers, arm.second, 1 - h.hold, f, h.hold), arm.second);
+      const open = square(u, facing, arm.second);
+      square(inward, blend(inward, open, 1 - h.hold, across, h.hold), fingers);
+      const wrist = along(u, point, fingers, -h.hold * GRIP_ALONG * size);
+      along(wrist, wrist, inward, -h.hold * GRIP_DEEP * size);
+      bend(arm, shoulder, wrist, UPPER * size, FORE * size, pole);
     }
-    const elbow = square(ASTERN, line);
-    write('upper' + side, carry(line, elbow, arm.first, square(arm.side, arm.first)), shoulder);
-    const handTurn = carry(line, palm, fingers, inward);
+    write(joints.upper, carry(m, line, elbow, arm.first, square(u, arm.side, arm.first)), shoulder);
+    carry(handTurn, line, palm, fingers, inward);
     // The forearm takes half the twist between elbow and wrist.
-    const hinge = square(arm.side, arm.second);
-    const twisted = square(apply(handTurn, elbow), arm.second);
-    const half = unit(along(hinge, twisted, dot(hinge, twisted) > -0.9 ? 0.9 : 0), hinge);
-    write('fore' + side, carry(line, elbow, arm.second, square(half, arm.second)), arm.middle);
-    write('hand' + side, handTurn, arm.end);
+    const hinge = square(u, arm.side, arm.second);
+    const twisted = square(v, apply(v, handTurn, elbow), arm.second);
+    const half = unit(v, along(v, hinge, twisted, dot(hinge, twisted) > -0.9 ? 0.9 : 0), hinge);
+    write(joints.fore, carry(m, line, elbow, arm.second, square(v, half, arm.second)), arm.middle);
+    write(joints.hand, handTurn, arm.end);
     // Fingers close towards the palm about their own knuckles.
     const c = Math.cos(1.25 * h.curl),
       s = Math.sin(1.25 * h.curl);
-    const tips = unit(along(along([0, 0, 0], fingers, c), inward, s), fingers);
-    const inner = square(along(along([0, 0, 0], inward, c), fingers, -s), tips);
-    write('fingers' + side, carry(line, palm, tips, inner), from(handTurn, arm.end, 'hand' + side, 'fingers' + side));
+    unit(tips, blend(tips, fingers, c, inward, s), fingers);
+    const inner = square(u, blend(u, inward, c, fingers, -s), tips);
+    write(joints.fingers, carry(m, line, palm, tips, inner), from(v, handTurn, arm.end, joints.toFingers));
 
-    const fist = along(along(arm.end, fingers, GRIP_ALONG * size), inward, GRIP_DEEP * size);
-    if (side === 'L') {
-      // A coil hangs from the fist whatever the arm does.
-      write('coil', times(stand, turned(0.5, p.loose.z, p.loose.x)), fist, p.tools.coil, [0, 0, 0]);
-      write('iron', carry(AHEAD, [0, 1, 0], bar, square(fingers, bar)), fist, p.tools.iron, [0, 0, 0]);
+    along(fist, along(fist, arm.end, fingers, GRIP_ALONG * size), inward, GRIP_DEEP * size);
+    carry(m, AHEAD, UP, bar, square(u, fingers, bar));
+    if (i) {
+      write(gear.mallet, m, fist, p.tools.mallet);
+      write(gear.cutlass, m, fist, p.tools.cutlass);
+      write(gear.glass, m, fist, p.tools.glass);
     } else {
-      const held = carry(AHEAD, [0, 1, 0], bar, square(fingers, bar));
-      write('mallet', held, fist, p.tools.mallet, [0, 0, 0]);
-      write('cutlass', held, fist, p.tools.cutlass, [0, 0, 0]);
-      write('glass', held, fist, p.tools.glass, [0, 0, 0]);
+      write(gear.iron, m, fist, p.tools.iron);
+      // A coil hangs from the fist whatever the arm does.
+      write(gear.coil, times(m, stand, turned(0.5, loose.z, loose.x, m)), fist, p.tools.coil);
     }
   }
 }
 
 /** A solved joint's position, for tests and for ropes that leave a hand. */
-export function solvedPoint(out: Float32Array, offset: number, name: JointName, rest: readonly number[]) {
+export function solvedPoint(out: Float32Array, offset: number, name: JointName, rest: ArrayLike<number>) {
   const o = offset + slot[name]!;
   const row = (i: number) =>
     out[o + 4 * i]! * rest[0]! + out[o + 4 * i + 1]! * rest[1]! + out[o + 4 * i + 2]! * rest[2]! + out[o + 4 * i + 3]!;
@@ -439,5 +567,7 @@ export function solvedPoint(out: Float32Array, offset: number, name: JointName, 
 
 /** The middle of a closed fist in the modelled stance. */
 export function fistRest(side: 'L' | 'R') {
-  return along(along(pivot['hand' + side]!, lines[side], GRIP_ALONG), palms[side], GRIP_DEEP);
+  const { line, palm } = arms[side === 'L' ? 0 : 1]!;
+  const out = vec();
+  return along(out, along(out, pivot['hand' + side]!, line, GRIP_ALONG), palm, GRIP_DEEP);
 }

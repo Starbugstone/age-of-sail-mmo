@@ -30,6 +30,7 @@ import { turnout } from '../atlas/livery';
 import { shipDress } from '../atlas/story/dress';
 import { createPirateFlag } from '../pirateFlag';
 import type { ActorKind } from '@aos/net-sync';
+import { createLoadQueue } from './loadQueue';
 import {
   DEFAULT_NAMEPLATE_RULES,
   AWAY_MARK,
@@ -161,8 +162,8 @@ export class RemoteFleet {
   private readonly viewport = new Viewport(0, 0, 1, 1);
   private readonly screen = new Vector3();
   private quality: QualityPreset;
-  /** Hulls are built one after another: ten at once would hold up several frames. */
-  private building: Promise<void> = Promise.resolve();
+  /** Ten hulls built at once would hold up several frames. */
+  private readonly build = createLoadQueue(2, 8000);
   private frame = 0;
 
   constructor(private readonly opts: RemoteFleetOptions) {
@@ -417,7 +418,7 @@ export class RemoteFleet {
         ...(npc && turnout(actorId, hullId)),
         assetBaseUrl: this.opts.assetBaseUrl,
       });
-    this.building = this.building.then(async () => {
+    this.build(async () => {
       if (ship.disposed) return;
       try {
         const visual = await build();

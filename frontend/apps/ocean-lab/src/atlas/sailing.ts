@@ -1299,9 +1299,12 @@ export async function sail(
     setup ? setup.utcMs + (timeSec - setup.timeSec) * 1000 : (session?.serverNowMs() ?? Date.now());
   const renderScale = (q: QualityPreset) =>
     pixelSize(q, canvas.clientWidth || 1, canvas.clientHeight || 1, devicePixelRatio);
-  const pacer = new ResolutionPacer();
+  const pacer = new ResolutionPacer(quality);
   function setQuality(q: QualityPreset) {
-    pacer.reset();
+    pacer.reset(q);
+    applyQuality(q);
+  }
+  function applyQuality(q: QualityPreset) {
     if (q !== quality) {
       quality = q;
       merchants.setQuality(q);
@@ -1834,8 +1837,10 @@ export async function sail(
     else {
       const scale = pacer.frame(gapMs, now);
       // Resizing clears the canvas, so do it just before the frame that fills it again.
-      if (scale !== null) engine.setHardwareScalingLevel(renderScale(quality) / scale);
-      else if (pacer.exhausted && quality !== 'low') setQuality(quality === 'high' ? 'medium' : 'low');
+      if (scale !== null) {
+        if (pacer.preset !== quality) applyQuality(pacer.preset);
+        engine.setHardwareScalingLevel(renderScale(quality) / scale);
+      }
     }
     frame(now, practice && (!ready || !terrainBuilt) ? 0 : dtSec, true);
   });

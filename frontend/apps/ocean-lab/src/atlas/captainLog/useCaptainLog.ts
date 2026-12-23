@@ -23,10 +23,14 @@ import {
 } from './serverLog';
 import { noteDeed, onDeed, readSoloLog, soloLogKey } from './soloLog';
 
-const chosenKey = 'maestrale.captain.log.goal.v1';
+/** One choice for the whole browser, from before each captain kept their own. Still read when they have none. */
+const sharedKey = 'maestrale.captain.log.goal.v1';
+const chosenKey = (captain: number | null) => 'maestrale.captain.log.goal.v2.' + (captain ?? 'solo');
 /** A sight the server did not confirm is offered again after this long. */
 const AGAIN_MS = 60_000;
 const RETRY_MS = 20_000;
+/** Reads in a row while the server's answer is older than what an action already told. */
+const CATCH_UP = 3;
 const LOOK_MS = 1000;
 
 /**
@@ -51,11 +55,14 @@ export function useCaptainLog(o: {
   const loaded = ref(!o.online);
   const failure = ref('');
   const news = shallowRef<readonly Moment[]>([]);
-  const chosen = ref(o.settings.getItem(chosenKey));
+  const goalKey = chosenKey(o.online ? o.captain : null);
+  const chosen = ref(o.settings.getItem(goalKey) ?? o.settings.getItem(sharedKey));
   const goal = computed(() => trackedGoal(log.value, o.online, chosen.value));
   const offered = new Map<string, number>();
   let looking = false;
   let reading = false;
+  /** The newest version any answer has named. A read that began before it does not hold it. */
+  let newest = known.version;
   let readAt = 0;
   let lookedAt = 0;
 
@@ -73,16 +80,17 @@ export function useCaptainLog(o: {
     reading = true;
     readAt = Date.now();
     try {
+      let behind = 0;
       for (let more = true; more;) {
         const query = (known.version < 0 ? '' : 'version=' + known.version + '&') + 'story=' + o.story();
         const { story, ...page } = await read<LogNews & { story?: StoryNews }>('captain/log?' + query);
         passNews({ story });
         const whole = readWhole(known, page);
-        more = !!page.more;
         // What was written before this voyage is not news.
         keep(whole.known, loaded.value ? whole.fresh : []);
+        loaded.value ||= !page.more;
+        more = !!page.more || (known.version < newest && ++behind < CATCH_UP);
       }
-      loaded.value = true;
       failure.value = '';
     } catch (e) {
       failure.value = e instanceof Error ? e.message : 'The log is out of reach.';
@@ -91,7 +99,9 @@ export function useCaptainLog(o: {
     }
   }
   function answered(change: LogNews) {
-    if (!loaded.value) return;
+    newest = Math.max(newest, change.version);
+    // The read under way looks at the newest version when it is done.
+    if (!loaded.value || reading) return;
     const next = applyNews(known, change);
     if (next) keep(next.known, next.fresh);
     else void fetchLog();
@@ -100,10 +110,8 @@ export function useCaptainLog(o: {
   watch(o.ship, (ship) => {
     if (!ship?.ready || ship.utcMs - lookedAt < LOOK_MS) return;
     lookedAt = ship.utcMs;
-    if (!loaded.value) {
-      if (Date.now() - readAt > RETRY_MS) void fetchLog();
-      return;
-    }
+    if ((!loaded.value || known.version < newest) && Date.now() - readAt > RETRY_MS) void fetchLog();
+    if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;
     for (const deed of lookout(ship, berth, log.value)) {
       if (!o.online) {
@@ -148,7 +156,7 @@ export function useCaptainLog(o: {
     told: () => (news.value = news.value.slice(1)),
     choose(id: string) {
       chosen.value = id;
-      o.settings.setItem(chosenKey, id);
+      o.settings.setItem(goalKey, id);
     },
     hailed(ship: number) {
       const at = o.ship.value;
