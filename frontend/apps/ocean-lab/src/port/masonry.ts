@@ -1,4 +1,5 @@
 import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { plasterCoat } from '../atlas/facadePaint';
 
 // Nothing here loads Babylon: the terrain worker builds whole towns with the same code.
 type Point = [number, number, number];
@@ -106,6 +107,20 @@ export class Masonry {
   /** Paint something else on a quad already drawn. */
   recoat(quad: number, coat: number) {
     this.coats[quad] = coat;
+  }
+
+  /** Plaster on the upright quads drawn since quad `from`. Their picture then starts at the
+   * edge of the wall, so that the shader knows how far a corner is. */
+  plaster(from: number) {
+    for (let quad = from; quad < this.quads; quad++) {
+      if (Math.abs(this.normals[quad * 3 + 1]!) > 0.5) continue;
+      const p = this.positions,
+        at = quad * 12;
+      const width = Math.hypot(p[at + 3]! - p[at]!, p[at + 5]! - p[at + 2]!);
+      for (let corner = 0; corner < 4; corner++)
+        this.uv[quad * 8 + corner * 2] = corner === 1 || corner === 2 ? width / 4 : 0;
+      this.coats[quad] = plasterCoat(width);
+    }
   }
 
   /** Give the larger bare walls and slopes drawn since quad `from` the stone or tiles they are

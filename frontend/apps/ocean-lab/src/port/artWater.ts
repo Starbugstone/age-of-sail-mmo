@@ -57,20 +57,27 @@ export function harbourWater(
       float fresnel=.03+.97*pow(1.-max(0.,dot(n,v)),5.);
       float light=.18+.82*daylight;
       vec3 water=mix(vec3(.016,.125,.165),vec3(.055,.335,.355),clamp(.46+.9*broad.z+.9*near.z+.5*fine.z,0.,1.))*light;
+      // The water takes the colour of the light that falls into it.
+      water*=mix(vec3(1.),horizon/max(.02,dot(horizon,vec3(.3,.59,.11))),.6);
       vec3 bounce=reflect(-v,n);
       vec3 sky=mix(horizon,horizon*vec3(.42,.62,.93),smoothstep(.02,.75,bounce.y));
       // Quay and hull stand between the water beside them and the sky.
       float hull=length(vec2(max(0.,abs(p.x+2.*slope.x)-13.),p.y+13.+5.*slope.y));
       float wall=max(smoothstep(-8.6,-5.4,p.y+7.*slope.y),1.-smoothstep(2.6,7.2,hull));
+      // Behind the quay's edge this is a canal, with a strip of open sky over the middle.
+      float canal=step(-5.,p.y);
+      wall*=1.-.45*canal;
       sky=mix(sky,vec3(.115,.10,.085)*(.35+light),.80*wall);
       water*=1.-.35*wall;
-      vec3 col=mix(water,sky,min(.86,fresnel));
+      // Between its walls it mirrors sunlit stone and that sky, and at night the lamps above.
+      sky+=canal*(sunColour*vec3(.30,.25,.19)+lamps*vec3(.46,.26,.11));
+      vec3 col=mix(water,sky,min(.86,max(fresnel,canal*(.22+.5*slope.x+.5*slope.y))));
       float toSun=max(0.,dot(bounce,sunDir));
       col+=sunColour*(1.6*pow(toSun,420.)+.14*pow(toSun,24.))*(1.-.75*wall);
       // The lamp posts of the quay, drawn out over the ripples.
       float post=mod(p.x-2.+7.5,15.)-7.5;
       col+=lamps*vec3(1.,.55,.20)*.55*exp(-.42*pow(post+9.*slope.x,2.)-.11*abs(p.y+5.))*step(p.y,-5.)*(.55+2.4*max(0.,near.y+fine.x));
-      col+=vec3(.55,.62,.60)*light*smoothstep(-5.75,-5.32,p.y+1.1*near.z)*.55;
+      col+=vec3(.55,.62,.60)*light*smoothstep(-5.75,-5.32,p.y+1.1*near.z)*(1.-canal)*.55;
       col=mix(col,horizon,smoothstep(60.,850.,dist)*.85);
       #ifdef HARBOUR_MIRROR
       vec2 uv=.5+.5*screen.xy/screen.w + .43*slope;
