@@ -1,6 +1,6 @@
 import { angleDelta, type RigState } from '@aos/contracts';
 import { describe, expect, it } from 'vitest';
-import { clothWeights, trimCloth, vesselPhase } from './cloth';
+import { clothWeights, MastWhip, trimCloth, upperReef, vesselPhase } from './cloth';
 
 const reach: RigState = {
   apparentWindRelRad: Math.PI / 2,
@@ -46,6 +46,56 @@ describe('wind in the rig', () => {
     expect(reef.reef).toBeLessThan(1);
     expect(trimCloth(reef, reach, 2, 0).reef).toBe(reef.reef);
     expect(trimCloth(reef, reach, 20, 0).reef).toBeCloseTo(0);
+  });
+
+  it('takes in the light upper canvas before the courses and sets it after them', () => {
+    let trim = trimCloth(undefined, reach, 0, 0);
+    const orders = [
+      ['furled', 6],
+      ['full', 12],
+    ] as const;
+    for (const [sails, until] of orders)
+      for (let t = trim.timeSec + 0.25; t <= until; t += 0.25) {
+        trim = trimCloth(trim, { ...reach, sails }, t, 0);
+        const upper = 1 - (1 - trim.gather) * (1 - upperReef(trim));
+        expect(upper).toBeGreaterThanOrEqual(trim.gather);
+        if (trim.gather > 0.1 && trim.gather < 0.6) expect(upper).toBeGreaterThan(trim.gather + 0.08);
+      }
+    expect(upperReef(trim)).toBeLessThan(0.05);
+  });
+
+  it('braces the fore yards round before the main and lets a filling sail snap past its load', () => {
+    const port = { ...reach, apparentWindRelRad: -Math.PI / 2, sailFill: 0 };
+    let trim = trimCloth(trimCloth(undefined, port, 0, 0), reach, 1, 0);
+    expect(trim.foreBrace).toBeLessThan(trim.mainBrace);
+    let peak = 0;
+    for (let t = 1.1; t < 12; t += 0.1) {
+      trim = trimCloth(trim, reach, t, 0);
+      peak = Math.max(peak, trim.fill);
+    }
+    expect(peak).toBeGreaterThan(1.04);
+    expect(peak).toBeLessThan(1.2);
+    expect(trim.fill).toBeCloseTo(1, 2);
+    expect(trim.foreBrace).toBeCloseTo(trim.mainBrace, 2);
+  });
+
+  it('bends the masts to leeward, leaves them behind a roll and holds them under reduced motion', () => {
+    const settle = (still: boolean, roll: (t: number) => number) => {
+      const whip = new MastWhip();
+      let trim = trimCloth(undefined, { ...reach, apparentWindSpeedMs: 16 }, 0, 0);
+      let most = 0;
+      for (let t = 0; t < 12; t += 0.05) {
+        trim = trimCloth(trim, { ...reach, apparentWindSpeedMs: 16 }, t, 0);
+        whip.update(trim, roll(t), 0, still, 0);
+        most = Math.max(most, Math.hypot(whip.starboard, whip.ahead));
+      }
+      return { most, starboard: whip.starboard };
+    };
+    const steady = settle(false, () => 0);
+    expect(steady.starboard).toBeLessThan(0);
+    expect(settle(false, (t) => 0.2 * Math.sin(t)).most).toBeGreaterThan(steady.most);
+    expect(settle(false, (t) => 0.2 * Math.sin(t)).most).toBeLessThan(0.75);
+    expect(settle(true, (t) => 0.2 * Math.sin(t)).most).toBe(0);
   });
 
   it('gives a taut flag quicker, smaller ripples', () => {
