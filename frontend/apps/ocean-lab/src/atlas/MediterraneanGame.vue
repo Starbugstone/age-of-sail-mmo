@@ -87,21 +87,7 @@ import { idle, loadLater, twice } from './later';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
-import {
-  awaySummary,
-  describe as describeMove,
-  fetchMoves,
-  markSeen,
-  newestId,
-  notices,
-  reason,
-  reasonLabel,
-  type MarketMove,
-  type Mine,
-  type MovesAnswer,
-} from './marketMoves';
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
-const MarketMovesDialog = defineAsyncComponent(() => import('./MarketMovesDialog.vue'));
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
 const LogMoment = defineAsyncComponent(() => twice(() => import('./captainLog/LogMoment.vue')));
 const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
@@ -407,13 +393,7 @@ function openBook() {
 /** The windows opened from the sea view. Under one, the helm's own keys rest. */
 const windowOpen = computed(
   () =>
-    contactsOpen.value ||
-    inventoryOpen.value ||
-    bookOpen.value ||
-    movesOpen.value ||
-    provisions.value ||
-    logOpen.value ||
-    !!story.value,
+    contactsOpen.value || inventoryOpen.value || bookOpen.value || provisions.value || logOpen.value || !!story.value,
 );
 const bookOwner = { online: services, sharedSea: online, store };
 const contactsOpen = ref(false),
@@ -795,68 +775,11 @@ function key(e: KeyboardEvent) {
 function dismissAway() {
   game?.dismissAway();
 }
-/**
- * Market moves (docs/economy.md#market-moves), for a signed-in captain only: read when the game
- * opens (with the "while you were away" summary) and again when the player opens the moves, never on
- * a timer: the server keeps other captains' moves to the book, so the list it sends is empty.
- */
-const feed = shallowRef<MovesAnswer | null>(null);
-const feedError = ref('');
-const awayMoves = shallowRef<readonly MarketMove[]>([]);
-const movesAway = ref('');
-const noticeAfter = ref<number | null>(null);
-const movesOpen = ref(false);
 const chartFocus = ref<string>();
-const pending = computed(() =>
-  feed.value && noticeAfter.value !== null ? notices(feed.value.moves, feed.value.mine, noticeAfter.value) : [],
-);
-const notice = computed(() => pending.value[0]);
-const FEED_MS = 60_000;
-let lastFeed = 0;
-async function refreshMoves() {
-  if (!services) return;
-  const first = noticeAfter.value === null;
-  lastFeed = Date.now();
-  try {
-    const answer = await fetchMoves(first);
-    feed.value = answer;
-    feedError.value = '';
-    if (noticeAfter.value === null) {
-      noticeAfter.value = newestId(answer.moves);
-      awayMoves.value = answer.mine?.away?.entries ?? [];
-      movesAway.value = awaySummary(answer.mine);
-    }
-  } catch (e) {
-    feedError.value = e instanceof Error ? e.message : 'Market moves unavailable.';
-  }
-}
-watch(movesOpen, (open) => {
-  if (open && Date.now() - lastFeed >= FEED_MS) void refreshMoves();
-});
-function seen(throughId: number) {
-  void markSeen(throughId).catch(() => undefined);
-}
-function acknowledgeAway() {
-  movesAway.value = '';
-  seen(Math.max(newestId(awayMoves.value), newestId(feed.value?.moves ?? [])));
-}
-function reviewAway() {
-  acknowledgeAway();
-  movesOpen.value = true;
-}
-function dismissNotice() {
-  const through = newestId(pending.value);
-  if (!through) return;
-  noticeAfter.value = Math.max(noticeAfter.value ?? 0, through);
-  seen(through);
-}
-function updateMine(mine: Mine) {
-  if (feed.value) feed.value = { ...feed.value, mine: { ...mine, away: feed.value.mine?.away ?? null } };
-}
-/** Compare course: the chart opens on the town of the move, with its sailing estimate and market. */
+/** Compare course: the chart opens on this town, with its sailing estimate and market. */
 function compareCourse(port: string | null) {
   if (!port) return;
-  movesOpen.value = bookOpen.value = contactsOpen.value = false;
+  bookOpen.value = contactsOpen.value = false;
   menu.value = false;
   chartFocus.value = port;
   if (!chart.value) toggleChart();
@@ -869,7 +792,6 @@ watch(
     if (menu.value) closeMenu();
     contactsOpen.value =
       inventoryOpen.value =
-      movesOpen.value =
       bookOpen.value =
       logOpen.value =
       helmMinimized.value =
@@ -895,7 +817,6 @@ onMounted(async () => {
   phone.addEventListener('change', resizeHud);
   window.addEventListener('keydown', key);
   if (services) {
-    void refreshMoves();
     // Without it the chart only says that a place takes provisions.
     void outpostBook.load().catch(() => undefined);
   }
@@ -1117,7 +1038,6 @@ onBeforeUnmount(() => {
           :docked="!!docked"
           :contacts="ship.contacts.length"
           :pirates="pirates"
-          :moves="pending.length"
           :ships-label="shipsLabel"
           :officers="officersNote"
           @menu="instruments?.openSettings()"
@@ -1134,9 +1054,7 @@ onBeforeUnmount(() => {
               >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
               {{ ship.phase }}</small
             >
-            <button aria-haspopup="dialog" data-testid="open-book" @click="openBook">
-              Market book<template v-if="pending.length"> · {{ pending.length }} new</template>
-            </button>
+            <button aria-haspopup="dialog" data-testid="open-book" @click="openBook">Market book</button>
             <button aria-haspopup="dialog" @click="openLog()">Captain’s log</button>
             <button aria-haspopup="dialog" @click="openLog('Wardroom')">
               Officers<template v-if="officersNote"> · {{ officersNote }}</template>
@@ -1272,24 +1190,7 @@ onBeforeUnmount(() => {
           </template>
         </SailingInstruments>
       </div>
-      <MarketMovesDialog
-        v-if="movesOpen"
-        :feed="feed"
-        :away="awayMoves"
-        :error="feedError"
-        @close="movesOpen = false"
-        @compare="compareCourse"
-        @mine="updateMine"
-      />
-      <MarketBookDialog
-        v-if="bookOpen"
-        :owner="bookOwner"
-        :moves="pending.length"
-        :has-moves="services"
-        @close="bookOpen = false"
-        @show="compareCourse"
-        @moves="((bookOpen = false), (movesOpen = true))"
-      />
+      <MarketBookDialog v-if="bookOpen" :owner="bookOwner" @close="bookOpen = false" @show="compareCourse" />
       <SeaInventory
         v-if="inventoryOpen"
         :refits="ship?.refits ?? []"
@@ -1460,20 +1361,6 @@ onBeforeUnmount(() => {
             <div v-if="ship.awayNote && !combatHud" class="away" role="status" data-testid="away-note">
               <span>{{ ship.awayNote }}</span>
               <button @click="dismissAway">Dismiss</button>
-            </div>
-            <div v-if="movesAway && !combatHud" class="away moves" role="status" data-testid="moves-away">
-              <span>{{ movesAway }}</span>
-              <button @click="reviewAway">Review</button>
-              <button @click="acknowledgeAway">Dismiss</button>
-            </div>
-            <div v-else-if="notice && !combatHud" class="away moves" role="status" data-testid="moves-notice">
-              <span
-                >{{ describeMove(notice) }} · {{ reasonLabel(reason(notice, feed?.mine ?? null))
-                }}<template v-if="pending.length > 1"> · {{ pending.length - 1 }} more</template></span
-              >
-              <TownPin v-if="notice.port" :id="notice.port" />
-              <button v-if="notice.port" @click="compareCourse(notice.port)">Compare course</button>
-              <button @click="dismissNotice">Dismiss</button>
             </div>
             <div v-if="ship.target || ship.message" class="course">
               <div v-if="ship.target" class="bound" data-testid="course">
@@ -1985,13 +1872,6 @@ small {
   gap: 0.32em;
   padding: 0.25em 0.6em;
   font-size: 0.92em;
-}
-.away.moves {
-  flex-wrap: wrap;
-  border-left: 3px solid var(--m-title);
-}
-.away.moves span {
-  flex: 1 1 14em;
 }
 .readings {
   padding: 0 0.5em;
