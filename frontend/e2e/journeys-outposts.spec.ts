@@ -10,9 +10,11 @@ const shots = 'lab-captures/outposts/';
 
 /** A loaded brig off the Venetian lagoon, with the clock at noon. Later loads keep the page's own save. */
 async function layOff(page: Page, metresOut: number, hold: Record<string, number>) {
-  await page.clock.install({ time: new Date('2026-06-21T10:05:00Z') });
   await page.addInitScript(
-    ({ pos, hold }) => {
+    // The page's own clock, moved: Playwright's replays all its time on a reload.
+    ({ pos, hold, ahead }) => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + ahead;
       if (localStorage.getItem('maestrale.mediterranean.solo.v1')) return;
       const cost = Object.fromEntries(Object.entries(hold).map(([good, units]) => [good, units * 200]));
       localStorage.setItem('maestrale.mediterranean.solo.v1', JSON.stringify({ pos, headingRad: 5 }));
@@ -21,7 +23,7 @@ async function layOff(page: Page, metresOut: number, hold: Record<string, number
         JSON.stringify({ purse: 30000, hold, entrepot: {}, markets: {}, cost: { hold: cost, entrepot: {} } }),
       );
     },
-    { pos: { x: approach.x + metresOut, z: approach.z }, hold },
+    { pos: { x: approach.x + metresOut, z: approach.z }, hold, ahead: Date.UTC(2026, 5, 21, 10, 5) - Date.now() },
   );
   await page.goto('/?quality=low');
   await expect(page.getByTestId('hud-speed')).toBeVisible({ timeout: 90000 });

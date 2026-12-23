@@ -15,9 +15,8 @@ test('island presets change their bound uniforms, and every preset returns to th
       quality,
       coastDetail: [1, 0, 2, 1][i],
       ridgeStrength: quality === 'low' ? 0 : 1,
-      // High paints the sky with the full film grade.
-      sameSky: quality !== 'high',
-      sameLand: true,
+      // Low shares Medium's programs. High paints with the full film grade.
+      reused: i % 2 === 1,
     })),
   );
 });

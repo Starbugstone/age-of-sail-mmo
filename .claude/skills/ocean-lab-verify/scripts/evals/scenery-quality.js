@@ -18,12 +18,14 @@ function layout(program) {
   return layouts.get(program);
 }
 const states = [];
-let firstSky, firstLand, sample;
+const compiled = new Set();
+let sample;
 function observe() {
-  if (sample && (!sample.sky || !sample.land) && !gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)) {
+  if (sample && !gl.getParameter(gl.DRAW_FRAMEBUFFER_BINDING)) {
     const program = gl.getParameter(gl.CURRENT_PROGRAM);
     const { sky, land } = layout(program);
-    if (sky) sample.sky ??= program;
+    if (sky || land) sample.programs.add(program);
+    if (sky) sample.sky = true;
     if (land && !sample.land) {
       const target = gl.UNIFORM_BUFFER;
       const slot = gl.getActiveUniformBlockParameter(program, land.block, gl.UNIFORM_BLOCK_BINDING);
@@ -36,7 +38,7 @@ function observe() {
         sample.coastDetail = value[0];
         gl.getBufferSubData(target, start + land.key + 3 * value.BYTES_PER_ELEMENT, value);
         sample.ridgeStrength = value[0];
-        sample.land = program;
+        sample.land = true;
       } finally {
         gl.bindBuffer(target, previous);
       }
@@ -55,14 +57,17 @@ try {
   for (const quality of ['medium', 'low', 'high', 'medium']) {
     c.setQuality(quality);
     await c.nextFrames(4);
-    sample = {};
-    for (let frame = 0; frame < 10 && (!sample.sky || !sample.land); frame++) await c.nextFrames(1);
-    const { sky, land, coastDetail, ridgeStrength } = sample;
+    sample = { programs: new Set() };
+    // A new program compiles in the background, so wait for the first draw with it.
+    for (let frame = 0; frame < 300 && (!sample.sky || !sample.land); frame++) await c.nextFrames(1);
+    await c.nextFrames(10);
+    const { sky, land, programs, coastDetail, ridgeStrength } = sample;
     sample = null;
     if (!sky || !land) throw Error('Missing scenery draw at ' + quality + ': sky=' + !!sky + ', land=' + !!land);
-    firstSky ??= sky;
-    firstLand ??= land;
-    states.push({ quality, coastDetail, ridgeStrength, sameSky: sky === firstSky, sameLand: land === firstLand });
+    // Whether every program that paints the sky and the land was already drawn with.
+    const reused = [...programs].every((program) => compiled.has(program));
+    programs.forEach((program) => compiled.add(program));
+    states.push({ quality, coastDetail, ridgeStrength, reused });
   }
   return states;
 } finally {
