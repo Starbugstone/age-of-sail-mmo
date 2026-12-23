@@ -82,8 +82,10 @@ float strata(float y){ float i=floor(y),f=y-i; return mix(grade(i),grade(i+1.),f
 // pays for a slanted footprint: the others take the mip level of a square one.
 #if LAND_DETAIL>1
   #define footprint(sheet,uv,dx,dy,texelM) textureGrad(sheet,uv,dx,dy)
+  #define ground(sheet,uv,texelM) texture2D(sheet,uv)
 #else
   #define footprint(sheet,uv,dx,dy,texelM) textureLod(sheet,uv,pixelLod-log2(texelM))
+  #define ground(sheet,uv,texelM) textureLod(sheet,uv,pixelLod-log2(texelM))
 #endif
 Rock rockFace(vec2 p,float altitude,vec3 right,vec3 down,float pixelLod,vec3 n,vec4 broad,float wander,float close){
   float across=n.x*n.x/max(.0001,n.x*n.x+n.z*n.z);
@@ -269,15 +271,15 @@ class Ground extends MaterialPluginBase {
         float rib=lay.b*2.-1., woods=lay.a*(1.-talus);
         float nearView=1.-smoothstep(260.,1250.,eye);
         float midView=1.-smoothstep(900.,4200.,eye);
-        vec4 wash=texture2D(earthPaint,vec2(p.x*19.+p.y*7.,p.y*19.-p.x*7.));
-        vec4 mottle=texture2D(earthPaint,p*87.+.12*wash.gb);
+        vec4 wash=ground(earthPaint,vec2(p.x*19.+p.y*7.,p.y*19.-p.x*7.),.79);
+        vec4 mottle=ground(earthPaint,p*87.+.12*wash.gb,.184);
         vec4 stroke=mottle;
         float fine=mottle.b;
         #if LAND_DETAIL<1
         if(nearView>0.)
         #endif
         {
-          stroke=mix(mottle,texture2D(earthPaint,vec2(p.x*240.-p.y*177.,p.y*240.+p.x*177.)+.08*mottle.gb),midView);
+          stroke=mix(mottle,ground(earthPaint,vec2(p.x*240.-p.y*177.,p.y*240.+p.x*177.)+.08*mottle.gb,.054),midView);
           fine=stroke.b;
         }
         #if LAND_DETAIL>1
@@ -291,36 +293,44 @@ class Ground extends MaterialPluginBase {
         ${steepCoverGlsl.lie}
         fold=clamp(fold-.9*min(0.,rib)*smoothstep(.98,.84,n.y),0.,1.);
         spur=max(spur,smoothstep(.25,.9,rib)*smoothstep(12.,60.,altitude));
-        float grass=stand*.5+.5*(wash.g-.5)+broken+.12*n.z+${steepCover.foldGrass}*fold-${steepCover.spurGrass}*spur+.5*(landStraw.a-.35);
-        float growth=smoothstep(-.21,.21,grass);
-        // By midsummer the open ground has dried to straw. Green keeps to
-        // the grey sage of the thickets and to the groves.
-        vec3 lush=landSage.rgb*vec3(.92,1.22,.82);
-        vec3 straw=mix(landStraw.rgb,lush,smoothstep(.35,.95,landStraw.a));
-        vec3 meadow=mix(straw,mix(landSage.rgb,lush,.7*landStraw.a),smoothstep(-.30,.30,grass));
-        meadow=mix(meadow,mix(landSage.rgb,landWood.rgb,.55),growth*smoothstep(-.04,.2,broken+.2*stand));
-        // Follow the foothills. Cultivation ends on beaches, in the core
-        // district, in thick scrub and where the gradient becomes too steep.
-        float worked=smoothstep(.07,.82,farm+.23*broken)*(1.-.85*woods);
-        vec3 crop=meadow;
-        if(worked>.004 || (n.y>.6 && n.y<.985 && max(ridgeLight.w,landSage.a)>0.)){
-          vec2 farmUV=vec2(p.x*5.+p.y*2.,p.y*5.-p.x*2.)+.011*wash.gb+.0012*mottle.gb+vec2(.0002,.00052)*altitude;
-          crop=footprint(fields,farmUV,right.xz/1517.,down.xz/1517.,2.96).rgb;
-          crop=mix(crop,crop*mix(vec3(1.),vec3(.78,1.12,.7),landStraw.a),.8);
-          meadow=mix(meadow,crop,worked*.94);
+        // Nothing grows on a sheer face, so the whole ground cover is skipped there.
+        bool sheer=talus>.5?terrain.y<.66:steep>.985 && n.y<.5 && woods<.1;
+        float grass=-1.,wear=0.,canopy=0.;
+        vec3 meadow=landStraw.rgb,crop=meadow,crowned=vec3(0.);
+        if(!sheer){
+          grass=stand*.5+.5*(wash.g-.5)+broken+.12*n.z+${steepCover.foldGrass}*fold-${steepCover.spurGrass}*spur+.5*(landStraw.a-.35);
+          float growth=smoothstep(-.21,.21,grass);
+          // By midsummer the open ground has dried to straw. Green keeps to
+          // the grey sage of the thickets and to the groves.
+          vec3 lush=landSage.rgb*vec3(.92,1.22,.82);
+          vec3 straw=mix(landStraw.rgb,lush,smoothstep(.35,.95,landStraw.a));
+          meadow=mix(straw,mix(landSage.rgb,lush,.7*landStraw.a),smoothstep(-.30,.30,grass));
+          meadow=mix(meadow,mix(landSage.rgb,landWood.rgb,.55),growth*smoothstep(-.04,.2,broken+.2*stand));
+          // Follow the foothills. Cultivation ends on beaches, in the core
+          // district, in thick scrub and where the gradient becomes too steep.
+          float worked=smoothstep(.07,.82,farm+.23*broken)*(1.-.85*woods);
+          crop=meadow;
+          if(worked>.004 || (n.y>.6 && n.y<.985 && max(ridgeLight.w,landSage.a)>0.)){
+            vec2 farmUV=vec2(p.x*5.+p.y*2.,p.y*5.-p.x*2.)+.011*wash.gb+.0012*mottle.gb+vec2(.0002,.00052)*altitude;
+            crop=footprint(fields,farmUV,right.xz/1517.,down.xz/1517.,2.96).rgb;
+            crop=mix(crop,crop*mix(vec3(1.),vec3(.78,1.12,.7),landStraw.a),.8);
+            meadow=mix(meadow,crop,worked*.94);
+          }
+          vec3 worn=mix(landDeep.rgb*vec3(1.2,1.06,.9),landPale.rgb*.9,smoothstep(.20,.84,stroke.g+.33*broken));
+          wear=smoothstep(.11,.88,courtyard+.43*broken+.23*(wash.g-.5));
+          meadow=mix(meadow,worn,wear*(.45+.40*smoothstep(-.17,.17,broken-stand*.23)));
+          meadow*=.99+.40*broken+.22*(fine-.5)+.22*(wash.g-.5);
+          if(woods>.02){
+            // Close the crowns of a wood over its ground: lit tops, dark gaps
+            // between them and a ragged edge.
+            float crowns=.62*stroke.g+.5*mottle.g+.3*(fine-.5);
+            canopy=smoothstep(.27,.46,woods*1.05+.6*(crowns-.56));
+            vec3 leaf=mix(landWood.rgb*.52,landWood.rgb*1.24+vec3(.035,.03,.005),smoothstep(.36,.74,crowns));
+            leaf=mix(leaf,leaf*vec3(1.22,1.1,.82),smoothstep(.45,.75,wash.b));
+            meadow=mix(meadow,leaf,canopy);
+            crowned=.8*canopy*vec3(stroke.b-.5,0.,crowns-.56);
+          }
         }
-        vec3 worn=mix(landDeep.rgb*vec3(1.2,1.06,.9),landPale.rgb*.9,smoothstep(.20,.84,stroke.g+.33*broken));
-        float wear=smoothstep(.11,.88,courtyard+.43*broken+.23*(wash.g-.5));
-        meadow=mix(meadow,worn,wear*(.45+.40*smoothstep(-.17,.17,broken-stand*.23)));
-        meadow*=.99+.40*broken+.22*(fine-.5)+.22*(wash.g-.5);
-
-        // Close the crowns of a wood over its ground: lit tops, dark gaps
-        // between them and a ragged edge.
-        float crowns=.62*stroke.g+.5*mottle.g+.3*(fine-.5);
-        float canopy=smoothstep(.27,.46,woods*1.05+.6*(crowns-.56));
-        vec3 leaf=mix(landWood.rgb*.52,landWood.rgb*1.24+vec3(.035,.03,.005),smoothstep(.36,.74,crowns));
-        leaf=mix(leaf,leaf*vec3(1.22,1.1,.82),smoothstep(.45,.75,wash.b));
-        meadow=mix(meadow,leaf,canopy);
 
         float close=1.-smoothstep(LAND_DETAIL>1?700.:LAND_DETAIL>0?300.:220.,LAND_DETAIL>1?2600.:LAND_DETAIL>0?1100.:520.,eye);
         Rock rock=Rock(landPale.rgb*.8,n,.86);
@@ -328,11 +338,14 @@ class Ground extends MaterialPluginBase {
         // Near a town the slopes too steep to plough are cut into level
         // steps. Maquis takes the rest of the steep ground: thickets in
         // the folds and on north faces, thin on spurs, none on sheer rock.
-        ${steepCoverGlsl.terrace}
-        ${steepCoverGlsl.maquis}
-        vec3 scrub=mix(landSage.rgb*.95,landWood.rgb*1.08,smoothstep(.1,.62,thicket+.3*fold+.2*stand));
-        scrub*=.86+.9*(stroke.g-.5)+.4*(fine-.5);
-        meadow=mix(meadow,scrub,maquis*(1.-canopy));
+        float terrace=0.,wall=0.,seen=0.,maquis=0.;
+        if(!sheer && talus<.5 && n.y<.985){
+          ${steepCoverGlsl.terrace}
+          ${steepCoverGlsl.maquis}
+          vec3 scrub=mix(landSage.rgb*.95,landWood.rgb*1.08,smoothstep(.1,.62,thicket+.3*fold+.2*stand));
+          scrub*=.86+.9*(stroke.g-.5)+.4*(fine-.5);
+          meadow=mix(meadow,scrub,maquis*(1.-canopy));
+        }
         vec3 face=rock.colour*(1.+(${steepCover.spurRock}*spur-${steepCover.foldRock}*fold)*(1.-shingle));
         float pocket=smoothstep(.06,.41,grass+.25*(mottle.g-.5)+.5*(.62-rock.light))*smoothstep(.45,.87,n.y);
         float outcrop=max(steep,smoothstep(.18,.42,broken-.24*stand+.12*rib)*.58*(.4+landSand.a));
@@ -346,42 +359,45 @@ class Ground extends MaterialPluginBase {
         vec3 drystone=mix(face,landPale.rgb,.5)*(.93+.3*(fine-.5));
         earth=mix(earth,mix(mix(meadow,crop,.55),drystone,wall),terrace*(.55+.35*seen));
 
-        // Swept bare: on a broken coast the swell leaves rock to the water's edge.
-        float swept=landSand.a*(1.-smoothstep(7.,26.,shore+wash.g*9.))*(1.-smoothstep(.05,.5,cove))*(1.-wear);
-        swept*=smoothstep(.25,.6,landSand.a+.5*(mottle.g-.5)-.35*max(0.,farm));
-        earth=mix(earth,face,.92*swept);
-        // Sand gathers at the head of a cove and gives way to shingle and rock on a point.
-        float wrack=broken*6.+(wash.g-.5)*8.+(fine-.5)*2.;
-        float margin=shore-20.*max(0.,cove)+9.*max(0.,-cove)+wrack;
-        float sand=(1.-smoothstep(4.,19.,margin))*(1.-steep)*(1.-talus)*(1.-swept);
-        vec3 beach=landSand.rgb*mix(.76,1.05,smoothstep(.12,.79,fine+.37*broken));
-        beach=mix(beach,landPale.rgb*(.62+.5*fine),smoothstep(.1,.5,-cove+.8*broken));
-        earth=mix(earth,beach,sand);
+        float sand=0.,swept=0.,damp=0.,stony=0.;
+        if(shore<52.){
+          // Swept bare: on a broken coast the swell leaves rock to the water's edge.
+          swept=landSand.a*(1.-smoothstep(7.,26.,shore+wash.g*9.))*(1.-smoothstep(.05,.5,cove))*(1.-wear);
+          swept*=smoothstep(.25,.6,landSand.a+.5*(mottle.g-.5)-.35*max(0.,farm));
+          earth=mix(earth,face,.92*swept);
+          // Sand gathers at the head of a cove and gives way to shingle and rock on a point.
+          float wrack=broken*6.+(wash.g-.5)*8.+(fine-.5)*2.;
+          float margin=shore-20.*max(0.,cove)+9.*max(0.,-cove)+wrack;
+          sand=(1.-smoothstep(4.,19.,margin))*(1.-steep)*(1.-talus)*(1.-swept);
+          vec3 beach=landSand.rgb*mix(.76,1.05,smoothstep(.12,.79,fine+.37*broken));
+          beach=mix(beach,landPale.rgb*(.62+.5*fine),smoothstep(.1,.5,-cove+.8*broken));
+          earth=mix(earth,beach,sand);
+          // Dried weed and driftwood mark the reach of the last storm on the sand.
+          float tideline=sand*smoothstep(.9,.0,abs(altitude-1.15-.9*broken))*smoothstep(.46,.62,stroke.g+.3*broken);
+          earth=mix(earth,vec3(.27,.21,.13),.55*tideline*nearView);
+          // The spray line climbs broken rock but stays low on sandy flats.
+          // The actual waterline cuts the triangles at zero, even where the
+          // interpolated chart distance and the last dry post disagree.
+          stony=max(max(talus,swept),1.-smoothstep(.87,.982,n.y+.16*broken));
+          float tide=altitude+.12*wrack+.9*(rock.light-.8);
+          damp=(1.-smoothstep(.16,1.02+1.2*stony,tide))*(1.-smoothstep(5.,14.,shore));
+          earth=mix(earth,face,damp*stony*(1.-wear)*.8);
+          // Bleached and salted above the swell, black with lichen in it, weed at its foot.
+          float salt=stony*smoothstep(1.6,3.,tide)*(1.-smoothstep(3.2,6.5,tide))*(1.-smoothstep(6.,20.,shore));
+          earth=mix(earth,landPale.rgb*(.5+.6*rock.light),.28*salt);
+          earth*=mix(vec3(1.),mix(vec3(.40,.43,.43),vec3(.62,.60,.54),sand*(1.-stony)),damp);
+          float weed=stony*(1.-smoothstep(.15,.95,tide+.5*(fine-.5)))*(1.-smoothstep(6.,14.,shore));
+          earth=mix(earth,mix(vec3(.10,.115,.045),vec3(.23,.235,.085),fine),.72*weed);
+        }
         #if LAND_DETAIL>0
         if(nearView>0.){
           vec2 spit=vec2(317.*p.x+119.*p.y,317.*p.y-119.*p.x)+.055*mottle.gb;
-          vec4 chips=texture2D(scree,spit);
+          vec4 chips=ground(scree,spit,.095);
           float drift=smoothstep(-.4,.15,broken-.24*stand);
           float cover=min(.89,.95*sand*(1.-.8*max(0.,cove))+.35*wear+.33*outcrop*(1.-steep)+.12*drift);
-          earth=mix(earth,chips.rgb*(landPale.rgb+.12),cover*chips.a*drift*nearView*(1.-talus)*(1.-canopy));
+          earth=mix(earth,chips.rgb*(landPale.rgb+.12),cover*chips.a*drift*nearView*(1.-talus)*(1.-canopy)*(1.-damp));
         }
         #endif
-        // Dried weed and driftwood mark the reach of the last storm on the sand.
-        float tideline=sand*smoothstep(.9,.0,abs(altitude-1.15-.9*broken))*smoothstep(.46,.62,stroke.g+.3*broken);
-        earth=mix(earth,vec3(.27,.21,.13),.55*tideline*nearView);
-        // The spray line climbs broken rock but stays low on sandy flats.
-        // The actual waterline cuts the triangles at zero, even where the
-        // interpolated chart distance and the last dry post disagree.
-        float stony=max(max(talus,swept),1.-smoothstep(.87,.982,n.y+.16*broken));
-        float tide=altitude+.12*wrack+.9*(rock.light-.8);
-        float damp=(1.-smoothstep(.16,1.02+1.2*stony,tide))*(1.-smoothstep(5.,14.,shore));
-        earth=mix(earth,face,damp*stony*(1.-wear)*.8);
-        // Bleached and salted above the swell, black with lichen in it, weed at its foot.
-        float salt=stony*smoothstep(1.6,3.,tide)*(1.-smoothstep(3.2,6.5,tide))*(1.-smoothstep(6.,20.,shore));
-        earth=mix(earth,landPale.rgb*(.5+.6*rock.light),.28*salt);
-        earth*=mix(vec3(1.),mix(vec3(.40,.43,.43),vec3(.62,.60,.54),sand*(1.-stony)),damp);
-        float weed=stony*(1.-smoothstep(.15,.95,tide+.5*(fine-.5)))*(1.-smoothstep(6.,14.,shore));
-        earth=mix(earth,mix(vec3(.10,.115,.045),vec3(.23,.235,.085),fine),.72*weed);
         vec2 contactUV=landUV.zw;
         float contact=texture2D(contactMap,contactUV)[LAND_DETAIL];
         #if LAND_DETAIL>0
@@ -402,7 +418,7 @@ class Ground extends MaterialPluginBase {
         baseColor.rgb=earth;
         // Light leans on the relief of a far hillside a little harder than on the ground close by.
         vec3 slopes=normalize(terrain*vec2(1.+.5*smoothstep(500.,2600.,eye),1.).xyx);
-        vec3 soft=normalize(slopes-.34*vec3(fine-.5,.0,broken)*(1.-.6*sand)-canopy*.8*vec3(stroke.b-.5,0.,crowns-.56));
+        vec3 soft=normalize(slopes-.34*vec3(fine-.5,.0,broken)*(1.-.6*sand)-crowned);
         normalW=normalize(mix(soft,rock.normal,max(outcrop,swept)*(1.-sand)));
         // Light each tread as level ground and each wall as a face.
         vec3 riser=mix(vec3(0.,1.,0.),normalize(vec3(n.x,.22,n.z)),wall);

@@ -185,7 +185,7 @@ export const steepCoverGlsl = {
         float terrace=bench*plots*${step(c.terraceLow, 'altitude')}*(1.-${step(c.terraceHigh, 'altitude')})*(1.-${glsl(c.terraceFold)}*fold)*(1.-courtyard)*(1.-talus)*(1.-.7*woods);
         // Hand-built steps differ in height and follow the ground loosely.
         float rung=altitude/${glsl(c.rise)}+2.3*wash.g+.5*mottle.g+.24*sin(.29*altitude+5.*wash.g);
-        float pixel=max(.0001,fwidth(rung));
+        float pixel=max(.0001,(abs(right.y)+abs(down.y))/${glsl(c.rise)});
         float lip=fract(rung);
         float wall=smoothstep(0.,pixel,lip)*(1.-smoothstep(${glsl(c.wall)},${glsl(c.wall)}+pixel,lip));
         float seen=1.-${step(c.seen, 'pixel')};
