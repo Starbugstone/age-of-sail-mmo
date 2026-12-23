@@ -1,6 +1,6 @@
 import type { Vec2 } from '@aos/contracts';
 import type { ChartView } from '@aos/ui';
-import { sites } from '@shared/data/world/mediterranean/atlas.json?sites';
+import { sites } from 'virtual:shore-sites';
 import { remainingM } from './bound';
 import {
   badgeRadius,

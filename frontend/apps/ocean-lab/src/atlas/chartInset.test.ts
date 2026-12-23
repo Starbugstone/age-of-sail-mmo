@@ -23,8 +23,9 @@ function fakeCanvas() {
     getContext: () => ctx,
   };
   const pixels = (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
-  const ctx: unknown = new Proxy({ canvas } as Record<string, unknown>, {
-    get: (own, name: string) =>
+  const own: Record<string, unknown> = { canvas };
+  const ctx: unknown = new Proxy(own, {
+    get: (_, name: string) =>
       own[name] ??
       ((...args: unknown[]) => {
         calls.push([name, ...args]);
