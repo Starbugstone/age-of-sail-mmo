@@ -4,9 +4,9 @@ A story, a list of goals and a record of what a captain has seen. It opens with 
 
 - **Goals.** Seven opening goals teach the game in order: sail, dock, sell at a profit, fish, hail a ship, supply an outpost, spend a night at sea. Five paths then stay open side by side: Trader, Explorer, Fisher, Merchants' Friend and Pirate.
 - **Discoveries.** Great ports, their landmarks, 70 places of note and nine sea creatures, each with a drawing, the date and the nearest port. Each coast shows how much of it has been seen.
-- **Honours.** Renown from goals and discoveries gives a rank from Deckhand to Admiral. Goals of one path earn its pennant and titles.
+- **Honours.** Renown from goals and discoveries gives a rank from Deckhand to Admiral. Goals of one path earn its pennant and titles. Four ranks each open a berth for an officer in [the ship's company](ships-company.md).
 
-Nothing in the log gates content. It pays no silver, cargo or standing, and no other rule reads it, so finishing a goal never changes the economy.
+The log pays no silver, cargo or standing, and gates no port, price or order. Two rules read it, both for officers: renown opens berths, and new entries teach the cartographer and the naturalist.
 
 ## Rules
 
@@ -69,7 +69,7 @@ The log row is always the **last** lock of a transaction, after the captain, shi
 
 ## On screen
 
-[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone and on the quay. Its button sets a course when the step has a place; ashore it opens the log, and a course set from there boards the ship first. It follows the goal the captain chose, else the opening story, else the goal nearest its end. The first goal reads the wind: with sail up and the bow in it, the step says to turn. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
+[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. Its fourth tab is the [wardroom](ships-company.md#on-screen); `book.css` holds the styles both share. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone and on the quay. Its button sets a course when the step has a place; ashore it opens the log, and a course set from there boards the ship first. It follows the goal the captain chose, else the opening story, else the goal nearest its end. The first goal reads the wind: with sail up and the bow in it, the step says to turn. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
 
 ### Drawings
 

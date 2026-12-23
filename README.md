@@ -16,7 +16,7 @@ Signed-in merchants can pay for safe passage or refuse and risk a [pirate chase]
 
 On the shared sea, signed-in captains can leave the tab closed for the whole voyage. There is no time limit. Leave the pilot on auto and wait for **Sails offline** on the chart or helm after your last edit. **Saving route…** means the server has yet to confirm the course. **Online only** means the pilot needs the tab open. After a long absence you may see **Catching up on your voyage…** before the chart shows the stops still ahead. If the ship stopped short, check the course before resuming.
 
-The bar at the top left opens **Menu** (account links, keys and settings), **Cargo** (I), **Ships** (N), your **Market book** (B) and your **Log** (L). The [log](docs/captains-log.md) holds the story, your goals and what you have discovered; the current goal stays under the small chart. On a phone the same orders sit under the helm. Select a stack to see its weight, total aboard and average price paid. Move cargo into or out of your private store at the **Entrepôt** ashore.
+The bar at the top left opens **Menu** (account links, keys and settings), **Cargo** (I), **Ships** (N), your **Market book** (B) your **Log** (L) and your **Officers** (P). The [log](docs/captains-log.md) holds the story, your goals and what you have discovered; the current goal stays under the small chart. [Officers](docs/ships-company.md) wait in taverns, and your rank opens berths for them. On a phone the same orders sit under the helm. Select a stack to see its weight, total aboard and average price paid. Move cargo into or out of your private store at the **Entrepôt** ashore.
 
 Open the chart with **M** and choose **Layers**, then **Nearest ground**. The chart centres on the closest mark and says how to fish it. Choose **Set course**, then follow the instructions for that ground. Reefs and banks require an anchor. Shoals let you fish with sails furled and oars stowed. Trolling lanes require at least 2 kn. Wait a minute before hauling, or two for a full net. A full coastal haul brings aboard **four 25 kg crates of fresh fish**. Every fresh fish market pays a bonus for [offshore catches](docs/mediterranean.md#fishing-and-sea-life-from-the-brig). Trail lines for swordfish or fish a lamp ground from dusk to dawn for **Shrieking Eels**.
 
@@ -81,6 +81,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [API and data model](docs/api.md)
 - [Chart pins](docs/chart-pins.md)
 - [The captain's log](docs/captains-log.md)
+- [The ship's company](docs/ships-company.md) (officers, wages, balance)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)
 - [Game client: code layout and ownership](docs/client.md)
