@@ -19,3 +19,18 @@ export function closeVisit(scene: Pick<Scene, 'environmentBRDFTexture' | 'getEng
     setTimeout(() => closeVisit(scene, patienceMs - 50), 50);
   else scene.getEngine().dispose();
 }
+
+/**
+ * Asks for every shader of the scene in slices. The first picture would otherwise ask for them all
+ * at once, and hold the panels for a quarter of a second. The second round reaches the shadows,
+ * which Babylon only asks for once a model's own shader is ready.
+ */
+export async function prepareShaders(scene: Pick<Scene, 'meshes'>, pause: (now?: boolean) => Promise<void>) {
+  for (let round = 0; round < 2; round++) {
+    for (const mesh of [...scene.meshes]) {
+      if (mesh.isEnabled() && !mesh.isDisposed()) mesh.isReady(true);
+      await pause();
+    }
+    await pause(true);
+  }
+}

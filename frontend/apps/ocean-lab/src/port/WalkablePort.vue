@@ -10,7 +10,7 @@ import { createCaptain } from './captain';
 import { buildVelastra, type HarbourSetting } from './velastra';
 import { waterfrontOffThread } from './waterfront';
 import { slices } from './slices';
-import { closeVisit, openVisit } from './visitScene';
+import { closeVisit, openVisit, prepareShaders } from './visitScene';
 import { projectSigns } from './signs';
 import { createPeople } from './people';
 import { berth, stops as destinations, nearbyStop, type PortService, type Stop } from './paths';
@@ -62,7 +62,7 @@ const keys = new AbortController();
 let camera: PortCamera | undefined;
 let captain: Awaited<ReturnType<typeof createCaptain>> | undefined;
 let dispose: (() => void) | undefined;
-let town: ReturnType<typeof buildVelastra> | undefined;
+let town: Awaited<ReturnType<typeof buildVelastra>> | undefined;
 let lastSaved = walk.p;
 let lastSaveAt = 0;
 let tracking = false;
@@ -240,7 +240,7 @@ onMounted(async () => {
     camera = new PortCamera(scene, surface);
     const buildings = await drawn;
     await pause(true);
-    const { shadows } = (town = buildVelastra(
+    const { shadows } = (town = await buildVelastra(
       scene,
       () => props.environment,
       props.hullId,
@@ -249,6 +249,7 @@ onMounted(async () => {
       props.quality,
       buildings,
       props.harbour,
+      pause,
     ));
     // Fetch the captain while the first set of townspeople is being built.
     void createCaptain(scene)
@@ -289,6 +290,7 @@ onMounted(async () => {
       town?.dispose();
       closeVisit(scene);
     };
+    await prepareShaders(scene, pause);
     engine.runRenderLoop(() => {
       if (signal.aborted || (props.blocked && !editing.value)) return;
       const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
