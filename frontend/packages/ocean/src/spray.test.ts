@@ -122,7 +122,7 @@ describe('breaking water and airborne spray', () => {
       };
       const draw = (budget: number, strength = 1) => {
         queries = 0;
-        drops.update(ctx, budget, strength, wind, 14, 0, 1, 0, waves);
+        drops.update(ctx, budget, strength, wind, 14, 0, Vector3.One(), 0, waves);
         return queries;
       };
       expect(draw(0)).toBe(0);
@@ -355,7 +355,7 @@ describe('breaking water and airborne spray', () => {
       wind.update({ fromRad: 5, speedMs: 18 }, ctx.timeSec, false, 'off');
       const crests = createParticles(scene, 'crest');
       const mesh = scene.getMeshByName('crest')!;
-      const draw = (budget: number) => crests.update(ctx, budget, 1, wind, 18, 0, 1);
+      const draw = (budget: number) => crests.update(ctx, budget, 1, wind, 18, 0, Vector3.One());
       expect(mesh.getTotalVertices()).toBe(960 * 4);
       expect(mesh.subMeshes).toHaveLength(1);
       for (const budget of [windBudget.medium.crest, windBudget.high.crest]) {

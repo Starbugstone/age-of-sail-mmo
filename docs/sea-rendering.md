@@ -122,7 +122,9 @@ The copy is only taken while the coastal program is live. High also lets a cliff
 
 Every sea used to share one slate blue. [`seaTone()`](../frontend/packages/ocean/src/seaTone.ts) now gives the open water a colour that depends on where the ship is. Each of fourteen seas in [`sea-tones.json`](../shared/data/ocean/sea-tones.json) has three colours: `deep` for water in a trough, `lit` for the sunward face of a swell and `glow` for light coming through a thin crest. The Aegean is cobalt, the upper Adriatic greener and the Nile outflow greenest.
 
-Each sea has a Gaussian weight around its centre with a standard deviation of 80–260 km, and a base colour fills the rest. `LabOcean.setSeaPlace()` blends them on the CPU, at most once a second under way, and uploads three uniforms. A kilometre of sailing changes no channel by a whole 8-bit step, so there is no line in the water. The [island fixture](island-fixture.md) uses the Ionian colour. The colours are display RGB in daylight. Cloud, dusk and night tint them as before.
+Each sea has a Gaussian weight around its centre with a standard deviation of 80–260 km, and a base colour fills the rest. `LabOcean.setSeaPlace()` blends them on the CPU, at most once a second under way, and uploads three uniforms. A kilometre of sailing changes no channel by a whole 8-bit step, so there is no line in the water. The [island fixture](island-fixture.md) uses the Ionian colour. The colours are display RGB in daylight. Night dims them as before.
+
+[`seaUnderSky()`](../frontend/packages/ocean/src/seaTone.ts) then moves the three colours with the light, once a frame on the CPU. A closed storm sky takes them most of the way to grey-green and a low sun part of the way to bottle green, at the same lightness. The shares and tints are under `skies` in `sea-tones.json`. Before this, a crest in a gale glowed the turquoise of a sunny bay.
 
 ### One foam web
 
@@ -131,6 +133,16 @@ Crests, bow wave, wake, surf and spent foam used to break up in separate ways, a
 The [web](provenance/ocean.md) repeats every 6.2 m (`laceTileM` in [`windVisuals.ts`](../frontend/packages/ocean/src/windVisuals.ts)). High shears a second copy, twice as wide, across the first. The number of texture lookups is unchanged. Beside a surf coast Medium gains that second copy, and Low looks up the web once inside the breakers. Elsewhere Low has no web lookup and tears the density with the chop and ripples it has already sampled. Medium and Low leave the shader early where the density is under 0.012, which would dissolve completely. [Measured cost](rendering-measurements.md#sea-colour-foam-and-bow-wave-on-22-december-2026)
 
 In a gale the wind combs spent foam into long threads across crests and troughs. They start at a wind strength of 0.62 and reach full density at 1.2. Overcast storm seas on Medium and High also shade the small windlets on each face, which keeps a big wave from looking moulded.
+
+### One light on everything white
+
+Foam, spray, drops, rain, breaking surf, gun smoke, the splashes of animals and the wash of the kraken take their colour from one place, [`whiteLight()`](../frontend/packages/ocean/src/whiteLight.ts). By day it is near white, warm at a low sun and dimmer under cloud. At night it is the glow left in the sky plus what the moon adds. The moon counts by its phase, its height and the cloud before it, so a wake shines under a full moon and nearly goes out on a dark night. Lightning lights it too, because the flash is in the colour of the sky. The CPU works it out once a frame. `optics.white` is for shaders that grade the finished colour themselves, and `optics.whiteSeen` is the same colour after the [grade](#film-grade), which `FrameContext.whiteLight` hands to the effects outside this package. Banks of mist and the haze over distant splashes use the graded air of the horizon.
+
+A new effect that draws something white should use this colour rather than a brightness of its own.
+
+### Sun glitter
+
+Sunlight gathers in broken patches on the faces of the chop, with quiet water between them. The gate comes from the two bands of chop and the wind field that every preset has already sampled. Close by on Medium and High the finest ripples fray the edge of each patch into a few sparks. The gate weakens with distance, where the glitter thins into a path. It replaces a grain of even sparks that made calm water look like sandpaper.
 
 ### What the shader costs on integrated graphics
 
@@ -178,7 +190,7 @@ On Medium and High, water rises at the player's bow and along the first stretch 
 | Bow and stern per boat         |  80 |    160 |   640 |
 | Bow and stern across the fleet | 400 |    800 | 3,200 |
 
-Bow spray follows the live shoulders. Its sheets start on top of the raised bow wave, at three quarters of its height at the stem. Each jet stretches and tilts the foam pattern differently. Threads of water separate into windblown drops, and spray from a breaking crest fades to mist near the eye. A rising wave can strike a stopped bow without also throwing water off the stern. Changing pose while paused clears both the wake and the airborne drops. The GPU reuses fixed buffers and the spray draws share the existing foam texture.
+Bow spray follows the live shoulders. Its sheets start on top of the raised bow wave, at three quarters of its height at the stem. The foam pattern on a sheet is laid in metres, a little longer than it is wide, so a tall sheet tears into clumps instead of threads. Clumps separate into windblown drops, and spray from a breaking crest fades to mist near the eye. A rising wave can strike a stopped bow without also throwing water off the stern. Changing pose while paused clears both the wake and the airborne drops. The GPU reuses fixed buffers and the spray draws share the existing foam texture.
 
 When the bow drives into a sea it also throws up solid [sheets of water](../frontend/packages/ocean/src/splash.ts), two on each side: a broad one laid outboard and a taller one against the planks. Every point of a sheet follows its own ballistic path from the same launch history as the drops. The foam web tears the sheet as it thins, first into holes, then lace, then beads, and the drops fly on from there. A rougher sea throws them higher. Low has the same sheets on a slightly coarser grid, with fewer drops. Reduced motion has none.
 

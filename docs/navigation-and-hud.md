@@ -136,7 +136,7 @@ The game sets the mix before the first gesture starts Web Audio. A slider previe
 - MP3 (44.1 kHz; 96 kbps stereo loops, 64 kbps mono wind and windlass loops and one-shots): every browser decodes it with `decodeAudioData`. Loops are seam-cross-faded offline; the engine also skips any MP3 priming a decoder leaves in (`loopBounds`). 58 files, 4.41 MiB in plain Git.
 - Loading is lazy: `start()` runs on the first pointer or key gesture, creates the `AudioContext` and fetches the files from the URL the app passes (`${BASE_URL}assets/audio/`). On a voyage, rain, crickets, bells and dogs wait until first wanted.
 - Mix: `levels.ts` maps `SoundConditions` (apparent wind, speed, sea state, sail fill, shore proximity, camera closeness, optional storm intensity) to layer gains and one-shot rates; equal-power cross-fades calm↔rough sea and light↔strong wind. Pure and unit-tested; `writeLayerLevels` fills a preallocated object.
-- One-shots: a 4 Hz Poisson scheduler (rates adapt immediately), a minimum gap per kind, never the same variant twice running, random pitch ±6–10 %, gain and stereo position; a fixed pool of voices per kind is the voice budget (an event is skipped, not cut, when the pool is busy). Gulls scale with shore proximity; distant thunder only in a storm (its visual equivalent is still to do).
+- One-shots: a 4 Hz Poisson scheduler (rates adapt immediately), a minimum gap per kind, never the same variant twice running, random pitch ±6–10 %, gain and stereo position; a fixed pool of voices per kind is the voice budget (an event is skipped, not cut, when the pool is busy). Gulls scale with shore proximity; thunder follows the lightning.
 - The effects bus also carries the commanded anchor sounds. The chain starts on release, the splash follows the water impact and the hand winch loops during weighing. Pausing the simulation silences these cues. Each resumes at its simulation-time offset.
 - The ambient and effects buses feed the master volume and compressor. Diagnostics shows both bus sliders and the recording load status.
 
@@ -154,7 +154,7 @@ The game sets the mix before the first gesture starts Web Audio. A slider previe
 | Crickets | A coast close by, at night, from April to October |
 | Gulls | Drawn birds, the shore and the town, one tenth as many calls at night |
 | Whales and dolphins | [Each spout drawn](wildlife.md#94-sound) |
-| Thunder | A chance roll in a storm. `SeaAudio.thunder` can instead time a clap to a drawn flash by its distance, at 343 m/s. |
+| Thunder | The lightning. [`strikeAt()`](../frontend/packages/ocean/src/lightning.ts) decides when a bolt falls, where and how far off. The sky draws it and `SeaAudio.thunder` claps once for it, later by its distance at 343 m/s and from its side. Reduced motion draws no flash and keeps the thunder. The island fixture still rolls thunder by chance. |
 
 Weather and places fade over about 12 seconds, the ship's own sounds over 2. The recordings for rain, crickets, bells and dogs load when first wanted, so a voyage that meets none of them downloads none. Everything passes through the ambience or effects volume and the mute.
 

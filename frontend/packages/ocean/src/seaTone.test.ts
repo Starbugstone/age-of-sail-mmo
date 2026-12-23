@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import tones from '@shared/data/ocean/sea-tones.json';
-import { seaTone } from './seaTone';
+import { createSeaTone, seaTone, seaUnderSky } from './seaTone';
 import { waterFragment, waterVertex } from './waterShader';
 
 const channels = ['deep', 'lit', 'glow'] as const;
@@ -45,6 +45,20 @@ describe('sea colour by region', () => {
           for (const name of channels)
             for (let i = 0; i < 3; i++) expect(Math.abs(a[name][i]! - b[name][i]!)).toBeLessThan(1 / 255);
         }
+  });
+
+  it('greys under a storm deck and turns green at a low sun, no lighter or darker', () => {
+    const own = seaTone(38, 12);
+    const clear = seaUnderSky(own, 0, 0.3, createSeaTone()),
+      storm = seaUnderSky(own, 0, 1, createSeaTone()),
+      dusk = seaUnderSky(own, 1, 0, createSeaTone());
+    expect(clear).toEqual(own);
+    const spread = (c: readonly number[]) => (Math.max(...c) - Math.min(...c)) / luminance(c);
+    for (const name of channels) {
+      for (const tone of [storm, dusk]) expect(luminance(tone[name])).toBeCloseTo(luminance(own[name]), 3);
+      expect(spread(storm[name])).toBeLessThan(0.75 * spread(own[name]));
+      expect(dusk[name][2] / dusk[name][1]).toBeLessThan(own[name][2] / own[name][1]);
+    }
   });
 
   it('colours both the near mesh and the far sea', () => {

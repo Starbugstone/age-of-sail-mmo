@@ -17,6 +17,8 @@ type Shot =
       contact?: { ship: ShipVisual; x: number; z: number };
     });
 
+const noon = Vector3.One();
+
 /** Each gun has a bounded pool of one shot. The reload is much longer than the effects. */
 export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
   const smoke = createGunSmoke(scene, 'Cannon smoke', true);
@@ -37,9 +39,9 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
   let struck = false;
   function setRound(shot?: Shot) {
     if (left) {
-      smoke.update(null, muzzle, { x: 0, z: 0 }, 1, false);
-      debris.update(null, muzzle, { x: 0, z: 0 }, 1, false);
-      spray.update(null, muzzle, 0, 1, false);
+      smoke.update(null, muzzle, { x: 0, z: 0 }, noon, false);
+      debris.update(null, muzzle, { x: 0, z: 0 }, noon, false);
+      spray.update(null, muzzle, 0, noon, false);
     }
     active = shot;
     left = false;
@@ -71,7 +73,8 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
     const s = active;
     if (!s || ctx.timeSec < s.fired) return;
     if (ctx.timeSec > s.arrives + GUN_SMOKE_SEC) return setRound();
-    const eye = ctx.camera.globalPosition;
+    const eye = ctx.camera.globalPosition,
+      light = ctx.whiteLight ?? noon;
     if (!left) launch(s);
     const t = ctx.timeSec - s.fired,
       age = ctx.timeSec - s.arrives;
@@ -108,7 +111,7 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
           },
       eye,
       drift,
-      1,
+      light,
       low,
     );
     ball.setEnabled(age < 0);
@@ -125,7 +128,7 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
         : null,
       eye,
       drift,
-      1,
+      light,
       low,
     );
     const splash = !s.hit || (!wet && s.aim === 'hull');
@@ -133,7 +136,7 @@ export function createShot(scene: Scene, ship: ShipVisual, water: WaveSampler) {
       splash && age >= 0 && age < 0.83 ? { kind: 'impact', age, at: waterline } : null,
       eye,
       s.hit ? 3.15 : 4.7,
-      1,
+      light,
       low,
     );
   }

@@ -8,7 +8,6 @@ import { clamp, type Bounds2, type FrameContext, type QualityPreset } from '@aos
 import { filmGradeGLSL } from './filmGrade';
 import { sprayGLSL, sprayStations } from './spray';
 import { surf, surfCrest, surfSection } from './surf';
-import { spumeGLSL } from './waterShader';
 import type { SurfaceWind } from './windVisuals';
 
 /**
@@ -51,7 +50,6 @@ function sheets(scene: Scene, name: string, count: number, columns: number, rows
 const fragmentSource = `precision highp float;
 varying vec2 weave; varying vec4 sheet;
 uniform sampler2D foamMap; uniform vec3 airLight; uniform float veil;
-${spumeGLSL}
 ${filmGradeGLSL}
 void main(){
   // Strength, thinning, edge and height of this parcel.
@@ -66,7 +64,7 @@ void main(){
   // Thick water is white and shadowed in its folds. Thin water lets the sea's green through.
   float thick=smoothstep(thin,thin+.42,body);
   float beads=smoothstep(.50,.78,grain.r*.6+fine.r*.5)*smoothstep(.98,.55,thin);
-  vec3 lit=spumeLight(airLight.x,airLight.y,airLight.z);
+  vec3 lit=airLight;
   float fold=.80+.32*smoothstep(.22,.68,.5*fine.b+.3*coarse.b+.2*grain.g)+.10*sheet.w;
   vec3 color=mix(lit*vec3(.58,.80,.82),lit*fold,.45+.55*thick);
   gl_FragColor=vec4(filmGrade(color),max(cover*(.34+.60*thick),.55*beads)*veil);
@@ -76,7 +74,6 @@ void main(){
 const burstFragment = `precision highp float;
 varying vec2 weave; varying vec4 sheet;
 uniform sampler2D foamMap; uniform vec3 airLight; uniform float veil;
-${spumeGLSL}
 void main(){
   float whole=sheet.x*sheet.z;
   if(whole<=.004) discard;
@@ -89,7 +86,7 @@ void main(){
   float mist=smoothstep(thin-.06,thin+.60,whole*(.20+1.30*water));
   float beads=smoothstep(.46,.86,.6*drops.r+.5*threads.r)*smoothstep(thin-.40,thin+.10,whole*(.4+water));
   float lit=.72+.22*sheet.w+.20*smoothstep(.35,.75,.6*clots.b+.4*puff.b);
-  vec3 color=spumeLight(airLight.x,airLight.y,airLight.z)*mix(vec3(.80,.90,.93)*lit,vec3(lit),mist);
+  vec3 color=airLight*mix(vec3(.80,.90,.93)*lit,vec3(lit),mist);
   float haze=.34*whole*smoothstep(1.,.35,sheet.y)*(.45+.9*puff.b);
   gl_FragColor=vec4(color,min(.90,max(.88*mist,haze)+.40*beads)*veil);
 }`;

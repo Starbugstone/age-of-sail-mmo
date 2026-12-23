@@ -7,6 +7,7 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 export const MAX_BURSTS = 32;
@@ -36,6 +37,7 @@ export class SprayPool {
   private readonly drift = new Float32Array(MAX_BURSTS * 2);
   /** Radius (m), height (m), kind, seed per burst. */
   private readonly form = new Float32Array(MAX_BURSTS * 4);
+  private readonly air = new Color3();
   count = 0;
   spouts = 0;
 
@@ -208,7 +210,7 @@ export class SprayPool {
         }`,
         fragmentSource: `precision highp float; varying vec2 uv; varying float alpha; varying float haze; varying float shade;
         varying vec3 breakup;
-        uniform float light; uniform vec3 fogColor;
+        uniform vec3 light,fogColor;
         float grain(vec2 uv){
           vec3 v=fract(uv.xyx*vec3(.1031,.1030,.0973));
           v+=dot(v,v.yzx+33.33);
@@ -234,11 +236,11 @@ export class SprayPool {
             }else{
               coverage=disc*smoothstep(.20,.65,torn+.18*disc);
             }
-            vec3 tint=mix(vec3(.49,.69,.74),vec3(.97,.99,.96),smoothstep(.24,.62,torn))*light;
+            vec3 tint=mix(vec3(.54,.73,.78),vec3(1.04,1.05,1.03),smoothstep(.24,.62,torn))*light;
             gl_FragColor=vec4(mix(fogColor,tint,haze),alpha*coverage*haze);
             return;
           }
-          vec3 tint=mix(vec3(.69,.78,.82)*light,vec3(.05,.045,.04),shade);
+          vec3 tint=mix(vec3(.82,.88,.92)*light,vec3(.05,.045,.04),shade);
           gl_FragColor=vec4(mix(fogColor,tint,haze),alpha*mix(disc*disc,disc,shade)*mix(1.,haze,shade));
         }`,
       },
@@ -318,7 +320,7 @@ export class SprayPool {
   }
 
   /** Returns true when the pool draws this frame. */
-  apply(scene: Scene, eye: Vector3, light: number, allowed: boolean, pixelAngle: number): boolean {
+  apply(scene: Scene, eye: Vector3, light: Vector3, allowed: boolean, pixelAngle: number): boolean {
     const on = allowed && this.count > 0;
     this.mesh.setEnabled(on);
     if (!on) return false;
@@ -329,8 +331,9 @@ export class SprayPool {
       .setArray4('burst', this.burst as unknown as number[])
       .setArray2('drift', this.drift as unknown as number[])
       .setArray4('form', this.form as unknown as number[])
-      .setFloat('light', light)
-      .setColor3('fogColor', scene.fogColor)
+      .setVector3('light', light)
+      // The air as the sea and the sky show it: graded, unlike the fog of the scene.
+      .setColor3('fogColor', this.air.set(scene.clearColor.r, scene.clearColor.g, scene.clearColor.b))
       .setFloat('fogDensity', scene.fogDensity)
       .setFloat('pixelAngle', pixelAngle);
     return true;

@@ -124,7 +124,7 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
       }`,
       fragmentSource: `precision highp float;
       varying vec2 uv; varying float alpha, heat, shade;
-      uniform float light, powder;
+      uniform float powder; uniform vec3 light;
       #ifdef SINGLE_GUN
       varying float shard;
       #endif
@@ -142,11 +142,11 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
           return;
         }
         soft*=.86+.14*sin(uv.x*10.+shade)*cos(uv.y*8.-shade);
-        vec3 smoke=mix(vec3(.48,.35,.23),vec3(.94,.93,.92),powder)*shade*light;
+        vec3 smoke=mix(vec3(.48,.35,.23),vec3(1.,.985,.97),powder)*shade*light;
         vec3 flame=mix(vec3(1.48,.44,.08),vec3(1.8,1.33,.79),soft*heat);
         gl_FragColor=vec4(mix(smoke,flame,heat*powder),alpha*soft*soft*(1.+2.*heat*powder));
         #else
-        vec3 smoke=mix(vec3(.2,.17,.14),vec3(.9,.89,.86),powder)*shade*light;
+        vec3 smoke=mix(vec3(.2,.17,.14),vec3(.97,.96,.93),powder)*shade*light;
         vec3 colour=mix(smoke,vec3(1.7,.83,.3),heat*powder);
         gl_FragColor=vec4(colour,alpha*soft*soft*(1.+2.5*heat*powder));
         #endif
@@ -178,7 +178,7 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
   mesh.setEnabled(false);
   const emitter = new Vector3();
   return {
-    update(effect: GunSmoke | null, eye: Vector3, drift: Vec2, light: number, low: boolean) {
+    update(effect: GunSmoke | null, eye: Vector3, drift: Vec2, light: Vector3, low: boolean) {
       const on = !!effect && effect.age >= 0 && effect.age < GUN_SMOKE_SEC;
       mesh.setEnabled(on);
       if (!on) return;
@@ -192,7 +192,7 @@ export function createGunSmoke(scene: Scene, name: string, singleGun = false) {
         .setFloat('seconds', effect.age)
         .setFloat('spread', effect.spreadM)
         .setFloat('reach', effect.reachM)
-        .setFloat('light', light)
+        .setVector3('light', light)
         .setFloat('powder', effect.powder)
         .setFloat('wet', effect.wet ? 1 : 0);
     },

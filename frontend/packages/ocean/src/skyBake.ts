@@ -80,7 +80,7 @@ void main(){
   vec3 d=vec3(sin(azimuth)*across,y,cos(azimuth)*across);
   float toward=max(0.,dot(d,key));
   float silver=.66+.26*toward*toward*toward+1.05*pow(toward,20.);
-  float jitter=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
+  float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
   float clear=1.;
   vec2 light=vec2(0.);
   float base=deckHit(y,1.);

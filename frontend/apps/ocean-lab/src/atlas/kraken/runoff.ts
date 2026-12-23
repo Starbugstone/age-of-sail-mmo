@@ -204,17 +204,17 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       fragmentSource: `precision highp float;
     varying vec2 uv;
     varying float seed,strength,age;
-    uniform float darkness;
+    uniform vec3 whiteLight;
     void main(){
       float split=sin(uv.y*11.+seed*40.+age*12.);
       float edge=abs(uv.x+.14*split);
       float a=strength*(1.-smoothstep(.06,.98,edge+uv.y*uv.y))*(.77+.23*split);
-      gl_FragColor=vec4(mix(vec3(.86,.95,1.),vec3(.31,.44,.55),darkness),a);
+      gl_FragColor=vec4(whiteLight,a);
     }`,
     },
     {
       attributes: ['position', 'releaseAt', 'launch'],
-      uniforms: ['view', 'projection', 'anchor', 'bearing', 'density', 'darkness', 'recovery'],
+      uniforms: ['view', 'projection', 'anchor', 'bearing', 'density', 'whiteLight', 'recovery'],
       needAlphaBlending: true,
     },
   );
@@ -235,7 +235,7 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       t: number,
       quality: QualityPreset,
       calm: boolean,
-      darkness: number,
+      whiteLight: Vector3,
       stage: Stage | undefined,
       wake: Recovery,
     ) {
@@ -281,7 +281,7 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
         .setVector3('recovery', recovery.set(stage?.holdUntil !== undefined ? 1 : 0, opacity, wake?.clock ?? 0))
         .setVector2('bearing', bearing.set(Math.cos(root.rotation.y), Math.sin(root.rotation.y)))
         .setFloat('density', quality === 'high' ? 1 : 0.58)
-        .setFloat('darkness', darkness);
+        .setVector3('whiteLight', whiteLight);
     },
     dispose() {
       mesh.dispose();

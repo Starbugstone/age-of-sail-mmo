@@ -104,6 +104,7 @@ const glsl = {
     uniform highp sampler2DArray facadePaint;
     uniform highp sampler2DArray facadeLights;
     vec3 facadeGlow;
+    float facadeFoot;
     float bayHash(vec2 p){
       vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
       q+=dot(q,q.yzx+33.33);
@@ -156,7 +157,8 @@ const glsl = {
       }
     }
     // Lanterns and open doors warm the foot of every wall along the street.
-    facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*exp(-max(0.,street)*.18);
+    facadeFoot=exp(-max(0.,street)*.18);
+    facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*facadeFoot;
   `,
 };
 
@@ -206,7 +208,10 @@ export class Facades extends MaterialPluginBase {
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: glsl.definitions,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: glsl.diffuse,
-      CUSTOM_FRAGMENT_BEFORE_FOG: 'color.rgb+=facadeGlow;',
+      // By day a wall in the shade is warm at its foot, from the paving, and cool above, from the sky.
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+      color.rgb+=facadeGlow+baseColor.rgb*vEmissiveColor.r*clamp(1.7-1.7*diffuseBase.g,0.,1.)
+        *mix(vec3(-.32,-.09,.26),vec3(.42,.12,-.18),facadeFoot);`,
     };
   }
 }

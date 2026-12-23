@@ -9,6 +9,8 @@ import { scheduleHash, type FrameContext, type Vec2, type WaveSampler } from '@a
 const CELL_M = 1500;
 const WINDOW_SEC = 3 * 3600;
 const SEEN_M = 650;
+/** Drawn larger than life, like the ports: at its true size a cask is lost among the waves. */
+const SCALE = 1.4;
 
 export interface Flotsam extends Vec2 {
   readonly seed: number;
@@ -85,8 +87,8 @@ function board(s: Shape, at: Vec2, y: number, long: number, wide: number, yaw: n
   }
 }
 
-const OAK = [0.3, 0.2, 0.12],
-  PINE = [0.46, 0.34, 0.21],
+const OAK = [0.38, 0.26, 0.16],
+  PINE = [0.6, 0.47, 0.31],
   IRON = [0.09, 0.085, 0.08];
 
 /** A broken yard with a rag of its sail still bent to it. */
@@ -213,6 +215,7 @@ export function createWreckage(scene: Scene, sampler: WaveSampler, signedDistanc
     mesh.material = mat;
     mesh.isPickable = false;
     mesh.rotationQuaternion = Quaternion.Identity();
+    mesh.scaling.setAll(SCALE);
     mesh.setEnabled(false);
     return { mesh, ...rest };
   });
@@ -246,7 +249,7 @@ export function createWreckage(scene: Scene, sampler: WaveSampler, signedDistanc
         const px = cx + x * Math.cos(around) - z * Math.sin(around),
           pz = cz + x * Math.sin(around) + z * Math.cos(around);
         const surface = sampler.sample(px, pz, ctx.timeSec);
-        mesh.position.set(px, surface.height - sink, pz);
+        mesh.position.set(px, surface.height - sink * SCALE, pz);
         normal.set(surface.normal.x, surface.normal.y, surface.normal.z);
         Vector3.CrossToRef(up, normal, axis);
         const sine = axis.length();
