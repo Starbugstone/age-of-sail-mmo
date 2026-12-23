@@ -37,7 +37,8 @@ import {
 import { SyncParts } from './syncParts';
 import { resolveTuning, type NetSyncTuning } from './tuning';
 
-export const MOVEMENT_PATHS = Object.freeze({
+// Marked pure so the demo, which only borrows helpers from this package, drops the paths (pages.yml checks it).
+export const MOVEMENT_PATHS = /* @__PURE__ */ Object.freeze({
   join: '/api/v1/movement/join',
   intent: '/api/v1/movement/intent',
   sync: '/api/v1/movement/sync',
