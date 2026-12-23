@@ -15,7 +15,7 @@ const surfaces = `
     vec2 at=vPositionW.xz;
     float age=texture2D(diffuseSampler,at*.031).r, scuff=texture2D(diffuseSampler,at.yx*.13).r;
     float dirt=smoothstep(.93,.80,age);
-    baseColor.rgb*=mix(vec3(1.05,1.03,1.),vec3(.83,.79,.76),dirt)*(.42+.65*scuff);
+    baseColor.rgb*=mix(vec3(1.05,1.03,1.),vec3(.83,.79,.76),dirt)*(.50+.65*scuff);
     quayWet=max(smoothstep(-3.2,-4.6,at.y+(age-.88)*11.),quayRain*(.5+.5*dirt));
     baseColor.rgb*=1.-.40*quayWet;
     quayGloss=.15+.75*quayWet;
