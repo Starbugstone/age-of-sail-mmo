@@ -14,6 +14,7 @@ use App\Economy\FleetBank;
 use App\Economy\ItemGrant;
 use App\Economy\Ledger;
 use App\Economy\LedgerLine;
+use App\Log\Logbook;
 use App\Movement\MovementData;
 use App\Movement\MovementException;
 use App\Movement\MovementService;
@@ -39,7 +40,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs, private readonly Logbook $log)
     {
     }
 
@@ -484,12 +485,13 @@ final class MarketService
             $delta = $buy ? $order['units'] : -$order['units'];
             $silver = $buy ? -$total : $total;
             $counterparty = 'market:'.$id;
-            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
+            $cost = $buy ? null : CostBasis::share($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $order['units']);
+            $profit = null === $cost ? null : $total - $cost;
+            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta, ...($buy ? [] : ['profit' => $profit])], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
             $entry = $this->book->entries($userId, $id)[$id] ?? null;
             $age = isset($entry['snapshot'][$stockId]) ? max(0, (int) $now->format('Uv') - $entry['observedAt']) : null;
-            $cost = $buy ? null : CostBasis::share($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $order['units']);
-            $this->activity->record($userId, $order['side'], $age, null === $cost ? null : $total - $cost);
+            $this->activity->record($userId, $order['side'], $age, $profit);
             $this->moves->recordOrder($state->id, $result['receiptId'], $id, $stockId, $order['side'], $order['units'], $total, $line, $stock, $stock - $delta, $now);
             $basis = [['hold', $commodity, CostBasis::after($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $delta, $buy ? $total : 0)]];
             // merchant_flow holds the merchant units inside this stock, so a later read recovers only
@@ -684,6 +686,7 @@ final class MarketService
         $this->captains->write($state, $next, $effects, $now);
         $receiptId = $this->captains->insertReceipt($state->id, $key, $kind, $receipt, $next->revision, $now);
         $this->ledger->append($state, $receiptId, $effects->ledger, $now);
+        $this->log->acted($state->id, $kind, $receipt);
 
         return ['state' => $next, 'receipt' => $receipt, 'receiptId' => $receiptId];
     }

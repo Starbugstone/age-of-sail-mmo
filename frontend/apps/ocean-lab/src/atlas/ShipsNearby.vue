@@ -36,6 +36,7 @@ const emit = defineEmits<{
   /** The ship whose card is open, for the camera. */
   look: [number | null];
   news: [string];
+  hailed: [ship: number];
   close: [];
   show: [port: string];
   follow: [number];
@@ -160,6 +161,7 @@ async function greet() {
   if (!c || busy.value || tooFar.value) return;
   if (c.kind === 'NPC' && (!props.ship.epoch || (props.guest && !guestMerchantNews(c, flag.value)))) {
     report.value = talk(c);
+    emit('hailed', c.id);
     if (!props.ship.epoch && ally.value && c.passage?.faction === 'Merchants') {
       report.value += localReport(c.passage.port, c.passage.departedAt);
       await hearLocal(c);
@@ -170,6 +172,7 @@ async function greet() {
   busy.value = true;
   try {
     const response = await hail(c.id, props.ship.epoch);
+    emit('hailed', c.id);
     if (target.value?.id !== c.id) return;
     if (c.kind !== 'NPC') {
       report.value = 'Greeting signalled to ' + c.name + '.';

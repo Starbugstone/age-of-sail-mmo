@@ -16,6 +16,18 @@ The maintainer asked for a sea that sounds and feels alive. The details below ar
 | Music under way | None added. | The pursuit piece stays the only music. |
 | Life to come upon | Rafts of gulls, birds over working nets, wreckage, dawn mist and a lit wake are [scenery only](wildlife.md#912-small-things-to-come-upon). | No reward, no rule and no server call. Birds that point to fish still mean fish. |
 
+## 2026-12-23 — A captain's log
+
+The maintainer asked for progression: a story to begin with, goals to choose from, and discoveries to collect. They also asked for the smallest possible calls and the least possible server work. The choices below follow from that.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Reward | Renown, titles and pennants. No silver. | Goals cannot be farmed and mint nothing. Trade stays the only way to grow rich. |
+| Gates | None. A title opens no port, price or order. | A captain may ignore the log and miss nothing but the fun. |
+| Paths | Five paths run side by side after the opening chapter. | A pirate may also be a cartographer. |
+| Proof | The server writes the log inside orders it already checks. The page can only ask it to look. | [No request of its own](captains-log.md#cost) beyond one versioned read when the game opens. |
+| Storage | One row per captain with compact JSON. | One read and one write at most for an action. The entries are not queried across captains. |
+
 ## 2026-12-23 — Small answers and less server work
 
 The maintainer asked for client-server calls as small as possible, no duplicate code, and the least server work that keeps security and play intact. The choices below follow from that request. [Measurements and estimate](hosting-estimate.md)

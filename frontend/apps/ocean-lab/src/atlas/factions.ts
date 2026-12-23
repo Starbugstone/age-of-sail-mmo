@@ -1,5 +1,6 @@
 import terms from '@shared/data/economy/factions.json';
 import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
+import { noteDeed } from './captainLog/soloLog';
 import { company, type Faction } from './fleet';
 import { soloTradeKey } from './markets';
 import type { SoloStore } from './soloStore';
@@ -194,5 +195,6 @@ export function soloSignal(store: SoloStore, order: SignalOrder, contacts: reado
     soloTradeKey,
     JSON.stringify({ ...save, purse: save.purse + silverMinor, standing, lastSignal: receipt }),
   );
+  noteDeed(store, { type: 'signal', action: order.action, reputation, silver: silverMinor }, now);
   return { standing, receipt };
 }
