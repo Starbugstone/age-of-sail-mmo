@@ -78,7 +78,8 @@ export function createCrewShade(scene: Scene, men: number) {
       );
     },
     upload() {
-      mesh.updateVerticesData('position', positions, false);
+      // Mesh.updateVerticesData would also rebuild the shader's defines and the vertex array.
+      mesh.getVertexBuffer('position')!.update(positions);
     },
   };
 }
