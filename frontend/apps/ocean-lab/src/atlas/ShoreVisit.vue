@@ -53,6 +53,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   board: [];
+  shown: [];
   /** Leave for the helm with the chart open on this port. */
   chart: [Town];
   cargo: [number];
@@ -187,6 +188,7 @@ async function save() {
       :environment="env"
       :harbour="{ sun, plan, utcNow, tour }"
       @mute="emit('mute')"
+      @shown="emit('shown')"
       @return-aboard="emit('board')"
       @move="move"
       @service="service"

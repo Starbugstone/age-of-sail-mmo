@@ -400,6 +400,7 @@ function board() {
   canvas.focus();
 }
 const veil = useVeil();
+let townShown: (() => void) | undefined;
 /** From town back to the helm. The market opened from the helm has no town to leave. */
 async function leaveShore(chartAt?: Town) {
   if (ashore.value?.market) board();
@@ -461,7 +462,12 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
     game?.walk(berth);
   };
   if (market) goAshore();
-  else await veil.across(goAshore, loadShore());
+  else
+    await veil.across(() => {
+      const shown = new Promise<void>((resolve) => (townShown = resolve));
+      goAshore();
+      return shown;
+    }, loadShore());
 }
 /** Dock at the nearest outpost and open the boat's errand. The ship stays on the water where she stopped. */
 async function lieOff() {
@@ -819,6 +825,7 @@ onBeforeUnmount(() => {
       :quality="quality === 'auto' ? recommendation : quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
+      @shown="townShown?.()"
       @board="leaveShore()"
       @chart="leaveShore"
       @cargo="cargo"

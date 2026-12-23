@@ -4,6 +4,25 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## From input to the first changed frame on 23 December 2026
+
+Production builds of `6aa9f6f0` with only the timing hook added (before) and `bb65e38a` (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High, one page after the other in one browser. The time runs from the event's own time stamp to the first frame that shows the order: the blade, the canvas, the view or the open window. Median of six inputs, four for windows and two for docking. The phone is an emulated 390 × 844 touch screen on the same computer. Other work was running on the machine.
+
+| Order                                   | Desktop before | Desktop after | Phone before | Phone after |
+| --------------------------------------- | -------------: | ------------: | -----------: | ----------: |
+| Helm: the rudder moves                  |          26 ms |         14 ms |       115 ms |      118 ms |
+| Sail: the canvas moves                  |          21 ms |         26 ms |        55 ms |       67 ms |
+| Sail: the reading changes               |         139 ms |         23 ms |       176 ms |       49 ms |
+| Drag: the view turns                    |          36 ms |         41 ms |        26 ms |       32 ms |
+| Drag: the view has made 90% of the turn |        1256 ms |        121 ms |      1234 ms |      112 ms |
+| Wheel: the view comes closer            |          29 ms |         27 ms |            – |           – |
+| Market opens                            |         106 ms |         26 ms |       139 ms |       86 ms |
+| Chart opens                             |         281 ms |        269 ms |       141 ms |      176 ms |
+| Chart closes                            |          31 ms |         32 ms |        16 ms |       33 ms |
+| Dock: first answer                      |         133 ms |         97 ms |       145 ms |      146 ms |
+
+On the desktop the rudder went from the fourth frame after the key to the first. On the phone it was already the first frame. Differences of 10 ms or so are within what this busy machine does by itself. The chart still opens over the 100 ms target, and docking does on the phone. The longest pause of the page is 245 ms for the chart, 423 ms for the market on the phone and 220 ms on the desktop.
+
 ## Taps and seconds round the main loops on 23 December 2026
 
 Production builds of `6aa9f6f0` (before) and `bb65e38a` with [orders in one tap](navigation-and-hud.md) (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High. A script plays each loop with real clicks or touches and counts them. The time runs from the first tap until the next screen can be used. Other work was running on the machine, so differences under half a second mean nothing.

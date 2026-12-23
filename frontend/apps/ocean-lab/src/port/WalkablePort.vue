@@ -39,6 +39,8 @@ const emit = defineEmits<{
   service: [service: PortService];
   customise: [];
   cancelEdit: [];
+  /** The town stands on the screen, or never will. */
+  shown: [];
 }>();
 const editing = computed(() => !!props.preview);
 const captainReady = ref(false);
@@ -284,6 +286,7 @@ onMounted(() => {
       scene.dispose();
       engine.dispose();
     };
+    let shown = false;
     engine.runRenderLoop(() => {
       if (signal.aborted || (props.blocked && !editing.value)) return;
       const dt = Math.max(0, Math.min(0.35, engine.getDeltaTime() / 1000));
@@ -291,12 +294,15 @@ onMounted(() => {
       crowd(editing.value ? berth : walk.p, walk.route.at(-1), Math.min(dt, 0.1), props.reducedMotion);
       visitors.update(props.visitors, walk.p, dt, props.reducedMotion, editing.value);
       scene.render();
+      if (!shown) emit('shown');
+      shown = true;
       visitors.project();
       if (!editing.value && !props.blocked) project();
     });
   } catch (error: unknown) {
     console.warn('Velastra unavailable', error);
     failed.value = true;
+    emit('shown');
   }
 });
 onBeforeUnmount(() => {
