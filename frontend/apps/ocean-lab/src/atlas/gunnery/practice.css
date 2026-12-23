@@ -1,13 +1,11 @@
 .practice {
-  --gold: #fbd58b;
-  --line: #ba986b96;
-  --ink: #0c222c;
+  --gold: #f5d797;
+  --line: #cda45e80;
+  --ink: #2a1c10;
   position: fixed;
   inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
-  font:
-    500 15px/1.26 system-ui,
-    sans-serif;
-  color: #fff1d2;
+  font: 500 15px/1.26 var(--m-sans);
+  color: var(--m-text);
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;
@@ -19,12 +17,12 @@
 .panel,
 .cue,
 .range-mark {
-  background: linear-gradient(148deg, #1d4150f5, #0a202bf5 66%);
+  background: var(--m-panel);
   border: 1px solid var(--line);
   border-radius: 16px;
   box-shadow:
-    inset 0 0 0 2px #0e2330b0,
-    0 5px 16px #04101952;
+    inset 0 0 0 2px var(--m-shade),
+    0 5px 16px var(--m-shade);
 }
 .panel {
   pointer-events: auto;
@@ -66,15 +64,13 @@ header svg {
 h1,
 h2,
 .target strong {
-  font:
-    600 19px/1.16 Georgia,
-    serif;
+  font: 600 19px/1.16 var(--m-serif);
   color: var(--gold);
   margin: 0;
 }
 header small,
 .target small {
-  color: #c3dcd9;
+  color: var(--m-dim);
   margin-top: 3px;
   display: block;
   font-variant-numeric: tabular-nums;
@@ -84,9 +80,9 @@ button {
   font: inherit;
   font-weight: 600;
   color: var(--gold);
-  border: 1px solid #d5cca534;
+  border: 1px solid var(--m-line);
   border-radius: 10px;
-  background: #234959;
+  background: var(--m-raised);
   padding: 0 12px;
   min-height: 44px;
   min-width: 44px;
@@ -98,7 +94,7 @@ button {
   -webkit-tap-highlight-color: transparent;
 }
 button:focus-visible {
-  outline: 2px solid #77ecff;
+  outline: 2px solid var(--m-sea);
   outline-offset: 1px;
 }
 button:disabled {
@@ -106,18 +102,16 @@ button:disabled {
   cursor: default;
 }
 button:hover:enabled {
-  background-color: #306074;
+  background: var(--m-raised);
 }
 button:active:enabled {
-  background-color: #387082;
+  background: var(--m-raised);
 }
 nav button,
 .select button {
   background: transparent;
   border: 0;
-  font:
-    500 26px Georgia,
-    serif;
+  font: 500 26px var(--m-serif);
   padding: 0 6px;
 }
 .select .target {
@@ -135,12 +129,12 @@ nav button,
   height: 30px;
 }
 .primary {
-  background: linear-gradient(170deg, #ffe6ac, #e9af58);
-  border-color: #ffd795;
+  background: var(--m-gold);
+  border-color: var(--m-title);
   color: var(--ink);
   text-shadow: 0 1px 0 #fff2aa6b;
   font-weight: 700;
-  box-shadow: inset 0 1px 0 #fff7ce;
+  box-shadow: inset 0 1px 0 var(--m-title);
 }
 .primary:hover:enabled {
   filter: brightness(1.09);
@@ -193,7 +187,7 @@ nav button,
   padding: 9px 18px;
   border-radius: 32px;
   text-align: center;
-  color: #ffdf9e;
+  color: var(--m-title);
   font-weight: 650;
   font-variant-numeric: tabular-nums;
 }
@@ -222,14 +216,14 @@ form {
 }
 .zones button {
   flex: 1;
-  color: #c2d5d4;
-  background: #091e27;
+  color: var(--m-dim);
+  background: var(--m-deep);
   gap: 8px;
 }
 .zones button[aria-pressed='true'] {
   color: var(--gold);
-  background: #295461;
-  border-color: #e8c6899e;
+  background: var(--m-raised);
+  border-color: var(--m-line);
 }
 .zones span {
   font-variant-numeric: tabular-nums;
@@ -244,7 +238,7 @@ form {
 .stores {
   font-size: 13px;
   font-variant-numeric: tabular-nums;
-  color: #c4d6d7;
+  color: var(--m-dim);
   padding: 0 5px 1px;
 }
 .battery {
@@ -275,15 +269,13 @@ form {
   top: 0;
   left: 0;
   padding: 4px 11px 5px;
-  color: #ffe7b0;
-  font:
-    600 15px Georgia,
-    serif;
+  color: var(--m-title);
+  font: 600 15px var(--m-serif);
   border-radius: 6px;
-  border-color: #e8c689b3;
-  background: #0b202ae5;
+  border-color: var(--m-line);
+  background: var(--m-deep);
   margin-top: -9px;
-  text-shadow: 0 1px 2px #071019;
+  text-shadow: 0 1px 2px #0a0604;
   white-space: nowrap;
 }
 .range-mark::after {
@@ -312,9 +304,6 @@ dialog a {
 }
 dialog h2 {
   font-size: 24px;
-}
-dialog::backdrop {
-  background: #03161fc4;
 }
 form button {
   flex: 1;

@@ -31,7 +31,7 @@ onMounted(async () => {
 </script>
 <template>
   <section class="moves" aria-label="Market moves">
-    <p class="intro">Orders that moved a price by 5% or more and regional events, over the last day.</p>
+    <p class="intro">Large orders and regional events of the last day.</p>
     <p v-if="error" role="alert">{{ error }}</p>
     <p v-else-if="!feed">Reading the feed…</p>
     <p v-else-if="!rows.length">No large orders or events in the last day.</p>
@@ -57,7 +57,7 @@ onMounted(async () => {
   overflow-wrap: anywhere;
 }
 .intro {
-  color: var(--mist, #a9b9c0);
+  color: var(--mist, var(--m-dim));
   margin: 0.2em 0 0.6em;
 }
 ul {
@@ -72,10 +72,10 @@ li {
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 0.15em 0.8em;
   padding: 0.55em 0.2em;
-  border-bottom: 1px solid #dab07522;
+  border-bottom: 1px solid var(--m-line);
 }
 li small {
-  color: var(--mist, #a9b9c0);
+  color: var(--mist, var(--m-dim));
   grid-column: 1;
 }
 li .link {
@@ -84,7 +84,7 @@ li .link {
   align-self: center;
 }
 li.flagged {
-  border-inline-start: 3px solid var(--brass, #dab075);
+  border-inline-start: 3px solid var(--brass, var(--m-brass));
   padding-inline-start: 0.6em;
 }
 
@@ -92,16 +92,16 @@ li.flagged {
   min-height: 44px;
   min-width: 0;
   padding: 0.45em 0.75em;
-  border: 1px solid var(--brass-dim, #b99661);
+  border: 1px solid var(--brass-dim, var(--m-brass));
   border-radius: 0.35em;
-  background: var(--night, #0f2230);
-  color: var(--brass, #dab075);
+  background: var(--m-deep);
+  color: var(--brass, var(--m-brass));
   overflow-wrap: anywhere;
   cursor: pointer;
   touch-action: manipulation;
 }
 .link:focus-visible {
-  outline: 2px solid var(--brass, #dab075);
+  outline: 2px solid var(--brass, var(--m-brass));
   outline-offset: 2px;
 }
 @container market (max-width: 36em) {

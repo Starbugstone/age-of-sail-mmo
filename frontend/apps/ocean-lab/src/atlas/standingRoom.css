@@ -68,7 +68,7 @@
   padding-top: var(--standing-room);
 }
 .sailing.compact .shore :is(.food-notice, [aria-label='Docking news']) {
-  top: calc(var(--standing-room) + 78px);
+  top: max(var(--standing-room) + 78px, var(--slip-end, 0px) + 8px);
 }
 @media (min-width: 361px) and (max-width: 680px) {
   /* The town's name stands beside the plate. */
@@ -80,12 +80,12 @@
     padding-right: 6px;
   }
   .sailing.compact .shore :is(.food-notice, [aria-label='Docking news']) {
-    top: 160px;
+    top: max(160px, var(--slip-end, 0px) + 8px);
   }
 }
 @media (max-width: 360px) {
   .sailing.compact .shore :is(.food-notice, [aria-label='Docking news']) {
-    top: calc(var(--standing-room) + 138px);
+    top: max(var(--standing-room) + 138px, var(--slip-end, 0px) + 8px);
   }
 }
 
