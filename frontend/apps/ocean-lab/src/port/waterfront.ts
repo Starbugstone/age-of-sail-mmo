@@ -6,7 +6,7 @@ import { Masonry, portRandom } from './artMesh';
 import type { MasonryData } from './masonry';
 import { quay } from './artQuay';
 
-interface Waterfront {
+export interface Waterfront {
   torre: boolean;
   id?: string;
   sites: readonly (readonly [number, number])[];
@@ -36,12 +36,37 @@ function islandArt(torre: boolean, quality: QualityPreset) {
   return { buildings, lamps, sites: lampSites };
 }
 
-export function waterfront(torre: boolean, quality: QualityPreset, plan?: Plan): Waterfront {
-  const id = plan?.streets.id;
-  if (last?.torre === torre && last.quality === quality && last.id === id) return last;
-  last = undefined;
-  const result = { torre, quality, id, ...(plan ? townArt(plan, quality) : islandArt(torre, quality)) };
+const kept = (torre: boolean, quality: QualityPreset, plan?: Plan) =>
+  last?.torre === torre && last.quality === quality && last.id === plan?.streets.id ? last : undefined;
+function keep(result: Waterfront) {
   const { buildings, lamps } = result;
-  if (packedBytes(buildings) + packedBytes(lamps) <= 16 * 1024 * 1024) last = result;
+  last = packedBytes(buildings) + packedBytes(lamps) <= 16 * 1024 * 1024 ? result : undefined;
   return result;
+}
+
+export function waterfront(torre: boolean, quality: QualityPreset, plan?: Plan): Waterfront {
+  const same = kept(torre, quality, plan);
+  if (same) return same;
+  last = undefined;
+  const art = plan ? townArt(plan, quality) : islandArt(torre, quality);
+  return keep({ torre, quality, id: plan?.streets.id, ...art });
+}
+
+/** The same buffers built off the main thread, or on it when the worker cannot start. */
+export async function waterfrontOffThread(torre: boolean, quality: QualityPreset, plan?: Plan) {
+  if (!plan || kept(torre, quality, plan)) return waterfront(torre, quality, plan);
+  last = undefined;
+  const worker = new Worker(new URL('./quay.worker.ts', import.meta.url), { type: 'module' });
+  try {
+    const art = await new Promise<ReturnType<typeof townArt>>((resolve, reject) => {
+      worker.onmessage = ({ data }) => resolve(data);
+      worker.onerror = reject;
+      worker.postMessage({ plan, quality });
+    });
+    return keep({ torre, quality, id: plan.streets.id, ...art });
+  } catch {
+    return waterfront(torre, quality, plan);
+  } finally {
+    worker.terminate();
+  }
 }

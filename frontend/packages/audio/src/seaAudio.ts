@@ -146,10 +146,17 @@ interface Voice {
   busyUntil: number;
 }
 
-function noiseBuffer(ctx: BaseAudioContext, seconds: number, colour: 'white' | 'pink' | 'brown'): AudioBuffer {
-  const length = Math.floor(ctx.sampleRate * seconds);
-  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
-  const data = buffer.getChannelData(0);
+const noiseRate = 48000;
+const noiseSec = { pink: 6, brown: 8, white: 4 };
+type NoiseColour = keyof typeof noiseSec;
+const noises = new Map<NoiseColour, Float32Array<ArrayBuffer>>();
+
+function noise(colour: NoiseColour) {
+  const made = noises.get(colour);
+  if (made) return made;
+  const length = noiseRate * noiseSec[colour];
+  const data = new Float32Array(length);
+  noises.set(colour, data);
   let b0 = 0;
   let b1 = 0;
   let b2 = 0;
@@ -173,6 +180,21 @@ function noiseBuffer(ctx: BaseAudioContext, seconds: number, colour: 'white' | '
     const t = i / fade;
     data[i] = data[i]! * t + data[length - fade + i]! * (1 - t);
   }
+  return data;
+}
+
+/** Makes the noise ahead of the first key press, which would otherwise wait for it. */
+export async function prepareNoise(pause: () => Promise<void>) {
+  for (const colour of Object.keys(noiseSec) as NoiseColour[]) {
+    await pause();
+    noise(colour);
+  }
+}
+
+function noiseBuffer(ctx: BaseAudioContext, colour: NoiseColour): AudioBuffer {
+  const data = noise(colour);
+  const buffer = ctx.createBuffer(1, data.length, noiseRate);
+  buffer.copyToChannel(data, 0);
   return buffer;
 }
 
@@ -571,9 +593,9 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       g.connect(ambient);
       synth[key] = g;
     }
-    const pink = noiseBuffer(c, 6, 'pink');
-    const brown = noiseBuffer(c, 8, 'brown');
-    const white = noiseBuffer(c, 4, 'white');
+    const pink = noiseBuffer(c, 'pink');
+    const brown = noiseBuffer(c, 'brown');
+    const white = noiseBuffer(c, 'white');
 
     windFilter = c.createBiquadFilter();
     windFilter.type = 'bandpass';

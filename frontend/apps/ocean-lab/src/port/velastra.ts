@@ -28,7 +28,7 @@ export interface HarbourSetting {
 }
 import { olives } from './paths';
 import { limewash, Masonry, masonryMesh } from './artMesh';
-import { waterfront } from './waterfront';
+import type { Waterfront } from './waterfront';
 import { harbourWater } from './artWater';
 
 function islandWalls(m: Masonry) {
@@ -85,9 +85,9 @@ export function buildVelastra(
   environment: () => EnvironmentState,
   hullId: string,
   damageFraction: () => number,
-  reducedMotion = false,
-  quality: QualityPreset = 'medium',
-  torre = false,
+  reducedMotion: boolean,
+  quality: QualityPreset,
+  town: Waterfront,
   harbour?: HarbourSetting,
 ) {
   const sky = createEnvironment(scene, { initial: environment(), sun: harbour?.sun() });
@@ -120,7 +120,6 @@ export function buildVelastra(
   scene.ambientColor.set(0.14, 0.14, 0.16);
   mat.backFaceCulling = false;
   mat.twoSidedLighting = true;
-  const town = waterfront(torre, quality, harbour?.plan);
   const glow = harbour && lanterns(scene, town.sites);
   glow?.(sky.lampLevel);
   const lamps = masonryMesh(scene, 'Velastra • lanterns', town.lamps);

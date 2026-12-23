@@ -6,6 +6,7 @@ import { prepareChart } from './chart';
  * across a release also needs them early, because the host drops the old files (docs/client.md).
  */
 const later: readonly (() => Promise<unknown>)[] = [
+  () => import('@aos/audio').then((audio) => audio.prepareNoise(idle)),
   () => import('./WorldAtlas.vue'),
   () => import('./ShoreVisit.vue'),
   () => import('./TownVisit.vue'),
