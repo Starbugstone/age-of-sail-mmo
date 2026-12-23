@@ -111,7 +111,7 @@ onMounted(() => {
 <template>
   <dialog
     ref="dialog"
-    class="scene m-paper"
+    class="scene"
     :class="{ sighted: !!sight }"
     aria-labelledby="story-title"
     data-testid="story"
@@ -124,7 +124,7 @@ onMounted(() => {
       <StoryArt v-if="encounter" :name="encounter.art" />
       <LogSketch v-else :name="sightSketch(id)" />
     </figure>
-    <div ref="leaf" class="leaf">
+    <div ref="leaf" class="leaf m-paper">
       <template v-if="encounter">
         <p class="kicker">
           <template v-if="arc">{{ arc.title }} · {{ encounter.end ? 'the end' : 'part ' + encounter.step }}</template>

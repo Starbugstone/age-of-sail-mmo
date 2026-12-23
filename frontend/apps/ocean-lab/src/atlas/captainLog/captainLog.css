@@ -1,5 +1,6 @@
 /* A book on the wooden desk: colours and faces come from the interface's tokens where they are set. */
 .captain-log {
+  --sheet-width: 66rem;
   --ink: #2a1c10;
   --soft: #5b452c;
   --wax: #8c2716;

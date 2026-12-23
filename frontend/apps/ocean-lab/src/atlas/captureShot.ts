@@ -29,7 +29,7 @@ export interface CaptureShot {
   readonly sails: SailPlan;
   readonly hud: boolean;
   /** What she wears (docs/stories.md#on-the-ship). */
-  readonly dress: string;
+  readonly dress?: string;
 }
 
 const SEAS: readonly SeaStateId[] = ['calm', 'breeze', 'rough', 'storm'];

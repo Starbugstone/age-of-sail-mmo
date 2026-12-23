@@ -1,4 +1,8 @@
 .scene {
+  --sheet-width: 62rem;
+  --sheet:
+    radial-gradient(120% 120% at 50% 50%, transparent 62%, #6e4a1c52),
+    var(--m-paper-tile, none) #ecdcb8;
   --ink: #2a1c10;
   --soft: #5b452c;
   --wax: #8c2716;
@@ -13,9 +17,7 @@
   overflow: hidden;
   border: 0;
   border-radius: 6px;
-  background:
-    radial-gradient(120% 120% at 50% 50%, transparent 62%, #6e4a1c52),
-    var(--m-paper-tile, none) #ecdcb8;
+  background: var(--sheet);
   box-shadow:
     var(--m-frame),
     0 24px 80px #000b;
@@ -27,9 +29,10 @@
 .scene[open] {
   display: grid;
   grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
-  animation: open 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) both;
+  animation: open 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
 }
 .scene.sighted {
+  --sheet-width: 44rem;
   width: min(44rem, var(--safe-width, 100dvw) - 1.5rem);
 }
 .scene::backdrop {
@@ -45,6 +48,8 @@ figure {
     0 5px 16px #3a22077a;
 }
 .leaf {
+  background: none;
+  box-shadow: none;
   min-height: 0;
   max-height: inherit;
   box-sizing: border-box;
