@@ -439,7 +439,9 @@ try {
       if (!gl.getUniformLocation(program, 'airStrength')) return;
       draws++;
       edge = gl.getUniform(program, gl.getUniformLocation(program, 'gridEdge'));
-      surfPhase = gl.getUniform(program, gl.getUniformLocation(program, 'surfPhase'));
+      // Low draws no swash. Reading a missing uniform would throw inside the render loop and stop it.
+      const swash = gl.getUniformLocation(program, 'surfPhase');
+      surfPhase = swash ? gl.getUniform(program, swash) : null;
       const rain = gl.getUniformLocation(program, 'rainAmount');
       rainAmount = rain ? gl.getUniform(program, rain) : null;
       if (loc)
@@ -460,8 +462,8 @@ try {
             if (!centre || draws !== 1) throw Error('Expected one ocean draw at ' + [quality, zoom, draws]);
             if (performance.now() > deadline) throw Error('Water preset never applied at ' + [quality, zoom, edge]);
           } while (Math.abs(edge - target) > 0.001);
-          if (quality === 'high' ? rainAmount !== 0 : rainAmount !== null)
-            throw Error('Unexpected storm ripple uniform at ' + [quality, zoom, rainAmount]);
+          if ((quality === 'high') !== (rainAmount !== null))
+            throw Error('Only High draws rain ripples, not ' + [quality, zoom, rainAmount]);
           const pose = control.pose();
           samples.push(Math.hypot(pose.x - centre[0][0], pose.z - centre[0][1]));
           if (zoom === 1 && Math.hypot(...centre[1]) < 80)
