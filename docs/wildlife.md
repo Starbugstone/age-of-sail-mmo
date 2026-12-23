@@ -463,8 +463,8 @@ Cosmetic and client-side. The boil is a pure function of the scheduled event and
 
 Two flocks that are scenery and carry no log line. Both use the ordinary gull batches and motion budget, and no new draw call.
 
-- **Rafts.** In waters where the yellow-legged gull may fly, six sea cells in ten (700 m, at least 90 m offshore) hold 6–16 gulls resting on the water for half an hour. The key comes from the cell and the UTC window, so captains in company have the same rafts.
-- **Putting them up.** A ship making 0.6 m/s or more that comes within 48 m of the edge of a raft flushes it. The near birds leave first and the rest follow. They run into the air, climb to 7–16 m and fly off on one wide curve, and after 80 s are gone. The flight is a pure function of the seed, the bird and the time since the flush ([`raft.ts`](../frontend/packages/wildlife-view/src/motion/raft.ts)). Which ship flushed them is local to each view.
+- **Rafts.** In waters where the yellow-legged gull may fly, six sea cells in ten (700 m, at least 90 m offshore) hold 12–26 gulls resting on the water for half an hour. The key comes from the cell and the UTC window, so captains in company have the same rafts.
+- **Putting them up.** A ship making 0.6 m/s or more that comes within 75 m of the edge of a raft flushes it. The near birds leave first and the rest follow. They run into the air, climb to 12–26 m and fly off on one wide curve, and after 80 s are gone. The flight is a pure function of the seed, the bird and the time since the flush ([`raft.ts`](../frontend/packages/wildlife-view/src/motion/raft.ts)). Which ship flushed them is local to each view.
 - **Over the nets.** While a local fishing boat lies to her nets, 7–11 gulls wheel over her, drop to the water beside the net and climb out again, with the boil's own bird flight. They come and go with the haul. A storm keeps them away.
 - **Honest cues.** A raft rests; it does not circle or plunge, so it cannot be taken for birds on a shoal. The birds over a boat are over a boat that is really fishing.
 - **Reduced motion.** Half the birds, wings level, none within 15 m of the camera.
@@ -474,7 +474,7 @@ Two flocks that are scenery and carry no log line. Both use the ordinary gull ba
 Scenery placed by the clock and the chart ([`seaFinds.ts`](../frontend/apps/ocean-lab/src/atlas/seaFinds.ts)). Nothing here can be taken, sold or struck, and the server knows nothing of it. All numbers are tuning defaults.
 
 - **Wreckage.** A broken yard with a rag of sail, two casks and some planking, riding the drawn sea. About four cells in ten (1.5 km, three hours) hold one, at least 150 m offshore, drawn from 650 m.
-- **Mist at first light.** Low banks on the water from about 04:20 to 08:35 solar time, in light airs and dry weather. They fade as the ship comes within 480 m and are gone at 170 m, so none hides a shoal, a coast or another ship close by. One draw.
+- **Mist at first light.** Low banks on the water from about 04:20 to 08:35 solar time, in light airs and dry weather. Each is three thin cards, 60–110 m tall at the wisps, one behind another. They fade as the ship comes within 480 m and are gone at 170 m, so none hides a shoal, a coast or another ship close by. One draw.
 - **A lit wake.** On one night in three from May to November the hull stirs a cold blue-green light out of the water, brightest from July to September. Rain puts it out and moonlight is not considered. One draw, three wave heights a frame.
 
 ## 10. Implementation slices

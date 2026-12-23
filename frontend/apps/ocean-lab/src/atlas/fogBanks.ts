@@ -6,6 +6,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import { scheduleHash, type FrameContext, type Vec2 } from '@aos/contracts';
 
 const BANKS = 7;
+/** Cards standing one behind another in a bank, so it has depth as the ship passes. */
+const LAYERS = 3;
 const CELL_M = 1150;
 const RANGE_M = 1900;
 
@@ -36,7 +38,7 @@ export function mistCells(pos: Vec2, utcSec: number, out: Float64Array): number 
       if (Math.hypot(bx - pos.x, bz - pos.z) > RANGE_M) continue;
       out[4 * n] = bx;
       out[4 * n + 1] = bz;
-      out[4 * n + 2] = 190 + ((h >>> 21) % 220);
+      out[4 * n + 2] = 300 + ((h >>> 21) % 340);
       out[4 * n + 3] = (h >>> 5) % 97;
       n++;
     }
@@ -48,7 +50,7 @@ export function createFogBanks(scene: Scene) {
   const mesh = new Mesh('dawn mist', scene);
   const positions: number[] = [],
     indices: number[] = [];
-  for (let i = 0; i < BANKS; i++) {
+  for (let i = 0; i < BANKS * LAYERS; i++) {
     positions.push(-1, 0, i, 1, 0, i, 1, 1, i, -1, 1, i);
     const k = 4 * i;
     indices.push(k, k + 1, k + 2, k, k + 2, k + 3);
@@ -69,11 +71,14 @@ attribute vec3 position;
 uniform mat4 viewProjection; uniform vec3 eye; uniform vec4 banks[${BANKS}];
 varying vec2 at; varying float veil,seed;
 void main(){
-  vec4 bank=banks[int(position.z+.5)];
+  float card=position.z+.5,layer=mod(floor(card),${LAYERS.toFixed(1)});
+  vec4 bank=banks[int(card/${LAYERS.toFixed(1)})];
   vec2 away=bank.xy-eye.xz; float range=max(1.,length(away)); away/=range;
-  float tall=24.+.075*bank.z;
-  vec3 p=vec3(bank.x,position.y*tall-3.,bank.y)+vec3(away.y,0.,-away.x)*position.x*bank.z;
-  at=vec2(position.x,position.y); seed=bank.w;
+  range+=(layer-1.)*130.;
+  float tall=(38.+.075*bank.z)*(1.+.3*layer);
+  vec2 at0=eye.xz+away*range+vec2(away.y,-away.x)*(position.x+.3*sin(bank.w+layer*2.4))*bank.z;
+  vec3 p=vec3(at0.x,position.y*tall-3.,at0.y);
+  at=vec2(position.x,position.y); seed=bank.w+layer*19.;
   // It thins away as the ship comes up to it, so no card is ever sailed through.
   veil=smoothstep(170.,480.,range)*(1.-smoothstep(1350.,${RANGE_M}.,range))*step(1.,bank.z);
   gl_Position=viewProjection*vec4(p,1.);
@@ -90,7 +95,7 @@ void main(){
   float top=.30+.62*wisp;
   float body=(1.-smoothstep(top*.35,top,at.y))*smoothstep(0.,.10,at.y);
   float ends=1.-smoothstep(.35,1.,abs(at.x)+.25*(wisp-.5));
-  gl_FragColor=vec4(color,body*ends*veil*amount*.92);
+  gl_FragColor=vec4(color,body*ends*veil*amount*.55);
 }`,
     },
     {

@@ -218,7 +218,7 @@ export function mediterraneanWildlifeEvents(
           flock: 'raft',
           startUtcSec: window * RAFT_WINDOW_SEC,
           endUtcSec: (window + 1) * RAFT_WINDOW_SEC,
-          count: 6 + ((h >>> 4) % 11),
+          count: 12 + ((h >>> 4) % 15),
           track: { kind: 'loiter', centre: { x: x - origin.x, z: z - origin.z }, radiusM: 0, periodSec: 0 },
         });
       }

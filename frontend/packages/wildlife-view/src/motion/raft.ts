@@ -6,7 +6,7 @@
 import { boilHash } from '../boil';
 
 /** A ship this close to the edge of the raft puts it up, and only if she makes this way. */
-export const FLUSH_RANGE_M = 48;
+export const FLUSH_RANGE_M = 75;
 export const FLUSH_SPEED_MS = 0.6;
 /** Every bird is out of sight by now. */
 export const RAFT_GONE_SEC = 80;
@@ -67,10 +67,10 @@ export function raftBird(seed: number, i: number, sinceSec: number, awayRad: num
   const swing = Math.atan2(Math.sin(course - facing), Math.cos(course - facing));
   const wheel = Math.min(1, t / 1.2);
   out.headingRad = facing + swing * wheel + turn * t;
-  const top = 7 + 9 * boilHash(seed, i, 9);
-  const climb = 1 - Math.exp(-t / 5.5);
+  const top = 12 + 14 * boilHash(seed, i, 9);
+  const climb = 1 - Math.exp(-t / 4.8);
   out.heightM = 0.15 * wheel + top * climb * climb;
-  const rise = (2 * top * climb * (1 - climb)) / 5.5;
+  const rise = (2 * top * climb * (1 - climb)) / 4.8;
   out.pitch = Math.atan2(rise, CRUISE_MS);
   out.roll = swing * 0.25 * (1 - wheel) + side * 0.12 * eased;
   out.beating = t < 9 || (t / 2.7 + boilHash(seed, i, 10)) % 1 < 0.45;
