@@ -40,7 +40,7 @@ export interface Custom {
 const paints = [0xb23b2e, 0x2f6d86, 0x3c7a4e, 0xd2a13f, 0xe4dac2, 0x2d3b59, 0x8c4a2c];
 
 /** A lantern on a post, its flame, and the light on the stones below it. */
-export function lampPost({ m, glass, glows, lamp }: QuayStage, x: number, y: number, z: number, phase: number) {
+function lampPost({ m, glass, glows, lamp }: QuayStage, x: number, y: number, z: number, phase: number) {
   m.box(iron, x, y + 1.8, z, 0.13, 3.6, 0.13);
   m.box(iron, x, y + 0.22, z, 0.46, 0.44, 0.46);
   m.box(iron, x, y + 4.42, z, 0.62, 0.14, 0.62);
@@ -134,7 +134,7 @@ export function stall({ m, palette: p }: QuayStage, x: number, y: number, z: num
 }
 
 /** The timber crane of a trading quay, worked by men inside its wheel. */
-export function crane({ m }: QuayStage, x: number, y: number, z: number, yaw: number) {
+function crane({ m }: QuayStage, x: number, y: number, z: number, yaw: number) {
   m.place(
     x,
     z,
@@ -235,6 +235,8 @@ export function dressStretch(
   m.place(x, z, yaw, () => m.box(iron, 0, 1.62, -0.95, 0.4, 0.62, 0.4));
 
   const pick = r(0x11);
+  // Stairs down to the water, where a ship's boat puts her people ashore.
+  const steps = !taken && length > 4 && pick > 0.9 && pick < 0.965;
   if (pick < 0.17 * busy + 0.05) {
     const q = at(0, 0.6);
     lampPost(s, q.x, 1.34, q.z, r(0x12));
@@ -246,6 +248,15 @@ export function dressStretch(
     m.place(q.x, q.z, yaw, () => stall(s, 0, floorAt(q), 0, r(0x16)));
     const buyer = at(0.5, 4.6);
     s.cast.add(1, 'stand', [buyer.x, 1.34, buyer.z], r(0x17), [0, 0, 0, 0], (f) => person(f, r(0x18), p.banner, false));
+  } else if (steps) {
+    m.coat = coat.flags;
+    for (let k = 0; k < 6; k++) {
+      const top = 1.1 - 0.24 * k;
+      m.place(x, z, yaw, () =>
+        m.box(p.stone, k * 0.62 - 1.55, top / 2 - 0.6, -1.95, 0.62, top + 1.2, 1.5, 1 - 0.04 * k),
+      );
+    }
+    m.coat = 255;
   } else if (pick > 0.965 && custom.rank < 3) crane(s, at(0, 2.4).x, 1.34, at(0, 2.4).z, yaw);
 
   if (r(0x19) < 0.3 * busy) {
@@ -280,7 +291,7 @@ export function dressStretch(
   }
 
   // Stern to the quay, bows to the sea, as small craft have always lain here.
-  if (taken) return;
+  if (taken || steps) return;
   const room = floor(length / 3.4) || 1;
   for (let k = 0; k < room; k++) {
     if (r(0x90 + k) > 0.6 * busy) continue;

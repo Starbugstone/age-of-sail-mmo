@@ -22,11 +22,9 @@ export const act = {
   sail: 5,
   /** The same in the air, wings beating. */
   fly: 6,
-  /** Cloth on a pole, blown to leeward. */
-  flag: 7,
 } as const;
 
-export type Path = readonly [number, number, number, number];
+type Path = readonly [number, number, number, number];
 type At = readonly [x: number, y: number, z: number];
 type Tier = 0 | 1 | 2;
 
@@ -462,26 +460,6 @@ export function squareRigger(m: Masonry, length: number, strake: number, ensign:
     [0, rail * 2.7, -half * 1.3],
     [0, rail * 2.7, -half * 1.02],
   );
-}
-
-/** Long streamers of cloth. The pole belongs to whatever they fly from. */
-export function pennant(m: Masonry, long: number, high: number, color: number, trim: number) {
-  for (let i = 0; i < 5; i++) {
-    const a = i / 5,
-      b = (i + 1) / 5;
-    for (const [low, up, tint] of [
-      [0, 0.2, trim],
-      [0.2, 0.8, color],
-      [0.8, 1, trim],
-    ] as const)
-      m.face(
-        tint,
-        [a * long, low * high, 0],
-        [b * long, low * high, 0],
-        [b * long, up * high, 0],
-        [a * long, up * high, 0],
-      );
-  }
 }
 
 /** Share of a crowd that each preset draws. */

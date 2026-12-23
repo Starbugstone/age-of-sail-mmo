@@ -43,11 +43,11 @@ Each city name opens its profile. Each landmark links to a historical or archite
 
 ## Skylines behind the quay
 
-The landmark above stands at the quay. Behind it each home port has five to seven larger buildings of its own, its own wall colours, house heights and town wall, and in 26 of them a height with a castle, church or temple on top. *Storeys* is the average in the old town.
+The landmark above stands at the quay. Behind it each home port has five to seven larger buildings of its own, its own wall colours, house heights and town wall, and in 29 of them a height with a castle, church or temple on top. *Storeys* is the average in the old town.
 
 | Home port | Storeys | Town wall | Monuments |
 | --- | --- | --- | --- |
-| Limassol | 2.2 | Open | Castle of Limassol; Ayia Napa; Kebir Mosque; Columns of Amathus; Shore palms; Garden palms |
+| Limassol | 2.6 | Open | Castle of Limassol on a 9 m height; Columns of Amathus on a 24 m height. Ayia Napa; Kebir Mosque; Sugar vaults of the Commandery; Shore palms; Garden palms |
 | Algiers | 3.7 | Walled, 11 m | Kasbah of the Deys on a 36 m height; Fort l’Empereur on a 26 m height. Djamaa el-Djedid; Ketchaoua Mosque; Lighthouse of the Peñón; Palace of the Dey |
 | Oran | 2.7 | Walled, 13 m | Santa Cruz on Murdjadjo on a 95 m height; Rosalcazar on a 20 m height. Pasha Mosque; Saint Louis; Ravine palms |
 | Alexandria | 3.0 | Walled, 11 m | Pompey’s Pillar on a 12 m height. Cleopatra’s Needles; Mosque of Abu al-Abbas; Terbana Mosque; Palms of the eastern harbour; Canal palms; Okelle of the Franks |
@@ -57,7 +57,7 @@ The landmark above stands at the quay. Behind it each home port has five to seve
 | Valencia | 3.4 | Walled, 9 m | Cathedral and Miguelete; San Pío V; Escuelas Pías; Torre de Santa Catalina; Atarazanas; Huerta palms |
 | Marseille | 3.5 | Open | Notre-Dame de la Garde on a 62 m height. Fort Saint-Jean; Fort Saint-Nicolas; La Vieille Charité; Mills of the Butte des Moulins; Bell tower of the Accoules; Arsenal of the galleys |
 | Gibraltar | 2.7 | Walled, 14 m | Moorish Castle on a 54 m height; Signal tower on the Rock on a 80 m height. Grand Battery; King’s Bastion; Santa María la Coronada |
-| Heraklion | 3.0 | Walled, 17 m | Martinengo bastion on a 12 m height. Venetian arsenals; Saint Titus; Loggia of Francesco Morosini; Mosque of the Vizier; Mills of Heraklion |
+| Heraklion | 3.0 | Walled, 17 m | Martinengo bastion on a 26 m height. Venetian arsenals; Saint Titus; Bell tower of Saint Mark; Loggia of Francesco Morosini; Mosque of the Vizier; Mills of Heraklion |
 | Athens (Piraeus) | 2.7 | Open | The Acropolis on a 58 m height; Chapel on Lycabettus on a 74 m height; Temple of Hephaestus on a 14 m height. Temple of Olympian Zeus; Arch of Hadrian; Panagia Kapnikarea |
 | Rhodes | 2.8 | Walled, 17 m | Palace of the Grand Master on a 17 m height. Mills of the harbour mole; Mosque of Suleiman; Saint Nicholas tower; Our Lady of the Castle; Palms of the Kos gate |
 | Thessaloniki | 3.0 | Walled, 11 m | Heptapyrgion on a 34 m height. Rotunda of Galerius; Minaret of the Rotunda; Hagia Sophia of Thessaloniki; Arch of Galerius; Saint Demetrius; Hamza Bey Mosque |
@@ -67,15 +67,15 @@ The landmark above stands at the quay. Behind it each home port has five to seve
 | Cagliari | 3.3 | Walled, 12 m | Castello quarter on a 42 m height; Tower of San Pancrazio on a 30 m height; Santa Maria on a 26 m height. Our Lady of Bonaria; Roman columns |
 | Genoa | 4.9 | Walled, 9 m | Santa Maria di Carignano on a 20 m height; Forte Sperone on a 26 m height. San Lorenzo; Towers of the Embriaci; Palazzo San Giorgio; Darsena of the galleys |
 | Naples | 3.9 | Open | Castel Sant’Elmo on a 48 m height; Certosa di San Martino on a 30 m height; Castel dell’Ovo on a 9 m height. Santa Maria del Carmine; San Gennaro; Santa Maria della Sanità; Palazzo Reale |
-| Palermo | 3.2 | Open | Palace of the Normans on a 10 m height. Cathedral of Palermo; San Cataldo; La Martorana; Royal gardens; Conca d’Oro palms; San Domenico |
+| Palermo | 3.2 | Open | Cathedral of Palermo on a 10 m height; Palace of the Normans on a 26 m height. San Cataldo; La Martorana; Royal gardens; Conca d’Oro palms; San Domenico |
 | Venice | 3.6 | Open | Santa Maria della Salute; Doge’s Palace; San Giorgio Maggiore; Campanili of San Polo; Arsenal of Venice; Santi Giovanni e Paolo; Frari campanile |
 | Beirut | 2.9 | Walled, 10 m | Sea castle of Beirut on a 8 m height; Seraglio on the hill on a 16 m height. Burj of Emir Fakhreddine; Emir Assaf Mosque; Khan of the silk merchants; Roman columns of Berytus |
-| Benghazi | 1.8 | Open | Atiq Mosque; Ottoman fort of Benghazi; Palms of the salt lagoon; Shore palms; Tombs of the holy men |
+| Benghazi | 1.8 | Open | Atiq Mosque on a 6 m height; Ottoman fort of Benghazi on a 8 m height. Palms of the salt lagoon; Shore palms; Tombs of the holy men; Columns of Berenice |
 | Tripoli | 2.5 | Walled, 13 m | Assaraya al-Hamra on a 8 m height. Arch of Marcus Aurelius; Karamanli Mosque; Gurgi Mosque; Palms of the Menshia; Spanish fort |
 | Tangier | 2.9 | Walled, 13 m | Kasbah on the height on a 36 m height. Great Mosque of Tangier; York Castle battery; Minaret of the Kasbah; Palms of the Grand Socco; Bab el-Bahr |
 | Valletta | 4.1 | Walled, 15 m | Fort Saint Elmo on a 8 m height; Saint James Cavalier on a 14 m height. Our Lady of Mount Carmel; Spire of Saint Paul’s; Auberge de Castille; Church of the Jesuits |
 | Tunis (La Goulette) | 2.4 | Open | Kasbah of La Goulette; Zitouna Mosque; Sidi Mahrez Mosque; Hammouda Pasha Mosque; Lake palms; Tourbet el Bey |
-| Sfax | 2.3 | Walled, 17 m | Kasbah of Sfax; Mosque of Sidi Amar; Bab Diwan; Olive press palms; Cisterns of the Aghlabids |
+| Sfax | 2.3 | Walled, 20 m | Kasbah of Sfax on a 8 m height. Mosque of Sidi Amar; Bab Diwan; Olive press palms; Cisterns of the Aghlabids |
 | Antalya | 2.6 | Walled, 13 m | Cliff wall of the harbour on a 22 m height. Hıdırlık Tower; Hadrian’s Gate; Kesik Minare; Tekeli Mehmet Pasha Mosque; Orange groves |
 | Istanbul | 3.5 | Walled, 12 m | Süleymaniye on a 22 m height; Topkapı Palace on a 10 m height. Mosque of Sultan Ahmed; Galata Tower; Aqueduct of Valens; Yeni Cami; Grand Bazaar |
 | İzmir | 2.7 | Open | Kadifekale heights on a 56 m height. Hisar Mosque; Kızlarağası Han; Agora of Smyrna; Mills of Smyrna; Kemeraltı Mosque |

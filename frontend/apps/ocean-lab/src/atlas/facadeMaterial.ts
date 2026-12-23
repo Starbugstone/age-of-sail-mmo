@@ -12,7 +12,7 @@ import type { FacadeLayers, FacadeRequest } from './facade.worker';
  * for the picture and one more after dark for the lamps behind it. */
 
 /** Texels along one floor of one bay. A phone never comes close enough to see more. */
-export const facadeTexels = { low: 64, medium: 128, high: 128 } as const;
+const facadeTexels = { low: 64, medium: 128, high: 128 } as const;
 
 const pictures = new WeakMap<Scene, ReturnType<typeof openPictures>>();
 
@@ -95,10 +95,10 @@ const glsl = {
   `,
   diffuse: `
     facadeGlow=vec3(0.);
-    float coat=floor(bayUV.z+.5);
+    // Metres above the street, or above the quays for what is no house.
+    float coat=floor(bayUV.z+.5), street=vPositionW.y-1.6;
     if(coat<254.5 && facadeNight.z>.5){
-      // Metres above the street, or above the quays for stone that is no house.
-      float layer, lit=0., street=vPositionW.y-1.6;
+      float layer, lit=0.;
       if(coat>127.5) layer=(coat>141.5?10.:coat-128.)*16.+15.;
       else {
         float style=floor(coat*.125), floorKind=coat-8.*style;
@@ -126,15 +126,15 @@ const glsl = {
       }
       vec4 art=texture(facadePaint,vec3(bayUV.xy,layer));
       baseColor.rgb=mix(baseColor.rgb,art.rgb*(.86+.14*baseColor.g),art.a);
-      // Lanterns and open doors warm the foot of every wall along the street.
-      facadeGlow=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*exp(-max(0.,street)*.18);
       if(lit>.01){
         float lamp=texture(facadeLights,vec3(bayUV.xy,layer)).r;
         // Far off a window is smaller than a pixel, and still the brightest thing in it.
         float far=smoothstep(350.,2600.,distance(vEyePosition.xyz,vPositionW));
-        facadeGlow+=lamp*lit*mix(vec3(1.,.55,.19),vec3(1.,.74,.40),fract(layer*.37+7.*lit))*(1.1+1.9*far);
+        facadeGlow=lamp*lit*mix(vec3(1.,.55,.19),vec3(1.,.74,.40),fract(layer*.37+7.*lit))*(1.1+1.9*far);
       }
     }
+    // Lanterns and open doors warm the foot of every wall along the street.
+    facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*exp(-max(0.,street)*.18);
   `,
 };
 
