@@ -4,6 +4,50 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Loading, stalls and frame cost on 23 December 2026
+
+Production demo builds of `6aa9f6f0` (before) and the branch with [split loading](client.md#loading) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Other work ran on the machine. Every "after" figure is from `6380cc38`, before the chart moved to a worker and before the quay's shaders were requested in slices, so those two changes have no figures here.
+
+Frame cost over 12-second windows, two loads per build in turn. "Venice" lies at the berth, "sail" is under way in the lagoon. Low draws the 1280 × 720 window at 853 × 480.
+
+| GPU and preset | View | CPU p50 before, ms | CPU p50 after, ms | GPU p50 before, ms | GPU p50 after, ms | Draws |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Intel, Low, 1280 × 720 | Venice | 5.20 / 5.30 | 4.70 / 4.60 | 9.36 / 9.16 | 9.13 / 9.14 | 38 → 32 |
+| Intel, Low, 1280 × 720 | Sail | 5.00 / 5.50 | 4.20 / 4.70 | 9.26 / 9.24 | 9.18 / 9.34 | 31 → 23 |
+| Intel, Medium, 1920 × 1080 | Venice | 7.10 / 6.60 | 6.20 / 6.00 | 34.82 / 34.06 | 33.80 / 33.92 | 42 → 36 |
+| Intel, Medium, 1920 × 1080 | Sail | 7.20 / 7.90 | 6.30 / 6.50 | 36.23 / 36.63 | 36.52 / 36.29 | 36 → 28 |
+| RTX, High, 1920 × 1080 | Venice | 7.00 / 7.80 | 7.00 / 7.40 | 2.67 / 3.13 | 2.95 / 3.09 | 56 → 52 |
+| RTX, High, 1920 × 1080 | Sail | 7.00 / 7.90 | 6.80 / 6.90 | 3.21 / 3.39 | 4.24 / 3.73 | 52 → 44 |
+
+The RTX changes clock speed between windows, so its GPU rows do not settle whether High became dearer.
+
+Longest frame of each step, one run per build with the old build first, so its first step also paid for a cold browser:
+
+| Step | RTX, High before, ms | RTX, High after, ms | Intel, Low before, ms | Intel, Low after, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Five seconds at the berth | 470 | 43 | 45 | under 34 |
+| Docking | 666 | 298 | 601 | 216 |
+| Boarding | 47 | 52 | 57 | 49 |
+| Nine seconds under sail | under 34 | under 34 | under 34 | under 34 |
+| Opening the chart | 374 | 416 | 342 | 291 |
+| Forty seconds towards Genoa | 115 | 88 | 89 | 75 |
+
+Docking in a new browser per load, three loads per build in turn. The panels of the town now answer the click at once, and the quay itself stands a little later than before:
+
+| GPU and preset | Click to panels before, ms | Click to panels after, ms | Click to quay before, ms | Click to quay after, ms |
+| --- | --- | --- | --- | --- |
+| RTX, High | 665 / 728 / 726 | 79 / 75 / 391 | 841 / 912 / 927 | 1260 / 1229 / 1929 |
+| Intel, Low | 902 / 699 / 749 | 107 / 78 / 102 | 1085 / 887 / 933 | 1577 / 1096 / 1406 |
+
+**A first visit is not quicker.** In those same new browsers, loading from the same machine, the helm was ready after 12.1, 11.6 and 12.9 s before and 12.3, 12.6 and 13.5 s after on the RTX, and after 6.3, 8.6 and 7.6 s before and 8.9, 8.0 and 8.0 s after on Intel. Compiling the shaders for the first time probably takes most of that wait, since later loads in the same browser are three times as quick on the RTX, and this work does not shorten it. Later loads in the frame-cost run were ready after 3.1 to 4.4 s before and 2.6 to 3.8 s after. The download before the helm fell from 13.4 to 8.7 MB on Low and from 15.9 to 11.2 MB on High, compressed as the host sends it. That did not bring the helm forward on a 20 Mbit/s line with 40 ms of delay either, again with a new browser for each of three loads per build:
+
+| GPU and preset | First paint before, ms | First paint after, ms | Helm ready before, ms | Helm ready after, ms |
+| --- | --- | --- | --- | --- |
+| RTX, High | 2260 / 2060 / 2572 | 2220 / 1916 / 2372 | 14558 / 13046 / 16815 | 13116 / 14285 / 15434 |
+| Intel, Low | 1356 / 1264 / 1204 | 732 / 892 / 824 | 10460 / 10039 / 8963 | 11349 / 9724 / 9277 |
+
+These are short windows on one machine and do not prove sustained play or phone performance.
+
 ## Surf and splashes on 22 December 2026
 
 Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails, except in the bow rows. A splash fills only part of the time, so its median hides the busiest frames. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.

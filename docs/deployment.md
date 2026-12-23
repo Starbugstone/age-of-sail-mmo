@@ -313,5 +313,5 @@ These files are specific to Maestrale:
 
 - `.github/workflows/ci.yml`: the `backend` and `hosting` jobs
 - `backend/src/Controller/Api/HealthController.php`: the readiness contract. It answers 503 when the database or the `user_account` table is missing, which keeps the previous release live.
-- `backend/public/.htaccess`: blocks dotfiles, serves the lab's `index.html` at `/`, passes Let's Encrypt challenges and sends everything else to Symfony
+- `backend/public/.htaccess`: blocks dotfiles, serves the lab's `index.html` at `/`, passes Let's Encrypt challenges and sends everything else to Symfony. It also compresses scripts, styles and data, and lets browsers keep the files whose name or `?v=` address changes with their content for a year.
 - `tests/o2switch/site-build.php` and the `deploy-test` target in the `Makefile`

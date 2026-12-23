@@ -28,7 +28,7 @@ export interface HarbourSetting {
 }
 import { olives } from './paths';
 import { limewash, Masonry, masonryMesh } from './artMesh';
-import { waterfront } from './waterfront';
+import type { Waterfront } from './waterfront';
 import { harbourWater } from './artWater';
 
 function islandWalls(m: Masonry) {
@@ -80,17 +80,19 @@ function cameraObstacles(scene: Scene, plan?: Plan) {
 }
 
 /** All decorations are local to this scene. The berth, cargo and hull remain owned by the lab. */
-export function buildVelastra(
+export async function buildVelastra(
   scene: Scene,
   environment: () => EnvironmentState,
   hullId: string,
   damageFraction: () => number,
-  reducedMotion = false,
-  quality: QualityPreset = 'medium',
-  torre = false,
-  harbour?: HarbourSetting,
+  reducedMotion: boolean,
+  quality: QualityPreset,
+  town: Waterfront,
+  harbour: HarbourSetting | undefined,
+  pause: () => Promise<void>,
 ) {
   const sky = createEnvironment(scene, { initial: environment(), sun: harbour?.sun() });
+  await pause();
   let nextSun = 0;
   sky.setQuality(quality);
   const light = sky.key;
@@ -112,6 +114,7 @@ export function buildVelastra(
   shadows.normalBias = 0.026;
   shadows.setDarkness(0.12);
   const texture = limewash(scene);
+  await pause();
   texture.anisotropicFilteringLevel = quality === 'low' ? 1 : 4;
   const mat = new StandardMaterial('Velastra • painted stone and timber', scene);
   mat.diffuseTexture = texture;
@@ -120,7 +123,6 @@ export function buildVelastra(
   scene.ambientColor.set(0.14, 0.14, 0.16);
   mat.backFaceCulling = false;
   mat.twoSidedLighting = true;
-  const town = waterfront(torre, quality, harbour?.plan);
   const glow = harbour && lanterns(scene, town.sites);
   glow?.(sky.lampLevel);
   const lamps = masonryMesh(scene, 'Velastra • lanterns', town.lamps);
@@ -148,6 +150,7 @@ export function buildVelastra(
   buildings.material = mat;
   buildings.receiveShadows = true;
   shadows.addShadowCaster(buildings, false);
+  await pause();
 
   if (harbour?.plan.landmark)
     placeLandmark(
@@ -162,6 +165,7 @@ export function buildVelastra(
       shadows,
     );
   const collision = cameraObstacles(scene, harbour?.plan);
+  await pause();
   const water = harbourWater(scene, sky.directDaylight ?? (sky.isDark ? 0 : 1));
 
   let ship: ShipVisual | undefined;

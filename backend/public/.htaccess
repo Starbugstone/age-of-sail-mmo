@@ -12,6 +12,18 @@ DirectoryIndex index.html index.php
     <FilesMatch "^(index\.html|release\.txt)$">
         Header set Cache-Control "no-cache"
     </FilesMatch>
+    # The names under build/ and the ?v= addresses change with their content, so a browser keeps those
+    # files. Only for a file that exists: a missing one must not be remembered as missing.
+    <If "-f %{REQUEST_FILENAME} && (%{REQUEST_URI} =~ m#^/build/# || %{QUERY_STRING} =~ /^v=[0-9a-f]{16}$/)">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>
+
+# Scripts, styles and data shrink to about a quarter. Answers from Symfony stay as they are.
+<IfModule mod_deflate.c>
+    <FilesMatch "\.(js|css|svg|json|html)$">
+        SetOutputFilter DEFLATE
+    </FilesMatch>
 </IfModule>
 
 # Compress what players download, API answers included. The host uses the first module it has.

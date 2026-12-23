@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ResolutionPacer, sharpness } from './resolution';
+import { pixelSize, ResolutionPacer, sharpness } from './resolution';
 
 /** Plays frames whose length depends on the scale in use, as a graphics card would. */
 function play(pacer: ResolutionPacer, seconds: number, cost: (scale: number) => number, from = 0) {
@@ -81,5 +81,69 @@ describe('automatic resolution', () => {
     for (let i = 0; i < 40; i++) expect(pacer.frame(3000, i * 3000)).toBeNull();
     pacer.skip();
     for (let i = 0; i < 20; i++) expect(pacer.frame(50, i * 50)).toBeNull();
+  });
+
+  /** Seconds between tries of the full rate by a processor that needs `workMs`, on a 60 Hz display. */
+  function tries(pacer: ResolutionPacer, seconds: number, workMs: number) {
+    const starts: number[] = [];
+    let now = 0,
+      last = 0,
+      steady = false;
+    while (now < seconds * 1000) {
+      now += 1000 / 60;
+      const gap = now - last;
+      if (gap < workMs || !pacer.due(gap)) continue;
+      last = now;
+      pacer.frame(gap, now);
+      if (steady && !pacer.steady) starts.push(now);
+      steady = pacer.steady;
+    }
+    return starts;
+  }
+
+  it('holds an even 30 when nothing else helped, and tries the full rate less and less often', () => {
+    const pacer = new ResolutionPacer();
+    tries(pacer, 60, 25);
+    expect(pacer.steady).toBe(true);
+    expect([16.7, 22.2, 25].some((gap) => pacer.due(gap))).toBe(false);
+    expect([33.4, 33.3].every((gap) => pacer.due(gap))).toBe(true);
+    const starts = tries(new ResolutionPacer(), 1800, 25);
+    expect(starts.length).toBeLessThan(6);
+    expect(starts[1]! - starts[0]!).toBeLessThan(starts.at(-1)! - starts.at(-2)!);
+    pacer.reset();
+    expect(pacer.due(16.7)).toBe(true);
+  });
+
+  it('returns to the full rate when the load goes away', () => {
+    const pacer = new ResolutionPacer();
+    tries(pacer, 60, 25);
+    play(pacer, 80, () => 16.7, 60_000);
+    expect(pacer.steady).toBe(false);
+  });
+
+  it('stops trying a sharper picture every minute on a warm phone', () => {
+    const pacer = new ResolutionPacer();
+    const { changes } = play(pacer, 1800, (s) => Math.max(16.7, 4 + 26 * s * s));
+    expect(changes.length).toBeLessThan(14);
+  });
+});
+
+describe('the size of a drawn pixel', () => {
+  it('draws a phone finer than its page and leaves a laptop at one to one on Medium', () => {
+    expect(1 / pixelSize('medium', 390, 844, 3)).toBeCloseTo(1.5);
+    expect(1 / pixelSize('medium', 390, 844, 1)).toBe(1);
+    expect(pixelSize('medium', 1920, 1080, 1)).toBe(1);
+    expect(pixelSize('medium', 1536, 864, 1.25)).toBe(1);
+  });
+
+  it('never asks a phone on Medium for more than a small laptop window draws', () => {
+    for (const [w, h] of [
+      [360, 640],
+      [390, 844],
+      [430, 932],
+      [600, 960],
+      [844, 390],
+    ] as const)
+      expect((w * h) / pixelSize('medium', w, h, 3) ** 2).toBeLessThan(1280 * 720);
   });
 });
