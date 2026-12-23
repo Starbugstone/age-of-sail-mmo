@@ -25,7 +25,7 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
   let land = new Set<AbstractMesh>();
   const reflects = (mesh: AbstractMesh) => {
     if (own.has(mesh)) return true;
-    if (land.has(mesh) || (mesh as Mesh).hasThinInstances) return false;
+    if (land.has(mesh) || land.has(mesh.parent as AbstractMesh) || (mesh as Mesh).hasThinInstances) return false;
     const { material } = mesh;
     if (!material || material instanceof ShaderMaterial || !mesh.isVisible || material.needAlphaBlending())
       return false;
