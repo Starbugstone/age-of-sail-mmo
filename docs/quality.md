@@ -1,6 +1,6 @@
 # Code quality gates
 
-Lint, formatting, type and test checks for the frontend workspace (`frontend/`). The same gates run locally and in GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)). Backend gates (PHPUnit, PHPStan, PHP-CS-Fixer, Deptrac) are added together with `backend/`.
+Lint, formatting, type and test checks for the frontend workspace (`frontend/`) and the Symfony backend (`backend/`). The same gates run locally and in GitHub Actions ([`.github/workflows/ci.yml`](../.github/workflows/ci.yml)).
 
 ## Commands
 
@@ -10,7 +10,8 @@ From the repository root, with Docker only (no host Node needed):
 | --- | --- |
 | `make lint` | ESLint, including the architecture rules below |
 | `make format` | Prettier, rewrites files |
-| `make check` | lint + format check + typecheck + unit tests |
+| `make check` | The whole frontend gate, `npm run check` below |
+| `make backend-check` | The whole backend gate: Composer validation, coding style, PHPStan, Symfony lints and PHPUnit. Needs `make up` |
 | `make e2e` | Playwright smoke test; starts this project's lab if it is not running |
 | `make journeys` | Two quick Playwright checks for game startup and rendering |
 | `make journeys E2E_ARGS="journeys-wind"` | Only the named journey file. Use `E2E_ARGS="-g 'ship LOD'"` for a single behaviour |
@@ -25,15 +26,19 @@ From `frontend/` with Node 24:
 | `npm run lint:fix` | ESLint autofixes |
 | `npm run format` / `npm run format:check` | Prettier write / check |
 | `npm run typecheck` | `vue-tsc` on the whole workspace |
-| `npm test` | Vitest |
-| `npm run check` | Tracked capture check, lint, formatting, types, Vitest, wildlife and trade tooling tests |
+| `npm run test:fast` | Vitest without the tests tagged `slow`, for use while you work. `npm run test:watch` leaves them out too |
+| `npm run test:slow` | Only the tests tagged `slow` |
+| `npm test` | Vitest, every test |
+| `npm run check` | Tracked capture check, lint, formatting, types, every Vitest test, and the wildlife, trade and sync tools' tests, [side by side](../tools/checks/side-by-side.mjs) |
 | `npm run build` | production build of the ocean lab |
 | `node ../tools/repo/check-download.mjs apps/ocean-lab/dist` | The [download budget](client.md#loading) of the build above. CI runs it too |
 
 ## Local verification
 
-Run **`make check` once before pushing** (or `npm run check`). Reuse a pass on the same code. CI also runs the sailing replay, build and browser tests. A successful push build on `develop` or `main` triggers [deployment](deployment.md#release-flow).
+Run **`make check` once before pushing** (or `npm run check`). Reuse a pass on the same code. CI runs the same gate, then the sailing replay, build and browser tests. A successful push build on `develop` or `main` triggers [deployment](deployment.md#release-flow).
 
+- While you work, run the test files you touch, or `npm run test:fast`. Tag a Vitest test `slow` (`it(name, { tags: 'slow' }, …)`) when it takes over a second on the CI runner. The full gate and CI still run it.
+- For the backend, `vendor/bin/phpunit tests/Unit` in the PHP container is the fast part. `make backend-check` and CI run every test through [`backend/tests/parallel.sh`](../backend/tests/parallel.sh): four ParaTest workers, each with its own database (`aos_test1` to `aos_test4`) and lock folder. A test that passes alone and fails there shares something else between workers, such as a file with a fixed name.
 - For visual changes, `make journeys` runs the two tests tagged `@quick`. One loads Venice, raises sail and opens the chart. The other checks water, hull and rigging on Low, Medium and High, then spray and reduced motion. Playwright stops on the first failure or after five minutes, excluding setup. A timeout fails the run.
 - For a specific behaviour, select the relevant test by title or file from the [feature map](../.claude/skills/ocean-lab-verify/SKILL.md#feature-map). A filter replaces the quick selection. Use `--list` to preview a selection with dependencies installed. Recheck failures and interrupted tests individually.
 - For a visual review, compare a few affected views on the relevant preset. Expand coverage when a result suggests a wider issue. Reserve the full offline suite, all render comparisons and soak tests for releases, explicit requests or investigation of a broad regression. Run one software-rendered suite at a time.
