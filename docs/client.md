@@ -172,6 +172,8 @@ The page shows a plain loading note from `index.html` itself, then the helm, the
 - **Models are gzipped in the build**, because a static host sends `.glb` files as they are. `unpack` in `@aos/contracts` opens them, and leaves a plain file from the dev server alone. The wildlife view reads its own files uncompressed.
 - **Images decode off the main thread** where the browser honours the options that keep data in the alpha channel intact ([`assetLoading.ts`](../frontend/apps/ocean-lab/src/assetLoading.ts)). Every ship uses one decoded copy of each ship texture.
 - **Other ships are built one after another**, nearest first. A new coast tile is built hidden, a step a frame, and replaces the old one when complete.
+- **Docking builds the quay behind its panels.** A worker lays the masonry ([`quay.worker.ts`](../frontend/apps/ocean-lab/src/port/quay.worker.ts)) and the townspeople are tailored in 8 ms slices ([`slices.ts`](../frontend/apps/ocean-lab/src/port/slices.ts)). When a release has removed the worker's file, the page lays the masonry itself.
+- **The sound's noise loops** are made in idle time, because the first key press starts the sound.
 - **The host** compresses scripts and styles and lets browsers keep `build/` files and `?v=` addresses for a year ([`.htaccess`](../backend/public/.htaccess)). `index.html` is always checked again.
 - **The budget**: CI runs `node tools/repo/check-download.mjs frontend/apps/ocean-lab/dist` after the build and fails when the files named by `index.html` outgrow it.
 
