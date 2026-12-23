@@ -71,8 +71,8 @@ varying vec2 at; varying float veil,seed;
 void main(){
   vec4 bank=banks[int(position.z+.5)];
   vec2 away=bank.xy-eye.xz; float range=max(1.,length(away)); away/=range;
-  float tall=9.+.034*bank.z;
-  vec3 p=vec3(bank.x,position.y*tall-1.2,bank.y)+vec3(away.y,0.,-away.x)*position.x*bank.z;
+  float tall=24.+.075*bank.z;
+  vec3 p=vec3(bank.x,position.y*tall-3.,bank.y)+vec3(away.y,0.,-away.x)*position.x*bank.z;
   at=vec2(position.x,position.y); seed=bank.w;
   // It thins away as the ship comes up to it, so no card is ever sailed through.
   veil=smoothstep(170.,480.,range)*(1.-smoothstep(1350.,${RANGE_M}.,range))*step(1.,bank.z);
@@ -90,7 +90,7 @@ void main(){
   float top=.30+.62*wisp;
   float body=(1.-smoothstep(top*.35,top,at.y))*smoothstep(0.,.10,at.y);
   float ends=1.-smoothstep(.35,1.,abs(at.x)+.25*(wisp-.5));
-  gl_FragColor=vec4(color,body*ends*veil*amount*.78);
+  gl_FragColor=vec4(color,body*ends*veil*amount*.92);
 }`,
     },
     {
@@ -124,7 +124,7 @@ void main(){
         banks[o + 3] = cells[o + 3]!;
       }
       const { r, g, b } = scene.fogColor;
-      color.set(r * 1.08 + 0.05, g * 1.06 + 0.045, b * 1.04 + 0.045);
+      color.set(r * 1.22 + 0.08, g * 1.2 + 0.08, b * 1.18 + 0.085);
       mat
         .setVector3('eye', ctx.camera.globalPosition)
         .setVector3('color', color)

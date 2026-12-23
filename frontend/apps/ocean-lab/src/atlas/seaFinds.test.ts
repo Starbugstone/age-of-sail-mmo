@@ -42,8 +42,8 @@ it('finds the same wreckage from any side, and never near land', () => {
   let found;
   for (let x = 0; x < 40000 && !found; x += 300) found = nearestWreckage({ x, z: 0 }, 1e9, () => -5000);
   expect(found).toBeTruthy();
-  expect(nearestWreckage({ x: found!.x + 5, z: found!.z - 5 }, 1e9, () => -5000)).toEqual(found);
-  expect(nearestWreckage(found!, 1e9, () => -50)).toBeNull();
+  expect(nearestWreckage({ x: found.x + 5, z: found.z - 5 }, 1e9, () => -5000)).toEqual(found);
+  expect(nearestWreckage(found, 1e9, () => -50)).toBeNull();
 });
 
 it('puts gulls over a boat only while her nets are down', () => {

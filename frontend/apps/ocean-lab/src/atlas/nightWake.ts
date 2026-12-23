@@ -8,7 +8,7 @@ import { scheduleHash, type FrameContext, type WaveSampler } from '@aos/contract
 
 const POINTS = 18;
 const SPACING_M = 4.5;
-const PATCHES = 220;
+const PATCHES = 520;
 /** Wave heights refreshed a frame: a point of the trail is never more than six frames old. */
 const HEIGHTS_A_FRAME = 3;
 
@@ -48,7 +48,7 @@ export function createNightWake(scene: Scene, sampler: WaveSampler) {
       vertexSource: `precision highp float;
 attribute vec3 position;
 uniform mat4 viewProjection; uniform vec3 eye; uniform vec4 trail[${POINTS}]; uniform vec2 hull; uniform float seconds,lead;
-varying vec2 uv; varying float glow;
+varying vec2 uv; varying float glow,spark;
 float hash(float n){return fract(sin(n*37.217)*4387.132);}
 void main(){
   float id=position.z,a=hash(id),b=hash(id+11.),c=hash(id+29.);
@@ -64,24 +64,26 @@ void main(){
   float edge=mix(hull.y*.42,hull.y*.62+7.5*sqrt(age),smoothstep(0.,.25,age));
   float across=side*mix(edge*(.75+.5*c),edge*c,step(.62,hash(id+47.)));
   p.xz+=vec2(way.y,-way.x)*across;
-  float size=mix(.28,1.15,c*c)*(1.+1.1*age);
-  p.xz+=way*position.y*size*1.7+vec2(way.y,-way.x)*position.x*size;
+  // Most are pinpricks; one in five is the faint cloud they shine in.
+  spark=step(.2,hash(id+83.));
+  float size=mix(mix(1.5,2.9,c),mix(.09,.3,c*c),spark)*(1.+.9*age);
+  p.xz+=way*position.y*size*mix(2.2,1.3,spark)+vec2(way.y,-way.x)*position.x*size;
   float beat=.62+.38*sin(seconds*(1.1+2.3*a)+40.*b);
   glow=min(here.w,next.w)*beat*(1.-smoothstep(.35,1.,age))*smoothstep(0.,.04,fract(a+lead))*(.35+.65*hash(id+71.));
   uv=position.xy;
   gl_Position=viewProjection*vec4(p,1.);
   // The sea between two samples stands a little above or below this plane. The hull still hides it.
-  vec4 nearer=viewProjection*vec4(p+normalize(eye-p)*1.8,1.);
+  vec4 nearer=viewProjection*vec4(p+normalize(eye-p)*4.,1.);
   gl_Position.z=nearer.z/nearer.w*gl_Position.w;
 }`,
       fragmentSource: `precision highp float;
 uniform float amount;
-varying vec2 uv; varying float glow;
+varying vec2 uv; varying float glow,spark;
 void main(){
   float r=dot(uv,uv);
   if(r>=1.) discard;
-  float soft=(1.-r)*(1.-r),core=pow(1.-r,7.);
-  gl_FragColor=vec4((vec3(.03,.30,.34)*soft+vec3(.22,.62,.58)*core)*glow*amount,1.);
+  float soft=(1.-r)*(1.-r);
+  gl_FragColor=vec4(mix(vec3(.012,.085,.105),vec3(.24,.80,.74),spark)*soft*glow*amount,1.);
 }`,
     },
     {
@@ -132,12 +134,11 @@ void main(){
       trail[0] = x;
       trail[2] = z;
       trail[3] = light;
-      const heightAt = sampler.heightAt;
-      if (heightAt)
+      if (sampler.heightAt)
         for (let n = 0; n < HEIGHTS_A_FRAME; n++) {
           refresh = (refresh + 1) % POINTS;
           const o = 4 * refresh;
-          trail[o + 1] = heightAt.call(sampler, trail[o]!, trail[o + 2]!, ctx.timeSec) + 0.06;
+          trail[o + 1] = sampler.heightAt(trail[o]!, trail[o + 2]!, ctx.timeSec) + 0.06;
         }
       mesh.setEnabled(true);
       hull.set(ship.lengthM, ship.beamM);
