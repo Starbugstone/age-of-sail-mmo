@@ -750,6 +750,10 @@ The maintainer asked for three times the richness in the towns at the same frame
 
 The maintainer asked for coasts worth sailing along at the same frame rate. The terrain worker now carves gullies, rock beds and sea cliffs into the smooth survey and stands crags, woods, hamlets and ruins on it, all from chart metres and a table of regional characters. We chose drawn detail over a finer elevation set because 90 m posts are the best free data for the whole basin and a finer one would cost far more download. A baked relief atlas carries the far hills, so richness costs one lookup a pixel instead of more triangles or noise in the shader. The price is worker time when a tile builds, which is why the atlas follows its tile in a second message. The [waterline, depths and server terrain](mediterranean.md#geography-and-provenance) are untouched: what a ship can hit is still exactly what the chart shows.
 
+## 2026-12-23 · One town, seen from the sea and on foot
+
+The walk used to have its own plainer town. It now draws the same crowd, boats, lights and port scenes as the sea view, from the same functions and shaders, and adds only what needs a close look. Docking shows the last picture of the sea until the quay is ready, in place of a dark veil, because a held picture hides the build as well and gives the eye somewhere to be.
+
 ## 2026-12-23 · The helm first, everything else behind it
 
 One script held the whole game, so a player waited for the chart, the market and every town before the first screen. The start is now [split by what it needs first](client.md#loading), and the rest follows in idle time once the helm is ready. We chose a few named files over many small ones: a browser fetches them side by side, a returning player keeps the engine and the charts across releases, and a tab left open across a release already holds what it needs to dock. Models are gzipped in the build instead of by the host, because GitHub Pages and the shared host both send `.glb` files as they are. We left out a service worker. It would save the same downloads as the cache headers and could keep a player on an old release.

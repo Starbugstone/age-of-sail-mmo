@@ -242,7 +242,8 @@ export async function buildVelastra(
     // Scale daytime exposure without clipping the change in sunlight under cloud.
     light.intensity *= 1 - 0.45 * sky.optics.day;
     if (skylight) skylight.intensity = Math.min(0.68, Math.max(0.43, skylight.intensity));
-    if (harbour) scene.fogDensity = 0.013 - 0.0085 * sky.optics.day; else if (sky.isDark) scene.fogDensity = 0.018;
+    if (harbour) scene.fogDensity = 0.013 - 0.0085 * sky.optics.day;
+    else if (sky.isDark) scene.fogDensity = 0.018;
     else scene.fogDensity = 0.012;
     tide.timeSec = timeSec;
     water.update(timeSec, camera.globalPosition);

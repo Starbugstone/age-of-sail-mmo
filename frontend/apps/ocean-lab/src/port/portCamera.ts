@@ -140,6 +140,7 @@ export class PortCamera {
   follow(p: Vec2, preview: CaptainPreview | null, dt: number, reducedMotion: boolean) {
     const { camera, ray } = this;
     if (preview) {
+      this.aloft = 0;
       this.frameCaptain(preview, dt, reducedMotion);
       this.changed = true;
       return;

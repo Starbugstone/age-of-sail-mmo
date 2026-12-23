@@ -69,7 +69,7 @@ class StreetLight extends MaterialPluginBase {
     const { key, directDaylight = 0, environment } = this.sky;
     const { r, g, b } = key.diffuse,
       { fogColor } = scene;
-    buffer.updateFloat3('quayBounce', 0.52 * r * directDaylight, 0.4 * g * directDaylight, 0.25 * b * directDaylight);
+    buffer.updateFloat3('quayBounce', 0.68 * r * directDaylight, 0.54 * g * directDaylight, 0.37 * b * directDaylight);
     buffer.updateFloat3('quaySky', fogColor.r, fogColor.g, fogColor.b);
     buffer.updateFloat('quayRain', Math.min(1, (environment.sky?.rainMm ?? 0) / 1.5));
   }
