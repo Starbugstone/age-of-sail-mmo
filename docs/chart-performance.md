@@ -12,18 +12,18 @@ Since 23 December 2026 a worker ([chartSheet.worker.ts](../frontend/apps/ocean-l
 
 The review case is the lagoon at 45.430° N, 12.417° E with a 110 km horizontal span. The tests used the production chart functions from `1e3a2c8` and from the revised renderer in headless Chromium 159.0.8154.6 on an Intel Core i7-10750H, with `--disable-accelerated-2d-canvas` for both runs. The chart measured 981 × 644 CSS pixels at device pixel ratio 1. The inset measured 140 × 98. Times are milliseconds per warm redraw, reported as median / 95th percentile.
 
-| View            | Action         | Before        | Revised     |
-| --------------- | -------------- | ------------- | ----------- |
-| Lagoon, 110 km  | Heading update | 334.3 / 372.9 | 5.7 / 8.7   |
-| Lagoon, 110 km  | Pan            | 341.9 / 373.2 | 7.3 / 10.2  |
-| Lagoon, 110 km  | Gradual zoom   | 354.9 / 420.1 | 9.1 / 10.3  |
+| View | Action | Before | Revised |
+| --- | --- | --- | --- |
+| Lagoon, 110 km | Heading update | 334.3 / 372.9 | 5.7 / 8.7 |
+| Lagoon, 110 km | Pan | 341.9 / 373.2 | 7.3 / 10.2 |
+| Lagoon, 110 km | Gradual zoom | 354.9 / 420.1 | 9.1 / 10.3 |
 | Basin, 4,000 km | Heading update | 296.0 / 517.9 | 14.9 / 20.2 |
-| Basin, 4,000 km | Pan            | 241.9 / 314.3 | 20.5 / 22.7 |
-| Basin, 4,000 km | Gradual zoom   | 349.7 / 498.7 | 31.9 / 50.8 |
-| Approach, 12 km | Heading update | 50.8 / 64.3   | 7.1 / 9.6   |
-| Approach, 12 km | Pan            | 41.0 / 46.3   | 13.2 / 19.8 |
-| Approach, 12 km | Gradual zoom   | 40.5 / 48.8   | 12.4 / 28.0 |
-| Inset, 3.4 km   | Pan            | 2.7 / 3.8     | 1.2 / 7.2   |
+| Basin, 4,000 km | Pan | 241.9 / 314.3 | 20.5 / 22.7 |
+| Basin, 4,000 km | Gradual zoom | 349.7 / 498.7 | 31.9 / 50.8 |
+| Approach, 12 km | Heading update | 50.8 / 64.3 | 7.1 / 9.6 |
+| Approach, 12 km | Pan | 41.0 / 46.3 | 13.2 / 19.8 |
+| Approach, 12 km | Gradual zoom | 40.5 / 48.8 | 12.4 / 28.0 |
+| Inset, 3.4 km | Pan | 2.7 / 3.8 | 1.2 / 7.2 |
 
 These are the page-thread timings from before the worker. To repeat, load the real shore and shading first with `loadCoast()` and `prepareChart()`. Centre the basin at chart origin and other views at the review position. Time `draw()` through a one-pixel `getImageData(80, 80, 1, 1)` to flush deferred raster work. For each action, warm up three times at the initial position, then record 20 draws numbered 0–19. Start at heading 2.9 radians and advance by 0.04 per draw. During pans, move east by 0.5% and north by 0.2% of the initial span per draw, or 0.04% and 0.02% for the inset. During zooms, multiply span by 0.987 per draw and set the interaction flag. No town is selected and optional overlays are off.
 
