@@ -250,7 +250,8 @@ async function save() {
     <dialog
       v-if="panel"
       ref="dialog"
-      :class="{ book: cargoPanel, yard: panel === 'shipyard' }"
+      class="m-window"
+      :class="{ book: cargoPanel, yard: panel === 'shipyard', tavern: panel === 'tavern' }"
       :aria-label="panel === 'inventory' ? 'Entrepôt' : panel"
       @cancel="ordering && $event.preventDefault()"
       @close="left"
@@ -277,41 +278,43 @@ async function save() {
       </PortMarket>
       <template v-else-if="panel === 'tavern'">
         <h2>{{ town.name }} · Tavern</h2>
-        <div v-if="reports.length" class="food-talk" data-testid="tavern-food">
-          <strong>Food shortages · marked on your chart</strong>
-          <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index, town.id) }}</p>
-          <PlacesNamed :ids="reports.map((r) => r.port)" />
-          <small>Another ship may have reached them already.</small>
+        <div class="m-paper m-sheet">
+          <div v-if="reports.length" class="food-talk" data-testid="tavern-food">
+            <strong>Food shortages · marked on your chart</strong>
+            <p v-for="(r, index) in reports" :key="r.port">{{ bulletin(r, index, town.id) }}</p>
+            <PlacesNamed tone="paper" :ids="reports.map((r) => r.port)" />
+            <small>Another ship may have reached them already.</small>
+          </div>
+          <PortBulletin
+            v-if="log && !tour"
+            :news="log"
+            :storm-source="!online && ship.seaState === 'storm' && !ship.stale ? ship.source : undefined"
+            :guest="sharedGuest"
+          />
+          <p>{{ talk.advice }}</p>
+          <p v-if="plan.market" data-testid="market-keeper">
+            <strong>{{ plan.market.name }} · {{ plan.market.place }}</strong
+            ><br />
+            “{{ phrase(conversation.visit, plan.market.greetings) }}”
+          </p>
+          <p v-if="talk.speciality">“{{ talk.speciality }}”</p>
+          <ul v-if="online && !tour">
+            <li v-for="line in rumours" :key="line">{{ line }}</li>
+          </ul>
+          <ul v-else-if="talk.gossip.length" class="gossip" data-testid="tavern-gossip">
+            <li v-for="g in talk.gossip" :key="g.kind + g.port + g.commodity">
+              {{ g.text }}
+              <small>{{ portRange(g.km * 1000) }}</small>
+            </li>
+          </ul>
+          <PlacesNamed tone="paper" :ids="online && !tour ? portsNamed(rumours) : talk.gossip.map((g) => g.port)" />
+          <p>
+            The market’s trade desk names the ports that pay most for each cargo. The entrepôt can keep cargo for
+            collection at another port.
+          </p>
+          <p data-testid="tavern-sea-rumour">{{ talk.sea }}</p>
+          <p v-if="plan.landmark">Look for {{ plan.landmark?.name }} above the harbour.</p>
         </div>
-        <PortBulletin
-          v-if="log && !tour"
-          :news="log"
-          :storm-source="!online && ship.seaState === 'storm' && !ship.stale ? ship.source : undefined"
-          :guest="sharedGuest"
-        />
-        <p>{{ talk.advice }}</p>
-        <p v-if="plan.market" data-testid="market-keeper">
-          <strong>{{ plan.market.name }} · {{ plan.market.place }}</strong
-          ><br />
-          “{{ phrase(conversation.visit, plan.market.greetings) }}”
-        </p>
-        <p v-if="talk.speciality">“{{ talk.speciality }}”</p>
-        <ul v-if="online && !tour">
-          <li v-for="line in rumours" :key="line">{{ line }}</li>
-        </ul>
-        <ul v-else-if="talk.gossip.length" class="gossip" data-testid="tavern-gossip">
-          <li v-for="g in talk.gossip" :key="g.kind + g.port + g.commodity">
-            {{ g.text }}
-            <small>{{ portRange(g.km * 1000) }}</small>
-          </li>
-        </ul>
-        <PlacesNamed :ids="online && !tour ? portsNamed(rumours) : talk.gossip.map((g) => g.port)" />
-        <p>
-          The market’s trade desk names the ports that pay most for each cargo. The entrepôt can keep cargo for
-          collection at another port.
-        </p>
-        <p data-testid="tavern-sea-rumour">{{ talk.sea }}</p>
-        <p v-if="plan.landmark">Look for {{ plan.landmark?.name }} above the harbour.</p>
       </template>
       <PortShipyard
         v-else-if="panel === 'shipyard'"
@@ -331,101 +334,100 @@ async function save() {
   </div>
 </template>
 <style scoped>
-.food-notice,
-.food-talk {
-  color: #ffedc7;
-  background: #102633f2;
-  padding: 0.65rem 0.85rem;
-  border-left: 3px solid #e6b968;
-}
-.food-notice {
-  position: absolute;
-  top: 5rem;
-  left: 1rem;
-  pointer-events: none;
-  max-width: min(24rem, 75vw);
-}
-.learned {
-  display: block;
-}
-.learned,
-.food-talk strong {
-  color: #ffda98;
-}
-
 .shore {
   position: absolute;
   inset: 0;
   pointer-events: auto;
   /* The last picture of the sea stays in view until the quay is drawn over it. */
   background: none;
-  --hud-gold: #ffda98;
-  --hud-ink: #fff4d6;
-  --hud-border: #b99661;
 }
-@media (prefers-reduced-motion: no-preference) {
-  dialog[open] {
-    animation: open-window 0.16s ease-out;
-  }
-  @keyframes open-window {
-    from {
-      opacity: 0.5;
-    }
+.food-notice {
+  position: absolute;
+  top: 7.4rem;
+  left: 1rem;
+  pointer-events: none;
+  max-width: min(24rem, 75vw);
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
+  color: var(--m-text);
+}
+/* The log's slip hangs in the middle and reaches the notice in a narrower window. */
+@media (max-width: 1440px) {
+  .food-notice {
+    top: max(7.4rem, var(--slip-end, 0px) + 8px);
   }
 }
-dialog {
-  background: #102633;
-  color: #fff4d6;
-  border: 1px solid #b99661;
-  border-radius: 0.5em;
-  max-width: min(28em, 90vw);
-  box-sizing: border-box;
-  line-height: 1.55;
+.food-talk {
+  margin-bottom: 0.8em;
+  padding: 0.6rem 0.9rem;
+  border-left: 4px solid var(--m-bad);
+  background: #8c27161a;
+}
+.learned {
+  display: block;
+}
+.learned,
+.food-talk strong {
+  color: var(--m-title);
 }
 .gossip {
   margin: 0.4em 0 0.8em;
   padding-inline-start: 1.2em;
 }
-.gossip small {
-  opacity: 0.8;
-}
-dialog::backdrop {
-  background: #03111ab8;
+dialog.tavern {
+  width: min(40rem, var(--safe-width) - 1.5rem);
 }
 dialog.yard {
-  width: min(45em, 95vw);
-  max-width: 95vw;
-  max-height: 94dvh;
-  padding: clamp(0.75em, 3vw, 1.4em);
+  width: min(54rem, var(--safe-width) - 1.5rem);
 }
-.yard .close {
+/* The way back shares the band with the window's title. */
+dialog:is(.tavern, .yard) > .close {
+  position: sticky;
+  z-index: 3;
+  top: 9px;
   float: right;
+  margin: 9px 12px 0 0;
+}
+dialog:is(.tavern, .yard) :deep(h2) {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  margin: 0;
+  padding: 0.62em 8em 0.62em 0.8em;
+  border-bottom: 1px solid #7d5c2c;
+  background: var(--m-panel);
+  box-shadow: 0 3px 8px #0006;
+  color: var(--m-title);
+  font: 600 1.5em/1.2 var(--m-serif);
+}
+.tavern p {
+  margin: 0.6em 0;
 }
 dialog.book[open] {
   display: flex;
   flex-direction: column;
-  gap: 0.45em;
-  width: min(71em, 96vw);
-  height: min(53em, 94dvh);
-  max-width: 96vw;
-  padding: 0.55em;
+  width: min(75rem, 96vw);
+  height: min(56rem, 94dvh);
+  overflow: hidden;
 }
-h2 {
-  font: 600 1.4em Georgia;
-  color: #ffda98;
+dialog.book > .close {
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  right: 14px;
 }
-.shore :deep(.outfit button),
-.close {
-  background: #244958;
-  color: #fff4d6;
-  border: 1px solid #b99661;
-  border-radius: 0.35em;
-  padding: 0.35em 0.55em;
-  cursor: pointer;
-  min-height: 36px;
+dialog.book :deep(.trade-desk) {
+  max-width: none;
+  border: 0;
+  background: none;
+  box-shadow: none;
 }
-.close {
-  align-self: flex-end;
+@media (min-width: 721px) and (min-height: 521px) {
+  dialog.book :deep(.trade-desk > .top) {
+    padding-right: 10.5rem;
+  }
 }
 .back {
   display: none;
@@ -440,7 +442,6 @@ h2 {
     max-height: var(--safe-height);
     margin: 0;
     padding: 0;
-    border: 0;
     border-radius: 0;
   }
   dialog.book > .close {

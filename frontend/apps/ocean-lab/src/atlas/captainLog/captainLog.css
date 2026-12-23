@@ -16,10 +16,13 @@
   border: 1px solid #7d5c2c;
   border-radius: 10px;
   background: var(--m-panel, #1e140e);
-  box-shadow: 0 24px 80px #000b;
+  box-shadow:
+    var(--m-frame),
+    0 24px 80px #000b;
   color: var(--ink);
   font: 15px/1.45 var(--m-sans, system-ui, sans-serif);
-  font-variant-numeric: tabular-nums lining-nums;
+  /* Not tabular: that widens the commas of the serif face. */
+  font-variant-numeric: lining-nums;
   text-align: left;
   white-space: normal;
 }

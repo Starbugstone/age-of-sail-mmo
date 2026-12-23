@@ -2,7 +2,13 @@
 defineProps<{
   stacks: readonly {
     key: string;
-    item: { id: string; name: string; stackLimit: number };
+    item: {
+      id: string;
+      name: string;
+      stackLimit: number;
+      class?: 'staple' | 'speciality' | 'luxury';
+      unitMassKg?: number;
+    };
     count: number;
     index: number;
   }[];
@@ -19,7 +25,17 @@ const emit = defineEmits<{ select: [key: string] }>();
       class="slot"
       type="button"
       :aria-label="`${s.item.name}, ${s.count} of ${s.item.stackLimit}, stack ${s.index + 1}`"
-      :title="`${s.item.name} · ${s.count} / ${s.item.stackLimit}`"
+      :data-class="s.item.class"
+      :title="
+        [
+          s.item.name,
+          s.item.class,
+          `${s.count} / ${s.item.stackLimit}`,
+          s.item.unitMassKg && `${s.count * s.item.unitMassKg} kg`,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      "
       :aria-pressed="s.key === selected"
       @click="emit('select', s.key)"
     >
@@ -33,67 +49,94 @@ const emit = defineEmits<{ select: [key: string] }>();
 .slots {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 0.35em;
+  gap: 0.4em;
   margin: 0.6em 0;
 }
 .slot {
+  --kind: #8d7445;
   box-sizing: border-box;
   position: relative;
   display: grid;
   place-items: center;
   min-width: 0;
+  min-height: 0;
   width: 100%;
   aspect-ratio: 1;
-  background: radial-gradient(ellipse at 48% 35%, #526055, #243b43 80%);
   padding: 0;
-  border: 1px solid #9a8b66;
-  border-radius: 0.32em;
+  border: 1px solid var(--kind);
+  border-radius: 6px;
+  background:
+    radial-gradient(circle at 50% 42%, color-mix(in srgb, var(--kind) 52%, #1a110a), transparent 72%), #150d08;
+  box-shadow:
+    inset 0 2px 7px #000a,
+    0 1px #ffffff14;
   font: inherit;
   touch-action: manipulation;
   cursor: pointer;
-  box-shadow:
-    inset 0 2px 6px #0005,
-    0 1px 0 #ffffff17;
+}
+.slot[data-class='speciality'] {
+  --kind: #4f9ca3;
+}
+.slot[data-class='luxury'] {
+  --kind: #c2573f;
+}
+/* The kind is also a mark in the corner: one pip for a speciality, two for a luxury. */
+.slot:is([data-class='speciality'], [data-class='luxury'])::before {
+  content: '◆';
+  position: absolute;
+  z-index: 1;
+  top: 3px;
+  left: 4px;
+  color: #ffe6b0;
+  font-size: 9px;
+  line-height: 1;
+  text-shadow: 0 0 3px #000;
+}
+.slot[data-class='luxury']::before {
+  content: '◆◆';
 }
 .empty {
   cursor: default;
-  background: #10222b;
-  border-color: #516068;
-}
-.slot[aria-pressed='true'] {
-  border-color: #ffdc81;
-  box-shadow: inset 0 0 0 2px #e2b261;
-  background: #4b4534;
+  border-color: #5a452a99;
+  background: #150d0880;
+  box-shadow: inset 0 2px 7px #0009;
 }
 .slot svg {
   position: absolute;
-  inset: 2% 8% 12% 4%;
-  width: 88%;
-  height: 86%;
-  filter: drop-shadow(0 2px 2px #081217aa);
+  inset: 4% 8% 14% 6%;
+  width: 86%;
+  height: 84%;
+  filter: drop-shadow(0 3px 3px #000b);
 }
 .slot b {
   position: absolute;
-  right: 4%;
-  bottom: 3%;
-  padding: 0 0.25em;
-  background: #0a1921df;
-  border-radius: 0.2em;
-  color: #fff4cd;
-  font: 700 1em/1.15 system-ui;
+  right: 3px;
+  bottom: 2px;
+  color: #fff6dc;
+  font: 700 1em/1.15 var(--m-sans, system-ui);
+  text-shadow:
+    0 0 3px #000,
+    0 1px 2px #000,
+    0 0 5px #000;
+}
+.slot[aria-pressed='true'] {
+  border-color: #ffe9b4;
+  box-shadow:
+    inset 0 0 0 2px #eec475,
+    0 0 12px #eec47566;
+}
+.slot:focus-visible {
+  outline: 2px solid var(--m-focus, #9beaf5);
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  .slot:not(.empty):hover {
+    border-color: #ffe9b4;
+  }
 }
 @media (max-width: 345px) {
   .slots {
     grid-template-columns: repeat(5, minmax(0, 1fr));
   }
-}
-
-.slot:focus-visible {
-  outline: 2px solid #abeff6;
-  outline-offset: 2px;
-}
-.slot:not(.empty):hover {
-  border-color: #ffe4a3;
-  box-shadow: inset 0 0 0 2px #d5b275;
 }
 </style>

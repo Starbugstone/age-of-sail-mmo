@@ -45,9 +45,6 @@ const signIn = () => props.session.signIn({ email: email.value, password: passwo
   max-height: calc(var(--safe-height) - 1em);
   overflow-y: auto;
 }
-.expired::backdrop {
-  background: #050e16b8;
-}
 .expired h2 {
   margin-top: 0;
 }

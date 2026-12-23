@@ -96,14 +96,14 @@ function order(event: MouseEvent) {
 .repairs {
   margin-bottom: 1em;
   padding: 0.8em 1em;
-  color: #e6efe9;
-  background: linear-gradient(115deg, #183e49, #102c38);
-  border: 1px solid #b99661;
+  color: var(--m-good);
+  background: #0a060473;
+  border: 1px solid var(--m-brass);
   border-radius: 0.5em;
 }
 .sound {
   padding-block: 0.4em;
-  border-color: #548387;
+  border-color: #7d5c2c;
 }
 .survey,
 .rate,
@@ -116,16 +116,14 @@ function order(event: MouseEvent) {
   justify-content: space-between;
 }
 .survey {
-  color: var(--hud-gold);
+  color: var(--m-title);
 }
 svg {
   width: 2.5em;
 }
 h3 {
   flex: 1;
-  font:
-    600 1.15em Georgia,
-    serif;
+  font: 600 1.15em var(--m-serif);
   margin: 0;
 }
 .survey strong {
@@ -133,18 +131,18 @@ h3 {
   white-space: nowrap;
 }
 .sound strong {
-  color: #b6e4cf;
+  color: var(--m-good);
 }
 .gauge {
   margin-top: 0.55em;
   display: flex;
-  background: #041923;
+  background: var(--m-deep);
   border-radius: 2px;
   overflow: hidden;
   height: 0.64em;
 }
 i {
-  background: #83c9be;
+  background: linear-gradient(#a5dcae, #4f9a62);
 }
 i + i {
   background: repeating-linear-gradient(115deg, #f6cb86 0 4px, #ac814a 4px 6px);
@@ -158,20 +156,20 @@ i + i {
 p,
 .quote span {
   font-size: 0.9em;
-  color: #ccdcdb;
+  color: var(--m-dim);
 }
 p {
   margin: 0.55em 0 0;
 }
 .quote strong {
-  color: #ffda98;
+  color: var(--m-title);
 }
 .adjust,
 .actions {
   margin-top: 0.65em;
 }
 input {
-  accent-color: #ffda98;
+  accent-color: var(--m-title);
   flex: 1;
   min-width: 0;
   height: 44px;
@@ -180,11 +178,11 @@ input {
 }
 button {
   font: inherit;
-  color: #ffdfab;
+  color: var(--m-title);
   font-weight: 600;
-  border: 1px solid #be9e6d;
-  background: #12313e;
-  border-radius: 0.35em;
+  border: 1px solid var(--m-brass);
+  background: var(--m-raised);
+  border-radius: 6px;
   min-width: 44px;
   min-height: 44px;
   padding: 0.3em 0.65em;
@@ -196,14 +194,14 @@ button {
 }
 .accept {
   flex: 1;
-  background: #ffda98;
-  color: #102633;
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
 button:enabled:hover {
-  background: #326070;
+  background: var(--m-raised);
 }
 .accept:enabled:hover {
-  background: #ffe9c2;
+  background: var(--m-gold);
 }
 button:disabled {
   opacity: 0.6;

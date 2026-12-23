@@ -329,8 +329,8 @@ function hover(event: PointerEvent) {
   overflow-wrap: anywhere;
   overflow-y: auto;
   padding: 0.6em 0.95em 0.95em;
-  background: var(--night, #0f2230);
-  color: var(--foam, #f3e9d6);
+  background: var(--m-deep);
+  color: var(--foam, var(--m-text));
 }
 .head {
   display: flex;
@@ -344,8 +344,8 @@ h3 {
   align-items: center;
   gap: 0.5em;
   margin: 0;
-  color: var(--brass, #dab075);
-  font: 600 1.25em/1.1 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
+  color: var(--brass, var(--m-brass));
+  font: 600 1.25em/1.1 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, var(--m-serif));
 }
 h3 svg {
   width: 2em;
@@ -356,17 +356,17 @@ button {
   min-height: 44px;
   touch-action: manipulation;
   padding: 0.35em 0.7em;
-  border: 1px solid var(--brass-dim, #b99661);
+  border: 1px solid var(--brass-dim, var(--m-brass));
   border-radius: 0.32em;
   font: inherit;
-  color: var(--foam, #f3e9d6);
-  background: var(--deep, #132b3b);
+  color: var(--foam, var(--m-text));
+  background: var(--m-raised);
   cursor: pointer;
 }
 button:hover,
 button:focus-visible {
-  border-color: var(--brass, #dab075);
-  background: #365764;
+  border-color: var(--brass, var(--m-brass));
+  background: var(--m-raised);
 }
 .scope {
   display: flex;
@@ -380,31 +380,31 @@ button:focus-visible {
   min-height: 44px;
   touch-action: manipulation;
   padding: 0 0.7em;
-  border: 1px solid #51616a;
+  border: 1px solid #7d5c2c;
   border-radius: 0.32em;
   cursor: pointer;
 }
 .scope label:has(input:checked) {
-  border-color: var(--brass, #dab075);
-  background: var(--deep, #132b3b);
+  border-color: var(--brass, var(--m-brass));
+  background: var(--m-raised);
   font-weight: 650;
 }
 .scope label:has(input:focus-visible) {
-  outline: 2px solid var(--brass, #dab075);
+  outline: 2px solid var(--brass, var(--m-brass));
   outline-offset: 2px;
 }
 .scope .off {
-  color: var(--mist, #a9b9c0);
+  color: var(--mist, var(--m-dim));
   cursor: default;
 }
 .summary,
 .note {
   margin: 0.55em 0;
-  color: var(--foam, #f3e9d6);
+  color: var(--foam, var(--m-text));
 }
 .note {
   font-size: 0.9em;
-  color: var(--mist, #a9b9c0);
+  color: var(--mist, var(--m-dim));
 }
 .legend {
   display: flex;
@@ -414,7 +414,7 @@ button:focus-visible {
   padding: 0;
   list-style: none;
   font-size: 0.9em;
-  color: var(--foam, #f3e9d6);
+  color: var(--foam, var(--m-text));
 }
 .legend li {
   display: flex;
@@ -443,20 +443,20 @@ figure.stale {
   touch-action: pan-y;
 }
 .plot:focus-visible {
-  outline: 2px solid var(--brass, #dab075);
+  outline: 2px solid var(--brass, var(--m-brass));
   outline-offset: 2px;
 }
 .grid line,
 .axis {
-  stroke: #31454f;
+  stroke: var(--m-ink);
   stroke-width: 1;
 }
 text {
-  fill: var(--mist, #a9b9c0);
+  fill: var(--mist, var(--m-dim));
   font-size: 12px;
 }
 .end-label {
-  fill: var(--foam, #f3e9d6);
+  fill: var(--foam, var(--m-text));
   font-weight: 650;
 }
 path.buy,
@@ -466,10 +466,10 @@ path.sell {
   stroke-linejoin: round;
 }
 .buy {
-  stroke: var(--brass, #dab075);
+  stroke: var(--brass, var(--m-brass));
 }
 .sell {
-  stroke: var(--tide, #79c6c6);
+  stroke: var(--tide, var(--m-sea));
   stroke-dasharray: 6 4;
 }
 .legend path {
@@ -478,53 +478,53 @@ path.sell {
 }
 .dot {
   stroke-width: 1.5;
-  stroke: var(--foam, #f3e9d6);
+  stroke: var(--foam, var(--m-text));
 }
 .dot.traded {
-  fill: var(--foam, #f3e9d6);
+  fill: var(--foam, var(--m-text));
 }
 .dot.projected {
-  fill: var(--night, #0f2230);
+  fill: var(--night, var(--m-ink));
 }
 .dot.live {
-  fill: var(--night, #0f2230);
-  stroke: var(--brass, #dab075);
+  fill: var(--night, var(--m-ink));
+  stroke: var(--brass, var(--m-brass));
   stroke-width: 2.5;
 }
 .crosshair {
-  stroke: var(--brass, #dab075);
+  stroke: var(--brass, var(--m-brass));
   stroke-width: 1;
 }
 .bar {
-  fill: var(--mist, #a9b9c0);
+  fill: var(--mist, var(--m-dim));
 }
 .event-band {
-  fill: var(--brass, #dab075);
+  fill: var(--brass, var(--m-brass));
   fill-opacity: 0.1;
 }
 .legend .event-band {
   fill-opacity: 0.35;
-  stroke: var(--brass, #dab075);
+  stroke: var(--brass, var(--m-brass));
 }
 .event-edge {
-  stroke: var(--brass, #dab075);
+  stroke: var(--brass, var(--m-brass));
   stroke-width: 1;
   stroke-dasharray: 2 3;
 }
 .event-number {
-  fill: var(--brass, #dab075);
+  fill: var(--brass, var(--m-brass));
   font-weight: 700;
 }
 .events h4 {
   margin: 0.6em 0 0.2em;
-  color: var(--brass, #dab075);
-  font: 600 1em/1.2 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
+  color: var(--brass, var(--m-brass));
+  font: 600 1em/1.2 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, var(--m-serif));
 }
 .events ol {
   margin: 0;
   padding: 0;
   list-style: none;
-  color: var(--foam, #f3e9d6);
+  color: var(--foam, var(--m-text));
 }
 .events li {
   padding: 0.15em 0;
@@ -532,11 +532,11 @@ path.sell {
 figcaption {
   min-height: 1.4em;
   margin-top: 0.3em;
-  color: var(--foam, #f3e9d6);
+  color: var(--foam, var(--m-text));
 }
 .table summary {
   cursor: pointer;
-  color: var(--brass, #dab075);
+  color: var(--brass, var(--m-brass));
 }
 table {
   width: 100%;
@@ -548,7 +548,7 @@ th,
 td {
   padding: 0.25em 0.5em;
   text-align: right;
-  border-bottom: 1px solid #31454f;
+  border-bottom: 1px solid var(--m-shade);
 }
 th:first-child,
 td:first-child,
@@ -575,11 +575,11 @@ td:nth-child(2) {
   touch-action: manipulation;
 }
 .history :focus-visible {
-  outline: 2px solid var(--brass, #dab075);
+  outline: 2px solid var(--brass, var(--m-brass));
   outline-offset: 2px;
 }
 .scope input {
-  accent-color: var(--brass, #dab075);
+  accent-color: var(--brass, var(--m-brass));
   font-size: max(16px, 1em);
 }
 @container market (max-width: 36em) or (max-height: 26em) {
@@ -613,8 +613,8 @@ td:nth-child(2) {
     border-radius: 0 0.4em 0.4em 0;
   }
   .scope label:has(input:checked) {
-    background: var(--brass, #dab075);
-    color: var(--night, #0f2230);
+    background: var(--brass, var(--m-brass));
+    color: var(--night, var(--m-ink));
   }
   .scope input {
     margin: 0;
