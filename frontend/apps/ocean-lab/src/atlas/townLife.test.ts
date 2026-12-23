@@ -3,7 +3,7 @@ import type { Vec2 } from '@aos/contracts';
 import { Masonry } from '../port/masonry';
 import { moments, portMoment } from './portMoments';
 import { ports } from './geography';
-import { harbourLife, type QuayStage } from './quayLife';
+import { dressStretch, harbourLife, type QuayStage } from './quayLife';
 import { act, Cast, craft, Glows, person, squareRigger } from './townLife';
 import { styles } from './townStyles';
 
@@ -84,6 +84,32 @@ it('fills the same quay in the same way from every tile, and floats every boat',
   // Low keeps a crowd worth looking at.
   expect(a.quads[0]!).toBeGreaterThan(a.quads[2]! * 0.2);
   expect(a.quads[2]!).toBeLessThan(34000);
+});
+
+it('dresses an outer quay with people on the stones, boats afloat and stairs left clear of them', () => {
+  const stage = flat({ x: 0, z: 0 });
+  let clear = 0;
+  for (let i = 0; i < 120; i++) {
+    const boats = () => stage.cast.pack().colors.filter((c, k) => k % 4 === 3 && c === act.moored).length;
+    const quads = stage.m.quads,
+      before = boats();
+    dressStretch(
+      stage,
+      { rank: 1, country: 'IT', style: 'venetian' },
+      { x: 8 * i, z: 0, nx: 0, nz: 1, length: 8 },
+      i % 3 === 0,
+    );
+    expect(stage.m.quads).toBeGreaterThan(quads);
+    if (i % 3 && boats() === before) clear++;
+  }
+  expect(clear).toBeGreaterThan(4);
+  const { anchors, colors } = stage.cast.pack();
+  for (let i = 0; i < anchors.length; i += 4) {
+    const role = colors[i + 3]!;
+    if (role === act.moored) expect(anchors[i + 2]).toBeLessThan(-5);
+    else expect(anchors[i + 1]).toBeGreaterThan(1.3);
+  }
+  expect(stage.lamps.length).toBeGreaterThan(8);
 });
 
 it('gives each great port a scene of its own', () => {
