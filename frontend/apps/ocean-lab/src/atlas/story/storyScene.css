@@ -1,8 +1,6 @@
 .scene {
   --sheet-width: 62rem;
-  --sheet:
-    radial-gradient(120% 120% at 50% 50%, transparent 62%, #6e4a1c52),
-    var(--m-paper-tile, none) #ecdcb8;
+  --sheet: radial-gradient(120% 120% at 50% 50%, transparent 62%, #6e4a1c52), var(--m-paper-tile, none) #ecdcb8;
   --ink: #2a1c10;
   --soft: #5b452c;
   --wax: #8c2716;

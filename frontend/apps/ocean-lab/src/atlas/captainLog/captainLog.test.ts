@@ -204,7 +204,9 @@ describe('useCaptainLog', () => {
   const mount = (online: boolean, store = memoryStore()) => {
     const scope = effectScope();
     unmount = () => scope.stop();
-    return scope.run(() => useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef(), story: () => 3 }))!;
+    return scope.run(() =>
+      useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef(), story: () => 3 }),
+    )!;
   };
   const answers: LogNews[] = [];
   const fetched = vi.fn(() => Promise.resolve(Response.json(answers.shift() ?? whole)));

@@ -7,7 +7,7 @@ Things that happen to a captain, decisions that stay made, and places worth the 
 - **Sights.** All 70 places of note and 32 landmarks have something to say to a ship that stops. Eleven coasts reward a captain who has stopped at every one.
 - **The ship.** Stories and coasts leave figureheads, sail emblems, lantern glass, hull trim, pennants and names. They are worn, never sold.
 
-Nothing interrupts. An offer at sea is a wax seal on the water and one line under the sails. On the quay it is somebody waiting beside the harbour notes. Neither appears during a fight, a chase or a berthing. Opening one at sea heaves the ship to.
+Nothing interrupts. An offer at sea is a wax seal on the water and one line beside the helm. On the quay it is somebody waiting beside the harbour notes. Neither appears during a fight, a chase or a berthing. Opening one at sea heaves the ship to.
 
 ## Data
 
@@ -84,7 +84,7 @@ A choice is one transaction. It locks fleet standing first when the choice can m
 
 Six slots: figurehead, sails, lanterns, trim, pennant and name. Six codes such as `2.3.1.3.2.7` say what a ship wears; 0 is the yard's own work. They travel in the roster entry, so every captain in sight sees them.
 
-Nothing here adds a draw call, a texture or a shader program, on any preset. Trim, emblems, pennants and lantern light are uniforms and patterns of the [livery shader](../frontend/packages/ships/src/livery.ts). Eight figureheads and the name board are a few hundred triangles that [`carving.ts`](../frontend/packages/ships/src/carving.ts) joins to the close and medium hull meshes.
+Nothing here adds a draw call, a texture or a shader program, on any preset. Trim, emblems, pennants and lantern light are uniforms and patterns of the [livery shader](../frontend/packages/ships/src/livery.ts). A figurehead and the name board are one to two and a half thousand triangles that [`carving.ts`](../frontend/packages/ships/src/carving.ts) joins to the close and medium hull meshes.
 
 Capture shots take `&dress=2.3.1.3.2.7`.
 
