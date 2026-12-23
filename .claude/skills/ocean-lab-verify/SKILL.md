@@ -228,9 +228,9 @@ resume only the missing checks. Investigate failures individually and report any
 - `journeys-kraken.spec.ts` (`the Kraken breaks the surface…`) and `journeys-battle.spec.ts` (`phone
   captain turns, fires…`): the same night both ran out of their whole-test limits (180 s and 300 s)
   twice, in a screenshot or a stepped frame. At load 18–30 all seven of their tests passed first time.
-- `journeys-products.spec.ts`: its reload runs under Playwright's fake clock. On 2026-12-23 the loading screen
-  outlasted the 300 s limit twice at load 20 and took 107 s once at load 10. Four reloads without that
-  clock, with and without the seeded market book, took 14–24 s.
+- `journeys-products.spec.ts`: failed four of four attempts on 2026-12-23 and 24, at load 10–20: twice its reload
+  outlasted the test's limit, twice the chart missed a 5 s wait after **M**. It runs under Playwright's fake
+  clock. The same reload in a probe took 25 s once and 107 s once; the cause is not known.
 - `journeys-famine.spec.ts`: expects the tavern's report to read "just now" after the walk back aboard. A
   slow walk makes it "2 min ago".
 - `online.spec.ts`: `one account sails two captains in two tabs at once`. At load 15–16 both tabs'
