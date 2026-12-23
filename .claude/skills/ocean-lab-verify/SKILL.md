@@ -72,6 +72,9 @@ starting labs.
   beat the compose file's `name: aos` and `.docker/.env`. When a coordinator hands out ports, set both.
 - Keep the same `COMPOSE_PROJECT_NAME` for every command of the session. Without it a later command
   derives another name and starts a second lab.
+- The scripts derive this checkout's project name. A `docker compose` or `make` command typed by hand does
+  not: without `COMPOSE_PROJECT_NAME` (or `-p`) it uses `aos`, the main checkout's stack, and a probe then
+  tests that checkout's code. Run one-off probes through `$S/lab-eval.sh`, or name the project.
 - `make` starts the lab with `--no-recreate`, so a different `LAB_PORT` never moves a running lab:
   `down.sh` first.
 - Each project has its own network, so its e2e runner reaches its own `ocean-lab`; the health check
