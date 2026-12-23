@@ -161,10 +161,11 @@ final class OutpostService
             throw new MarketRefusal('price_changed', 'The price moved beyond your limit. Check the new quote.', extra: ['units' => $units, 'total' => $total, 'minTotal' => $this->rules->limit($total, false)]);
         }
         $counterparty = 'outpost:'.$outpost['id'];
+        $cost = CostBasis::share($this->captains->costs($state->id)['hold'][$good] ?? null, $aboard, $units);
         $effects = new Effects(
             purseDeltaMinor: $total,
             cargoDeltas: ['hold' => [$good => -$units]],
-            receipt: ['outpostId' => $outpost['id'], 'outpostName' => $outpost['name'], ...$sale, 'total' => $total, 'stockAfter' => $stock + $units],
+            receipt: ['outpostId' => $outpost['id'], 'outpostName' => $outpost['name'], ...$sale, 'total' => $total, 'stockAfter' => $stock + $units, 'profit' => null === $cost ? null : $total - $cost],
             ledger: [LedgerLine::silver($total, $counterparty), new LedgerLine('hold', $good, -$units, $counterparty)],
         );
         $at = \DateTimeImmutable::createFromFormat('U.v', \sprintf('%d.%03d', intdiv($now, 1000), $now % 1000), new \DateTimeZone('UTC'));

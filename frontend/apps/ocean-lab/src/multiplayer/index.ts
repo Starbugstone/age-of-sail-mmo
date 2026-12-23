@@ -80,6 +80,8 @@ export interface MultiplayerHost {
   readonly origin?: Vec2;
   onWind?(wind: PlanWind): void;
   town?(): TownOrder | undefined;
+  look?(): boolean;
+  onLog?(reply: { log?: unknown }): void;
   onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
   onStanding?(standing: unknown, toll?: unknown): void;
   onSea?(sea: SeaState, at: number): void;
@@ -159,6 +161,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     {
       transport: fetchTransport(),
       town: () => host.town?.(),
+      look: () => host.look?.() ?? false,
       now: () => performance.now(),
       setTimer: (fn, ms) => window.setTimeout(fn, ms),
       clearTimer: (handle) => window.clearTimeout(handle as number),
@@ -218,6 +221,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     }),
     client.onRoster((entries: RosterEntry[], serverNow: number, reply) => {
       host.onTown?.(reply.town, entries);
+      host.onLog?.(reply);
       if (reply.standing !== undefined) host.onStanding?.(reply.standing, reply.toll);
       if (reply.sea) host.onSea?.(reply.sea, reply.serverTimeMs);
       host.onKraken?.(reply.kraken, reply.serverTimeMs, client.ownPlan ?? reply.plan);

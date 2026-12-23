@@ -122,6 +122,12 @@ final class RateLimits
         $this->consume('chart_pins', 'user:'.$userId);
     }
 
+    /** Bringing the captain's log up to date. */
+    public function captainLog(int $userId): void
+    {
+        $this->consume('captain_log', 'user:'.$userId);
+    }
+
     /** New guest sessions per client address. */
     public function guestSession(?string $ip): void
     {

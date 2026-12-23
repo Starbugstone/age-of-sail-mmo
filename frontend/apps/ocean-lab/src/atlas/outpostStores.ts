@@ -4,6 +4,7 @@ import tuning from '@shared/data/economy/coastal-markets.json';
 import {
   goodsById,
   costAfter,
+  costShare,
   quote,
   soloInventory,
   soloTradeKey,
@@ -11,6 +12,7 @@ import {
   type Receipt,
   type Saved,
 } from './markets';
+import { noteDeed } from './captainLog/soloLog';
 import { read } from './marketRequest';
 import { eaten, leanStock, outpostLines, outposts, storeState, type Outpost, type OutpostState } from './outposts';
 import { since } from './marketBook';
@@ -64,11 +66,13 @@ export function soloOutpost(
     }
     if (total < minTotal) throw Error('The price moved beyond your limit. Check the new quote.');
     save.cost ??= { hold: {}, entrepot: {} };
+    const paid = costShare(save.cost.hold[good] ?? null, aboard, units);
     save.cost.hold[good] = costAfter(save.cost.hold[good] ?? null, aboard, -units);
     save.hold[good] = aboard - units;
     save.purse += total;
     (save.outposts ??= {})[outpost.id + '/' + good] = { units: stock + units, tick: tickOf(now) };
     store.setItem(soloTradeKey, JSON.stringify(save));
+    noteDeed(store, { type: 'outpost', id: outpost.id, good, profit: paid === null ? null : total - paid }, now);
     receipt = { total };
   }
   const saved = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null)?.outposts;
