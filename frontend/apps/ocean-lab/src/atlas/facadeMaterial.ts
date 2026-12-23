@@ -147,7 +147,7 @@ const glsl = {
       if(coat>131.5 && coat<132.5) art.a*=.6;
       baseColor.rgb=mix(baseColor.rgb,art.rgb*(.86+.14*baseColor.g),art.a);
       // Stains and shutters grey a wall seen from the sea. The pigment is laid on stronger for it.
-      baseColor.rgb=max(vec3(0.),mix(vec3(dot(baseColor.rgb,vec3(.3,.59,.11))),baseColor.rgb,1.2)*1.08);
+      baseColor.rgb=max(vec3(0.),1.296*baseColor.rgb-dot(baseColor.rgb,vec3(.0648,.1274,.0238)));
       // One answer for the whole draw, so that daylight never pays for the second picture.
       if(facadeNight.x>.02){
         float lamp=texture(facadeLights,vec3(bayUV.xy,layer)).r;
@@ -157,7 +157,8 @@ const glsl = {
       }
     }
     // Lanterns and open doors warm the foot of every wall along the street.
-    facadeFoot=exp(-max(0.,street)*.18);
+    facadeFoot=clamp(1.-.07*street,0.,1.);
+    facadeFoot*=facadeFoot;
     facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*facadeFoot;
   `,
 };

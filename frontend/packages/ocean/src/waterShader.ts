@@ -608,7 +608,9 @@ ${surfFragmentLiteGLSL}
   float nv=dot(N,view);
   float variance=.004+.018*breeze+.034*breeze*unresolvedFace;
   float facing=clamp(.5*(nv+sqrt(nv*nv+variance)),0.,1.);
-  float fresnel=.04+.83*pow(1.-facing,4.2);
+  // Within .003 of the power 4.2, which integrated graphics work out slowly.
+  float away=1.-facing,away2=away*away;
+  float fresnel=.04+.83*away2*away2*(.8+.2*away);
   // Keep the unresolved water return at grazing angles as the view opens out.
   fresnel*=1.-.17*smoothstep(110.,780.,dist)*unresolvedFace;
   #ifdef WATER_MEDIUM
@@ -712,7 +714,7 @@ ${bedLiteGLSL}
   // Retain the broad cloud reflection from the vertices but turn the sky
   // gradient on each gravity-capillary facet, especially at grazing angles.
   vec3 reflected=skyPacket;
-  vec3 skyNormal=normalize(mix(waveN,N,.81));
+  vec3 skyNormal=mix(waveN,N,.81);
   vec3 mirror=reflect(-view,skyNormal);
   float cloudFill=smoothstep(.72,.93,overcast);
   vec3 fineSky=skyAir(hazeColor,max(0.,mirror.y))*(1.-.35*overcast);
@@ -828,22 +830,17 @@ ${stillFragmentGLSL}
       float glitter=.060*a2/(denom*denom+.000003);
       vec3 gleam=solar?mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk):vec3(.51,.68,.94);
       float sparks=0.;
-      #ifndef WATER_LOW
+      #ifdef WATER_HIGH
       fine=max(fine,0.);
       float pin=.001+.24*a2+.46*aa;
       float rolloff=1.-fine*fine+pin;
-      #ifdef WATER_MEDIUM
-      float powerFine=.006*windSea*day*nearWater;
-      #else
-      float powerFine=.012*(1.-grazingFootprint);
-      #endif
-      sparks=powerFine*pin/(rolloff*rolloff);
+      sparks=.012*(1.-grazingFootprint)*pin/(rolloff*rolloff);
       #endif
       float glint=(glitter/(1.+.44*glitter)+sparks/(1.+.66*sparks))*(.51+.58*fresnel)*sunVisible*power;
-      // The backs of the travelling swell and the aerated wake interrupt the path of light.
-      glint*=(1.+.55*breezeLook*(1.3*smoothstep(-.10,.10,facet)-.8))*(1.-.80*breezeLook*min(1.,1.3*wake.b+wake.r));
-      // Sunlight gathers on the faces of the chop.
-      float gather=.40*chop.b+.34*longRipple.r+.26*field.b;
+      // The aerated wake interrupts the path of light.
+      glint*=1.-.80*breezeLook*min(1.,1.3*wake.b+wake.r);
+      // Sunlight gathers on the faces of the chop and leaves the backs of the swell.
+      float gather=.40*chop.b+.34*longRipple.r+.26*field.b+.30*breezeLook*facet;
       float gathering=day*(1.-.6*distant);
       #ifndef WATER_LOW
       gather+=.34*nearWater*(smallRipple.b-.5);
