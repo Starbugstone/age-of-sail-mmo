@@ -1599,7 +1599,7 @@ onBeforeUnmount(() => {
   justify-content: center;
   flex-wrap: wrap;
 }
-.berth button {
+.berth button:where(:not(.pin-toggle)) {
   min-height: 44px;
 }
 .berth .fitted {
@@ -1947,7 +1947,7 @@ button:where(:not(.action-slot, .clear)) {
 .sailing:not(.compact) .orders button:is(:first-child) .m-key {
   z-index: 1;
 }
-button.gold.gold,
+button.gold,
 button:where(:not(.action-slot, .clear)):active,
 button:where(:not(.action-slot, .clear))[aria-pressed='true'],
 .sailing:not(.compact) .orders button:is(:active, [aria-pressed='true']) {

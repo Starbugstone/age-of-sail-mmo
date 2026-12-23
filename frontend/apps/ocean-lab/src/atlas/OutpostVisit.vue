@@ -527,7 +527,7 @@ const status = computed(
   color: var(--terra-ink);
 }
 /* On a phone it is the game's own sheet (mobileProposal.css), at its full size. */
-.sailing.compact dialog.outpost-visit:not(.book) {
+.compact .outpost-visit {
   width: calc(var(--safe-width) - 16px);
   height: calc(var(--safe-height) - 16px);
   max-height: none;

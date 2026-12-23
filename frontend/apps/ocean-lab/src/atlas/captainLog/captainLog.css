@@ -1,6 +1,5 @@
 /* A book on the wooden desk: colours and faces come from the interface's tokens where they are set. */
 .captain-log {
-  --sheet-width: 66rem;
   --ink: #2a1c10;
   --soft: #5b452c;
   --wax: #8c2716;
@@ -8,7 +7,7 @@
   --serif: var(--m-serif, Georgia, serif);
   pointer-events: auto;
   box-sizing: border-box;
-  width: min(66rem, var(--safe-width, 100dvw) - 1.5rem);
+  width: min(66rem, var(--safe-width, 100dvw) - 1rem);
   max-width: none;
   height: min(48rem, var(--safe-height, 100dvh) - 1.5rem);
   max-height: none;
@@ -56,8 +55,6 @@ h2 {
     linear-gradient(90deg, transparent 15.8rem, #6e4a1c40 17.4rem, #fff6da66 17.7rem, transparent 19rem),
     radial-gradient(120% 120% at 50% 50%, transparent 62%, #6e4a1c52),
     var(--m-paper-tile, none) #e9d9b5;
-  /* On the page itself: a phone's shared sheet style sets light type on the window. */
-  color: var(--ink);
 }
 .kicker {
   color: var(--soft);
