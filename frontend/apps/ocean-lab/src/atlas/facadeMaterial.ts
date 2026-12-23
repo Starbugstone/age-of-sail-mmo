@@ -126,6 +126,8 @@ const glsl = {
       }
       vec4 art=texture(facadePaint,vec3(bayUV.xy,layer));
       baseColor.rgb=mix(baseColor.rgb,art.rgb*(.86+.14*baseColor.g),art.a);
+      // Stains and shutters grey a wall seen from the sea. The pigment is laid on stronger for it.
+      baseColor.rgb=max(vec3(0.),mix(vec3(dot(baseColor.rgb,vec3(.3,.59,.11))),baseColor.rgb,1.2)*1.08);
       if(lit>.01){
         float lamp=texture(facadeLights,vec3(bayUV.xy,layer)).r;
         // Far off a window is smaller than a pixel, and still the brightest thing in it.

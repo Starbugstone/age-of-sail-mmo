@@ -156,7 +156,8 @@ const vertexSource = `precision highp float;
       right=way; up=normalize(cross(way,toEye));
       float t=corner.x*.5+.5;
       p+=way*size*t; span=vec2(0.,size*(.006+.045*t)); at=vec2(t,corner.y);
-      strength*=night*haze*(1.+2.5*pow(max(0.,dot(way,toEye/range)),12.));
+      // Seen end on the shaft would stand in the sky like a pillar.
+      strength*=.6*night*night*haze*(1.-.85*pow(max(0.,dot(way,toEye/range)),4.));
       tint=vec3(1.,.84,.56);
     } else if(kind<5.5){
       float since=fract(now/31.+.31-phase)*31.; age=since/7.;
