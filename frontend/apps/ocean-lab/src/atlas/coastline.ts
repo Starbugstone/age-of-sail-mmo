@@ -227,6 +227,7 @@ export function createCoastline(
       if (tile && rebase) tile.mesh.position.set(tile.center.x - origin.x, 0, tile.center.z - origin.z);
       return !!tile && distance(p, tile.center) < radius;
     },
+    settled: materials.relieved,
     isHillside: (mesh: AbstractMesh) => mesh === tile?.mesh,
     dispose() {
       worker.terminate();

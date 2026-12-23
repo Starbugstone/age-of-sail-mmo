@@ -1679,7 +1679,7 @@ export async function sail(
           rig,
           shot,
           frame,
-          loaded: () => ready && terrainBuilt,
+          loaded: () => ready && terrainBuilt && coast.settled(),
           scaling: () => renderScale(quality),
           resetMotion() {
             ship.resetMotion();

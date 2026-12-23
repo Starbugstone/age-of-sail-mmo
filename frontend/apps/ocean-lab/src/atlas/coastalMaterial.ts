@@ -584,6 +584,8 @@ export function coastalMaterials(scene: Scene, origin: Vec2, light: EnvironmentS
       // Cliffs are seen at a slant from the deck.
       cliff.anisotropicFilteringLevel = q === 'high' ? 4 : 1;
     },
+    /** The relief has faded in over the plain shape of the hills. */
+    relieved: () => ground.form.share >= 1,
     /** The season decides how green the open ground is, the clock how the crowns sway. */
     setTime(utcMs: number, swaySec: number) {
       ground.green = springGreen(utcMs);
