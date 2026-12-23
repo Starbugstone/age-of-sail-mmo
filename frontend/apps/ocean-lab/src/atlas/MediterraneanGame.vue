@@ -472,8 +472,8 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
     approach?.cancel();
     const drift = matchMedia('(prefers-reduced-motion: reduce)').matches
       ? undefined
-      : canvas.animate([{ transform: 'none' }, { transform: 'scale(1.09)' }], {
-          duration: 4000,
+      : canvas.animate([{ transform: 'none' }, { transform: 'scale(1.16)' }], {
+          duration: 9000,
           easing: 'cubic-bezier(.2,.5,.5,1)',
           fill: 'forwards',
         });

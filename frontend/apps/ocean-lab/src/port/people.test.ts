@@ -18,17 +18,18 @@ describe('quayside figures', () => {
   });
   afterEach(() => scene.getEngine().dispose());
 
-  const regional = (['sunni', 'greek'] as const).flatMap((faith) =>
-    townsfolk.map((_, i) => ({ ...dressOf(i, faith), variant: `${faith} ${i}` })),
-  );
-  const outfits: (Omit<Dress, 'variant'> & { variant: number | string })[] = [
-    ...townsfolk,
-    ...Object.values(stallholders),
-    ...regional,
+  const outfits: [string, Dress][] = [
+    ...[...townsfolk, ...Object.values(stallholders)].map((dress): [string, Dress] => [
+      `outfit ${dress.variant}`,
+      dress,
+    ]),
+    ...(['sunni', 'greek'] as const).flatMap((faith) =>
+      townsfolk.map((_, i): [string, Dress] => [`${faith} outfit ${i}`, dressOf(i, faith)]),
+    ),
   ];
-  it.each(outfits)('builds $variant with valid faces, indices and joint weights', (outfit) => {
+  it.each(outfits)('builds %s with valid faces, indices and joint weights', (name, outfit) => {
     const rig = figureRig(scene, outfit.build);
-    const data = townsperson(outfit as Dress, rig);
+    const data = townsperson(outfit, rig);
     const p = data.positions!,
       n = data.normals!,
       weights = data.matricesWeights!,
@@ -61,8 +62,8 @@ describe('quayside figures', () => {
     expect(maxY).toBeLessThan(chin + (outfit.load ? 0.75 : outfit.hat === 'turban' ? 0.36 : 0.3));
     expect(maxWidth * 2).toBeGreaterThan(0.46);
     expect(maxWidth * 2).toBeLessThan(outfit.skirt || outfit.load ? 1 : 0.72);
-    if (outfit.variant === 0) {
-      const second = townsperson({ ...outfit } as Dress, rig);
+    if (name === 'outfit 0') {
+      const second = townsperson({ ...outfit }, rig);
       expect(second.positions).toEqual(p);
       expect(second.colors).toEqual(data.colors);
     }

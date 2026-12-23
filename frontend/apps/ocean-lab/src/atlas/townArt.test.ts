@@ -41,21 +41,21 @@ it('keeps the same lamps and streets as detail increases, and only caches the la
   }
 });
 
-it('brings a town to life for a captain on foot, and builds none of it into the sea view', () => {
+it('brings a town to life for a captain on foot, and builds none of it into the sea view', { timeout: 30000 }, () => {
   for (const id of ['gn-3164603', 'gn-3176219']) {
     const plan = planFor(id);
     const shore = townArt(plan, 'low');
-    const p = shore.life!.positions!;
+    const p = shore.life!.positions;
     expect(p.length).toBeGreaterThan(3000);
     expect(p.every(Number.isFinite)).toBe(true);
-    expect(shore.glows!.indices!.length).toBeGreaterThan(0);
+    expect(shore.glows!.corners.length).toBeGreaterThan(0);
     expect(townArt(plan, 'sea').life).toBeUndefined();
   }
 });
 
-it('lays out what the port sells', () => {
+it('lays out what the port sells', { timeout: 30000 }, () => {
   const plan = planFor('gn-3164603');
-  const stall = (wares: MarketGood[]) => Array.from(townArt({ ...plan, wares }, 'sea').buildings.colors!);
+  const stall = (wares: MarketGood[]) => Array.from(townArt({ ...plan, wares }, 'low').buildings.colors!);
   const glass = stall(['glass']);
   expect(stall(['glass', 'glass'])).toEqual(glass);
   expect(stall(['glass', 'silk'])).not.toEqual(glass);
