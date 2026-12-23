@@ -24,12 +24,19 @@ function measure(a: ScreenPoint, b: ScreenPoint): { midpoint: ScreenPoint; dista
   };
 }
 
+/** A fingertip rolls as it presses. A mouse does not. */
+const SLOP_PX = { touch: 11, other: 6 };
+
 /** Tracks a canvas gesture until all its pointers have left. */
 export class PointerGesture {
   private readonly contacts = new Map<number, ScreenPoint>();
   private firstTouch = false;
   private pinched = false;
   private dragOrigin: ScreenPoint | null = null;
+
+  private get slop() {
+    return this.firstTouch ? SLOP_PX.touch : SLOP_PX.other;
+  }
 
   start(event: PointerStart): 'press' | 'pinch' | undefined {
     if (event.button !== 0 || this.contacts.has(event.pointerId)) return;
@@ -65,14 +72,15 @@ export class PointerGesture {
     const origin = this.dragOrigin ?? previous;
     const dx = current.x - origin.x;
     const dy = current.y - origin.y;
-    if (this.dragOrigin && Math.hypot(dx, dy) < 6) return;
+    if (this.dragOrigin && Math.hypot(dx, dy) < this.slop) return;
     this.dragOrigin = null;
     return { kind: 'drag', dx, dy };
   }
 
   end(event: PointerSample, cancelled: boolean): 'tap' | 'drag' | 'cancel' | undefined {
     if (!this.contacts.delete(event.pointerId) || this.contacts.size > 0) return;
-    const tap = this.dragOrigin && Math.hypot(event.clientX - this.dragOrigin.x, event.clientY - this.dragOrigin.y) < 6;
+    const tap =
+      this.dragOrigin && Math.hypot(event.clientX - this.dragOrigin.x, event.clientY - this.dragOrigin.y) < this.slop;
     const result = cancelled || this.pinched ? 'cancel' : tap ? 'tap' : 'drag';
     this.pinched = false;
     this.dragOrigin = null;

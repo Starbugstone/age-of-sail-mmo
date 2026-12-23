@@ -17,6 +17,8 @@ export interface HeardSea {
   readonly pos: Vec2;
   readonly local: Vec2;
   readonly apparent: { readonly relRad: number; readonly speedMs: number };
+  /** A gust heard before it is felt. */
+  readonly windGain: number;
   readonly speedMs: number;
   readonly sailFill: number;
   readonly seaState: SeaStateId;
@@ -73,7 +75,7 @@ export function createSeaSound(audio: SeaAudio, wildlife: Pick<WildlifeView, 'bo
       hearBoils(wildlife.boils, s.local.x, s.local.z, boil);
       const gulls = wildlife.companyGulls;
       c.town = s.town;
-      c.apparentWindMs = s.apparent.speedMs;
+      c.apparentWindMs = s.apparent.speedMs * s.windGain;
       c.apparentWindRelRad = s.apparent.relRad;
       c.speedMs = s.speedMs;
       c.sailFill = s.sailFill;

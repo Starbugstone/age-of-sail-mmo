@@ -4,6 +4,62 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Hero ships on 23 December 2026
+
+Production demo builds of `6aa9f6f0` (before) and the branch with the [hero ship pass](provenance/ships.md) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The builds take turns, each window lasting 6 seconds after 10 seconds of settling. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per window. Other work was running on the machine, so rows can be compared only across.
+
+| View    | GPU, preset and window     | Commit after |            Before, ms |             After, ms |
+| ------- | -------------------------- | ------------ | --------------------: | --------------------: |
+| Venice  | Intel, Medium, 1920 × 1080 | `a8cbf0ce`   | 35.06 / 34.15 / 35.67 | 35.53 / 35.45 / 36.47 |
+| Sailing | Intel, Medium, 1920 × 1080 | `a8cbf0ce`   | 35.53 / 35.30 / 36.61 | 36.69 / 36.76 / 37.53 |
+| Venice  | Intel, Low, 1280 × 720     | `a8cbf0ce`   |    9.37 / 9.19 / 9.43 |   9.45 / 9.45 / 10.01 |
+| Sailing | Intel, Low, 1280 × 720     | `a8cbf0ce`   |    9.11 / 9.06 / 9.35 |    9.29 / 9.29 / 9.52 |
+| Venice  | RTX, High, 1920 × 1080     | `7bd3c591`   |                  2.70 |                  3.08 |
+| Sailing | RTX, High, 1920 × 1080     | `7bd3c591`   |                  3.59 |                  4.08 |
+| Venice  | RTX, High, 1920 × 1080     | `a8cbf0ce`   |                  2.66 |                  2.88 |
+| Sailing | RTX, High, 1920 × 1080     | `a8cbf0ce`   |                  3.16 |                  3.28 |
+
+Low draws the 3D view at 853 × 480 in that window. The third Intel figure and the last two RTX rows come from a later run with one window per build. Medium costs 0.5 to 1.5 ms more, Low 0.1 to 0.6 ms, and High 0.1 to 0.2 ms after the change described below. CPU p50 moved both ways by up to 1.2 ms between single windows, which is within the noise of that hour, so a small CPU cost cannot be ruled out.
+
+The first version worked out the shade of every sail, mast and shroud in each pixel and cost Medium 4.5 to 6 ms. Drawing the rig's outline along the sun into one small texture and reading it once per pixel removed most of that. Cloth wear, cloth relief and timber weather are painted once into three textures for the same reason.
+
+Two later commits drop shader terms that change nothing visible: light through cloth on the hull, and highlights on canvas. With the first of them, the ship alone at 1920 × 1080 on Intel fell from 5.72–6.01 ms to 5.42–5.55 ms, against 4.68–4.94 ms for the old ship. The second was not timed, and neither has been timed in the full game. These are short windows on one machine and do not prove sustained play or phone performance.
+
+## From input to the first changed frame on 23 December 2026
+
+Production builds of `6aa9f6f0` with only the timing hook added (before) and `bb65e38a` (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High, one page after the other in one browser. The time runs from the event's own time stamp to the first frame that shows the order: the blade, the canvas, the view or the open window. Median of six inputs, four for windows and two for docking. The phone is an emulated 390 × 844 touch screen on the same computer. Other work was running on the machine.
+
+| Order                                   | Desktop before | Desktop after | Phone before | Phone after |
+| --------------------------------------- | -------------: | ------------: | -----------: | ----------: |
+| Helm: the rudder moves                  |          26 ms |         14 ms |       115 ms |      118 ms |
+| Sail: the canvas moves                  |          21 ms |         26 ms |        55 ms |       67 ms |
+| Sail: the reading changes               |         139 ms |         23 ms |       176 ms |       49 ms |
+| Drag: the view turns                    |          36 ms |         41 ms |        26 ms |       32 ms |
+| Drag: the view has made 90% of the turn |        1256 ms |        121 ms |      1234 ms |      112 ms |
+| Wheel: the view comes closer            |          29 ms |         27 ms |            – |           – |
+| Market opens                            |         106 ms |         26 ms |       139 ms |       86 ms |
+| Chart opens                             |         281 ms |        269 ms |       141 ms |      176 ms |
+| Chart closes                            |          31 ms |         32 ms |        16 ms |       33 ms |
+| Dock: first answer                      |         133 ms |         97 ms |       145 ms |      146 ms |
+
+On the desktop the rudder went from the fourth frame after the key to the first. On the phone it was already the first frame. Differences of 10 ms or so are within what this busy machine does by itself. The chart still opens over the 100 ms target, and docking does on the phone. The longest pause of the page is 245 ms for the chart, 423 ms for the market on the phone and 220 ms on the desktop.
+
+## Taps and seconds round the main loops on 23 December 2026
+
+Production builds of `6aa9f6f0` (before) and `bb65e38a` with [orders in one tap](navigation-and-hud.md) (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High. A script plays each loop with real clicks or touches and counts them. The time runs from the first tap until the next screen can be used. Other work was running on the machine, so differences under half a second mean nothing.
+
+| Loop                                          | Desktop before | Desktop after | Phone before  | Phone after   |
+| --------------------------------------------- | -------------- | ------------- | ------------- | ------------- |
+| On foot at the quay to the market open        | 1 tap, 5.5 s   | 2 taps, 0.6 s | 1 tap, 5.4 s  | 2 taps, 0.7 s |
+| At the quay by ship to the market open        | 2 taps, 6.0 s  | 1 tap, 0.4 s  | 2 taps, 5.6 s | 1 tap, 0.2 s  |
+| That market back to sea                       | 3 taps, 5.8 s  | 2 taps, 0.7 s | 3 taps, 5.6 s | 2 taps, 0.6 s |
+| The market in town back to sea                | 3 taps, 5.8 s  | 4 taps, 0.9 s | 3 taps, 5.7 s | 4 taps, 0.9 s |
+| 10 kn under full sail to on foot in Venice    | 3 taps, 13.5 s | 1 tap, 13.7 s | 3 taps, 13.5 s | 1 tap, 13.9 s |
+| 10 kn under full sail to nets out on a bank   | 4 taps, 13.5 s | 1 tap, 13.3 s | 4 taps, 13.5 s | 1 tap, 13.2 s |
+| Dock button to on foot in Venice, second pair | 1 tap, 2.4 s   | 1 tap, 2.0 s  | 1 tap, 1.7 s  | 1 tap, 1.8 s  |
+
+Stopping takes as long as it did because the ship loses her way under the same rules. In town the second tap, on **Go straight there**, is optional: the walk is still there. These builds came before the [quay built in slices](client.md#loading), which shortens the pause on going ashore.
+
 ## Painted houses and living quays on 23 December 2026
 
 Production demo builds of `6aa9f6f0` (before) and `9300d2af` (after), headless Edge on the same workstation, DPR 1. The two builds were loaded in turn, twice each, with 6 seconds measured after a 12-second warm-up. Each figure is the mean of the two p50 values. Low draws 853 × 480 pixels in a 1280 × 720 window; the others draw 1920 × 1080.
