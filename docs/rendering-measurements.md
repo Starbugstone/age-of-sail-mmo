@@ -4,6 +4,31 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## CPU time per frame on 23 December 2026
+
+Production demo builds, headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. "After" is `3acf7835`. "Before" is the baseline of the night, `6aa9f6f0`, or develop as this work found it, `aa794742`. The two builds of a row are open in one browser and take six turns of 1.7 seconds each with the other held, the first 0.3 seconds of a turn left out. "Venice" lies at the berth, "sail" is under way. Other work kept the machine busy, so compare only within a row.
+
+| Before | GPU and preset | View | CPU p50 before / after, ms | CPU p95 before / after, ms | GPU p50 before / after, ms |
+| --- | --- | --- | ---: | ---: | ---: |
+| `6aa9f6f0` | RTX, High, 1920 × 1080 | Venice | 8.8 / 8.2 | 14.3 / 13.1 | 2.75 / 2.83 |
+| `6aa9f6f0` | RTX, High, 1920 × 1080 | Sail | 10.7 / 9.6 | 14.0 / 13.8 | 2.86 / 2.93 |
+| `6aa9f6f0` | Intel, Medium, 1920 × 1080 | Venice | 8.8 / 7.8 | 12.0 / 11.6 | 45.46 / 38.76 |
+| `6aa9f6f0` | Intel, Medium, 1920 × 1080 | Sail | 9.4 / 7.4 | 12.2 / 12.1 | 45.52 / 37.43 |
+| `6aa9f6f0` | Intel, Low, 1280 × 720 | Venice | 6.1 / 5.3 | 7.7 / 7.9 | 9.57 / 8.53 |
+| `6aa9f6f0` | Intel, Low, 1280 × 720 | Sail | 5.9 / 4.9 | 7.6 / 7.4 | 9.19 / 7.99 |
+| `aa794742` | RTX, High, 1920 × 1080 | Venice | 8.2 / 7.4 | 11.0 / 10.8 | 2.78 / 2.75 |
+| `aa794742` | RTX, High, 1920 × 1080 | Sail | 8.1 / 6.6 | 10.7 / 9.4 | 3.06 / 3.12 |
+
+CPU profiles of unminified builds on High showed what the frame did for nothing:
+
+- **Crew shade, flags and rig shade.** `Mesh.updateVerticesData` tells Babylon that the geometry is new. It then threw away the vertex array and worked out the shader defines again, in every pass and on every frame. Buffers that change every frame now go through `getVertexBuffer(kind).update(data)`.
+- **The mirror of the ships** drew the shade on the planks, which nobody sees from below.
+- **Skeletons.** Babylon marks a bone linked to a node as changed on every frame and uploads the whole rig. `restSkeleton` asks first whether a joint has moved.
+- **Traffic.** A ship behind the camera, or more than 60 m outside the side of the picture, now moves ten times a second. Her soundings of the shore read packed numbers.
+- **Smaller things.** Wake far from the wake map is no longer worked out. The helm searches the page for an open window only while a rudder order is given. Several loops no longer make garbage.
+
+In 60 seconds under sail on High, no frame took more than 50 ms, and the heap after a forced collection grew from 55.6 to 58.6 MB. Develop was not measured the same way, and one minute does not tell a leak from caches that are still filling.
+
 ## Baked sky and film grade on 23 December 2026
 
 Production demo builds: the baseline `6aa9f6f0`, develop at `0318937c`, and this branch with that develop merged (`40074a6f`). The gap between the last two is what the sky and the grade cost. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The three builds are open in one browser and take turns of 2.5 seconds with the others frozen, 8 turns each on Intel and 12 on the RTX. Every turn counts. "Venice" lies at the berth, "sail" is under way. Figures are GPU times over all frames.

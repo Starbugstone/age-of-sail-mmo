@@ -4,6 +4,7 @@
  * time, rather than replaying spawned/departed events, keeps the scene right after a missed event,
  * a failed model load or a cleared roster.
  */
+import type { Vec2 } from '@aos/contracts';
 
 /** Hulls the lab can draw. Another id from the server is drawn with the fallback. */
 export const DRAWABLE_HULLS = ['hero-merchant', 'lateen-coaster', 'three-mast-trader'] as const;
