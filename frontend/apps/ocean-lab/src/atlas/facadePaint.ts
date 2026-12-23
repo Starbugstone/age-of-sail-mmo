@@ -93,7 +93,8 @@ export interface Front {
   eave: number;
   /** How much of the sky the next house takes from this wall, 0 to 1. */
   hemmed?: number;
-  /** Level of detail. At 1 the top floor looks like those below it, at 2 all of them do. */
+  /** Level of detail. At 1 the top floor looks like those below it, as it always
+   * does on a side wall, and at 2 all of them do. */
   lod?: 0 | 1 | 2;
 }
 
@@ -124,7 +125,7 @@ export function facade(m: Masonry, f: Front) {
     return;
   }
   wall(0, 1, base, floor(1), side ? 'sideGround' : 'ground', f.foot * deep, floors > 1 ? lifted : f.eave);
-  if (f.lod && floors > 1) {
+  if ((f.lod || side) && floors > 1) {
     wall(1, floors, floor(1), top, side ? 'side' : 'middle', lifted, f.eave);
     return;
   }

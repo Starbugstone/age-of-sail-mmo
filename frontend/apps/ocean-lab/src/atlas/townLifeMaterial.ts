@@ -319,6 +319,11 @@ export function townLife(scene: Scene, light: EnvironmentSystem & { readonly lam
         air.set(-Math.sin(wind.fromRad) * breeze, -Math.cos(wind.fromRad) * breeze, scene.fogDensity, 0),
       );
     });
+    return {
+      setQuality(q: QualityPreset) {
+        mesh.subMeshes[0]!.indexCount = (q === 'low' ? data.low : data.anchors.length / 12) * 6;
+      },
+    };
   }
   return { figures, glows, dispose: () => airs.dispose() };
 }

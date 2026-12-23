@@ -4,7 +4,7 @@ import { coat } from './facadePaint';
 import { roll } from './settlement';
 import { faithOf } from './regions';
 import { slab } from './shoreArt';
-import { iron, timber } from './townArchitecture';
+import { iron, panel, timber } from './townArchitecture';
 import type { Palette } from './townStyles';
 import { bird, cart, craft, person, squareRigger, tierOf, type Cast, type Craft, type Glows } from './townLife';
 
@@ -16,6 +16,8 @@ const { abs, atan2, cos, floor, hypot, max, min, PI, sin } = Math;
 /** The batches that a waterfront draws into. */
 export interface QuayStage {
   m: Masonry;
+  /** The same ground on Low and up, on Medium and up, or on High only. */
+  tiers: readonly Masonry[];
   /** Lantern glass, shown after dark. */
   glass: Masonry;
   cast: Cast;
@@ -41,15 +43,18 @@ const paints = [0xb23b2e, 0x2f6d86, 0x3c7a4e, 0xd2a13f, 0xe4dac2, 0x2d3b59, 0x8c
 
 /** A lantern on a post, its flame, and the light on the stones below it. */
 function lampPost({ m, glass, glows, lamp }: QuayStage, x: number, y: number, z: number, phase: number) {
-  m.box(iron, x, y + 1.8, z, 0.13, 3.6, 0.13);
-  m.box(iron, x, y + 0.22, z, 0.46, 0.44, 0.46);
-  m.box(iron, x, y + 4.42, z, 0.62, 0.14, 0.62);
-  m.box(0xc9a35c, x, y + 3.95, z, 0.4, 0.74, 0.4);
+  slab(m, iron, x, z, 0.13, 0.13, y, y + 3.6);
+  slab(m, iron, x, z, 0.46, 0.46, y, y + 0.44);
+  slab(m, 0xc9a35c, x, z, 0.4, 0.4, y + 3.58, y + 4.35);
+  slab(m, iron, x, z, 0.62, 0.62, y + 4.35, y + 4.49);
   glass.box(0xffe2a0, x, y + 3.95, z, 0.46, 0.76, 0.46);
   glows.add('lamp', [x, y + 3.95, z], 0.21, 0.85, phase);
   glows.add('pool', [x, y + 0.09, z], 6.4, 0.42, phase);
   lamp(x, y + 3.95, z, 0.2);
 }
+
+const lid = (m: Masonry, color: number, x: number, y: number, z: number, r: number) =>
+  m.face(color, [x - r, y, z - r], [x + r, y, z - r], [x + r, y, z + r], [x - r, y, z + r], 0.8);
 
 /** Goods waiting for a ship: barrels, bales, chests and jars. */
 export function cargo({ m, palette: p }: QuayStage, x: number, y: number, z: number, r: number) {
@@ -61,33 +66,37 @@ export function cargo({ m, palette: p }: QuayStage, x: number, y: number, z: num
       draw(x + row * 1.2 + 0.12 * sin(i * 7 + r * 60), z + 0.5 * sin(i * 3.1 + r * 40) * (level ? 0.3 : 1), level, i);
     }
   };
-  const count = 5 + floor(5 * ((r * 37) % 1));
+  const count = 4 + floor(5 * ((r * 37) % 1));
   if (kind === 0)
-    lay(count, (u, v, level, i) =>
+    lay(count, (u, v, level, i) => {
+      const foot = y + level * 1.16,
+        color = i % 3 ? 0x9b6a3c : 0x80542f;
       m.turn(
-        i % 3 ? 0x9b6a3c : 0x80542f,
+        color,
         u,
         v,
         [
-          [y + level * 1.16, 0.42],
-          [y + 0.58 + level * 1.16, 0.55],
-          [y + 1.14 + level * 1.16, 0.42],
-          [y + 1.14 + level * 1.16, 0],
+          [foot, 0.42],
+          [foot + 0.58, 0.55],
+          [foot + 1.14, 0.42],
         ],
-        7,
-      ),
-    );
+        6,
+      );
+      lid(m, color, u, foot + 1.12, v, 0.36);
+    });
   else if (kind === 1) {
     m.coat = coat.sacking;
-    lay(count, (u, v, level, i) =>
-      m.box(i % 2 ? 0xd8c296 : 0xc4a878, u, y + 0.44 + level * 0.84, v, 1.12, 0.88, 1.5, 0.92 + 0.03 * i),
-    );
+    lay(count, (u, v, level, i) => {
+      const foot = y + level * 0.84;
+      slab(m, i % 2 ? 0xd8c296 : 0xc4a878, u, v, 1.12, 1.5, foot, foot + 0.88, 0.92 + 0.03 * i);
+    });
     m.coat = 255;
   } else if (kind === 2) {
     m.coat = coat.planks;
-    lay(count, (u, v, level, i) =>
-      m.box(i % 2 ? 0xb07c48 : 0x96683c, u, y + 0.56 + level * 1.12, v, 1.1, 1.12, 1.1, 0.9 + 0.03 * i),
-    );
+    lay(count, (u, v, level, i) => {
+      const foot = y + level * 1.12;
+      slab(m, i % 2 ? 0xb07c48 : 0x96683c, u, v, 1.1, 1.1, foot, foot + 1.12, 0.9 + 0.03 * i);
+    });
     m.coat = 255;
   } else
     lay(count, (u, v, level, i) => {
@@ -99,12 +108,9 @@ export function cargo({ m, palette: p }: QuayStage, x: number, y: number, z: num
         [
           [y, 0.16],
           [y + 0.62, 0.44],
-          [y + 1.06, 0.3],
-          [y + 1.24, 0.2],
-          [y + 1.3, 0.26],
-          [y + 1.3, 0],
+          [y + 1.24, 0.22],
         ],
-        7,
+        6,
       );
     });
   if (r > 0.86) m.box(p.banner, x + 0.3, y + 0.1, z + 1.6, 1.8, 0.1, 1.2);
@@ -113,11 +119,10 @@ export function cargo({ m, palette: p }: QuayStage, x: number, y: number, z: num
 /** Fish, fruit or cloth under a striped awning. */
 export function stall({ m, palette: p }: QuayStage, x: number, y: number, z: number, r: number) {
   const cloth = r < 0.4 ? p.banner : r < 0.75 ? p.shutter : 0xd9a441;
-  m.box(timber, x, y + 0.82, z, 3, 0.16, 1.3);
-  m.box(0x8d5f38, x, y + 0.4, z, 2.8, 0.78, 1.1, 0.8);
+  slab(m, 0x8d5f38, x, z, 2.9, 1.2, y, y + 0.9, 0.86);
   const goods = r < 0.5 ? [0xb9c4c6, 0x93a5ab, 0xd2d6cf] : [0xd9902f, 0xb8402f, 0x7f9a3e, 0xe2c65a];
-  for (let i = 0; i < 4; i++) m.box(goods[i % goods.length]!, x - 1.05 + i * 0.7, y + 1, z, 0.6, 0.22, 1);
-  for (const u of [-1.5, 1.5]) for (const v of [-0.9, 0.9]) m.box(timber, x + u, y + 1.3, z + v, 0.1, 2.6, 0.1);
+  for (let i = 0; i < 3; i++) slab(m, goods[i]!, x - 0.95 + i * 0.95, z, 0.82, 1, y + 0.9, y + 1.12);
+  for (const u of [-1.5, 1.5]) for (const v of [-0.9, 0.9]) panel(m, timber, x + u, y, z + v, 0.12, 2.6);
   m.coat = coat.cloth;
   for (let i = 0; i < 5; i++) {
     const a = x - 1.8 + i * 0.72,
@@ -194,6 +199,9 @@ function stride(s: QuayStage, x: number, z: number, dx: number, dz: number, most
   return reach;
 }
 
+/** The goods of a quay are shared out over the presets. */
+const shelf = (s: QuayStage, r: number): QuayStage => ({ ...s, m: s.tiers[r < 0.36 ? 0 : r < 0.72 ? 1 : 2]! });
+
 /** What stands, walks and floats along one stretch of an outer quay. `x`, `z` is its edge,
  * `nx`, `nz` points inland. `taken` is set where a stage already runs out. */
 export function dressStretch(
@@ -234,7 +242,7 @@ export function dressStretch(
     m.face(p.paving, a!, b!, c!, d!, 0.84 + 0.14 * r(near));
   }
   m.coat = 255;
-  m.place(x, z, yaw, () => m.box(iron, 0, 1.62, -0.95, 0.4, 0.62, 0.4));
+  m.place(x, z, yaw, () => slab(m, iron, 0, -0.95, 0.4, 0.4, 1.31, 1.93));
 
   const pick = r(0x11);
   // Stairs down to the water, where a ship's boat puts her people ashore.
@@ -244,10 +252,12 @@ export function dressStretch(
     lampPost(s, q.x, 1.34, q.z, r(0x12));
   } else if (pick < 0.62 * busy) {
     const q = at(2 * r(0x13) - 1, 2.6);
-    m.place(q.x, q.z, yaw + 0.3 * (r(0x14) - 0.5), () => cargo({ ...s, m }, 0, 1.34, 0, r(0x15)));
+    const store = shelf(s, r(0x1e));
+    store.m.place(q.x, q.z, yaw + 0.3 * (r(0x14) - 0.5), () => cargo(store, 0, 1.34, 0, r(0x15)));
   } else if (pick < 0.78 * busy) {
     const q = at(0, 6.4);
-    m.place(q.x, q.z, yaw, () => stall(s, 0, floorAt(q), 0, r(0x16)));
+    const store = shelf(s, r(0x1e));
+    store.m.place(q.x, q.z, yaw, () => stall(store, 0, floorAt(q), 0, r(0x16)));
     const buyer = at(0.5, 4.6);
     s.cast.add(1, 'stand', [buyer.x, 1.34, buyer.z], r(0x17), [0, 0, 0, 0], (f) => person(f, r(0x18), p.banner, false));
   } else if (steps) {
@@ -264,7 +274,9 @@ export function dressStretch(
   if (r(0x19) < 0.3 * busy) {
     const q = at(0, 12 + 9 * r(0x1a)),
       y = floorAt(q);
-    if (y < 3.4) m.place(q.x, q.z, yaw + PI * r(0x1b), () => (r(0x1c) < 0.55 ? stall : cargo)(s, 0, y, 0, r(0x1d)));
+    const store = shelf(s, r(0x1f));
+    if (y < 3.4)
+      store.m.place(q.x, q.z, yaw + PI * r(0x1b), () => (r(0x1c) < 0.55 ? stall : cargo)(store, 0, y, 0, r(0x1d)));
   }
   for (let k = 0; k < 4; k++) {
     if (r(0x20 + k) > busy * 0.6) continue;
@@ -343,7 +355,8 @@ export function harbourLife(
     const x = (k % 2 ? 1 : -1) * (24 + (half - 24) * r(k, 2));
     if (!dry(x)) continue;
     const q = world(x, -3.4);
-    s.m.place(q.x, q.z, port.headingRad, () => cargo(s, 0, quay, 0, r(k, 3)));
+    const store = shelf(s, r(k, 0x5a));
+    store.m.place(q.x, q.z, port.headingRad, () => cargo(store, 0, quay, 0, r(k, 3)));
   }
 
   const crowd = [0, 110, 72, 40, 20][rank]!;

@@ -27,7 +27,7 @@ function openPictures(scene: Scene, tile: number) {
       scene,
       mips,
       false,
-      mips ? Texture.TRILINEAR_SAMPLINGMODE : Texture.NEAREST_SAMPLINGMODE,
+      !mips ? Texture.NEAREST_SAMPLINGMODE : tile > 64 ? Texture.TRILINEAR_SAMPLINGMODE : Texture.BILINEAR_SAMPLINGMODE,
     );
     texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
     return texture;

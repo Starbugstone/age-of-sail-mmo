@@ -371,9 +371,11 @@ export function drawSettlement(
     // Far off, the coarse triangles of the land can dip under a spit that is dry in truth.
     if (high < 0.3) return;
     const y = max(low + 0.4 * (high - low), high - 1.9, 0.6);
-    const m = batch(dx, dz, tier);
+    const m = batch(dx, dz, tier),
+      fine = batch(dx, dz, max(tier, 1));
     const s: Stand = {
       m,
+      fine,
       glass: windows,
       palette: coloursOf(at),
       style: at.style,
@@ -384,7 +386,9 @@ export function drawSettlement(
       smoke: (x, h, z) => chimneys.push([dx + c * x + n * z, y + h, dz - n * x + c * z]),
     };
     const from = m.quads;
-    m.place(dx, dz, at.yaw, () => windows.place(dx, dz, at.yaw, () => draw(s, low - y - 1, range), y), y);
+    const on = (batches: Masonry[], inside: () => void): void =>
+      batches.length ? batches[0]!.place(dx, dz, at.yaw, () => on(batches.slice(1), inside), y) : inside();
+    on(fine === m ? [m, windows] : [m, fine, windows], () => draw(s, low - y - 1, range));
     // Everything that is not a house shows the stone, brick or tiles it is built of.
     m.clad(from, manners[at.style].lime ? () => bare : stoneCoat, roofCoat);
   }
@@ -473,6 +477,7 @@ export function drawSettlement(
     };
     const stage: QuayStage = {
       m: batch(harbour.x, harbour.z, 0),
+      tiers: [0, 1, 2].map((tier) => batch(harbour.x, harbour.z, tier)),
       glass: windows,
       cast,
       glows,
@@ -500,7 +505,8 @@ export function drawSettlement(
     if (power > 0.9) for (const half of [0, 0.5]) glows.add('beam', [x, y, z], 1500 * power, 0.8, (phase + half) % 1);
   }
   chimneys.sort((a, b) => hypot(a[0], a[2]) - hypot(b[0], b[2]));
-  for (const at of chimneys.slice(0, 44)) {
+  for (const [k, at] of chimneys.slice(0, 44).entries()) {
+    if (k === 14) glows.rest();
     const puffs = 5;
     for (let i = 0; i < puffs; i++) glows.add('smoke', at, 2.1, 0.34, (i / puffs + abs(at[0] + center.x) * 0.31) % 1);
   }

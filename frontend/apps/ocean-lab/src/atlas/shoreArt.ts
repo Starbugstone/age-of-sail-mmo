@@ -13,6 +13,8 @@ import { mix, occlusion, type Palette } from './townStyles';
  */
 export interface Stand {
   m: Masonry;
+  /** Trimmings of the same thing, which Low goes without. Left out, they go into `m`. */
+  fine?: Masonry;
   /** Lamplight, drawn with the lit windows of the town. */
   glass: Masonry;
   palette: Palette;

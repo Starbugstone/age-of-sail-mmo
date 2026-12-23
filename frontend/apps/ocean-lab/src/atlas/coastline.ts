@@ -88,9 +88,10 @@ export function createCoastline(
     });
     if (town.windows.positions.length) mirrored.push(add('Lit windows', town.windows, true));
     const figures = town.life.positions.length ? life.figures(town.life, land) : undefined;
-    if (town.glows.anchors.length) life.glows(town.glows, land);
+    const glows = town.glows.anchors.length ? life.glows(town.glows, land) : undefined;
     setDensity = (q) => {
       figures?.setQuality(q);
+      glows?.setQuality(q);
       for (const { mesh, quads } of batches) {
         const count = quads[q === 'low' ? 0 : q === 'medium' ? 1 : 2]!;
         mesh.subMeshes[0]!.indexCount = count * 6;

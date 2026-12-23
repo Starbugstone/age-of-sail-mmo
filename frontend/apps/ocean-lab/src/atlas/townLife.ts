@@ -93,6 +93,11 @@ export const puff = {
 const stride = 11;
 export class Glows {
   private readonly list: number[] = [];
+  private low?: number;
+  /** Low draws nothing of what is added from here on. */
+  rest() {
+    this.low = this.list.length / stride;
+  }
   add(kind: keyof typeof puff, at: At, size: number, strength: number, phase = 0, path: Path = [0, 0, 0, 0]) {
     this.list.push(...at, size, strength, phase, puff[kind], ...path);
   }
@@ -112,7 +117,7 @@ export class Glows {
         corners[(4 * i + k) * 4 + 1] = k > 1 ? 1 : -1;
       }
     }
-    return { anchors, shapes, paths, corners };
+    return { anchors, shapes, paths, corners, low: this.low ?? count };
   }
 }
 export type GlowMesh = ReturnType<Glows['pack']>;
@@ -463,4 +468,4 @@ export function squareRigger(m: Masonry, length: number, strake: number, ensign:
 }
 
 /** Share of a crowd that each preset draws. */
-export const tierOf = (r: number): Tier => (r < 0.24 ? 0 : r < 0.6 ? 1 : 2);
+export const tierOf = (r: number): Tier => (r < 0.2 ? 0 : r < 0.55 ? 1 : 2);

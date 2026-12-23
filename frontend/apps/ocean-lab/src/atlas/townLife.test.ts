@@ -9,8 +9,10 @@ import { styles } from './townStyles';
 
 const flat = (center: Vec2): QuayStage & { lamps: number[][] } => {
   const lamps: number[][] = [];
+  const m = new Masonry();
   return {
-    m: new Masonry(),
+    m,
+    tiers: [m, m, m],
     glass: new Masonry(),
     cast: new Cast(),
     glows: new Glows(),
@@ -82,7 +84,7 @@ it('fills the same quay in the same way from every tile, and floats every boat',
     if (role === act.walk || role === act.stand) expect(z).toBeGreaterThan(-5);
   }
   // Low keeps a crowd worth looking at.
-  expect(a.quads[0]!).toBeGreaterThan(a.quads[2]! * 0.2);
+  expect(a.quads[0]!).toBeGreaterThan(a.quads[2]! * 0.15);
   expect(a.quads[2]!).toBeLessThan(34000);
 });
 

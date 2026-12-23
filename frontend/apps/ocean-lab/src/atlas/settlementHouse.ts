@@ -80,7 +80,7 @@ function clothesLine(m: Stand['m'], x: number, z: number, y: number, w: number, 
 
 /** A town house at any distance. */
 export function house({ s, b, foot, facing, edge }: Drawing) {
-  const { m, palette: p, lod } = s;
+  const { m, fine = m, palette: p, lod } = s;
   const { seed: r } = b;
   const t = traditions[s.style],
     w = b.w * t.width,
@@ -126,7 +126,9 @@ export function house({ s, b, foot, facing, edge }: Drawing) {
         roof(m, t, p, part.plaster, tile, part.w, part.l, top, roofless, part.r, shade, lod);
         if (lod) return;
         if (roofless && part.r > 0.42 && part.w > 4)
-          clothesLine(m, 0, -part.l * 0.22, top + 0.38, part.w * 0.7, part.r, p);
+          fine.place(part.x, part.z, 0, () =>
+            clothesLine(fine, 0, -part.l * 0.22, top + 0.38, part.w * 0.7, part.r, p),
+          );
         if (!roofless && part.r < 0.62) {
           // A tall stack at the gable end, with a clay cap.
           const x = (part.r < 0.3 ? -1 : 1) * part.w * 0.31,
@@ -143,12 +145,12 @@ export function house({ s, b, foot, facing, edge }: Drawing) {
       const cloth = r < 0.53 ? p.shutter : p.banner,
         a = part.w * 0.36,
         z = -part.l / 2;
-      m.place(part.x, 0, 0, () => {
-        m.coat = coat.cloth;
-        m.face(cloth, [-a, 2.4, z - 1.5], [a, 2.4, z - 1.5], [a, 3.05, z], [-a, 3.05, z]);
-        m.coat = 255;
-        panel(m, cloth, 0, 2.12, z - 1.5, a * 2, 0.29, 0.82);
-        for (const d of [-1, 1]) panel(m, timber, d * a, 0, z - 1.46, 0.12, 2.4);
+      fine.place(part.x, 0, 0, () => {
+        fine.coat = coat.cloth;
+        fine.face(cloth, [-a, 2.4, z - 1.5], [a, 2.4, z - 1.5], [a, 3.05, z], [-a, 3.05, z]);
+        fine.coat = 255;
+        panel(fine, cloth, 0, 2.12, z - 1.5, a * 2, 0.29, 0.82);
+        for (const d of [-1, 1]) panel(fine, timber, d * a, 0, z - 1.46, 0.12, 2.4);
       });
     }
   }
