@@ -1,3 +1,4 @@
+import { clamp } from '@aos/contracts';
 import tones from '@shared/data/ocean/sea-tones.json';
 
 export interface SeaTone {
@@ -8,6 +9,25 @@ export interface SeaTone {
 
 const channels = ['deep', 'lit', 'glow'] as const;
 const KM_PER_DEGREE = 111.32;
+
+/** Tints of luminance one, and how far the water goes towards each: under a closed storm sky and at a low sun. */
+const { storm, ember } = tones.skies;
+const luma = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
+
+/** The water of this place under this sky: a storm greys it and a low sun takes it towards bottle green. */
+export function seaUnderSky(place: SeaTone, dusk: number, overcast: number, out: SeaTone): SeaTone {
+  const grey = storm.share * clamp((overcast - 0.35) / 0.55, 0, 1),
+    green = ember.share * dusk * (1 - clamp(overcast, 0, 1));
+  for (const name of channels) {
+    const own = place[name],
+      light = luma(own);
+    for (let i = 0; i < 3; i++) {
+      const low = own[i]! + (light * ember.tint[i]! - own[i]!) * green;
+      out[name][i] = low + (light * storm.tint[i]! - low) * grey;
+    }
+  }
+  return out;
+}
 
 export const createSeaTone = (): SeaTone => ({ deep: [0, 0, 0], lit: [0, 0, 0], glow: [0, 0, 0] });
 

@@ -19,7 +19,7 @@ it('holds rain phase and wind drift through a paused orbit and a switch to the d
     const field = new SurfaceWind();
     field.update({ fromRad: 1.8, speedMs: 16 }, ctx.timeSec, false, 'off');
     const drift = [field.patchOffset.x, field.patchOffset.y];
-    const draw = (budget: number, amount: number) => rain.update(ctx, budget, amount, field, 16, 0, 1);
+    const draw = (budget: number, amount: number) => rain.update(ctx, budget, amount, field, 16, 0, Vector3.One());
     expect(mesh.subMeshes).toHaveLength(1);
     for (const zoom of [1, 5]) {
       camera.alpha += Math.PI / 2;

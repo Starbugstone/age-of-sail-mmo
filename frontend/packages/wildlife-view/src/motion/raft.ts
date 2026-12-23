@@ -10,7 +10,8 @@ export const FLUSH_RANGE_M = 75;
 export const FLUSH_SPEED_MS = 0.6;
 /** Every bird is out of sight by now. */
 export const RAFT_GONE_SEC = 80;
-const SPACING_M = 1.7;
+/** Close enough to be read as one flock from the deck. Single birds a boat's length apart pass for foam. */
+const SPACING_M = 1.2;
 const RUN_MS = 3,
   CRUISE_MS = 10.5,
   GATHER_SEC = 1.7;

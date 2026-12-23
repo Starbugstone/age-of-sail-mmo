@@ -188,7 +188,7 @@ export async function createKraken(scene: Scene, options: Options): Promise<Krak
         pull,
         wake,
       );
-      runoff.update(root, wrist, quality, !!ctx.reducedMotion, ctx.lampLevel ?? 0, stage, wake);
+      runoff.update(root, wrist, quality, !!ctx.reducedMotion, ctx.whiteLight!, stage, wake);
       mantle.computeWorldMatrix(true);
       const body = mantle.getAbsolutePosition();
       if (quality !== 'low' && options.sun && options.pulses) {

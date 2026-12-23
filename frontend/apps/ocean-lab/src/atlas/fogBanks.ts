@@ -121,8 +121,10 @@ void main(){
         banks[o + 2] = i < count ? cells[o + 2]! : 0;
         banks[o + 3] = cells[o + 3]!;
       }
-      const { r, g, b } = scene.fogColor;
-      color.set(r * 1.22 + 0.08, g * 1.2 + 0.08, b * 1.18 + 0.085);
+      // The air at the horizon as it is seen, a little nearer to white.
+      const { r, g, b } = scene.clearColor;
+      color.set(r, g, b);
+      if (ctx.whiteLight) Vector3.LerpToRef(color, ctx.whiteLight, 0.22, color);
       mat
         .setVector3('eye', ctx.camera.globalPosition)
         .setVector3('color', color)

@@ -54,6 +54,12 @@ export function createCoastline(
     get environment() {
       return lighting.environment;
     },
+    get lightDirection() {
+      return lighting.lightDirection;
+    },
+    get directDaylight() {
+      return lighting.directDaylight;
+    },
     get timeSec() {
       return tide.timeSec;
     },

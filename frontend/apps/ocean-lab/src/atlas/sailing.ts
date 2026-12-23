@@ -1612,6 +1612,7 @@ export async function sail(
       timeSec,
       camera: rig.camera,
       lampLevel: environment.lampLevel,
+      whiteLight: environment.whiteLight,
       wind: sailing,
       focus: rig.focus,
       reducedMotion,
@@ -1626,6 +1627,7 @@ export async function sail(
     }
     environment.setPlace({ eastM: m.pos.x, northM: m.pos.z, utcMs: utc, ...coordinates(m.pos) });
     environment.update(ctx);
+    seaSound.lightning(environment.optics.thunderbolt);
     attitude = combat
       ? combat.pose(pose, pull)
       : gunnery

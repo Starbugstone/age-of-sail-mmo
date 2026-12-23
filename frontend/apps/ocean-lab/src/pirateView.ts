@@ -112,7 +112,7 @@ export async function createPirateView(scene: Scene, assetBaseUrl: string, sampl
       const visible = active && distance < 1200;
       const eye = ctx.camera.globalPosition;
       const still = ctx.reducedMotion;
-      const light = lightsOn ? 0.45 : 1;
+      const light = ctx.whiteLight!;
       const t = ctx.timeSec;
       const cue = e && e.id === lastId && e.revision !== lastRevision ? e.event : null;
       const newRush = e && e.id === lastId && rushStage !== e.rush?.stage ? e.rush?.stage : undefined;

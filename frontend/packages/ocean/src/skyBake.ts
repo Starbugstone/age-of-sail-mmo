@@ -108,7 +108,8 @@ void main(){
   float end=min(deckHit(y,1.7+cloud.z*1.4),38.);
   vec3 toKey=normalize(vec3(key.x,max(.07,key.y),key.z));
   float t=base,stride=max(.022,base*FINE);
-  t+=stride*jitter*2.6;
+  // More jitter frays the edges on Low and Medium.
+  t+=stride*(.8+jitter);
   bool inside=false;
   for(int i=0;i<STEPS;i++){
     if(t>end || clear<.012) break;
