@@ -403,12 +403,22 @@ export class WakeField {
             power * foam * foam * (1 + 0.24 * swirl) * sweep,
             power * bubbles * 0.52 * sweep,
           );
-          if (!pressure) continue;
+          if (!foam || densePair) continue;
           // A parallel curve forms a cusp where its offset reaches the turn radius.
           const curvature = side * tr.curvature[i]!;
           const wing = side * (curvature > 0 ? Math.min(spread, 0.75 / curvature) : spread);
           const energy = Math.min(1, power * foam * (0.86 + 0.14 * Math.cos(phase + 0.6 * swirl)) * sweep);
-          this.stamp(x + rightX * wing, z + rightZ * wing, Math.max(2.7 * wakeTexelM, beam * 0.75), 0, 0, energy);
+          if (pressure)
+            this.stamp(x + rightX * wing, z + rightZ * wing, Math.max(2.7 * wakeTexelM, beam * 0.75), 0, 0, energy);
+          // The arms of the V break along their crests: bright off the shoulder, then in dashes that thin out astern.
+          const spill = wakeStrength(v) * beamScale * foam ** 1.4 * (0.6 + 0.4 * Math.cos(phase + 1.1 * swirl)) * sweep;
+          this.stamp(
+            x + rightX * wing,
+            z + rightZ * wing,
+            Math.max(1.5 * wakeTexelM, beam * 0.42),
+            0.78 * spill,
+            0.55 * spill,
+          );
         }
       }
       tr.paintedHull = tr.afloat;
