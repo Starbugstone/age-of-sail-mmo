@@ -1,8 +1,9 @@
 import {
   angleDelta,
-  BEAUFORT_MIN_MS,
   beaufort,
+  BEAUFORT_MIN_MS,
   clamp,
+  ramp,
   sailingWindMs,
   wrapAngle,
   type EnvironmentState,
@@ -18,11 +19,6 @@ type SkyKey = 'cloudCover' | 'overcast' | 'precipitation';
 export type SkyState = Pick<WeatherState, SkyKey>;
 const skyKeys: readonly SkyKey[] = ['cloudCover', 'overcast', 'precipitation'];
 
-function smooth(from: number, to: number, x: number): number {
-  const t = clamp((x - from) / (to - from), 0, 1);
-  return t * t * (3 - 2 * t);
-}
-
 /**
  * The painted sky for an observed cloud fraction and rain amount (docs/weather-service.md#sky-on-the-client).
  * `cloudCover` is the share of the sky under cloud. A near-full sky and rain close the grey deck
@@ -31,12 +27,12 @@ function smooth(from: number, to: number, x: number): number {
 export function observedSky(observation: SkyObservation): SkyState {
   const { overcast, rain } = sky.observed;
   const cloud = clamp(observation.cloud, 0, 1);
-  const wet = smooth(rain.fromMm, rain.fullMm, Math.max(0, observation.rainMm));
+  const wet = ramp(rain.fromMm, rain.fullMm, Math.max(0, observation.rainMm));
   return {
     cloudCover: cloud,
     overcast: Math.min(
       0.96,
-      overcast.max * smooth(overcast.fromCloud, overcast.toCloud, cloud) + rain.overcast * wet * cloud,
+      overcast.max * ramp(overcast.fromCloud, overcast.toCloud, cloud) + rain.overcast * wet * cloud,
     ),
     precipitation: rain.precipitation * wet,
   };

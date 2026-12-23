@@ -7,17 +7,8 @@
  * y = how much the point pitches with the flukes or hind flippers.
  * The seal has a second pose: hauled out, lying on its belly with its head up.
  */
-import {
-  ModelBuilder,
-  mix,
-  mixRgb,
-  sectionAt,
-  smooth,
-  type ModelData,
-  type Point,
-  type Rgb,
-  type Section,
-} from './model';
+import { ramp } from '@aos/contracts';
+import { ModelBuilder, mix, mixRgb, sectionAt, type ModelData, type Point, type Rgb, type Section } from './model';
 
 interface Fin {
   readonly outline: readonly Point[];
@@ -118,9 +109,9 @@ const hauled = (x: number, y: number, z: number): Point => {
   const depth = s.top + s.bottom;
   // 0 on the belly line, 1 on the back; the lowest eighth lies flat on the rock.
   const t = depth > 0 ? (y - (s.cy - s.bottom)) / depth : 0.5;
-  const neck = smooth(0.5, 1.12, z);
+  const neck = ramp(0.5, 1.12, z);
   const sag = mix(0.84, 1, neck);
-  const lift = 0.3 * neck + 0.025 * smooth(-0.8, -1.1, z);
+  const lift = 0.3 * neck + 0.025 * ramp(-0.8, -1.1, z);
   return [
     x * (1 + 0.16 * (1 - neck) * (1 - t)) + curl(z),
     -SEAL_LIES_M + lift + depth * sag * Math.max(0, (t - 0.12) / 0.88),
@@ -135,9 +126,9 @@ export const SEAL: SwimmerSpec = {
   rest: hauled,
   skin(s, up) {
     // Dark grey-brown above, with the pale belly patch that marks the species; a paler muzzle.
-    const upper = mixRgb(SEAL_FLANK, SEAL_BACK, smooth(-0.3, 0.45, up));
-    const patch = smooth(-0.35, -0.85, up) * smooth(0.95, 0.55, s.z) * smooth(-0.95, -0.6, s.z);
-    return mixRgb(mixRgb(upper, SEAL_BELLY, patch), SEAL_MUZZLE, 0.7 * smooth(1.02, 1.16, s.z));
+    const upper = mixRgb(SEAL_FLANK, SEAL_BACK, ramp(-0.3, 0.45, up));
+    const patch = ramp(-0.35, -0.85, up) * ramp(0.95, 0.55, s.z) * ramp(-0.95, -0.6, s.z);
+    return mixRgb(mixRgb(upper, SEAL_BELLY, patch), SEAL_MUZZLE, 0.7 * ramp(1.02, 1.16, s.z));
   },
   fins: [
     ...pair((side) => ({
@@ -234,7 +225,7 @@ export const FIN_WHALE: SwimmerSpec = {
   half: 10,
   sections: WHALE_SECTIONS,
   skin(_s, up) {
-    return mixRgb(mixRgb(WHALE_FLANK, WHALE_BACK, smooth(0, 0.6, up)), WHALE_BELLY, smooth(-0.35, -0.7, up));
+    return mixRgb(mixRgb(WHALE_FLANK, WHALE_BACK, ramp(0, 0.6, up)), WHALE_BELLY, ramp(-0.35, -0.7, up));
   },
   fins: [
     {
@@ -328,7 +319,7 @@ export const BLUEFIN: SwimmerSpec = {
   half: 1,
   sections: TUNA_SECTIONS,
   skin(_s, up) {
-    return mixRgb(mixRgb(TUNA_FLANK, TUNA_BACK, smooth(0.1, 0.55, up)), TUNA_BELLY, smooth(-0.1, -0.6, up));
+    return mixRgb(mixRgb(TUNA_FLANK, TUNA_BACK, ramp(0.1, 0.55, up)), TUNA_BELLY, ramp(-0.1, -0.6, up));
   },
   fins: [
     {
@@ -431,7 +422,7 @@ export const SPERM_WHALE: SwimmerSpec = {
     })),
   ],
   skin(s, up) {
-    return mixRgb([0.19, 0.21, 0.23], [0.48, 0.5, 0.51], smooth(-0.4, -0.95, up) * smooth(0, 7, s.z));
+    return mixRgb([0.19, 0.21, 0.23], [0.48, 0.5, 0.51], ramp(-0.4, -0.95, up) * ramp(0, 7, s.z));
   },
   fins: [
     ...pair((side) => ({
@@ -488,8 +479,8 @@ export const BLUE_SHARK: SwimmerSpec = {
     { z: -1.21, rx: 0, top: 0, bottom: 0, cy: 0.15 },
   ],
   skin(_s, up) {
-    const flank = mixRgb([0.32, 0.63, 0.74], SHARK_BLUE, smooth(0.06, 0.86, up));
-    return mixRgb(flank, [0.86, 0.89, 0.89], smooth(-0.25, -0.65, up));
+    const flank = mixRgb([0.32, 0.63, 0.74], SHARK_BLUE, ramp(0.06, 0.86, up));
+    return mixRgb(flank, [0.86, 0.89, 0.89], ramp(-0.25, -0.65, up));
   },
   fins: [
     {

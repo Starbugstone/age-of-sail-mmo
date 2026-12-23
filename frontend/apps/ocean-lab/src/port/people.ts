@@ -7,7 +7,7 @@ import { CreateDiscVertexData } from '@babylonjs/core/Meshes/Builders/discBuilde
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
-import { angleDelta, clamp, type Vec2 } from '@aos/contracts';
+import { angleDelta, smooth, type Vec2 } from '@aos/contracts';
 import { merchants as islandMerchants, type StreetPlan } from './paths';
 import { promenades } from './promenades';
 import { chin, figureRig, stride } from './figureRig';
@@ -38,11 +38,6 @@ function resident(scene: Scene, wool: StandardMaterial, dress: Dress) {
   mesh.scaling.setAll(dress.height);
   mesh.receiveShadows = true;
   return { mesh, rig };
-}
-
-function smooth(t: number) {
-  const u = clamp(t, 0, 1);
-  return u * u * (3 - 2 * u);
 }
 
 function attendant({ mesh, rig }: ReturnType<typeof resident>, index: number) {

@@ -1,6 +1,6 @@
-import type { Vec2 } from '@aos/contracts';
+import { ramp, type Vec2 } from '@aos/contracts';
 import { districts } from '../port/district';
-import { pigment, smooth } from './coastalCover';
+import { pigment } from './coastalCover';
 import { distance, ports } from './geography';
 import { monumentRoom, type Monument } from './monuments';
 import { districtExtent } from './townStyles';
@@ -116,8 +116,8 @@ export function cityHills(shore: Shore) {
           const t = (range - hill.top) / (hill.run * (1 + spur));
           if (t >= 1) continue;
           // A steep shoulder of rock under the top, then a long foot that carries houses.
-          const slope = t <= 0 ? 1 : 0.62 * (1 - smooth(0, 0.55, t)) + 0.38 * (1 - smooth(0.2, 1, t));
-          const clear = smooth(2, 46, quayMargin(port, x, z)) * smooth(9, 48, d);
+          const slope = t <= 0 ? 1 : 0.62 * (1 - ramp(0, 0.55, t)) + 0.38 * (1 - ramp(0.2, 1, t));
+          const clear = ramp(2, 46, quayMargin(port, x, z)) * ramp(9, 48, d);
           h = max(h, h + (hill.high - h) * slope * clear);
         }
       return h;

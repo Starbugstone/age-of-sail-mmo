@@ -10,7 +10,8 @@
  * set its hoof on sloping ground.
  * The second pose lowers the neck and head to the ground.
  */
-import { ModelBuilder, mixRgb, smooth, type ModelData, type Rgb, type Section, type TubePoint } from './model';
+import { ramp } from '@aos/contracts';
+import { ModelBuilder, mixRgb, type ModelData, type Rgb, type Section, type TubePoint } from './model';
 
 const COAT: Rgb = [0.37, 0.3, 0.23];
 const DARK: Rgb = [0.15, 0.125, 0.105];
@@ -96,13 +97,13 @@ export function buildGoat(lod: GoatLod): ModelData {
     lod.sections.map((i) => BARREL[i]!),
     lod.sides,
     // Dun flanks, a pale belly and a dark stripe along the spine.
-    (_s, up) => mixRgb(mixRgb(PALE, COAT, smooth(-0.9, -0.3, up)), DARK, smooth(0.8, 0.97, up)),
+    (_s, up) => mixRgb(mixRgb(PALE, COAT, ramp(-0.9, -0.3, up)), DARK, ramp(0.8, 0.97, up)),
   );
   b.tube(
     lod.neck.map((i) => NECK_UP[i]!),
     lod.neckSides,
     // A dark face stripe down to a pale muzzle.
-    (i, up) => (lod.neck[i]! >= 4 ? PALE : mixRgb(COAT, DARK, lod.neck[i]! >= 2 ? smooth(0.2, 0.8, up) : 0)),
+    (i, up) => (lod.neck[i]! >= 4 ? PALE : mixRgb(COAT, DARK, lod.neck[i]! >= 2 ? ramp(0.2, 0.8, up) : 0)),
     (i) => [0, NECK_WEIGHT[lod.neck[i]!]!, 0, 0],
     lod.neck.map((i) => NECK_DOWN[i]!),
   );

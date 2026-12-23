@@ -1,16 +1,11 @@
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
-import { clamp } from '@aos/contracts';
+import { clamp, smooth } from '@aos/contracts';
 import type { Battle } from './battle';
 import { IMPACT_SEC } from './choreography';
 import { gripTug } from './grip';
 
 export type Stage = ReturnType<Battle['staging']>;
-function smooth(t: number) {
-  const x = clamp(t, 0, 1);
-  return x * x * (3 - 2 * x);
-}
-
 /** An unopposed grab holds the hook below the surface before pulling back.
  * The dive gathers its arms without faking a slap in front of the player. */
 export function hasSlap(s: Stage | undefined) {

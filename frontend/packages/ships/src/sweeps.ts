@@ -8,7 +8,7 @@ import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { SolidParticleSystem } from '@babylonjs/core/Particles/solidParticleSystem';
 import voyage from '@shared/data/sailing/voyage.json';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { clamp, type QualityPreset, type ShipRowing, type Vec3, type WaveSampler } from '@aos/contracts';
+import { clamp, ramp, type QualityPreset, type ShipRowing, type Vec3, type WaveSampler } from '@aos/contracts';
 import { sweepRack, type DeckStation } from './crew';
 import { BladeTrail, createSweepWash } from './sweepWash';
 
@@ -77,11 +77,6 @@ function sweepWood(mesh: Mesh, inboard: number, outboard: number) {
 }
 
 export const strokePeriodSec = (calm: boolean): number => (2 * Math.PI) / (calm ? 1.25 : 2.65);
-
-function ease(from: number, to: number, value: number): number {
-  const x = clamp((value - from) / (to - from), 0, 1);
-  return x * x * (3 - 2 * x);
-}
 
 export interface SweepGrip {
   attendance: number;
@@ -201,18 +196,18 @@ export function createSweeps(
         firstCatchTime = rowing.deployment === 1 ? -Infinity : time;
       }
       previousDeployment = rowing.deployment;
-      const ragged = 1 - ease(0, 2 * strokePeriodSec(calm), time - firstCatchTime);
+      const ragged = 1 - ramp(0, 2 * strokePeriodSec(calm), time - firstCatchTime);
       const world = root.computeWorldMatrix(true);
       const beat = 2 * Math.PI * (time / strokePeriodSec(calm));
       for (const station of stations) {
         const { seat, side, lockZ, rackX, rackY, rackZ, rackTilt, sweep, drops, grip, delay } = station;
         const p = clamp((rowing.deployment - delay) / (1 - delay), 0, 1);
         // In calm mode the long change of bearing occupies more of the available time.
-        const lift = calm ? ease(0.08, 0.39, p) : ease(0.15, 0.32, p);
-        const turn = ease(calm ? 0.18 : 0.29, calm ? 0.69 : 0.58, p);
-        const slide = ease(0.35, 0.67, p);
-        const lower = ease(calm ? 0.5 : 0.54, voyage.firstSweepCatch, p);
-        const stroke = ease(voyage.firstSweepCatch, 1, p);
+        const lift = calm ? ramp(0.08, 0.39, p) : ramp(0.15, 0.32, p);
+        const turn = ramp(calm ? 0.18 : 0.29, calm ? 0.69 : 0.58, p);
+        const slide = ramp(0.35, 0.67, p);
+        const lower = ramp(calm ? 0.5 : 0.54, voyage.firstSweepCatch, p);
+        const stroke = ramp(voyage.firstSweepCatch, 1, p);
         const phase = beat + ragged * (calm ? 9 : 23) * delay;
         const drive = Math.sin(phase);
         const swing = (calm ? 0.21 : 0.34) * Math.cos(phase + 0.16 * (1 - Math.cos(phase))) * stroke;
@@ -242,7 +237,7 @@ export function createSweeps(
             Vector3.TransformCoordinatesToRef(lock, world, worldLock);
             const depth = water - worldTip.y;
             const immersion = clamp(depth / Math.max(0.5, worldLock.y - worldTip.y), 0, 0.23);
-            const force = stroke * ease(-0.09, 0.12, depth) * (0.66 + 0.34 * Math.abs(Math.cos(phase)));
+            const force = stroke * ramp(-0.09, 0.12, depth) * (0.66 + 0.34 * Math.abs(Math.cos(phase)));
             station.trail.trace(
               time,
               worldTip.x + (worldLock.x - worldTip.x) * immersion,
@@ -254,14 +249,14 @@ export function createSweeps(
         }
         const rotation = sweep.rotationQuaternion!;
         Quaternion.RotationYawPitchRollToRef(-Math.atan2(dz, dx), 0, tilt, rotation);
-        const recovery = ease(0.04, 0.72, -drive) * stroke;
+        const recovery = ramp(0.04, 0.72, -drive) * stroke;
         Quaternion.RotationAxisToRef(
           Vector3.RightReadOnly,
           (Math.PI / 2) * (1 - lower) + recovery * (calm ? 0.65 : 1.39),
           feather,
         );
         rotation.multiplyInPlace(feather);
-        grip.attendance = ease(0, 0.31, p);
+        grip.attendance = ramp(0, 0.31, p);
         grip.x = lock.x - dx * inboard * Math.cos(tilt);
         grip.z = lock.z - dz * inboard * Math.cos(tilt) * (1 - stroke) + 0.3;
         for (const [fist, from] of [

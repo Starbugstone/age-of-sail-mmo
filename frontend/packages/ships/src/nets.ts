@@ -1,4 +1,4 @@
-import { clamp, TAU, type Vec2, type WaveSampler } from '@aos/contracts';
+import { clamp, smooth, TAU, type Vec2, type WaveSampler } from '@aos/contracts';
 
 export const NET_FLOATS = 41;
 
@@ -25,11 +25,6 @@ export type NetReading =
     };
 
 export type NetPhase = 'idle' | 'cast' | 'soak' | 'ready' | 'full' | 'haul' | 'fouled' | 'cooldown';
-const smooth = (fraction: number) => {
-  const x = clamp(fraction, 0, 1);
-  return x * x * (3 - 2 * x);
-};
-
 export function netPose(reading: NetReading) {
   let phase: NetPhase,
     spread = 0,

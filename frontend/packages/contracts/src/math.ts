@@ -37,6 +37,15 @@ export function vectorToHeading(dx: number, dz: number): number {
 
 export const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 
+/** Eases 0 to 1 with no jerk at either end. Held at 0 and 1 outside. */
+export function smooth(t: number): number {
+  const u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
+}
+
+/** `smooth` over a range: 0 at `from`, 1 at `to`. The range may run downwards. */
+export const ramp = (from: number, to: number, x: number): number => smooth((x - from) / (to - from));
+
 /** 16-point compass label for a heading, e.g. "NW". */
 export function compassPoint(headingRad: number): string {
   const points = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];

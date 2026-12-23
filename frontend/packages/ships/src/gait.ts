@@ -1,4 +1,4 @@
-import { clamp } from '@aos/contracts';
+import { clamp, ramp } from '@aos/contracts';
 import type { DeckStation } from './crew';
 import type { Sole, Stance } from './figure';
 
@@ -20,8 +20,6 @@ export interface Tread {
 export const createTread = (): Tread => ({ walking: 0, load: 0.5, port: 0, starboard: 0 });
 
 const smooth = (x: number) => x * x * (3 - 2 * x);
-export const ease = (from: number, to: number, x: number) => smooth(clamp((x - from) / (to - from), 0, 1));
-
 /** Put one sole down beside a station, on that station's planks. */
 export function plant(out: Sole, p: DeckStation, side: number, x = REST.x, z = side * REST.z, turn = REST.out) {
   const yaw = (p.yaw * Math.PI) / 180;
@@ -94,15 +92,15 @@ export function tread(
       // Peel off the toe, carry the foot level and reach with the heel.
       const reach = stride(k);
       foot.pitch =
-        reach * ((off > 0 ? ROLL * (1 - ease(0, 0.6, t)) : 0) - (land < steps ? REACH * ease(0.5, 1, t) : 0));
+        reach * ((off > 0 ? ROLL * (1 - ramp(0, 0.6, t)) : 0) - (land < steps ? REACH * ramp(0.5, 1, t) : 0));
       load += side * -0.5 * Math.sin(Math.PI * t);
     } else {
       Object.assign(foot, from);
-      if (land > off && off > 0) foot.pitch = ROLL * stride(k) * ease(off - 0.45, off, u);
+      if (land > off && off > 0) foot.pitch = ROLL * stride(k) * ramp(off - 0.45, off, u);
       const down = k - SUPPORT;
-      if (down > 0) foot.pitch -= REACH * stride(k - 2) * (1 - ease(down, down + 0.25, u));
+      if (down > 0) foot.pitch -= REACH * stride(k - 2) * (1 - ramp(down, down + 0.25, u));
     }
     lead[i] = (foot.x - x) * Math.sin(yaw) + (foot.z - z) * Math.cos(yaw);
   }
-  return { walking: ease(0, 0.8, u) * ease(0, 0.8, steps - u), load, port: lead[0]!, starboard: lead[1]! };
+  return { walking: ramp(0, 0.8, u) * ramp(0, 0.8, steps - u), load, port: lead[0]!, starboard: lead[1]! };
 }

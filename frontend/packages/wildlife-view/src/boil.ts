@@ -8,7 +8,7 @@
  * sampling the sea again. All numbers are tuning defaults. Cosmetic only: the catch bonus comes
  * from the schedule, not from anything drawn.
  */
-import type { WildlifeBudget, WildlifeEvent } from '@aos/contracts';
+import { smooth, type WildlifeBudget, type WildlifeEvent } from '@aos/contracts';
 
 const TAU = 2 * Math.PI;
 
@@ -64,11 +64,6 @@ export const WHEEL_MIN_M = 3;
 export const WHEEL_LOW_M = 10;
 export const WHEEL_MAX_M = 32;
 const LOW_SHARE = 0.55;
-
-const smooth = (t: number): number => {
-  const u = Math.max(0, Math.min(1, t));
-  return u * u * (3 - 2 * u);
-};
 
 /** A number in [0, 1) from three integers: which fish, which leap, which draw. */
 export function boilHash(seed: number, a: number, b: number): number {

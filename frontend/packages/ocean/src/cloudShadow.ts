@@ -1,4 +1,4 @@
-import { clamp } from '@aos/contracts';
+import { clamp, ramp } from '@aos/contracts';
 import look from '@shared/data/ocean/cloud-shadow.json';
 import sky from '@shared/data/ocean/sky.json';
 import { shadowWindow } from './skyBake';
@@ -8,11 +8,6 @@ const { curve: K, heightM: deckHeightM } = sky.deck;
 interface Point {
   x: number;
   z: number;
-}
-
-function ramp(from: number, to: number, x: number): number {
-  const t = clamp((x - from) / (to - from), 0, 1);
-  return t * t * (3 - 2 * t);
 }
 
 /** Height of the curved deck, in deck heights, over a point p deck heights away (panorama() in skyShader.ts). */
