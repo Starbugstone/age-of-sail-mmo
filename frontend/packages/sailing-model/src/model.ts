@@ -5,10 +5,11 @@
  */
 import {
   angleDelta,
-  draftAtCargoMass,
   clamp,
+  draftAtCargoMass,
   headingToVector,
   sailingWindMs,
+  smooth,
   sweepsOrdered,
   wrapAngle,
   type HelmInput,
@@ -20,7 +21,7 @@ import {
 } from '@aos/contracts';
 
 import { advanceSweeps } from './rowing';
-import { cruisingYawRate, smoothWeight, steerageSpeed, steerageWeight, travelScale, yawAcceleration } from './turning';
+import { cruisingYawRate, steerageSpeed, steerageWeight, travelScale, yawAcceleration } from './turning';
 import { stepAtAnchor } from './anchor';
 import { bottomDrag, shallowest, squatAt, terrainContact } from './contact';
 import weather from '@shared/data/ocean/weather.json';
@@ -77,7 +78,7 @@ export function polarNoGoHalfAngle(polar: HullDefinition['polar']): number {
 export function passageTarget(cond: SailingConditions, sails: HelmInput['sails'], polar: number): number {
   const { hull, wind } = cond;
   const massRatio = 1 + (clamp(cond.loadFraction, 0, 1) * hull.cargoCapacityKg) / hull.massEmptyKg;
-  const gale = smoothWeight((wind.speedMs - 12) / 10);
+  const gale = smooth((wind.speedMs - 12) / 10);
   const efficiency = sails === 'full' ? 1 - 0.48 * gale : 1 - 0.12 * gale;
   return (
     (weather.passageSpeedFactor[cond.seaState ?? 'breeze'] *
@@ -131,7 +132,7 @@ export function stepShip(
   const clearance = depth - draft - squatAt(state.speedMs, depth, draft);
   const shoalFactor = 0.32 + 0.68 * clamp(clearance / (2 * draft), 0, 1);
   const rowing = advanceSweeps(state.rowing, input.rowing ?? sweepsOrdered(state.rowing), dtSec);
-  const pull = smoothWeight((rowing.deployment - voyage.firstSweepCatch) / (1 - voyage.firstSweepCatch));
+  const pull = smooth((rowing.deployment - voyage.firstSweepCatch) / (1 - voyage.firstSweepCatch));
   const sweepTarget = (pull * hull.rowingSpeedMs) / Math.pow(massRatio, 0.22);
   const target = shoalFactor * Math.max(sweepTarget, passageTarget(cond, input.sails, polar));
   const inertia = inertiaFactor(massRatio);
@@ -145,9 +146,7 @@ export function stepShip(
   // Rudder authority grows with speed; a little steerage way remains when nearly stopped.
   const edge = polarNoGoHalfAngle(hull.polar);
   const touching = state.grounded || !!state.scraping;
-  const recovery = touching
-    ? 0
-    : (1 - pull) * smoothWeight((edge - twa) / (Math.PI / 180)) * smoothWeight(1 - speed / 0.8);
+  const recovery = touching ? 0 : (1 - pull) * smooth((edge - twa) / (Math.PI / 180)) * smooth(1 - speed / 0.8);
   // Match the server's opposed sweeps, including a manual turn in a confined berth.
   const backing =
     speed < 0.8 &&

@@ -48,10 +48,6 @@ export interface TubePoint {
 }
 
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
-export const smooth = (lo: number, hi: number, x: number): number => {
-  const t = Math.min(1, Math.max(0, (x - lo) / (hi - lo)));
-  return t * t * (3 - 2 * t);
-};
 export const mixRgb = (a: Rgb, b: Rgb, t: number): Rgb => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 
 /** Interpolated section at `z`; sections run from the front (largest z) to the back. */

@@ -1,4 +1,4 @@
-import { angleDelta, clamp } from '@aos/contracts';
+import { angleDelta, smooth } from '@aos/contracts';
 import { RemoteTrack, type Duel, type NpcCombat, type SailSetting } from '@aos/net-sync';
 import rules from '@shared/data/pve/duel.json';
 import type { RemoteSample } from '../../multiplayer/remoteFleet';
@@ -18,11 +18,6 @@ type Participant = {
   released?: number;
   blend?: boolean;
 };
-
-function ease(t: number) {
-  const x = clamp(t, 0, 1);
-  return x * x * (3 - 2 * x);
-}
 
 /** Only the participant's view leaves the public shipping timetable. Keep a single
  * hull, wake and flag per vessel even if the ship drops out of the ten nearest routes. */
@@ -100,11 +95,11 @@ export class PatrolFleet {
       };
       // Decide just once. A moving route can cross the blending radius mid-fade.
       if (since > 2500) actor.blend ??= !!route && Math.hypot(route.x - ship.x, route.z - ship.z) < 24;
-      if (index === -1) lanes.push({ ...ship, opacity: 1 - ease((since - 2500) / 3000) });
+      if (index === -1) lanes.push({ ...ship, opacity: 1 - smooth((since - 2500) / 3000) });
       else if (route) {
         if (since <= 2500) lanes[index] = ship;
         else if (actor.blend) {
-          const a = ease((since - 2500) / 6000);
+          const a = smooth((since - 2500) / 6000);
           lanes[index] = {
             ...ship,
             x: ship.x + (route.x - ship.x) * a,
@@ -114,8 +109,8 @@ export class PatrolFleet {
         } else {
           lanes[index] =
             since < 5500
-              ? { ...ship, opacity: 1 - ease((since - 2500) / 3000) }
-              : { ...route, opacity: ease((since - 5500) / 3000) };
+              ? { ...ship, opacity: 1 - smooth((since - 2500) / 3000) }
+              : { ...route, opacity: smooth((since - 5500) / 3000) };
         }
       }
     }

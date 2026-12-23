@@ -1,15 +1,11 @@
+import { ramp } from '@aos/contracts';
 /**
  * What is awake ashore, by the sun and the month. Pure, so the hours can be unit-tested.
  * All numbers are tuning defaults.
  */
-const smooth = (from: number, to: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
-  return t * t * (3 - 2 * t);
-};
-
 /** 0 in the dead of night, 1 through the working day, by local solar hour. Without one it is day. */
 export function daylight(hour = 12): number {
-  return smooth(5, 7, hour) * (1 - smooth(18.5, 20.5, hour));
+  return ramp(5, 7, hour) * (1 - ramp(18.5, 20.5, hour));
 }
 
 /** Crickets by month in the Mediterranean, January first. */

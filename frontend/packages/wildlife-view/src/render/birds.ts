@@ -9,12 +9,12 @@
  * also stands the body up, raises the neck and puts the legs down; a shag's raises the neck.
  * A shag has a third pose as well: perched upright with its wings held half open to dry.
  */
+import { ramp } from '@aos/contracts';
 import {
   ModelBuilder,
   mix,
   mixRgb,
   sectionAt,
-  smooth,
   type ModelData,
   type Point,
   type Rgb,
@@ -208,21 +208,21 @@ export const GULL: BirdSpec = {
   wrist: 2,
   foldedTipZ: -0.33,
   body(z, up) {
-    if (z > 0.235) return mixRgb(GULL_BILL, [0.7, 0.5, 0.16], smooth(0.2, -0.6, up));
-    const belly = mixRgb(GULL_SHADE, GULL_WHITE, smooth(-1, -0.2, up));
+    if (z > 0.235) return mixRgb(GULL_BILL, [0.7, 0.5, 0.16], ramp(0.2, -0.6, up));
+    const belly = mixRgb(GULL_SHADE, GULL_WHITE, ramp(-1, -0.2, up));
     // The grey saddle runs from the shoulders to the rump; head, neck and tail stay white.
-    const saddle = smooth(0.25, 0.75, up) * smooth(0.13, 0.06, z) * smooth(-0.17, -0.1, z);
+    const saddle = ramp(0.25, 0.75, up) * ramp(0.13, 0.06, z) * ramp(-0.17, -0.1, z);
     return mixRgb(belly, GULL_MANTLE, saddle);
   },
   upperwing(u, chord) {
     const grey = mixRgb(GULL_MANTLE, [0.44, 0.48, 0.52], u);
     // Black outer primaries with a white trailing edge on the inner wing.
-    const base = mixRgb(grey, GULL_WHITE, smooth(0.8, 1, chord) * smooth(0.72, 0.55, u));
-    return mixRgb(base, GULL_BLACK, smooth(0.66, 0.84, u + 0.1 * chord));
+    const base = mixRgb(grey, GULL_WHITE, ramp(0.8, 1, chord) * ramp(0.72, 0.55, u));
+    return mixRgb(base, GULL_BLACK, ramp(0.66, 0.84, u + 0.1 * chord));
   },
   underwing(u, chord) {
-    const pale = mixRgb(GULL_WHITE, [0.8, 0.81, 0.82], smooth(0.3, 0.9, chord) * 0.6);
-    return mixRgb(pale, [0.2, 0.2, 0.22], smooth(0.7, 0.88, u + 0.08 * chord));
+    const pale = mixRgb(GULL_WHITE, [0.8, 0.81, 0.82], ramp(0.3, 0.9, chord) * 0.6);
+    return mixRgb(pale, [0.2, 0.2, 0.22], ramp(0.7, 0.88, u + 0.08 * chord));
   },
 };
 
@@ -259,22 +259,18 @@ export const SHEARWATER: BirdSpec = {
   wrist: 2,
   foldedTipZ: -0.27,
   body(z, up) {
-    if (z > 0.19) return mixRgb(SHEAR_BILL, [0.42, 0.38, 0.3], smooth(0.21, 0.25, z));
+    if (z > 0.19) return mixRgb(SHEAR_BILL, [0.42, 0.38, 0.3], ramp(0.21, 0.25, z));
     // Dark above, white below, with a soft boundary low on the flank and a paler grey-brown head.
-    const above = mixRgb(mixRgb(SHEAR_BROWN, SHEAR_HEAD, smooth(0.06, 0.15, z)), SHEAR_DARK, smooth(-0.14, -0.22, z));
-    const below = mixRgb(SHEAR_WHITE, [0.8, 0.8, 0.79], smooth(-0.4, -1, up));
-    return mixRgb(below, above, smooth(-0.25, 0.2, up + 0.25 * smooth(-0.16, -0.24, z)));
+    const above = mixRgb(mixRgb(SHEAR_BROWN, SHEAR_HEAD, ramp(0.06, 0.15, z)), SHEAR_DARK, ramp(-0.14, -0.22, z));
+    const below = mixRgb(SHEAR_WHITE, [0.8, 0.8, 0.79], ramp(-0.4, -1, up));
+    return mixRgb(below, above, ramp(-0.25, 0.2, up + 0.25 * ramp(-0.16, -0.24, z)));
   },
   upperwing(u, chord) {
-    return mixRgb(SHEAR_BROWN, SHEAR_DARK, Math.max(smooth(0.45, 0.95, u), 0.6 * smooth(0.6, 1, chord)));
+    return mixRgb(SHEAR_BROWN, SHEAR_DARK, Math.max(ramp(0.45, 0.95, u), 0.6 * ramp(0.6, 1, chord)));
   },
   underwing(u, chord) {
     // White lining framed by a dark trailing edge and tip.
-    const frame = Math.max(
-      smooth(0.82, 0.96, u + 0.05 * chord),
-      0.85 * smooth(0.85, 1, chord),
-      0.3 * smooth(0.1, 0, chord),
-    );
+    const frame = Math.max(ramp(0.82, 0.96, u + 0.05 * chord), 0.85 * ramp(0.85, 1, chord), 0.3 * ramp(0.1, 0, chord));
     return mixRgb(SHEAR_WHITE, [0.27, 0.25, 0.23], frame);
   },
 };

@@ -1,7 +1,7 @@
 import gear from '@shared/data/sailing/anchor.json';
-import { clamp, type BoardingParty } from '@aos/contracts';
+import { clamp, ramp, type BoardingParty } from '@aos/contracts';
 import type { CrewActivity, CrewLod, QualityPreset, SailPlan, Vec3 } from '@aos/contracts';
-import { ease } from './gait';
+
 import { badlyDamaged, scarred } from './hullDamage';
 
 export interface DeckStation extends Vec3 {
@@ -140,7 +140,7 @@ export function boardingStation(p: DeckStation, party: BoardingParty, i: number,
   const turn = (from: number, to: number) => ((to - from + 540) % 360) - 180;
   const yaw =
     muster < 1
-      ? p.yaw + turn(p.yaw, bearing) * ease(0, 0.22, muster) + turn(bearing, side * 90) * ease(0.76, 1, muster)
+      ? p.yaw + turn(p.yaw, bearing) * ramp(0, 0.22, muster) + turn(bearing, side * 90) * ramp(0.76, 1, muster)
       : side * 90;
   return {
     ...p,

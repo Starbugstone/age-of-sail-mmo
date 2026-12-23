@@ -1,4 +1,5 @@
-import { pigment, smooth } from './coastalCover';
+import { ramp } from '@aos/contracts';
+import { pigment } from './coastalCover';
 
 /**
  * Relief between the 90 m posts of the elevation survey: gullies that run down the slope and
@@ -41,7 +42,7 @@ export function carve(x: number, z: number, sx: number, sz: number, sets: number
     gz = sz,
     lift = 0,
     rib = 0;
-  const force = min(1.25, slope * 1.35) * smooth(0.05, 0.3, slope);
+  const force = min(1.25, slope * 1.35) * ramp(0.05, 0.3, slope);
   if (force <= 0) {
     out.lift = out.rib = 0;
     return out;
@@ -89,16 +90,16 @@ export function carve(x: number, z: number, sx: number, sz: number, sets: number
 
 /** Steps a height on a steep face into rock beds: a wall, then a narrower tread. */
 export function ledge(x: number, z: number, height: number, slope: number, craggy: number) {
-  const bare = smooth(beds.from, beds.to, slope) * craggy;
+  const bare = ramp(beds.from, beds.to, slope) * craggy;
   if (bare <= 0) return 0;
   // The beds dip gently, swell, and run out along the face.
   const thick = beds.thick * (1 + 0.3 * pigment(x / 700, z / 700));
   const q = height / thick + (0.055 * x - 0.038 * z + 9 * pigment(x / 170, z / 170)) / beds.thick;
   const f = q - floor(q);
-  const step = smooth(0.12, 0.88, f) - f;
+  const step = ramp(0.12, 0.88, f) - f;
   // Some beds stand out for a kilometre, others hardly at all.
   const hard = 0.25 + 1.2 * hash(floor(q), 0, 5) + 0.5 * pigment(x / 75, z / 75);
-  return step * thick * bare * hard * smooth(-0.15, 0.6, pigment(x / 260 + 40, z / 260 - 9));
+  return step * thick * bare * hard * ramp(-0.15, 0.6, pigment(x / 260 + 40, z / 260 - 9));
 }
 
 /** 0–1: how likely trees close over a piece of ground. */
@@ -118,10 +119,10 @@ export function woodland(
     1.15 * wooded -
     0.12;
   return (
-    smooth(-0.04, 0.34, stand) *
-    smooth(9, 60, shore) *
-    smooth(1.2, 7, height) *
-    (1 - smooth(780, 1250, height + 160 * grove)) *
-    (1 - smooth(0.8, 1.25, slope))
+    ramp(-0.04, 0.34, stand) *
+    ramp(9, 60, shore) *
+    ramp(1.2, 7, height) *
+    (1 - ramp(780, 1250, height + 160 * grove)) *
+    (1 - ramp(0.8, 1.25, slope))
   );
 }

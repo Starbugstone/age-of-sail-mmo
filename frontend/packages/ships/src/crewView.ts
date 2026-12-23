@@ -7,14 +7,15 @@ import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type {
-  CrewActivity,
-  CrewInspection,
-  CrewLod,
-  RigState,
-  ShipVisualSpec,
-  SkipperLook,
-  Vec3,
+import {
+  ramp,
+  type CrewActivity,
+  type CrewInspection,
+  type CrewLod,
+  type RigState,
+  type ShipVisualSpec,
+  type SkipperLook,
+  type Vec3,
 } from '@aos/contracts';
 import {
   atHandspike,
@@ -35,7 +36,7 @@ import { createSailingWatch } from './crewPatrol';
 import * as poses from './crewPoses';
 import { createCrewShade } from './crewShade';
 import { copyStance, createStance, JOINT_FLOATS, joint, mixStance, solveFigure, type Stance } from './figure';
-import { ease, tread } from './gait';
+import { tread } from './gait';
 import { rushStation, rushWalk } from './rushCrew';
 import helm from './wardrobe.json';
 import type { ShipLamps } from './shipLamps';
@@ -466,7 +467,7 @@ export function createCrew(options: CrewOptions) {
         if (i < deckhands.length) {
           const row = rowAt(lineRow + i);
           const { nodes, radius } = hand.line;
-          const thick = t < 1 ? radius * ease(0.6, 1, t) : radius;
+          const thick = t < 1 ? radius * ramp(0.6, 1, t) : radius;
           for (let k = 0; k < nodes.length; k++) {
             const p = nodes[k]!;
             texels[row + 4 * k] = p.x;
@@ -526,9 +527,9 @@ function sweepPassage(from: DeckStation, seat: DeckStation, grip: SweepGrip, a: 
 
 /** Step from one job to the next: the feet lift one after the other while the body leads. */
 function changeOver(out: Stance, a: Stance, b: Stance, t: number) {
-  mixStance(out, a, b, ease(0, 1, t));
+  mixStance(out, a, b, ramp(0, 1, t));
   // Both hands let go in between, so that a fist never flips from one bar to the next.
-  for (const side of ['left', 'right'] as const) out[side].hold *= (1 - 2 * ease(0, 1, t)) ** 2;
+  for (const side of ['left', 'right'] as const) out[side].hold *= (1 - 2 * ramp(0, 1, t)) ** 2;
   for (const [side, from, to] of [
     ['port', 0, 0.6],
     ['starboard', 0.4, 1],
@@ -536,7 +537,7 @@ function changeOver(out: Stance, a: Stance, b: Stance, t: number) {
     const p = a.feet[side],
       q = b.feet[side],
       foot = out.feet[side];
-    const u = ease(from, to, t);
+    const u = ramp(from, to, t);
     const step = Math.hypot(q.x - p.x, q.z - p.z);
     foot.x = p.x + (q.x - p.x) * u;
     foot.z = p.z + (q.z - p.z) * u;
