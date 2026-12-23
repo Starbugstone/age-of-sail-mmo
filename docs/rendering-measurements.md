@@ -73,6 +73,18 @@ The first version worked out the shade of every sail, mast and shroud in each pi
 
 Two later commits drop shader terms that change nothing visible: light through cloth on the hull, and highlights on canvas. With the first of them, the ship alone at 1920 × 1080 on Intel fell from 5.72–6.01 ms to 5.42–5.55 ms, against 4.68–4.94 ms for the old ship. The second was not timed, and neither has been timed in the full game. These are short windows on one machine and do not prove sustained play or phone performance.
 
+## Stories and ship ornaments on 23 December 2026
+
+Demo build with [stories](stories.md) (after) against a develop build of the same morning (before), headless Edge on the Windows workstation, i7-10750H, DPR 1. One 6 s window each, under sail from Venice after 12 s of warming up, the ship as the yard left her. Milliseconds are medians.
+
+| GPU and preset | Size | GPU before | GPU after | CPU before | CPU after | Longest frame before / after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Intel UHD, Low | 1280 × 720 | 12.76 | 12.94 | 5.7 | 5.8 | 26 / 26 |
+| Intel UHD, Medium | 1920 × 1080 | 30.82 | 29.44 | 7.3 | 7.6 | 73 / 109 |
+| RTX 2060, High | 1920 × 1080 | 2.92 | 3.14 | 7.7 | 7.7 | 28 / 16 |
+
+One window each on a shared machine: the differences are smaller than what the same build moves between loads. The 109 ms frame on Medium was seen once and not explained. A ship wearing ornaments has not been timed. All scripts together grow by 72 KB compressed, and the texts load after the helm.
+
 ## From input to the first changed frame on 23 December 2026
 
 Production builds of `6aa9f6f0` with only the timing hook added (before) and `bb65e38a` (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High, one page after the other in one browser. The time runs from the event's own time stamp to the first frame that shows the order: the blade, the canvas, the view or the open window. Median of six inputs, four for windows and two for docking. The phone is an emulated 390 × 844 touch screen on the same computer. Other work was running on the machine.
