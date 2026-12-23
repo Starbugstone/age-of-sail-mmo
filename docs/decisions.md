@@ -6,6 +6,16 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — Sound and life at sea
+
+The maintainer asked for a sea that sounds and feels alive. The details below are implementation choices.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| New recordings | Field recordings from the Mediterranean where one was found: crickets on Mljet, bells in Naples and Palermo. Rain is CC BY, so its [credit](provenance/audio.md#weather-and-the-coast) has to stay. | 0.45 MB more in the build, fetched only when the weather or coast calls for it. |
+| Music under way | None added. | The pursuit piece stays the only music. |
+| Life to come upon | Rafts of gulls, birds over working nets, wreckage, dawn mist and a lit wake are [scenery only](wildlife.md#912-small-things-to-come-upon). | No reward, no rule and no server call. Birds that point to fish still mean fish. |
+
 ## 2026-12-23 — Small answers and less server work
 
 The maintainer asked for client-server calls as small as possible, no duplicate code, and the least server work that keeps security and play intact. The choices below follow from that request. [Measurements and estimate](hosting-estimate.md)

@@ -6,9 +6,9 @@ Sound follows the game-audio rules of the `media-tooling` skill: only CC0 or CC-
 
 - One data file, [`frontend/packages/audio/src/sounds.ts`](../../frontend/packages/audio/src/sounds.ts), lists every source (title, author, page, licence, download URL, SHA-256) and every shipped file (trim, filters, loudness target, seam or fades, encoding). The prepare script, the Web Audio engine and the in-lab **Sound credits** dialog all read it.
 - [`tools/audio/prepare-sailing-audio.mjs`](../../tools/audio/prepare-sailing-audio.mjs) rebuilds the files into `frontend/apps/ocean-lab/public/assets/audio/`:
-  `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each credited source, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-28 LUFS, true peak -2 dBTP; one-shots -21…-26 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
-- `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4 MB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
-- The 51 MP3 files occupy 4,173,417 bytes (3.98 MiB). The ambience engine skips MP3 priming or padding left in the decoded buffer (`loopBounds` in `seaAudio.ts`) so loops stay seamless. Sea, bow wash, surf and tuna boil use 96 kbps stereo. Wind, market, windlass and most short effects use 64 kbps mono.
+  `FFMPEG=/path/to/ffmpeg node tools/audio/prepare-sailing-audio.mjs [file ...]` (Node 24, an ffmpeg with libmp3lame and loudnorm). It downloads each credited source, warns if its SHA-256 changed, trims, filters, normalises with two-pass linear `loudnorm` (loops -22…-30 LUFS, true peak -2 dBTP; one-shots -21…-27 LUFS, -3 dBTP), folds the loop tail into the head with an equal-power cross-fade (loops) or fades in and out (one-shots), and encodes CBR MP3 at 44.1 kHz.
+- `frontend/apps/ocean-lab/src/audioAssets.test.ts` fails if a file is missing, unlisted, not credited here, or the set exceeds 4.5 MiB. The `sound` journey (`e2e/journeys.spec.ts`) decodes every file in Chromium and opens the credits dialog.
+- The 58 MP3 files occupy 4,620,096 bytes (4.41 MiB). On a voyage the 446,679 bytes for [weather and the coast](#weather-and-the-coast) load only when first wanted. The ambience engine skips MP3 priming or padding left in the decoded buffer (`loopBounds` in `seaAudio.ts`) so loops stay seamless. Sea, bow wash, surf and tuna boil use 96 kbps stereo. Wind, market, windlass and most short effects use 64 kbps mono.
 
 ## Kraken water
 
@@ -88,6 +88,30 @@ The churning water of a feeding shoal and the splash of a fish falling back in. 
 The boil is heard only while it is drawn ([wildlife §9.8](../wildlife.md#98-the-tuna-boil)). The gulls over it are the `gull-*.mp3` calls above.
 
 `StormAtSea.mp3` is described by its uploader as "a combination of wind and water sounds to simulate a storm at sea"; we rely on the uploader's CC0 dedication for its components.
+
+## Weather and the coast
+
+Rain on deck, crickets on a warm night, church bells and far dogs. The licence was confirmed on each sound's own page on 2026-12-23. The rain is [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) and its recordist, GregorQuendel, must stay credited here and in the game's **Sound credits**. The others are [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). The manifest holds each source checksum.
+
+| Recording | Recordist | Source | Licence |
+| --- | --- | --- | --- |
+| Rain falling on a wooden roof.wav | GregorQuendel | https://freesound.org/people/GregorQuendel/sounds/578730/ | CC BY 4.0 |
+| Crickets Orchestra.flac (Mljet, Croatia) | Znalac | https://freesound.org/people/Znalac/sounds/163697/ | CC0 1.0 |
+| Dogs barking far with echo in a small village at night | felix.blume | https://freesound.org/people/felix.blume/sounds/705299/ | CC0 1.0 |
+| Church bells in Napoli Italy | YannSauvin | https://freesound.org/people/YannSauvin/sounds/782970/ | CC0 1.0 |
+| Italian church bell close up no background noise.WAV (Palermo) | Paul368 | https://freesound.org/people/Paul368/sounds/369678/ | CC0 1.0 |
+
+| File | Source time (s) | Edits | Duration | Loudness |
+| --- | ---: | --- | ---: | ---: |
+| `rain.mp3` | 9.6–24.1 | 180–9500 Hz, 2.5 s seam cross-fade, stereo 96 kbps | 12.0 s | -26.7 LUFS |
+| `insects.mp3` | 20.0–32.5 | 1900–8500 Hz, which removes the surf under the crickets, 2.5 s seam cross-fade, mono 64 kbps | 10.0 s | -30.5 LUFS |
+| `bell-1.mp3` | 9.4–19.6 (Naples) | 180–2600 Hz, fades 0.6/3.5 s, mono 64 kbps | 10.2 s | -25.2 LUFS |
+| `bell-2.mp3` | 87.5–97.0 (Palermo) | 180–2600 Hz, fades 0.6/3.5 s, mono 64 kbps | 9.5 s | -26.5 LUFS |
+| `dog-1.mp3` | 112.7–115.3 | 220–2800 Hz, fades 0.05/0.5 s, mono 64 kbps | 2.6 s | -27.4 LUFS |
+| `dog-2.mp3` | 119.2–121.9 | as `dog-1.mp3` | 2.7 s | -27.4 LUFS |
+| `dog-3.mp3` | 129.7–132.0 | as `dog-1.mp3` | 2.3 s | -27.4 LUFS |
+
+The breath of a whale or a dolphin is synthesised from filtered noise. No recording of a blow was looked for.
 
 ## Ground tackle
 

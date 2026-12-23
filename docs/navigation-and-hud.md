@@ -68,6 +68,24 @@ A drag turns the view with the next frame: the ordered orbit changes at once and
 
 A short dip through dark covers the change between sea and town. It starts with the tap and lifts on the new scene's second frame. Reduced motion changes at once.
 
+## What the captain hears
+
+[`seaSound.ts`](../frontend/apps/ocean-lab/src/atlas/seaSound.ts) reports what the view draws and where she sails; [`levels.ts`](../frontend/packages/audio/src/levels.ts) turns that into levels. All numbers are tuning defaults, set from measured loudness and not yet judged by ear.
+
+| Sound | Follows |
+| --- | --- |
+| Wind | Apparent wind: up to 15 % louder and brighter on a beat, softer on a run. A passing gust is heard too. |
+| Canvas | Load on the sails. Pinched within 43° of the apparent wind, the luff shakes more often. |
+| Creaks | How fast the drawn hull rolls, from the side that takes the strain |
+| Rain | The rain in the [weather](weather-service.md) over the ship, on deck and ashore |
+| Town | Voices from 1,600 m, full at 200 m, duller with distance and nearly gone at night. A bell about once a minute by day. Far dogs by night. |
+| Crickets | A coast close by, at night, from April to October |
+| Gulls | Drawn birds, the shore and the town, one tenth as many calls at night |
+| Whales and dolphins | [Each spout drawn](wildlife.md#94-sound) |
+| Thunder | A chance roll in a storm. `SeaAudio.thunder` can instead time a clap to a drawn flash by its distance, at 343 m/s. |
+
+Weather and places fade over about 12 seconds, the ship's own sounds over 2. The recordings for rain, crickets, bells and dogs load when first wanted, so a voyage that meets none of them downloads none. Everything passes through the ambience or effects volume and the mute.
+
 ## Phone layout and local feedback
 
 Local traffic and shoal contacts supply short HUD notices. The [visual response](../frontend/apps/ocean-lab/src/contactMotion.ts) adds damped motion to the render pose only. Reduced motion leaves the notice visible. The client never infers damage, rewards or server outcomes from this effect.
