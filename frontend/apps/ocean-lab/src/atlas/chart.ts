@@ -1,21 +1,15 @@
-import { feedingBout, fishingGrounds, offshoreGrounds, type Bank } from './fishing';
-import { fishingMarks, type FishingMark } from './fishingChart';
-import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
-import { elevation, loadGrid } from './relief';
-import { drawCoast, prepareSheet } from './chartSheet';
-import { ink } from './chartOrnaments';
-import { mobileWaypoints } from './mobileWaypoints';
-import atlas from '@shared/data/world/mediterranean/atlas.json';
-import { remainingM } from './bound';
-import { isChosen } from './course';
-import { crosses, overlaps, type LabelBox } from './chartLabels';
-import { loadedCoast } from './geography';
-import { portRange as range } from './portSearch';
-import { engraverFont, metresEast as east, metresNorth as north, seaNames } from './chartNames';
-import { townVignette, vignette } from './townVignettes';
+import type atlas from '@shared/data/world/mediterranean/atlas.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+import { metresEast as east, metresNorth as north } from './chartInk';
+import type { LabelBox } from './chartLabels';
+import { washSheet } from './chartPaint';
+import { place, sheetPlacement, sheetSpec, type Sheet, type Viewport } from './chartPlace';
+import { isChosen } from './course';
+import { towns } from './directory';
+import { feedingBout, fishingGrounds, offshoreGrounds, type Bank } from './fishing';
+import { loadedCoast } from './geography';
 
 /** What the chart draws beyond the coast and the towns. */
 export type ChartLayers = {
@@ -37,7 +31,6 @@ export function waterfront(place: Town | Site) {
 }
 export const { bounds } = manifest;
 export { towns, findTowns } from './directory';
-export const sites = atlas.sites;
 export const coordinates = (p: Vec2) => ({
   lat: manifest.originLat + p.z / north,
   lon: manifest.originLon + p.x / east,
@@ -67,51 +60,14 @@ export interface ShipMark {
 export type { LabelBox };
 export type Hit = { x: number; y: number; place: Town | Site; radius: number; square?: boolean };
 
-let dry: ((p: Vec2) => boolean) | undefined;
-/** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
-export const onDryLand = (p: Vec2) => !!dry?.(p);
-/** Of the chart around the ship, as it opens. */
-export const openingSpanM = 240000;
-/** Loads the relief. With a `ship`, also draws the coast around it ahead of the first opening. */
-export async function prepareChart(ship?: Vec2) {
-  if (dry) return;
-  const grid = await loadGrid();
-  dry = ({ x, z }) => elevation(grid, x, z) > 0;
-  prepareSheet(grid, ship && { center: ship, spanM: openingSpanM, rotationRad: 0 });
-}
-
-/** What the chart writes under a port: how its prices stand, and what the hold's cargo fetches there. */
-export interface PortMark {
-  /** Absent while its prices are unknown. */
-  color?: string;
-  sale?: { text: string; best: boolean };
-}
-export interface ChartOptions {
-  selected?: Town | Site;
-  sites?: boolean;
-  ship?: ShipMark;
-  villages?: boolean;
-  /** A wheel, pinch or glide is under way: the last coast sheet may stand in, scaled. */
-  interacting?: boolean;
-  /** Where an easing zoom will come to rest: the next sheet is engraved for it at once. */
-  landing?: ChartView;
-  /** Receives the fishing marks. Absent while that layer is off. */
-  fishing?: (marks: FishingMark[]) => void;
-  market?: (id: string) => PortMark | undefined;
-  compact?: boolean;
-  /** Time to each stop ahead, in words. */
-  times?: readonly string[];
-  /** The place the captain's log points to, under its medallion. */
-  goal?: Vec2;
-}
-
-const paperInk = '#2e1f10',
+export const paperInk = '#2e1f10',
   halo = '#f1e4c1',
-  courseRed = '#962d19',
-  stopFill = '#fff4ce';
+  stopFill = '#fff4ce',
+  badgeRadius = 8.5;
+const courseRed = '#962d19';
 
-/** Sizes the canvas to its box, clears it to paper and lays the coast. */
-function lay(canvas: HTMLCanvasElement, view: ChartView, miniature: boolean, interacting = false, landing = view) {
+/** Sizes the canvas to its box and clears it to paper. */
+export function layPaper(canvas: HTMLCanvasElement, view: ChartView) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
   const ctx = canvas.getContext('2d', { alpha: false });
   if (!ctx || !w || !h) return;
@@ -121,178 +77,10 @@ function lay(canvas: HTMLCanvasElement, view: ChartView, miniature: boolean, int
   ctx.setTransform(d, 0, 0, d, 0, 0);
   ctx.fillStyle = '#ebdcb4';
   ctx.fillRect(0, 0, w, h);
-  const fading = drawCoast(ctx, view, { w, h, d }, miniature, interacting, landing);
-  return { ctx, w, h, d, fading, project: (p: Vec2) => worldToCanvas(p, view, w, h) };
+  return { ctx, w, h, d, project: (p: Vec2) => worldToCanvas(p, view, w, h) };
 }
 
-const widths = new Map<string, number>();
-function widthOf(ctx: CanvasRenderingContext2D, font: string, text: string) {
-  const key = font + text;
-  let width = widths.get(key);
-  if (width === undefined) {
-    ctx.font = font;
-    width = ctx.measureText(text).width;
-    // The face may still be on its way: remember only what it measured.
-    if (document.fonts.check(font)) widths.set(key, width);
-  }
-  return width;
-}
-export function draw(canvas: HTMLCanvasElement, view: ChartView, options: ChartOptions = {}) {
-  const { selected, ship, villages = false, interacting = false, compact = false, market, times } = options;
-  const hits: Hit[] = [];
-  const used: LabelBox[] = [];
-  const sheet = lay(canvas, view, false, interacting, options.landing);
-  if (!sheet) return { hits, labels: used, fading: false };
-  const { ctx, w, h, d, project, fading } = sheet;
-  const s = w / view.spanM;
-  const degree = s * east;
-  // The numbered stops keep their places: no name or picture goes under them.
-  const stops: LabelBox[] = [];
-  const free = (box: LabelBox) => !used.some((b) => overlaps(box, b)) && !stops.some((b) => overlaps(box, b));
-
-  const at = ship && project(ship.pos);
-  if (at) used.push({ l: at.x - 11, r: at.x + 11, t: at.y - 12, b: at.y + 12 });
-  if (options.goal) {
-    const { x, y } = project(options.goal);
-    used.push({ l: x - 20, r: x + 20, t: y - 47, b: y - 4 });
-  }
-  const course = ship && at ? [at, ...stopsOf(ship).map(project)] : [];
-  course.slice(1).forEach(({ x, y }, i) => {
-    if (isChosen(stopsOf(ship!), i, ship!.picks)) stops.push({ l: x - 9, r: x + 9, t: y - 9, b: y + 9 });
-  });
-  const onCourse = (box: LabelBox) => course.some((p, i) => i > 0 && crosses(course[i - 1]!, p, box));
-  for (const { size, letters } of seaNames(s, project, w, h))
-    for (const { x, y } of letters)
-      used.push({ l: x - size * 0.4, r: x + size * 0.4, t: y - size * 0.45, b: y + size * 0.45 });
-
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.lineJoin = 'round';
-  const places: (Town | Site)[] = options.sites ? [...towns, ...sites] : towns;
-  const markers: (Town | Site)[] = selected ? [selected, ...places] : places;
-  const great: { x: number; y: number; country: string }[] = [];
-  const deepest = degree > 175 ? 4 : degree > 115 ? 3 : degree > 40 ? 2 : 1;
-  const hamlets = degree <= 175 && (villages || degree > 65);
-  for (const place of markers) {
-    const active = place === selected;
-    if (active && hits[0]?.place === place) continue;
-    const town = 'name' in place;
-    if (!active && villages && town && place.rank !== 4) continue;
-    const hamlet = town && place.rank === 4 && hamlets;
-    if (!active && !hamlet && (town ? place.rank > deepest : degree < 100)) continue;
-    const { x, y } = town ? project(place.pos) : project(waterfront(place));
-    if (!active && (x < -260 || y < -20 || x > w + 260 || y > h + 20)) continue;
-    if (!active && hamlet) {
-      if (x < 0 || y < 0 || x > w || y > h) continue;
-      if (villages || free({ l: x, r: x, t: y, b: y })) {
-        ctx.fillStyle = '#5b3a20';
-        ctx.beginPath();
-        ctx.arc(x, y, villages ? 2.75 : 1.75, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      hits.push({ x, y, place, radius: villages ? 3 : 2 });
-      continue;
-    }
-    if (town && view.spanM <= 60000) {
-      const quay = project(waterfront(place));
-      if (active || Math.hypot(quay.x - x, quay.y - y) > 10) drawQuay(ctx, { x, y }, quay, active);
-      if (quay.x >= -4 && quay.y >= -4 && quay.x <= w + 4 && quay.y <= h + 4)
-        hits.push({ ...quay, place, radius: 5, square: true });
-    }
-    if (!active && (x < 0 || y < 0 || x > w || y > h)) continue;
-    const name = town ? place.name : active ? 'Shore site' : '';
-    const first = town && place.rank === 1;
-    const font = `${active || first ? 700 : 500} ${active ? 16 : first ? 14.5 : 12.5}px ${engraverFont}`;
-    const length = name ? widthOf(ctx, font, name) : 0;
-    const known = market && town ? market(place.id) : undefined;
-    const sale = known?.sale;
-    const saleFont = `700 11px ${engraverFont}`;
-    const wide = Math.max(length, sale ? widthOf(ctx, saleFont, sale.text) + 13 : 0);
-    const tall = sale ? 22 : 9;
-    // Beside the dot if there is room, then on its other side, below it or above.
-    const box = (left: number, base: number): LabelBox => ({
-      l: left - 3,
-      r: left + wide + 3,
-      t: base - 13,
-      b: base + tall - 4,
-    });
-    const spots = [
-      [x + 9, y + 5],
-      [x - 9 - wide, y + 5],
-      [x - wide / 2, y + 20],
-      [x - wide / 2, y - 9 - (sale ? 13 : 0)],
-      // Further off, clear of the ship lying at the quay.
-      [x + 18, y + 7],
-      [x - 18 - wide, y + 7],
-      [x - wide / 2, y + 30],
-    ] as const;
-    const inside = (b: LabelBox) => b.l >= 0 && b.r <= w;
-    const open = spots.filter(([l, base], i) => (i < 4 || first) && inside(box(l, base)) && free(box(l, base)));
-    const spot =
-      open.find(([l, base]) => !onCourse(box(l, base))) ??
-      open[0] ??
-      (active ? (spots.find(([l, base]) => inside(box(l, base))) ?? spots[0]) : undefined);
-    const dot = { l: x - 5, r: x + 5, t: y - 5, b: y + 5 };
-    if (!spot && !free(dot)) continue;
-    used.push(dot);
-    hits.push({ x, y, place, radius: active ? 8 : 5 });
-    drawTown(ctx, x, y, { active, town, first, ring: known?.color });
-    if (!spot || !name) continue;
-    const [tx, base] = spot;
-    used.push(box(tx, base));
-    ctx.font = font;
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = halo;
-    ctx.strokeText(name, tx, base);
-    ctx.fillStyle = active ? '#872412' : paperInk;
-    ctx.fillText(name, tx, base);
-    if (sale) {
-      ctx.font = saleFont;
-      ctx.lineWidth = 3;
-      ctx.strokeText(sale.text, tx + 12, base + 13);
-      ctx.fillStyle = sale.best ? '#1c5a33' : '#54401f';
-      ctx.fillText(sale.text, tx + 12, base + 13);
-      ctx.beginPath();
-      ctx.arc(tx + 5, base + 9, 4, 0, Math.PI * 2);
-      ctx.fillStyle = sale.best ? '#d9a83f' : '#cdbb92';
-      ctx.fill();
-      ctx.strokeStyle = ink;
-      ctx.lineWidth = 0.8;
-      ctx.stroke();
-    }
-    if (active && s > 0.016) drawBerth(ctx, project(place.approach), project(place.landing));
-    if (first && degree < 900) great.push({ x, y, country: place.country });
-  }
-  // The pictures of the great ports take whatever room the names have left.
-  for (const { x, y, country } of great) {
-    const size = degree < 40 ? 0.8 : 1;
-    const pw = vignette.width * size,
-      ph = vignette.height * size;
-    const box = [
-      [x - pw / 2, y - ph - 5],
-      [x - pw - 6, y - ph + 4],
-      [x + 6, y - ph - 6],
-      [x - pw / 2, y + 7],
-    ]
-      .map(([l, t]) => ({ l: l!, r: l! + pw, t: t!, b: t! + ph }))
-      .find((b) => b.t > 0 && b.l > 0 && b.r < w && free(b));
-    if (!box) continue;
-    used.push(box);
-    ctx.drawImage(townVignette(country, d * size), box.l, box.t, pw, ph);
-  }
-  if (options.fishing && ship?.utcMs !== undefined) {
-    drawGrounds(ctx, s, w, h, ship.utcMs, project, false);
-    options.fishing(fishingMarks(view.spanM, w, h, ship.utcMs, project, used));
-  }
-  if (ship && at) {
-    drawContacts(ctx, ship, at, project, s, used);
-    drawCourse(ctx, ship, at, project, { w, h, used, compact, miniature: false, times });
-    drawShip(ctx, at, ship.headingRad, 1.15);
-  }
-  return { hits, labels: used, fading };
-}
-
-function drawTown(
+export function drawTown(
   ctx: CanvasRenderingContext2D,
   x: number,
   y: number,
@@ -320,40 +108,10 @@ function drawTown(
   ctx.stroke();
 }
 
-type Point = { x: number; y: number };
-function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]) {
+export type Point = { x: number; y: number };
+export function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]) {
   ctx.beginPath();
   points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
-}
-
-function drawQuay(ctx: CanvasRenderingContext2D, town: Point, quay: Point, active: boolean) {
-  if (active) {
-    ctx.strokeStyle = '#49331c';
-    ctx.lineWidth = 1.5;
-    ctx.setLineDash([3, 5]);
-    trace(ctx, [town, quay]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-  ctx.fillStyle = '#15374c';
-  ctx.fillRect(quay.x - 4, quay.y - 4, 8, 8);
-  ctx.strokeStyle = halo;
-  ctx.lineWidth = 1.5;
-  ctx.strokeRect(quay.x - 4, quay.y - 4, 8, 8);
-}
-
-function drawBerth(ctx: CanvasRenderingContext2D, approach: Point, landing: Point) {
-  ctx.strokeStyle = '#15374c';
-  ctx.lineWidth = 2;
-  trace(ctx, [approach, landing]);
-  ctx.stroke();
-  ctx.fillStyle = '#fff7d4';
-  ctx.beginPath();
-  ctx.arc(approach.x, approach.y, 4, 0, 2 * Math.PI);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#832c1d';
-  ctx.fillRect(landing.x - 3, landing.y - 3, 6, 6);
 }
 
 const groundInks = {
@@ -364,7 +122,7 @@ const groundInks = {
 } as const;
 
 /** The offshore grounds at their true size: a disc for each, a corridor for a trolling lane. */
-function drawGrounds(
+export function drawGrounds(
   ctx: CanvasRenderingContext2D,
   s: number,
   w: number,
@@ -404,79 +162,48 @@ function drawGrounds(
   ctx.restore();
 }
 
-/** Ships in sight: a small hull for each, red under a pirate's flag. Far out they would only cover the ship. */
-function drawContacts(
-  ctx: CanvasRenderingContext2D,
-  ship: ShipMark,
-  at: Point,
-  project: (p: Vec2) => Point,
-  s: number,
-  used: LabelBox[],
-) {
-  // Pirates last, over the others. Their names come first, so in a crowd they are the ones written.
+/**
+ * Ships in sight: a small hull for each, red under a pirate's flag. Far out they would only cover the ship.
+ * Returns those drawn, pirates last.
+ */
+export function drawContacts(ctx: CanvasRenderingContext2D, ship: ShipMark, at: Point, project: (p: Vec2) => Point) {
   const seen = (ship.contacts ?? [])
-    .map((contact) => ({ ...contact, ...project(contact), pirate: contact.passage?.faction === 'Pirates' }))
+    .map((contact) => ({ name: contact.name, ...project(contact), pirate: contact.passage?.faction === 'Pirates' }))
     .filter((p) => Math.hypot(p.x - at.x, p.y - at.y) >= 16)
     .sort((a, b) => Number(a.pirate) - Number(b.pirate));
-  for (const { pirate, ...p } of seen) {
+  for (const { pirate, x, y } of seen) {
     ctx.beginPath();
     if (pirate) {
-      ctx.moveTo(p.x, p.y - 5.5);
-      ctx.lineTo(p.x + 5.5, p.y + 4.5);
-      ctx.lineTo(p.x - 5.5, p.y + 4.5);
+      ctx.moveTo(x, y - 5.5);
+      ctx.lineTo(x + 5.5, y + 4.5);
+      ctx.lineTo(x - 5.5, y + 4.5);
       ctx.closePath();
-    } else ctx.arc(p.x, p.y, 3.4, 0, Math.PI * 2);
+    } else ctx.arc(x, y, 3.4, 0, Math.PI * 2);
     ctx.fillStyle = pirate ? '#7c1410' : '#2f6d78';
     ctx.strokeStyle = stopFill;
     ctx.lineWidth = 1.4;
     ctx.fill();
     ctx.stroke();
-    used.push({ l: p.x - 5, r: p.x + 5, t: p.y - 5, b: p.y + 5 });
   }
-  if (s < 0.02) return;
-  const font = `500 11px ${engraverFont}`;
-  ctx.textAlign = 'left';
-  ctx.strokeStyle = halo;
-  for (const { pirate, name, ...p } of seen.reverse()) {
-    const label = (pirate ? 'Pirate · ' : '') + name;
-    const box = { l: p.x + 6, r: p.x + 8 + widthOf(ctx, font, label), t: p.y - 7, b: p.y + 7 };
-    if (used.some((b) => overlaps(box, b))) continue;
-    used.push(box);
-    ctx.font = font;
-    ctx.lineWidth = 3;
-    ctx.strokeText(label, p.x + 7, p.y + 4);
-    ctx.fillStyle = pirate ? '#7c1410' : '#1f4b54';
-    ctx.fillText(label, p.x + 7, p.y + 4);
-  }
+  return seen;
 }
 
-const stopsOf = (ship: ShipMark) => (ship.legs?.length ? ship.legs : ship.target ? [ship.target] : []);
+export const stopsOf = (ship: ShipMark) => (ship.legs?.length ? ship.legs : ship.target ? [ship.target] : []);
 
-function drawCourse(
+/**
+ * The whole course, always, with a number at each stop the captain chose. `badges` may move or leave
+ * out a number that has no room. Returns where the numbers went, by stop.
+ */
+export function drawCourse(
   ctx: CanvasRenderingContext2D,
   ship: ShipMark,
   p: Point,
   project: (p: Vec2) => Point,
-  {
-    w,
-    h,
-    used,
-    compact,
-    miniature,
-    times,
-  }: {
-    w: number;
-    h: number;
-    used: LabelBox[];
-    compact: boolean;
-    miniature: boolean;
-    times?: readonly string[];
-  },
+  miniature: boolean,
+  badges?: (points: Point[]) => Map<number, Point>,
 ) {
   const stops = stopsOf(ship);
-  if (!stops.length) return;
-  // Always draw the entire course. Phone labels can move or disappear when
-  // compressed, with the current waypoint also named above the chart.
+  if (!stops.length) return [];
   const marks = stops.map(project);
   trace(ctx, [p, ...marks]);
   if (!miniature) {
@@ -489,7 +216,6 @@ function drawCourse(
   ctx.setLineDash([6, 4]);
   ctx.stroke();
   ctx.setLineDash([]);
-  const radius = miniature ? 6.5 : 8.5;
   ctx.textAlign = 'center';
   // Number only the stops the captain chose. The pilot's marks round the coast are small dots.
   const chosen = marks.map((_, i) => i).filter((i) => isChosen(stops, i, ship.picks));
@@ -500,19 +226,11 @@ function drawCourse(
     ctx.arc(mark.x, mark.y, miniature ? 1.8 : 3, 0, Math.PI * 2);
     ctx.fill();
   });
-  const badges = compact
-    ? mobileWaypoints(
-        chosen.map((i) => marks[i]!),
-        p,
-        used,
-        w,
-        h,
-      )
-    : null;
-  chosen.forEach((index, i) => {
+  const placed = badges?.(chosen.map((i) => marks[i]!));
+  return chosen.flatMap((index, i) => {
     const point = marks[index]!;
-    const t = badges ? badges.get(i) : point;
-    if (!t) return;
+    const t = placed ? placed.get(i) : point;
+    if (!t) return [];
     ctx.font = `bold ${miniature ? 9 : 11}px Georgia`;
     if (t.x !== point.x || t.y !== point.y) {
       trace(ctx, [point, t]);
@@ -521,7 +239,7 @@ function drawCourse(
       ctx.stroke();
     }
     ctx.beginPath();
-    ctx.arc(t.x, t.y, radius, 0, Math.PI * 2);
+    ctx.arc(t.x, t.y, miniature ? 6.5 : badgeRadius, 0, Math.PI * 2);
     ctx.fillStyle = stopFill;
     ctx.fill();
     ctx.lineWidth = 2;
@@ -529,30 +247,11 @@ function drawCourse(
     ctx.stroke();
     ctx.fillStyle = '#7a2414';
     ctx.fillText(String(i + 1), t.x, t.y + (miniature ? 3 : 4));
-    if (miniature) return;
-    // Under each mark, the time to it. The last also gives the whole way still to sail.
-    const last = index === stops.length - 1;
-    const text = [last && !compact ? range(remainingM(ship.pos, stops)) : '', times?.[index]]
-      .filter(Boolean)
-      .join(' · ');
-    if (!text) return;
-    ctx.font = `700 12.5px ${engraverFont}`;
-    const half = widthOf(ctx, ctx.font, text) / 2 + 3;
-    const box = [t.y + radius + 14, t.y - radius - 6, t.y + radius + 30, t.y - radius - 22]
-      .map((y) => ({ l: t.x - half, r: t.x + half, t: y - 11, b: y + 4 }))
-      .find((b) => !used.some((o) => overlaps(b, o)));
-    if (!box && !last) return;
-    const y = box ? box.b - 4 : t.y + radius + 14;
-    if (box) used.push(box);
-    ctx.lineWidth = 3.5;
-    ctx.strokeStyle = stopFill;
-    ctx.strokeText(text, t.x, y);
-    ctx.fillStyle = '#7a2414';
-    ctx.fillText(text, t.x, y);
+    return [{ index, x: t.x, y: t.y }];
   });
 }
 
-function drawShip(ctx: CanvasRenderingContext2D, { x, y }: Point, headingRad: number, size: number) {
+export function drawShip(ctx: CanvasRenderingContext2D, { x, y }: Point, headingRad: number, size: number) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(headingRad);
@@ -570,6 +269,22 @@ function drawShip(ctx: CanvasRenderingContext2D, { x, y }: Point, headingRad: nu
   ctx.fill();
   ctx.stroke();
   ctx.restore();
+}
+
+const coasts = new WeakMap<HTMLCanvasElement, Sheet>();
+/** The washes and sea lines alone, on the page's own thread: it is small, and slides on its margin. */
+function layCoast(ctx: CanvasRenderingContext2D, view: ChartView, screen: Viewport) {
+  let sheet = coasts.get(ctx.canvas);
+  let rect = sheet && sheetPlacement(sheet, view, screen, false);
+  if (!sheet || !rect) {
+    const spec = { ...sheetSpec(view, screen, false), miniature: true };
+    const picture = sheet?.canvas instanceof HTMLCanvasElement ? sheet.canvas : document.createElement('canvas');
+    washSheet(picture, spec, undefined);
+    sheet = { ...spec, canvas: picture };
+    coasts.set(ctx.canvas, sheet);
+    rect = place(sheet, view, screen);
+  }
+  ctx.drawImage(sheet.canvas, rect.x, rect.y, rect.dw, rect.dh);
 }
 
 const lastInset = new WeakMap<HTMLCanvasElement, string>();
@@ -594,8 +309,9 @@ function insetState(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) 
 export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) {
   const state = insetState(canvas, view, ship);
   if (lastInset.get(canvas) === state) return;
-  const sheet = lay(canvas, view, true);
+  const sheet = layPaper(canvas, view);
   if (!sheet) return;
+  layCoast(sheet.ctx, view, sheet);
   lastInset.set(canvas, state);
   const { ctx, w, h, project } = sheet;
   const s = w / view.spanM;
@@ -615,8 +331,8 @@ export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: Ship
     }
   }
   const at = project(ship.pos);
-  drawContacts(ctx, ship, at, project, 0, []);
-  drawCourse(ctx, ship, at, project, { w, h, used: [], compact: false, miniature: true });
+  drawContacts(ctx, ship, at, project);
+  drawCourse(ctx, ship, at, project, true);
   drawShip(ctx, at, ship.headingRad, 1);
 }
 

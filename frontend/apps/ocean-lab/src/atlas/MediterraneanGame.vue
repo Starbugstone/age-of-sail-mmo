@@ -48,7 +48,8 @@ import { berth } from '../port/paths';
 const loadShore = () => twice(() => import('./ShoreVisit.vue'));
 const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
-const WorldAtlas = defineAsyncComponent(() => import('./WorldAtlas.vue'));
+const loadAtlas = () => twice(() => import('./WorldAtlas.vue'));
+const WorldAtlas = defineAsyncComponent(loadAtlas);
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
 import { maxHull } from './repairs';
@@ -79,7 +80,8 @@ import type { LogPage } from './captainLog/logPages';
 import { useCompany } from './company/useCompany';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
 import TavernTable from './company/TavernTable.vue';
-import { coordinates, drawInset, prepareChart, type Town } from './chart';
+import { coordinates, drawInset, type Town } from './chart';
+import { useLateChart } from './useLateChart';
 import { distance } from './geography';
 import { idle, loadLater, twice } from './later';
 import { headingDeg } from '../multiplayer/intent';
@@ -400,7 +402,8 @@ watch(
   () =>
     // The chart is engraved on a worker, so it does not wait behind the other parts.
     void idle()
-      .then(() => prepareChart(ship.value?.pos))
+      .then(() => import('./chartDraw'))
+      .then(({ prepareChart }) => prepareChart(ship.value?.pos))
       .catch(() => undefined)
       .then(() => loadLater()),
   { once: true },
@@ -625,9 +628,13 @@ watch(ship, (now, old) => {
   }
 });
 const atlas = ref<{ back(): boolean }>();
+const lateChart = useLateChart(loadAtlas, () => {
+  if (!chart.value) toggleChart();
+});
 function toggleChart() {
   if (!ship.value?.ready || ashore.value || docking.value || windowOpen.value) return;
   menu.value = false;
+  if (!chart.value && !lateChart.ready()) return;
   chart.value = !chart.value;
   if (!chart.value) {
     game?.abortPlot();
@@ -1529,6 +1536,7 @@ onBeforeUnmount(() => {
     />
     <div class="veil" :class="{ drawn: veil.drawn.value }" aria-hidden="true"></div>
     <p v-if="hide && hideHint" class="plaque hide-hint" role="status">Controls hidden · press H to show them</p>
+    <p v-if="lateChart.notice.value && !hide" class="plaque hide-hint" role="status">{{ lateChart.notice.value }}</p>
     <WorldAtlas
       v-if="chart && ship"
       ref="atlas"

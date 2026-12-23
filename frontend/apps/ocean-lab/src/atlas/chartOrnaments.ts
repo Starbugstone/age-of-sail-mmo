@@ -1,8 +1,8 @@
 import type { Vec2 } from '@aos/contracts';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
-import { atCoordinates, engraverFont, metresEast, metresNorth, seaNames } from './chartNames';
+import { engraverFont, ink, metresEast, metresNorth, type Layer } from './chartInk';
+import { atCoordinates, seaNames } from './chartNames';
 
-export type Layer = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
 /** Where a sheet lies: `project` gives CSS pixels from its top left corner. */
 export interface Plate {
   width: number;
@@ -13,7 +13,6 @@ export interface Plate {
 }
 const { bounds } = manifest;
 const { PI, sin, cos, min, max } = Math;
-export const ink = '#3a2716';
 const red = '#8f3f2b';
 const verdigris = '#3e6b5c';
 

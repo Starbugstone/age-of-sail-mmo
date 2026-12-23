@@ -4,13 +4,13 @@ The game client is the Babylon.js and Vue app in [`frontend/apps/ocean-lab`](../
 
 The first lab region, Cala Velastra and Torre Grigia, is now the [island test fixture](island-fixture.md). The sailing, rendering and trade journeys use it, and players never see it.
 
-| Topic | Doc |
-| --- | --- |
-| Wave spectrum, water shader, wakes, spray, cloud shadows and light | [Sea rendering](sea-rendering.md) |
-| Compass, charts, waypoints, the pilot, the camera, the phone layout and sound | [Navigation, HUD and sound](navigation-and-hud.md) |
-| Dated water reviews and frame-time windows | [Rendering reviews and measurements](rendering-measurements.md) |
-| Sailing model, polars, buoyancy and cargo | [Wind physics](wind-physics.md), [ship physics](ship-physics.md) |
-| Shared-sea movement and the server's plans | [Movement sync](movement-sync.md) |
+| Topic                                                                         | Doc                                                              |
+| ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| Wave spectrum, water shader, wakes, spray, cloud shadows and light            | [Sea rendering](sea-rendering.md)                                |
+| Compass, charts, waypoints, the pilot, the camera, the phone layout and sound | [Navigation, HUD and sound](navigation-and-hud.md)               |
+| Dated water reviews and frame-time windows                                    | [Rendering reviews and measurements](rendering-measurements.md)  |
+| Sailing model, polars, buoyancy and cargo                                     | [Wind physics](wind-physics.md), [ship physics](ship-physics.md) |
+| Shared-sea movement and the server's plans                                    | [Movement sync](movement-sync.md)                                |
 
 Run the demo build with `make lab` (Docker) or `cd frontend && npm install && npm run dev:lab`, then open http://localhost:5174. Run the online build against the local backend with `make lab-online` ([local development](#local-development)).
 
@@ -18,26 +18,26 @@ Run the demo build with `make lab` (Docker) or `cd frontend && npm install && np
 
 All frontend code lives in `frontend/`, an npm workspace. The app composes packages only through the interfaces in `@aos/contracts`.
 
-| Package | Path | Owns | Must not |
-| --- | --- | --- | --- |
-| `@aos/contracts` | `frontend/packages/contracts` | Shared types, unit and angle conventions, small pure helpers | Contain runtime Babylon code |
-| `@aos/sailing-model` | `frontend/packages/sailing-model` | Portable horizontal sailing model, fixed-step simulator, apparent wind and [offline PHP checks](../tools/sailing/check-parity.mjs) | Import Babylon, the DOM or wave visuals |
-| `@aos/ocean` | `frontend/packages/ocean` | Sky, sun/moon, fog, lighting, post-processing look, ocean surface shader, CPU wave sampler, foam, wakes, cosmetic buoyancy | Change horizontal speed, position or grounding |
-| `@aos/ships` | `frontend/packages/ships` | Ship loading (GLB), materials, LOD, sail/rig animation, lanterns, flag | Simulate movement |
-| `@aos/world` | `frontend/packages/world` | Region data loading, chunked terrain, coastline, rocks, vegetation, landmarks, `WorldQuery`, chart data, shore elevation texture | Read the camera every frame for anything heavier than chunk selection |
-| `@aos/ui` | `frontend/packages/ui` | The [design language](navigation-and-hud.md#the-look) (`theme.css`, icons, action slots, help notes), the compass and the chart canvas | Know about Babylon |
-| `@aos/audio` | `frontend/packages/audio` | Sailing ambience: recorded loops (sea, wind, bow wash, surf, rain, crickets, town voices) and one-shots (creaks, canvas, gulls, thunder, bells, dogs) driven by [conditions](navigation-and-hud.md#what-the-captain-hears), synthesised fallback, master/ambient/effects volumes and mute; the sound manifest (`sounds.ts`) | Import Babylon or Vue; hardcode asset URLs (the app passes them); ship audio files without provenance |
-| `@aos/wildlife` | `frontend/packages/wildlife` | Deterministic encounter schedule and habitat rules | Import Babylon or the DOM |
-| `@aos/wildlife-view` | `frontend/packages/wildlife-view` | Render local animals and feeding cues | Award catches or change navigation |
-| `@aos/trade-lab` | `frontend/packages/trade-lab` | Lab-only trading and fishing rules: fixed integer prices, purse, hold by mass, docking, cast and haul, shipyard purchases, guide progress, pirate encounters and rewards, the untrusted localStorage save and the in-browser lab authority ([decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing)) | Import Babylon or the DOM; stand in for the backend economy (stock, price curve, ledger, idempotency) |
-| `@aos/game-api` | `frontend/packages/game-api` | Typed same-origin client for the backend's account and captain endpoints (`/api/v1/auth/*`, `/api/v1/me`, `/api/v1/captain`): JSON bodies with `Content-Type: application/json`, the shared error shape, 401 → session-expired event, `Retry-After`, timeouts and runtime validation of every response | Import Vue, Babylon, the DOM or another `@aos` package; hold game rules or state |
-| `@aos/ocean-lab` | `frontend/apps/ocean-lab` | Composition root, camera rig, input, autopilot, ambient NPC traffic, diagnostics, HUD layout | Contain package internals |
+| Package              | Path                              | Owns                                                                                                                                                                                                                                                                                                                                | Must not                                                                                              |
+| -------------------- | --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `@aos/contracts`     | `frontend/packages/contracts`     | Shared types, unit and angle conventions, small pure helpers                                                                                                                                                                                                                                                                        | Contain runtime Babylon code                                                                          |
+| `@aos/sailing-model` | `frontend/packages/sailing-model` | Portable horizontal sailing model, fixed-step simulator, apparent wind and [offline PHP checks](../tools/sailing/check-parity.mjs)                                                                                                                                                                                                  | Import Babylon, the DOM or wave visuals                                                               |
+| `@aos/ocean`         | `frontend/packages/ocean`         | Sky, sun/moon, fog, lighting, post-processing look, ocean surface shader, CPU wave sampler, foam, wakes, cosmetic buoyancy                                                                                                                                                                                                          | Change horizontal speed, position or grounding                                                        |
+| `@aos/ships`         | `frontend/packages/ships`         | Ship loading (GLB), materials, LOD, sail/rig animation, lanterns, flag                                                                                                                                                                                                                                                              | Simulate movement                                                                                     |
+| `@aos/world`         | `frontend/packages/world`         | Region data loading, chunked terrain, coastline, rocks, vegetation, landmarks, `WorldQuery`, chart data, shore elevation texture                                                                                                                                                                                                    | Read the camera every frame for anything heavier than chunk selection                                 |
+| `@aos/ui`            | `frontend/packages/ui`            | The [design language](navigation-and-hud.md#the-look) (`theme.css`, icons, action slots, help notes), the compass and the chart canvas                                                                                                                                                                                              | Know about Babylon                                                                                    |
+| `@aos/audio`         | `frontend/packages/audio`         | Sailing ambience: recorded loops (sea, wind, bow wash, surf, rain, crickets, town voices) and one-shots (creaks, canvas, gulls, thunder, bells, dogs) driven by [conditions](navigation-and-hud.md#what-the-captain-hears), synthesised fallback, master/ambient/effects volumes and mute; the sound manifest (`sounds.ts`)         | Import Babylon or Vue; hardcode asset URLs (the app passes them); ship audio files without provenance |
+| `@aos/wildlife`      | `frontend/packages/wildlife`      | Deterministic encounter schedule and habitat rules                                                                                                                                                                                                                                                                                  | Import Babylon or the DOM                                                                             |
+| `@aos/wildlife-view` | `frontend/packages/wildlife-view` | Render local animals and feeding cues                                                                                                                                                                                                                                                                                               | Award catches or change navigation                                                                    |
+| `@aos/trade-lab`     | `frontend/packages/trade-lab`     | Lab-only trading and fishing rules: fixed integer prices, purse, hold by mass, docking, cast and haul, shipyard purchases, guide progress, pirate encounters and rewards, the untrusted localStorage save and the in-browser lab authority ([decision 2026-12-09](decisions.md#2026-12-09--lab-test-of-buying-selling-and-fishing)) | Import Babylon or the DOM; stand in for the backend economy (stock, price curve, ledger, idempotency) |
+| `@aos/game-api`      | `frontend/packages/game-api`      | Typed same-origin client for the backend's account and captain endpoints (`/api/v1/auth/*`, `/api/v1/me`, `/api/v1/captain`): JSON bodies with `Content-Type: application/json`, the shared error shape, 401 → session-expired event, `Retry-After`, timeouts and runtime validation of every response                              | Import Vue, Babylon, the DOM or another `@aos` package; hold game rules or state                      |
+| `@aos/ocean-lab`     | `frontend/apps/ocean-lab`         | Composition root, camera rig, input, autopilot, ambient NPC traffic, diagnostics, HUD layout                                                                                                                                                                                                                                        | Contain package internals                                                                             |
 
 Data lives outside code: `shared/data/ships/*.json` (hull tuning), `shared/data/world/<region>/` (region definition). Blender sources live in `assets/blender/`; exported runtime assets go to `frontend/apps/ocean-lab/public/assets/`.
 
 ![Package and ownership map](diagrams/package-map.svg)
 
-*The original package diagram covers the sailing core. The table includes the subsequent wildlife and trading packages.*
+_The original package diagram covers the sailing core. The table includes the subsequent wildlife and trading packages._
 
 <details><summary>Mermaid source</summary>
 
@@ -68,12 +68,12 @@ flowchart TD
 
 One code base builds the online game and the solo demo. Both play the Mediterranean game; the mode is fixed at build time:
 
-| Command | Mode | Used by |
-| --- | --- | --- |
-| `npm run build` | online (`vite build --mode online`) | the hosting controller, which runs exactly this ([deployment](deployment.md#how-a-release-goes-live)) |
-| `npm run build:demo` | demo | GitHub Pages, the CI journeys, `make lab-preview` |
-| `npm run dev:lab`, `make lab-up` | demo | everyday client work, no backend needed |
-| `npm run dev:online`, `make lab-online` | online | sign-in work against the local backend |
+| Command                                 | Mode                                | Used by                                                                                               |
+| --------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `npm run build`                         | online (`vite build --mode online`) | the hosting controller, which runs exactly this ([deployment](deployment.md#how-a-release-goes-live)) |
+| `npm run build:demo`                    | demo                                | GitHub Pages, the CI journeys, `make lab-preview`                                                     |
+| `npm run dev:lab`, `make lab-up`        | demo                                | everyday client work, no backend needed                                                               |
+| `npm run dev:online`, `make lab-online` | online                              | sign-in work against the local backend                                                                |
 
 A bare `vite build` refuses to run, so the host can never ship the demo by accident. `index.html` carries `<meta name="aos-build-mode">`. `tests/o2switch/site-build.php` requires `online` in the release, and `pages.yml` requires `demo` and fails if the published files mention `/api/v1` or `/api/health`. `src/mode.ts` keeps every online-only `import()` behind an inline `import.meta.env.MODE` test, so the demo bundle contains no account or API code. A test on `ONLINE` imported from another module is not folded before chunks are planned and would ship the online chunk.
 
@@ -125,7 +125,7 @@ Every 3D scene must keep `scene.lights.length <= 4` (Babylon's default `maxSimul
 
 ![One frame and one fixed step](diagrams/frame-and-step.svg)
 
-*Whole 1/30 s physics ticks above the boundary; cosmetic work once per render frame below it; HUD and audio at 10 Hz. The figure follows the island fixture's `lab.ts`; the Mediterranean game advances the same fixed step in `atlas/sailing.ts`.*
+_Whole 1/30 s physics ticks above the boundary; cosmetic work once per render frame below it; HUD and audio at 10 Hz. The figure follows the island fixture's `lab.ts`; the Mediterranean game advances the same fixed step in `atlas/sailing.ts`._
 
 <details><summary>Mermaid source</summary>
 
@@ -162,18 +162,19 @@ Dated frame-time windows and GPU timer results are in [rendering reviews and mea
 
 The page shows a plain loading note from `index.html` itself, then the helm, then the sea. [`vite.config.ts`](../frontend/apps/ocean-lab/vite.config.ts) names one file for each stage and `index.html` asks for all of them at once, with the coastline, the brig and her crew.
 
-| File                               | Holds                                                                                                                                             | Fetched                                             |
-| --- | --- | --- |
-| `index`                            | Vue, the front door or the demo start                                                                                                             | First                                               |
-| `helm`, `shared`                   | The interface. It never imports the engine, so it appears before the engine has loaded                                                            | With the page                                       |
-| `engine`                           | Babylon and the shader modules of [`shaders.ts`](../frontend/apps/ocean-lab/src/atlas/shaders.ts), which it would otherwise fetch a few at a time | With the page                                       |
-| `voyage`, `charts`                 | The sailing scene, and the ports and lanes it reads                                                                                               | With the page                                       |
-| Chart, town visits, market dialogs | [`later.ts`](../frontend/apps/ocean-lab/src/atlas/later.ts)                                                                                       | One at a time, in idle time after the helm is ready |
+| File                               | Holds                                                                                                                                             | Fetched                                                                    |
+| ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `index`                            | Vue, the front door or the demo start                                                                                                             | First                                                                      |
+| `helm`, `shared`                   | The interface. It never imports the engine, so it appears before the engine has loaded                                                            | With the page                                                              |
+| `engine`                           | Babylon and the shader modules of [`shaders.ts`](../frontend/apps/ocean-lab/src/atlas/shaders.ts), which it would otherwise fetch a few at a time | With the page                                                              |
+| `voyage`, `charts`                 | The sailing scene, and the ports and lanes it reads                                                                                               | With the page                                                              |
+| Chart, town visits, market dialogs | [`later.ts`](../frontend/apps/ocean-lab/src/atlas/later.ts)                                                                                       | One at a time, in idle time after the helm is ready. The chart comes first |
 
 - **Models are gzipped in the build**, because a static host sends `.glb` files as they are. `unpack` in `@aos/contracts` opens them, and leaves a plain file from the dev server alone. The wildlife view reads its own files uncompressed.
 - **Images decode off the main thread** where the browser honours the options that keep data in the alpha channel intact ([`assetLoading.ts`](../frontend/apps/ocean-lab/src/assetLoading.ts)). Every ship uses one decoded copy of each ship texture.
 - **Other ships are built one after another**, nearest first. A new coast tile is built hidden, a step a frame, and replaces the old one when complete.
 - **A worker draws the chart's coast.** The coast around the ship is drawn once in idle time, and the last picture stands in while a new one is drawn ([chart drawing](chart-performance.md)).
+- **The start holds only the small chart.** Whatever `chart.ts` imports is in the first download, so code for the opened chart belongs in `chartDraw.ts` or the files it imports. The start imports `towns` from `atlas.json` by name, never the whole file: its 953 empty landings come with the opened chart, as `atlas.json?sites`. A chart whose files fail, or take longer than six seconds, leaves a note over the sea, and the same button or key tries again ([`useLateChart.ts`](../frontend/apps/ocean-lab/src/atlas/useLateChart.ts)).
 - **Docking builds the quay behind its panels.** A worker lays the masonry ([`quay.worker.ts`](../frontend/apps/ocean-lab/src/port/quay.worker.ts)) and the townspeople are tailored in 8 ms slices ([`slices.ts`](../frontend/apps/ocean-lab/src/port/slices.ts)). The scene's shaders are requested the same way before its first picture. When a release has removed the worker's file, the page lays the masonry itself.
 - **The sound's noise loops** are made in idle time, because the first key press starts the sound.
 - **The host** compresses scripts and styles and lets browsers keep `build/` files and `?v=` addresses for a year ([`.htaccess`](../backend/public/.htaccess)). `index.html` is always checked again.
@@ -207,13 +208,13 @@ A change to how the game looks is approved by the maintainer from before/after p
 
 The island fixture is framed through its existing test surface. The Mediterranean game had none, and its picture depended on the wall clock: the sun, the town's lit windows and smoke, the weather fallback and the ship's saved position. It now has a capture hook, with these limits:
 
-| Rule | How |
-| --- | --- |
+| Rule             | How                                                                                                                                                                                                                                                                  |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Development only | [`captureShot.ts`](../frontend/apps/ocean-lab/src/atlas/captureShot.ts) answers only under `import.meta.env.DEV`, and [`capture.ts`](../frontend/apps/ocean-lab/src/atlas/capture.ts) is imported dynamically behind the same constant, so a build contains neither. |
-| Solo only | Refused with `?mp=1` and whenever the game runs online. The server owns position, weather and time there, and the hook is not a way round it. |
-| No persistence | A shot uses an in-memory store. It reads no save and writes none, and records no sightings. |
-| Own clock | `utc` fixes the instant and `t` the simulation time; the game's clock is `utc + (time − t)`. Nothing in a shot reads `Date.now()`. |
-| Bounded input | Every parameter is validated against a range. An invalid shot, or a position where the brig cannot float, is refused with a message instead of being rendered somewhere else. |
+| Solo only        | Refused with `?mp=1` and whenever the game runs online. The server owns position, weather and time there, and the hook is not a way round it.                                                                                                                        |
+| No persistence   | A shot uses an in-memory store. It reads no save and writes none, and records no sightings.                                                                                                                                                                          |
+| Own clock        | `utc` fixes the instant and `t` the simulation time; the game's clock is `utc + (time − t)`. Nothing in a shot reads `Date.now()`.                                                                                                                                   |
+| Bounded input    | Every parameter is validated against a range. An invalid shot, or a position where the brig cannot float, is refused with a message instead of being rendered somewhere else.                                                                                        |
 
 `window.__maestrale.capture` has three calls. `step(seconds)` waits until the coast tile under the ship has loaded, starts the hull's wave response again from that sea, then advances the simulation in whole fixed steps without drawing. `settled()` resolves once the scene has loaded, its mesh and draw counts have stopped changing and two full-resolution frames have been drawn; it then stops drawing, so the screenshot shows exactly that frame. `state()` reads back the pose, the hull's heave, pitch and roll, the camera, clock, environment, preset, render size and scene counters, which the runner stores beside the picture.
 

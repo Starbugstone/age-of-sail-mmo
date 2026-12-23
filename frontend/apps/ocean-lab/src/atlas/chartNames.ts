@@ -1,13 +1,11 @@
 import type { Vec2 } from '@aos/contracts';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+import { metresEast, metresNorth } from './chartInk';
 
-export const metresNorth = 111320;
-export const metresEast = metresNorth * Math.cos((manifest.originLat * Math.PI) / 180);
 export const atCoordinates = (lon: number, lat: number): Vec2 => ({
   x: (lon - manifest.originLon) * metresEast,
   z: (lat - manifest.originLat) * metresNorth,
 });
-export const engraverFont = "'Libre Caslon Text', Georgia, serif";
 
 /** Name, longitude and latitude of its middle, width in degrees of longitude, tilt and bend in radians, pixels per degree at which it shows. */
 type SeaName = [string, number, number, number, number, number, number, number];

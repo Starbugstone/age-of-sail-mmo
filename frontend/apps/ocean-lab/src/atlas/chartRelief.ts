@@ -1,5 +1,6 @@
 import type { Vec2 } from '@aos/contracts';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+import { noise } from './chartInk';
 
 const across = 2641,
   down = 1081;
@@ -129,11 +130,4 @@ export function hachures(
         y + uy * length,
       ]);
     }
-}
-
-/** A repeatable value from 0 to 1 for a cell of the world. */
-export function noise(i: number, j: number) {
-  let h = Math.imul(i, 374761393) + Math.imul(j, 668265263);
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }

@@ -1,4 +1,5 @@
-import { loadOverview, paintSheet, type SheetSpec } from './chartPaint';
+import { paintSheet } from './chartEngraving';
+import { loadOverview, type SheetSpec } from './chartPaint';
 import { ChartRelief } from './chartRelief';
 import { loadCoast } from './geography';
 

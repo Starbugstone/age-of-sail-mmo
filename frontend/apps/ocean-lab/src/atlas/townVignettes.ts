@@ -1,5 +1,4 @@
-import type { Layer } from './chartOrnaments';
-import { ink } from './chartOrnaments';
+import { ink, type Layer } from './chartInk';
 
 type Kind = 'latin' | 'levant' | 'fort';
 export const vignette = { width: 42, height: 30 };

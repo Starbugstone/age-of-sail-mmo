@@ -27,14 +27,9 @@ import {
 } from '@aos/ui';
 import {
   towns,
-  sites,
   coordinates,
   waterfront,
   bounds,
-  draw,
-  openingSpanM,
-  prepareChart,
-  onDryLand,
   type Hit,
   type LabelBox,
   type ShipMark,
@@ -42,6 +37,7 @@ import {
   type Site,
   type ChartLayers as Layers,
 } from './chart';
+import { draw, onDryLand, openingSpanM, prepareChart, sites } from './chartDraw';
 import { onSheet } from './chartSheet';
 import { catchLabel } from './fishCatch';
 import type { FishingMark } from './fishingChart';

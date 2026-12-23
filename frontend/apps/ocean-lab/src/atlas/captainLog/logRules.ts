@@ -1,5 +1,5 @@
 import data from '@shared/data/captain/log.json';
-import atlas from '@shared/data/world/mediterranean/atlas.json';
+import { towns } from '@shared/data/world/mediterranean/atlas.json';
 import type { GroundKind } from '../fishing';
 import { pointsOfInterest } from '../pointsOfInterest';
 import { regionOf } from '../regionalEvents';
@@ -83,7 +83,7 @@ export type Deed =
   | { type: 'outpost'; id: string; good: string; profit: number | null }
   | { type: 'signal'; action: 'warn' | 'report' | 'menace' | 'inform'; reputation: number; silver: number };
 
-const greatPortIds = new Set(atlas.towns.filter((t) => t.rank === 1).map((t) => t.id));
+const greatPortIds = new Set(towns.filter((t) => t.rank === 1).map((t) => t.id));
 const placeIds = new Set(pointsOfInterest.map((p) => p.id));
 const species = new Set(speciesIds);
 export const isGreatPort = (id: string) => greatPortIds.has(id);

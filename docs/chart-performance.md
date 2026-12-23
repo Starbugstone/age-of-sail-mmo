@@ -2,9 +2,9 @@
 
 The Mediterranean chart is an engraving made from our own data, and it must also slide like glass. Three layers make that possible, all on one canvas.
 
-1. **The sheet.** A worker ([chartSheet.worker.ts](../frontend/apps/ocean-lab/src/atlas/chartSheet.worker.ts)) engraves the paper, coast, sea lines, hills, soundings, rhumb lines, rose, sea names and cartouche ([chartPaint.ts](../frontend/apps/ocean-lab/src/atlas/chartPaint.ts)). A margin of 20% of the longer side, at most 240 CSS pixels, lets it slide during a pan.
+1. **The sheet.** A worker ([chartSheet.worker.ts](../frontend/apps/ocean-lab/src/atlas/chartSheet.worker.ts)) engraves the paper, coast, sea lines, hills, soundings, rhumb lines, rose, sea names and cartouche ([chartEngraving.ts](../frontend/apps/ocean-lab/src/atlas/chartEngraving.ts), over the washes of [chartPaint.ts](../frontend/apps/ocean-lab/src/atlas/chartPaint.ts)). A margin of 20% of the longer side, at most 240 CSS pixels, lets it slide during a pan.
 2. **The basin.** The whole sea on one 1,760 × 1,180 sheet lies under it. A fast pan or a far zoom shows that, a little soft, and never bare paper.
-3. **The marks.** Towns, prices, the course and the ship are drawn every frame from the current view ([chart.ts](../frontend/apps/ocean-lab/src/atlas/chart.ts)). The buttons over the canvas take their places from the same frame.
+3. **The marks.** Towns, prices, the course and the ship are drawn every frame from the current view ([chartDraw.ts](../frontend/apps/ocean-lab/src/atlas/chartDraw.ts), with the marks it shares with the inset in [chart.ts](../frontend/apps/ocean-lab/src/atlas/chart.ts)). The buttons over the canvas take their places from the same frame.
 
 The page asks for the next sheet when less than half the margin is left, and when a zoom starts it asks for the sheet the zoom will land on. One sheet is engraved at a time, and a new one fades in over 140 ms. The last sheet survives closing the chart. After the helm is ready the worker prepares the basin, then the sheet round the ship, so the chart opens on a finished picture. The basin comes first because it needs no surveyed shore: on a busy machine it is there seconds earlier. At 1600 × 900 the sheet takes 9 MB and the basin 8 MB, with a second sheet during a fade. A desktop at twice the density needs 35 MB for each sheet, a phone 9 MB. These sizes are worked out from the pixel counts. Without the worker (its file dropped by a release, or a browser without `OffscreenCanvas` 2D) the page draws the sheet itself, without relief.
 
@@ -23,14 +23,14 @@ The inset uses the same washes and sea lines, on the page's thread because it is
 
 One run on a shared, busy machine, in Edge on Windows, demo builds, 1600 × 900 on Low. "Before" is `develop` at `0318937c`. Opening is from the key to the first painted frame. The first opening also mounts the component.
 
-| | Intel before | Intel now | RTX now |
-| --- | --- | --- | --- |
-| First opening, ms | 689 | 349 | 408 |
-| Later openings, ms | 100–114 | 98–101 | 33–54 |
-| Panning a region, p95 / longest frame, ms | 7.0 / 14 | 7.0 / 14 | 7.1 / 90 |
-| Wheel zoom, p95 / longest frame, ms | 7.1 / 14 | 7.0 / 7 | 7.1 / 10 |
-| Panning the basin, p95 / longest frame, ms | 7.0 / 14 | 7.0 / 7 | 7.0 / 9 |
-| Page heap over the test, MB | +47 | +34 | +50 |
+|                                            | Intel before | Intel now | RTX now  |
+| ------------------------------------------ | ------------ | --------- | -------- |
+| First opening, ms                          | 689          | 349       | 408      |
+| Later openings, ms                         | 100–114      | 98–101    | 33–54    |
+| Panning a region, p95 / longest frame, ms  | 7.0 / 14     | 7.0 / 14  | 7.1 / 90 |
+| Wheel zoom, p95 / longest frame, ms        | 7.1 / 14     | 7.0 / 7   | 7.1 / 10 |
+| Panning the basin, p95 / longest frame, ms | 7.0 / 14     | 7.0 / 7   | 7.0 / 9  |
+| Page heap over the test, MB                | +47          | +34       | +50      |
 
 The first opening misses the 100 ms goal on both chips, and later ones on Intel only just meet it. One frame of 90 ms was seen on RTX. The heap figures leave out the sheets themselves. With the chart closed, the median processor time per frame changed by −0.4 to +0.1 ms in five of six scenes. In the sixth, Venice on RTX High, it rose from 7.0 to 8.1 ms, with 59 draws against 54. One run cannot say whether that is the chart or a different scene.
 
@@ -38,18 +38,18 @@ The first opening misses the 100 ms goal on both chips, and later ones on Intel 
 
 The review case is the lagoon at 45.430° N, 12.417° E with a 110 km horizontal span. The tests used the production chart functions from `1e3a2c8` and from the revised renderer in headless Chromium 159.0.8154.6 on an Intel Core i7-10750H, with `--disable-accelerated-2d-canvas` for both runs. The chart measured 981 × 644 CSS pixels at device pixel ratio 1. The inset measured 140 × 98. Times are milliseconds per warm redraw, reported as median / 95th percentile.
 
-| View | Action | Before | Revised |
-| --- | --- | --- | --- |
-| Lagoon, 110 km | Heading update | 334.3 / 372.9 | 5.7 / 8.7 |
-| Lagoon, 110 km | Pan | 341.9 / 373.2 | 7.3 / 10.2 |
-| Lagoon, 110 km | Gradual zoom | 354.9 / 420.1 | 9.1 / 10.3 |
+| View            | Action         | Before        | Revised     |
+| --------------- | -------------- | ------------- | ----------- |
+| Lagoon, 110 km  | Heading update | 334.3 / 372.9 | 5.7 / 8.7   |
+| Lagoon, 110 km  | Pan            | 341.9 / 373.2 | 7.3 / 10.2  |
+| Lagoon, 110 km  | Gradual zoom   | 354.9 / 420.1 | 9.1 / 10.3  |
 | Basin, 4,000 km | Heading update | 296.0 / 517.9 | 14.9 / 20.2 |
-| Basin, 4,000 km | Pan | 241.9 / 314.3 | 20.5 / 22.7 |
-| Basin, 4,000 km | Gradual zoom | 349.7 / 498.7 | 31.9 / 50.8 |
-| Approach, 12 km | Heading update | 50.8 / 64.3 | 7.1 / 9.6 |
-| Approach, 12 km | Pan | 41.0 / 46.3 | 13.2 / 19.8 |
-| Approach, 12 km | Gradual zoom | 40.5 / 48.8 | 12.4 / 28.0 |
-| Inset, 3.4 km | Pan | 2.7 / 3.8 | 1.2 / 7.2 |
+| Basin, 4,000 km | Pan            | 241.9 / 314.3 | 20.5 / 22.7 |
+| Basin, 4,000 km | Gradual zoom   | 349.7 / 498.7 | 31.9 / 50.8 |
+| Approach, 12 km | Heading update | 50.8 / 64.3   | 7.1 / 9.6   |
+| Approach, 12 km | Pan            | 41.0 / 46.3   | 13.2 / 19.8 |
+| Approach, 12 km | Gradual zoom   | 40.5 / 48.8   | 12.4 / 28.0 |
+| Inset, 3.4 km   | Pan            | 2.7 / 3.8     | 1.2 / 7.2   |
 
 These are the page-thread timings from before the worker and the engraving. To repeat, load the real shore and shading first with `loadCoast()` and `prepareChart()`. Centre the basin at chart origin and other views at the review position. Time `draw()` through a one-pixel `getImageData(80, 80, 1, 1)` to flush deferred raster work. For each action, warm up three times at the initial position, then record 20 draws numbered 0–19. Start at heading 2.9 radians and advance by 0.04 per draw. During pans, move east by 0.5% and north by 0.2% of the initial span per draw, or 0.04% and 0.02% for the inset. During zooms, multiply span by 0.987 per draw and set the interaction flag. No town is selected and optional overlays are off.
 
