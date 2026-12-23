@@ -21,6 +21,8 @@ const speciesMap = new Map<string, WildlifeSpeciesDefinition>(
 const CELL_M = 2400;
 const ZONE_M = 9600;
 const CELL_WINDOW_SEC = 900;
+const RAFT_CELL_M = 700;
+const RAFT_WINDOW_SEC = 1800;
 const ZONE_WINDOW_SEC = 1800;
 
 export function seasonAt(utcMs: number): Season {
@@ -196,6 +198,32 @@ export function mediterraneanWildlifeEvents(
     }
   }
 
+  // 2b. Gulls resting on the water: scenery that lifts off as a ship comes by. Not a sign of fish.
+  const raftDef = speciesAllows('yellow-legged-gull', cond);
+  if (raftDef) {
+    const window = Math.floor(utcSec / RAFT_WINDOW_SEC);
+    const reach = 1000 * visScale;
+    for (let cz = Math.floor((shipPos.z - reach) / RAFT_CELL_M); cz * RAFT_CELL_M <= shipPos.z + reach; cz++)
+      for (let cx = Math.floor((shipPos.x - reach) / RAFT_CELL_M); cx * RAFT_CELL_M <= shipPos.x + reach; cx++) {
+        const key = `med/raft/${cx}/${cz}/${window}`;
+        const h = scheduleHash(key);
+        if (h % 100 >= 60) continue;
+        const x = (cx + 0.1 + ((h >>> 8) % 80) / 100) * RAFT_CELL_M;
+        const z = (cz + 0.1 + ((h >>> 16) % 80) / 100) * RAFT_CELL_M;
+        if (Math.hypot(x - shipPos.x, z - shipPos.z) > reach || world.signedDistance(x, z) > -90) continue;
+        events.push({
+          key,
+          speciesId: raftDef.id,
+          layer: 'cell',
+          flock: 'raft',
+          startUtcSec: window * RAFT_WINDOW_SEC,
+          endUtcSec: (window + 1) * RAFT_WINDOW_SEC,
+          count: 6 + ((h >>> 4) % 11),
+          track: { kind: 'loiter', centre: { x: x - origin.x, z: z - origin.z }, radiusM: 0, periodSec: 0 },
+        });
+      }
+  }
+
   // 3. Rare open-sea whale zones (9.6 km cells, visible up to 3 km away!).
   const zx0 = Math.floor((shipPos.x - 3200) / ZONE_M);
   const zx1 = Math.floor((shipPos.x + 3200) / ZONE_M);
@@ -232,6 +260,36 @@ export function mediterraneanWildlifeEvents(
   }
 
   return events.sort((a, b) => (a.key < b.key ? -1 : 1));
+}
+
+/** The gulls over fishing boats that lie to their nets: they are where the fish are. */
+export function gullsOverNets(
+  boats: readonly { trip: { cast: number; landing: number; leg: number }; actorId: number; path: readonly Vec2[] }[],
+  origin: Vec2,
+  utcSec: number,
+  cond: WildlifeConditions,
+): WildlifeEvent[] {
+  const gulls = cond.seaState === 'storm' ? null : speciesAllows('yellow-legged-gull', cond);
+  if (!gulls) return [];
+  const events: WildlifeEvent[] = [];
+  for (const { trip, actorId, path } of boats) {
+    const startUtcSec = trip.cast / 1000,
+      endUtcSec = (trip.landing - trip.leg) / 1000;
+    if (utcSec < startUtcSec || utcSec >= endUtcSec) continue;
+    const mark = path[path.length - 1]!;
+    const key = `med/nets/${-actorId}/${trip.cast}`;
+    events.push({
+      key,
+      speciesId: gulls.id,
+      layer: 'cell',
+      flock: 'boat',
+      startUtcSec,
+      endUtcSec,
+      count: 7 + (scheduleHash(key) % 5),
+      track: { kind: 'loiter', centre: { x: mark.x - origin.x, z: mark.z - origin.z }, radiusM: 0, periodSec: 0 },
+    });
+  }
+  return events;
 }
 
 export interface SeaSighting {
