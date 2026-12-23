@@ -39,10 +39,9 @@ final class TownWalk
         if (isset($old['outpost'])) {
             return $old;
         }
-        // A poll sent before the dock response may arrive after it. Only a
-        // visible visit is closed by a poll without a walk.
+        // A poll without a walk takes the captain back aboard. The ship keeps her berth until she makes sail.
         if (null === $order) {
-            return isset($old['look']) ? null : $old;
+            return isset($old['look']) ? $this->dock(Json::str($old['port']), $now) : $old;
         }
         if (null === $old || !is_array($order) || ($order['port'] ?? null) !== $old['port']) {
             return null;

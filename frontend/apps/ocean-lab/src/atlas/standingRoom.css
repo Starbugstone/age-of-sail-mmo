@@ -128,6 +128,21 @@
     transform: translateX(-50%);
   }
 }
+@media (orientation: landscape) and (min-width: 540px) {
+  /* At the quay the port's orders hold that place, so it waits just above them. */
+  .sailing.compact .helm-stack:has(.berth) .quick-actions > .call {
+    position: fixed;
+    bottom: calc(var(--safe-bottom) + 130px * var(--lab-ui-scale, 1));
+    left: 50%;
+    width: max-content;
+    max-width: calc(var(--safe-width) - 24px);
+    margin: 0;
+    transform: translateX(-50%);
+  }
+  .sailing.compact .helm-stack:has(.fitted) .quick-actions > .call {
+    bottom: calc(var(--safe-bottom) + 152px * var(--lab-ui-scale, 1));
+  }
+}
 @media (orientation: landscape) and (min-width: 540px) and (max-width: 619px) {
   .sailing.compact .helm-stack .quick-actions {
     top: var(--standing-room);
