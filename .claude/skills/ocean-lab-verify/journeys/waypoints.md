@@ -9,8 +9,8 @@ and `$S/unit.sh apps/ocean-lab/src/atlas/course.test.ts`. Read state with `windo
 
 | Action | Expected |
 | --- | --- |
-| Tap water on the minimap, then **Cancel** | "Pilot ·" appears, then clears. Under SwiftShader at load 16 a HUD change can take 4 s. |
-| **M**, **Find ship**, tap water 942 m east and 825 m south of the ship | The atlas closes. The target is within 3 chart pixels. `legs` equals `[target]`. |
+| Tap water on the minimap, then **Cancel** | The course line (test id `course`) reads "Bound for …" with **Pause** and **Cancel**, then clears. Under SwiftShader at load 16 a HUD change can take 4 s. |
+| **M**, **Find ship**, tap water 942 m east and 825 m south of the ship, then **Set course** | A tap only selects the water. **Set course** plots it and leaves the chart open; close it with **M** or **Close**. The target is within 3 chart pixels. `legs` equals `[target]`. A solo voyage waits while the chart is open. |
 | Look at the sea | `arrow.visible`, more than five chevrons, bearing within 2° of ship-to-target, ring on the target. `arrow.label.text` reads "Waypoint · 0.xx nm". The on-screen label shows the title and distance separately. |
 | Look at the minimap, then reopen the chart | A numbered cream stop with a red ring at the target and red dashes at the leg midpoint on both. |
 | Wait | The heading error to the target falls by more than 20°. |
@@ -22,9 +22,10 @@ Reopen the chart and expand the itinerary. Expect multiple legs out of the lagoo
 cumulative estimate to each stop in real sailing time. The calculation holds current weather
 constant and accounts for tacking. It cannot predict later wind changes.
 
-Focus **Find waypoint 1** and press Enter. Drag that mark, then try removing it with the keyboard.
-The destination must survive. If a change would cut through shore, expect a status message and
-the previous safe course. The independent movement tests cover server clipping.
+Bends the pilot added stay folded: open them with **Show the pilot’s N marks**. Focus a **Find
+Pilot’s mark on the chart** button and press Enter. Drag that mark, then try **Remove Pilot’s mark**
+with the keyboard. The destination must survive. If a change would cut through shore, expect
+"That change would cross the shore. Existing course kept." and the previous safe course. The independent movement tests cover server clipping.
 
 During a pilot turn the camera keeps its yaw. Cancel, steer manually at close zoom and verify
 it follows the hull again. Zoom out five wheel steps and steer the other way. Camera yaw
@@ -55,7 +56,7 @@ projects the real region through eight zoom levels and checks that panning only 
 **Load-sensitive journeys: rerun on a quiet host before calling a failure a regression.** These
 two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader load times them out:
 
-- `waypoints: click open water in 3D…` (`journeys.spec.ts:480` on 2026-12-15, the camera-orbit check
+- `waypoints: click open water in 3D…` (`journeys.spec.ts`, the camera-orbit check
   that the badge moves more than 40 px): timed out under parallel load; one pixel read took 133 s
   (coordinator, 2026-12-08). Here it failed three times earlier, at `world-waypoint` still
   hidden after the 5 s `toBeVisible`: on 005eba6 at load average 50–62, and on b90f010 at load 35
@@ -64,7 +65,7 @@ two run in real time and poll pixels or DOM boxes, so heavy parallel SwiftShader
   second frame, 2.8 s after `setWaypoint`, with one frame taking 1.9 s:
   `VIEWPORT=1280x720 $S/lab-eval.sh 'paused=1&quality=medium&zoom=0.72&heading=0&orbit=0&hour=18.5'`
   with `c.setWaypoint({x: p.x + 30, z: p.z + 290})`, then `hidden` after each `nextFrames(1)`.
-- `HiDPI chart › waypoints: click the minimap and the chart…` (`journeys.spec.ts:339` on 2026-12-15): failed
+- `HiDPI chart › waypoints: click the minimap and the chart…` (`journeys.spec.ts`): failed
   "player marker on the chart" (one frame read by `canvasHasColourNear`, no retry) twice in full suites at load 50–62. The same frame read
   with `DPR=2 $S/lab-eval.sh` found `#173E59` exactly at the tested pixel, so the marker is drawn.
   Run with only five other tests on b90f010 at load 35, it passed (3.5 min).

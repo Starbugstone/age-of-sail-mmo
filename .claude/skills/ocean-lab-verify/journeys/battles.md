@@ -1,0 +1,38 @@
+# Journey: gunnery, the Kraken and duels
+
+Rules: [PvE](../../../../docs/pve.md), [ship combat](../../../../docs/npc-combat.md), [practice duels](../../../../docs/duel-trial.md).
+
+## Practice scenes
+
+**Gunnery practice** and **Fight the Kraken** under Settings open a separate ship and supplies in a new
+tab. They never touch the captain's voyage or call the API. The addresses are `/?practice=guns`,
+`/?practice=kraken` and `/?practice=sighting`.
+
+| Run | Proves |
+| --- | --- |
+| `$S/run.sh journeys journeys-gunnery` (1 test) | From first aim to a finished drill: 18 shot, **Next target**, **Aim at sail**, **Restart drill**. The save is unchanged and nothing calls the API. |
+| `$S/run.sh journeys journeys-battle` (4 tests) | On a phone the brig turns, fires, braces, repairs and escapes. An idle brig sinks under reduced motion and **Fight again** restarts. A broadside frees a gripped ship. A phone held sideways can hit. |
+| `$S/run.sh journeys journeys-kraken` (3 tests) | At `/?shot=1&kraken=1…` the creature surfaces, casts and dives; under reduced motion it idles; `practice=sighting` sounds once. |
+| `$S/unit.sh atlas/kraken atlas/gunnery atlas/duel atlas/onlineKraken` | Phases, grips, recovery, the hunt's chart mark, the drill and the duel's client state. |
+
+Live state: `window.__maestrale.inspect()` has `battle`, `gunnery` and `kraken`, each `null` when idle.
+
+## Online hunts and duels
+
+`tools/kraken/local.sh` and `tools/duel/local.sh` each start their own Compose project with a private
+database, seed captains, run a case, audit the ledger and stop. Run them from the repository root with
+Docker, Node 24 and an `aos-php:latest` image.
+
+| Command | Case |
+| --- | --- |
+| `tools/kraken/local.sh journey`, `phone` or `escape` | Browser hunt (`e2e/online-kraken.spec.ts`, suite `kraken`) |
+| `tools/kraken/local.sh both '4 8 12'` | HTTP load only, `line` or `sailing` for one formation |
+| `tools/duel/local.sh journey`, `decline`, `escape`, `rejoin` or `victory` | Two captains in browsers (`e2e/online-duel.spec.ts`, suite `duel`) |
+| `tools/duel/local.sh patrol`, `repairs` | Bloody Viper's toll; repairs after a lost reply |
+| either script with `manual` | Prints accounts and an address, waits for Enter |
+
+The projects have fixed names (`aos-kraken-load`, `aos-kraken-trial`, `aos-duel-trial`) and ports
+(15171–15173, 18693–18695), shared by every worktree. Check `docker ps -a` first: containers left by
+another checkout are its own, and the script would replace them.
+
+`run.sh` does not know the suites `kraken` and `duel`; only these scripts provide their fixtures.

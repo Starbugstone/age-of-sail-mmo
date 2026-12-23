@@ -1,6 +1,6 @@
 # Journey: cargo load
 
-**Run:** `$S/run.sh journeys -g 'cargo:'` (a bare `cargo` also runs a piracy and a PvE test; about 1 min; stepped).
+**Run:** `$S/run.sh journeys -g 'cargo:'` (a bare `cargo` also runs the inventory and products journeys; about 1 min; stepped).
 **Relies on:** `@aos/sailing-model` (`currentDraft`, mass ratio → target speed, acceleration and
 yaw response) and the mass-aware buoyancy solver (`createBuoyancy(spec, sampler, hull, world)`:
 equilibrium draft from cargo mass); docs/ship-physics.md §9.

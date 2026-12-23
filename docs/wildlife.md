@@ -531,6 +531,8 @@ The few gulls (within a kilometre of land) or shearwaters (at sea) that keep the
 
 ### Verification journeys for the ocean-lab-verify skill
 
+These names are the original plan. The checks that exist are in the skill's [wildlife recipe](../.claude/skills/ocean-lab-verify/journeys/wildlife.md).
+
 | Journey | Proves |
 | --- | --- |
 | `wildlife-schedule` | `?t=…&paused=1&season=summer&hour=10`: `inspect().wildlife.events` equals the W1 fixture; a reload and a second tab give the same keys and positions within 1 m |
