@@ -51,7 +51,12 @@ export const coat = {
   weed: 141,
   /** The same canvas on a flagpole: it waves the more, the farther it is from the pole. */
   bunting: 142,
+  /** Limewashed plaster seen from the street, worn down to its bricks: `port/streetLight.ts`. */
+  plaster: 143,
 } as const;
+
+/** Where the shaders find the picture of a material: the last column of its row. */
+export const stuffLayer = (material: number) => (material - 128) * 16 + 15;
 
 const channels = (color: number) => [color >> 16, (color >> 8) & 255, color & 255] as const;
 

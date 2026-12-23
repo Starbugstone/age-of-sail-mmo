@@ -509,6 +509,7 @@ watch(
 let purseOnArrival: number | undefined;
 const atHelm = () => !docked.value && !ashore.value && !docking.value;
 function board() {
+  approach?.cancel();
   if (ashore.value?.town.id === docked.value?.id) seaNews.value = [];
   ashore.value = undefined;
   game?.visit();
@@ -516,6 +517,8 @@ function board() {
 }
 const veil = useVeil();
 let townShown: (() => void) | undefined;
+/** The sea's slow drift towards the quay while the town is built. */
+let approach: Animation | undefined;
 /** From town back to the helm. The market opened from the helm has no town to leave. */
 async function leaveShore(chartAt?: Town) {
   if (ashore.value?.market) board();
@@ -577,18 +580,25 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
     game?.walk(berth);
   };
   docking.value = true;
+  approach?.cancel();
+  // The sea drifts closer until the quay is drawn over it, so that nothing goes dark on the way.
+  const drift =
+    market || matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? undefined
+      : canvas.animate([{ transform: 'none' }, { transform: 'scale(1.16)' }], {
+          duration: 9000,
+          easing: 'cubic-bezier(.2,.5,.5,1)',
+          fill: 'forwards',
+        });
+  approach = drift;
+  townShown = () => setTimeout(() => drift?.cancel(), 700);
   try {
-    if (market) {
-      await inTime(loadShore());
-      goAshore();
-    } else
-      await veil.across(() => {
-        const shown = new Promise<void>((resolve) => (townShown = resolve));
-        goAshore();
-        return ashore.value && shown;
-      }, loadShore());
+    await inTime(loadShore());
+    goAshore();
+    if (!ashore.value) drift?.cancel();
   } catch {
     // She keeps her berth, so the same button tries again.
+    drift?.cancel();
     dockError.value = 'The town did not load. Check the connection and try again.';
     menu.value = compact.value;
   } finally {
