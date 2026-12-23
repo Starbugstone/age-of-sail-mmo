@@ -89,6 +89,19 @@ final class Shipping
         return $i;
     }
 
+    /**
+     * Milliseconds a merchant has sailed on its passage. A plan with a pace counts from its weather
+     * publication, as passage() in atlas/traffic.ts does.
+     *
+     * @param array{startMs:int,sampleMs?:int,pace?:int,...} $plan
+     */
+    public static function sailed(array $plan, int $now): int
+    {
+        $sample = $plan['sampleMs'] ?? $now;
+
+        return max(0, $sample - $plan['startMs'] + (int) floor(($now - $sample) * ($plan['pace'] ?? 100) / 100));
+    }
+
     /** @param list<int> $routes */
     public function prepare(array $routes, int $now): void
     {

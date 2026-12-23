@@ -19,21 +19,20 @@ DirectoryIndex index.html index.php
     </If>
 </IfModule>
 
-# Scripts, styles and data shrink to about a quarter. Answers from Symfony stay as they are.
-<IfModule mod_deflate.c>
-    <FilesMatch "\.(js|css|svg|json|html)$">
-        SetOutputFilter DEFLATE
-    </FilesMatch>
-</IfModule>
-
 # Compress what players download, API answers included. The host uses the first module it has.
-<IfModule mod_brotli.c>
-    AddOutputFilterByType BROTLI_COMPRESS application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
-</IfModule>
-<IfModule !mod_brotli.c>
-    <IfModule mod_deflate.c>
-        AddOutputFilterByType DEFLATE application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
+<IfModule mod_filter.c>
+    <IfModule mod_brotli.c>
+        AddOutputFilterByType BROTLI_COMPRESS application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
     </IfModule>
+    <IfModule !mod_brotli.c>
+        <IfModule mod_deflate.c>
+            AddOutputFilterByType DEFLATE application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
+        </IfModule>
+    </IfModule>
+</IfModule>
+# A compressed file's tag ends in -gzip or -br. Apache does not know that name when a browser returns it.
+<IfModule mod_headers.c>
+    RequestHeader edit If-None-Match "-(gzip|br)\"" "\""
 </IfModule>
 
 <IfModule mod_rewrite.c>

@@ -367,7 +367,7 @@ final class MovementService
                     $lane = $contact['lane'];
                     $start = $contact['plan']['startMs'];
                     $stops = Shipping::stops($lane);
-                    $origin = $stops[Shipping::leg($stops, $now - $start)];
+                    $origin = $stops[Shipping::leg($stops, Shipping::sailed($contact['plan'], $now))];
                     $port = $origin['port'];
                     $departure = $contact['plan']['departedAt'] ?? ($start + $origin['departMs']);
                     $this->activity->record($actor->userId, 'hail');

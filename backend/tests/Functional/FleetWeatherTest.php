@@ -107,6 +107,12 @@ final class FleetWeatherTest extends WebCase
         self::assertSame(0, $heldPlan['pace'] ?? null);
         self::assertSame($at, $heldPlan['sampleMs'] ?? null, 'The plan is tied to the publication, so it stays the same from poll to poll.');
         self::assertSame($heldPlan, array_values(array_filter($shipping->nearbyFleet($observer, $at + 123000, true), static fn (array $c): bool => 1 === $c['ship']['id']))[0]['plan']);
+        $stops = Shipping::stops($lane);
+        foreach ([120000, 1740000] as $later) {
+            // On its own clock the held ship would have called and left again.
+            self::assertNotSame($stops[Shipping::leg($stops, $at - $before['startMs'])]['port'], $stops[Shipping::leg($stops, $at + $later - $before['startMs'])]['port']);
+            self::assertSame($at - $before['startMs'], Shipping::sailed($heldPlan, $at + $later), 'A hail names the port the held ship really left.');
+        }
         $held = $shipping->position($lane, $ship, $at + 120000);
         self::assertSame(0, $held['pace'] ?? null);
         self::assertSame($before['x'], $held['x']);
@@ -127,5 +133,6 @@ final class FleetWeatherTest extends WebCase
         self::assertSame(120, $moored['pace'] ?? null);
         $outbound = $shipping->position($lane, $ship, $arrival + 30000);
         self::assertSame($arrival + 20834, $outbound['departedAt'] ?? null);
+        self::assertSame($lane['b'], $stops[Shipping::leg($stops, Shipping::sailed($outbound, $arrival + 30000))]['port']);
     }
 }
