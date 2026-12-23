@@ -1,0 +1,150 @@
+import { computed, nextTick, ref, shallowRef } from 'vue';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { reading } from './readingFixture';
+import type { Reading } from './sailing';
+import { useSeaFlow } from './useSeaFlow';
+
+const bank = { id: 'b', name: 'Bank', method: 'anchor' } as unknown as Reading['activeGround'];
+const shoal = { id: 's', name: 'Shoal', method: 'hove-to' } as unknown as Reading['activeGround'];
+const far = [{ x: 0, z: 9000 }];
+
+describe('carrying on from one tap', () => {
+  let now = 0;
+  const ship = shallowRef<Reading>();
+  const docked = ref(false),
+    docking = ref(false),
+    onChart = ref(false);
+  const game = {
+    stop: vi.fn(),
+    anchor: vi.fn(() => Promise.resolve()),
+    fish: vi.fn(() => Promise.resolve()),
+    plot: vi.fn((_p: unknown, _append?: boolean) => Promise.resolve(true)),
+  };
+  const dock = vi.fn(() => Promise.resolve());
+  let flow: ReturnType<typeof useSeaFlow>;
+  async function report(overrides: Partial<Reading>, ms = 200) {
+    ship.value = reading({ utcMs: (now += ms), ...overrides });
+    await nextTick();
+    await Promise.resolve();
+  }
+  const kinds = () => flow.actions.value.map((a) => a.kind);
+
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    now = 0;
+    docked.value = docking.value = onChart.value = false;
+    flow = useSeaFlow({ ship, docked: computed(() => docked.value), docking, onChart, game: () => game, dock });
+    await report({ range: 4000 });
+  });
+
+  it('stops the ship, waits for the way to come off and docks once', async () => {
+    await report({ sails: 'full', speed: 6 });
+    flow.give('moor');
+    expect(game.stop).toHaveBeenCalledOnce();
+    // The same reading published again still shows the old sails: not a new order.
+    await report({ sails: 'full', speed: 6 }, 0);
+    await report({ speed: 4 });
+    expect(kinds()).toEqual(['moor']);
+    expect(dock).not.toHaveBeenCalled();
+    await report({ speed: 0.8 });
+    await report({ speed: 0.7 });
+    expect(dock).toHaveBeenCalledOnce();
+  });
+
+  it('gives way to the captain’s own order and to a quay out of reach', async () => {
+    for (const change of [{ sails: 'reefed' as const }, { rowing: true }, { range: 480 }]) {
+      flow.give('moor');
+      await report({ speed: 3, ...change });
+      await report({ speed: 0.5 });
+      expect(dock).not.toHaveBeenCalled();
+    }
+  });
+
+  it('weighs anchor before docking', async () => {
+    await report({ anchored: true });
+    flow.give('moor');
+    await report({ anchored: true });
+    expect(game.anchor).toHaveBeenCalledOnce();
+    await report({ anchored: true, weighing: true });
+    await report({ anchored: true, weighing: true });
+    expect(game.anchor).toHaveBeenCalledOnce();
+    await report({});
+    expect(dock).toHaveBeenCalledOnce();
+  });
+
+  it('stops, anchors on a bank and casts', async () => {
+    const at = { range: 4000, activeGround: bank, fishOnceStopped: true };
+    await report({ ...at, sails: 'full', speed: 5 });
+    expect(kinds()).toEqual(['net']);
+    flow.give('net');
+    await report({ ...at, speed: 2 });
+    expect(game.anchor).not.toHaveBeenCalled();
+    await report({ ...at, speed: 0.9 });
+    expect(game.anchor).toHaveBeenCalledOnce();
+    await report({ ...at, anchored: true, canFish: true, fishOnceStopped: false });
+    expect(game.fish).toHaveBeenCalledOnce();
+  });
+
+  it('casts over a shoal without an anchor', async () => {
+    const at = { range: 4000, activeGround: shoal, fishOnceStopped: true };
+    flow.give('net');
+    await report({ ...at, speed: 2 });
+    await report({ ...at, canFish: true, fishOnceStopped: false });
+    expect(game.anchor).not.toHaveBeenCalled();
+    expect(game.fish).toHaveBeenCalledOnce();
+  });
+
+  it('tries the anchor once: a refusal ends the order', async () => {
+    const at = { range: 4000, activeGround: bank, fishOnceStopped: true };
+    flow.give('net');
+    for (let i = 0; i < 4; i++) await report(at);
+    expect(game.anchor).toHaveBeenCalledOnce();
+    expect(kinds()).toEqual(['net']);
+    expect(flow.actions.value[0]!.disabled).toBe(false);
+  });
+
+  it('takes up a course dropped by a touch of the helm, through the marks still ahead', async () => {
+    const marks = [
+      { x: 0, z: 4000 },
+      { x: 0, z: 9000 },
+    ];
+    await report({ range: 4000, target: marks[0], legs: marks, picks: [{ x: 0, z: -500 }, ...marks] });
+    await report({ range: 4000 });
+    expect(kinds()).toEqual(['course']);
+    await flow.resume();
+    expect(game.plot.mock.calls).toEqual([
+      [marks[0], false],
+      [marks[1], true],
+    ]);
+    await report({ range: 4000, target: marks[0], legs: marks, picks: marks });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('remembers a course replaced by a stray tap, for a while', async () => {
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    const tap = [{ x: 300, z: 0 }];
+    await report({ range: 4000, target: tap[0], legs: tap, picks: tap });
+    expect(kinds()).toEqual(['course']);
+    await report({ range: 4000, target: tap[0], legs: tap, picks: tap }, 46_000);
+    expect(kinds()).toEqual([]);
+  });
+
+  it('does not offer a course that ended, was changed on the chart or was nearly run', async () => {
+    const course = { range: 4000, target: far[0], legs: far, picks: far };
+    for (const end of [{ message: 'At destination' }, { message: 'Course blocked. Plot a closer waypoint.' }]) {
+      await report(course);
+      await report({ range: 4000, ...end });
+      expect(kinds()).toEqual([]);
+    }
+    await report(course);
+    onChart.value = true;
+    await report({ range: 4000 });
+    onChart.value = false;
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+    const near = [{ x: 0, z: 400 }];
+    await report({ range: 4000, target: near[0], legs: near, picks: near });
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+  });
+});
