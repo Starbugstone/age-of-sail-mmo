@@ -53,12 +53,13 @@ it('plasters upright walls from their own edge and tells the shader how wide the
   m.plaster(first);
   const { uvs, colors } = m.data('render');
   const coats = Array.from({ length: m.quads }, (_, quad) => Math.round(colors![quad * 16 + 3]! * 255));
-  const across = (quad: number) => [0, 1, 2, 3].map((corner) => 4 * uvs![(quad * 4 + corner) * 2]!);
+  const across = (quad: number) =>
+    [0, 1, 2, 3].map((corner) => Math.round(4000 * uvs![(quad * 4 + corner) * 2]!) / 1000);
   // The box before it and the lid of the house keep their limewash.
-  expect(coats).toEqual([...Array(6).fill(bare), ...[9.5, 9.5, 6, 6].map(plasterCoat), bare]);
+  expect(coats).toEqual([...Array<number>(6).fill(bare), ...[9.5, 9.5, 6, 6].map(plasterCoat), bare]);
   expect(plasterCoat(9.5) - coat.plaster).toBe(60);
-  expect(across(first)).toEqual([0, 9.5, 9.5, 0].map((x) => expect.closeTo(x, 5)));
-  expect(across(first + 2)).toEqual([0, 6, 6, 0].map((x) => expect.closeTo(x, 5)));
+  expect(across(first)).toEqual([0, 9.5, 9.5, 0]);
+  expect(across(first + 2)).toEqual([0, 6, 6, 0]);
   expect(plasterCoat(1)).toBe(coat.plaster);
   expect(plasterCoat(40)).toBe(bare - 1);
 });

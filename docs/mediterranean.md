@@ -344,7 +344,11 @@ A glTF file stores vertex colours as linear light, and the town materials paint 
 
 The walk draws the life of the sea view and adds to it. In detail mode [`townArt`](../frontend/apps/ocean-lab/src/atlas/townArt.ts) (`ashore`) calls the same `harbourLife` and `portMoment` in the quay worker, with one batch for figures and boats and one for lights and smoke. `harbourLife` leaves its own crowd and cargo out of the streets a captain can walk, where the skinned townspeople are. Gulls stand on the bollards and cats sit by the counters.
 
-[`streetLight.ts`](../frontend/apps/ocean-lab/src/port/streetLight.ts) holds what only shows from a few steps away: a wet kerb, warm light thrown up by sunlit stone and, on High, worn paving and plaster that has come off its brick. The wear cost Intel graphics more than the walk could spare, so Low and Medium go without it. It is a plugin on the existing materials and reads the limewash and the façade paint that they already carry. The harbour water uses the chop texture of the open sea, with the reflected sky, the shade of the quay and hull, and streaks under the lamps.
+[`streetLight.ts`](../frontend/apps/ocean-lab/src/port/streetLight.ts) holds what only shows from a few steps away: a wet kerb, warm light thrown up by sunlit stone and, on High, worn paving and plaster that has come off its clay or stone. It is a plugin on the existing materials and reads the limewash and the façade paint that they already carry. A town covers each pixel several times over, so the light, and on Low and Medium the kerb, are worked out per vertex.
+
+Plaster falls in a few soft patches where a wall gets wet: at its foot, down a corner and under the sills of its sides. `Masonry.plaster` starts the picture of a wall at its edge and puts the width of the wall in the coat byte, and the shader finds those places from the two.
+
+The harbour water uses the chop texture of the open sea, with the reflected sky, the shade of the quay and hull, and streaks under the lamps. Its body takes the colour of the light, and in a canal it also mirrors the walls. Near the camera the halo of a ship's lamp or a quay lamp stops growing on screen and fades. From the sea both look as before.
 
 Townspeople dress for their shore ([`dressOf`](../frontend/apps/ocean-lab/src/port/townsfolk.ts)): turbans, fezzes, veils and robes in the east and south, white kilts and fezzes in the Greek islands. Porters carry jars, sacks and baskets. The market counters show two goods that the port sells, its own speciality first.
 

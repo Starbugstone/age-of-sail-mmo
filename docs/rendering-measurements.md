@@ -17,7 +17,20 @@ Demo builds of `develop` at `0318937c` (before) and `7ff5f5b0` (after), headless
 | RTX, High, 1920 × 1080 | Town | 2.02 / 3.01 | 2.24 / 3.32 |
 | RTX, High, 1920 × 1080 | Sea | 1.59 / 2.24 | 1.73 / 2.31 |
 
-Low costs what it did. Medium on Intel costs about 1.5 ms more in town and 0.9 ms more towards the sea, and we have not found which part. Taking the worn stone and plaster off Medium gave back only about 0.4 ms in town. The RTX changed clock speed between the runs.
+Low costs what it did. Medium on Intel costs about 1.5 ms more in town and 0.9 ms more towards the sea. The RTX changed clock speed between the runs.
+
+Switching parts off in one page found most of that cost in the shader of the paving, which ran for every pixel of the town: without it the town took 19.5 to 20.0 ms instead of 21.5 to 21.7. The figures and the glows cost 0.4 ms or less. The kerb and the light of the street are now worked out per vertex. The same Venice test, with builds of `5c32bfe4` (`develop` before the towns on foot) and `021df4bd`:
+
+| GPU, preset and size | View | GPU p50 before, ms | GPU p50 after, ms |
+| --- | --- | --- | --- |
+| Intel, Low, 1280 × 720 | Town | 6.99 / 6.98 | 6.99 / 6.68 |
+| Intel, Low, 1280 × 720 | Sea | 6.55 / 6.35 | 6.55 / 6.77 |
+| Intel, Medium, 1920 × 1080 | Town | 19.33 / 19.73 | 18.58 / 18.54 |
+| Intel, Medium, 1920 × 1080 | Sea | 19.46 / 19.79 | 19.52 / 19.31 |
+| RTX, High, 1920 × 1080 | Town | 1.97 / 2.34 | 2.04 / 2.14 |
+| RTX, High, 1920 × 1080 | Sea | 1.46 / 1.67 | 1.58 / 1.49 |
+
+The table below is from the first pair of builds.
 
 | GPU and preset | Click to quay before, ms | Click to quay after, ms | Longest frame before, ms | Longest frame after, ms |
 | --- | --- | --- | --- | --- |
