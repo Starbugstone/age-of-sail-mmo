@@ -1,5 +1,6 @@
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
 import type { QualityPreset } from '@aos/contracts';
 import type { Terrain } from './relief';
@@ -133,10 +134,15 @@ export function instanceAxes(matrix: Float32Array, m: number, data: Float32Array
   matrix[m + 10] = length * level * cos;
 }
 
+/** Taller than any tree. */
+const tallM = 25;
+
 /** One thin-instance buffer per silhouette. The worker groups placements by
  * quality so switching presets only changes the number submitted. */
 export function scatter(parent: Mesh, terrain: Terrain, materials: ReturnType<typeof coastalMaterials>) {
   const batches: { mesh: Mesh; counts: number[] }[] = [];
+  const { minimum, maximum } = parent.getRawBoundingInfo();
+  const margin = new Vector3(tallM, tallM, tallM);
   for (const [kind, batch] of [
     ['plants', terrain.plants],
     ['trees', terrain.trees],
@@ -178,6 +184,9 @@ export function scatter(parent: Mesh, terrain: Terrain, materials: ReturnType<ty
         for (let j = 0; j < 4; j++) ridges[i / 2 + j] = terrain.sky[4 * index + j]! * fade;
       }
     }
+    // Babylon would transform every corner of every instance to find this box.
+    mesh.doNotSyncBoundingInfo = true;
+    mesh.buildBoundingInfo(minimum.subtract(margin), maximum.add(margin));
     mesh.thinInstanceSetBuffer('matrix', matrices, 16, true);
     mesh.thinInstanceSetBuffer('ridge', ridges, 4, true);
     if (styles) mesh.thinInstanceSetBuffer('crown', styles, 2, true);

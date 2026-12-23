@@ -1,4 +1,5 @@
-import type { DuelOrder, KrakenOrder } from '@aos/net-sync';
+import { newId, type DuelOrder, type KrakenOrder } from '@aos/net-sync';
+import { apiRequest } from '../apiRequest';
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import type { SignalOrder } from './factions';
 import type { ProvisionOrder } from './outpostStores';
@@ -6,13 +7,10 @@ import type { RepairOrder } from './repairs';
 import type { History } from './priceHistory';
 import { parseLeads, type LeadBook } from './tradeLeads';
 
-const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
 /** A shipyard order: a fixed price, so an exact total rather than a limit. */
 type Refit = Omit<Order, 'side' | 'maxTotal' | 'minTotal'> & { side: 'refit'; total: number };
 
-export function newCommandId() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-}
+export { newId as newCommandId };
 
 /** A refusal's code and, for `price_changed`, the new quote or what the quay can still fill (docs/api.md#markets). */
 export type Refusal = {
@@ -72,29 +70,22 @@ export async function read<T>(path: string, order?: Outgoing, signal?: AbortSign
     throw e;
   }
 }
-async function send<T>(
-  path: string,
-  order?: Outgoing,
-  signal?: AbortSignal,
-  fetchImpl: typeof fetch = fetch,
-): Promise<T> {
-  const timeout = AbortSignal.timeout(10000);
-  const response = await fetchImpl(api + path, {
+async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<T> {
+  const { status, ok, body } = await apiRequest(path, {
     method: order ? 'POST' : 'GET',
-    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    cache: 'no-store',
-    body: order ? JSON.stringify(order) : undefined,
-    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    body: order,
+    signal,
+    fetch: fetchImpl,
   });
-  if (response.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { error?: Partial<Refusal> } | null;
-    const message = body?.error?.message ?? 'Could not reach the harbour. Try again.';
-    if (response.status === 429 || response.status === 408) throw new HarbourBusy(message);
-    if (response.status < 500) throw new OrderRefused({ ...body?.error, message });
+  if (!ok) {
+    const error = (body as { error?: Partial<Refusal> } | null)?.error;
+    const message = error?.message ?? 'Could not reach the harbour. Try again.';
+    if (status === 429 || status === 408) throw new HarbourBusy(message);
+    if (status < 500) throw new OrderRefused({ ...error, message });
     throw Error(message);
   }
-  return response.json() as Promise<T>;
+  if (body === null) throw Error('Could not reach the harbour. Try again.');
+  return body as T;
 }
 
 function isOffer(value: unknown): value is Offer {

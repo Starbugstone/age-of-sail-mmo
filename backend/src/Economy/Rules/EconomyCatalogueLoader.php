@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Economy\Rules;
 
+use App\World\SharedData;
+
 /**
  * Reads the economy definitions from shared/data and repeats the checks of the browser's
  * `prepareTradeLab` (frontend/packages/trade-lab/src/data.ts) for everything the rules use.
@@ -245,19 +247,12 @@ final readonly class EconomyCatalogueLoader
     /** @return array<array-key, mixed> */
     private function read(string $relative): array
     {
-        $raw = @file_get_contents(rtrim($this->sharedDataDir, '/').'/'.$relative);
-        if (false === $raw) {
-            throw new CatalogueException(\sprintf('Cannot read shared data file "%s"', $relative));
-        }
         try {
-            $data = json_decode($raw, true, 64, \JSON_THROW_ON_ERROR);
+            return SharedData::json(rtrim($this->sharedDataDir, '/').'/'.$relative);
         } catch (\JsonException $e) {
             throw new CatalogueException(\sprintf('Shared data file "%s" is not valid JSON', $relative), 0, $e);
+        } catch (\RuntimeException $e) {
+            throw new CatalogueException(\sprintf('Cannot read shared data file "%s"', $relative), 0, $e);
         }
-        if (!\is_array($data)) {
-            throw new CatalogueException(\sprintf('Shared data file "%s" is not a JSON object', $relative));
-        }
-
-        return $data;
     }
 }

@@ -591,6 +591,8 @@ export function coastalMaterials(scene: Scene, origin: Vec2, light: EnvironmentS
     },
     setForm(center: Vec2, form: Uint8Array) {
       forms.update(form);
+      // After a jump it can come before its tile is shown: the old hills go back to their plain shape.
+      if (distance(center, ground.form.center) > 1024) ground.form.share = 0;
       ground.form.center = center;
       ground.form.share ||= 0.001;
     },

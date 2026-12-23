@@ -51,7 +51,13 @@ services:
 
     # lock_mode 0 = LOCK_NONE: no row lock per request. The session only holds the security
     # token, CSRF tokens and flash messages, so a lost concurrent write is harmless.
-    Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler:
+    App\Http\SessionHandler:
         arguments:
             - '@app.session_pdo'
             - { db_table: 'sessions', lock_mode: 0 }
+
+when@prod:
+    parameters:
+        # One container file for OPcache instead of a file per service.
+        .container.dumper.inline_factories: true
+        .container.dumper.inline_class_loader: true

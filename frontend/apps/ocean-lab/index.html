@@ -23,11 +23,30 @@
         outline: none;
         touch-action: none;
       }
+      #splash {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        place-content: center;
+        gap: 0.5em;
+        text-align: center;
+        color: #f0dfb4;
+        font:
+          20px Georgia,
+          serif;
+      }
+      #splash strong {
+        font-size: 2em;
+        font-weight: normal;
+        letter-spacing: 0.08em;
+      }
     </style>
   </head>
   <body>
     <canvas id="renderCanvas" tabindex="0" aria-label="Sailing the Mediterranean"></canvas>
-    <div id="hud"></div>
+    <div id="hud">
+      <div id="splash" role="status"><strong>Maestrale</strong>Preparing the Mediterranean…</div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

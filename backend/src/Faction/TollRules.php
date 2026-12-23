@@ -8,8 +8,8 @@ use App\Economy\Effects;
 use App\Economy\LedgerLine;
 use App\Market\MarketRules;
 use App\Movement\ChallengeWaters;
-use App\Movement\Json;
 use App\Movement\Shipping;
+use App\World\SharedData;
 
 /**
  * @phpstan-import-type Contact from Shipping
@@ -25,7 +25,7 @@ final class TollRules
     public function __construct(string $sharedDataDir, private readonly MarketRules $market, private readonly Shipping $shipping, private readonly ChallengeWaters $waters)
     {
         /** @var array{challengeRangeM:int,tollPercent:int,tollMinMinor:int,tollMaxMinor:int,safePassageMs:int,tollChancePerChallenge:float,tollDeadlineMs:int,sameShipMs:int} $terms */
-        $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
+        $terms = SharedData::json($sharedDataDir.'/economy/factions.json');
         if ($terms['tollPercent'] < 1 || $terms['tollPercent'] > 100 || $terms['tollMinMinor'] < 1
             || $terms['tollMaxMinor'] < $terms['tollMinMinor'] || $terms['safePassageMs'] < 1
             || $terms['tollDeadlineMs'] < 1 || $terms['tollDeadlineMs'] > $terms['sameShipMs']

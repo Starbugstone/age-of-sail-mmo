@@ -38,7 +38,14 @@ import {
   type NameplateCandidate,
   type NameplateFilter,
 } from './nameplates';
-import { fishingActorBase, planViews, quantizedOpacity, VISIBLE_RANGE_M, type WantedShip } from './rosterView';
+import {
+  fishingActorBase,
+  planViews,
+  quantizedOpacity,
+  takesTurn,
+  VISIBLE_RANGE_M,
+  type WantedShip,
+} from './rosterView';
 import './multiplayer.css';
 
 /** One remote ship's drawable state this frame, from the roster at the estimated server time. */
@@ -127,6 +134,8 @@ interface RemoteShip {
   speedMs: number;
   yawRateRadS: number;
   pose: ShipPose | undefined;
+  /** Time passed since this ship was last moved. */
+  owedSec: number;
   opacity: number;
   appliedOpacity: number;
   visible: boolean;
@@ -146,6 +155,9 @@ export class RemoteFleet {
   private readonly viewport = new Viewport(0, 0, 1, 1);
   private readonly screen = new Vector3();
   private quality: QualityPreset;
+  /** Hulls are built one after another: ten at once would hold up several frames. */
+  private building: Promise<void> = Promise.resolve();
+  private frame = 0;
 
   constructor(private readonly opts: RemoteFleetOptions) {
     this.quality = opts.quality;
@@ -186,11 +198,19 @@ export class RemoteFleet {
     // A canvas without layout when the fleet was made (hidden behind a loading screen) measures
     // 0×0, which would put every ship off screen until the next window resize.
     if (this.viewport.width < 2 || this.viewport.height < 2) this.resize();
+    this.frame++;
     for (const ship of this.ships.values()) ship.screen = null;
     for (const sample of samples) {
       const ship = this.ships.get(sample.actorId);
       if (!ship) continue;
-      if (ctx.dtSec > 0) ship.yawRateRadS = angleDelta(ship.headingRad, sample.h) / ctx.dtSec;
+      ship.owedSec += ctx.dtSec;
+      if (ship.pose && ship.visible && this.resting(ship, sample, ctx)) {
+        if (nameplates !== 'off') ship.screen = this.project(ship.labelPosition);
+        continue;
+      }
+      const dtSec = ship.owedSec;
+      ship.owedSec = 0;
+      if (dtSec > 0) ship.yawRateRadS = angleDelta(ship.headingRad, sample.h) / dtSec;
       ship.pos = { x: sample.x, z: sample.z };
       ship.headingRad = sample.h;
       ship.speedMs = sample.moving ? sample.v : 0;
@@ -210,9 +230,9 @@ export class RemoteFleet {
       if (visual.setGunPairs(sample.gunPairs ?? 0)) ship.appliedOpacity = -1;
       const sails: SailPlan = sample.duel?.sails ?? (ship.speedMs > SAILING_SPEED_MS ? 'full' : 'furled');
       const sailFill = sails === 'full' ? 1 : sails === 'reefed' ? 0.6 : 0;
-      ship.rowing = sample.duel ? advanceSweeps(ship.rowing, sample.duel.rowing, ctx.dtSec) : undefined;
+      ship.rowing = sample.duel ? advanceSweeps(ship.rowing, sample.duel.rowing, dtSec) : undefined;
       const apparent = apparentWind(wind, ship.headingRad, ship.speedMs);
-      ship.pose = ship.buoyancy.step(ctx.dtSec, ctx.timeSec, {
+      ship.pose = ship.buoyancy.step(dtSec, ctx.timeSec, {
         pos: ship.pos,
         headingRad: ship.headingRad,
         speedMs: ship.speedMs,
@@ -242,6 +262,15 @@ export class RemoteFleet {
       if (nameplates !== 'off') ship.screen = this.project(ship.labelPosition);
     }
     this.placeLabels(nameplates, ctx.reducedMotion ?? false, selfActorId);
+  }
+
+  /** Leaves a ship as it stands this frame, unless something about it changed at once. */
+  private resting(ship: RemoteShip, sample: RemoteSample, ctx: FrameContext) {
+    if (ctx.dtSec === 0 || ship.owedSec > 0.1 || sample.duel || sample.opacity !== ship.opacity) return false;
+    // The world's origin moved.
+    if (Math.abs(sample.x - ship.pos.x) + Math.abs(sample.z - ship.pos.z) > 20) return false;
+    const range = Math.hypot(sample.x - ctx.focus.x, sample.z - ctx.focus.z);
+    return !takesTurn(ship.actorId, this.frame, range, ctx.camera.fov);
   }
 
   setQuality(q: QualityPreset): void {
@@ -356,6 +385,7 @@ export class RemoteFleet {
       speedMs: 0,
       yawRateRadS: 0,
       pose: undefined,
+      owedSec: 0,
       opacity: 0,
       appliedOpacity: 1,
       visible: false,
@@ -367,17 +397,21 @@ export class RemoteFleet {
     this.ships.set(actorId, ship);
     const hull = HULLS[hullId];
     if (!hull) return;
-    loadLabShip(this.opts.scene, {
-      id: hullId,
-      instanceId: `captain-${actorId}`,
-      quality: this.quality,
-      traffic: true,
-      sweepWater: this.opts.sampler,
-      redOchreSails: pirate,
-      sailDye: npc && sailDye(-actorId, npc.dye),
-      assetBaseUrl: this.opts.assetBaseUrl,
-    }).then(
-      (visual) => {
+    const build = () =>
+      loadLabShip(this.opts.scene, {
+        id: hullId,
+        instanceId: `captain-${actorId}`,
+        quality: this.quality,
+        traffic: true,
+        sweepWater: this.opts.sampler,
+        redOchreSails: pirate,
+        sailDye: npc && sailDye(-actorId, npc.dye),
+        assetBaseUrl: this.opts.assetBaseUrl,
+      });
+    this.building = this.building.then(async () => {
+      if (ship.disposed) return;
+      try {
+        const visual = await build();
         // The captain left, or changed hull, while the model loaded.
         if (ship.disposed) {
           visual.dispose();
@@ -398,9 +432,10 @@ export class RemoteFleet {
           lengthM: visual.spec.lengthM,
           beamM: visual.spec.beamM,
         });
-      },
-      (err: unknown) => console.error(`[multiplayer] could not load ${hullId} for captain ${actorId}`, err),
-    );
+      } catch (err) {
+        console.error(`[multiplayer] could not load ${hullId} for captain ${actorId}`, err);
+      }
+    });
   }
 
   private remove(actorId: number): void {

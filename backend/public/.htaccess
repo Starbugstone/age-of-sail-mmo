@@ -12,6 +12,27 @@ DirectoryIndex index.html index.php
     <FilesMatch "^(index\.html|release\.txt)$">
         Header set Cache-Control "no-cache"
     </FilesMatch>
+    # The names under build/ and the ?v= addresses change with their content, so a browser keeps those
+    # files. Only for a file that exists: a missing one must not be remembered as missing.
+    <If "-f %{REQUEST_FILENAME} && (%{REQUEST_URI} =~ m#^/build/# || %{QUERY_STRING} =~ /^v=[0-9a-f]{16}$/)">
+        Header set Cache-Control "public, max-age=31536000, immutable"
+    </If>
+</IfModule>
+
+# Compress what players download, API answers included. The host uses the first module it has.
+<IfModule mod_filter.c>
+    <IfModule mod_brotli.c>
+        AddOutputFilterByType BROTLI_COMPRESS application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
+    </IfModule>
+    <IfModule !mod_brotli.c>
+        <IfModule mod_deflate.c>
+            AddOutputFilterByType DEFLATE application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
+        </IfModule>
+    </IfModule>
+</IfModule>
+# A compressed file's tag ends in -gzip or -br. Apache does not know that name when a browser returns it.
+<IfModule mod_headers.c>
+    RequestHeader edit If-None-Match "-(gzip|br)\"" "\""
 </IfModule>
 
 <IfModule mod_rewrite.c>
