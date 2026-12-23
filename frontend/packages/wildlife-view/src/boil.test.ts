@@ -187,19 +187,21 @@ describe('tuna boil: fish', () => {
 
   it('never leaps under reduced motion: a back rolls slowly out and under', () => {
     const fish = createFishBreak();
-    let top = -Infinity;
+    let top = -Infinity,
+      deepest = Infinity,
+      other = 0;
     for (let t = 0; t < 200; t += 0.1)
       for (let i = 0; i < 20; i++) {
         fishBreak(SEED, i, t, radius, true, fish);
         if (fish.kind === FISH_HIDDEN) continue;
-        expect(fish.kind).toBe(FISH_ROLL);
-        expect(fish.pitch).toBe(0);
-        expect(fish.roll).toBe(0);
-        // The centre stays under: only the back shows.
-        expect(fish.lift).toBeLessThan(-0.05);
-        expect(fish.lift).toBeGreaterThan(-0.5);
+        if (fish.kind !== FISH_ROLL || fish.pitch !== 0 || fish.roll !== 0) other++;
+        deepest = Math.min(deepest, fish.lift);
         top = Math.max(top, fish.lift);
       }
+    expect(other).toBe(0);
+    // The centre stays under: only the back shows.
+    expect(top).toBeLessThan(-0.05);
+    expect(deepest).toBeGreaterThan(-0.5);
     expect(top).toBeGreaterThan(-0.15);
   });
 });
@@ -214,21 +216,27 @@ describe('tuna boil: birds', () => {
       next = createBoilBird();
     const acts = new Set<number>();
     const dt = 0.05;
+    let widest = 0,
+      lowest = Infinity,
+      highest = 0,
+      pitched = 0,
+      rolled = 0,
+      fastest = 0,
+      steepest = 0;
     for (let i = 0; i < 10; i++)
       for (let t = 0; t < 60; t += dt) {
         boilBird(SEED, i, t, radius, speed, ...settled, false, bird);
         boilBird(SEED, i, t + dt, radius, speed, ...settled, false, next);
         acts.add(bird.act);
         const reach = Math.hypot(bird.dx, bird.dz);
-        expect(reach).toBeLessThanOrEqual(1.1 * radius + 3 + 1e-9);
-        expect(bird.heightM).toBeGreaterThanOrEqual(-0.08);
-        expect(bird.heightM).toBeLessThanOrEqual(WHEEL_MAX_M + 0.5);
-        expect(Math.abs(bird.pitch)).toBeLessThanOrEqual(1.25);
-        expect(Math.abs(bird.roll)).toBeLessThanOrEqual(0.3);
-        // No jumps: the path is one line through wheel, drop and climb.
+        widest = Math.max(widest, reach);
+        lowest = Math.min(lowest, bird.heightM);
+        highest = Math.max(highest, bird.heightM);
+        pitched = Math.max(pitched, Math.abs(bird.pitch));
+        rolled = Math.max(rolled, Math.abs(bird.roll));
         const moved = Math.hypot(next.dx - bird.dx, next.dz - bird.dz);
-        expect(moved / dt).toBeLessThan(1.6 * speed);
-        expect(Math.abs(next.heightM - bird.heightM) / dt).toBeLessThan(25);
+        fastest = Math.max(fastest, moved / dt);
+        steepest = Math.max(steepest, Math.abs(next.heightM - bird.heightM) / dt);
         if (bird.act === BIRD_WHEEL) expect(bird.heightM).toBeGreaterThanOrEqual(WHEEL_MIN_M - 0.5);
         // Only the birds working low come down; the ones towering over them never leave their height.
         if (bird.act !== BIRD_WHEEL) expect(bird.heightM).toBeLessThanOrEqual(WHEEL_LOW_M + 0.5);
@@ -246,6 +254,14 @@ describe('tuna boil: birds', () => {
         }
         if (bird.act === BIRD_RISE) expect(bird.pitch).toBeGreaterThanOrEqual(0);
       }
+    expect(widest).toBeLessThanOrEqual(1.1 * radius + 3 + 1e-9);
+    expect(lowest).toBeGreaterThanOrEqual(-0.08);
+    expect(highest).toBeLessThanOrEqual(WHEEL_MAX_M + 0.5);
+    expect(pitched).toBeLessThanOrEqual(1.25);
+    expect(rolled).toBeLessThanOrEqual(0.3);
+    // No jumps: the path is one line through wheel, drop and climb.
+    expect(fastest).toBeLessThan(1.6 * speed);
+    expect(steepest).toBeLessThan(25);
     expect(acts).toEqual(new Set([BIRD_WHEEL, BIRD_PLUNGE, BIRD_SIT, BIRD_RISE]));
     // Of two dozen birds some tower well above a ship's deck, where they show against the sky.
     let towering = 0;
@@ -274,16 +290,19 @@ describe('tuna boil: birds', () => {
   it('wheel at half speed and never plunge under reduced motion', () => {
     const bird = createBoilBird(),
       next = createBoilBird();
-    let fastest = 0;
+    let fastest = 0,
+      lowest = Infinity,
+      other = 0;
     for (let i = 0; i < 24; i++)
       for (let t = 0; t < 90; t += 0.1) {
         boilBird(SEED, i, t, radius, speed, ...settled, true, bird);
         boilBird(SEED, i, t + 0.1, radius, speed, ...settled, true, next);
-        expect(bird.act).toBe(BIRD_WHEEL);
-        expect(bird.roll).toBe(0);
-        expect(bird.heightM).toBeGreaterThanOrEqual(WHEEL_MIN_M - 0.5);
+        if (bird.act !== BIRD_WHEEL || bird.roll !== 0) other++;
+        lowest = Math.min(lowest, bird.heightM);
         fastest = Math.max(fastest, Math.hypot(next.dx - bird.dx, next.dz - bird.dz) / 0.1);
       }
+    expect(other).toBe(0);
+    expect(lowest).toBeGreaterThanOrEqual(WHEEL_MIN_M - 0.5);
     expect(fastest).toBeLessThanOrEqual(0.5 * speed + 1e-6);
     expect(fastest).toBeGreaterThan(0.45 * speed);
   });

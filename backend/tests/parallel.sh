@@ -1,0 +1,24 @@
+#!/bin/sh
+# Run every PHPUnit test, with ParaTest sharing the test files between workers. Each worker (TEST_TOKEN 1, 2...)
+# has its own database next to the usual test one: aos_test1, aos_test2... Arguments go to ParaTest, for
+# example --filter Duel. The database user must be allowed to create these databases (make backend-check sees to it).
+set -eu
+cd "$(dirname "$0")/.."
+workers=${PHPUNIT_WORKERS:-4}
+export APP_ENV=test
+bin/console cache:warmup -q
+
+pids=
+for token in $(seq "$workers"); do
+	(
+		export TEST_TOKEN="$token"
+		bin/console doctrine:database:create --if-not-exists -q
+		bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration -q
+	) &
+	pids="$pids $!"
+done
+for pid in $pids; do
+	wait "$pid" || { echo 'A worker database could not be created or migrated.' >&2; exit 1; }
+done
+
+exec vendor/bin/paratest --processes="$workers" "$@"

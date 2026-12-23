@@ -55,15 +55,21 @@ describe('the feel of the helm', () => {
 
 it('gusts come and go smoothly, a few a minute, and only with wind', () => {
   let gusts = 0,
-    last = 0;
+    last = 0,
+    lightest = Infinity,
+    strongest = 0,
+    jump = 0;
   for (let t = 0; t < 600; t += 1 / 30) {
     const g = gustAt(t);
-    expect(g).toBeGreaterThanOrEqual(0);
-    expect(g).toBeLessThanOrEqual(1);
-    expect(Math.abs(g - last)).toBeLessThan(0.05);
+    lightest = Math.min(lightest, g);
+    strongest = Math.max(strongest, g);
+    jump = Math.max(jump, Math.abs(g - last));
     if (last < 0.4 && g >= 0.4) gusts++;
     last = g;
   }
+  expect(lightest).toBeGreaterThanOrEqual(0);
+  expect(strongest).toBeLessThanOrEqual(1);
+  expect(jump).toBeLessThan(0.05);
   expect(gusts).toBeGreaterThan(25);
   expect(gusts).toBeLessThan(40);
   const feel = new HelmFeel();

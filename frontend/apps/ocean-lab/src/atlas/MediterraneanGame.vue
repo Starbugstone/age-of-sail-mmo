@@ -162,7 +162,7 @@ function plotOffshore() {
   void game?.plot({ x: bank.x, z: bank.z });
 }
 const ship = shallowRef<Reading>();
-const kraken = useKraken((receipt) => game?.fired(receipt));
+const kraken = useKraken((receipt) => game?.fired(receipt), online ? undefined : (order) => game?.huntOrder(order));
 const {
   krakenWindows,
   show: showKraken,
@@ -908,7 +908,8 @@ onMounted(async () => {
         graphics,
         adaptive: () => quality.value === 'auto',
         bindAudio,
-        kraken: kraken.sync,
+        // A guest whose voyage stays in this page meets no Kraken, as on the shared sea.
+        kraken: guest && !online ? undefined : kraken.sync,
         krakenPlan: kraken.plan,
         duel: duel.sync,
         duelPlan: duel.plan,

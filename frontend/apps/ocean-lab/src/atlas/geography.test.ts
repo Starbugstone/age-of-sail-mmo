@@ -138,7 +138,7 @@ describe('the sailing chart', () => {
       for (let i = 100; i <= 156; i++) error = Math.max(error, Math.abs(heights[j * side + i]! - 992.25));
     expect(error).toBe(0);
   });
-  it('keeps the same depths and relief when the local mesh shifts', () => {
+  it('keeps the same depths and relief when the local mesh shifts', { tags: 'slow' }, () => {
     const first = relief(spawn.pos, mesh, grid);
     const next = relief({ x: spawn.pos.x + 512, z: spawn.pos.z }, mesh, grid);
     let land = 0,

@@ -27,6 +27,8 @@ use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
 use Symfony\Bundle\FrameworkBundle\Test\KernelTestCase;
 use Symfony\Component\Clock\NativeClock;
+use Symfony\Component\Process\InputStream;
+use Symfony\Component\Process\Process;
 
 /**
  * Two real connections outside the test transaction wrapper (DAMA), so locks and commits are
@@ -77,12 +79,14 @@ final class CaptainLockTest extends KernelTestCase
     public function testTwoCaptainsDockIntoTheSameBook(): void
     {
         $workers = [];
+        $dock = new InputStream();
         foreach (['14:05:02', '14:05:01'] as $time) {
             $this->a->executeStatement("INSERT INTO captain (user_id, home_port, purse_minor, active_hull, look, revision, created_at, updated_at)
                 VALUES (?, 'gn-3164603', 0, 'hero-merchant', '{}', 0, UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$this->userId]);
-            $workers[] = new \Symfony\Component\Process\Process([PHP_BINARY, __DIR__.'/../dock-worker.php', (string) $this->userId, (string) $this->a->lastInsertId(), '2026-12-17 '.$time.' UTC']);
+            $workers[] = new Process([PHP_BINARY, __DIR__.'/../dock-worker.php', (string) $this->userId, (string) $this->a->lastInsertId(), '2026-12-17 '.$time.' UTC'], input: $dock);
         }
-        // Hold the destination key until both independent movement sessions have joined.
+        // Both sessions join, then dock together and wait for the destination key held here. Docking locks the
+        // gap below its captain too, so a session docking first could keep the other from ever joining.
         $this->a->beginTransaction();
         $this->a->executeStatement("INSERT INTO market_book_entry (account_id,port_id,observed_at,source,snapshot) VALUES (?, 'gn-3164603', 0, 'seeded', '{}')", [$this->userId]);
         foreach ($workers as $worker) {
@@ -91,6 +95,14 @@ final class CaptainLockTest extends KernelTestCase
         foreach ($workers as $worker) {
             self::assertTrue($worker->waitUntil(static fn ($type, $output) => str_contains($output, 'joined')), $worker->getErrorOutput());
         }
+        $dock->close();
+        $deadline = microtime(true) + 15;
+        do {
+            usleep(1000);
+            $running = array_filter($workers, static fn (Process $worker): bool => $worker->isRunning());
+            $waiting = (int) $this->b->fetchOne("SELECT COUNT(*) FROM information_schema.processlist WHERE db = DATABASE() AND info LIKE 'INSERT INTO market_book_entry%'");
+        } while ($waiting < 2 && 2 === count($running) && microtime(true) < $deadline);
+        self::assertSame(2, $waiting, implode('', array_map(static fn (Process $worker): string => $worker->getErrorOutput(), $workers)));
         $this->a->commit();
         foreach ($workers as $worker) {
             self::assertSame(0, $worker->wait(), $worker->getErrorOutput());
@@ -107,7 +119,7 @@ final class CaptainLockTest extends KernelTestCase
         $ship = KrakenFleet::outfit($this->a, (int) $this->userId, $spawn, (int) strtotime($time) * 1000);
         $this->a->update('captain_ship_item', ['hull_damage' => 28, 'condition_revision' => 2], ['captain_id' => $ship->captainId, 'item_id' => 'hero-merchant']);
         $owner = [(string) $ship->userId, (string) $ship->captainId, $time];
-        (new \Symfony\Component\Process\Process([PHP_BINARY, __DIR__.'/../dock-worker.php', ...$owner]))->mustRun();
+        (new Process([PHP_BINARY, __DIR__.'/../dock-worker.php', ...$owner]))->mustRun();
         $first = [...$owner, 'first-venice-repair'];
         $second = [...$owner, 'second-venice-repair'];
         [$a, $b, $retryA, $retryB] = ParallelWorkers::run('repair-worker.php', [$first, $second, $first, $second]);

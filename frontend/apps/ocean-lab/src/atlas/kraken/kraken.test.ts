@@ -490,7 +490,7 @@ it('turns the submerged rig for the next attack and releases a grab without skip
 
 it(
   'strains at the gunwale until release and withdraws smoothly, including on a winning hit',
-  { timeout: 30000 },
+  { timeout: 30000, tags: 'slow' },
   async () => {
     const engine = new NullEngine();
     try {

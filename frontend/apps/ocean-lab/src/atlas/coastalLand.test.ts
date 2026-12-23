@@ -55,7 +55,7 @@ describe('the character of each coast', () => {
   });
 });
 
-it('draws the relief atlas of the next patch from the texels of the last one', () => {
+it('draws the relief atlas of the next patch from the texels of the last one', { timeout: 60000, tags: 'slow' }, () => {
   const next = { x: cliffs.x + 512, z: cliffs.z - 512 };
   const draw = landForm();
   draw(cliffs, surveyor(cliffs, coast, grid, dem), coast);
@@ -76,7 +76,7 @@ it('draws the relief atlas of the next patch from the texels of the last one', (
       }
     expect(steep).toBeGreaterThan(40);
   }
-}, 60000);
+});
 
 describe('crags', () => {
   const { positions, normals, colors, sink, indices, counts } = tile.crags;

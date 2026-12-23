@@ -354,6 +354,24 @@ describe('shared Kraken staging', () => {
       vi.doUnmock('./view');
     }
   });
+  it('clears the shots and the warning mark when the model cannot be opened', async () => {
+    const container = { dispose: vi.fn() };
+    const view = { dispose: vi.fn() };
+    vi.resetModules();
+    vi.doMock('@babylonjs/core/Loading/sceneLoader', () => ({ LoadAssetContainerAsync: async () => container }));
+    vi.doMock('../kraken', () => ({ createKraken: async () => Promise.reject(new Error('Cannot open')) }));
+    vi.doMock('../kraken/fight', () => ({ createFightView: () => view }));
+    try {
+      const { prepareSea } = await import('./view');
+      const ready = await prepareSea({ assetBaseUrl: '', motion: () => ship, ocean: {}, quality: vi.fn() } as never);
+      await expect(ready.engage(battle, start)).rejects.toThrow('Cannot open');
+      expect(view.dispose).toHaveBeenCalledOnce();
+      expect(container.dispose).toHaveBeenCalledOnce();
+    } finally {
+      for (const path of ['@babylonjs/core/Loading/sceneLoader', '../kraken', '../kraken/fight']) vi.doUnmock(path);
+      vi.resetModules();
+    }
+  });
   it('does not fetch assets before the approach or after a win', () => {
     expect(approachingHunt(report, start, ship.pos, false)).toBe(true);
     expect(approachingHunt(report, area.endsMs, ship.pos, false)).toBe(false);

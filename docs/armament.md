@@ -68,6 +68,10 @@ Press **?** for instructions or open `?practice=sighting` to watch the [animatio
 
 The [rules](../shared/data/pve/kraken.json) and [fixed-step encounter](../frontend/apps/ocean-lab/src/atlas/kraken/battle.ts) control the exercise. See [local combat and the shared event](pve.md#local-kraken-exercise) for timing and authority.
 
+## Kraken hunt on a solo voyage
+
+Two Kraken are always marked on the chart (**M**) of a solo voyage too. Bring fitted guns, powder and round shot, then sail into the ring. The orders are those of the shared hunt below. He pays 120 silver, dives for ten minutes after each hunt and can be fought again. See the [solo rules](pve.md#solo-kraken-hunt).
+
 ## Shared Kraken hunt
 
 On the shared Mediterranean, check **M** or a nearby tavern for a [hunt](pve.md#online-kraken-hunt). Fit guns and put both powder and round shot in the hold before setting out. Every live signed-in captain inside an open ground with a free place joins automatically. Joining costs nothing. **Fire** spends one round per loaded gun in range. When necessary it opens a powder keg and a crate of round shot for ten rounds. Both sides use that supply. Any unused open rounds expire when you leave. Unopened goods stay aboard.
