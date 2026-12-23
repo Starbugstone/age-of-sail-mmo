@@ -12,6 +12,8 @@ LAB_UP = $(DC) --profile lab up -d --wait --no-recreate ocean-lab
 # Playwright projects for `make e2e`: smoke (default), health, journeys, capture, soak or all.
 E2E_SUITES ?= smoke
 E2E_ARGS ?=
+# Every PHPUnit test, in four workers with a database each. The first command lets the app's user create them.
+PHPUNIT = $(DC) exec -T db sh /docker-entrypoint-initdb.d/01-test-db.sh && $(DC) exec -T -u app php tests/parallel.sh
 ALL_PROFILES = --profile lab --profile tools --profile e2e
 # One-shot Node commands in the ocean-lab image (no host Node, no backend, no published ports).
 NODE_RUN = $(DC) --profile lab run --rm --no-deps ocean-lab
@@ -102,8 +104,7 @@ db: ## MariaDB client on the dev schema
 	$(DC) exec db sh -c 'mariadb -u"$$MARIADB_USER" -p"$$MARIADB_PASSWORD" "$$MARIADB_DATABASE"'
 
 test: ## Run PHPUnit and Vitest
-	$(DC) exec -u app -e APP_ENV=test php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration -q
-	$(DC) exec -u app -e APP_ENV=test php vendor/bin/phpunit
+	$(PHPUNIT)
 	$(DC) run --rm --no-deps game npm test
 
 backend-check: ## Backend gate (same as CI): Composer validation, coding style, PHPStan, Symfony lints, PHPUnit
@@ -111,8 +112,7 @@ backend-check: ## Backend gate (same as CI): Composer validation, coding style, 
 	$(DC) exec -T -u app php vendor/bin/php-cs-fixer fix --dry-run --diff
 	$(DC) exec -T -u app php sh -c 'bin/console cache:warmup -q && vendor/bin/phpstan analyse --no-progress --memory-limit=1G'
 	$(DC) exec -T -u app php sh -c 'bin/console lint:container && bin/console lint:yaml config && bin/console lint:twig templates'
-	$(DC) exec -T -u app -e APP_ENV=test php bin/console doctrine:migrations:migrate --no-interaction --allow-no-migration -q
-	$(DC) exec -T -u app -e APP_ENV=test php vendor/bin/phpunit
+	$(PHPUNIT)
 
 deploy-test: build ## Build the committed HEAD with the o2switch controller and check the release (docs/deployment.md)
 	$(DC) up -d --wait db
