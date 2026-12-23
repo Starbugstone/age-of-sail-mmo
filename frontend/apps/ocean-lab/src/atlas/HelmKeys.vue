@@ -11,6 +11,7 @@ const keys: [string, string][] = [
   ['I', 'Cargo'],
   ['N', 'Nearby ships'],
   ['B', 'Market book'],
+  ['L', 'Captain’s log'],
   ['H', 'Hide the controls for a clear view'],
   ['Esc', 'Close, or cancel the course'],
 ];

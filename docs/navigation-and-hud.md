@@ -25,13 +25,15 @@ Lacquered wood, brass and ink on aged paper, on every screen. [`theme.css`](../f
 ## The HUD on a wide screen
 
 - **Top left.** `CaptainPlate.vue`: portrait, name, hull, hold and sail, and what the crew is doing (`crewWatch.ts`). The game has no crew numbers, so it shows none.
-- **Top right.** The fleet's side and purse, then the round chart with the nearest place under it. `#quest-slot` below it is an empty 250-pixel column for a quest tracker: teleport into it.
-- **Bottom.** The compass, the helm, and the action bar. Other screens join the bar through the default slot of `SeaToolbar.vue` with an `ActionSlot` of their own. `icons.ts` has a `log` icon for the captain's log.
+- **Top right.** The fleet's side and purse, then the round chart with the nearest place under it. The goal in hand from [the captain's log](captains-log.md) hangs below it, in `#quest-slot`.
+- **Bottom.** The compass, the helm, and the action bar. Other screens join the bar through the default slot of `SeaToolbar.vue` with an `ActionSlot` of their own.
 - **Middle.** The one thing to do now, such as **Dock at Venice**, is a gold button above the helm. **E** presses the first one that is ready ([orders in one tap](#orders-in-one-tap)).
 - **Chosen ship.** `TargetFrame.vue` shows the ship picked in **Ships**: side, trade, range, speed, **Signals** and **Shadow**.
 - **News.** `SeaBanner.vue` announces a landfall with the town's motto (`townMottos.json`), a first sighting, and what a call in port did to the purse. `announcements.ts` decides when.
 
-At 960 CSS pixels and below the compass moves up under the captain and the action bar becomes a column.
+At 1180 CSS pixels and below the action bar stands in two columns, and a short window puts the goal beside the small chart. At 960 and below the compass moves up under the captain.
+
+A slip from the log gives its lower edge as `--slip-end`. The harbour master's notice, the banner and the chosen ship stand below that edge while it shows. A new notice at the top of the screen should do the same.
 
 ## Orders in one tap
 
@@ -142,7 +144,7 @@ The game sets the mix before the first gesture starts Web Audio. A slider previe
 
 The rules above describe the island fixture. The Mediterranean game follows the same layout principles with its own components in `frontend/apps/ocean-lab/src/atlas`.
 
-- `SeaToolbar.vue` holds **Cargo** (I), **Ships** (N), **Market book** (B) and **Menu**. `HelmKeys.vue` lists every key in the menu.
+- `SeaToolbar.vue` holds **Cargo** (I), **Ships** (N), **Market book** (B), **Log** (L) and **Menu**. `HelmKeys.vue` lists every key in the menu.
 - `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change. An [outpost](economy.md#outpost-provisions) in reach adds its own dock button after the town's, and gets the same advice when no town is near.
 - The chart's side panel reads from top to bottom: the course (`CourseCard.vue`), the place chosen, then the ports or the pins.
 - `ChartLayers.vue` chooses what the chart draws: pins, known markets, food shortages, fishing grounds, villages, shore sites, and lights and landmarks. `sights.ts` places the landmark marks: from a 700 km view inwards, beside a port's name and never on it, lighthouses first, with their own names from 90 km. Coloured price marks always carry a text age in the lists.

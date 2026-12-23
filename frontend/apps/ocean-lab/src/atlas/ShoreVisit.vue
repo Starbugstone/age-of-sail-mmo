@@ -50,6 +50,8 @@ const props = defineProps<{
   previewWeather?: EnvironmentState;
   /** Straight to the market from the helm of a docked ship; closing it returns aboard. */
   market?: boolean;
+  /** A book is open over the town. */
+  blocked?: boolean;
 }>();
 const emit = defineEmits<{
   board: [];
@@ -178,7 +180,7 @@ async function save() {
       :owner="town.country"
       :muted="muted"
       :position="position"
-      :blocked="!!panel || !!draft || banking"
+      :blocked="!!panel || !!draft || banking || blocked"
       :reduced-motion="reduced"
       :preview="draft && preview"
       :look="draft ?? look"
@@ -196,6 +198,7 @@ async function save() {
       @cancel-edit="closeEditor"
     >
       <template #pin><TownPin :id="town.id" /></template>
+      <template v-if="!tour" #goal><slot name="goal" /></template>
       <template #bank
         ><button v-if="online && !sharedGuest && !tour" @click="notes?.open()">News &amp; notes</button>
         <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
@@ -344,6 +347,12 @@ async function save() {
   background: var(--m-panel);
   box-shadow: var(--m-frame);
   color: var(--m-text);
+}
+/* The log's slip hangs in the middle and reaches the notice in a narrower window. */
+@media (max-width: 1440px) {
+  .food-notice {
+    top: max(7.4rem, var(--slip-end, 0px) + 8px);
+  }
 }
 .food-talk {
   margin-bottom: 0.8em;

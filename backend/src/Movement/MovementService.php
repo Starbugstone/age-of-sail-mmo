@@ -78,6 +78,7 @@ final class MovementService
         private readonly \App\Market\SupplyWeather $weather,
         private readonly Repairs $repairs,
         #[AutowireServiceClosure(OutpostStore::class)] private readonly \Closure $outposts,
+        private readonly \App\Log\Logbook $log,
     ) {
     }
 
@@ -267,6 +268,9 @@ final class MovementService
             } elseif ($newVisit) {
                 $this->store->walk($ship['id'], $ship['town_walk']);
             }
+            if ($newVisit) {
+                $this->log->sighted($ship, $now);
+            }
 
             return $change ?? 0;
         });
@@ -371,6 +375,7 @@ final class MovementService
                     $port = $origin['port'];
                     $departure = $contact['plan']['departedAt'] ?? ($start + $origin['departMs']);
                     $this->activity->record($actor->userId, 'hail');
+                    $this->log->hailed($ship, $target, $now);
                     $answer = ['untilMs' => $now + 12000];
                     if ($rival || 'Merchants' !== $npc['faction'] || $departure < $npc['fromMs']) {
                         return $answer;
@@ -405,6 +410,7 @@ final class MovementService
             }
             $this->activity->record($actor->userId, 'hail');
             $this->store->hail($ship['id'], $target, $now + 12000);
+            $this->log->hailed($ship, $target, $now);
 
             return ['untilMs' => $now + 12000];
         });
@@ -510,7 +516,7 @@ final class MovementService
      * @param-out list<Contact> $contacts
      *
      * @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, town?:array<string,mixed>, sea:array<string,mixed>, voyage?: VoyageAnswer, kraken?:array<string,mixed>, duel?:array<string,mixed>} */
-    public function sync(Actor $actor, int $epoch, mixed $town = null, ?array &$contacts = null, ?int &$settlement = null): array
+    public function sync(Actor $actor, int $epoch, mixed $town = null, ?array &$contacts = null, ?int &$settlement = null, bool $look = false): array
     {
         $this->guardGuestPlay($actor);
         $now = $this->now();
@@ -518,7 +524,7 @@ final class MovementService
         $this->keeper->evaluator()->horizon($now);
         $nearest = \INF;
 
-        [$row, $voyage, $state, $fleet, $kraken, $now, $settlement, $duel] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town, &$nearest): array {
+        [$row, $voyage, $state, $fleet, $kraken, $now, $settlement, $duel] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town, $look, &$nearest): array {
             $row = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
             $duel = $this->duels->prepare($row, $now, $tuning);
@@ -631,6 +637,10 @@ final class MovementService
                     }
                     $this->voyages->save($this->keeper->withExtent($voyage, $row, $now));
                 }
+            }
+
+            if ($look) {
+                $this->log->sighted($row, $now);
             }
 
             return [$row, $voyage, $state, $fleet, $kraken, $now, $prize, $duel];

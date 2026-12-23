@@ -44,12 +44,22 @@ onBeforeUnmount(() => clearTimeout(timer));
 .sea-banner {
   position: absolute;
   z-index: 13;
-  top: clamp(92px, 17%, 170px);
+  top: max(clamp(92px, 17%, 170px), var(--slip-end, 0px) + 8px);
   left: 50%;
   width: min(34rem, 100% - 20px);
   transform: translateX(-50%);
   text-align: center;
   pointer-events: none;
+}
+/* A short, narrow window: under the goal, which stands beside the small chart there. */
+@media (min-width: 721px) and (max-width: 1180px) and (max-height: 660px) {
+  .sea-banner {
+    top: max(180px, var(--slip-end, 0px) + 8px);
+  }
+}
+/* In town the harbour master's notice stands above it. */
+.sea-banner.ashore {
+  top: max(40%, var(--slip-end, 0px) + 96px);
 }
 .ribbon {
   --icon: 26px;

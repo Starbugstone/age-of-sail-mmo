@@ -1,11 +1,8 @@
 <script setup lang="ts">
-/**
- * The action bar on a wide screen: the ways off the helm, each with its key. Other screens join it
- * through the default slot with an ActionSlot of their own, such as the captain's log.
- */
+/** The action bar on a wide screen: the ways off the helm, each with its key. A new one is an ActionSlot. */
 import { ActionSlot } from '@aos/ui';
 defineProps<{ docked: boolean; contacts: number; pirates: number; moves: number; shipsLabel: string }>();
-defineEmits<{ menu: []; cargo: []; ships: []; book: [] }>();
+defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: [] }>();
 </script>
 
 <template>
@@ -42,6 +39,14 @@ defineEmits<{ menu: []; cargo: []; ships: []; book: [] }>();
       data-testid="open-book"
       @click="$emit('book')"
     />
+    <ActionSlot
+      icon="log"
+      label="Log"
+      hotkey="L"
+      aria-label="Captain’s log"
+      aria-haspopup="dialog"
+      @click="$emit('log')"
+    />
     <ActionSlot icon="helm" label="Menu" aria-label="Sailing menu" aria-haspopup="dialog" @click="$emit('menu')" />
   </nav>
 </template>
@@ -54,10 +59,11 @@ defineEmits<{ menu: []; cargo: []; ships: []; book: [] }>();
   gap: 8px;
   padding: 10px;
 }
-/* Between the helm and the edge there is room for one column. */
-@media (max-width: 960px) {
+/* Between the helm and the edge there is room for two columns. */
+@media (max-width: 1180px) {
   .sea-bar {
-    flex-direction: column;
+    display: grid;
+    grid-template-columns: auto auto;
   }
 }
 </style>

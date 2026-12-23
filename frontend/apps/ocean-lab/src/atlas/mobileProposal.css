@@ -844,7 +844,7 @@
 }
 .sailing.compact .wildlife-banner {
   position: absolute;
-  top: 80px;
+  top: 108px;
   left: 10px;
   max-width: min(320px, 100% - 20px);
   padding: 8px 12px;

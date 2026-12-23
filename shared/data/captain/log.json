@@ -1,0 +1,539 @@
+{
+  "version": 1,
+  "sight": {
+    "placeM": 2500,
+    "landmarkM": 2300,
+    "speciesM": 1800,
+    "clearOfPortM": 1500,
+    "nightBelowDeg": -6,
+    "underWayKn": 2
+  },
+  "hailAgainMs": 180000,
+  "renown": {
+    "greatPort": 5,
+    "port": 1,
+    "landmark": 3,
+    "place": 4,
+    "species": 6,
+    "outpost": 3
+  },
+  "ranks": [
+    {
+      "title": "Deckhand",
+      "renown": 0,
+      "line": "Knows which end of the ship goes first."
+    },
+    {
+      "title": "Able Seaman",
+      "renown": 40,
+      "line": "Hands, reefs, steers, and complains in three languages."
+    },
+    {
+      "title": "Boatswain",
+      "renown": 110,
+      "line": "The rigging behaves when this one looks up."
+    },
+    {
+      "title": "Master's Mate",
+      "renown": 220,
+      "line": "Trusted with the chart, and once with the rum."
+    },
+    {
+      "title": "Sailing Master",
+      "renown": 380,
+      "line": "Asks the wind for directions and gets an answer."
+    },
+    {
+      "title": "Lieutenant",
+      "renown": 600,
+      "line": "Harbour masters find a berth without being asked."
+    },
+    {
+      "title": "Post-Captain",
+      "renown": 900,
+      "line": "Taverns fall quiet, then order another round."
+    },
+    {
+      "title": "Commodore",
+      "renown": 1300,
+      "line": "Has a cove, a cocktail and two sea shanties to the name."
+    },
+    {
+      "title": "Admiral",
+      "renown": 1800,
+      "line": "The Middle Sea keeps its own log of this one."
+    }
+  ],
+  "species": [
+    "striped-dolphin",
+    "bottlenose-dolphin",
+    "bluefin-tuna",
+    "northern-gannet",
+    "ocean-sunfish",
+    "loggerhead-turtle",
+    "blue-shark",
+    "fin-whale",
+    "sperm-whale"
+  ],
+  "paths": [
+    {
+      "id": "chapter",
+      "name": "A Ship of Your Own",
+      "motto": "One brig, three hundred in silver, and an uncle who left no advice.",
+      "honours": [{ "title": "Master of Their Own Ship", "goals": 7 }]
+    },
+    {
+      "id": "trader",
+      "name": "Trader",
+      "motto": "Buy where it is dull. Sell where it is wanted.",
+      "honours": [
+        { "title": "Pedlar", "goals": 1 },
+        { "title": "Merchant Venturer", "goals": 3 },
+        { "title": "Merchant Prince", "goals": 6 }
+      ]
+    },
+    {
+      "id": "explorer",
+      "name": "Explorer",
+      "motto": "The chart has edges. Go and annoy them.",
+      "honours": [
+        { "title": "Lookout", "goals": 2 },
+        { "title": "Pilot", "goals": 5 },
+        { "title": "Cartographer", "goals": 9 }
+      ]
+    },
+    {
+      "id": "fisher",
+      "name": "Fisher",
+      "motto": "The sea pays in silver. Some of it wriggles.",
+      "honours": [
+        { "title": "Net-Mender", "goals": 1 },
+        { "title": "Fishing Master", "goals": 3 },
+        { "title": "Terror of the Tunny", "goals": 5 }
+      ]
+    },
+    {
+      "id": "merchants",
+      "name": "Merchants' Friend",
+      "motto": "A lamp in the window and a gun behind the shutter.",
+      "honours": [
+        { "title": "Signaller", "goals": 1 },
+        { "title": "Convoy Guide", "goals": 3 },
+        { "title": "Shield of the Exchange", "goals": 6 }
+      ]
+    },
+    {
+      "id": "pirate",
+      "name": "Pirate",
+      "motto": "It is not theft if one asks politely with a flag up.",
+      "honours": [
+        { "title": "Rascal", "goals": 1 },
+        { "title": "Corsair", "goals": 3 },
+        { "title": "Scourge of the Middle Sea", "goals": 6 }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "id": "first-sail",
+      "path": "chapter",
+      "title": "Slip the Moorings",
+      "story": "The brig is yours: barnacles, debts and all. She has sat still long enough. Get some sea under her.",
+      "task": "Set sail and make 2 knots.",
+      "measure": "sailed",
+      "target": 1,
+      "renown": 10
+    },
+    {
+      "id": "first-dock",
+      "path": "chapter",
+      "title": "A Rope Ashore",
+      "story": "Every town keeps a quay, a gossip and a price. Come alongside gently and meet all three.",
+      "task": "Dock at any port.",
+      "measure": "ports",
+      "target": 1,
+      "renown": 10
+    },
+    {
+      "id": "first-profit",
+      "path": "chapter",
+      "title": "Buy Low, Grin, Sell High",
+      "story": "Three hundred in silver is ballast until it moves. Fill the hold with something dull here that is precious elsewhere.",
+      "task": "Sell a cargo for more than you paid.",
+      "measure": "profitable",
+      "target": 1,
+      "renown": 20
+    },
+    {
+      "id": "first-catch",
+      "path": "chapter",
+      "title": "Supper on the Line",
+      "story": "The cook has served biscuit for nine days and is running out of names for it. Bring up something with fins.",
+      "task": "Haul a catch at a marked fishing ground.",
+      "measure": "catches",
+      "target": 1,
+      "renown": 15
+    },
+    {
+      "id": "first-hail",
+      "path": "chapter",
+      "title": "Speak Her",
+      "story": "A sail on the horizon is news with a hull. Come within hail, be civil, and ask what they paid for it.",
+      "task": "Hail a passing ship.",
+      "measure": "hails",
+      "target": 1,
+      "renown": 10
+    },
+    {
+      "id": "first-outpost",
+      "path": "chapter",
+      "title": "Bread for the Garrison",
+      "story": "Forts and lighthouses stand where nothing grows. The people inside pay well, and will remember who brought the wine.",
+      "task": "Sell provisions to a fort, light or monastery.",
+      "measure": "outposts",
+      "target": 1,
+      "renown": 20
+    },
+    {
+      "id": "first-night",
+      "path": "chapter",
+      "title": "The Middle Watch",
+      "story": "By day the sea belongs to merchants. By night it belongs to whoever is awake. Keep the lantern trimmed.",
+      "task": "Be out at sea after dark.",
+      "measure": "nights",
+      "target": 1,
+      "renown": 15
+    },
+    {
+      "id": "jingling-purse",
+      "path": "trader",
+      "title": "A Purse That Jingles",
+      "story": "The first hundred is luck. The harbour will still call it talent.",
+      "task": "Earn 100 silver in trading profit.",
+      "measure": "profitMinor",
+      "target": 10000,
+      "renown": 20
+    },
+    {
+      "id": "odds-and-ends",
+      "path": "trader",
+      "title": "Something of Everything",
+      "story": "Never love one cargo. It will go cheap on you the week you name a cat after it.",
+      "task": "Sell 6 different goods.",
+      "measure": "goods",
+      "target": 6,
+      "renown": 20
+    },
+    {
+      "id": "talk-of-the-quay",
+      "path": "trader",
+      "title": "The One They Talk About",
+      "story": "Everybody has a story about one perfect sale. Most are lies. Make yours a receipt.",
+      "task": "Make 250 silver profit on one sale.",
+      "measure": "bestProfitMinor",
+      "target": 25000,
+      "renown": 35
+    },
+    {
+      "id": "counting-house",
+      "path": "trader",
+      "title": "The Counting House",
+      "story": "You have begun to dream in columns. It happens to the best of us.",
+      "task": "Earn 1,000 silver in trading profit.",
+      "measure": "profitMinor",
+      "target": 100000,
+      "renown": 40
+    },
+    {
+      "id": "full-manifest",
+      "path": "trader",
+      "title": "A Manifest in Small Print",
+      "story": "Silk, salt, sponges, saffron. The customs man has asked for a chair.",
+      "task": "Sell 16 different goods.",
+      "measure": "goods",
+      "target": 16,
+      "renown": 50
+    },
+    {
+      "id": "golden-ledger",
+      "path": "trader",
+      "title": "The Golden Ledger",
+      "story": "Kings borrow from people like you. Do not lend them the ship.",
+      "task": "Earn 10,000 silver in trading profit.",
+      "measure": "profitMinor",
+      "target": 1000000,
+      "renown": 90
+    },
+    {
+      "id": "five-harbours",
+      "path": "explorer",
+      "title": "Five Harbours, Five Soups",
+      "story": "A town is known by its fish soup. Conduct a survey.",
+      "task": "Dock at 5 different ports.",
+      "measure": "ports",
+      "target": 5,
+      "renown": 20
+    },
+    {
+      "id": "stones-and-lamps",
+      "path": "explorer",
+      "title": "Old Stones and Lamps",
+      "story": "Temples, towers and lights: the coast has been leaving notes for sailors for three thousand years.",
+      "task": "Sight 5 places of note.",
+      "measure": "places",
+      "target": 5,
+      "renown": 25
+    },
+    {
+      "id": "company-at-sea",
+      "path": "explorer",
+      "title": "Company at Sea",
+      "story": "Some neighbours keep no harbour and pay no dues. Mind your manners. They were here first.",
+      "task": "Sight 3 kinds of sea creature.",
+      "measure": "species",
+      "target": 3,
+      "renown": 25
+    },
+    {
+      "id": "great-bells",
+      "path": "explorer",
+      "title": "The Bells of Great Cities",
+      "story": "You smell a great port before you see it, and hear it before you believe it.",
+      "task": "Sight the landmarks of 6 great ports.",
+      "measure": "landmarks",
+      "target": 6,
+      "renown": 35
+    },
+    {
+      "id": "seven-watches",
+      "path": "explorer",
+      "title": "Seven Middle Watches",
+      "story": "Seven nights out, and the stars have started nodding back.",
+      "task": "Spend 7 nights at sea.",
+      "measure": "nights",
+      "target": 7,
+      "renown": 35
+    },
+    {
+      "id": "six-coasts",
+      "path": "explorer",
+      "title": "Six Coasts",
+      "story": "The coins change, the insults change, the price of rope never does.",
+      "task": "Dock on 6 different coasts.",
+      "measure": "regions",
+      "target": 6,
+      "renown": 50
+    },
+    {
+      "id": "half-the-lamps",
+      "path": "explorer",
+      "title": "Half the Lamps in the World",
+      "story": "Keepers have begun to wave. One of them has your laundry.",
+      "task": "Sight 35 places of note.",
+      "measure": "places",
+      "target": 35,
+      "renown": 70
+    },
+    {
+      "id": "leviathan",
+      "path": "explorer",
+      "title": "Here Be Dragons, Actually Whales",
+      "story": "The old charts drew monsters in the empty parts. The old charts were nearly right.",
+      "task": "Sight 6 kinds of sea creature.",
+      "measure": "species",
+      "target": 6,
+      "renown": 60
+    },
+    {
+      "id": "every-great-port",
+      "path": "explorer",
+      "title": "The Whole Middle Sea",
+      "story": "From the Pillars to the Levant, there is no great harbour that does not know your knock.",
+      "task": "Dock at all 32 great ports.",
+      "measure": "greatPorts",
+      "target": 32,
+      "renown": 150
+    },
+    {
+      "id": "regular-customer",
+      "path": "fisher",
+      "title": "A Regular at the Grounds",
+      "story": "The gulls have learned your sail. They bring friends.",
+      "task": "Haul 5 catches.",
+      "measure": "catches",
+      "target": 5,
+      "renown": 20
+    },
+    {
+      "id": "deep-and-shallow",
+      "path": "fisher",
+      "title": "Deep Water, Shallow Water",
+      "story": "Reef, bank, shoal and lane. Fish are like dukes: each keeps to his own estate.",
+      "task": "Land a catch from 3 kinds of ground.",
+      "measure": "groundKinds",
+      "target": 3,
+      "renown": 30
+    },
+    {
+      "id": "hundred-crates",
+      "path": "fisher",
+      "title": "A Hundred Crates",
+      "story": "The hold will smell of this for a year. Call it provenance.",
+      "task": "Land 100 crates of fish.",
+      "measure": "fishUnits",
+      "target": 100,
+      "renown": 40
+    },
+    {
+      "id": "lamp-and-lane",
+      "path": "fisher",
+      "title": "By Lamp and by Lane",
+      "story": "Lanterns for the sardine, a racing line for the tunny, and patience for everybody.",
+      "task": "Land a catch from all 5 kinds of ground.",
+      "measure": "groundKinds",
+      "target": 5,
+      "renown": 60
+    },
+    {
+      "id": "fifty-hauls",
+      "path": "fisher",
+      "title": "Father of Fifty Hauls",
+      "story": "Your hands are rope and your temper is weather. The village would like you to bless a boat.",
+      "task": "Haul 50 catches.",
+      "measure": "catches",
+      "target": 50,
+      "renown": 80
+    },
+    {
+      "id": "good-neighbour",
+      "path": "merchants",
+      "title": "Good Neighbour",
+      "story": "A greeting costs nothing and has saved more hulls than caulking.",
+      "task": "Hail 10 ships.",
+      "measure": "hails",
+      "target": 10,
+      "renown": 20
+    },
+    {
+      "id": "clear-water-ahead",
+      "path": "merchants",
+      "title": "Clear Water Ahead",
+      "story": "Three flags at the masthead: no reefs, no rogues, dinner by six.",
+      "task": "Signal safe passage to 3 merchants.",
+      "measure": "warn",
+      "target": 3,
+      "renown": 25
+    },
+    {
+      "id": "names-and-headings",
+      "path": "merchants",
+      "title": "Names and Headings",
+      "story": "The harbour watch pays for two things: a name, and which way it was going.",
+      "task": "Report 3 pirates.",
+      "measure": "report",
+      "target": 3,
+      "renown": 35
+    },
+    {
+      "id": "victualler",
+      "path": "merchants",
+      "title": "Victualler to the Lonely",
+      "story": "The keeper at the last light has named a goat after you. It is a good goat.",
+      "task": "Supply 6 outposts.",
+      "measure": "outposts",
+      "target": 6,
+      "renown": 45
+    },
+    {
+      "id": "word-is-good",
+      "path": "merchants",
+      "title": "Your Word Is Good",
+      "story": "They stopped counting the coins you hand over. It is the highest compliment they have.",
+      "task": "Earn 25 standing with the Merchants.",
+      "measure": "esteem",
+      "target": 25,
+      "renown": 50
+    },
+    {
+      "id": "lights-kept-burning",
+      "path": "merchants",
+      "title": "The Lights Stay Lit",
+      "story": "Twenty lamps burn tonight on oil you carried. Nobody will ever know. We wrote it down.",
+      "task": "Supply 20 outposts.",
+      "measure": "outposts",
+      "target": 20,
+      "renown": 90
+    },
+    {
+      "id": "kraken-toll",
+      "path": "merchants",
+      "title": "It Had Too Many Arms",
+      "story": "The Exchange has always held that it does not exist. The Exchange has now paid you for it.",
+      "task": "Share in a prize for driving off the Kraken.",
+      "measure": "kraken",
+      "target": 1,
+      "renown": 100,
+      "online": true
+    },
+    {
+      "id": "polite-request",
+      "path": "pirate",
+      "title": "A Polite Request",
+      "story": "Raise the right flag and people simply give you things. Why did nobody mention this?",
+      "task": "Demand tribute from a merchant.",
+      "measure": "menace",
+      "target": 1,
+      "renown": 20
+    },
+    {
+      "id": "no-friend-of-the-exchange",
+      "path": "pirate",
+      "title": "No Friend of the Exchange",
+      "story": "They have pinned up your likeness. The nose is wrong. Do something about the nose.",
+      "task": "Earn 15 standing with the Pirates.",
+      "measure": "infamy",
+      "target": 15,
+      "renown": 25
+    },
+    {
+      "id": "routes-for-sale",
+      "path": "pirate",
+      "title": "Routes for Sale",
+      "story": "You sell no cargo, only where a cargo might be on Thursday.",
+      "task": "Sell 3 convoy routes.",
+      "measure": "inform",
+      "target": 3,
+      "renown": 35
+    },
+    {
+      "id": "taking-the-toll",
+      "path": "pirate",
+      "title": "Taking the Toll",
+      "story": "Other people build bridges. You happen to be standing in the sea.",
+      "task": "Take 50 silver in tribute and tips.",
+      "measure": "plunderMinor",
+      "target": 5000,
+      "renown": 45
+    },
+    {
+      "id": "black-reputation",
+      "path": "pirate",
+      "title": "A Name to Quiet Children",
+      "story": "Mothers use it at bedtime. You are told the voice is very good.",
+      "task": "Earn 25 standing with the Pirates.",
+      "measure": "infamy",
+      "target": 25,
+      "renown": 50
+    },
+    {
+      "id": "thirty-flags",
+      "path": "pirate",
+      "title": "Thirty Struck Flags",
+      "story": "They lower the colours now before you ask. It has rather taken the fun out of asking.",
+      "task": "Demand tribute 30 times.",
+      "measure": "menace",
+      "target": 30,
+      "renown": 90
+    }
+  ]
+}
