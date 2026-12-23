@@ -77,7 +77,7 @@ const sailPoint = computed(() => {
         <polygon points="0,-27 4.5,-4 0,0" fill="#dcc298" />
       </g>
       <g :transform="`rotate(${windRotation})`" class="airflow" data-testid="compass-wind-arrow">
-        <path d="M 0 30 V 13 M -5 19 L 0 12 5 19" />
+        <path d="M 0 11 L 8 24 H 3 V 42 H -3 V 24 H -8 Z" />
       </g>
       <!-- Keep the bearing on the bezel so it cannot hide the heading or wind. -->
       <g v-if="waypointRotation !== null" :transform="`rotate(${waypointRotation})`" data-testid="compass-waypoint">
@@ -134,9 +134,7 @@ const sailPoint = computed(() => {
 }
 text {
   fill: #f3e5cb;
-  font:
-    700 10.5px Georgia,
-    serif;
+  font: 700 11px var(--m-serif, Georgia, serif);
   text-anchor: middle;
 }
 .north {
@@ -147,12 +145,10 @@ text {
   stroke-width: 1;
 }
 .airflow {
-  fill: none;
-  stroke: #96edff;
-  stroke-width: 2.8;
-  stroke-linecap: round;
+  fill: #9ef0f5;
+  stroke: #06151d;
+  stroke-width: 1.4;
   stroke-linejoin: round;
-  filter: drop-shadow(0 0 1.2px #06141d);
 }
 .readings {
   display: grid;

@@ -233,10 +233,8 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
 <style scoped>
 .duel {
   display: contents;
-  color: #fff3da;
-  font:
-    14px/1.26 system-ui,
-    sans-serif;
+  color: var(--m-text);
+  font: 14px/1.26 var(--m-sans);
   font-variant-numeric: tabular-nums;
   pointer-events: none;
 }
@@ -249,13 +247,13 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
   padding: 8px 13px;
   gap: 5px;
   text-align: center;
-  background: linear-gradient(115deg, #183c46f7, #0b2232fa 68%);
-  border: 1px solid #bc9960;
+  background: var(--m-panel);
+  border: 1px solid var(--m-brass);
   border-radius: 12px;
   box-shadow:
-    inset 0 0 0 3px #0f2730,
-    inset 0 0 0 4px #d5bd8430,
-    0 4px 14px #06141c6b;
+    inset 0 0 0 3px var(--m-shade),
+    inset 0 0 0 4px var(--m-line),
+    0 4px 14px var(--m-shade);
 }
 .status {
   position: absolute;
@@ -272,10 +270,8 @@ const unarmed = computed(() => props.d.npc && (!props.d.maxRangeM || !props.hud?
   pointer-events: auto;
 }
 strong {
-  font:
-    600 18px/1.15 Georgia,
-    serif;
-  color: #ffdd97;
+  font: 600 18px/1.15 var(--m-serif);
+  color: var(--m-title);
 }
 .hulls {
   display: grid;
@@ -306,7 +302,7 @@ strong {
 .foe i {
   display: block;
   grid-column: 1/-1;
-  background: #061824;
+  background: var(--m-deep);
   height: 5px;
   border-radius: 4px;
   overflow: hidden;
@@ -322,7 +318,7 @@ strong {
   display: grid;
   justify-items: center;
   gap: 1px;
-  color: #ffdd97;
+  color: var(--m-title);
   font-weight: 600;
   font-size: 13px;
 }
@@ -339,24 +335,24 @@ strong {
 }
 .report {
   font-size: 13px;
-  color: #d9ebe9;
+  color: var(--m-sea);
 }
 .report b {
-  color: #b4eddf;
+  color: var(--m-sea);
 }
 .way-out {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  color: #ffe1a0;
+  color: var(--m-title);
   font-size: 13px;
   line-height: 1.15;
 }
 .ally {
-  border-left: 1px solid #dcb77970;
+  border-left: 1px solid var(--m-line);
   padding-left: 8px;
-  color: #b4eddf;
+  color: var(--m-sea);
 }
 .compact .way-out {
   font-size: 12px;
@@ -373,53 +369,51 @@ strong {
 }
 .battery.unarmed strong {
   font-size: 15px;
-  color: #e0edea;
+  color: var(--m-dim);
 }
 .report .tactic {
   flex-basis: 100%;
 }
 .report [data-volley] + [data-volley] {
-  border-left: 1px solid #dcb77970;
+  border-left: 1px solid var(--m-line);
   padding-left: 6px;
 }
 .report [data-incoming='true'],
 [role='alert'] {
-  color: #ffc396;
+  color: var(--m-bad);
 }
 .actions b {
   min-width: 32px;
 }
 button {
-  background: #20485a;
-  border: 1px solid #a48d65;
-  color: #fff2d6;
+  background: var(--m-raised);
+  border: 1px solid var(--m-brass);
+  color: var(--m-text);
   padding: 4px 11px;
   border-radius: 7px;
   cursor: pointer;
   pointer-events: auto;
   min-height: 44px;
-  font:
-    600 14px/1.15 system-ui,
-    sans-serif;
+  font: 600 14px/1.15 var(--m-sans);
   touch-action: manipulation;
 }
 button.brass {
-  background: linear-gradient(#ffe5ab, #eab46b);
-  color: #162c38;
-  border-color: #ffdda0;
+  background: var(--m-gold);
+  color: var(--m-ink);
+  border-color: var(--m-title);
 }
 button.risk {
   background: #ffc0a1;
 }
 button:disabled {
-  background: #233e48;
-  color: #e4dabe;
-  border-color: #857c68;
+  background: var(--m-raised);
+  color: var(--m-dim);
+  border-color: var(--m-brass);
   cursor: default;
 }
 button:focus-visible,
 button:hover:enabled {
-  outline: 2px solid #fff3cd;
+  outline: 2px solid var(--m-title);
   outline-offset: 1px;
 }
 .guns {
@@ -436,7 +430,7 @@ button:hover:enabled {
   font-size: 17px;
 }
 .range [data-aligned='true'] {
-  color: #a7ead8;
+  color: var(--m-good);
 }
 .battery {
   display: grid;
@@ -453,8 +447,8 @@ button:hover:enabled {
   padding: 2px;
 }
 .view[aria-pressed='true'] {
-  color: #ffdc9b;
-  background: #16323d;
+  color: var(--m-title);
+  background: var(--m-panel);
 }
 .view svg {
   width: 24px;
@@ -468,9 +462,7 @@ button:hover:enabled {
   width: 35px;
 }
 kbd {
-  font:
-    600 12px/1.2 system-ui,
-    sans-serif;
+  font: 600 12px/1.2 var(--m-sans);
   border: 1px solid currentColor;
   border-radius: 4px;
   padding: 1px 5px;
@@ -482,14 +474,12 @@ kbd {
   line-height: 1.1;
 }
 .ammo b {
-  font:
-    600 21px/1.05 Georgia,
-    serif;
-  color: #ffdd97;
+  font: 600 21px/1.05 var(--m-serif);
+  color: var(--m-title);
 }
 #duel-cost {
   font-size: 12px;
-  color: #eedfc5;
+  color: var(--m-dim);
 }
 .compact .panel {
   width: 100%;
@@ -556,7 +546,7 @@ kbd {
     flex-basis: auto;
   }
   .compact .tactic + [data-volley] {
-    border-left: 1px solid #dcb77970;
+    border-left: 1px solid var(--m-line);
     padding-left: 6px;
   }
   .compact .note {

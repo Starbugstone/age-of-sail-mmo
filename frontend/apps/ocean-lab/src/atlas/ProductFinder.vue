@@ -276,7 +276,7 @@ watch(
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: var(--night, #0f2230);
+  background: var(--m-deep);
 }
 input,
 select,
@@ -285,18 +285,18 @@ button {
   min-width: 0;
   min-height: 2.8em;
   padding: 0.4em 0.72em;
-  border: 1px solid var(--brass-dim, #b99661);
+  border: 1px solid var(--brass-dim, var(--m-brass));
   border-radius: 0.32em;
   font: inherit;
-  color: var(--foam, #f3e9d6);
-  background: var(--deep, #132b3b);
+  color: var(--foam, var(--m-text));
+  background: var(--m-raised);
 }
 input {
-  background: var(--night, #0f2230);
-  color: var(--foam, #f3e9d6);
+  background: var(--m-deep);
+  color: var(--foam, var(--m-text));
 }
 input::placeholder {
-  color: var(--mist, #a9b9c0);
+  color: var(--mist, var(--m-dim));
 }
 button,
 select {
@@ -304,20 +304,20 @@ select {
 }
 button:hover:enabled,
 button:focus-visible {
-  border-color: var(--brass, #dab075);
-  background: #365764;
+  border-color: var(--brass, var(--m-brass));
+  background: var(--m-raised);
 }
 button:disabled {
-  color: var(--mist, #a9b9c0);
-  background: var(--night, #0f2230);
-  border-color: #51616a;
+  color: var(--mist, var(--m-dim));
+  background: var(--m-deep);
+  border-color: #7d5c2c;
   cursor: default;
 }
 h3,
 .product-search strong {
   margin: 0;
-  color: var(--brass, #dab075);
-  font: 600 1.3em/1.1 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
+  color: var(--brass, var(--m-brass));
+  font: 600 1.3em/1.1 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, var(--m-serif));
 }
 .product-bar {
   display: contents;
@@ -365,14 +365,14 @@ h3 svg {
   gap: 0.65em;
   min-height: 4.65em;
   text-align: left;
-  background: var(--deep, #132b3b);
+  background: var(--m-raised);
 }
 .catalogue svg {
   width: 3.2em;
   height: 3.2em;
   flex: none;
   border-radius: 0.35em;
-  background: radial-gradient(ellipse at 48% 35%, #526055, #182d36);
+  background: radial-gradient(circle, #6b5530, #150d08);
 }
 .catalogue p {
   grid-column: 1/-1;
@@ -384,18 +384,18 @@ h3 svg {
   margin: 0;
 }
 .origin {
-  color: var(--foam, #f3e9d6);
+  color: var(--foam, var(--m-text));
   padding-top: 0;
 }
 .paging {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
-  border-block: 1px solid var(--brass-dim, #b99661);
-  background: var(--deep, #132b3b);
+  border-block: 1px solid var(--brass-dim, var(--m-brass));
+  background: var(--m-raised);
 }
 small {
   display: block;
-  color: var(--mist, #a9b9c0);
+  color: var(--mist, var(--m-dim));
   font-size: 0.9em;
 }
 .sorts,
@@ -410,8 +410,8 @@ article {
 .sorts {
   flex: none;
   padding-block: 0.4em;
-  border-bottom: 1px solid var(--brass-dim, #b99661);
-  background: var(--deep, #132b3b);
+  border-bottom: 1px solid var(--brass-dim, var(--m-brass));
+  background: var(--m-raised);
   /* Reserve the same gutter as the scrolling list so the heads sit over their columns. */
   overflow: hidden;
   scrollbar-gutter: stable;
@@ -429,21 +429,21 @@ article {
 }
 .sorts button[aria-pressed='true'],
 .sorts button[aria-pressed='true']:hover:enabled {
-  color: var(--night, #0f2230);
-  background: var(--brass, #dab075);
-  border-color: var(--brass, #dab075);
+  color: var(--night, var(--m-ink));
+  background: var(--brass, var(--m-brass));
+  border-color: var(--brass, var(--m-brass));
 }
 .sorts button span {
   margin-left: 0.2em;
 }
 article:nth-child(even) {
-  background: var(--deep, #132b3b);
+  background: var(--m-raised);
 }
 .port strong {
-  color: var(--brass, #dab075);
+  color: var(--brass, var(--m-brass));
 }
 .port .on-chart {
-  color: var(--brass, #dab075);
+  color: var(--brass, var(--m-brass));
   font-weight: 650;
   text-decoration: underline;
   text-underline-offset: 0.2em;
@@ -463,7 +463,7 @@ article:nth-child(even) {
   font-size: 0.9em;
 }
 .gain {
-  color: var(--tide, #79c6c6);
+  color: var(--tide, var(--m-sea));
 }
 .waiting {
   grid-column: 2/5;
@@ -477,7 +477,7 @@ article:nth-child(even) {
 }
 
 .finder :focus-visible {
-  outline: 2px solid var(--brass, #dab075);
+  outline: 2px solid var(--brass, var(--m-brass));
   outline-offset: 2px;
 }
 .finder button {
@@ -537,7 +537,7 @@ article:nth-child(even) {
     padding: 0.2em;
     font-size: max(12px, 0.92em);
     border-radius: 2em;
-    border-color: var(--brass-dim, #b99661);
+    border-color: var(--brass-dim, var(--m-brass));
   }
   .sorts button span {
     margin: 0;
@@ -578,7 +578,7 @@ article:nth-child(even) {
     grid-template-areas: 'port compare' 'buy sell' 'gain gain';
     padding: 0.4em 0.65em;
     gap: 0.2em 0.5em;
-    border-bottom: 1px solid #dab07533;
+    border-bottom: 1px solid var(--m-line);
   }
   .port {
     grid-area: port;

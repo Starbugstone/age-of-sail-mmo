@@ -1,13 +1,7 @@
-/* Front door, harbour-closed and session dialogs: the HUD's chart palette (LabHud.vue). */
+/* Front door, harbour-closed and session dialogs (docs/navigation-and-hud.md#the-look). */
 .door {
-  --door-ink: #f7ebd8;
-  --door-gold: #ffda98;
-  --door-border: #b99661;
-  --door-error: #ffb3a1;
-  color: var(--door-ink);
-  font:
-    16px / 1.4 system-ui,
-    sans-serif;
+  color: var(--m-text);
+  font: 16px / 1.4 var(--m-sans);
 }
 .door-sea {
   position: fixed;
@@ -19,38 +13,30 @@
   padding: calc(var(--safe-top) + 1rem) calc(var(--safe-right) + 1rem) calc(var(--safe-bottom) + 1rem)
     calc(var(--safe-left) + 1rem);
   box-sizing: border-box;
-  /* A chart graticule over deep water. */
   background:
-    repeating-linear-gradient(0deg, transparent 0 63px, #dcb2771a 63px 64px),
-    repeating-linear-gradient(90deg, transparent 0 63px, #dcb2771a 63px 64px),
-    radial-gradient(circle at 30% 20%, #1d4152, #0d1b26 70%);
+    linear-gradient(90deg, transparent 45%, #0a0f1a80),
+    url('/assets/ui/night.webp') 32% 60% / cover no-repeat #0b1420;
 }
 .door-card {
   box-sizing: border-box;
   width: min(100%, 27rem);
-  padding: 1.25rem 1.3rem 1.1rem;
-  background: linear-gradient(124deg, #193341f5, #112632f2 65%, #10202af5);
-  border: 1px solid #dcb277bd;
-  border-inline: 3px double var(--door-gold);
-  border-radius: 0.42em;
+  padding: 1.4rem 1.6rem 1.2rem;
+  border-radius: 10px;
+  background: var(--m-panel);
   box-shadow:
-    inset 0 0 0 2px #0819207d,
-    0 6px 24px #08142175;
+    var(--m-frame),
+    0 24px 80px #000a;
 }
 .door-title {
   margin: 0;
-  color: var(--door-gold);
-  font:
-    600 1.9rem/1.1 Georgia,
-    serif;
+  color: var(--m-title);
+  font: 600 1.9rem/1.1 var(--m-serif);
   letter-spacing: 0.04em;
 }
 .door h2 {
   margin: 0.9rem 0 0.4rem;
-  color: var(--door-gold);
-  font:
-    600 1.25rem/1.2 Georgia,
-    serif;
+  color: var(--m-title);
+  font: 600 1.25rem/1.2 var(--m-serif);
 }
 .door h2:focus {
   outline: none;
@@ -74,10 +60,10 @@
   font-size: 0.875rem;
 }
 .door .hint {
-  color: #d9ccb4;
+  color: var(--m-dim);
 }
 .door .field-error {
-  color: var(--door-error);
+  color: var(--m-bad);
 }
 .door input {
   box-sizing: border-box;
@@ -85,69 +71,69 @@
   min-height: 44px;
   padding: 0.45rem 0.6rem;
   font: inherit;
-  color: var(--door-ink);
-  background: #0e1f29;
-  border: 1px solid var(--door-border);
+  color: var(--m-text);
+  background: var(--m-deep);
+  border: 1px solid var(--m-brass);
   border-radius: 0.35em;
 }
 .door input[aria-invalid='true'] {
-  border-color: var(--door-error);
-  box-shadow: inset 3px 0 var(--door-error);
+  border-color: var(--m-bad);
+  box-shadow: inset 3px 0 var(--m-bad);
 }
 .door button,
 .door .door-link {
   min-height: 44px;
   padding: 0.45rem 0.9rem;
   font: inherit;
-  color: var(--door-ink);
-  background: #263d4c;
-  border: 1px solid var(--door-border);
+  color: var(--m-text);
+  background: var(--m-raised);
+  border: 1px solid var(--m-brass);
   border-radius: 0.35em;
   cursor: pointer;
 }
 .door button.primary {
-  color: #10202a;
-  background: linear-gradient(180deg, #ffe2a8, #e6bb72);
-  border-color: #fff0cc;
-  font-weight: 650;
+  color: var(--m-ink);
+  background: var(--m-gold);
+  border-color: var(--m-title);
+  font-weight: 700;
 }
 .door button:disabled {
   cursor: progress;
   opacity: 0.7;
 }
 .door button:not(:disabled):hover {
-  background: #46505a;
-  color: #ffedc5;
+  background: var(--m-raised);
+  color: var(--m-text);
 }
 .door button.primary:not(:disabled):hover {
-  background: linear-gradient(180deg, #fff0cc, #f0c985);
-  color: #10202a;
+  background: var(--m-gold-hover);
+  color: var(--m-ink);
 }
 .door .text-button {
   min-height: 44px;
   padding: 0.3rem 0;
   background: none;
   border: none;
-  color: var(--door-gold);
+  color: var(--m-title);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }
 .door .text-button:not(:disabled):hover {
   background: none;
-  color: #fff0cc;
+  color: var(--m-text);
 }
 .door a {
-  color: var(--door-gold);
+  color: var(--m-title);
 }
 .door :focus-visible {
-  outline: 2px solid #ffdf97;
+  outline: 2px solid var(--m-focus);
   outline-offset: 2px;
 }
 .door-alert {
   margin: 0.6rem 0 0;
   padding: 0.55rem 0.7rem;
-  border-left: 3px solid var(--door-error);
-  background: #3a1f1f99;
+  border-left: 3px solid var(--m-bad);
+  background: var(--m-wax-face);
 }
 .door-alert:focus {
   outline: none;
@@ -155,14 +141,30 @@
 .door-notice {
   margin: 0.6rem 0 0;
   padding: 0.55rem 0.7rem;
-  border-left: 3px solid #8fd1b4;
-  background: #163d4199;
+  border-left: 3px solid var(--m-good);
+  background: var(--m-raised);
 }
 .door-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.2rem 1.1rem;
   margin-top: 0.7rem;
+}
+/* The ship keeps the left of the picture; the card stands in the empty sky beside her. */
+@media (min-width: 900px) {
+  .door-sea {
+    justify-items: end;
+    padding-right: calc(var(--safe-right) + 7vw);
+  }
+}
+.door-logo {
+  display: block;
+  width: min(100%, 15rem);
+  height: auto;
+  margin: -0.7rem auto -0.4rem;
+}
+.door .tagline {
+  text-align: center;
 }
 .door-fade {
   animation: door-fade 0.25s ease-out;
@@ -181,7 +183,7 @@
   .door-card {
     padding: 1rem 0.9rem 0.9rem;
   }
-  .door-title {
-    font-size: 1.6rem;
+  .door-logo {
+    width: 11rem;
   }
 }

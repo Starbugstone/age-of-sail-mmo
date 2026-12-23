@@ -12,6 +12,7 @@ const props = defineProps<{
   pending?: boolean;
 }>();
 const emit = defineEmits<{ transfer: [commodity: string, side: 'store' | 'withdraw', units: number] }>();
+const kinds = { staple: 'Staple', speciality: 'Speciality', luxury: 'Luxury' } as const;
 const selected = ref('');
 const pages = ref({ hold: 0, entrepot: 0 });
 const quantity = ref<number | string>(1);
@@ -103,13 +104,16 @@ watch(
     </div>
     <div class="inspect">
       <div v-if="pick" class="detail" aria-live="polite">
+        <span class="picture" :data-class="pick.item.class">
+          <svg aria-hidden="true" viewBox="0 0 64 64"><use :href="'./assets/cargo.svg#' + pick.item.id" /></svg>
+        </span>
         <div>
-          <strong>{{ pick.item.name }}</strong> · {{ pick.count }}
-          {{ pick.count === 1 ? pick.item.unit : pick.item.unitPlural }} ·
-          {{ format(pick.count * pick.item.unitMassKg) }} kg
+          <strong>{{ pick.item.name }}</strong>
+          <span class="kind" :data-class="pick.item.class">{{ kinds[pick.item.class] }}</span>
         </div>
         <div>
-          {{ pick.item.unitMassKg }} kg per {{ pick.item.unit }} · {{ format(pick.total) }}
+          {{ pick.count }} {{ pick.count === 1 ? pick.item.unit : pick.item.unitPlural }} ·
+          {{ format(pick.count * pick.item.unitMassKg) }} kg · {{ format(pick.total) }}
           {{ pick.where === 'hold' ? 'aboard' : 'in storage' }}
         </div>
         <div>
@@ -176,11 +180,9 @@ watch(
   flex: none;
   min-width: 0;
   overflow-wrap: anywhere;
-  font:
-    0.94rem/1.45 system-ui,
-    sans-serif;
-  color: var(--foam, #f3e9d6);
-  font-variant-numeric: tabular-nums;
+  font: 0.94rem/1.45 var(--m-sans);
+  color: var(--m-text);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 .panels {
   display: grid;
@@ -217,50 +219,98 @@ p {
 }
 h3,
 strong {
-  font: 600 1.3em/1.35 var(--serif, 'Iowan Old Style', 'Palatino Linotype', 'Book Antiqua', Palatino, Georgia, serif);
-  color: var(--brass, #dab075);
+  font: 600 1.25em/1.35 var(--m-serif);
+  color: var(--m-title);
 }
 small {
-  font: 400 0.9rem/1.4 system-ui;
-  color: var(--mist, #a9b9c0);
+  font: 400 0.9rem/1.4 var(--m-sans);
+  color: var(--m-dim);
 }
 .load,
 .shared {
   margin: 0.4em 0;
-  font-size: 0.9em;
+  font-size: 0.93em;
   min-height: 2.45em;
-  gap: 0.1em;
+  gap: 0.25em;
 }
 meter {
   width: 100%;
-  height: 0.86em;
+  height: 12px;
+  background: none;
+}
+meter::-webkit-meter-inner-element {
+  display: block;
+  height: 10px;
 }
 meter::-webkit-meter-bar {
-  background: var(--night, #0f2230);
-  border: 0;
+  height: 10px;
+  box-sizing: border-box;
+  border: 1px solid #7d5c2c;
+  border-radius: 6px;
+  background: #0b0603;
 }
 meter::-webkit-meter-optimum-value {
-  background: var(--tide, #79c6c6);
+  border-radius: 5px;
+  background: linear-gradient(#ffdf9b, #c78e3d);
 }
 .inspect {
-  background: var(--night, #0f2230);
-  border-top: 1px solid var(--brass-dim, #b99661);
+  border-top: 1px solid var(--m-line);
+  background: #0a060480;
   padding: 0.8em 1em;
-  min-height: 4.7em;
+  min-height: 5.6em;
   box-sizing: border-box;
+}
+.detail {
+  display: grid;
+  flex: 1 1 17em;
+  grid-template-columns: 58px minmax(0, 1fr);
+  column-gap: 0.85em;
+}
+.picture {
+  --kind: #8d7445;
+  grid-row: 1 / span 3;
+  align-self: center;
+  box-sizing: border-box;
+  height: 58px;
+  padding: 4px;
+  border: 1px solid var(--kind);
+  border-radius: 7px;
+  background: radial-gradient(circle, color-mix(in srgb, var(--kind) 60%, #1a110a), #150d08);
+}
+.picture svg {
+  width: 100%;
+  height: 100%;
+}
+.kind {
+  --kind: #8d7445;
+  display: inline-block;
+  margin-left: 0.6em;
+  padding: 0 0.6em;
+  border: 1px solid var(--kind);
+  border-radius: 1em;
+  background: color-mix(in srgb, var(--kind) 34%, #150d08);
+  font-size: 0.86em;
+  vertical-align: 0.12em;
+}
+:is(.picture, .kind)[data-class='speciality'] {
+  --kind: #4f9ca3;
+}
+:is(.picture, .kind)[data-class='luxury'] {
+  --kind: #c2573f;
 }
 button,
 input {
   min-height: 44px;
   font: inherit;
-  color: var(--foam, #f3e9d6);
-  border: 1px solid var(--brass-dim, #b99661);
-  border-radius: 0.32em;
-  padding: 0.35em 0.6em;
-  background: var(--deep, #132b3b);
+  color: var(--m-title);
+  border: 1px solid var(--m-brass);
+  border-radius: 6px;
+  padding: 0.35em 0.7em;
+  background: var(--m-raised);
   box-sizing: border-box;
 }
 button {
+  font-weight: 700;
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -268,41 +318,26 @@ button:disabled {
   opacity: 0.58;
   cursor: default;
 }
-button:hover:enabled {
-  background: #345f6a;
-}
 .quantity input {
   width: 4.5em;
   min-width: 0;
+  color: var(--m-text);
   font-size: max(16px, 1em);
-  background: var(--night, #0f2230);
+  background: var(--m-deep);
   text-align: center;
 }
 :focus-visible {
-  outline: 2px solid var(--brass, #dab075);
+  outline: 2px solid var(--m-focus);
   outline-offset: 2px;
 }
 .move:enabled {
-  color: var(--night, #0f2230);
-  background: var(--brass, #dab075);
-  font-weight: 700;
+  color: var(--m-ink);
+  background: var(--m-gold);
 }
-.move:enabled:hover {
-  background: #ffe4ae;
-}
-
 .quantity {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr) 44px;
   gap: 0.2em;
-}
-.cargo :deep(.slot:focus-visible) {
-  outline: 2px solid var(--brass, #dab075);
-  outline-offset: 2px;
-}
-.cargo :deep(.slot[aria-pressed='true']) {
-  border-color: var(--brass, #dab075);
-  box-shadow: inset 0 0 0 2px var(--brass, #dab075);
 }
 @container cargo (max-width: 42em) {
   .storage .panels {
@@ -311,10 +346,13 @@ button:hover:enabled {
   .panels,
   .inspect {
     font-size: 0.94em;
-    padding: 0.55em;
+    padding: 0.7em 1.1em;
     gap: 0.55em;
   }
-  .panels :deep(.slots) {
+  .storage :is(.panels, .inspect) {
+    padding: 0.55em;
+  }
+  .storage .panels :deep(.slots) {
     grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
   }
   .storage :deep(.empty) {
@@ -344,8 +382,8 @@ button:hover:enabled {
     grid-template-columns: minmax(0, 1fr) minmax(5em, auto);
     gap: 0.35em;
     padding: 0.45em;
-    background: var(--night, #0f2230);
-    border-top: 1px solid var(--brass-dim, #b99661);
+    background: var(--m-panel);
+    border-top: 1px solid var(--m-brass);
   }
   .quantity input {
     width: 100%;

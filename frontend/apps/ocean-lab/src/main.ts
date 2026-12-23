@@ -1,4 +1,5 @@
 import { createApp, defineAsyncComponent } from 'vue';
+import '@aos/ui/theme.css';
 import './safeArea.css';
 import Mediterranean from './atlas/MediterraneanGame.vue';
 import './atlas/mobileProposal.css';

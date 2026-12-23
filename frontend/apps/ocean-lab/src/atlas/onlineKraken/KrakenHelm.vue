@@ -106,10 +106,8 @@ const sunk = computed(() => b.value?.ships.filter((s) => s.status === 'sunk').le
   display: contents;
   pointer-events: none;
   z-index: 3;
-  color: #fff3da;
-  font:
-    14px/1.3 system-ui,
-    sans-serif;
+  color: var(--m-text);
+  font: 14px/1.3 var(--m-sans);
   font-variant-numeric: tabular-nums;
 }
 .plaque {
@@ -117,12 +115,12 @@ const sunk = computed(() => b.value?.ships.filter((s) => s.status === 'sunk').le
   display: grid;
   gap: 4px;
   padding: 8px 11px;
-  border: 1px solid #dcb779;
+  border: 1px solid var(--m-brass);
   border-radius: 9px;
-  background: #102837ef;
+  background: var(--m-panel);
   box-shadow:
-    0 3px 12px #06141c66,
-    inset 0 0 0 2px #142631;
+    0 3px 12px var(--m-shade),
+    inset 0 0 0 2px var(--m-shade);
   width: min(390px, 100% - 16px);
   text-align: center;
 }
@@ -140,31 +138,29 @@ const sunk = computed(() => b.value?.ships.filter((s) => s.status === 'sunk').le
   gap: 4px;
 }
 strong {
-  color: #ffdf9e;
-  font:
-    600 18px/1.1 Georgia,
-    serif;
+  color: var(--m-title);
+  font: 600 18px/1.1 var(--m-serif);
 }
 .status b {
-  color: #b6ecd5;
+  color: var(--m-good);
 }
 .urgent {
-  background: #482120f5;
-  border-color: #ffcb92;
+  background: var(--m-wax-face);
+  border-color: var(--m-title);
 }
 .urgent b,
 .failure {
-  color: #ffddad;
+  color: var(--m-title);
 }
 .gauge {
-  background: #06141c;
+  background: var(--m-deep);
   border-radius: 2px;
   height: 4px;
   overflow: hidden;
 }
 .gauge div {
   height: 100%;
-  background: #cb955d;
+  background: var(--m-gold);
 }
 .commands {
   grid-row: 2;
@@ -179,23 +175,23 @@ strong {
 button {
   pointer-events: auto;
   min-height: 44px;
-  background: #f7d696;
-  color: #162733;
-  border: 1px solid #fee6af;
+  background: var(--m-gold);
+  color: var(--m-ink);
+  border: 1px solid var(--m-title);
   border-radius: 6px;
   padding: 3px 6px;
   font-weight: 650;
   touch-action: manipulation;
 }
 button:disabled {
-  color: #e4dabe;
-  background: #253d49;
+  color: var(--m-dim);
+  background: var(--m-raised);
   border-color: #8a8b7c;
   opacity: 1;
   cursor: default;
 }
 #kraken-cost {
-  color: #efdabe;
+  color: var(--m-dim);
   font-size: 13px;
 }
 #kraken-cost > span {

@@ -156,12 +156,12 @@ onMounted(() => load());
 <template>
   <section class="shipyard">
     <h2>Shipyard · {{ name }}</h2>
-    <div class="summary">
+    <div class="summary m-paper">
       <svg viewBox="0 0 168 106" aria-hidden="true" fill="none" stroke="currentColor" stroke-linejoin="round">
         <path d="M14 78Q76 86 144 77l-15 17H30Z" fill="#604735" />
         <path d="M19 84Q66 90 138 83M53 80V6m50 74V18M18 78 53 6l50 12 41 59 20-9M9 96h137M37 101h75" />
         <path d="M53 28 17 71h30M108 32l43 38-42 1Z" />
-        <g :fill="board?.refits.includes('canvas') ? '#ffe4ae' : '#43717b'">
+        <g :fill="board?.refits.includes('canvas') ? '#ffe4ae' : '#f3e6c6'">
           <path
             d="M38 17h30l6 19H31q10-10 7-19ZM29 41h48l4 30H23q9-15 6-30ZM90 28h26l5 15H85q7-7 5-15ZM84 48h38l5 23H78q8-11 6-23Z"
           />
@@ -241,7 +241,7 @@ onMounted(() => load());
       </p>
       <p v-if="mounted.length">{{ mounted.map((p) => p.gun.name).join(' · ') }}</p>
       <small
-        >Each permanent fitting adds one cannon per side. Weight reduces hold space and speed.
+        >Each pair is permanent. Its weight takes hold space and speed.
         {{ online ? 'Fire during an engagement at sea.' : 'Firing is unavailable.' }}</small
       >
     </div>
@@ -270,20 +270,12 @@ onMounted(() => load());
   </section>
 </template>
 <style scoped>
-.shipyard {
-  font-variant-numeric: tabular-nums;
+.shipyard > :not(h2) {
+  margin-inline: 1.15em;
 }
-h2,
-h3 {
-  color: var(--hud-gold);
-  font:
-    600 1.15em Georgia,
-    serif;
-  margin: 0;
-}
-h2 {
-  font-size: 1.42em;
-  margin: 0.1em 0 0.8em;
+.shipyard > small {
+  display: block;
+  margin-block: 0.9em 1.1em;
 }
 p {
   margin: 0;
@@ -293,84 +285,79 @@ p {
   display: flex;
   align-items: center;
   gap: 1em;
-  clear: both;
+}
+.summary {
+  margin-block: 0.9em;
+  padding: 0.7em 1.1em;
+  border-radius: 3px;
 }
 svg {
   width: 26%;
-  color: var(--hud-gold);
+  color: #5f3a1c;
 }
 .account {
-  border-block: 1px solid #b996617a;
-  color: var(--hud-gold);
+  border-block: 1px solid var(--m-line);
+  color: var(--m-title);
   padding: 0.55em 0;
-  margin: 0.85em 0;
+  margin-block: 0.85em;
   gap: 0.2em 1em;
   flex-wrap: wrap;
 }
 .account:has(span:empty) {
-  margin: 0 0 0.85em;
+  margin-block: 0 0.85em;
   padding: 0;
   border: 0;
 }
 [role='alert'] {
-  color: #ffc5a4;
-  margin-bottom: 0.6em;
+  color: var(--m-bad);
+  margin-block: 0.6em;
 }
 .battery {
   display: grid;
   gap: 0.3em;
-  margin: 1em 0 0.6em;
-  border-top: 1px solid #b996617a;
+  margin-block: 1em 0.7em;
+  border-top: 1px solid var(--m-line);
   padding-top: 0.8em;
 }
 .offers {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(15em, 100%), 1fr));
   gap: 0.7em;
-  margin-bottom: 0.65em;
+  margin-block: 0 0.65em;
 }
 article {
   display: flex;
   flex-direction: column;
   gap: 0.25em;
-  background: #193845;
-  border: 1px solid #58808a;
-  border-radius: 0.4em;
-  padding: 0.85em;
+  background: #0a060473;
+  border: 1px solid #7d5c2c;
+  border-radius: 7px;
+  box-shadow: inset 0 1px #ffffff12;
+  padding: 0.85em 1em;
 }
 .rating {
-  font-size: 1.15em;
+  color: var(--m-sea);
+  font-size: 1.1em;
 }
 .fitted {
-  border-color: #9dc9ac;
+  border-color: var(--m-good);
 }
 .installed {
-  color: #c3f0d0;
+  color: var(--m-good);
 }
 button {
-  margin-top: auto;
-  font: inherit;
-  font-weight: 600;
-  border-radius: 0.35em;
-  border: 1px solid #f4cb86;
-  background: #ffda98;
-  color: #102633;
   min-height: 44px;
-  cursor: pointer;
 }
-button:hover:enabled {
-  background: #ffe9c2;
+article button {
+  margin-top: auto;
+}
+article button:enabled {
+  border-color: #a87632;
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
 button span {
   white-space: nowrap;
-}
-button:disabled {
-  cursor: default;
-  background: #a7b9b8;
-  border-color: #a7b9b8;
-}
-small {
-  color: #ccdcdb;
 }
 @media (max-width: 34em) {
   svg {

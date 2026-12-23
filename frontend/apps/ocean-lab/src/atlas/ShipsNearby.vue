@@ -8,6 +8,7 @@ import type { Faction } from './fleet';
 import terms from '@shared/data/economy/factions.json';
 import { allegiance, hailRange, hostile, paidRemaining, playerFaction } from './factions';
 import { useFactionSignals, signed, silver, type useFactionStanding } from './useFactionSignals';
+import { HelpNote } from '@aos/ui';
 import MarketNotes from './MarketNotes.vue';
 import { hail } from './harbour';
 import TownPin from './TownPin.vue';
@@ -35,6 +36,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   news: [string];
   close: [];
+  /** The ship the captain has in mind, kept in sight at the helm (TargetFrame.vue). */
+  choose: [number | null];
   show: [port: string];
   follow: [number];
   stop: [];
@@ -113,6 +116,7 @@ watch([selected, flag, () => target.value?.id], () => {
 });
 const heading = ref<HTMLElement>();
 watch(selected, async (id) => {
+  emit('choose', id);
   // The chosen row leaves the narrow layout. Keep the keyboard in the window.
   if (id === null) return;
   await nextTick();
@@ -188,7 +192,7 @@ async function greet() {
 }
 </script>
 <template>
-  <dialog ref="dialog" aria-label="Nearby ships" @close="emit('close')" @keydown.stop>
+  <dialog ref="dialog" class="m-window" aria-label="Nearby ships" @close="emit('close')" @keydown.stop>
     <header>
       <h2>Nearby ships</h2>
       <MarketNotes
@@ -254,7 +258,7 @@ async function greet() {
           {{ filter === 'All' ? 'No other ships' : 'No ' + filter.toLowerCase() }} in sight.
         </p>
       </section>
-      <section v-if="target" class="orders">
+      <section v-if="target" class="orders m-paper">
         <button class="back" @click="selected = null">‹ Ships in sight</button>
         <h3 ref="heading" tabindex="-1">{{ target.name }}</h3>
         <p>
@@ -265,8 +269,8 @@ async function greet() {
         <p v-if="target.passage && flag && !ally">Hostile · Refuses trade information</p>
         <p v-if="target.passage && ally">
           {{ target.passage.faction === 'Pirates' ? 'Patrol' : 'Passage' }} · {{ target.passage.from
-          }}<TownPin v-if="places?.from" :id="places.from" /> → {{ target.passage.destination
-          }}<TownPin v-if="places?.to" :id="places.to" />
+          }}<TownPin v-if="places?.from" :id="places.from" tone="paper" /> → {{ target.passage.destination
+          }}<TownPin v-if="places?.to" :id="places.to" tone="paper" />
         </p>
         <p>{{ target.speed.toFixed(1) }} kn · {{ Math.round(target.range) }} m away</p>
         <p v-if="target.patrol" role="status">
@@ -318,7 +322,7 @@ async function greet() {
         <section v-if="card" class="price-card" aria-label="Prices heard" data-testid="hail-card">
           <header>
             <strong>Prices at {{ card.name }}</strong
-            ><TownPin :id="card.port" />
+            ><TownPin :id="card.port" tone="paper" />
             <small>{{ since(card.observedAt, ship.utcMs) }}</small>
           </header>
           <p>
@@ -407,10 +411,14 @@ async function greet() {
           <small v-if="!paidRemaining(standing, ship.utcMs)">Only reputation changes until midnight UTC.</small>
         </section>
       </section>
-      <section v-else class="orders">
-        <h3>Faction signals</h3>
+      <section v-else class="orders idle m-paper">
+        <h3>Choose a ship</h3>
         <p v-if="selected !== null" role="status">Ship out of sight.</p>
-        <p>Choose an NPC here, or tap or right-click its ship at sea. Signal within 1,500 m.</p>
+        <p>Pick her here, or tap or right-click her at sea. Signals carry 1,500 m.</p>
+      </section>
+    </div>
+    <footer>
+      <HelpNote about="faction signals">
         <p>
           Your whole fleet shares one standing. It starts neutral at 0. Report pirates or signal safe passage to lean
           towards the Merchants. Demand tribute or sell a convoy route to lean towards the Pirates.
@@ -422,118 +430,131 @@ async function greet() {
           they trust you and pay 5 silver for some signals.
         </p>
         <p>Six paid signals a day. Wait 30 seconds between signals and three minutes per ship.</p>
-      </section>
-    </div>
-    <small v-if="guest">Guest reputation and silver last until you leave or reload.</small>
+      </HelpNote>
+      <small v-if="guest">Guest reputation and silver last until you leave or reload.</small>
+    </footer>
   </dialog>
 </template>
 <style scoped>
 dialog {
-  pointer-events: auto;
-  color: #f6ead0;
-  background: #142b38;
-  border: 1px solid #ba995f;
-  border-radius: 0.55em;
-  padding: 1em;
-  width: min(52em, 95vw);
-  max-height: 90dvh;
-  box-sizing: border-box;
-  font: inherit;
-  overflow-wrap: anywhere;
+  width: min(54rem, var(--safe-width) - 1.5rem);
 }
-dialog::backdrop {
-  background: #04131f77;
-}
-header,
 .actions,
 .standing,
-.filters {
+.filters,
+.price-card header,
+footer {
   display: flex;
   align-items: center;
-  gap: 0.45em;
+  gap: 0.5em;
   flex-wrap: wrap;
-}
-header,
-.standing {
-  justify-content: space-between;
 }
 .standing,
 .notice {
-  background: #0b212d;
-  padding: 0.6em 0.8em;
-  margin: 0.55em 0;
-  border-left: 3px solid #ddb675;
+  justify-content: space-between;
+  margin: 0.85em 1em 0;
 }
 .notice {
-  color: #ffdd97;
+  padding: 0.6em 0.8em;
+  border-left: 3px solid var(--m-brass);
+  background: var(--m-deep);
+  color: var(--m-title);
 }
 .fleet {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 1.1em;
-  margin-block: 0.8em;
-}
-h2,
-h3 {
-  font: 600 1.4em Georgia;
-  color: #ffdd97;
-  margin: 0.3em 0;
-}
-h3 {
-  font-size: 1.16em;
+  gap: 1em;
+  margin: 0.8em 1em;
 }
 p {
-  line-height: 1.4;
-  margin: 0.55em 0;
+  margin: 0.45em 0;
 }
 nav {
   display: grid;
-  max-height: min(48dvh, 29em);
+  align-content: start;
+  max-height: min(52dvh, 30em);
   overflow: auto;
-  gap: 0.35em;
+  gap: 0.4em;
   margin-top: 0.6em;
-}
-button {
-  color: inherit;
-  background: #20485a;
-  border: 1px solid #b99661;
-  border-radius: 0.3em;
-  min-height: 44px;
-  font: inherit;
-  cursor: pointer;
-  padding: 0.5em;
+  scrollbar-color: #a98349 transparent;
 }
 .filters button {
   flex: auto;
-  font-size: 0.92em;
 }
 nav button {
+  --side: #8d7445;
+  position: relative;
   display: grid;
   align-items: center;
   grid-template-columns: minmax(0, 1fr) auto;
-  gap: 0.15em 0.4em;
+  gap: 0.05em 0.5em;
+  padding: 0.5em 0.8em 0.5em 1.1em;
+  border-color: #7d5c2c;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--side) 34%, #160d08), #1c120b 70%);
+  color: var(--m-text);
+  font-weight: 500;
   text-align: left;
+}
+nav button::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 5px;
+  border-radius: 5px 0 0 5px;
+  background: var(--side);
+}
+nav button strong {
+  color: var(--m-title);
+  font: 600 1.05em/1.3 var(--m-serif);
 }
 nav button small {
   grid-column: 1 / -1;
 }
 nav [data-faction='Pirates'] {
-  border-left: 4px solid #f5987e;
-  background: #562f31;
+  --side: #d2533b;
 }
 nav [data-faction='Merchants'] {
-  border-left: 4px solid #89cdbf;
+  --side: #4f9ca3;
 }
-.hail-order:enabled {
-  color: #102633;
-  background: #ffdc95;
-  font-weight: 650;
+button[aria-pressed='true'] {
+  border-color: #ffe9b4;
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
-.fresh {
-  color: #9fe5c3;
+nav button[aria-pressed='true'] :is(strong, small) {
+  color: var(--m-ink);
 }
-[aria-pressed='true'] .fresh {
-  color: #14503a;
+.range {
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+small.fresh {
+  color: var(--m-good);
+}
+.orders {
+  align-self: start;
+  min-height: 11em;
+  box-sizing: border-box;
+  padding: 0.9em 1.1em 1em;
+  border-radius: 3px;
+}
+.orders > h3 {
+  font-size: 1.4em;
+}
+.idle {
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  text-align: center;
+}
+.orders button:not(.pin-toggle) {
+  border-color: #7a5320;
+  color: #3a210f;
+}
+.orders .hail-order:enabled,
+.orders button.offer-duel:enabled {
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
 h3:focus {
   outline: none;
@@ -541,72 +562,55 @@ h3:focus {
 .price-card {
   margin: 0.7em 0;
   padding: 0.65em 0.8em 0.8em;
-  border: 1px solid #ddb675;
-  border-radius: 0.45em;
-  background: #0b212d;
-}
-.price-card header {
-  justify-content: flex-start;
+  border: 1px solid var(--m-line);
+  border-radius: 4px;
+  background: var(--m-deep);
 }
 .price-card header strong {
-  font: 600 1.12em Georgia;
-  color: #ffdd97;
+  font: 600 1.12em var(--m-serif);
+  color: var(--m-title);
 }
 .price-card header small {
   margin-left: auto;
 }
 .price-card p {
   margin: 0.25em 0 0.5em;
-  color: #9fe5c3;
+  color: var(--m-good);
 }
 .price-card table {
   width: 100%;
   margin-bottom: 0.7em;
   border-collapse: collapse;
-  font-variant-numeric: tabular-nums;
 }
 .price-card :is(th, td) {
   padding: 0.22em 0.3em;
-  border-top: 1px solid #ba995f44;
+  border-top: 1px solid var(--m-line);
   font-weight: 400;
   text-align: right;
 }
 .price-card th:first-child {
   text-align: left;
 }
-.range {
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
 .signals {
-  border-top: 1px solid #b9966177;
-  padding-top: 0.45em;
-}
-.signals > button.offer-duel {
-  background: #f7d696;
-  color: #102633;
-  font-weight: 650;
-  align-items: center;
+  margin-top: 0.7em;
+  border-top: 1px solid var(--m-line);
+  padding-top: 0.6em;
 }
 .signals > button {
   display: flex;
   flex-direction: column;
-  text-align: left;
+  align-items: flex-start;
   width: 100%;
   margin: 0.45em 0;
-  gap: 0.2em;
+  padding-block: 0.5em;
+  gap: 0.1em;
+  text-align: left;
 }
-button:hover:enabled {
-  border-color: #ffdd97;
-  box-shadow: inset 0 0 0 1px #ffdd97;
+.signals > button.offer-duel {
+  align-items: center;
 }
-button[aria-pressed='true'] {
-  color: #102633;
-  background: #ffdd97;
-}
-button:disabled {
-  opacity: 0.65;
-  cursor: default;
+footer {
+  margin: 0 1em 0.9em;
 }
 .back {
   display: none;
@@ -619,11 +623,12 @@ button:disabled {
     display: block;
     margin-bottom: 0.7em;
   }
-  .chosen .register {
+  .chosen .register,
+  .orders.idle {
     display: none;
   }
   nav {
-    max-height: 38dvh;
+    max-height: 46dvh;
   }
 }
 </style>

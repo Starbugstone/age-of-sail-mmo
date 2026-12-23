@@ -5,6 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="aos-build-mode" content="%MODE%" />
     <link rel="icon" type="image/svg+xml" href="%BASE_URL%assets/brand/favicon.svg" />
+    <link rel="preload" as="image" href="%BASE_URL%assets/ui/sunset.webp" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="%BASE_URL%assets/ui/libre-caslon-text.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="%BASE_URL%assets/ui/alegreya-sans-medium.woff2" />
     <title>Maestrale · Mediterranean Sea</title>
     <style>
       html,
@@ -23,11 +26,89 @@
         outline: none;
         touch-action: none;
       }
+      /* The opening screen. LoadingScreen.vue keeps it up until the sea is ready. */
+      .splash {
+        position: fixed;
+        inset: 0;
+        display: grid;
+        align-content: end;
+        justify-items: center;
+        gap: 12px;
+        box-sizing: border-box;
+        padding: 16px 20px calc(env(safe-area-inset-bottom, 0px) + 6vh);
+        background:
+          linear-gradient(#0a060400 30%, #0a0604b8 72%, #0a0604f2),
+          #1d1410 url('%BASE_URL%assets/ui/sunset.webp') 32% 50% / cover;
+        color: #f8ecd3;
+        font:
+          16px/1.45 'Alegreya Sans',
+          system-ui,
+          sans-serif;
+        text-align: center;
+        text-shadow: 0 1px 5px #000;
+      }
+      .splash img {
+        width: min(440px, 78vw);
+        height: auto;
+        filter: drop-shadow(0 6px 18px #000a);
+      }
+      .splash-bar {
+        box-sizing: border-box;
+        width: min(460px, 82vw);
+        height: 16px;
+        padding: 3px;
+        border: 1px solid #0b0603;
+        border-radius: 9px;
+        background: #120b07;
+        box-shadow:
+          0 0 0 2px #b98a45,
+          0 0 0 3px #0b0603,
+          0 5px 18px #000a;
+      }
+      .splash-bar i {
+        display: block;
+        height: 100%;
+        border-radius: 5px;
+        background: linear-gradient(#ffeab8, #e6b45e 48%, #a8702c);
+        transform-origin: 0 50%;
+        animation: splash-voyage 11s cubic-bezier(0.12, 0.62, 0.3, 1) both;
+      }
+      .splash-word {
+        min-height: 1.4em;
+        color: #ffe6b0;
+        font:
+          italic 400 18px/1.4 'Libre Caslon Text',
+          Georgia,
+          serif;
+      }
+      .splash-tip {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        max-width: 36rem;
+        min-height: 3em;
+        margin: 0;
+      }
+      @keyframes splash-voyage {
+        from {
+          transform: scaleX(0.02);
+        }
+        to {
+          transform: scaleX(0.96);
+        }
+      }
     </style>
   </head>
   <body>
     <canvas id="renderCanvas" tabindex="0" aria-label="Sailing the Mediterranean"></canvas>
-    <div id="hud"></div>
+    <div id="hud">
+      <div class="splash">
+        <img src="%BASE_URL%assets/brand/maestrale.webp" width="960" height="640" alt="Maestrale" />
+        <div class="splash-bar" aria-hidden="true"><i></i></div>
+        <div class="splash-word">Hoisting the sails…</div>
+        <p class="splash-tip"></p>
+      </div>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

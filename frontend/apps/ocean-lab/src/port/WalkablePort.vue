@@ -411,22 +411,20 @@ onBeforeUnmount(() => {
   position: absolute;
   inset: 0 auto auto 0;
   padding: 0.22em 0.6em;
-  color: #e4fffa;
-  background: #102831ed;
-  border: 1px solid #85bfba;
+  color: var(--m-sea);
+  background: #160d08d9;
+  border: 1px solid #7d5c2c;
   border-radius: 0.35em;
-  font-size: 0.85rem;
-  font-weight: 600;
+  font-size: 0.9rem;
+  font-weight: 700;
   white-space: nowrap;
 }
 
 .quay {
   position: absolute;
   inset: 0;
-  color: #fff5da;
-  font:
-    calc(14px * var(--lab-ui-scale, 1))/1.3 system-ui,
-    sans-serif;
+  color: var(--m-text);
+  font: calc(15px * var(--lab-ui-scale, 1))/1.3 var(--m-sans);
   pointer-events: auto;
 }
 canvas {
@@ -454,35 +452,28 @@ header {
   top: 0;
   justify-content: space-between;
   align-items: flex-start;
-  background: linear-gradient(#071b2985, transparent);
 }
 footer {
   bottom: 0;
   flex-direction: column;
-  background: linear-gradient(transparent, #071b298a);
 }
 .location {
-  text-shadow: 0 2px 6px #051423;
-  padding: 0.45rem 1rem;
-  border-left: 3px solid #deb371;
-  background: linear-gradient(90deg, #112636e6 50%, transparent);
-  padding-inline-end: 3em;
+  padding: 0.6rem 1.4rem 0.7rem 1.1rem;
+  border-radius: 8px;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
 }
 .location span {
-  font-size: 0.8em;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+  color: var(--m-text);
 }
 .location small {
   display: block;
-  color: #ffdfa3;
+  color: var(--m-dim);
 }
 h1 {
   margin: 0;
-  color: #ffe3a2;
-  font:
-    600 1.65em/1.05 Georgia,
-    serif;
+  color: var(--m-title);
+  font: 600 1.7em/1.15 var(--m-serif);
 }
 .options svg {
   vertical-align: middle;
@@ -495,22 +486,20 @@ h1 {
 .options,
 nav,
 p {
-  background: #142935ee;
-  border: 1px solid #bf9f69;
-  box-shadow: 0 3px 12px #04132066;
-  border-radius: 0.4em;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
+  border-radius: 8px;
   display: flex;
   align-items: center;
-  gap: 0.3em;
-  padding: 0.26em;
+  gap: 6px;
+  padding: 8px;
   pointer-events: auto;
 }
 p {
   margin: 0;
-  padding: 0.4em 0.8em;
+  padding: 0.45em 1.1em;
   line-height: 1.55;
   text-align: center;
-  border-color: #c3a57680;
   flex-wrap: wrap;
   justify-content: center;
 }
@@ -519,33 +508,61 @@ p {
   min-height: 40px;
   min-width: 40px;
   font: inherit;
-  font-weight: 550;
-  padding: 0.42em 0.76em;
+  font-weight: 700;
+  padding: 0.42em 0.8em;
   cursor: pointer;
-  border: 1px solid transparent;
-  background: transparent;
-  color: #f9edd7;
-  border-radius: 0.24em;
+  border: 1px solid #7d5c2c;
+  background: var(--m-raised);
+  box-shadow: inset 0 1px #ffffff1f;
+  color: var(--m-title);
+  border-radius: 5px;
 }
 .quay p button {
-  background: #395466;
   min-height: 32px;
 }
-.quay button[aria-current],
-.quay button.aboard,
-kbd {
-  color: #ffdc95;
-  border: 1px solid #ae8a55;
+.quay nav button {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  min-width: 84px;
+  height: 58px;
+  padding: 2px 10px;
+  background: radial-gradient(circle at 50% 28%, #35535d, #1a2d36 60%, #101d24);
+  line-height: 1.1;
+}
+.quay nav :deep(.destination-icon) {
+  display: block;
+  width: 26px;
+  height: 26px;
+}
+.quay button[aria-current] {
+  border-color: #ffe9b4;
+  box-shadow:
+    inset 0 0 0 1px #eec475,
+    0 0 12px #eec47540;
+}
+.quay button.aboard {
+  border-color: #ffe9b4;
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
 kbd {
-  padding: 0 0.32em;
-  border-radius: 0.2em;
+  padding: 0 0.4em;
+  border: 1px solid #cda45e99;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: #120b07;
+  color: var(--m-title);
+  font: inherit;
+  font-weight: 700;
 }
-.quay button:hover,
+.quay button:hover {
+  filter: brightness(1.18);
+}
 .quay button:focus-visible {
-  outline: 2px solid #feda9c;
-  outline-offset: -2px;
-  background: #395466;
+  outline: 2px solid var(--m-focus);
+  outline-offset: 1px;
 }
 .quay .signs button {
   position: absolute;
@@ -554,13 +571,11 @@ kbd {
   border-radius: 4px;
   padding: 0.2em 0.6em;
   min-height: 28px;
-  color: #ffe4ad;
-  background: #132431ec;
-  border: 1px solid #d5ac6d;
-  font:
-    600 1em Georgia,
-    serif;
-  box-shadow: 0 2px 6px #101e2a66;
+  color: var(--m-title);
+  background: #22150ce6;
+  border: 1px solid var(--m-brass);
+  font: 600 1em var(--m-serif);
+  box-shadow: 0 2px 6px #0008;
 }
 .signs button::before {
   content: attr(data-label);
@@ -572,9 +587,9 @@ kbd {
   bottom: -5px;
   width: 7px;
   height: 7px;
-  border: solid #d5ac6d;
+  border: solid var(--m-brass);
   border-width: 0 1px 1px 0;
-  background: #132431;
+  background: #22150ce6;
   transform: rotate(45deg);
 }
 @media (max-width: 680px) {
@@ -597,7 +612,7 @@ kbd {
     font-size: 0.9em;
   }
   .location {
-    padding: 0.35em 2.5em 0.35em 0.6em;
+    padding: 0.35em 1em 0.4em 0.7em;
   }
   h1 {
     font-size: 1.25em;
@@ -621,6 +636,7 @@ kbd {
     font-size: 0.9em;
   }
   .quay nav button {
+    min-width: 0;
     padding-inline: 0.15em;
     overflow-wrap: anywhere;
   }
