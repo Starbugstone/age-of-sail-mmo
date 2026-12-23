@@ -70,6 +70,15 @@ const strip = (answer: SyncResponse) => ({
 const same = (rebuilt: unknown, whole: Json) => expect(strip(read(rebuilt))).toEqual(strip(read(whole)));
 
 describe('SyncParts', () => {
+  it('passes on news of the log beside the parts, once', () => {
+    const parts = new SyncParts();
+    const log = { version: 2, entries: [], counters: {} };
+    const first = answerAt(0, []);
+    expect(parts.merge({ ...encode(first, ''), log }, '')).toMatchObject({ log });
+    const { have } = parts;
+    expect(parts.merge(encode(answerAt(3000, []), have), have)).not.toHaveProperty('log');
+  });
+
   it('rebuilds the whole answer from the first poll, a change, and a poll without news', () => {
     const parts = new SyncParts();
     const first = answerAt(0, [makeEntry(2), makeEntry(3)]);

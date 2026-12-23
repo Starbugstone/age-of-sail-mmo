@@ -12,6 +12,7 @@ import { fistRest, joint, JOINTS, solvedPoint, type JointName } from './figure';
 import wardrobeSpec from './wardrobe.json';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
+import { ShipLamps } from './shipLamps';
 import trader from './specs/three-mast-trader.json';
 import { capstanAngle } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
@@ -41,7 +42,16 @@ function fixture(spec: typeof brig | typeof coaster | typeof trader, captainAsho
   engines.push(engine);
   const root = new TransformNode('ship', new Scene(engine));
   const watch = sweepWatch(spec.crewStations);
-  const crew = createCrew({ root, spec, wardrobe, clothUrl, vesselId: 'test ' + spec.id, watch, captainAshore });
+  const crew = createCrew({
+    root,
+    spec,
+    wardrobe,
+    clothUrl,
+    vesselId: 'test ' + spec.id,
+    watch,
+    captainAshore,
+    lamps: new ShipLamps(root, spec.anchors),
+  });
   const flat = { heightAt: () => 0, sample: () => ({ height: 0, normal: { x: 0, y: 1, z: 0 } }) };
   const sweeps = createSweeps(root, spec.beamM, watch, flat);
   return { root, crew, sweeps };

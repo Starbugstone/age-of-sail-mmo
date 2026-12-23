@@ -42,11 +42,7 @@ final class Solar
         $t = self::century(self::julianDay($utcMs));
         $eqTime = self::equationOfTime($t);
         $decl = deg2rad(self::declination($t));
-        $minutesOfDay = ((($utcMs % self::MS_PER_DAY) + self::MS_PER_DAY) % self::MS_PER_DAY) / 60_000;
-        $trueSolarTime = fmod($minutesOfDay + $eqTime + 4 * $lonDeg, 1440.0);
-        if ($trueSolarTime < 0) {
-            $trueSolarTime += 1440;
-        }
+        $trueSolarTime = self::trueSolarMinutes($utcMs, $eqTime, $lonDeg);
         $hourAngle = $trueSolarTime / 4 - 180;
         if ($hourAngle < -180) {
             $hourAngle += 360;
@@ -56,6 +52,20 @@ final class Solar
         $elevation = 90 - rad2deg(acos(max(-1.0, min(1.0, $cosZenith))));
 
         return $elevation + self::refractionDeg($elevation);
+    }
+
+    /** Apparent local solar hour, 0 to 24. */
+    public static function hour(int $utcMs, float $lonDeg): float
+    {
+        return self::trueSolarMinutes($utcMs, self::equationOfTime(self::century(self::julianDay($utcMs))), $lonDeg) / 60;
+    }
+
+    private static function trueSolarMinutes(int $utcMs, float $equationOfTime, float $lonDeg): float
+    {
+        $minutesOfDay = ((($utcMs % self::MS_PER_DAY) + self::MS_PER_DAY) % self::MS_PER_DAY) / 60_000;
+        $minutes = fmod($minutesOfDay + $equationOfTime + 4 * $lonDeg, 1440.0);
+
+        return $minutes < 0 ? $minutes + 1440 : $minutes;
     }
 
     private static function julianDay(int|float $utcMs): float

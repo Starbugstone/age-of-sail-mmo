@@ -61,6 +61,7 @@ import { adjacentSailPlan, HelmKeyboard } from '../input';
 import { bindWaterInput } from '../waterInput';
 import { bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from '../autopilot';
 import { loadMultiplayer } from '../mode';
+import { passNews } from './captainLog/serverLog';
 import type { NameplateFilter } from '../multiplayer/nameplates';
 import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
 import limits from '@shared/data/sailing/navigation.json';
@@ -182,6 +183,8 @@ interface Callbacks {
   readonly audioRunning?: (running: boolean) => void;
   report(value: Reading): void;
   standing(value: unknown, toll?: unknown): void;
+  /** The captain's log wants the server's lookout on the next poll. */
+  look?(): boolean;
   kraken?(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   krakenPlan?(plan: MovementPlan): void;
   duel?(duel: Duel | undefined, at: number, plan: MovementPlan, opponent?: MovementPlan): void;
@@ -1150,6 +1153,8 @@ export async function sail(
           ui.visitors(entries.filter((e) => e.town?.port === dockedTown));
         },
         onStanding: (value, toll) => ui.standing(value, toll),
+        look: () => ui.look?.() ?? false,
+        onLog: passNews,
         onPlan(plan) {
           if (duel) ui.duelPlan?.(plan);
           if (!encounter) return;

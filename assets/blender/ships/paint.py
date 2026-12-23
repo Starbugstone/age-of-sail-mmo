@@ -158,15 +158,15 @@ def paint(directory):
         occlusion = np.ones_like(u)
         rough, metal = 0.83, 0.0
         colors = {
-            "pitch": (56, 48, 42),
+            "pitch": (50, 44, 40),
             "iron": (76, 80, 78),
-            "gilt": (198, 151, 72),
+            "gilt": (214, 163, 74),
             "cord": (133, 111, 82),
             "blue": (59, 81, 91),
             "bale": (176, 151, 113),
             "umber": (138, 83, 56),
             "ensign": (35, 68, 106),
-            "linen": (217, 198, 161),
+            "linen": (226, 209, 176),
         }
         base = np.broadcast_to(colors[name], (h, w, 3)).copy().astype(float)
         value = 5 * cloud + 3 * grain
@@ -190,8 +190,8 @@ def paint(directory):
             if name == "blue":
                 wear = np.clip((stroke + 0.55 * cloud - 0.46) * 2.8, 0, 1)
                 base += wear[:, :, None] * np.array([37, 15, -9])
-            rough = 0.46 if name == "gilt" else 0.70
-            metal = 0.43 if name == "gilt" else 0
+            rough = 0.34 if name == "gilt" else 0.70
+            metal = 0.24 if name == "gilt" else 0
         elif name == "iron":
             # Dull forged faces, worn edges and islands of scale in the hammer marks.
             value += 9 * stroke - 18 * np.maximum(0, cloud) + 15 * np.exp(-edge * 16)
@@ -209,15 +209,15 @@ def paint(directory):
                 + 2.8 * np.sin(2 * pi * u * w / 3.4)
                 + 2 * np.sin(2 * pi * v * h / 3.1)
             )
-            value -= 20 * np.exp(-seam * 28) + 17 * np.exp(-edge * 39) + 9 * patch
+            value -= 11 * np.exp(-seam * 34) + 9 * np.exp(-edge * 44) + 11 * patch
             value += 7 * np.exp(-abs(seam - 0.055) * 30)
-            value -= 12 * np.exp(-abs(v - 0.35) * 200) + 8 * np.exp(-abs(v - 0.69) * 210)
+            value -= 8 * np.exp(-abs(v - 0.35) * 200) + 6 * np.exp(-abs(v - 0.69) * 210)
             # Dirt accumulates in the hems and the lower corners of the individual panels.
-            value -= 13 * np.exp(-v * 8) * (1 + 0.5 * stroke)
+            value -= 7 * np.exp(-v * 9) * (1 + 0.8 * stroke)
             distance = np.minimum(u, 1 - u)
             fan = np.sin(5.5 * np.arctan2(v + 0.018, distance + 0.01) + 32 * distance - 4.5 * v)
             value += 13 * fan * np.exp(-2.2 * v - 2 * distance)
-            value -= 14 * (v < (0.21 - 1.6 * distance))
+            value -= 8 * (v < (0.21 - 1.6 * distance))
             # Stitched reef band and pairs of hanging reef nettles.
             nettle = (u * 12 + 0.17 * v) % 1
             value -= 25 * np.exp(-(((nettle - 0.49) / 0.023) ** 2)) * ((v > 0.29) & (v < 0.35))

@@ -1,6 +1,7 @@
 import { newId, type DuelOrder, type KrakenOrder } from '@aos/net-sync';
 import { apiRequest } from '../apiRequest';
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
+import { passNews } from './captainLog/serverLog';
 import type { SignalOrder } from './factions';
 import type { ProvisionOrder } from './outpostStores';
 import type { RepairOrder } from './repairs';
@@ -64,6 +65,7 @@ export async function read<T>(path: string, order?: Outgoing, signal?: AbortSign
   try {
     const reply = await send<T>(path, order, signal, fetchImpl);
     settled?.(reply);
+    if (order) passNews(reply);
     return reply;
   } catch (e) {
     settled?.();

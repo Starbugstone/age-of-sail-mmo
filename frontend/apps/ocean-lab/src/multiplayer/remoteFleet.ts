@@ -25,7 +25,8 @@ import { createBuoyancy } from '@aos/ocean';
 import { HULLS, advanceSweeps, apparentWind, windHeel } from '@aos/sailing-model';
 import { visibleWear } from '@aos/ships';
 import { loadLabShip } from '../modelAssets';
-import { company, sailDye } from '../atlas/fleet';
+import { company } from '../atlas/fleet';
+import { turnout } from '../atlas/livery';
 import { createPirateFlag } from '../pirateFlag';
 import type { ActorKind } from '@aos/net-sync';
 import {
@@ -404,8 +405,7 @@ export class RemoteFleet {
         quality: this.quality,
         traffic: true,
         sweepWater: this.opts.sampler,
-        redOchreSails: pirate,
-        sailDye: npc && sailDye(-actorId, npc.dye),
+        ...(npc && turnout(actorId, hullId)),
         assetBaseUrl: this.opts.assetBaseUrl,
       });
     this.building = this.building.then(async () => {

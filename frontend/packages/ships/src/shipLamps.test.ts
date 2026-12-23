@@ -13,14 +13,15 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
 import { loadShip } from './index';
-import { STERN_LANTERN_INTENSITY, SternLanterns } from './sternLanterns';
+import brig from './specs/hero-merchant.json';
+import { MAST_LAMP, ShipLamps, STERN_LAMP } from './shipLamps';
 
 function resolveAssetUrl(url: string) {
   const data = readFileSync('apps/ocean-lab/public/assets/ships/' + basename(url));
   return 'data:' + (url.endsWith('.glb') ? 'model/gltf-binary' : 'image/png') + ';base64,' + data.toString('base64');
 }
 
-it('keeps scene lights at 4 and avoids recompiling or blanking existing meshes when traffic ships load', async () => {
+it('adds no scene lights and avoids recompiling or blanking existing meshes when traffic ships load', async () => {
   const engine = new NullEngine();
   try {
     const scene = new Scene(engine);
@@ -36,7 +37,7 @@ it('keeps scene lights at 4 and avoids recompiling or blanking existing meshes w
     const playerHull = player.root.getChildMeshes(false, (m) => m.name === 'LOD0_Hull')[0]!;
     const playerMat = playerHull.material as PBRMaterial;
 
-    expect(scene.lights).toHaveLength(4);
+    expect(scene.lights).toHaveLength(2);
 
     // Warm up initial shaders for land and player hull.
     scene.render();
@@ -66,16 +67,16 @@ it('keeps scene lights at 4 and avoids recompiling or blanking existing meshes w
       return fx;
     }) as typeof engine.createEffect;
 
-    // Load traffic ships, a moored ship, and a shader-lantern encounter ship.
+    // Load traffic ships, a moored ship and an encounter ship with another rig.
     const remotes = await Promise.all([
       loadShip(scene, { id: 'lateen-coaster', instanceId: 'npc-1', traffic: true, resolveAssetUrl }),
       loadShip(scene, { id: 'three-mast-trader', instanceId: 'npc-2', traffic: true, resolveAssetUrl }),
       loadShip(scene, { id: 'hero-merchant', instanceId: 'npc-3', traffic: true, resolveAssetUrl }),
       loadShip(scene, { id: 'lateen-coaster', instanceId: 'moored', captainAshore: true, resolveAssetUrl }),
-      loadShip(scene, { id: 'three-mast-trader', instanceId: 'pirate', shaderLanterns: true, resolveAssetUrl }),
+      loadShip(scene, { id: 'three-mast-trader', instanceId: 'pirate', rig: 'xebec', resolveAssetUrl }),
     ]);
 
-    expect(scene.lights).toHaveLength(4);
+    expect(scene.lights).toHaveLength(2);
     expect(landMat.maxSimultaneousLights).toBe(4);
     expect(playerMat.maxSimultaneousLights).toBe(4);
 
@@ -91,9 +92,9 @@ it('keeps scene lights at 4 and avoids recompiling or blanking existing meshes w
   } finally {
     engine.dispose();
   }
-}, 30_000);
+});
 
-it('tracks world-space stern lantern positions and glow on traffic ships without PointLights', async () => {
+it('carries every lamp with the hull and puts them out in daylight', async () => {
   const engine = new NullEngine();
   try {
     const scene = new Scene(engine);
@@ -124,56 +125,34 @@ it('tracks world-space stern lantern positions and glow on traffic ships without
     ship.updateRig({ ...ctx, lampLevel: 0.75 }, { ...rig, lightsOn: true });
     expect(glass.emissiveColor.r).toBeCloseTo(0.75, 5);
 
-    // Both hull/sail and crew PBR plugins bind the analytic stern-lantern GLSL.
-    const hullMat = ship.root.getChildMeshes(false, (m) => m.name === 'LOD1_Hull')[0]!.material as PBRMaterial;
-    const crewMat = ship.root.getChildMeshes(false, (m) => m.name === 'CrewNear')[0]!.material as PBRMaterial;
-    expect(
-      hullMat.pluginManager!.getPlugin('Sailcloth')!.getCustomCode('fragment')?.CUSTOM_FRAGMENT_DEFINITIONS,
-    ).toContain('sternLanternGlow');
-    expect(
-      crewMat.pluginManager!.getPlugin('Deck figures')!.getCustomCode('fragment')?.CUSTOM_FRAGMENT_DEFINITIONS,
-    ).toContain('sternLanternGlow');
-
-    // Verify SternLanterns directly transforms both anchors with the hull world matrix and zeros in daylight.
+    // The brig hangs a lamp on each mast besides the pair at her stern.
     const root = new TransformNode('test-hull', scene);
-    const port = ship.spec.anchors.lanternPort!;
-    const starboard = ship.spec.anchors.lanternStarboard!;
-    const stern = new SternLanterns(root, port, starboard);
+    const { anchors } = brig;
+    const lamps = new ShipLamps(root, anchors);
+    const upload = vi.fn<(name: string, data: Float32Array) => void>();
+    const ubo = { updateFloatArray: upload } as unknown as UniformBuffer;
+    lamps.bind(ubo);
+    expect(upload).toHaveBeenLastCalledWith('shipLamps', new Float32Array(16));
 
-    const float4 = vi.fn<(name: string, x: number, y: number, z: number, w: number) => void>();
-    const ubo = { updateFloat4: float4 } as unknown as UniformBuffer;
-
-    stern.bind(ubo);
-    expect(float4).toHaveBeenCalledWith('sternPort', 0, 0, 0, 0);
-    expect(float4).toHaveBeenCalledWith('sternStarboard', 0, 0, 0, 0);
-
-    root.position.set(120, 0.2, -45);
-    root.rotation.y = Math.PI / 2;
-    stern.glow = 0.75;
-    scene.incrementRenderId();
-    float4.mockClear();
-    stern.bind(ubo);
-
-    const world = root.computeWorldMatrix(true);
-    const expectedPort = Vector3.TransformCoordinates(new Vector3(port.x, port.y, port.z), world);
-    const expectedStarboard = Vector3.TransformCoordinates(new Vector3(starboard.x, starboard.y, starboard.z), world);
-    const [, px, py, pz, intensity] = float4.mock.calls.find(([name]) => name === 'sternPort')!;
-    const [, sx, sy, sz] = float4.mock.calls.find(([name]) => name === 'sternStarboard')!;
-    expect(px).toBeCloseTo(expectedPort.x, 4);
-    expect(py).toBeCloseTo(expectedPort.y, 4);
-    expect(pz).toBeCloseTo(expectedPort.z, 4);
-    expect(intensity).toBeCloseTo(STERN_LANTERN_INTENSITY * 0.75, 5);
-    expect(sx).toBeCloseTo(expectedStarboard.x, 4);
-    expect(sy).toBeCloseTo(expectedStarboard.y, 4);
-    expect(sz).toBeCloseTo(expectedStarboard.z, 4);
-
-    // Moving the hull on the next frame at steady night glow updates world coordinates.
-    root.position.set(140, -0.1, -30);
-    scene.incrementRenderId();
-    float4.mockClear();
-    stern.bind(ubo);
-    const [, px2] = float4.mock.calls.find(([name]) => name === 'sternPort')!;
-    expect(px2).toBeCloseTo(expectedPort.x + 20, 4);
+    const places = [anchors.lanternPort, anchors.lanternStarboard, anchors.lampMain, anchors.lampFore];
+    lamps.glow = 0.75;
+    for (const x of [120, 140]) {
+      root.position.set(x, 0.2, -45);
+      root.rotation.y = Math.PI / 2;
+      root.computeWorldMatrix(true);
+      scene.incrementRenderId();
+      scene.render();
+      lamps.bind(ubo);
+      const world = root.computeWorldMatrix(true);
+      places.forEach((at, i) => {
+        const expected = Vector3.TransformCoordinates(new Vector3(at.x, at.y, at.z), world);
+        const [lx, ly, lz, strength] = [0, 4, 8, 12].map((row) => lamps.data[row + i]);
+        expect(lx).toBeCloseTo(expected.x, 3);
+        expect(ly).toBeCloseTo(expected.y, 3);
+        expect(lz).toBeCloseTo(expected.z, 3);
+        expect(strength).toBeCloseTo(0.75 * (i < 2 ? STERN_LAMP : MAST_LAMP), 4);
+      });
+    }
 
     ship.dispose();
   } finally {

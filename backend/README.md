@@ -153,6 +153,7 @@ Every writer, present or future, takes locks in this order:
 4. `captain_cargo`, hold before entrepot, commodity ascending.
 5. Shared economy rows (`port_stock`), by natural key. [Duel orders](../docs/duels.md#transactions-and-operations) acquire both captain locks in ascending order, both movement rows and both voyage rows in that order, then each captain’s items and cargo, then duel headers by ID. [Kraken orders](../docs/pve.md#locks-accounting-and-rollback) lock the encounter header and its current participants by actor ID after cargo. A movement-only request takes the owner’s actor and voyage locks, any required duel lock, then any Kraken lock. Payment runs in a separate transaction under one captain lock and rechecks the unpaid settlement.
 6. Inserts: `action_receipt`, then `ledger_entry`.
+7. The captain's [`captain_log`](../docs/captains-log.md#storage-and-locks) row, always last. Nothing is locked after it.
 
 `user_account` is read without a lock inside the transaction, because an account deletion locks `user_account` before it cascades to `captain`.
 

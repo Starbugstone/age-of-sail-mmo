@@ -38,7 +38,7 @@ import { copyStance, createStance, JOINT_FLOATS, joint, mixStance, solveFigure, 
 import { ease, tread } from './gait';
 import { rushStation, rushWalk } from './rushCrew';
 import helm from './wardrobe.json';
-import type { SternLanterns } from './sternLanterns';
+import type { ShipLamps } from './shipLamps';
 import type { SweepGrip } from './sweeps';
 import { vesselPhase } from './cloth';
 import { musterCrew, VERTEX_BYTES, type Wardrobe } from './wardrobe';
@@ -52,7 +52,7 @@ export interface CrewOptions {
   readonly vesselId: string;
   readonly watch: ReadonlyMap<DeckStation, DeckStation>;
   readonly captainAshore?: boolean;
-  readonly stern?: SternLanterns | undefined;
+  readonly lamps: ShipLamps;
 }
 
 /** Seconds a man takes to leave one job for the next, before any steps. */
@@ -164,7 +164,7 @@ export function createCrew(options: CrewOptions) {
   // Coat skirts and collars show their lining.
   material.backFaceCulling = false;
   material.twoSidedLighting = true;
-  const finish = new CrewMaterial(material, options.stern);
+  const finish = new CrewMaterial(material, options.lamps);
   finish.figures = figures;
 
   // Boarders cross to another deck, so the box reaches past this one.
