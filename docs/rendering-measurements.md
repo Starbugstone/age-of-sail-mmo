@@ -289,6 +289,18 @@ A first visit that loads only the brig downloads about 0.5 MB more after compres
 
 Posing the men now costs processor time that the old shader did not need. A Node 24 fixture with Babylon's null engine compared `updateRig` with the crew near, distant and hidden, three rounds for each build on a busy workstation. The old crew took about 0.01 ms per frame. The new brig takes 0.36–0.45 ms near and 0.11–0.16 ms distant, the trader 0.31–0.75 ms and 0.13–0.24 ms. The distant band is solved 24 times a second, not on every frame. Each NPC crew inside 60 m adds a similar near cost.
 
+On 23 December 2026 the same poses were made without creating objects on each frame. All 36 pose sequences compared (three hulls, twelve scenes) stayed identical to the last bit. The table gives the lowest of repeated windows in the Node fixture, for the whole crew update under sail in a seaway. The workstation was busy with other work, so read the ratios.
+
+| Crew update, ms | Before | After |
+| --- | ---: | ---: |
+| Brig, near | 0.54 | 0.22 |
+| Trader, near | 0.59 | 0.33 |
+| Brig, distant | 0.18 | 0.10 |
+| Trader, distant | 0.19 | 0.10 |
+| Trader, distant, reduced motion | 0.52 | 0.06 |
+
+In reduced motion a crew is posed again only when an order, the helm or the wind changes it. The distant crew now keeps to 24 poses a second there too. In the whole game on the RTX 2060 at High the saving is smaller than the spread between loads: the processor median in Genoa was 6.6 and 6.9 ms before against 6.6 and 6.7 ms after, and in Venice 7.9 and 8.7 ms against 8.0 and 8.1 ms.
+
 Whole frames were also compared with the brig under way in the chase view, ten turns of 2.5 seconds for each build. The median of the paired differences was −0.55 ms of GPU time, +0.7 ms of processor time and +0.4 ms of frame interval, with single turns between −29 and +4 ms of interval. The intervals were 46–58 ms on the loaded machine, so this shows no measurable change and no gain for the whole frame. It does not cover a machine limited by its processor, sustained play or a phone.
 
 ## City skylines on 22 December 2026

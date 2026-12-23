@@ -4,7 +4,8 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Scene } from '@babylonjs/core/scene';
 import type { BoardingParty, RigState, SkipperLook } from '@aos/contracts';
-import { afterEach, describe, expect, it } from 'vitest';
+import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { castHand, dressCaptain, linear, SLOTS } from './crewCast';
 import { CREW_TEXELS } from './crewMaterial';
 import { createCrew } from './crewView';
@@ -99,7 +100,7 @@ function play(
   );
 }
 
-const point = (crew: ReturnType<typeof createCrew>, man: number, name: JointName, rest?: readonly number[]) =>
+const point = (crew: ReturnType<typeof createCrew>, man: number, name: JointName, rest?: ArrayLike<number>) =>
   solvedPoint(
     crew.texels,
     man * CREW_TEXELS * 4,
@@ -214,6 +215,54 @@ it('poses a distant watch in 24ths of a second, and at once after a cut or a jum
   expect(moved(10.06, 'simple')).toBe(true);
   expect(moved(10.07, 'full')).toBe(true);
   expect(moved(3, 'simple')).toBe(true);
+});
+
+it('works nobody again in reduced motion until something changes', () => {
+  const sent = vi.spyOn(RawTexture.prototype, 'update');
+  const poses = (ship: ReturnType<typeof fixture>, time: number, rig: Partial<RigState> = {}) => {
+    sent.mockClear();
+    play(ship, () => rig as ReturnType<Scenario>, time, true);
+    return sent.mock.calls.length;
+  };
+  const ship = fixture(brig);
+  expect(poses(ship, 1)).toBe(1);
+  expect(poses(ship, 1.1)).toBe(0);
+  expect(poses(ship, 9, { sails: 'furled' })).toBe(0);
+  const changes: Partial<RigState>[] = [
+    { rudder: 0.4 },
+    { rudder: 0.4, apparentWindRelRad: 1.4 },
+    { netSide: 1 },
+    { netSide: -1 },
+    { skipper: look },
+    {},
+  ];
+  changes.forEach((rig, i) => {
+    expect(poses(ship, 10 + i, rig)).toBe(1);
+    expect(poses(ship, 10.5 + i, rig)).toBe(0);
+    const fresh = fixture(brig);
+    poses(fresh, 10.5 + i, rig);
+    // A stowed line has no thickness, wherever its nodes were left.
+    const drawn = ({ crew }: typeof ship) => {
+      const lines = 4 * CREW_TEXELS * (crew.hands.length + 1);
+      const rope = crew.hands.map((h) => (h.line.radius ? h.line.nodes : null));
+      return [crew.texels.slice(0, lines), rope];
+    };
+    expect(drawn(ship)).toEqual(drawn(fresh));
+  });
+  // A gust too small to see may wait, but slow changes still add up.
+  let moved = 0;
+  for (let i = 0; i < 100; i++) moved += poses(ship, 20 + i / 60, { apparentWindRelRad: 1 + i / 1000 });
+  expect(moved).toBeGreaterThan(3);
+  expect(moved).toBeLessThan(20);
+  sent.mockRestore();
+});
+
+it('poses a distant watch no more often in reduced motion', () => {
+  const sent = vi.spyOn(RawTexture.prototype, 'update');
+  const ship = fixture(brig);
+  for (let i = 0; i < 60; i++) play(ship, scenarios['under sail in a seaway']!, 10 + i / 60, true, 'simple');
+  expect(sent.mock.calls.length).toBeLessThanOrEqual(25);
+  sent.mockRestore();
 });
 
 it('swings the caulking mallet clear of the arm that holds the iron', () => {

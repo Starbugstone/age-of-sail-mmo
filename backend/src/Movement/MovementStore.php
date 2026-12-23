@@ -19,14 +19,21 @@ use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
  */
 final class MovementStore
 {
-    /** Most rows one roster read considers, from the (scene_id, lease_until_ms) index. */
+    /** Most ships one roster read returns. */
     public const CANDIDATE_LIMIT = 200;
+
+    /** Most live ships of a scene whose plans one read opens to find the near ones, longest lease first. */
+    public const SCAN_LIMIT = 1000;
 
     /**
      * A ship is never this far from the start of its stored plan: at most a minute of sailing,
      * under 35 m/s. A position box widened by it leaves distant plans undecoded in the database.
      */
     public const PLAN_REACH_M = 5000.0;
+
+    /** Live rows of a scene as m. The bound is taken from the (scene_id, lease_until_ms) index alone. Takes the scene and the time. */
+    private const LIVE = '(SELECT id FROM movement_actor WHERE scene_id = ? AND lease_until_ms > ?
+              ORDER BY lease_until_ms DESC LIMIT '.self::SCAN_LIMIT.') live JOIN movement_actor m ON m.id = live.id';
 
     /** Most expired guest rows one purge deletes, so a purge stays a short statement. */
     public const PURGE_LIMIT = 500;
@@ -173,8 +180,8 @@ final class MovementStore
         [$box, $bounds] = self::box($near, $radius);
         $rows = $this->db->fetchAllAssociative(
             'SELECT m.id, m.town_walk, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.refits, m.plan, COALESCE(c.name, u.display_name) AS display_name
-             FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id LEFT JOIN captain c ON c.id = m.captain_id
-             WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.$box.'
+             FROM '.self::LIVE.' LEFT JOIN user_account u ON u.id = m.user_id LEFT JOIN captain c ON c.id = m.captain_id
+             WHERE m.id <> ?'.$box.'
                AND (m.guest_key IS NULL OR COALESCE((SELECT s.value FROM game_setting s WHERE s.name = ?), ?) = \'1\')
              ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
             [$sceneId, $nowMs, $exceptActorId, ...$bounds, GameSettings::GUEST_PLAY, (string) (int) GameSettings::GUEST_PLAY_DEFAULT],
@@ -193,9 +200,9 @@ final class MovementStore
     }
 
     /**
-     * Read other plans without locking their rows. Bound the index scan before filtering
-     * out ships at the quay and guests who cannot obstruct a registered captain. Only plans
-     * that start within $radius plus PLAN_REACH_M of $near.
+     * Read other plans without locking their rows: at most CANDIDATE_LIMIT that start within
+     * $radius plus PLAN_REACH_M of $near. Ships at the quay, and guests who cannot obstruct a
+     * registered captain, are left out afterwards.
      *
      * @return \Generator<int, array{hullId:string,plan:Plan,until:int}>
      */
@@ -203,9 +210,9 @@ final class MovementStore
     {
         [$box, $bounds] = self::box($near, $radius);
         $rows = $this->db->iterateAssociative(
-            'SELECT hull_id, plan, lease_until_ms, town_walk IS NOT NULL AS docked, guest_key IS NOT NULL AS guest
-             FROM movement_actor m WHERE scene_id = ? AND lease_until_ms > ? AND id <> ?'.$box.'
-             ORDER BY lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
+            'SELECT m.hull_id, m.plan, m.lease_until_ms, m.town_walk IS NOT NULL AS docked, m.guest_key IS NOT NULL AS guest
+             FROM '.self::LIVE.' WHERE m.id <> ?'.$box.'
+             ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
             [$sceneId, $nowMs, $self, ...$bounds],
         );
         foreach ($rows as $row) {
@@ -216,7 +223,12 @@ final class MovementStore
         }
     }
 
-    /** @return array{string, list<float>} a condition on m.plan and its parameters */
+    /**
+     * The position is read out of the plan's JSON, which no index holds, so LIVE bounds how many
+     * plans this opens. The rows it keeps are limited by the caller.
+     *
+     * @return array{string, list<float>} a condition on m.plan and its parameters
+     */
     private static function box(Pose $near, float $radius): array
     {
         $reach = $radius + self::PLAN_REACH_M;
