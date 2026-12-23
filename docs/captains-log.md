@@ -69,7 +69,7 @@ The log row is always the **last** lock of a transaction, after the captain, shi
 
 ## On screen
 
-[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone. Its button sets a course when the step has a place. It follows the goal the captain chose, else the opening story, else the goal nearest its end. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
+[`CaptainLog.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/CaptainLog.vue) is the book and loads when first opened. [`QuestTracker.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/QuestTracker.vue) shows one goal and its next step under the small chart, or as one line on a phone and on the quay. Its button sets a course when the step has a place; ashore it opens the log, and a course set from there boards the ship first. It follows the goal the captain chose, else the opening story, else the goal nearest its end. [`LogMoment.vue`](../frontend/apps/ocean-lab/src/atlas/captainLog/LogMoment.vue) announces a goal, a title or a discovery for a few seconds over any window. It takes no focus and waits while guns are firing.
 
 ### Drawings
 

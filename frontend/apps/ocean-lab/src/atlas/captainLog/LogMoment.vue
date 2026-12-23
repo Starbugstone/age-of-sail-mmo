@@ -145,6 +145,12 @@ b small {
   fill: #5f2413;
   stroke: #5f2413;
 }
+/* Below the toolbar where there is one, so news never covers a button. */
+@media (min-width: 721px) and (min-height: 521px) {
+  .slip {
+    top: calc(var(--safe-top, 0px) + 74px);
+  }
+}
 @keyframes unroll {
   from {
     opacity: 0;

@@ -362,6 +362,7 @@ onBeforeUnmount(() => {
         </div>
       </header>
       <footer>
+        <slot name="goal" />
         <p v-if="failed" role="alert">
           Couldn’t load the harbour. <button type="button" @click="emit('returnAboard')">Return aboard</button>
         </p>

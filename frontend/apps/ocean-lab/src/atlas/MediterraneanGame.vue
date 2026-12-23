@@ -525,6 +525,11 @@ async function plot(p: Vec2, append = false) {
   if (docked.value) undock();
   await game?.plot(p, append);
 }
+/** The log can be read on the quay too, and a course from there boards the ship first. */
+function sailFor(p: Vec2) {
+  if (ashore.value) board();
+  return plot(p);
+}
 const hideHint = ref(false);
 let hintTimer = 0;
 function key(e: KeyboardEvent) {
@@ -806,6 +811,7 @@ onBeforeUnmount(() => {
       :quality="quality === 'auto' ? recommendation : quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
+      :blocked="logOpen"
       @board="board"
       @cargo="cargo"
       @refit="game.refit"
@@ -813,7 +819,11 @@ onBeforeUnmount(() => {
       @move="game.walk"
       @dress="dress"
       @mute="changeSound({ muted: !sound.muted })"
-    />
+    >
+      <template #goal>
+        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog" />
+      </template>
+    </ShoreVisit>
     <template v-else-if="!chart && !hide">
       <div v-if="menu" class="dismiss" aria-hidden="true" @click="closeMenu"></div>
       <MobileTools
@@ -1042,20 +1052,6 @@ onBeforeUnmount(() => {
         @close="bookOpen = false"
         @show="compareCourse"
         @moves="((bookOpen = false), (movesOpen = true))"
-      />
-      <CaptainLog
-        v-if="logOpen"
-        :log="logged"
-        :ship="ship"
-        :goal="quest"
-        :online="services"
-        :name="identity?.kind === 'captain' ? identity.displayName : undefined"
-        :loaded="logLoaded"
-        :failure="logFailure"
-        @close="logOpen = false"
-        @choose="captainLog.choose"
-        @course="plot"
-        @retry="captainLog.fetchLog"
       />
       <SeaInventory
         v-if="inventoryOpen"
@@ -1401,6 +1397,20 @@ onBeforeUnmount(() => {
       @plot="plot"
       @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="cargo"
+    />
+    <CaptainLog
+      v-if="logOpen && ship"
+      :log="logged"
+      :ship="ship"
+      :goal="quest"
+      :online="services"
+      :name="identity?.kind === 'captain' ? identity.displayName : undefined"
+      :loaded="logLoaded"
+      :failure="logFailure"
+      @close="logOpen = false"
+      @choose="captainLog.choose"
+      @course="sailFor"
+      @retry="captainLog.fetchLog"
     />
     <LogMoment v-if="logNews[0] && !combatHud && !hide" :moment="logNews[0]" @told="captainLog.told" />
     <FleetStanding

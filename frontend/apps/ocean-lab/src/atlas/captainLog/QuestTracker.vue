@@ -1,12 +1,12 @@
 <script setup lang="ts">
-/** The goal in hand and its next step, under the small chart or, on a phone, as one line over the sea. */
+/** The goal in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
 import { computed, shallowRef, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { portRange } from '../portSearch';
 import { nextStep, progress, type Bearings, type Step } from './logGuide';
 import { paths, type Goal, type LogState } from './logRules';
 
-const props = defineProps<{ goal: Goal; log: LogState; ship: Bearings; compact: boolean }>();
+const props = defineProps<{ goal: Goal; log: LogState; ship: Bearings; compact?: boolean; ashore?: boolean }>();
 const emit = defineEmits<{ open: []; course: [to: Vec2] }>();
 const step = shallowRef<Step>(nextStep(props.goal, props.log, props.ship));
 let writtenAt = props.ship.utcMs;
@@ -27,13 +27,19 @@ const path = computed(() => paths.find((p) => p.id === props.goal.path)!.name);
 const count = (value: number) => (props.goal.measure.endsWith('Minor') ? Math.floor(value / 100) : value);
 /** One tap does the next useful thing: a course when there is somewhere to go, else the log. */
 function act() {
-  if (step.value.place) emit('course', step.value.place.at);
+  if (step.value.place && !props.ashore) emit('course', step.value.place.at);
   else emit('open');
 }
 </script>
 
 <template>
-  <section v-if="compact" class="pill" aria-label="Current goal" data-testid="quest-tracker">
+  <section
+    v-if="compact || ashore"
+    class="pill"
+    :class="{ ashore }"
+    aria-label="Current goal"
+    data-testid="quest-tracker"
+  >
     <button type="button" class="book" aria-label="Captain’s log" aria-haspopup="dialog" @click="emit('open')">
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path
@@ -44,12 +50,12 @@ function act() {
     <button
       type="button"
       class="next"
-      :aria-label="goal.title + '. ' + step.text + (step.place ? ' Set course.' : '')"
+      :aria-label="goal.title + '. ' + step.text + (step.place && !ashore ? ' Set course.' : '')"
       @click="act"
     >
       <strong>{{ goal.title }}</strong>
       <span
-        ><template v-if="step.place">{{ step.place.name }} · {{ portRange(step.place.range) }}</template
+        ><template v-if="step.place && !ashore">{{ step.place.name }} · {{ portRange(step.place.range) }}</template
         ><template v-else>{{ step.text }}</template></span
       >
     </button>
@@ -196,5 +202,11 @@ p {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.ashore {
+  max-width: min(27rem, 100%);
+}
+.ashore .next span {
+  white-space: normal;
 }
 </style>
