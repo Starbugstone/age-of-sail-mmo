@@ -4,6 +4,7 @@ import type { StandardMaterial } from '@babylonjs/core/Materials/standardMateria
 import { RawTexture2DArray } from '@babylonjs/core/Materials/Textures/rawTexture2DArray';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { UniformBuffer } from '@babylonjs/core/Materials/uniformBuffer';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import type { QualityPreset } from '@aos/contracts';
 import type { FacadeLayers, FacadeRequest } from './facade.worker';
@@ -96,15 +97,17 @@ export interface TownLight {
   /** Moves the flags. Left out, they hang still. */
   readonly timeSec?: number;
   readonly environment?: { readonly timeOfDayHours: number };
+  /** Towards the sun, and how much of it reaches the walls. Left out, no wall is in the shade. */
+  readonly lightDirection?: Vector3;
+  readonly directDaylight?: number;
 }
 
 const glsl = {
   definitions: `
-    varying vec3 bayUV;
+    varying vec4 bayUV;
     uniform highp sampler2DArray facadePaint;
     uniform highp sampler2DArray facadeLights;
     vec3 facadeGlow;
-    float facadeFoot;
     float bayHash(vec2 p){
       vec3 q=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
       q+=dot(q,q.yzx+33.33);
@@ -157,9 +160,11 @@ const glsl = {
       }
     }
     // Lanterns and open doors warm the foot of every wall along the street.
-    facadeFoot=clamp(1.-.07*street,0.,1.);
-    facadeFoot*=facadeFoot;
-    facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*facadeFoot;
+    float foot=clamp(1.-.07*street,0.,1.);
+    foot*=foot;
+    facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*foot;
+    // By day a wall in the shade is warm at its foot, from the paving, and cool above, from the sky.
+    baseColor.rgb*=1.+bayUV.w*mix(vec3(-.10,-.03,.09),vec3(.13,.04,-.06),foot);
   `,
 };
 
@@ -177,13 +182,16 @@ export class Facades extends MaterialPluginBase {
   }
   override getUniforms() {
     return {
-      ubo: [{ name: 'facadeNight', size: 4, type: 'vec4' }],
-      vertex: 'uniform vec4 facadeNight;',
+      ubo: [
+        { name: 'facadeNight', size: 4, type: 'vec4' },
+        { name: 'facadeSun', size: 4, type: 'vec4' },
+      ],
+      vertex: 'uniform vec4 facadeNight; uniform vec4 facadeSun;',
       fragment: 'uniform vec4 facadeNight;',
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
-    const { lampLevel, environment, timeSec = 0 } = this.light;
+    const { lampLevel, environment, lightDirection: sun, directDaylight = 0, timeSec = 0 } = this.light;
     buffer.updateFloat4(
       'facadeNight',
       lampLevel,
@@ -191,28 +199,27 @@ export class Facades extends MaterialPluginBase {
       this.pictures.ready,
       timeSec,
     );
+    buffer.updateFloat4('facadeSun', sun?.x ?? 0, sun?.y ?? 0, sun?.z ?? 0, directDaylight);
     buffer.setTexture('facadePaint', this.pictures.paint);
     buffer.setTexture('facadeLights', this.pictures.lights);
   }
   override getCustomCode(stage: string): Record<string, string> {
     if (stage === 'vertex')
       return {
-        CUSTOM_VERTEX_DEFINITIONS: 'varying vec3 bayUV;',
+        CUSTOM_VERTEX_DEFINITIONS: 'varying vec4 bayUV;',
         CUSTOM_VERTEX_UPDATE_POSITION: `
         // The standard shader drops the alpha of a vertex colour.
-        bayUV=vec3(uvUpdated,color.a*255.);
+        bayUV=vec4(uvUpdated,color.a*255.,0.);
         // The brush marks of the limewash keep their own scale, so no two bays share them.
         if(color.a<.5) uvUpdated*=.61;
         else if(abs(color.a*255.-142.)<.5)
           positionUpdated+=normal*uv.x*.42*sin(facadeNight.w*4.6-uv.x*9.+dot(position.xz,vec2(.13,.17)));`,
+        CUSTOM_VERTEX_UPDATE_WORLDPOS: 'bayUV.w=facadeSun.w*clamp(1.-1.7*dot(vNormalW,facadeSun.xyz),0.,1.);',
       };
     return {
       CUSTOM_FRAGMENT_DEFINITIONS: glsl.definitions,
       CUSTOM_FRAGMENT_UPDATE_DIFFUSE: glsl.diffuse,
-      // By day a wall in the shade is warm at its foot, from the paving, and cool above, from the sky.
-      CUSTOM_FRAGMENT_BEFORE_FOG: `
-      color.rgb+=facadeGlow+baseColor.rgb*vEmissiveColor.r*clamp(1.7-1.7*diffuseBase.g,0.,1.)
-        *mix(vec3(-.32,-.09,.26),vec3(.42,.12,-.18),facadeFoot);`,
+      CUSTOM_FRAGMENT_BEFORE_FOG: 'color.rgb+=facadeGlow;',
     };
   }
 }
