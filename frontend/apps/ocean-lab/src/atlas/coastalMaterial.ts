@@ -69,8 +69,8 @@ const tintName = (key: string) => 'land' + key[0]!.toUpperCase() + key.slice(1);
 
 /**
  * The rock face. One sheet of beds and joints is projected along the chart axis that the face
- * looks down, at two sizes: ledges as tall as a mast and the blocks inside them. The seam
- * between the two projections follows the broken ground, so neither sheet is stretched or
+ * looks down, or from above on a level shelf, at two sizes: ledges as tall as a mast and the
+ * blocks inside them. The seam between the projections follows the broken ground, so neither sheet is stretched or
  * blended. Height drives the beds, so they run level round a headland.
  */
 const rockFace = `
@@ -81,14 +81,16 @@ float strata(float y){ float i=floor(y),f=y-i; return mix(grade(i),grade(i+1.),f
 Rock rockFace(vec2 p,float altitude,vec3 right,vec3 down,vec3 n,vec4 broad,float wander,float close){
   float across=n.x*n.x/max(.0001,n.x*n.x+n.z*n.z);
   bool east=across+.5*(wander-.5)>.5;
+  bool shelf=n.y+.12*(wander-.5)>.87;
+  if(shelf) east=false;
   float along=east?p.y:p.x;
   float dip=9.*p.x-14.*p.y;
-  vec2 big=vec2(along*41.,altitude/152.+dip)+.028*broad.gb;
-  vec2 bigX=vec2((east?right.y:right.x)*41.,right.z/152.),bigY=vec2((east?down.y:down.x)*41.,down.z/152.);
+  vec2 big=vec2(along*41.,shelf?p.y*54.:altitude/152.+dip)+.028*broad.gb;
+  vec2 bigX=vec2((east?right.y:right.x)*41.,shelf?right.y*54.:right.z/152.),bigY=vec2((east?down.y:down.x)*41.,shelf?down.y*54.:down.z/152.);
   vec4 ledges=textureGrad(cliff,big,bigX,bigY);
   vec4 blocks=vec4(.6,.86,.5,.5);
   if(close>.01){
-    vec2 small=vec2(along*211.,altitude/31.+5.*dip)+.05*broad.gb+.31*floor(4.*ledges.r);
+    vec2 small=vec2(along*211.,shelf?p.y*264.:altitude/31.+5.*dip)+.05*broad.gb+.31*floor(4.*ledges.r);
     blocks=mix(blocks,textureGrad(cliff,small,bigX*vec2(211./41.,152./31.),bigY*vec2(211./41.,152./31.)),close);
   }
   Rock rock;
@@ -105,7 +107,7 @@ Rock rockFace(vec2 p,float altitude,vec3 right,vec3 down,vec3 n,vec4 broad,float
   vec2 relief=1.5*(ledges.ba-.5)+1.75*(blocks.ba-.5);
   vec3 side=east?vec3(0.,0.,1.):vec3(1.,0.,0.);
   side=normalize(side-n*dot(side,n));
-  vec3 up=normalize(vec3(0.,1.,0.)-n*n.y+vec3(0.,.001,0.));
+  vec3 up=shelf?vec3(0.,0.,1.):normalize(vec3(0.,1.,0.)-n*n.y+vec3(0.,.001,0.));
   rock.normal=normalize(n-side*relief.x-up*relief.y);
   return rock;
 }
@@ -304,7 +306,7 @@ class Ground extends MaterialPluginBase {
         // between them and a ragged edge.
         float crowns=.62*stroke.g+.5*mottle.g+.3*(fine-.5);
         float canopy=smoothstep(.27,.46,woods*1.05+.6*(crowns-.56));
-        vec3 leaf=mix(landWood.rgb*.52,landWood.rgb*1.38+vec3(.03,.035,0.),smoothstep(.36,.74,crowns));
+        vec3 leaf=mix(landWood.rgb*.52,landWood.rgb*1.24+vec3(.035,.03,.005),smoothstep(.36,.74,crowns));
         leaf=mix(leaf,leaf*vec3(1.22,1.1,.82),smoothstep(.45,.75,wash.b));
         meadow=mix(meadow,leaf,canopy);
 
@@ -358,12 +360,12 @@ class Ground extends MaterialPluginBase {
         // interpolated chart distance and the last dry post disagree.
         float stony=max(max(talus,swept),1.-smoothstep(.87,.982,n.y+.16*broken));
         float tide=altitude+.12*wrack+.9*(rock.light-.8);
-        float damp=(1.-smoothstep(.16,1.02+2.1*stony,tide))*(1.-smoothstep(5.,14.,shore));
+        float damp=(1.-smoothstep(.16,1.02+1.2*stony,tide))*(1.-smoothstep(5.,14.,shore));
         earth=mix(earth,face,damp*stony*(1.-wear)*.8);
         // Bleached and salted above the swell, black with lichen in it, weed at its foot.
         float salt=stony*smoothstep(1.6,3.,tide)*(1.-smoothstep(3.2,6.5,tide))*(1.-smoothstep(6.,20.,shore));
         earth=mix(earth,landPale.rgb*(.5+.6*rock.light),.28*salt);
-        earth*=mix(vec3(1.),mix(vec3(.30,.345,.36),vec3(.62,.60,.54),sand*(1.-stony)),damp);
+        earth*=mix(vec3(1.),mix(vec3(.40,.43,.43),vec3(.62,.60,.54),sand*(1.-stony)),damp);
         float weed=stony*(1.-smoothstep(.15,.95,tide+.5*(fine-.5)))*(1.-smoothstep(6.,14.,shore));
         earth=mix(earth,mix(vec3(.10,.115,.045),vec3(.23,.235,.085),fine),.72*weed);
         vec2 contactUV=landUV.zw;

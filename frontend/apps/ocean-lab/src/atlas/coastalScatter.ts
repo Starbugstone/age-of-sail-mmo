@@ -194,8 +194,7 @@ export function scatter(parent: Mesh, terrain: Terrain, materials: ReturnType<ty
     shape.indices = crags.indices;
     shape.applyToMesh(cliffs);
     cliffs.setVerticesData('sink', crags.sink, false, 1);
-    // Every crag carries its own light. The skyline of the hill behind belongs to the hill.
-    cliffs.setVerticesData('ridge', new Float32Array(4 * crags.sink.length), false, 4);
+    cliffs.setVerticesData('ridge', crags.sky, false, 4);
     cliffs.isPickable = false;
     cliffs.parent = parent;
     cliffs.material = materials.land;

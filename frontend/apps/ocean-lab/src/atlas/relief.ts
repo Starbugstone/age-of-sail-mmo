@@ -441,6 +441,13 @@ export function relief(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Eleva
       if (y > 0.8) cover.tree(dx, y, dz, t.size, t.seed);
     }
 
+  // A crag loses the sun with the hillside it stands on.
+  const cragSky = new Float32Array(4 * rocks.sink.length);
+  for (let n = 0; n < rocks.sink.length; n++) {
+    const k = 4 * post(rocks.positions[3 * n]!, rocks.positions[3 * n + 2]!);
+    cragSky.set(sky.subarray(k, k + 4), 4 * n);
+  }
+
   const faces = new Uint32Array(triangles.length);
   let length = 0;
   for (let i = 0; i < triangles.length; i += 3) {
@@ -460,7 +467,7 @@ export function relief(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Eleva
     colors,
     sky,
     indices: faces.subarray(0, length),
-    crags: rocks,
+    crags: { ...rocks, sky: cragSky },
     ...cover.finish(),
   };
 }
