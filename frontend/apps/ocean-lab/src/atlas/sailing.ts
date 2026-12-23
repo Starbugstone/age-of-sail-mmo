@@ -474,6 +474,7 @@ export async function sail(
         sampler: ocean.sampler,
         pulses,
         battle: fight?.battle,
+        deck: () => fight?.deck(),
         sun: () => sun,
         quality,
         origin,

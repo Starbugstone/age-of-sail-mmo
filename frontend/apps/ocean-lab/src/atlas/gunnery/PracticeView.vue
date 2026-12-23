@@ -226,6 +226,7 @@ onBeforeUnmount(() => {
         {{ status?.mark.name }} · {{ status?.mark.distanceM }} m
       </div>
     </div>
+    <div v-if="!ready" class="curtain"></div>
     <div v-if="error" class="panel stage" role="alert">{{ error }}<button @click="leave">Leave</button></div>
     <div v-else-if="!ready" class="panel stage" role="status">Preparing {{ guns ? 'the range' : 'the sea' }}…</div>
     <template v-else-if="!hidden">
