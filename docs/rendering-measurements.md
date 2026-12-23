@@ -4,6 +4,27 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## The towns on foot on 23 December 2026
+
+Demo builds of `develop` at `0318937c` (before) and `7ff5f5b0` (after), headless Edge on the Windows workstation, i7-10750H, Intel UHD and GeForce RTX 2060. Venice by day at the berth, five seconds per view, in the order before, after, after, before. Each cell gives the two runs.
+
+| GPU, preset and size | View | GPU p50 before, ms | GPU p50 after, ms |
+| --- | --- | --- | --- |
+| Intel, Low, 1280 × 720 | Town | 7.67 / 7.40 | 7.40 / 7.49 |
+| Intel, Low, 1280 × 720 | Sea | 7.20 / 6.98 | 6.97 / 7.17 |
+| Intel, Medium, 1920 × 1080 | Town | 19.62 / 20.01 | 21.30 / 21.35 |
+| Intel, Medium, 1920 × 1080 | Sea | 20.42 / 20.01 | 21.07 / 21.08 |
+| RTX, High, 1920 × 1080 | Town | 2.02 / 3.01 | 2.24 / 3.32 |
+| RTX, High, 1920 × 1080 | Sea | 1.59 / 2.24 | 1.73 / 2.31 |
+
+Low costs what it did. Medium on Intel costs about 1.5 ms more in town and 0.9 ms more towards the sea, and we have not found which part. Taking the worn stone and plaster off Medium gave back only about 0.4 ms in town. The RTX changed clock speed between the runs.
+
+| GPU and preset | Click to quay before, ms | Click to quay after, ms | Longest frame before, ms | Longest frame after, ms |
+| --- | --- | --- | --- | --- |
+| Intel, Low | 2500 / 1751 | 2085 / 1970 | 430 / 152 | 125 / 158 |
+| Intel, Medium | 2383 / 2226 | 2296 / 2246 | 486 / 174 | 181 / 118 |
+| RTX, High | 2309 / 2538 | 2519 / 3415 | 312 / 139 | 215 / 201 |
+
 ## Sound and life at sea on 23 December 2026
 
 Production demo builds of `57fb1032` (before) and `d03c3ee3` (after), headless Edge on the same workstation, DPR 1, under sail off Venice. One pass each, before first, with 6 seconds measured after a 12-second warm-up. Medians, in milliseconds.
