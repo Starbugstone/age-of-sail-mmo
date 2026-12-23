@@ -320,6 +320,8 @@ export async function sail(
   decodeOffThread(engine);
   let quality = ui.graphics(engine.getGlInfo().renderer || '');
   const scene = new Scene(engine);
+  // The helm reads the pointer itself.
+  scene.detachControl();
   const origin = { ...start.pos };
   const localWorld: WorldQuery = {
     get bounds() {
