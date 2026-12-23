@@ -67,4 +67,6 @@ const scroll = await until('the ornaments', () => book.querySelector('[data-orna
 scroll.click();
 await until('the ornament worn', () => scroll.getAttribute('aria-pressed') === 'true');
 out.dress = read('maestrale.captain.story.v1').dress;
+// SwiftShader can still show the tavern without the log at this point.
+await new Promise((r) => setTimeout(r, 10_000));
 return out;
