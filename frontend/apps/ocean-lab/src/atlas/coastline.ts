@@ -1,5 +1,5 @@
 import { coastalAir, coastalMaterials } from './coastalMaterial';
-import { paintFacades, type TownLight } from './facadeMaterial';
+import { paintFacades, setFacadeQuality, type TownLight } from './facadeMaterial';
 import { scatter } from './coastalScatter';
 import { townLife } from './townLifeMaterial';
 import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.worker';
@@ -250,6 +250,7 @@ export function createCoastline(
     setQuality(q: QualityPreset) {
       quality = q;
       materials.setQuality(q);
+      setFacadeQuality(scene, q);
       setScatter?.(q);
       setDensity?.(q);
     },

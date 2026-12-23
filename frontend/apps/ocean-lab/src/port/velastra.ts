@@ -129,7 +129,7 @@ export async function buildVelastra(
   mat.backFaceCulling = false;
   mat.twoSidedLighting = true;
   if (harbour) {
-    paintFacades(scene, mat, sky, 'high');
+    paintFacades(scene, mat, sky, quality);
     streetLight(mat, sky, true, quality === 'high');
   }
   const glow = harbour && lanterns(scene, town.sites);

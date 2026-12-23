@@ -16,19 +16,16 @@ const facadeTexels = { low: 64, medium: 128, high: 128 } as const;
 
 const pictures = new WeakMap<Scene, ReturnType<typeof openPictures>>();
 
-function openPictures(scene: Scene, tile: number) {
-  const array = (data: Uint8Array, size: number, depth: number, format: number, mips: boolean) => {
-    const texture = new RawTexture2DArray(
-      data,
-      size,
-      size,
-      depth,
-      format,
-      scene,
-      mips,
-      false,
-      !mips ? Texture.NEAREST_SAMPLINGMODE : tile > 64 ? Texture.TRILINEAR_SAMPLINGMODE : Texture.BILINEAR_SAMPLINGMODE,
-    );
+function openPictures(scene: Scene) {
+  const array = (
+    data: Uint8Array,
+    size: number,
+    depth: number,
+    format: number,
+    mips: boolean,
+    filter: number = Texture.NEAREST_SAMPLINGMODE,
+  ) => {
+    const texture = new RawTexture2DArray(data, size, size, depth, format, scene, mips, false, filter);
     texture.wrapU = texture.wrapV = Texture.WRAP_ADDRESSMODE;
     return texture;
   };
@@ -38,33 +35,53 @@ function openPictures(scene: Scene, tile: number) {
     paint: array(new Uint8Array(4), 1, 1, Constants.TEXTUREFORMAT_RGBA, false),
     lights: array(new Uint8Array(1), 1, 1, Constants.TEXTUREFORMAT_R, false),
   };
-  scene.addPendingData(held);
-  const worker = new Worker(new URL('./facade.worker.ts', import.meta.url), { type: 'module' });
-  worker.onmessage = ({ data }: MessageEvent<FacadeLayers | null>) => {
-    worker.terminate();
-    if (scene.isDisposed) return;
+  let wanted = 0;
+  let worker: Worker | undefined;
+  function stop() {
+    worker?.terminate();
+    worker = undefined;
     scene.removePendingData(held);
-    if (!data) return;
-    held.paint.dispose();
-    held.lights.dispose();
-    held.paint = array(data.paint, data.tile, 256, Constants.TEXTUREFORMAT_RGBA, true);
-    held.paint.anisotropicFilteringLevel = tile > 64 ? 4 : 1;
-    held.lights = array(data.lights, data.tile / 2, 256, Constants.TEXTUREFORMAT_R, true);
-    held.ready = 1;
-  };
-  const assets = import.meta.env.BASE_URL + 'assets/world/';
-  const request: FacadeRequest = {
-    paint: new URL(assets + 'facades.webp', location.href).href,
-    lights: new URL(assets + 'facade-lights.webp', location.href).href,
-    tile,
-  };
-  worker.postMessage(request);
+  }
+  /** Fetches the pictures at this size. The ones on the walls stay up until the new ones are here. */
+  function load(tile: number) {
+    if (tile === wanted) return;
+    stop();
+    wanted = tile;
+    scene.addPendingData(held);
+    worker = new Worker(new URL('./facade.worker.ts', import.meta.url), { type: 'module' });
+    worker.onerror = () => {
+      stop();
+      // The next town or change of preset asks again.
+      wanted = 0;
+    };
+    worker.onmessage = ({ data }: MessageEvent<FacadeLayers | null>) => {
+      stop();
+      if (!data) {
+        wanted = 0;
+        return;
+      }
+      const filter = tile > 64 ? Texture.TRILINEAR_SAMPLINGMODE : Texture.BILINEAR_SAMPLINGMODE;
+      held.paint.dispose();
+      held.lights.dispose();
+      held.paint = array(data.paint, data.tile, 256, Constants.TEXTUREFORMAT_RGBA, true, filter);
+      held.paint.anisotropicFilteringLevel = tile > 64 ? 4 : 1;
+      held.lights = array(data.lights, data.tile / 2, 256, Constants.TEXTUREFORMAT_R, true, filter);
+      held.ready = 1;
+    };
+    const assets = import.meta.env.BASE_URL + 'assets/world/';
+    const request: FacadeRequest = {
+      paint: new URL(assets + 'facades.webp', location.href).href,
+      lights: new URL(assets + 'facade-lights.webp', location.href).href,
+      tile,
+    };
+    worker.postMessage(request);
+  }
   scene.onDisposeObservable.addOnce(() => {
-    worker.terminate();
+    stop();
     held.paint.dispose();
     held.lights.dispose();
   });
-  return held;
+  return Object.assign(held, { load });
 }
 
 /** How many of the windows of a waking town show a lamp: nearly all at nightfall, few
@@ -222,8 +239,13 @@ export const torchlight = (material: StandardMaterial, light: TownLight) => new 
 /** Paint the houses of a town. Call before the material is first drawn. The walls stay
  * plain until the pictures arrive. */
 export function paintFacades(scene: Scene, material: StandardMaterial, light: TownLight, quality: QualityPreset) {
-  const texels = facadeTexels[quality];
   let held = pictures.get(scene);
-  if (!held) pictures.set(scene, (held = openPictures(scene, texels)));
+  if (!held) pictures.set(scene, (held = openPictures(scene)));
+  held.load(facadeTexels[quality]);
   return new Facades(material, light, held);
+}
+
+/** Change the size of the pictures already on the walls. */
+export function setFacadeQuality(scene: Scene, quality: QualityPreset) {
+  pictures.get(scene)?.load(facadeTexels[quality]);
 }

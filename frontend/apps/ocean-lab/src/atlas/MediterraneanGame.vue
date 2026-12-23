@@ -39,13 +39,13 @@ import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
 import { quayAdvice, type HelmActionKind } from './helmActions';
 import { useSeaFlow } from './useSeaFlow';
-import { useVeil } from './useVeil';
+import { inTime, useVeil } from './useVeil';
 import VoyageHint from './VoyageHint.vue';
 import { boundFor, remainingM } from './bound';
 import { learnPrices } from './soloBook';
 import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
-const loadShore = () => import('./ShoreVisit.vue');
+const loadShore = () => twice(() => import('./ShoreVisit.vue'));
 const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const WorldAtlas = defineAsyncComponent(() => import('./WorldAtlas.vue'));
@@ -77,7 +77,7 @@ import QuestTracker from './captainLog/QuestTracker.vue';
 import LogMoment from './captainLog/LogMoment.vue';
 import { coordinates, draw, prepareChart, type Town } from './chart';
 import { distance } from './geography';
-import { loadLater } from './later';
+import { loadLater, twice } from './later';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
@@ -526,25 +526,38 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
       docking.value = false;
     }
   }
+  const moored = docked.value;
   const goAshore = () => {
+    if (docked.value !== moored) return;
     ashore.value = { town: place, preview, bookChange, market };
     game?.visit(online && docked.value?.id === place.id ? place.id : undefined);
     game?.walk(berth);
   };
-  if (!market) {
-    // The sea drifts closer until the quay is drawn over it, so that nothing goes dark on the way.
-    approach?.cancel();
-    const drift = matchMedia('(prefers-reduced-motion: reduce)').matches
+  docking.value = true;
+  approach?.cancel();
+  // The sea drifts closer until the quay is drawn over it, so that nothing goes dark on the way.
+  const drift =
+    market || matchMedia('(prefers-reduced-motion: reduce)').matches
       ? undefined
       : canvas.animate([{ transform: 'none' }, { transform: 'scale(1.16)' }], {
           duration: 9000,
           easing: 'cubic-bezier(.2,.5,.5,1)',
           fill: 'forwards',
         });
-    approach = drift;
-    townShown = () => setTimeout(() => drift?.cancel(), 700);
+  approach = drift;
+  townShown = () => setTimeout(() => drift?.cancel(), 700);
+  try {
+    await inTime(loadShore());
+    goAshore();
+    if (!ashore.value) drift?.cancel();
+  } catch {
+    // She keeps her berth, so the same button tries again.
+    drift?.cancel();
+    dockError.value = 'The town did not load. Check the connection and try again.';
+    menu.value = compact.value;
+  } finally {
+    docking.value = false;
   }
-  goAshore();
 }
 /** Dock at the nearest outpost and open the boat's errand. The ship stays on the water where she stopped. */
 async function lieOff() {
