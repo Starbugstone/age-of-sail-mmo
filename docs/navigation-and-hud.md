@@ -2,6 +2,37 @@
 
 How the captain steers, plans a route and reads the ship: the compass, minimap and chart, waypoints and the pilot, the camera, the phone layout and the sound mix. The sailing rules behind the pilot are in [wind physics](wind-physics.md#9-tacking-navigation-and-waypoints). Instruments, waypoint estimates and coastal routing specific to the Mediterranean are in [the Mediterranean atlas](mediterranean.md#sailing-instruments-and-settings). The code lives in `@aos/ui` and the [client](client.md).
 
+## The look
+
+Lacquered wood, brass and ink on aged paper, on every screen. [`theme.css`](../frontend/packages/ui/src/theme.css) in `@aos/ui` holds the whole design, and a screen takes it by class.
+
+| Class | Use |
+| --- | --- |
+| `.m-window` | A dialog: wood panel, brass double frame, header, buttons, inputs and focus rings. It has no specificity, so any rule of the screen itself wins. |
+| `.m-paper` | A reading surface. It sets the same tokens to their ink values, so whatever stands on it changes colour with it. |
+| `.m-sheet` | The paper page inside a window |
+| `.m-button`, `.m-primary` | A button outside a window, and the one main action in gold. A purchase or sale is wax red. |
+| `.m-key` | A key hint |
+
+- **Tokens.** `--m-*`. `--m-panel`, `--m-gold`, `--m-raised` and `--m-wax-face` are images: use them in `background` only. Every text colour reaches AA on its own surface.
+- **Fonts.** Libre Caslon Text for titles, Alegreya Sans for text, served from `assets/ui`. The two weights the first screen needs are preloaded. Figures line up by default.
+- **Icons.** `UiIcon` draws one of the named paths in `icons.ts` in the text colour. `ActionSlot` is a square button with an icon, a name, a key and up to two badges. `HelpNote` keeps an explanation behind a **?**.
+- **Motion.** Under 200 ms, on opacity and transform only, and off with reduced motion. Nothing blurs the sea behind a panel: it costs a full-screen pass on each frame.
+- **Loading.** The splash is in `index.html`, so it shows before the script arrives, and `LoadingScreen.vue` takes it over. The bar follows time, not downloads.
+
+[Sources and licences](provenance/interface.md)
+
+## The HUD on a wide screen
+
+- **Top left.** `CaptainPlate.vue`: portrait, name, hull, hold and sail, and what the crew is doing (`crewWatch.ts`). The game has no crew numbers, so it shows none.
+- **Top right.** The fleet's side and purse, then the round chart with the nearest place under it. `#quest-slot` below it is an empty 250-pixel column for a quest tracker: teleport into it.
+- **Bottom.** The compass, the helm, and the action bar. Other screens join the bar through the default slot of `SeaToolbar.vue` with an `ActionSlot` of their own. `icons.ts` has a `log` icon for the captain's log.
+- **Middle.** The one thing to do now, such as **Dock at Venice**, is a gold button above the helm. **E** presses it.
+- **Chosen ship.** `TargetFrame.vue` shows the ship picked in **Ships**: side, trade, range, speed, **Signals** and **Shadow**.
+- **News.** `SeaBanner.vue` announces a landfall with the town's motto (`townMottos.json`), a first sighting, and what a call in port did to the purse. `announcements.ts` decides when.
+
+At 960 CSS pixels and below the compass moves up under the captain and the action bar becomes a column.
+
 ## Leaving the berth
 
 In solo play **Dock** appears as soon as the pilot has furled, slowed below 1 kn and come within 40 m of her last mark, and docking ends the course. Online it waits until the server has ended the voyage. A waypoint or active route planned at the berth takes effect on **Undock**. Without an order the ship stays furled. See the [departure test](gameplay-demo.md#planning-before-undocking).
@@ -85,7 +116,7 @@ The game sets the mix before the first gesture starts Web Audio. A slider previe
 
 The rules above describe the island fixture. The Mediterranean game follows the same layout principles with its own components in `frontend/apps/ocean-lab/src/atlas`.
 
-- `SeaToolbar.vue` holds **Menu**, **Cargo** (I), **Ships** (N) and **Market book** (B). `HelmKeys.vue` lists every key in the menu.
+- `SeaToolbar.vue` holds **Cargo** (I), **Ships** (N), **Market book** (B) and **Menu**. `HelmKeys.vue` lists every key in the menu.
 - `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change. An [outpost](economy.md#outpost-provisions) in reach adds its own dock button after the town's, and gets the same advice when no town is near.
 - The chart's side panel reads from top to bottom: the course (`CourseCard.vue`), the place chosen, then the ports or the pins.
 - `ChartLayers.vue` chooses what the chart draws: pins, known markets, food shortages, fishing grounds, villages, shore sites, and lights and landmarks. `sights.ts` places the landmark marks: from a 700 km view inwards, beside a port's name and never on it, lighthouses first, with their own names from 90 km. Coloured price marks always carry a text age in the lists.
