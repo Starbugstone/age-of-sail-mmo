@@ -638,6 +638,32 @@ final class MovementTest extends WebCase
         self::assertTrue(self::arr($roster[0])['away']);
     }
 
+    public function testARosterReadOpensABoundedNumberOfPlans(): void
+    {
+        $me = $this->user('Grace O’Malley');
+        $near = $this->user('Rachel Wall');
+        $this->seed($me, 3000, -3000, self::T0 + 35000);
+        $this->seed($near, 3100, -3000, self::T0 + 35000);
+        // Ships far off with longer leases come first in the scan. Copies of one row need no accounts.
+        $copy = fn (int $from, int $to): int|string => $this->db()->executeStatement(
+            "INSERT INTO movement_actor (guest_key, guest_label, scene_id, hull_id, join_id, load_permille, epoch, revision, intent_seq, intent, plan, plan_end_ms, lease_until_ms, lease_renewed_ms, updated_at_ms)
+             SELECT MD5(seq), 'Guest', scene_id, hull_id, '', 0, 1, 1, 0, intent, JSON_SET(plan, '$.start.x', 200000), plan_end_ms, ? + seq, lease_renewed_ms, updated_at_ms
+             FROM movement_actor JOIN seq_{$from}_to_{$to} WHERE id = ?",
+            [self::T0 + 40000, $this->actorId($near)],
+        );
+        /** @var MovementStore $store */
+        $store = static::getContainer()->get(MovementStore::class);
+        $found = fn (): array => [
+            array_column($store->liveInScene('sea:mediterranean', self::T0, $this->actorId($me), new Pose(3000, -3000, 0, 0), 1000), 'actorId'),
+            \count(iterator_to_array($store->contactPlans('sea:mediterranean', self::T0, $this->actorId($me), false, new Pose(3000, -3000, 0, 0), 1000), false)),
+        ];
+
+        $copy(1, MovementStore::CANDIDATE_LIMIT + 1);
+        self::assertSame([[$this->actorId($near)], 1], $found(), 'Distant ships take no place on the roster.');
+        $copy(MovementStore::CANDIDATE_LIMIT + 2, MovementStore::SCAN_LIMIT);
+        self::assertSame([[], 0], $found(), 'The scan stops at its bound.');
+    }
+
     public function testLeaveStopsTheShipAndTakesItOffline(): void
     {
         $a = $this->user('Samuel Bellamy');

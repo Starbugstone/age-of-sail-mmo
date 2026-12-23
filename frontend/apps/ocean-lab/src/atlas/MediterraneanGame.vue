@@ -39,13 +39,13 @@ import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
 import { quayAdvice, type HelmActionKind } from './helmActions';
 import { useSeaFlow } from './useSeaFlow';
-import { useVeil } from './useVeil';
+import { inTime, useVeil } from './useVeil';
 import VoyageHint from './VoyageHint.vue';
 import { boundFor, remainingM } from './bound';
 import { learnPrices } from './soloBook';
 import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
-const loadShore = () => import('./ShoreVisit.vue');
+const loadShore = () => twice(() => import('./ShoreVisit.vue'));
 const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const WorldAtlas = defineAsyncComponent(() => import('./WorldAtlas.vue'));
@@ -77,7 +77,7 @@ import QuestTracker from './captainLog/QuestTracker.vue';
 import LogMoment from './captainLog/LogMoment.vue';
 import { coordinates, drawInset, prepareChart, type Town } from './chart';
 import { distance } from './geography';
-import { idle, loadLater } from './later';
+import { idle, loadLater, twice } from './later';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
@@ -524,18 +524,31 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
       docking.value = false;
     }
   }
+  const moored = docked.value;
   const goAshore = () => {
+    if (docked.value !== moored) return;
     ashore.value = { town: place, preview, bookChange, market };
     game?.visit(online && docked.value?.id === place.id ? place.id : undefined);
     game?.walk(berth);
   };
-  if (market) goAshore();
-  else
-    await veil.across(() => {
-      const shown = new Promise<void>((resolve) => (townShown = resolve));
+  docking.value = true;
+  try {
+    if (market) {
+      await inTime(loadShore());
       goAshore();
-      return shown;
-    }, loadShore());
+    } else
+      await veil.across(() => {
+        const shown = new Promise<void>((resolve) => (townShown = resolve));
+        goAshore();
+        return ashore.value && shown;
+      }, loadShore());
+  } catch {
+    // She keeps her berth, so the same button tries again.
+    dockError.value = 'The town did not load. Check the connection and try again.';
+    menu.value = compact.value;
+  } finally {
+    docking.value = false;
+  }
 }
 /** Dock at the nearest outpost and open the boat's errand. The ship stays on the water where she stopped. */
 async function lieOff() {

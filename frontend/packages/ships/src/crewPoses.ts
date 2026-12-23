@@ -52,16 +52,19 @@ const clock = (beat: Beat, sec: number, offset = 0) =>
 const wave = (beat: Beat, sec: number, offset = 0) =>
   beat.calm ? 0 : Math.sin(TAU * (beat.time / sec + beat.seed * 3.7 + offset));
 
-/** Places hands and feet of one stance in the man's own space. */
+/** Places hands and feet of one stance in the man's own space. Made once and taken up for each man in turn. */
 export class Poser {
   private s = 0;
   private c = 1;
-  private readonly chest = { m: turned(0, 0, 0) };
+  private readonly chest = turned(0, 0, 0);
+  p!: Stance;
+  beat!: Beat;
 
-  constructor(
-    readonly p: Stance,
-    readonly beat: Beat,
-  ) {}
+  take(p: Stance, beat: Beat) {
+    this.p = p;
+    this.beat = beat;
+    return this;
+  }
 
   /** Stand easy at a station with nothing in the hands. */
   stand(at: DeckStation, width = 0.115, stagger = 0.02) {
@@ -69,11 +72,16 @@ export class Poser {
     const yaw = (at.yaw * Math.PI) / 180;
     this.s = Math.sin(yaw);
     this.c = Math.cos(yaw);
-    Object.assign(p.root, { x: at.x, y: at.y, z: at.z, yaw });
-    Object.assign(p.hips, { x: 0, y: -0.022, z: 0, yaw: 0, pitch: 0, roll: 0 });
-    Object.assign(p.back, { yaw: 0, pitch: 0, roll: 0 });
-    Object.assign(p.head, { yaw: 0, pitch: 0, roll: 0 });
-    Object.assign(p.tools, { coil: 0, mallet: 0, iron: 0, cutlass: 0, glass: 0 });
+    const { root, hips, back, head, tools } = p;
+    root.x = at.x;
+    root.y = at.y;
+    root.z = at.z;
+    root.yaw = yaw;
+    hips.x = hips.z = hips.yaw = hips.pitch = hips.roll = 0;
+    hips.y = -0.022;
+    back.yaw = back.pitch = back.roll = 0;
+    head.yaw = head.pitch = head.roll = 0;
+    tools.coil = tools.mallet = tools.iron = tools.cutlass = tools.glass = 0;
     plant(p.feet.port, at, -1, width, -stagger);
     plant(p.feet.starboard, at, 1, width, stagger);
     const { wind, time, seed, calm } = this.beat;
@@ -87,7 +95,7 @@ export class Poser {
   like(other: Poser) {
     this.s = other.s;
     this.c = other.c;
-    this.chest.m = other.chest.m;
+    this.chest.set(other.chest);
     return this;
   }
 
@@ -158,18 +166,18 @@ export class Poser {
   /** Freeze the torso so that free hands can be placed relative to it. Call after the body is set. */
   torso() {
     const { hips, back } = this.p;
-    this.chest.m = turned(hips.yaw + back.yaw, hips.pitch + back.pitch, hips.roll + back.roll);
+    turned(hips.yaw + back.yaw, hips.pitch + back.pitch, hips.roll + back.roll, this.chest);
     return this;
   }
   /** Carry a point modelled on the standing chest along with the bent body. */
   worn(x: number, y: number, z: number): Vec3 {
     const { hips } = this.p;
-    const m = this.chest.m;
+    const m = this.chest;
     const h = y - 1.02;
     return {
-      x: m[0] * x + m[1] * h + m[2] * z + hips.x,
-      y: m[3] * x + m[4] * h + m[5] * z + 1.02 + hips.y,
-      z: m[6] * x + m[7] * h + m[8] * z + hips.z,
+      x: m[0]! * x + m[1]! * h + m[2]! * z + hips.x,
+      y: m[3]! * x + m[4]! * h + m[5]! * z + 1.02 + hips.y,
+      z: m[6]! * x + m[7]! * h + m[8]! * z + hips.z,
     };
   }
 
@@ -222,12 +230,17 @@ export class Poser {
   }
 }
 
+const poser = new Poser(),
+  /** For a second pose blended over the first. */
+  spare = new Poser();
+
 /** A sagging line through its leads, at even spacing in the parameter. It falls slack beyond the last hand. */
 function lay(line: Line, leads: readonly Vec3[], sags: readonly number[], lastHand: number) {
   line.radius = LINE_RADIUS;
   const { nodes } = line;
   const spans = leads.length - 1;
-  nodes.forEach((node, i) => {
+  for (let i = 0; i < LINE_NODES; i++) {
+    const node = nodes[i]!;
     const t = (i / (LINE_NODES - 1)) * spans;
     const k = Math.min(spans - 1, Math.floor(t));
     const a = leads[k]!,
@@ -236,13 +249,18 @@ function lay(line: Line, leads: readonly Vec3[], sags: readonly number[], lastHa
     node.x = a.x + (b.x - a.x) * u;
     node.z = a.z + (b.z - a.z) * u;
     node.y = a.y + (b.y - a.y) * u - 4 * (sags[k] ?? 0) * u * (1 - u);
-  });
+  }
   // Round the corners of the slack part. The hands keep theirs.
   const slack = Math.ceil((lastHand / spans) * (LINE_NODES - 1)) + 1;
   for (let pass = 0; pass < 3; pass++)
-    for (let i = slack; i < LINE_NODES - 1; i++)
-      for (const axis of ['x', 'y', 'z'] as const)
-        nodes[i]![axis] = (nodes[i - 1]![axis] + 2 * nodes[i]![axis] + nodes[i + 1]![axis]) / 4;
+    for (let i = slack; i < LINE_NODES - 1; i++) {
+      const a = nodes[i - 1]!,
+        node = nodes[i]!,
+        b = nodes[i + 1]!;
+      node.x = (a.x + 2 * node.x + b.x) / 4;
+      node.y = (a.y + 2 * node.y + b.y) / 4;
+      node.z = (a.z + 2 * node.z + b.z) / 4;
+    }
 }
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
@@ -302,7 +320,7 @@ const scratch = createStance();
 /** Between orders: weight from leg to leg, arms folded or on the hips, an eye on the sails. */
 export function standEasy(p: Stance, at: DeckStation, beat: Beat) {
   const pose = (out: Stance, kind: number) => {
-    const b = new Poser(out, beat).stand(at, 0.12, 0.045 * (draw(beat.seed, 2) - 0.5));
+    const b = poser.take(out, beat).stand(at, 0.12, 0.045 * (draw(beat.seed, 2) - 0.5));
     const side = draw(beat.seed, 3) > 0.42 ? 1 : -1;
     // The free foot rests ahead, turned out.
     b.foot(-side, 0.135, 0.09, at, 0.42);
@@ -345,7 +363,7 @@ const swing = (b: Poser, gait: Tread, by = 0.62) => {
 /** The watch on its round. He stops at the far end to search the horizon. */
 export function patrol(p: Stance, at: DeckStation & Tread & { feet: Stance['feet'] }, beat: Beat) {
   const { walking } = at;
-  const b = new Poser(p, beat).stand(at);
+  const b = poser.take(p, beat).stand(at);
   const still = 1 - walking;
   b.look(0.75 * still * drift(beat, 1, 2.2, 0.17), 0.04 * walking - 0.04 + 0.05 * drift(beat, 2, 3.1, 0.2));
   b.live().balance();
@@ -357,7 +375,7 @@ export function patrol(p: Stance, at: DeckStation & Tread & { feet: Stance['feet
   const shade = still * ease(0.25, 0.6, 0.5 + 0.5 * drift(beat, 9, 4.6, 0.12));
   if (shade > 0 && !beat.calm) {
     copyStance(scratch, p);
-    shadeEyes(new Poser(scratch, beat).like(b));
+    shadeEyes(spare.take(scratch, beat).like(b));
     mixStance(p, p, scratch, shade);
   }
 }
@@ -372,7 +390,7 @@ function shadeEyes(b: Poser) {
 /** The bow lookout sweeps the horizon with a glass, then with a hand over the eyes. */
 export function lookout(p: Stance, at: DeckStation, beat: Beat) {
   const pose = (out: Stance, kind: number) => {
-    const b = new Poser(out, beat).stand(at, 0.125, 0.05);
+    const b = poser.take(out, beat).stand(at, 0.125, 0.05);
     const pan = 0.62 * (beat.calm ? 0.2 : Math.sin(beat.time * 0.31 + 6 * beat.seed) + 0.35 * drift(beat, 1, 2.9, 0.2));
     b.look(kind === 0 ? 0.8 * pan : pan, kind === 0 ? 0.0 : -0.03);
     b.live().balance();
@@ -484,7 +502,7 @@ function atHelm(b: Poser, at: DeckStation, rudder: number, tiller: boolean) {
 
 /** The captain steers, watches the luff, the compass and either beam. */
 export function steer(p: Stance, at: DeckStation, beat: Beat, rudder: number, tiller: boolean, bearing?: number) {
-  const b = new Poser(p, beat).stand(at, 0.15, 0.03);
+  const b = poser.take(p, beat).stand(at, 0.15, 0.03);
   const aloft = ease(0.3, 0.7, drift(beat, 6, 5.2, 0.14));
   if (beat.calm) b.look(0, -0.02);
   else b.look(0.5 * drift(beat, 1, 3.6, 0.12) * (1 - 0.6 * aloft) + 0.18 * rudder, -0.02 - 0.26 * aloft);
@@ -510,7 +528,7 @@ export function steer(p: Stance, at: DeckStation, beat: Beat, rudder: number, ti
 
 /** Make up a line from the rail: reach out along it, draw in a bight, lay it on the coil. */
 export function coil(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line: Line) {
-  const b = new Poser(p, beat).stand(at, 0.13, 0.05);
+  const b = poser.take(p, beat).stand(at, 0.13, 0.05);
   // Every fourth turn he settles the coil and looks round.
   const beatSec = 1.75 + 0.4 * draw(beat.seed, 1);
   const turns = beat.calm ? 0.3 : beat.time / beatSec + 9 * beat.seed;
@@ -554,7 +572,7 @@ export function coil(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line: Li
 
 /** Heave: two men's weight in one, hand over hand on a taut fall. */
 export function haul(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line: Line) {
-  const b = new Poser(p, beat).stand(at);
+  const b = poser.take(p, beat).stand(at);
   b.foot(-1, 0.13, 0.3, at, 0.1);
   b.foot(1, 0.15, -0.2, at, 0.45);
   const sec = 1.5 + 0.2 * draw(beat.seed, 1);
@@ -606,7 +624,7 @@ export function haul(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line: Li
 export function haulNet(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line: Line) {
   const side = Math.sign(pin.x);
   const near = { ...at, yaw: side * 90 };
-  const b = new Poser(p, beat).stand(near);
+  const b = poser.take(p, beat).stand(near);
   b.foot(-1, 0.14, 0.13, near, 0.15);
   b.foot(1, 0.15, -0.17, near, 0.3);
   const q = clock(beat, 2.3 + 0.4 * draw(beat.seed, 1));
@@ -641,7 +659,7 @@ export function haulNet(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line:
 export function caulk(p: Stance, at: DeckStation, beat: Beat) {
   // The seams run fore and aft. Face along them, whichever way needs the smaller turn.
   const near = { ...at, yaw: Math.abs(at.yaw) > 90 ? 180 : Math.sign(at.yaw) * 14 };
-  const b = new Poser(p, beat).stand(near);
+  const b = poser.take(p, beat).stand(near);
   // The raised knee falls outwards and leaves the left arm room to reach the seam.
   b.foot(-1, 0.27, 0.16, near, 0.75);
   b.foot(1, 0.12, -0.36, near, 0.1);
@@ -699,7 +717,7 @@ export function caulk(p: Stance, at: DeckStation, beat: Beat) {
 
 /** Chest down to the bar and drive with the legs. */
 export function heave(p: Stance, at: DeckStation, beat: Beat, spindle: Vec3, gait: Tread, feet: Stance['feet']) {
-  const b = new Poser(p, beat).stand(at);
+  const b = poser.take(p, beat).stand(at);
   const { walking } = gait;
   Object.assign(p.feet.port, feet.port);
   Object.assign(p.feet.starboard, feet.starboard);
@@ -738,7 +756,7 @@ export function row(
   gait: Tread,
   feet: Stance['feet'],
 ) {
-  const b = new Poser(p, beat).stand(at);
+  const b = poser.take(p, beat).stand(at);
   const { inboard, outboard } = loom;
   const settled = ease(0.75, 1, attendance);
   // Walk to the seat, then brace fore and aft.
@@ -769,7 +787,7 @@ export function row(
     return;
   }
   copyStance(scratch, p);
-  swing(new Poser(scratch, beat).like(b), gait);
+  swing(spare.take(scratch, beat).like(b), gait);
   const own = [b.own(inboard), b.own(outboard)] as const;
   const [left, right] = own[0].x < own[1].x ? [inboard, outboard] : [outboard, inboard];
   const d = v(right.x - left.x, right.y - left.y, right.z - left.z);
@@ -790,7 +808,7 @@ export function board(
   leap: number,
   eager: number,
 ) {
-  const b = new Poser(p, beat).stand(at);
+  const b = poser.take(p, beat).stand(at);
   const q = clock(beat, 1.35 + 0.3 * draw(beat.seed, 1));
   const run = gait?.walking ?? 0;
   const fight = eager * (1 - run) * (1 - leap);
@@ -845,7 +863,7 @@ export function board(
 
 /** The bow signalman waves the raider's boats in. */
 export function signal(p: Stance, at: DeckStation, beat: Beat, caught: boolean, gait: Tread, feet: Stance['feet']) {
-  const b = new Poser(p, beat).stand(at, 0.14, 0.05);
+  const b = poser.take(p, beat).stand(at, 0.14, 0.05);
   if (gait.walking > 0) for (const side of ['port', 'starboard'] as const) Object.assign(p.feet[side], feet[side]);
   const sway = wave(beat, 1.36);
   b.look(0.25 * drift(beat, 1, 1.4, 0.3), -0.04);

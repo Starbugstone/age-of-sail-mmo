@@ -18,7 +18,7 @@ vi.mock('./coastalMaterial', () => ({
   }),
   coastalAir: vi.fn(),
 }));
-vi.mock('./facadeMaterial', () => ({ paintFacades: vi.fn() }));
+vi.mock('./facadeMaterial', () => ({ paintFacades: vi.fn(), setFacadeQuality: vi.fn() }));
 vi.mock('./coastalScatter', () => ({ scatter: () => vi.fn() }));
 
 const quad = () => ({
