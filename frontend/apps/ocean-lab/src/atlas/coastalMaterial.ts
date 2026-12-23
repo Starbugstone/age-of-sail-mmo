@@ -1,4 +1,5 @@
 import { Constants } from '@babylonjs/core/Engines/constants';
+import type { MaterialDefines } from '@babylonjs/core/Materials/materialDefines';
 import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
@@ -77,8 +78,14 @@ const rockFace = `
 struct Rock { vec3 colour; vec3 normal; float light; };
 float grade(float y){ return fract(sin(y*12.9898)*43758.5453); }
 float strata(float y){ float i=floor(y),f=y-i; return mix(grade(i),grade(i+1.),f*f*(3.-2.*f)); }
-// right and down are the change of (p, altitude) to the next pixel, taken outside any branch.
-Rock rockFace(vec2 p,float altitude,vec3 right,vec3 down,vec3 n,vec4 broad,float wander,float close){
+// right and down are the steps in metres to the next pixel, taken outside any branch. Only High
+// pays for a slanted footprint: the others take the mip level of a square one.
+#if LAND_DETAIL>1
+  #define footprint(sheet,uv,dx,dy,texelM) textureGrad(sheet,uv,dx,dy)
+#else
+  #define footprint(sheet,uv,dx,dy,texelM) textureLod(sheet,uv,pixelLod-log2(texelM))
+#endif
+Rock rockFace(vec2 p,float altitude,vec3 right,vec3 down,float pixelLod,vec3 n,vec4 broad,float wander,float close){
   float across=n.x*n.x/max(.0001,n.x*n.x+n.z*n.z);
   bool east=across+.5*(wander-.5)>.5;
   bool shelf=n.y+.12*(wander-.5)>.87;
@@ -86,12 +93,12 @@ Rock rockFace(vec2 p,float altitude,vec3 right,vec3 down,vec3 n,vec4 broad,float
   float along=east?p.y:p.x;
   float dip=9.*p.x-14.*p.y;
   vec2 big=vec2(along*41.,shelf?p.y*54.:altitude/152.+dip)+.028*broad.gb;
-  vec2 bigX=vec2((east?right.y:right.x)*41.,shelf?right.y*54.:right.z/152.),bigY=vec2((east?down.y:down.x)*41.,shelf?down.y*54.:down.z/152.);
-  vec4 ledges=textureGrad(cliff,big,bigX,bigY);
+  vec2 bigX=vec2((east?right.z:right.x)/200.,(shelf?right.z:right.y)/152.),bigY=vec2((east?down.z:down.x)/200.,(shelf?down.z:down.y)/152.);
+  vec4 ledges=footprint(cliff,big,bigX,bigY,.34);
   vec4 blocks=vec4(.6,.86,.5,.5);
   if(close>.01){
     vec2 small=vec2(along*211.,shelf?p.y*264.:altitude/31.+5.*dip)+.05*broad.gb+.31*floor(4.*ledges.r);
-    blocks=mix(blocks,textureGrad(cliff,small,bigX*vec2(211./41.,152./31.),bigY*vec2(211./41.,152./31.)),close);
+    blocks=mix(blocks,footprint(cliff,small,bigX*5.,bigY*5.,.068),close);
   }
   Rock rock;
   float bed=altitude/23.+11.*dip+1.7*broad.g+.8*ledges.r;
@@ -133,7 +140,11 @@ class Ground extends MaterialPluginBase {
     private readonly contacts: RawTexture,
     private readonly forms: RawTexture,
   ) {
-    super(material, 'Mediterranean limestone and cultivation', 301, { MED_GROUND: true }, true, true);
+    super(material, 'Mediterranean limestone and cultivation', 301, { MED_GROUND: true, LAND_DETAIL: 1 }, true, true);
+  }
+  // Each preset has its own program: what it leaves out costs it no registers either.
+  override prepareDefines(defines: MaterialDefines) {
+    defines.LAND_DETAIL = this.detail;
   }
   override getAttributes(names: string[]) {
     names.push('ridge', 'sink');
@@ -147,14 +158,13 @@ class Ground extends MaterialPluginBase {
       ubo: [
         { name: 'landOrigin', size: 4, type: 'vec4' },
         { name: 'landSun', size: 4, type: 'vec4' },
-        { name: 'landDetail', size: 1, type: 'float' },
         { name: 'landTowns', size: 16, type: 'mat4' },
         { name: 'landLay', size: 3, type: 'vec3' },
         ...colours.map((name) => ({ name, size: 4, type: 'vec4' })),
         ...landCloudShadow.ubo,
       ],
       vertex: `uniform vec4 landOrigin,landSun; uniform mat4 landTowns; ${landCloudShadow.declarations}`,
-      fragment: `uniform float landDetail; uniform vec3 landLay; uniform vec4 landSun,${colours.join(',')}; ${landCloudShadow.declarations}`,
+      fragment: `uniform vec3 landLay; uniform vec4 landSun,${colours.join(',')}; ${landCloudShadow.declarations}`,
     };
   }
   override bindForSubMesh(buffer: UniformBuffer) {
@@ -162,7 +172,6 @@ class Ground extends MaterialPluginBase {
     const sun = this.light.lightDirection;
     buffer.updateFloat4('landOrigin', x - this.origin.x, z - this.origin.z, x % 8192, z % 8192);
     buffer.updateFloat4('landSun', sun.x, sun.y, sun.z, this.light.directDaylight ?? 1);
-    buffer.updateFloat('landDetail', this.detail);
     buffer.updateMatrix('landTowns', this.towns);
     // A new patch is drawn with the atlas of the last one until its own arrives: the texels they
     // share are the same. After a jump the hills come up from their plain shape.
@@ -245,14 +254,15 @@ class Ground extends MaterialPluginBase {
         float courtyard=clamp(-topography.w,0.,1.)*(1.-talus);
         float farm=max(0.,topography.w);
         float eye=distance(vEyePosition.xyz,vPositionW);
-        vec3 right=dFdx(vec3(p,altitude)),down=dFdy(vec3(p,altitude));
+        vec3 right=dFdx(vPositionW),down=dFdy(vPositionW);
+        float pixelLod=.25*log2(max(1e-12,dot(right,right)*dot(down,down)));
         // The atlas holds the drawn relief finer than the mesh does.
         vec4 lay=vec4(normalW.xz*.5+.5,.5,0.);
         if(landLay.z>0.) lay=mix(lay,form((landUV.zw-.5)*${(2 * radius).toFixed(1)}+landLay.xy,eye),landLay.z);
         vec3 terrain=vec3(lay.xy*2.-1.,0.).xzy;
         terrain.y=sqrt(max(.01,1.-dot(terrain.xz,terrain.xz)));
         terrain=normalize(mix(terrain,normalW,talus));
-        vec3 facet=cross(dFdx(vPositionW),dFdy(vPositionW));
+        vec3 facet=cross(right,down);
         facet*=sign(dot(facet,viewDirectionW))*inversesqrt(max(.0000001,dot(facet,facet)));
         terrain=normalize(mix(terrain,facet,.55*talus));
         vec3 n=normalize(terrain*vec3(1.3,1.,1.3));
@@ -263,14 +273,16 @@ class Ground extends MaterialPluginBase {
         vec4 mottle=texture2D(earthPaint,p*87.+.12*wash.gb);
         vec4 stroke=mottle;
         float fine=mottle.b;
-        if(landDetail>.5 || nearView>0.){
+        #if LAND_DETAIL<1
+        if(nearView>0.)
+        #endif
+        {
           stroke=mix(mottle,texture2D(earthPaint,vec2(p.x*240.-p.y*177.,p.y*240.+p.x*177.)+.08*mottle.gb),midView);
           fine=stroke.b;
         }
-        if(landDetail>1.5){
-          vec4 chips=texture2D(earthPaint,p*1301.+.055*stroke.gb);
-          fine=mix(fine,chips.b,nearView);
-        }
+        #if LAND_DETAIL>1
+          fine=mix(fine,texture2D(earthPaint,p*1301.+.055*stroke.gb).b,nearView);
+        #endif
         float broken=.57*(mottle.g-.5)+.37*(stroke.g-.5)+.32*(fine-.5);
         // Soil holds on steeper ground where the country is green.
         float steep=max(talus,1.-smoothstep(.64,.91,n.y+.18*broken+.05*rib+.34*landWood.a));
@@ -291,9 +303,9 @@ class Ground extends MaterialPluginBase {
         // district, in thick scrub and where the gradient becomes too steep.
         float worked=smoothstep(.07,.82,farm+.23*broken)*(1.-.85*woods);
         vec3 crop=meadow;
-        if(worked>.004 || ridgeLight.w>0. || landSage.a>.3){
+        if(worked>.004 || (n.y>.6 && n.y<.985 && max(ridgeLight.w,landSage.a)>0.)){
           vec2 farmUV=vec2(p.x*5.+p.y*2.,p.y*5.-p.x*2.)+.011*wash.gb+.0012*mottle.gb+vec2(.0002,.00052)*altitude;
-          crop=textureGrad(fields,farmUV,right.xy*5.4,down.xy*5.4).rgb;
+          crop=footprint(fields,farmUV,right.xz/1517.,down.xz/1517.,2.96).rgb;
           crop=mix(crop,crop*mix(vec3(1.),vec3(.78,1.12,.7),landStraw.a),.8);
           meadow=mix(meadow,crop,worked*.94);
         }
@@ -310,9 +322,9 @@ class Ground extends MaterialPluginBase {
         leaf=mix(leaf,leaf*vec3(1.22,1.1,.82),smoothstep(.45,.75,wash.b));
         meadow=mix(meadow,leaf,canopy);
 
-        float close=landDetail>.5?1.-smoothstep(700.,2600.,eye):1.-smoothstep(220.,520.,eye);
+        float close=1.-smoothstep(LAND_DETAIL>1?700.:LAND_DETAIL>0?300.:220.,LAND_DETAIL>1?2600.:LAND_DETAIL>0?1100.:520.,eye);
         Rock rock=Rock(landPale.rgb*.8,n,.86);
-        if(landDetail>.5 || steep>.01 || shore<16.) rock=rockFace(p,altitude,right,down,n,wash,mottle.g,close);
+        if(LAND_DETAIL>1 || steep>.01 || shore<16. || broken-.24*stand+.12*rib>.18) rock=rockFace(p,altitude,right,down,pixelLod,n,wash,mottle.g,close);
         // Near a town the slopes too steep to plough are cut into level
         // steps. Maquis takes the rest of the steep ground: thickets in
         // the folds and on north faces, thin on spurs, none on sheer rock.
@@ -345,13 +357,15 @@ class Ground extends MaterialPluginBase {
         vec3 beach=landSand.rgb*mix(.76,1.05,smoothstep(.12,.79,fine+.37*broken));
         beach=mix(beach,landPale.rgb*(.62+.5*fine),smoothstep(.1,.5,-cove+.8*broken));
         earth=mix(earth,beach,sand);
-        if(landDetail>.5 && nearView>0.){
+        #if LAND_DETAIL>0
+        if(nearView>0.){
           vec2 spit=vec2(317.*p.x+119.*p.y,317.*p.y-119.*p.x)+.055*mottle.gb;
           vec4 chips=texture2D(scree,spit);
           float drift=smoothstep(-.4,.15,broken-.24*stand);
           float cover=min(.89,.95*sand*(1.-.8*max(0.,cove))+.35*wear+.33*outcrop*(1.-steep)+.12*drift);
           earth=mix(earth,chips.rgb*(landPale.rgb+.12),cover*chips.a*drift*nearView*(1.-talus)*(1.-canopy));
         }
+        #endif
         // Dried weed and driftwood mark the reach of the last storm on the sand.
         float tideline=sand*smoothstep(.9,.0,abs(altitude-1.15-.9*broken))*smoothstep(.46,.62,stroke.g+.3*broken);
         earth=mix(earth,vec3(.27,.21,.13),.55*tideline*nearView);
@@ -369,13 +383,12 @@ class Ground extends MaterialPluginBase {
         float weed=stony*(1.-smoothstep(.15,.95,tide+.5*(fine-.5)))*(1.-smoothstep(6.,14.,shore));
         earth=mix(earth,mix(vec3(.10,.115,.045),vec3(.23,.235,.085),fine),.72*weed);
         vec2 contactUV=landUV.zw;
-        vec3 footprint=texture2D(contactMap,contactUV).rgb;
-        float contact=landDetail<.5?footprint.r:landDetail<1.5?footprint.g:footprint.b;
-        if(landDetail>.5){
+        float contact=texture2D(contactMap,contactUV)[LAND_DETAIL];
+        #if LAND_DETAIL>0
           vec2 offset=landSun.xz*(.0035/max(.39,landSun.y));
           float crown=texture2D(contactMap,contactUV+offset).a;
           contact=max(contact,.93*landSun.w*crown);
-        }
+        #endif
         float inside=1.-smoothstep(.45,.5,max(abs(contactUV.x-.5),abs(contactUV.y-.5)));
         earth*=1.-.61*contact*inside*(1.-talus);
         // Light pools on the ribs and thins out in the beds of the gullies.
@@ -567,8 +580,9 @@ export function coastalMaterials(scene: Scene, origin: Vec2, light: EnvironmentS
     },
     setQuality(q: QualityPreset) {
       ground.detail = foliage.detail = q === 'high' ? 2 : q === 'medium' ? 1 : 0;
+      ground.markAllDefinesAsDirty();
       // Cliffs are seen at a slant from the deck.
-      cliff.anisotropicFilteringLevel = q === 'high' ? 4 : q === 'medium' ? 2 : 1;
+      cliff.anisotropicFilteringLevel = q === 'high' ? 4 : 1;
     },
     /** The season decides how green the open ground is, the clock how the crowns sway. */
     setTime(utcMs: number, swaySec: number) {

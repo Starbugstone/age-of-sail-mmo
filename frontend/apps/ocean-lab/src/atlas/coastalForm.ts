@@ -78,7 +78,7 @@ export function landForm() {
 
 /** `form(local, eye)`: the normal, lie and woods at a point `local` metres from the middle of the
  * patch and `eye` metres from the camera. The finer level gives way to the next one gradually,
- * and always before a new patch could change it. */
+ * and always before a new patch could change it. Needs LAND_DETAIL: 0 on Low to 2 on High. */
 export const landFormGlsl = `
 vec4 formLevel(vec2 local,float metres,vec2 corner){
   vec2 cell=clamp(local/metres+${half}.5,vec2(1.),vec2(${formSide - 1}.));
@@ -86,11 +86,19 @@ vec4 formLevel(vec2 local,float metres,vec2 corner){
 }
 vec4 form(vec2 local,float eye){
   float reach=max(eye,1.6*(max(abs(local.x),abs(local.y))-620.));
-  if(reach<330.) return formLevel(local,4.,vec2(0.));
-  if(reach<430.) return mix(formLevel(local,4.,vec2(0.)),formLevel(local,8.,vec2(${formSide}.,0.)),(reach-330.)*.01);
-  if(reach<1050.) return formLevel(local,8.,vec2(${formSide}.,0.));
-  if(reach<1350.) return mix(formLevel(local,8.,vec2(${formSide}.,0.)),formLevel(local,16.,vec2(0.,${formSide}.)),(reach-1050.)/300.);
-  if(reach<2700.) return formLevel(local,16.,vec2(0.,${formSide}.));
-  if(reach<3300.) return mix(formLevel(local,16.,vec2(0.,${formSide}.)),formLevel(local,64.,vec2(${formSide}.)),(reach-2700.)/600.);
-  return formLevel(local,64.,vec2(${formSide}.));
+  #if LAND_DETAIL>1
+    if(reach<330.) return formLevel(local,4.,vec2(0.));
+    if(reach<430.) return mix(formLevel(local,4.,vec2(0.)),formLevel(local,8.,vec2(${formSide}.,0.)),(reach-330.)*.01);
+    if(reach<1050.) return formLevel(local,8.,vec2(${formSide}.,0.));
+    if(reach<1350.) return mix(formLevel(local,8.,vec2(${formSide}.,0.)),formLevel(local,16.,vec2(0.,${formSide}.)),(reach-1050.)/300.);
+    if(reach<2700.) return formLevel(local,16.,vec2(0.,${formSide}.));
+    if(reach<3300.) return mix(formLevel(local,16.,vec2(0.,${formSide}.)),formLevel(local,64.,vec2(${formSide}.)),(reach-2700.)/600.);
+    return formLevel(local,64.,vec2(${formSide}.));
+  #else
+    // One lookup: a grain of pixels from either level takes the place of the blend.
+    reach*=.9+.2*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+    if(reach<380.) return formLevel(local,4.,vec2(0.));
+    if(reach<1200.) return formLevel(local,8.,vec2(${formSide}.,0.));
+    return reach<3000.?formLevel(local,16.,vec2(0.,${formSide}.)):formLevel(local,64.,vec2(${formSide}.));
+  #endif
 }`;

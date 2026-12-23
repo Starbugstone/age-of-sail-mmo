@@ -23,7 +23,9 @@ const tile = relief(cliffs, coast, grid, dem);
 
 describe('the character of each coast', () => {
   it('keeps the famous shores apart and blends them on the way', () => {
-    const [amalfi, tunis, alexandria] = ['Amalfi', 'Tunis (La Goulette)', 'Alexandria'].map((name) => countryAt(port(name)));
+    const [amalfi, tunis, alexandria] = ['Amalfi', 'Tunis (La Goulette)', 'Alexandria'].map((name) =>
+      countryAt(port(name)),
+    );
     expect(amalfi!.craggy).toBeGreaterThan(alexandria!.craggy + 0.3);
     expect(alexandria!.palm).toBeGreaterThan(amalfi!.palm + 0.1);
     expect(tunis!.wooded).toBeLessThan(amalfi!.wooded);

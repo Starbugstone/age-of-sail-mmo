@@ -5,6 +5,7 @@ import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.
 import { limewash, packedMesh } from '../port/artMesh';
 import type { PackedMasonry } from '../port/masonry';
 import { Constants } from '@babylonjs/core/Engines/constants';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -226,6 +227,7 @@ export function createCoastline(
       if (tile && rebase) tile.mesh.position.set(tile.center.x - origin.x, 0, tile.center.z - origin.z);
       return !!tile && distance(p, tile.center) < radius;
     },
+    isHillside: (mesh: AbstractMesh) => mesh === tile?.mesh,
     dispose() {
       worker.terminate();
       tile?.mesh.dispose();
