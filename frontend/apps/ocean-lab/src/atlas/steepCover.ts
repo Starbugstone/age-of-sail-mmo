@@ -77,7 +77,6 @@ interface Thicket {
   spur: number;
   /** North component of the normal: positive on a shaded face. */
   north: number;
-  dry: number;
   up: number;
   terrace: number;
   /** 1 on loose stones and ledges, which never carry scrub. */
@@ -87,7 +86,7 @@ interface Thicket {
 
 export function maquis(g: Thicket) {
   const ground = (1 - smooth(c.maquisLean[0], c.maquisLean[1], g.up)) * smooth(c.maquisHold[0], c.maquisHold[1], g.up);
-  const density = g.thicket + 0.34 * g.stand + 0.34 * g.fold + 0.2 * g.north - 0.3 * g.dry - 0.24 * g.spur;
+  const density = g.thicket + 0.34 * g.stand + 0.34 * g.fold + 0.2 * g.north - 0.24 * g.spur;
   return (
     smooth(c.maquisBush[0], c.maquisBush[1], smooth(c.maquisEdge[0], c.maquisEdge[1], density) + g.bush) *
     ground *
@@ -98,7 +97,7 @@ export function maquis(g: Thicket) {
 }
 
 interface Bench {
-  /** 1 at the quay, 0 at the edge of the town's worked land. */
+  /** 1 at the quay or in hill country that is tilled everywhere, 0 where nobody works the land. */
   town: number;
   /** Broad chart wash, 0–1: which hillsides are still worked. */
   wash: number;
@@ -180,8 +179,8 @@ export const steepCoverGlsl = {
   `,
   terrace: `
         float bench=(1.-${step(c.terraceFlat, 'n.y')})*${step(c.terraceSteep, 'n.y')};
-        float plots=${step(c.terracePlots, 'ridgeLight.w*(.55+1.6*(wash.g-.5))')};
-        float terrace=bench*plots*${step(c.terraceLow, 'altitude')}*(1.-${step(c.terraceHigh, 'altitude')})*(1.-${glsl(c.terraceFold)}*fold)*(1.-courtyard)*(1.-talus);
+        float plots=${step(c.terracePlots, 'max(ridgeLight.w,landSage.a*smoothstep(-.2,.45,wash.b-.5+.3*stand))*(.55+1.6*(wash.g-.5))')};
+        float terrace=bench*plots*${step(c.terraceLow, 'altitude')}*(1.-${step(c.terraceHigh, 'altitude')})*(1.-${glsl(c.terraceFold)}*fold)*(1.-courtyard)*(1.-talus)*(1.-.7*woods);
         // Hand-built steps differ in height and follow the ground loosely.
         float rung=altitude/${glsl(c.rise)}+2.3*wash.g+.5*mottle.g+.24*sin(.29*altitude+5.*wash.g);
         float pixel=max(.0001,fwidth(rung));
@@ -192,9 +191,8 @@ export const steepCoverGlsl = {
         wall=mix(${glsl(c.wall)},wall,seen)*smoothstep(.42,.6,mottle.r);
   `,
   maquis: `
-        float clump=mix(layer.g,mottle.g,${step(c.maquisFace, 'n.y')});
-        float thicket=.8*(wash.g-.5)+.7*(clump-.5);
-        float mat=${step(c.maquisEdge, 'thicket+.34*stand+.34*fold+.2*n.z-.3*dry-.24*spur')};
+        float thicket=.8*(wash.g-.5)+.7*(mottle.g-.5);
+        float mat=${step(c.maquisEdge, 'thicket+.34*stand+.34*fold+.2*n.z-.24*spur')};
         float maquis=${step(c.maquisBush, 'mat+1.5*(stroke.g-.5)+.5*(fine-.5)')}
           *(1.-${step(c.maquisLean, 'n.y')})*${step(c.maquisHold, 'n.y')}*(1.-.85*terrace)*(1.-talus)*(1.-courtyard);
   `,

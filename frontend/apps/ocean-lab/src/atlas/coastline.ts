@@ -1,7 +1,7 @@
 import { coastalAir, coastalMaterials } from './coastalMaterial';
 import { scatter } from './coastalScatter';
 import { lighthouseGlow } from './lighthouseGlow';
-import type { CoastTile, TerrainRequest, TownModel } from './terrain.worker';
+import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.worker';
 import { limewash, packedMesh } from '../port/artMesh';
 import type { PackedMasonry } from '../port/masonry';
 import { Constants } from '@babylonjs/core/Engines/constants';
@@ -52,7 +52,7 @@ export function createCoastline(
   let tile: { mesh: Mesh; texture: RawTexture; center: Vec2 } | undefined;
   let requested: Vec2 | undefined, lastCheck: Vec2 | undefined;
   /** Stand the buildings of a tile on its land. Returns the ones the water mirrors. */
-  function settle(land: Mesh, { town, farTowns: distant, center }: CoastTile) {
+  function settle(land: Mesh, { town, life, farTowns: distant, center }: CoastTile) {
     const mirrored: Mesh[] = [];
     const lit: Mesh[] = [];
     const add = (name: string, data: PackedMasonry, windows = false) => {
@@ -67,6 +67,7 @@ export function createCoastline(
       if (near) mirrored.push(mesh);
       return { mesh, quads: data.quads };
     });
+    if (life.positions.length) batches.push({ mesh: add('Ruins, huts and herds', life), quads: life.quads });
     if (town.windows.positions.length) mirrored.push(add('Lit windows', town.windows, true));
     setDensity = (q) => {
       for (const { mesh, quads } of batches) {
@@ -114,9 +115,13 @@ export function createCoastline(
     seat(root, port);
     showFar(id);
   }
-  worker.onmessage = ({ data }: MessageEvent<CoastTile | TownModel | null>) => {
+  worker.onmessage = ({ data }: MessageEvent<CoastTile | CoastForm | TownModel | null>) => {
     if (data && 'art' in data) {
       openTown(data);
+      return;
+    }
+    if (data && 'form' in data) {
+      materials.setForm(data.center, data.form);
       return;
     }
     if (!data) {
@@ -187,7 +192,9 @@ export function createCoastline(
       setScatter?.(q);
       setDensity?.(q);
     },
-    update(p: Vec2, rebase = false) {
+    /** `swaySec` moves the trees: leave it at zero for reduced motion. */
+    update(p: Vec2, rebase = false, utcMs = Date.now(), swaySec = 0) {
+      materials.setTime(utcMs, swaySec);
       fillLight(plaster, lighting);
       if (rebase || !lastCheck || distance(lastCheck, p) > 80) {
         lastCheck = { ...p };

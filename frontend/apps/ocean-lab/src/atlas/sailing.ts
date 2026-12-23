@@ -1433,7 +1433,7 @@ export async function sail(
       ocean.resetWakes();
       buoyancy.reset();
     }
-    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase));
+    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase, utc, reducedMotion ? 0 : timeSec));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
     encounter?.advance(utc);

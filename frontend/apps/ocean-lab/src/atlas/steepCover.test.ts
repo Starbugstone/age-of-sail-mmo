@@ -22,7 +22,6 @@ const slope = {
   fold: 0,
   spur: 0,
   north: 0,
-  dry: 0,
   up: 0.7,
   terrace: 0,
   talus: 0,
@@ -52,7 +51,7 @@ it('finds a fold only where the ground rises on both sides of one axis', () => {
   expect(lie(0, 0, steepCover.plain[1]).spur).toBe(1);
 });
 
-it('keeps scrub to steep ground, thick in folds and on north faces, thin on spurs and in the dry south', () => {
+it('keeps scrub to steep ground, thick in folds and on north faces, thin on spurs', () => {
   const open = maquis(slope);
   expect(open).toBeGreaterThan(0);
   expect(open).toBeLessThan(0.3);
@@ -63,7 +62,6 @@ it('keeps scrub to steep ground, thick in folds and on north faces, thin on spur
   expect(maquis({ ...slope, north: 0.3, bush: -0.3 })).toBeLessThan(maquis({ ...slope, north: 0.3 }));
   expect(maquis({ ...slope, fold: 1, bush: -0.35 })).toBe(1);
   expect(maquis({ ...slope, spur: 1 })).toBe(0);
-  expect(maquis({ ...slope, dry: 1, fold: 0.5 })).toBeLessThan(maquis({ ...slope, fold: 0.5 }));
   // Ploughland, beaches and other flats keep their own cover. Sheer rock stays bare.
   for (const up of [1, 0.97, steepCover.maquisLean[1], steepCover.maquisHold[0], 0.2, 0])
     expect(maquis({ ...slope, fold: 1, up })).toBe(0);
@@ -82,7 +80,6 @@ it('keeps scrub to steep ground, thick in folds and on north faces, thin on spur
       fold: random(),
       spur: random(),
       north: 2 * random() - 1,
-      dry: random(),
       up: random(),
       terrace: random(),
       talus: Math.round(random()),
