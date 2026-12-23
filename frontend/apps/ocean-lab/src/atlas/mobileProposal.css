@@ -610,30 +610,20 @@
   }
 }
 
-.sailing.compact .shore dialog:is(.yard, [aria-label='tavern']) {
+.sailing.compact .shore dialog:is(.yard, .tavern) {
   font-size: 15px;
   line-height: 1.48;
-  padding: 14px;
   scroll-padding-top: 60px;
 }
-.sailing.compact .shore dialog:is(.yard, [aria-label='tavern']) > .close {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  float: right;
+.sailing.compact .shore dialog:is(.yard, .tavern) > .close {
   font-size: 13px;
   padding-inline: 12px;
-  margin-left: 6px;
 }
-.sailing.compact .shore dialog:is(.yard, [aria-label='tavern']) h2 {
-  margin: 0;
-  min-height: 44px;
-  padding-top: 8px;
-  margin-bottom: 12px;
-  border-bottom: 1px solid var(--m-line);
+.sailing.compact .shore dialog:is(.yard, .tavern) h2 {
+  padding-block: 18px;
+  font-size: 1.25em;
 }
 .sailing.compact .shore .food-talk {
-  background: var(--m-panel);
   border-radius: 0 8px 8px 0;
   border-color: var(--m-bad);
 }

@@ -97,6 +97,7 @@
   --m-good: #1d5a32;
   --m-bad: #8c2716;
   --m-tint: #7a53201f;
+  --m-panel: var(--m-paper-tile) #e9d9b5;
   --m-deep: #fff9e878;
   --m-raised: linear-gradient(180deg, #fff8e4b3, #e9d6a9b3);
   --m-focus: #14565c;
