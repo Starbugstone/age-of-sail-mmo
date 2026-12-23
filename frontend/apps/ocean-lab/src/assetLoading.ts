@@ -71,7 +71,9 @@ export function decodesOffThread() {
 
 // Babylon reads the factory when it creates an engine, so this runs on import.
 AbstractEngine.OfflineProviderFactory = (_url, ready) => {
-  queueMicrotask(() => ready(true));
+  queueMicrotask(() => {
+    ready(true);
+  });
   return packedFiles;
 };
 registerGLTFExtension(name, true, (loader) => new SharedImages(loader));

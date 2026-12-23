@@ -153,7 +153,7 @@ export function createCoastline(
     place();
     let reflections: Mesh[] = [];
     let cover: ReturnType<typeof scatter> | undefined;
-    let built: { density(q: QualityPreset): void; far: Map<string, Mesh[]> } | undefined;
+    let built: { density: (q: QualityPreset) => void; far: Map<string, Mesh[]> } | undefined;
     if (indices.length) {
       const vd = new VertexData();
       vd.positions = positions;
@@ -187,7 +187,7 @@ export function createCoastline(
     if (indices.length) materials.setTile(center, data.contact);
     setScatter = cover;
     setDensity = built?.density;
-    farTowns = built?.far ?? new Map();
+    farTowns = built?.far ?? new Map<string, Mesh[]>();
     setScatter?.(quality);
     setDensity?.(quality);
     for (const id of farTowns.keys()) showFar(id);

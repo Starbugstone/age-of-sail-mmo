@@ -59,7 +59,7 @@ export async function waterfrontOffThread(torre: boolean, quality: QualityPreset
   const worker = new Worker(new URL('./quay.worker.ts', import.meta.url), { type: 'module' });
   try {
     const art = await new Promise<ReturnType<typeof townArt>>((resolve, reject) => {
-      worker.onmessage = ({ data }) => resolve(data);
+      worker.onmessage = ({ data }: MessageEvent<ReturnType<typeof townArt>>) => resolve(data);
       worker.onerror = reject;
       worker.postMessage({ plan, quality });
     });
