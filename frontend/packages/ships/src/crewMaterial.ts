@@ -4,16 +4,16 @@ import type { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture';
 import { SLOTS } from './crewCast';
 import { JOINTS } from './figure';
-import { bindSternLanterns, sternLanternGlsl, sternLanternUniforms, type SternLanterns } from './sternLanterns';
+import { shipLampGlsl, shipLampUniforms, type ShipLamps } from './shipLamps';
 
 /** Texels across the crew texture: three for each joint, then one dye for each palette slot. */
 export const CREW_TEXELS = 3 * JOINTS.length + SLOTS.length;
 
-/** Use the ship's normal PBR light/fog path, including its mesh-scoped point lights. */
+/** Use the ship's normal PBR light/fog path, with her own lamps. */
 export class CrewMaterial extends MaterialPluginBase {
   constructor(
     material: PBRMaterial,
-    private readonly stern?: SternLanterns,
+    private readonly lamps: ShipLamps,
   ) {
     super(material, 'Deck figures', 180, {}, true, true);
   }
@@ -25,9 +25,9 @@ export class CrewMaterial extends MaterialPluginBase {
 
   override getUniforms() {
     return {
-      ubo: [{ name: 'crewWind', size: 3, type: 'vec3' }, ...sternLanternUniforms.ubo],
+      ubo: [{ name: 'crewWind', size: 3, type: 'vec3' }, ...shipLampUniforms.ubo],
       vertex: 'uniform vec3 crewWind;',
-      fragment: sternLanternUniforms.fragment,
+      fragment: shipLampUniforms.fragment,
     };
   }
   override getSamplers(samplers: string[]): void {
@@ -36,7 +36,7 @@ export class CrewMaterial extends MaterialPluginBase {
   override bindForSubMesh(buffer: UniformBuffer) {
     buffer.updateFloat3('crewWind', this.wind.x, this.wind.z, this.wind.clock);
     if (this.figures) buffer.setTexture('crewFigures', this.figures);
-    bindSternLanterns(buffer, this.stern);
+    this.lamps.bind(buffer);
   }
   override getAttributes(attributes: string[]): void {
     attributes.push('crewSkin', 'crewDress');
@@ -57,7 +57,7 @@ export class CrewMaterial extends MaterialPluginBase {
       );
       return {
         ...lights,
-        CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec4 vCrewDye; varying vec2 vCrewAir;' + sternLanternGlsl.definitions,
+        CUSTOM_FRAGMENT_DEFINITIONS: 'varying vec4 vCrewDye; varying vec2 vCrewAir;' + shipLampGlsl.definitions,
         CUSTOM_FRAGMENT_BEFORE_LIGHTS: `
           // Woven stripes follow the cloth's own warp.
           float warp = smoothstep(.30, .42, abs(fract(vAlbedoUV.x * 78.) - .5));
@@ -72,7 +72,7 @@ export class CrewMaterial extends MaterialPluginBase {
           float edge = 1. - abs(dot(normalize(viewDirectionW), normalW));
           surfaceAlbedo *= 1. + vec3(.40, .32, .22) * edge * edge * edge * air * (.55 + .45 * normalW.y);
         `,
-        CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: sternLanternGlsl.apply(),
+        CUSTOM_FRAGMENT_BEFORE_FINALCOLORCOMPOSITION: shipLampGlsl.apply(),
       };
     }
     return {

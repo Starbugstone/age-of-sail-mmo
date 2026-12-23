@@ -742,6 +742,12 @@ The maintainer asked for shores with real waves and a bow that throws a splash. 
 
 The interface had grown one screen at a time, each with its own panel, gold and button. Every screen except the inside of the chart now takes [one look](navigation-and-hud.md#the-look): lacquered wood, brass and aged paper, as in the concept art. We chose plain CSS tokens and zero-specificity classes over a component library. A screen keeps its markup, accessible names and layout and only changes its class, so the change could cover the whole game at once. The cost is that nothing forces a new screen to use it. Two open fonts and four small pictures are served from our own host. Frames and icons are drawn in CSS and SVG. The plate says what the crew is doing and does not show a number, because no rule in the game counts sailors yet.
 
+## 2026-12-23 · Rig shade is projected, and lamps belong to the ship
+
+The maintainer asked for richer ships at the same frame rate. A shadow map for Medium would redraw the ship's 37,000 triangles every frame. We draw 15 flat sail, mast and shroud outlines along the sun into a small texture instead, and the ship's shaders look it up. A first version tested every outline in the pixel shader and cost 4.5 to 6 ms on the Intel GPU. The cost is accuracy: a sail throws the shade of its outline, not of its folds, and hull, crew and cargo throw none. We also dropped the player's two scene point lights for lamps inside the ship shaders. Every ship now lights her deck the same way, and no other material pays for the lights. Lamps do not light the sea or other ships.
+
+NPC variety comes from two extra rigs on existing hulls and from uniforms. New hulls would need their own sailing and collision data on the server.
+
 ## 2026-12-23 · Feel is drawn, orders are carried out
 
 The maintainer asked for fluid play with little latency. Two choices follow. First, the answer to the helm, the sails and a gust is drawn from the captain's order on the same frame, beside the movement model and never inside it, so it is identical alone and online and cannot change where a ship goes. Gusts are therefore a picture and a sound: the wind reading and boat speed stay steady. Second, one-tap orders such as **Stop and dock** run the ordinary commands in turn on the client. We preferred that to looser docking and fishing rules, which would have needed the server and changed the balance. See [orders in one tap](navigation-and-hud.md#orders-in-one-tap) and [how the view answers the hand](navigation-and-hud.md#how-the-view-answers-the-hand).

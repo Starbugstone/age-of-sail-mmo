@@ -679,7 +679,7 @@ test('ship lanterns use the same WebGL programs from noon through dusk and back'
   await page.addInitScript(() => {
     const gl = WebGL2RenderingContext.prototype;
     const link = gl.linkProgram;
-    const programs = { linked: 0, withLamps: 0, guarded: 0 };
+    const programs = { linked: 0, withLamps: 0, pointLights: 0 };
     Object.defineProperty(window, 'shipPrograms', { value: programs });
     gl.linkProgram = function (program) {
       const source = this.getAttachedShaders(program)
@@ -687,14 +687,8 @@ test('ship lanterns use the same WebGL programs from noon through dusk and back'
         .join(' ');
       if (source?.includes('shipCoverage')) {
         programs.linked++;
-        if (
-          source.includes('vLoft') &&
-          source.includes('#define POINTLIGHT2') &&
-          source.includes('#define POINTLIGHT3')
-        ) {
-          programs.withLamps++;
-          if (source.includes('litStern')) programs.guarded++;
-        }
+        if (source.includes('vLoft') && source.includes('shipLamps')) programs.withLamps++;
+        if (source.includes('#define POINTLIGHT')) programs.pointLights++;
       }
       link.call(this, program);
     };
@@ -703,12 +697,13 @@ test('ship lanterns use the same WebGL programs from noon through dusk and back'
   const links = () =>
     page.evaluate(
       () =>
-        (window as unknown as { shipPrograms: { linked: number; withLamps: number; guarded: number } }).shipPrograms,
+        (window as unknown as { shipPrograms: { linked: number; withLamps: number; pointLights: number } })
+          .shipPrograms,
     );
   await lab(page, 'nextFrames', 6);
   const noon = await links();
   expect(noon.withLamps).toBeGreaterThanOrEqual(2);
-  expect(noon.guarded, 'the hull and rig skip both unlit stern lamps in daylight').toBe(noon.withLamps);
+  expect(noon.pointLights, 'no ship program carries a scene light for her lamps').toBe(0);
   for (const hour of [18.5, 23, 12]) {
     await lab(page, 'setEnvironment', { hour });
     await lab(page, 'nextFrames', 4);
