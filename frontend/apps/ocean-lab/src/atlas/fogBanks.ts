@@ -3,7 +3,7 @@ import { Vector2, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
-import { scheduleHash, type FrameContext, type Vec2 } from '@aos/contracts';
+import { ramp, scheduleHash, type FrameContext, type Vec2 } from '@aos/contracts';
 
 const BANKS = 7;
 /** Cards standing one behind another in a bank, so it has depth as the ship passes. */
@@ -11,16 +11,9 @@ const LAYERS = 3;
 const CELL_M = 1150;
 const RANGE_M = 1900;
 
-const smooth = (from: number, to: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - from) / (to - from)));
-  return t * t * (3 - 2 * t);
-};
-
 /** 0–1: how much mist lies on the water. It gathers before sunrise in light airs and the sun burns it off. */
 export function dawnMist(solarHour: number, windMs: number, precipitation: number): number {
-  return (
-    smooth(4.3, 5.6, solarHour) * (1 - smooth(7.2, 8.6, solarHour)) * (1 - smooth(4.5, 8, windMs)) * (1 - precipitation)
-  );
+  return ramp(4.3, 5.6, solarHour) * (1 - ramp(7.2, 8.6, solarHour)) * (1 - ramp(4.5, 8, windMs)) * (1 - precipitation);
 }
 
 /** Banks lie in the same place for every captain of the same morning. Some mornings have more than others. */

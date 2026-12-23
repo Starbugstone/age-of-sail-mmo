@@ -1,6 +1,6 @@
-import type { Vec2 } from '@aos/contracts';
+import { ramp, type Vec2 } from '@aos/contracts';
 import { districts, type CityForm, type Style } from '../port/district';
-import { pigment, smooth } from './coastalCover';
+import { pigment } from './coastalCover';
 import { dryRound, placeIn, quayMargin, spotNear, type CityHills } from './cityHills';
 import { distance, ports } from './geography';
 
@@ -572,7 +572,7 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
       const r = hypot(u, v);
       if (r > reach) continue;
       const draw = roll(i, j, id ^ 0x1234);
-      const old = 1 - smooth(core * 0.84, core * 1.3, r);
+      const old = 1 - ramp(core * 0.84, core * 1.3, r);
       const thin = 1 - r / reach;
       // Reject on the cheap bound first: most of the lattice lies in the sea or the hills.
       if (draw > max(0.95 * old, 0.92 * thin ** 0.5)) continue;
@@ -588,18 +588,18 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
       const slope = steepness(land, x, z);
       const limit = growth.steep[0] * old + growth.steep[1] * (1 - old);
       const altitude = land.ground(x, z);
-      const quarter = smooth(-0.3, 0.3, pigment(0.0068 * x + 0.002 * z, 0.0068 * z - 0.002 * x));
-      const ribbon = 0.72 * thin ** 1.15 * (1 - smooth(depth * 0.2, depth, d)) * (0.12 + 0.88 * quarter);
-      const frontage = lane ? 0.62 * thin ** 0.7 * (1 - smooth(18, 34, lane.range)) : 0;
+      const quarter = ramp(-0.3, 0.3, pigment(0.0068 * x + 0.002 * z, 0.0068 * z - 0.002 * x));
+      const ribbon = 0.72 * thin ** 1.15 * (1 - ramp(depth * 0.2, depth, d)) * (0.12 + 0.88 * quarter);
+      const frontage = lane ? 0.62 * thin ** 0.7 * (1 - ramp(18, 34, lane.range)) : 0;
       // Everyone wants to live by the water: the front fills up before the lanes behind it.
-      const seafront = 0.92 * (1 - smooth(34, 74, d)) * (1 - smooth(0.34, 0.9, r / reach));
+      const seafront = 0.92 * (1 - ramp(34, 74, d)) * (1 - ramp(0.34, 0.9, r / reach));
       // A field of fire lies open outside the wall, except where the harbour suburb lines the water.
-      const glacis = wall ? smooth(wall * 1.02, wall * 1.22, r) + (1 - smooth(wall * 0.9, wall, r)) : 1;
+      const glacis = wall ? ramp(wall * 1.02, wall * 1.22, r) + (1 - ramp(wall * 0.9, wall, r)) : 1;
       const chance =
         max(0.95 * old, ribbon, frontage, seafront) *
         min(1, 0.18 + glacis + 0.85 * seafront) *
-        (1 - smooth(limit - 0.12, limit, slope)) *
-        (1 - smooth(150, 240, altitude));
+        (1 - ramp(limit - 0.12, limit, slope)) *
+        (1 - ramp(150, 240, altitude));
       if (draw > chance) continue;
       const seed = roll(i, j, id ^ 0x7777),
         other = roll(i, j, id ^ 0x3333);
@@ -664,11 +664,11 @@ function crowd(buildings: Building[]) {
         dz = o.z - b.z,
         range = hypot(dx, dz);
       if (o === b || range > lane.open) return;
-      const close = 1 - smooth(lane.touching, lane.open, range);
+      const close = 1 - ramp(lane.touching, lane.open, range);
       for (let face = 0; face < 4; face++) {
         const a = b.yaw + (face * PI) / 2;
         const ahead = -(sin(a) * dx + cos(a) * dz) / range;
-        hemmed[face] = max(hemmed[face]!, close * smooth(0.45, 0.85, ahead));
+        hemmed[face] = max(hemmed[face]!, close * ramp(0.45, 0.85, ahead));
       }
     });
     b.hemmed = hemmed;

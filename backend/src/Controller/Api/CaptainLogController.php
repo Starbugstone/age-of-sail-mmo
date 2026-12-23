@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Captain\CaptainRefusal;
-use App\Captain\CaptainStore;
 use App\Entity\User;
 use App\Http\ApiError;
 use App\Http\CaptainPin;
@@ -24,7 +22,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 #[IsGranted('ROLE_USER')]
 final class CaptainLogController
 {
-    public function __construct(private readonly Logbook $log, private readonly StoryBook $stories, private readonly CaptainStore $captains, private readonly CaptainPin $pin, private readonly RateLimits $limits)
+    public function __construct(private readonly Logbook $log, private readonly StoryBook $stories, private readonly CaptainPin $pin, private readonly RateLimits $limits)
     {
     }
 
@@ -34,17 +32,12 @@ final class CaptainLogController
         $userId = $user->getId() ?? throw new \LogicException('Only stored accounts keep a log.');
         $this->limits->captainLog($userId);
         try {
-            $captainId = $this->pin->fromRequest($request, $userId) ?? $this->captains->activeId($userId);
-            if (null === $captainId) {
-                return ApiError::response('no_captain', 'Commission a captain first.', 409);
-            }
+            $captainId = $this->pin->required($request, $userId);
             if (null !== $story) {
                 $this->stories->read($captainId, $story);
             }
 
             return new JsonResponse($this->log->read($captainId, $version), headers: ['Cache-Control' => 'private, no-store']);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
         } catch (RetryableException) {
             return ApiError::response('busy', 'The log is being written. Try again.', 503);
         }

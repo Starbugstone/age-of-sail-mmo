@@ -115,6 +115,22 @@ final class StoryTest extends WebCase
         self::assertSame($story['open'], $this->json()['story']['open']);
     }
 
+    public function testAStoryOnTheQuayStillWaitsForACaptainWhoWentAshoreAndCameBack(): void
+    {
+        $captain = $this->sailor();
+        $this->berth($captain, self::VENICE, false);
+        $this->postJson('/api/v1/movement/dock/'.self::VENICE, ['epoch' => 1]);
+        self::assertResponseIsSuccessful();
+        $look = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Juniper', 'sash' => 'Gold', 'hat' => true, 'beard' => false, 'queue' => true];
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'town' => ['port' => self::VENICE, 'path' => [], 'heading' => 0, 'look' => $look]]);
+        self::assertSame(self::VENICE, $this->json()['town']['port']);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertArrayNotHasKey('town', $this->json(), 'Back aboard, nobody sees the captain in the street.');
+        $this->plot($captain, ['threads' => [self::thread('sealed-offer', self::VENICE)]]);
+        $this->choose('sealed-offer', 'table');
+        self::assertResponseIsSuccessful();
+    }
+
     public function testALookAtSeaRaisesAMarkInOpenWater(): void
     {
         $captain = $this->sailor();

@@ -101,6 +101,16 @@ final class TownWalkTest extends TestCase
         self::assertSame(-3.6, $this->visit($port, [['x' => -6, 'z' => 5]])['z']);
     }
 
+    public function testGoingBackAboardEndsTheWalkAndKeepsTheBerth(): void
+    {
+        $port = 'gn-2974733';
+        $ashore = $this->visit($port, [['x' => -18.75, 'z' => 8.75]]);
+        $aboard = $this->walk->advance($ashore, null, 20000);
+        self::assertSame($this->walk->dock($port, 20000), $aboard);
+        self::assertSame($aboard, $this->walk->advance($aboard, null, 30000));
+        self::assertNull($this->walk->advance(null, null, 30000));
+    }
+
     public function testServerChoosesTheDockedPlanAndRecoversVisitsInARebuiltBlock(): void
     {
         $old = $this->walk->dock('gn-2974733', 0);

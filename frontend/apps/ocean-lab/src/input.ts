@@ -92,10 +92,11 @@ export class HelmKeyboard {
 
   /** -1 port … +1 starboard. */
   rudder(): number {
-    if (!this.acceptsHelm()) return 0;
     const left = this.held.has('KeyA') || this.held.has('ArrowLeft');
     const right = this.held.has('KeyD') || this.held.has('ArrowRight');
-    return Number(right) - Number(left) || this.buttonRudder;
+    const rudder = Number(right) - Number(left) || this.buttonRudder;
+    // Asking whether a window is open searches the page, so ask only with a hand on the helm.
+    return rudder && this.acceptsHelm() ? rudder : 0;
   }
 
   dispose(): void {

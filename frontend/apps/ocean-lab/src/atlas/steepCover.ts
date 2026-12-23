@@ -1,5 +1,5 @@
-import type { Vec2 } from '@aos/contracts';
-import { clamp01, smooth } from './coastalCover';
+import { ramp, type Vec2 } from '@aos/contracts';
+import { clamp01 } from './coastalCover';
 
 /** Tuning for the cover on steep coasts. The land shader reads these numbers
  * through `steepCoverGlsl` and the functions below repeat its arithmetic on
@@ -62,8 +62,8 @@ export function enclosure(east: number, west: number, north: number, south: numb
 }
 
 export function lie(sheltered: number, enclosed: number, altitude: number) {
-  const fold = smooth(c.fold[0], c.fold[1], sheltered);
-  const spur = (1 - smooth(c.open[0], c.open[1], enclosed)) * (1 - fold) * smooth(c.plain[0], c.plain[1], altitude);
+  const fold = ramp(c.fold[0], c.fold[1], sheltered);
+  const spur = (1 - ramp(c.open[0], c.open[1], enclosed)) * (1 - fold) * ramp(c.plain[0], c.plain[1], altitude);
   return { fold, spur };
 }
 
@@ -87,10 +87,10 @@ interface Thicket {
 }
 
 export function maquis(g: Thicket) {
-  const ground = (1 - smooth(c.maquisLean[0], c.maquisLean[1], g.up)) * smooth(c.maquisHold[0], c.maquisHold[1], g.up);
+  const ground = (1 - ramp(c.maquisLean[0], c.maquisLean[1], g.up)) * ramp(c.maquisHold[0], c.maquisHold[1], g.up);
   const density = g.thicket + 0.34 * g.stand + 0.34 * g.fold + 0.2 * g.north - 0.24 * g.spur + 0.5 * g.lush;
   return (
-    smooth(c.maquisBush[0], c.maquisBush[1], smooth(c.maquisEdge[0], c.maquisEdge[1], density) + g.bush) *
+    ramp(c.maquisBush[0], c.maquisBush[1], ramp(c.maquisEdge[0], c.maquisEdge[1], density) + g.bush) *
     ground *
     (1 - 0.85 * g.terrace) *
     (1 - g.talus) *
@@ -111,14 +111,13 @@ interface Bench {
 }
 
 export function terrace(g: Bench) {
-  const bench =
-    (1 - smooth(c.terraceFlat[0], c.terraceFlat[1], g.up)) * smooth(c.terraceSteep[0], c.terraceSteep[1], g.up);
-  const plots = smooth(c.terracePlots[0], c.terracePlots[1], g.town * (0.55 + 1.6 * (g.wash - 0.5)));
+  const bench = (1 - ramp(c.terraceFlat[0], c.terraceFlat[1], g.up)) * ramp(c.terraceSteep[0], c.terraceSteep[1], g.up);
+  const plots = ramp(c.terracePlots[0], c.terracePlots[1], g.town * (0.55 + 1.6 * (g.wash - 0.5)));
   return (
     bench *
     plots *
-    smooth(c.terraceLow[0], c.terraceLow[1], g.altitude) *
-    (1 - smooth(c.terraceHigh[0], c.terraceHigh[1], g.altitude)) *
+    ramp(c.terraceLow[0], c.terraceLow[1], g.altitude) *
+    (1 - ramp(c.terraceHigh[0], c.terraceHigh[1], g.altitude)) *
     (1 - c.terraceFold * g.fold) *
     (1 - clamp01(g.courtyard)) *
     (1 - g.talus)
@@ -131,8 +130,8 @@ export function terrace(g: Bench) {
 export function terraceWall(rung: number, width: number) {
   const lip = rung - Math.floor(rung);
   const edge = Math.max(1e-4, width);
-  const wall = smooth(0, edge, lip) * (1 - smooth(c.wall, c.wall + edge, lip));
-  const seen = 1 - smooth(c.seen[0], c.seen[1], edge);
+  const wall = ramp(0, edge, lip) * (1 - ramp(c.wall, c.wall + edge, lip));
+  const seen = 1 - ramp(c.seen[0], c.seen[1], edge);
   return c.wall + (wall - c.wall) * seen;
 }
 

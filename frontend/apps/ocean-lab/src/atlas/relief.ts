@@ -1,10 +1,10 @@
 import type { ElevationAt } from './coastalDem';
-import { clamp01, coverBuilder, pigment, smooth } from './coastalCover';
+import { clamp01, coverBuilder, pigment } from './coastalCover';
 import { carve, ledge, woodland, type Carving } from './coastalErosion';
 import { crags } from './coastalCrags';
 import { coastalMesh, horizon, radius, side } from './coastalMesh';
 import { bareHabit, habitsAround } from './coastalRegions';
-import type { Vec2 } from '@aos/contracts';
+import { ramp, type Vec2 } from '@aos/contracts';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
 import { cityHills, type CityHills } from './cityHills';
 import { type Coast, distance, ports } from './geography';
@@ -180,7 +180,7 @@ export function surveyor(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Ele
     const grove = (out.grove = 0.78 * pigment(0.006 * x - 0.004 * z, 0.006 * z + 0.004 * x) + 0.22 * fleck);
     // Tilt short runs of contour without inventing peaks. Keep the bend
     // off the first foreshore triangles and apply it in chart coordinates.
-    const bend = smooth(12, 65, d);
+    const bend = ramp(12, 65, d);
     const measured = dem?.(
       x,
       z,
@@ -192,20 +192,20 @@ export function surveyor(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Ele
     const { clearance, nearest } = nearestQuay(x, z);
     out.clearance = clearance;
     out.quay = nearest;
-    const rise = smooth(155, 400, clearance);
+    const rise = ramp(155, 400, clearance);
     const sx = (out.sx = (rise * (survey(x + lean, z) - survey(x - lean, z))) / (2 * lean));
     const sz = (out.sz = (rise * (survey(x, z + lean) - survey(x, z - lean))) / (2 * lean));
     const slope = Math.sqrt(sx * sx + sz * sz);
     if (d < 170) {
       const bowed = (around(x + bay, z) + around(x - bay, z) + around(x, z + bay) + around(x, z - bay)) / 4 - d;
-      out.cove = (smooth(3, 24, bowed) - smooth(3, 24, -bowed)) * (1 - smooth(90, 170, d));
+      out.cove = (ramp(3, 24, bowed) - ramp(3, 24, -bowed)) * (1 - ramp(90, 170, d));
     }
     // A steep shore rises from the sea as a cliff. Coves and low shores keep a ramp.
     const bluff =
-      smooth(0.2, 0.5, slope) * habit.craggy * smooth(-0.5, 0.2, pigment(x / 240 - 31, z / 240) - 0.9 * out.cove);
-    const ramp =
-      min(1, d / (measured === undefined ? 460 : 72)) * (1 - 0.45 * max(0, out.cove) * (1 - smooth(30, 80, d)));
-    const weight = ramp + (smooth(5, 36, d) - ramp) * 0.85 * bluff;
+      ramp(0.2, 0.5, slope) * habit.craggy * ramp(-0.5, 0.2, pigment(x / 240 - 31, z / 240) - 0.9 * out.cove);
+    const climb =
+      min(1, d / (measured === undefined ? 460 : 72)) * (1 - 0.45 * max(0, out.cove) * (1 - ramp(30, 80, d)));
+    const weight = climb + (ramp(5, 36, d) - climb) * 0.85 * bluff;
     const detail =
       measured === undefined
         ? fleck * min(3, altitude * 0.018) +
@@ -213,16 +213,16 @@ export function surveyor(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Ele
           sin(x * 0.013 + z * 0.007) * min(6, altitude * 0.04)
         : 0;
     const plain = weight * (max(0, altitude - 0.75) + detail);
-    const fade = smooth(16, 95, d) * rise;
+    const fade = ramp(16, 95, d) * rise;
     carve(x, z, sx, sz, sets, carving);
     out.rib = carving.rib * fade;
     let inland = max(plain * 0.45, plain + carving.lift * fade);
-    if (sets > 1) inland += ledge(x, z, inland, slope, habit.craggy) * smooth(8, 40, d) * rise;
-    const marsh = 1 - smooth(1, 7, altitude);
-    const dunes = marsh * smooth(4, 26, d) * max(0, 1.14 + 1.25 * grove + 0.5 * fleck + 0.37 * ridge);
+    if (sets > 1) inland += ledge(x, z, inland, slope, habit.craggy) * ramp(8, 40, d) * rise;
+    const marsh = 1 - ramp(1, 7, altitude);
+    const dunes = marsh * ramp(4, 26, d) * max(0, 1.14 + 1.25 * grove + 0.5 * fleck + 0.37 * ridge);
     // A low berm behind the foreshore breaks up the uniform shelf on
     // barrier beaches. Keep the whole first triangle at the waterline.
-    const berm = smooth(12, 21, d) * (1 - smooth(29, 64, d)) * max(0, 0.64 + 0.76 * fleck - 0.37 * grove);
+    const berm = ramp(12, 21, d) * (1 - ramp(29, 64, d)) * max(0, 0.64 + 0.76 * fleck - 0.37 * grove);
     const h = (out.height = hills.lift(x, z, min(0.75, d * 0.15) + rise * max(0, inland + dunes + berm), d));
     out.wood =
       woodland(
@@ -247,7 +247,7 @@ export function surveyLand(coast: Coast, grid: Uint8Array, dem: () => ElevationA
       if (d <= 0) return max(-80, d * 0.25);
       const measured = dem()?.(x, z);
       const altitude = measured ?? elevation(grid, x, z);
-      const rise = smooth(155, 400, nearestQuay(x, z).clearance);
+      const rise = ramp(155, 400, nearestQuay(x, z).clearance);
       const weight = min(1, d / (measured === undefined ? 460 : 72));
       return hills.lift(x, z, min(0.75, d * 0.15) + rise * weight * max(0, altitude - 0.75), d);
     },
@@ -277,7 +277,7 @@ function clearLots(
         if (gap < 5) built[n] = 1;
         else room[n] = min(room[n]!, gap);
         const k = 4 * n + 3;
-        const worn = -wear * (1 - smooth(-2, 9, gap));
+        const worn = -wear * (1 - ramp(-2, 9, gap));
         // Fields stop at the wall. Bare earth already there stays as bare as it was.
         if (worn < -0.05) colors[k] = min(worn, colors[k]!);
       }
@@ -344,15 +344,15 @@ export function relief(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Eleva
       colors[n * 4 + 1] = grove;
       colors[n * 4 + 2] = ground.cove;
       colors[n * 4 + 3] =
-        smooth(max(164, extent * 0.72), max(230, extent), clearance) *
-        smooth(26, 86, d) *
-        (1 - smooth(285, 700, h)) *
-        (1 - smooth(0.03, 0.46, grove + 0.22 * ridge));
+        ramp(max(164, extent * 0.72), max(230, extent), clearance) *
+        ramp(26, 86, d) *
+        (1 - ramp(285, 700, h)) *
+        (1 - ramp(0.03, 0.46, grove + 0.22 * ridge));
       // Leave the quay pad free even at the edge of a jittered crown.
       if (margin < 12) built[n] = 1;
       // Beyond the rotated mask the 155 m pad bounds every district.
       districtSpace[n] = min(255, clearance < 172 ? max(0, margin) : clearance - 155);
-      colors[n * 4 + 3] = colors[n * 4 + 3]! - (1 - smooth(88, 213, clearance));
+      colors[n * 4 + 3] = colors[n * 4 + 3]! - (1 - ramp(88, 213, clearance));
     }
     positions[3 * n + 1] = h;
     if (n < heights.length) heights[n] = h;
@@ -407,7 +407,7 @@ export function relief(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Eleva
       sky[k + 2] = max(sky[k + 2]!, (at(post(dx, dz + reach)) - floor) / reach);
       sky[k + 3] = max(sky[k + 3]!, (at(post(dx, dz - reach)) - floor) / reach);
     }
-    const farm = colors[k + 3]! * (built[n] ? 1 : 1 - smooth(0.12, 0.39, slope));
+    const farm = colors[k + 3]! * (built[n] ? 1 : 1 - ramp(0.12, 0.39, slope));
     colors[k + 3] = farm;
     if (built[n] || max(abs(dx), abs(dz)) > 3072) continue;
     const x = center.x + dx,

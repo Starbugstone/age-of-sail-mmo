@@ -5,7 +5,8 @@
  * Animation weights per vertex: x = position along the body (-1 at the flukes, +1 at the beak tip),
  * y = 1 on the flukes, which pitch on top of the body wave.
  */
-import { ModelBuilder, mixRgb, sectionAt, smooth, type ModelData, type Rgb, type Section } from './model';
+import { ramp } from '@aos/contracts';
+import { ModelBuilder, mixRgb, sectionAt, type ModelData, type Rgb, type Section } from './model';
 
 const HALF = 1.1;
 const BACK: Rgb = [0.25, 0.29, 0.335];
@@ -32,9 +33,9 @@ const SECTIONS: readonly Section[] = [
 
 function skin(s: Section, up: number): Rgb {
   // Counter-shading: a dark cape over the back, grey flanks and a pale belly that reaches the lower jaw.
-  const cape = smooth(-0.05, 0.6, up + 0.25 * smooth(0.9, 0.3, s.z) - 0.2);
+  const cape = ramp(-0.05, 0.6, up + 0.25 * ramp(0.9, 0.3, s.z) - 0.2);
   const upper = mixRgb(FLANK, BACK, cape);
-  const pale = smooth(-0.25, -0.75, up + 0.3 * smooth(-0.3, -1, s.z));
+  const pale = ramp(-0.25, -0.75, up + 0.3 * ramp(-0.3, -1, s.z));
   return mixRgb(upper, BELLY, pale);
 }
 
@@ -79,7 +80,7 @@ export const DOLPHIN_LENGTH_M = 2 * HALF;
 export const DOLPHIN_FLUKE_Z = -0.98;
 
 function stripedSkin(s: Section, up: number): Rgb {
-  const stripe = 1 - smooth(0.03, 0.32, Math.abs(up + 0.25 * smooth(0.7, -0.7, s.z)));
+  const stripe = 1 - ramp(0.03, 0.32, Math.abs(up + 0.25 * ramp(0.7, -0.7, s.z)));
   return mixRgb(skin(s, up), [0.08, 0.14, 0.21], stripe);
 }
 

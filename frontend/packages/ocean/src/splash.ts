@@ -350,8 +350,9 @@ void main(){
       let count = 0;
       if (limit && heightM > 0.3 && !ctx.reducedMotion) {
         const eye = ctx.camera.globalPosition;
-        for (const [index, site] of sites.entries()) {
-          const range = Math.hypot(site.x - eye.x, site.z - eye.z);
+        for (let index = 0; index < sites.length; index++) {
+          const site = sites[index]!;
+          const range = Math.sqrt((site.x - eye.x) ** 2 + (site.z - eye.z) ** 2);
           if (range > reachM) continue;
           const burst = burstAt(
             site,

@@ -9,6 +9,7 @@ import type { Scene } from '@babylonjs/core/scene';
 import {
   angleDelta,
   clamp,
+  ramp,
   TAU,
   type FrameContext,
   type ShipMotionState,
@@ -22,11 +23,6 @@ import { createHeavingLine } from './distressLine';
 
 type Ship = Pick<ShipMotionState, 'pos' | 'headingRad'>;
 type Size = Pick<ShipVisualSpec, 'lengthM' | 'beamM'>;
-
-function ease(a: number, b: number, x: number) {
-  const u = clamp((x - a) / (b - a), 0, 1);
-  return u * u * (3 - 2 * u);
-}
 
 function signal(finish: StandardMaterial) {
   const b = new Paint();
@@ -117,7 +113,7 @@ function createLight(scene: Scene) {
       if (level > 0.01) {
         core.computeWorldMatrix(true);
         halo.position.copyFrom(core.getAbsolutePosition());
-        halo.scaling.setAll(1 + ease(65, 400, distance) * 1.6);
+        halo.scaling.setAll(1 + ramp(65, 400, distance) * 1.6);
         light.alpha = 0.84 * level;
       }
     },
@@ -237,10 +233,10 @@ export function createDistressView(scene: Scene, waves: WaveSampler, restoredSid
       // including when a second throw starts before the boat has settled.
       if (!slip && recovery < lastProgress && age === undefined) slip = { from: lastProgress, time: t };
       lastProgress = recovery;
-      const returning = slip ? slip.from * (1 - ease(0, 3 * slip.from, t - slip.time)) : 0;
+      const returning = slip ? slip.from * (1 - ramp(0, 3 * slip.from, t - slip.time)) : 0;
       if (returning <= recovery) slip = undefined;
       const progress = age === undefined ? Math.max(recovery, returning) : 1;
-      const opacity = 1 - ease(3.5, 5, age ?? 0);
+      const opacity = 1 - ramp(3.5, 5, age ?? 0);
       paint.alpha = opacity;
       lamp.core.visibility = lamp.halo.visibility = opacity;
       const dx = site.x - ship.pos.x,
@@ -252,9 +248,9 @@ export function createDistressView(scene: Scene, waves: WaveSampler, restoredSid
       // Remember the receiving side through a bow-on pass, even if the helm crosses the mark.
       const beam = size.beamM / 2;
       const end = size.lengthM / 2;
-      const haul = ease(0.115, 0.565, progress);
+      const haul = ramp(0.115, 0.565, progress);
       // Start easing around the bow before the line can be thrown from directly ahead.
-      const guardAt = (z: number) => 1 - ease(end + 5, end + 32, Math.abs(z));
+      const guardAt = (z: number) => 1 - ramp(end + 5, end + 32, Math.abs(z));
       const nearEnd = guardAt(along);
       if (!progress && (!nearEnd || Math.abs(across) > beam + 7)) side = undefined;
       const bearing = across < 0 ? -1 : 1;
@@ -274,7 +270,7 @@ export function createDistressView(scene: Scene, waves: WaveSampler, restoredSid
       else {
         // Cast off in world space so the empty tender cannot follow a departing ship.
         released ??= { pos: { ...ship.pos }, headingRad: ship.headingRad };
-        const drift = ctx.reducedMotion ? 0 : age * ease(0, 1.4, age);
+        const drift = ctx.reducedMotion ? 0 : age * ramp(0, 1.4, age);
         const heading = released.headingRad;
         const out = receiving * (beam + 1.94 + drift * 0.74),
           aft = station - drift * 0.42;
@@ -286,7 +282,7 @@ export function createDistressView(scene: Scene, waves: WaveSampler, restoredSid
       }
       const width = 1.94 + 3.62 * Math.abs(Math.sin(yaw - ship.headingRad));
       // An end-on cast sweeps the bow round to the receiving side before the line takes the strain.
-      const guard = age === undefined ? Math.max(guardAt(zLocal), ease(0, 0.125, progress)) : guardAt(zLocal);
+      const guard = age === undefined ? Math.max(guardAt(zLocal), ramp(0, 0.125, progress)) : guardAt(zLocal);
       const clear = xLocal + receiving * guard * Math.max(0, beam + width - receiving * xLocal);
       const x = ship.pos.x + c * clear + s * zLocal,
         z = ship.pos.z - s * clear + c * zLocal;
@@ -313,12 +309,12 @@ export function createDistressView(scene: Scene, waves: WaveSampler, restoredSid
         pitch = tilt * clamp(Math.atan2(aft - fore, 4.88), -0.32, 0.32);
         roll = tilt * clamp(Math.atan2(starboard - port, 2), -0.41, 0.41);
       }
-      root.position.set(x, y + 0.065 * ease(0.54, 0.98, progress), z);
+      root.position.set(x, y + 0.065 * ramp(0.54, 0.98, progress), z);
       root.rotation.set(pitch, yaw, roll);
       lamp.update(ctx.lampLevel ?? 0, range);
 
       const wind = ctx.wind?.fromRad ?? 0;
-      const pressure = ease(0, 7, ctx.wind?.speedMs ?? 4);
+      const pressure = ramp(0, 7, ctx.wind?.speedMs ?? 4);
       cloth.flag.rotation.y = wind - yaw;
       cloth.flag.rotation.x = -(1 - pressure) * 0.63;
       cloth.flag.scaling.z = (0.8 + 0.2 * pressure) * (1 - 0.51 * haul);
@@ -332,7 +328,7 @@ export function createDistressView(scene: Scene, waves: WaveSampler, restoredSid
       const { hull, line, passengers, wreck } = detail;
       if (!close && !hull.isEnabled()) return;
       hull.setEnabled(close);
-      const release = ctx.reducedMotion && age !== undefined ? 1 : ease(0, 0.85, age ?? 0);
+      const release = ctx.reducedMotion && age !== undefined ? 1 : ramp(0, 0.85, age ?? 0);
       const tied = close && (recovery > 0 || age !== undefined) && release < 1;
       line.mesh.setEnabled(tied);
       if (tied || (close && !aboard && progress > 0)) {

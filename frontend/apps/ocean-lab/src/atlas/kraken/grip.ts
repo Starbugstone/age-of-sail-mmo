@@ -1,14 +1,9 @@
-import { clamp, type ShipVisualSpec, type Vec2 } from '@aos/contracts';
+import { smooth, type ShipVisualSpec, type Vec2 } from '@aos/contracts';
 import type { Hold } from './battle';
-
-function ease(t: number) {
-  const u = clamp(t, 0, 1);
-  return u * u * (3 - 2 * u);
-}
 
 /** Both the arm and the ship take the strain in sailing seconds. */
 export function gripTug(age: number) {
-  return ease(1 - Math.abs(age - 0.72) / 0.69) + 0.82 * ease(1 - Math.abs(age - 3.25) / 1.05);
+  return smooth(1 - Math.abs(age - 0.72) / 0.69) + 0.82 * smooth(1 - Math.abs(age - 3.25) / 1.05);
 }
 
 /** The hook runs under the keel. Resolve its pull towards the mantle in
@@ -36,15 +31,15 @@ export function hullPull(
   // the rail at the instant a round landed or the hook slipped free.
   const t = age - released;
   const tug = gripTug(t);
-  const load = ease(t / 0.55) * (0.66 + 0.39 * tug);
-  const tension = load * (1 - ease(released / 0.68) - 0.18 * ease(1 - Math.abs(released - 0.89) / 0.51));
+  const load = smooth(t / 0.55) * (0.66 + 0.39 * tug);
+  const tension = load * (1 - smooth(released / 0.68) - 0.18 * smooth(1 - Math.abs(released - 0.89) / 0.51));
   return {
     roll: 0.21 * side * tension,
     pitch: -0.061 * fore * tension,
     heave: -0.63 * tension,
     age: t,
     released,
-    froth: ease(t / 0.18) * (1 - ease(released / 1.4)) * (0.78 + 0.41 * tug),
+    froth: smooth(t / 0.18) * (1 - smooth(released / 1.4)) * (0.78 + 0.41 * tug),
     x,
     z,
     dx: wrist.x - origin.x - x,

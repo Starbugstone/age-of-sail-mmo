@@ -1,9 +1,10 @@
 import {
+  knotsToMs,
   MAX_WILDLIFE_ANIMALS,
+  scheduleHash,
+  smooth,
   WILDLIFE_BUDGETS,
   wildlifeMotionSamples,
-  knotsToMs,
-  scheduleHash,
   wildlifePosition,
   type FrameContext,
   type QualityPreset,
@@ -94,11 +95,6 @@ interface Group {
   fledRad: number;
   raft?: { x: number; z: number };
 }
-const smooth = (t: number) => {
-  const u = Math.max(0, Math.min(1, t));
-  return u * u * (3 - 2 * u);
-};
-
 export function createWildlifeMotion(options: WildlifeMotionOptions): WildlifeMotion {
   const { world, sampler } = options;
   if (!sampler.heightAt) throw new Error('Wildlife motion requires allocation-free WaveSampler.heightAt');
