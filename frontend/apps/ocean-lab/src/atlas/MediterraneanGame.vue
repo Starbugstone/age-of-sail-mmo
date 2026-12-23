@@ -403,6 +403,7 @@ function runQuickAction(kind: HelmActionKind) {
 }
 const atHelm = () => !docked.value && !ashore.value && !docking.value;
 function board() {
+  approach?.cancel();
   if (ashore.value?.town.id === docked.value?.id) seaNews.value = [];
   ashore.value = undefined;
   game?.visit();
@@ -410,6 +411,8 @@ function board() {
 }
 const veil = useVeil();
 let townShown: (() => void) | undefined;
+/** The sea's slow drift towards the quay while the town is built. */
+let approach: Animation | undefined;
 /** From town back to the helm. The market opened from the helm has no town to leave. */
 async function leaveShore(chartAt?: Town) {
   if (ashore.value?.market) board();
@@ -464,13 +467,20 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
     game?.visit(online && docked.value?.id === place.id ? place.id : undefined);
     game?.walk(berth);
   };
-  if (market) goAshore();
-  else
-    await veil.across(() => {
-      const shown = new Promise<void>((resolve) => (townShown = resolve));
-      goAshore();
-      return shown;
-    }, loadShore());
+  if (!market) {
+    // The sea drifts closer until the quay is drawn over it, so that nothing goes dark on the way.
+    approach?.cancel();
+    const drift = matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? undefined
+      : canvas.animate([{ transform: 'none' }, { transform: 'scale(1.09)' }], {
+          duration: 4000,
+          easing: 'cubic-bezier(.2,.5,.5,1)',
+          fill: 'forwards',
+        });
+    approach = drift;
+    townShown = () => setTimeout(() => drift?.cancel(), 700);
+  }
+  goAshore();
 }
 /** Dock at the nearest outpost and open the boat's errand. The ship stays on the water where she stopped. */
 async function lieOff() {

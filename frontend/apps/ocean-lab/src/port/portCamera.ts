@@ -8,6 +8,8 @@ import { berth, type Stop } from './paths';
 
 const walkFov = 0.9;
 const lowestArm = -0.07;
+/** The first look at a town comes down from the height of the yards to the captain's shoulder. */
+const landingSec = 3.2;
 
 /** Wardrobe insets in CSS pixels, measured when the panel changes size. */
 export interface CaptainPreview {
@@ -27,6 +29,11 @@ export class PortCamera {
   private readonly eye = new Vector3();
   private changed = true;
   private portraitProgress = 0;
+  /** What is left of the landing: 1 aloft, 0 on the quay. */
+  private aloft = 0;
+  private hurried = false;
+  private side = 1;
+  private readonly flight = new Vector3();
 
   constructor(
     private readonly scene: Scene,
@@ -38,7 +45,37 @@ export class PortCamera {
     scene.activeCamera = this.camera;
   }
 
+  /** Start aloft over the quay on one side of the gangway. */
+  land(side: number) {
+    this.aloft = 1;
+    this.hurried = false;
+    this.side = Math.sign(side) || 1;
+  }
+
+  /** The captain has somewhere to be: finish the landing at a run. */
+  hurry() {
+    this.hurried = true;
+  }
+
+  private descend(dt: number, aim: Vector3) {
+    if (!this.aloft) return;
+    this.aloft = Math.max(0, this.aloft - (dt * (this.hurried ? 5 : 1)) / landingSec);
+    const t = this.aloft;
+    // Level at both ends, so that it starts from rest and hands over without a jolt.
+    const e = t * t * t * (t * (6 * t - 15) + 10);
+    const { position } = this.camera;
+    const low = 4 * e * (1 - e);
+    // An arc along the edge of the quay, clear of the ship on one side and the houses on the other.
+    this.flight.set(this.side * 17, 9.5, -7.4);
+    Vector3.LerpToRef(position, this.flight, e, position);
+    position.x += this.side * 2.4 * low;
+    position.y -= 1.1 * low;
+    this.flight.set(-this.side * 3, 4.6, 16);
+    Vector3.LerpToRef(aim, this.flight, Math.min(1, 1.25 * e), aim);
+  }
+
   orbit(dx: number, dy: number) {
+    this.hurry();
     this.yaw += dx * 0.006;
     this.pitch = clamp(this.pitch + dy * 0.005, -0.48, 1.1);
   }
@@ -126,13 +163,23 @@ export class PortCamera {
       ray.origin.set(p.x, targetY, p.z);
       ray.direction.copyFrom(direction);
       ray.length = this.zoom;
-      const hit = this.scene.pickWithRay(ray, (mesh) => mesh.name === 'Velastra • old town');
-      const clearance = hit?.hit ? hit.distance - 0.18 : this.zoom;
+      // Both edges of the picture need room beside a wall, not the middle alone.
+      let clearance = this.zoom;
+      for (const lean of [0, -0.09, 0.09]) {
+        ray.direction.set(
+          direction.x + lean * Math.cos(this.yaw),
+          direction.y,
+          direction.z - lean * Math.sin(this.yaw),
+        );
+        const hit = this.scene.pickWithRay(ray, (mesh) => mesh.name === 'Velastra • old town');
+        if (hit?.hit) clearance = Math.min(clearance, hit.distance - 0.18);
+      }
+      ray.direction.copyFrom(direction);
       const seaLimit = direction.z < 0 ? (-8.7 - p.z) / direction.z : this.zoom;
       this.reach = clamp(Math.min(clearance, seaLimit), 0.32, this.zoom);
       this.changed = false;
     }
-    const previous = Vector3.Distance(ray.origin, camera.position);
+    const previous = this.aloft ? this.reach : Vector3.Distance(ray.origin, camera.position);
     const distance =
       reset || reducedMotion || previous >= this.reach
         ? this.reach
@@ -140,6 +187,7 @@ export class PortCamera {
     direction.scaleAndAddToRef(distance, camera.position.copyFrom(ray.origin));
     const aim = this.eye.copyFrom(ray.origin);
     if (this.pitch < arm) aim.y += distance * c * (Math.tan(arm) - Math.tan(this.pitch));
+    this.descend(dt, aim);
     camera.setTarget(aim);
     return distance;
   }
