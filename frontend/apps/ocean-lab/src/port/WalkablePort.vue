@@ -86,10 +86,17 @@ function interact(stop: Stop) {
   if (stop.id !== 'chapel') emit('service', stop.id);
 }
 
+/** A second tap on the way, or the button beside Stop, is there at once. */
+function arrive() {
+  const stop = walk.arrive();
+  if (stop) interact(stop);
+}
+
 function visit(stop: Stop) {
   if (props.blocked || editing.value) return;
   message.value = '';
   if (near.value?.id === stop.id && stop.id !== 'chapel') return interact(stop);
+  if (target.value?.id === stop.id) return arrive();
   walk.walkTo(stop, stop);
   target.value = walk.destination;
   tracking = true;
@@ -369,6 +376,7 @@ onBeforeUnmount(() => {
           <template v-if="message">{{ message }}</template>
           <template v-else-if="target"
             >Walking to {{ target.id === 'board' ? 'your ship' : target.label }} ·
+            <button type="button" @click="arrive">Go straight there</button>
             <button type="button" @click="cancel">Stop</button></template
           >
           <template v-else-if="near && near.id !== 'chapel'">

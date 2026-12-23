@@ -33,6 +33,8 @@ const props = defineProps<{
   duelFailure?: string;
 }>();
 const emit = defineEmits<{
+  /** The ship whose card is open, for the camera. */
+  look: [number | null];
   news: [string];
   close: [];
   show: [port: string];
@@ -43,6 +45,7 @@ const emit = defineEmits<{
 }>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<number | null>(props.initial);
+watch(selected, (id) => emit('look', id));
 const target = computed(() => props.ship.contacts.find((c) => c.id === selected.value));
 const { standing, review, offers, selectedOffer, notice, sending, retry, wait, failure, send, load } =
   useFactionSignals(props, target, (epoch, receipt) => emit('pursuit', epoch, receipt));

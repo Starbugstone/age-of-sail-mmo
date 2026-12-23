@@ -53,6 +53,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   board: [];
+  /** Leave for the helm with the chart open on this port. */
+  chart: [Town];
   cargo: [number];
   refit: [Refit[]];
   survey: [HullCondition];
@@ -167,8 +169,9 @@ async function save() {
 }
 </script>
 <template>
-  <div class="shore">
+  <div class="shore" :class="{ alongside: market }">
     <WalkablePort
+      v-if="!market"
       :name="town.name"
       :visitors="visitors"
       :owner="town.country"
@@ -248,6 +251,7 @@ async function save() {
         :online="online"
         :ship="tour ? undefined : ship"
         :store="store"
+        :show-on-chart="tour ? undefined : (place) => emit('chart', place)"
         @cargo="emit('cargo', $event)"
         @trading="ordering = $event"
       >
@@ -344,6 +348,21 @@ async function save() {
   --hud-gold: #ffda98;
   --hud-ink: #fff4d6;
   --hud-border: #b99661;
+}
+/* The market from the helm: the ship at her quay stays in view behind it. */
+.shore.alongside {
+  background: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  dialog[open] {
+    animation: open-window 0.16s ease-out;
+  }
+  @keyframes open-window {
+    from {
+      opacity: 0.5;
+      translate: 0 0.6rem;
+    }
+  }
 }
 dialog {
   background: #102633;
