@@ -290,13 +290,16 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     shipLight = quality === 'high' && focusShip ? createShipLight(focusShip.root, focusShip.key, material) : undefined;
     if (coast) shipLight?.setCoast(coast);
   }
-  // The long swells drawn on to the horizon, pixel by pixel. The dearest part of the open sea on integrated graphics.
-  const farSwell = { low: false, medium: true, high: true };
+  // The mirrored shore and the swells carried on to the horizon run on every preset. Medium and Low leave them
+  // out because integrated graphics lose frames to them (docs/rendering-measurements.md).
+  const worldMirror = { low: false, medium: false, high: true };
+  const farSwell = { low: false, medium: false, high: true };
   // Babylon keys each effect by the exact order of its defines. Reapply them
   // together for both the live water and its off-screen compiler.
   function program(mat: ShaderMaterial, q: QualityPreset, local: boolean, coast: boolean) {
     if (pulses) mat.setDefine('LOCAL_SURGE', local);
     mat.setDefine('SURF', coast);
+    mat.setDefine('WORLD_MIRROR', coast && worldMirror[q]);
     mat.setDefine('SHIP_LIGHT', q === 'high' && !!focusShip);
     mat.setDefine('FAR_SWELL', farSwell[q]);
     defineQuality(mat, q);
@@ -304,7 +307,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   // Taken once the sky is in: the player's ship is drawn after it, or she would hide the town behind her sails.
   const worldCopy = createWorldCopy(scene);
   const dome = scene.getMeshByName('atmosphere') as Mesh | null;
-  const mirrorsWorld = () => surfing;
+  const mirrorsWorld = () => surfing && worldMirror[quality];
   const afterSky = dome?.onAfterRenderObservable.add(() => {
     if (mirrorsWorld()) worldCopy.take();
   });

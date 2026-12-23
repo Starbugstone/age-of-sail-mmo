@@ -117,7 +117,10 @@ varying float ridge, oldFold, missingVariance, seabedDepth;
 // Room for the whitecaps of a breeze, and the share of the open sea that reaches here.
 varying vec2 haven;
 #ifdef SURF
-varying float ledge,worldRange;
+varying float ledge;
+#ifdef WORLD_MIRROR
+varying float worldRange;
+#endif
 #endif
 varying vec3 hazeColor,bodyColor;
 varying vec2 eyeLocal;
@@ -149,8 +152,10 @@ ${cloudShadowGLSL}
 ${shoreDepthGLSL}
 #ifdef SURF
 ${surfGLSL}
+#ifdef WORLD_MIRROR
 ${stillnessGLSL}
 ${landRangeGLSL}
+#endif
 #endif
 ${seaVeilGLSL}
 ${skylineVeilGLSL}
@@ -190,7 +195,10 @@ void main(){
     surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
     seabedDepth=80.;haven=vec2(1.);
     #ifdef SURF
-    ledge=1.;worldRange=1600.;
+    ledge=1.;
+    #endif
+    #ifdef WORLD_MIRROR
+    worldRange=1600.;
     #endif
     bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);gl_Position=clip;return;
   }
@@ -211,7 +219,9 @@ void main(){
   #ifdef SURF
 ${surfVertexGLSL}
 ${ledgeVertexGLSL}
+  #ifdef WORLD_MIRROR
 ${stillVertexGLSL}
+  #endif
   #endif
   #ifndef WATER_LOW
   // Secondary water displaced by the moving hull, after the incident waves
@@ -333,7 +343,10 @@ varying vec3 surfacePos,normal;
 varying float ridge,oldFold,missingVariance,seabedDepth;
 varying vec2 haven;
 #ifdef SURF
-varying float ledge,worldRange;
+varying float ledge;
+#ifdef WORLD_MIRROR
+varying float worldRange;
+#endif
 #endif
 varying vec3 hazeColor,bodyColor;
 varying vec2 eyeLocal;
@@ -366,17 +379,19 @@ ${shoreDepthGLSL}
 uniform highp sampler2D phaseMap;
 #ifdef SURF
 ${surfGLSL}
+#ifdef WORLD_MIRROR
 ${stillnessGLSL}
 uniform sampler2D worldMap;
+#endif
 #ifndef WATER_HIGH
 ${seabedGLSL}
 #endif
 #endif
 uniform vec2 packetDrift;
-#ifdef SURF
+#ifdef WORLD_MIRROR
 ${lampPathGLSL}
 #endif
-#if defined(SURF) || defined(SHIP_LIGHT)
+#if defined(WORLD_MIRROR) || defined(SHIP_LIGHT)
 uniform mat4 viewProjection;
 #endif
 #ifdef FAR_SWELL
@@ -734,7 +749,7 @@ ${bedLiteGLSL}
   reflected=mix(reflected,hazeColor,sheen*.55);
   fresnel+=sheen*(1.-fresnel)*.34;
   #endif
-  #ifdef SURF
+  #ifdef WORLD_MIRROR
 ${stillFragmentGLSL}
   #endif
   #ifdef WATER_MEDIUM
@@ -769,7 +784,7 @@ ${stillFragmentGLSL}
       reflected=mix(reflected,image.rgb/max(.32,image.a),coverage);
       fresnel=mix(fresnel,max(.15,fresnel),coverage);
       sunVisible*=1.-coverage;
-      #ifdef SURF
+      #ifdef WORLD_MIRROR
       mirrorShare*=1.-coverage;
       #endif
     }
@@ -960,7 +975,7 @@ ${lappingFoamGLSL}
   // Foam this thin dissolves completely, so leaving here draws no edge.
   float signal=max(foam,max(surfSignal,max(contact+wash,max(wake.r,wakeSpill))));
   if(signal<.012 && waterlineShade==0. && hullShade==0. && (day>=1. || lampCount==0)){
-    #ifdef SURF
+    #ifdef WORLD_MIRROR
 ${worldFragmentGLSL}
     #endif
     gl_FragColor=vec4(mix(color,hazeColor,clamp(vertexHaze,0.,1.)),1.);
@@ -1053,7 +1068,7 @@ ${tornWebGLSL}
   color=mix(color,bubbles,min(.50,.62*raft)*(1.-coverageFoam)*(.45+.75*foamLight));
   spume*=.80+.27*foamLight;
   #endif
-  #ifdef SURF
+  #ifdef WORLD_MIRROR
 ${worldFragmentGLSL}
   #endif
   color=mix(color,spume,coverageFoam);
