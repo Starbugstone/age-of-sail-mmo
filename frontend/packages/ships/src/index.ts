@@ -1,5 +1,4 @@
 import { LoadAssetContainerAsync } from '@babylonjs/core/Loading/sceneLoader';
-import { PointLight } from '@babylonjs/core/Lights/pointLight';
 import { PBRMaterial } from '@babylonjs/core/Materials/PBR/pbrMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
@@ -8,15 +7,19 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { MorphTarget } from '@babylonjs/core/Morph/morphTarget';
 import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
+import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization';
 import { STOWED_SWEEPS } from '@aos/contracts';
 import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { createBattery } from './hullOrnaments';
 import { createShipDetail } from './shipDetail';
-import { clothWeights, trimCloth, vesselPhase } from './cloth';
+import { clothWeights, MastWhip, trimCloth, upperReef, vesselPhase } from './cloth';
 import { createSmoulder } from './smoulder';
 import { smokeStrength } from './hullDamage';
 import { CanvasMaterial, timberLight } from './canvasMaterial';
-import { STERN_LANTERN_INTENSITY, STERN_LANTERN_RANGE_M, SternLanterns } from './sternLanterns';
+import type { Livery } from './livery';
+import { RigShade, type RigJoint, type RigPlan } from './rigShade';
+import { createLampHalo } from './lampHalo';
+import { ShipLamps } from './shipLamps';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
 import { createNetView } from './netView';
@@ -25,10 +28,19 @@ import { loadWardrobe } from './wardrobe';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
 import trader from './specs/three-mast-trader.json';
+import felucca from './specs/felucca.json';
+import xebec from './specs/xebec.json';
 
-const catalogue = new Map<string, ShipVisualSpec & { crewStations: readonly DeckStation[]; capstanDeck: CapstanDeck }>(
-  [brig, coaster, trader].map((ship) => [ship.id, ship]),
-);
+interface ShipPlan extends ShipVisualSpec {
+  readonly crewStations: readonly DeckStation[];
+  readonly capstanDeck: CapstanDeck;
+  readonly shade: RigPlan;
+}
+const catalogue = new Map<string, ShipPlan>([brig, coaster, trader].map((ship) => [ship.id, ship]));
+
+/** Other rigs on the same hulls: a two-masted felucca on the coaster, a xebec on the trader. */
+const rigs = { felucca, xebec } satisfies Record<string, ShipPlan>;
+export type RigName = keyof typeof rigs;
 
 export interface LoadShipOptions {
   readonly id: string;
@@ -39,15 +51,9 @@ export interface LoadShipOptions {
   readonly traffic?: boolean;
   /** The walkable port loads its own hull with an unattended helm. */
   readonly captainAshore?: boolean;
-  /**
-   * Compute stern lantern glow inside the ship shaders instead of adding Babylon PointLights to
-   * `scene.lights`. Defaults to true for traffic and moored hulls so `scene.lights.length` never
-   * exceeds Babylon's default `maxSimultaneousLights = 4`.
-   */
-  readonly shaderLanterns?: boolean;
-  readonly redOchreSails?: boolean;
-  /** Linear pigment multipliers for the cloth only. */
-  readonly sailDye?: readonly [number, number, number];
+  /** A different rig on the hull named by `id`. Size, buoyancy and handling stay with the hull. */
+  readonly rig?: RigName | undefined;
+  readonly livery?: Livery | undefined;
   /** Vite base path followed by assets/. */
   readonly assetBaseUrl?: string;
   /** Resolve the hull and each external glTF resource after applying the asset base. */
@@ -111,6 +117,8 @@ function groupDetails(meshes: AbstractMesh[], detail: ReturnType<typeof createSh
     const level: DetailLevel = levels.get(index) ?? { band: detail.levels[index]!, cloth: {} };
     detail.add(mesh, index);
     mesh.isPickable = false;
+    // The alpha of the shipwright's colours says how freely a rope swings. Nothing here is see-through.
+    mesh.hasVertexAlpha = false;
     const manager = mesh.morphTargetManager;
     if (manager) {
       manager.numMaxInfluencers = manager.numTargets;
@@ -158,10 +166,10 @@ export function waitForShipDraw(ship: ShipVisual): Promise<void> {
 }
 
 export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<ShipVisual> {
-  const spec = catalogue.get(options.id);
-  if (!spec) throw new RangeError(`Unknown ship "${options.id}"`);
+  const spec = options.rig ? rigs[options.rig] : catalogue.get(options.id);
+  if (spec?.id !== options.id) throw new RangeError(`Unknown ship "${options.id}"`);
   const base = options.assetBaseUrl ?? `${import.meta.env.BASE_URL}assets/`;
-  const url = `${base}ships/${spec.id}.glb`;
+  const url = `${base}ships/${options.rig ?? spec.id}.glb`;
   const resolve = options.resolveAssetUrl;
   const wardrobeUrl = `${base}ships/crew.glb`,
     clothUrl = `${base}ships/crew-cloth.png`;
@@ -182,21 +190,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     // use the literal glTF axes, including which stern lantern is on the starboard side.
     if (!scene.useRightHandedSystem) imported.scaling.x *= -1;
     const finish = assets.materials.find((mat) => mat.name === 'Shipwright');
-    const shaderLanterns = options.shaderLanterns ?? Boolean(options.traffic || options.captainAshore);
-    const stern = shaderLanterns
-      ? new SternLanterns(root, spec.anchors.lanternPort, spec.anchors.lanternStarboard)
-      : undefined;
-    let cloth: CanvasMaterial | undefined;
-    if (finish instanceof PBRMaterial) {
-      cloth = new CanvasMaterial(finish, spec, options.redOchreSails, options.sailDye, stern);
-      // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
-      finish.subSurface.useGltfStyleTextures = true;
-      finish.subSurface.isTranslucencyEnabled = true;
-      finish.subSurface.translucencyIntensityTexture = finish.metallicTexture;
-      finish.subSurface.translucencyIntensity = 0.7;
-      finish.subSurface.translucencyColor = new Color3(1, 0.78, 0.52);
-      finish.subSurface.maximumThickness = 0.08;
-    }
+    const lamps = new ShipLamps(root, spec.anchors);
     const detail = createShipDetail(root, !!options.traffic);
     const levels = groupDetails(assets.meshes, detail);
     if (!levels.has(1) || !levels.has(2)) throw new Error(`Missing ship LOD in ${spec.id}`);
@@ -206,13 +200,36 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         return [];
       node.rotationQuaternion ??= Quaternion.Identity();
       const flag = bone.name === 'Flag' || bone.name === 'Ensign';
-      if (flag && options.redOchreSails) {
-        node.scaling.setAll(0.001); // The raider flies her own full-size colours.
+      if (flag && options.livery?.bareStaff) {
+        node.scaling.setAll(0.001);
         return [];
       }
-      const foreAndAft = bone.name.startsWith('Jib') || bone.name === 'Driver' || bone.name === 'LateenYard';
-      return [{ flag, foreAndAft, rotation: node.rotationQuaternion, rest: node.rotationQuaternion.clone() }];
+      const trim = flag
+        ? 'windRad'
+        : /^(Jib|Driver|Lateen)/.test(bone.name)
+          ? 'sheet'
+          : bone.name.startsWith('Fore')
+            ? 'foreBrace'
+            : 'mainBrace';
+      const joint: RigJoint = { name: bone.name, node, angle: 0 };
+      return [{ joint, trim, rotation: node.rotationQuaternion, rest: node.rotationQuaternion.clone() } as const];
     });
+    const shade = new RigShade(
+      root,
+      spec.shade,
+      joints.map(({ joint }) => joint),
+    );
+    let cloth: CanvasMaterial | undefined;
+    if (finish instanceof PBRMaterial) {
+      cloth = new CanvasMaterial(finish, spec, root, lamps, shade, options.livery);
+      // The unused alpha of the metallic/roughness atlas carries the linen transmission mask.
+      finish.subSurface.useGltfStyleTextures = true;
+      finish.subSurface.isTranslucencyEnabled = true;
+      finish.subSurface.translucencyIntensityTexture = finish.metallicTexture;
+      finish.subSurface.translucencyIntensity = 0.7;
+      finish.subSurface.translucencyColor = new Color3(1, 0.78, 0.52);
+      finish.subSurface.maximumThickness = 0.08;
+    }
     const litColor = new Color3(1, 0.41, 0.09);
     glass.emissiveColor.set(0, 0, 0);
     const watch = sweepWatch(spec.crewStations);
@@ -224,24 +241,8 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       vesselId: options.instanceId ?? spec.id,
       watch,
       captainAshore: options.captainAshore ?? false,
-      stern,
+      lamps,
     });
-    const lit = [...assets.meshes, ...crew.meshes];
-    const lanterns = shaderLanterns
-      ? []
-      : Object.entries(spec.anchors)
-          .filter(([name]) => name.startsWith('lantern'))
-          .map(([name, p]) => {
-            const light = new PointLight(name, new Vector3(p.x, p.y, p.z), scene);
-            light.parent = root;
-            light.diffuse.set(1, 0.53, 0.19);
-            light.range = STERN_LANTERN_RANGE_M;
-            // The hull owns these two light slots throughout the voyage. Fading to
-            // zero avoids compiling a second set of PBR programs at first dusk.
-            light.intensity = 0;
-            light.includedOnlyMeshes = lit;
-            return light;
-          });
     assets.addAllToScene();
     imported.parent = root;
 
@@ -259,7 +260,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     let smoulder: ReturnType<typeof createSmoulder> | undefined;
     let trim: ReturnType<typeof trimCloth> | undefined;
     let brightness = 0;
+    const whip = new MastWhip();
     const battery = createBattery({ root, spec });
+    const halo = createLampHalo(root, lamps);
     const turn = Quaternion.Identity();
     const up = Vector3.Up();
     return {
@@ -330,16 +333,29 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           damage <= prior,
           ctx.lampLevel ?? Number(rig.lightsOn),
         );
-        const brace = Math.atan2(-0.76 * Math.sin(wind), 0.87 - 0.5 * Math.cos(wind));
-        const sheet = 0.73 * Math.sin(wind);
-        for (const joint of joints) {
-          const angle = joint.flag ? trim.windRad : joint.foreAndAft ? sheet : brace;
-          Quaternion.RotationAxisToRef(up, angle, turn);
-          joint.rest.multiplyToRef(turn, joint.rotation);
+        for (const { joint, trim: haul, rest, rotation } of joints) {
+          joint.angle = trim[haul];
+          Quaternion.RotationAxisToRef(up, joint.angle, turn);
+          rest.multiplyToRef(turn, rotation);
         }
+        const reef = upperReef(trim);
+        shade.update(
+          trim.gather,
+          reef,
+          quality === 'low' || distance > 320 ? 'none' : distance < 120 ? 'shrouds' : 'sheets',
+        );
         const weights = clothWeights(trim, calm, phase);
         if (cloth) {
-          cloth.reef = trim.reef;
+          cloth.gather = trim.gather;
+          cloth.reef = reef;
+          whip.update(trim, currentPose?.rollRad ?? 0, currentPose?.pitchRad ?? 0, calm || distance > 220, phase);
+          const heading = currentPose?.headingRad ?? 0;
+          const sin = Math.sin(heading),
+            cos = Math.cos(heading);
+          cloth.whip[0] = whip.starboard * cos + whip.ahead * sin;
+          cloth.whip[1] = whip.ahead * cos - whip.starboard * sin;
+          cloth.whip[2] = whip.swing;
+          cloth.whip[3] = 2.1 * ctx.timeSec + phase;
           cloth.luffSin = weights.LuffSin;
           cloth.luffCos = weights.LuffCos;
           cloth.timber.update(
@@ -358,13 +374,14 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         if (brightness !== glow) {
           if (cloth) cloth.timberLight = timberLight(glow);
           litColor.scaleToRef(glow, glass.emissiveColor);
-          for (const light of lanterns) light.intensity = STERN_LANTERN_INTENSITY * glow;
-          if (stern) stern.glow = glow;
+          lamps.glow = glow;
+          halo.update(glow);
           brightness = glow;
         }
       },
       dispose() {
         battery.dispose();
+        halo.dispose();
         smoulder?.dispose();
         sweeps?.dispose();
         crew.dispose();
@@ -392,3 +409,4 @@ export function createFishingNet(ship: ShipVisual, waves: WaveSampler) {
 export { netPose, type NetReading } from './nets';
 export type NetInspection = ReturnType<ReturnType<typeof createFishingNet>['inspect']>;
 export { createHullOrnaments, gunMuzzle } from './hullOrnaments';
+export type { Livery, Pigment } from './livery';

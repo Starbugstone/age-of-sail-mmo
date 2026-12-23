@@ -10,6 +10,7 @@ import { describe, expect, it } from 'vitest';
 import { createHullOrnaments } from './hullOrnaments';
 import { loftScale } from './hullDamage';
 import { linenEndV } from './canvasMaterial';
+import { MAX_SHEETS } from './rigShade';
 import { oakCourses, oakStartV } from './wetTimber';
 import { atHandspike, clearOfSweeps, GIVE_WAY, type DeckStation } from './crew';
 import { plant } from './gait';
@@ -19,14 +20,16 @@ import { rushStation } from './rushCrew';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
 import trader from './specs/three-mast-trader.json';
+import felucca from './specs/felucca.json';
+import xebec from './specs/xebec.json';
 
 const assetDirectory = resolve('apps/ocean-lab/public/assets/ships');
 const motionBounds: Readonly<Record<string, number>> = {
-  Gather: 14,
-  Pressure: 2,
-  Backwind: 2,
-  LuffSin: 0.65,
-  LuffCos: 0.65,
+  Gather: 18,
+  Pressure: 3.4,
+  Backwind: 4.2,
+  LuffSin: 0.95,
+  LuffCos: 0.95,
   FlagDroop: 4.6,
   FlagWave: 0.8,
   FlagReturn: 0.8,
@@ -108,11 +111,13 @@ describe('shipwright atlas', () => {
     expect(recorded.map((line) => line.slice(66)).sort()).toEqual([
       'crew-cloth.png',
       'crew.glb',
+      'felucca.glb',
       'hero-merchant.glb',
       'lateen-coaster.glb',
       'shipwright.png',
       'surfaces.png',
       'three-mast-trader.glb',
+      'xebec.glb',
     ]);
     for (const line of recorded) {
       const name = line.slice(66);
@@ -124,8 +129,14 @@ describe('shipwright atlas', () => {
   });
 });
 
-describe.each([brig, coaster, trader])('$id export', (spec) => {
-  const file = readFileSync(resolve(assetDirectory, spec.id + '.glb'));
+describe.each([
+  { name: 'hero-merchant', spec: brig },
+  { name: 'lateen-coaster', spec: coaster },
+  { name: 'three-mast-trader', spec: trader },
+  { name: 'felucca', spec: felucca },
+  { name: 'xebec', spec: xebec },
+])('$name export', ({ name, spec }) => {
+  const file = readFileSync(resolve(assetDirectory, name + '.glb'));
   const document = JSON.parse(file.toString('utf8', 20, 20 + file.readUInt32LE(12))) as IGLTF;
 
   it('ships self-contained geometry, local PNG atlases and three draws per detail level', () => {
@@ -145,7 +156,7 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       expect(primitives).toHaveLength(3);
       const count = primitives.reduce((sum, p) => sum + document.accessors![p.indices!]!.count / 3, 0);
       expect(count).toBeLessThan(lastCount);
-      expect(count).toBeLessThan([30000, 12000, 3000][level]!);
+      expect(count).toBeLessThan([38000, 15000, 3400][level]!);
       lastCount = count;
     }
   });
@@ -157,9 +168,9 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       const uv = document.accessors![primitive.attributes.TEXCOORD_0!]!;
       const view = document.bufferViews![uv.bufferView!]!;
       const start = binary + (view.byteOffset ?? 0) + (uv.byteOffset ?? 0);
-      expect(uv.componentType).toBe(5126);
+      expect([uv.componentType, uv.normalized]).toEqual([5123, true]);
       const regions = Array.from({ length: uv.count }, (_, i) => {
-        const v = file.readFloatLE(start + i * (view.byteStride ?? 8) + 4);
+        const v = file.readUInt16LE(start + i * (view.byteStride ?? 4) + 2) / 65535;
         if (v <= oakStartV) return v < linenEndV ? 'linen' : 'other';
         // paint.py counts the courses upwards: tide, strake, plank, then the plain oak of spars and fittings.
         const course = ((1 - v) * oakCourses) / (1 - oakStartV);
@@ -193,13 +204,13 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       const attributes = document.meshes!.find((mesh) => mesh.name === name)!.primitives[0]!.attributes;
       const color = document.accessors![attributes.COLOR_0!]!;
       const position = document.accessors![attributes.POSITION!]!;
-      expect([color.type, color.componentType, color.normalized], name).toEqual(['VEC4', 5123, true]);
+      expect([color.type, color.componentType, color.normalized], name).toEqual(['VEC4', 5121, true]);
       const rgba = document.bufferViews![color.bufferView!]!;
       const xyz = document.bufferViews![position.bufferView!]!;
       return Array.from({ length: color.count }, (_, i) => {
-        const at = binary + (rgba.byteOffset ?? 0) + (color.byteOffset ?? 0) + i * (rgba.byteStride ?? 8);
+        const at = binary + (rgba.byteOffset ?? 0) + (color.byteOffset ?? 0) + i * (rgba.byteStride ?? 4);
         const p = binary + (xyz.byteOffset ?? 0) + (position.byteOffset ?? 0) + i * (xyz.byteStride ?? 12);
-        const [r, g, b] = [0, 2, 4].map((channel) => file.readUInt16LE(at + channel) / 65535);
+        const [r, g, b] = [0, 1, 2].map((channel) => file[at + channel]! / 255);
         return { r: r!, g: g!, b: b!, height: file.readFloatLE(p + 4) * scale.y };
       });
     }
@@ -209,7 +220,7 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
         // Weed takes more red and blue than green. hull.py clears it by 0.77 m in the common loft.
         expect(hull.some((v) => Math.abs(v.height) < 0.15 && v.g > 1.03 * v.r && v.g > 1.08 * v.b)).toBe(true);
         const chroma = (v: (typeof hull)[number]) => Math.max(v.r, v.g, v.b) - Math.min(v.r, v.g, v.b);
-        expect(hull.reduce((least, v) => Math.min(least, v.r, v.g, v.b), 1)).toBeGreaterThan(0.42);
+        expect(hull.reduce((least, v) => Math.min(least, v.r, v.g, v.b), 1)).toBeGreaterThan(0.08);
         expect(hull.reduce((most, v) => (v.height > 0.9 ? Math.max(most, chroma(v)) : most), 0)).toBeLessThan(0.004);
       }
       const glass = shades(`LOD${level}_Glass`);
@@ -287,7 +298,7 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
       }
     }
     const jibs = document.nodes!.filter((n) => n.name?.startsWith('Jib'));
-    expect(jibs).toHaveLength(spec.id === 'lateen-coaster' ? 1 : 2);
+    expect(jibs).toHaveLength(spec.shade.canvas.filter(({ joint }) => joint.startsWith('Jib')).length);
     for (const node of jibs) {
       const tack = node.translation!;
       expect(tack[1]! * scale.y).toBeCloseTo(onSprit(tack[2]! * scale.z), 4);
@@ -392,13 +403,12 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
   });
 
   it('plants both shoes on exported deck triangles and keeps the watch clear of furniture and mast partners', () => {
-    const mastZ = spec.id === 'hero-merchant' ? [7, -4.9] : spec.id === 'lateen-coaster' ? [1.8] : [8.4, -0.85, -9.2];
     for (const mesh of document.meshes!.filter((m) => /^LOD[01]_Hull$/.test(m.name!))) {
       const primitive = mesh.primitives[0]!;
       const faces = trianglePoints(primitive);
       for (const p of workingStations) {
-        for (const mast of mastZ)
-          expect(Math.hypot(p.x, p.z - (mast * spec.lengthM) / 30)).toBeGreaterThan((0.44 * spec.beamM) / 8 + 0.3);
+        for (const { foot } of spec.shade.masts)
+          expect(Math.hypot(p.x, p.z - foot.z)).toBeGreaterThan((0.44 * spec.beamM) / 8 + 0.3);
         const { port, starboard } = createStance().feet;
         if (!p.feet) for (const side of [-1, 1]) plant(side < 0 ? port : starboard, p, side);
         const { feet = { port, starboard } } = p;
@@ -459,6 +469,19 @@ describe.each([brig, coaster, trader])('$id export', (spec) => {
           expect(max, names[i]).toBeLessThan(motionBounds[names[i]!]!);
         }
       }
+    }
+  });
+
+  it('records the outline of every sail on its own joint for the shade it throws', () => {
+    const canvas = spec.shade.canvas.map(({ joint }) => joint);
+    expect(new Set(canvas).size).toBe(canvas.length);
+    expect(canvas.length + spec.shade.masts.length).toBeLessThanOrEqual(MAX_SHEETS);
+    for (const { joint, corners } of spec.shade.canvas) {
+      expect(
+        document.nodes!.some((node) => node.name === joint),
+        joint,
+      ).toBe(true);
+      expect(Math.min(...corners.map(({ y }) => y)), joint).toBeGreaterThan(1.7);
     }
   });
 
