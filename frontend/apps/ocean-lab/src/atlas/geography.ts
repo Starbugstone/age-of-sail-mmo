@@ -27,6 +27,9 @@ export function nearestPort(p: Vec2) {
 }
 
 const cell = 512;
+const deepM = 80,
+  bedSlope = 0.25,
+  flatM = deepM / bedSlope;
 type Chunk = { start: number; end: number; minX: number; maxX: number; minZ: number; maxZ: number };
 type Edge = { x: number; z: number; dx: number; dz: number; inv: number };
 let active: Coast | undefined;
@@ -203,13 +206,23 @@ export class Coast implements WorldQuery {
     let region = this.region;
     if (!region || (x - region.x) ** 2 + (z - region.z) ** 2 >= region.radius2) {
       region = this.region = { x, z, radius2: d2, sign: this.onLand(x, z) ? 1 : -1 };
+    } else if (d2 > flatM ** 2 && !this.overFlatBed(x, z)) {
+      region = this.region = { x, z, radius2: d2, sign: region.sign };
     }
     return region.sign * Math.sqrt(d2);
   }
+  /** Inside the disc around the last sounding, and still too far from its edge for any shoal. */
+  private overFlatBed(x: number, z: number) {
+    const region = this.region;
+    if (!region || region.sign > 0) return false;
+    const spare = Math.sqrt(region.radius2) - flatM;
+    return spare > 0 && (x - region.x) ** 2 + (z - region.z) ** 2 < spare * spare;
+  }
   elevationAt(x: number, z: number) {
     if (!inChart(x, z)) return 1;
+    if (this.overFlatBed(x, z)) return -deepM;
     const d = this.signedDistance(x, z);
-    return d < 0 ? Math.max(-80, d * 0.25) : d * 0.15;
+    return d < 0 ? Math.max(-deepM, d * bedSlope) : d * 0.15;
   }
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { Roster, type MovementPlan, type RosterEntry } from '@aos/net-sync';
-import { captainLabel, drawableHull, MAX_LABEL_CHARS, planViews, quantizedOpacity } from './rosterView';
+import { captainLabel, drawableHull, MAX_LABEL_CHARS, planViews, quantizedOpacity, takesTurn } from './rosterView';
 
 describe('roster → views', () => {
   it('creates a model for each new actor and keeps the drawn ones', () => {
@@ -107,3 +107,18 @@ function plan(actorId: number): MovementPlan {
     end: 'open',
   };
 }
+
+describe('takesTurn', () => {
+  const moved = (id: number, range: number, fov = 0.8) =>
+    [0, 1, 2, 3, 4, 5].filter((frame) => takesTurn(id, frame, range, fov)).length;
+
+  it('moves a near ship every frame and a distant one every third', () => {
+    expect(moved(-7, 300)).toBe(6);
+    expect([-7, -8, -9, 4821].map((id) => moved(id, 1500))).toEqual([2, 2, 2, 2]);
+    expect([0, 1, 2].map((id) => takesTurn(id, 0, 1500, 0.8))).toEqual([true, false, false]);
+  });
+
+  it('moves a distant ship every frame while the glass is on it', () => {
+    expect(moved(-7, 1500, 0.17)).toBe(6);
+  });
+});

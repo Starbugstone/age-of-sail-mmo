@@ -22,7 +22,16 @@ type Port = Pick<(typeof ports)[number], 'x' | 'z' | 'headingRad'> & {
   kind?: string;
   topM?: number;
 };
-type Mark = { label: HTMLDivElement; what?: HTMLElement; screen: Vector3; landmark?: AbstractMesh | null };
+/** Milliseconds between looks at where the HUD stands. Each look makes the browser lay out the page. */
+const LOOK_MS = 150;
+type Mark = {
+  label: HTMLDivElement;
+  size: Size;
+  what?: HTMLElement;
+  text?: string;
+  screen: Vector3;
+  landmark?: AbstractMesh | null;
+};
 
 /** Lights, forts and ruins are named like ports, a size smaller. A town's own landmark goes by the town's name. */
 const places: Port[] = [
@@ -112,6 +121,8 @@ export class PortNameplates {
   private readonly labels = new Map<Port, Mark>();
   private readonly corner = new Vector3();
   private lastCheck?: Vec2;
+  private occupied: Box[] = [];
+  private lookedAt = -Infinity;
 
   constructor(
     private readonly scene: Scene,
@@ -128,6 +139,7 @@ export class PortNameplates {
   }
 
   resize() {
+    this.lookedAt = -Infinity;
     this.viewport.width = this.canvas.clientWidth;
     this.viewport.height = this.canvas.clientHeight;
   }
@@ -153,9 +165,23 @@ export class PortNameplates {
           label.append(what);
         }
         this.layer.append(label);
-        this.labels.set(port, { label, what, screen: new Vector3() });
+        this.labels.set(port, { label, size: { width: 0, height: 0 }, what, screen: new Vector3() });
+        this.lookedAt = -Infinity;
       }
     }
+  }
+
+  /** Where the HUD, the ships' names and the navigation marks stand: they win conflicts. */
+  private look() {
+    const now = performance.now();
+    if (now - this.lookedAt < LOOK_MS) return;
+    this.lookedAt = now;
+    this.occupied = [];
+    for (const item of document.querySelectorAll(HUD_MARKS)) {
+      const box = item.getBoundingClientRect();
+      if (box.width && box.height) this.occupied.push(box);
+    }
+    for (const mark of this.labels.values()) mark.size = mark.label.getBoundingClientRect();
   }
 
   project(pos: Vec2, origin: Vec2, night: boolean, reducedMotion: boolean) {
@@ -168,7 +194,10 @@ export class PortNameplates {
       if (what) {
         const note = this.note?.(port.town.id);
         const text = note ? port.kind + ' · ' + note : port.kind!;
-        if (what.textContent !== text) what.textContent = text;
+        if (mark.text !== text) {
+          mark.text = what.textContent = text;
+          this.lookedAt = -Infinity;
+        }
       }
       const range = distance(port, pos);
       const opacity = rangeOpacity(range, PORT_NAMES, reducedMotion);
@@ -179,24 +208,19 @@ export class PortNameplates {
         mark.landmark = this.scene.getMeshByName(mesh);
       }
       const tower = visible && mark.landmark ? skyline(mark.landmark, transform, this.viewport, this.corner) : null;
-      return { id: port.town.id, sight: !!port.kind, label, screen, range, opacity, visible, tower };
+      return { id: port.town.id, sight: !!port.kind, label, mark, screen, range, opacity, visible, tower };
     });
     if (!candidates.some((c) => c.visible)) return this.hide();
     if (this.layer.hidden) this.layer.hidden = false;
     this.layer.classList.toggle('night', night);
 
-    // Batch layout reads before moving the names. The HUD, ships and navigation marks win conflicts.
-    const occupied: Box[] = [];
-    for (const item of document.querySelectorAll(HUD_MARKS)) {
-      const box = item.getBoundingClientRect();
-      if (box.width && box.height) occupied.push(box);
-    }
+    this.look();
     const placed: Box[] = [];
     const marks = candidates
       .sort((a, b) => Number(a.sight) - Number(b.sight) || a.range - b.range || a.id.localeCompare(b.id))
       .map((c) => {
         if (!c.visible || placed.length >= PORT_NAMES.maxLabels) return null;
-        const box = portLabelBox(c.screen, c.label.getBoundingClientRect(), this.viewport, occupied, c.tower);
+        const box = portLabelBox(c.screen, c.mark.size, this.viewport, this.occupied, c.tower);
         if (!box || placed.some((b) => overlaps(box, b))) return null;
         placed.push(box);
         return box;

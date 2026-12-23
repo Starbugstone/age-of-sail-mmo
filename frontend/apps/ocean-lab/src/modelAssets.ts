@@ -1,3 +1,4 @@
+import './assetLoading';
 import type { Scene } from '@babylonjs/core/scene';
 import { loadShip, type LoadShipOptions } from '@aos/ships';
 
