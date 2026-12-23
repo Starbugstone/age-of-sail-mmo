@@ -831,3 +831,7 @@ The maintainer asked for "the actual map", stunning and fluid. A painted picture
 ## 2026-12-23 · Harbours mirror the frame already drawn
 
 The maintainer asked for harbours that calm as you approach and mirror the town, without a slower frame. A second drawing of the coast gave High a dim, coarse reflection and was out of reach for Medium and Low. Copying the frame once and reading it along the reflected ray costs one copy and three texture reads where the water is still. High uses it. It works on Medium and Low too, but the water as a whole was over its frame budget on integrated graphics, so it is switched off there. The cost is accuracy: only what is on screen can be mirrored, and ships between the player and the shore are mirrored too far away. The shelter that calms the water is shared by the drawn waves and the hulls that ride them, and by nothing the server or the sailing model reads.
+
+## 2026-12-23 · One light on everything white
+
+A dozen pieces of the picture were made separately, and each had its own idea of white: gun smoke stayed white in a storm and foam stayed bright on a moonless night. Foam, spray, smoke and splashes now share [one colour](sea-rendering.md#one-light-on-everything-white), worked out once a frame from the sun, the sky, the cloud and the moon. We chose that over a pass that corrects the finished frame, which would cost time on every machine and could not tell foam from a sail. The cost is a rule for new effects: anything white takes this colour and not a brightness of its own.

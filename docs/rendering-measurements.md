@@ -29,6 +29,25 @@ CPU profiles of unminified builds on High showed what the frame did for nothing:
 
 In 60 seconds under sail on High, no frame took more than 50 ms, and the heap after a forced collection grew from 55.6 to 58.6 MB. Develop grew from 55.4 to 58.1 MB in the same minute, so the growth is not new. One minute does not tell a leak from caches that are still filling.
 
+## One light on everything white on 23 December 2026
+
+Production demo builds of `develop` at `9d6bf0ab` and of the branch at `4f1300e2`. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Eight pairs of freshly loaded pages per row. The two pages of a pair take turns of 2.5 seconds with the other frozen, four turns each, and the first half second of a turn is dropped. The order changes between pairs and both builds draw the same random numbers. "Venice" lies at the berth, "sail" leaves it under full sail with the town in view. Each figure is the mean over the pages of a page's median GPU time.
+
+| GPU and preset | View | develop, ms | branch, ms | Change |
+| --- | --- | ---: | ---: | ---: |
+| Intel, Low, 1280 × 720 | Venice | 7.96 | 7.90 | −0.8% |
+| Intel, Low, 1280 × 720 | Sail | 7.59 | 7.54 | −0.7% |
+| Intel, Medium, 1920 × 1080 | Venice | 27.10 | 26.87 | −0.8% |
+| Intel, Medium, 1920 × 1080 | Sail | 27.62 | 27.61 | 0.0% |
+| RTX, High, 1920 × 1080 | Venice | 4.30 | 4.29 | −0.2% |
+| RTX, High, 1920 × 1080 | Sail | 4.22 | 4.10 | −2.8% |
+
+The RTX changes its clock during a run, so its pairs differ by up to 0.35 ms in either direction. Read High as no slower, not as faster.
+
+**The first version was slower.** Medium took 28.07 ms under sail against 27.65 for develop, in all nine pairs. The pattern of the sun glitter cost about 0.35 ms and the tint of the shaded walls about 0.2 ms. The pattern now takes fewer steps, and only High adds the finest ripples and sparks. The shade of a wall is worked out at its corners, and the light of the lanterns is skipped by day.
+
+**How to measure.** One page of a build can differ from the next by as much as 1 ms on Medium, whatever the code, and more turns on the same page do not average that out. Several variants were blamed wrongly before the pages were reloaded for every pair. For a change below 3%, load fresh pages. To find where the time goes, put a timer query round every draw: between pages, most draws repeated within 0.05 ms.
+
 ## Baked sky and film grade on 23 December 2026
 
 Production demo builds: the baseline `6aa9f6f0`, develop at `0318937c`, and this branch with that develop merged (`40074a6f`). The gap between the last two is what the sky and the grade cost. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The three builds are open in one browser and take turns of 2.5 seconds with the others frozen, 8 turns each on Intel and 12 on the RTX. Every turn counts. "Venice" lies at the berth, "sail" is under way. Figures are GPU times over all frames.
