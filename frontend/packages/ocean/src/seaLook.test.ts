@@ -93,8 +93,8 @@ describe('aerial veil over the far sea', () => {
     expect(waterVertex).toContain(seaVeilGLSL);
     expect(waterVertex).toMatch(/float veil=seaLook\.y\*seaVeil\(eyeRange\);/);
     expect(waterVertex).toContain('veil+=(1.-veil)*seaLook.y*skylineVeil(cameraPosition.y/max(1.,eyeRange));');
-    // Medium folds the veil into its per-vertex fog. The other presets carry it to their per-pixel fog.
-    expect(waterVertex).toMatch(/mediumHaze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-veil\);/);
+    // Medium and Low fold the veil into their per-vertex fog. High carries it to its per-pixel fog.
+    expect(waterVertex).toMatch(/vertexHaze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-veil\);/);
     expect(waterFragment).toMatch(/float haze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-airVeil\);/);
     expect(waterFragment).not.toContain('seaVeil(');
   });
@@ -143,14 +143,14 @@ describe('sea room for the whitecap families', () => {
     );
     expect([e0, e1, d0, d1]).toEqual([exposureFrom, exposureTo, depthFromM, depthToM]);
     expect(waterVertex).toContain(seaRoomGLSL);
-    expect(waterVertex).toContain('seaRoom=seaRoomAt(shoreExposure,seabedDepth);');
+    expect(waterVertex).toContain('haven=vec2(seaRoomAt(shoreExposure,seabedDepth),shoreExposure);');
     // No lookup of its own: the wave function publishes the exposure it fetched for the swell.
     expect(waveGLSL).toContain('shoreExposure=exposure;');
     expect(waterVertex.split('phaseGroup(').length).toBe(waveGLSL.split('phaseGroup(').length);
   });
 
   it('thins the families only, and dissolves every foam against the same web', () => {
-    expect(waterFragment).toContain('float capGroup=1.+9.*seaLook.x*seaRoom*smoothstep(.62,.74,family);');
+    expect(waterFragment).toContain('float capGroup=1.+9.*breezeLook*seaRoom*smoothstep(.62,.74,family);');
     const lookups = (defines: string[]) => preset(waterFragment, defines).split('textureGrad(foamMap,').length - 1;
     expect(['WATER_HIGH', 'WATER_MEDIUM', 'WATER_LOW'].map((quality) => lookups([quality]))).toEqual([2, 1, 0]);
     // The breakers bring the second web to Medium and the first to Low.

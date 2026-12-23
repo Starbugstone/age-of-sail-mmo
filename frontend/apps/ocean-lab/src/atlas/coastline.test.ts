@@ -1,5 +1,4 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
-import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
 import type { OceanSystem } from '@aos/contracts';
@@ -60,7 +59,7 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
   const scene = new Scene(new NullEngine());
   const asked: TerrainRequest[] = [];
   const worker = { postMessage: (r: TerrainRequest) => asked.push(r), terminate: vi.fn() } as unknown as Worker;
-  const setShore = vi.fn<OceanSystem['setShore']>();
+  const setShore = vi.fn();
   const lighting = { lampLevel: 0, environment: {}, optics: { day: 1 } } as never;
   // Far from any port, so that only tiles are asked for.
   const start = { x: 900_000, z: -350_000 };
@@ -88,12 +87,6 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
   const [first] = shown();
   expect(setShore).toHaveBeenCalledTimes(1);
   expect(coast.lamps()!.place).toBe(first!.position);
-  // The water mirrors a light copy of each quarter that the camera itself never draws.
-  const mirrored = setShore.mock.calls[0]![0]!.reflectionMeshes as Mesh[];
-  const copies = mirrored.filter((mesh) => mesh !== first);
-  expect(copies.map((mesh) => mesh.layerMask)).toEqual([0, 0, 0]);
-  expect(copies.map((mesh) => mesh.getTotalIndices())).toEqual([6, 6, 6]);
-  for (const copy of copies) expect(copy.subMeshes[0]!.indexCount).toBe(6);
 
   const next = { x: start.x + 600, z: start.z };
   coast.update(next);

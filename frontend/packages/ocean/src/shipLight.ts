@@ -2,32 +2,51 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { ShadowGenerator } from '@babylonjs/core/Lights/Shadows/shadowGenerator';
 import type { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture';
-import type { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Plane } from '@babylonjs/core/Maths/math.plane';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+
+/** The mirror leaves out deck gear and birds, and anything beyond this range. */
+const smallestM = 2.5,
+  rangeM = 420,
+  musterFrames = 30;
 
 export function createShipLight(root: TransformNode, key: DirectionalLight, water: ShaderMaterial) {
   const scene = root.getScene();
   const meshes = root.getChildMeshes().filter((mesh) => mesh.getTotalVertices() > 0);
-  const mirror = new MirrorTexture('ship and shore reflection', { width: 512, height: 288 }, scene, false);
+  const mirror = new MirrorTexture('ship reflection', { width: 768, height: 432 }, scene, true);
   mirror.mirrorPlane = new Plane(0, -1, 0, 0);
   mirror.clearColor = new Color4(0, 0, 0, 0);
-  mirror.renderList = meshes.slice();
-  mirror.renderParticles = false;
-  // Babylon draws an explicit list whole. The mirrored view is set by now, so this frame's camera decides.
-  let coast: readonly AbstractMesh[] = [];
-  const drawn: AbstractMesh[] = [];
-  mirror.getCustomRenderList = () => {
-    drawn.length = 0;
-    drawn.push(...meshes);
-    for (const mesh of coast) {
-      if (mesh.isDisposed()) continue;
-      mesh.computeWorldMatrix();
-      if (mesh.isInFrustum(scene.frustumPlanes)) drawn.push(mesh);
-    }
-    return drawn;
+  // This ship and the other sails near her. The water finds the land in the frame already drawn (worldCopy.ts).
+  const own = new Set<AbstractMesh>(meshes);
+  let land = new Set<AbstractMesh>();
+  const reflects = (mesh: AbstractMesh) => {
+    if (own.has(mesh)) return true;
+    if (land.has(mesh) || land.has(mesh.parent as AbstractMesh) || (mesh as Mesh).hasThinInstances) return false;
+    const { material } = mesh;
+    if (!material || material instanceof ShaderMaterial || !mesh.isVisible || material.needAlphaBlending())
+      return false;
+    const { centerWorld, radiusWorld } = mesh.getBoundingInfo().boundingSphere;
+    return (
+      radiusWorld > smallestM &&
+      centerWorld.y + radiusWorld > 1 &&
+      Vector3.Distance(centerWorld, scene.activeCamera!.globalPosition) < radiusWorld + rangeM
+    );
   };
+  // A predicate on the mirror itself would refill its list, and dirty the lights of every mesh, on each frame.
+  let list = meshes.slice();
+  mirror.renderList = list;
+  let untilMuster = 0;
+  function muster() {
+    const next = scene.meshes.filter(reflects);
+    if (next.length === list.length && next.every((mesh, i) => mesh === list[i])) return;
+    list = next;
+    mirror.renderList = list;
+  }
+  mirror.renderParticles = false;
   scene.customRenderTargets.push(mirror);
 
   key.shadowFrustumSize = 68;
@@ -50,11 +69,15 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
   water.setTexture('shipMirror', mirror);
   water.setDefine('SHIP_LIGHT', true);
   return {
-    setCoast(next: readonly AbstractMesh[]) {
-      coast = next;
-      mirror.renderList = [...meshes, ...coast];
+    setCoast(coast: readonly AbstractMesh[]) {
+      land = new Set(coast);
+      untilMuster = 0;
     },
     update() {
+      if (--untilMuster < 0) {
+        untilMuster = musterFrames;
+        muster();
+      }
       key.direction.scaleToRef(-72, key.position);
       key.position.addInPlace(root.position);
       key.position.y += 10;

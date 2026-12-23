@@ -92,13 +92,7 @@ export function createCoastline(
     const batches: { mesh: Mesh; quads: CoastTile['town']['blocks'][number]['data']['quads'] }[] = [];
     for (const { near, data } of town.blocks) {
       const mesh = add(near ? 'Town quarter' : 'Distant quarter', data);
-      if (near) {
-        // The water is too broken to show more than the Low town. No camera draws this copy.
-        const reflection = mesh.clone('Town quarter in the water', land);
-        reflection.layerMask = 0;
-        reflection.subMeshes[0]!.indexCount = data.quads[0]! * 6;
-        mirrored.push(reflection);
-      }
+      if (near) mirrored.push(mesh);
       batches.push({ mesh, quads: data.quads });
       yield;
     }
