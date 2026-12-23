@@ -155,6 +155,7 @@ class Harness {
   epoch = 0;
   rev = 0;
   commands = 0;
+  look = false;
 
   constructor(joinId?: string) {
     const deps: SyncClientDeps = {
@@ -162,6 +163,7 @@ class Harness {
       now: this.timers.now,
       setTimer: this.timers.setTimer,
       clearTimer: this.timers.clearTimer,
+      look: () => this.look,
     };
     const newCommandId = (): string => {
       this.commands += 1;
@@ -600,6 +602,18 @@ describe('SyncClient: intents', () => {
 });
 
 describe('SyncClient: polls', () => {
+  it('asks for the server’s lookout only on the poll that wants it', async () => {
+    const h = new Harness();
+    await h.joined(2000);
+    h.look = true;
+    await h.timers.advance(2000);
+    expect(h.transport.last.body).toEqual({ epoch: 1, look: true });
+    h.look = false;
+    await h.answerSync({ nextPollMs: 2000 });
+    await h.timers.advance(2000);
+    expect(h.transport.last.body).toEqual({ epoch: 1 });
+  });
+
   it('polls at the interval the server gives', async () => {
     const h = new Harness();
     await h.joined(2000);

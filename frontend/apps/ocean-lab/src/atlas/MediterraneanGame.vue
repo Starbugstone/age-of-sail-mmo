@@ -1643,6 +1643,13 @@ kbd {
   right: 1em;
   width: 250px;
 }
+/* On a phone it is one line under the captain's standing, beside the compass. */
+.compact .quest-slot {
+  top: 58px;
+  right: 6px;
+  width: auto;
+  max-width: min(300px, 100% - 92px);
+}
 .quest-slot:empty {
   display: none;
 }
