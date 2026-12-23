@@ -49,7 +49,7 @@ import { surf, surfHeight, surfReachM } from './surf';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
 import { seaLook } from './seaLook';
-import { createSeaTone, seaTone } from './seaTone';
+import { createSeaTone, seaTone, seaUnderSky } from './seaTone';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createShipLight } from './shipLight';
 import { createWorldCopy } from './worldCopy';
@@ -129,6 +129,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'seaDeep',
         'seaLit',
         'seaGlow',
+        'whiteLight',
         'cloudShadow',
         'cloudEdge',
         'wakeBounds',
@@ -272,7 +273,6 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const bowPose = { x: 0, y: 0, z: 0, w: 1 },
     bowAttitude = { x: 0, y: 0, z: 0, w: 0 },
     bowDimensions = { x: 1, y: 1, z: 0 };
-  const sprayLight = { x: 0, y: 0, z: 0 };
   const look = { x: 0, y: 0 };
   let impact = 0;
   let stemTime = -Infinity;
@@ -371,13 +371,11 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     if (variant.isReady(water)) return commit();
     variant.getEffect().executeWhenCompiled(commit);
   }
-  const tone = createSeaTone();
+  const place = createSeaTone(),
+    tone = createSeaTone();
+  const [deep, lit, glow, rainLight] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
   function setSeaPlace(latDeg: number, lonDeg: number) {
-    seaTone(latDeg, lonDeg, tone);
-    material
-      .setVector3('seaDeep', Vector3.FromArray(tone.deep))
-      .setVector3('seaLit', Vector3.FromArray(tone.lit))
-      .setVector3('seaGlow', Vector3.FromArray(tone.glow));
+    seaTone(latDeg, lonDeg, place);
   }
   // The island fixture's chart stands in for the open Ionian (shared/data/world/weather-regions.json).
   setSeaPlace(38.6, 19.3);
@@ -580,10 +578,15 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       const { breeze, clearAir } = seaLook(optics.day, w.overcast, w.breaking);
       look.x = breeze;
       look.y = clearAir;
+      seaUnderSky(place, optics.dusk, w.overcast, tone);
       // One reading of the cloud shadows a frame, anchored on the ship, for the sea and the land.
       const shadows = optics.cloudShadows;
       shadows.update(centre.x, centre.y, optics.sun, optics.day, w.overcast);
       material
+        .setVector3('seaDeep', deep.fromArray(tone.deep))
+        .setVector3('seaLit', lit.fromArray(tone.lit))
+        .setVector3('seaGlow', glow.fromArray(tone.glow))
+        .setVector3('whiteLight', optics.white)
         .setVector4('cloudShadow', shadows.params)
         .setVector2('cloudEdge', shadows.edge)
         .setVector2('windTo', wind.down)
@@ -607,13 +610,24 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setVector3('surfState', surfState)
         .setFloat('visibility', optics.visibilityM)
         .setFloat('openBreaking', w.breaking);
-      const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
-      rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, 0.35 + 0.95 * optics.day);
-      crests.update(ctx, windBudget[quality].crest, crestSpray(w.breaking, air.speedMs), wind, air.speedMs, 0, light);
-      sprayLight.x = optics.day;
-      sprayLight.y = optics.dusk;
-      sprayLight.z = w.overcast;
-      crests.mat.setVector3('airLight', sprayLight);
+      rain.update(
+        ctx,
+        windBudget[quality].rain,
+        w.precipitation,
+        wind,
+        air.speedMs,
+        0,
+        optics.whiteSeen.scaleToRef(1.3, rainLight),
+      );
+      crests.update(
+        ctx,
+        windBudget[quality].crest,
+        crestSpray(w.breaking, air.speedMs),
+        wind,
+        air.speedMs,
+        0,
+        optics.whiteSeen,
+      );
       impact = 0;
       const newSea = spraySerial !== waves.resetSerial;
       if (newSea || ctx.reducedMotion) stemTime = -Infinity;
@@ -659,7 +673,6 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
           stern.z = p.z + dz * waterline.stern;
           stern.y = waves.heightAt(stern.x, stern.z, ctx.timeSec);
         }
-        drops.mat.setVector3('airLight', sprayLight);
         drops.update(
           ctx,
           budget,
@@ -667,14 +680,14 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
           wind,
           air.speedMs,
           y,
-          light,
+          optics.whiteSeen,
           stern.y,
           source === player ? waves : undefined,
         );
         if (source === player) thrown = { from: drops.launches, heading: h };
       }
-      bowSplash.update(ctx, quality, thrown?.from, thrown?.heading ?? 0, wind, air.speedMs, w.breaking, sprayLight);
-      shoreBursts.update(ctx, quality, surfState.x, surfState.y, wind, air.speedMs, sprayLight);
+      bowSplash.update(ctx, quality, thrown?.from, thrown?.heading ?? 0, wind, air.speedMs, w.breaking, optics.white);
+      shoreBursts.update(ctx, quality, surfState.x, surfState.y, wind, air.speedMs, optics.whiteSeen);
     },
     dispose() {
       if (afterSky) dome?.onAfterRenderObservable.remove(afterSky);

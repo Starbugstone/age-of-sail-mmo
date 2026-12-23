@@ -27,6 +27,8 @@ export interface FrameContext {
   readonly dtSec: number;
   /** Continuous brightness of artificial lights in twilight and storm weather. */
   readonly lampLevel?: number;
+  /** Colour of foam, spray and smoke in this light, as it is seen. */
+  readonly whiteLight?: Vector3;
   readonly timeSec: number;
   readonly camera: Camera;
   /** World position the camera is following (the player ship). */

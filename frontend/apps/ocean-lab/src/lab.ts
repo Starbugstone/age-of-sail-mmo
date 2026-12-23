@@ -654,7 +654,7 @@ export async function startLab(
       state.reducedMotion ? null : pose.spray,
       rig.camera.globalPosition,
       ship.spec.beamM / 8,
-      1 - 0.6 * environment.lampLevel,
+      environment.whiteLight,
       state.quality === 'low',
     );
     audio.setAnchorSound('anchor-run', state.sim.paused ? null : pose.runAge);
@@ -1135,6 +1135,7 @@ export async function startLab(
       get lampLevel() {
         return environment.lampLevel;
       },
+      whiteLight: environment.whiteLight,
       wind,
       focus: rig.focus,
       reducedMotion: state.reducedMotion,

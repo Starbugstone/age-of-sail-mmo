@@ -16,6 +16,7 @@ import { filmGrade, filmGradeGLSL, gradeMaterials, setGradeQuality } from './fil
 import { strikeAt, type Strike } from './lightning';
 import type { SkyPlace } from './skyCharacter';
 import { SkyPalette } from './skyPalette';
+import { moonRisen, whiteLight } from './whiteLight';
 import { horizonGLSL, mirrorFragment, skyGLSL, skyUniforms, skyViewSamplers, skyViewUniforms } from './skyShader';
 import { createLightningBolt } from './lightningBolt';
 import { createStarField, Firmament, galaxyHeart, galaxyPole } from './starField';
@@ -42,6 +43,8 @@ export interface MarineEnvironment extends EnvironmentSystem {
   readonly dome: ReturnType<typeof CreateSphere>;
   readonly key: DirectionalLight;
   readonly lampLevel: number;
+  /** Colour of foam, spray and smoke in this light, graded. */
+  readonly whiteLight: Vector3;
   setHour(hour: number): void;
   setSun(position: SolarPosition): void;
   /** Tell the sky where the ship is and the shared time, each frame: clouds, stars and moon follow. */
@@ -71,7 +74,13 @@ export class MarineOptics {
   dusk = 0;
   /** How far the eye sees, after the morning mist. */
   visibilityM = 1;
+  /** The lightning as it is drawn: none under reduced motion. */
   strike: Strike = strikeAt(0, 0);
+  /** The same lightning for the ear, drawn or not. */
+  thunderbolt: Strike = this.strike;
+  /** Colour of foam, spray and smoke in this light (whiteLight.ts), before the grade and after it. */
+  readonly white = new Vector3();
+  readonly whiteSeen = new Vector3();
   private readonly firmament = new Firmament();
   private readonly mirror: ReturnType<CloudLayer['bake']['target']>;
   private readonly mirrorBrush: EffectWrapper;
@@ -145,7 +154,9 @@ export class MarineOptics {
     const { haze, mist, ember } = clouds.character;
     palette.update(this.sun.y, day, weather.overcast, haze, ember, this.sun.x > 0, this.rainHaze);
     this.visibilityM = weather.visibilityM * (1 - 0.72 * mist);
-    this.strike = strikeAt(still ? 0 : clouds.clock, still ? 0 : weather.precipitation);
+    // The clouds hold their clock under reduced motion; the storm goes on.
+    this.thunderbolt = strikeAt(still && this.place ? this.place.utcMs / 1000 : clouds.clock, weather.precipitation);
+    this.strike = still ? strikeAt(0, 0) : this.thunderbolt;
     const { glow, bearing } = this.strike;
     this.flash.set(Math.sin(bearing) * 0.98, 0.2, Math.cos(bearing) * 0.98, glow);
     // The whole horizon, and with it the sea's reflection, brightens for a moment.
@@ -157,7 +168,10 @@ export class MarineOptics {
     const age = (((days - 5.76) / SYNODIC_DAYS) % 1) * 2 * Math.PI;
     const phase = 0.5 * (1 + Math.cos(age)) * 1.35 * Math.sign(Math.sin(age));
     this.moonFace.set(Math.sin(phase), Math.cos(phase));
-    this.mood.set(mist, (0.45 + 0.55 * Math.cos(phase / 2)) * (1 - 0.7 * weather.overcast), time % 3600);
+    const moonlight = (0.45 + 0.55 * Math.cos(phase / 2)) * (1 - 0.7 * weather.overcast);
+    this.mood.set(mist, moonlight, time % 3600);
+    whiteLight(day, this.dusk, weather.overcast, palette.low, moonlight * moonRisen(this.moon.y), this.white);
+    this.whiteSeen.fromArray(filmGrade(this.white.asArray()));
     this.firmament.turn(clouds.clock, this.place?.lat ?? 40, this.place?.lon ?? 12);
     this.firmament.look(galaxyPole, this.pole);
     this.firmament.look(galaxyHeart, this.heart);
@@ -322,6 +336,9 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     },
     get lampLevel() {
       return lampBrightness(optics.sun.y, climate.weather.overcast);
+    },
+    get whiteLight() {
+      return optics.whiteSeen;
     },
     get environment() {
       return env;

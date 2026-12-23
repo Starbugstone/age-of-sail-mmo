@@ -135,7 +135,7 @@ function createPool(scene: Scene, sites: number) {
       fragmentSource: `precision highp float;
       varying vec2 uv, sea;
       varying float kind,opacity,seed,age;
-      uniform float darkness;
+      uniform float darkness; uniform vec3 whiteLight;
       float hash(vec2 p){
         vec3 v=fract(p.xyx*vec3(.1031,.103,.0973));
         v+=dot(v,v.yzx+33.33);
@@ -149,7 +149,7 @@ function createPool(scene: Scene, sites: number) {
       void main(){
         float r=length(uv);
         float alpha=opacity;
-        vec3 foam=mix(vec3(.86,.95,.97),vec3(.28,.42,.55),darkness);
+        vec3 foam=whiteLight;
         if(kind<-.5){
           // Streaks climb the sheet, breaking through its thinning edge.
           vec2 flow=uv*vec2(5.,2.)+vec2(seed*35.,-age*3.);
@@ -188,7 +188,7 @@ function createPool(scene: Scene, sites: number) {
     },
     {
       attributes: ['position'],
-      uniforms: ['view', 'projection', 'clock', 'station', 'burst', 'stroke', 'tangent', 'darkness'],
+      uniforms: ['view', 'projection', 'clock', 'station', 'burst', 'stroke', 'tangent', 'darkness', 'whiteLight'],
       needAlphaBlending: true,
     },
   );
@@ -475,7 +475,8 @@ export function createWash(
         .setArray4('stroke', stroke)
         .setArray2('tangent', tangent)
         .setFloat('clock', t)
-        .setFloat('darkness', ctx.lampLevel ?? 0);
+        .setFloat('darkness', ctx.lampLevel ?? 0)
+        .setVector3('whiteLight', ctx.whiteLight!);
     },
     dispose() {
       mesh.dispose();

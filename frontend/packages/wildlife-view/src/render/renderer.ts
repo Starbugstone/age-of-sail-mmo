@@ -16,6 +16,7 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import '@babylonjs/core/Meshes/thinInstanceMesh';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   MAX_WILDLIFE_ANIMALS,
@@ -89,6 +90,7 @@ const SWIM = state('swim'),
 const CANDIDATES = 1024;
 /** Swimmers farther than this from the camera raise no spray. */
 const SPRAY_RANGE_M = 450;
+const daylight = Vector3.One();
 const HALF_PI = Math.PI / 2;
 /**
  * A boil farther off than this shows its white water as a few large splashes over the patch: the
@@ -1146,7 +1148,7 @@ export class WildlifeRenderer {
     const pixelAngle = (2 * Math.tan(ctx.camera.fov / 2)) / Math.max(1, this.scene.getEngine().getRenderHeight());
     if (this.impostors.count > 0) this.impostorPlugin.setView(eye.x, eye.y, eye.z, pixelAngle);
     draws += this.impostors.apply();
-    if (this.spray.apply(this.scene, eye, this.light(), sprayOn, pixelAngle)) draws++;
+    if (this.spray.apply(this.scene, eye, ctx.whiteLight ?? daylight, sprayOn, pixelAngle)) draws++;
     stats.animals = plan.kept;
     stats.impostors = this.impostors.count;
     stats.bursts = sprayOn ? this.spray.count : 0;
@@ -1183,16 +1185,6 @@ export class WildlifeRenderer {
       keyShade(travel.x, travel.y, travel.z, this.key);
       return;
     }
-  }
-
-  /** Spray brightness from the scene's sky light, like the bow spray's day and dark levels. */
-  private light(): number {
-    const lights = this.scene.lights;
-    for (let i = 0; i < lights.length; i++) {
-      const light = lights[i]!;
-      if (light.getClassName() === 'HemisphericLight') return Math.min(1, Math.max(0.3, 0.2 + light.intensity));
-    }
-    return 1;
   }
 
   dispose(): void {

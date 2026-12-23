@@ -5,9 +5,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { clamp, type FrameContext, type Vec3, type WakeSource, type WaveSampler } from '@aos/contracts';
 
-import { filmGradeGLSL } from './filmGrade';
 import { sampleHullWash, SprayHistory, sprayGLSL, sprayStations } from './spray';
-import { spumeGLSL } from './waterShader';
 import { wakeStrength, waterline } from './wakeGeometry';
 import { surfaceEffectGLSL, surfaceUniforms } from './surfaceEffects';
 import { windBudget, type SurfaceWind } from './windVisuals';
@@ -40,7 +38,7 @@ function dropletMesh(scene: Scene, name: string, count: number) {
 }
 
 const dropletFragment = `precision highp float; varying vec2 uv; varying float alpha;
-      uniform float light;void main(){gl_FragColor=vec4(vec3(.69,.78,.82)*light,alpha*max(0.,1.-dot(uv,uv)));}`;
+      uniform vec3 light;void main(){gl_FragColor=vec4(vec3(.82,.88,.92)*light,alpha*max(0.,1.-dot(uv,uv)));}`;
 
 /** Fixed transparent quads. Rain wraps in a world-space volume about the observer, bow droplets
  * follow a short ballistic arc. The seed and birth phase are vertex attributes. */
@@ -205,11 +203,10 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       float reach=clamp(p.y-foot.y,.0,.45+1.9*impact+2.7*burst);
       p.y=foot.y+reach*(.91+.19*fork);
       foot.y-=.18;
-      float span=(wash?.71:(.56-.34*fork))*(.74+.54*seed+.76*burst);
+      float span=(wash?.71:(.64-.30*fork))*(.74+.54*seed+.76*burst);
       p=mix(foot,p,uv.y*.5+.5)+right*uv.x*span*(1.-.25*uv.y);
-      // Vary the lean and stretch across jets. Shorter pores break up the
-      // fine parallel lines while the shoulder still sets the flow direction.
-      vec2 grain=vec2(.23-.11*fork,.12+.065*jet-.03*fork);
+      // Foam in metres: a tall sheet tears into clumps, not threads.
+      vec2 grain=vec2(.25*span,.07+(.08+.03*jet)*reach);
       sprayUV=vec2(seed,hash(id+28.))+grain*uv;
       sprayUV.x+=(seed-.5)*.084*uv.y;
       mist=2.;
@@ -227,20 +224,19 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       vec2 streak=radius*uv+axis*dot(axis,uv)*min(.105,.014*rate);
       p+=right*streak.x+up*streak.y;
       sprayUV=vec2(seed,hash(id+28.))+.16*uv;
-      opacity=mix(.91,.48,mist);
+      opacity=mix(.91,aft?.20:.34,mist);
     }
     alpha=smoothstep(.0,.065,t)*(1.-smoothstep(.36,1.,t))*opacity
           *smoothstep(.04,.41,impact)*smoothstep(id/${count}.0-.04,id/${count}.0,density*(wash?1.:.34+.66*impact));`
     }
     ${kind === 'spray' ? '' : `    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);`}
-    gl_Position=viewProjection*vec4(p,1.);}`,
+    // Clear quads cost as much as white ones.
+    gl_Position=alpha<.004?vec4(2.,2.,2.,1.):viewProjection*vec4(p,1.);}`,
       fragmentSource:
         kind !== 'rain'
           ? `precision highp float;
         varying vec2 uv; varying float alpha; uniform vec3 airLight;
         varying vec2 sprayUV; varying float mist; uniform sampler2D foamMap;
-        ${spumeGLSL}
-        ${filmGradeGLSL}
         void main(){
           ${
             kind === 'crest'
@@ -254,17 +250,17 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
               : `
           float fade=1.-smoothstep(.05,1.,dot(uv,uv));
           vec3 spray=texture2D(foamMap,sprayUV,mist>1.5?.25:-.45).rgb;
-          float veil=.16+.40*smoothstep(.10,.85,.35*spray.g+.65*spray.b);
+          float veil=.06+.80*smoothstep(.28,.80,.35*spray.g+.65*spray.b);
           if(mist>1.5){
             // Stretch the foam pores into filaments and let the rim tear
             // apart first. Keep a translucent connection to the water.
             float rim=smoothstep(-.6,.93,uv.y);
-            float strands=smoothstep(.19+.37*rim,.91,.54*spray.g+.39*spray.r+.52*spray.b);
+            float strands=smoothstep(.15+.37*rim,.80,.54*spray.g+.39*spray.r+.52*spray.b);
             fade=(1.-smoothstep(.12,1.,abs(uv.x)))*(1.-smoothstep(.32,1.,uv.y));
-            fade*=smoothstep(-1.,-.71,uv.y)*(mix(.19,.012,rim)+.68*strands);
+            fade*=smoothstep(-1.,-.71,uv.y)*(mix(.27,.02,rim)+.66*strands);
           }else fade*=mix(1.,veil*fade,mist);`
           }
-          gl_FragColor=vec4(filmGrade(spumeLight(airLight.x,airLight.y,airLight.z)),alpha*fade);}`
+          gl_FragColor=vec4(airLight,alpha*fade);}`
           : dropletFragment,
     },
     {
@@ -322,7 +318,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       wind: SurfaceWind,
       windSpeed: number,
       waterHeight: number,
-      light: number,
+      light: Vector3,
       sternHeight = 0,
       waves?: WaveSampler,
     ) {
@@ -370,7 +366,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         .setFloat('amount', amount)
         .setFloat('density', ((history ? 1 : amount) * budget) / count)
         .setFloat('width', source?.beamM ?? 1);
-      if (kind === 'rain') mat.setFloat('light', light);
+      mat.setVector3(kind === 'rain' ? 'light' : 'airLight', light);
     },
     dispose() {
       mesh.dispose();
@@ -430,7 +426,7 @@ export function createAnchorSpray(scene: Scene) {
       effect: { kind: 'drips' | 'impact'; at: Vec3; age: number } | null,
       camera: Vector3,
       scale: number,
-      light: number,
+      light: Vector3,
       low: boolean,
     ) {
       mesh.setEnabled(!!effect);
@@ -442,7 +438,7 @@ export function createAnchorSpray(scene: Scene) {
         .setVector3('emitter', emitter.copyFromFloats(effect.at.x, effect.at.y, effect.at.z))
         .setFloat('seconds', effect.age)
         .setFloat('drip', Number(drip))
-        .setFloat('light', light)
+        .setVector3('light', light)
         .setFloat('scale', scale);
     },
     dispose() {

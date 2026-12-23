@@ -35,10 +35,6 @@ function glslFloat(value: number) {
   return Number.isInteger(value) ? value.toFixed(1) : String(value);
 }
 
-export const spumeGLSL = `vec3 spumeLight(float day,float dusk,float overcast){
-  return mix(vec3(.29,.40,.48),mix(vec3(.90,.94,.93),vec3(.96,.82,.66),dusk),day)*(1.-.24*overcast);
-}`;
-
 // The sky painted by sky.ts, blurred by the roughness of the water. It varies on the long waves:
 // Medium and Low read it with the swell vertices; the glints still use each pixel's normal.
 const reflectionGLSL = `uniform sampler2D skyMirror;
@@ -301,8 +297,8 @@ vec4 ramp(float a,float b,vec4 x){return clamp((x-a)/(b-a),0.,1.);}
 #ifdef LOCAL_SURGE
 varying vec3 surge;
 #endif
-${spumeGLSL}
 ${crestFoamGLSL}
+uniform vec3 whiteLight;
 uniform float amplitudeSum,surfPhase,openBreaking,visibility,airStrength,patchContrast,spumeStrength,rainAmount;
 uniform vec2 windPivot,windTo,patchOffset,shortDrift,chopDrift,laceDrift,seaLook;
 uniform vec3 seaDeep,seaLit,seaGlow;
@@ -683,7 +679,7 @@ ${bedLightGLSL}
   #ifdef SURF
 ${bedLiteGLSL}
   // Sunlight comes through the thin wall of a wave about to break.
-  vec3 glass=(seaGlow*.62+vec3(.05,.20,.19))*(.24+.76*day)*(1.-.45*overcast);
+  vec3 glass=1.02*seaGlow*(.24+.76*day)*(1.-.45*overcast);
   #ifndef WATER_HIGH
   // Drowned air turns the whole breaking zone turquoise. High finds it in the charted bed.
   deep=mix(deep,.8*glass,.55*surfWave.z);
@@ -763,7 +759,8 @@ ${stillFragmentGLSL}
             +shift*mix(min(.16,.42*rangeM/max(1.,dist)),.085,proximity);
     if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
       // Ripples too fine to resolve draw the image of a far sail out downwards.
-      float blur=proximity*(.35+1.6*breeze);
+      // Never sharp, or the facets break the hull into dots.
+      float blur=1.3+proximity*(.2+1.2*breeze);
       vec2 smear=vec2(.0009,.0035+.016*breeze)*proximity;
       vec4 image=.44*textureLod(shipMirror,uv,blur)
                 +.28*(textureLod(shipMirror,uv+smear,blur)+textureLod(shipMirror,uv-smear,blur));
@@ -831,26 +828,23 @@ ${stillFragmentGLSL}
       float glitter=.060*a2/(denom*denom+.000003);
       vec3 gleam=solar?mix(vec3(1.,.98,.83),vec3(1.,.53,.145),dusk):vec3(.51,.68,.94);
       float sparks=0.;
-      #ifndef WATER_LOW
+      #ifdef WATER_HIGH
       fine=max(fine,0.);
       float pin=.001+.24*a2+.46*aa;
       float rolloff=1.-fine*fine+pin;
-      #ifdef WATER_MEDIUM
-      float powerFine=.006*windSea*day*nearWater;
-      #else
-      float powerFine=.012*(1.-grazingFootprint);
-      #endif
-      sparks=powerFine*pin/(rolloff*rolloff);
+      sparks=.012*(1.-grazingFootprint)*pin/(rolloff*rolloff);
       #endif
       float glint=(glitter/(1.+.44*glitter)+sparks/(1.+.66*sparks))*(.51+.58*fresnel)*sunVisible*power;
-      // The backs of the travelling swell and the aerated wake interrupt the path of light.
-      glint*=(1.+.55*breezeLook*(1.3*smoothstep(-.10,.10,facet)-.8))*(1.-.80*breezeLook*min(1.,1.3*wake.b+wake.r));
-      #ifndef WATER_LOW
-      // Close by, the finest ripples break each bright facet into sparks.
-      glint*=mix(1.,.22+1.35*smoothstep(.40,.64,smallRipple.b),nearWater*day);
+      // The aerated wake interrupts the path of light.
+      glint*=1.-.80*breezeLook*min(1.,1.3*wake.b+wake.r);
+      // Sunlight gathers on the faces of the chop.
+      float gather=.40*chop.b+.34*longRipple.r+.26*field.b+.30*breezeLook*facet;
+      #ifdef WATER_HIGH
+      gather+=.34*nearWater*(smallRipple.b-.5);
       #endif
+      glint*=1.+day*(1.-.6*distant)*(1.5*clamp(4.55*gather-2.,0.,1.)-.93);
       // Compress intensity before tinting to preserve the gold in the sun path.
-      color+=gleam*glint/(1.+glint*(.48+.38*(1.-smoothstep(1.,14.,depth))));
+      color+=gleam*glint/(1.+.6*glint);
     }
     // Roll the peaks towards display white instead of clipping the core
     // of the reflection to a flat stripe. Leave the dimmer sky untouched.
@@ -941,7 +935,7 @@ ${shoreSurfGLSL}
   #else
 ${lappingFoamGLSL}
   #endif
-  vec3 airTint=mix(bubbles,spumeLight(day,dusk,overcast),.29);
+  vec3 airTint=mix(bubbles,whiteLight,.29);
   color=mix(color,airTint,min(.58,(.31*boil+.37*wash+.26*surf)*(.65+.6*broken)));
   // Every source adds to one density of foam. The web below decides which water it covers.
   float foam=lip*(.34+.80*broken)+whitecaps+rim*(.25+.55*holes+.32*lanes);
@@ -1016,7 +1010,7 @@ ${tornWebGLSL}
   }
   #endif
   color*=1.-(.24+.15*sunVisible)*hullShade;
-  vec3 spume=spumeLight(day,dusk,overcast);
+  vec3 spume=whiteLight;
   float diffuse=.70+.26*max(0.,dot(N,sun))+.18*shoulder;
   diffuse+=nearWater*clamp(1.05*dot(N.xz-waveN.xz,sun.xz-.62*view.xz),-.19,.11);
   #ifndef WATER_LOW
