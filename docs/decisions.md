@@ -6,6 +6,20 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — Small answers and less server work
+
+The maintainer asked for client-server calls as small as possible, no duplicate code, and the least server work that keeps security and play intact. The choices below follow from that request. [Measurements and estimate](hosting-estimate.md)
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Movement polls | The tab names what it holds and gets [only the changed parts](movement-sync.md#small-answers). Parts are named by their content. A numbered cursor was the alternative. | The server stores nothing per tab. A lost answer is recovered by asking for everything. Six characters per ship held go up with each poll. |
+| Poll rate | [6 s in quiet water](movement-sync.md#quiet-water), 3 s with any ship within 5 km, 1 s in a fight. | Half the calls of a lone ship. Nothing in view is updated less often. |
+| Reads that repeat | [ETag and 304](api.md#unchanged-answers), kept in the tab's memory. The browser's disk cache was the alternative. | No private answer stays on a shared computer. The server still computes the answer. |
+| Market moves | No longer polled. | The server has kept that list empty since prices became the fleet's own knowledge. |
+| Definitions in `shared/data` | Decoded once per release into [PHP files that OPcache holds](deployment.md#what-the-server-keeps-ready). | No Redis, APCu or extra service. The first request after a release builds them. |
+| Sessions | [Written when they change](../backend/README.md#sessions-and-csrf), at most every two minutes in use. | A poll writes nothing. An idle session ends up to two minutes sooner than before. |
+| Compression | Apache compresses JSON, scripts, styles and SVG with Brotli, else deflate. | Costs a little CPU per answer and saves most of a market or arrivals answer. |
+
 ## 2026-12-22 — Forts take provisions
 
 The maintainer came across a fort with nothing to do there and asked to dock and sell food to such places across the map. They have nothing to sell in return. The details below are implementation choices.
@@ -729,6 +743,10 @@ The maintainer asked for shores with real waves and a bow that throws a splash. 
 The maintainer asked for richer ships at the same frame rate. A shadow map for Medium would redraw the ship's 37,000 triangles every frame. We draw 15 flat sail, mast and shroud outlines along the sun into a small texture instead, and the ship's shaders look it up. A first version tested every outline in the pixel shader and cost 4.5 to 6 ms on the Intel GPU. The cost is accuracy: a sail throws the shade of its outline, not of its folds, and hull, crew and cargo throw none. We also dropped the player's two scene point lights for lamps inside the ship shaders. Every ship now lights her deck the same way, and no other material pays for the lights. Lamps do not light the sea or other ships.
 
 NPC variety comes from two extra rigs on existing hulls and from uniforms. New hulls would need their own sailing and collision data on the server.
+
+## 2026-12-23 · The wild coast is carved and painted, not surveyed
+
+The maintainer asked for coasts worth sailing along at the same frame rate. The terrain worker now carves gullies, rock beds and sea cliffs into the smooth survey and stands crags, woods, hamlets and ruins on it, all from chart metres and a table of regional characters. We chose drawn detail over a finer elevation set because 90 m posts are the best free data for the whole basin and a finer one would cost far more download. A baked relief atlas carries the far hills, so richness costs one lookup a pixel instead of more triangles or noise in the shader. The price is worker time when a tile builds, which is why the atlas follows its tile in a second message. The [waterline, depths and server terrain](mediterranean.md#geography-and-provenance) are untouched: what a ship can hit is still exactly what the chart shows.
 
 ## 2026-12-23 · The helm first, everything else behind it
 

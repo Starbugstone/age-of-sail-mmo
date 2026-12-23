@@ -25,6 +25,22 @@ The first version worked out the shade of every sail, mast and shroud in each pi
 
 Two later commits drop shader terms that change nothing visible: light through cloth on the hull, and highlights on canvas. With the first of them, the ship alone at 1920 × 1080 on Intel fell from 5.72–6.01 ms to 5.42–5.55 ms, against 4.68–4.94 ms for the old ship. The second was not timed, and neither has been timed in the full game. These are short windows on one machine and do not prove sustained play or phone performance.
 
+## Wild coasts on 23 December 2026
+
+Development servers of `6aa9f6f0` (before) and `d3e20143` with the [carved and painted coast](mediterranean.md#geography-and-provenance) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4 and RTX the GeForce RTX 2060. The ship sails along the Amalfi cliffs from the same saved position. Values are the GPU p50 of single loads of 3.5 to 50 seconds. Other agents were using the machine.
+
+| GPU and preset | Size | Before, ms | After, ms | Triangles before / after |
+| --- | --- | ---: | ---: | ---: |
+| RTX, High | 1920 × 1080 | 2.67 / 2.78 / 2.68 | 2.70 | 582k / 673k |
+| Intel, Medium | 1920 × 1080 | 31.56 / 31.88 | 32.48 / 32.19 | 349k / 390k |
+| Intel, Low | 1280 × 720 | 7.47 / 7.57 / 7.65 | 7.94 / 8.04 | 226k / 230k |
+
+Medium is about 0.6 ms and Low about 0.4 ms above the old build here. The Low rows, and two of the High rows, come from separate sessions an hour or more apart, so treat those differences as rough. CPU p50 stayed within the spread between two loads of the same build.
+
+The first version cost 3.0 ms on Medium. Nearly all of it was the land shader, not the added plants or crags. Giving each preset its own program and skipping soil, woods and shore paint where the ground has none removed most of it. Leaving out the relief atlas and the finer rock layer as well saved nothing measurable, so every preset keeps them.
+
+One 35-second passage on High had a single frame of 69 ms. The old build had none above 60 ms in 50 seconds.
+
 ## Loading, stalls and frame cost on 23 December 2026
 
 Production demo builds of `6aa9f6f0` (before) and the branch with [split loading](client.md#loading) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Other work ran on the machine. Every "after" figure is from `6380cc38`, before the chart moved to a worker and before the quay's shaders were requested in slices, so those two changes have no figures here.

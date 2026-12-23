@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\World\SharedData;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 
@@ -27,10 +28,10 @@ final class MerchantFleet
     public function __construct(string $sharedDataDir, private readonly Connection $db)
     {
         /** @var Register $register */
-        $register = Json::decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/merchants.json'));
+        $register = SharedData::json($sharedDataDir.'/world/mediterranean/merchants.json');
         $this->register = $register;
         /** @var list<int> $routes */
-        $routes = Json::decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/corsairs.json'));
+        $routes = SharedData::json($sharedDataDir.'/world/mediterranean/corsairs.json');
         $this->patrolRoutes = array_fill_keys($routes, true);
     }
 

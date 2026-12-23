@@ -9,11 +9,14 @@ framework:
     # Sessions live in MariaDB (table "sessions") without row locks, so a presence poll never
     # waits for another request of the same player. See backend/README.md#sessions.
     session:
-        handler_id: Symfony\Component\HttpFoundation\Session\Storage\Handler\PdoSessionHandler
+        handler_id: App\Http\SessionHandler
         name: AOSSESSID
         cookie_secure: auto
         cookie_samesite: lax
         gc_maxlifetime: 43200
+        # A session in use is stored again at most this often (seconds), which moves its expiry.
+        # Without it every poll of a sailing tab wrote its session row (App\Http\SessionHandler).
+        metadata_update_threshold: 120
 
 when@test:
     framework:
