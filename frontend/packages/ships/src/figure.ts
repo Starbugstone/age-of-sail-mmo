@@ -558,7 +558,7 @@ export function solveFigure(p: Stance, size: number, out: Float32Array, offset =
 }
 
 /** A solved joint's position, for tests and for ropes that leave a hand. */
-export function solvedPoint(out: Float32Array, offset: number, name: JointName, rest: readonly number[]) {
+export function solvedPoint(out: Float32Array, offset: number, name: JointName, rest: ArrayLike<number>) {
   const o = offset + slot[name]!;
   const row = (i: number) =>
     out[o + 4 * i]! * rest[0]! + out[o + 4 * i + 1]! * rest[1]! + out[o + 4 * i + 2]! * rest[2]! + out[o + 4 * i + 3]!;

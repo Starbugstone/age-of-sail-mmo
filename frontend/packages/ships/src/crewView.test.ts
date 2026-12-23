@@ -100,7 +100,7 @@ function play(
   );
 }
 
-const point = (crew: ReturnType<typeof createCrew>, man: number, name: JointName, rest?: readonly number[]) =>
+const point = (crew: ReturnType<typeof createCrew>, man: number, name: JointName, rest?: ArrayLike<number>) =>
   solvedPoint(
     crew.texels,
     man * CREW_TEXELS * 4,
