@@ -1,6 +1,6 @@
 """Original 1536² sRGB hide. All the seams live on the backs of the arms and mantle.
 
-The indigo wash is broken up with copper chromatophores, curling
+The indigo wash is broken up with oxblood and umber chromatophores, curling
 marbling and pale scars. The same atlas also paints the folded lids, suckers,
 fluted ears, keratin and amber eyes. No external files or artist fonts.
 """
@@ -126,8 +126,8 @@ def mottling(col, x, y, rng, strength):
     grit = cells(6.7 * x, 6.7 * y + 0.6 * freckles, rng)
     patch = coarse + 0.52 * freckles + 0.3 * grit
     col = blend(col, colour("29152b"), fade(-0.49, -1.65, patch) * strength)
-    col = blend(col, colour("ffc594"), fade(0.84, 1.57, patch) * strength * (0.73 + 0.23 * grit))
-    return blend(col, colour("ffe1ad"), band(patch, 0.87, 0.19) * (0.36 + 0.24 * freckles) * strength)
+    col = blend(col, colour("cfa088"), fade(0.84, 1.57, patch) * strength * (0.73 + 0.23 * grit))
+    return blend(col, colour("d6bd9b"), band(patch, 0.87, 0.19) * (0.36 + 0.24 * freckles) * strength)
 
 
 def mantle(u, v, rng):
@@ -141,14 +141,14 @@ def mantle(u, v, rng):
     _, lit, shadow = facial_folds(azimuth, height)
     # Big value groups hold up from the helm. Keep the eyes in a dark mask.
     light = 0.43 + 0.24 * v - 0.22 * a + 0.14 * w + 0.11 * f
-    light += 0.21 * high - 0.22 * low + 0.09 * np.cos(32 * a - 7 * y)
-    col = blend(colour("12213a"), colour("c43f23"), light)
-    col = blend(col, colour("161932"), low * 0.72 + fade(0.52, 0.94, a) * 0.45)
-    col = blend(col, colour("e67f45"), high**2 * (0.4 + 0.16 * f))
+    light += 0.12 * high - 0.13 * low + 0.09 * np.cos(32 * a - 7 * y)
+    col = blend(colour("151d30"), colour("a04029"), light)
+    col = blend(col, colour("161932"), low * 0.46 + fade(0.52, 0.94, a) * 0.45)
+    col = blend(col, colour("b8653f"), high**2 * (0.25 + 0.16 * f))
     mask = band(a, 0.204, 0.17) * band(y, 0.486 + a * 0.116, 0.104)
     col = blend(col, colour("1b1125"), mask * 1.27)
-    col = blend(col, colour("cc4927"), lit * (0.78 + 0.12 * w))
-    col = blend(col, colour("feb268"), lit**2 * (0.43 + 0.16 * f))
+    col = blend(col, colour("a4452f"), lit * (0.78 + 0.12 * w))
+    col = blend(col, colour("c99a78"), lit**2 * (0.43 + 0.16 * f))
     col = blend(col, colour("160f23"), shadow * (0.79 + 0.11 * w))
     col = mottling(col, u * 51 + w, v * 24 + 0.33 * f, rng, 0.62 - 0.48 * mask)
     # The pale lashes at the temples recede behind the fins.
@@ -156,7 +156,7 @@ def mantle(u, v, rng):
     fringe = band(sweep, 0, 0.039) * fade(0.31, 0.48, a) * fade(0.89, 0.63, a)
     col = blend(col, colour("132036"), fringe * 0.71)
     lashes = np.cos(112 * a - 34 * y + 0.67 * w + 0.44 * f)
-    col = blend(col, colour("f8ac75"), fringe * fade(0.31, 0.96, lashes) * (0.78 + 0.09 * f))
+    col = blend(col, colour("c39878"), fringe * fade(0.31, 0.96, lashes) * (0.78 + 0.09 * f))
     # A healed three-pronged scrape on just one side of the crown.
     for i in range(3):
         run = v - 0.691 + 0.018 * i
@@ -175,13 +175,13 @@ def arm(u, v, rng):
     # the warm upper web and the ivory cups as the limb rolls over.
     stripe = np.sin(21 * np.pi * v + 4.7 * np.sin(v * 6) + 14 * a + f + 0.42 * w)
     light = 0.5 + 0.19 * stripe + 0.12 * f + 0.1 * w + 0.13 * v
-    col = blend(colour("231a33"), colour("bd4528"), light)
+    col = blend(colour("231a2f"), colour("9b412c"), light)
     col = blend(col, colour("162239"), fade(0.3, 0.93, stripe + 0.37 * w) * band(a, 0.4, 0.108) * 0.92)
-    col = blend(col, colour("e46d36"), band(a, 0.35, 0.056) * (0.37 - 0.19 * stripe))
+    col = blend(col, colour("b7603d"), band(a, 0.35, 0.056) * (0.37 - 0.19 * stripe))
     col = blend(col, colour("211127"), band(a, 0.178, 0.044) * (0.92 + 0.15 * w))
-    col = blend(col, colour("ffb35f"), band(a, 0.234, 0.026) * (0.74 + 0.26 * stripe + 0.19 * w))
-    col = blend(col, colour("d47751"), fade(0.156, 0.113, a) * (0.96 + 0.13 * f))
-    col = blend(col, colour("ffd09a"), band(a, 0.012, 0.024) * (0.74 + 0.13 * w))
+    col = blend(col, colour("d09a63"), band(a, 0.234, 0.026) * (0.74 + 0.26 * stripe + 0.19 * w))
+    col = blend(col, colour("b9745a"), fade(0.156, 0.113, a) * (0.96 + 0.13 * f))
+    col = blend(col, colour("d3b394"), band(a, 0.012, 0.024) * (0.74 + 0.13 * w))
     col = blend(col, colour("60212d"), band(a, 0.067, 0.042) * (0.87 + 0.24 * f))
     return mottling(col, u * 21 + 0.29 * w, v * 61 + 0.76 * f, rng, 0.23 + 0.49 * fade(0.15, 0.29, a))
 
@@ -189,11 +189,11 @@ def arm(u, v, rng):
 def web(u, v, rng):
     f = cells(u * 8, v * 19, rng)
     fan = np.cos(70 * v + 5.3 * u + 1.1 * np.sin(v * 12) + 0.36 * f)
-    col = blend(colour("33142b"), colour("e06429"), 0.19 + 0.64 * u + 0.14 * f + 0.15 * fan)
-    col = blend(col, colour("ffbd69"), band(fan, 0.98, 0.16) * fade(0.25, 0.72, u) * 0.51)
+    col = blend(colour("2f152a"), colour("ab5236"), 0.19 + 0.64 * u + 0.14 * f + 0.15 * fan)
+    col = blend(col, colour("c7986f"), band(fan, 0.98, 0.16) * fade(0.25, 0.72, u) * 0.51)
     col = blend(col, colour("29152c"), fade(0.72, 0.89, u + 0.026 * f + 0.023 * fan) * 0.9)
     col = mottling(col, u * 16, v * 21 + 0.32 * f, rng, 0.39)
-    col = blend(col, colour("ff9754"), fade(0.968, 1, u) * 0.84)
+    col = blend(col, colour("b57a60"), fade(0.968, 1, u) * 0.84)
     return col
 
 
@@ -229,8 +229,8 @@ def cup(u, v, rng):
 def fold(u, v, rng):
     f = cells(u * 30, v * 6, rng)
     t = np.sin(43 * v + 0.35 * f + 0.42 * np.cos(31 * u))
-    col = blend(colour("1a1021"), colour("a73221"), 0.21 + 0.19 * f + 0.17 * t + 0.39 * np.sin(np.pi * v))
-    return blend(col, colour("e78948"), band(v, 0.36, 0.099) * (0.24 + 0.21 * f))
+    col = blend(colour("1a1021"), colour("8a3324"), 0.21 + 0.19 * f + 0.17 * t + 0.39 * np.sin(np.pi * v))
+    return blend(col, colour("ad7760"), band(v, 0.36, 0.099) * (0.24 + 0.21 * f))
 
 
 def beak(u, v, rng):
@@ -305,7 +305,10 @@ def relief(path):
 
 
 def roughness(path):
-    """Half-resolution wet hide. Green is linear roughness in glTF."""
+    """Half-resolution hide as it dries. Green is linear roughness in glTF.
+
+    The game wets the skin again near the waterline and just after a breach.
+    """
     rng = np.random.default_rng(81483)
     pixels = np.empty((SIZE // 2, SIZE // 2, 3), dtype=np.uint8)
     pixels[:] = (255, 92, 0)
@@ -319,24 +322,24 @@ def roughness(path):
             a, height = abs(2 * u - 1) * np.pi, v * 17.98 - 3.4
             _, high, low = facial_folds(a, height)
             ribs, creases = hood_folds(a, height)
-            r = 0.39 - 0.097 * high + 0.082 * low - 0.114 * ribs + 0.048 * creases
+            r = 0.49 - 0.075 * high + 0.07 * low - 0.05 * ribs + 0.035 * creases
         elif name == "arm":
             stripe = np.sin(38 * np.pi * v + 5.3 * np.sin(v * 4) + 19 * abs(u - 0.5))
-            r = 0.335 - 0.046 * np.cos(12 * np.pi * u + 2.6 * v) + 0.025 * stripe
+            r = 0.45 - 0.046 * np.cos(12 * np.pi * u + 2.6 * v) + 0.025 * stripe
             r += 0.036 * band(abs(u - 0.5), 0.09, 0.042)
         elif name == "cup":
             radius = np.hypot(u * 2 - 1, v * 2 - 1)
             r = 0.376 - 0.12 * band(radius, 0.765, 0.155) + 0.067 * band(radius, 0, 0.4)
         elif name == "web":
-            r = 0.41 - 0.078 * np.cos(70 * v + 5.3 * u + 1.1 * np.sin(v * 12))
+            r = 0.52 - 0.078 * np.cos(70 * v + 5.3 * u + 1.1 * np.sin(v * 12))
         elif name == "beak":
             r = 0.265 + 0.037 * np.sin(29 * v + u * 4)
         elif name == "iris":
             r = 0.212
         else:
-            r = 0.33 + 0.059 * np.cos(41 * v + 0.4 * broad) - 0.042 * fade(0.67, 1, v)
+            r = 0.46 + 0.059 * np.cos(41 * v + 0.4 * broad) - 0.042 * fade(0.67, 1, v)
         r += 0.023 * broad + 0.019 * streaks
         pixels[y // 2 : (y + h) // 2, x // 2 : (x + w) // 2, 1] = np.rint(
-            255 * np.clip(r, 0.216, 0.507)
+            255 * np.clip(r, 0.2, 0.62)
         ).astype(np.uint8)
     write_png(path, pixels)

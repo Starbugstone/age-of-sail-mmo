@@ -93,7 +93,7 @@ import CourseCard from './CourseCard.vue';
 import ChartLayers from './ChartLayers.vue';
 import TownPin from './TownPin.vue';
 import HuntSign from './kraken/HuntSign.vue';
-import { atHuntStation, huntMark, huntNotice, insideHunt, routeEntersHunt } from './kraken/huntChart';
+import { atHuntStation, huntMark, huntNotice, insideHunt, routeEntersHunt, type HuntNotice } from './kraken/huntChart';
 const marketOpen = ref(false);
 
 const TownVisit = defineAsyncComponent(() => import('./TownVisit.vue'));
@@ -109,7 +109,7 @@ const props = withDefaults(
     utcNow?: () => number;
     online?: boolean;
     sharedSea?: boolean;
-    krakenWindow?: KrakenWindow | null;
+    krakenWindows?: readonly KrakenWindow[];
     krakenNowMs?: number;
     krakenWarning?: string;
     store?: SoloStore;
@@ -129,7 +129,7 @@ const props = withDefaults(
     utcNow: undefined,
     online: false,
     sharedSea: false,
-    krakenWindow: null,
+    krakenWindows: () => [],
     krakenNowMs: 0,
     krakenWarning: '',
     store: () => browserStore(),
@@ -306,12 +306,16 @@ const pin = computed(() => book.pins.value.find((p) => p.id === pinId.value));
 const freePin = computed(() => (pin.value && !pin.value.port ? { x: pin.value.x, z: pin.value.z } : undefined));
 /** The pin removed last, until the next pin action: Undo puts it back. */
 const removed = shallowRef<ChartPin>();
-const hunt = computed(() => huntNotice(props.krakenWindow, props.krakenNowMs));
-const seaMark = computed(() => {
-  if (!hunt.value) return null;
+const hunts = computed(() => props.krakenWindows.flatMap((area) => huntNotice(area, props.krakenNowMs) ?? []));
+/** The Kraken under the chosen place, else the nearest to the ship. */
+const hunt = computed(() => hunts.value.find((h) => insideHunt(h.area, point.value)) ?? hunts.value[0]);
+const seaMarks = computed(() => {
   const { w, h, labels, view: at } = seen.value;
-  const { area } = hunt.value;
-  return huntMark(project(area), (w * area.radiusM) / at.spanM, w, h, labels);
+  return hunts.value.flatMap((notice) => {
+    const { area } = notice;
+    const mark = huntMark(project(area), (w * area.radiusM) / at.spanM, w, h, labels);
+    return mark ? [{ ...mark, notice }] : [];
+  });
 });
 const foodMarks = computed(() => {
   const { w, h } = seen.value;
@@ -541,20 +545,19 @@ const lateForHunt = computed(() => {
   const [seconds] = arrivalTimes(props.passage, [point.value]);
   return seconds !== undefined && props.krakenNowMs + seconds * 1000 >= hunt.value.area.endsMs;
 });
-const onCourse = computed(
-  () => hunt.value && props.ship && routeEntersHunt(hunt.value.area, props.ship.pos, legs.value),
-);
-const huntTitle = computed(() => {
-  const notice = hunt.value;
-  return notice
-    ? `Show Kraken hunting ground · ${notice.area.name} · ${notice.countdown} · ${notice.hours}${onCourse.value ? ' · On your route' : ''}`
-    : '';
-});
-function findHunt() {
-  if (!hunt.value) return;
-  const { x, z, radiusM } = hunt.value.area;
+const onCourse = ({ area }: HuntNotice) => !!props.ship && routeEntersHunt(area, props.ship.pos, legs.value);
+const huntTitle = (notice: HuntNotice) =>
+  `Show Kraken hunting ground · ${notice.area.name} · ${notice.countdown} · ${notice.until}${onCourse(notice) ? ' · On your route' : ''}`;
+/** Pressed again on the hunt already shown, the sign in the header goes on to the next one. */
+function nextHunt() {
+  const all = hunts.value;
+  const next = huntHere.value ? all[(all.indexOf(hunt.value!) + 1) % all.length] : hunt.value;
+  if (next) findHunt(next);
+}
+function findHunt(notice: HuntNotice) {
+  const { x, z, radiusM, name } = notice.area;
   placing.value = false;
-  chooseSpot({ x, z }, 'Kraken · ' + hunt.value.area.name);
+  chooseSpot({ x, z }, 'Kraken · ' + name);
   move({ x, z }, Math.max(8000, radiusM * 10));
   void nextTick(() => {
     if (directory.value) directory.value.scrollTop = 0;
@@ -1016,15 +1019,17 @@ onBeforeUnmount(() => {
       <button
         v-if="hunt && !visiting && !marketOpen"
         class="hunt-link"
-        :aria-label="krakenWarning ? krakenWarning + ' · ' + huntTitle : huntTitle"
-        :title="huntTitle"
-        @click="findHunt"
+        :aria-label="krakenWarning ? krakenWarning + ' · ' + huntTitle(hunt) : huntTitle(hunt)"
+        :title="huntTitle(hunt)"
+        @click="nextHunt"
       >
         <HuntSign />
         <span>
-          <strong>Kraken {{ hunt.active ? '· ' : '' }}{{ hunt.countdown }}</strong>
+          <strong>Kraken · {{ hunt.countdown }}</strong>
           <small v-if="krakenWarning" role="status" data-testid="hunt-warning">{{ krakenWarning }}</small>
-          <small v-else>{{ withinHunt ? 'In the hunting area' : onCourse ? 'On your route' : hunt.area.name }}</small>
+          <small v-else>{{
+            withinHunt ? 'In the hunting area' : onCourse(hunt) ? 'On your route' : hunt.area.name
+          }}</small>
         </span>
         <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor">
           <circle cx="8" cy="8" r="5" />
@@ -1051,49 +1056,46 @@ onBeforeUnmount(() => {
         @pointercancel="release"
         @lostpointercapture="release"
       ></canvas>
-      <svg v-if="seaMark && hunt" class="hunt-area" aria-hidden="true">
+      <svg v-if="seaMarks.length" class="hunt-area" aria-hidden="true">
         <defs>
           <pattern id="hunt-hatching" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(35)">
             <path d="M0 0V8" stroke="#9e3b2e" stroke-width="2" opacity=".34" />
           </pattern>
         </defs>
-        <circle
-          :cx="seaMark.x"
-          :cy="seaMark.y"
-          :r="seaMark.radius"
-          fill="#b63d2426"
-          stroke="#fff1bc"
-          stroke-width="4"
-        />
-        <circle
-          :cx="seaMark.x"
-          :cy="seaMark.y"
-          :r="seaMark.radius"
-          fill="url(#hunt-hatching)"
-          stroke="#812b1f"
-          stroke-width="2"
-          :stroke-dasharray="hunt.active ? undefined : '6 4'"
-        />
-        <line
-          v-if="!placing"
-          :x1="seaMark.rimX"
-          :y1="seaMark.rimY"
-          :x2="seaMark.left"
-          :y2="seaMark.top"
-          stroke="#73241d"
-          stroke-width="1.5"
-        />
+        <g v-for="mark in seaMarks" :key="mark.notice.area.startsMs">
+          <circle :cx="mark.x" :cy="mark.y" :r="mark.radius" fill="#b63d2426" stroke="#fff1bc" stroke-width="4" />
+          <circle
+            :cx="mark.x"
+            :cy="mark.y"
+            :r="mark.radius"
+            fill="url(#hunt-hatching)"
+            stroke="#812b1f"
+            stroke-width="2"
+          />
+          <line
+            v-if="!placing"
+            :x1="mark.rimX"
+            :y1="mark.rimY"
+            :x2="mark.left"
+            :y2="mark.top"
+            stroke="#73241d"
+            stroke-width="1.5"
+          />
+        </g>
       </svg>
-      <button
-        v-if="seaMark && !placing"
-        class="hunt-mark"
-        :aria-label="huntTitle"
-        :title="huntTitle"
-        :style="{ left: seaMark.left + 'px', top: seaMark.top + 'px' }"
-        @click="findHunt"
-      >
-        <HuntSign />
-      </button>
+      <template v-if="!placing">
+        <button
+          v-for="mark in seaMarks"
+          :key="mark.notice.area.startsMs"
+          class="hunt-mark"
+          :aria-label="huntTitle(mark.notice)"
+          :title="huntTitle(mark.notice)"
+          :style="{ left: mark.left + 'px', top: mark.top + 'px' }"
+          @click="findHunt(mark.notice)"
+        >
+          <HuntSign />
+        </button>
+      </template>
       <svg v-if="grounds.length" class="grounds" aria-hidden="true">
         <g v-for="mark in grounds" :key="mark.bank.id">
           <line
@@ -1346,13 +1348,11 @@ onBeforeUnmount(() => {
         }}</small>
         <template v-if="hunt && huntHere">
           <small class="hunt-warning">
-            <b v-if="lateForHunt">You may arrive after the hunt ends.<br /></b>
-            {{ hunt.active ? 'Hunt open' : 'Hunt begins ' + hunt.countdown }} · {{ hunt.hours }}<br />
-            <template v-if="withinHunt"
-              >You’re inside the hunting ground.{{ hunt.active ? '' : ' Stay online here for the start.' }}</template
-            >
+            <b v-if="lateForHunt">The Kraken may have moved on before you arrive.<br /></b>
+            Hunting here {{ hunt.until }}, then he moves on.<br />
+            <template v-if="withinHunt">You’re inside the hunting ground.</template>
             <template v-else>Sail inside {{ formatSize(hunt.area.radiusM) }} while online to join.</template>
-            Sail or row out to escape. One entry per captain.
+            Sail or row out to escape. One fight per captain until he moves.
           </small>
           <small
             >Up to {{ hunt.area.maxParticipants }} ships · {{ hunt.area.rewardSilver }} silver

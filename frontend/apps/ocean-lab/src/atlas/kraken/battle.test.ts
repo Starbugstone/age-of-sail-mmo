@@ -59,12 +59,20 @@ describe('Kraken hunting grounds', () => {
     expect(sailed.hull).toBe(100);
     expect(sailed.notice).toMatch(/Clear/);
   });
-  it('locks crew to a timed brace, lets early protection expire and completes repairs under way', () => {
+  it('offers a brace only when it covers the blow and completes repairs under way', () => {
     const { battle, run } = rehearsal();
-    run(10);
-    expect(battle.order('brace')).toBe(true);
+    // Too early and the crew would let go before the arm comes down.
+    expect(run(10)).toMatchObject({ warning: 'slam', canBrace: false, braceIn: 3 });
     expect(battle.order('brace')).toBe(false);
-    expect(run(8).hull).toBe(75);
+    expect(run(2.4)).toMatchObject({ canBrace: false, braceIn: 1 });
+    expect(battle.read().impactSec).toBeGreaterThan(tuning.ship.braceSec);
+    expect(run(0.1)).toMatchObject({ canBrace: true, braceIn: 0 });
+    const first = rehearsal();
+    first.run(12.5);
+    expect(first.battle.order('brace')).toBe(true);
+    expect(first.battle.order('brace')).toBe(false);
+    expect(first.run(5.5).hull).toBe(93);
+    expect(run(5.5).hull).toBe(75);
     expect(battle.order('repair')).toBe(true);
     expect(battle.order('repair')).toBe(false);
     expect(run(6).hull).toBe(75);

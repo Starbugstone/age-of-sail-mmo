@@ -159,7 +159,7 @@ function plotOffshore() {
 const ship = shallowRef<Reading>();
 const kraken = useKraken((receipt) => game?.fired(receipt));
 const {
-  krakenWindow,
+  krakenWindows,
   show: showKraken,
   report: hunt,
   trajectory: huntPlan,
@@ -1486,7 +1486,7 @@ onBeforeUnmount(() => {
       :ship="ship"
       :passage="ship"
       :voyage-seconds="voyageEta"
-      :kraken-window="krakenWindow"
+      :kraken-windows="krakenWindows"
       :kraken-now-ms="krakenNowMs"
       :kraken-warning="huntWarning"
       :offline-status="offlineStatus"
@@ -2053,6 +2053,15 @@ button:disabled {
 }
 .sailing.hunting:not(.compact) .helm {
   width: min(368px, 100% - 32px);
+}
+/* Six orders, one of them "Heave to", share the width of the fight's own panel. */
+.sailing.hunting:not(.compact) .orders {
+  gap: 4px;
+}
+.sailing.hunting:not(.compact) .orders button {
+  width: auto;
+  min-width: 0;
+  padding-inline: 0;
 }
 .sailing.hunting:not(.compact) .location,
 .sailing:not(.compact):has(#duel-notices:not(:empty)) .location {

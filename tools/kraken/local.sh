@@ -10,6 +10,8 @@ if test "$mode" = manual; then
   project=aos-kraken-trial
   export KRAKEN_HTTP=18693 KRAKEN_LAB=15171
 fi
+# Each checkout has its own database passwords. Name a fresh project to leave another's alone.
+project=${KRAKEN_PROJECT:-$project}
 export KRAKEN_TMP
 KRAKEN_TMP=$(mktemp -d "${TMPDIR:-/tmp}/aos-kraken.XXXXXXXX")
 mkdir -p "$KRAKEN_TMP/var" frontend/lab-captures/kraken-online

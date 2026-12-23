@@ -1,0 +1,208 @@
+{
+    "passes": [
+        {
+            "kind": "slam",
+            "ship": {
+                "x": -60,
+                "z": 25
+            },
+            "x": -18,
+            "z": 25,
+            "bearing": 1.570796,
+            "targetX": -49.64,
+            "targetZ": 20.28,
+            "radiusM": 19,
+            "damage": 25,
+            "warnMs": 9450,
+            "impactMs": 17450,
+            "pace": 1
+        },
+        {
+            "kind": "grab",
+            "ship": {
+                "x": -60,
+                "z": 50
+            },
+            "x": -18.7932,
+            "z": 58.1239,
+            "bearing": 1.376144,
+            "targetX": -48.9227,
+            "targetZ": 47.373,
+            "radiusM": 15,
+            "damage": 18,
+            "warnMs": 8444,
+            "impactMs": 17444,
+            "pace": 1.000349
+        },
+        {
+            "kind": "dive",
+            "ship": {
+                "x": -60,
+                "z": 75
+            },
+            "x": -18.8318,
+            "z": 83.3175,
+            "bearing": 1.371444,
+            "targetX": -18.8318,
+            "targetZ": 83.3175,
+            "radiusM": 72,
+            "damage": 30,
+            "warnMs": 16383,
+            "impactMs": 24383,
+            "pace": 1.000697
+        },
+        {
+            "kind": "slam",
+            "ship": {
+                "x": -20,
+                "z": 25
+            },
+            "x": 6.493,
+            "z": -7.5902,
+            "bearing": 2.459026,
+            "targetX": -17.1276,
+            "targetZ": 13.9838,
+            "radiusM": 19,
+            "damage": 25,
+            "warnMs": 9416,
+            "impactMs": 17416,
+            "pace": 1.00197
+        },
+        {
+            "kind": "grab",
+            "ship": {
+                "x": -20,
+                "z": 50
+            },
+            "x": 6.5231,
+            "z": 17.4343,
+            "bearing": 2.458103,
+            "targetX": -17.1174,
+            "targetZ": 38.9864,
+            "radiusM": 15,
+            "damage": 18,
+            "warnMs": 8402,
+            "impactMs": 17402,
+            "pace": 1.002786
+        },
+        {
+            "kind": "dive",
+            "ship": {
+                "x": -20,
+                "z": 75
+            },
+            "x": 6.8029,
+            "z": 42.6641,
+            "bearing": 2.449483,
+            "targetX": 6.8029,
+            "targetZ": 42.6641,
+            "radiusM": 72,
+            "damage": 30,
+            "warnMs": 16312,
+            "impactMs": 24312,
+            "pace": 1.003617
+        },
+        {
+            "kind": "slam",
+            "ship": {
+                "x": 20,
+                "z": 25
+            },
+            "x": -10.4421,
+            "z": -3.9357,
+            "bearing": 3.952356,
+            "targetX": 9.2391,
+            "targetZ": 21.2836,
+            "radiusM": 19,
+            "damage": 25,
+            "warnMs": 9397,
+            "impactMs": 17397,
+            "pace": 1.003028
+        },
+        {
+            "kind": "grab",
+            "ship": {
+                "x": 20,
+                "z": 50
+            },
+            "x": -11.3828,
+            "z": 22.0873,
+            "bearing": 3.985447,
+            "targetX": 9.122,
+            "targetZ": 46.6417,
+            "radiusM": 15,
+            "damage": 18,
+            "warnMs": 8343,
+            "impactMs": 17343,
+            "pace": 1.006169
+        },
+        {
+            "kind": "dive",
+            "ship": {
+                "x": 20,
+                "z": 75
+            },
+            "x": -11.5666,
+            "z": 47.2953,
+            "bearing": 3.992054,
+            "targetX": -11.5666,
+            "targetZ": 47.2953,
+            "radiusM": 72,
+            "damage": 30,
+            "warnMs": 16253,
+            "impactMs": 24253,
+            "pace": 1.006056
+        },
+        {
+            "kind": "slam",
+            "ship": {
+                "x": 60,
+                "z": 25
+            },
+            "x": 62.4817,
+            "z": -16.9266,
+            "bearing": -3.200716,
+            "targetX": 55.9004,
+            "targetZ": 14.3792,
+            "radiusM": 19,
+            "damage": 25,
+            "warnMs": 10830,
+            "impactMs": 18830,
+            "pace": 0.926706
+        },
+        {
+            "kind": "grab",
+            "ship": {
+                "x": 60,
+                "z": 50
+            },
+            "x": 62.6024,
+            "z": 8.0807,
+            "bearing": -3.203593,
+            "targetX": 55.931,
+            "targetZ": 39.3674,
+            "radiusM": 15,
+            "damage": 18,
+            "warnMs": 9842,
+            "impactMs": 18842,
+            "pace": 0.926117
+        },
+        {
+            "kind": "dive",
+            "ship": {
+                "x": 60,
+                "z": 75
+            },
+            "x": 62.8762,
+            "z": 33.0986,
+            "bearing": -3.210127,
+            "targetX": 62.8762,
+            "targetZ": 33.0986,
+            "radiusM": 72,
+            "damage": 30,
+            "warnMs": 18376,
+            "impactMs": 26376,
+            "pace": 0.925072
+        }
+    ]
+}

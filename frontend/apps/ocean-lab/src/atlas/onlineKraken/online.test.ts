@@ -33,13 +33,13 @@ const area = {
   x: 0,
   z: 0,
   radiusM: 720,
-  announcedMs: start - 21600000,
   startsMs: start,
   endsMs: start + 3600000,
   maxParticipants: 4,
   rewardSilver: 120,
   rewardPerExtraSilver: 30,
 };
+const far = { ...area, name: 'Gulf of Lion', x: 900000 };
 const pass: KrakenBattle['pass'] = {
   kind: 'grab',
   x: 42,
@@ -126,6 +126,8 @@ describe('shared Kraken reports', () => {
     expect(sync.plan.actorId).toBe(7);
     expect(sync.kraken).toBeUndefined();
     expect(krakenReport({ ...report, window: { ...area, maxParticipants: 13 } })).toBeUndefined();
+    expect(krakenReport({ window: area, others: [far] })).toMatchObject({ window: area, others: [far] });
+    expect(krakenReport({ window: area, others: [{ ...far, endsMs: 0 }] })).toBeUndefined();
     expect(krakenReport({ ...report, battle: { ...battle, id: start - 1 } })).toBeUndefined();
     expect(krakenReport({ ...report, battle: { ...battle, ships: Array(5).fill(battle.ships[0]) } })).toBeUndefined();
     expect(isKrakenReceipt(receipt)).toBe(true);
@@ -197,12 +199,12 @@ describe('shared Kraken reports', () => {
     const k = useKraken(vi.fn());
     k.sync(report, start, plan);
     k.sync({ ...report, battle: { ...battle, status: 'withdrawn', cursor: 2 } }, start + 1000, plan);
-    k.sync({ window: area }, start + 4000, plan);
+    k.sync({ window: area, others: [far] }, start + 4000, plan);
     expect(k.report.value?.battle?.status).toBe('withdrawn');
     expect(k.show.value).toBe(true);
     k.dismiss();
     expect(k.show.value).toBe(false);
-    expect(k.krakenWindow.value).toEqual(area);
+    expect(k.krakenWindows.value).toEqual([area, far]);
   });
 
   it('keeps a dismissed sinking eligible and shows its eventual result', () => {
@@ -214,7 +216,7 @@ describe('shared Kraken reports', () => {
     expect(k.show.value).toBe(false);
     k.sync({ ...report, battle: { ...sunk, result: 'victory', shareMinor: 7500, cursor: 4 } }, start + 7000, plan);
     expect(k.show.value).toBe(true);
-    expect(k.krakenWindow.value).toBeNull();
+    expect(k.krakenWindows.value).toEqual([]);
   });
 
   it('reports a missed firing opportunity briefly without spending a round or replaying the shot', async () => {
@@ -336,9 +338,9 @@ describe('shared Kraken staging', () => {
         motion: () => ship,
         ocean: { setSurge },
       } as unknown as SharedSea);
-      sea.sync({ window: area }, start - 65000);
+      sea.sync({ window: far, others: [area] }, start);
       expect(primeKraken).not.toHaveBeenCalled();
-      sea.sync({ window: area }, start - 59000);
+      sea.sync({ window: area, others: [far] }, start);
       sea.sync(report, start + 1);
       await vi.waitFor(() => expect(preload).toHaveBeenCalledOnce());
       sea.dispose();
@@ -353,8 +355,8 @@ describe('shared Kraken staging', () => {
     }
   });
   it('does not fetch assets before the approach or after a win', () => {
-    expect(approachingHunt(report, start - 60001, ship.pos, false)).toBe(false);
-    expect(approachingHunt(report, start - 50000, ship.pos, false)).toBe(true);
+    expect(approachingHunt(report, start, ship.pos, false)).toBe(true);
+    expect(approachingHunt(report, area.endsMs, ship.pos, false)).toBe(false);
     expect(approachingHunt(report, start, { x: 1600, z: 0 }, false)).toBe(false);
     expect(approachingHunt(report, start, { x: 1600, z: 0 }, true)).toBe(true);
     expect(approachingHunt({ ...report, battle: { ...battle, result: 'victory' } }, start + 5000, ship.pos, true)).toBe(
@@ -379,6 +381,29 @@ describe('shared Kraken staging', () => {
     view.sync({ ...grabbed, cursor: 4, result: 'victory', resolvedMs: start + 19900 }, start + 21000, ship);
     expect(view.staging().exitFrom).toBe(19.9);
     expect(view.staging().second).toBeCloseTo(21.92);
+  });
+  it('closes the hook on time and then takes the word of the server', () => {
+    const caught = () => {
+      const view = new SharedStage(battle, pass.impactMs - 1000, ship);
+      for (let ms = -900; ms <= 300; ms += 100) view.advance(pass.impactMs + ms);
+      return view;
+    };
+    const view = caught();
+    expect(view.staging()).toMatchObject({ holdFrom: 17.45, holdUntil: 22.45 });
+    // The hull is the server's to change.
+    expect(view.wear).toBe(0);
+    const told = { ...battle, cursor: 2, revision: 2, pass: { ...pass, resolved: true } };
+    view.sync(
+      { ...told, hull: 82, lastBlowMs: pass.impactMs, gripMs: pass.impactMs + 4000 },
+      pass.impactMs + 900,
+      ship,
+    );
+    expect(view.staging()).toMatchObject({ holdFrom: 17.45, holdUntil: 21.45 });
+    expect(view.wear).toBeCloseTo(0.18);
+    const spared = caught();
+    spared.sync(told, pass.impactMs + 900, ship);
+    expect(spared.hold).toBeUndefined();
+    expect(spared.lastBlow).toBe(-Infinity);
   });
   it('uses the server round arrival and discards stale smoke on reconnect', () => {
     const view = new SharedStage(battle, start + 10100, ship);

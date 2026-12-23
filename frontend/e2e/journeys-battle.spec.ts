@@ -126,10 +126,10 @@ test('phone broadside frees a caught brig before the hook resurfaces', async ({ 
   expect(windup.creature.phase).toBe('windup');
   expect(windup.camera.radiusM).toBeGreaterThan(approach.camera.radiusM * 1.15);
   // Let the hook take the strain. This is late enough that the unrestrained
-  // animation would already have raised the wrist above the surface.
+  // animation would already have carried the arm away from the ship.
   const held = await read(page, windup.battle.impactSec + 4);
   expect(held.battle.grip).toBeGreaterThan(0);
-  expect(held.creature.strikerM).toBeLessThan(-1);
+  expect(held.creature.hullM).toBeLessThan(0.3);
   expect(held.camera.radiusM).toBeGreaterThan(approach.camera.radiusM * 1.15);
   await expect(page.getByRole('status')).toContainText('Caught');
   await page.getByRole('button', { name: 'Fire starboard', exact: true }).tap();
@@ -137,7 +137,7 @@ test('phone broadside frees a caught brig before the hook resurfaces', async ({ 
   expect(freed.battle).toMatchObject({ broken: true, grip: 0, hits: 3, hull: 57 });
   await expect(page.getByRole('status')).toContainText('Grip broken');
   const clear = await read(page, 1);
-  expect(clear.creature.strikerM).toBeGreaterThan(0);
+  expect(clear.creature.hullM).toBeGreaterThan(held.creature.hullM + 1);
   expect(clear.rollDeg).toBeLessThan(held.rollDeg);
 });
 

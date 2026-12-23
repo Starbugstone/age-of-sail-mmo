@@ -9,6 +9,7 @@ import { clamp, type QualityPreset } from '@aos/contracts';
 import { CYCLE_SEC, IMPACT_SEC } from './choreography';
 import { MAX_SHEDS, WATER_HZ as FPS, type Recovery } from './recovery';
 import type { Stage } from './action';
+import { footing } from './reach';
 
 // Sample once at load, in the lair's frame. When water leaves the skin it
 // inherits some of the limb velocity, then moves under gravity independently.
@@ -63,8 +64,8 @@ function releaseSites(skeleton: Skeleton, seek: (time: number) => void) {
         const scale = Math.min(0.57, 5.3 / Math.max(0.01, Math.hypot(vx, vy, vz)));
         const water = clamp((1.68 - age) / 1.4, 0, 1);
         // A negative radius marks the recording of the striking arm. The
-        // live hook replaces only these drops when it actually catches.
-        const r = t >= IMPACT_SEC && node.name.startsWith('Hunter.L.') ? -radius : radius;
+        // live arm replaces these drops once it is led to the ship.
+        const r = node.name.startsWith('Hunter.L.') ? -radius : radius;
         sites.push(x, y, z, t, vx * scale, vy * scale, vz * scale, r * (0.43 + 0.57 * water));
         // Retain the bends between release probes. Scatter individual drops
         // along actual links, instead of pouring one column from every joint.
@@ -99,6 +100,13 @@ export function runoffOpacity(stage: Stage | undefined, t: number) {
   const interrupted = stage.kind === 'dive' ? 12 : stage.releasedAt;
   if (interrupted === undefined || interrupted >= IMPACT_SEC) return 1;
   return clamp(Math.max(1 - (t - interrupted) / 0.42, (t - 21.5) / 0.94), 0, 1);
+}
+
+/** The recorded arm is followed until this second of the take. */
+function recorded(s: Stage | undefined) {
+  if (!s) return CYCLE_SEC;
+  if (s.holdUntil !== undefined || s.aim.struck) return s.kind === 'grab' ? 12 : 14;
+  return s.kind === 'grab' ? 12 : CYCLE_SEC;
 }
 
 export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number) => void, battle: boolean) {
@@ -153,6 +161,8 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
     uniform vec4 anchor;
     uniform vec2 bearing;
     uniform vec3 recovery;
+    uniform vec4 thrown;
+    uniform vec3 when;
     uniform float density;
     varying vec2 uv;
     varying float seed,strength,age;
@@ -165,7 +175,7 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       float lag=rand(i+3.)/${FPS}.;
       bool live=i>=${baked * drops}.;
       age=(live?recovery.z:anchor.w)-releaseAt.w-lag;
-      if(age<0. || seed>density || (launch.w<0. && recovery.x>.5)){
+      if(age<0. || seed>density || (launch.w<0. && releaseAt.w>recovery.x)){
         gl_Position=vec4(2.,2.,2.,1.);return;
       }
       uv=position.xy;
@@ -174,6 +184,17 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       vec2 side=vec2(sin(angle),cos(angle));
       mat2 yaw=mat2(bearing.x,-bearing.y,bearing.y,bearing.x);
       vec3 p=anchor.xyz;
+      if(!live && when.x>0.){
+        // The body was turned and thrown forward when it shed this water.
+        // The live arm records its own path.
+        float b=releaseAt.w;
+        float strike=smoothstep(14.9,17.1,b)*(1.-smoothstep(when.y+.5,when.y+3.1,b));
+        float watch=smoothstep(3.2,6.2,b)*(1.-smoothstep(22.4,24.1,b));
+        float turn=mix(when.z*watch,thrown.w,strike);
+        float c=cos(turn),s=sin(turn);
+        yaw=yaw*mat2(c,-s,s,c);
+        p.xz+=thrown.xy*smoothstep(16.05,17.43,b)*(1.-smoothstep(when.y,when.y+2.5,b));
+      }
       p.xz+=yaw*releaseAt.xz;
       p.y+=releaseAt.y;
       p.xz+=side*radius*(.53+.66*rand(i+7.));
@@ -214,7 +235,7 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
     },
     {
       attributes: ['position', 'releaseAt', 'launch'],
-      uniforms: ['view', 'projection', 'anchor', 'bearing', 'density', 'whiteLight', 'recovery'],
+      uniforms: ['view', 'projection', 'anchor', 'bearing', 'density', 'whiteLight', 'recovery', 'thrown', 'when'],
       needAlphaBlending: true,
     },
   );
@@ -224,6 +245,8 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
   mesh.setEnabled(false);
   const anchor = Vector4.Zero(),
     recovery = Vector3.Zero(),
+    thrown = Vector4.Zero(),
+    when = Vector3.Zero(),
     bearing = Vector2.Zero();
   let uploaded = 0,
     revision = -1;
@@ -276,9 +299,12 @@ export function createRunoff(scene: Scene, skeleton: Skeleton, seek: (t: number)
       draw.indexStart = first * drops * 6;
       draw.indexCount = ((live ? baked + live : last) - first) * drops * 6;
       const p = root.position;
+      const step = stage && footing(stage);
       material
         .setVector4('anchor', anchor.set(p.x, p.y, p.z, t))
-        .setVector3('recovery', recovery.set(stage?.holdUntil !== undefined ? 1 : 0, opacity, wake?.clock ?? 0))
+        .setVector3('recovery', recovery.set(recorded(stage), opacity, wake?.clock ?? 0))
+        .setVector4('thrown', step ? thrown.set(step.peakX, step.peakZ, 0, step.turn) : thrown.setAll(0))
+        .setVector3('when', step ? when.set(1, step.back, step.gaze) : when.setAll(0))
         .setVector2('bearing', bearing.set(Math.cos(root.rotation.y), Math.sin(root.rotation.y)))
         .setFloat('density', quality === 'high' ? 1 : 0.58)
         .setVector3('whiteLight', whiteLight);

@@ -280,7 +280,6 @@ async function answerHuntSync(h: Harness) {
         name: 'Ionian Sea',
         x: 0,
         z: 0,
-        announcedMs: T0 - 21600000,
         startsMs: T0,
         endsMs: T0 + 3600000,
         radiusM: 720,

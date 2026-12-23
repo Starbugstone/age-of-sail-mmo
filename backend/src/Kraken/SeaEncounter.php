@@ -16,7 +16,7 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Window from Schedule
  *
  * @phpstan-type Resume callable(MovementRow, Pose, int): Plan
- * @phpstan-type Report array{window:Window,battle?:array<string,mixed>,waiting?:true,pollMs?:int}
+ * @phpstan-type Report array{window:Window,others?:list<Window>,battle?:array<string,mixed>,waiting?:true,pollMs?:int}
  */
 final class SeaEncounter
 {
@@ -152,25 +152,26 @@ final class SeaEncounter
             return null;
         }
         $id = $row['id'];
-        $area = $this->schedule->visible($now);
         $previous = $row['encounter_ms'] ?? null;
-        if ($previous && $now > $previous + $this->schedule->rules['durationMs'] + self::RESULT_MS) {
+        if ($previous && $now > $previous + $this->schedule->rules['periodMs'] + self::RESULT_MS) {
             $this->store->assign($id, null);
             $previous = $row['encounter_ms'] = null;
         }
         if (!$previous) {
-            if (!$area || $now < $area['startsMs']) {
-                return $area ? ['window' => $area] : null;
-            }
-            if ($this->store->closedTo($area['startsMs'], $id)) {
+            $open = $this->store->openTo($this->schedule->open($now), $id, $now - $this->schedule->rules['restMs']);
+            if (!$open) {
                 return null;
             }
-            if (isset($row['town_walk']) || Participant::gap($area, $row['plan']->evaluate($now)) <= 0) {
-                return ['window' => $area];
+            $pose = $row['plan']->evaluate($now);
+            usort($open, static fn (array $a, array $b): int => Participant::gap($b, $pose) <=> Participant::gap($a, $pose));
+            $area = $open[0];
+            if (isset($row['town_walk']) || Participant::gap($area, $pose) <= 0) {
+                return self::sightings($open);
             }
             $fight = $this->arrive($area, $row, $now, $resume);
             if (!$fight || !isset($fight->ships[$id])) {
-                return $fight && !$fight->result && $fight->full() ? ['window' => $area, 'waiting' => true] : null;
+                return $fight && !$fight->result && $fight->full()
+                    ? ['window' => $area, 'waiting' => true] : self::sightings(array_slice($open, 1));
             }
         } else {
             $fight = $this->store->view($previous, $unpaid);
@@ -189,6 +190,8 @@ final class SeaEncounter
             }
             if ($fight && !isset($fight->ships[$id])) {
                 $fight = $this->store->previous($previous, $id);
+                // The header now belongs to the next crew and says nothing about this one's prize.
+                $unpaid = true;
             }
         }
         if ($fight && 'victory' === $fight->result && ($unpaid ?? true)) {
@@ -212,8 +215,18 @@ final class SeaEncounter
     }
 
     /**
-     * One victory per announced window. If a ship sails through or a crew is
-     * defeated, other captains can still hunt until the window closes. Preserve
+     * @param list<Window> $open nearest first
+     *
+     * @return Report|null
+     */
+    private static function sightings(array $open): ?array
+    {
+        return $open ? ['window' => $open[0]] + (isset($open[1]) ? ['others' => array_slice($open, 1)] : []) : null;
+    }
+
+    /**
+     * One entry per captain per stay. After a passer-by, a defeat or a rest
+     * following a victory, other captains can hunt until the Kraken moves on. Preserve
      * the previous receipts, settlements and monotonically increasing log.
      *
      * @param Window      $area
@@ -242,7 +255,7 @@ final class SeaEncounter
         }
         $empty = !$fight->cursor;
         if ($empty || $fight->result) {
-            if ('victory' === $fight->result || $now + self::LAST_ENTRY_MS >= $area['endsMs']) {
+            if (('victory' === $fight->result && $now < $fight->resolvedMs + $this->schedule->rules['restMs']) || $now + self::LAST_ENTRY_MS >= $area['endsMs']) {
                 if ($empty) {
                     $this->store->discardEmpty($window);
                 }

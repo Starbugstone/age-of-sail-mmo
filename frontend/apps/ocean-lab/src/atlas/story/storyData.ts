@@ -16,6 +16,10 @@ export interface Then {
   readonly withinD?: number;
   /** Told at the next quay when the days run out. */
   readonly missed?: string;
+  /** In plain words, what the captain has to do or who is waiting. */
+  readonly task: string;
+  /** What being late means for the others in the story. */
+  readonly late?: string;
 }
 export interface Regard {
   readonly tone: 'warm' | 'cold';
@@ -24,6 +28,9 @@ export interface Regard {
 export interface End {
   /** Out of 100 among the ends of one choice; absent when there is only one. */
   readonly share?: number;
+  /** What happened, in a sentence or two. */
+  readonly brief: string;
+  /** The same in full, for who wants to read it. */
   readonly text: string;
   readonly standing?: number;
   readonly gives?: { readonly silverMinor?: number; readonly goods?: Goods };
@@ -41,8 +48,10 @@ export interface Cost {
 export interface Choice {
   readonly id: string;
   readonly label: string;
+  /** What it means for the people in the story. What it costs and gives is worked out from the ends (outlook.ts). */
   readonly stake: string;
-  readonly needs?: { readonly officer?: OfficerId; readonly knows?: string };
+  /** `missing` says what an earlier choice did not bring. */
+  readonly needs?: { readonly officer?: OfficerId; readonly knows?: string; readonly missing?: string };
   readonly pays?: Cost;
   readonly ends: readonly End[];
 }
@@ -56,6 +65,10 @@ export interface Encounter {
   readonly end?: boolean;
   readonly title: string;
   readonly who: string;
+  /** Who asks for what, in one plain sentence. */
+  readonly ask: string;
+  /** What else the captain should know before choosing. */
+  readonly brief: string;
   readonly art: string;
   readonly when?: {
     readonly coasts?: readonly string[];

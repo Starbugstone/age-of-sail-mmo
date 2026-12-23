@@ -134,7 +134,8 @@ function turn(e: PointerEvent, direction: number) {
         </div>
         <div class="actions">
           <button :disabled="!s.canBrace" aria-label="Brace" title="Brace · B" @click="emit('order', 'brace')">
-            {{ s.brace ? 'Braced' : 'Brace' }}<small v-if="s.brace">{{ s.brace }} s</small>
+            {{ s.brace ? 'Braced' : 'Brace' }}<small v-if="s.brace">{{ s.brace }} s</small
+            ><small v-else-if="s.braceIn && !s.broken">in {{ s.braceIn }} s</small>
           </button>
           <button
             :disabled="!s.canFire"

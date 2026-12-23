@@ -23,7 +23,6 @@ small {
 }
 .line {
   color: var(--soft);
-  font: italic 1em/1.45 var(--serif);
 }
 ul,
 ol {
@@ -119,8 +118,7 @@ summary strong {
 .whole {
   padding: 0 0 0.9em;
 }
-.finds li,
-.told li {
+.finds li {
   display: grid;
   grid-template-columns: 84px minmax(0, 1fr);
   align-items: start;
@@ -128,12 +126,8 @@ summary strong {
   padding: 0.6em 0;
   border-top: 1px dotted var(--rule);
 }
-.finds strong,
-.told strong {
+.finds strong {
   display: block;
-}
-.told li > span {
-  display: grid;
 }
 @media (max-width: 760px) {
   button {

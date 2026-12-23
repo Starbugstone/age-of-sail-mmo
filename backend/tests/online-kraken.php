@@ -53,22 +53,21 @@ if ('audit' === $mode) {
 if ('seed' !== $mode) {
     throw new InvalidArgumentException('Unknown command.');
 }
-// Choose a fixed Ionian slot. Stretch only the period of the fixture schedule to align
-// that slot with the wall clock. Warning, reload, movement, lease and payout times are real.
+// Choose a fixed stay in the Ionian Sea. Stretch only the period of the fixture schedule to
+// align its start with the wall clock. Warning, reload, movement, lease and payout times are real.
 $dir = dirname(__DIR__, 2).'/shared/data';
 $seed = (string) getenv('MARKET_EVENT_SEED');
 $schedule = new Schedule($dir, $seed);
 $slot = 60;
-while ('Ionian Sea' !== $schedule->window($slot)['name'] && $slot < 120) {
+while ('Ionian Sea' !== $schedule->window($slot, 1)['name'] && $slot < 120) {
     ++$slot;
 }
 $rules = $schedule->rules;
-$jitter = $schedule->window($slot)['startsMs'] - $slot * $rules['periodMs'];
 $now = (int) floor(microtime(true) * 1000);
-$rules['periodMs'] = intdiv($now + (int) $lead * 1000 - $jitter, $slot);
+$rules['periodMs'] = 2 * intdiv($now + (int) $lead * 1000, 2 * $slot + 1);
 $rules['maxParticipants'] = $size;
 file_put_contents($config, json_encode($rules, JSON_THROW_ON_ERROR));
-$window = (new Schedule($dir, $seed))->window($slot);
+$window = (new Schedule($dir, $seed))->window($slot, 1);
 if (abs($now + 1000 * (int) $lead - $window['startsMs']) > 120 || 'Ionian Sea' !== $window['name']) {
     throw new LogicException('Check the local fixture mount.');
 }

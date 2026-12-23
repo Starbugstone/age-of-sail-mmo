@@ -13,8 +13,10 @@ import { ornamentById } from './dress';
 import { sightAt, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
 import { arcs, coastSets, encounterById, type Arc } from './storyData';
-import { coastSights, endOf, type Done, type StoryState, type Thread } from './storyRules';
-import { whither } from './words';
+import { coastSights, endOf, type StoryState, type Thread } from './storyRules';
+import { deeds, promised } from './outlook';
+import StoryDeeds from './StoryDeeds.vue';
+import { count, whither } from './words';
 
 const props = defineProps<{ state: StoryState; ship: Pick<Reading, 'pos' | 'utcMs' | 'nearby'> }>();
 const emit = defineEmits<{ course: [to: Vec2] }>();
@@ -25,7 +27,7 @@ const at = (t: Thread) => (t.place ? sightAt(t.place) : t.port ? harbours.get(t.
 const promises = computed(() =>
   props.state.threads
     .filter((t) => t.until === null || t.until > props.ship.utcMs || t.missed)
-    .map((thread) => ({ thread, title: encounterById.get(thread.id)!.title, at: at(thread) })),
+    .map((thread) => ({ thread, task: promised(props.state, thread.id)?.task ?? '', at: at(thread) })),
 );
 function tale(arc: Arc) {
   const steps = props.state.done.filter(([id]) => encounterById.get(id)?.arc === arc.id);
@@ -48,44 +50,55 @@ const coasts = computed(() =>
     })
     .sort((a, b) => Number(b.id === here) - Number(a.id === here) || b.seen.length / b.of - a.seen.length / a.of),
 );
-const told = computed(() =>
-  [...props.state.done].reverse().map((row: Done) => {
-    const encounter = encounterById.get(row[0])!;
-    return { row, encounter, chosen: endOf(row)?.choice.label, when: dateline({ at: row[3], near: row[4] }) };
-  }),
-);
+const told = computed(() => deeds(props.state));
 </script>
 
 <template>
   <div class="stories">
     <template v-if="promises.length">
-      <h4>Promises to keep</h4>
+      <h4>What is waiting for you</h4>
       <ul class="promises">
         <li v-for="p in promises" :key="p.thread.id">
           <span
-            ><strong>{{ p.title }}</strong> <small>{{ whither(p.thread, ship.utcMs) }}</small></span
+            ><strong>{{ p.task }}</strong> <small>{{ whither(p.thread, ship.utcMs) }}</small></span
           >
-          <button v-if="p.at" type="button" :aria-label="'Set course for ' + p.title" @click="emit('course', p.at)">
+          <button
+            v-if="p.at && off(p.at) > 500"
+            type="button"
+            :aria-label="'Set course: ' + p.task"
+            @click="emit('course', p.at)"
+          >
             Set course · {{ portRange(off(p.at)) }}
           </button>
         </li>
       </ul>
     </template>
+    <template v-if="told.length">
+      <h4>What you decided</h4>
+      <StoryDeeds :deeds="told.slice(0, 3)" />
+      <details v-if="told.length > 3" class="older">
+        <summary>
+          <strong>{{ count(told.length - 3, 'older decision') }}</strong>
+        </summary>
+        <StoryDeeds :deeds="told.slice(3)" />
+      </details>
+    </template>
     <h4>The long tales</h4>
+    <p class="line">Three stories of five parts each. They are yours alone and change no town.</p>
     <ul class="tales">
       <li v-for="t in tales" :key="t.arc.id" :data-arc="t.arc.id">
         <StoryArt :name="encounterById.get(t.last?.[0] ?? t.arc.start)!.art" />
         <strong>{{ t.arc.title }}</strong>
         <template v-if="t.end"
           ><small>Told to its end · {{ dateline({ at: t.end[3], near: t.end[4] }) }}</small>
-          <p class="line">{{ endOf(t.end)?.end.text }}</p></template
+          <p class="line">{{ endOf(t.end)?.end.brief }}</p></template
         >
         <template v-else>
           <small>{{
             t.step ? t.step + ' of ' + t.arc.steps + ' parts told' : 'Begins at ' + portName(t.arc.port)
           }}</small>
           <p v-if="!t.step" class="line">{{ t.arc.rumour }}</p>
-          <p v-else class="line">{{ endOf(t.last!)?.end.text }}</p>
+          <p v-else class="line">{{ endOf(t.last!)?.end.brief }}</p>
           <button v-if="!t.step && t.begins" type="button" @click="emit('course', t.begins)">
             Set course · {{ portRange(off(t.begins)) }}
           </button>
@@ -116,17 +129,6 @@ const told = computed(() =>
         </li>
       </ul>
     </details>
-    <template v-if="told.length">
-      <h4>Told so far</h4>
-      <ol class="told">
-        <li v-for="{ row, encounter, chosen, when } in told" :key="row[0]">
-          <StoryArt :name="encounter.art" />
-          <span
-            ><strong>{{ encounter.title }}</strong> <span>{{ chosen }}</span> <small>{{ when }}</small></span
-          >
-        </li>
-      </ol>
-    </template>
   </div>
 </template>
 
