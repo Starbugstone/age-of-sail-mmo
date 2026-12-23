@@ -1,5 +1,6 @@
 import type { Style } from '../port/district';
 import type { Masonry } from '../port/masonry';
+import { coat } from './facadePaint';
 import { gable, hip, slab } from './shoreArt';
 import { iron, panel, timber } from './townArchitecture';
 import { mix, type Palette } from './townStyles';
@@ -88,6 +89,26 @@ function vault(m: Masonry, c: number, x: number, y: number, w: number, d: number
   }
 }
 
+/** The ends of the rafters under an overhanging roof: a dark line that gives the eave its depth. */
+function soffit(m: Masonry, w: number, d: number, y: number, back: number, gabled: boolean) {
+  const a = w / 2 + (gabled ? 0 : 0.35),
+    f = d / 2 + 0.35;
+  for (const dir of [-1, 1]) {
+    const z = dir * f - back;
+    m.face(0x5b4234, [dir * a, y - 0.2, z], [-dir * a, y - 0.2, z], [-dir * a, y + 0.01, z], [dir * a, y + 0.01, z]);
+    if (gabled) continue;
+    const x = dir * a;
+    m.face(
+      0x5b4234,
+      [x, y - 0.2, -dir * f - back],
+      [x, y - 0.2, dir * f - back],
+      [x, y + 0.01, dir * f - back],
+      [x, y + 0.01, -dir * f - back],
+      0.9,
+    );
+  }
+}
+
 /** Origin at the centre of the plot. Across the bay retain the roof profile and lose the fittings. */
 export function roof(
   m: Masonry,
@@ -109,6 +130,7 @@ export function roof(
     x = (r < 0.5 ? -1 : 1) * 0.21 * w;
   if (flat) {
     slab(m, p.stone, 0, 0, w + 0.18, d + 0.18, y - 0.08, y + 0.38, tone);
+    m.recoat(m.quads - 3, coat.terrace);
     if (lod && r < 0.62) return;
     const base = y + 0.38;
     if (c === 'wind') {
@@ -152,6 +174,7 @@ export function roof(
   else if (e) m.place(0, -e / 2, 0, () => hip(m, tile, w + e, d + e, y, rise, tone));
   else hip(m, tile, w, d, y, rise, tone);
   if (lod) return;
+  soffit(m, w + e, d + e, y, e / 2, Boolean(t.gable));
   if (detail) {
     const a = t.gable ? w / 2 : (w + e) / 2 + 0.35,
       b = (d + e) / 2 + 0.35;

@@ -1,6 +1,7 @@
 import { coastalAir, coastalMaterials } from './coastalMaterial';
+import { paintFacades, type TownLight } from './facadeMaterial';
 import { scatter } from './coastalScatter';
-import { lighthouseGlow } from './lighthouseGlow';
+import { townLife } from './townLifeMaterial';
 import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.worker';
 import { limewash, packedMesh } from '../port/artMesh';
 import type { PackedMasonry } from '../port/masonry';
@@ -12,6 +13,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { EnvironmentSystem, OceanSystem, QualityPreset, Vec2 } from '@aos/contracts';
@@ -35,6 +37,7 @@ export function createCoastline(
   origin: Vec2,
   fail: (message: string) => void,
   lighting: EnvironmentSystem & { readonly lampLevel: number },
+  quality: QualityPreset,
 ) {
   const materials = coastalMaterials(scene, origin, lighting);
   const plaster = new StandardMaterial('Outer district limewash', scene);
@@ -43,24 +46,40 @@ export function createCoastline(
   plaster.twoSidedLighting = true;
   plaster.diffuseTexture = limewash(scene);
   // Towns fade into the distance with the hills they stand on.
+  const tide = { timeSec: 0, captain: { x: 0, z: 0 } };
+  const lamplight: TownLight = {
+    get lampLevel() {
+      return lighting.lampLevel;
+    },
+    get environment() {
+      return lighting.environment;
+    },
+    get timeSec() {
+      return tide.timeSec;
+    },
+  };
+  const dress = (paint: StandardMaterial) => paintFacades(scene, paint, lamplight, quality);
+  const life = townLife(scene, lighting, tide);
+  dress(plaster);
   coastalAir(plaster);
   const amber = new StandardMaterial('Distant lamplight', scene);
   amber.disableLighting = true;
-  let quality: QualityPreset = 'medium';
   let setScatter: ReturnType<typeof scatter> | undefined;
   /** Draws the share of each batch that belongs to the preset. */
   let setDensity: ((q: QualityPreset) => void) | undefined;
   const towns = new Map<string, ReturnType<typeof createWaterfront>['waterfront']>();
   /** Low, distant doubles of the waterfronts. Each steps aside for the real one. */
-  let farTowns = new Map<string, Mesh[]>();
+  let farTowns = new Map<string, Mesh>();
   /** Waterfronts asked of the worker and not yet back. */
   const drawing = new Set<string>();
   const ask = (request: TerrainRequest) => worker.postMessage(request);
-  const showFar = (id: string) => farTowns.get(id)?.forEach((mesh) => mesh.setEnabled(!towns.has(id)));
+  const showFar = (id: string) => farTowns.get(id)?.setEnabled(!towns.has(id));
+  /** The lamps along the water: tile offsets, height and strength, four numbers each. */
+  let lamps: { place: Vector3; list: Float32Array } | undefined;
   let tile: { mesh: Mesh; texture: RawTexture; center: Vec2 } | undefined;
   let requested: Vec2 | undefined, lastCheck: Vec2 | undefined;
   /** Stand the buildings of a tile on its land. Returns the ones the water mirrors. */
-  function* settle(land: Mesh, { town, life, farTowns: distant, center }: CoastTile) {
+  function* settle(land: Mesh, { town, life: finds, farTowns: distant, center }: CoastTile) {
     const mirrored: Mesh[] = [];
     const lit: Mesh[] = [];
     const add = (name: string, data: PackedMasonry, windows = false) => {
@@ -77,36 +96,38 @@ export function createCoastline(
       batches.push({ mesh, quads: data.quads });
       yield;
     }
-    if (life.positions.length) batches.push({ mesh: add('Ruins, huts and herds', life), quads: life.quads });
+    if (finds.positions.length) batches.push({ mesh: add('Ruins, huts and herds', finds), quads: finds.quads });
     if (town.windows.positions.length) mirrored.push(add('Lit windows', town.windows, true));
+    const figures = town.life.positions.length ? life.figures(town.life, land) : undefined;
+    yield;
+    const glows = town.glows.anchors.length ? life.glows(town.glows, land) : undefined;
+    yield;
     const density = (q: QualityPreset) => {
+      figures?.setQuality(q);
+      glows?.setQuality(q);
       for (const { mesh, quads } of batches) {
         const count = quads[q === 'low' ? 0 : q === 'medium' ? 1 : 2]!;
         mesh.subMeshes[0]!.indexCount = count * 6;
       }
     };
     const far = new Map(
-      distant.map(({ id, walls, windows }) => {
+      distant.map(({ id, walls }) => {
         const port = ports.find((p) => p.town.id === id)!;
-        const pair = [add('Distant waterfront', walls)];
-        if (windows.positions.length) pair.push(add('Distant windows', windows, true));
-        for (const mesh of pair) {
-          mesh.rotation.y = port.headingRad;
-          mesh.position.set(port.x - center.x, 1.65, port.z - center.z);
-        }
-        return [id, pair];
+        const mesh = add('Distant waterfront', walls);
+        mesh.rotation.y = port.headingRad;
+        mesh.position.set(port.x - center.x, 1.65, port.z - center.z);
+        return [id, mesh];
       }),
     );
     yield;
-    const fires = lighthouseGlow(scene, town.lamps, land);
     const dusk = scene.onBeforeRenderObservable.add(() => {
       const level = lighting.lampLevel;
       for (const mesh of lit) mesh.visibility = level > 0.02 ? 1 : 0;
       amber.emissiveColor.set(level, level * 0.68, level * 0.33);
-      fires?.(level);
+      if (figures) fillLight(figures.paint, lighting);
     });
     land.onDisposeObservable.addOnce(() => dusk.remove());
-    return { mirrored, density, far };
+    return { mirrored, density, far, lamps: town.lamps };
   }
   function seat(root: TransformNode, port: (typeof ports)[number]) {
     root.rotation.y = port.headingRad;
@@ -118,7 +139,7 @@ export function createCoastline(
     const loaded = (ok: boolean) => {
       if (!ok) console.warn('Landmark unavailable', id);
     };
-    const root = createWaterfront(scene, port.town, loaded, lighting, undefined, coastalAir, art).waterfront;
+    const root = createWaterfront(scene, port.town, loaded, lighting, undefined, coastalAir, art, dress).waterfront;
     towns.set(id, root);
     seat(root, port);
     showFar(id);
@@ -159,7 +180,7 @@ export function createCoastline(
     place();
     let reflections: Mesh[] = [];
     let cover: ReturnType<typeof scatter> | undefined;
-    let built: { density: (q: QualityPreset) => void; far: Map<string, Mesh[]> } | undefined;
+    let built: { density: (q: QualityPreset) => void; far: Map<string, Mesh>; lamps: Float32Array } | undefined;
     if (indices.length) {
       const vd = new VertexData();
       vd.positions = positions;
@@ -193,7 +214,8 @@ export function createCoastline(
     if (indices.length) materials.setTile(center, data.contact);
     setScatter = cover;
     setDensity = built?.density;
-    farTowns = built?.far ?? new Map<string, Mesh[]>();
+    farTowns = built?.far ?? new Map<string, Mesh>();
+    lamps = built && { place: mesh.position, list: built.lamps };
     setScatter?.(quality);
     setDensity?.(quality);
     for (const id of farTowns.keys()) showFar(id);
@@ -231,9 +253,14 @@ export function createCoastline(
       setScatter?.(q);
       setDensity?.(q);
     },
-    /** `swaySec` moves the trees: leave it at zero for reduced motion. */
-    update(p: Vec2, rebase = false, utcMs = Date.now(), swaySec = 0) {
-      materials.setTime(utcMs, swaySec);
+    /** What shines on the water after dark. */
+    lamps: () => lamps,
+    /** `timeSec` moves the trees and the people, boats and flags of the ports. It stands still under reduced motion. */
+    update(p: Vec2, rebase = false, utcMs = Date.now(), timeSec = 0) {
+      materials.setTime(utcMs, timeSec);
+      tide.timeSec = timeSec % 3600;
+      tide.captain.x = p.x - origin.x;
+      tide.captain.z = p.z - origin.z;
       fillLight(plaster, lighting);
       if (raising?.next().done) raising = undefined;
       if (rebase || !lastCheck || distance(lastCheck, p) > 80) {
@@ -274,6 +301,7 @@ export function createCoastline(
       tile?.mesh.dispose();
       materials.dispose();
       plaster.dispose(false, true);
+      life.dispose();
       amber.dispose();
       tile?.texture.dispose();
     },

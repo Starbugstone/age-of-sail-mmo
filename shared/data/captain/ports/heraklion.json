@@ -10,14 +10,7 @@
     "banner": "#a3352b",
     "tiles": "#ae673a",
     "copper": "#8a5a48",
-    "plaster": [
-      "#e2b478",
-      "#d68f5c",
-      "#f0d6a2",
-      "#c97a52",
-      "#f5e6c6",
-      "#e8c088"
-    ]
+    "plaster": ["#e2b478", "#d68f5c", "#f0d6a2", "#c97a52", "#f5e6c6", "#e8c088"]
   },
   "form": {
     "storeys": 3,
@@ -42,29 +35,37 @@
       "kind": "arsenal",
       "name": "Venetian arsenals",
       "at": [185, 50],
-      "count": 6,
-      "size": 1.2,
+      "count": 7,
+      "size": 1.5,
       "wall": "#dcb27c"
     },
     {
       "kind": "star-fort",
       "name": "Martinengo bastion",
       "at": [40, 360],
-      "size": 1.05,
-      "crag": 12,
+      "size": 1.25,
+      "crag": 26,
       "count": 5
     },
     {
       "kind": "church",
       "name": "Saint Titus",
       "at": [-150, 140],
-      "size": 1.15,
+      "size": 1.45,
       "wall": "#edd9b0",
       "trim": "#f8ecd0",
       "roof": "#b7604a",
       "count": 1,
-      "high": 36,
+      "high": 48,
       "tower": "baroque"
+    },
+    {
+      "kind": "tower",
+      "name": "Bell tower of Saint Mark",
+      "at": [-60, 250],
+      "size": 1.15,
+      "tower": "campanile",
+      "high": 62
     },
     {
       "kind": "palace",
@@ -78,9 +79,9 @@
       "kind": "mosque",
       "name": "Mosque of the Vizier",
       "at": [310, 170],
-      "size": 0.75,
+      "size": 1.05,
       "count": 1,
-      "high": 44,
+      "high": 60,
       "wall": "#e9d3a6"
     },
     {

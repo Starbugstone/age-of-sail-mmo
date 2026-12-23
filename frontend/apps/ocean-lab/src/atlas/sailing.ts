@@ -359,7 +359,7 @@ export async function sail(
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const place = coordinates(start.pos);
   ocean.setSeaPlace(place.lat, place.lon);
-  const coast = createCoastline(scene, terrain, ocean, origin, (text) => ui.fail(text), environment);
+  const coast = createCoastline(scene, terrain, ocean, origin, (text) => ui.fail(text), environment, quality);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });

@@ -6,6 +6,7 @@ import type { Plan } from './town';
 import { manners } from './regions';
 import { randomFor } from './townForm';
 import { tideCourse, weed } from './tideLine';
+import { bare, coat, roofCoat, stoneCoat } from './facadePaint';
 import { flag, iron, timber } from './townArchitecture';
 import { streetBuildings } from './townFacades';
 import { hinterland, skyline } from './townSkyline';
@@ -58,6 +59,18 @@ function paving(m: Masonry, plan: Plan) {
     m.face(i % 2 ? p.slate : p.stone, point(i, 1.35), point(i + 1, 1.35), point(i + 1, 2.4), point(i, 2.4));
     m.face(p.slate, point(i, 2.49), point(i + 1, 2.49), point(i + 1, 2.62), point(i, 2.62));
   }
+}
+
+/** From the sea the whole quay is two painted sheets of flagstones. */
+function pavement(m: Masonry, { halfWidth, palette: p, streets: { canal } }: Plan) {
+  m.coat = coat.flags;
+  const gap = canal ? [canal.x - canal.width / 2, canal.x + canal.width / 2] : [0, 0];
+  for (const [a, b] of [
+    [-halfWidth, gap[0]!],
+    [gap[1]!, halfWidth],
+  ] as const)
+    m.face(p.paving, [a, 0.02, -5], [b, 0.02, -5], [b, 0.02, 27.5], [a, 0.02, 27.5], 0.92);
+  m.coat = bare;
 }
 
 export function lighter(m: Masonry, cloth: number, sail: boolean) {
@@ -276,6 +289,7 @@ function workingQuay(m: Masonry, plan: Plan, detail: boolean) {
     );
   }
   if (detail) paving(m, plan);
+  else pavement(m, plan);
 }
 
 export function townArt(plan: Plan, quality: QualityPreset | 'sea') {
@@ -295,5 +309,6 @@ export function townArt(plan: Plan, quality: QualityPreset | 'sea') {
   quay.fountain(plan.streets.fountain.x, plan.streets.fountain.z);
   for (const tree of plan.streets.trees) quay.olive(tree.x, tree.z);
   const sites = streetBuildings(m, glass, quay, plan, detail);
+  m.clad(0, manners[plan.style].lime ? () => bare : stoneCoat, roofCoat);
   return { buildings: m.data('render'), lamps: glass.data('render'), sites };
 }
