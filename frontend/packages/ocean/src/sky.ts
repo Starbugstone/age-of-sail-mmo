@@ -11,7 +11,7 @@ import { clamp, type EnvironmentState, type EnvironmentSystem, type QualityPrese
 import { CloudLayer } from './cloudLayer';
 import { CloudShadows } from './cloudShadow';
 import { daylight, lampBrightness } from './daylight';
-import { filmGradeGLSL, gradeMaterials } from './filmGrade';
+import { filmGrade, filmGradeGLSL, gradeMaterials } from './filmGrade';
 import { strikeAt, type Strike } from './lightning';
 import type { SkyPlace } from './skyCharacter';
 import { SkyPalette } from './skyPalette';
@@ -136,9 +136,9 @@ export class MarineOptics {
     palette.sun.addInPlaceFromFloats(0.1 * glow, 0.12 * glow, 0.17 * glow);
 
     const days = clouds.clock / 86_400;
-    // The new moon would leave the sea black: it wanes no further than a fat crescent.
+    // The new moon would leave the sea black: it never wanes past the half.
     const age = (((days - 5.76) / SYNODIC_DAYS) % 1) * 2 * Math.PI;
-    const phase = 0.5 * (1 + Math.cos(age)) * 1.75 * Math.sign(Math.sin(age));
+    const phase = 0.5 * (1 + Math.cos(age)) * 1.35 * Math.sign(Math.sin(age));
     this.moonFace.set(Math.sin(phase), Math.cos(phase));
     this.mood.set(mist, (0.45 + 0.55 * Math.cos(phase / 2)) * (1 - 0.7 * weather.overcast), time % 3600);
     this.firmament.turn(clouds.clock, this.place?.lat ?? 40, this.place?.lon ?? 12);
@@ -275,7 +275,9 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
       low.y + (warm.y - low.y) * lean,
       low.z + (warm.z - low.z) * lean,
     );
-    scene.clearColor.set(scene.fogColor.r, scene.fogColor.g, scene.fogColor.b, 1);
+    // Seen in the hairline between the sea and the sky, both graded.
+    const [r, g, b] = filmGrade(scene.fogColor.asArray());
+    scene.clearColor.set(r!, g!, b!, 1);
   }
   const follow = (time: number, still: boolean) => {
     optics.atHour(env.timeOfDayHours, solar);

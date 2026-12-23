@@ -92,12 +92,12 @@ vec3 skyColor(vec3 d,vec3 airHorizon){
   vec4 fine=textureLod(plates,arc*22.,.5);
   vec4 finer=textureLod(plates,arc*62.+.37,1.5);
   float near=smoothstep(.01,.16,e)*(1.-.5*overcast);
-  warp=(vec2(fine.r-.5,finer.r-.5)+.5*vec2(finer.a-.5,fine.a-.5))*vec2(.0011,.0032/max(.12,seen.y))*near;
+  warp=(vec2(fine.r-.5,finer.r-.5)+.5*vec2(finer.a-.5,fine.a-.5))*vec2(.0007,.0020/max(.12,seen.y))*near;
   tuft=(.55*finer.r+.45*fine.r-.5)*near;
   #endif
   vec4 cloud=textureLod(skyTo,seen+warp,0.);
   if(skyBlend<1.) cloud=mix(textureLod(skyFrom,panorama(deck+skyShift.xy)+warp,0.),cloud,skyBlend);
-  float opacity=clamp(cloud.r+tuft*1.2*cloud.r*(1.-cloud.r),0.,1.);
+  float opacity=clamp(cloud.r+tuft*.8*cloud.r*(1.-cloud.r),0.,1.);
   float keep=opacity/max(.004,cloud.r);
   float direct=cloud.g*cloud.g*2.5*keep*(1.+.16*tuft),fill=cloud.b*cloud.b*keep*(1.+.22*tuft);
 
@@ -142,7 +142,8 @@ vec3 skyColor(vec3 d,vec3 airHorizon){
       float maria=texture2D(plates,face*.055+vec2(.31,.62)).g,pits=texture2D(plates,face*.21+.13).r;
       float lit=smoothstep(-.10,.32,dot(n,vec3(moonFace.x,0.,moonFace.y)));
       vec3 rock=vec3(1.04,1.0,.90)*(.94-.34*smoothstep(.36,.74,maria)+.13*(pits-.5))*(.80+.20*n.z);
-      air=mix(air,rock*mix(.055,1.12,lit),moon*night);
+      // The dark side shows the glow of the air in front of it, never a hole.
+        air=mix(air,air*(1.-lit)+rock*mix(.03,1.12,lit),moon*night);
     }
   }
   #endif

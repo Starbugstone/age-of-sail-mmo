@@ -15,11 +15,13 @@ describe('lightning', () => {
       lastPeak = -Infinity,
       shortest = Infinity,
       rising = false,
-      last = 0;
+      last = 0,
+      least = 0,
+      most = 0;
     for (let t = 0; t < 1800; t += dt) {
       const { glow } = strikeAt(from + t, 0.91);
-      expect(glow).toBeGreaterThanOrEqual(0);
-      expect(glow).toBeLessThanOrEqual(1);
+      least = Math.min(least, glow);
+      most = Math.max(most, glow);
       if (glow < last && rising) {
         peaks++;
         shortest = Math.min(shortest, t - lastPeak);
@@ -28,6 +30,8 @@ describe('lightning', () => {
       rising = glow > last;
       last = glow;
     }
+    expect(least).toBe(0);
+    expect(most).toBeLessThanOrEqual(1);
     expect(peaks).toBeGreaterThan(40);
     // Guidance for photosensitive viewers allows three flashes a second. This is one in several.
     expect(shortest).toBeGreaterThan(4);

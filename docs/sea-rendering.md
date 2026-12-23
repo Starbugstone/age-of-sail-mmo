@@ -196,14 +196,14 @@ The clouds are a volume with rounded tops, flat bases and light passing through 
 - **Preset.** Low bakes 1024 × 320 and reads the panorama without extra detail. Medium bakes 2048 × 512 and High 4096 × 1024. Both add two noise lookups along the cloud edges. Sizes, steps and cycle times are in `shared/data/ocean/sky.json`.
 - **Reflection.** The finished sky is drawn into a 256 × 256 octahedral map with mipmaps every six frames. The sea mirrors that one map on every preset.
 - **Colour.** [`skyPalette.ts`](../frontend/packages/ocean/src/skyPalette.ts) blends seven sets of colours by the height of the sun. The sky, the fog, the clouds and the sea's horizon read the same uniforms, so they always agree.
-- **Night.** [`starField.ts`](../frontend/packages/ocean/src/starField.ts) draws the bright stars at their real places plus a seeded field of faint ones, turned by the clock and the ship's latitude. Clouds hide them. The Milky Way lies on its real plane. The moon has a phase from the date but never wanes past a fat crescent, because a moonless sea was too dark to sail.
+- **Night.** [`starField.ts`](../frontend/packages/ocean/src/starField.ts) draws the bright stars at their real places plus a seeded field of faint ones, turned by the clock and the ship's latitude. Clouds hide them. The Milky Way lies on its real plane. The moon has a phase from the date but never wanes past the half, because a moonless sea was too dark to sail.
 - **Mist.** A quiet dawn can lay mist on the water. It shortens the visibility of the fog and softens the horizon.
 
 [What decides the clouds over a place and hour](weather-service.md#sky-on-the-client) is in the weather notes.
 
 ### Film grade
 
-[`filmGrade.ts`](../frontend/packages/ocean/src/filmGrade.ts) holds one short function that finishes every surface: light above a shoulder rolls off toward white, contrast follows an S curve, and shadows lean blue while highlights lean warm. Numbers are in `shared/data/ocean/grade.json`. Standard and PBR materials get it from a material plugin that `createEnvironment()` registers. A custom shader calls `filmGrade()` on its last line. There is no full-screen pass, because reading the picture back costs a tile-based phone GPU more than the arithmetic. Colours in the palettes are the values before the grade.
+[`filmGrade.ts`](../frontend/packages/ocean/src/filmGrade.ts) holds one short function that finishes every surface: an S-shaped tone curve that eases off below white, a little more for light above one, and shadows that lean blue while highlights lean warm. It is a polynomial because it runs for every fragment of every surface. Numbers are in `shared/data/ocean/grade.json`. Standard and PBR materials get it from a material plugin that `createEnvironment()` registers. A custom shader calls `filmGrade()` on its last line. There is no full-screen pass, because reading the picture back costs a tile-based phone GPU more than the arithmetic. Colours in the palettes are the values before the grade.
 
 A new custom shader that skips the grade looks slightly paler and flatter than its surroundings.
 

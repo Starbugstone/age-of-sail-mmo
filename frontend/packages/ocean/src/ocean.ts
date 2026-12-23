@@ -573,7 +573,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setFloat('breaking', w.breaking);
       const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
       lanterns.update(ctx.lampLevel ?? Number(env.isDark), ctx.camera.position, optics.visibilityM);
-      rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, light);
+      rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, 0.35 + 0.95 * optics.day);
       crests.update(ctx, windBudget[quality].crest, crestSpray(w.breaking, air.speedMs), wind, air.speedMs, 0, light);
       sprayLight.x = optics.day;
       sprayLight.y = optics.dusk;

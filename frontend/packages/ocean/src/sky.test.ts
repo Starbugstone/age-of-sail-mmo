@@ -52,17 +52,20 @@ describe('the colours of the air', () => {
       (u: number) => colours(0.4, u),
       (u: number) => colours(0.4, 0.1, 1, u),
     ]) {
-      let last = path(0);
+      let last = path(0),
+        least = 1,
+        step = 0;
       for (let i = 1; i <= 600; i++) {
         const next = path(i / 600);
         for (const tone of ['low', 'sun', 'mid', 'high', 'lit', 'shade', 'glow'] as const)
           for (const [c, v] of rgb(next[tone]).entries()) {
-            expect(Number.isFinite(v)).toBe(true);
-            expect(v).toBeGreaterThanOrEqual(0);
-            expect(Math.abs(v - rgb(last[tone])[c]!)).toBeLessThan(0.03);
+            least = Math.min(least, v);
+            step = Math.max(step, Math.abs(v - rgb(last[tone])[c]!));
           }
         last = next;
       }
+      expect(least).toBeGreaterThanOrEqual(0);
+      expect(step).toBeLessThan(0.03);
     }
   });
 

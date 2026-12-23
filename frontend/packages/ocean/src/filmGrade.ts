@@ -3,42 +3,41 @@ import { MaterialPluginBase } from '@babylonjs/core/Materials/materialPluginBase
 import { RegisterMaterialPlugin } from '@babylonjs/core/Materials/materialPluginManager';
 import { PBRBaseMaterial } from '@babylonjs/core/Materials/PBR/pbrBaseMaterial';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { clamp } from '@aos/contracts';
 import look from '@shared/data/ocean/grade.json';
 
-const glsl = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : String(v));
+const glsl = (v: number) => (Number.isInteger(v) ? v.toFixed(1) : v.toFixed(5));
 const vec3 = (rgb: readonly number[]) => `vec3(${rgb.map(glsl).join(',')})`;
-const { shoulder, contrast, saturation, shadows, highlights } = look.film;
+const { over, saturation, shadows, highlights } = look.film;
+const [a, b, d] = look.film.curve as [number, number, number];
 
 /**
  * The film look shared by every surface (docs/sea-rendering.md, Film grade): call filmGrade() on the
  * finished display colour, last. It takes no uniform and no texture, so it needs no extra pass on a
- * tile-based phone. Light above one rolls off instead of clipping.
+ * tile-based phone, and no exponential: it runs for every fragment of every surface.
  */
 export const filmGradeGLSL = `
 #ifndef FILM_GRADE
 #define FILM_GRADE
 vec3 filmGrade(vec3 c){
-  c=max(c,vec3(0.));
-  vec3 over=max(vec3(0.),c-${glsl(shoulder)});
-  c=min(c,vec3(${glsl(shoulder)}))+${glsl(1 - shoulder)}*(1.-exp(-over*${glsl(1 / (1 - shoulder))}));
-  c=mix(c,c*c*(3.-2.*c),${glsl(contrast)});
-  float luma=dot(c,vec3(.299,.587,.114));
-  c=mix(vec3(luma),c,${glsl(saturation)});
-  return max(vec3(0.),c*mix(${vec3(shadows)},${vec3(highlights)},luma));
+  vec3 x=clamp(c,0.,1.);
+  x=x*(${glsl(a)}+x*(${glsl(b)}+x*${glsl(d)}))+${glsl(over)}*clamp(c-1.,0.,1.);
+  float luma=dot(x,vec3(.299,.587,.114));
+  x=max(vec3(0.),x*${glsl(saturation)}+luma*${glsl(1 - saturation)});
+  return x*(${vec3(shadows)}+luma*${vec3(highlights.map((v, i) => v - shadows[i]!))});
 }
 #endif
 `;
 
-/** CPU mirror of filmGrade(), for tests. */
+/** CPU mirror of filmGrade(). */
 export function filmGrade(rgb: readonly number[]): number[] {
-  const c = rgb.map((x) => {
-    const v = Math.max(0, x);
-    const rolled = Math.min(v, shoulder) + (1 - shoulder) * (1 - Math.exp(-Math.max(0, v - shoulder) / (1 - shoulder)));
-    return rolled + contrast * (rolled * rolled * (3 - 2 * rolled) - rolled);
+  const tone = rgb.map((v) => {
+    const x = clamp(v, 0, 1);
+    return x * (a + x * (b + x * d)) + over * clamp(v - 1, 0, 1);
   });
-  const luma = 0.299 * c[0]! + 0.587 * c[1]! + 0.114 * c[2]!;
-  return c.map((v, i) =>
-    Math.max(0, (luma + saturation * (v - luma)) * (shadows[i]! + luma * (highlights[i]! - shadows[i]!))),
+  const luma = 0.299 * tone[0]! + 0.587 * tone[1]! + 0.114 * tone[2]!;
+  return tone.map(
+    (v, i) => Math.max(0, luma + saturation * (v - luma)) * (shadows[i]! + luma * (highlights[i]! - shadows[i]!)),
   );
 }
 

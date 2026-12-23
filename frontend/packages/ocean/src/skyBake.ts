@@ -48,8 +48,8 @@ uniform highp sampler3D volume;
 uniform vec3 place,key;
 uniform vec4 cloud;
 const float K=${glsl(curve)},TILE=${glsl(tile)},SIGMA=15.;
-// Tall clouds lean downwind; what is finer than a stride of the march is blurred away.
-vec4 plate(vec2 p,float h){return textureLod(plates,(p-cloud.z*.16*h)/TILE,0.);}
+// Tall clouds lean downwind, and their sides bulge as they rise instead of standing as walls.
+vec4 plate(vec2 p,float h){return textureLod(plates,(p-cloud.z*.16*h+.065*sin(vec2(8.,10.5)*h+p.yx*5.))/TILE,0.);}
 vec4 plate(vec2 p){return textureLod(plates,p/TILE,0.);}
 float strength(vec4 m){return clamp((m.r-1.+cloud.x)/(.10+.62*cloud.x),0.,1.);}
 float thickness(vec4 m,float s){

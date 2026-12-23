@@ -1,8 +1,8 @@
 {
-  "about": "Film look of the finished picture (docs/sea-rendering.md, Film grade). Tuning defaults. film: above shoulder, light rolls off toward white instead of clipping; contrast blends in an S curve; saturation is one for no change; shadows and highlights tint the two ends of the tone scale.",
+  "about": "Film look of the finished picture (docs/sea-rendering.md, Film grade). Tuning defaults. film: curve is the tone curve x*(a+x*(b+x*c)) of light up to one, an S that already eases off below white; over is how much light from one to two still adds; saturation is one for no change; shadows and highlights tint the two ends of the tone scale.",
   "film": {
-    "shoulder": 0.7,
-    "contrast": 0.3,
+    "curve": [0.666, 1.107, -0.8505],
+    "over": 0.08,
     "saturation": 1.08,
     "shadows": [0.97, 1.0, 1.05],
     "highlights": [1.035, 1.005, 0.965]

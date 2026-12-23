@@ -66,9 +66,9 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     ${
       kind === 'rain'
         ? `
-    vec3 travel=vec3(wind.x*windSpeed*.45,-18.,wind.y*windSpeed*.45);
-    p=vec3(hash(id),hash(id+17.),hash(id+49.))*36.+vec3(airOffset.x,-18.*seconds,airOffset.y);
-    vec3 ray=mod(p-eye+18.,36.)-18.;
+    vec3 travel=vec3(wind.x*windSpeed*.4,-15.,wind.y*windSpeed*.4);
+    p=vec3(hash(id),hash(id+17.),hash(id+49.))*30.+vec3(airOffset.x,-15.*seconds,airOffset.y);
+    vec3 ray=mod(p-eye+15.,30.)-15.;
     float dist=length(ray);
     // The projection's Y row gives the lens scale and W gives forward depth.
     // Allow for extra magnification off axis (dist/depth), even at deck zoom.
@@ -82,7 +82,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     vec3 right=cross(travel,ray);
     right/=max(.001,length(right));
     p=eye+ray+right*uv.x*halfSize.x+normalize(travel)*uv.y*halfSize.y;
-    alpha=mix(.16,.62,rain)*size*smoothstep(2.5,6.,dist)*(1.-smoothstep(13.,18.,dist));`
+    alpha=mix(.16,.62,rain)*size*smoothstep(2.5,6.,dist)*(1.-smoothstep(11.,15.,dist));`
         : kind === 'crest'
           ? `
     // Backtrack each splash to the compression and elevation at release.
