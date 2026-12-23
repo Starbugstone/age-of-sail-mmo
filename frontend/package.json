@@ -25,7 +25,7 @@
     "test:sync-tools": "node ../tools/sailing/trajectory-parity.mjs && node --test ../tools/sync/*.test.mjs ../tools/weather/*.test.mjs ../tools/sync-model/*.test.mjs",
     "test:watch": "vitest",
     "e2e": "playwright test",
-    "check": "npm run check:captures && npm run lint && npm run format:check && npm run typecheck && npm test && npm run test:wildlife-tools && npm run test:trade-tools && npm run test:sync-tools",
+    "check": "node ../tools/checks/side-by-side.mjs check:captures lint test typecheck format:check test:sync-tools test:trade-tools test:wildlife-tools",
     "check:captures": "node ../tools/repo/check-no-captures.mjs"
   },
   "devDependencies": {

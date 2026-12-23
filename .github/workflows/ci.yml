@@ -34,13 +34,8 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: npm run check:captures
-      - run: npm run lint
-      - run: npm run format:check
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run test:wildlife-tools
-      - run: npm run test:trade-tools
+      # The same gate as `make check`: captures, lint, formatting, types, Vitest and the tools' tests, side by side.
+      - run: npm run check
       - run: node ../tools/sailing/check-parity.mjs
       - run: npm run build
       - run: node ../tools/repo/check-download.mjs apps/ocean-lab/dist
