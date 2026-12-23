@@ -26,6 +26,10 @@ export class Masonry {
   private uv: number[] = [];
   /** Sparse: quad number, then a shade for each of its four corners. */
   private ramps: number[] = [];
+  /** What is painted on each quad: see `atlas/facadePaint.ts`. */
+  private coats: number[] = [];
+  /** The coat of the quads drawn from here on. 255 is bare limewash. */
+  coat = 255;
   /** First of the two quads of every window and door, for whoever lights them. */
   readonly openings: number[] = [];
 
@@ -68,14 +72,59 @@ export class Masonry {
     const r = ((color >> 16) * shade) / 255,
       g = (((color >> 8) & 255) * shade) / 255,
       blue = ((color & 255) * shade) / 255;
-    const u = Math.abs(nx) > Math.max(Math.abs(ny), Math.abs(nz)) ? 2 : 0;
-    const v = Math.abs(ny) > Math.max(Math.abs(nx), Math.abs(nz)) ? 2 : 1;
+    // A slope that falls along x carries its courses along z.
+    const lies = Math.abs(ny) > Math.max(Math.abs(nx), Math.abs(nz));
+    const u = Math.abs(nx) > Math.abs(nz) ? 2 : 0;
+    const v = lies ? (u ? 0 : 2) : 1;
     this.positions.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2], d[0], d[1], d[2]);
     this.uv.push(a[u] / 4, a[v] / 4, b[u] / 4, b[v] / 4, c[u] / 4, c[v] / 4, d[u] / 4, d[v] / 4);
     // Keep a single colour and normal per quad until the final buffers are allocated.
     if (ramp) this.ramps.push(this.colors.length / 3, ramp[0]!, ramp[1]!, ramp[2]!, ramp[3]!);
     this.colors.push(r, g, blue);
     this.normals.push(nx / length, ny / length, nz / length);
+    this.coats.push(this.coat);
+  }
+
+  /** A quad whose picture runs from bay `span[0]`, floor `span[1]` to bay `span[2]`, floor `span[3]`. */
+  bays(
+    color: number,
+    a: Point,
+    b: Point,
+    c: Point,
+    d: Point,
+    span: readonly [number, number, number, number],
+    coat: number,
+    shade = 1,
+    ramp?: readonly number[],
+  ) {
+    this.face(color, a, b, c, d, shade, ramp);
+    const [left, low, right, high] = span;
+    this.uv.splice(-8, 8, left, low, right, low, right, high, left, high);
+    this.coats[this.coats.length - 1] = coat;
+  }
+
+  /** Paint something else on a quad already drawn. */
+  recoat(quad: number, coat: number) {
+    this.coats[quad] = coat;
+  }
+
+  /** Give the larger bare walls and slopes drawn since quad `from` the stone or tiles they are
+   * built of. Joinery, trim and dark openings are smaller or darker and stay as they are. */
+  clad(from: number, wall: (color: number) => number, slope: (color: number) => number) {
+    for (let quad = from; quad < this.quads; quad++) {
+      const p = this.positions,
+        at = quad * 12,
+        k = quad * 3;
+      const [r, g, b] = [this.colors[k]!, this.colors[k + 1]!, this.colors[k + 2]!];
+      if (this.coats[quad] !== 255 || r + g + b < 0.95) continue;
+      const side = (i: number, j: number) =>
+        Math.hypot(p[at + i]! - p[at + j]!, p[at + i + 1]! - p[at + j + 1]!, p[at + i + 2]! - p[at + j + 2]!);
+      if (Math.max(side(0, 3), side(6, 9)) < 1 || side(3, 6) < 1) continue;
+      const color = (Math.min(255, r * 255) << 16) | (Math.min(255, g * 255) << 8) | Math.min(255, b * 255);
+      const up = this.normals[k + 1]!;
+      if (Math.abs(up) < 0.3) this.coats[quad] = wall(color);
+      else if (up > 0.5 && up < 0.985) this.coats[quad] = slope(color);
+    }
   }
 
   box(color: number, x: number, y: number, z: number, w: number, h: number, l: number, shade = 1) {
@@ -189,7 +238,7 @@ export class Masonry {
         colors[k * 4] = this.colors[face]!;
         colors[k * 4 + 1] = this.colors[face + 1]!;
         colors[k * 4 + 2] = this.colors[face + 2]!;
-        colors[k * 4 + 3] = 1;
+        colors[k * 4 + 3] = this.coats[i / 4]! / 255;
       }
     }
     for (let i = 0; i < this.ramps.length; i += 5) {
@@ -242,7 +291,7 @@ export class Masonry {
             normals[at + channel] = Math.round(part.normals[quad * 3 + channel]! * 127);
             colors[at + channel] = Math.min(255, Math.round(part.colors[quad * 3 + channel]! * shade));
           }
-          colors[at + 3] = 255;
+          colors[at + 3] = part.coats[quad]!;
         }
         if (shaded) ramp += 5;
       }

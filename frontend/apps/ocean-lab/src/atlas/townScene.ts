@@ -13,6 +13,7 @@ import { createEnvironment } from '@aos/ocean';
 import type { EnvironmentState } from '@aos/contracts';
 import { limewash, masonryMesh } from '../port/artMesh';
 import { townArt } from './townArt';
+import { paintFacades, torchlight } from './facadeMaterial';
 import { fillLight } from './townStyles';
 import { harbourWater } from '../port/artWater';
 import { closeVisit, openVisit } from '../port/visitScene';
@@ -32,6 +33,8 @@ export function createWaterfront(
   air?: (material: StandardMaterial) => void,
   /** The buildings, when a worker has drawn them already. */
   art?: ReturnType<typeof townArt>,
+  /** Paints windows and tiles on the walls. */
+  dress?: (material: StandardMaterial) => void,
 ) {
   const waterfront = new TransformNode(town.id, scene);
   const plan = townPlan(town);
@@ -41,6 +44,7 @@ export function createWaterfront(
   paint.specularColor = Color3.Black();
   paint.backFaceCulling = false;
   paint.twoSidedLighting = true;
+  dress?.(paint);
   air?.(paint);
   const blocks = masonryMesh(scene, 'Waterfront', buildings);
   blocks.unfreezeWorldMatrix();
@@ -54,16 +58,20 @@ export function createWaterfront(
   lights.unfreezeWorldMatrix();
   lights.parent = waterfront;
   lights.material = amber;
-  const glow = lanterns(scene, sites, waterfront);
+  // At sea the terrain tile carries the lanterns of every port in one batch.
+  const glow = shadows && lanterns(scene, sites, waterfront);
   const dusk = scene.onBeforeRenderObservable.add(() => {
     const level = lighting.lampLevel;
     fillLight(paint, lighting);
-    glow(level);
+    glow?.(level);
     lights.setEnabled(level > 0.02);
     amber.emissiveColor.set(level, level * 0.65, level * 0.26);
   });
   waterfront.onDisposeObservable.addOnce(() => dusk.remove());
-  placeLandmark(scene, waterfront, paint, plan.landmark?.mesh, plan.seat, loaded, shadows, air);
+  placeLandmark(scene, waterfront, paint, plan.landmark?.mesh, plan.seat, loaded, shadows, (material) => {
+    torchlight(material, lighting);
+    air?.(material);
+  });
   return { plan, waterfront };
 }
 
@@ -96,7 +104,9 @@ export function preview(
   shadows.normalBias = 0.036;
   shadows.bias = 0.0006;
   shadows.setDarkness(0.2);
-  const { plan, waterfront } = createWaterfront(scene, town, loaded, sky, shadows);
+  const { plan, waterfront } = createWaterfront(scene, town, loaded, sky, shadows, undefined, undefined, (paint) =>
+    paintFacades(scene, paint, sky, 'low'),
+  );
   const water = harbourWater(scene, sky.directDaylight ?? (sky.isDark ? 0 : 1), waterfront);
   let ship: Awaited<ReturnType<typeof loadLabShip>> | undefined;
   void loadLabShip(scene, { id: 'lateen-coaster', quality: 'low', captainAshore: true })

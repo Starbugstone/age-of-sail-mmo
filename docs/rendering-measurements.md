@@ -39,6 +39,23 @@ Production builds of `6aa9f6f0` (before) and `bb65e38a` with [orders in one tap]
 
 Stopping takes as long as it did because the ship loses her way under the same rules. In town the second tap, on **Go straight there**, is optional: the walk is still there. These builds came before the [quay built in slices](client.md#loading), which shortens the pause on going ashore.
 
+## Painted houses and living quays on 23 December 2026
+
+Production demo builds of `6aa9f6f0` (before) and `9300d2af` (after), headless Edge on the same workstation, DPR 1. The two builds were loaded in turn, twice each, with 6 seconds measured after a 12-second warm-up. Each figure is the mean of the two p50 values. Low draws 853 × 480 pixels in a 1280 × 720 window; the others draw 1920 × 1080.
+
+| GPU, preset | Scene | GPU ms before | GPU ms after | CPU ms before | CPU ms after | Triangles before | Triangles after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Intel UHD, Low | Venice, at rest | 9.34 | 9.66 | 4.9 | 5.0 | 470k | 485k |
+| Intel UHD, Low | under sail | 9.33 | 9.88 | 4.6 | 5.4 | 425k | 437k |
+| Intel UHD, Medium | Venice, at rest | 34.27 | 34.96 | 5.7 | 5.6 | 658k | 700k |
+| Intel UHD, Medium | under sail | 36.36 | 38.31 | 5.8 | 6.8 | 605k | 644k |
+| RTX 2060, High | Venice, at rest | 2.92 | 3.31 | 6.8 | 8.2 | 1,126k | 1,195k |
+| RTX 2060, High | under sail | 3.68 | 3.74 | 7.5 | 7.1 | 1,072k | 1,135k |
+
+Other work shared the machine. CPU time moved by up to 1.6 ms between two runs of the same build, so the CPU columns settle nothing. The budget for the change was 0.7 ms of GPU time on the RTX, 0.3 ms on Medium and nothing on Low: the RTX is inside it, Medium and Low are not.
+
+At dusk, `bfe8723c`, the same work before its last trim of triangles, took 44.49 ms at Venice against 42.71 on Medium and 3.69 against 3.61 on High.
+
 ## Wild coasts on 23 December 2026
 
 Development servers of `6aa9f6f0` (before) and `d3e20143` with the [carved and painted coast](mediterranean.md#geography-and-provenance) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4 and RTX the GeForce RTX 2060. The ship sails along the Amalfi cliffs from the same saved position. Values are the GPU p50 of single loads of 3.5 to 50 seconds. Other agents were using the machine.
