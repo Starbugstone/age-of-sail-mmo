@@ -1,5 +1,3 @@
-import { prepareChart } from './chart';
-
 /**
  * The chart, the town and the dialogs load after the helm is ready: the first screen does not wait
  * for them, and opening one later neither downloads nor compiles anything. A tab that stays open
@@ -13,7 +11,6 @@ const later: readonly (() => Promise<unknown>)[] = [
   () => import('./OutpostVisit.vue'),
   () => import('./MarketBookDialog.vue'),
   () => import('./MarketMovesDialog.vue'),
-  () => prepareChart(idle),
 ];
 
 export function idle() {

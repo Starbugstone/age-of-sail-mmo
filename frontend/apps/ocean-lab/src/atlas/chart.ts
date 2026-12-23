@@ -4,7 +4,7 @@ import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
 import { elevation, loadGrid } from './relief';
-import { drawCoast, loadOverview, type Shading } from './chartSheet';
+import { drawCoast, prepareSheet } from './chartSheet';
 import { mobileWaypoints } from './mobileWaypoints';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import { remainingM } from './bound';
@@ -71,55 +71,17 @@ export interface ShipMark {
 export type Hit = { x: number; y: number; place: Town | Site; radius: number; square?: boolean };
 export type LabelBox = { l: number; t: number; r: number; b: number };
 
-// The NOAA overview grid supplies hill shading and offshore
-// tints. Clip them to the vector coast so kilometre-scale samples never draw
-// a false coastline. Fade them out before individual samples become visible.
-let tint: Shading | undefined;
 let dry: ((p: Vec2) => boolean) | undefined;
 /** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
 export const onDryLand = (p: Vec2) => !!dry?.(p);
-/** `pause` lets a frame through between strips of the shading, when the chart is not open yet. */
-export async function prepareChart(pause?: () => Promise<void>) {
-  if (tint) return;
-  const [grid] = await Promise.all([loadGrid(), loadOverview()]);
+/** Of the chart around the ship, as it opens. */
+export const openingSpanM = 240000;
+/** Loads the relief. With a `ship`, also draws the coast around it ahead of the first opening. */
+export async function prepareChart(ship?: Vec2) {
+  if (dry) return;
+  const grid = await loadGrid();
   dry = ({ x, z }) => elevation(grid, x, z) > 0;
-  const width = 1320,
-    height = 540;
-  async function layer(dry: boolean) {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
-    const buffer = ctx.createImageData(width, height);
-    const channel = (k: number) => (grid[k]! > 160 ? 0 : grid[k]!);
-    for (let y = 0; y < height; y++) {
-      if (y % 60 === 0) await pause?.();
-      for (let x = 0; x < width; x++) {
-        const n = (1079 - 2 * y) * 2641 + 2 * x + 1;
-        const i = 4 * (y * width + x);
-        const value = grid[n]!;
-        if (dry) {
-          const h = channel(n);
-          const slope = channel(n + 1) - channel(n - 1) + channel(n - 2641) - channel(n + 2641);
-          const shadow = Math.max(-48, Math.min(34, slope * 1.35));
-          const arid = Math.max(0, Math.min(1, (y - 320) / 80));
-          buffer.data[i] = 222 + arid * 15 - h * 0.58 + shadow;
-          buffer.data[i + 1] = 209 - arid * 6 - h * 0.67 + shadow;
-          buffer.data[i + 2] = 164 - arid * 25 - h * 0.56 + shadow;
-        } else {
-          const depth = value > 160 ? value - 160 : 0;
-          buffer.data[i] = 153 - depth * 1.5;
-          buffer.data[i + 1] = 203 - depth * 0.98;
-          buffer.data[i + 2] = 194 - depth * 0.53;
-        }
-        buffer.data[i + 3] = 255;
-      }
-    }
-    ctx.putImageData(buffer, 0, 0);
-    return canvas;
-  }
-  const land = await layer(true);
-  tint ??= { land, water: await layer(false) };
+  prepareSheet(grid, ship && { center: ship, spanM: openingSpanM, rotationRad: 0 });
 }
 
 export function draw(
@@ -167,7 +129,7 @@ export function draw(
   blue.addColorStop(1, '#62939f');
   ctx.fillStyle = blue;
   ctx.fillRect(0, 0, w, h);
-  drawCoast(ctx, view, { w, h, d }, miniature, tint, interacting);
+  drawCoast(ctx, view, { w, h, d }, miniature, interacting);
   ctx.strokeStyle = '#39544c22';
   ctx.lineWidth = 0.8;
   const step = s * east > 1900 ? 0.05 : s * east > 260 ? 0.25 : s * east > 60 ? 1 : 5;

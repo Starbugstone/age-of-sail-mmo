@@ -61,7 +61,7 @@ import SailingInstruments from './SailingInstruments.vue';
 import MobileTools from './MobileTools.vue';
 import SeaToolbar from './SeaToolbar.vue';
 import TownPin from './TownPin.vue';
-import { coordinates, draw, type Town } from './chart';
+import { coordinates, draw, prepareChart, type Town } from './chart';
 import { distance } from './geography';
 import { loadLater } from './later';
 import { headingDeg } from '../multiplayer/intent';
@@ -342,7 +342,10 @@ watch(ship, reputation.load, { once: true });
 watch(ship, () => void purse.check(), { once: true });
 watch(
   () => ship.value?.ready || undefined,
-  () => void loadLater(),
+  () =>
+    void loadLater()
+      .then(() => prepareChart(ship.value?.pos))
+      .catch(() => undefined),
   { once: true },
 );
 // Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.
