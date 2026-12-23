@@ -120,7 +120,7 @@ export async function buildVelastra(
   shadows.setDarkness(0.12);
   const texture = limewash(scene);
   await pause();
-  texture.anisotropicFilteringLevel = quality === 'low' ? 1 : 4;
+  texture.anisotropicFilteringLevel = quality === 'low' ? 1 : quality === 'medium' ? 2 : 4;
   const mat = new StandardMaterial('Velastra • painted stone and timber', scene);
   mat.diffuseTexture = texture;
   mat.specularColor = Color3.Black();
