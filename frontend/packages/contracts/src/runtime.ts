@@ -61,7 +61,7 @@ export interface EnvironmentSystem extends LabSystem {
  * Texture covers `bounds` in world x/z; red channel = elevation in metres (float texture).
  */
 export interface ShoreInfo {
-  /** Near coast batches eligible for the High water reflection pass. */
+  /** Near coast batches, which High leaves out of its mirror of the ships. */
   readonly reflectionMeshes?: readonly AbstractMesh[];
   /** Region terrain posts use SW–NE triangles. A cell-centred fallback raster uses bilinear filtering. */
   readonly nodeAligned?: boolean;

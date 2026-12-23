@@ -23,6 +23,7 @@ import {
 } from '@aos/contracts';
 import chopUrl from '../art/wind-chop.webp?url';
 import packetUrl from '../art/wind-packets.webp?url';
+import seabedUrl from '../art/seabed.webp?url';
 import foamUrl from '../art/foam.webp?url';
 import detailUrl from '../art/water-detail.png?url';
 import { buildGrid, gridEdge, gridMaxEdge } from './grid';
@@ -51,6 +52,7 @@ import { seaLook } from './seaLook';
 import { createSeaTone, seaTone } from './seaTone';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createShipLight } from './shipLight';
+import { createWorldCopy } from './worldCopy';
 
 /** Bow droplets are smaller than a pixel beyond this, and each ship's cost a draw and four wave samples. */
 const dropsM = 400;
@@ -67,6 +69,8 @@ export interface LabOcean extends OceanSystem {
   readonly bowImpact: number;
   /** The surface currently drawing while another preset's shader may still be linking. */
   readonly activeQuality: QualityPreset;
+  /** Still water mirrors the frame drawn so far, so the player's ship must wait until the land and sky are in it. */
+  readonly mirrorsWorld: boolean;
   /** Resolves on the first frame with the sea shader and its textures bound. */
   readonly firstDraw: Promise<void>;
   setSurge(enabled: boolean): void;
@@ -119,6 +123,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'patchContrast',
         'spumeStrength',
         'seaLook',
+        'farSwellK',
+        'farSwellA',
+        'farSwellGroup',
         'seaDeep',
         'seaLit',
         'seaGlow',
@@ -140,8 +147,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'surfPhase',
         'surfState',
         'rainAmount',
-        'breaking',
-        'windStrength',
+        'openBreaking',
+        'airStrength',
         ...(pulses ? ['fronts', 'immersed', 'armShadow'] : []),
       ],
       samplers: [
@@ -149,6 +156,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'shoreMap',
         'detailMap',
         'foamMap',
+        'seabedMap',
         'wakeMap',
         'skyMirror',
         'cloudShadowMap',
@@ -156,6 +164,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'chopMap',
         'shipDepth',
         'shipMirror',
+        'worldMap',
       ],
     },
   );
@@ -195,6 +204,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const foam = new Texture(foamUrl, scene);
   foam.anisotropicFilteringLevel = 1;
   material.setTexture('foamMap', foam);
+  const seabed = new Texture(seabedUrl, scene);
+  seabed.anisotropicFilteringLevel = 4;
+  material.setTexture('seabedMap', seabed);
 
   const wakes = new WakeField(scene);
   const rain = createParticles(scene, 'rain');
@@ -218,6 +230,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       .setFloatArray4('hullPoses', wakes.poses)
       .setFloatArray4('hullSizes', wakes.sizes)
       .setFloatArray4('hullAttitudes', wakes.attitudes)
+      .setMatrices('farSwellK', waves.farSwellK)
+      .setFloatArray4('farSwellA', waves.farSwellA)
+      .setVector2('farSwellGroup', waves.farSwellGroup)
       .setFloatArray4('lampX', wakes.lampX)
       .setFloatArray4('lampZ', wakes.lampZ);
   });
@@ -272,14 +287,31 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     shipLight = quality === 'high' && focusShip ? createShipLight(focusShip.root, focusShip.key, material) : undefined;
     if (coast) shipLight?.setCoast(coast);
   }
+  // The mirrored shore and the swells carried on to the horizon run on every preset. Medium and Low leave them
+  // out because integrated graphics lose frames to them (docs/rendering-measurements.md).
+  const worldMirror = { low: false, medium: false, high: true };
+  const farSwell = { low: false, medium: false, high: true };
   // Babylon keys each effect by the exact order of its defines. Reapply them
   // together for both the live water and its off-screen compiler.
   function program(mat: ShaderMaterial, q: QualityPreset, local: boolean, coast: boolean) {
     if (pulses) mat.setDefine('LOCAL_SURGE', local);
     mat.setDefine('SURF', coast);
+    mat.setDefine('WORLD_MIRROR', coast && worldMirror[q]);
     mat.setDefine('SHIP_LIGHT', q === 'high' && !!focusShip);
+    mat.setDefine('FAR_SWELL', farSwell[q]);
     defineQuality(mat, q);
   }
+  // Taken once the sky is in: the player's ship is drawn after it, or she would hide the town behind her sails.
+  const worldCopy = createWorldCopy(scene);
+  const dome = scene.getMeshByName('atmosphere') as Mesh | null;
+  const mirrorsWorld = () => surfing && worldMirror[quality];
+  const afterSky = dome?.onAfterRenderObservable.add(() => {
+    if (mirrorsWorld()) worldCopy.take();
+  });
+  water.onBeforeRenderObservable.add(() => {
+    const world = mirrorsWorld() && worldCopy.take();
+    if (world) material.setTexture('worldMap', world);
+  });
   function meshQuality(q: QualityPreset) {
     const grid = buildGrid(q),
       data = new VertexData();
@@ -355,6 +387,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     firstDraw,
     get bowImpact() {
       return impact;
+    },
+    get mirrorsWorld() {
+      return mirrorsWorld();
     },
     get activeQuality() {
       return quality;
@@ -566,12 +601,12 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setVector4('wakeActive', wakes.activeBounds)
         .setInt('lampCount', wakes.lampCount)
         .setVector4('lampBounds', wakes.lampBounds)
-        .setFloat('windStrength', clamp(air.speedMs / 11, 0.12, 1.35))
+        .setFloat('airStrength', clamp(air.speedMs / 11, 0.12, 1.35))
         .setFloat('rainAmount', ctx.reducedMotion ? 0 : w.precipitation * clamp((0.72 - w.breaking) / 0.12, 0, 1))
         .setFloat('surfPhase', surfPhase)
         .setVector3('surfState', surfState)
         .setFloat('visibility', optics.visibilityM)
-        .setFloat('breaking', w.breaking);
+        .setFloat('openBreaking', w.breaking);
       const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
       rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, 0.35 + 0.95 * optics.day);
       crests.update(ctx, windBudget[quality].crest, crestSpray(w.breaking, air.speedMs), wind, air.speedMs, 0, light);
@@ -642,6 +677,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       shoreBursts.update(ctx, quality, surfState.x, surfState.y, wind, air.speedMs, sprayLight);
     },
     dispose() {
+      if (afterSky) dome?.onAfterRenderObservable.remove(afterSky);
+      worldCopy.dispose();
       bowSplash.dispose();
       shoreBursts.dispose();
       requested = undefined;
@@ -658,6 +695,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       detail.dispose();
       chop.dispose();
       foam.dispose();
+      seabed.dispose();
       packets.dispose();
       phaseTexture?.dispose();
       zeroPhase.dispose();

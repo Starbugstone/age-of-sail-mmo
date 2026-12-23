@@ -18,6 +18,38 @@ The slowest frames on RTX High became two to three times longer. They stay when 
 
 Earlier builds of the branch, which graded every pixel, were 3 to 4.5 ms above the old build on Medium, and a cheaper formula did not help. Moving the grade of the sea to its vertices brought the difference to about 1.2 ms. The next commit, `907f6ac4`, also took the grade off the other materials on Low and Medium. Without a baseline beside it, it measured 14.56 / 14.53 ms on Low, 35.77 / 35.50 ms on Medium and 2.70 ms on High, so that last step brought no visible gain. These are short windows on a machine that was running other work.
 
+## Water and shore on 23 December 2026
+
+Production builds of `6aa9f6f0` (before) and the water branch (after), headless Edge on the Windows workstation, i7-10750H, 1920 × 1080 at DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Low draws at 1280 × 720. Each window is 6 seconds after 8 seconds of settling. Other work was running on the machine. In these builds Medium and Low still had the [mirrored shore](sea-rendering.md#sheltered-water), and Medium the far swell.
+
+| View    | GPU and preset | GPU p50 before, ms | GPU p50 after, ms | CPU p50 before / after, ms |
+| ------- | -------------- | -----------------: | ----------------: | -------------------------: |
+| Venice  | RTX, High      |               2.59 |              3.04 |                  7.6 / 8.2 |
+| Sailing | RTX, High      |               2.97 |              3.48 |                  7.3 / 7.4 |
+| Venice  | Intel, Medium  |              34.48 |             37.09 |                  6.5 / 7.6 |
+| Sailing | Intel, Medium  |              34.41 |             38.34 |                  6.9 / 7.1 |
+| Venice  | Intel, Low     |              14.48 |             14.16 |                  5.1 / 5.8 |
+| Sailing | Intel, Low     |              14.46 |             15.38 |                  5.9 / 5.6 |
+
+The target was 2 ms less than before on Medium and 1.5 ms less on Low, so the mirror and the far swell are now off on both. The final setting has not been timed. In the open sea on Medium the water draw alone took 23.1 ms before and after, and 20.8 ms with the far swell removed.
+
+Removing one part of the Medium water at a time, near Genoa, gave the largest savings for the hull contact block (3.9 ms, although few pixels run it) and for replacing `smoothstep` with straight ramps (1.8 ms). On Low the same two gave 0.6 and 0.7 ms. The far swell cost 5.5 ms in the open sea before its sines became parabolas.
+
+## Interface in wood, brass and paper on 23 December 2026
+
+Demo build with the [new look](navigation-and-hud.md#the-look) (after) against the development server of `6aa9f6f0` (before), headless Edge on the Windows workstation, i7-10750H, DPR 1. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each window lasts 14 s with the helm on screen. The two builds alternate in one browser. The figures are the mean of the medians.
+
+| View | GPU and preset | Size | Pairs | GPU before, ms | GPU after, ms | CPU before, ms | CPU after, ms |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: |
+| Venice roads | Intel, Low | 1280 × 720 | 5 | 14.67 | 14.88 | 5.42 | 5.44 |
+| Under sail | Intel, Low | 1280 × 720 | 5 | 15.63 | 15.85 | 5.12 | 5.48 |
+| Venice roads | Intel, Medium | 1920 × 1080 | 2 | 34.17 | 34.20 | 5.40 | 5.90 |
+| Under sail | Intel, Medium | 1920 × 1080 | 2 | 37.07 | 37.02 | 6.50 | 5.65 |
+| Venice roads | RTX, High | 1920 × 1080 | 5 | 3.59 | 3.46 | 5.98 | 6.94 |
+| Under sail | RTX, High | 1920 × 1080 | 5 | 4.16 | 3.99 | 7.06 | 6.86 |
+
+Other work ran on the machine, and the CPU column is mostly that. The same build's median moved by 2 to 3 ms between loads. The 1 ms rise in the Venice roads on RTX comes from two of five loads. The change touches no per-frame code. A separate count in Chromium over four alternating 5 s windows found no layout work in either build, and 0.59 ms of style work per frame before against 0.61 ms after. Measure the CPU again on a quiet machine before drawing more from it. The fonts and pictures add 0.37 MB to the first visit.
+
 ## Hero ships on 23 December 2026
 
 Production demo builds of `6aa9f6f0` (before) and the branch with the [hero ship pass](provenance/ships.md) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The builds take turns, each window lasting 6 seconds after 10 seconds of settling. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per window. Other work was running on the machine, so rows can be compared only across.

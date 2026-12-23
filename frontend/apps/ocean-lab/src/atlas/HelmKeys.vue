@@ -5,6 +5,7 @@ const keys: [string, string][] = [
   ['W S', 'More sail, less sail'],
   ['O', 'Oars'],
   ['X', 'Anchor'],
+  ['E', 'Dock, hail or cast nets, whatever is offered'],
   ['C', 'Look ahead again'],
   ['M', 'Chart'],
   ['I', 'Cargo'],
@@ -22,7 +23,7 @@ const keys: [string, string][] = [
     <dl>
       <div v-for="[key, does] in keys" :key="key">
         <dt>
-          <kbd v-for="k in key.split(' ')" :key="k">{{ k }}</kbd>
+          <kbd v-for="k in key.split(' ')" :key="k" class="m-key">{{ k }}</kbd>
         </dt>
         <dd>{{ does }}</dd>
       </div>
@@ -36,10 +37,8 @@ const keys: [string, string][] = [
 }
 h3 {
   margin: 0 0 0.4em;
-  font:
-    600 1.15em Georgia,
-    serif;
-  color: #ffdf9e;
+  font: 600 1.15em var(--m-serif);
+  color: var(--m-title);
 }
 dl {
   display: grid;
@@ -58,17 +57,5 @@ dt {
 }
 dd {
   margin: 0;
-}
-kbd {
-  min-width: 1.2em;
-  padding: 0.05em 0.35em;
-  border: 1px solid #ac925e;
-  border-radius: 4px;
-  background: #1a3745;
-  color: #ffe4ae;
-  font:
-    600 0.92em/1.4 system-ui,
-    sans-serif;
-  text-align: center;
 }
 </style>

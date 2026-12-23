@@ -10,6 +10,7 @@ The cloud and water artwork was created for this project by the ocean implementa
 | `frontend/packages/ocean/art/wind-packets.webp` | `bake_sea.py` superposes 39 periodic modes with curved crests and a varying group envelope. | Wind-aligned slopes and whitecap coverage over a 154 m patch, crossed by a rotated 391 m sample of the same tile. |
 | `frontend/packages/ocean/art/wind-chop.webp` | `bake_sea.py` filters a seeded periodic spectrum with broad crossing angular lobes. RG stores slopes, B a multiscale foam envelope with a weak downwind bias and A short downwind foam filaments. | A 19.7 m tile supplies 2–10 m chop between capillaries and long breaking packets. |
 | `frontend/packages/ocean/art/foam.webp` | `bake_foam.py` packs seeded discs on a torus and keeps the walls between them. R holds the open web of an old raft, G fine bubble walls and B a slow raft density, each equalised by rank. | Mipmapped threshold for all foam: crests, bow wave, wake, surf and residue. |
+| `frontend/packages/ocean/art/seabed.webp` | `bake_bed.py` draws all three channels from seeded noise. R holds sand ripples that bend and fork, G boulders of three sizes with dark gaps, B sunlight: rays refracted by a wavy surface and counted where they land. 512 × 512, 84 KB. | The bed under clear shallows, 46 m across, and the light moving on it, 13 m across. |
 | Ocean, sun, moon, stars, rain, spray and wake | Original geometry and shaders in `frontend/packages/ocean/src`. | Animated locally from lab time and region settings. |
 
 ## Crossing chop and the waterline, 13 December 2026

@@ -225,7 +225,7 @@ describe('cloud shadows in the water shader', () => {
     expect(count(preset(waterFragment, medium), lookup)).toBe(0);
     expect(preset(waterFragment, medium)).not.toContain('cloudShadowMap');
     expect(preset(waterVertex, high)).not.toContain('cloudShadowMap');
-    expect(preset(waterFragment, medium)).toContain('varying float mediumHaze,cloudDim;');
+    expect(preset(waterFragment, medium)).toContain('varying float cloudDim;');
     expect(count(preset(waterVertex, high), lookup)).toBe(0);
     expect(count(preset(waterFragment, high), lookup)).toBe(1);
     for (const stage of [waterVertex, waterFragment]) {

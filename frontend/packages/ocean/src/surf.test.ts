@@ -64,9 +64,9 @@ describe('breakers', () => {
   });
 
   it('grow with the sea within a limit and leave quiet stretches', () => {
-    expect(surfHeight(0)).toBeLessThan(0.4);
+    expect(surfHeight(0)).toBeLessThan(0.5);
     expect(surfHeight(2)).toBeGreaterThan(surfHeight(1));
-    expect(surfHeight(50)).toBe(2.7);
+    expect(surfHeight(50)).toBe(3.1);
     const sections = Array.from({ length: 400 }, (_, i) => surfSection(i % 20, i / 57, i / 91));
     expect(Math.min(...sections)).toBeLessThan(0.1);
     expect(Math.max(...sections)).toBeGreaterThan(0.95);

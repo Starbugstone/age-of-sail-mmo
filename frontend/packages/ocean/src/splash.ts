@@ -72,11 +72,39 @@ void main(){
   gl_FragColor=vec4(filmGrade(color),max(cover*(.34+.60*thick),.55*beads)*veil);
 }`;
 
-function splashMaterial(scene: Scene, name: string, vertexSource: string, uniforms: string[]) {
+// Water flung off rock breaks into threads and mist within a second, so nothing here has a hard rim.
+const burstFragment = `precision highp float;
+varying vec2 weave; varying vec4 sheet;
+uniform sampler2D foamMap; uniform vec3 airLight; uniform float veil;
+${spumeGLSL}
+void main(){
+  float whole=sheet.x*sheet.z;
+  if(whole<=.004) discard;
+  vec3 puff=texture2D(foamMap,weave*vec2(.8,.9)+.31).rgb;
+  vec3 threads=texture2D(foamMap,weave*vec2(2.7,1.3)).rgb;
+  vec3 clots=texture2D(foamMap,weave*vec2(2.3,2.1)+.53).rgb;
+  vec3 drops=texture2D(foamMap,weave*vec2(7.1,6.3)+.17).rgb;
+  float water=.38*puff.b+.20*puff.g+.10*threads.b+.22*clots.b+.16*clots.g;
+  float thin=.10+.72*sheet.y;
+  float mist=smoothstep(thin-.06,thin+.60,whole*(.20+1.30*water));
+  float beads=smoothstep(.46,.86,.6*drops.r+.5*threads.r)*smoothstep(thin-.40,thin+.10,whole*(.4+water));
+  float lit=.72+.22*sheet.w+.20*smoothstep(.35,.75,.6*clots.b+.4*puff.b);
+  vec3 color=spumeLight(airLight.x,airLight.y,airLight.z)*mix(vec3(.80,.90,.93)*lit,vec3(lit),mist);
+  float haze=.34*whole*smoothstep(1.,.35,sheet.y)*(.45+.9*puff.b);
+  gl_FragColor=vec4(color,min(.90,max(.88*mist,haze)+.40*beads)*veil);
+}`;
+
+function splashMaterial(
+  scene: Scene,
+  name: string,
+  vertexSource: string,
+  uniforms: string[],
+  fragment = fragmentSource,
+) {
   const mat = new ShaderMaterial(
     name,
     scene,
-    { vertexSource, fragmentSource },
+    { vertexSource, fragmentSource: fragment },
     {
       attributes: ['position'],
       uniforms: ['viewProjection', 'wind', 'windSpeed', 'airLight', 'veil', ...uniforms],
@@ -263,19 +291,22 @@ export function createShoreBursts(scene: Scene, foam: BaseTexture) {
     `precision highp float; attribute vec3 position;
 uniform mat4 viewProjection; uniform vec2 wind; uniform float windSpeed;
 uniform vec4 bursts[${maxBursts}],shores[${maxBursts}];
+uniform sampler2D foamMap;
 varying vec2 weave; varying vec4 sheet;
 void main(){
-  int i=int(position.z+.5);
+  // Two fans to a burst: a broad one, then a narrow column that climbs out of its middle.
+  int i=int(position.z+.5)/2;
+  float column=mod(position.z,2.)<.5?0.:1.;
   vec4 burst=bursts[i],shore=shores[i];
   float power=burst.w,u=position.x*2.-1.;
   // The first water off the rock is the top of the fan. The foot leaves last.
-  float age=max(0.,burst.z-.62*(1.-position.y));
-  float seed=shore.w,ragged=.80+.15*sin(u*5.3+seed*19.)+.17*sin(u*11.9-seed*11.);
-  float dome=1.-.74*u*u;
-  float up=(5.0+8.0*power)*dome*ragged*(.40+.60*position.y);
+  float age=max(0.,burst.z-.12*column-.62*(1.-position.y));
+  float seed=fract(shore.w+.41*column),ragged=.62+.62*textureLod(foamMap,vec2(u*mix(.30,.14,column)+seed,seed*1.7),4.).b;
+  float dome=1.-.80*u*u;
+  float up=(5.0+7.6*power)*mix(.84,1.10,column)*dome*ragged*(.40+.60*position.y);
   vec2 along=vec2(shore.y,-shore.x);
   vec3 p=vec3(burst.x,.12+.35*power,burst.y);
-  p.xz+=along*u*(3.2+6.4*power+(2.0+2.6*power)*age)+shore.xy*((.6+2.2*power*(1.-u*u))*(.35+age)+.9);
+  p.xz+=along*(u*(3.2+6.4*power+(2.0+2.6*power)*age)*mix(1.,.46,column)+column*(seed-.5)*5.*power)+shore.xy*((.6+2.2*power*(1.-u*u))*(.35+age)+.9);
   p.xz+=wind*(windSpeed*.10*age*age);
   p.y+=up*age-4.905*age*age;
   float landed=smoothstep(-.6,.25,p.y);
@@ -284,10 +315,11 @@ void main(){
   // Threads of water fan out from the rock along the flight.
   weave=vec2(u*(1.15+.85*power)+seed,position.y*.42-age*.16+seed*3.7);
   sheet=vec4(smoothstep(.10,.30,power)*landed*smoothstep(0.,.08,age)*(1.-smoothstep(.62,1.,spent)),
-             clamp(.12+.36*position.y+.66*spent,0.,1.),1.-smoothstep(.45,1.,abs(u)),clamp(p.y*.22,0.,1.));
+             clamp(.06+.60*position.y*position.y+.62*spent,0.,1.),1.-smoothstep(.45,1.,abs(u)),clamp(p.y*.22,0.,1.));
   gl_Position=viewProjection*vec4(p,1.);
 }`,
     ['bursts', 'shores'],
+    burstFragment,
   );
   mat.setTexture('foamMap', foam);
   const bursts = new Float32Array(4 * maxBursts),
@@ -348,7 +380,7 @@ void main(){
       }
       if (count && built !== quality) {
         mesh?.dispose();
-        mesh = sheets(scene, 'shore bursts', limit, splashBudget[quality].columns, 7);
+        mesh = sheets(scene, 'shore bursts', 2 * limit, splashBudget[quality].columns, 7);
         mesh.material = mat;
         built = quality;
       }

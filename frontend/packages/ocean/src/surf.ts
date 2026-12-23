@@ -25,7 +25,7 @@ const { pace, shelfM, crestAt, faceFrom, latticeM, crestCycle } = surf;
 export const surfReachM: Record<QualityPreset, number> = { low: 560, medium: 800, high: 1000 };
 
 /** Tallest breaker of an open coast in this sea, in metres. */
-export const surfHeight = (amplitudeSum: number) => Math.min(2.7, 0.3 + 0.5 * Math.max(0, amplitudeSum));
+export const surfHeight = (amplitudeSum: number) => Math.min(3.1, 0.4 + 0.55 * Math.max(0, amplitudeSum));
 
 /** Crests between the waterline and a point this far offshore. */
 export const crestsOffshore = (offshoreM: number) =>
@@ -152,7 +152,7 @@ export const surfVertexGLSL = `
 export const surfFragmentGLSL = `
   vec2 bedGradient=vec2(0.);
   vec2 rollSlope=vec2(0.);
-  float rollWhite=0.,rollFace=0.;
+  float rollWhite=0.,rollFace=0.,rollShade=0.;
   // Beyond the even part of the mesh its interpolated depth says nothing about the coast.
   if(dist<surfState.z && (dist>420. || seabedDepth*${g(surf.offshorePerDepth)}<surfOuter(surfWave.y)+12.)){
     vec2 shoreUV=(p-shoreBounds.xy)*shoreBounds.zw;
@@ -200,6 +200,8 @@ export const surfFragmentGLSL = `
       float scraps=smoothstep(.30,.72,chop.b);
       rollWhite=reachFade*(rollFoam*(1.05+.55*chop.b)+rollTrail*(.10+.52*scraps)+rollEdge*(.55+.55*chop.b));
       rollFace*=reachFade;
+      // The roll stands in its own shadow: dark along the foot, bright where it topples.
+      rollShade=reachFade*sharp*broke*body*bore*(1.-smoothstep(foot,.36+.06*broke,torn));
     }
     if(dist>=450.) bedGradient=vec2(0.);
   }`;
@@ -219,4 +221,5 @@ export const surfFragmentLiteGLSL = `
   // Traces too thin to see are dropped, so their pixels skip the foam web.
   float rollWhite=(1.-smoothstep(.72,1.,dist/surfState.z))
                   *max(0.,surfWave.z*(1.5*reach*reach*(.7+.6*chop.b)+.8*bore)+swash*(.5+.5*chop.b)-.05);
+  float rollShade=surfWave.z*bore*(1.-smoothstep(.16,.40,torn));
   float rollFace=surfWave.w*(1.-surfWave.z)*smoothstep(.12,.23,roll)*(1.-smoothstep(.27,.33,roll))*max(0.,1.-.045*seabedDepth);`;

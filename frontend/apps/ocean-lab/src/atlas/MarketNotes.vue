@@ -128,130 +128,105 @@ onMounted(() => {
     <div v-else-if="rumours.length && !log?.arrivals.length">{{ rumours[0] }}</div>
     <HarbourLine v-if="log" :news="log" />
   </aside>
-  <dialog ref="dialog" aria-label="Market notes" @keydown.stop @close="emit('open', false)">
-    <button class="close" @click="dialog?.close()">Close notes</button>
-    <h2>{{ town?.name ?? 'At sea' }} · News</h2>
-    <p v-if="learned">{{ learned }}</p>
-    <details v-if="seaNews?.length" open>
-      <summary>News brought ashore</summary>
-      <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
-    </details>
-    <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index, town?.id) }}</p>
-    <PortBulletin v-if="log" :news="log" />
-    <p v-for="line in rumours" :key="line">{{ line }}</p>
-    <PlacesNamed :ids="[...reports.map((r) => r.port), ...portsNamed([...rumours, ...(seaNews ?? [])])]" />
-    <h3>Market notes</h3>
-    <p>
-      Meet at the same quay or within hail range. Only newer entries pass. Merchant and Pirate fleets cannot exchange
-      notes with each other.
-    </p>
-    <button :disabled="busy" @click="refresh(pending)">{{ pending ? 'Retry command' : 'Refresh offers' }}</button>
-    <p role="status">{{ notice }}</p>
-    <article v-for="offer in offers" :key="offer.offerId">
-      <strong>{{ offer.name }}</strong>
-      <div v-for="(at, id) in offer.ports" :key="id">
-        {{ townName(String(id)) }}<TownPin :id="String(id)" /> · {{ stamp(at) }}
-      </div>
-      <button
-        :disabled="!epoch || busy || !!pending"
-        @click="epoch && refresh({ epoch, commandId: newCommandId(), seller: offer.seller, offerId: offer.offerId })"
+  <dialog ref="dialog" class="m-window" aria-label="Market notes" @keydown.stop @close="emit('open', false)">
+    <header>
+      <h2>{{ town?.name ?? 'At sea' }} · News</h2>
+      <button @click="dialog?.close()">Close notes</button>
+    </header>
+    <div class="m-paper m-sheet">
+      <p v-if="learned">{{ learned }}</p>
+      <details v-if="seaNews?.length" open>
+        <summary>News brought ashore</summary>
+        <div v-for="(line, index) in seaNews" :key="index">{{ line }}</div>
+      </details>
+      <p v-for="(report, index) in reports" :key="report.port">{{ bulletin(report, index, town?.id) }}</p>
+      <PortBulletin v-if="log" :news="log" />
+      <p v-for="line in rumours" :key="line">{{ line }}</p>
+      <PlacesNamed
+        tone="paper"
+        :ids="[...reports.map((r) => r.port), ...portsNamed([...rumours, ...(seaNews ?? [])])]"
+      />
+      <h3>Market notes</h3>
+      <p>
+        Meet at the same quay or within hail range. Only newer entries pass. Merchant and Pirate fleets cannot exchange
+        notes with each other.
+      </p>
+      <button :disabled="busy" @click="refresh(pending)">{{ pending ? 'Retry command' : 'Refresh offers' }}</button>
+      <p role="status">{{ notice }}</p>
+      <article v-for="offer in offers" :key="offer.offerId">
+        <strong>{{ offer.name }}</strong>
+        <div v-for="(at, id) in offer.ports" :key="id">
+          {{ townName(String(id)) }}<TownPin :id="String(id)" tone="paper" /> · {{ stamp(at) }}
+        </div>
+        <button
+          :disabled="!epoch || busy || !!pending"
+          @click="epoch && refresh({ epoch, commandId: newCommandId(), seller: offer.seller, offerId: offer.offerId })"
+        >
+          {{ offer.priceMinor ? 'Pay ' + (offer.priceMinor / 100).toFixed(2) + ' silver' : 'Accept gift' }}
+        </button>
+      </article>
+      <form
+        @submit.prevent="
+          epoch && refresh({ epoch, commandId: newCommandId(), recipient, port, priceMinor: Math.round(amount * 100) })
+        "
       >
-        {{ offer.priceMinor ? 'Pay ' + (offer.priceMinor / 100).toFixed(2) + ' silver' : 'Accept gift' }}
-      </button>
-    </article>
-    <form
-      @submit.prevent="
-        epoch && refresh({ epoch, commandId: newCommandId(), recipient, port, priceMinor: Math.round(amount * 100) })
-      "
-    >
-      <label>Recipient captain<input v-model.trim="recipient" required maxlength="24" /></label>
-      <label
-        >Entry<select v-model="port">
-          <option value="*">Whole book</option>
-          <option v-for="t in towns.filter((t) => book?.entries[t.id])" :key="t.id" :value="t.id">{{ t.name }}</option>
-        </select></label
-      >
-      <label
-        >Silver (0 for a gift)<input
-          v-model.number="amount"
-          required
-          type="number"
-          min="0"
-          :max="noteMaxPriceMinor / 100"
-          step="0.01"
-      /></label>
-      <small>Offers expire in five minutes. Sending replaces your fleet’s previous offer.</small>
-      <button :disabled="busy || !epoch || !!pending">Send offer</button>
-    </form>
+        <label>Recipient captain<input v-model.trim="recipient" required maxlength="24" /></label>
+        <label
+          >Entry<select v-model="port">
+            <option value="*">Whole book</option>
+            <option v-for="t in towns.filter((t) => book?.entries[t.id])" :key="t.id" :value="t.id">
+              {{ t.name }}
+            </option>
+          </select></label
+        >
+        <label
+          >Silver (0 for a gift)<input
+            v-model.number="amount"
+            required
+            type="number"
+            min="0"
+            :max="noteMaxPriceMinor / 100"
+            step="0.01"
+        /></label>
+        <small>Offers expire in five minutes. Sending replaces your fleet’s previous offer.</small>
+        <button class="m-primary" :disabled="busy || !epoch || !!pending">Send offer</button>
+      </form>
+    </div>
   </dialog>
 </template>
 <style scoped>
 aside {
   position: absolute;
-  top: 5rem;
+  top: 7.4rem;
   left: 1rem;
   pointer-events: none;
-  padding: 0.6rem;
-  color: #ffedc7;
-  background: #102633e8;
-  border-left: 3px solid #b99661;
+  padding: 0.7rem 1rem;
+  border-radius: 8px;
+  color: var(--m-text);
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
   max-width: min(26rem, 75vw);
 }
-dialog {
-  pointer-events: auto;
-  color: #fff4d6;
-  background: #102633;
-  border: 1px solid #b99661;
-  border-radius: 0.5rem;
-  width: min(32rem, 85vw);
-  max-height: 80dvh;
-  text-align: left;
-  font:
-    1rem/1.45 Georgia,
-    serif;
-  white-space: normal;
+aside strong {
+  color: var(--m-title);
 }
-dialog::backdrop {
-  background: #041923aa;
+h3 {
+  margin-top: 1em;
 }
-h2,
-h3,
-strong {
-  color: #ffda98;
-}
-.close {
-  float: right;
-}
-input,
-select,
-button {
-  border: 1px solid #b99661;
-  border-radius: 0.35rem;
-  padding: 0.45rem;
-  font: inherit;
-}
-input,
-select {
-  display: block;
-  background: #fff4d6;
-  color: #102633;
-  width: 100%;
-  box-sizing: border-box;
-}
-button {
-  background: #143645;
-  color: #fff4d6;
-  cursor: pointer;
-}
-button:disabled {
-  opacity: 0.55;
+p {
+  margin: 0.45em 0;
 }
 form,
 article {
   display: grid;
   gap: 0.55rem;
   margin-top: 1rem;
-  border-top: 1px solid #b99661;
+  border-top: 1px solid var(--m-line);
   padding-top: 0.7rem;
+}
+label {
+  display: grid;
+  gap: 0.2em;
+  font-weight: 700;
 }
 </style>
