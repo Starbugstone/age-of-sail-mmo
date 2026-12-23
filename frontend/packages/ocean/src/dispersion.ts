@@ -45,30 +45,35 @@ function coastalShelter(
   data: Float32Array,
   calmAt: (x: number, z: number) => number = () => 0,
 ) {
-  const spokes = Array.from({ length: 16 }, (_, i) => {
-    const angle = (i * Math.PI) / 8;
-    return bayReachesM.map(
-      (r) => [Math.round((r * Math.sin(angle)) / dx), Math.round((r * Math.cos(angle)) / dz)] as const,
-    );
-  });
+  // East and north steps of each reach, a spoke after another, with none in the innermost loop to allocate.
+  const spokes = 16,
+    reaches = bayReachesM.length,
+    steps = new Int32Array(2 * spokes * reaches);
+  for (let i = 0; i < spokes; i++)
+    for (let j = 0; j < reaches; j++) {
+      const angle = (i * Math.PI) / 8;
+      steps[2 * (i * reaches + j)] = Math.round((bayReachesM[j]! * Math.sin(angle)) / dx);
+      steps[2 * (i * reaches + j) + 1] = Math.round((bayReachesM[j]! * Math.cos(angle)) / dz);
+    }
   const blocked = new Float32Array(n * n);
   for (let z = 0; z < n; z++)
     for (let x = 0; x < n; x++) {
       let sum = 0,
         closed = 0;
-      for (const ray of spokes) {
-        for (let j = 0; j < ray.length; j++) {
-          const [u, v] = ray[j]!;
-          if (x + u < 0 || z + v < 0 || x + u >= n || z + v >= n) break;
-          if (depth[(z + v) * n + x + u]! <= 0) {
+      for (let i = 0; i < spokes; i++) {
+        for (let j = 0, k = 2 * i * reaches; j < reaches; j++, k += 2) {
+          const u = x + steps[k]!,
+            v = z + steps[k + 1]!;
+          if (u < 0 || v < 0 || u >= n || v >= n) break;
+          if (depth[v * n + u]! <= 0) {
             if (j < headlandReachesM.length) sum += 1 - 0.22 * j;
             closed += 1 - 0.04 * j;
             break;
           }
         }
       }
-      const lee = Math.min(0.7, (1.35 * sum) / spokes.length);
-      const t = clamp((closed / spokes.length - shelter.closedFrom) / (shelter.closedTo - shelter.closedFrom), 0, 1);
+      const lee = Math.min(0.7, (1.35 * sum) / spokes);
+      const t = clamp((closed / spokes - shelter.closedFrom) / (shelter.closedTo - shelter.closedFrom), 0, 1);
       const open = (1 - shelter.stillness * t * t * (3 - 2 * t)) * (1 - shelter.stillness * calmAt(x, z));
       blocked[z * n + x] = 1 - (1 - lee) * open;
     }

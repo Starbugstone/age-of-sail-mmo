@@ -63,7 +63,7 @@ The maintainer asked for client-server calls as small as possible, no duplicate 
 | Movement polls | The tab names what it holds and gets [only the changed parts](movement-sync.md#small-answers). Parts are named by their content. A numbered cursor was the alternative. | The server stores nothing per tab. A lost answer is recovered by asking for everything. Six characters per ship held go up with each poll. |
 | Poll rate | [6 s in quiet water](movement-sync.md#quiet-water), 3 s with any ship within 5 km, 1 s in a fight. | Half the calls of a lone ship. Nothing in view is updated less often. |
 | Reads that repeat | [ETag and 304](api.md#unchanged-answers), kept in the tab's memory. The browser's disk cache was the alternative. | No private answer stays on a shared computer. The server still computes the answer. |
-| Market moves | No longer polled. | The server has kept that list empty since prices became the fleet's own knowledge. |
+| Market moves | No longer polled or shown. | The server has kept that list empty since prices became the fleet's own knowledge, so its screen could only say that nothing had happened. The endpoints and stored entries stay. |
 | Definitions in `shared/data` | Decoded once per release into [PHP files that OPcache holds](deployment.md#what-the-server-keeps-ready). | No Redis, APCu or extra service. The first request after a release builds them. |
 | Sessions | [Written when they change](../backend/README.md#sessions-and-csrf), at most every two minutes in use. | A poll writes nothing. An idle session ends up to two minutes sooner than before. |
 | Compression | Apache compresses JSON, scripts, styles and SVG with Brotli, else deflate. | Costs a little CPU per answer and saves most of a market or arrivals answer. |

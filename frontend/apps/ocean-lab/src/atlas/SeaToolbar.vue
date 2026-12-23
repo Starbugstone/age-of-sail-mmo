@@ -5,7 +5,6 @@ defineProps<{
   docked: boolean;
   contacts: number;
   pirates: number;
-  moves: number;
   shipsLabel: string;
   officers: string;
 }>();
@@ -39,8 +38,7 @@ defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: []; officers: [] }>
       icon="book"
       label="Book"
       hotkey="B"
-      :count="moves"
-      :aria-label="'Market book' + (moves ? ' · ' + moves + ' new market moves' : '')"
+      aria-label="Market book"
       title="Market book"
       aria-haspopup="dialog"
       data-testid="open-book"

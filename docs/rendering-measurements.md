@@ -4,6 +4,30 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## The whole of 23 December 2026
+
+Production demo builds of `6aa9f6f0` (the evening before) and of `develop` after everything merged that day, headless Edge on the Windows workstation, i7-10750H, ANGLE Direct3D 11. Each scene is loaded twice per build, in turn, and measured for five seconds after nine. Low draws 1280 × 720, the others 1920 × 1080. Medians, the two runs averaged:
+
+| GPU and preset | Scene | Frame ms, before → after | GPU ms, before → after | CPU ms, before → after |
+| --- | --- | --- | --- | --- |
+| Intel UHD, Low | Venice | 16.7 → 14.0 | 14.3 → 11.6 | 3.4 → 2.9 |
+| Intel UHD, Low | Under sail | 16.6 → 14.0 | 14.2 → 11.4 | 3.2 → 2.8 |
+| Intel UHD, Medium | Venice | 36.5 → 30.6 | 32.5 → 26.4 | 4.2 → 3.4 |
+| Intel UHD, Medium | Under sail | 36.9 → 30.1 | 33.2 → 26.6 | 4.1 → 3.4 |
+| RTX 2060, High | Venice | 7.0 → 7.0 | 3.8 → 3.5 | 4.1 → 4.1 |
+| RTX 2060, High | Under sail | 7.0 → 7.0 | 3.9 → 4.3 | 4.0 → 3.9 |
+
+High is held at the display's 144 pictures a second in both builds. One run of each build on the RTX had a burst of 24 ms frames, so its GPU figures carry some noise.
+
+**Loading.** Seven loads per build in turn after a first one, 1280 × 720. The richer coast had made the terrain worker the last thing the start waits for. Its search for the nearest shore now skips edges that cannot be nearest, with the same results bit for bit.
+
+| GPU and preset | First paint ms, before → after | Helm ready ms: before, with the richer coast, with the quicker search |
+| --- | --- | --- |
+| Intel UHD, Low | 404 → 140 | 2210, 2506, 2233 |
+| RTX 2060, High | 400 → 144 | 2359, 2952, 2778 |
+
+These are short windows on one machine. They do not prove sustained play or phone performance.
+
 ## CPU time per frame on 23 December 2026
 
 Production demo builds, headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. "After" is `3acf7835`. "Before" is the baseline of the night, `6aa9f6f0`, or develop as this work found it, `aa794742`. The two builds of a row are open in one browser and take six turns of 1.7 seconds each with the other held, the first 0.3 seconds of a turn left out. "Venice" lies at the berth, "sail" is under way. Other work kept the machine busy, so compare only within a row.

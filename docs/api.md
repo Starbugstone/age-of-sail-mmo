@@ -333,7 +333,7 @@ The online build ([online mode](client.md#online-mode)) plays the Mediterranean 
 
 - `GET /api/v1/auth/session` decides the first screen. Its `guestPlay` is read as on only when it is `true`; a failed check is Harbour closed, never a guest voyage. Sign-in, registration, password reset and sign-out go through `@aos/game-api`.
 - A signed-in captain joins `/api/v1/movement` and trades through `/api/v1/markets/{port}`. The client keeps no copy of the purse or hold; a 401 from the market opens the sign-in dialog over the running scene.
-- A signed-in captain's game reads [market moves](#market-moves) once with `?away=1` when it opens and again when the player opens the moves, never on a timer (`frontend/apps/ocean-lab/src/atlas/marketMoves.ts`): the list is always empty, and a minute poll for it was the second most frequent call.
+- The game never calls the [market moves](#market-moves) endpoints: the list they send is always empty.
 - An open market reads its board every minute and the [trade leads](#trade-leads) only when the board changed.
 - A guest calls no captain or market endpoint: the voyage runs the solo market rules in the page and is never sent to the server or imported into an account on registration. It calls only `POST /api/v1/auth/guest` and the [movement routes](movement-sync.md#guests), so its ship is seen on the shared sea.
 - Signed-in play reads the outfit through `/api/v1/captain` and commissions or updates the captain on save. The client sends no `X-Rules-Version` header.

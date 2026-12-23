@@ -2,7 +2,7 @@
 
 Open **Market** on the chart or when visiting a town. Read prices from anywhere. To trade, stop within 475 m of the quay with sails furled and oars stowed; the market's header says **Moored · trading open** or **Prices only · trade at the quay** with what is still missing. Each settlement keeps its own stock of the goods it trades. A major port trades all seven staples, a village only four. Regional specialities and luxuries are listed only where they are made or wanted. Imports tend to sell high and exports tend to buy low. Supply changes can reverse that advantage.
 
-The market window has four tabs: **Trade** (the trade desk), **Find ports** (find a market for a product), **Entrepôt** (cargo transfers, read only away from the quay; the town's entrepôt service opens the same transfers alone, without the tabs) and, on the shared sea, **Moves** (the [market moves](#market-moves) feed). The header shows the free hold in tonnes. The purse stays on the [standing plate](navigation-and-hud.md#fleet-standing-and-purse). **Word on the quay** is one line that expands: nearby shortages and gluts, then standing trade links. The tavern repeats the links and the chart's town card lists what each town makes and wants.
+The market window has three tabs: **Trade** (the trade desk), **Find ports** (find a market for a product) and **Entrepôt** (cargo transfers, read only away from the quay; the town's entrepôt service opens the same transfers alone, without the tabs). The header shows the free hold in tonnes. The purse stays on the [standing plate](navigation-and-hud.md#fleet-standing-and-purse). **Word on the quay** is one line that expands: nearby shortages and gluts, then standing trade links. The tavern repeats the links and the chart's town card lists what each town makes and wants.
 
 ## Market book
 
@@ -465,7 +465,7 @@ Solo mode keeps its own purse, hold, entrepôt and stocks in one browser storage
 
 ## Market moves
 
-The server records large orders and regional events in `market_move`. Online players receive neither the global list nor an away summary.
+The server records large orders and regional events in `market_move`. Online players receive neither the global list nor an away summary, and the game has no screen for them.
 
 **What counts as large.** An order is large when it moves the line's posted mid price by 4% or more (`MarketMoves::THRESHOLD_BP`) and is worth at least 50 silver (`MIN_TOTAL_MINOR`). The value floor keeps village orders of a few units out of the feed. Both numbers are tuning defaults ([decision](decisions.md#2026-12-16--economy-tuning-after-the-open-questions-review)). The move is measured between the live spot mid price at the stock before the order and after it, on the same curve the board posts and orders are priced on ([order pricing](#order-pricing)). `MarketMoves::price()` is the only place that names the pricing function. With the 9% hub band a Venice grain line (reserve about 620 sacks) needs about 280 sacks for 4%. On a small line the 50-silver floor usually binds first. From the balanced stock, the smallest order that reaches the feed has a median of 361 silver at a major port, 83 at a regional port and 51 at a small town or village, and every line on the map can reach it.
 

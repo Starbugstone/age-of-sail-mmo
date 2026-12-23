@@ -1,5 +1,14 @@
 import { ref, watch } from 'vue';
-import { ago } from './marketMoves';
+
+/** "just now", "12 min ago", "3 h ago", "2 days ago", against the server's clock. */
+export function ago(atMs: number, nowMs: number) {
+  const min = Math.max(0, Math.floor((nowMs - atMs) / 60000));
+  if (min < 1) return 'just now';
+  if (min < 60) return min + ' min ago';
+  const hours = Math.floor(min / 60);
+  if (hours < 48) return hours + ' h ago';
+  return Math.floor(hours / 24) + ' days ago';
+}
 
 // Advance the age of an open report between reads without trusting the device's wall clock.
 export function useReportTime(issued: () => number | undefined) {

@@ -11,8 +11,8 @@ import { readKnowledge, type BookOwner } from './marketKnowledge';
  * The captain's market book (docs/economy.md#market-book): every port whose prices are known, how
  * old the news is and where it came from. Prices come from docking and from hailing merchants.
  */
-const props = defineProps<{ owner: BookOwner; moves?: number; hasMoves?: boolean }>();
-const emit = defineEmits<{ close: []; show: [port: string]; moves: [] }>();
+const props = defineProps<{ owner: BookOwner }>();
+const emit = defineEmits<{ close: []; show: [port: string] }>();
 const dialog = ref<HTMLDialogElement>();
 const rows = shallowRef<ReturnType<typeof bookRows>>();
 const now = ref(0);
@@ -46,9 +46,6 @@ onMounted(() => {
   <dialog ref="dialog" class="m-window" aria-labelledby="book-title" @close="emit('close')" @keydown.stop>
     <header>
       <h2 id="book-title">Market book</h2>
-      <button v-if="hasMoves" type="button" data-testid="market-moves" @click="emit('moves')">
-        Market moves<template v-if="moves"> · {{ moves }} new</template>
-      </button>
       <button type="button" autofocus @click="dialog?.close()">Close</button>
     </header>
     <div class="m-paper m-sheet">
