@@ -235,6 +235,8 @@ export interface WildlifeEvent {
   readonly count: number;
   readonly track: WildlifeTrack;
   readonly siteId?: string;
+  /** Scenery birds: a raft resting on the water until a ship puts it up, or a flock over a boat hauling nets. */
+  readonly flock?: 'raft' | 'boat';
   /** Set when a newer weather revision excludes the species; the group leaves over `leaveFadeSec`. */
   readonly leavesAtUtcSec?: number;
 }

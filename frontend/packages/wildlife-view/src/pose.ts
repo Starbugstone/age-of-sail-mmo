@@ -122,6 +122,18 @@ export interface CompanyGulls {
   y: number;
   z: number;
 }
+/**
+ * The animal that last came up to breathe near the camera, for whoever plays it: the same object
+ * every frame. `distanceM` is `Infinity` when none is breathing now.
+ */
+export interface BreathState {
+  kind: 'whale' | 'dolphin';
+  distanceM: number;
+  x: number;
+  z: number;
+  /** The same animal keeps its number while it stays in view. */
+  id: number;
+}
 /** A drawn gull farther than this from the camera is not counted as heard, metres. Tuning default. */
 export const COMPANY_GULLS_HEARD_M = 400;
 

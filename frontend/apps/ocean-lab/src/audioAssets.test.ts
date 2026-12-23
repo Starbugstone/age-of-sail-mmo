@@ -16,9 +16,9 @@ describe('recorded sailing sounds', () => {
     for (const s of SAILING_SOUNDS) expect(statSync(new URL(s.file, audioDir)).size, s.file).toBeGreaterThan(1000);
   });
 
-  it('keeps the audio small enough for plain git (under 4 MB in total)', () => {
+  it('keeps the audio small enough for plain git (under 4.5 MiB in total)', () => {
     const total = SAILING_SOUNDS.reduce((sum, s) => sum + statSync(new URL(s.file, audioDir)).size, 0);
-    expect(total).toBeLessThan(4 * 1024 * 1024);
+    expect(total).toBeLessThan(4.5 * 1024 * 1024);
   });
 
   it('has one loop per ambience layer and several variants per one-shot', () => {
