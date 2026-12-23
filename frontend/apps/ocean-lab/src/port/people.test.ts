@@ -132,10 +132,10 @@ describe('quayside figures', () => {
     expect(highestPalm).toBeLessThan(chin);
   });
 
-  function street(clock?: () => number) {
+  async function street(clock?: () => number) {
     const cast: Mesh[] = [];
     const shadows = { addShadowCaster: (mesh: Mesh) => cast.push(mesh) } as unknown as ShadowGenerator;
-    const update = createPeople(scene, shadows, 4, clock, 'gn-3164603');
+    const update = await createPeople(scene, shadows, 4, clock, 'gn-3164603');
     return { cast, update, origin: { x: 0, z: 0 } };
   }
 
@@ -154,10 +154,10 @@ describe('quayside figures', () => {
     return Math.atan2(direction.x, direction.z);
   }
 
-  it('matches a late visitor to the same moving pedestrians at the same server time', () => {
+  it('matches a late visitor to the same moving pedestrians at the same server time', async () => {
     let now = 1797163200000;
-    const a = street(() => now),
-      b = street(() => now);
+    const a = await street(() => now),
+      b = await street(() => now);
     a.update(a.origin, undefined, 0, false);
     const start = a.cast[merchants.length]!.position.clone();
     now += 2300;
@@ -166,8 +166,8 @@ describe('quayside figures', () => {
     expect(a.cast[merchants.length]!.position).not.toEqual(start);
     expect(a.cast.map((p) => p.position.asArray())).toEqual(b.cast.map((p) => p.position.asArray()));
   });
-  it('hides only the passing walker and contact at the eye, then restores both in stride', () => {
-    const { cast, update, origin } = street();
+  it('hides only the passing walker and contact at the eye, then restores both in stride', async () => {
+    const { cast, update, origin } = await street();
     const { camera } = new PortCamera(scene, { clientWidth: 1600, clientHeight: 900 });
     const walker = cast[merchants.length]!;
     const feet = scene.getMeshByName('Pedestrian • contact')!;
@@ -191,8 +191,8 @@ describe('quayside figures', () => {
     expect(feet.position.x).toBe(walker.position.x);
   });
 
-  it('keeps all nine promenades walkable and the tavern approach clear through both turns', () => {
-    const { cast, update, origin } = street();
+  it('keeps all nine promenades walkable and the tavern approach clear through both turns', async () => {
+    const { cast, update, origin } = await street();
     const walkers = cast.slice(merchants.length);
     const starts = walkers.map(() => Vector3.Zero());
     const travel = walkers.map(() => 0);
@@ -209,8 +209,8 @@ describe('quayside figures', () => {
     expect(Math.min(...travel)).toBeGreaterThan(4);
   });
 
-  it.each([-1, 1])('eases the face and shoulders towards a visitor on side %i', (side) => {
-    const { cast, update, origin } = street();
+  it.each([-1, 1])('eases the face and shoulders towards a visitor on side %i', async (side) => {
+    const { cast, update, origin } = await street();
     const clerk = cast[0]!;
     const target = visitor(clerk, side * 0.85);
     update(origin, undefined, 0, false);
@@ -232,8 +232,8 @@ describe('quayside figures', () => {
     }
   });
 
-  it('rests in an empty street and offers once per visit, even when the captain lingers or circles', () => {
-    const { cast, update, origin } = street();
+  it('rests in an empty street and offers once per visit, even when the captain lingers or circles', async () => {
+    const { cast, update, origin } = await street();
     const clerk = cast[0]!;
     const rig = clerk.skeleton!;
     const elbow = rig.bones[rig.getBoneIndexByName('Elbow R')]!;
@@ -266,8 +266,8 @@ describe('quayside figures', () => {
     expect(offers).toBe(2);
   });
 
-  it('plants heel and toe through both turns of the first promenade', () => {
-    const { cast, update, origin } = street();
+  it('plants heel and toe through both turns of the first promenade', async () => {
+    const { cast, update, origin } = await street();
     const walker = cast[merchants.length]!;
     const skeleton = walker.skeleton!;
     const feet = [-1, 1].map((s) => ({
@@ -304,8 +304,8 @@ describe('quayside figures', () => {
     }
   });
 
-  it('keeps animated strides, pivots and greetings inside stable local culling bounds', () => {
-    const { cast, update, origin } = street();
+  it('keeps animated strides, pivots and greetings inside stable local culling bounds', async () => {
+    const { cast, update, origin } = await street();
     const bounds = cast.map((mesh) => mesh.getBoundingInfo());
     function checkBounds(mesh: Mesh, i: number) {
       mesh.skeleton!.prepare(true);
@@ -333,8 +333,8 @@ describe('quayside figures', () => {
     }
   });
 
-  it('retains the service positions, one skinned shadow caster per person and a still reduced-motion pose', () => {
-    const { cast, update, origin } = street();
+  it('retains the service positions, one skinned shadow caster per person and a still reduced-motion pose', async () => {
+    const { cast, update, origin } = await street();
     update(origin, undefined, 0, true);
     expect(cast).toHaveLength(merchants.length + 9);
     expect(

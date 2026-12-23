@@ -1,8 +1,10 @@
 import { hash } from 'node:crypto';
-import { readdirSync, readFileSync } from 'node:fs';
+import { globSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gzipSync } from 'node:zlib';
 import vue from '@vitejs/plugin-vue';
-import { defineConfig, type ProxyOptions } from 'vite';
+import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
 
 // Vite copies public/ unchanged. Fingerprint the models and their external atlases at startup.
 const assets = new URL('./public/assets/', import.meta.url);
@@ -56,6 +58,90 @@ const backendProxy = (target: string) => ({
   '^/ui/': { target, changeOrigin: false },
 });
 
+const source = (path: string) => fileURLToPath(new URL('./src/' + path, import.meta.url));
+
+/**
+ * Names the file of each module that the start needs; the rest splits by itself. The engine and the
+ * sea charts change less often than the game. In files of their own, a returning player keeps them
+ * across releases. `helm` never imports the engine, so the interface appears before it has loaded.
+ */
+function startFile() {
+  let shell: Set<string>, helm: Set<string>, voyage: Set<string>;
+  return (id: string, graph: { getModuleInfo(id: string): { importedIds: string[] } | null }) => {
+    function reach(entry: string) {
+      const found = new Set([entry]);
+      for (const next of found) graph.getModuleInfo(next)?.importedIds.forEach((dep) => found.add(dep));
+      return found;
+    }
+    shell ??= reach(source('main.ts'));
+    helm ??= reach(source('atlas/game.ts'));
+    voyage ??= reach(source('atlas/sailing.ts'));
+    if (shell.has(id) || !(helm.has(id) || voyage.has(id))) return null;
+    if (/@babylonjs/.test(id)) return 'engine';
+    if (/mediterranean\/(atlas|shipping)\.json|port-goods\.json/.test(id)) return 'charts';
+    return !voyage.has(id) ? 'helm' : helm.has(id) ? 'shared' : 'voyage';
+  };
+}
+
+/**
+ * Start fetching the game with the page, not after the first script has run. Vite links only what
+ * index.html imports statically, and the game itself is behind an import().
+ */
+const preloadGame: Plugin = {
+  name: 'preload-game',
+  transformIndexHtml: {
+    order: 'post',
+    handler(_html, { bundle }) {
+      if (!bundle) return;
+      const chunks = Object.values(bundle).filter((file) => file.type === 'chunk');
+      const linked = new Set<string>();
+      function link(fileName: string) {
+        const chunk = chunks.find((c) => c.fileName === fileName);
+        if (!chunk || chunk.isEntry || linked.has(fileName)) return;
+        linked.add(fileName);
+        chunk.imports.forEach(link);
+      }
+      for (const entry of ['atlas/game.ts', 'atlas/sailing.ts'].map(source))
+        chunks.filter((c) => c.moduleIds.includes(entry)).forEach((c) => link(c.fileName));
+      const files = [
+        ...Object.keys(bundle).filter((name) => /\/shore-[^/]+\.bin$/.test(name)),
+        ...['hero-merchant.glb', 'crew.glb', 'crew-cloth.png', 'shipwright.png', 'surfaces.png'].map(
+          (name) => `assets/ships/${name}?v=${modelHashes[name]}`,
+        ),
+      ];
+      return [
+        ...[...linked].map((name) => ({
+          tag: 'link',
+          attrs: { rel: 'modulepreload', crossorigin: true, href: './' + name },
+        })),
+        ...files.map((name) => ({
+          tag: 'link',
+          attrs: { rel: 'preload', as: 'fetch', crossorigin: true, fetchpriority: 'low', href: './' + name },
+        })),
+      ];
+    },
+  },
+};
+
+/** Models shrink to about a third. `unpack` in @aos/contracts opens them. */
+function packModels(): Plugin {
+  let folder = '';
+  return {
+    name: 'pack-models',
+    apply: 'build',
+    configResolved(config) {
+      folder = resolve(config.root, config.build.outDir, 'assets');
+    },
+    closeBundle() {
+      // The wildlife view reads its own files.
+      for (const name of globSync('**/*.glb', { cwd: folder, exclude: ['wildlife/**'] })) {
+        const file = join(folder, name);
+        writeFileSync(file, gzipSync(readFileSync(file), { level: 9 }));
+      }
+    },
+  };
+}
+
 export default defineConfig(({ command, isPreview, mode }) => {
   if (command === 'build' && !BUILD_MODES.includes(mode)) {
     throw new Error(
@@ -75,6 +161,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
     base: './',
     plugins: [
       vue(),
+      mode !== 'fixtures' && [preloadGame, packModels()],
       mode === 'fixtures' && {
         name: 'laboratory-fixture',
         transformIndexHtml: {
@@ -95,6 +182,17 @@ export default defineConfig(({ command, isPreview, mode }) => {
     },
     // 'ocean-lab' is the Docker Compose hostname used by the Playwright runner.
     server: { port: 5174, strictPort: true, allowedHosts: ['ocean-lab'], fs: { allow: ['../../..'] }, proxy },
-    build: { target: 'es2022', chunkSizeWarningLimit: 6000, sourcemap: true },
+    build: {
+      target: 'es2022',
+      sourcemap: true,
+      chunkSizeWarningLimit: 2200,
+      // Apart from public/assets, so the host can cache every file in here for good (backend/public/.htaccess).
+      assetsDir: 'build',
+      rolldownOptions: {
+        output: {
+          codeSplitting: { includeDependenciesRecursively: false, groups: [{ name: startFile(), debugName: 'start' }] },
+        },
+      },
+    },
   };
 });
