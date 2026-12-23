@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Unit\Crisis;
 
 use App\Crisis\Schedule;
+use App\Market\MarketRules;
 use PHPUnit\Framework\TestCase;
 
 /**
@@ -74,5 +75,26 @@ final class ScheduleTest extends TestCase
         $schedule = new Schedule(self::dir());
         self::assertSame([180, 180, 360, 1260, 1260], array_map($schedule->goal(...), [0, 4, 5, 28, 5000]));
         self::assertSame(28, $schedule->counted());
+    }
+
+    /** The largest goal must fit through the market's own doors, also when a ship calls only every six hours. */
+    public function testEveryTownCanTakeTheLargestGoalInTime(): void
+    {
+        $market = new MarketRules(self::dir(), marketEvents: false);
+        ['towns' => $towns, 'peakTicks' => $ticks, 'goal' => $goal, 'kinds' => $kinds] = (new Schedule(self::dir()))->config;
+        foreach ($towns as $town) {
+            foreach ($kinds as $kind) {
+                $taken = 0;
+                foreach ($kind['needs'] as $good) {
+                    $line = $market->lines($town, 2, 1000)[$good];
+                    $stock = $line['target'];
+                    for ($tick = 0; $tick < $ticks; $tick += 12) {
+                        $taken += 2 * $line['target'] - $stock;
+                        $stock = $market->recover($line, 2 * $line['target'], 12);
+                    }
+                }
+                self::assertGreaterThan(1.5 * $goal['most'], $taken, $town);
+            }
+        }
     }
 }

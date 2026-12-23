@@ -3,6 +3,7 @@
 import { onMounted, ref } from 'vue';
 import CrisisBoard from './CrisisBoard.vue';
 import type { CrisisPage } from './crisisRules';
+import { stageName } from './crisisWords';
 
 defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number }>();
 const emit = defineEmits<{ close: []; course: [] }>();
@@ -12,7 +13,10 @@ onMounted(() => dialog.value?.showModal());
 
 <template>
   <dialog ref="dialog" class="m-window crisis-window" aria-label="Town in trouble" @close="emit('close')">
-    <button type="button" class="close" autofocus @click="dialog?.close()">Close</button>
+    <header>
+      <h2>{{ stageName(page) }} in {{ town }}</h2>
+      <button type="button" class="close" autofocus @click="dialog?.close()">Close</button>
+    </header>
     <div class="m-paper m-sheet">
       <CrisisBoard :page="page" :town="town" :solo="solo" :now-ms="nowMs" />
       <button type="button" class="chart" @click="emit('course')">Show on chart</button>

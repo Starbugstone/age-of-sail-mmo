@@ -5,6 +5,16 @@
  * come next. No imports, so tools/sync runs this very file under Node.
  */
 
+/**
+ * What an answer may carry beside its own business: a change in the captain's log, stories or officers,
+ * or a new state of the town crisis. The page reads them (`passNews`), so both readers of a poll hand
+ * on every name in this list and look into none.
+ */
+export const newsNames = ['log', 'story', 'company', 'crisis'] as const;
+export type News = Partial<Record<(typeof newsNames)[number], unknown>>;
+export const newsOf = (answer: Readonly<Record<string, unknown>>): News =>
+  Object.fromEntries(newsNames.flatMap((name) => (answer[name] === undefined ? [] : [[name, answer[name]]])));
+
 /** Characters in one part name. */
 const TAG_LENGTH = 6;
 
@@ -83,9 +93,8 @@ export class SyncParts {
       leaseUntilMs: head.leaseUntilMs,
       nextPollMs: head.nextPollMs,
     };
-    // News of the captain's log and officers is told once and never held.
-    if (head.log !== undefined) answer.log = head.log;
-    if (head.company !== undefined) answer.company = head.company;
+    // News is told once and never held.
+    Object.assign(answer, newsOf(head));
     const ships: unknown[] = [];
     const merchants: unknown[] = [];
     let waypoints: unknown;

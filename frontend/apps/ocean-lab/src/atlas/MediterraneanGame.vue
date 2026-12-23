@@ -365,7 +365,7 @@ const crisisHere = computed(() => {
 });
 // Solo the thanks are written here. Online they come with the sale (App\Crisis\Crises).
 watch(() => crisisPage.value?.yours, stories.thank);
-watch(() => docked.value?.id, crisis.want);
+watch([() => docked.value?.id, crisisOpen], crisis.want);
 /** The chart opens on the town, from the sea or from its quay. */
 async function crisisChart() {
   const place = crisisTown.value;
@@ -548,7 +548,7 @@ const discovery = createDiscoveries();
 /** Instead of its byname, a town in trouble is announced with that. */
 function troubleAt(port: string) {
   const page = crisisPage.value;
-  return page?.port === port && crisisTown.value ? crisisRibbon(page, crisisTown.value.name) : undefined;
+  return page?.port === port && crisisTown.value ? crisisRibbon(page, crisisTown.value.name, !services) : undefined;
 }
 // Every captain hears of a new stage once, wherever they sail.
 watch(
@@ -1019,6 +1019,7 @@ onBeforeUnmount(() => {
           :town="crisisTown.name"
           :solo="!services"
           :now-ms="crisisNow"
+          here
           @open="crisisOpen = true"
         />
         <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />

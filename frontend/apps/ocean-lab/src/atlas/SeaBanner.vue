@@ -99,6 +99,7 @@ onBeforeUnmount(() => clearTimeout(timer));
   font-size: clamp(22px, 3.6vw, 32px);
 }
 .ribbon.crisis span {
+  text-wrap: balance;
   font-style: normal;
 }
 @keyframes ribbon {

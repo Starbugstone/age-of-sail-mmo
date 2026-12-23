@@ -4,17 +4,19 @@ import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
 import { crisisLine, stageName } from './crisisWords';
 
-defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number }>();
+/** `here`: the captain stands in that town. */
+defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number; here?: boolean }>();
 defineEmits<{ open: [] }>();
 </script>
 
 <template>
   <section class="crisis-call" :data-stage="page.stage" aria-label="Town in trouble" data-testid="crisis-call">
     <CrisisSign :stage="page.stage" />
-    <p>
+    <div class="words">
       <strong>{{ stageName(page) }} in {{ town }}</strong>
-      <span>{{ crisisLine(page, nowMs) }}{{ solo ? ' Solo world.' : '' }}</span>
-    </p>
+      <span>{{ crisisLine(page, nowMs, here) }}</span>
+      {{ ' ' }}<small v-if="solo">Your solo world.</small>
+    </div>
     <button type="button" aria-haspopup="dialog" @click="$emit('open')">Details</button>
   </section>
 </template>
@@ -23,8 +25,9 @@ defineEmits<{ open: [] }>();
 .crisis-call {
   --stripe: #f4c430;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 0.7em;
+  gap: 0.3em 0.7em;
   box-sizing: border-box;
   width: fit-content;
   max-width: 100%;
@@ -53,10 +56,17 @@ defineEmits<{ open: [] }>();
 .crisis-call[data-stage='worse'] {
   --stripe: #6d5a86;
 }
-p {
-  display: grid;
+.words {
+  flex: 1 1 15em;
   min-width: 0;
-  margin: 0;
+}
+.words strong {
+  display: block;
+}
+small {
+  color: #6b4f2c;
+  font-size: 13px;
+  white-space: nowrap;
 }
 strong {
   color: #5f2413;
@@ -82,6 +92,7 @@ button:focus-visible {
 }
 @media (max-width: 480px) {
   .crisis-call {
+    flex-wrap: nowrap;
     gap: 0.5em;
     padding: 5px 6px 5px 9px;
     font-size: 14px;

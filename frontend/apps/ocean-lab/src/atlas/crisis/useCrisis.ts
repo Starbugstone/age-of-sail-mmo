@@ -42,7 +42,7 @@ export function useCrisis(o: { online: boolean; store: SoloStore; now(): number 
     page,
     nowMs,
     refresh,
-    /** A new berth or a return to the page: the next poll asks at once. */
+    /** At a new berth and at the open board: the next poll asks at once. */
     want: () => void (wanted = true),
     /** The state this page holds, on the polls that should bring a newer one. */
     asks(): string | undefined {

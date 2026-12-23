@@ -25,11 +25,12 @@ describe('what a captain reads about a crisis', () => {
   it('gives every stage a name, a ribbon and a line of its own', () => {
     for (const say of [
       stageName,
-      (p: CrisisPage) => crisisRibbon(p, 'Toulon').detail,
+      (p: CrisisPage) => crisisRibbon(p, 'Toulon', false).detail,
       (p: CrisisPage) => crisisLine(p, 0),
     ])
       expect(new Set(stages.map((s) => say(page(s)))).size).toBe(4);
-    for (const s of stages) expect(crisisRibbon(page(s), 'Toulon').detail.split(' ').length).toBeLessThanOrEqual(12);
+    for (const s of stages)
+      expect(crisisRibbon(page(s), 'Toulon', false).detail.split(' ').length).toBeLessThanOrEqual(12);
   });
 
   it('says before the outcome what both ends mean and that staying away costs nothing', () => {

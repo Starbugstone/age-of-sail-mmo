@@ -14,7 +14,13 @@ const clock = computed(
     ({ warning: 'Starts in ', peak: 'Time left: ', better: 'Lasts ', worse: 'Lasts ' })[props.page.stage] + left.value,
 );
 const share = computed(() => Math.min(100, Math.floor((100 * props.page.got) / props.page.goal)));
-const fleets = computed(() => props.page.fleets + (props.page.fleets === 1 ? ' fleet' : ' fleets'));
+const from = computed(() => {
+  if (props.solo) return 'Solo world: only your own sales count here.';
+  const { fleets } = props.page;
+  return fleets
+    ? 'Brought by ' + fleets + (fleets === 1 ? ' fleet' : ' fleets') + ' so far.'
+    : 'No fleet has brought any yet.';
+});
 </script>
 
 <template>
@@ -22,11 +28,10 @@ const fleets = computed(() => props.page.fleets + (props.page.fleets === 1 ? ' f
     <header>
       <CrisisSign :stage="page.stage" />
       <div>
-        <h3>{{ stageName(page) }} in {{ town }}</h3>
+        <p class="lead">{{ text.lead }}</p>
         <p class="clock">{{ clock }}</p>
       </div>
     </header>
-    <p class="lead">{{ text.lead }}</p>
     <div v-if="page.stage === 'peak'" class="progress" data-testid="crisis-progress">
       <p>
         <strong>{{ page.got }} of {{ page.goal }} units</strong>
@@ -43,7 +48,7 @@ const fleets = computed(() => props.page.fleets + (props.page.fleets === 1 ? ' f
         <i :style="{ width: share + '%' }"></i>
       </div>
       <p class="from">
-        {{ solo ? 'Solo world: only your own sales count here.' : 'Brought by ' + fleets + ' so far.' }}
+        {{ from }}
       </p>
     </div>
     <dl>
@@ -56,7 +61,7 @@ const fleets = computed(() => props.page.fleets + (props.page.fleets === 1 ? ' f
         <dd>{{ words }}</dd>
       </template>
     </dl>
-    <p v-if="solo && page.stage !== 'peak'" class="from">Solo world: only your own sales count here.</p>
+    <p v-if="solo && page.stage !== 'peak'" class="from">{{ from }}</p>
   </section>
 </template>
 
@@ -69,15 +74,12 @@ header {
   display: flex;
   align-items: center;
   gap: 0.7em;
+  margin-bottom: 0.7em;
 }
 header .crisis-sign {
+  flex: none;
   width: 44px;
   height: 44px;
-}
-h3 {
-  margin: 0;
-  color: var(--m-title);
-  font: 600 1.35em/1.2 var(--m-serif);
 }
 p {
   margin: 0;
@@ -86,8 +88,8 @@ p {
   font-weight: 700;
 }
 .lead {
-  margin: 0.7em 0;
-  font-size: 1.06em;
+  color: var(--m-title);
+  font: 600 1.15em/1.3 var(--m-serif);
 }
 .progress {
   margin: 0.6em 0 0.9em;

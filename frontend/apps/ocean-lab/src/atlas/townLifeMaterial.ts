@@ -143,6 +143,8 @@ const vertexSource = `precision highp float;
       float day=clock.z;
       tint=mix(vec3(.055,.06,.085),vec3(.80,.79,.78),day)*mix(.82,1.12,seed)+night*vec3(.10,.05,.02)*(1.-age);
       if(size>60.) tint=mix(tint,vec3(.78,.80,.85)*(.12+.88*day),.35)+night*vec3(.55,.13,.03)*pow(1.-age,5.);
+      // Soot of a fire lit on purpose.
+      tint*=1.-.78*path.x*(1.-.45*age);
       at=mat2(cos(seed*6.+age),sin(seed*6.+age),-sin(seed*6.+age),cos(seed*6.+age))*corner;
     } else if(kind<2.5){
       right=vec3(1.,0.,0.); up=vec3(0.,0.,1.);

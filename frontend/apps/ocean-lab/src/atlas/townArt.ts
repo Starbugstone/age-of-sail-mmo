@@ -323,7 +323,7 @@ function ashore(m: Masonry, glass: Masonry, plan: Plan) {
     lower(glass, () => {
       const busy = trouble ? { bustle: bustle[trouble] } : {};
       harbourLife(stage, { rank, country, style, ...busy }, berth, streets.canal, 38);
-      if (trouble) crisisQuay(stage, berth, trouble, streets.canal);
+      if (trouble) crisisQuay(stage, berth, trouble, streets.canal, true);
       else portMoment(stage, streets.id, berth);
     }),
   );

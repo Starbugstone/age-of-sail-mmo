@@ -7,7 +7,7 @@ import { crisisKind, thanksUnits, type CrisisPage, type Stage } from './crisisRu
  * figure comes from the page or the shared rules, so no sentence can promise another.
  */
 const names: Record<string, Record<Stage, string>> = {
-  fever: { warning: 'Fever soon', peak: 'Fever outbreak', better: 'Fever cleared', worse: 'Fever shortage' },
+  fever: { warning: 'Fever soon', peak: 'Fever outbreak', better: 'Fever cleared', worse: 'Hunger after fever' },
 };
 export const stageName = (page: CrisisPage) => names[page.kind]![page.stage];
 
@@ -23,25 +23,34 @@ const goods = (page: CrisisPage) => crisisKind(page.kind).needs.map((id) => good
 export const needed = (page: CrisisPage) => goods(page).join(' or ');
 const percent = (n: number) => Math.abs(n) + '%';
 
-export function crisisRibbon(page: CrisisPage, town: string): Announcement {
+export function crisisRibbon(page: CrisisPage, town: string, solo: boolean): Announcement {
   const kind = crisisKind(page.kind);
+  const everyone = solo ? '.' : ' for everyone.';
   const detail = {
     warning: 'It will need ' + needed(page) + '. Bring some.',
     peak: 'Sell ' + needed(page) + ' there: it pays ' + percent(kind.peakValuePercent) + ' more.',
-    better: 'Its own goods cost ' + percent(kind.betterValuePercent) + ' less for everyone.',
-    worse: 'Its own goods cost ' + percent(kind.worseValuePercent) + ' more for everyone.',
+    better: 'Its own goods cost ' + percent(kind.betterValuePercent) + ' less' + everyone,
+    worse: 'Its own goods cost ' + percent(kind.worseValuePercent) + ' more' + everyone,
   }[page.stage];
   return { kind: 'crisis', title: town + ': ' + stageName(page).toLowerCase(), detail, stage: page.stage };
 }
 
 /** One line for the helm, the quay and the market. */
-export function crisisLine(page: CrisisPage, nowMs: number) {
+export function crisisLine(page: CrisisPage, nowMs: number, here = false) {
   const left = timeLeft(page.untilMs - nowMs);
   if (page.stage === 'warning') return 'Starts in ' + left + '. Bring ' + needed(page) + '.';
   if (page.stage === 'peak')
     return page.met
       ? 'Enough food has come. Relief starts within half an hour.'
-      : 'Sell ' + needed(page) + ' here. ' + page.got + ' of ' + page.goal + ' units, ' + left + ' left.';
+      : 'Sell ' +
+          needed(page) +
+          (here ? ' here. ' : ' there. ') +
+          page.got +
+          ' of ' +
+          page.goal +
+          ' units, ' +
+          left +
+          ' left.';
   const { betterValuePercent, worseValuePercent } = crisisKind(page.kind);
   if (page.stage === 'better') return 'Its own goods cost ' + percent(betterValuePercent) + ' less for ' + left + '.';
   return 'Its own goods cost ' + percent(worseValuePercent) + ' more for ' + left + '.';
@@ -79,6 +88,15 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
         free,
       ],
     };
+  const pays = 'It pays ' + percent(kind.peakValuePercent) + ' more, and every unit counts.';
+  if (page.stage === 'peak' && page.met)
+    return {
+      lead: 'Enough food has come. Relief starts within half an hour.',
+      rows: [
+        ['What changes then', good + ' It sells food again.'],
+        ['Until then', 'You can still sell ' + food + ' there. ' + pays],
+      ],
+    };
   if (page.stage === 'peak')
     return {
       lead: town + ' has fever and needs food.',
@@ -89,14 +107,12 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
             food +
             ' in the ' +
             town +
-            ' market. It pays ' +
-            percent(kind.peakValuePercent) +
-            ' more, and every unit counts.',
+            ' market. ' +
+            pays +
+            ' If the market is full of one, bring the other or come back later.',
         ],
-        page.met
-          ? ['Enough has come', 'Relief starts within half an hour. ' + good]
-          : ['If ' + page.goal + ' units come in time', good],
-        ...(page.met ? [] : [['If too little comes', bad] as const]),
+        ['If ' + page.goal + ' units come in time', good],
+        ['If too little comes', bad],
         free,
       ],
     };
@@ -105,10 +121,19 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
       lead: 'The fever is over. ' + brought + ' units of food.',
       rows: [['What changed', good + ' It sells food again.']],
     };
+  const still =
+    town +
+    ' still sells no ' +
+    food +
+    ', and its own goods cost ' +
+    percent(kind.worseValuePercent) +
+    ' more' +
+    everyone +
+    '.';
   return {
     lead: 'Too little food came. ' + brought + ' of the ' + page.goal + ' units it needed.',
     rows: [
-      ['What changed', bad],
+      ['What changed', still],
       ['What you lost', 'Nothing of your own: no silver, standing or welcome.'],
     ],
   };

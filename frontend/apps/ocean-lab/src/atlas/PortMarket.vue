@@ -696,6 +696,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
       :town="town.name"
       :solo="crisis.solo"
       :now-ms="crisis.nowMs.value"
+      here
       @open="crisis.open()"
     />
     <!-- The town's entrepôt is a transfers-only window, as compact as before the trade desk. -->
