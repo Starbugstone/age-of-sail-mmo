@@ -122,6 +122,12 @@ final class RateLimits
         $this->consume('chart_pins', 'user:'.$userId);
     }
 
+    /** Choices, finds and ornaments. */
+    public function story(int $userId): void
+    {
+        $this->consume('story', 'user:'.$userId);
+    }
+
     /** Bringing the captain's log up to date. */
     public function captainLog(int $userId): void
     {

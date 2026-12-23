@@ -1,5 +1,6 @@
 /* A book on the wooden desk: colours and faces come from the interface's tokens where they are set. */
 .captain-log {
+  --sheet-width: 66rem;
   --ink: #2a1c10;
   --soft: #5b452c;
   --wax: #8c2716;
@@ -421,16 +422,21 @@ details .cards {
     height: 7px;
   }
   .tabs {
+    min-width: 0;
+    overflow-x: auto;
+    scrollbar-width: none;
     padding: 0.2em 0.5em 0;
   }
   .tabs button {
     flex: auto;
     min-height: 44px;
     padding-inline: 0.15em;
-    font-size: 1.02em;
+    /* Six pages in the width of a phone. */
+    font-size: clamp(12.5px, 3.4vw, 17px);
   }
   .tabs button[aria-selected='true']::after {
     right: 0;
+    bottom: 0;
     left: 0;
   }
   .leaf {

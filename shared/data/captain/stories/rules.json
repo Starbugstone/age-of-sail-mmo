@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "sea": {
+    "clearM": 2500,
+    "aheadM": [700, 1000],
+    "waterM": 150,
+    "hailM": 450,
+    "reachM": 690,
+    "lostM": 9000,
+    "stayMinutes": 120,
+    "gapMinutes": [25, 45]
+  },
+  "quay": {
+    "stayMinutes": 720,
+    "gapMinutes": [15, 30]
+  },
+  "nightBelowDeg": -6,
+  "findM": 1500,
+  "placeM": 2500,
+  "findKn": 1.5,
+  "standingCap": 15,
+  "budget": {
+    "silverMinor": 15000,
+    "goodsMinor": 6000
+  }
+}

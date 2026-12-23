@@ -118,6 +118,15 @@
     max-width: none;
     transform: none;
   }
+  /* A story waits between the two halves of the helm. */
+  .sailing.compact .helm-stack .quick-actions > .call {
+    position: fixed;
+    bottom: calc(var(--safe-bottom) + 12px);
+    left: 50%;
+    max-width: calc(var(--safe-width) - 420px);
+    margin: 0;
+    transform: translateX(-50%);
+  }
 }
 @media (orientation: landscape) and (min-width: 540px) and (max-width: 619px) {
   .sailing.compact .helm-stack .quick-actions {

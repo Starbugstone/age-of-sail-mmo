@@ -115,6 +115,7 @@ const percent = (amount: number, share = 0) => Math.floor((amount * share) / 100
 
 /** Aboard and paid: whether other rules, such as a story's options, may count on this officer. */
 export const aboard = (company: Company, id: OfficerId) => !company.unpaid && company.crew.includes(id);
+export const serving = (company: Company) => company.crew.filter((id) => aboard(company, id));
 
 /** The renown each berth asks for, first to last. */
 export const berthRenown = data.berthRanks.map((title) => ranks.find((r) => r.title === title)!.renown);

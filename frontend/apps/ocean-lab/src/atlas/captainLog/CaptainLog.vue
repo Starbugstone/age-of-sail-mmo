@@ -30,6 +30,9 @@ import {
   type PathId,
 } from './logRules';
 import { entryLine } from './moments';
+import StoryPages from '../story/StoryPages.vue';
+import ShipPage from '../story/ShipPage.vue';
+import type { Stories } from '../story/useStories';
 import type { Reading } from '../sailing';
 import type { CompanyOrder } from '../company/soloCompany';
 
@@ -42,6 +45,7 @@ const props = defineProps<{
   name?: string;
   loaded: boolean;
   failure?: string;
+  stories: Stories;
   wardroom: ReturnType<typeof useCompany>;
   /** The town she lies in. */
   port?: Town;
@@ -53,9 +57,10 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; choose: [goal: string]; course: [to: Vec2]; retry: []; order: [CompanyOrder] }>();
 
 const dialog = ref<HTMLDialogElement>();
-const tabs: readonly LogPage[] = ['Goals', 'Discoveries', 'Honours', 'Wardroom'];
+const tabs: readonly LogPage[] = ['Goals', 'Stories', 'Discoveries', 'Honours', 'Wardroom', 'Ship'];
 const tab = ref<LogPage>(props.page ?? 'Goals');
 const { company, loaded: crewLoaded, failure: crewFailure, sending } = props.wardroom;
+const tale = props.stories.state;
 const path = ref<PathId>(props.goal?.path ?? 'chapter');
 const open = ref(props.goal?.id ?? '');
 const shown = computed(() => paths.find((p) => p.id === path.value)!);
@@ -249,6 +254,11 @@ onMounted(() => dialog.value?.showModal());
             </ul>
           </template>
 
+          <template v-else-if="tab === 'Stories' || tab === 'Ship'">
+            <p v-if="!tale" class="note" role="status">Finding the page…</p>
+            <StoryPages v-else-if="tab === 'Stories'" :state="tale" :ship="ship" @course="sail" />
+            <ShipPage v-else :state="tale" :stories="stories" :online="online" />
+          </template>
           <template v-else-if="tab === 'Discoveries'">
             <dl class="tallies">
               <div v-for="t in tallies(log)" :key="t.name">

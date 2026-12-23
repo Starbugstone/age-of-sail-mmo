@@ -27,6 +27,7 @@ import { visibleWear } from '@aos/ships';
 import { loadLabShip } from '../modelAssets';
 import { company } from '../atlas/fleet';
 import { turnout } from '../atlas/livery';
+import { turnOut } from '../atlas/story/turnOut';
 import { createPirateFlag } from '../pirateFlag';
 import type { ActorKind } from '@aos/net-sync';
 import { createLoadQueue } from './loadQueue';
@@ -55,6 +56,8 @@ export interface RemoteSample {
   readonly wear?: 'scarred' | 'battered';
   readonly patrol?: 'pirate' | 'escort' | 'ally';
   readonly gunPairs?: number;
+  /** What her captain hung on her (atlas/story/dress.ts). */
+  readonly dress?: string | undefined;
   readonly damageFraction?: number;
   readonly duel?: { sails: SailPlan; rowing: boolean };
   readonly offlineVoyage?: boolean;
@@ -76,6 +79,7 @@ export interface RemoteSample {
 }
 
 export interface RemoteShipInspection {
+  dress?: string | undefined;
   readonly actorId: number;
   readonly kind: ActorKind | 'npc';
   readonly name: string;
@@ -112,6 +116,7 @@ export interface RemoteFleetOptions {
 }
 
 interface RemoteShip {
+  dress?: string | undefined;
   readonly actorId: number;
   rowing?: ShipRowing;
   readonly hullId: string;
@@ -205,6 +210,11 @@ export class RemoteFleet {
     for (const sample of samples) {
       const ship = this.ships.get(sample.actorId);
       if (!ship) continue;
+      if (ship.visual && ship.dress !== sample.dress) {
+        const { dress } = sample;
+        ship.dress = dress;
+        void turnOut(ship.visual, dress, () => !ship.disposed && ship.dress === dress);
+      }
       ship.owedSec += ctx.dtSec;
       if (ship.pose && ship.visible && this.resting(ship, sample, ctx)) {
         if (nameplates !== 'off') ship.screen = this.project(ship.labelPosition);

@@ -40,6 +40,10 @@ Ship handling uses ship-specific wind polar curves, acceleration, drag, turning 
 
 Gulls, shearwaters, dolphins, a rare whale, shags on the rocks and goats on the headlands make each voyage a little different. Notable groups follow a shared deterministic schedule, so nearby captains see the same pod at the same time; everything else is client-side decoration. Wildlife never affects sailing, cargo or damage, sharks are never a hazard, and live sightings never appear on the chart. A server-verified captain's journal and fishing grounds come later. See [wildlife and points of interest](wildlife.md).
 
+## Stories and choices
+
+A captain meets people: survivors, smugglers, a keeper's daughter with a page missing from her ledger. They ask for a decision, and it stays made. Choices cost hours, cargo, silver or standing. None is plainly right, and some come back days later. Nothing interrupts the sailing. The reward is what others can see on the ship, never an income. See [stories](stories.md).
+
 ## Alpha content targets (proposed)
 
 - Three ports, five hull types, about twenty commodities, one gathering area. A solo sea-monster or NPC pirate encounter is a stretch goal after the core loop; shared combat is not required.

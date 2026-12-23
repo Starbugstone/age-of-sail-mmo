@@ -1,0 +1,243 @@
+.scene {
+  --sheet-width: 62rem;
+  --sheet: radial-gradient(120% 120% at 50% 50%, transparent 62%, #6e4a1c52), var(--m-paper-tile, none) #ecdcb8;
+  --ink: #2a1c10;
+  --soft: #5b452c;
+  --wax: #8c2716;
+  --rule: #7a532059;
+  --serif: var(--m-serif, Georgia, serif);
+  pointer-events: auto;
+  box-sizing: border-box;
+  width: min(62rem, var(--safe-width, 100dvw) - 1.5rem);
+  max-width: none;
+  max-height: min(42rem, var(--safe-height, 100dvh) - 1.5rem);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sheet);
+  box-shadow:
+    var(--m-frame),
+    0 24px 80px #000b;
+  color: var(--ink);
+  font: 16px/1.5 var(--m-sans, system-ui, sans-serif);
+  font-variant-numeric: lining-nums;
+  text-align: left;
+}
+.scene[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 11fr) minmax(0, 12fr);
+  animation: open 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
+}
+.scene.sighted {
+  --sheet-width: 44rem;
+  width: min(44rem, var(--safe-width, 100dvw) - 1.5rem);
+}
+.scene::backdrop {
+  background: #04131f99;
+}
+figure {
+  align-self: start;
+  margin: 1.4rem 0 1.4rem 1.4rem;
+  background: #f3e6c6;
+  box-shadow:
+    0 0 0 5px #f6ebcf,
+    0 0 0 6px #7a532080,
+    0 5px 16px #3a22077a;
+}
+.leaf {
+  background: none;
+  box-shadow: none;
+  min-height: 0;
+  max-height: inherit;
+  box-sizing: border-box;
+  padding: 1.5rem 1.6rem 1.5rem 1.8rem;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-color: #a98349 transparent;
+}
+p,
+h2,
+h3 {
+  margin: 0;
+}
+h2,
+h3,
+strong {
+  color: #5f2413;
+  font-family: var(--serif);
+  font-weight: 600;
+}
+h2 {
+  margin: 0.1em 4.5rem 0.5em 0;
+  font-size: 1.85em;
+  line-height: 1.15;
+}
+h3 {
+  margin-bottom: 0.6em;
+  padding-left: 0.7em;
+  border-left: 3px solid var(--wax);
+  font-size: 1.12em;
+  outline: none;
+}
+.kicker {
+  color: var(--soft);
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+}
+.leaf > .kicker:first-child {
+  margin-right: 5.5rem;
+}
+.words {
+  margin-bottom: 0.75em;
+  font: 1.04em/1.55 var(--serif);
+}
+button {
+  min-height: 40px;
+  padding: 0.3em 0.9em;
+  border: 1px solid #7a5320;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff8e4b3, #e9d6a9b3);
+  color: #5f2413;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.shut {
+  position: absolute;
+  z-index: 1;
+  top: 0.8rem;
+  right: 0.9rem;
+}
+.gold {
+  border-color: #a87632;
+  background: linear-gradient(180deg, #ffe9b4, #eec475 48%, #d49d48);
+  color: var(--ink);
+}
+:focus-visible {
+  outline: 2px solid #14565c;
+  outline-offset: 2px;
+}
+.choices {
+  display: grid;
+  gap: 0.6em;
+  margin: 1.1em 0 0;
+  padding: 0;
+  list-style: none;
+}
+.choice {
+  display: grid;
+  gap: 0.15em;
+  width: 100%;
+  padding: 0.65em 0.9em 0.75em;
+  border-color: #7a532099;
+  border-left: 4px solid var(--wax);
+  border-radius: 3px;
+  background: #fff9e88c;
+  color: var(--ink);
+  font-weight: 400;
+  text-align: left;
+}
+.choice strong {
+  font-size: 1.08em;
+  line-height: 1.3;
+}
+.choice:disabled {
+  border-left-color: #7a532066;
+  background: #fff9e840;
+  cursor: default;
+}
+.choice:disabled > :not(.costs) {
+  opacity: 0.72;
+}
+@media (hover: hover) {
+  button:hover:enabled {
+    filter: brightness(1.05);
+  }
+  .choice:hover:enabled {
+    background: #fffdf2d9;
+  }
+}
+.costs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35em 0.5em;
+  margin-top: 0.3em;
+  font-size: 0.9em;
+}
+.costs b {
+  padding: 0.05em 0.6em 0.1em;
+  border: 1px solid #7a532073;
+  border-radius: 1em;
+  background: #f7ebcb;
+  color: #5b2d12;
+}
+.costs em {
+  color: var(--wax);
+}
+.costs .crew {
+  color: #1d5a32;
+}
+.promise,
+.gift {
+  display: grid;
+  justify-items: start;
+  gap: 0.35em;
+  margin-top: 1.1em;
+  padding-top: 0.9em;
+  border-top: 1px solid var(--rule);
+}
+.gift strong {
+  font-size: 1.25em;
+  line-height: 1.2;
+}
+.failure {
+  margin-top: 0.9em;
+  color: var(--wax);
+  font-weight: 700;
+}
+@keyframes open {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .scene[open] {
+    animation: none;
+  }
+}
+/* A phone held upright: the picture heads the page and both scroll as one. */
+@media (max-width: 720px) {
+  .scene[open] {
+    display: block;
+    max-height: calc(var(--safe-height, 100dvh) - 1rem);
+    width: calc(var(--safe-width, 100dvw) - 1rem);
+    overflow: auto;
+    overscroll-behavior: contain;
+  }
+  figure {
+    margin: 0.75rem 0.75rem 0;
+  }
+  .leaf {
+    max-height: none;
+    padding: 1rem 1.1rem 1.2rem;
+    overflow: visible;
+  }
+  .shut {
+    position: sticky;
+    float: right;
+    margin: 0.5rem 0.5rem -3.2rem 0;
+    top: 0.5rem;
+    right: 0.5rem;
+    background: linear-gradient(180deg, #fff8e4, #e9d6a9);
+  }
+  h2 {
+    margin-right: 0;
+    font-size: 1.6em;
+  }
+}

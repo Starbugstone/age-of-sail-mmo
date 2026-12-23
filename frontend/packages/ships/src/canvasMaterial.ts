@@ -135,7 +135,7 @@ export class CanvasMaterial extends MaterialPluginBase {
     private readonly root: TransformNode,
     private readonly lamps: ShipLamps,
     private readonly shade: RigShade,
-    private readonly livery: Livery = {},
+    public livery: Livery = {},
   ) {
     super(material, 'Sailcloth', 181, { RIGGED: false, STORM_REEF: false }, true, true);
     this.scale = loftScale(spec);

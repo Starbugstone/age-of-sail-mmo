@@ -6,10 +6,10 @@ import { nearestPort } from '../geography';
 import { regionName, regionOf } from '../regionalEvents';
 import { landmarks } from '../town';
 import { has, isGreatPort, speciesIds, type EntryKind, type LogEntry, type LogState } from './logRules';
-import { sketchOf } from './sketches';
+import { sketchOf } from './sketchOf';
 import { speciesNames } from './species';
 
-export type LogPage = 'Goals' | 'Discoveries' | 'Honours' | 'Wardroom';
+export type LogPage = 'Goals' | 'Stories' | 'Discoveries' | 'Honours' | 'Wardroom' | 'Ship';
 
 /** One page of the discoveries: a sight, drawn, and when it was logged. */
 export interface Sight {
@@ -103,7 +103,7 @@ export function tallies(log: LogState) {
   ];
 }
 /** A day in the log: "12 Jun, off Venice". */
-export function dateline({ at, near }: LogEntry, where = true) {
+export function dateline({ at, near }: Pick<LogEntry, 'at' | 'near'>, where = true) {
   const day = new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const port = where && near && byPort.get(near)?.name;
   return port ? day + ', off ' + port : day;

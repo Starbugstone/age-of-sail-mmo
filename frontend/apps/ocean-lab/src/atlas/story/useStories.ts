@@ -1,0 +1,263 @@
+import { computed, onScopeDispose, shallowRef, watch, type Ref } from 'vue';
+import type { Vec2 } from '@aos/contracts';
+import { readNews } from '../captainLog/serverLog';
+import type { Town } from '../chart';
+import { loadLater } from '../later';
+import { mass, soloInventory, type Manifest } from '../markets';
+import { newCommandId, OrderRefused, read, requestInventory } from '../marketRequest';
+import type { Outpost } from '../outposts';
+import type { Reading } from '../sailing';
+import type { SoloStore } from '../soloStore';
+import type { Dress } from './dress';
+import type * as Engine from './engine';
+import { applyStory, type ServerStory, type StoryNews } from './serverStory';
+import type { Regard } from './storyData';
+import type { Situation } from './storyRules';
+
+const LOOK_MS = 1000;
+/** How often the server is asked whether something waits at sea, once it is time. */
+const ASK_MS = 180_000;
+
+/** Something the captain may open here, or sail to. */
+export interface Call {
+  readonly kind: 'meet' | 'sail' | 'sight' | 'greeting';
+  readonly id: string;
+  readonly title: string;
+  readonly line: string;
+  readonly at?: Vec2;
+  readonly rangeM?: number;
+  readonly tone?: Regard['tone'];
+}
+/** What a choice came to, as the outcome page shows it. */
+export interface Told {
+  readonly encounter: string;
+  readonly choice: string;
+  readonly end: number;
+  readonly silverMinor: number;
+  readonly standing: number;
+  readonly goods: Readonly<Record<string, number>>;
+}
+interface StoryReceipt {
+  encounter: string;
+  choice: string;
+  end: number;
+  silverMinor: number;
+  change: number;
+  [good: `good:${string}`]: number;
+}
+
+/**
+ * The captain's stories on this page (docs/stories.md). Solo and as a guest the rules run here and
+ * the result lies beside the purse. Online the server decides everything: this mirrors its state to
+ * show what waits, and asks nothing of its own while sailing.
+ */
+export function useStories(o: {
+  online: boolean;
+  store: SoloStore;
+  ship: Ref<Reading | undefined>;
+  docked: Ref<Town | Outpost | undefined>;
+  /** A fight, a chase or a berth in hand: no new story begins. */
+  busy(): boolean;
+  /** Whether a point is clear sea, for solo offers. */
+  water(x: number, z: number, roomM: number): boolean;
+  /** The log carries the stories, so a missed change reads both again. */
+  refetch(): void;
+  cargo(kg: number): void;
+  standing(value: unknown): void;
+}) {
+  const engine = shallowRef<typeof Engine>();
+  const known = shallowRef<ServerStory>();
+  let stale = false;
+  let heardAt = -Infinity;
+  let askedAt = -Infinity;
+  let asking = false;
+  let berthed: string | null = null;
+  const clock = shallowRef<Situation>();
+
+  const berth = () => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null);
+  function situation(ship: Reading): Situation {
+    return {
+      x: ship.pos.x,
+      z: ship.pos.z,
+      headingRad: ship.headingRad,
+      docked: berth(),
+      night: ship.phase === 'Night',
+      now: Math.floor(ship.utcMs),
+    };
+  }
+  function here() {
+    if (!o.ship.value) throw Error('Waiting for the ship.');
+    return situation(o.ship.value);
+  }
+  const keepSolo = (story: { seed: number; state: ServerStory['state']; dress: string }) => {
+    known.value = { version: 0, state: story.state, dress: story.dress };
+  };
+  async function open() {
+    const loaded = await import('./engine');
+    if (!o.online) {
+      const story = loaded.readSoloStory(o.store);
+      // Kept at once, so that a reload cannot draw another fate.
+      loaded.saveSoloStory(o.store, story);
+      keepSolo(story);
+    }
+    engine.value = loaded;
+  }
+  function heard(news: StoryNews) {
+    const next = applyStory(known.value, news);
+    if (next) {
+      known.value = next;
+      stale = false;
+    } else if (!stale) {
+      stale = true;
+      o.refetch();
+    }
+  }
+
+  /** Solo, the same moments as the server's: a new berth, or a while at sea. */
+  function draw(at: Situation) {
+    const { offer, readSoloStory, saveSoloStory, storyRules } = engine.value!;
+    if (at.docked && at.docked === berthed) return;
+    berthed = at.docked;
+    const story = readSoloStory(o.store);
+    const next = offer(story.state, story.seed, at, (x, z) => o.water(x, z, storyRules.sea.waterM));
+    if (next === story.state) return;
+    saveSoloStory(o.store, { ...story, state: next });
+    keepSolo({ ...story, state: next });
+  }
+  function ask(at: Situation, rangeM: number) {
+    const { storyRules: rules } = engine.value!;
+    const { open: held, seaAt } = known.value!.state;
+    const away =
+      held?.at === 'sea' && Math.hypot(held.x - at.x, held.z - at.z) <= rules.sea.lostM && at.now <= held.until;
+    if (at.docked || away || at.now < seaAt || rangeM < rules.sea.clearM || at.now - askedAt < ASK_MS) return;
+    askedAt = at.now;
+    asking = true;
+  }
+  watch(
+    () => o.ship.value?.ready || undefined,
+    () => void loadLater([open]),
+    { once: true },
+  );
+  watch(o.ship, (ship) => {
+    if (!ship?.ready || Math.abs(ship.utcMs - heardAt) < LOOK_MS) return;
+    heardAt = ship.utcMs;
+    const at = situation(ship);
+    clock.value = at;
+    if (!engine.value || !known.value || o.busy()) return;
+    if (o.online) ask(at, ship.range);
+    else if (!o.docked.value || at.docked) draw(at);
+  });
+
+  const call = computed<Call | null>(() => {
+    const rules = engine.value;
+    const at = clock.value;
+    const ship = o.ship.value;
+    if (!rules || !at || !ship || !known.value || at.docked !== berth()) return null;
+    const { state } = known.value;
+    const near = state.open && Math.hypot(state.open.x - at.x, state.open.z - at.z);
+    const waits = rules
+      .waiting(state, at)
+      .filter((id) => id !== state.open?.id || at.docked || near! <= rules.storyRules.sea.hailM);
+    const first = rules.encounterById.get(waits[0] ?? '');
+    if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who };
+    const { open: held } = state;
+    const mark = held?.at === 'sea' && !at.docked && at.now <= held.until && rules.encounterById.get(held.id);
+    if (held && mark && near! <= rules.storyRules.sea.lostM)
+      return { kind: 'sail', id: held.id, title: mark.who, line: '', at: { x: held.x, z: held.z }, rangeM: near! };
+    const sight = o.docked.value && !at.docked ? null : rules.sightHere(state, at);
+    if (sight) {
+      const still = !!at.docked || ship.anchored || ship.speed <= rules.storyRules.findKn;
+      return {
+        kind: 'sight',
+        id: sight,
+        title: rules.sightName(sight),
+        line: still ? '' : 'Heave to for a proper look',
+      };
+    }
+    const greeting = at.docked && rules.regard(state, at.docked);
+    return greeting ? { kind: 'greeting', id: at.docked, title: '', line: greeting.words, tone: greeting.tone } : null;
+  });
+
+  /** An order keeps its number until the server has answered it, so a lost answer cannot spend twice. */
+  let order: { commandId: string; encounter: string; choice: string } | undefined;
+  async function choose(encounter: string, choice: string): Promise<Told> {
+    if (!o.online) {
+      const { soloChoose, readSoloStory } = engine.value!;
+      const { story, told, standing } = soloChoose(o.store, readSoloStory(o.store), here(), encounter, choice);
+      keepSolo(story);
+      o.standing(standing);
+      o.cargo(mass(soloInventory(o.store).hold));
+      const end = story.state.done.at(-1)![2];
+      return { encounter, choice, end, silverMinor: told.silverMinor, standing: told.standing, goods: told.goods };
+    }
+    if (order?.encounter !== encounter || order.choice !== choice)
+      order = { commandId: newCommandId(), encounter, choice };
+    try {
+      const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', { ...order, epoch: epoch() });
+      order = undefined;
+      const goods = Object.fromEntries(
+        Object.entries(receipt).flatMap(([key, units]) => (key.startsWith('good:') ? [[key.slice(5), units]] : [])),
+      ) as Record<string, number>;
+      return { encounter, choice, end: receipt.end, silverMinor: receipt.silverMinor, standing: receipt.change, goods };
+    } catch (e) {
+      if (e instanceof OrderRefused) order = undefined;
+      throw e;
+    }
+  }
+  function epoch() {
+    const now = o.ship.value?.epoch;
+    if (!now) throw Error('Waiting for the shared sea.');
+    return now;
+  }
+  async function look(sight: string) {
+    if (o.online) {
+      await read('captain/story/finds', { epoch: epoch(), sight });
+      return;
+    }
+    const { find, readSoloStory, saveSoloStory } = engine.value!;
+    const story = readSoloStory(o.store);
+    const next = { ...story, state: find(story.state, here(), sight) };
+    saveSoloStory(o.store, next);
+    keepSolo(next);
+  }
+  async function wear(dress: Dress) {
+    if (o.online) {
+      await read('captain/story/dress', { dress });
+      return;
+    }
+    const { dressCode, readSoloStory, saveSoloStory } = engine.value!;
+    const next = { ...readSoloStory(o.store), dress: dressCode(dress) };
+    saveSoloStory(o.store, next);
+    keepSolo(next);
+  }
+  /** What the captain can lay out now. Online the answer also sets the purse on the plate. */
+  async function means(): Promise<Manifest> {
+    if (!o.online) return soloInventory(o.store);
+    const inventory = await requestInventory();
+    o.cargo(mass(inventory.hold));
+    return inventory;
+  }
+  if (o.online) {
+    readNews('story', heard);
+    onScopeDispose(() => readNews('story', undefined));
+  }
+  return {
+    state: computed(() => known.value?.state),
+    dress: computed(() => known.value?.dress ?? ''),
+    worn: computed((): Dress => engine.value?.dressOf(known.value?.dress) ?? {}),
+    now: () => clock.value?.now ?? Date.now(),
+    call,
+    choose,
+    look,
+    wear,
+    means,
+    version: () => (stale ? -1 : (known.value?.version ?? -1)),
+    /** Whether the next poll should ask the server what waits at sea. */
+    asks() {
+      const wanted = asking;
+      asking = false;
+      return wanted;
+    },
+  };
+}
+export type Stories = ReturnType<typeof useStories>;
