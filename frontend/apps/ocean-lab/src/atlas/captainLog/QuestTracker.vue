@@ -197,7 +197,9 @@ p {
 .ashore {
   max-width: min(27rem, 100%);
 }
-.ashore .next span {
-  white-space: normal;
+@media (min-width: 681px) {
+  .ashore .next span {
+    white-space: normal;
+  }
 }
 </style>

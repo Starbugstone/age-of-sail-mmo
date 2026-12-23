@@ -33,7 +33,7 @@ Lacquered wood, brass and ink on aged paper, on every screen. [`theme.css`](../f
 
 At 1180 CSS pixels and below the action bar stands in two columns, and a short window puts the goal beside the small chart. At 960 and below the compass moves up under the captain.
 
-A slip from the log gives its lower edge as `--slip-end`. The harbour master's notice, the banner and the chosen ship stand below that edge while it shows. A new notice at the top of the screen should do the same.
+A slip from the log gives its lower edge as `--slip-end`. The harbour master's notice, the banner and the chosen ship stand below that edge while it shows. A new notice at the top of the screen should do the same. On a phone in town the slip hangs below the town's buttons, and in landscape beside the standing plate, so the silver stays in view. The docking news is folded behind **News** there, or behind **News & notes** for a signed-in captain.
 
 ## Orders in one tap
 

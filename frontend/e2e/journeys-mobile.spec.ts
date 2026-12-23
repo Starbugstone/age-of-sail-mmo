@@ -233,4 +233,12 @@ test('port shortcuts open the tavern and shipyard', async ({ page }) => {
   // Capture the loaded quay on return so the first tap can happen while the town is loading.
   await expect(page.locator('[data-captain-ready="true"]')).toBeVisible({ timeout: 90000 });
   await shot('07-venice');
+  // The docking news waits behind its button, and the six destinations share one row.
+  const news = page.getByLabel('Docking news');
+  await expect(news).toBeHidden();
+  await page.getByRole('button', { name: 'News', exact: true }).tap();
+  await expect(news).toBeVisible();
+  const market = (await page.getByTestId('port-market').boundingBox())!;
+  const board = (await page.getByTestId('port-board').boundingBox())!;
+  expect(Math.abs(market.y - board.y)).toBeLessThan(2);
 });
