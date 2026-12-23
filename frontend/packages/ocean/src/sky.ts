@@ -111,8 +111,9 @@ export class MarineOptics {
     this.mirrorEvery = sky.bake[quality].mirrorEvery;
     // Off-screen painting waits for the end of the frame, one job at a time. At its start the GPU would
     // begin early and then sit idle until the CPU has prepared the scene.
+    // A still capture waits for four equal frames in a row (capture.ts), so no job may come round sooner.
     this.afterRender = scene.onAfterRenderObservable.add(() => {
-      if (++this.frames % (this.strike.glow > 0 ? 3 : this.mirrorEvery) === 0) this.reflect();
+      if (++this.frames % (this.strike.glow > 0 ? 6 : this.mirrorEvery) === 0) this.reflect();
       else clouds.paintNext();
     });
     this.atHour(initial.timeOfDayHours);
