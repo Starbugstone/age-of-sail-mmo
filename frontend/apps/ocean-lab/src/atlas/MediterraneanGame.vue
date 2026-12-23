@@ -929,7 +929,7 @@ onBeforeUnmount(() => {
       :shared-guest="guest && online"
       :store="store"
       :look="look"
-      :quality="quality === 'auto' ? recommendation : quality"
+      :quality="game.quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
       :blocked="logOpen || !!story"
