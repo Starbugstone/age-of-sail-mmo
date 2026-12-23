@@ -44,7 +44,7 @@ final class StoryParityTest extends TestCase
         foreach ($fixture['careers'] as $career) {
             $s = new StoryState();
             foreach ($career['steps'] as $i => $step) {
-                $at = new Situation(...array_values($step['at']));
+                $at = new Situation($step['at']['x'], $step['at']['z'], $step['at']['headingRad'], $step['at']['docked'], $step['at']['night'], $step['at']['now']);
                 $rules->offer($s, $career['seed'], $at, $wet);
                 $encounter = $rules->waiting($s, $at)[0] ?? null;
                 self::assertSame($step['encounter'], $encounter, $career['seed'].' step '.$i);
