@@ -82,12 +82,14 @@ interface Mass {
   sides: number;
   /** Share of the footprint left at the top. */
   crown: number;
+  /** Metres the top leans out along `yaw` and across it. */
+  lean: readonly [number, number];
   seed: number;
 }
 
 /** A mass of rock in level beds. Each bed keeps its own broken outline and steps back or juts out. */
 function mass(part: Part, site: CragSite, m: Mass) {
-  const { x, z, a, b, tall, yaw, beds, sides, crown, seed } = m;
+  const { x, z, a, b, tall, yaw, beds, sides, crown, lean, seed } = m;
   const c = cos(yaw),
     s = sin(yaw);
   const middle = max(-1, site.ground(x, z));
@@ -97,6 +99,8 @@ function mass(part: Part, site: CragSite, m: Mass) {
   const corner = Array.from({ length: sides }, (_, i) => ({
     angle: ((i + 0.62 * (roll(i, 3, seed) - 0.5)) * tau) / sides,
     reach: 0.8 + 0.42 * roll(i, 11, seed),
+    // The crest is broken: each corner stops at a height of its own.
+    crest: 1 - 0.42 * roll(i, 77, seed),
   }));
   const foot = corner.map(({ angle, reach }) => {
     const u = a * reach * cos(angle),
@@ -118,12 +122,12 @@ function mass(part: Part, site: CragSite, m: Mass) {
       const step = 0.9 + 0.2 * roll(bed, 41, seed);
       // The swell undercuts a stack at the waterline.
       const y = k === 0 ? root : middle + tall * t;
-      for (const [i, { angle, reach }] of corner.entries()) {
+      for (const [i, { angle, reach, crest }] of corner.entries()) {
         const chip = 0.88 + 0.24 * roll(i, bed * 5 + 2, seed) - (head && k ? 0.035 : 0);
         const r = reach * taper * step * chip;
-        const u = a * r * cos(angle),
-          v = b * r * sin(angle);
-        const lift = k ? tall * 0.075 * (roll(i, k * 3 + (head ? 0 : 1), seed) - 0.5) : 0;
+        const u = a * r * cos(angle) + lean[0] * t,
+          v = b * r * sin(angle) + lean[1] * t;
+        const lift = k ? tall * t * t * (crest - 1) + tall * 0.075 * (roll(i, k * 3 + (head ? 0 : 1), seed) - 0.5) : 0;
         const px = x + c * u - s * v,
           pz = z + s * u + c * v;
         const under = head ? 0 : 0.4;
@@ -141,8 +145,8 @@ function mass(part: Part, site: CragSite, m: Mass) {
     }
   }
   const rim = start + (ring - 1) * sides;
-  const top = middle + tall * (1.02 + 0.07 * roll(5, 5, seed));
-  part.point(x + 0.12 * a * c, top, z + 0.12 * a * s, shore, 1, top - root);
+  const top = middle + tall * (0.8 + 0.2 * roll(5, 5, seed));
+  part.point(x + c * lean[0] - s * lean[1], top, z + s * lean[0] + c * lean[1], shore, 1, top - root);
   const apex = part.size - 1;
   for (let i = 0; i < sides; i++) part.indices.push(rim + i, apex, rim + ((i + 1) % sides));
 }
@@ -273,7 +277,7 @@ export function crags(center: { x: number; z: number }, site: CragSite): CragMes
           continue;
         }
         const stack = point && q < 0.62;
-        const size = stack ? 5 + 6 * r : 5.5 + 9.5 * r * min(1, behind / 40);
+        const size = stack ? (4.5 + 6.5 * r) * min(1, 0.4 + behind / 34) : 5.5 + 9.5 * r * min(1, behind / 40);
         // Reach no further over the water than the shallowest keel allows.
         const across = min(size * (stack ? 0.85 : 0.72), (d + reefM) / 1.56),
           length = stack ? min(size, (d + reefM) / 1.56) : size * (1.1 + 0.6 * q);
@@ -283,7 +287,7 @@ export function crags(center: { x: number; z: number }, site: CragSite): CragMes
           (e) => site.shore(x + e * length * cos(along), z + e * length * sin(along)) > across * 1.3 - reefM,
         );
         const span = ends ? length : min(length, across);
-        const tall = stack ? size * (1.5 + 1.5 * q) : min(3 + 0.42 * behind, size * (0.75 + 0.95 * q));
+        const tall = stack ? size * (1.5 + 1.5 * q) : min(1.6 + 0.42 * behind, size * (0.7 + 0.95 * q));
         mass(part, site, {
           x,
           z,
@@ -293,7 +297,9 @@ export function crags(center: { x: number; z: number }, site: CragSite): CragMes
           yaw: along,
           beds: stack ? 5 : 4,
           sides: 9,
-          crown: stack ? 0.5 + 0.2 * q : 0.52,
+          crown: stack ? 0.46 + 0.2 * q : 0.4,
+          // Never out over the water.
+          lean: [0.5 * size * (r - 0.5), -0.3 * across * q],
           seed,
         });
         continue;
@@ -301,19 +307,20 @@ export function crags(center: { x: number; z: number }, site: CragSite): CragMes
       // Ledges and buttresses on the faces above.
       const steep = smooth(0.42, 0.85, slope);
       const outcrop = pigment((x + center.x) / 190, (z + center.z) / 190 + 60);
-      if (pick > craggy * steep * (0.15 + 0.34 * outcrop)) continue;
+      if (pick > craggy * steep * (0.1 + 0.28 * outcrop)) continue;
       const size = (9 + 19 * r) * (0.7 + 0.5 * steep);
       if (site.room(x, z) < 1.5 * size + 8) continue;
       mass(part, site, {
         x,
         z,
         a: size * (1 + 0.8 * q),
-        b: size * 0.62,
-        tall: size * (0.42 + 0.5 * q),
+        b: size * 0.54,
+        tall: size * (0.42 + 0.46 * q),
         yaw: contour,
         beds: 3,
-        sides: 8,
-        crown: 0.6,
+        sides: 7,
+        crown: 0.46,
+        lean: [0.6 * size * (r - 0.5), 0],
         seed,
       });
     }

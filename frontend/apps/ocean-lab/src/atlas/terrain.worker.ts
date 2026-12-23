@@ -7,7 +7,7 @@ import { distance, loadCoast, ports } from './geography';
 import { pointsOfInterest } from './pointsOfInterest';
 import { landForm } from './coastalForm';
 import { drawShoreLife, lifeRoom, shoreLife } from './coastalLife';
-import { relief, loadGrid, surveyLand, surveyor, type Terrain } from './relief';
+import { relief, loadGrid, shoreAround, surveyLand, surveyor, type Terrain } from './relief';
 import { createSettlements } from './settlement';
 import type { Plan } from './town';
 import { townArt } from './townArt';
@@ -58,7 +58,7 @@ const world = Promise.all([loadGrid(), loadCoast()])
       grid,
       coast,
       land,
-      life: shoreLife(land),
+      life: shoreLife(land, shoreAround(coast)),
       settlements: createSettlements(
         land,
         lights.map((p) => p.pos),

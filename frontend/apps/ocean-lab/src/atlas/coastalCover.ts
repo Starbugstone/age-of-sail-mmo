@@ -251,7 +251,8 @@ export function coverBuilder(heights: Float32Array) {
       if (y <= 0.2) return;
       const accent = grain(x + 23, z + 211);
       const priority = range / 3310 + 0.64 * Math.abs(accent) + (kind === 'reed' || kind === 'grass' ? 0.12 : 0);
-      const tier = priority < 0.61 ? 0 : priority < 0.95 ? 1 : 2;
+      // Low leaves the far woods to the paint on the hillside.
+      const tier = priority < (planted && !near ? 0 : 0.61) ? 0 : priority < 0.95 ? 1 : 2;
       const angle = shelf ? Math.atan2(-sx, sz) : Math.PI * grain(z + 73, x + 231);
       if (shelf) {
         // A negative depth marks an embedded ledge in the shared rock batch.

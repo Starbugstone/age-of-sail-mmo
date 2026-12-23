@@ -50,16 +50,19 @@ const slopeOf = (at: (x: number, z: number) => number, x: number, z: number, h: 
   z: (at(x, z + h) - at(x, z - h)) / (2 * h),
 });
 
-export function shoreLife(land: Land) {
+/** `around` answers for `land.shore` from a coarse grid, fast enough to search with. */
+export function shoreLife(land: Land, around: Land['shore'] = land.shore) {
   const known = new Map<string, Find | null>();
 
   function look(i: number, j: number): Find | null {
     const draw = (salt: number) => roll(i, j, 0x5e00 + salt);
     if (draw(0) > 0.86) return null;
+    // Hamlets lie a good walk apart.
+    const settled = i % 3 === 0 && j % 3 === 0;
     for (let k = 0; k < 7; k++) {
       let x = (i + 0.1 + 0.8 * draw(10 + k)) * cell,
         z = (j + 0.1 + 0.8 * draw(30 + k)) * cell;
-      const d = land.shore(x, z);
+      const d = around(x, z);
       if (abs(d) > 420) continue;
       const port = ports.reduce((a, b) => (distance(a, { x, z }) < distance(b, { x, z }) ? a : b));
       if (distance(port, { x, z }) < 1100) continue;
@@ -69,7 +72,7 @@ export function shoreLife(land: Land) {
       if (d < 60 || k > 3) {
         const walk = (to: number) => {
           for (let hop = 0; hop < 3; hop++) {
-            const g = slopeOf(land.shore, x, z, 8),
+            const g = slopeOf(hop < 2 ? around : land.shore, x, z, hop < 2 ? 24 : 8),
               gap = to - land.shore(x, z);
             x += g.x * gap;
             z += g.z * gap;
@@ -77,16 +80,17 @@ export function shoreLife(land: Land) {
         };
         walk(13);
         if (abs(land.shore(x, z) - 13) > 4) continue;
-        const open = exposure(land, x, z, 190),
+        const open = exposure({ ...land, shore: around }, x, z, 190),
           inland = slopeOf(land.shore, x, z, 10),
           yaw = atan2(inland.x, inland.z);
         const lean = slopeOf(land.ground, x, z, 12);
         if (open < 0.47 && land.ground(x, z) < 4 && hypot(lean.x, lean.z) < 0.17) {
-          const kind = distance(port, { x, z }) > remote && pick < 0.42 ? 'hamlet' : pick < 0.86 ? 'drift' : 'wreck';
+          const kind = settled && distance(port, { x, z }) > remote ? 'hamlet' : pick < 0.86 ? 'drift' : 'wreck';
           if (kind !== 'hamlet') walk(8);
           return { kind, x, z, yaw, seed, style };
         }
         if (open < 0.58) continue;
+        if (draw(2) > 0.5) return null;
         walk(30);
         const height = land.ground(x, z);
         if (land.shore(x, z) < 20 || height < 4 || height > 160) continue;
@@ -127,6 +131,8 @@ export function shoreLife(land: Land) {
           if (plan.taken.some((t) => distance(t, at) < t.r + clear + 8)) continue;
           if (plan.buildings.some((b) => distance(b, at) < 0.5 * hypot(b.w, b.l) + clear + 8)) continue;
           if (plan.roads.some((road) => road.some((p) => distance(p, at) < clear + 10))) continue;
+          // Two squares can lead to the same beach or the same point.
+          if (found.some((f) => distance(f, at) < 130)) continue;
           found.push(at);
         }
       return found;

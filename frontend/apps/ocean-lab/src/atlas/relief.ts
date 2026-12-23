@@ -149,6 +149,11 @@ function broadShore(coast: Coast) {
   };
 }
 const broad = new WeakMap<Coast, ReturnType<typeof broadShore>>();
+export function shoreAround(coast: Coast) {
+  let around = broad.get(coast);
+  if (!around) broad.set(coast, (around = broadShore(coast)));
+  return around;
+}
 
 /**
  * Detailed elevation near the coast with ETOPO1 as a fallback, then the gullies, rock beds, sea
@@ -160,9 +165,7 @@ export function surveyor(center: Vec2, coast: Coast, grid: Uint8Array, dem?: Ele
   const habitAt = habitsAround(center, horizon + 2048);
   const habit = bareHabit();
   const carving: Carving = { lift: 0, rib: 0 };
-  let shoreline = broad.get(coast);
-  if (!shoreline) broad.set(coast, (shoreline = broadShore(coast)));
-  const around = shoreline;
+  const around = shoreAround(coast);
   const survey = (x: number, z: number) => dem?.(x, z) ?? elevation(grid, x, z);
   return (x: number, z: number, sets: number, out: Ground) => {
     const d = (out.shore = coast.signedDistance(x, z));

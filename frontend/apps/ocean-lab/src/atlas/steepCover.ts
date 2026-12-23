@@ -77,6 +77,8 @@ interface Thicket {
   spur: number;
   /** North component of the normal: positive on a shaded face. */
   north: number;
+  /** Woods and scrub of the region against the common share: below zero in dry country. */
+  lush: number;
   up: number;
   terrace: number;
   /** 1 on loose stones and ledges, which never carry scrub. */
@@ -86,7 +88,7 @@ interface Thicket {
 
 export function maquis(g: Thicket) {
   const ground = (1 - smooth(c.maquisLean[0], c.maquisLean[1], g.up)) * smooth(c.maquisHold[0], c.maquisHold[1], g.up);
-  const density = g.thicket + 0.34 * g.stand + 0.34 * g.fold + 0.2 * g.north - 0.24 * g.spur;
+  const density = g.thicket + 0.34 * g.stand + 0.34 * g.fold + 0.2 * g.north - 0.24 * g.spur + 0.5 * g.lush;
   return (
     smooth(c.maquisBush[0], c.maquisBush[1], smooth(c.maquisEdge[0], c.maquisEdge[1], density) + g.bush) *
     ground *
@@ -192,7 +194,7 @@ export const steepCoverGlsl = {
   `,
   maquis: `
         float thicket=.8*(wash.g-.5)+.7*(mottle.g-.5);
-        float mat=${step(c.maquisEdge, 'thicket+.34*stand+.34*fold+.2*n.z-.24*spur')};
+        float mat=${step(c.maquisEdge, 'thicket+.34*stand+.34*fold+.2*n.z-.24*spur+.5*landWood.a')};
         float maquis=${step(c.maquisBush, 'mat+1.5*(stroke.g-.5)+.5*(fine-.5)')}
           *(1.-${step(c.maquisLean, 'n.y')})*${step(c.maquisHold, 'n.y')}*(1.-.85*terrace)*(1.-talus)*(1.-courtyard);
   `,
