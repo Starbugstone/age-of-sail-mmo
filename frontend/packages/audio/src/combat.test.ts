@@ -53,7 +53,7 @@ it('joins a delayed surf layer once while the original voyage sounds are still l
       currentTime = 0;
       sampleRate = 8;
       close = vi.fn();
-      createBuffer = () => ({ getChannelData: () => new Float32Array(64), duration: 1 });
+      createBuffer = () => ({ getChannelData: () => new Float32Array(64), copyToChannel: vi.fn(), duration: 1 });
       decodeAudioData = this.createBuffer;
       createBufferSource = () => ({ playbackRate: {}, connect, start, stop: vi.fn() });
       createOscillator = () => ({ frequency: {}, connect, start: vi.fn(), stop: vi.fn() });
