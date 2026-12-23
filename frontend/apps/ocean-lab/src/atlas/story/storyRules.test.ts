@@ -77,13 +77,36 @@ describe('the stories as written', () => {
         e.id,
       ).toBe(true);
       for (const c of e.choices) {
-        expect(c.label.length, e.id + c.id).toBeLessThanOrEqual(64);
-        expect(c.stake.length, e.id + c.id).toBeLessThanOrEqual(140);
         expect(
           c.ends.reduce((sum, end) => sum + (end.share ?? 100), 0),
           e.id + ':' + c.id,
         ).toBe(100);
         for (const end of c.ends) expect(end.text.length, e.id + c.id).toBeLessThanOrEqual(520);
+      }
+    }
+  });
+
+  it('say who asks for what in plain, short words', () => {
+    const plain = (words: string, most: number, where: string) => {
+      expect(words.length, where + ': ' + words).toBeLessThanOrEqual(most);
+      for (const sentence of words.split(/(?<=[.?!:][”]?) /))
+        expect(sentence.split(' ').length, where + ': ' + sentence).toBeLessThanOrEqual(19);
+    };
+    for (const e of encounters) {
+      plain(e.title, 34, e.id);
+      plain(e.who, 42, e.id);
+      plain(e.ask, 120, e.id);
+      plain(e.brief, 150, e.id);
+      for (const c of e.choices) {
+        plain(c.label, 44, e.id + ':' + c.id);
+        plain(c.stake, 90, e.id + ':' + c.id);
+        expect(!!c.needs?.knows, e.id + ':' + c.id).toBe(!!c.needs?.missing);
+        for (const end of c.ends) {
+          plain(end.brief, 150, e.id + ':' + c.id);
+          if (end.regard) plain(end.regard.words, 90, e.id + ':' + c.id);
+          if (end.then) plain(end.then.task, 64, e.id + ':' + c.id);
+          expect(!!end.then?.late, e.id + ':' + c.id).toBe(!!end.then?.missed);
+        }
       }
     }
   });

@@ -3,7 +3,7 @@
     {
       "id": "covered-lamps",
       "title": "The Night of Covered Lamps",
-      "rumour": "At Barcelona a lighthouse keeper’s daughter is asking captains about a night that is missing from a book.",
+      "rumour": "In Barcelona, one night is missing from a lighthouse book. Find out why the lights went dark, and who was paid.",
       "port": "gn-3128760",
       "start": "lamps-1",
       "steps": 5,
@@ -15,7 +15,7 @@
     {
       "id": "one-night-island",
       "title": "The Island That Came to Look",
-      "rumour": "At Palermo the tunny fishers say that somebody is cutting their nets, and that they know who.",
+      "rumour": "In Palermo, fishers say Tunisians cut their nets. Find out what really happened to the fish.",
       "port": "gn-2523920",
       "start": "tunny-1",
       "steps": 5,
@@ -27,7 +27,7 @@
     {
       "id": "paper-island",
       "title": "The Paper Island",
-      "rumour": "At Rhodes a chart-seller has an island for sale that three captains have failed to find.",
+      "rumour": "In Rhodes, a shop sells charts of an island that does not exist. Find out who put it there.",
       "port": "gn-400666",
       "start": "paper-1",
       "steps": 5,
@@ -40,11 +40,13 @@
   "encounters": [
     {
       "id": "lamps-1",
+      "at": "quay",
       "arc": "covered-lamps",
       "step": 1,
-      "at": "quay",
       "title": "The Missing Night",
-      "who": "Perpètua Vidal, with a ledger",
+      "who": "Perpètua, a lighthouse keeper’s daughter",
+      "ask": "Every year her father leaves out the ninth of October. She asks you to find out why.",
+      "brief": "He never makes mistakes. When she asked him, he walked away.",
       "art": "lighthouse-ledger",
       "text": [
         "Her father has kept the harbour light for thirty years and written down every night of it: oil, wind, wick. Perpètua has read all of it. There is no ninth of October. There has not been one since 1676. The page goes from the eighth to the tenth, every year, in his best hand.",
@@ -53,32 +55,36 @@
       "choices": [
         {
           "id": "copy",
-          "label": "Take a copy of the page to the keeper at Marseille",
-          "stake": "Her father has asked her to leave it alone. She is asking you not to.",
+          "label": "Take a copy to the keeper at Marseille",
+          "stake": "He is her father’s old friend, and may know.",
           "ends": [
             {
+              "brief": "She copies the page in a hand very like her father’s.",
               "text": "She copies it on the spot, in a hand very like his. “The light at Marseille is kept by a man called Barthélemy,” she says. “He writes to my father every autumn. I am not supposed to know that either.”",
               "then": {
                 "id": "lamps-2",
-                "port": "gn-2995469"
+                "port": "gn-2995469",
+                "task": "Show the page to the keeper at Marseille."
               }
             }
           ]
         },
         {
           "id": "father",
-          "label": "Go up the tower and ask the old man yourself",
-          "stake": "A hundred and thirty steps. He may never speak to her about it again.",
+          "label": "Ask her father first",
+          "stake": "He may tell you something. Marseille comes next either way.",
           "pays": {
             "hours": 1
           },
           "ends": [
             {
+              "brief": "He talks about oil for an hour. As you leave he says: “Ask Barthélemy, in Marseille.”",
               "text": "He gives you a stool and a view. He tells you about oil for an hour. As you leave he says, to the lamp, “Barthélemy talks too much. He always did.” Then he shuts the trap very gently behind you.",
               "knows": ["lamps-father"],
               "then": {
                 "id": "lamps-2",
-                "port": "gn-2995469"
+                "port": "gn-2995469",
+                "task": "Speak to the keeper at Marseille."
               }
             }
           ]
@@ -87,11 +93,13 @@
     },
     {
       "id": "lamps-2",
+      "at": "quay",
       "arc": "covered-lamps",
       "step": 2,
-      "at": "quay",
-      "title": "Barthélemy Talks Too Much",
-      "who": "Barthélemy, keeper of the Planier light",
+      "title": "The Keeper Who Knows",
+      "who": "Barthélemy, a lighthouse keeper",
+      "ask": "A ship with ninety people sank that night, because the lights were out.",
+      "brief": "The ship was the Santa Tecla. The lights were out, he says, because somebody was paid.",
       "art": "tavern",
       "text": [
         "He talks about his knees, his gulls, and the price of rape oil. When you say “the ninth of October” he stops, as a clock stops. It takes him a glass and a half to start again.",
@@ -101,28 +109,32 @@
         {
           "id": "who",
           "label": "Ask who was paid",
-          "stake": "He will answer. He has been waiting twenty-four years for somebody to be so rude.",
+          "stake": "He will tell you the truth. Genoa comes next either way.",
           "ends": [
             {
+              "brief": "“I was,” he says. “Four of us. One light each, one night.” The silver came from Genoa.",
               "text": "“I was,” he says. “Four of us were. One light each, one night. They said it was for a wedding.” He turns his glass round. “The man had a Genoese purse. That is all I ever saw of him: the purse.”",
               "knows": ["lamps-confessed"],
               "then": {
                 "id": "lamps-3",
-                "port": "gn-3176219"
+                "port": "gn-3176219",
+                "task": "Look for the house of Spinadoro in Genoa."
               }
             }
           ]
         },
         {
           "id": "ship",
-          "label": "Ask about the ship instead",
-          "stake": "He will be grateful. You will know less.",
+          "label": "Ask about the ship",
+          "stake": "It is kinder to him. Genoa comes next either way.",
           "ends": [
             {
+              "brief": "He tells you about her green sides and a fiddler aboard. She was insured in Genoa.",
               "text": "He tells you the ship: her green sides, her bad pump, a fiddler aboard whom you could hear from the shore. He knows a great deal about a vessel he never saw. “She was insured in Genoa,” he says at the end, and pays for the wine, and goes out into the light.",
               "then": {
                 "id": "lamps-3",
-                "port": "gn-3176219"
+                "port": "gn-3176219",
+                "task": "Look for the house of Spinadoro in Genoa."
               }
             }
           ]
@@ -131,11 +143,13 @@
     },
     {
       "id": "lamps-3",
+      "at": "quay",
       "arc": "covered-lamps",
       "step": 3,
-      "at": "quay",
-      "title": "The House of Spinadoro",
-      "who": "An archivist who has not been asked before",
+      "title": "The Proof in Genoa",
+      "who": "The archivist of a rich family",
+      "ask": "The family insured the ship twice, then had the lights put out. The proof is here.",
+      "brief": "Only one person lived: Micaela Zammit, then nine years old. She is in Malta. Without proof you cannot go to court later.",
       "art": "chart-table",
       "text": [
         "The house of Spinadoro insured the Santa Tecla, and then, it seems, insured her again, for rather more than she was worth, through a cousin. The policy is in a cupboard. The cupboard has a fee.",
@@ -144,50 +158,56 @@
       "choices": [
         {
           "id": "pay",
-          "label": "Pay for a sworn copy of the policy",
-          "stake": "The fee is outrageous. The paper would hang a house.",
+          "label": "Buy a legal copy of the proof",
+          "stake": "You can go to court later.",
           "pays": {
             "silverMinor": 1200
           },
           "ends": [
             {
+              "brief": "He copies it all night and seals it at dawn. His hand shakes.",
               "text": "He copies it all night and seals it at dawn, and his hand is not quite steady on the seal. “Old Spinadoro is dead,” he says. “The son is said to be charming. I only mention it.”",
               "knows": ["lamps-policy"],
               "then": {
                 "id": "lamps-4",
-                "port": "gn-2562305"
+                "port": "gn-2562305",
+                "task": "Find Micaela Zammit at Valletta."
               }
             }
           ]
         },
         {
           "id": "memorise",
-          "label": "Read it twice, and trust your memory",
-          "stake": "It costs nothing. No court will take it.",
+          "label": "Read it, but take no copy",
+          "stake": "Free, but you cannot go to court later.",
           "ends": [
             {
+              "brief": "You read it twice. The four sums are easy to remember.",
               "text": "You read it twice. The four sums are easily remembered. They are not large. That is the part that stays with you as you go down the stairs: how very reasonable it was.",
               "then": {
                 "id": "lamps-4",
-                "port": "gn-2562305"
+                "port": "gn-2562305",
+                "task": "Find Micaela Zammit at Valletta."
               }
             }
           ]
         },
         {
           "id": "supercargo",
-          "label": "Leave your supercargo alone with the cupboard",
-          "stake": "The archivist will go for a long walk. You would rather not know the details.",
+          "label": "Let your supercargo “borrow” a copy",
+          "stake": "You can go to court later, and it costs no silver.",
           "needs": {
             "officer": "supercargo"
           },
           "ends": [
             {
+              "brief": "Your supercargo comes out after an hour, with dusty knees and a paper.",
               "text": "Your supercargo comes out after an hour with dusty knees and the light of battle. “Double entry,” says the supercargo, “is a beautiful thing. You cannot hide a murder in it. You can only carry it forward.” You have your copy, and it balances.",
               "knows": ["lamps-policy"],
               "then": {
                 "id": "lamps-4",
-                "port": "gn-2562305"
+                "port": "gn-2562305",
+                "task": "Find Micaela Zammit at Valletta."
               }
             }
           ]
@@ -196,11 +216,13 @@
     },
     {
       "id": "lamps-4",
+      "at": "quay",
       "arc": "covered-lamps",
       "step": 4,
-      "at": "quay",
-      "title": "Micaela Zammit",
-      "who": "A lace-maker of Valletta",
+      "title": "The Girl Who Lived",
+      "who": "Micaela Zammit, a lace maker",
+      "ask": "She survived the wreck. She asks what you will do with what you know.",
+      "brief": "Every October four men send her money and do not sign. She has always known who they are.",
       "art": "lace",
       "text": [
         "She is thirty-three and makes lace by a north window. She remembers the fiddler. She remembers someone saying, quite cheerfully, that they would see the light at any moment now.",
@@ -209,33 +231,38 @@
       "choices": [
         {
           "id": "court",
-          "label": "Take the policy to the court at Genoa",
-          "stake": "The house will fall. So will four old men, one of whom has a daughter.",
+          "label": "Take the proof to court in Genoa",
+          "stake": "The rich family is tried, and so are the four old keepers.",
           "needs": {
-            "knows": "lamps-policy"
+            "knows": "lamps-policy",
+            "missing": "You did not take a copy of the proof in Genoa."
           },
           "ends": [
             {
+              "brief": "“Good,” she says at once. And after a while: “They are very old, those four.”",
               "text": "“Good,” she says at once. And then, after a dozen more stitches, “Good,” again, more slowly, as if she had been handed something and was finding out what it weighed.",
               "knows": ["lamps-chose-court"],
               "then": {
                 "id": "lamps-court",
-                "port": "gn-3176219"
+                "port": "gn-3176219",
+                "task": "Go to the court in Genoa."
               }
             }
           ]
         },
         {
           "id": "keepers",
-          "label": "Carry her answer to the keepers instead",
-          "stake": "Spinadoro’s son will go on being charming. Nobody will ever be tried.",
+          "label": "Take her to meet the four keepers",
+          "stake": "They can say they are sorry. The rich family goes free.",
           "ends": [
             {
+              "brief": "She thinks for a long time. Then she asks when you sail.",
               "text": "She thinks for so long that you suppose she has refused. Then she writes four lines and does not seal them. “I should like to see it,” she says. “I never have. The light.” It is only then that you understand she is asking for a passage.",
               "knows": ["lamps-chose-keepers"],
               "then": {
                 "id": "lamps-vigil",
-                "place": "planier"
+                "place": "planier",
+                "task": "Bring Micaela to the Planier lighthouse."
               }
             }
           ]
@@ -244,12 +271,14 @@
     },
     {
       "id": "lamps-court",
+      "at": "quay",
       "arc": "covered-lamps",
       "step": 5,
       "end": true,
-      "at": "quay",
-      "title": "The Policy, Read Aloud",
-      "who": "The Rota of Genoa, in session",
+      "title": "The Trial",
+      "who": "The court of Genoa",
+      "ask": "The proof is read aloud. The four keepers have come by themselves.",
+      "brief": "They know the names of all who drowned. The rich family’s son listens and smiles.",
       "art": "court",
       "text": [
         "It is read aloud, all of it, in a flat voice, on a hot morning. Four lighthouses. Four sums. The son of Spinadoro listens charmingly. Towards the end he has begun to look like his father.",
@@ -258,10 +287,11 @@
       "choices": [
         {
           "id": "speak",
-          "label": "Speak for the keepers",
-          "stake": "They were paid. Nobody disputes it, least of all they.",
+          "label": "Speak for the four keepers",
+          "stake": "The family falls. The keepers are treated gently.",
           "ends": [
             {
+              "brief": "The family is broken and its ships are sold. The keepers go home, and keep their lights.",
               "text": "The house is broken and its ships are sold. The keepers are sentenced to keep their lights until they die, which is what they had sentenced themselves to already. In the ledger at Barcelona there is now a ninth of October. It says: wind south-west, light; oil, two measures; lit.",
               "standing": 6,
               "ornament": "name-ninth-october",
@@ -273,10 +303,11 @@
         },
         {
           "id": "silent",
-          "label": "Let the court do its work",
-          "stake": "It is a good court. It will be exact.",
+          "label": "Say nothing",
+          "stake": "The family falls. The keepers are punished too.",
           "ends": [
             {
+              "brief": "The family falls. Two of the four towers have new keepers now.",
               "text": "The court is exact. The house falls, and two of the four towers have new keepers by winter, younger men who sleep well. Perpètua Vidal keeps her father’s light herself, and signs the book in her own name. She is always civil to you. She writes every line of the ninth of October in full.",
               "standing": 8,
               "ornament": "name-ninth-october",
@@ -290,12 +321,14 @@
     },
     {
       "id": "lamps-vigil",
+      "at": "sea",
       "arc": "covered-lamps",
       "step": 5,
       "end": true,
-      "at": "sea",
       "title": "The Night of Covered Lamps",
-      "who": "Micaela Zammit, at the rail",
+      "who": "Micaela, at your ship’s rail",
+      "ask": "The four keepers have covered their lights, to say they are sorry.",
+      "brief": "It is dark, as it was that night. She says the names of the eighty-nine who drowned.",
       "art": "vigil",
       "text": [
         "You heave to off Planier. She stands at the rail in a borrowed coat. Barthélemy knows that she is here; they all do. Along the coast, one after another, the lights go down. Not out. Somebody at each of them is holding a cloth before the lamp, and his arms must ache.",
@@ -304,10 +337,11 @@
       "choices": [
         {
           "id": "answer",
-          "label": "Raise your own lantern",
-          "stake": "One of you has to say that it is enough.",
+          "label": "Raise your lantern to end the dark",
+          "stake": "You tell the keepers that it is enough.",
           "ends": [
             {
+              "brief": "For a moment yours is the only light in the world. Then the others come back, one by one.",
               "text": "You raise it. For a moment yours is the only light in the world. Then Planier opens like an eye, and the next, and the next, away down the coast into Spain, further than you would have thought a light could carry. “There it is,” says Micaela Zammit, quite cheerfully. “I said we should see it.”",
               "standing": 3,
               "ornament": "lantern-vigil"
@@ -316,10 +350,11 @@
         },
         {
           "id": "her",
-          "label": "Put the lantern in her hands",
-          "stake": "She may not want it.",
+          "label": "Give the lantern to Micaela",
+          "stake": "She decides when it is enough.",
           "ends": [
             {
+              "brief": "She holds it for a long time. Then she raises it, and the lights come back, one by one.",
               "text": "She holds it for a long time without raising it, and they wait, all of them, all down that coast, with their arms aching. When she lifts it the whole shore answers at once. Later she gives you the lantern back. “You had better keep it,” she says. “I live quite near a lighthouse. I may start going to look.”",
               "standing": 3,
               "ornament": "lantern-vigil"
@@ -330,11 +365,13 @@
     },
     {
       "id": "tunny-1",
+      "at": "quay",
       "arc": "one-night-island",
       "step": 1,
-      "at": "quay",
-      "title": "The Nets of Scopello",
-      "who": "Nunzia Cusenza, rais of the tunny fishery",
+      "title": "The Torn Nets",
+      "who": "Nunzia, head of the fishers of Palermo",
+      "ask": "Her nets came up in rags and there is no fish. Her men blame the Tunisians.",
+      "brief": "She is not sure that they are right. She keeps looking at the end of a rope.",
       "art": "tonnara",
       "text": [
         "There has never been a woman rais before, and there would not be one now if her father had had a son or the fishery had had any luck. Three seasons without tunny. This spring her great net came up in rags.",
@@ -343,8 +380,8 @@
       "choices": [
         {
           "id": "fish",
-          "label": "Land them a catch, so that they can eat while they mend",
-          "stake": "Twenty crates of fresh fish, from a stranger. They will find it hard to thank you.",
+          "label": "Give them fish to eat while they mend",
+          "stake": "They will not forget it. Tunis comes next either way.",
           "pays": {
             "goods": {
               "fresh-fish": 20
@@ -352,16 +389,18 @@
           },
           "ends": [
             {
+              "brief": "They find it hard to thank you. Nunzia gives you a piece of the torn rope.",
               "text": "They find it very hard. An old man manages it on behalf of the rest, looking at your boots. Nunzia cuts off a fathom of the bad rope and gives it to you. “Show that to Hamouda, at Tunis,” she says. “He is rais on the other side. Watch his face for me.”",
               "standing": 1,
               "knows": ["tunny-fed"],
               "then": {
                 "id": "tunny-2",
-                "port": "gn-2470656"
+                "port": "gn-2470656",
+                "task": "Show the rope to the fishers at Tunis."
               },
               "regard": {
                 "tone": "warm",
-                "words": "The tunny men nod to you. For tunny men this is an oration."
+                "words": "The fishers of Palermo nod to you. You fed them when their nets were torn."
               }
             }
           ]
@@ -369,14 +408,16 @@
         {
           "id": "rope",
           "label": "Ask to see the rope",
-          "stake": "The men want somebody to hate, and you are about to take an interest in rope.",
+          "stake": "It may show what tore the nets. Tunis comes next either way.",
           "ends": [
             {
+              "brief": "The rope is not cut. It is soft and brown, as if it had been boiled.",
               "text": "She hands it over. The end is not cut. It is brown and soft, and comes away in the fingers like overdone meat. “I know,” she says, low. “But what would I tell them it was? Go to Tunis. Ask Hamouda, who is rais there, what his looks like.”",
               "knows": ["tunny-rope"],
               "then": {
                 "id": "tunny-2",
-                "port": "gn-2470656"
+                "port": "gn-2470656",
+                "task": "Show the rope to the fishers at Tunis."
               }
             }
           ]
@@ -385,11 +426,13 @@
     },
     {
       "id": "tunny-2",
+      "at": "quay",
       "arc": "one-night-island",
       "step": 2,
-      "at": "quay",
-      "title": "The Rais on the Other Side",
-      "who": "Hamouda ben Aïssa, rais of Sidi Daoud",
+      "title": "The Same Rope",
+      "who": "Hamouda, head of the fishers near Tunis",
+      "ask": "His nets are ruined in the same way. His men blame the Sicilians.",
+      "brief": "His rope looks just like Nunzia’s. “I have never met her,” he says. “Her father and I used to wave.”",
       "art": "tonnara",
       "text": [
         "“The Sicilians,” say the men behind him. Hamouda does not say it. He looks at your fathom of rope, goes into his store, and comes back with a fathom of his own. You could not tell them apart.",
@@ -398,8 +441,8 @@
       "choices": [
         {
           "id": "salt",
-          "label": "Give him salt for what little he has caught",
-          "stake": "Twenty sacks of salt. In Palermo they would call it feeding the enemy.",
+          "label": "Give him salt for his catch",
+          "stake": "He can keep the few fish he has. Malta comes next either way.",
           "pays": {
             "goods": {
               "salt": 20
@@ -407,27 +450,31 @@
           },
           "ends": [
             {
+              "brief": "He writes down the gift with care. Then he tells you of a diver in Malta who was burnt by the sea.",
               "text": "He weighs it, though you said it was a gift, and writes it down as a debt between fisheries. Then he shows you a jar of seawater from the outer net. It is warm. It has been in a cellar for a week. “There is a Maltese who dives,” he says. “He would know. People do not like to ask him.”",
               "standing": 1,
               "knows": ["tunny-salted"],
               "then": {
                 "id": "tunny-3",
-                "port": "gn-2562305"
+                "port": "gn-2562305",
+                "task": "Find the diver at Valletta."
               }
             }
           ]
         },
         {
           "id": "press",
-          "label": "Tell him what they say about him in Palermo",
-          "stake": "It is true, and he may as well hear it from you. The men behind him will hear it too.",
+          "label": "Tell him what they say in Palermo",
+          "stake": "He should know. Malta comes next either way.",
           "ends": [
             {
+              "brief": "“We say the same about them,” he admits. He tells you of a diver in Malta who was burnt by the sea.",
               "text": "He listens to the end. “We say the same,” he admits, “but with better verbs.” Two of the younger men have gone out. He watches the door. “Be quick, captain. Ask the Maltese who dives, at Valletta. Somebody will do something stupid by midsummer, and I should like it not to be mine.”",
               "knows": ["tunny-hurry"],
               "then": {
                 "id": "tunny-3",
-                "port": "gn-2562305"
+                "port": "gn-2562305",
+                "task": "Find the diver at Valletta."
               }
             }
           ]
@@ -436,11 +483,13 @@
     },
     {
       "id": "tunny-3",
+      "at": "quay",
       "arc": "one-night-island",
       "step": 3,
-      "at": "quay",
-      "title": "The Man Who Dives",
-      "who": "Ġwann, who has no eyebrows",
+      "title": "The Diver’s Secret",
+      "who": "Ġwann, a diver",
+      "ask": "He says the sea is boiling south-west of Sicily. Nobody believes him.",
+      "brief": "A rich man, Pallavolta, paid him to keep quiet. Since then he has been buying the ruined fisheries for almost nothing.",
       "art": "tavern",
       "text": [
         "He lost them, he explains, in the sea. People laugh at that, so he has stopped telling it. South-west of Sicily there is a bank at forty fathoms. In April it was at thirty. In May he let himself down on a stone to look, and the water hit him in the face like an oven door.",
@@ -450,7 +499,7 @@
         {
           "id": "naturalist",
           "label": "Let your naturalist question him",
-          "stake": "It could take all night. Ġwann has waited a long time to be believed.",
+          "stake": "You learn what it is before you go there.",
           "needs": {
             "officer": "naturalist"
           },
@@ -459,11 +508,13 @@
           },
           "ends": [
             {
+              "brief": "They talk until dawn. “A mountain is growing under the sea,” says your naturalist.",
               "text": "At dawn they are still at it, with bread for the seabed and wine for the sea. “It is a mountain,” says the naturalist, hoarse with joy. “It is a small mountain, and it is coming up to look.” Ġwann is crying a little. He says it is the onions. There are no onions.",
               "knows": ["tunny-mountain"],
               "then": {
                 "id": "tunny-4",
-                "place": "selinunte"
+                "place": "selinunte",
+                "task": "See for yourself, off Selinunte."
               }
             }
           ]
@@ -471,30 +522,34 @@
         {
           "id": "believe",
           "label": "Tell him you believe him",
-          "stake": "You will have to go and see, now.",
+          "stake": "It means a lot to him. You will go and look.",
           "ends": [
             {
+              "brief": "He looks at you for the joke. There is none, so he draws you a map.",
               "text": "He looks at you carefully for the joke. When he does not find it he draws you the bearings on the table in wine. “Off the old temples,” he says. “Selinunte. Go when it is calm. You will smell it first.”",
               "then": {
                 "id": "tunny-4",
-                "place": "selinunte"
+                "place": "selinunte",
+                "task": "See for yourself, off Selinunte."
               }
             }
           ]
         },
         {
           "id": "fair-price",
-          "label": "Pay him what the news was really worth",
-          "stake": "He was given one coin to forget it. He may be too proud to take more.",
+          "label": "Pay him what his news is worth",
+          "stake": "He was cheated once. You will go and look.",
           "pays": {
             "silverMinor": 400
           },
           "ends": [
             {
+              "brief": "He counts it twice. Then he throws Pallavolta’s coin into the harbour, and draws you a map.",
               "text": "He counts it twice. Then he takes out Pallavolta’s coin, which he has never spent, and drops it into the harbour, and listens to it go. “Off the old temples at Selinunte,” he says. “When it is calm. If your lead comes up warm, captain, do not stay to be polite.”",
               "then": {
                 "id": "tunny-4",
-                "place": "selinunte"
+                "place": "selinunte",
+                "task": "See for yourself, off Selinunte."
               }
             }
           ]
@@ -503,11 +558,13 @@
     },
     {
       "id": "tunny-4",
+      "at": "sea",
       "arc": "one-night-island",
       "step": 4,
-      "at": "sea",
-      "title": "Off the Temples",
-      "who": "The sea, which is the wrong colour",
+      "title": "The Boiling Sea",
+      "who": "Hot green water, and dead fish",
+      "ask": "A volcano is rising under the sea. Nobody cut the nets. Whom do you tell?",
+      "brief": "The big fish swam round the heat. They will be back in a month, but only Pallavolta knows.",
       "art": "boiling-sea",
       "text": [
         "You do smell it first. The water is the green of old bronze and has a skin on it, and dead bream turn over in the swell. Something under the keel growls, stops, and growls again, like a dog that has not made up its mind.",
@@ -516,34 +573,38 @@
       "choices": [
         {
           "id": "both",
-          "label": "Send for both rais, and show them",
-          "stake": "They have each sworn never to sit in a boat with the other. You will be asking them to do it over a volcano.",
+          "label": "Tell both groups of fishers",
+          "stake": "They learn the truth and keep their fisheries.",
           "pays": {
             "hours": 3
           },
           "ends": [
             {
+              "brief": "You write the same letter twice, and make sure that it really is the same.",
               "text": "You write the same letter twice, and take care that it really is the same. It is the shortest you have ever written. “It was the sea. Come and look. Bring no one who shouts.”",
               "knows": ["tunny-chose-both"],
               "then": {
                 "id": "tunny-island",
                 "place": "selinunte",
-                "afterH": 20
+                "afterH": 20,
+                "task": "Meet both groups of fishers off Selinunte."
               }
             }
           ]
         },
         {
           "id": "sell",
-          "label": "Take the news to Pallavolta, and a share",
-          "stake": "He will pay for your silence. Two fisheries will be his by autumn.",
+          "label": "Tell only Pallavolta, for a share",
+          "stake": "He pays for your silence. The fishers lose everything.",
           "ends": [
             {
+              "brief": "It is good business, and you did find it yourself. You do not talk about it at supper.",
               "text": "It is a perfectly good piece of business, and you did find it out yourself. The growling follows you for some miles. It is probably only the ballast.",
               "knows": ["tunny-chose-sell"],
               "then": {
                 "id": "tunny-lease",
-                "port": "gn-2523920"
+                "port": "gn-2523920",
+                "task": "Pallavolta will pay you at Palermo."
               }
             }
           ]
@@ -552,12 +613,14 @@
     },
     {
       "id": "tunny-lease",
+      "at": "quay",
       "arc": "one-night-island",
       "step": 5,
       "end": true,
-      "at": "quay",
-      "title": "Forty Fathoms, Freehold",
-      "who": "Signor Pallavolta, with a pen",
+      "title": "Pallavolta’s Contract",
+      "who": "Signor Pallavolta",
+      "ask": "He now owns the fisheries on both coasts. He asks you to sign as a witness.",
+      "brief": "Through the window you see Nunzia selling her father’s boats.",
       "art": "sealed-offer",
       "text": [
         "The leases are on the table, his on both shores. He is delighted with you. He has a place for you to sign, as a witness, and a purse beside it so that you will not have to reach.",
@@ -566,10 +629,11 @@
       "choices": [
         {
           "id": "sign",
-          "label": "Sign, and take the purse",
-          "stake": "It was agreed. Nobody has lied to you.",
+          "label": "Sign, and take the silver",
+          "stake": "The fishers lose their boats and their work.",
           "ends": [
             {
+              "brief": "You sign. The fish come back in a month, as he knew they would, and now they are his.",
               "text": "You sign. The tunny come back in a month, as they were always going to, and they are the best in twenty years. Pallavolta sends you a salted belly of it every spring, with his compliments. It is excellent. You have never yet finished one.",
               "gives": {
                 "silverMinor": 2200
@@ -578,23 +642,24 @@
               "ornament": "name-freehold",
               "regard": {
                 "tone": "cold",
-                "words": "The tunny men look at your boots, and then at the place where you are standing, as though you had already left it."
+                "words": "The fishers of Palermo turn away from you. You signed Pallavolta’s contract."
               }
             }
           ]
         },
         {
           "id": "spill",
-          "label": "Upset the ink across all of it",
-          "stake": "There will be no purse, and a Genoese gentleman who remembers you.",
+          "label": "Pour the ink over the contract",
+          "stake": "No silver. The fishers keep their fisheries.",
           "ends": [
             {
+              "brief": "It is a large bottle and goes a long way. By the time new papers are ready, the fish are back.",
               "text": "It is a large inkwell and goes a remarkably long way. By the time he has had it all copied, three fishermen, a priest and a very small mountain have made his secret worthless. Nunzia keeps two of the boats. She has named one of them the Inkwell. She has not asked you why.",
               "standing": 3,
               "ornament": "name-inkwell",
               "regard": {
                 "tone": "warm",
-                "words": "The rais of Scopello lifts one inky finger to you across the harbour."
+                "words": "Nunzia raises an inky finger to you. You saved the fishery of Palermo."
               }
             }
           ]
@@ -603,12 +668,14 @@
     },
     {
       "id": "tunny-island",
+      "at": "sea",
       "arc": "one-night-island",
       "step": 5,
       "end": true,
-      "at": "sea",
-      "title": "The Island That Came to Look",
-      "who": "Two boats, not quite together",
+      "title": "A New Island",
+      "who": "Nunzia and Hamouda, in two boats",
+      "ask": "The volcano has made an island overnight. Both groups of fishers look to you.",
+      "brief": "It is black and warm, and it smokes. Nobody has ever stood on it.",
       "art": "new-island",
       "text": [
         "It came up in the night. It is black, and smokes, and is about the size of a village square, and yesterday it was not there. Nunzia Cusenza has brought four people who do not shout. Hamouda ben Aïssa has brought four more. The two boats lie a cable apart, and between them there is a new piece of the world.",
@@ -617,10 +684,11 @@
       "choices": [
         {
           "id": "ashore",
-          "label": "Row them both in, in your own boat",
-          "stake": "It could change its mind while you are standing on it.",
+          "label": "Take both leaders ashore together",
+          "stake": "Neither of them is first.",
           "ends": [
             {
+              "brief": "They step onto it at the same moment. By winter the island is gone, but they still visit each other.",
               "text": "They step out at the same time; they had plainly each been watching the other’s foot. The ground hums. “Your father used to wave,” says Hamouda. “He said you never caught anything,” says Nunzia, and starts to laugh, and cannot stop, on an island eleven hours old. By spring the sea has taken it back. The two fisheries haul together now, one May at each, and the treaty is a fathom of rope: half his, half hers, spliced.",
               "standing": 5,
               "ornament": "emblem-island"
@@ -629,10 +697,11 @@
         },
         {
           "id": "name",
-          "label": "Ask them what it should be called",
-          "stake": "Wars have been started over less, and over smaller islands.",
+          "label": "Ask them to name it together",
+          "stake": "They must agree on something.",
           "ends": [
             {
+              "brief": "There is a dreadful silence. Then both say the same thing: her father’s name.",
               "text": "There is a dreadful silence. Each waits for the other to be insulting. “Not after a king,” says Nunzia at last. “No,” Hamouda agrees, “it has done nothing to deserve that.” So it never has a name, and by spring it is gone, and four empires that sent ships to claim it find only sea. But the tunny come round it, both sides of it, and both fisheries are there to wave.",
               "standing": 5,
               "ornament": "emblem-island"
@@ -643,11 +712,13 @@
     },
     {
       "id": "paper-1",
+      "at": "quay",
       "arc": "paper-island",
       "step": 1,
-      "at": "quay",
-      "title": "An Island for Sale",
-      "who": "Kyra Zinovia, seller of charts",
+      "title": "An Island That Is Not There",
+      "who": "Zinovia, who sells charts",
+      "ask": "Two charts by enemy map makers show the same false island. She asks why.",
+      "brief": "Three captains went to look for it and found only sea.",
       "art": "chart-table",
       "text": [
         "It is on the best charts, Venetian and Turkish alike: a small island east of nothing much, with an anchorage, a spring and eleven soundings. Kyra Zinovia has sold it to three captains. All three have come back to complain that it is not there.",
@@ -657,34 +728,38 @@
         {
           "id": "buy",
           "label": "Buy both charts",
-          "stake": "They are not cheap, and you already know that one island on them is false.",
+          "stake": "You have them to show. Istanbul comes next either way.",
           "pays": {
             "silverMinor": 500
           },
           "ends": [
             {
+              "brief": "She wraps them face to face. “The Turkish one is from Istanbul,” she says.",
               "text": "She wraps them together, face to face. “The Turkish one is from the shop of Yakub Çelebi, by the arsenal at Istanbul,” she says. “Take him my respects, and ask him where he goes for water.”",
               "knows": ["paper-charts"],
               "then": {
                 "id": "paper-2",
-                "port": "gn-745044"
+                "port": "gn-745044",
+                "task": "Ask the chart maker in Istanbul."
               }
             }
           ]
         },
         {
           "id": "look",
-          "label": "Compare them in the shop, and copy the soundings",
-          "stake": "It takes an hour, on your feet, with Kyra Zinovia breathing through her nose.",
+          "label": "Copy the island in the shop",
+          "stake": "It costs no silver. Istanbul comes next either way.",
           "pays": {
             "hours": 1
           },
           "ends": [
             {
+              "brief": "Everything on the charts is different, except the island. The depths around it match exactly.",
               "text": "The coasts differ, the names differ, the winds have different faces. The eleven soundings are the same, to the fathom. She charges you for the light you stood in, and tells you to try the chart-maker Yakub Çelebi, by the arsenal at Istanbul.",
               "then": {
                 "id": "paper-2",
-                "port": "gn-745044"
+                "port": "gn-745044",
+                "task": "Ask the chart maker in Istanbul."
               }
             }
           ]
@@ -693,11 +768,13 @@
     },
     {
       "id": "paper-2",
+      "at": "quay",
       "arc": "paper-island",
       "step": 2,
-      "at": "quay",
-      "title": "Where Yakub Goes for Water",
-      "who": "Ayşe, daughter of the chart-maker",
+      "title": "The Old Chart Maker",
+      "who": "Ayşe, daughter of Yakub",
+      "ask": "Her father makes her draw the false island, with new numbers every spring.",
+      "brief": "“He is the most exact man alive,” she says, “and I draw a lie for him every year.”",
       "art": "chart-table",
       "text": [
         "Yakub Çelebi is nearly blind, and Ayşe draws the charts now. When she took over the shop he gave her a single rule. She might correct any coast she liked. The small island was to stay, and its soundings were to be changed each spring, to the numbers he would give her.",
@@ -706,30 +783,34 @@
       "choices": [
         {
           "id": "numbers",
-          "label": "Ask her for every year’s numbers",
-          "stake": "She is not certain that they are hers to give.",
+          "label": "Ask for all the old numbers",
+          "stake": "They may mean something. Venice comes next either way.",
           "ends": [
             {
+              "brief": "She writes them from memory: twenty-nine springs, eleven numbers each.",
               "text": "She writes them from memory: twenty-nine springs, eleven numbers in each. In the next room an old man has stopped moving about. “The Venetian ones change too,” she says softly. “In the autumn. I look forward to it. There is an engraver called Zen.”",
               "knows": ["paper-numbers"],
               "then": {
                 "id": "paper-3",
-                "port": "gn-3164603"
+                "port": "gn-3164603",
+                "task": "Ask the engraver in Venice."
               }
             }
           ]
         },
         {
           "id": "yakub",
-          "label": "Describe the Venetian chart to the old man",
-          "stake": "You are not sure what you will be telling him.",
+          "label": "Read the Venetian numbers to him",
+          "stake": "You will see what he does. Venice comes next either way.",
           "ends": [
             {
+              "brief": "He listens with his eyes shut, and smiles. “She is well, then,” he says.",
               "text": "You read him this autumn’s eleven soundings. He listens with his whole face. At the seventh he laughs aloud; at the last he turns his head away. “The engraving is good?” he asks after a time. “Zen’s hand is still steady?” You say that it is. “Good,” he says. “Good. Mine has gone.”",
               "knows": ["paper-yakub"],
               "then": {
                 "id": "paper-3",
-                "port": "gn-3164603"
+                "port": "gn-3164603",
+                "task": "Ask the engraver in Venice."
               }
             }
           ]
@@ -738,11 +819,13 @@
     },
     {
       "id": "paper-3",
+      "at": "quay",
       "arc": "paper-island",
       "step": 3,
-      "at": "quay",
-      "title": "The Engraver’s Error",
-      "who": "Donata Zen, engraver of charts",
+      "title": "The Engraver in Venice",
+      "who": "Donata Zen, who makes the other chart",
+      "ask": "She says she only copied the island. She is hiding something.",
+      "brief": "She looks at your numbers, and then at the door.",
       "art": "engraver",
       "text": [
         "Zen is a woman of sixty with copper dust in the creases of her hands. The house prints her charts as the work of her late brother, which saves explaining. She looks at your eleven numbers and then at the door.",
@@ -751,46 +834,52 @@
       "choices": [
         {
           "id": "candia",
-          "label": "Ask her how one gets a Turkish chart in wartime",
-          "stake": "It was treason. It may still be.",
+          "label": "Ask how she got a Turkish chart in wartime",
+          "stake": "She may tell you how it began. Heraklion comes next either way.",
           "ends": [
             {
+              "brief": "“When one is twenty-five,” she says, “one meets people at a siege.” She means the siege of Heraklion.",
               "text": "“One is twenty-five,” says Donata Zen, “and drawing the walls of Candia from the inside, for the Republic. And someone is drawing them from the outside. And in a truce, to bury people, one is asked to compare.” She blows the dust off the plate. “Go to Candia. Look at the seaward bastion, on the inner face. I should like to know if it is still there.”",
               "then": {
                 "id": "paper-4",
-                "port": "gn-261745"
+                "port": "gn-261745",
+                "task": "Look at the old walls of Heraklion."
               }
             }
           ]
         },
         {
           "id": "regards",
-          "label": "Tell her that Yakub Çelebi’s hand has gone",
-          "stake": "You are speaking his name in a city that pays for names.",
+          "label": "Tell her that Yakub is going blind",
+          "stake": "It is sad news. Heraklion comes next either way.",
           "ends": [
             {
+              "brief": "“Since when?” she says, and then she stops. “We met at the siege of Heraklion.”",
               "text": "The burin stops. “Since when?” she says, and then, “No. I knew. The spring numbers have been a young person’s for six years. She makes her sevens kindly.” She wipes the plate for some time, though it is clean. “Go to Candia,” she says. “The seaward bastion, on the inner face. One of us ought to go and look, and I am watched.”",
               "then": {
                 "id": "paper-4",
-                "port": "gn-261745"
+                "port": "gn-261745",
+                "task": "Look at the old walls of Heraklion."
               }
             }
           ]
         },
         {
           "id": "cartographer",
-          "label": "Let your cartographer read the soundings",
-          "stake": "Your cartographer went quiet some time ago, and is counting on both hands.",
+          "label": "Let your cartographer read the numbers",
+          "stake": "You learn the secret early. Heraklion comes next either way.",
           "needs": {
             "officer": "cartographer"
           },
           "ends": [
             {
+              "brief": "“They are not depths,” says your cartographer. “They are letters. Love letters.”",
               "text": "“They are not depths,” says your cartographer. “They are letters. This one is about a cat.” Donata Zen puts down her burin. Nobody says anything. “It was a very good cat,” she says finally. “You had better go to Candia. The seaward bastion, on the inner face. Then you will have the beginning.”",
               "knows": ["paper-read"],
               "then": {
                 "id": "paper-4",
-                "port": "gn-261745"
+                "port": "gn-261745",
+                "task": "Look at the old walls of Heraklion."
               }
             }
           ]
@@ -799,11 +888,13 @@
     },
     {
       "id": "paper-4",
+      "at": "quay",
       "arc": "paper-island",
       "step": 4,
-      "at": "quay",
-      "title": "The Seaward Bastion",
-      "who": "Two sets of initials, and a clerk",
+      "title": "The Secret of the Island",
+      "who": "An official who has followed you",
+      "ask": "The island is a code: two old lovers write to each other in chart numbers. He wants the truth.",
+      "brief": "Yakub and Donata met on two sides of a siege. Their countries are enemies, so they could not write openly.",
       "art": "bastion",
       "text": [
         "It is still there, low down, out of the weather: a small island cut in the stone, with a spring and an anchorage. Two hands made it, one from each side of a siege that lasted twenty-one years. Under it, in two alphabets, is the same date.",
@@ -812,34 +903,38 @@
       "choices": [
         {
           "id": "explain",
-          "label": "Explain it to him",
-          "stake": "The charts will be corrected, and ships will be the safer for it. The letters will stop.",
+          "label": "Tell him the truth",
+          "stake": "He pays you. The charts are corrected, and the letters stop.",
           "ends": [
             {
+              "brief": "He writes it all down, and for a moment he does not close the book.",
               "text": "He writes it all down, and at the end does not close the book. “It is a hazard to navigation,” he says. He seems to be asking you. Then he closes it.",
               "knows": ["paper-chose-explain"],
               "then": {
                 "id": "paper-corrected",
-                "port": "gn-3164603"
+                "port": "gn-3164603",
+                "task": "Your reward is in Venice."
               }
             }
           ]
         },
         {
           "id": "meet",
-          "label": "Tell him it is a printer’s error, and write two letters",
-          "stake": "He will not believe you. An old man who cannot see and a woman whom the Republic watches will have to cross a sea.",
+          "label": "Lie to him, and bring them together",
+          "stake": "They can meet at last. He does not believe you.",
           "pays": {
             "standing": -2
           },
           "ends": [
             {
+              "brief": "“A printer’s mistake,” he repeats, and looks at the wall. Then he goes home.",
               "text": "“A printer’s error,” he repeats, and looks at the wall for a while. “They do occur.” He writes that down instead. Your two letters are not in cipher. They give a date, and a position everybody has on the chart, off Delos, where there is nothing at all.",
               "knows": ["paper-chose-meet"],
               "then": {
                 "id": "paper-meeting",
                 "place": "delos",
-                "afterH": 20
+                "afterH": 20,
+                "task": "Bring Yakub and Donata together off Delos."
               }
             }
           ]
@@ -848,12 +943,14 @@
     },
     {
       "id": "paper-corrected",
+      "at": "quay",
       "arc": "paper-island",
       "step": 5,
       "end": true,
-      "at": "quay",
-      "title": "A Corrected Edition",
-      "who": "Donata Zen, with a clean plate",
+      "title": "The Corrected Chart",
+      "who": "Donata Zen",
+      "ask": "The island is gone from the charts, and so are the letters. She has your reward.",
+      "brief": "Where the island was, she has drawn a beautiful compass rose.",
       "art": "engraver",
       "text": [
         "The new edition is accurate. Where the island was there is now a very handsome compass rose, and she has engraved it so well that nobody asks what it is covering.",
@@ -863,9 +960,10 @@
         {
           "id": "take",
           "label": "Take the reward",
-          "stake": "It is yours. Ships will be the safer.",
+          "stake": "You are paid for the truth.",
           "ends": [
             {
+              "brief": "She counts it into your hand. “You were right, of course,” she says.",
               "text": "She counts it into your hand. “You were right, of course,” she says. “It was a hazard.” The spring charts from Istanbul are accurate as well. In the empty place Ayşe has drawn a small cat, asleep. It is not to scale.",
               "gives": {
                 "silverMinor": 1600
@@ -876,10 +974,11 @@
         },
         {
           "id": "last-letter",
-          "label": "Offer to carry one last letter, in plain words",
-          "stake": "You are the reason that it has to be the last.",
+          "label": "Carry one last letter for her",
+          "stake": "No silver. Yakub hears from her once more.",
           "ends": [
             {
+              "brief": "She does not forgive you, but she takes out a sheet of paper.",
               "text": "She does not forgive you, and does not pretend to, and takes three days over the letter. Ayşe reads it to him in the back of the shop. You wait outside. After a while you hear him say, with great exactness, “Again.”",
               "standing": 1,
               "ornament": "emblem-rose"
@@ -890,12 +989,14 @@
     },
     {
       "id": "paper-meeting",
+      "at": "sea",
       "arc": "paper-island",
       "step": 5,
       "end": true,
-      "at": "sea",
-      "title": "The Paper Island",
-      "who": "Two boats at an empty position",
+      "title": "Two Boats Meet",
+      "who": "Yakub and Donata",
+      "ask": "They have written for twenty-nine years. Now neither knows what to say.",
+      "brief": "The boats touch, on a calm sea, where the island should have been.",
       "art": "two-boats",
       "text": [
         "There is nothing here. It is the calmest morning of the year. A caïque comes up out of the east with Ayşe at the helm, and an old man in the bow, very upright, holding his hat. A trabaccolo comes out of the west. Donata Zen has dressed as if for a siege.",
@@ -904,10 +1005,11 @@
       "choices": [
         {
           "id": "sound",
-          "label": "Heave the lead, and call the depth",
-          "stake": "Somebody ought to begin.",
+          "label": "Call out a depth, to help them begin",
+          "stake": "It is how they always wrote.",
           "ends": [
             {
+              "brief": "“Seven fathoms!” sings your sailor. Yakub laughs. “Eight,” says Donata.",
               "text": "“By the mark, seven!” sings your leadsman, though there are ninety fathoms if there is one; he is a man of feeling. “Sand,” says Yakub Çelebi. “And a good spring,” says Donata Zen, “a little way up the hill.” He puts out his hand towards the voice. You take your ship a mile off and leave them to go ashore.",
               "standing": 2,
               "ornament": "figurehead-siren"
@@ -916,10 +1018,11 @@
         },
         {
           "id": "withdraw",
-          "label": "Take your ship off, and look the other way",
-          "stake": "You will never know what they said.",
+          "label": "Sail away and leave them alone",
+          "stake": "It is their moment.",
           "ends": [
             {
+              "brief": "You never learn what they said. They are still talking when you lose sight of them.",
               "text": "You put a mile of water between you and them, and the whole crew finds things to do on the other side. The boats lie together until evening. Every chart printed since, on either shore, has the island on it, with the same eleven soundings. They do not change any more. Kyra Zinovia still sells it. “It is there,” she tells the ones who come back. “You went on the wrong day.”",
               "standing": 2,
               "ornament": "figurehead-siren"

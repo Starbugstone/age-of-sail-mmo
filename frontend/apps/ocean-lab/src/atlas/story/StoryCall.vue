@@ -8,7 +8,7 @@ import type { Call } from './useStories';
 const props = defineProps<{ call: Call }>();
 const emit = defineEmits<{ open: [call: Call] }>();
 const act = computed(
-  () => ({ meet: 'Hear them out', sail: 'Steer for it', sight: 'Look around', greeting: '' })[props.call.kind],
+  () => ({ meet: 'What is it?', sail: 'Sail there', sight: 'Look around', greeting: '' })[props.call.kind],
 );
 const line = computed(() => (props.call.rangeM === undefined ? props.call.line : portRange(props.call.rangeM)));
 </script>
@@ -75,7 +75,7 @@ const line = computed(() => (props.call.rangeM === undefined ? props.call.line :
 .greeting .words {
   max-width: 34em;
   padding-right: 0.5em;
-  font: italic 15px/1.35 var(--m-serif, Georgia, serif);
+  font-size: 15px;
 }
 strong {
   color: #5f2413;
@@ -105,7 +105,7 @@ button:disabled {
   .call {
     gap: 0.5em;
     padding: 5px 6px 5px 9px;
-    font-size: 13px;
+    font-size: 14px;
   }
   .call:not(.greeting) strong {
     font-size: 15px;

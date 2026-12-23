@@ -69,7 +69,7 @@ describe('the stories in words and pictures', () => {
       until: noon + 3 * 86_400_000,
       missed: null,
     };
-    expect(whither(thread, noon)).toBe('At Barcelona · 3 days left');
+    expect(whither(thread, noon)).toBe('At Barcelona · 3 real days left');
     expect(whither({ ...thread, until: noon - 1 }, noon)).toBe('At Barcelona · too late');
   });
   it('name the officer who can do it, or say why nobody can', () => {
