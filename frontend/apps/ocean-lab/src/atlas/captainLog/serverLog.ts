@@ -1,3 +1,4 @@
+import type { Company } from '../company/companyRules';
 import type { SoloStore } from '../soloStore';
 import { emptyLog, entryKey, type Counters, type EntryKind, type LogEntry, type LogState } from './logRules';
 
@@ -62,7 +63,13 @@ let reader: ((news: LogNews) => void) | undefined;
 export function readNews(next: typeof reader) {
   reader = next;
 }
-/** Every answer of the game's server passes here: an action that changed the log says how. */
+let companyReader: ((company: Company) => void) | undefined;
+export function readCompanyNews(next: typeof companyReader) {
+  companyReader = next;
+}
+/** Every answer of the game's server passes here: an action that changed the log or the officers says how. */
 export function passNews(reply: unknown) {
-  if (reply && typeof reply === 'object' && 'log' in reply) reader?.(reply.log as LogNews);
+  if (!reply || typeof reply !== 'object') return;
+  if ('log' in reply) reader?.(reply.log as LogNews);
+  if ('company' in reply) companyReader?.(reply.company as Company);
 }

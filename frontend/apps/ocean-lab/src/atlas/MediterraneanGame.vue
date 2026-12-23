@@ -75,6 +75,10 @@ import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import LogMoment from './captainLog/LogMoment.vue';
+import type { LogPage } from './captainLog/logPages';
+import { useCompany } from './company/useCompany';
+import { mayChoose, spaceKg } from './company/companyRules';
+import TavernTable from './company/TavernTable.vue';
 import { coordinates, draw, prepareChart, type Town } from './chart';
 import { distance } from './geography';
 import { loadLater } from './later';
@@ -335,8 +339,27 @@ const captainLog = useCaptainLog({
   docked,
 });
 const { log: logged, goal: quest, news: logNews, loaded: logLoaded, failure: logFailure } = captainLog;
+const wardroom = useCompany({
+  online: services,
+  store,
+  ship,
+  docked,
+  log: logged,
+  logLoaded,
+  tell: captainLog.tell,
+});
+const { company } = wardroom;
+watch(company, (next) => game?.company(next));
+/** What wants the captain in the wardroom. */
+const officersNote = computed(() => {
+  const { unpaid, crew } = company.value;
+  if (unpaid) return 'Unpaid';
+  return crew.some((id) => mayChoose(company.value, id)) ? 'A speciality to choose' : '';
+});
 const logOpen = ref(false);
-function openLog() {
+const logPage = ref<LogPage>();
+function openLog(page?: LogPage) {
+  logPage.value = page;
   game?.steer(0);
   if (menu.value) closeMenu();
   logOpen.value = true;
@@ -513,6 +536,7 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
       game.moor();
       helmMinimized.value = false;
       docked.value = place;
+      wardroom.arrived(place, game.utcNow());
       purseOnArrival = purse.minor.value;
       banner.value?.announce(portAnnouncement(place, ship.value.seaBasin));
     } catch (e) {
@@ -648,10 +672,12 @@ function key(e: KeyboardEvent) {
       : pressed(e, 'KeyB')
         ? openBook
         : pressed(e, 'KeyL')
-          ? openLog
-          : pressed(e, 'KeyN') && !docked.value
-            ? () => selectShip(null)
-            : undefined;
+          ? () => openLog()
+          : pressed(e, 'KeyP')
+            ? () => openLog('Wardroom')
+            : pressed(e, 'KeyN') && !docked.value
+              ? () => selectShip(null)
+              : undefined;
     if (open) {
       e.preventDefault();
       open();
@@ -844,6 +870,7 @@ onMounted(async () => {
       online && !guest,
       capturing ? captureShot(params, online) : null,
     );
+    game.company(company.value);
     void outfit.then(dress);
     canvas.focus();
   } catch (e) {
@@ -913,7 +940,10 @@ onBeforeUnmount(() => {
       @mute="changeSound({ muted: !sound.muted })"
     >
       <template #goal>
-        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog" />
+        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog()" />
+      </template>
+      <template #table>
+        <TavernTable :company="company" :port="ashore.town.id" @talk="openLog('Wardroom')" />
       </template>
     </ShoreVisit>
     <template v-else-if="!chart && !hide">
@@ -1005,11 +1035,13 @@ onBeforeUnmount(() => {
           :pirates="pirates"
           :moves="pending.length"
           :ships-label="shipsLabel"
+          :officers="officersNote"
           @menu="instruments?.openSettings()"
           @cargo="openInventory"
           @ships="selectShip(null)"
           @book="openBook"
-          @log="openLog"
+          @log="openLog()"
+          @officers="openLog('Wardroom')"
         />
         <section v-show="compact ? menu : seaNotes" class="location plaque">
           <template v-if="compact">
@@ -1021,7 +1053,10 @@ onBeforeUnmount(() => {
             <button aria-haspopup="dialog" data-testid="open-book" @click="openBook">
               Market book<template v-if="pending.length"> · {{ pending.length }} new</template>
             </button>
-            <button aria-haspopup="dialog" @click="openLog">Captain’s log</button>
+            <button aria-haspopup="dialog" @click="openLog()">Captain’s log</button>
+            <button aria-haspopup="dialog" @click="openLog('Wardroom')">
+              Officers<template v-if="officersNote"> · {{ officersNote }}</template>
+            </button>
             <template v-if="!docked && !ship.anchored">
               <button @click="plotBank">Fishing ground · {{ range(ship.bank.range) }}</button>
               <button v-if="ship.offshoreBank.id !== ship.bank.id" @click="plotOffshore">
@@ -1100,7 +1135,7 @@ onBeforeUnmount(() => {
             :log="logged"
             :ship="ship"
             :compact="compact"
-            @open="openLog"
+            @open="openLog()"
             @course="plot"
           />
         </div>
@@ -1174,6 +1209,7 @@ onBeforeUnmount(() => {
       <SeaInventory
         v-if="inventoryOpen"
         :refits="ship?.refits ?? []"
+        :berth-kg="spaceKg(company)"
         :condition="ship?.condition"
         :online="services"
         :store="store"
@@ -1501,6 +1537,11 @@ onBeforeUnmount(() => {
       :name="identity?.kind === 'captain' ? identity.displayName : undefined"
       :loaded="logLoaded"
       :failure="logFailure"
+      :wardroom="wardroom"
+      :port="quayTown"
+      :shared-guest="guest && online"
+      :page="logPage"
+      @order="wardroom.order"
       @close="logOpen = false"
       @choose="captainLog.choose"
       @course="sailFor"

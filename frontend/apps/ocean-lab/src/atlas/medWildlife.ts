@@ -20,6 +20,8 @@ const speciesMap = new Map<string, WildlifeSpeciesDefinition>(
 
 const CELL_M = 2400;
 const ZONE_M = 9600;
+/** Nobody knows a creature from beyond the cells searched around the ship. */
+const farthestM = 2600;
 const CELL_WINDOW_SEC = 900;
 const ZONE_WINDOW_SEC = 1800;
 
@@ -83,11 +85,13 @@ export function mediterraneanWildlifeEvents(
   origin: Vec2,
   utcSec: number,
   cond: WildlifeConditions,
+  /** How far a naturalist sees, in percent of the usual distance. */
+  percent = 100,
 ): WildlifeEvent[] {
   if (cond.seaState === 'storm') return [];
   const events: WildlifeEvent[] = [];
   const ms = Math.floor(utcSec * 1000);
-  const visScale = Math.min(1, cond.visibilityM / weatherDefaults.presets.calm.visibilityM);
+  const visScale = (Math.min(1, cond.visibilityM / weatherDefaults.presets.calm.visibilityM) * percent) / 100;
 
   // 1. Honest fishing-ground tuna boils (active iff feedingBout(ground, ms) is true).
   const tunaDef = speciesAllows('bluefin-tuna', cond);
@@ -95,7 +99,7 @@ export function mediterraneanWildlifeEvents(
     const boutWin = Math.floor(utcSec / 900);
     for (const g of offshoreGrounds(ms)) {
       if (g.cueSpeciesId !== 'bluefin-tuna') continue;
-      if (distanceToGround(g, shipPos) > g.radiusM + 1800) continue;
+      if (distanceToGround(g, shipPos) > g.radiusM + farthestM) continue;
       if (!feedingBout(g, ms)) continue;
       // Fixed feeding sites from the middle out to both ends of a long lane.
       // Passing ships only affect visibility. Motion adds the same slow drift for everyone.
@@ -276,6 +280,7 @@ export function createSeaSightings(initial: readonly SeaSighting[] = []) {
       shipHeadingRad: number,
       origin: Vec2,
       utcSec: number,
+      percent = 100,
     ): { notice: WildlifeNotice | null; changed: boolean } {
       const nowMs = Math.floor(utcSec * 1000);
       let changed = false;
@@ -286,7 +291,7 @@ export function createSeaSightings(initial: readonly SeaSighting[] = []) {
         const wx = pos.x + origin.x;
         const wz = pos.z + origin.z;
         const dist = Math.hypot(wx - shipWorldPos.x, wz - shipWorldPos.z);
-        if (dist > Math.min(def.sightingRadiusM, 1800)) continue;
+        if (dist > Math.min((Math.min(def.sightingRadiusM, 1800) * percent) / 100, farthestM)) continue;
         if (!seenKeys.has(e.key)) {
           seenKeys.add(e.key);
           const prev = log.get(e.speciesId);

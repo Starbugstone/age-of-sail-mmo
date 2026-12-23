@@ -2,6 +2,7 @@ import { newId, type DuelOrder, type KrakenOrder } from '@aos/net-sync';
 import { apiRequest } from '../apiRequest';
 import type { Board, Manifest, Offer, Order, Receipt } from './markets';
 import { passNews } from './captainLog/serverLog';
+import type { CompanyOrder } from './company/soloCompany';
 import type { SignalOrder } from './factions';
 import type { ProvisionOrder } from './outpostStores';
 import type { RepairOrder } from './repairs';
@@ -58,6 +59,7 @@ type Outgoing =
   | DuelOrder
   | NoteOrder
   | { commandId: string; epoch: number; action: 'pay' | 'refuse'; targetId: number; issuedMs: number }
+  | ({ commandId: string; epoch: number } & CompanyOrder)
   | { commandId: string; epoch: number; amountMinor: number };
 
 export async function read<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch) {

@@ -15,7 +15,7 @@ export const soloBookKey = 'maestrale.mediterranean.market-book.v1';
 const keep = 300;
 const home = 'gn-3164603'; // Venice, where a solo voyage begins.
 
-type Source = 'docked' | 'hail' | 'seeded';
+type Source = 'docked' | 'hail' | 'letter' | 'seeded';
 type Sighting = { observedAt: number; source: Source; sourceRef: string | null } & Pick<Board, 'lines' | 'stock'>;
 type Pages = Record<string, Sighting>;
 export type Learned = 'new' | 'newer' | 'known';
@@ -87,7 +87,7 @@ function write(store: SoloStore, pages: Pages) {
 export function learnPrices(
   store: SoloStore,
   port: string,
-  source: 'docked' | 'hail',
+  source: 'docked' | 'hail' | 'letter',
   observedAt: number,
   now = observedAt,
   from: string | null = null,

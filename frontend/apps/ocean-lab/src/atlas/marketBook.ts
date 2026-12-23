@@ -30,6 +30,7 @@ export function sourceText(source: string, ref?: string | null) {
   if (source === 'docked') return 'seen in port';
   if (source === 'seeded') return 'from your first charts';
   if (source === 'rumour') return 'tavern rumour';
+  if (source === 'letter') return 'from your supercargo’s letters';
   return ref ? 'from ' + ref : source === 'hail' ? 'from a passing ship' : 'from an ally';
 }
 

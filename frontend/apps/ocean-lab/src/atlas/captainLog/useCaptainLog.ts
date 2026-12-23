@@ -131,6 +131,8 @@ export function useCaptainLog(o: {
       looking = false;
       return wanted;
     },
+    /** News from elsewhere waits its turn with the log's own. */
+    tell: (more: readonly Moment[]) => (news.value = [...news.value, ...more]),
     told: () => (news.value = news.value.slice(1)),
     choose(id: string) {
       chosen.value = id;
