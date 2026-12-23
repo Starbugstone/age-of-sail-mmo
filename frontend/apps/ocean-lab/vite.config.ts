@@ -123,6 +123,18 @@ const preloadGame: Plugin = {
   },
 };
 
+/** The empty landings of the atlas, apart from the towns. Only the opened chart shows them, so the start leaves them out. */
+const shoreSites: Plugin = {
+  name: 'shore-sites',
+  resolveId: (id) => (id === 'virtual:shore-sites' ? '\0' + id : undefined),
+  load(id) {
+    if (id !== '\0virtual:shore-sites') return;
+    const atlas = new URL('../../../shared/data/world/mediterranean/atlas.json', import.meta.url);
+    const { sites } = JSON.parse(readFileSync(atlas, 'utf8')) as { sites: unknown };
+    return `export const sites = ${JSON.stringify(sites)};`;
+  },
+};
+
 /** Models shrink to about a third. `unpack` in @aos/contracts opens them. */
 function packModels(): Plugin {
   let folder = '';
@@ -161,6 +173,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
     base: './',
     plugins: [
       vue(),
+      shoreSites,
       mode !== 'fixtures' && [preloadGame, packModels()],
       mode === 'fixtures' && {
         name: 'laboratory-fixture',

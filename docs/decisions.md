@@ -812,6 +812,10 @@ One script held the whole game, so a player waited for the chart, the market and
 
 When neither a softer picture nor a simpler preset lets a machine keep up, automatic graphics [hold an even 30 frames a second](client.md#frame-pacing). The cost is that a machine able to reach 45 shows 30. The maintainer asked for motion that looks fluid, and an uneven rate shows as judder in every swell. The pace is only held where the display can show it: a 40 to 50 Hz display has no even step near 30, so there the machine keeps its own rate.
 
+## 2026-12-23 · The chart is engraved in code
+
+The maintainer asked for "the actual map", stunning and fluid. A painted picture of the sea would blur on the way in and cost megabytes, so a worker engraves each view from the coast, relief and depths the game already ships: no new download, and the ink stays fine at every scale. We chose whole sheets with a margin over map tiles. Lines at exactly the screen's scale look cut rather than resampled, and a coarse sheet of the whole sea underneath covers the one weakness, a pan faster than the worker.
+
 ## 2026-12-23 · Harbours mirror the frame already drawn
 
 The maintainer asked for harbours that calm as you approach and mirror the town, without a slower frame. A second drawing of the coast gave High a dim, coarse reflection and was out of reach for Medium and Low. Copying the frame once and reading it along the reflected ray costs one copy and three texture reads where the water is still. High uses it. It works on Medium and Low too, but the water as a whole was over its frame budget on integrated graphics, so it is switched off there. The cost is accuracy: only what is on screen can be mirrored, and ships between the player and the shore are mirrored too far away. The shelter that calms the water is shared by the drawn waves and the hulls that ride them, and by nothing the server or the sailing model reads.
