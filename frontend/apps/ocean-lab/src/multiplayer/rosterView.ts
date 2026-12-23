@@ -69,3 +69,13 @@ export function quantizedOpacity(opacity: number): number {
   if (opacity >= 1) return 1;
   return Math.round(opacity * 20) / 20;
 }
+
+const DISTANT_M = 700;
+const LAB_LENS = Math.tan(0.4);
+/**
+ * Whether a ship is moved this frame. A distant hull moves less than a pixel between frames, so one
+ * in three takes its turn. `fov` counts because a spyglass brings a far ship near.
+ */
+export function takesTurn(actorId: number, frame: number, rangeM: number, fov: number) {
+  return (rangeM * Math.tan(fov / 2)) / LAB_LENS < DISTANT_M || (frame + Math.abs(actorId)) % 3 === 0;
+}

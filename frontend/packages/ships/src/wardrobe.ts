@@ -1,3 +1,4 @@
+import { unpack } from '@aos/contracts';
 import { joint } from './figure';
 import type { Outfit } from './crewCast';
 
@@ -44,7 +45,7 @@ export function loadWardrobe(url: string): Promise<Wardrobe> {
   if (!wardrobe) {
     wardrobe = fetch(url).then(async (response) => {
       if (!response.ok) throw new Error(`Crew wardrobe: HTTP ${response.status}`);
-      return readWardrobe(await response.arrayBuffer());
+      return readWardrobe(await unpack(await response.arrayBuffer()));
     });
     wardrobe.catch(() => cache.delete(url));
     cache.set(url, wardrobe);

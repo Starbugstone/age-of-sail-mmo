@@ -48,11 +48,12 @@ import { berth } from '../port/paths';
 const loadShore = () => import('./ShoreVisit.vue');
 const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
+const WorldAtlas = defineAsyncComponent(() => import('./WorldAtlas.vue'));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
 import { maxHull } from './repairs';
 import { canvasToWorld } from '@aos/ui';
-import { sail, type Reading } from './sailing';
+import type { sail, Reading } from './sailing';
 import { useSound } from './useSound';
 import { tradeSoundKey } from './tradeSound';
 import { catchLabel } from './fishCatch';
@@ -64,11 +65,11 @@ import SailingInstruments from './SailingInstruments.vue';
 import MobileTools from './MobileTools.vue';
 import SeaToolbar from './SeaToolbar.vue';
 import TownPin from './TownPin.vue';
-import { coordinates, draw, type Town } from './chart';
+import { coordinates, draw, prepareChart, type Town } from './chart';
 import { distance } from './geography';
+import { loadLater } from './later';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
-import WorldAtlas from './WorldAtlas.vue';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
 import {
   awaySummary,
@@ -343,6 +344,14 @@ const { demand, safe, notice: tollNotice, sending, failure } = toll;
 const reputation = useFactionStanding(services, store);
 watch(ship, reputation.load, { once: true });
 watch(ship, () => void purse.check(), { once: true });
+watch(
+  () => ship.value?.ready || undefined,
+  () =>
+    void loadLater()
+      .then(() => prepareChart(ship.value?.pos))
+      .catch(() => undefined),
+  { once: true },
+);
 // Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.
 watch([tollNotice, () => kraken.battle.value?.result, () => docked.value?.id], () => purse.refresh(1500));
 const challenger = computed(() => {
@@ -407,12 +416,6 @@ async function leaveShore(chartAt?: Town) {
   else await veil.across(board);
   if (chartAt) compareCourse(chartAt.id);
 }
-// The town's code is in hand before the ship can dock.
-const landfall = watch(ship, (now) => {
-  if (!now?.ready || now.range > 4000) return;
-  void loadShore().catch(() => undefined);
-  landfall.stop();
-});
 function undock() {
   docked.value = undefined;
   provisions.value = false;
@@ -506,7 +509,7 @@ watch(ship, (now, old) => {
     dockError.value = 'Mooring ended. Check your position and dock again.';
   }
 });
-const atlas = ref<InstanceType<typeof WorldAtlas>>();
+const atlas = ref<{ back(): boolean }>();
 function toggleChart() {
   if (!ship.value?.ready || ashore.value || docking.value || windowOpen.value) return;
   menu.value = false;
@@ -721,6 +724,9 @@ onMounted(async () => {
   }
   try {
     const outfit = appearance(services, store).catch(() => starterLook);
+    const { sail } = await import('./sailing').catch((cause: unknown) => {
+      throw new Error('Part of the game could not be downloaded. Check the connection and reload.', { cause });
+    });
     game = await sail(
       canvas,
       online,

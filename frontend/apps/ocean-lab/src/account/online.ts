@@ -114,8 +114,11 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
   const host = page.document.createElement('div');
   host.id = 'account';
   const hud = page.document.getElementById('hud');
-  if (hud) hud.before(host);
-  else page.document.body.append(host);
+  if (hud) {
+    // The front door takes over from the splash screen.
+    hud.replaceChildren();
+    hud.before(host);
+  } else page.document.body.append(host);
   createApp(AccountGate, { session }).mount(host);
 
   const world = (identity: OnlineWorld['account']['identity']): OnlineWorld => ({ account: { session, identity } });

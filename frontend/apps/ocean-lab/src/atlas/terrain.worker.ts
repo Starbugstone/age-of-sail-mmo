@@ -9,6 +9,7 @@ import { relief, loadGrid, surveyLand, type Terrain } from './relief';
 import { createSettlements } from './settlement';
 import type { Plan } from './town';
 import { townArt } from './townArt';
+import { buffers } from './transfer';
 import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
 
 /** The land around the captain and everything built on it, in one message. */
@@ -52,15 +53,6 @@ const world = Promise.all([loadGrid(), loadCoast()])
     };
   })
   .catch(() => null);
-
-/** Every buffer inside a message, so that nothing is copied on the way out. */
-function buffers(data: object, found: ArrayBufferLike[] = []) {
-  for (const value of Object.values(data)) {
-    if (ArrayBuffer.isView(value)) found.push(value.buffer);
-    else if (value && typeof value === 'object') buffers(value as object, found);
-  }
-  return found as ArrayBuffer[];
-}
 
 self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
   if ('townId' in data) {

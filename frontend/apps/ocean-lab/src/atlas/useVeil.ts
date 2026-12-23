@@ -8,7 +8,7 @@ const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
 /**
  * A dip through dark between sea and shore. It starts with the tap, hides the build of the next
  * scene and lifts on that scene's second frame. `change` may return a promise that settles once the
- * scene has drawn. Reduced motion changes the scene at once.
+ * scene is up. Reduced motion changes the scene at once.
  */
 export function useVeil() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;

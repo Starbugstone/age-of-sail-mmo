@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import { sheetPlacement } from './chartSheet';
 
 const view = { center: { x: -227000, z: 827000 }, spanM: 110000, rotationRad: 0 };
@@ -47,5 +47,70 @@ describe('Mediterranean chart sheet', () => {
       pixelsPerM: sheet.pixelsPerM * 2,
     };
     expect(sheetPlacement(hiDpi, view, { ...screen, d: 2 }, false)).toEqual(sheetPlacement(sheet, view, screen, false));
+  });
+});
+
+describe('the chart sheet worker', () => {
+  const basin = { center: { x: 0, z: 0 }, spanM: 4e6, rotationRad: 0 };
+  const posted: unknown[] = [];
+  let answer: (picture: unknown) => void;
+  const drawImage = vi.fn();
+  const ctx = { canvas: {}, drawImage } as unknown as CanvasRenderingContext2D;
+  const picture = () => ({ width: 1373, height: 1036, close: vi.fn() });
+
+  beforeEach(() => {
+    vi.resetModules();
+    posted.length = 0;
+    drawImage.mockClear();
+    vi.stubGlobal(
+      'Worker',
+      class {
+        onmessage?: (event: { data: unknown }) => void;
+        constructor() {
+          answer = (data) => this.onmessage!({ data });
+        }
+        postMessage(message: unknown) {
+          posted.push(message);
+        }
+        terminate() {}
+      },
+    );
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('shows the last sheet stretched to its true place until the next one is ready', async () => {
+    const { drawCoast, onSheet } = await import('./chartSheet');
+    const repaint = vi.fn();
+    onSheet(repaint);
+    drawCoast(ctx, view, screen, false, false);
+    drawCoast(ctx, view, screen, false, false);
+    expect(posted).toHaveLength(1);
+    expect(drawImage).not.toHaveBeenCalled();
+
+    const first = picture();
+    answer(first);
+    expect(repaint).toHaveBeenCalledOnce();
+    drawCoast(ctx, view, screen, false, false);
+    expect(posted).toHaveLength(1);
+    expect(drawImage).toHaveBeenLastCalledWith(first, -196, -196, 1373, 1036);
+
+    drawCoast(ctx, { ...view, spanM: view.spanM / 2 }, screen, false, false);
+    expect(posted).toHaveLength(2);
+    const [, x, , width] = drawImage.mock.lastCall! as [unknown, number, number, number];
+    expect(width).toBeCloseTo(2746);
+    expect(x + width / 2).toBeCloseTo(screen.w / 2);
+    expect(first.close).not.toHaveBeenCalled();
+    answer(picture());
+    expect(first.close).toHaveBeenCalledOnce();
+  });
+
+  it('draws the sheet again with the relief once that has loaded', async () => {
+    const { drawCoast, prepareSheet } = await import('./chartSheet');
+    drawCoast(ctx, basin, screen, false, false);
+    answer(picture());
+    expect(posted.at(-1)).toMatchObject({ spec: { opacity: 0, detailed: false } });
+    prepareSheet(new Uint8Array());
+    drawCoast(ctx, basin, screen, false, false);
+    expect(posted.at(-1)).toMatchObject({ spec: { opacity: 1 } });
   });
 });
