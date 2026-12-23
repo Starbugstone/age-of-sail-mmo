@@ -23,7 +23,7 @@ import {
   ornamentsOf,
   regard,
   standingOf,
-  StoryRefusal,
+  type StoryRefusal,
   waiting,
   type Means,
   type Situation,

@@ -359,11 +359,11 @@
       "title": "The coral girl’s pennant",
       "how": "Crooked. Nobody will hear of having it moved.",
       "look": {
-        "design": "roundel",
+        "design": "lozenge",
         "colours": [
-          [0.02, 0.13, 0.18],
           [0.72, 0.17, 0.1],
-          [0.72, 0.17, 0.1]
+          [0.78, 0.72, 0.58],
+          [0.78, 0.72, 0.58]
         ]
       }
     },

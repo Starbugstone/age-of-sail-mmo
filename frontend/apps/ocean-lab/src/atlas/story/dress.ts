@@ -46,5 +46,5 @@ export function shipDress(code?: string): ShipDress {
     paint: look(trim)?.paint as ShipDress['paint'],
     flag: design ? { design, colours: colours! } : undefined,
     board: look(name)?.board as string | undefined,
-  } as ShipDress;
+  };
 }

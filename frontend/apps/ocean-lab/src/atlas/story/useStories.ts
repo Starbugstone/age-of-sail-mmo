@@ -9,6 +9,7 @@ import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import type { SoloStore } from '../soloStore';
 import { dressCode, dressOf, type Dress } from './dress';
+import type * as Engine from './engine';
 import { applyStory, type ServerStory, type StoryNews } from './serverStory';
 import type { Regard } from './storyData';
 import type { Situation } from './storyRules';
@@ -64,9 +65,8 @@ export function useStories(o: {
   cargo(kg: number): void;
   standing(value: unknown): void;
 }) {
-  const engine = shallowRef<typeof import('./engine')>();
+  const engine = shallowRef<typeof Engine>();
   const known = shallowRef<ServerStory>();
-  let seed = 0;
   let stale = false;
   let heardAt = -Infinity;
   let askedAt = -Infinity;
@@ -90,7 +90,6 @@ export function useStories(o: {
     return situation(o.ship.value);
   }
   const keepSolo = (story: { seed: number; state: ServerStory['state']; dress: string }) => {
-    seed = story.seed;
     known.value = { version: 0, state: story.state, dress: story.dress };
   };
   async function open() {
@@ -176,7 +175,7 @@ export function useStories(o: {
       };
     }
     const greeting = at.docked && rules.regard(state, at.docked);
-    return greeting ? { kind: 'greeting', id: at.docked!, title: '', line: greeting.words, tone: greeting.tone } : null;
+    return greeting ? { kind: 'greeting', id: at.docked, title: '', line: greeting.words, tone: greeting.tone } : null;
   });
 
   /** An order keeps its number until the server has answered it, so a lost answer cannot spend twice. */

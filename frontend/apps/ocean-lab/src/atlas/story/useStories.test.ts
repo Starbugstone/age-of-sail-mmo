@@ -145,7 +145,7 @@ describe('useStories', () => {
   it('opens an arc on its own quay and settles it beside the solo purse', async () => {
     const store = saved({});
     const book = mount(false, store);
-    docked.value = barcelona.town as Town;
+    docked.value = barcelona.town;
     await at(reading(barcelona.town.approach, { range: 100 }));
     await settle(book);
     await at(reading(barcelona.town.approach, { range: 100, utcMs: noon + 2000 }));
@@ -211,8 +211,10 @@ describe('useStories', () => {
       }),
     );
     expect(await book.choose('swimmer', 'haul')).toMatchObject({ silverMinor: -50, standing: 1, goods: { grain: -2 } });
-    const [first, second] = fetched.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
-    expect(first.commandId).toBe(second.commandId);
+    const [first, second] = fetched.mock.calls.map(
+      ([, init]) => JSON.parse((init as RequestInit).body as string) as { commandId: string },
+    );
+    expect(first!.commandId).toBe(second!.commandId);
     expect(book.state.value!.done).toHaveLength(1);
     passNews({ story: { version: 9, base: 8, done: [], finds: {} } });
     expect(refetch).toHaveBeenCalledTimes(1);

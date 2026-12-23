@@ -1562,10 +1562,10 @@ onBeforeUnmount(() => {
     />
     <StoryScene
       v-if="story && ship"
+      :id="story.id"
       :key="story.id"
       :stories="stories"
       :kind="story.kind"
-      :id="story.id"
       @close="story = undefined"
       @course="sailFor"
       @ship="openLog('Ship')"
