@@ -277,11 +277,12 @@ export function quayKit(m: Masonry, random: () => number, leafDensity: number) {
       if (i >= amount * leafDensity) continue;
       m.face(
         paint,
-        [u - dz, t, w + dx],
-        [u + dx, t + tilt, w + dz],
-        [u + dz, t, w - dx],
-        [u - dx, t - tilt, w - dz],
-        shade,
+        // Pointed at both ends and half as wide as long, darker where the crown shades itself.
+        [u - 0.62 * dz, t, w + 0.62 * dx],
+        [u + 1.45 * dx, t + 1.45 * tilt, w + 1.45 * dz],
+        [u + 0.62 * dz, t, w - 0.62 * dx],
+        [u - 1.45 * dx, t - 1.45 * tilt, w - 1.45 * dz],
+        shade * (0.8 + 0.24 * v),
       );
     }
   }

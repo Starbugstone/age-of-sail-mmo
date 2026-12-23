@@ -107,7 +107,7 @@ export function preview(
   const { plan, waterfront } = createWaterfront(scene, town, loaded, sky, shadows, undefined, undefined, (paint) =>
     paintFacades(scene, paint, sky, 'low'),
   );
-  const water = harbourWater(scene, sky.directDaylight ?? (sky.isDark ? 0 : 1), waterfront);
+  const water = harbourWater(scene, sky, waterfront);
   let ship: Awaited<ReturnType<typeof loadLabShip>> | undefined;
   void loadLabShip(scene, { id: 'lateen-coaster', quality: 'low', captainAshore: true })
     .then((model) => {
@@ -149,7 +149,7 @@ export function preview(
     light.position.z += 25;
     scene.fogDensity = 0.0036;
     light.intensity *= 1 - 0.45 * sky.optics.day;
-    water.update(ctx.timeSec, camera.globalPosition, sky.directDaylight);
+    water.update(ctx.timeSec, camera.globalPosition);
     ship?.applyPose({
       pos: { x: 0, z: -13 },
       headingRad: Math.PI / 2,

@@ -1,17 +1,21 @@
 import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { MirrorTexture } from '@babylonjs/core/Materials/Textures/mirrorTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { Color4 } from '@babylonjs/core/Maths/math.color';
 import { Plane } from '@babylonjs/core/Maths/math.plane';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Scene } from '@babylonjs/core/scene';
+import { chopUrl, type createEnvironment } from '@aos/ocean';
 
-/** Sheltered harbour ripples, separate from the open-sea simulation. */
-export function harbourWater(scene: Scene, daylight: number, district?: TransformNode) {
+/** Sheltered harbour ripples in the colours of the open sea: three reads of its own chop. */
+export function harbourWater(scene: Scene, sky: ReturnType<typeof createEnvironment>, district?: TransformNode) {
   const mesh = CreateGround('Velastra • harbour basin', { width: 1700, height: 1700 }, scene);
   mesh.position.y = -1.6;
   mesh.isPickable = false;
+  const chop = new Texture(chopUrl, scene);
+  chop.anisotropicFilteringLevel = 2;
   const material = new ShaderMaterial(
     'Velastra • reflected light',
     scene,
@@ -25,45 +29,55 @@ export function harbourWater(scene: Scene, daylight: number, district?: Transfor
       fragmentSource: `precision highp float;
     varying vec2 basin;
     varying vec4 screen;
+    uniform sampler2D chop;
     #ifdef HARBOUR_MIRROR
     uniform sampler2D harbour;
     #endif
-    uniform float t,daylight;
-    uniform vec3 eye;
+    uniform float t,daylight,lamps;
+    uniform vec3 eye,horizon,sunDir,sunColour;
     void main(){
       vec2 p=basin;
-      p+=.3*vec2(sin(p.y*1.6+t*.43),sin(p.x*.8+sin(p.y*.35+t)));
-      p+=.07*vec2(cos(p.y*6.+t),sin(p.x*7.+t*.41));
-      vec3 v=normalize(eye-vec3(p.x,-1.6,p.y));
-      float dist=length(p-eye.xz);
-      float a=sin(dot(p,vec2(4.,7.))+t*1.5+sin(2.4*p.y));
-      float b=sin(p.x*3.-p.y*14.-t*1.8+a*.6);
-      float c=sin(p.x*18.+p.y*34.+a+b+t*2.);
-      float d=cos(p.x*27.-p.y*45.+b+a-t*2.7);
-      float waves=(.36*a+.33*b+.18*c+.13*d)*(1.-smoothstep(13.,140.,dist));
-      vec3 n=normalize(vec3(.08*a+.036*c,1.+dist*.021,.09*b+.05*d));
-      float facing=max(0.,dot(n,v));
-      float fresnel=pow(1.-facing,3.);
-      float inShade=1.-smoothstep(-9.,-4.5,p.y+waves);
-      vec3 water=mix(vec3(.053,.21,.27),vec3(.11,.50,.53),.5+.47*waves);
-      water*=.62+.38*inShade;
-      vec3 sky=vec3(.59,.76,.82);
-      vec3 col=mix(water,sky,fresnel*.87);
-      float glint=max(0.,dot(reflect(-v,n),normalize(vec3(-.72,.42,-.39))));
-      col+=vec3(1.,.95,.77)*pow(glint,103.);
-      col+=vec3(.19,.27,.25)*smoothstep(.59,.95,waves);
-      col=mix(col,sky,smoothstep(28.,370.,dist));
-      col*=mix(vec3(.16,.24,.34),vec3(1.),daylight);
+      vec3 toEye=eye-vec3(p.x,-1.6,p.y);
+      float dist=length(toEye);
+      vec3 v=toEye/dist;
+      vec3 broad=texture2D(chop,mat2(.92,.39,-.39,.92)*p/27.+t*vec2(.004,.007)).rgb-.5;
+      vec3 near=texture2D(chop,p/9.1+.05*broad.xy-t*vec2(.013,-.017)).rgb-.5;
+      vec3 fine=texture2D(chop,mat2(.6,.8,-.8,.6)*p/3.4+t*vec2(.031,.022)).rgb-.5;
+      vec2 slope=.30*broad.xy+.34*near.xy+.20*fine.xy;
+      vec3 n=normalize(vec3(slope.x,1.,slope.y));
+      float fresnel=.03+.97*pow(1.-max(0.,dot(n,v)),5.);
+      float light=.18+.82*daylight;
+      vec3 water=mix(vec3(.016,.125,.165),vec3(.055,.335,.355),clamp(.46+.9*broad.z+.9*near.z+.5*fine.z,0.,1.))*light;
+      vec3 bounce=reflect(-v,n);
+      vec3 sky=mix(horizon,horizon*vec3(.42,.62,.93),smoothstep(.02,.75,bounce.y));
+      // Quay and hull stand between the water beside them and the sky.
+      float hull=length(vec2(max(0.,abs(p.x+2.*slope.x)-13.),p.y+13.+5.*slope.y));
+      float wall=max(smoothstep(-8.6,-5.4,p.y+7.*slope.y),1.-smoothstep(2.6,7.2,hull));
+      sky=mix(sky,vec3(.115,.10,.085)*(.35+light),.80*wall);
+      water*=1.-.35*wall;
+      vec3 col=mix(water,sky,min(.86,fresnel));
+      float toSun=max(0.,dot(bounce,sunDir));
+      col+=sunColour*(1.6*pow(toSun,420.)+.14*pow(toSun,24.))*(1.-.75*wall);
+      // The lamp posts of the quay, drawn out over the ripples.
+      float post=mod(p.x-2.+7.5,15.)-7.5;
+      col+=lamps*vec3(1.,.55,.20)*.55*exp(-.42*pow(post+9.*slope.x,2.)-.11*abs(p.y+5.))*step(p.y,-5.)*(.55+2.4*max(0.,near.y+fine.x));
+      col+=vec3(.55,.62,.60)*light*smoothstep(-5.75,-5.32,p.y+1.1*near.z)*.55;
+      col=mix(col,horizon,smoothstep(60.,850.,dist)*.85);
       #ifdef HARBOUR_MIRROR
-      vec2 uv=.5+.5*screen.xy/screen.w + vec2(.25*n.x,.43*n.z+.01*waves);
+      vec2 uv=.5+.5*screen.xy/screen.w + .43*slope;
       vec4 image=texture2D(harbour,clamp(uv,0.,1.));
       col=mix(col,image.rgb*vec3(.77,.85,.85),image.a*(.37+.4*fresnel));
       #endif
       gl_FragColor=vec4(col,1.);
     }`,
     },
-    { attributes: ['position'], uniforms: ['worldViewProjection', 't', 'daylight', 'eye'], samplers: ['harbour'] },
+    {
+      attributes: ['position'],
+      uniforms: ['worldViewProjection', 't', 'daylight', 'lamps', 'eye', 'horizon', 'sunDir', 'sunColour'],
+      samplers: ['chop', 'harbour'],
+    },
   );
+  material.setTexture('chop', chop);
   // The directory camera sees the entire harbour. The walking camera usually
   // points inland, so it only pays for the basic ripple shader.
   const mirror = district && new MirrorTexture('Basin reflection', { width: 512, height: 288 }, scene, false);
@@ -75,17 +89,27 @@ export function harbourWater(scene: Scene, daylight: number, district?: Transfor
     scene.customRenderTargets.push(mirror);
     material.setTexture('harbour', mirror).setDefine('HARBOUR_MIRROR', true);
   }
-  material.setFloat('daylight', daylight);
   mesh.material = material;
+  const colour = new Vector3();
   return {
     reflect(ship: TransformNode) {
       if (mirror && district) mirror.renderList = [...district.getChildMeshes(), ...ship.getChildMeshes()];
     },
-    update(t: number, eye: Vector3, level = daylight) {
-      material.setFloat('t', t).setVector3('eye', eye).setFloat('daylight', level);
+    update(t: number, eye: Vector3) {
+      const { key, lampLevel, lightDirection, directDaylight = 1 } = sky,
+        { fogColor } = scene;
+      material
+        .setFloat('t', t)
+        .setFloat('daylight', directDaylight)
+        .setFloat('lamps', lampLevel)
+        .setVector3('eye', eye)
+        .setVector3('sunDir', lightDirection)
+        .setVector3('horizon', colour.set(fogColor.r, fogColor.g, fogColor.b))
+        .setVector3('sunColour', colour.set(key.diffuse.r, key.diffuse.g, key.diffuse.b).scaleInPlace(key.intensity));
     },
     dispose() {
       mirror?.dispose();
+      chop.dispose();
       mesh.dispose();
       material.dispose();
     },

@@ -331,6 +331,8 @@ export function harbourLife(
   custom: Custom,
   port: Vec2 & { headingRad: number; halfWidth: number; seed: number },
   canal?: { x: number; width: number },
+  /** Half the width of the stretch where a captain walks among townspeople of flesh and blood. */
+  walked = 0,
 ) {
   const { rank } = custom,
     { palette: p } = s,
@@ -347,13 +349,13 @@ export function harbourLife(
   };
 
   for (let k = 0, x = -half; x <= half; x += 15, k++)
-    if (dry(x)) {
+    if (dry(x) && (!walked || abs(x) > 4)) {
       const q = world(x, -4.3);
       lampPost(s, q.x, quay, q.z, r(k, 1));
     }
   for (let k = 0; k < half / 5; k++) {
     const x = (k % 2 ? 1 : -1) * (24 + (half - 24) * r(k, 2));
-    if (!dry(x)) continue;
+    if (!dry(x) || abs(x) < walked) continue;
     const q = world(x, -3.4);
     const store = shelf(s, r(k, 0x5a));
     store.m.place(q.x, q.z, port.headingRad, () => cargo(store, 0, quay, 0, r(k, 3)));
@@ -364,9 +366,9 @@ export function harbourLife(
     const x = (2 * r(k, 4) - 1) * half;
     const open = abs(x) < 31;
     const z = open ? -4 + 11 * r(k, 5) ** 1.4 : -4 + 2.6 * r(k, 5);
-    if (!dry(x)) continue;
+    if (!dry(x) || abs(x) < walked) continue;
     const u = r(k, 6),
-      reach = min(half - abs(x), 4 + 12 * r(k, 7)),
+      reach = min(half - abs(x), abs(x) - walked, 4 + 12 * r(k, 7)),
       across = open && u > 0.72;
     const q = world(x, z);
     const loaded = u < 0.05;

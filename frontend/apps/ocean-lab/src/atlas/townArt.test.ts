@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
+import type { MarketGood } from '../port/district';
 import { waterfront } from '../port/waterfront';
 import { townPlan } from './town';
 import { townArt } from './townArt';
@@ -38,6 +39,26 @@ it('keeps the same lamps and streets as detail increases, and only caches the la
       expect(data.indices!.at(-1)).toBe(data.positions!.length / 3 - 1);
     }
   }
+});
+
+it('brings a town to life for a captain on foot, and builds none of it into the sea view', () => {
+  for (const id of ['gn-3164603', 'gn-3176219']) {
+    const plan = planFor(id);
+    const shore = townArt(plan, 'low');
+    const p = shore.life!.positions!;
+    expect(p.length).toBeGreaterThan(3000);
+    expect(p.every(Number.isFinite)).toBe(true);
+    expect(shore.glows!.indices!.length).toBeGreaterThan(0);
+    expect(townArt(plan, 'sea').life).toBeUndefined();
+  }
+});
+
+it('lays out what the port sells', () => {
+  const plan = planFor('gn-3164603');
+  const stall = (wares: MarketGood[]) => Array.from(townArt({ ...plan, wares }, 'sea').buildings.colors!);
+  const glass = stall(['glass']);
+  expect(stall(['glass', 'glass'])).toEqual(glass);
+  expect(stall(['glass', 'silk'])).not.toEqual(glass);
 });
 
 it('extends the city silhouette with rank, preserving the smaller lagoon towns', () => {

@@ -19,7 +19,9 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { placeLandmark } from './landmark';
 import { lanterns } from './lanterns';
 import type { Plan } from '../atlas/town';
-import { fillLight } from '../atlas/townStyles';
+import { quayM } from '../atlas/townArt';
+import { townLife } from '../atlas/townLifeMaterial';
+import { streetLight } from './streetLight';
 export interface HarbourSetting {
   sun: () => { hour: number; x: number; y: number; z: number };
   plan: Plan;
@@ -71,8 +73,10 @@ function cameraObstacles(scene: Scene, plan?: Plan) {
       [0, 1.12],
       [0.59, 1.12],
       [0.6, 0.24],
-      [3.3, 0.24],
-      [3.3, 0],
+      [2.2, 0.24],
+      [2.9, 1.5],
+      [4, 1.6],
+      [4.7, 0],
     ]);
   const mesh = masonryMesh(scene, 'Velastra • old town', m.data('collision'));
   mesh.isVisible = false;
@@ -124,7 +128,10 @@ export async function buildVelastra(
   scene.ambientColor.set(0.14, 0.14, 0.16);
   mat.backFaceCulling = false;
   mat.twoSidedLighting = true;
-  if (harbour) paintFacades(scene, mat, sky, 'high');
+  if (harbour) {
+    paintFacades(scene, mat, sky, 'high');
+    streetLight(mat, sky, true);
+  }
   const glow = harbour && lanterns(scene, town.sites);
   glow?.(sky.lampLevel);
   const lamps = masonryMesh(scene, 'Velastra • lanterns', town.lamps);
@@ -168,7 +175,18 @@ export async function buildVelastra(
     );
   const collision = cameraObstacles(scene, harbour?.plan);
   await pause();
-  const water = harbourWater(scene, sky.directDaylight ?? (sky.isDark ? 0 : 1));
+  const water = harbourWater(scene, sky);
+  // Small craft keep clear of the captain's own ship.
+  const tide = { timeSec: 0, captain: { x: 0, z: -13 } };
+  const crowd = townLife(scene, sky, tide);
+  if (town.life && town.glows) {
+    const land = new TransformNode('Harbour life', scene);
+    land.position.y = -quayM;
+    const figures = crowd.figures(town.life, land);
+    streetLight(figures.paint, sky);
+    figures.setQuality(quality);
+    crowd.glows(town.glows, land).setQuality(quality);
+  }
 
   let ship: ShipVisual | undefined;
   let disposed = false;
@@ -224,14 +242,10 @@ export async function buildVelastra(
     // Scale daytime exposure without clipping the change in sunlight under cloud.
     light.intensity *= 1 - 0.45 * sky.optics.day;
     if (skylight) skylight.intensity = Math.min(0.68, Math.max(0.43, skylight.intensity));
-    if (harbour?.plan.fronts) {
-      // The landmark terrace sits another street behind the nearest shops.
-      // Keep the windows readable from the quay in daylight.
-      fillLight(mat, sky);
-      scene.fogDensity = 0.018 - 0.012 * sky.optics.day;
-    } else if (sky.isDark) scene.fogDensity = 0.018;
+    if (harbour) scene.fogDensity = 0.013 - 0.0085 * sky.optics.day; else if (sky.isDark) scene.fogDensity = 0.018;
     else scene.fogDensity = 0.012;
-    water.update(timeSec, camera.globalPosition, sky.directDaylight);
+    tide.timeSec = timeSec;
+    water.update(timeSec, camera.globalPosition);
     if (!ship) return;
     ship.applyPose({
       pos: { x: 0, z: -10 - ship.spec.beamM / 2 },
@@ -252,6 +266,8 @@ export async function buildVelastra(
   });
   return {
     shadows,
+    /** Lights a cloth like the walls behind it. */
+    light: (material: StandardMaterial) => harbour && streetLight(material, sky),
     get lampLevel() {
       return sky.lampLevel;
     },
@@ -260,6 +276,7 @@ export async function buildVelastra(
       tick.remove();
       ship?.dispose();
       water.dispose();
+      crowd.dispose();
       shadows.dispose();
       collision.dispose();
       buildings.dispose();

@@ -1,6 +1,7 @@
 import type { QualityPreset } from '@aos/contracts';
 import type { Plan } from '../atlas/town';
 import { townArt } from '../atlas/townArt';
+import type { GlowMesh, LifeMesh } from '../atlas/townLife';
 import { houses, lampSites } from './artHouses';
 import { Masonry, portRandom } from './artMesh';
 import type { MasonryData } from './masonry';
@@ -13,6 +14,9 @@ export interface Waterfront {
   quality: QualityPreset;
   buildings: MasonryData;
   lamps: MasonryData;
+  /** Everything that moves on the quays and the water, and the lamps, smoke and fireworks over them. */
+  life?: LifeMesh;
+  glows?: GlowMesh;
 }
 
 function packedBytes(data: MasonryData) {
