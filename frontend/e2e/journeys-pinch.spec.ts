@@ -82,9 +82,14 @@ test.describe('phone pinch', () => {
     const targets = places.filter((p) => p.kind === 'fishing-ground' || p.id === 'velastra');
     expect(targets).toHaveLength(3);
     for (const p of targets) {
-      // Small fishing rings have an engraved fish to the right. Aim inside its body.
-      const offset = p.kind === 'fishing-ground' ? (p.radiusM * scale < 13 ? p.radiusM * scale + 13 : 0) : 5;
-      const x = width / 2 + (p.pos.x - centreX) * scale + offset;
+      // Small fishing rings have an engraved fish to the right, or to the left at the sheet's edge. Aim inside its body.
+      const centre = width / 2 + (p.pos.x - centreX) * scale;
+      let offset = 5;
+      if (p.kind === 'fishing-ground') {
+        const beside = p.radiusM * scale + 13;
+        offset = beside >= 26 ? 0 : centre + beside + 11.5 > width ? -beside : beside;
+      }
+      const x = centre + offset;
       const y = height / 2 - (p.pos.z - centreZ) * scale;
       expect(await waypointAt(page, canvas, { x, y }, true)).toEqual(p.pos);
     }

@@ -130,6 +130,12 @@
 }
 @media (orientation: landscape) and (min-width: 540px) {
   /* At the quay the port's orders hold that place, so it waits just above them. */
+  .sailing.compact .helm-stack:has(.berth) .quick-actions {
+    left: 12px;
+    right: 12px;
+    max-width: none;
+    transform: none;
+  }
   .sailing.compact .helm-stack:has(.berth) .quick-actions > .call {
     position: fixed;
     bottom: calc(var(--safe-bottom) + 130px * var(--lab-ui-scale, 1));
