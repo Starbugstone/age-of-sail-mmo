@@ -126,7 +126,7 @@ export function useCaptainLog(o: {
     goal,
     fetchLog,
     /** Whether the next poll should ask the server's own lookout to report. */
-    look() {
+    look: () => {
       const wanted = looking;
       looking = false;
       return wanted;
