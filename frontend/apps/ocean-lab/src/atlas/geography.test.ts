@@ -14,6 +14,18 @@ describe('the sailing chart', () => {
   const sea = new Coast(new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
   const mesh = sea;
   const grid = gunzipSync(readFileSync(new URL('./elevation.bin', import.meta.url)));
+  it('sounds the same depth over the flat bed as from the measured distance to shore', () => {
+    const from = ports.find(({ town }) => town.name === 'Venice')!.town.approach;
+    const passage = Array.from({ length: 160 }, (_, i) => ({ x: from.x + i * 30, z: from.z - i * 22 }));
+    const shore = passage.map((p) => sea.signedDistance(p.x, p.z));
+    const shoal = shore.filter((d) => d > -320).length;
+    expect(shoal).toBeGreaterThan(5);
+    expect(shoal).toBeLessThan(150);
+    passage.forEach((p, i) => {
+      const d = shore[i]!;
+      expect(sea.elevationAt(p.x, p.z)).toBeCloseTo(d < 0 ? Math.max(-80, d * 0.25) : d * 0.15, 6);
+    });
+  });
   it('clips distant coastlines without losing a crossing whose ends are both off screen', () => {
     const ring = [
       { x: -100, z: -30 },

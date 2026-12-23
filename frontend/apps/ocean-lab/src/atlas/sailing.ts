@@ -2,6 +2,7 @@ import { fishingActorBase } from '../multiplayer/rosterView';
 import { fishingSample, nearbyFishingTrips } from './fishingBoats';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import '@babylonjs/core/Culling/ray';
+import './shaders';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { Matrix } from '@babylonjs/core/Maths/math.vector';
@@ -51,6 +52,7 @@ import {
 } from '@aos/sailing-model';
 import { createBower, createFishingNet, netPose, turnHelm, waitForShipDraw, type NetInspection } from '@aos/ships';
 import { createWildlife, type GroundFishState, type WildlifeInspection } from '@aos/wildlife-view';
+import { decodeOffThread } from '../assetLoading';
 import { loadLabShip } from '../modelAssets';
 import { CameraRig, cameraFollowsHeading } from '../cameraRig';
 import { adjacentSailPlan, HelmKeyboard } from '../input';
@@ -70,7 +72,7 @@ import { escapeCourse } from './recovery';
 import { nearbyContacts, soloTraffic, validMerchant, trafficSample, escortMark, type Contact } from './traffic';
 import { Navigator } from './navigator';
 import { clearDeparture, editCourse } from './navigation';
-import { createCoastline } from './coastline';
+import { createCoastline, terrainWorker } from './coastline';
 import { PortNameplates } from './portNameplates';
 import { catches } from './fishCatch';
 import { fishingOrder, orderAnchor } from './harbour';
@@ -109,7 +111,7 @@ import { districtFor, type District } from '../port/district';
 import { coordinates, sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 import type { CaptureShot } from './captureShot';
-import { ResolutionPacer } from './resolution';
+import { pixelSize, ResolutionPacer } from './resolution';
 import type { CaptureControl } from './capture';
 import type { BattleReading } from './kraken/battle';
 import type { KrakenInspection } from './kraken';
@@ -274,6 +276,7 @@ export async function sail(
   // A constant null in a build, so the bundler drops every capture branch below.
   const shot = import.meta.env.DEV && !online ? requested : null;
   const setup = practice?.scene ?? shot;
+  const terrain = terrainWorker((text) => ui.fail(text));
   const world = await loadCoast();
   if (setup && !navigable(world, setup.pos, setup.headingRad))
     throw new Error(`Capture shot refused: the brig cannot float at ${setup.pos.x},${setup.pos.z}.`);
@@ -314,8 +317,11 @@ export async function sail(
   });
   const engine = new Engine(canvas, true, { stencil: true, powerPreference: 'high-performance' }, false);
   if (engine.webGLVersion < 2) throw new Error('Sailing requires WebGL 2.');
+  decodeOffThread(engine);
   let quality = ui.graphics(engine.getGlInfo().renderer || '');
   const scene = new Scene(engine);
+  // The helm reads the pointer itself.
+  scene.detachControl();
   const origin = { ...start.pos };
   const localWorld: WorldQuery = {
     get bounds() {
@@ -353,7 +359,7 @@ export async function sail(
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const place = coordinates(start.pos);
   ocean.setSeaPlace(place.lat, place.lon);
-  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
+  const coast = createCoastline(scene, terrain, ocean, origin, (text) => ui.fail(text), environment);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
@@ -1244,7 +1250,7 @@ export async function sail(
   const utcNow = (): number =>
     setup ? setup.utcMs + (timeSec - setup.timeSec) * 1000 : (session?.serverNowMs() ?? Date.now());
   const renderScale = (q: QualityPreset) =>
-    q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio);
+    pixelSize(q, canvas.clientWidth || 1, canvas.clientHeight || 1, devicePixelRatio);
   const pacer = new ResolutionPacer();
   function setQuality(q: QualityPreset) {
     pacer.reset();
@@ -1269,10 +1275,11 @@ export async function sail(
     }
   }
   window.addEventListener('pagehide', save, { signal: listeners.signal });
+  document.addEventListener('visibilitychange', () => audio.rest(document.hidden), { signal: listeners.signal });
   window.addEventListener(
     'resize',
     () => {
-      engine.resize();
+      engine.setHardwareScalingLevel(renderScale(quality) / pacer.scale);
       waypoint.resize(canvas);
       portNames.resize();
       session?.resize();
@@ -1710,9 +1717,11 @@ export async function sail(
       : null;
   engine.runRenderLoop(() => {
     if (capture) return capture.tick();
-    const now = performance.now(),
-      gapMs = now - last,
-      dtSec = Math.min(0.2, gapMs / 1000);
+    // The display's own clock. performance.now() also counts how late this callback ran, which shakes the motion.
+    const now = Number(document.timeline.currentTime ?? performance.now()),
+      gapMs = now - last;
+    if (!pacer.due(gapMs)) return;
+    const dtSec = Math.min(0.2, gapMs / 1000);
     last = now;
     if (!ui.adaptive?.() || !ready || !terrainBuilt || document.hidden || ui.covered()) pacer.skip();
     else {

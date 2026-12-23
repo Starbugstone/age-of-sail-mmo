@@ -31,6 +31,7 @@ import {
   waterfront,
   bounds,
   draw,
+  openingSpanM,
   prepareChart,
   onDryLand,
   type Hit,
@@ -40,6 +41,7 @@ import {
   type Site,
   type ChartLayers as Layers,
 } from './chart';
+import { onSheet } from './chartSheet';
 import { catchLabel } from './fishCatch';
 import type { FishingMark } from './fishingChart';
 import { groundKindLabel, groundMethodHint, nearestOffshoreGround, type Bank } from './fishing';
@@ -898,10 +900,12 @@ onMounted(() => {
   const focused = props.focus ? towns.find((t) => t.id === props.focus) : undefined;
   if (focused) select(focused);
   else if (props.ship && legs.value.length) void showVoyage();
-  else if (props.ship) move(props.ship.pos, 240000);
+  else if (props.ship) move(props.ship.pos, openingSpanM);
   else fit();
 });
+const stopSheets = onSheet(paint);
 onBeforeUnmount(() => {
+  stopSheets();
   observer.disconnect();
   clearTimeout(zoomEnd);
   cancelAnimationFrame(frame);

@@ -67,7 +67,7 @@ function attendant({ mesh, rig }: ReturnType<typeof resident>, index: number) {
   };
 }
 
-export function createPeople(
+export async function createPeople(
   scene: Scene,
   shadows: ShadowGenerator,
   rank = 4,
@@ -75,6 +75,7 @@ export function createPeople(
   townId = '',
   streets?: StreetPlan,
   marketGood?: keyof typeof stallholders,
+  pause?: () => Promise<void>,
 ) {
   const merchants = streets?.merchants ?? islandMerchants;
   const shade = new StandardMaterial('contact shadow', scene);
@@ -107,16 +108,18 @@ export function createPeople(
     residents.push(person);
     return person;
   }
-  const crowd = merchants.map((stop, i) => {
+  const crowd: ReturnType<typeof attendant>[] = [];
+  for (const [i, stop] of merchants.entries()) {
+    await pause?.();
     const vendor = addResident(i, 'Vendor • contact');
     vendor.mesh.position.set(stop.x, 0, stop.z);
     vendor.feet.position.set(stop.x, 0.038, stop.z);
     vendor.mesh.rotation.y = Math.PI + 0.58;
-    return attendant(vendor, i);
-  });
+    crowd.push(attendant(vendor, i));
+  }
   // Straight promenades clear of the service counters and the planted beds.
   const townOffset = Number(townId.slice(3)) % 86400;
-  const locals = (
+  const lanes = (
     streets
       ? promenades(streets)
       : ([
@@ -138,53 +141,51 @@ export function createPeople(
           [-28, 4.8, -13, 4.8],
           [12, 15.2, 28, 15.2],
         ] as const)
-  )
-    .slice(0, 9 + Math.min(8, (4 - rank) * 3))
-    .map(([x, z, u, v], i) => {
-      const dx = u - x,
-        dz = v - z,
-        length = Math.hypot(dx, dz);
-      const person = addResident(
-        merchants.length + (i % (townsfolk.length - merchants.length)),
-        'Pedestrian • contact',
-      );
-      const height = person.mesh.scaling.y;
-      const speed = 1 + (i % 3) * 0.14;
-      const heading = Math.atan2(dx, dz);
-      // Fit whole strides between two half-length steps. The remaining clearance
-      // is shared between the ends, so neither turn moves outside the lane.
-      const step = (stride * height) / 2;
-      const run = Math.floor((length - step) / (2 * step)) * (2 * step);
-      const inset = (length - run - step) / 2;
-      const pivot = 1.28 * speed;
-      const period = run + 2 * step + pivot;
-      const seed = i * 4.97 + 3;
-      const start = Math.floor(seed / length) * period + (seed % length) - inset + step / 2;
-      return (time: number, reduced: boolean) => {
-        const distance = time * speed + start;
-        const leg = Math.floor(distance / period);
-        const progress = distance % period;
-        let yaw = heading + leg * Math.PI;
-        let along: number;
-        if (progress < step) {
-          along = inset + height * person.rig.shortStep(progress / step, true);
-        } else if (progress < step + run) {
-          along = inset + progress - step / 2;
-          person.rig.stroll((progress - step) / height);
-        } else if (progress < run + 2 * step) {
-          along = length - inset - height * person.rig.shortStep((run + 2 * step - progress) / step, false);
-        } else {
-          along = length - inset;
-          yaw += person.rig.pivot((progress - run - 2 * step) / pivot);
-        }
-        if (reduced) person.rig.stand(i * 1.41);
-        const fraction = leg % 2 ? 1 - along / length : along / length;
-        person.mesh.position.set(x + dx * fraction, 0, z + dz * fraction);
-        person.mesh.rotation.y = yaw;
-        person.feet.position.copyFrom(person.mesh.position);
-        person.feet.position.y = 0.038;
-      };
+  ).slice(0, 9 + Math.min(8, (4 - rank) * 3));
+  const locals: ((time: number, reduced: boolean) => void)[] = [];
+  for (const [i, [x, z, u, v]] of lanes.entries()) {
+    await pause?.();
+    const dx = u - x,
+      dz = v - z,
+      length = Math.hypot(dx, dz);
+    const person = addResident(merchants.length + (i % (townsfolk.length - merchants.length)), 'Pedestrian • contact');
+    const height = person.mesh.scaling.y;
+    const speed = 1 + (i % 3) * 0.14;
+    const heading = Math.atan2(dx, dz);
+    // Fit whole strides between two half-length steps. The remaining clearance
+    // is shared between the ends, so neither turn moves outside the lane.
+    const step = (stride * height) / 2;
+    const run = Math.floor((length - step) / (2 * step)) * (2 * step);
+    const inset = (length - run - step) / 2;
+    const pivot = 1.28 * speed;
+    const period = run + 2 * step + pivot;
+    const seed = i * 4.97 + 3;
+    const start = Math.floor(seed / length) * period + (seed % length) - inset + step / 2;
+    locals.push((time: number, reduced: boolean) => {
+      const distance = time * speed + start;
+      const leg = Math.floor(distance / period);
+      const progress = distance % period;
+      let yaw = heading + leg * Math.PI;
+      let along: number;
+      if (progress < step) {
+        along = inset + height * person.rig.shortStep(progress / step, true);
+      } else if (progress < step + run) {
+        along = inset + progress - step / 2;
+        person.rig.stroll((progress - step) / height);
+      } else if (progress < run + 2 * step) {
+        along = length - inset - height * person.rig.shortStep((run + 2 * step - progress) / step, false);
+      } else {
+        along = length - inset;
+        yaw += person.rig.pivot((progress - run - 2 * step) / pivot);
+      }
+      if (reduced) person.rig.stand(i * 1.41);
+      const fraction = leg % 2 ? 1 - along / length : along / length;
+      person.mesh.position.set(x + dx * fraction, 0, z + dz * fraction);
+      person.mesh.rotation.y = yaw;
+      person.feet.position.copyFrom(person.mesh.position);
+      person.feet.position.y = 0.038;
     });
+  }
   let time = 0;
   let posed = false;
   const lastEye = new Vector3(Infinity, 0, 0);

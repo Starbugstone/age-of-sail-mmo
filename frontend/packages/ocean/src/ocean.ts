@@ -53,6 +53,9 @@ import { createSeaTone, seaTone } from './seaTone';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createShipLight } from './shipLight';
 
+/** Bow droplets are smaller than a pixel beyond this, and each ship's cost a draw and four wave samples. */
+const dropsM = 400;
+
 export interface OceanOptions {
   readonly environment: EnvironmentSystem;
   readonly pulses?: SurfacePulses;
@@ -587,10 +590,12 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       for (let i = 0; i < spray.length; i++) {
         const { source, drops, stern } = spray[i]!;
         if (newSea) drops.reset();
-        const budget = bowQuads(quality, spray.length, i);
         const speed = source.speedMs(),
           p = source.position(),
           h = source.headingRad();
+        const eye = ctx.camera.globalPosition;
+        const far = source !== player && Math.hypot(p.x - eye.x, p.z - eye.z) > dropsM;
+        const budget = far ? 0 : bowQuads(quality, spray.length, i);
         let strength = wakeStrength(speed);
         let y = 0;
         if ((source === player || strength > 0.02) && !ctx.reducedMotion && budget > 0) {
