@@ -58,6 +58,8 @@ try {
     c.setQuality(quality);
     await c.nextFrames(4);
     sample = { programs: new Set() };
+    // A new program compiles in the background, so wait for the first draw with it.
+    for (let frame = 0; frame < 300 && (!sample.sky || !sample.land); frame++) await c.nextFrames(1);
     await c.nextFrames(10);
     const { sky, land, programs, coastDetail, ridgeStrength } = sample;
     sample = null;
