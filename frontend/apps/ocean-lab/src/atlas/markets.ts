@@ -7,6 +7,7 @@ import { commodities as staples } from '@shared/data/economy/commodities.json';
 import catalogue from '@shared/data/economy/goods.json';
 import portGoods from '@shared/data/economy/port-goods.json';
 import { availableKg } from './armament';
+import { noteDeed } from './captainLog/soloLog';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import { catches, catchBonus, offshoreCargo, stockId } from './fishCatch';
 import type { GroundKind } from './fishing';
@@ -604,6 +605,7 @@ export function soloMarket(
     receipt = { total };
     const delta = side === 'buy' || side === 'withdraw' ? units : -units;
     const cost = (save.cost ??= { hold: {}, entrepot: {} });
+    let paid: number | null = null;
     const was = (where: 'hold' | 'entrepot') => cost[where][id] ?? null;
     const heldBefore = save.hold[id] ?? 0,
       storedBefore = save.entrepot?.[id] ?? 0;
@@ -617,7 +619,10 @@ export function soloMarket(
       const entrepot = costAfter(was('entrepot'), storedBefore, -delta, moved);
       cost.hold[id] = hold;
       cost.entrepot[id] = entrepot;
-    } else cost.hold[id] = costAfter(was('hold'), heldBefore, delta, side === 'buy' ? total : 0);
+    } else {
+      paid = costShare(was('hold'), heldBefore, units);
+      cost.hold[id] = costAfter(was('hold'), heldBefore, delta, side === 'buy' ? total : 0);
+    }
     save.purse += side === 'buy' ? -total : total;
     save.hold[id] = (save.hold[id] ?? 0) + delta;
     if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > availableKg(mounted(save)))
@@ -635,6 +640,8 @@ export function soloMarket(
         save.markets[town.id + '/' + k] = { units: stock[k]!, tick, merchant: merchant[k]! };
     }
     store.setItem(soloTradeKey, JSON.stringify(save));
+    if (side === 'sell')
+      noteDeed(store, { type: 'sale', good: id, profit: paid === null ? null : total - paid }, now, town.id);
   }
   // A delivery can end a shortage and reveal the underlying regional event again.
   regionalCause(lines, regionOf(town.id), tick, events);
@@ -700,5 +707,6 @@ export function landFish(store: SoloStore, units: number, kind: GroundKind = 're
   const kg = mass(save.hold);
   if (kg > availableKg(mounted(save))) throw Error('Insufficient cargo space.');
   store.setItem(soloTradeKey, JSON.stringify(save));
+  noteDeed(store, { type: 'catch', units, ground: kind }, Date.now());
   return kg;
 }

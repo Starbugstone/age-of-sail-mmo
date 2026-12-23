@@ -59,6 +59,8 @@ export interface SyncTransport {
 export interface SyncClientDeps {
   transport: SyncTransport;
   town?(): TownOrder | undefined;
+  /** Ask the server's lookout to report on this poll (docs/captains-log.md#online). */
+  look?(): boolean;
   /** Local monotonic milliseconds, e.g. `performance.now()`. Never the wall clock. */
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
@@ -522,7 +524,8 @@ export class SyncClient {
     // and the lease, the roster and the plan renewal all ride on the poll.
     if (now >= pollDueAtMs) {
       const town = this.deps.town?.();
-      this.send('sync', { epoch, have: this.parts.have, ...(town ? { town } : {}) });
+      const look = this.deps.look?.() && { look: true };
+      this.send('sync', { epoch, have: this.parts.have, ...(town ? { town } : {}), ...look });
       return;
     }
     if (this.pendingVoyage !== null) {

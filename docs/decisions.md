@@ -6,6 +6,18 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — A captain's log
+
+The maintainer asked for progression: a story to begin with, goals to choose from, and discoveries to collect. They also asked for the smallest possible calls and the least possible server work. The choices below follow from that.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Reward | Renown, titles and pennants. No silver. | Goals cannot be farmed and mint nothing. Trade stays the only way to grow rich. |
+| Gates | None. A title opens no port, price or order. | A captain may ignore the log and miss nothing but the fun. |
+| Paths | Five paths run side by side after the opening chapter. | A pirate may also be a cartographer. |
+| Proof | The server writes the log inside orders it already checks. The page can only ask it to look. | [No request of its own](captains-log.md#cost) beyond one versioned read when the game opens. |
+| Storage | One row per captain with compact JSON. | One read and one write at most for an action. The entries are not queried across captains. |
+
 ## 2026-12-23 — Small answers and less server work
 
 The maintainer asked for client-server calls as small as possible, no duplicate code, and the least server work that keeps security and play intact. The choices below follow from that request. [Measurements and estimate](hosting-estimate.md)
@@ -737,6 +749,12 @@ The maintainer asked for small towns that may look generic, great ports that are
 ## 2026-12-22 · Surf is drawn, not simulated
 
 The maintainer asked for shores with real waves and a bow that throws a splash. Crests follow the charted depth and one shared clock, with no solver, extra pass or network state. The cost is accuracy: waves always arrive square to the shore, whatever the swell direction, and the drawn breakers do not rock a ship at anchor. Keeping them out of the sampler means [server movement](movement-sync.md) and grounding are untouched. High works the surf out per pixel. Medium and Low take it from the mesh, because each extra term in the water shader costs integrated graphics over the whole view. The maintainer then accepted a few lost frames for a stunning coast, so both also get the torn foam and turquoise water of High, and Low gets the bow splash and the bursts on rock. See [surf](sea-rendering.md#surf).
+
+## 2026-12-23 · Rig shade is projected, and lamps belong to the ship
+
+The maintainer asked for richer ships at the same frame rate. A shadow map for Medium would redraw the ship's 37,000 triangles every frame. We draw 15 flat sail, mast and shroud outlines along the sun into a small texture instead, and the ship's shaders look it up. A first version tested every outline in the pixel shader and cost 4.5 to 6 ms on the Intel GPU. The cost is accuracy: a sail throws the shade of its outline, not of its folds, and hull, crew and cargo throw none. We also dropped the player's two scene point lights for lamps inside the ship shaders. Every ship now lights her deck the same way, and no other material pays for the lights. Lamps do not light the sea or other ships.
+
+NPC variety comes from two extra rigs on existing hulls and from uniforms. New hulls would need their own sailing and collision data on the server.
 
 ## 2026-12-23 · Feel is drawn, orders are carried out
 

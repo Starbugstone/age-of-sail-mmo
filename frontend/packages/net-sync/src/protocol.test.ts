@@ -126,6 +126,13 @@ describe('response parsers', () => {
     expect(parseSyncResponse(body).roster[0]?.town?.look).toEqual({ female: true, beard: false });
   });
 
+  it('hands on what a poll changed in the captain’s log', () => {
+    const log = { version: 3, entries: [['goal', 'first-sail', T0, null]], counters: { sailed: 1 } };
+    const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster: [] };
+    expect(parseSyncResponse({ ...body, log }).log).toEqual(log);
+    expect(parseSyncResponse(body)).not.toHaveProperty('log');
+  });
+
   it('parses a join answer', () => {
     const body = { serverTimeMs: T0, epoch: 3, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan };
     expect(parseJoinResponse(body)).toEqual(body);

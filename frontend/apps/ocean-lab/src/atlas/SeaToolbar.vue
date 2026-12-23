@@ -1,7 +1,7 @@
 <script setup lang="ts">
-/** The four ways off the helm on a wide screen: the menu, the hold, the ships in sight and the market book. */
+/** The ways off the helm on a wide screen: the menu, the hold, the ships in sight, the market book and the log. */
 defineProps<{ docked: boolean; contacts: number; pirates: number; moves: number; shipsLabel: string }>();
-defineEmits<{ menu: []; cargo: []; ships: []; book: [] }>();
+defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: [] }>();
 </script>
 
 <template>
@@ -40,6 +40,14 @@ defineEmits<{ menu: []; cargo: []; ships: []; book: [] }>();
         <path d="M12 5C9 3 6 3 2 4v15c4-1 7-1 10 1 3-2 6-2 10-1V4c-4-1-7-1-10 1Zm0 0v15M5 8h4M5 12h4M15 8h4M15 12h4" />
       </svg>
       Market book<span v-if="moves" class="new">{{ moves }} new</span> <kbd aria-hidden="true">B</kbd>
+    </button>
+    <button type="button" aria-label="Captain’s log" aria-keyshortcuts="L" aria-haspopup="dialog" @click="$emit('log')">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M5 4.500C5 3.500 6 3 7 3h12v15H7c-1.200 0-2 .7-2 1.700S5.800 21.500 7 21.500h12V18M5 4.500v15M9 7.500h6M9 11h6"
+        />
+      </svg>
+      Log <kbd aria-hidden="true">L</kbd>
     </button>
   </nav>
 </template>

@@ -238,6 +238,8 @@ export interface SeaState {
 }
 export interface SyncResponse {
   standing?: unknown;
+  /** What this poll changed in the captain's log. */
+  log?: unknown;
   toll?: unknown;
   kraken?: KrakenReport;
   duel?: Duel;
@@ -604,6 +606,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     ...(o.kraken !== undefined ? { kraken: krakenReport(o.kraken) } : {}),
     ...(isDuel(o.duel) ? { duel: o.duel } : {}),
     ...(o.standing !== undefined ? { standing: o.standing } : {}),
+    ...(o.log !== undefined ? { log: o.log } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),
     ),
