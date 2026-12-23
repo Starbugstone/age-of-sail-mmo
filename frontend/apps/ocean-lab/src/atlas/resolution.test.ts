@@ -82,4 +82,48 @@ describe('automatic resolution', () => {
     pacer.skip();
     for (let i = 0; i < 20; i++) expect(pacer.frame(50, i * 50)).toBeNull();
   });
+
+  /** Seconds between tries of the full rate by a processor that needs `workMs`, on a 60 Hz display. */
+  function tries(pacer: ResolutionPacer, seconds: number, workMs: number) {
+    const starts: number[] = [];
+    let now = 0,
+      last = 0,
+      steady = false;
+    while (now < seconds * 1000) {
+      now += 1000 / 60;
+      const gap = now - last;
+      if (gap < workMs || !pacer.due(gap)) continue;
+      last = now;
+      pacer.frame(gap, now);
+      if (steady && !pacer.steady) starts.push(now);
+      steady = pacer.steady;
+    }
+    return starts;
+  }
+
+  it('holds an even 30 when nothing else helped, and tries the full rate less and less often', () => {
+    const pacer = new ResolutionPacer();
+    tries(pacer, 60, 25);
+    expect(pacer.steady).toBe(true);
+    expect([16.7, 22.2, 25].some((gap) => pacer.due(gap))).toBe(false);
+    expect([33.4, 33.3].every((gap) => pacer.due(gap))).toBe(true);
+    const starts = tries(new ResolutionPacer(), 1800, 25);
+    expect(starts.length).toBeLessThan(6);
+    expect(starts[1]! - starts[0]!).toBeLessThan(starts.at(-1)! - starts.at(-2)!);
+    pacer.reset();
+    expect(pacer.due(16.7)).toBe(true);
+  });
+
+  it('returns to the full rate when the load goes away', () => {
+    const pacer = new ResolutionPacer();
+    tries(pacer, 60, 25);
+    play(pacer, 80, () => 16.7, 60_000);
+    expect(pacer.steady).toBe(false);
+  });
+
+  it('stops trying a sharper picture every minute on a warm phone', () => {
+    const pacer = new ResolutionPacer();
+    const { changes } = play(pacer, 1800, (s) => Math.max(16.7, 4 + 26 * s * s));
+    expect(changes.length).toBeLessThan(14);
+  });
 });

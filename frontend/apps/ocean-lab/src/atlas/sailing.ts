@@ -2,6 +2,7 @@ import { fishingActorBase } from '../multiplayer/rosterView';
 import { fishingSample, nearbyFishingTrips } from './fishingBoats';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import '@babylonjs/core/Culling/ray';
+import './shaders';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
 import { Matrix } from '@babylonjs/core/Maths/math.vector';
@@ -51,6 +52,7 @@ import {
 } from '@aos/sailing-model';
 import { createBower, createFishingNet, netPose, turnHelm, waitForShipDraw, type NetInspection } from '@aos/ships';
 import { createWildlife, type GroundFishState, type WildlifeInspection } from '@aos/wildlife-view';
+import { decodeOffThread } from '../assetLoading';
 import { loadLabShip } from '../modelAssets';
 import { CameraRig, cameraFollowsHeading } from '../cameraRig';
 import { adjacentSailPlan, HelmKeyboard } from '../input';
@@ -70,7 +72,7 @@ import { escapeCourse } from './recovery';
 import { nearbyContacts, soloTraffic, validMerchant, trafficSample, escortMark, type Contact } from './traffic';
 import { Navigator } from './navigator';
 import { clearDeparture, editCourse } from './navigation';
-import { createCoastline } from './coastline';
+import { createCoastline, terrainWorker } from './coastline';
 import { PortNameplates } from './portNameplates';
 import { catches } from './fishCatch';
 import { fishingOrder, orderAnchor } from './harbour';
@@ -274,6 +276,7 @@ export async function sail(
   // A constant null in a build, so the bundler drops every capture branch below.
   const shot = import.meta.env.DEV && !online ? requested : null;
   const setup = practice?.scene ?? shot;
+  const terrain = terrainWorker();
   const world = await loadCoast();
   if (setup && !navigable(world, setup.pos, setup.headingRad))
     throw new Error(`Capture shot refused: the brig cannot float at ${setup.pos.x},${setup.pos.z}.`);
@@ -314,6 +317,7 @@ export async function sail(
   });
   const engine = new Engine(canvas, true, { stencil: true, powerPreference: 'high-performance' }, false);
   if (engine.webGLVersion < 2) throw new Error('Sailing requires WebGL 2.');
+  decodeOffThread(engine);
   let quality = ui.graphics(engine.getGlInfo().renderer || '');
   const scene = new Scene(engine);
   const origin = { ...start.pos };
@@ -353,7 +357,7 @@ export async function sail(
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const place = coordinates(start.pos);
   ocean.setSeaPlace(place.lat, place.lon);
-  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
+  const coast = createCoastline(scene, terrain, ocean, origin, (text) => ui.fail(text), environment);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
@@ -1709,9 +1713,11 @@ export async function sail(
       : null;
   engine.runRenderLoop(() => {
     if (capture) return capture.tick();
-    const now = performance.now(),
-      gapMs = now - last,
-      dtSec = Math.min(0.2, gapMs / 1000);
+    // The display's own clock. performance.now() also counts how late this callback ran, which shakes the motion.
+    const now = Number(document.timeline.currentTime ?? performance.now()),
+      gapMs = now - last;
+    if (!pacer.due(gapMs)) return;
+    const dtSec = Math.min(0.2, gapMs / 1000);
     last = now;
     if (!ui.adaptive?.() || !ready || !terrainBuilt || document.hidden || ui.covered()) pacer.skip();
     else {

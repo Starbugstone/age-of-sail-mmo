@@ -1,0 +1,32 @@
+import { prepareChart } from './chart';
+
+/**
+ * The chart, the town and the dialogs load after the helm is ready: the first screen does not wait
+ * for them, and opening one later neither downloads nor compiles anything. A tab that stays open
+ * across a release also needs them early, because the host drops the old files (docs/client.md).
+ */
+const later: readonly (() => Promise<unknown>)[] = [
+  () => import('./WorldAtlas.vue'),
+  () => import('./ShoreVisit.vue'),
+  () => import('./TownVisit.vue'),
+  () => import('./OutpostVisit.vue'),
+  () => import('./MarketBookDialog.vue'),
+  () => import('./MarketMovesDialog.vue'),
+  () => prepareChart(idle),
+];
+
+export function idle() {
+  return new Promise<void>((resolve) => {
+    // Safari has no idle callbacks.
+    if ('requestIdleCallback' in window) window.requestIdleCallback(() => resolve(), { timeout: 2000 });
+    else setTimeout(resolve, 200);
+  });
+}
+
+/** One file at a time, between frames. A failure waits for the player to open that part. */
+export async function loadLater(parts = later, pause = idle) {
+  for (const load of parts) {
+    await pause();
+    await load().catch(() => undefined);
+  }
+}

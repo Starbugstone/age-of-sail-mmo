@@ -1,6 +1,6 @@
 import type { Vec2 } from '@aos/contracts';
 import type { ChartView } from '@aos/ui';
-import coast from '@shared/data/world/mediterranean/coast.json';
+import overviewUrl from '@shared/data/world/mediterranean/coast.json?url';
 import { bounds, clipRing, harbourRings } from './geography';
 
 export type Shading = { land: HTMLCanvasElement; water: HTMLCanvasElement };
@@ -11,6 +11,14 @@ interface CoastSheet {
   detailed: boolean;
   opacity: number;
   miniature: boolean;
+}
+/** The simplified coast of the whole basin. Only the chart draws it, so only the chart fetches it. */
+let overview: Vec2[][] = [];
+export async function loadOverview() {
+  if (overview.length) return;
+  const response = await fetch(overviewUrl);
+  if (!response.ok) throw new Error('Missing chart coastline');
+  overview = ((await response.json()) as { coastlines: Vec2[][] }).coastlines;
 }
 const sheets = new WeakMap<HTMLCanvasElement, CoastSheet>();
 
@@ -79,7 +87,7 @@ export function drawCoast(
   const path = new Path2D();
   let vertices = 0;
   const rings = detailed ? harbourRings(center, radius) : undefined;
-  for (const ring of rings ?? coast.coastlines) {
+  for (const ring of rings ?? overview) {
     const points = clipRing(ring, center, radius);
     if (!points.length) continue;
     vertices += points.length;

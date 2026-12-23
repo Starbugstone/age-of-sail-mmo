@@ -4,7 +4,7 @@ import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
 import { elevation, loadGrid } from './relief';
-import { drawCoast, type Shading } from './chartSheet';
+import { drawCoast, loadOverview, type Shading } from './chartSheet';
 import { mobileWaypoints } from './mobileWaypoints';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import { remainingM } from './bound';
@@ -78,9 +78,10 @@ let tint: Shading | undefined;
 let dry: ((p: Vec2) => boolean) | undefined;
 /** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
 export const onDryLand = (p: Vec2) => !!dry?.(p);
-export async function prepareChart() {
+/** `pause` lets a frame through before each half of the shading, when the chart is not open yet. */
+export async function prepareChart(pause?: () => Promise<void>) {
   if (tint) return;
-  const grid = await loadGrid();
+  const [grid] = await Promise.all([loadGrid(), loadOverview()]);
   dry = ({ x, z }) => elevation(grid, x, z) > 0;
   const width = 1320,
     height = 540;
@@ -115,7 +116,10 @@ export async function prepareChart() {
     ctx.putImageData(buffer, 0, 0);
     return canvas;
   }
-  tint = { land: layer(true), water: layer(false) };
+  await pause?.();
+  const land = layer(true);
+  await pause?.();
+  tint ??= { land, water: layer(false) };
 }
 
 export function draw(

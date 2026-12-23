@@ -43,6 +43,7 @@ jobs:
       - run: npm run test:trade-tools
       - run: node ../tools/sailing/check-parity.mjs
       - run: npm run build
+      - run: node ../tools/repo/check-download.mjs apps/ocean-lab/dist
 
   e2e:
     name: Mediterranean smoke and shipyard tests (Playwright)
