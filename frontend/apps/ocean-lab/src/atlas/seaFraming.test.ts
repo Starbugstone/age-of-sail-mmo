@@ -1,4 +1,4 @@
-import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { NullEngine, NullEngineOptions } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { angleDelta } from '@aos/contracts';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -11,8 +11,10 @@ afterEach(() => engines.splice(0).forEach((e) => e.dispose()));
 const venice = towns.find((t) => t.name === 'Venice')!;
 const toQuay = Math.atan2(venice.landing.x - venice.approach.x, venice.landing.z - venice.approach.z);
 
-function setup(heading = toQuay + 1.2) {
-  const engine = new NullEngine();
+const phone = { ...new NullEngineOptions(), renderWidth: 390, renderHeight: 844 };
+
+function setup(heading = toQuay + 1.2, screen = new NullEngineOptions()) {
+  const engine = new NullEngine(screen);
   engines.push(engine);
   const rig = new CameraRig(new Scene(engine), { addEventListener: () => undefined } as unknown as HTMLCanvasElement);
   rig.zoom = 0.19;
@@ -66,6 +68,17 @@ describe('framing the moments of a voyage', () => {
     const orbit = taken.rig.orbitOffset;
     taken.run(4, { ...taken.moment, quay: venice.landing });
     expect(taken.rig.orbitOffset).toBe(orbit);
+  });
+
+  it('comes in close on the nets, and stands back for them on an upright screen', () => {
+    const wide = setup();
+    wide.run(4, { ...wide.moment, nets: 1 });
+    expect(angleDelta(wide.looking(), wide.moment.headingRad)).toBeCloseTo(0.95, 1);
+    expect(wide.rig.zoom).toBeCloseTo(0.07, 3);
+    const upright = setup(undefined, phone);
+    upright.run(4, { ...upright.moment, nets: 1 });
+    expect(angleDelta(upright.looking(), upright.moment.headingRad)).toBeCloseTo(0.8, 1);
+    expect(upright.rig.zoom).toBeCloseTo(0.31, 3);
   });
 
   it('looks at a hailed ship within sight only', () => {

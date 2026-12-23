@@ -232,7 +232,7 @@ export class CameraRig implements Steerable {
     this.gestureZoom += clamp(gap * (1 - Math.exp(-frameSec / 0.105)), -step, step);
   }
 
-  private get aspect() {
+  get aspect(): number {
     return this.camera.getEngine().getAspectRatio(this.camera);
   }
 

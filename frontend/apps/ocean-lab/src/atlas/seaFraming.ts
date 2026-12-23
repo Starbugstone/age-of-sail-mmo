@@ -60,7 +60,12 @@ export function frameMoment(rig: CameraRig, now: SeaMoment | undefined): void {
   if (nets)
     return director.direct(
       'nets',
-      shot(() => ({ bearing: now!.headingRad - nets * 0.95, zoom: 0.07, tilt: -0.07, seconds: 3.6 })),
+      shot(() =>
+        // An upright screen shows the whole net only from farther back.
+        rig.aspect < 1
+          ? { bearing: now!.headingRad - nets * 0.8, zoom: 0.31, tilt: -0.1, seconds: 3.6 }
+          : { bearing: now!.headingRad - nets * 0.95, zoom: 0.07, tilt: -0.07, seconds: 3.6 },
+      ),
     );
   const port = end && distance(pos, end) < ARRIVAL_M ? portAt(end) : null;
   if (port)
