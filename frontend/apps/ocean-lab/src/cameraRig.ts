@@ -322,8 +322,11 @@ export class CameraRig implements Steerable {
     // Behind the ship: camera offset = -forward. ArcRotate position = (cos α sin β, cos β, sin α sin β).
     const behind = Math.atan2(-Math.cos(headingRad), -Math.sin(headingRad));
     // Hold the yaw the camera has now, so handing the helm to a pilot or zooming out never snaps the view.
-    if (this.followHeading) this.heldYaw = null;
-    else this.heldYaw ??= this.snapNext ? behind : this.camera.alpha - this.orbitOffset + this.yawAxis.lead;
+    if (this.followHeading) {
+      // A pilot who arrives lets go of the helm in the middle of a composed view: keep it.
+      if (this.heldYaw !== null && this.director.framing) this.orbitOffset += angleDelta(behind, this.heldYaw);
+      this.heldYaw = null;
+    } else this.heldYaw ??= this.snapNext ? behind : this.camera.alpha - this.orbitOffset + this.yawAxis.lead;
     const yaw = this.heldYaw ?? behind;
     // The hand's own part of the turn is shown by its axis (advanceZoom), not by this slower follow.
     if (this.snapNext) this.yawAxis.lead = this.tiltAxis.lead = 0;

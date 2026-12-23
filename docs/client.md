@@ -149,6 +149,8 @@ flowchart TD
 
 </details>
 
+An order from the captain does not wait for the next fixed step or HUD turn. In `atlas/sailing.ts` the drawn rudder and [`HelmFeel`](../frontend/apps/ocean-lab/src/atlas/helmFeel.ts) read the helm every render frame, and an order publishes the readings with the next frame instead of the next 5 Hz turn. The simulator still consumes the same order on its own step. `inspect().felt` returns what the last frame showed of the rudder, sails and view, for measuring response times. See [how the view answers the hand](navigation-and-hud.md#how-the-view-answers-the-hand).
+
 ## GPU acceleration
 
 The client renders through WebGL 2. Babylon’s [Engine setup](../frontend/apps/ocean-lab/src/lab.ts) checks the WebGL version. The [ocean material](../frontend/packages/ocean/src/ocean.ts) binds [vertex and fragment shaders](../frontend/packages/ocean/src/waterShader.ts) for wave displacement, water lighting, foam and wakes. A hardware WebGL implementation runs those shaders and draws the scene on the player's GPU. The CPU still advances the 30 Hz sailing model, checks terrain and hull contact, samples waves for buoyancy and prepares scene data. WebGPU and FFT remain optional experiments.

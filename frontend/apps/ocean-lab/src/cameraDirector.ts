@@ -29,7 +29,8 @@ const smoother = (t: number) => t * t * t * (t * (6 * t - 15) + 10);
  * and nothing moves again until the scene changes. Reduced motion has no moves.
  */
 export class CameraDirector {
-  private scene = '';
+  /** The scene now, '' for plain sailing. */
+  scene = '';
   private shot: Shot | undefined;
   private elapsed = 0;
   /** The view before the first move, to go back to when the scenes end. */
@@ -40,8 +41,12 @@ export class CameraDirector {
   get moving(): boolean {
     return !!this.shot;
   }
+  /** The view stands where a scene put it, and the captain has not touched it since. */
+  get framing(): boolean {
+    return !!this.scene && !!this.home;
+  }
 
-  /** The scene now, '' for plain sailing. `compose` is asked for a shot only when the scene changes. */
+  /** Enter a scene, or '' to go home. `compose` is asked for a shot only when the scene changes. */
   direct(scene: string, compose?: () => Shot | undefined, homeSeconds = 2.6): void {
     if (scene === this.scene) return;
     this.scene = scene;
