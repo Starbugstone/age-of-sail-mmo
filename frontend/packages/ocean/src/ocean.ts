@@ -21,7 +21,6 @@ import {
   type WindAssistMode,
   type WorldQuery,
 } from '@aos/contracts';
-import cloudHemisphereUrl from '../art/reflected-clouds.webp?url';
 import chopUrl from '../art/wind-chop.webp?url';
 import packetUrl from '../art/wind-packets.webp?url';
 import seabedUrl from '../art/seabed.webp?url';
@@ -30,7 +29,8 @@ import detailUrl from '../art/water-detail.png?url';
 import { buildGrid, gridEdge, gridMaxEdge } from './grid';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
-import { skyUniforms, MarineOptics } from './sky';
+import { MarineOptics } from './sky';
+import { skyUniforms } from './skyShader';
 import { createWindAssist } from './windAssist';
 import { crestSpray, bowQuads, spumeStrength, SurfaceWind, windBudget } from './windVisuals';
 import {
@@ -158,7 +158,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'foamMap',
         'seabedMap',
         'wakeMap',
-        'cloudHemisphere',
+        'skyMirror',
         'cloudShadowMap',
         'packetMap',
         'chopMap',
@@ -195,14 +195,11 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const detail = new Texture(detailUrl, scene);
   const chop = new Texture(chopUrl, scene);
   material.setTexture('chopMap', chop);
-  const hemisphere = new Texture(cloudHemisphereUrl, scene),
-    packets = new Texture(packetUrl, scene);
-  hemisphere.wrapU = hemisphere.wrapV = Texture.CLAMP_ADDRESSMODE;
-  hemisphere.anisotropicFilteringLevel = 1;
+  const packets = new Texture(packetUrl, scene);
   packets.anisotropicFilteringLevel = 2;
   material
     .setTexture('packetMap', packets)
-    .setTexture('cloudHemisphere', hemisphere)
+    .setTexture('skyMirror', optics.skyMirror)
     .setTexture('cloudShadowMap', optics.cloudShadowMap);
   const foam = new Texture(foamUrl, scene);
   foam.anisotropicFilteringLevel = 1;
@@ -517,8 +514,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       if (!shared) {
         climate.advance(ctx.timeSec);
         optics.atHour(snapshot.timeOfDayHours);
+        optics.advance(ctx.timeSec, !!ctx.reducedMotion);
       }
-      optics.bind(material, ctx.timeSec, !!ctx.reducedMotion);
+      optics.bind(material);
       wakes.advance(ctx.timeSec);
       centre.x = ctx.focus.x;
       centre.y = ctx.focus.z;
@@ -584,7 +582,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       look.y = clearAir;
       // One reading of the cloud shadows a frame, anchored on the ship, for the sea and the land.
       const shadows = optics.cloudShadows;
-      shadows.update(centre.x, centre.y, optics.sun, optics.day, w.overcast, w.cloudCover);
+      shadows.update(centre.x, centre.y, optics.sun, optics.day, w.overcast);
       material
         .setVector4('cloudShadow', shadows.params)
         .setVector2('cloudEdge', shadows.edge)
@@ -607,10 +605,10 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setFloat('rainAmount', ctx.reducedMotion ? 0 : w.precipitation * clamp((0.72 - w.breaking) / 0.12, 0, 1))
         .setFloat('surfPhase', surfPhase)
         .setVector3('surfState', surfState)
-        .setFloat('visibility', w.visibilityM)
+        .setFloat('visibility', optics.visibilityM)
         .setFloat('openBreaking', w.breaking);
       const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
-      rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, light);
+      rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, 0.35 + 0.95 * optics.day);
       crests.update(ctx, windBudget[quality].crest, crestSpray(w.breaking, air.speedMs), wind, air.speedMs, 0, light);
       sprayLight.x = optics.day;
       sprayLight.y = optics.dusk;
@@ -698,7 +696,6 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       chop.dispose();
       foam.dispose();
       seabed.dispose();
-      hemisphere.dispose();
       packets.dispose();
       phaseTexture?.dispose();
       zeroPhase.dispose();

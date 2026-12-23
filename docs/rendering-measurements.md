@@ -4,6 +4,24 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Baked sky and film grade on 23 December 2026
+
+Production demo builds: the baseline `6aa9f6f0`, develop at `0318937c`, and this branch with that develop merged (`40074a6f`). The gap between the last two is what the sky and the grade cost. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The three builds are open in one browser and take turns of 2.5 seconds with the others frozen, 8 turns each on Intel and 12 on the RTX. Every turn counts. "Venice" lies at the berth, "sail" is under way. Figures are GPU times over all frames.
+
+| GPU and preset | View | p50 baseline / develop / branch, ms | p95 baseline / develop / branch, ms |
+| --- | --- | ---: | ---: |
+| Intel, Low, 1280 × 720 | Venice | 9.43 / 7.86 / 8.08 | 9.86 / 8.49 / 8.66 |
+| Intel, Medium, 1920 × 1080 | Venice | 45.32 / 37.57 / 37.36 | 49.19 / 40.96 / 41.20 |
+| Intel, Medium, 1920 × 1080 | Sail | 35.54 / 29.17 / 29.86 | 37.69 / 31.10 / 31.81 |
+| RTX, High, 1920 × 1080 | Venice | 3.02 / 2.93 / 2.96 | 5.99 / 4.32 / 5.20 |
+| RTX, High, 1920 × 1080 | Sail | 3.53 / 3.28 / 3.55 | 8.07 / 23.07 / 9.73 |
+
+CPU p50 per frame rose by 0.2 to 0.3 ms over develop. Two pages of one build differed by up to 0.25 ms in Medium's p50, so smaller gaps mean nothing. The RTX changes its clock in bursts that slow all three builds, which is why its p95 under sail does not settle anything.
+
+**Slow frames on High.** An earlier build of the branch had a p95 of 8 to 11 ms where the baseline had 4. Off-screen painting at the start of a frame made the GPU begin early and then wait for the CPU, and the timer counted the wait. The painting now [follows the frame](sea-rendering.md#the-baked-sky). The slow frames that remain come in runs, in the baseline too, and not at the intervals of the painting.
+
+**Medium.** Three changes removed most of the 1.2 ms that the first version added. The grade of the sea moved to its vertices, the colour of the air takes one division instead of two exponentials at every pixel, and wider strips are painted less often, because a change of render target cost about 1 ms however little was painted.
+
 ## The towns on foot on 23 December 2026
 
 Demo builds of `develop` at `0318937c` (before) and `7ff5f5b0` (after), headless Edge on the Windows workstation, i7-10750H, Intel UHD and GeForce RTX 2060. Venice by day at the berth, five seconds per view, in the order before, after, after, before. Each cell gives the two runs.
@@ -17,7 +35,20 @@ Demo builds of `develop` at `0318937c` (before) and `7ff5f5b0` (after), headless
 | RTX, High, 1920 × 1080 | Town | 2.02 / 3.01 | 2.24 / 3.32 |
 | RTX, High, 1920 × 1080 | Sea | 1.59 / 2.24 | 1.73 / 2.31 |
 
-Low costs what it did. Medium on Intel costs about 1.5 ms more in town and 0.9 ms more towards the sea, and we have not found which part. Taking the worn stone and plaster off Medium gave back only about 0.4 ms in town. The RTX changed clock speed between the runs.
+Low costs what it did. Medium on Intel costs about 1.5 ms more in town and 0.9 ms more towards the sea. The RTX changed clock speed between the runs.
+
+Switching parts off in one page found most of that cost in the shader of the paving, which ran for every pixel of the town: without it the town took 19.5 to 20.0 ms instead of 21.5 to 21.7. The figures and the glows cost 0.4 ms or less. The kerb and the light of the street are now worked out per vertex. The same Venice test, with builds of `5c32bfe4` (`develop` before the towns on foot) and `021df4bd`:
+
+| GPU, preset and size | View | GPU p50 before, ms | GPU p50 after, ms |
+| --- | --- | --- | --- |
+| Intel, Low, 1280 × 720 | Town | 6.99 / 6.98 | 6.99 / 6.68 |
+| Intel, Low, 1280 × 720 | Sea | 6.55 / 6.35 | 6.55 / 6.77 |
+| Intel, Medium, 1920 × 1080 | Town | 19.33 / 19.73 | 18.58 / 18.54 |
+| Intel, Medium, 1920 × 1080 | Sea | 19.46 / 19.79 | 19.52 / 19.31 |
+| RTX, High, 1920 × 1080 | Town | 1.97 / 2.34 | 2.04 / 2.14 |
+| RTX, High, 1920 × 1080 | Sea | 1.46 / 1.67 | 1.58 / 1.49 |
+
+The table below is from the first pair of builds.
 
 | GPU and preset | Click to quay before, ms | Click to quay after, ms | Longest frame before, ms | Longest frame after, ms |
 | --- | --- | --- | --- | --- |
