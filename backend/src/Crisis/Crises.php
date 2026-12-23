@@ -16,21 +16,17 @@ use Symfony\Contracts\Service\ResetInterface;
  * @phpstan-import-type Stage from Schedule
  * @phpstan-import-type Tally from CrisisStore
  * @phpstan-import-type Listing from PortMarket
- *
- * @phpstan-type Page array{v:string,id:int,kind:string,port:string,stage:Stage,untilMs:int,goal:int,got:int,fleets:int,yours:int,met?:true}
- * @phpstan-type News Page|array{v:'calm'}
+ * @phpstan-import-type Page from CrisisNews
  */
 final class Crises implements ResetInterface
 {
     /** The page of the log that keeps the thanks, and the choice in it (shared/data/captain/stories/quay.json). */
     public const THANKS = ['town-crisis', 'helped'];
 
-    /** @var News|null */
-    private ?array $news = null;
     /** @var array<int,Tally|null> */
     private array $known = [];
 
-    public function __construct(private readonly Schedule $schedule, private readonly CrisisStore $store, private readonly StoryStore $stories)
+    public function __construct(private readonly Schedule $schedule, private readonly CrisisStore $store, private readonly StoryStore $stories, private readonly CrisisNews $news)
     {
     }
 
@@ -111,7 +107,7 @@ final class Crises implements ResetInterface
         if ($before < $enough && $before + $units >= $enough) {
             $this->thank($captainId, $crisis['port'], $nowMs);
         }
-        $this->news = $this->page($crisis, $tally, $before + $units, $tick);
+        $this->news->tell($this->page($crisis, $tally, $before + $units, $tick));
     }
 
     /** The pennant and the entry in the log, once for a captain. */
@@ -137,7 +133,7 @@ final class Crises implements ResetInterface
         $tick = intdiv($nowMs, Schedule::TICK_MS);
         $crisis = $this->schedule->at($tick);
         if (null === $crisis) {
-            $this->news = 'calm' === $held ? null : ['v' => 'calm'];
+            $this->news->tell('calm' === $held ? null : ['v' => 'calm']);
 
             return;
         }
@@ -147,7 +143,7 @@ final class Crises implements ResetInterface
             $seen = $this->store->seen($crisis['cycle'], $userId, lock: true) ?? throw new \LogicException('The crisis was just opened.');
         }
         $page = $this->page($crisis, $seen['tally'], $seen['yours'], $tick);
-        $this->news = $held === $page['v'] ? null : $page;
+        $this->news->tell($held === $page['v'] ? null : $page);
     }
 
     /** @param Crisis $crisis */
@@ -175,16 +171,10 @@ final class Crises implements ResetInterface
         ] + (null === $tally['met'] ? [] : ['met' => true]);
     }
 
-    /** @return News|null */
-    public function news(): ?array
-    {
-        return $this->news;
-    }
-
     /** Also before a second attempt at a sale: what the first one told never happened. */
     public function reset(): void
     {
-        $this->news = null;
+        $this->news->reset();
         $this->known = [];
         $this->stories->reset();
     }

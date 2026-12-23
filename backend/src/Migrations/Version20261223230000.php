@@ -30,7 +30,7 @@ final class Version20261223230000 extends AbstractMigration
         ) ENGINE=InnoDB');
         $this->addSql('CREATE TABLE town_crisis_help (
             cycle INT UNSIGNED NOT NULL, user_id INT UNSIGNED NOT NULL, units INT UNSIGNED NOT NULL,
-            PRIMARY KEY(cycle, user_id),
+            PRIMARY KEY(cycle, user_id), INDEX IDX_2D8F9140A76ED395(user_id),
             FOREIGN KEY(cycle) REFERENCES town_crisis(cycle) ON DELETE CASCADE,
             FOREIGN KEY(user_id) REFERENCES user_account(id) ON DELETE CASCADE
         ) ENGINE=InnoDB');
