@@ -39,9 +39,9 @@ it('lights the wake on some dark warm nights and never by day or in winter', () 
 });
 
 it('finds the same wreckage from any side, and never near land', () => {
-  let found;
-  for (let x = 0; x < 40000 && !found; x += 300) found = nearestWreckage({ x, z: 0 }, 1e9, () => -5000);
-  expect(found).toBeTruthy();
+  const starts = Array.from({ length: 134 }, (_, i) => nearestWreckage({ x: 300 * i, z: 0 }, 1e9, () => -5000));
+  const found = starts.find((w) => w !== null);
+  if (!found) throw new Error('no wreckage in 40 km');
   expect(nearestWreckage({ x: found.x + 5, z: found.z - 5 }, 1e9, () => -5000)).toEqual(found);
   expect(nearestWreckage(found, 1e9, () => -50)).toBeNull();
 });
