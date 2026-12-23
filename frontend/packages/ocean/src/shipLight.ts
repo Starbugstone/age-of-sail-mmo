@@ -21,7 +21,9 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
   mirror.mirrorPlane = new Plane(0, -1, 0, 0);
   mirror.clearColor = new Color4(0, 0, 0, 0);
   // This ship and the other sails near her. The water finds the land in the frame already drawn (worldCopy.ts).
-  const own = new Set<AbstractMesh>(meshes);
+  // Shade painted on the planks faces the sky, so no mirror below shows it.
+  const upright = meshes.filter((mesh) => !mesh.material?.zOffset);
+  const own = new Set<AbstractMesh>(upright);
   let land = new Set<AbstractMesh>();
   const reflects = (mesh: AbstractMesh) => {
     if (own.has(mesh)) return true;
@@ -37,7 +39,7 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
     );
   };
   // A predicate on the mirror itself would refill its list, and dirty the lights of every mesh, on each frame.
-  let list = meshes.slice();
+  let list = upright;
   mirror.renderList = list;
   let untilMuster = 0;
   function muster() {
@@ -57,10 +59,8 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
   shadows.bias = 0.00055;
   shadows.normalBias = 0.045;
   shadows.setDarkness(0.23);
-  for (const mesh of meshes) {
-    mesh.receiveShadows = true;
-    shadows.addShadowCaster(mesh, false);
-  }
+  for (const mesh of meshes) mesh.receiveShadows = true;
+  for (const mesh of upright) shadows.addShadowCaster(mesh, false);
   // Babylon's PCF pass writes only the depth attachment. Bind its comparison
   // sampler on the single water draw, including after a context restoration.
   const bindDepth = water.onBindObservable.add((mesh) => {

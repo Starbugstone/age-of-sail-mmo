@@ -37,7 +37,8 @@ export class CloudLayer {
   private place: SkyPlace | undefined;
   private utcSec: number | undefined;
   private time: number | undefined;
-  private asked = '';
+  /** The hour and the weather the clouds were last asked for. */
+  private readonly asked = new Float64Array(4);
   private track: CloudTrack | undefined;
   private shadowTrack: CloudTrack | undefined;
   private shadowField: DeckPoint | undefined;
@@ -74,15 +75,23 @@ export class CloudLayer {
   }
 
   advance(time: number, hour: number, climate: MarineClimate, light: CloudLight, still: boolean): void {
-    const { weather } = climate;
+    const { weather } = climate,
+      { asked } = this;
     // A held clock still owes the first clouds, and new ones when the weather or the hour is set by hand.
-    const asked = `${hour} ${weather.cloudCover} ${weather.overcast} ${weather.precipitation}`;
+    const same =
+      hour === asked[0] &&
+      weather.cloudCover === asked[1] &&
+      weather.overcast === asked[2] &&
+      weather.precipitation === asked[3];
     const held = time === this.time;
     if (held) {
-      if (this.bake.jobs[1] && asked === this.asked) return;
+      if (this.bake.jobs[1] && same) return;
       this.characterAt = -Infinity;
     }
-    this.asked = asked;
+    asked[0] = hour;
+    asked[1] = weather.cloudCover;
+    asked[2] = weather.overcast;
+    asked[3] = weather.precipitation;
     const dt = this.time === undefined ? 0 : Math.max(0, time - this.time);
     this.time = time;
     const target = this.place ? this.place.utcMs / 1000 : hour * 3600 + time;

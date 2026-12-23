@@ -19,7 +19,9 @@ export function swellElevation(s: number, steepness: number, harmonic = 1) {
 const windSeaInLee = 0.12;
 const fundamentalFade = [0.65, 1.55] as const;
 const harmonicFade = [0.55, 1.35] as const;
-function resolvedBand(radians: number, [start, end]: readonly [number, number]) {
+function resolvedBand(radians: number, range: readonly [number, number]) {
+  const start = range[0],
+    end = range[1];
   const u = Math.min(1, Math.max(0, (radians - start) / (end - start)));
   return 1 - u * u * (3 - 2 * u);
 }
@@ -401,7 +403,7 @@ export class Spectrum implements WaveSampler {
         if (withNormal) {
           const nx = zy * zx - zz * xy,
             nz = xz * xy - xx * zy;
-          const invLength = det > 0 ? 1 / Math.max(1e-6, Math.hypot(nx, det, nz)) : 0;
+          const invLength = det > 0 ? 1 / Math.max(1e-6, Math.sqrt(nx * nx + det * det + nz * nz)) : 0;
           this.result.normal.x = nx * invLength;
           this.result.normal.y = det > 0 ? det * invLength : 1;
           this.result.normal.z = nz * invLength;

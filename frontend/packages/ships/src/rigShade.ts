@@ -238,8 +238,8 @@ export class RigShade {
         forms[4 * at + 3] = pane.dark;
       }
     });
-    mesh.updateVerticesData(VertexBuffer.PositionKind, positions);
-    mesh.updateVerticesData(VertexBuffer.TangentKind, forms);
+    mesh.getVertexBuffer(VertexBuffer.PositionKind)!.update(positions);
+    mesh.getVertexBuffer(VertexBuffer.TangentKind)!.update(forms);
   }
 
   /** A plane over world axes from the ship's origin, given its slope and one point in ship metres. */

@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { Roster, type MovementPlan, type RosterEntry } from '@aos/net-sync';
-import { captainLabel, drawableHull, MAX_LABEL_CHARS, planViews, quantizedOpacity, takesTurn } from './rosterView';
+import {
+  captainLabel,
+  drawableHull,
+  MAX_LABEL_CHARS,
+  outOfView,
+  planViews,
+  quantizedOpacity,
+  takesTurn,
+} from './rosterView';
 
 describe('roster → views', () => {
   it('creates a model for each new actor and keeps the drawn ones', () => {
@@ -121,4 +129,19 @@ describe('takesTurn', () => {
   it('moves a distant ship every frame while the glass is on it', () => {
     expect(moved(-7, 1500, 0.17)).toBe(6);
   });
+});
+
+it('lets a ship rest only when she is astern of the camera or far to one side', () => {
+  const plane = (x: number, z: number, d = 0) => ({ normal: { x, z }, d });
+  // An eye at the origin that looks north, with 45 degrees to either side.
+  const planes = [
+    plane(0, 1, -1),
+    plane(0, -1, 9000),
+    plane(Math.SQRT1_2, Math.SQRT1_2),
+    plane(-Math.SQRT1_2, Math.SQRT1_2),
+  ];
+  const rests = (x: number, z: number) => outOfView(planes, { x, z });
+  expect([rests(0, 300), rests(0, 12_000), rests(320, 300), rests(20, -30)]).toEqual([false, false, false, false]);
+  expect([rests(0, -100), rests(600, 300), rests(-600, 300)]).toEqual([true, true, true]);
+  expect(outOfView([], { x: 0, z: -900 })).toBe(false);
 });

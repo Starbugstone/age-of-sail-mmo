@@ -45,6 +45,7 @@ import {
   fishingActorBase,
   planViews,
   quantizedOpacity,
+  outOfView,
   takesTurn,
   VISIBLE_RANGE_M,
   type WantedShip,
@@ -281,6 +282,7 @@ export class RemoteFleet {
     if (ctx.dtSec === 0 || ship.owedSec > 0.1 || sample.duel || sample.opacity !== ship.opacity) return false;
     // The world's origin moved.
     if (Math.abs(sample.x - ship.pos.x) + Math.abs(sample.z - ship.pos.z) > 20) return false;
+    if (outOfView(this.opts.scene.frustumPlanes, ship.pos)) return true;
     const range = Math.hypot(sample.x - ctx.focus.x, sample.z - ctx.focus.z);
     return !takesTurn(ship.actorId, this.frame, range, ctx.camera.fov);
   }
