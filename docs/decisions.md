@@ -6,6 +6,18 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — Stories say what they do
+
+The maintainer found the stories "unreadable, no impact and not understandable", and could not tell whether refusing changed anything for the world. The words and pages were rewritten; prices, odds and rewards are unchanged. The proposals came from cold readings by two other models, Astra and Neon. [What a page says](stories.md#what-a-page-says)
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Where costs, gains and odds come from | Worked out from the rules (Astra). Writing them into each text was the alternative. | A page cannot promise what the game does not do. |
+| The longer prose | Kept behind **Read the full account** (Astra). Deleting it was the alternative. | The page is short, and nothing written is lost. |
+| Reach | Every page says it touches only this captain. A greeting is called words, with the same prices (Neon). | No reader looks for an effect on a town that is not there. |
+| Closing the page | The button says **Decide later**, and the page says how long they wait and what a late promise costs (both). | Refusing and postponing are two different things. |
+| Times | Real hours and days, and called real (Neon). | Nobody confuses them with days at sea. |
+
 ## 2026-12-23 — Stories and choices
 
 The maintainer asked for story choices with consequences, places worth sailing to, and rewards that can be seen.

@@ -127,11 +127,12 @@ export function standingOf(s: StoryState) {
   let sum = 0;
   for (const d of s.done) {
     const told = endOf(d);
-    if (told) sum = capped(sum + (told.choice.pays?.standing ?? 0) + (told.end.standing ?? 0));
+    if (told) sum = standingAfter(sum, told.choice, told.end);
   }
   return sum;
 }
-const capped = (n: number) => Math.max(-rules.standingCap, Math.min(rules.standingCap, n));
+export const standingAfter = (sum: number, choice: Choice, end: End) =>
+  Math.max(-rules.standingCap, Math.min(rules.standingCap, sum + (choice.pays?.standing ?? 0) + (end.standing ?? 0)));
 
 /** How a port greets the captain since the last thing that was seen there. */
 export function regard(s: StoryState, port: string): Regard | null {
