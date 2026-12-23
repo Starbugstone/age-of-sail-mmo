@@ -224,7 +224,7 @@ export interface SailingInspection {
   net: NetInspection;
   crew: CrewInspection;
   damageFraction: number;
-  /** What the last frame showed of the captain's orders: for the response times in docs/rendering-measurements.md. */
+  /** What the last frame showed of the captain's orders, to time how soon each is answered. */
   felt: { sails: SailPlan; rudder: number; rollRad: number; viewRad: number; viewM: number };
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];

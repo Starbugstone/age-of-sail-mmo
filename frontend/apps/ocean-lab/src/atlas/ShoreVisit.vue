@@ -360,7 +360,6 @@ async function save() {
   @keyframes open-window {
     from {
       opacity: 0.5;
-      translate: 0 0.6rem;
     }
   }
 }

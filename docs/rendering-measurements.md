@@ -4,6 +4,22 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Taps and seconds round the main loops on 23 December 2026
+
+Production builds of `6aa9f6f0` (before) and `bb65e38a` with [orders in one tap](navigation-and-hud.md) (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High. A script plays each loop with real clicks or touches and counts them. The time runs from the first tap until the next screen can be used. Other work was running on the machine, so differences under half a second mean nothing.
+
+| Loop                                          | Desktop before | Desktop after | Phone before  | Phone after   |
+| --------------------------------------------- | -------------- | ------------- | ------------- | ------------- |
+| On foot at the quay to the market open        | 1 tap, 5.5 s   | 2 taps, 0.6 s | 1 tap, 5.4 s  | 2 taps, 0.7 s |
+| At the quay by ship to the market open        | 2 taps, 6.0 s  | 1 tap, 0.4 s  | 2 taps, 5.6 s | 1 tap, 0.2 s  |
+| That market back to sea                       | 3 taps, 5.8 s  | 2 taps, 0.7 s | 3 taps, 5.6 s | 2 taps, 0.6 s |
+| The market in town back to sea                | 3 taps, 5.8 s  | 4 taps, 0.9 s | 3 taps, 5.7 s | 4 taps, 0.9 s |
+| 10 kn under full sail to on foot in Venice    | 3 taps, 13.5 s | 1 tap, 13.7 s | 3 taps, 13.5 s | 1 tap, 13.9 s |
+| 10 kn under full sail to nets out on a bank   | 4 taps, 13.5 s | 1 tap, 13.3 s | 4 taps, 13.5 s | 1 tap, 13.2 s |
+| Dock button to on foot in Venice, second pair | 1 tap, 2.4 s   | 1 tap, 2.0 s  | 1 tap, 1.7 s  | 1 tap, 1.8 s  |
+
+Stopping takes as long as it did because the ship loses her way under the same rules. In town the second tap, on **Go straight there**, is optional: the walk is still there. Going ashore still holds the page for 0.55 to 0.67 s while the town is built, now behind a short fade.
+
 ## Surf and splashes on 22 December 2026
 
 Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails, except in the bow rows. A splash fills only part of the time, so its median hides the busiest frames. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.
