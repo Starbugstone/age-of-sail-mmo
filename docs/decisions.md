@@ -740,7 +740,7 @@ The maintainer asked for shores with real waves and a bow that throws a splash. 
 
 ## 2026-12-23 · The sky is baked while you sail, and the film look lives in each shader
 
-The old sky was one picture of clouds for every hour and place. We wanted volumetric clouds that change with weather, clock and position at no extra frame time. Ray marching per pixel was far over the budget, and a set of finished sky pictures would repeat and cost megabytes. The browser therefore paints its own panorama off screen, one strip a frame, from 261 kB of noise, and the four old cloud images are gone. The cost is that the clouds change shape every ten seconds or so, not every frame. Position, kind of sky and lightning come from the shared clock and the chart, so captains agree without any network traffic.
+The old sky was one picture of clouds for every hour and place. We wanted volumetric clouds that change with weather, clock and position at no extra frame time. Ray marching per pixel was far over the budget, and a set of finished sky pictures would repeat and cost megabytes. The browser therefore paints its own panorama off screen, one strip a frame, from 222 kB of noise, and the three old cloud images are gone. The cost is that the clouds change shape every twenty seconds or so, not every frame. Position, kind of sky and lightning come from the shared clock and the chart, so captains agree without any network traffic.
 
 Tone mapping is a function at the end of each shader, not a post-processing pass. A pass would treat every material alike with no edits, but a phone GPU then has to store and read back the full picture. The cost is that each new custom shader has to call [`filmGrade()`](sea-rendering.md#film-grade) itself.
 
