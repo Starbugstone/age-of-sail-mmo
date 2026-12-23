@@ -9,8 +9,17 @@
 
 /** Looping ambience layers and randomly chosen one-shots. */
 export type LoopKind =
-  'market' | 'sea-calm' | 'sea-rough' | 'wind-light' | 'wind-strong' | 'bow-wash' | 'surf' | 'boil';
-export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder' | 'fish-splash';
+  | 'market'
+  | 'sea-calm'
+  | 'sea-rough'
+  | 'wind-light'
+  | 'wind-strong'
+  | 'bow-wash'
+  | 'surf'
+  | 'boil'
+  | 'rain'
+  | 'insects';
+export type OneShotKind = 'creak' | 'creak-heavy' | 'canvas' | 'gull' | 'thunder' | 'fish-splash' | 'bell' | 'dog';
 export type AnchorSound = 'anchor-run' | 'anchor-splash' | 'windlass';
 export type DeckSound = AnchorSound | 'oar-stroke';
 type KrakenSound = 'kraken-voice' | 'kraken-water';
@@ -25,6 +34,8 @@ export const LOOP_KINDS: readonly LoopKind[] = [
   'bow-wash',
   'surf',
   'boil',
+  'rain',
+  'insects',
 ];
 export const ONE_SHOT_KINDS: readonly OneShotKind[] = [
   'creak',
@@ -33,7 +44,11 @@ export const ONE_SHOT_KINDS: readonly OneShotKind[] = [
   'gull',
   'thunder',
   'fish-splash',
+  'bell',
+  'dog',
 ];
+/** Fetched on a voyage only once the weather or the coast first calls for them. */
+export const LATE_KINDS: readonly SoundKind[] = ['rain', 'insects', 'bell', 'dog'];
 
 export interface SoundSource {
   readonly title: string;
@@ -338,6 +353,46 @@ export const SOUND_SOURCES = {
     sha256: '019b9fd64d205d0d3a88c1eb6dae84d8e22efb9a343d2d85036ec1337b1a83bf',
     ...CC0,
   },
+  'fs-578730': {
+    title: 'Rain falling on a wooden roof.wav',
+    author: 'GregorQuendel',
+    page: 'https://freesound.org/people/GregorQuendel/sounds/578730/',
+    download: 'https://cdn.freesound.org/previews/578/578730_8432823-hq.mp3',
+    sha256: 'c11994ba813e196acbaf8c4d53fd67c300879960a9ed37fe64064c8161659b26',
+    ...BY,
+  },
+  'fs-163697': {
+    title: 'Crickets Orchestra.flac',
+    author: 'Znalac',
+    page: 'https://freesound.org/people/Znalac/sounds/163697/',
+    download: 'https://cdn.freesound.org/previews/163/163697_2497892-hq.mp3',
+    sha256: '50900a52836caeb4f4b80f3ae811df372c6fe81c1b299d8af5a4fe68d7f24cf4',
+    ...CC0,
+  },
+  'fs-705299': {
+    title: 'Dogs barking far with echo in a small village at night',
+    author: 'felix.blume',
+    page: 'https://freesound.org/people/felix.blume/sounds/705299/',
+    download: 'https://cdn.freesound.org/previews/705/705299_1661766-hq.mp3',
+    sha256: '26102eba0280ef89499af7bbc8e39706801f2ca61398a0924dfdfdcd645d38e3',
+    ...CC0,
+  },
+  'fs-782970': {
+    title: 'Church bells in Napoli Italy',
+    author: 'YannSauvin',
+    page: 'https://freesound.org/people/YannSauvin/sounds/782970/',
+    download: 'https://cdn.freesound.org/previews/782/782970_6921828-hq.mp3',
+    sha256: 'c2074f8000094b4553f9336ea16ef198d9efad0918aaefc50f010952b20b675c',
+    ...CC0,
+  },
+  'fs-369678': {
+    title: 'Italian church bell close up no background noise.WAV',
+    author: 'Paul368',
+    page: 'https://freesound.org/people/Paul368/sounds/369678/',
+    download: 'https://cdn.freesound.org/previews/369/369678_2971294-hq.mp3',
+    sha256: 'b807d0b67e09cbdf3334913124ed461952fb70d6bd2365abcf7850245daf736b',
+    ...CC0,
+  },
 } as const satisfies Record<string, SoundSource>;
 
 export type SoundSourceId = keyof typeof SOUND_SOURCES;
@@ -392,6 +447,8 @@ const CREAK = 'highpass=f=80,lowpass=f=5000';
 const CANVAS = 'asetrate=44100*0.82,aresample=44100,highpass=f=70,lowpass=f=6000';
 const GULL = 'highpass=f=400,lowpass=f=9000';
 const THUNDER = 'highpass=f=30,lowpass=f=5000';
+const BELL = 'pan=mono|c0=0.5*c0+0.5*c1,highpass=f=180,lowpass=f=2600';
+const DOG = 'pan=mono|c0=0.5*c0+0.5*c1,highpass=f=220,lowpass=f=2800';
 const FISH_SPLASH = 'highpass=f=120,lowpass=f=9000';
 
 export const SAILING_SOUNDS: readonly SoundFile[] = [
@@ -914,6 +971,80 @@ export const SAILING_SOUNDS: readonly SoundFile[] = [
     -24,
     { in: 0.01, out: 0.3 },
     'a fish thrashing at the surface, band-limited',
+  ),
+  loop(
+    'rain.mp3',
+    'rain',
+    'fs-578730',
+    9.6,
+    14.5,
+    'highpass=f=180,lowpass=f=9500',
+    -27,
+    2.5,
+    2,
+    'steady rain on boards, for a wet deck; rumble trimmed',
+  ),
+  loop(
+    'insects.mp3',
+    'insects',
+    'fs-163697',
+    20,
+    12.5,
+    'pan=mono|c0=0.5*c0+0.5*c1,highpass=f=1900,lowpass=f=8500',
+    -30,
+    2.5,
+    1,
+    'crickets on the island of Mljet; the surf under them removed and the top rolled off for distance',
+  ),
+  shot(
+    'bell-1.mp3',
+    'bell',
+    'fs-782970',
+    { start: 9.4, duration: 10.2 },
+    BELL,
+    -26,
+    { in: 0.6, out: 3.5 },
+    'the last strokes of a peal in Naples, softened for distance',
+  ),
+  shot(
+    'bell-2.mp3',
+    'bell',
+    'fs-369678',
+    { start: 87.5, duration: 9.5 },
+    BELL,
+    -26,
+    { in: 0.6, out: 3.5 },
+    'a bell in Palermo left to ring out, softened for distance',
+  ),
+  shot(
+    'dog-1.mp3',
+    'dog',
+    'fs-705299',
+    { start: 112.7, duration: 2.6 },
+    DOG,
+    -27,
+    { in: 0.05, out: 0.5 },
+    'a far bark with its echo off the houses',
+  ),
+  shot(
+    'dog-2.mp3',
+    'dog',
+    'fs-705299',
+    { start: 119.2, duration: 2.7 },
+    DOG,
+    -27,
+    { in: 0.05, out: 0.5 },
+    'a few far barks with their echo',
+  ),
+  shot(
+    'dog-3.mp3',
+    'dog',
+    'fs-705299',
+    { start: 129.7, duration: 2.3 },
+    DOG,
+    -27,
+    { in: 0.05, out: 0.5 },
+    'a far bark with its echo off the houses',
   ),
 ];
 
