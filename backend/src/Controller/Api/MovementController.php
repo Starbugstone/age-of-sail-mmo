@@ -19,13 +19,14 @@ use App\Http\CaptainPin;
 use App\Http\JsonBody;
 use App\Http\RateLimits;
 use App\Kraken\Orders;
-use App\Market\MarketRefusal;
 use App\Movement\Actor;
 use App\Movement\EpochRequest;
 use App\Movement\IntentRequest;
 use App\Movement\JoinRequest;
 use App\Movement\MovementException;
 use App\Movement\MovementService;
+use App\Movement\SyncParts;
+use App\Movement\SyncRequest;
 use App\Movement\VoyageRequest;
 use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -82,9 +83,11 @@ final class MovementController
     }
 
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
-    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, SignalRules $factions, TollService $tolls, Orders $orders): JsonResponse
+    public function sync(#[CurrentUser] ?User $user, Request $request, SignalService $signals, SignalRules $factions, TollService $tolls, Orders $orders): JsonResponse
     {
-        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $factions, $tolls, $orders): array {
+        $body = SyncRequest::read($request);
+
+        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $factions, $tolls, $orders): array|string {
             $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement);
             $duelling = in_array($reply['duel']['phase'] ?? '', ['countdown', 'fighting'], true);
             if (null !== $actor->userId && !isset($reply['kraken']['pollMs']) && !$duelling) {
@@ -97,7 +100,7 @@ final class MovementController
                 }
             }
 
-            return $reply;
+            return null === $body->have ? $reply : SyncParts::encode($reply, $body->have);
         }, poll: true);
     }
 
@@ -150,34 +153,24 @@ final class MovementController
     /**
      * Resolves the actor, applies its rate limit (before any lock), then runs the action.
      *
-     * @param callable(Actor): array<string, mixed> $action
+     * @param callable(Actor): (array<string, mixed>|string) $action the answer, or its JSON
      */
     private function act(?User $user, Request $request, callable $action, bool $intent = false, bool $join = false, bool $poll = false): JsonResponse
     {
-        try {
-            $actor = $this->actor($user, $request, $join);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), Response::HTTP_CONFLICT);
-        }
+        $actor = $this->actor($user, $request, $join);
         if (null === $actor) {
             return ApiError::response('unauthenticated', 'Sign in first.', Response::HTTP_UNAUTHORIZED);
         }
         $intent ? $this->limits->movementIntent($actor) : $this->limits->movementSync($actor, $poll);
         try {
             $answer = $action($actor);
+            if (\is_string($answer)) {
+                return JsonResponse::fromJsonString($answer);
+            }
 
             return new JsonResponse($answer, isset($answer['catchingUp']) ? Response::HTTP_ACCEPTED : Response::HTTP_OK);
         } catch (RetryableException) {
             throw CommandAborted::busy();
-        } catch (MarketRefusal $e) {
-            return ApiError::response($e->reason, $e->getMessage(), $e->getCode(), [], $e->extra);
-        } catch (MovementException $e) {
-            $response = ApiError::response($e->errorCode, $e->getMessage(), $e->status, $e->fields, $e->extra);
-            if (Response::HTTP_SERVICE_UNAVAILABLE === $e->status) {
-                $response->headers->set('Retry-After', '30');
-            }
-
-            return $response;
         }
     }
 

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\World\SharedData;
 use Symfony\Contracts\Cache\CacheInterface;
 use Symfony\Contracts\Cache\ItemInterface;
 
@@ -32,7 +33,7 @@ final class PortArrivals
     {
         $this->rulesPath = $sharedDataDir.'/economy/port-arrivals.json';
         $this->shippingPath = $sharedDataDir.'/world/mediterranean/shipping.json';
-        $rules = Json::decode((string) file_get_contents($this->rulesPath));
+        $rules = SharedData::json($this->rulesPath);
         $this->windowMs = Json::int($rules['windowMs']);
         $this->tickMs = Json::int($rules['tickMs']);
         $levels = array_map(static function (mixed $level): array {

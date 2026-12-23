@@ -1,3 +1,4 @@
+import { apiRequest } from '../apiRequest';
 import { timetable, phaseMs } from './fleet';
 import rules from '@shared/data/economy/port-arrivals.json';
 import data from '@shared/data/world/mediterranean/shipping.json';
@@ -118,8 +119,6 @@ function isBoard(value: unknown): value is ArrivalBoard {
   );
 }
 
-// The demo build has no API: the MODE test folds the path away (pages.yml checks the bundle).
-const remote = import.meta.env.MODE === 'demo' ? '' : '/api/v1/arrivals';
 let cached: { board: ArrivalBoard; online: boolean } | undefined;
 let pending: Promise<ArrivalBoard | undefined> | undefined;
 let failedAt = -Infinity;
@@ -130,22 +129,16 @@ const RETRY_MS = 60000;
  * town card, the directory, market comparison and any product search). A failed fetch reads as
  * no hint and is not retried for a minute.
  */
-export function loadArrivals(
-  online: boolean,
-  now: number,
-  get: (url: string) => Promise<Response> = (url) =>
-    fetch(url, { headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(10000) }),
-): Promise<ArrivalBoard | undefined> {
+export function loadArrivals(online: boolean, now: number, send?: typeof fetch): Promise<ArrivalBoard | undefined> {
   if (cached && cached.online === online && now < cached.board.nextMs) return Promise.resolve(cached.board);
   if (!online) {
     cached = { board: soloArrivals(now), online };
     return Promise.resolve(cached.board);
   }
-  if (!remote || now - failedAt < RETRY_MS) return Promise.resolve(undefined);
-  pending ??= get(remote)
-    .then(async (res) => {
-      const body: unknown = res.ok ? await res.json() : undefined;
-      if (!isBoard(body)) throw new Error('Arrivals unavailable');
+  if (import.meta.env.MODE === 'demo' || now - failedAt < RETRY_MS) return Promise.resolve(undefined);
+  pending ??= apiRequest('arrivals', { fetch: send })
+    .then(({ ok, body }) => {
+      if (!ok || !isBoard(body)) throw new Error('Arrivals unavailable');
       cached = { board: body, online };
       return body;
     })

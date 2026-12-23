@@ -112,17 +112,8 @@ final class WorldMap
     /** @return array<string, mixed> */
     private function readJson(string $relative): array
     {
-        $raw = file_get_contents($this->path($relative));
-        if (false === $raw) {
-            throw new \RuntimeException(\sprintf('Cannot read shared data file "%s".', $relative));
-        }
-        $data = json_decode($raw, true, 64, \JSON_THROW_ON_ERROR);
-        if (!\is_array($data)) {
-            throw new \RuntimeException(\sprintf('Shared data file "%s" is not a JSON object.', $relative));
-        }
-
         /** @var array<string, mixed> */
-        return $data;
+        return SharedData::json($this->path($relative));
     }
 
     private function path(string $relative): string

@@ -39,4 +39,20 @@ final class CaptainPin
 
         return (int) $value;
     }
+
+    /**
+     * The captain a request acts for: the pinned one, else the account's active one, else null.
+     *
+     * @throws CaptainRefusal
+     */
+    public function current(Request $request, int $userId): ?int
+    {
+        return $this->fromRequest($request, $userId) ?? $this->store->activeId($userId);
+    }
+
+    /** @throws CaptainRefusal also no_captain, for an account that has none yet */
+    public function required(Request $request, int $userId): int
+    {
+        return $this->current($request, $userId) ?? throw new CaptainRefusal('no_captain', 'Commission a captain first.');
+    }
 }

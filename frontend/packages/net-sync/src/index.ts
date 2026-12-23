@@ -1,6 +1,7 @@
 export { angleDelta, wrapAngle } from './angles';
 export type { Duel, DuelOrder, DuelReceipt, NpcCombat, Volley } from './duel';
 export { DEFAULT_CLOCK_OPTIONS, ServerClock, type ServerClockOptions } from './clock';
+export { newId } from './ids';
 export { reconcileOwner, type OwnerCorrection, type OwnerPose } from './owner';
 export {
   ACTOR_KINDS,

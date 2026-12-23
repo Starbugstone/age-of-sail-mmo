@@ -250,6 +250,15 @@ tail -n 0 -F "$project_root/logs/cron.log"
 
 Expected: `Deployed <release id>` once CI has passed and the build has finished, and `/api/health` returns that release in `X-Release-Id`. Press Ctrl+C to stop watching. That only stops `tail`, not the deployment.
 
+## What the server keeps ready
+
+- **Container and autoloader.** `composer.json` asks for an optimised class map, and the production container is one file, so OPcache serves both without file lookups.
+- **Shared data.** [`SharedData`](../backend/src/World/SharedData.php) writes the decoded form of each `shared/data` file, and of the checked weather regions and market rules, to `var/cache/prod/shared-data/` as PHP arrays. OPcache keeps them in shared memory, so a request does not decode or copy them. The file name depends on the source's path, size and modification time. Each release has its own `var/`, so a new release starts with an empty folder and the first requests fill it, which takes them a few hundred milliseconds longer. If the folder cannot be written, requests decode the sources as before. The command line, `dev` and `test` never use it.
+- **OPcache memory.** Give OPcache at least 128 MB (`opcache.memory_consumption`) when the host allows it. The shared-data files need a few megabytes of it. If OPcache is off, nothing is written.
+- **Compression.** `backend/public/.htaccess` compresses JSON and text files with `mod_brotli`, or with `mod_deflate` when Brotli is missing.
+
+[The hosting estimate](hosting-estimate.md) lists what a call costs in a local simulation. It is not a measurement of the host.
+
 ## Maintenance
 
 Set the variables from step 1 again in each new terminal session.

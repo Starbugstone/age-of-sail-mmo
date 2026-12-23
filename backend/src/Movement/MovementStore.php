@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\Settings\GameSettings;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\Exception\DeadlockException;
 use Doctrine\DBAL\Exception\UniqueConstraintViolationException;
@@ -20,6 +21,12 @@ final class MovementStore
 {
     /** Most rows one roster read considers, from the (scene_id, lease_until_ms) index. */
     public const CANDIDATE_LIMIT = 200;
+
+    /**
+     * A ship is never this far from the start of its stored plan: at most a minute of sailing,
+     * under 35 m/s. A position box widened by it leaves distant plans undecoded in the database.
+     */
+    public const PLAN_REACH_M = 5000.0;
 
     /** Most expired guest rows one purge deletes, so a purge stays a short statement. */
     public const PURGE_LIMIT = 500;
@@ -155,19 +162,22 @@ final class MovementStore
 
     /**
      * Ships in the scene with a live lease other than $exceptActorId, longest lease first,
-     * without locks. Guests are left out unless $withGuests. A captain's name is its own (the
+     * without locks, whose plans start within $radius plus PLAN_REACH_M of $near. Guests are left
+     * out while guest play is closed. A captain's name is its own (the
      * account's display name for a first captain), a guest's the label from its session.
      *
      * @return list<Candidate>
      */
-    public function liveInScene(string $sceneId, int $nowMs, int $exceptActorId, bool $withGuests): array
+    public function liveInScene(string $sceneId, int $nowMs, int $exceptActorId, Pose $near, float $radius): array
     {
+        [$box, $bounds] = self::box($near, $radius);
         $rows = $this->db->fetchAllAssociative(
             'SELECT m.id, m.town_walk, m.hail_target, m.hail_until_ms, m.guest_key, m.guest_label, m.hull_id, m.refits, m.plan, COALESCE(c.name, u.display_name) AS display_name
              FROM movement_actor m LEFT JOIN user_account u ON u.id = m.user_id LEFT JOIN captain c ON c.id = m.captain_id
-             WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.($withGuests ? '' : ' AND m.guest_key IS NULL').'
+             WHERE m.scene_id = ? AND m.lease_until_ms > ? AND m.id <> ?'.$box.'
+               AND (m.guest_key IS NULL OR COALESCE((SELECT s.value FROM game_setting s WHERE s.name = ?), ?) = \'1\')
              ORDER BY m.lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
-            [$sceneId, $nowMs, $exceptActorId],
+            [$sceneId, $nowMs, $exceptActorId, ...$bounds, GameSettings::GUEST_PLAY, (string) (int) GameSettings::GUEST_PLAY_DEFAULT],
         );
 
         return array_map(static fn (array $r): array => [
@@ -184,17 +194,19 @@ final class MovementStore
 
     /**
      * Read other plans without locking their rows. Bound the index scan before filtering
-     * out ships at the quay and guests who cannot obstruct a registered captain.
+     * out ships at the quay and guests who cannot obstruct a registered captain. Only plans
+     * that start within $radius plus PLAN_REACH_M of $near.
      *
      * @return \Generator<int, array{hullId:string,plan:Plan,until:int}>
      */
-    public function contactPlans(string $sceneId, int $nowMs, int $self, bool $guest): \Generator
+    public function contactPlans(string $sceneId, int $nowMs, int $self, bool $guest, Pose $near, float $radius): \Generator
     {
+        [$box, $bounds] = self::box($near, $radius);
         $rows = $this->db->iterateAssociative(
             'SELECT hull_id, plan, lease_until_ms, town_walk IS NOT NULL AS docked, guest_key IS NOT NULL AS guest
-             FROM movement_actor WHERE scene_id = ? AND lease_until_ms > ? AND id <> ?
+             FROM movement_actor m WHERE scene_id = ? AND lease_until_ms > ? AND id <> ?'.$box.'
              ORDER BY lease_until_ms DESC LIMIT '.self::CANDIDATE_LIMIT,
-            [$sceneId, $nowMs, $self],
+            [$sceneId, $nowMs, $self, ...$bounds],
         );
         foreach ($rows as $row) {
             if ($row['docked'] || (!$guest && $row['guest'])) {
@@ -202,6 +214,14 @@ final class MovementStore
             }
             yield ['hullId' => (string) $row['hull_id'], 'plan' => Plan::fromArray(Json::decode((string) $row['plan'])), 'until' => (int) $row['lease_until_ms']];
         }
+    }
+
+    /** @return array{string, list<float>} a condition on m.plan and its parameters */
+    private static function box(Pose $near, float $radius): array
+    {
+        $reach = $radius + self::PLAN_REACH_M;
+
+        return [" AND ABS(JSON_VALUE(m.plan, '$.start.x') - ?) <= ? AND ABS(JSON_VALUE(m.plan, '$.start.z') - ?) <= ?", [$near->x, $reach, $near->z, $reach]];
     }
 
     /** Guest ships with a live lease. Bounded by the unique guest_key index range. */
