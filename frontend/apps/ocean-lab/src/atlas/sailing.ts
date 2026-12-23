@@ -446,9 +446,10 @@ export async function sail(
       window.addEventListener(name, unlock, { once: true, signal: listeners.signal });
   }
   function order(mesh: AbstractMesh) {
-    if (mesh === ocean.surface) return 3;
+    if (mesh === ocean.surface) return 4;
     if (mesh === environment.dome) return 2;
-    return mesh.isDescendantOf(ship.root) ? 0 : 1;
+    if (!mesh.isDescendantOf(ship.root)) return 1;
+    return ocean.mirrorsWorld ? 3 : 0;
   }
   scene.setRenderingOrder(
     0,
