@@ -6,6 +6,20 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — A ship's company
+
+The maintainer asked for progression that changes play: officers found by exploring, each a choice with a price, in berths that rank opens. The choices below are implementation choices. [Rules, cost and balance](ships-company.md)
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Ranks and play | Four ranks each open a berth. This replaces "no gates" of the [log's decision](captains-log.md) for officers only. | No port, price or order is locked. Renown earned before counts at once. |
+| Wages | By straight distance between paydays, up to 600 nautical miles. A wage by the hour was the alternative. | Waiting, fishing or being offline costs nothing. |
+| An empty purse | Officers stop working and stop asking. | A debt never grows, and no officer leaves for good. |
+| Changing officers | The signing fee each time. Experience is kept. | A swap is a decision and never a trap. |
+| Prices | An officer changes the captain's own total, never the posted price. | Other captains see no difference. One port cannot be traded against itself. |
+| Movement | Officers' bits travel with the refits through the same course revision. | Helm, pilot and offline voyage use one hull. The 3% limit on attentive helming holds. |
+| Storage | One JSON column in the captain row. A table for each officer was the alternative. | No query is added to a poll, a board or a sale, and no lock anywhere. |
+
 ## 2026-12-23 — Sound and life at sea
 
 The maintainer asked for a sea that sounds and feels alive. The details below are implementation choices.

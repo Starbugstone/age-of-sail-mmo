@@ -4,6 +4,7 @@ import { availableKg } from './armament';
 import {
   cargoGoods,
   costShare,
+  boardLine,
   goodsById,
   limitTotal,
   lotLimits,
@@ -53,7 +54,8 @@ const unitsOf = (id: string, n: number) => {
 };
 const rows = computed(() => {
   const b = board.value;
-  return Object.entries(b?.lines ?? {}).map(([id, line]) => {
+  return Object.keys(b?.lines ?? {}).map((id) => {
+    const line = boardLine(b!, id)!;
     const good = goodsById.get(id)!;
     const stock = b!.stock[id] ?? 0,
       capacity = 2 * line.target,

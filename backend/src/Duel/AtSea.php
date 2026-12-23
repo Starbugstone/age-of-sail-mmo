@@ -7,6 +7,7 @@ namespace App\Duel;
 use App\Movement\MovementException;
 use App\Movement\MovementStore;
 use App\Movement\Tuning;
+use App\Shipyard\Refits;
 use Psr\Clock\ClockInterface;
 
 /**
@@ -93,7 +94,7 @@ final class AtSea
     /** @param MovementRow $row */
     private static function interrupted(Duelist $ship, array $row): bool
     {
-        return $row['anchored'] || isset($row['town_walk']) || isset($row['cast_ms']) || $row['hull_id'] !== $ship->hullId || ($row['refits'] ?? 0) !== $ship->refits;
+        return $row['anchored'] || isset($row['town_walk']) || isset($row['cast_ms']) || $row['hull_id'] !== $ship->hullId || Refits::fitted($row['refits'] ?? 0) !== $ship->refits;
     }
 
     /** @param MovementRow $row */

@@ -1,5 +1,6 @@
 import { outpostById } from '../outposts';
 import { pointsOfInterest } from '../pointsOfInterest';
+import type { OfficerId } from '../company/companyRules';
 import { ports } from '../geography';
 import { landmarks } from '../town';
 import { sketchOf } from './sketches';
@@ -8,12 +9,14 @@ import { entryRenown, goalById, honourOf, paths, rankOf, renown, type LogEntry, 
 
 /** News from the log for the tracker: a goal reached, a new title, or a line of discoveries. */
 export interface Moment {
-  readonly kind: 'goal' | 'title' | 'found';
+  readonly kind: 'goal' | 'title' | 'found' | 'officer' | 'wages';
   readonly title: string;
   readonly detail: string;
   readonly renown: number;
   /** The drawing beside a discovery. */
   readonly sketch?: string;
+  /** The officer who speaks. */
+  readonly face?: OfficerId;
 }
 
 const portNames = new Map(ports.map((p) => [p.town.id, p.town.name]));

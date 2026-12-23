@@ -6,8 +6,10 @@ import { foodDelays } from '@shared/data/economy/market-events.json';
 import { commodities as staples } from '@shared/data/economy/commodities.json';
 import catalogue from '@shared/data/economy/goods.json';
 import portGoods from '@shared/data/economy/port-goods.json';
-import { availableKg } from './armament';
+import { availableKg, gunPairs } from './armament';
 import { noteDeed } from './captainLog/soloLog';
+import { haggleAt, haggled, spaceKg, type Haggle } from './company/companyRules';
+import { crewWorked, readSoloCompany, type Till } from './company/soloCompany';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import { catches, catchBonus, offshoreCargo, stockId } from './fishCatch';
 import type { GroundKind } from './fishing';
@@ -68,6 +70,9 @@ export type News = { port: string; name: string; commodity: string; kind: 'short
 export type Board = Partial<Observation> & {
   known?: Record<string, Board>;
   refits?: string[];
+  /** Hold the officers' gear takes; negative when the carpenter found room. */
+  berthKg?: number;
+  haggle?: Haggle;
   lines?: Record<string, Line>;
   quotes?: Record<string, PublicQuote>;
   entrepot?: Quantities;
@@ -157,6 +162,8 @@ export type Line = ReturnType<ReturnType<typeof profile>['line']> & {
   bonusMinor?: number;
   substituteBp?: number;
   residentReserve?: number;
+  /** The officers' word on a whole order here. Posted prices stay the town's own. */
+  haggle?: Haggle;
 };
 
 /** Mirror MarketRules::shifted: the one place an event touches a line. Flow and swing are kept. */
@@ -254,7 +261,7 @@ export function cargoLine(line: Line, id: string): Line {
 }
 export function boardLine(board: Board, id: string) {
   const line = board.lines?.[stockId(id)];
-  return line && cargoLine(line, id);
+  return line && { ...cargoLine(line, id), ...(board.haggle && { haggle: board.haggle }) };
 }
 export function posted(board: Board, id: string): PublicQuote | undefined {
   const key = stockId(id);
@@ -336,7 +343,9 @@ export function quote(line: Line, stock: number, side: 'buy' | 'sell', units: nu
     (side === 'buy' ? availableUnits(line, stock) < units : stock + units > 2 * line.target)
   )
     return null;
-  return side === 'buy' ? series(line, stock - units + 1, stock, true) : series(line, stock + 1, stock + units, false);
+  const total =
+    side === 'buy' ? series(line, stock - units + 1, stock, true) : series(line, stock + 1, stock + units, false);
+  return haggled(total, side, line.haggle);
 }
 /** Mirror MarketRules::limit: the quote widened by the order tolerance, sent as maxTotal or minTotal. */
 export function limitTotal(total: number, side: 'buy' | 'sell') {
@@ -401,17 +410,33 @@ export function mass(hold: Quantities) {
   return cargoGoods.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
 }
 export const soloTradeKey = 'maestrale.solo.trade.v1';
-export type Manifest = Pick<Board, 'hold' | 'purse' | 'entrepot' | 'refits'> & {
+export type Manifest = Pick<Board, 'hold' | 'purse' | 'entrepot' | 'refits' | 'berthKg'> & {
   cost?: Pick<Costs, 'hold'> & Partial<Pick<Costs, 'entrepot'>>;
 };
-function mounted(save?: Saved | null) {
+/** What takes room beside the cargo: guns, and the officers' gear. */
+function mounted(store: SoloStore, save?: Saved | null) {
   const refits = save?.shipyard?.map((row) => row.item).filter((id) => id.startsWith('gun-'));
-  return refits?.length ? { refits } : {};
+  const berthKg = spaceKg(readSoloCompany(store));
+  return { ...(refits?.length && { refits }), ...(berthKg && { berthKg }) };
+}
+/** The solo purse and hold, for the officers' pay. */
+export function soloTill(store: SoloStore): Till {
+  const inventory = soloInventory(store);
+  const { purse, hold } = inventory;
+  return {
+    purse,
+    hold,
+    freeKg: availableKg(inventory) - mass(hold),
+    pay(minor) {
+      const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
+      store.setItem(soloTradeKey, JSON.stringify({ hold, markets: {}, ...save, purse: purse - minor }));
+    },
+  };
 }
 export function soloInventory(store: SoloStore): Manifest {
   const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
   return {
-    ...mounted(save),
+    ...mounted(store, save),
     hold: save?.hold ?? {},
     purse: save?.purse ?? rules.startingPurseMinor,
     cost: { hold: save?.cost?.hold ?? {} },
@@ -587,18 +612,25 @@ export function soloMarket(
     merchant[id] = listing.merchant;
   }
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
+  const aboard = mounted(store, save);
+  const haggle = haggleAt(readSoloCompany(store), gunPairs(aboard.refits ?? []), town.rank);
   if (order) {
     const { commodity: id, side, units } = order;
     const key = stockId(id);
     const current = stock[key]!;
     const transfer = side === 'store' || side === 'withdraw';
     const good = goodsById.get(id);
-    if (!good || !Number.isSafeInteger(units) || units < 1 || units > Math.floor(cargoCapacityKg / good.unitMassKg))
+    if (
+      !good ||
+      !Number.isSafeInteger(units) ||
+      units < 1 ||
+      units > Math.floor(Math.max(cargoCapacityKg, availableKg(aboard)) / good.unitMassKg)
+    )
       throw Error('Invalid lot.');
     if (!transfer && (!lines[key] || (side === 'buy' && key !== id)))
       throw Error(town.name + ' does not trade ' + good.name + '.');
     // The same limit order as MarketService: a better total fills, a worse one only up to the limit.
-    const total = transfer ? 0 : quote(cargoLine(lines[key]!, id), current, side, units);
+    const total = transfer ? 0 : quote({ ...cargoLine(lines[key]!, id), haggle }, current, side, units);
     if (total === null) throw Error('Not enough stock or room for ' + units + '. Check the new quote.');
     if (side === 'buy' ? total > (order.maxTotal ?? 0) : side === 'sell' && total < (order.minTotal ?? Infinity))
       throw Error('The price moved beyond your limit. Check the new quote.');
@@ -625,7 +657,7 @@ export function soloMarket(
     }
     save.purse += side === 'buy' ? -total : total;
     save.hold[id] = (save.hold[id] ?? 0) + delta;
-    if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > availableKg(mounted(save)))
+    if (save.purse < 0 || save.hold[id] < 0 || mass(save.hold) > availableKg(aboard))
       throw Error('Check your silver and cargo.');
     if (!transfer) {
       stock[key] = current - delta;
@@ -640,8 +672,9 @@ export function soloMarket(
         save.markets[town.id + '/' + k] = { units: stock[k]!, tick, merchant: merchant[k]! };
     }
     store.setItem(soloTradeKey, JSON.stringify(save));
-    if (side === 'sell')
-      noteDeed(store, { type: 'sale', good: id, profit: paid === null ? null : total - paid }, now, town.id);
+    const profit = paid === null ? null : total - paid;
+    if (side === 'sell') noteDeed(store, { type: 'sale', good: id, profit }, now, town.id);
+    if (!transfer) crewWorked(store, 'market', { side, total, profit: side === 'sell' ? profit : null }, town.rank);
   }
   // A delivery can end a shortage and reveal the underlying regional event again.
   regionalCause(lines, regionOf(town.id), tick, events);
@@ -654,7 +687,8 @@ export function soloMarket(
   return {
     lines,
     entrepot: save.entrepot ?? {},
-    ...mounted(save),
+    ...mounted(store, save),
+    ...(haggle && { haggle }),
     hold: save.hold,
     purse: save.purse,
     stock,
@@ -705,8 +739,9 @@ export function landFish(store: SoloStore, units: number, kind: GroundKind = 're
   save.cost ??= { hold: {}, entrepot: {} };
   save.cost.hold[id] = costAfter(save.cost.hold[id] ?? (held ? null : 0), held, units, 0);
   const kg = mass(save.hold);
-  if (kg > availableKg(mounted(save))) throw Error('Insufficient cargo space.');
+  if (kg > availableKg(mounted(store, save))) throw Error('Insufficient cargo space.');
   store.setItem(soloTradeKey, JSON.stringify(save));
   noteDeed(store, { type: 'catch', units, ground: kind }, Date.now());
+  crewWorked(store, 'fishing', { side: 'haul', units });
   return kg;
 }

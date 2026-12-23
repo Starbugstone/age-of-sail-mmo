@@ -3,6 +3,7 @@ import { VOYAGE_SCALE } from '@aos/sailing-model';
 import movement from '@shared/data/sailing/movement.json';
 import { bestUpwindAngle, inChannel, passageSpeeds } from '../autopilot';
 import { galeWind } from '../windCues';
+import { workedHull } from './company/companyRules';
 import { loadedCoast } from './geography';
 import { fittedBrig, type Refit } from './shipyard';
 
@@ -15,6 +16,7 @@ export interface Passage {
   seaState: SeaStateId;
   loadFraction: number;
   refits?: readonly Refit[];
+  hands?: number;
 }
 
 const closeHauled = bestUpwindAngle(fittedBrig([]));
@@ -27,7 +29,7 @@ export function arrivalTimes(
   stops: readonly Vec2[],
   world: Pick<WorldQuery, 'signedDistance'> | undefined = loadedCoast(),
 ) {
-  const hull = fittedBrig(ship.refits ?? []);
+  const hull = workedHull(fittedBrig(ship.refits ?? []), ship.hands ?? 0);
   const wind = { speedMs: ship.windSpeedMs, fromRad: ship.windFromRad };
   const conditions = { hull, wind, seaState: ship.seaState, loadFraction: ship.loadFraction };
   const mass = 1 + (ship.loadFraction * hull.cargoCapacityKg) / hull.massEmptyKg;

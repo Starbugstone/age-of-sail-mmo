@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Market;
 
 use App\Captain\CaptainStore;
+use App\Company\Officers;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
 use App\Economy\LedgerLine;
@@ -40,6 +41,7 @@ final class OutpostService
         private readonly MovementData $data,
         private readonly VoyageStore $voyages,
         private readonly ClockInterface $clock,
+        private readonly Officers $officers,
     ) {
     }
 
@@ -74,6 +76,7 @@ final class OutpostService
                 ...$stores,
                 'serverTimeMs' => $now,
                 'refits' => Refits::names(Refits::of($captain)),
+                ...(null === $captain ? [] : array_filter(['berthKg' => $this->officers->spaceKg($captain->company), 'haggle' => $this->officers->haggleOffshore($captain->company, Refits::gunPairs(Refits::of($captain)))])),
                 'hold' => (object) ($captain->hold ?? []),
                 'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()),
                 'cost' => ['hold' => (object) (null === $captain ? [] : $this->captains->costs($captain->id)['hold'])],
@@ -157,6 +160,7 @@ final class OutpostService
             $room = max(0, 2 * $line['target'] - $stock);
             throw new MarketRefusal('store_full', 0 === $room ? $outpost['crew'].' has all the '.$name.' it can store.' : $outpost['crew'].' has room for only '.$room.' more of '.$name.'. Check the new quote.', extra: ['available' => $room]);
         }
+        $total = Officers::haggled($total, false, $this->officers->haggleOffshore($state->company, Refits::gunPairs(Refits::of($state))));
         if ($total < $least) {
             throw new MarketRefusal('price_changed', 'The price moved beyond your limit. Check the new quote.', extra: ['units' => $units, 'total' => $total, 'minTotal' => $this->rules->limit($total, false)]);
         }

@@ -17,6 +17,7 @@ import {
 } from '@aos/sailing-model';
 import { arrivalRadiusM, bestUpwindAngle, MAX_TACK_SEC, MIN_TACK_SEC, TackPlanner } from './autopilot';
 import voyage from '@shared/data/sailing/voyage.json';
+import { handsOf, emptyCompany, workedHull } from './atlas/company/companyRules';
 
 const hull = HULLS['hero-merchant']!;
 const angle = bestUpwindAngle(hull);
@@ -46,8 +47,8 @@ const start = (headingRad: number): ShipMotionState => ({
 const bounds = { minX: -10000, maxX: 10000, minZ: -10000, maxZ: 10000 };
 const length = 3000;
 
-function passage(bearing: number, seed: number | null, distance = length) {
-  const planner = new TackPlanner(angle);
+function passage(bearing: number, seed: number | null, distance = length, vessel = hull) {
+  const planner = new TackPlanner(bestUpwindAngle(vessel));
   const direction = headingToVector(bearing);
   const goal = { x: distance * direction.x, z: distance * direction.z };
   let ship = start(Math.max(angle, bearing));
@@ -57,7 +58,7 @@ function passage(bearing: number, seed: number | null, distance = length) {
   const revision = { ...snapshot, waveSeed: seed ?? 0 };
   for (let tick = 0; tick < 200000; tick++) {
     const now = tick * FIXED_STEP_SEC;
-    const cond = { ...base, wind: seed === null ? wind : effectiveWind(revision, now) };
+    const cond = { ...base, hull: vessel, wind: seed === null ? wind : effectiveWind(revision, now) };
     const cmd = planner.steer(ship, goal, cond, now);
     if (cmd.arrived) return { now, changes };
     if (previousSide && cmd.tack && cmd.tack !== previousSide) {
@@ -86,16 +87,16 @@ it.each([1, 19, 710])('preserves passage time on a fixed reaching route, seed %i
 // An optimistic greedy VMG oracle. It knows each second's exact gust, can instantly select
 // either sail plan and any heading towards the waypoint, with the same arrival circle.
 // It starts at rest like the pilot and gains way through the same hull model; turns are free.
-function oracleSeconds(bearing: number, seed: number): number {
+function oracleSeconds(bearing: number, seed: number, hull: typeof base.hull): number {
   const revision = { ...snapshot, waveSeed: seed };
   const goal = { x: length * Math.sin(bearing), z: length * Math.cos(bearing) };
   const courses = Array.from({ length: 1801 }, (_, i) => {
     const a = (i * Math.PI) / 1800;
     return { angle: a, polar: polarFactor(hull, a), dx: Math.sin(a), dz: Math.cos(a) };
   });
-  let ship = start(Math.max(angle, bearing));
+  let ship = start(Math.max(bestUpwindAngle(hull), bearing));
   for (let t = 0; t < 4000; t++) {
-    const cond = { ...base, wind: effectiveWind(revision, t + 0.5) };
+    const cond = { ...base, hull, wind: effectiveWind(revision, t + 0.5) };
     const dx = goal.x - ship.pos.x;
     const dz = goal.z - ship.pos.z;
     // The polar is symmetric. Of ±a, the heading towards the waypoint has the larger projection.
@@ -124,18 +125,41 @@ function oracleSeconds(bearing: number, seed: number): number {
   throw new Error('oracle missed waypoint');
 }
 
-it.each([0, 120])(
-  'limits the attentive VMG advantage on a %i degree route',
-  (degrees) => {
+const officers = workedHull(
+  hull,
+  handsOf(
+    {
+      ...emptyCompany,
+      crew: ['pilot', 'boatswain'],
+      xp: { pilot: 1200, boatswain: 1200 },
+      forks: { pilot: 0, boatswain: 0 },
+    },
+    500,
+  ),
+);
+it.each([
+  [0, 'nobody aboard', hull],
+  [120, 'nobody aboard', hull],
+  [0, 'the best pilot and boatswain', officers],
+])(
+  'limits the attentive VMG advantage on a %i degree route with %s',
+  (degrees, _, hull) => {
     const bearing = (degrees * Math.PI) / 180;
-    const auto = passage(bearing, 19).now;
-    const oracle = oracleSeconds(bearing, 19);
+    const auto = passage(bearing, 19, length, hull).now;
+    const oracle = oracleSeconds(bearing, 19, hull);
     console.info('oracle', degrees, auto, oracle, 100 * (1 - oracle / auto));
     expect(1 - oracle / auto).toBeLessThanOrEqual(0.03);
     // A full passage plus a brute-force oracle: about 4 s alone, past the 5 s default under parallel load.
   },
   30_000,
 );
+
+it('gains no more than a few percent from the best pilot and boatswain', () => {
+  const gain = (bearing: number) => 1 - passage(bearing, 19, length, officers).now / passage(bearing, 19).now;
+  expect(gain(0)).toBeGreaterThan(0.03);
+  expect(gain(0)).toBeLessThan(0.09);
+  expect(Math.abs(gain((2 * Math.PI) / 3))).toBeLessThan(0.02);
+}, 30_000);
 
 it('tacks before the dwell when its turning footprint approaches a shoal', () => {
   const world: WorldQuery = { bounds, elevationAt: (x) => (x > 86 ? -1 : -40) };

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Captain;
 
+use App\Company\CompanyState;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
 use App\Economy\FleetBank;
@@ -18,7 +19,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * lock order (backend/README.md#lock-order): captain first, then ship items and cargo, then
  * inserts. Writers run inside CaptainCommandRunner's or MarketService's transaction.
  *
- * @phpstan-type CaptainRow array{id: int, user_id: int, name: string|null, home_port: string|null, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, revision: int, created_at: \DateTimeImmutable}
+ * @phpstan-type CaptainRow array{id: int, user_id: int, name: string|null, home_port: string|null, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, company: CompanyState, revision: int, created_at: \DateTimeImmutable}
  * @phpstan-type ReceiptRow array{id: int, command: string, request_hash: string, response: array<string, mixed>, revision_after: int}
  */
 final class CaptainStore
@@ -466,10 +467,10 @@ final class CaptainStore
     {
         $this->db->executeStatement(
             'UPDATE captain SET purse_minor = ?, active_hull = ?, look = ?, guide_enabled = ?, guide_oil_units = ?, guide_stored_oil_units = ?,
-               guide_profit_minor = ?, revision = ?, updated_at = ? WHERE id = ? AND revision = ?',
+               guide_profit_minor = ?, company = ?, revision = ?, updated_at = ? WHERE id = ? AND revision = ?',
             [
                 $next->purseMinor, $next->activeHull, json_encode($next->look, \JSON_THROW_ON_ERROR), (int) $next->guideEnabled,
-                $next->guideOilUnits, $next->guideStoredOilUnits, $next->guideProfitMinor, $next->revision, $now->format(self::DATETIME),
+                $next->guideOilUnits, $next->guideStoredOilUnits, $next->guideProfitMinor, self::company($next->company), $next->revision, $now->format(self::DATETIME),
                 $next->id, $prev->revision,
             ],
         );
@@ -492,6 +493,25 @@ final class CaptainStore
                 [$next->id, $grant->itemId, $grant->pricePaidMinor, $now->format(self::DATETIME)],
             );
         }
+    }
+
+    public function companyOf(int $captainId): CompanyState
+    {
+        $json = $this->db->fetchOne('SELECT company FROM captain WHERE id = ?', [$captainId]);
+
+        return CompanyState::read(\is_string($json) ? $json : null);
+    }
+
+    /** For a change that moves no silver, cargo or item: an officer found, a passage counted. */
+    public function keepCompany(int $captainId, CompanyState $company): void
+    {
+        $this->db->update('captain', ['company' => self::company($company)], ['id' => $captainId]);
+    }
+
+    /** Null until the first officer is found. */
+    private static function company(CompanyState $company): ?string
+    {
+        return 0 === $company->rev ? null : json_encode($company, \JSON_THROW_ON_ERROR);
     }
 
     /** @param array<string, mixed> $response */
@@ -552,6 +572,7 @@ final class CaptainStore
             'guide_oil_units' => (int) $r['guide_oil_units'],
             'guide_stored_oil_units' => (int) $r['guide_stored_oil_units'],
             'guide_profit_minor' => (int) $r['guide_profit_minor'],
+            'company' => CompanyState::read(null === $r['company'] ? null : (string) $r['company']),
             'revision' => (int) $r['revision'],
             'created_at' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
         ];
@@ -589,6 +610,7 @@ final class CaptainStore
             items: $owned,
             hold: $stores['hold'],
             entrepot: $stores['entrepot'],
+            company: $c['company'],
         );
     }
 }

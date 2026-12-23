@@ -162,7 +162,7 @@ Weather and places fade over about 12 seconds, the ship's own sounds over 2. The
 
 The rules above describe the island fixture. The Mediterranean game follows the same layout principles with its own components in `frontend/apps/ocean-lab/src/atlas`.
 
-- `SeaToolbar.vue` holds **Cargo** (I), **Ships** (N), **Market book** (B), **Log** (L) and **Menu**. `HelmKeys.vue` lists every key in the menu.
+- `SeaToolbar.vue` holds **Cargo** (I), **Ships** (N), **Market book** (B), **Log** (L), **Officers** (P) and **Menu**. The officers' button carries `!` when [wages are owed or a speciality waits](ships-company.md#on-screen). `HelmKeys.vue` lists every key in the menu.
 - `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change. An [outpost](economy.md#outpost-provisions) in reach adds its own dock button after the town's, and gets the same advice when no town is near.
 - The chart's side panel reads from top to bottom: the course (`CourseCard.vue`), the place chosen, then the ports or the pins.
 - The sheet itself is [an engraving from our own data](chart-performance.md#how-the-engraving-is-made). The names of ports try four places round their dot and never cover each other or a sea's name. Great ports have a small picture where there is room.

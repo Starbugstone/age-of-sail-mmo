@@ -19,6 +19,8 @@ final class WildlifeSchedule
 {
     private const CELL_M = 2400;
     private const ZONE_M = 9600;
+    /** Nobody knows a creature from beyond the cells searched around the ship. */
+    private const FARTHEST_M = 2600;
     private const CELL_SEC = 900;
     private const ZONE_SEC = 1800;
     private const OPEN = ['striped-dolphin', 'striped-dolphin', 'scopolis-shearwater', 'scopolis-shearwater', 'ocean-sunfish', 'loggerhead-turtle', 'blue-shark', 'northern-gannet'];
@@ -36,7 +38,7 @@ final class WildlifeSchedule
     }
 
     /** @return list<string> species that a ship here can see now, each once */
-    public function near(float $x, float $z, int $ms, string $sea, float $sunHour, int $reachM): array
+    public function near(float $x, float $z, int $ms, string $sea, float $sunHour, int $reachM, int $percent = 100): array
     {
         $this->load();
         if ('storm' === $sea || !isset($this->visibility[$sea])) {
@@ -46,9 +48,9 @@ final class WildlifeSchedule
         $clear = min(1.0, $this->visibility[$sea] / $this->visibility['calm']);
         $when = [$sea, self::dayPhase($sunHour), self::season($ms)];
         $seen = [];
-        $spot = function (array $species, float $at, float $away) use (&$seen, $clear, $reachM): void {
+        $spot = function (array $species, float $at, float $away) use (&$seen, $clear, $reachM, $percent): void {
             /** @var Species $species */
-            if ('common' !== $species['tier'] && $at <= $species['sightingRadiusM'] * $clear && $away <= min($species['sightingRadiusM'], $reachM)) {
+            if ('common' !== $species['tier'] && $at <= $species['sightingRadiusM'] * $clear * $percent / 100 && $away <= min(min($species['sightingRadiusM'], $reachM) * $percent / 100, self::FARTHEST_M)) {
                 $seen[$species['id']] = true;
             }
         };
@@ -85,7 +87,7 @@ final class WildlifeSchedule
                 $centre = $g['spots'][intdiv($ms, 86_400_000) % \count($g['spots'])];
             }
             $length = hypot($dx, $dz);
-            if (hypot($x - $centre['x'], $z - $centre['z']) > $length / 2 + $g['radiusM'] + 1800
+            if (hypot($x - $centre['x'], $z - $centre['z']) > $length / 2 + $g['radiusM'] + self::FARTHEST_M
                 || !$this->data->feedingBout(['id' => $g['id'], 'x' => (float) $centre['x'], 'z' => (float) $centre['z'], 'boutMultiplier' => (float) ($g['boutMultiplier'] ?? 1)], $ms)) {
                 continue;
             }

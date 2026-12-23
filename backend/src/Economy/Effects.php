@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Economy;
 
 use App\Captain\CaptainState;
+use App\Company\CompanyState;
 
 /**
  * What an accepted command changes. The constructor checks that every purse and cargo change is
@@ -35,6 +36,7 @@ final class Effects
         public readonly ?array $look = null,
         public readonly ?array $receipt = null,
         public readonly array $ledger = [],
+        public readonly ?CompanyState $company = null,
     ) {
         $expected = [];
         if (0 !== $purseDeltaMinor) {
@@ -70,7 +72,7 @@ final class Effects
     {
         return 0 === $this->purseDeltaMinor && [] === array_filter(array_map('array_filter', $this->cargoDeltas))
             && [] === $this->itemsAdded && null === $this->activeHull && null === $this->guide
-            && null === $this->guideEnabled && null === $this->look && null === $this->receipt;
+            && null === $this->guideEnabled && null === $this->look && null === $this->receipt && null === $this->company;
     }
 
     /**
@@ -134,6 +136,7 @@ final class Effects
             items: $items,
             hold: $cargo['hold'],
             entrepot: $cargo['entrepot'],
+            company: $this->company ?? $state->company,
         );
     }
 }

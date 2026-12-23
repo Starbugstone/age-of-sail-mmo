@@ -1,11 +1,12 @@
 import { pointsOfInterest } from '../pointsOfInterest';
+import { placesPercent } from '../company/companyRules';
 import type { Reading } from '../sailing';
 import { entryKey, has, isGreatPort, sight, type Deed, type LogState } from './logRules';
 
 const DAY = 86_400_000;
 /** An older sighting has swum off, or comes from another voyage: the server would not find it. */
 const FRESH_MS = 180_000;
-type Watch = Pick<Reading, 'pos' | 'speed' | 'range' | 'nearby' | 'phase' | 'utcMs' | 'sightings'>;
+type Watch = Pick<Reading, 'pos' | 'speed' | 'range' | 'nearby' | 'phase' | 'utcMs' | 'sightings' | 'hands'>;
 
 /**
  * What the ship's own lookout sees that the log does not have yet. Mirrors App\Log\Lookout. Solo
@@ -14,6 +15,7 @@ type Watch = Pick<Reading, 'pos' | 'speed' | 'range' | 'nearby' | 'phase' | 'utc
 export function lookout(ship: Watch, docked: string | null, log: LogState): Deed[] {
   const deeds: Deed[] = [];
   const port = ship.nearby.town.id;
+  const further = placesPercent(ship.hands ?? 0, ship.phase === 'Night') / 100;
   if (docked) {
     if (!has(log, 'port', docked)) deeds.push({ type: 'port', id: docked });
   } else {
@@ -22,10 +24,13 @@ export function lookout(ship: Watch, docked: string | null, log: LogState): Deed
     if (ship.phase === 'Night' && ship.range > sight.clearOfPortM && log.counters.nightDay !== night)
       deeds.push({ type: 'night' });
   }
-  if (ship.range < sight.landmarkM && isGreatPort(port) && !has(log, 'landmark', port))
+  if (ship.range < sight.landmarkM * further && isGreatPort(port) && !has(log, 'landmark', port))
     deeds.push({ type: 'landmark', id: port });
   for (const { id, pos } of pointsOfInterest)
-    if (Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z) <= sight.placeM && !log.entries.has(entryKey('place', id)))
+    if (
+      Math.hypot(pos.x - ship.pos.x, pos.z - ship.pos.z) <= sight.placeM * further &&
+      !log.entries.has(entryKey('place', id))
+    )
       deeds.push({ type: 'place', id });
   for (const { speciesId, lastSeenMs } of ship.sightings)
     if (ship.utcMs - lastSeenMs < FRESH_MS && !has(log, 'species', speciesId))

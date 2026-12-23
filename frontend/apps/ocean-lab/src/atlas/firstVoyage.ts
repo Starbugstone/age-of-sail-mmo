@@ -26,9 +26,9 @@ function applies(lesson: Lesson, { ship, docked }: VoyageFacts): boolean {
     case 'look':
       return !docked && sailing;
     case 'trade':
-      return !ship.loadFraction && (docked || (resting && ship.range < 475));
+      return !ship.laden && (docked || (resting && ship.range < 475));
     case 'course':
-      return ship.loadFraction > 0 && !ship.target;
+      return ship.laden && !ship.target;
     case 'arrive':
       return !docked && !!ship.target && ship.legs.length < 2 && ship.range < 2500;
   }
@@ -92,8 +92,8 @@ export class FirstVoyage {
   observe({ ship, docked }: VoyageFacts): void {
     if (this.over) return;
     if (ship.sails !== 'furled' || ship.target) this.learn('sail');
-    if (ship.loadFraction > 0) this.learn('trade');
-    if (ship.target && ship.loadFraction > 0) this.learn('course');
+    if (ship.laden) this.learn('trade');
+    if (ship.target && ship.laden) this.learn('course');
     if (docked && this.done.has('course')) this.learn('arrive');
   }
 
