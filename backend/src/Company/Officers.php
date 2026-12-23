@@ -12,8 +12,9 @@ use App\World\SharedData;
  * Pure: callers pass ports, distances and the log's figures in.
  *
  * @phpstan-type Effect array<string,int|bool>
+ * @phpstan-type Haggle array{buy?:int,sell?:int}
  * @phpstan-type Officer array{id:string,name:string,taverns:list<string>,signMinor:int,wageMinor:int,effects:Effect,grows:string,levels:array{int,int},forks:list<array{id:string,effects:Effect}>}
- * @phpstan-type Terms array{berthRanks:list<string>,maxPaydayNmi:int,settledWagePercent:int,greatPortRank:int,smallPortRank:int,letterPorts:int,letterHours:int,foods:list<string>,officers:list<Officer>}
+ * @phpstan-type Terms array{berthRanks:list<string>,maxPaydayNmi:int,settledWagePercent:int,greatPortRank:int,smallPortRank:int,dealMinor:int,letterPorts:int,letterHours:int,foods:list<string>,officers:list<Officer>}
  */
 final class Officers
 {
@@ -149,23 +150,29 @@ final class Officers
         return $dark ? $flags | self::ASLEEP : $flags & ~self::ASLEEP;
     }
 
-    /** An order's total with the officers' word for it, in towns below the great and regional ports. */
-    public function haggle(CompanyState $company, int $gunPairs, bool $buy, int $portRank, int $total): int
+    /**
+     * What the smuggler and the chaplain take off or add in towns below the great and regional ports.
+     *
+     * @return Haggle
+     */
+    public function haggleAt(CompanyState $company, int $gunPairs, int $portRank): array
     {
-        if ($portRank < $this->terms['smallPortRank']) {
-            return $total;
-        }
-        if ($buy) {
-            return $total - intdiv($total * (int) ($this->effects($company, 'smuggler')['smallBuy'] ?? 0), 100);
-        }
-
-        return $total + intdiv($total * (int) ($this->armed($company, 'chaplain', $gunPairs)['smallSell'] ?? 0), 100);
+        return $portRank < $this->terms['smallPortRank'] ? [] : array_filter([
+            'buy' => (int) ($this->effects($company, 'smuggler')['smallBuy'] ?? 0),
+            'sell' => (int) ($this->armed($company, 'chaplain', $gunPairs)['smallSell'] ?? 0),
+        ]);
     }
 
-    /** What an outpost pays. */
-    public function provisions(CompanyState $company, int $gunPairs, int $total): int
+    /** @return Haggle what the surgeon adds at an outpost */
+    public function haggleOffshore(CompanyState $company, int $gunPairs): array
     {
-        return $total + intdiv($total * (int) ($this->armed($company, 'surgeon', $gunPairs)['outpost'] ?? 0), 100);
+        return array_filter(['sell' => (int) ($this->armed($company, 'surgeon', $gunPairs)['outpost'] ?? 0)]);
+    }
+
+    /** @param Haggle $haggle */
+    public static function haggled(int $total, bool $buy, array $haggle): int
+    {
+        return $buy ? $total - intdiv($total * ($haggle['buy'] ?? 0), 100) : $total + intdiv($total * ($haggle['sell'] ?? 0), 100);
     }
 
     public function toll(CompanyState $company, int $gunPairs, int $amount): int
@@ -210,6 +217,8 @@ final class Officers
         $total = $number('total');
         $profit = max(0, $number('profit'));
         $small = $portRank >= $this->terms['smallPortRank'];
+        // A crate at a time teaches nobody anything.
+        $deal = $total >= $this->terms['dealMinor'] ? 1 : 0;
         $owed = 0;
         $learnt = [];
         if ('fishing' === $command && 'haul' === $side) {
@@ -217,16 +226,16 @@ final class Officers
             $learnt['crates'] = $number('units');
         } elseif ('outpost' === $command || ('market' === $command && 'sell' === $side)) {
             $owed = intdiv($profit * (int) ($this->effects($company, 'supercargo')['cut'] ?? 0), 100);
-            $learnt['sales'] = $profit > 0 ? 1 : 0;
+            $learnt['sales'] = $profit > 0 ? $deal : 0;
             if ('outpost' === $command) {
-                $learnt['outposts'] = 1;
+                $learnt['outposts'] = $deal;
             } elseif ($portRank === $this->terms['greatPortRank']) {
                 $owed += intdiv($total * (int) ($this->effects($company, 'smuggler')['customs'] ?? 0), 100);
             } elseif ($small) {
-                $learnt['bargains'] = 1;
+                $learnt['bargains'] = $deal;
             }
         } elseif ('market' === $command && $small) {
-            $learnt['bargains'] = 1;
+            $learnt['bargains'] = $deal;
         } elseif (\in_array($command, ['toll', 'signal', 'kraken_prize'], true)) {
             $learnt['parleys'] = 1;
         }
@@ -252,7 +261,7 @@ final class Officers
         }
         $paid = min($purse, $owed);
 
-        return [$company->with([...$changes, 'owed' => $owed - $paid, 'unpaid' => $owed > $paid]), $paid];
+        return [$company->with([...$changes, 'owed' => $owed - $paid, 'unpaid' => $owed > $paid, 'paid' => $paid]), $paid];
     }
 
     /** @return list<string> everyone found, with whoever waits in this port */
@@ -286,13 +295,14 @@ final class Officers
     }
 
     /**
-     * The large ports whose prices reach the supercargo here: a few neighbours, taken in turn.
+     * The large ports whose prices reach the supercargo here: a few neighbours, taken in turn, but
+     * not the one the ship comes from.
      *
      * @param array<string,array{rank:int,pos:array{x:float|int,z:float|int},...}> $ports
      *
      * @return list<string>
      */
-    public function letters(CompanyState $company, string $port, array $ports, int $now): array
+    public function letters(CompanyState $company, string $port, ?string $from, array $ports, int $now): array
     {
         $count = (int) ($this->effects($company, 'supercargo')['letters'] ?? 0);
         if (0 === $count) {
@@ -301,7 +311,7 @@ final class Officers
         $here = $ports[$port]['pos'];
         $near = [];
         foreach ($ports as $id => $town) {
-            if ($town['rank'] < $this->terms['smallPortRank'] && $id !== $port) {
+            if ($town['rank'] < $this->terms['smallPortRank'] && $id !== $port && $id !== $from) {
                 $near[$id] = hypot($town['pos']['x'] - $here['x'], $town['pos']['z'] - $here['z']);
             }
         }
@@ -335,7 +345,7 @@ final class Officers
 
         return $company->with([
             'crew' => [...$company->crew, $id], 'met' => array_values(array_unique([...$company->met, $id])),
-            'xp' => [...$company->xp, $id => $company->xp[$id] ?? 0], 'port' => $port, 'finds' => $finds,
+            'xp' => [...$company->xp, $id => $company->xp[$id] ?? 0], 'port' => $port, 'finds' => $finds, 'paid' => 0,
         ]);
     }
 

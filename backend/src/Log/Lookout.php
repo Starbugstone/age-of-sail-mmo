@@ -60,7 +60,7 @@ final class Lookout
             }
         }
         $sea = $ship['plan']->wind['sea'];
-        foreach ($this->wildlife->near($pose->x, $pose->z, $now, $sea, $this->data->solarHour($pose->x, $now), intdiv($sight['speciesM'] * $officers->creaturesPercent($flags, $pose->v * 3600 / 1852), 100)) as $id) {
+        foreach ($this->wildlife->near($pose->x, $pose->z, $now, $sea, $this->data->solarHour($pose->x, $now), $sight['speciesM'], $officers->creaturesPercent($flags, $pose->v * 3600 / 1852)) as $id) {
             $deeds[] = ['type' => 'species', 'id' => $id];
         }
 

@@ -180,7 +180,7 @@ final class MarketService
             return [
                 ...$stamp,
                 'refits' => Refits::names(Refits::of($captain)),
-                'berthKg' => null === $captain ? 0 : $this->officers->spaceKg($captain->company),
+                ...(null === $captain ? [] : array_filter(['berthKg' => $this->officers->spaceKg($captain->company), 'haggle' => $this->officers->haggleAt($captain->company, Refits::gunPairs(Refits::of($captain)), $port['rank'])])),
                 'condition' => $this->repairs->condition($captainId, $captain->activeHull ?? self::HULL),
                 'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()), 'stock' => (object) $stock,
                 ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
@@ -480,7 +480,7 @@ final class MarketService
                 }
                 throw new MarketRefusal('price_changed', ($buy ? 'Only '.$available.' left to buy.' : 'The market can take only '.$available.' more.').' Check the new quote.', extra: ['available' => $available]);
             }
-            $total = $this->officers->haggle($state->company, Refits::gunPairs(Refits::of($state)), $buy, $port['rank'], $total);
+            $total = Officers::haggled($total, $buy, $this->officers->haggleAt($state->company, Refits::gunPairs(Refits::of($state)), $port['rank']));
             // A limit order: any better total fills, a worse one only up to the limit the captain sent.
             $limit = $buy ? $order['maxTotal'] ?? 0 : $order['minTotal'] ?? \PHP_INT_MAX;
             if ($buy ? $total > $limit : $total < $limit) {

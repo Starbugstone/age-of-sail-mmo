@@ -8,7 +8,7 @@ namespace App\Company;
  * A captain's officers as the captain row keeps them (docs/ships-company.md#storage-and-locks): who is
  * aboard, who was found, what each has learnt and what is owed. A pure value: Officers makes the next one.
  *
- * @phpstan-type Saved array{rev:int,crew:list<string>,met:list<string>,xp:array<string,int>,forks:array<string,int>,owed:int,unpaid:bool,port:?string,finds:int}
+ * @phpstan-type Saved array{rev:int,crew:list<string>,met:list<string>,xp:array<string,int>,forks:array<string,int>,owed:int,unpaid:bool,port:?string,finds:int,paid:int}
  */
 final class CompanyState implements \JsonSerializable
 {
@@ -20,6 +20,7 @@ final class CompanyState implements \JsonSerializable
      * @param bool              $unpaid the purse did not cover the last payday: nobody works
      * @param ?string           $port   where the last payday was
      * @param int               $finds  log entries counted at the last payday
+     * @param int               $paid   silver paid that day, in soldi
      */
     public function __construct(
         public readonly int $rev = 0,
@@ -31,6 +32,7 @@ final class CompanyState implements \JsonSerializable
         public readonly bool $unpaid = false,
         public readonly ?string $port = null,
         public readonly int $finds = 0,
+        public readonly int $paid = 0,
     ) {
     }
 
@@ -40,13 +42,13 @@ final class CompanyState implements \JsonSerializable
         /** @var Saved $next */
         $next = [...$this->toArray(), ...$changes];
 
-        return new self($this->rev + 1, $next['crew'], $next['met'], $next['xp'], $next['forks'], $next['owed'], $next['unpaid'], $next['port'], $next['finds']);
+        return new self($this->rev + 1, $next['crew'], $next['met'], $next['xp'], $next['forks'], $next['owed'], $next['unpaid'], $next['port'], $next['finds'], $next['paid']);
     }
 
     /** @return Saved */
     public function toArray(): array
     {
-        return ['rev' => $this->rev, 'crew' => $this->crew, 'met' => $this->met, 'xp' => $this->xp, 'forks' => $this->forks, 'owed' => $this->owed, 'unpaid' => $this->unpaid, 'port' => $this->port, 'finds' => $this->finds];
+        return ['rev' => $this->rev, 'crew' => $this->crew, 'met' => $this->met, 'xp' => $this->xp, 'forks' => $this->forks, 'owed' => $this->owed, 'unpaid' => $this->unpaid, 'port' => $this->port, 'finds' => $this->finds, 'paid' => $this->paid];
     }
 
     /** @return array<string,mixed> what the database and the API both write */

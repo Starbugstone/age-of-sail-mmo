@@ -113,7 +113,7 @@ final class Wardroom
         $state = $this->captains->loadLocked($captain, $captain['name'] ?? '');
         $food = [] !== array_intersect_key(array_flip($this->officers->terms['foods']), $state->hold);
         [$paid, $total] = $this->officers->payday($company, $port, $metres, \count($this->logs->find($captain['id'])->entries ?? []), $food, $state->purseMinor);
-        foreach ($this->officers->letters($paid, $port, $ports, $at) as $neighbour) {
+        foreach ($this->officers->letters($paid, $port, $company->port, $ports, $at) as $neighbour) {
             $this->book->observe($captain['user_id'], $neighbour, $at, 'letter');
         }
         $now = \DateTimeImmutable::createFromFormat('U.v', \sprintf('%d.%03d', intdiv($at, 1000), $at % 1000), new \DateTimeZone('UTC'));

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shipyard;
 
 use App\Captain\CaptainState;
+use App\Company\CompanyState;
 use App\Company\Officers;
 use App\Duel\Rules;
 use App\Economy\Effects;
@@ -86,13 +87,15 @@ final class Repairs
     public function condition(?int $captain, string $hullId, bool $locked = false): array
     {
         $item = null === $captain ? null : $this->db->fetchAssociative(
-            'SELECT hull_damage, condition_revision FROM captain_ship_item WHERE captain_id = ? AND item_id = ?'.($locked ? ' FOR UPDATE' : ''),
-            [$captain, $hullId],
+            'SELECT i.hull_damage, i.condition_revision, c.company FROM captain c
+             LEFT JOIN captain_ship_item i ON i.captain_id = c.id AND i.item_id = ? WHERE c.id = ?'.($locked ? ' FOR UPDATE' : ''),
+            [$hullId, $captain],
         );
 
         return [
             'hullId' => $hullId, 'hull' => $this->maximum - (int) ($item['hull_damage'] ?? 0),
-            'revision' => (int) ($item['condition_revision'] ?? 0), 'pricePerPointMinor' => $this->price,
+            'revision' => (int) ($item['condition_revision'] ?? 0),
+            'pricePerPointMinor' => $this->officers->repairPrice(CompanyState::read($item['company'] ?? null), $this->price),
         ];
     }
 
