@@ -615,7 +615,7 @@ export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: Ship
     }
   }
   const at = project(ship.pos);
-  drawContacts(ctx, ship, at, project, 0);
+  drawContacts(ctx, ship, at, project, 0, []);
   drawCourse(ctx, ship, at, project, { w, h, used: [], compact: false, miniature: true });
   drawShip(ctx, at, ship.headingRad, 1);
 }
