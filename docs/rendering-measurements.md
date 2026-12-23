@@ -4,6 +4,23 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Painted houses and living quays on 23 December 2026
+
+Production demo builds of `6aa9f6f0` (before) and `bfe8723c` (after), headless Edge on the same workstation, DPR 1. The two builds were loaded in turn, twice each, with 6 seconds measured after a 14-second warm-up. Each figure is the mean of the two p50 values. Low draws 853 × 480 pixels in a 1280 × 720 window; the others draw 1920 × 1080. Dusk is Venice at the anchorage, measured once with the same method.
+
+| GPU, preset | Scene | GPU ms before | GPU ms after | CPU ms before | CPU ms after | Triangles before | Triangles after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Intel UHD, Low | Venice, at rest | 9.32 | 9.89 | 5.2 | 5.2 | 470k | 516k |
+| Intel UHD, Low | under sail | 9.32 | 10.00 | 4.9 | 4.7 | 425k | 467k |
+| Intel UHD, Medium | Venice, at rest | 34.41 | 35.35 | 6.5 | 7.3 | 656k | 725k |
+| Intel UHD, Medium | under sail | 36.73 | 38.69 | 7.5 | 7.6 | 605k | 669k |
+| Intel UHD, Medium | Venice, dusk | 42.71 | 44.49 | 6.4 | 7.3 | 667k | 725k |
+| RTX 2060, High | Venice, at rest | 2.99 | 3.46 | 7.2 | 7.8 | 1,126k | 1,237k |
+| RTX 2060, High | under sail | 4.07 | 3.91 | 7.2 | 7.5 | 1,071k | 1,176k |
+| RTX 2060, High | Venice, dusk | 3.61 | 3.69 | 6.2 | 6.1 | 1,141k | 1,237k |
+
+Other work shared the machine, and one RTX run under sail was disturbed (p95 25 ms before the change); the other pair of that row went from 3.35 to 3.87 ms. Medium and Low cost more than intended, so the goods, the quay edge and the houses were then built from fewer triangles.
+
 ## Surf and splashes on 22 December 2026
 
 Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails, except in the bow rows. A splash fills only part of the time, so its median hides the busiest frames. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.
