@@ -1,5 +1,5 @@
-import atlas from '@shared/data/world/mediterranean/atlas.json';
-export const towns = [...atlas.towns].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
+import { towns as gazetteer } from '@shared/data/world/mediterranean/atlas.json';
+export const towns = [...gazetteer].sort((a, b) => a.rank - b.rank || a.name.localeCompare(b.name));
 export function normal(text: string) {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 }

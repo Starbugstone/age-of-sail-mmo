@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
-import { sheetPlacement } from './chartSheet';
+import { sheetPlacement } from './chartPlace';
 
 const view = { center: { x: -227000, z: 827000 }, spanM: 110000, rotationRad: 0 };
 const screen = { w: 981, h: 644, d: 1 };
@@ -62,6 +62,7 @@ describe('the chart sheet worker', () => {
     vi.resetModules();
     posted.length = 0;
     drawImage.mockClear();
+    vi.stubGlobal('document', { baseURI: 'http://localhost/' });
     vi.stubGlobal(
       'Worker',
       class {
@@ -76,41 +77,70 @@ describe('the chart sheet worker', () => {
       },
     );
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 
   it('shows the last sheet stretched to its true place until the next one is ready', async () => {
     const { drawCoast, onSheet } = await import('./chartSheet');
+    drawCoast(ctx, view, screen, false);
+    answer(picture()); // The basin always comes first.
+    posted.length = 0;
+    drawImage.mockClear();
     const repaint = vi.fn();
     onSheet(repaint);
-    drawCoast(ctx, view, screen, false, false);
-    drawCoast(ctx, view, screen, false, false);
+    drawCoast(ctx, view, screen, false);
+    drawCoast(ctx, view, screen, false);
     expect(posted).toHaveLength(1);
-    expect(drawImage).not.toHaveBeenCalled();
 
     const first = picture();
     answer(first);
     expect(repaint).toHaveBeenCalledOnce();
-    drawCoast(ctx, view, screen, false, false);
+    drawCoast(ctx, view, screen, false);
     expect(posted).toHaveLength(1);
     expect(drawImage).toHaveBeenLastCalledWith(first, -196, -196, 1373, 1036);
 
-    drawCoast(ctx, { ...view, spanM: view.spanM / 2 }, screen, false, false);
+    drawCoast(ctx, { ...view, spanM: view.spanM / 2 }, screen, false);
     expect(posted).toHaveLength(2);
     const [, x, , width] = drawImage.mock.lastCall! as [unknown, number, number, number];
     expect(width).toBeCloseTo(2746);
     expect(x + width / 2).toBeCloseTo(screen.w / 2);
+    const second = picture();
+    answer(second);
+    // The new sheet fades in over the old one, which is let go once it is covered.
+    vi.spyOn(performance, 'now').mockReturnValue(performance.now() + 1000);
     expect(first.close).not.toHaveBeenCalled();
-    answer(picture());
+    expect(drawCoast(ctx, { ...view, spanM: view.spanM / 2 }, screen, false)).toBe(false);
     expect(first.close).toHaveBeenCalledOnce();
+    expect(second.close).not.toHaveBeenCalled();
+  });
+
+  it('engraves the whole sea before the view the chart opens on, so no zoom meets bare paper', async () => {
+    vi.stubGlobal('innerWidth', 1600);
+    vi.stubGlobal('innerHeight', 900);
+    vi.stubGlobal('devicePixelRatio', 1);
+    const { drawCoast, prepareSheet } = await import('./chartSheet');
+    prepareSheet(new Uint8Array(), view);
+    expect(posted.at(-1)).toMatchObject({ spec: { detailed: false, center: { x: 0, z: 0 } } });
+    const sea = picture();
+    answer(sea);
+    expect(posted.at(-1)).toMatchObject({ spec: { detailed: true, center: view.center } });
+    drawCoast(ctx, basin, screen, false);
+    expect(drawImage.mock.lastCall![0]).toBe(sea);
   });
 
   it('draws the sheet again with the relief once that has loaded', async () => {
     const { drawCoast, prepareSheet } = await import('./chartSheet');
-    drawCoast(ctx, basin, screen, false, false);
-    answer(picture());
+    drawCoast(ctx, basin, screen, false);
+    const bare = picture();
+    answer(bare);
     expect(posted.at(-1)).toMatchObject({ spec: { opacity: 0, detailed: false } });
     prepareSheet(new Uint8Array());
-    drawCoast(ctx, basin, screen, false, false);
     expect(posted.at(-1)).toMatchObject({ spec: { opacity: 1 } });
+    answer(picture());
+    expect(bare.close).toHaveBeenCalledOnce();
+    drawCoast(ctx, basin, screen, false);
+    expect(posted.at(-1)).toMatchObject({ spec: { opacity: 1, center: { x: 0, z: 0 } } });
   });
 });

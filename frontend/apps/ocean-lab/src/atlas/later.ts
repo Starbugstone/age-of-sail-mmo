@@ -4,8 +4,8 @@
  * across a release also needs them early, because the host drops the old files (docs/client.md).
  */
 const later: readonly (() => Promise<unknown>)[] = [
-  () => import('@aos/audio').then((audio) => audio.prepareNoise(idle)),
   () => import('./WorldAtlas.vue'),
+  () => import('@aos/audio').then((audio) => audio.prepareNoise(idle)),
   () => import('./ShoreVisit.vue'),
   () => import('./TownVisit.vue'),
   () => import('./OutpostVisit.vue'),

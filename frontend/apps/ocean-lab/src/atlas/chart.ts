@@ -1,16 +1,15 @@
-import { feedingBout, fishingGrounds, offshoreGrounds, type Bank } from './fishing';
-import { fishingMarks, type FishingMark } from './fishingChart';
-import { towns } from './directory';
 import type { Vec2 } from '@aos/contracts';
 import { worldToCanvas, type ChartView } from '@aos/ui';
-import { elevation, loadGrid } from './relief';
-import { drawCoast, prepareSheet } from './chartSheet';
-import { mobileWaypoints } from './mobileWaypoints';
-import atlas from '@shared/data/world/mediterranean/atlas.json';
-import { remainingM } from './bound';
-import { isChosen } from './course';
-import { portRange as range } from './portSearch';
+import type atlas from '@shared/data/world/mediterranean/atlas.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+import { metresEast as east, metresNorth as north } from './chartInk';
+import type { LabelBox } from './chartLabels';
+import { washSheet } from './chartPaint';
+import { place, sheetPlacement, sheetSpec, type Sheet, type Viewport } from './chartPlace';
+import { isChosen } from './course';
+import { towns } from './directory';
+import { feedingBout, fishingGrounds, offshoreGrounds, type Bank } from './fishing';
+import { loadedCoast } from './geography';
 
 /** What the chart draws beyond the coast and the towns. */
 export type ChartLayers = {
@@ -21,6 +20,8 @@ export type ChartLayers = {
   villages: boolean;
   sites: boolean;
   sights: boolean;
+  ships: boolean;
+  goal: boolean;
 };
 
 export type Town = (typeof atlas.towns)[number];
@@ -30,26 +31,10 @@ export function waterfront(place: Town | Site) {
 }
 export const { bounds } = manifest;
 export { towns, findTowns } from './directory';
-export const sites = atlas.sites;
-const north = 111320;
-const east = north * Math.cos((manifest.originLat * Math.PI) / 180);
 export const coordinates = (p: Vec2) => ({
   lat: manifest.originLat + p.z / north,
   lon: manifest.originLon + p.x / east,
 });
-const seas: [string, number, number, number][] = [
-  ['MEDITERRANEAN SEA', 17, 34.4, 0],
-  ['ALBORAN', -3.25, 36, -0.03],
-  ['BALEARIC', 2.2, 39.95, -0.2],
-  ['TYRRHENIAN', 12.15, 40.5, -0.35],
-  ['ADRIATIC', 15.8, 43, 0.62],
-  ['IONIAN', 18.35, 37.75, 0.13],
-  ['AEGEAN', 25, 38.5, -1.18],
-  ['LEVANTINE', 30.5, 33.5, 0],
-  ['LIGURIAN', 8.55, 43.45, 0],
-  ['MARMARA', 28.1, 40.72, 0],
-  ['BLACK SEA', 33, 43.1, 0],
-];
 export interface ShipMark {
   message?: string;
   anchored?: boolean;
@@ -67,441 +52,307 @@ export interface ShipMark {
   legs?: readonly Vec2[];
   /** The stops the captain chose (course.ts, isChosen). */
   picks?: readonly Vec2[];
+  /** Ships in sight of the deck. */
+  contacts?: readonly { x: number; z: number; name: string; passage?: { faction?: string } }[];
+  windFromRad?: number;
+  windSpeedMs?: number;
 }
+export type { LabelBox };
 export type Hit = { x: number; y: number; place: Town | Site; radius: number; square?: boolean };
-export type LabelBox = { l: number; t: number; r: number; b: number };
 
-let dry: ((p: Vec2) => boolean) | undefined;
-/** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
-export const onDryLand = (p: Vec2) => !!dry?.(p);
-/** Of the chart around the ship, as it opens. */
-export const openingSpanM = 240000;
-/** Loads the relief. With a `ship`, also draws the coast around it ahead of the first opening. */
-export async function prepareChart(ship?: Vec2) {
-  if (dry) return;
-  const grid = await loadGrid();
-  dry = ({ x, z }) => elevation(grid, x, z) > 0;
-  prepareSheet(grid, ship && { center: ship, spanM: openingSpanM, rotationRad: 0 });
-}
+export const paperInk = '#2e1f10',
+  halo = '#f1e4c1',
+  stopFill = '#fff4ce',
+  badgeRadius = 8.5;
+const courseRed = '#962d19';
 
-export function draw(
-  canvas: HTMLCanvasElement,
-  view: ChartView,
-  selected: Town | Site | undefined,
-  showSites: boolean,
-  ship?: ShipMark,
-  miniature = false,
-  markVillages = false,
-  interacting = false,
-  fishingLayer?: (marks: FishingMark[]) => void,
-  market?: (id: string) => { color: string; label: string } | undefined,
-  compact = false,
-) {
+/** Sizes the canvas to its box and clears it to paper. */
+export function layPaper(canvas: HTMLCanvasElement, view: ChartView) {
   const { width: w, height: h } = canvas.getBoundingClientRect();
-  const ctx = canvas.getContext('2d');
-  const hits: Hit[] = [];
-  const used: LabelBox[] = [];
-  if (!ctx || !w || !h) return { hits, labels: used };
+  const ctx = canvas.getContext('2d', { alpha: false });
+  if (!ctx || !w || !h) return;
   const d = Math.min(2, devicePixelRatio);
   if (canvas.width !== Math.round(w * d)) canvas.width = Math.round(w * d);
   if (canvas.height !== Math.round(h * d)) canvas.height = Math.round(h * d);
-  ctx.save();
-  ctx.scale(d, d);
-  const project = (p: Vec2) => worldToCanvas(p, view, w, h);
-  const s = w / view.spanM;
-  const origin = project({ x: 0, z: 0 });
-  const left = origin.x + bounds.minX * s,
-    top = origin.y - bounds.maxZ * s;
-  ctx.fillStyle = '#e2cf9d';
+  ctx.setTransform(d, 0, 0, d, 0, 0);
+  ctx.fillStyle = '#ebdcb4';
   ctx.fillRect(0, 0, w, h);
+  return { ctx, w, h, d, project: (p: Vec2) => worldToCanvas(p, view, w, h) };
+}
+
+export function drawTown(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  { active, town, first, ring }: { active: boolean; town: boolean; first: boolean; ring?: string },
+) {
+  ctx.lineWidth = active ? 2.5 : 1.4;
+  ctx.strokeStyle = active ? stopFill : paperInk;
+  ctx.fillStyle = active ? '#b32c13' : town ? (first ? '#a63d28' : '#c98a52') : '#165e5d';
   ctx.beginPath();
-  const chartWidth = 2 * bounds.maxX * s,
-    chartHeight = 2 * bounds.maxZ * s;
-  // Snap the outer data clip to device pixels. Partially covered pixels
-  // otherwise retain a dark hairline after repeated translucent draws.
-  const x0 = Math.floor(left * d) / d,
-    y0 = Math.floor(top * d) / d;
-  ctx.rect(x0, y0, Math.ceil((left + chartWidth) * d) / d - x0, Math.ceil((top + chartHeight) * d) / d - y0);
-  ctx.clip();
-  const blue = ctx.createLinearGradient(0, 0, w, h);
-  blue.addColorStop(0, '#acd5cb');
-  blue.addColorStop(0.55, '#80b6bc');
-  blue.addColorStop(1, '#62939f');
-  ctx.fillStyle = blue;
-  ctx.fillRect(0, 0, w, h);
-  drawCoast(ctx, view, { w, h, d }, miniature, interacting);
-  ctx.strokeStyle = '#39544c22';
-  ctx.lineWidth = 0.8;
-  const step = s * east > 1900 ? 0.05 : s * east > 260 ? 0.25 : s * east > 60 ? 1 : 5;
-  ctx.beginPath();
-  for (let i = -48; i <= 48; i += step) {
-    const x = origin.x + s * i * east,
-      y = origin.y - s * i * north;
-    if (x >= 0 && x < w) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, h);
-    }
-    if (y >= 0 && y < h) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(w, y);
-    }
+  if (town) ctx.arc(x, y, active ? 6 : first ? 4.2 : 3.2, 0, Math.PI * 2);
+  else {
+    ctx.moveTo(x, y - 5);
+    ctx.lineTo(x + 5, y);
+    ctx.lineTo(x, y + 5);
+    ctx.lineTo(x - 5, y);
+    ctx.closePath();
   }
+  ctx.fill();
   ctx.stroke();
-  // Let the basin sheet fade into the surrounding paper. The rectangular
-  // truncation of the dataset must never look like a stretch of coastline.
-  if (!miniature && (compact || view.spanM > 900000)) {
-    const right = left + chartWidth,
-      bottom = top + chartHeight;
-    const size = Math.max(7, Math.min(compact ? 48 : 20, chartHeight * 0.05));
-    for (const [x, y, dx, dy] of [
-      [left, top, size, 0],
-      [right, top, -size, 0],
-      [left, top, 0, size],
-      [left, bottom, 0, -size],
-    ] as const) {
-      const wash = ctx.createLinearGradient(x, y, x + dx, y + dy);
-      wash.addColorStop(0, '#e2cf9d');
-      wash.addColorStop(0.15, '#e2cf9dfc');
-      wash.addColorStop(1, '#e2cf9d00');
+  if (!ring) return;
+  ctx.beginPath();
+  ctx.arc(x, y, active ? 9 : 6.4, 0, Math.PI * 2);
+  ctx.strokeStyle = ring;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+}
+
+export type Point = { x: number; y: number };
+export function trace(ctx: CanvasRenderingContext2D, points: readonly Point[]) {
+  ctx.beginPath();
+  points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+}
+
+const groundInks = {
+  shoal: { wash: 'rgba(20, 148, 168, 0.24)', line: '#0f5c6b', dash: [5, 4] },
+  bank: { wash: 'rgba(196, 152, 68, 0.3)', line: '#8b5c1a', dash: [2, 3] },
+  lamp: { wash: 'rgba(72, 74, 148, 0.26)', line: '#3c3684', dash: [6, 3] },
+  'trolling-lane': { wash: 'rgba(24, 138, 102, 0.28)', line: '#116d52', dash: [7, 5] },
+} as const;
+
+/** The offshore grounds at their true size: a disc for each, a corridor for a trolling lane. */
+export function drawGrounds(
+  ctx: CanvasRenderingContext2D,
+  s: number,
+  w: number,
+  h: number,
+  utcMs: number,
+  project: (p: Vec2) => Point,
+  miniature: boolean,
+) {
+  ctx.save();
+  for (const g of offshoreGrounds(utcMs)) {
+    const r = g.radiusM * s;
+    const { wash, line, dash } = groundInks[g.kind as keyof typeof groundInks] ?? groundInks.shoal;
+    const lane = g.kind === 'trolling-lane' && g.from && g.to;
+    const ends = lane ? [project(g.from!), project(g.to!)] : [project(g)];
+    const size = Math.max(miniature ? 4 : 6, r);
+    if (ends.every((p) => p.x < -size) || ends.every((p) => p.x > w + size)) continue;
+    if (ends.every((p) => p.y < -size) || ends.every((p) => p.y > h + size)) continue;
+    const bout = g.kind === 'shoal' && !!feedingBout(g, utcMs);
+    ctx.lineCap = 'round';
+    if (lane) {
+      trace(ctx, ends);
+      ctx.strokeStyle = wash;
+      ctx.lineWidth = Math.max(miniature ? 4 : 7, 2 * r);
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      ctx.arc(ends[0]!.x, ends[0]!.y, size, 0, Math.PI * 2);
       ctx.fillStyle = wash;
-      ctx.fillRect(left - 1, top - 1, chartWidth + 2, chartHeight + 2);
+      ctx.fill();
     }
+    ctx.strokeStyle = line;
+    ctx.lineWidth = miniature ? 1.3 : bout ? 2.2 : 1.6;
+    ctx.setLineDash(bout ? [] : dash);
+    ctx.stroke();
+    ctx.setLineDash([]);
   }
-  ctx.fillStyle = '#143a46';
-  ctx.textAlign = 'center';
-  if (!miniature)
-    for (const [name, lon, lat, angle] of seas) {
-      const pt = project({ x: (lon - manifest.originLon) * east, z: (lat - manifest.originLat) * north });
-      if (s * east < 32 && !['MEDITERRANEAN SEA', 'BLACK SEA'].includes(name)) continue;
-      ctx.save();
-      ctx.translate(pt.x, pt.y);
-      ctx.rotate(angle);
-      ctx.font = 'italic 15px Georgia';
-      ctx.strokeStyle = '#adcfcbba';
-      ctx.lineWidth = 2;
-      ctx.strokeText(name, 0, 0);
-      ctx.fillText(name, 0, 0);
-      ctx.restore();
-    }
-  const places: (Town | Site)[] = showSites ? [...towns, ...sites] : towns;
-  const markers: (Town | Site)[] = selected ? [selected, ...places] : places;
-  ctx.textAlign = 'left';
-  for (const place of markers) {
-    const active = place === selected;
-    if (active && hits[0]?.place === place) continue;
-    const town = 'name' in place;
-    if (!active && markVillages && town && place.rank !== 4) continue;
-    const quay = project(waterfront(place));
-    const { x, y } = town && !miniature ? project(place.pos) : quay;
-    if (!active && town && place.rank === 4 && s * east <= 175 && (markVillages || s * east > 65)) {
-      if (x >= 0 && y >= 0 && x < w && y < h) {
-        ctx.fillStyle = '#135653';
-        ctx.beginPath();
-        ctx.arc(x, y, markVillages ? 2.75 : 1.75, 0, Math.PI * 2);
-        ctx.fill();
-        hits.push({ x, y, place, radius: markVillages ? 3 : 2 });
-      }
-      continue;
-    }
-    if (town && !miniature && view.spanM <= 60000 && (active || Math.hypot(quay.x - x, quay.y - y) > 10)) {
-      if (active) {
-        ctx.strokeStyle = '#49331c';
-        ctx.lineWidth = 1.5;
-        ctx.setLineDash([3, 5]);
-        ctx.beginPath();
-        ctx.moveTo(x, y);
-        ctx.lineTo(quay.x, quay.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      if (quay.x >= -4 && quay.y >= -4 && quay.x <= w + 4 && quay.y <= h + 4) {
-        ctx.fillStyle = '#15374c';
-        ctx.fillRect(quay.x - 4, quay.y - 4, 8, 8);
-        ctx.strokeStyle = '#ffedc5';
-        ctx.lineWidth = 1.5;
-        ctx.strokeRect(quay.x - 4, quay.y - 4, 8, 8);
-        hits.push({ ...quay, place, radius: 5, square: true });
-      }
-    }
-    if (!active && (x < 0 || y < 0 || x > w || y > h)) continue;
-    if (
-      !active &&
-      (town ? place.rank > (s * east > 175 ? 4 : s * east > 115 ? 3 : s * east > 40 ? 2 : 1) : s * east < 100)
-    )
-      continue;
-    const name = miniature ? '' : town ? place.name : active ? 'Shore site' : '';
-    ctx.font = (active ? 'bold 16px' : town && place.rank === 1 ? 'bold 14px' : '13px') + ' Georgia';
-    const length = name ? ctx.measureText(name).width : 0;
-    const tx = x + length + 10 > w ? x - 8 - length : x + 8;
-    const l = Math.min(x - 5, tx - 2),
-      r = Math.max(x + 5, tx + length + 3);
-    if (!active && used.some((box) => l < box.r && r > box.l && y - 9 < box.b && y + 9 > box.t)) continue;
-    used.push({ l, r, t: y - 9, b: y + 9 });
-    hits.push({ x, y, place, radius: active ? 8 : town && place.rank === 4 ? 4 : 5 });
-    ctx.lineWidth = active ? 3 : 1.6;
-    ctx.strokeStyle = '#fff4ce';
-    ctx.fillStyle = active ? '#b32c13' : town && place.rank === 4 ? '#195351' : town ? '#763724' : '#165e5d';
+  ctx.restore();
+}
+
+/**
+ * Ships in sight: a small hull for each, red under a pirate's flag. Far out they would only cover the ship.
+ * Returns those drawn, pirates last.
+ */
+export function drawContacts(ctx: CanvasRenderingContext2D, ship: ShipMark, at: Point, project: (p: Vec2) => Point) {
+  const seen = (ship.contacts ?? [])
+    .map((contact) => ({ name: contact.name, ...project(contact), pirate: contact.passage?.faction === 'Pirates' }))
+    .filter((p) => Math.hypot(p.x - at.x, p.y - at.y) >= 16)
+    .sort((a, b) => Number(a.pirate) - Number(b.pirate));
+  for (const { pirate, x, y } of seen) {
     ctx.beginPath();
-    if (town) ctx.arc(x, y, active ? 6 : place.rank === 4 ? 3 : 4, 0, Math.PI * 2);
-    else {
-      ctx.moveTo(x, y - 5);
-      ctx.lineTo(x + 5, y);
-      ctx.lineTo(x, y + 5);
-      ctx.lineTo(x - 5, y);
+    if (pirate) {
+      ctx.moveTo(x, y - 5.5);
+      ctx.lineTo(x + 5.5, y + 4.5);
+      ctx.lineTo(x - 5.5, y + 4.5);
       ctx.closePath();
-    }
+    } else ctx.arc(x, y, 3.4, 0, Math.PI * 2);
+    ctx.fillStyle = pirate ? '#7c1410' : '#2f6d78';
+    ctx.strokeStyle = stopFill;
+    ctx.lineWidth = 1.4;
     ctx.fill();
     ctx.stroke();
-    if (name) {
-      ctx.lineWidth = 3.5;
-      ctx.lineJoin = 'round';
-      ctx.strokeText(name, tx, y + 5);
-      ctx.fillStyle = active ? '#882511' : '#392816';
-      ctx.fillText(name, tx, y + 5);
-    }
-    if (active && s > 0.016) {
-      const a = project(place.approach),
-        b = project(place.landing);
-      ctx.strokeStyle = '#15374c';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(b.x, b.y);
-      ctx.stroke();
-      ctx.fillStyle = '#fff7d4';
-      ctx.beginPath();
-      ctx.arc(a.x, a.y, 4, 0, 2 * Math.PI);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#832c1d';
-      ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
-    }
   }
-  if (fishingLayer && ship?.utcMs !== undefined) {
-    ctx.save();
-    for (const g of offshoreGrounds(ship.utcMs)) {
-      const r = (g.radiusM * w) / view.spanM;
-      if (g.kind === 'trolling-lane' && g.from && g.to) {
-        const a = project(g.from);
-        const b = project(g.to);
-        if (
-          Math.max(a.x, b.x) < -r - 20 ||
-          Math.min(a.x, b.x) > w + r + 20 ||
-          Math.max(a.y, b.y) < -r - 20 ||
-          Math.min(a.y, b.y) > h + r + 20
-        )
-          continue;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = 'rgba(24, 138, 102, 0.24)';
-        ctx.lineWidth = Math.max(7, 2 * r);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.strokeStyle = '#116d52';
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([7, 5]);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        continue;
-      }
-      const c = project(g);
-      const drawR = Math.max(g.kind === 'shoal' ? 7 : 6, r);
-      if (c.x < -drawR || c.y < -drawR || c.x > w + drawR || c.y > h + drawR) continue;
-      const bout = feedingBout(g, ship.utcMs);
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, drawR, 0, Math.PI * 2);
-      if (g.kind === 'shoal') {
-        ctx.fillStyle = bout ? 'rgba(18, 178, 184, 0.34)' : 'rgba(20, 148, 168, 0.22)';
-        ctx.strokeStyle = bout ? '#0a6c74' : '#0f5c6b';
-        ctx.lineWidth = bout ? 2.2 : 1.5;
-        ctx.setLineDash(bout ? [] : [5, 4]);
-      } else if (g.kind === 'bank') {
-        ctx.fillStyle = 'rgba(196, 152, 68, 0.28)';
-        ctx.strokeStyle = '#8b5c1a';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([2, 3]);
-      } else {
-        ctx.fillStyle = 'rgba(72, 74, 148, 0.24)';
-        ctx.strokeStyle = '#3c3684';
-        ctx.lineWidth = 1.6;
-        ctx.setLineDash([6, 3]);
-      }
-      ctx.fill();
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-    ctx.restore();
-    fishingLayer(fishingMarks(view.spanM, w, h, ship.utcMs, project, used));
+  return seen;
+}
+
+export const stopsOf = (ship: ShipMark) => (ship.legs?.length ? ship.legs : ship.target ? [ship.target] : []);
+
+/**
+ * The whole course, always, with a number at each stop the captain chose. `badges` may move or leave
+ * out a number that has no room. Returns where the numbers went, by stop.
+ */
+export function drawCourse(
+  ctx: CanvasRenderingContext2D,
+  ship: ShipMark,
+  p: Point,
+  project: (p: Vec2) => Point,
+  miniature: boolean,
+  badges?: (points: Point[]) => Map<number, Point>,
+) {
+  const stops = stopsOf(ship);
+  if (!stops.length) return [];
+  const marks = stops.map(project);
+  trace(ctx, [p, ...marks]);
+  if (!miniature) {
+    ctx.strokeStyle = '#fff4ceb0';
+    ctx.lineWidth = 5;
+    ctx.stroke();
   }
-  if (miniature && ship?.utcMs !== undefined) {
-    ctx.save();
-    for (const g of offshoreGrounds(ship.utcMs)) {
-      const r = (g.radiusM * w) / view.spanM;
-      if (g.kind === 'trolling-lane' && g.from && g.to) {
-        const a = project(g.from);
-        const b = project(g.to);
-        if (
-          Math.max(a.x, b.x) < -r ||
-          Math.min(a.x, b.x) > w + r ||
-          Math.max(a.y, b.y) < -r ||
-          Math.min(a.y, b.y) > h + r
-        )
-          continue;
-        ctx.lineCap = 'round';
-        ctx.strokeStyle = 'rgba(24, 138, 102, 0.32)';
-        ctx.lineWidth = Math.max(4, 2 * r);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.strokeStyle = '#116d52';
-        ctx.lineWidth = 1.3;
-        ctx.setLineDash([4, 3]);
-        ctx.beginPath();
-        ctx.moveTo(a.x, a.y);
-        ctx.lineTo(b.x, b.y);
-        ctx.stroke();
-        ctx.setLineDash([]);
-        continue;
-      }
-      const mark = project(g);
-      const drawR = Math.max(4, r);
-      if (mark.x < -drawR || mark.y < -drawR || mark.x > w + drawR || mark.y > h + drawR) continue;
-      ctx.beginPath();
-      ctx.arc(mark.x, mark.y, drawR, 0, Math.PI * 2);
-      ctx.fillStyle =
-        g.kind === 'bank'
-          ? 'rgba(196, 152, 68, 0.34)'
-          : g.kind === 'lamp'
-            ? 'rgba(72, 74, 148, 0.30)'
-            : 'rgba(20, 148, 168, 0.28)';
-      ctx.strokeStyle = g.kind === 'bank' ? '#8b5c1a' : g.kind === 'lamp' ? '#3c3684' : '#0f5c6b';
-      ctx.lineWidth = 1.4;
-      ctx.fill();
+  ctx.strokeStyle = courseRed;
+  ctx.lineWidth = 2;
+  ctx.setLineDash([6, 4]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.textAlign = 'center';
+  // Number only the stops the captain chose. The pilot's marks round the coast are small dots.
+  const chosen = marks.map((_, i) => i).filter((i) => isChosen(stops, i, ship.picks));
+  ctx.fillStyle = courseRed;
+  marks.forEach((mark, i) => {
+    if (chosen.includes(i)) return;
+    ctx.beginPath();
+    ctx.arc(mark.x, mark.y, miniature ? 1.8 : 3, 0, Math.PI * 2);
+    ctx.fill();
+  });
+  const placed = badges?.(chosen.map((i) => marks[i]!));
+  return chosen.flatMap((index, i) => {
+    const point = marks[index]!;
+    const t = placed ? placed.get(i) : point;
+    if (!t) return [];
+    ctx.font = `bold ${miniature ? 9 : 11}px Georgia`;
+    if (t.x !== point.x || t.y !== point.y) {
+      trace(ctx, [point, t]);
+      ctx.strokeStyle = courseRed;
+      ctx.lineWidth = 1.5;
       ctx.stroke();
     }
-    ctx.font = 'bold 12px Georgia';
-    ctx.textAlign = 'left';
+    ctx.beginPath();
+    ctx.arc(t.x, t.y, miniature ? 6.5 : badgeRadius, 0, Math.PI * 2);
+    ctx.fillStyle = stopFill;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = courseRed;
+    ctx.stroke();
+    ctx.fillStyle = '#7a2414';
+    ctx.fillText(String(i + 1), t.x, t.y + (miniature ? 3 : 4));
+    return [{ index, x: t.x, y: t.y }];
+  });
+}
+
+export function drawShip(ctx: CanvasRenderingContext2D, { x, y }: Point, headingRad: number, size: number) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(headingRad);
+  ctx.scale(size, size);
+  ctx.beginPath();
+  ctx.moveTo(0, -12);
+  ctx.quadraticCurveTo(7, -3, 6, 9);
+  ctx.lineTo(0, 6);
+  ctx.lineTo(-6, 9);
+  ctx.quadraticCurveTo(-7, -3, 0, -12);
+  ctx.closePath();
+  ctx.fillStyle = '#153447';
+  ctx.strokeStyle = '#fff9de';
+  ctx.lineWidth = 2;
+  ctx.fill();
+  ctx.stroke();
+  ctx.restore();
+}
+
+const coasts = new WeakMap<HTMLCanvasElement, Sheet>();
+/** The washes and sea lines alone, on the page's own thread: it is small, and slides on its margin. */
+function layCoast(ctx: CanvasRenderingContext2D, view: ChartView, screen: Viewport) {
+  let sheet = coasts.get(ctx.canvas);
+  let rect = sheet && sheetPlacement(sheet, view, screen, false);
+  if (!sheet || !rect) {
+    const spec = { ...sheetSpec(view, screen, false), miniature: true };
+    const picture = sheet?.canvas instanceof HTMLCanvasElement ? sheet.canvas : document.createElement('canvas');
+    washSheet(picture, spec, undefined);
+    sheet = { ...spec, canvas: picture };
+    coasts.set(ctx.canvas, sheet);
+    rect = place(sheet, view, screen);
+  }
+  ctx.drawImage(sheet.canvas, rect.x, rect.y, rect.dw, rect.dh);
+}
+
+const lastInset = new WeakMap<HTMLCanvasElement, string>();
+/** Everything the small chart shows, to the quarter pixel and the degree. */
+function insetState(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) {
+  const step = view.spanM / (canvas.clientWidth || 1) / 4;
+  const spot = (p: Vec2) => Math.round(p.x / step) + ',' + Math.round(p.z / step);
+  return [
+    !!loadedCoast(),
+    canvas.clientWidth,
+    canvas.clientHeight,
+    devicePixelRatio,
+    spot(ship.pos),
+    Math.round(ship.headingRad * 57),
+    Math.floor((ship.utcMs ?? 0) / 60000),
+    ...(ship.legs ?? (ship.target ? [ship.target] : [])).map(spot),
+    ...(ship.contacts ?? []).map(spot),
+  ].join(' ');
+}
+
+/** The small chart beside the helm: the water round the ship, its grounds and its course. Drawn only when it would change. */
+export function drawInset(canvas: HTMLCanvasElement, view: ChartView, ship: ShipMark) {
+  const state = insetState(canvas, view, ship);
+  if (lastInset.get(canvas) === state) return;
+  const sheet = layPaper(canvas, view);
+  if (!sheet) return;
+  layCoast(sheet.ctx, view, sheet);
+  lastInset.set(canvas, state);
+  const { ctx, w, h, project } = sheet;
+  const s = w / view.spanM;
+  for (const place of towns) {
+    const quay = project(waterfront(place));
+    if (quay.x < 0 || quay.y < 0 || quay.x > w || quay.y > h) continue;
+    drawTown(ctx, quay.x, quay.y, { active: false, town: true, first: place.rank === 1 });
+  }
+  if (ship.utcMs !== undefined) {
+    drawGrounds(ctx, s, w, h, ship.utcMs, project, true);
     for (const bank of fishingGrounds(ship.utcMs)) {
       if (bank.offshore) continue;
       const mark = project(bank);
-      const radius = (bank.radiusM * w) / view.spanM;
+      const radius = bank.radiusM * s;
       if (mark.x < -radius || mark.y < -radius || mark.x > w + radius || mark.y > h + radius) continue;
-      ctx.beginPath();
-      ctx.arc(mark.x, mark.y, radius, 0, Math.PI * 2);
-      ctx.fillStyle = 'rgba(22, 205, 197, 0.4)';
-      ctx.strokeStyle = '#065252';
-      ctx.lineWidth = 1.4;
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#136e69';
-      ctx.strokeStyle = '#fff4cd';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.ellipse(mark.x, mark.y, 6, 3, 0, 0, Math.PI * 2);
-      ctx.moveTo(mark.x - 5, mark.y);
-      ctx.lineTo(mark.x - 10, mark.y - 4);
-      ctx.lineTo(mark.x - 10, mark.y + 4);
-      ctx.closePath();
-      ctx.stroke();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-  if (ship) {
-    const p = project(ship.pos);
-    const stops = ship.legs?.length ? ship.legs : ship.target ? [ship.target] : [];
-    if (stops.length) {
-      // Always draw the entire course. Phone labels can move or disappear when
-      // compressed, with the current waypoint also named above the chart.
-      const marks = stops.map(project);
-      ctx.strokeStyle = '#962d19';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([6, 4]);
-      ctx.beginPath();
-      ctx.moveTo(p.x, p.y);
-      for (const t of marks) ctx.lineTo(t.x, t.y);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      const radius = miniature ? 6.5 : 8.5;
-      ctx.textAlign = 'center';
-      ctx.font = `bold ${miniature ? 9 : 11}px Georgia`;
-      // Number only the stops the captain chose. The pilot's marks round the coast are small dots.
-      const chosen = marks.filter((_, i) => isChosen(stops, i, ship.picks));
-      ctx.fillStyle = '#962d19';
-      for (const mark of marks) {
-        if (chosen.includes(mark)) continue;
-        ctx.beginPath();
-        ctx.arc(mark.x, mark.y, miniature ? 1.8 : 3, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      const badges = compact ? mobileWaypoints(chosen, p, used, w, h) : null;
-      chosen.forEach((point, i) => {
-        const t = badges ? badges.get(i) : point;
-        if (!t) return;
-        if (t.x !== point.x || t.y !== point.y) {
-          ctx.beginPath();
-          ctx.moveTo(point.x, point.y);
-          ctx.lineTo(t.x, t.y);
-          ctx.strokeStyle = '#962d19';
-          ctx.lineWidth = 1.5;
-          ctx.stroke();
-        }
-        ctx.beginPath();
-        ctx.arc(t.x, t.y, radius, 0, Math.PI * 2);
-        ctx.fillStyle = '#fff4ce';
-        ctx.fill();
-        ctx.strokeStyle = '#962d19';
-        ctx.stroke();
-        ctx.fillStyle = '#7a2414';
-        ctx.fillText(String(i + 1), t.x, t.y + (miniature ? 3 : 4));
-      });
-      if (!miniature && !compact) {
-        // The whole way still to sail, under the last mark and clear of the port's name.
-        const t = marks.at(-1)!;
-        const text = range(remainingM(ship.pos, stops));
-        ctx.font = 'bold 13px Georgia';
-        ctx.textAlign = 'center';
-        ctx.lineWidth = 3.5;
-        ctx.lineJoin = 'round';
-        ctx.strokeStyle = '#fff4ce';
-        ctx.strokeText(text, t.x, t.y + radius + 14);
-        ctx.fillStyle = '#7a2414';
-        ctx.fillText(text, t.x, t.y + radius + 14);
-      }
-    }
-    ctx.save();
-    ctx.translate(p.x, p.y);
-    ctx.rotate(ship.headingRad);
-    ctx.beginPath();
-    ctx.moveTo(0, -12);
-    ctx.lineTo(7, 9);
-    ctx.lineTo(0, 5);
-    ctx.lineTo(-7, 9);
-    ctx.closePath();
-    ctx.fillStyle = '#153447';
-    ctx.strokeStyle = '#fff9de';
-    ctx.lineWidth = 2;
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-  if (market) {
-    for (const hit of hits) {
-      if (!('rank' in hit.place) || hit.square) continue;
-      const mark = market(hit.place.id);
-      if (!mark) continue;
-      ctx.beginPath();
-      ctx.arc(hit.x, hit.y, hit.radius + 1, 0, Math.PI * 2);
-      ctx.strokeStyle = mark.color;
-      ctx.lineWidth = 2;
-      ctx.stroke();
+      drawReef(ctx, mark, radius);
     }
   }
-  ctx.restore();
-  return { hits, labels: used };
+  const at = project(ship.pos);
+  drawContacts(ctx, ship, at, project);
+  drawCourse(ctx, ship, at, project, true);
+  drawShip(ctx, at, ship.headingRad, 1);
+}
+
+function drawReef(ctx: CanvasRenderingContext2D, { x, y }: Point, radius: number) {
+  ctx.beginPath();
+  ctx.arc(x, y, radius, 0, Math.PI * 2);
+  ctx.fillStyle = 'rgba(22, 205, 197, 0.3)';
+  ctx.strokeStyle = '#065252';
+  ctx.lineWidth = 1.4;
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#136e69';
+  ctx.strokeStyle = '#fff4cd';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(x, y, 6, 3, 0, 0, Math.PI * 2);
+  ctx.moveTo(x - 5, y);
+  ctx.lineTo(x - 10, y - 4);
+  ctx.lineTo(x - 10, y + 4);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
 }
