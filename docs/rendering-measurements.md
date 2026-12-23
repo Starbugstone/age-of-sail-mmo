@@ -4,6 +4,20 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Baked sky and film grade on 23 December 2026
+
+Production build of `6aa9f6f0` (before) and the development server of `42c5e2f5` (after), headless Edge on the Windows workstation, i7-10750H, 1920 × 1080 at DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each value is the GPU time of a 5 second window at the starting view, after 6 seconds to settle, with the builds taking turns.
+
+| GPU and preset | p50 before, ms | p50 after, ms | p95 before, ms | p95 after, ms |
+| --- | ---: | ---: | ---: | ---: |
+| Intel, Low | 14.33 / 14.22 | 14.53 / 14.40 | 15.66 / 15.42 | 15.68 / 15.70 |
+| Intel, Medium | 34.37 / 33.47 | 35.13 / 35.02 | 36.79 / 34.78 | 36.22 / 36.25 |
+| RTX, High | 2.63 / 2.91 / 2.94 | 2.93 / 3.13 / 3.07 | 3.79 / 3.81 / 4.55 | 8.27 / 9.64 / 10.94 |
+
+The slowest frames on RTX High became two to three times longer. They stay when the painting of the clouds or of the reflected sky is cut out, so the cause is still open. CPU time per frame moved by less than the spread between runs of one build, except on Low, where it rose from 4.4 to 5.1 ms with a development server against a production build.
+
+Earlier builds of the branch, which graded every pixel, were 3 to 4.5 ms above the old build on Medium, and a cheaper formula did not help. Moving the grade of the sea to its vertices brought the difference to about 1.2 ms. The next commit, `907f6ac4`, also took the grade off the other materials on Low and Medium. Without a baseline beside it, it measured 14.56 / 14.53 ms on Low, 35.77 / 35.50 ms on Medium and 2.70 ms on High, so that last step brought no visible gain. These are short windows on a machine that was running other work.
+
 ## Surf and splashes on 22 December 2026
 
 Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails, except in the bow rows. A splash fills only part of the time, so its median hides the busiest frames. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.
