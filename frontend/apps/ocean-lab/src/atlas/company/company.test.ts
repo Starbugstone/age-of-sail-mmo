@@ -71,10 +71,10 @@ describe('a solo voyage’s officers', () => {
     expect(readSoloCompany(store).met).toEqual(['supercargo']);
     expect(() => sign(store, venice, 'supercargo')).toThrow(/Every berth is taken/);
     seasoned(store);
-    const purse = soloInventory(store).purse!;
+    const purse = soloInventory(store).purse;
     sign(store, venice, 'supercargo');
     expect(soloInventory(store).purse).toBe(purse - officerById.get('supercargo')!.signMinor);
-    const before = soloInventory(store).purse!;
+    const before = soloInventory(store).purse;
     dock(venice, 0);
     expect(soloInventory(store).purse, 'no passage, no wage').toBe(before);
     dock(chioggia, 185_200);
@@ -214,7 +214,7 @@ describe('the page', () => {
     requests.length = 0;
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
-      const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined;
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
       requests.push({ url, body });
       const reply = answer(url, body);
       if (reply instanceof Error) throw reply;
