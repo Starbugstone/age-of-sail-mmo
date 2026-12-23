@@ -10,6 +10,7 @@ export function reading(overrides: Partial<Reading> = {}): Reading {
     windSpeedMs: 5,
     seaState: 'breeze',
     loadFraction: 0,
+    laden: false,
     sailingWindMs: 5,
     noGoHalfAngleRad: 0.7,
     source: 'live',

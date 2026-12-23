@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Company\CompanyState;
 use App\Economy\LedgerAudit;
 use App\Migrations\Version20261223150000;
 use App\Movement\MovementService;
@@ -157,6 +158,22 @@ final class StoryTest extends WebCase
         self::assertSame('story_gone', $this->errorCode());
         self::assertSame(5, (int) $this->db()->fetchOne("SELECT units FROM captain_cargo WHERE store = 'hold' AND commodity_id = 'grain'"));
         self::assertSame(1, (int) $this->db()->fetchOne('SELECT signal_sequence FROM fleet_standing'));
+        $this->audit();
+    }
+
+    public function testAnOfficerAboardAndPaidOpensAnotherChoice(): void
+    {
+        $captain = $this->sailor();
+        $this->berth($captain, self::VENICE, false);
+        $this->cargo($captain, 'grain', 45);
+        $this->plot($captain, ['threads' => [self::thread('fever-quay', self::SFAX)]]);
+        $this->berth($captain, self::SFAX);
+        foreach ([true, false] as $unpaid) {
+            $this->db()->update('captain', ['company' => json_encode(new CompanyState(rev: 1, crew: ['surgeon'], xp: ['surgeon' => 0], unpaid: $unpaid))], ['id' => $captain]);
+            $this->choose('fever-quay', 'surgeon');
+            self::assertSame($unpaid ? 'story_needs' : null, $this->json()['error']['code'] ?? null);
+        }
+        self::assertSame('surgeon', $this->json()['receipt']['choice']);
         $this->audit();
     }
 

@@ -105,6 +105,20 @@ import {
   type SeaSighting,
   type WildlifeNotice,
 } from './medWildlife';
+import {
+  asleep,
+  creaturesPercent,
+  darkBelowDeg,
+  emptyCompany,
+  handsOf,
+  haul,
+  lookoutHands,
+  makeSail,
+  spaceKg,
+  workedHull,
+  type Company,
+} from './company/companyRules';
+import { readSoloCompany } from './company/soloCompany';
 import { createSeaFinds } from './seaFinds';
 import { createSeaSound } from './seaSound';
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
@@ -127,6 +141,8 @@ import type { RangeReading } from './gunnery/drill';
 import type { Practice } from './gunnery/practice';
 
 export interface Reading extends Passage {
+  /** Cargo aboard, beside guns and the officers' gear. */
+  laden: boolean;
   condition?: HullCondition;
   /** Observed sky over the ship; absent while the sky follows the sea state. */
   sky?: SkyObservation;
@@ -301,6 +317,8 @@ export async function sail(
     throw new Error(`Capture shot refused: the brig cannot float at ${setup.pos.x},${setup.pos.z}.`);
   const start = setup ? { pos: { ...setup.pos }, headingRad: setup.headingRad } : startPosition(online, world, store);
   let refits: Refit[] = online ? [] : (practice?.refits ?? savedRefits(store));
+  let company = online ? emptyCompany : readSoloCompany(store);
+  let hands = 0;
   let hull = fittedBrig(refits);
   let condition: HullCondition | undefined;
   function survey(next: HullCondition) {
@@ -310,7 +328,7 @@ export async function sail(
     // A sync already in flight can predate the purchase. Refits are permanent.
     if (installed.every((id) => refits.includes(id))) return;
     refits = [...new Set([...refits, ...installed])];
-    hull = fittedBrig(refits);
+    hull = workedHull(fittedBrig(refits), hands);
     ship.setGunPairs(gunPairs(refits));
   }
   let epoch: number | undefined;
@@ -322,8 +340,21 @@ export async function sail(
   let facing = 0;
   let outfit = starterLook;
   let loadFraction = 0;
+  let cargoKg = 0;
+  // The server sails a guest's ship with an empty hold and no officers. Only their eyes are the page's own.
+  const sharedGuest = online && !voyages;
+  /** The officers at work changed. Online the server says so; solo this page works it out. */
+  function crew(next: number) {
+    if (next === hands) return;
+    hands = next;
+    hull = workedHull(fittedBrig(refits), hands);
+  }
   function cargo(kg: number) {
-    loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, (kg + armamentKg(refits)) / cargoCapacityKg)) : 0;
+    cargoKg = kg;
+    const aboard = kg + armamentKg(refits) + spaceKg(company);
+    if (!sharedGuest) loadFraction = Number.isFinite(kg) ? Math.max(0, Math.min(1, aboard / cargoCapacityKg)) : 0;
+    const work = handsOf(company, Math.round(1000 * loadFraction)) | (hands & asleep);
+    if (!voyages) crew(sharedGuest ? work & lookoutHands : work);
   }
   if (!online) cargo(savedCargoKg(store));
   const sim = new LocalShipSimulator({
@@ -940,6 +971,7 @@ export async function sail(
         cargo(mass(board.hold));
       } else {
         if (!setting) {
+          units = haul(readSoloCompany(store), units);
           const kg = landFish(store, units, active.kind);
           if (!online) cargo(kg);
         }
@@ -1186,6 +1218,7 @@ export async function sail(
         onSea(sea, at) {
           if (sea.condition) survey(sea.condition);
           if (sea.refits) refit(sea.refits);
+          if (voyages) crew(sea.hands ?? 0);
           if (voyages && sea.loadPermille !== undefined) loadFraction = sea.loadPermille / 1000;
           netPlans = sea.fishing;
           nextNets = 0;
@@ -1450,6 +1483,8 @@ export async function sail(
           }
         }
         ordered = input;
+        if (!online && before.sails === 'furled' && helm.sails !== 'furled')
+          crew(makeSail(hands, sunlight(utcNow(), before.pos).elevationDeg < darkBelowDeg));
         const pivot =
           !online &&
           helm.sails === 'furled' &&
@@ -1649,12 +1684,13 @@ export async function sail(
       wildlifeTick = wTick;
       wildlifePos = { x: m.pos.x, z: m.pos.z };
       const cond = wildlifeConditions(utc, seaState, sun.hour);
+      const seen = creaturesPercent(hands, msToKnots(m.speedMs));
       const events = [
-        ...mediterraneanWildlifeEvents(world, m.pos, origin, utcSec, cond),
+        ...mediterraneanWildlifeEvents(world, m.pos, origin, utcSec, cond, seen),
         ...gullsOverNets(fishers, origin, utcSec, cond),
       ];
       wildlife.setEvents(events, cond, utcSec);
-      const obs = sightings.observe(events, m.pos, m.headingRad, origin, utcSec);
+      const obs = sightings.observe(events, m.pos, m.headingRad, origin, utcSec, seen);
       if (obs.changed && !online && !shot) {
         try {
           store.setItem(sightingsKey, JSON.stringify(sightings.entries()));
@@ -1737,7 +1773,11 @@ export async function sail(
           seaState,
           sky: environment.environment.sky,
           loadFraction,
+          laden:
+            loadFraction * cargoCapacityKg - armamentKg(refits) - Math.max(0, spaceKg(company)) >
+            cargoCapacityKg / 1000,
           refits,
+          hands,
           condition,
           epoch,
           pos: m.pos,
@@ -1987,6 +2027,11 @@ export async function sail(
     },
     row,
     cargo,
+    /** The officers aboard, whose gear weighs on her and whose work she feels. */
+    company(next: Company) {
+      company = next;
+      cargo(cargoKg);
+    },
     refit,
     survey,
     anchor,

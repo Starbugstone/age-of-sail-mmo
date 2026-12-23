@@ -1,8 +1,15 @@
 <script setup lang="ts">
 /** The action bar on a wide screen: the ways off the helm, each with its key. A new one is an ActionSlot. */
 import { ActionSlot } from '@aos/ui';
-defineProps<{ docked: boolean; contacts: number; pirates: number; moves: number; shipsLabel: string }>();
-defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: [] }>();
+defineProps<{
+  docked: boolean;
+  contacts: number;
+  pirates: number;
+  moves: number;
+  shipsLabel: string;
+  officers: string;
+}>();
+defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: []; officers: [] }>();
 </script>
 
 <template>
@@ -46,6 +53,16 @@ defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: [] }>();
       aria-label="Captain’s log"
       aria-haspopup="dialog"
       @click="$emit('log')"
+    />
+    <ActionSlot
+      icon="crew"
+      label="Officers"
+      hotkey="P"
+      :alarm="officers ? '!' : undefined"
+      :aria-label="'Officers' + (officers && ' · ' + officers)"
+      :title="officers || 'Officers'"
+      aria-haspopup="dialog"
+      @click="$emit('officers')"
     />
     <ActionSlot icon="helm" label="Menu" aria-label="Sailing menu" aria-haspopup="dialog" @click="$emit('menu')" />
   </nav>

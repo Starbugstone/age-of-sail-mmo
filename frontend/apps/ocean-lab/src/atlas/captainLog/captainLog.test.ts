@@ -29,7 +29,7 @@ const at = (x: number, z: number, more: Partial<Reading> = {}): Reading =>
     utcMs: noon,
     sightings: [],
     contacts: [],
-    loadFraction: 0,
+    laden: false,
     sails: 'furled',
     headingRad: 0,
     windFromRad: Math.PI / 2,

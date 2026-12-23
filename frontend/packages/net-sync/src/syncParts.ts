@@ -83,8 +83,9 @@ export class SyncParts {
       leaseUntilMs: head.leaseUntilMs,
       nextPollMs: head.nextPollMs,
     };
-    // News of the captain's log is told once and never held.
+    // News of the captain's log and officers is told once and never held.
     if (head.log !== undefined) answer.log = head.log;
+    if (head.company !== undefined) answer.company = head.company;
     const ships: unknown[] = [];
     const merchants: unknown[] = [];
     let waypoints: unknown;

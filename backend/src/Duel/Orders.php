@@ -251,7 +251,7 @@ final class Orders
             isset($row['town_walk']), !$this->rules->waters->allows($row['plan']->evaluate($now)) => 'duel_waters',
             $sailing, $row['anchored'], isset($row['cast_ms']) => 'duel_helm',
             $this->kraken->engaged($row) => 'duel_busy',
-            $row['hull_id'] !== $state->activeHull, ($row['refits'] ?? 0) !== Refits::of($state),
+            $row['hull_id'] !== $state->activeHull, Refits::fitted($row['refits'] ?? 0) !== Refits::of($state),
             !$this->rules->guns->battery($state->activeHull, Refits::of($state)) => 'duel_guns',
             $needsAmmo && !self::pairs($state) => 'duel_ammo',
             default => null,

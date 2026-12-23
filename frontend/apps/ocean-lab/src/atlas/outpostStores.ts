@@ -13,6 +13,9 @@ import {
   type Saved,
 } from './markets';
 import { noteDeed } from './captainLog/soloLog';
+import { gunPairs } from './armament';
+import { haggleOffshore } from './company/companyRules';
+import { crewWorked, readSoloCompany } from './company/soloCompany';
 import { read } from './marketRequest';
 import { eaten, leanStock, outpostLines, outposts, storeState, type Outpost, type OutpostState } from './outposts';
 import { since } from './marketBook';
@@ -43,6 +46,7 @@ export function soloOutpost(
   order?: Pick<ProvisionOrder, 'commodity' | 'units' | 'minTotal'>,
   now = Date.now(),
 ): Board & { receipt?: Receipt } {
+  const haggle = haggleOffshore(readSoloCompany(store), gunPairs(soloInventory(store).refits ?? []));
   let receipt: Receipt | undefined;
   if (order) {
     if (outpost.closed) throw Error(outpost.closed);
@@ -55,7 +59,7 @@ export function soloOutpost(
     if (!save || aboard < units)
       throw Error(aboard ? 'Only ' + aboard + ' of ' + name + ' aboard.' : 'There is no ' + name + ' aboard.');
     const stock = soloStores(outpost, save.outposts, now)[good]!;
-    const total = quote(line, stock, 'sell', units);
+    const total = quote({ ...line, haggle }, stock, 'sell', units);
     if (total === null) {
       const room = Math.max(0, 2 * line.target - stock);
       throw Error(
@@ -72,13 +76,16 @@ export function soloOutpost(
     save.purse += total;
     (save.outposts ??= {})[outpost.id + '/' + good] = { units: stock + units, tick: tickOf(now) };
     store.setItem(soloTradeKey, JSON.stringify(save));
-    noteDeed(store, { type: 'outpost', id: outpost.id, good, profit: paid === null ? null : total - paid }, now);
+    const profit = paid === null ? null : total - paid;
+    noteDeed(store, { type: 'outpost', id: outpost.id, good, profit }, now);
+    crewWorked(store, 'outpost', { total, profit });
     receipt = { total };
   }
   const saved = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null)?.outposts;
   const { cost, ...held } = soloInventory(store);
   return {
     ...held,
+    ...(haggle && { haggle }),
     cost: { hold: cost?.hold ?? {}, entrepot: {} },
     lines: outpostLines(outpost),
     stock: soloStores(outpost, saved, now),

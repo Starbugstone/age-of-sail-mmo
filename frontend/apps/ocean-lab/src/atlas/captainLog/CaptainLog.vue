@@ -5,13 +5,17 @@
  */
 import { computed, onMounted, ref } from 'vue';
 import type { Vec2 } from '@aos/contracts';
+import type { Town } from '../chart';
+import WardroomPage from '../company/WardroomPage.vue';
+import { terms, type OfficerId } from '../company/companyRules';
+import type { useCompany } from '../company/useCompany';
 import { portRange } from '../portSearch';
 import { regionOf } from '../regionalEvents';
 import LogInk from './LogInk.vue';
 import LogSketch from './LogSketch.vue';
 import PathPennant from './PathPennant.vue';
 import { nextStep, progress, type Bearings } from './logGuide';
-import { creaturePages, dateline, regionPages, tallies } from './logPages';
+import { creaturePages, dateline, regionPages, tallies, type LogPage } from './logPages';
 import {
   has,
   honourOf,
@@ -29,10 +33,12 @@ import { entryLine } from './moments';
 import StoryPages from '../story/StoryPages.vue';
 import ShipPage from '../story/ShipPage.vue';
 import type { Stories } from '../story/useStories';
+import type { Reading } from '../sailing';
+import type { CompanyOrder } from '../company/soloCompany';
 
 const props = defineProps<{
   log: LogState;
-  ship: Bearings;
+  ship: Bearings & Reading;
   goal?: Goal;
   online: boolean;
   /** Whose log it is, when the captain has a name. */
@@ -40,14 +46,20 @@ const props = defineProps<{
   loaded: boolean;
   failure?: string;
   stories: Stories;
-  /** The page it opens at. */
-  first?: 'Goals' | 'Ship';
+  wardroom: ReturnType<typeof useCompany>;
+  /** The town she lies in. */
+  port?: Town;
+  sharedGuest: boolean;
+  page?: LogPage;
+  /** Whose terms to show in the wardroom. */
+  meeting?: OfficerId;
 }>();
-const emit = defineEmits<{ close: []; choose: [goal: string]; course: [to: Vec2]; retry: [] }>();
+const emit = defineEmits<{ close: []; choose: [goal: string]; course: [to: Vec2]; retry: []; order: [CompanyOrder] }>();
 
 const dialog = ref<HTMLDialogElement>();
-const tabs = ['Goals', 'Stories', 'Discoveries', 'Honours', 'Ship'] as const;
-const tab = ref<(typeof tabs)[number]>(props.first ?? 'Goals');
+const tabs: readonly LogPage[] = ['Goals', 'Stories', 'Discoveries', 'Honours', 'Wardroom', 'Ship'];
+const tab = ref<LogPage>(props.page ?? 'Goals');
+const { company, loaded: crewLoaded, failure: crewFailure, sending } = props.wardroom;
 const tale = props.stories.state;
 const path = ref<PathId>(props.goal?.path ?? 'chapter');
 const open = ref(props.goal?.id ?? '');
@@ -177,7 +189,7 @@ onMounted(() => dialog.value?.showModal());
           <p v-if="failure && !loaded" role="alert" class="note">
             {{ failure }} <button type="button" @click="emit('retry')">Try again</button>
           </p>
-          <p v-else-if="!loaded" class="note" role="status">Opening the log…</p>
+          <p v-else-if="!loaded && tab !== 'Wardroom'" class="note" role="status">Opening the log…</p>
 
           <template v-if="tab === 'Goals'">
             <div class="chips" role="group" aria-label="Paths">
@@ -302,8 +314,28 @@ onMounted(() => dialog.value?.showModal());
             </details>
           </template>
 
+          <template v-else-if="tab === 'Wardroom'">
+            <WardroomPage
+              v-if="crewLoaded && loaded"
+              :company="company"
+              :log="log"
+              :ship="ship"
+              :port="port"
+              :shared-guest="sharedGuest"
+              :meeting="meeting"
+              :sending="sending"
+              :failure="crewFailure"
+              @order="emit('order', $event)"
+              @course="sail"
+            />
+            <p v-else-if="crewFailure" role="alert" class="note">
+              {{ crewFailure }} <button type="button" @click="wardroom.fetchCompany">Try again</button>
+            </p>
+            <p v-else class="note" role="status">Opening the wardroom…</p>
+          </template>
+
           <template v-else>
-            <p class="motto">Titles are for bragging. No quay asks for one, and no sea respects it.</p>
+            <p class="motto">Some titles open a berth in the wardroom. No sea respects any of them.</p>
             <ul class="pennants">
               <li v-for="h in honours" :key="h.path.id">
                 <PathPennant :path="h.path.id" :level="h.level" :of="h.path.honours.length" />
@@ -323,7 +355,9 @@ onMounted(() => dialog.value?.showModal());
                 :class="{ held: i <= rank.index }"
                 :aria-current="i === rank.index || undefined"
               >
-                <strong>{{ r.title }}</strong> <span>{{ r.line }}</span> <small>{{ r.renown }}</small>
+                <strong>{{ r.title }}</strong>
+                <span>{{ r.line }}<b v-if="terms.berthRanks.includes(r.title)"> Opens a berth.</b></span>
+                <small>{{ r.renown }}</small>
               </li>
             </ol>
           </template>
@@ -333,4 +367,5 @@ onMounted(() => dialog.value?.showModal());
   </dialog>
 </template>
 
+<style scoped src="./book.css"></style>
 <style scoped src="./captainLog.css"></style>

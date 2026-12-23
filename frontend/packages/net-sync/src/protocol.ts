@@ -232,6 +232,8 @@ export interface SeaState {
   condition?: HullCondition;
   refits?: ('sweeps' | 'canvas' | `gun-${4 | 6}-${1 | 2 | 3 | 4}`)[];
   loadPermille?: number;
+  /** Officers at work aboard, as bits (docs/ships-company.md#at-sea). */
+  hands?: number;
   anchored: boolean;
   castMs: number | null;
   readyMs: number | null;
@@ -242,6 +244,8 @@ export interface SyncResponse {
   standing?: unknown;
   /** What this poll changed in the captain's log. */
   log?: unknown;
+  /** What it changed among the captain's officers. */
+  company?: unknown;
   toll?: unknown;
   kraken?: KrakenReport;
   duel?: Duel;
@@ -551,6 +555,7 @@ function parseSea(value: unknown): SeaState {
     ...(condition && { condition }),
     ...(refits && { refits }),
     ...(load === undefined ? {} : { loadPermille: load }),
+    ...(sea.hands === undefined ? {} : { hands: integer(sea, 'hands', 'sync.sea', 0) }),
     anchored: boolean(sea, 'anchored', 'sync.sea'),
     castMs: sea.castMs === null ? null : integer(sea, 'castMs', 'sync.sea', 0),
     readyMs: sea.readyMs === null ? null : integer(sea, 'readyMs', 'sync.sea', 0),
@@ -610,6 +615,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     ...(isDuel(o.duel) ? { duel: o.duel } : {}),
     ...(o.standing !== undefined ? { standing: o.standing } : {}),
     ...(o.log !== undefined ? { log: o.log } : {}),
+    ...(o.company !== undefined ? { company: o.company } : {}),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),
     ),

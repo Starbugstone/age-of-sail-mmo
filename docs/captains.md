@@ -90,6 +90,7 @@ Lowering a limit keeps existing captains; the account just cannot commission mor
 | `user_account.market_name_hidden` | The account appears as "a merchant" in market moves instead of by its captains' names. One choice for every captain of the account (`/account`). |
 | `captain_story.captain_id` | The captain whose [stories](stories.md#storage-and-locks) these are; cascades with the captain. |
 | `captain_log.captain_id` | The captain whose [log](captains-log.md#storage-and-locks) this is; cascades with the captain. |
+| `captain.company` | The captain's [officers](ships-company.md#storage-and-locks) as JSON; null before the first is found. |
 | `captain_chart_pin.captain_id` | The captain whose [chart pin](chart-pins.md#storage-and-concurrency) this is; cascades with the captain. |
 | `movement_actor.captain_id` | The captain whose ship this is (unique, cascades with the captain); null for guests. `user_id` stays for the owner but is no longer unique (`idx_movement_user`). |
 

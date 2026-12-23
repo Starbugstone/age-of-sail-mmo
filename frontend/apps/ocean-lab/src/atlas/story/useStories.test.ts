@@ -10,10 +10,12 @@ import { dressCode, dressOf, ornaments, shipDress } from './dress';
 import { applyStory, type StoryNews } from './serverStory';
 import { readSoloStory, saveSoloStory } from './soloStory';
 import { scenes } from './storyArt';
-import { encounters } from './storyData';
+import { encounterById, encounters } from './storyData';
 import { emptyStory, type StoryState } from './storyRules';
 import { useStories } from './useStories';
-import { price, whither } from './words';
+import { emptyCompany } from '../company/companyRules';
+import { soloCompanyKey } from '../company/soloCompany';
+import { hand, price, whither } from './words';
 
 const noon = Date.UTC(2027, 5, 12, 12);
 const barcelona = ports.find((p) => p.town.name === 'Barcelona')!;
@@ -68,6 +70,13 @@ describe('the stories in words and pictures', () => {
     };
     expect(whither(thread, noon)).toBe('At Barcelona · 3 days left');
     expect(whither({ ...thread, until: noon - 1 }, noon)).toBe('At Barcelona · too late');
+  });
+  it('name the officer who can do it, or say why nobody can', () => {
+    const operate = encounterById.get('fever-quay')!.choices.find((c) => c.needs?.officer === 'surgeon')!;
+    const crew = ['surgeon'] as const;
+    expect(hand(operate, emptyCompany)).toBe('You have no surgeon aboard.');
+    expect(hand(operate, { ...emptyCompany, crew })).toBe('Samuel Attias can do this');
+    expect(hand(operate, { ...emptyCompany, crew, unpaid: true })).toBe('Your surgeon is waiting to be paid.');
   });
 });
 
@@ -155,6 +164,23 @@ describe('useStories', () => {
     expect(readSoloStory(store).state.done).toHaveLength(1);
     expect(JSON.parse(store.getItem(soloTradeKey)!)).toMatchObject({ purse: soloInventory(memoryStore()).purse });
     await expect(book.choose('lamps-1', 'copy')).rejects.toThrow('That moment has passed.');
+  });
+
+  it('lets an officer do what only they can, while they are paid', async () => {
+    const thread = { id: 'fever-quay', port: barcelona.town.id, place: null, from: 0, until: null, missed: null };
+    const store = saved({ threads: [thread] });
+    const book = mount(false, store);
+    docked.value = barcelona.town;
+    await at(reading(barcelona.town.approach, { range: 100 }));
+    await settle(book);
+    const sign = (unpaid: boolean) =>
+      store.setItem(soloCompanyKey, JSON.stringify({ ...emptyCompany, crew: ['surgeon'], unpaid }));
+    store.setItem(soloTradeKey, JSON.stringify({ markets: {}, hold: { grain: 45 } }));
+    await expect(book.choose('fever-quay', 'surgeon')).rejects.toThrow('Nobody aboard can do that.');
+    sign(true);
+    await expect(book.choose('fever-quay', 'surgeon')).rejects.toThrow('Nobody aboard can do that.');
+    sign(false);
+    expect(await book.choose('fever-quay', 'surgeon')).toMatchObject({ end: 0 });
   });
 
   it('marks what drifts ahead and lets her hail it when she is close', async () => {

@@ -1,26 +1,13 @@
 import { goodsById } from '../markets';
 import { portName } from '../captainLog/moments';
 import { sightName } from './sights';
-import type { Choice, Goods, OfficerId } from './storyData';
+import { aboard, officerById, type Company } from '../company/companyRules';
+import type { Choice, Goods } from './storyData';
 import type { Thread } from './storyRules';
 
 const DAY = 86_400_000;
 const HOUR = 3_600_000;
 
-export const officerTitles: Readonly<Record<OfficerId, string>> = {
-  pilot: 'a pilot',
-  boatswain: 'a boatswain',
-  supercargo: 'a supercargo',
-  fisher: 'a fisherman',
-  gunner: 'a gunner',
-  surgeon: 'a surgeon',
-  carpenter: 'a carpenter',
-  naturalist: 'a naturalist',
-  cook: 'a cook',
-  smuggler: 'a smuggler',
-  cartographer: 'a cartographer',
-  chaplain: 'a chaplain',
-};
 export const coins = (minor: number) => (minor / 100).toLocaleString('en-GB', { maximumFractionDigits: 2 }) + ' silver';
 const count = (n: number, one: string) => n + ' ' + one + (n === 1 ? '' : 's');
 const lots = (goods: Goods) =>
@@ -47,6 +34,16 @@ export function gained(told: { silverMinor: number; standing: number; goods: Goo
 export function span(ms: number) {
   if (ms >= 2 * DAY) return count(Math.floor(ms / DAY), 'day');
   return ms >= HOUR ? count(Math.floor(ms / HOUR), 'hour') : 'less than an hour';
+}
+/** Who would do it, or why nobody can. */
+export function hand({ needs }: Choice, company: Company) {
+  const officer = needs?.officer && officerById.get(needs.officer);
+  if (!officer) return '';
+  if (aboard(company, officer.id)) return officer.name + ' can do this';
+  const post = officer.post.toLowerCase();
+  return company.crew.includes(officer.id)
+    ? 'Your ' + post + ' is waiting to be paid.'
+    : 'You have no ' + post + ' aboard.';
 }
 /** Where a promise leads and how long it holds. */
 export function whither(thread: Thread, now: number) {

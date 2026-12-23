@@ -3,22 +3,10 @@ import findFile from '@shared/data/captain/stories/finds.json';
 import quayFile from '@shared/data/captain/stories/quay.json';
 import ruleFile from '@shared/data/captain/stories/rules.json';
 import seaFile from '@shared/data/captain/stories/sea.json';
+import type { OfficerId } from '../company/companyRules';
 
 /** The stories as data (docs/stories.md). `story.test.ts` walks every branch of every one. */
 export type Goods = Readonly<Record<string, number>>;
-export type OfficerId =
-  | 'pilot'
-  | 'boatswain'
-  | 'supercargo'
-  | 'fisher'
-  | 'gunner'
-  | 'surgeon'
-  | 'carpenter'
-  | 'naturalist'
-  | 'cook'
-  | 'smuggler'
-  | 'cartographer'
-  | 'chaplain';
 /** What waits for later: at a port, at any quay (`any`), where this one happened (`here`), or off a named place. */
 export interface Then {
   readonly id: string;

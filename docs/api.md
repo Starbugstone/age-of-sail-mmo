@@ -76,6 +76,7 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/captain/story/choice` | [Stories](#stories): `{commandId, epoch, encounter, choice}` → 200 `{receipt}` |
 | POST | `/api/v1/captain/story/finds` | `{epoch, sight}` → 200 `{}` |
 | POST | `/api/v1/captain/story/dress` | `{dress: {slot: ornament}}` → 200 `{}` |
+| GET, POST | `/api/v1/captain/company` | [Ship's company](#ships-company): the officers, and orders about them |
 | GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
 | GET | `/api/v1/markets/history/{commodity}?port=gn-3164603` | [Price history](#price-history) of one good at one port, or its map average without `port` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
@@ -269,6 +270,16 @@ The rules are in [stories](stories.md). Registered captains only. All of it hono
 - **`choice`** answers `{receipt: {encounter, choice, end, silverMinor, change, "good:<id>"…}}`. `end` is the index of the end that was drawn, `change` the standing moved. The same `commandId` returns the same receipt.
 - **`dress`** is whole: a slot left out goes back to the yard's own. The roster's `dress` is six codes, `"2.3.1.3.2.7"`, and absent on a ship as built.
 - **Errors**: 401 `unauthenticated`; 409 `story_gone`, `story_needs`, `story_short`, `story_busy`, `story_moving`, `hold_full`, `captain_unknown`, `idempotency_conflict`; 422 for a malformed order; 429 and 503 `busy`.
+
+### Ship's company
+
+`/api/v1/captain/company` holds the tab captain's [officers](ships-company.md). Registered captains only. It honours the captain pin and shares the market's rate limit.
+
+- **`GET`** answers `{company}`: `{rev, crew, met, xp, forks, owed, unpaid, port, finds, paid}`, or null before the first captain. `crew` and `met` list officer ids. `xp` and `forks` are keyed by id. `owed` and `paid` are in soldi, `port` is where the last payday was and `finds` counts log entries at that payday.
+- **`POST {commandId, epoch, action, officer, fork, total}`** takes no other field. `action` is `hire`, `release`, `fork` or `pay`. `officer` is an id from [`officers.json`](../shared/data/captain/officers.json), absent for `pay`. `fork` is 0 or 1 and matters only to `fork`. `total` is the silver the page showed, in soldi. The answer is `{receipt, company}`. The receipt is `{settlementId, action, officer, fork, total, purseMinor, kind: "company", commandId, appliedAtMs, revisionAfter}` and the same `commandId` returns it again.
+- **Errors**: 401 `unauthenticated`, 403 `captain_unknown`; 409 `company_refused` with the reason in words, `price_changed` (with `total`), `insufficient_balance`, `helm_required`, `dock_required`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`; 429 and 503 `busy`.
+
+Any docking, market or outpost order that changed the company carries the same `company` object. Keep it when its `rev` is higher than yours. Market and outpost boards add `berthKg`, the hold the officers' gear takes (negative when the carpenter found room), and `haggle: {buy?, sell?}`, the percentages officers take off or add to this captain's own totals here. Both are absent when zero. `sea.hands` in movement answers holds the [officers at work](ships-company.md#at-sea) as bits, and is absent when there are none.
 
 ### Unchanged answers
 

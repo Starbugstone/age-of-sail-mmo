@@ -9,6 +9,8 @@ import { ports } from '../geography';
 import { goodsById } from '../markets';
 import { pointsOfInterest } from '../pointsOfInterest';
 import { regionOf } from '../regionalEvents';
+import { portName } from '../captainLog/moments';
+import { officerById } from '../company/companyRules';
 import { isGreatPort } from '../captainLog/logRules';
 import { arcs, coastSets, encounterById, encounters, finds, storyRules, type End, type Goods } from './storyData';
 import {
@@ -121,21 +123,25 @@ describe('the stories as written', () => {
     }
   });
 
-  it('reach an end down every branch, and every arc its last scene', () => {
+  it('reach an end down every branch, and every arc its last scenes, with officers aboard or with none', () => {
     const followers = new Set(allEnds.flatMap(({ end }) => next(end)));
     for (const e of encounters)
       expect(!!e.pool || followers.has(e.id) || arcs.some((a) => a.start === e.id), e.id + ' can be reached').toBe(
         true,
       );
-    const walk = (id: string, path: readonly string[]): string[][] => {
+    const walk = (id: string, path: readonly string[], alone = false): string[][] => {
       expect(path, id + ' comes round again').not.toContain(id);
       const here = [...path, id];
-      const on = [...new Set(encounterById.get(id)!.choices.flatMap((c) => c.ends.flatMap(next)))];
-      return on.length ? on.flatMap((n) => walk(n, here)) : [here];
+      const on = [
+        ...new Set(
+          encounterById.get(id)!.choices.flatMap((c) => (alone && c.needs?.officer ? [] : c.ends.flatMap(next))),
+        ),
+      ];
+      return on.length ? on.flatMap((n) => walk(n, here, alone)) : [here];
     };
     for (const e of encounters.filter((x) => x.pool)) walk(e.id, []);
-    for (const arc of arcs) {
-      const paths = walk(arc.start, []);
+    for (const [arc, alone] of arcs.flatMap((a) => [[a, false] as const, [a, true] as const])) {
+      const paths = walk(arc.start, [], alone);
       for (const path of paths) {
         expect(path).toHaveLength(arc.steps);
         path.forEach((id, i) => expect(encounterById.get(id)).toMatchObject({ arc: arc.id, step: i + 1 }));
@@ -186,6 +192,19 @@ describe('the stories as written', () => {
     for (const f of Object.values(finds)) {
       expect(f.text.length).toBeLessThanOrEqual(260);
       if (f.arc) expect(arcs.map((a) => a.id)).toContain(f.arc);
+      const officer = f.officer && officerById.get(f.officer)!;
+      if (officer) {
+        expect(f.text, officer.id).toContain(
+          officer.name
+            .split(' ')
+            .slice(1, officer.id === 'chaplain' ? 2 : undefined)
+            .join(' '),
+        );
+        expect(
+          officer.taverns.some((id) => f.text.includes(portName(id)!)),
+          officer.id,
+        ).toBe(true);
+      }
       expect(f.kind === 'clue').toBe(!!(f.arc || f.officer) && f.kind !== 'survey');
     }
     const won = [

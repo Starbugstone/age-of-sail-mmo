@@ -123,7 +123,7 @@ final class Patrols
     public function engage(CaptainState $state, ?array $row, ?Duel $prior, ?array $crews, int $now): ?array
     {
         if (!$crews || !$row || $prior?->accepted() || $row['hull_id'] !== $state->activeHull
-            || ($row['refits'] ?? 0) !== Refits::of($state)) {
+            || Refits::fitted($row['refits'] ?? 0) !== Refits::of($state)) {
             return null;
         }
         if ($prior) {

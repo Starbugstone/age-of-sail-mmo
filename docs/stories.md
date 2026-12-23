@@ -21,7 +21,7 @@ Text is data, in [`shared/data/captain/stories/`](../shared/data/captain/stories
 | `ornaments.json` | What a ship can wear, by slot. A `code` is what travels: never reuse one |
 | `rules.json` | Distances, waits, the standing cap and the budget |
 
-An encounter marked `pool` turns up by itself where its `when` allows. Any other is reached from a choice. A choice may ask a price (`pays`), a good aboard, an earlier choice or an officer (`needs`). A choice that needs an officer is shown either way, and says who is missing. Its `ends` are drawn by weight. An end can pay, move the fleet's standing, change how a town greets the captain, give an ornament, and name the encounter that follows: where, after how many hours, and what happens when nobody comes.
+An encounter marked `pool` turns up by itself where its `when` allows. Any other is reached from a choice. A choice may ask a price (`pays`), a good aboard, an earlier choice or an officer (`needs`). A choice that needs an [officer](ships-company.md) is shown either way, and says who is missing or waiting to be paid. No tale needs one: every page keeps at least two choices without, and every ending can be reached alone. Eight sights name an officer and a town where they drink. Its `ends` are drawn by weight. An end can pay, move the fleet's standing, change how a town greets the captain, give an ornament, and name the encounter that follows: where, after how many hours, and what happens when nobody comes.
 
 [`storyRules.test.ts`](../frontend/apps/ocean-lab/src/atlas/story/storyRules.test.ts) walks every branch of every encounter to its end. It refuses an unknown name, a dead end, an ornament nobody can earn, and a sum above the budget.
 

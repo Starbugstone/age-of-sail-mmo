@@ -23,17 +23,17 @@ describe('hints of a first voyage', () => {
     expect(said({ sails: 'full', speed: 3 })).toBeUndefined();
     expect(said({})).toBe('trade');
     expect(said({}, true)).toBe('trade');
-    expect(said({ loadFraction: 0.2 }, true)).toBe('course');
-    expect(said({ loadFraction: 0.2, target: mark, legs: [mark], range: 9000 })).toBeUndefined();
-    expect(said({ loadFraction: 0.2, target: mark, legs: [mark], range: 2000 })).toBe('arrive');
-    expect(said({ loadFraction: 0.2 }, true)).toBeUndefined();
+    expect(said({ laden: true }, true)).toBe('course');
+    expect(said({ laden: true, target: mark, legs: [mark], range: 9000 })).toBeUndefined();
+    expect(said({ laden: true, target: mark, legs: [mark], range: 2000 })).toBe('arrive');
+    expect(said({ laden: true }, true)).toBeUndefined();
     expect(voyage.over).toBe(true);
   });
 
   it('never explains what the captain has already done, now or on the next visit', () => {
     const store = memoryStore();
     const voyage = new FirstVoyage(store);
-    voyage.observe(facts({ target: mark, legs: [mark], loadFraction: 0.1 }));
+    voyage.observe(facts({ target: mark, legs: [mark], laden: true }));
     const again = new FirstVoyage(store);
     expect(again.hint(facts())).toBeUndefined();
     expect(again.hint(facts({}, true))).toBeUndefined();

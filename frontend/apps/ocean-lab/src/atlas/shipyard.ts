@@ -3,6 +3,8 @@ import { HULLS } from '@aos/sailing-model';
 import { readHullCondition, type HullCondition } from '@aos/net-sync';
 import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
 import yard from '@shared/data/economy/lab-shipyard.json';
+import { spaceKg } from './company/companyRules';
+import { readSoloCompany } from './company/soloCompany';
 import { goodsById, soloTradeKey } from './markets';
 import type { SoloStore } from './soloStore';
 
@@ -61,7 +63,8 @@ export function readShipyard(board: unknown, online = false): Shipyard {
     new Set(refits).size !== refits.length
   )
     throw Error('Could not read the fitted equipment. Refresh the shipyard.');
-  let cargoKg = 0;
+  // The officers' gear loads her like cargo; a carpenter's found room never weighs less than nothing.
+  let cargoKg = typeof board.berthKg === 'number' ? board.berthKg : 0;
   for (const [id, units] of Object.entries(board.hold)) {
     const good = goodsById.get(id);
     if (!good || !amount(units)) throw Error('Could not read the hold.');
@@ -71,6 +74,7 @@ export function readShipyard(board: unknown, online = false): Shipyard {
     const problem = fittingProblem(refits.slice(0, index), cargoKg, item);
     if (problem) throw Error(problem);
   }
+  cargoKg = Math.max(0, cargoKg);
   if (cargoKg + armamentKg(refits) > brig.cargoCapacityKg) throw Error('The saved cargo exceeds hold capacity.');
   const condition = online ? readHullCondition(board.condition) : undefined;
   if (online && board.condition !== undefined && condition?.hullId !== brig.id)
@@ -94,7 +98,11 @@ export function soloShipyard(store: SoloStore, dockedPort?: string, order?: Refi
   const receipts = save.shipyard ?? [];
   if (!Array.isArray(receipts) || receipts.length > available.length || !receipts.every(receipt))
     throw Error('Could not read the shipyard receipts.');
-  const state = readShipyard({ ...save, refits: receipts.map((r) => r.item) });
+  const state = readShipyard({
+    ...save,
+    berthKg: spaceKg(readSoloCompany(store)),
+    refits: receipts.map((r) => r.item),
+  });
   if (!order) return state;
   if (!dockedPort) throw Error('Dock before ordering a refit.');
   const { commandId, commodity: item, total } = order;

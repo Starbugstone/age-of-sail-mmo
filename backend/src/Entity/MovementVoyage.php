@@ -48,7 +48,7 @@ class MovementVoyage
     #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true])]
     private int $loadPermille = 0;
 
-    #[ORM\Column(type: Types::SMALLINT, options: ['unsigned' => true, 'default' => 0])]
+    #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 0])]
     private int $refits = 0;
 
     #[ORM\Column(type: Types::BIGINT)]

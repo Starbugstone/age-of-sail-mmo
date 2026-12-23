@@ -3,11 +3,12 @@
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import LogInk from './LogInk.vue';
 import LogSketch from './LogSketch.vue';
+import OfficerFace from '../company/OfficerFace.vue';
 import type { Moment } from './moments';
 
 const props = defineProps<{ moment: Moment }>();
 const emit = defineEmits<{ told: [] }>();
-const SHOWN_MS = { goal: 5600, title: 6500, found: 4200 };
+const SHOWN_MS = { goal: 5600, title: 6500, found: 4200, officer: 7500, wages: 4200 };
 const slip = ref<HTMLElement>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -39,10 +40,12 @@ onBeforeUnmount(() => {
   <div ref="slip" popover="manual" class="slip" :class="moment.kind" role="status" data-testid="log-moment">
     <LogInk />
     <button :key="moment.kind + moment.title" type="button" aria-label="Dismiss" class="paper" @click="emit('told')">
-      <LogSketch v-if="moment.sketch" :name="moment.sketch" class="picture" />
+      <OfficerFace v-if="moment.face" :id="moment.face" class="face" />
+      <LogSketch v-else-if="moment.sketch" :name="moment.sketch" class="picture" />
       <span v-else class="seal" aria-hidden="true">
         <svg viewBox="0 0 24 24">
           <path v-if="moment.kind === 'goal'" d="m6 12.500 4 4L18.500 8" />
+          <path v-else-if="moment.kind === 'wages'" d="M12 5.500a6.500 6.500 0 1 0 .1 0M9.500 12h5M12 9.500v5" />
           <path
             v-else
             d="m12 4 2.400 5.200 5.600.6-4.200 3.800 1.200 5.600-5-2.900-5 2.900 1.200-5.600L4 9.800l5.600-.6Z"
@@ -119,6 +122,13 @@ b {
 }
 b small {
   display: block;
+}
+.officer strong {
+  font: italic 18px/1.35 var(--m-serif, Georgia, serif);
+}
+.face {
+  flex: none;
+  width: 74px;
 }
 .picture {
   flex: none;

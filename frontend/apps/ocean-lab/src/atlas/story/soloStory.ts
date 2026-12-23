@@ -1,8 +1,9 @@
 import { availableKg } from '../armament';
+import { serving } from '../company/companyRules';
+import { readSoloCompany } from '../company/soloCompany';
 import { swayed, type Standing } from '../factions';
 import { costAfter, mass, soloInventory, soloTradeKey, type Saved } from '../markets';
 import type { SoloStore } from '../soloStore';
-import { aboard } from './aboard';
 import { encounterById } from './storyData';
 import { choose, emptyStory, mostGoods, StoryRefusal, type Situation, type StoryState } from './storyRules';
 
@@ -36,7 +37,7 @@ export function soloChoose(store: SoloStore, story: SoloStory, at: Situation, en
     story.state,
     story.seed,
     at,
-    { silverMinor: purse, hold, officers: aboard() },
+    { silverMinor: purse, hold, officers: serving(readSoloCompany(store)) },
     encounter,
     choiceId,
   );

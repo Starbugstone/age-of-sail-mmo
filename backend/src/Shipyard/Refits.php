@@ -37,6 +37,12 @@ final class Refits
         return array_sum(array_intersect_key(self::FLAGS, $captain->items ?? []));
     }
 
+    /** A ship's flags without her officers' bits: guns and fittings only. */
+    public static function fitted(int $flags): int
+    {
+        return $flags & array_sum(self::FLAGS);
+    }
+
     /** @return list<string> */
     public static function names(int $flags): array
     {
@@ -58,9 +64,22 @@ final class Refits
         return $flags;
     }
 
+    /** What is aboard besides cargo: guns, and what the officers brought or made room for. */
     public function mass(?CaptainState $captain): int
     {
-        return $this->catalog->guns()->mass(array_keys($captain->items ?? []));
+        return null === $captain ? 0 : $this->catalog->guns()->mass(array_keys($captain->items)) + $this->catalog->officers()->spaceKg($captain->company);
+    }
+
+    /**
+     * How movement plans see a ship with this cargo.
+     *
+     * @return array{int,int} load in thousandths of the hull's capacity, and the flags of refits and officers
+     */
+    public function loadout(?CaptainState $captain, float $cargoKg, float $capacityKg): array
+    {
+        $permille = (int) round(1000 * max(0, $cargoKg + $this->mass($captain)) / $capacityKg);
+
+        return [$permille, null === $captain ? 0 : self::of($captain) | $this->catalog->officers()->flags($captain->company, $permille)];
     }
 
     public function purchase(CaptainState $captain, string $port, string $item, int $total): Effects

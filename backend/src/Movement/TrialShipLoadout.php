@@ -18,12 +18,13 @@ final class TrialShipLoadout implements ShipLoadout
     public function forJoin(int $captainId, string $requestedHullId): ?Loadout
     {
         $state = $this->captains->snapshotOf($captainId);
-        $refits = Refits::of($state);
-        $hull = $this->data->hull($requestedHullId, $refits);
+        $hull = $this->data->hull($requestedHullId);
         if (null === $hull || (null !== $state && $state->activeHull !== $requestedHullId)) {
             return null;
         }
 
-        return new Loadout($hull, (int) round(($this->rules->mass($state->hold ?? []) + $this->fittings->mass($state)) * 1000 / $hull->cargoCapacityKg), $refits);
+        [$load, $flags] = $this->fittings->loadout($state, $this->rules->mass($state->hold ?? []), $hull->cargoCapacityKg);
+
+        return new Loadout($this->data->hull($requestedHullId, $flags) ?? $hull, $load, $flags);
     }
 }

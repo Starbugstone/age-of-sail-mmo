@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Story;
 
 use App\Captain\CaptainStore;
+use App\Company\Officers;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
 use App\Economy\LedgerLine;
@@ -73,7 +74,7 @@ final class StoryBook
             $state = $this->market->commission($this->captains->loadLocked($captain, $captain['name'] ?? ''), $at);
             $row = $this->row($captainId);
             $told = $this->rules->choose($row['state'], $row['seed'], $this->offers->situation($ship, $pose, (int) $at->format('Uv')),
-                ['silverMinor' => $state->purseMinor, 'hold' => $state->hold, 'officers' => self::aboard($captainId)], $order['encounter'], $order['choice']);
+                ['silverMinor' => $state->purseMinor, 'hold' => $state->hold, 'officers' => array_values(array_filter($state->company->crew, static fn (string $id): bool => Officers::aboard($state->company, $id)))], $order['encounter'], $order['choice']);
             $change = 0;
             if (null !== $standing) {
                 $reputation = max(-100, min(100, $standing['reputation'] + $told['standing']));
@@ -137,16 +138,6 @@ final class StoryBook
             }
             $this->store->save($captainId, [...$row, 'dress' => $dress]);
         });
-    }
-
-    /**
-     * The officers signed on, for the choices that name one. Nobody yet: feat/ships-company brings them.
-     *
-     * @return list<string>
-     */
-    private static function aboard(int $captainId): array
-    {
-        return [];
     }
 
     /** @return array{id:int,user_id:int,name:string|null,home_port:string|null,purse_minor:int,active_hull:string,look:array<string,string|bool>,guide_enabled:bool,guide_oil_units:int,guide_stored_oil_units:int,guide_profit_minor:int,revision:int,created_at:\DateTimeImmutable} */

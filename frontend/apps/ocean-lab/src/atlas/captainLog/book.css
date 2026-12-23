@@ -1,0 +1,78 @@
+/* What every page of the book shares: headings, notes, buttons and bars (CaptainLog.vue, company/WardroomPage.vue). */
+p,
+h3,
+h4 {
+  margin: 0;
+}
+h3,
+h4,
+strong {
+  color: #5f2413;
+  font-family: var(--serif);
+  font-weight: 600;
+}
+strong {
+  font-size: 1.06em;
+}
+small {
+  color: var(--soft);
+  font-size: 0.88em;
+}
+h4 {
+  margin: 1.3em 0 0.6em;
+  font-size: 1.15em;
+}
+button {
+  min-height: 38px;
+  padding: 0.3em 0.85em;
+  border: 1px solid #7a5320;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff8e4b3, #e9d6a9b3);
+  color: #5f2413;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button.gold {
+  border-color: #a87632;
+  background: linear-gradient(180deg, #ffe9b4, #eec475 48%, #d49d48);
+  color: var(--ink);
+}
+:focus-visible {
+  outline: 2px solid #14565c;
+  outline-offset: 2px;
+}
+@media (hover: hover) {
+  button:hover {
+    filter: brightness(1.07);
+  }
+}
+.line,
+.motto {
+  color: var(--soft);
+  font-family: var(--serif);
+  font-style: italic;
+}
+.bar {
+  display: block;
+  flex: none;
+  height: 9px;
+  margin: 0.9em 0 0.4em;
+  overflow: hidden;
+  border: 1px solid #7a5320;
+  border-radius: 5px;
+  background: #cbb588;
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(180deg, #b8432c, #7b2618);
+}
+.note {
+  padding: 0.5em 0;
+}
+.bar.thin {
+  height: 4px;
+  border: 0;
+}

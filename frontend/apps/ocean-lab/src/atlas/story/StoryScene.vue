@@ -2,20 +2,20 @@
 /** One story opened: the engraving, what is said, the choices with their stakes, and what came of it (docs/stories.md). */
 import { computed, nextTick, onMounted, ref, shallowRef } from 'vue';
 import type { Vec2 } from '@aos/contracts';
+import { serving, type Company } from '../company/companyRules';
 import LogInk from '../captainLog/LogInk.vue';
 import LogSketch from '../captainLog/LogSketch.vue';
 import type { Manifest } from '../markets';
 import { ports } from '../geography';
-import { aboard } from './aboard';
 import { ornamentById, slots } from './dress';
 import { sightAt, sightKind, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
 import { arcs, encounterById, type Choice } from './storyData';
 import { affordable, allowed, ornamentsOf } from './storyRules';
 import type { Stories, Told } from './useStories';
-import { gained, officerTitles, price, whither } from './words';
+import { gained, hand, price, whither } from './words';
 
-const props = defineProps<{ stories: Stories; kind: 'meet' | 'sight'; id: string }>();
+const props = defineProps<{ stories: Stories; company: Company; kind: 'meet' | 'sight'; id: string }>();
 const emit = defineEmits<{ close: []; course: [to: Vec2]; ship: [] }>();
 const dialog = ref<HTMLDialogElement>();
 const leaf = ref<HTMLElement>();
@@ -49,13 +49,12 @@ const options = computed(() => {
   const state = props.stories.state.value;
   if (!encounter || !state) return [];
   return encounter.choices
-    .filter((c) => allowed(c, state, aboard()) || c.needs?.officer)
-    .map((choice) => ({ choice, price: price(choice), bar: bar(choice) }));
+    .filter((c) => allowed(c, state, serving(props.company)) || c.needs?.officer)
+    .map((choice) => ({ choice, price: price(choice), hand: hand(choice, props.company), bar: bar(choice) }));
 });
 /** Why a choice cannot be taken now, in words. */
 function bar(choice: Choice) {
-  if (!allowed(choice, props.stories.state.value!, aboard()))
-    return 'You have not signed on ' + officerTitles[choice.needs!.officer!] + '.';
+  if (!allowed(choice, props.stories.state.value!, serving(props.company))) return hand(choice, props.company);
   if (purse.value && !affordable(choice, { silverMinor: purse.value.purse, hold: purse.value.hold }))
     return 'You do not have what this takes.';
   return '';
@@ -134,7 +133,7 @@ onMounted(() => {
         <template v-if="!told">
           <p v-for="(words, i) in encounter.text" :key="i" class="words">{{ words }}</p>
           <ul class="choices" aria-label="What do you do?">
-            <li v-for="{ choice, price: costs, bar: why } in options" :key="choice.id">
+            <li v-for="{ choice, price: costs, hand: who, bar: why } in options" :key="choice.id">
               <button
                 type="button"
                 class="choice"
@@ -144,10 +143,10 @@ onMounted(() => {
               >
                 <strong>{{ choice.label }}</strong>
                 <span>{{ choice.stake }}</span>
-                <span v-if="costs.length || choice.needs?.officer || why" class="costs">
+                <span v-if="costs.length || who || why" class="costs">
                   <b v-for="cost in costs" :key="cost">{{ cost }}</b>
                   <em v-if="why">{{ why }}</em>
-                  <em v-else-if="choice.needs?.officer" class="crew">Your officer can do this</em>
+                  <em v-else-if="who" class="crew">{{ who }}</em>
                 </span>
               </button>
             </li>
