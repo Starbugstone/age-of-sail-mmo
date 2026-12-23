@@ -130,7 +130,8 @@ const glsl = {
       baseColor.rgb=mix(baseColor.rgb,art.rgb*(.86+.14*baseColor.g),art.a);
       // Stains and shutters grey a wall seen from the sea. The pigment is laid on stronger for it.
       baseColor.rgb=max(vec3(0.),mix(vec3(dot(baseColor.rgb,vec3(.3,.59,.11))),baseColor.rgb,1.2)*1.08);
-      if(lit>.01){
+      // One answer for the whole draw, so that daylight never pays for the second picture.
+      if(facadeNight.x>.02){
         float lamp=texture(facadeLights,vec3(bayUV.xy,layer)).r;
         // Far off a window is smaller than a pixel, and still the brightest thing in it.
         float far=smoothstep(350.,2600.,distance(vEyePosition.xyz,vPositionW));

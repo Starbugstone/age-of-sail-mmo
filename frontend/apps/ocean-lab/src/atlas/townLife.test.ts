@@ -88,27 +88,31 @@ it('fills the same quay in the same way from every tile, and floats every boat',
 
 it('dresses an outer quay with people on the stones, boats afloat and stairs left clear of them', () => {
   const stage = flat({ x: 0, z: 0 });
-  let clear = 0;
+  const taken = (i: number) => i % 3 === 0;
   for (let i = 0; i < 120; i++) {
-    const boats = () => stage.cast.pack().colors.filter((c, k) => k % 4 === 3 && c === act.moored).length;
-    const quads = stage.m.quads,
-      before = boats();
+    const quads = stage.m.quads;
     dressStretch(
       stage,
       { rank: 1, country: 'IT', style: 'venetian' },
       { x: 8 * i, z: 0, nx: 0, nz: 1, length: 8 },
-      i % 3 === 0,
+      taken(i),
     );
     expect(stage.m.quads).toBeGreaterThan(quads);
-    if (i % 3 && boats() === before) clear++;
   }
-  expect(clear).toBeGreaterThan(4);
   const { anchors, colors } = stage.cast.pack();
-  for (let i = 0; i < anchors.length; i += 4) {
-    const role = colors[i + 3]!;
-    if (role === act.moored) expect(anchors[i + 2]).toBeLessThan(-5);
-    else expect(anchors[i + 1]).toBeGreaterThan(1.3);
-  }
+  const berths = new Set<number>();
+  let dry = Infinity,
+    wet = -Infinity;
+  for (let i = 0; i < anchors.length; i += 4)
+    if (colors[i + 3] === act.moored) {
+      wet = Math.max(wet, anchors[i + 2]!);
+      berths.add(Math.round(anchors[i]! / 8));
+    } else dry = Math.min(dry, anchors[i + 1]!);
+  expect(wet).toBeLessThan(-5);
+  expect(dry).toBeGreaterThan(1.3);
+  expect([...berths].filter(taken)).toEqual([]);
+  expect(berths.size).toBeGreaterThan(30);
+  expect(berths.size).toBeLessThan(76);
   expect(stage.lamps.length).toBeGreaterThan(8);
 });
 
