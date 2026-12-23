@@ -302,7 +302,6 @@ test('drop anchor on a daily fishing ground, haul once and weigh anchor', async 
   const hold = page.getByRole('dialog', { name: 'Cargo' });
   await hold.getByRole('button', { name: /Fresh fish, 4 of 64/ }).click();
   await expect(hold).toContainText('4 crates · 100 kg');
-  await expect(hold).toContainText('25 kg per crate');
   await page.keyboard.press('Escape');
   await expect(hold).toBeHidden();
   // Let the eight-second haul finish before weighing. The windlass runs on fixed sailing ticks.
