@@ -6,11 +6,12 @@ const keys: [string, string][] = [
   ['O', 'Oars'],
   ['X', 'Anchor'],
   ['E', 'Dock, hail or cast nets, whatever is offered'],
+  ['C', 'Look ahead again'],
   ['M', 'Chart'],
   ['I', 'Cargo'],
   ['N', 'Nearby ships'],
   ['B', 'Market book'],
-  ['H', 'Hide or show the controls'],
+  ['H', 'Hide the controls for a clear view'],
   ['Esc', 'Close, or cancel the course'],
 ];
 </script>

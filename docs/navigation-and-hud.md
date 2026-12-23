@@ -27,11 +27,25 @@ Lacquered wood, brass and ink on aged paper, on every screen. [`theme.css`](../f
 - **Top left.** `CaptainPlate.vue`: portrait, name, hull, hold and sail, and what the crew is doing (`crewWatch.ts`). The game has no crew numbers, so it shows none.
 - **Top right.** The fleet's side and purse, then the round chart with the nearest place under it. `#quest-slot` below it is an empty 250-pixel column for a quest tracker: teleport into it.
 - **Bottom.** The compass, the helm, and the action bar. Other screens join the bar through the default slot of `SeaToolbar.vue` with an `ActionSlot` of their own. `icons.ts` has a `log` icon for the captain's log.
-- **Middle.** The one thing to do now, such as **Dock at Venice**, is a gold button above the helm. **E** presses it.
+- **Middle.** The one thing to do now, such as **Dock at Venice**, is a gold button above the helm. **E** presses the first one that is ready ([orders in one tap](#orders-in-one-tap)).
 - **Chosen ship.** `TargetFrame.vue` shows the ship picked in **Ships**: side, trade, range, speed, **Signals** and **Shadow**.
 - **News.** `SeaBanner.vue` announces a landfall with the town's motto (`townMottos.json`), a first sighting, and what a call in port did to the purse. `announcements.ts` decides when.
 
 At 960 CSS pixels and below the compass moves up under the captain and the action bar becomes a column.
+
+## Orders in one tap
+
+The gold buttons above the helm ([`helmActions.ts`](../frontend/apps/ocean-lab/src/atlas/helmActions.ts)) always hold the next useful order, at most a few at a time:
+
+- **Dock at …** leads to the town on foot. **Market** beside it docks and opens the market at once, over the ship at her quay, without building the town. Leaving that market returns to the helm.
+- **Stop and dock** appears in reach of a quay while the ship still has way on, sails set or a pilot whose course ends close by. It furls, ships the oars, waits until she is below 1 kn and docks. **Weigh and dock** does the same from the anchor. **Stop and fish** and **Anchor and fish** bring her to rest on a ground and cast.
+- **Back to course · …** stays for 45 seconds after a touch of the helm or a tap on the water dropped a course with more than 1.5 km to run. It takes up the marks still ahead. A course that ended by itself, or was changed on the chart, is not offered.
+
+[`useSeaFlow.ts`](../frontend/apps/ocean-lab/src/atlas/useSeaFlow.ts) carries these orders out through the ordinary commands, step by step from the ship's readings, so distance, speed, depth and server refusals are unchanged. Setting sail, rowing or plotting ends a standing order. The anchor is tried once.
+
+In the quay market, **Show … on the chart** leaves for the chart with that port selected. Once a course is set there, the same button becomes **Return to helm**. On foot, a second tap on a destination, or **Go straight there**, skips the rest of the walk.
+
+[`firstVoyage.ts`](../frontend/apps/ocean-lab/src/atlas/firstVoyage.ts) gives a new captain one short hint at a time: buy a cargo, set a course, set sail, steer, look around, dock. A hint goes when the captain has done the thing, with or without it, and never returns. The × ends them all. They live in the solo store, set no goals and give no rewards.
 
 ## Leaving the berth
 
@@ -72,6 +86,18 @@ The ship and traffic readings refresh at 10 Hz. Chart canvases repaint on the ne
 In the Mediterranean game the camera turns with the ship only under the manual helm at sailing distance: keys, touch helm or rudder, with no waypoint or autopilot course, and the camera closer than `OVERVIEW_DISTANCE_M`. While the pilot sails to a waypoint, or once the view is zoomed out, the camera keeps its yaw. It still follows the ship's position, and the captain can still drag to orbit. `cameraFollowsHeading` in [the camera rig](../frontend/apps/ocean-lab/src/cameraRig.ts) makes the decision, and `atlas/sailing.ts` applies it each frame.
 
 `OVERVIEW_DISTANCE_M` is about 94 m, the camera distance at zoom 0.32 where the low chase band ends. This is a tuning default. The game opens at zoom 0.19, about 65 m. Taking the helm back resumes heading follow with the existing smoothing: a 0.75 s time constant, or 2.5 s under reduced motion. Handing the helm to the pilot, or zooming out, holds the yaw the camera has at that moment, so the view never jumps. The island lab (`lab.ts`) leaves `followHeading` on, so its camera works as before. [The camera journey](../frontend/e2e/journeys-camera.spec.ts) drives a waypoint turn, a close manual turn and a zoomed-out manual turn in the game.
+
+## How the view answers the hand
+
+A drag turns the view with the next frame: the ordered orbit changes at once and the drawn view closes on it with a 30 ms time constant ([`orbitFeel.ts`](../frontend/apps/ocean-lab/src/orbitFeel.ts)). A flick runs on for about a third of a second. After 26 px of rise or fall a drag also tilts, from the deck up to the sky, with the eye kept above the crests. **C** brings the view back behind the ship. **H** hides every control for a clear picture.
+
+[`waterInput.ts`](../frontend/apps/ocean-lab/src/waterInput.ts) sorts the gestures. A finger may roll 11 px, a mouse 6 px, before a tap becomes a drag. A tap that stops a gliding view does only that. A finger held for 480 ms asks about the ship under it and never plots. The page itself neither scrolls nor zooms.
+
+[`CameraDirector`](../frontend/apps/ocean-lab/src/cameraDirector.ts) makes a few gentle moves: towards a port on the last 1.1 km of a course to it, round to the quay once docked, towards a ship whose card is open, down to the nets while they go out or come in, and home again afterwards. Each moment moves the view once, eased at both ends, by turning the captain's own controls. Any drag, wheel or pinch ends the move where it is, and nothing moves again until the moment changes. An overview is never brought down. Reduced motion has no moves, no flick and no surge.
+
+[`HelmFeel`](../frontend/apps/ocean-lab/src/atlas/helmFeel.ts) draws the ship's answer on the frame of the order, alone or on the shared sea: the blade moves, the hull leans into the turn, setting or furling rocks her once with the sound of canvas, she draws a few metres ahead of the view as she gathers way, and a passing gust heels her and fills the sails. It is presentation only. Speeds, headings, wind readings and every movement rule ignore it.
+
+A short dip through dark covers the change between sea and town. It starts with the tap and lifts on the new scene's second frame. Reduced motion changes at once.
 
 ## Phone layout and local feedback
 

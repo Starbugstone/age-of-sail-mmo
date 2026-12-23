@@ -34,10 +34,10 @@ const props = defineProps<{
   duelFailure?: string;
 }>();
 const emit = defineEmits<{
+  /** The ship whose card is open, for the camera. */
+  look: [number | null];
   news: [string];
   close: [];
-  /** The ship the captain has in mind, kept in sight at the helm (TargetFrame.vue). */
-  choose: [number | null];
   show: [port: string];
   follow: [number];
   stop: [];
@@ -46,6 +46,7 @@ const emit = defineEmits<{
 }>();
 const dialog = ref<HTMLDialogElement>();
 const selected = ref<number | null>(props.initial);
+watch(selected, (id) => emit('look', id));
 const target = computed(() => props.ship.contacts.find((c) => c.id === selected.value));
 const { standing, review, offers, selectedOffer, notice, sending, retry, wait, failure, send, load } =
   useFactionSignals(props, target, (epoch, receipt) => emit('pursuit', epoch, receipt));
@@ -116,7 +117,6 @@ watch([selected, flag, () => target.value?.id], () => {
 });
 const heading = ref<HTMLElement>();
 watch(selected, async (id) => {
-  emit('choose', id);
   // The chosen row leaves the narrow layout. Keep the keyboard in the window.
   if (id === null) return;
   await nextTick();

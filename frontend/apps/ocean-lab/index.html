@@ -16,6 +16,9 @@
         height: 100%;
         overflow: hidden;
         background: #0d1b26;
+        /* Dragging, flicking and pinching belong to the game, never to the page around it. */
+        overscroll-behavior: none;
+        touch-action: pan-x pan-y;
       }
       #renderCanvas {
         position: fixed;
