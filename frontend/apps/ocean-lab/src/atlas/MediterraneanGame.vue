@@ -556,6 +556,8 @@ function undock() {
   const bill = docked.value && reckoning(docked.value.name, purseOnArrival, purse.minor.value);
   if (bill) banner.value?.announce(bill);
   docked.value = undefined;
+  // Whoever waited on the quay stays there.
+  story.value = undefined;
   provisions.value = false;
   menu.value = false;
   canvas.focus();

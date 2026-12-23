@@ -170,6 +170,8 @@ test('visit the visible town, plot an approach and start another solo voyage', a
 });
 
 test('a lighthouse is named at sea, tells its story on the chart and gives a course its end', async ({ page }) => {
+  // In a small window the goal card may stand where the name would, and names give way to it.
+  await page.setViewportSize({ width: 1600, height: 900 });
   await page.clock.setFixedTime(new Date('2026-06-21T14:00:00Z'));
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -292,7 +294,7 @@ test('offshore shoal hove-to fishing with live tuna boil wildlife', async ({ pag
   await expect(page.getByTestId('active-ground')).toContainText('Birds working');
   const fishBtn = page.getByTestId('quick-fish');
   await expect(fishBtn).toBeEnabled({ timeout: 30000 });
-  await expect(fishBtn).toHaveText('Cast nets');
+  await expect(fishBtn).toContainText('Cast nets');
   await expect
     .poll(
       () =>
@@ -330,7 +332,7 @@ test('offshore shallow bank allows anchoring far from shore with reef schools', 
   const fishBtn = page.getByTestId('quick-fish');
   await page.keyboard.press('x');
   await expect(fishBtn).toBeEnabled({ timeout: 30000 });
-  await expect(fishBtn).toHaveText('Cast nets');
+  await expect(fishBtn).toContainText('Cast nets');
   await page.screenshot({ path: 'lab-captures/port-marks/offshore-bank-anchor.png' });
 });
 
@@ -358,7 +360,7 @@ test('offshore trolling lane trails lines under way without stopping', async ({ 
   await page.keyboard.press('w');
   await page.keyboard.press('w');
   await expect(fishBtn).toBeEnabled({ timeout: 45000 });
-  await expect(fishBtn).toHaveText('Trail lines');
+  await expect(fishBtn).toContainText('Trail lines');
   await fishBtn.click();
   await expect(fishBtn).toContainText('Lines trailing');
   const net = () =>

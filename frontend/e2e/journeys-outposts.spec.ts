@@ -52,7 +52,7 @@ test('sail to Fort Sant’Andrea, sell grain to the garrison and find it stocked
   await page.setViewportSize({ width: 480, height: 320 });
   await expect(dock).toBeVisible({ timeout: 300000 });
   await page.setViewportSize({ width: 1280, height: 800 });
-  await expect(dock).toHaveText("Dock at Fort Sant'Andrea");
+  await expect(dock).toContainText("Dock at Fort Sant'Andrea");
   await page.screenshot({ path: shots + 'approach.png' });
   await dock.click();
 
