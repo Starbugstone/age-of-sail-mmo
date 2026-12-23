@@ -29,7 +29,7 @@ From `frontend/` with Node 24:
 | `npm run test:fast` | Vitest without the tests tagged `slow`, for use while you work. `npm run test:watch` leaves them out too |
 | `npm run test:slow` | Only the tests tagged `slow` |
 | `npm test` | Vitest, every test |
-| `npm run check` | Tracked capture check, lint, formatting, types, every Vitest test, and the wildlife, trade and sync tools' tests, [side by side](../tools/checks/side-by-side.mjs) |
+| `npm run check` | Tracked capture check, lint, formatting, types and the wildlife, trade and sync tools' tests, [side by side](../tools/checks/side-by-side.mjs), then every Vitest test |
 | `npm run build` | production build of the ocean lab |
 | `node ../tools/repo/check-download.mjs apps/ocean-lab/dist` | The [download budget](client.md#loading) of the build above. CI runs it too |
 

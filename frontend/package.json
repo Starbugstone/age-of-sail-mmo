@@ -27,7 +27,7 @@
     "test:slow": "vitest run --tags-filter=slow",
     "test:watch": "vitest --tags-filter=!slow",
     "e2e": "playwright test",
-    "check": "node ../tools/checks/side-by-side.mjs check:captures lint test typecheck format:check test:sync-tools test:trade-tools test:wildlife-tools",
+    "check": "node ../tools/checks/side-by-side.mjs check:captures lint typecheck format:check test:sync-tools test:trade-tools test:wildlife-tools && npm test",
     "check:captures": "node ../tools/repo/check-no-captures.mjs"
   },
   "devDependencies": {
