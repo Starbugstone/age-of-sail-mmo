@@ -230,7 +230,8 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
           *smoothstep(.04,.41,impact)*smoothstep(id/${count}.0-.04,id/${count}.0,density*(wash?1.:.34+.66*impact));`
     }
     ${kind === 'spray' ? '' : `    alpha*=smoothstep(id/${count}.0-.04,id/${count}.0,density);`}
-    gl_Position=viewProjection*vec4(p,1.);}`,
+    // What nobody can see is not drawn: it would still cost its full size in pixels.
+    gl_Position=alpha<.004?vec4(2.,2.,2.,1.):viewProjection*vec4(p,1.);}`,
       fragmentSource:
         kind !== 'rain'
           ? `precision highp float;
