@@ -162,8 +162,8 @@ const glsl = {
     // Lanterns and open doors warm the foot of every wall along the street.
     float foot=clamp(1.-.07*street,0.,1.);
     foot*=foot;
-    facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*foot;
-    // By day a wall in the shade is warm at its foot, from the paving, and cool above, from the sky.
+    if(facadeNight.x>.02) facadeGlow+=baseColor.rgb*vec3(1.,.56,.24)*facadeNight.x*.52*foot;
+    // Shade is warm at the foot, from the paving, and cool above.
     baseColor.rgb*=1.+bayUV.w*mix(vec3(-.10,-.03,.09),vec3(.13,.04,-.06),foot);
   `,
 };

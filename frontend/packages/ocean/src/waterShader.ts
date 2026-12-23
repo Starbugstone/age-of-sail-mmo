@@ -837,7 +837,7 @@ ${stillFragmentGLSL}
       float glint=(glitter/(1.+.44*glitter)+sparks/(1.+.66*sparks))*(.51+.58*fresnel)*sunVisible*power;
       // The aerated wake interrupts the path of light.
       glint*=1.-.80*breezeLook*min(1.,1.3*wake.b+wake.r);
-      // Sunlight gathers on the faces of the chop and leaves the backs of the swell.
+      // Sunlight gathers on the faces of the chop.
       float gather=.40*chop.b+.34*longRipple.r+.26*field.b+.30*breezeLook*facet;
       #ifdef WATER_HIGH
       gather+=.34*nearWater*(smallRipple.b-.5);
