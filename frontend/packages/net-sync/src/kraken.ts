@@ -5,7 +5,6 @@ export interface KrakenWindow {
   z: number;
   startsMs: number;
   endsMs: number;
-  announcedMs: number;
   radiusM: number;
   maxParticipants: number;
   rewardSilver: number;
@@ -87,7 +86,10 @@ export interface KrakenBattle {
 }
 
 export interface KrakenReport {
+  /** The hunt this ship is in, or else the nearest Kraken still open to this captain. */
   window: KrakenWindow;
+  /** Further Kraken this captain can still hunt, for the chart. */
+  others?: KrakenWindow[];
   battle?: KrakenBattle;
   waiting?: boolean;
   pollMs?: number;
@@ -177,31 +179,36 @@ function battle(b: unknown): b is KrakenBattle {
   );
 }
 
+function huntWindow(w: unknown): w is KrakenWindow {
+  return (
+    record(w) &&
+    typeof w.name === 'string' &&
+    w.name.length <= 64 &&
+    Number.isFinite(w.x) &&
+    Number.isFinite(w.z) &&
+    natural(w.maxParticipants) &&
+    w.maxParticipants > 0 &&
+    w.maxParticipants <= 12 &&
+    natural(w.startsMs) &&
+    natural(w.endsMs) &&
+    w.startsMs < w.endsMs &&
+    integers(w, ['radiusM', 'rewardSilver', 'rewardPerExtraSilver'])
+  );
+}
+
 /** A malformed event should never prevent the ship from receiving its plan. */
 export function krakenReport(value: unknown): KrakenReport | undefined {
-  if (!record(value) || !record(value.window)) return;
-  const w = value.window;
+  if (!record(value) || !huntWindow(value.window)) return;
+  const { window: w, others } = value;
   if (
-    typeof w.name !== 'string' ||
-    w.name.length > 64 ||
-    !Number.isFinite(w.x) ||
-    !Number.isFinite(w.z) ||
-    !natural(w.maxParticipants) ||
-    !w.maxParticipants ||
-    w.maxParticipants > 12 ||
-    !natural(w.announcedMs) ||
-    !natural(w.startsMs) ||
-    !natural(w.endsMs) ||
-    w.announcedMs > w.startsMs ||
-    w.startsMs >= w.endsMs ||
-    !integers(w, ['radiusM', 'rewardSilver', 'rewardPerExtraSilver']) ||
+    (others !== undefined && (!Array.isArray(others) || others.length > 4 || !others.every(huntWindow))) ||
     (value.pollMs !== undefined && !natural(value.pollMs)) ||
     (value.waiting !== undefined && typeof value.waiting !== 'boolean') ||
     (value.battle !== undefined &&
       (!battle(value.battle) || value.battle.id !== w.startsMs || value.battle.ships.length > w.maxParticipants))
   )
     return;
-  return { window: w as unknown as KrakenWindow, battle: value.battle, waiting: value.waiting, pollMs: value.pollMs };
+  return { window: w, others, battle: value.battle, waiting: value.waiting, pollMs: value.pollMs };
 }
 
 export function isKrakenReceipt(value: unknown): value is KrakenReceipt {

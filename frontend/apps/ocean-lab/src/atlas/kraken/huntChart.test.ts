@@ -2,16 +2,15 @@ import { describe, expect, it } from 'vitest';
 import type { KrakenWindow } from '@aos/net-sync';
 import { atHuntStation, huntMark, huntNotice, insideHunt, routeEntersHunt } from './huntChart';
 
-const start = Date.UTC(2026, 11, 21, 0);
+const start = Date.UTC(2026, 11, 21, 20);
 const hour = 3600000;
 const ground: KrakenWindow = {
   name: 'Northern Adriatic',
   x: -177600,
   z: 788800,
   radiusM: 720,
-  announcedMs: start - 6 * hour,
   startsMs: start,
-  endsMs: start + hour,
+  endsMs: start + 4 * hour,
   maxParticipants: 8,
   rewardSilver: 120,
   rewardPerExtraSilver: 30,
@@ -19,17 +18,11 @@ const ground: KrakenWindow = {
 const at = (x: number, z = 0) => ({ x: ground.x + x, z: ground.z + z });
 
 describe('shared hunting ground on the chart', () => {
-  it('uses the announced UTC window across midnight and removes a resolved or expired hunt', () => {
-    expect(huntNotice(ground, ground.announcedMs - 1)).toBeNull();
-    expect(huntNotice(ground, ground.announcedMs)).toMatchObject({
-      active: false,
-      countdown: 'in 6 h',
-      hours: '00:00–01:00 UTC',
-    });
-    expect(huntNotice(ground, start - 63 * 60000)?.countdown).toBe('in 1 h 3 min');
-    expect(huntNotice(ground, start)).toMatchObject({ active: true, countdown: '1 h left' });
+  it('counts down to the hour the Kraken moves on, across midnight, and drops a stay that is over', () => {
+    expect(huntNotice(ground, start - 1)).toBeNull();
+    expect(huntNotice(ground, start)).toMatchObject({ countdown: '4 h left', until: 'until 00:00 UTC' });
+    expect(huntNotice(ground, start + 57 * 60000)?.countdown).toBe('3 h 3 min left');
     expect(huntNotice(ground, ground.endsMs - 1)?.countdown).toBe('1 min left');
-    expect(huntNotice(null, start)).toBeNull();
     expect(huntNotice(ground, ground.endsMs)).toBeNull();
   });
 

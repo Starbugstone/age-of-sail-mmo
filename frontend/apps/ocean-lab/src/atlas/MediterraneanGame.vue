@@ -159,7 +159,7 @@ function plotOffshore() {
 const ship = shallowRef<Reading>();
 const kraken = useKraken((receipt) => game?.fired(receipt));
 const {
-  krakenWindow,
+  krakenWindows,
   show: showKraken,
   report: hunt,
   trajectory: huntPlan,
@@ -1486,7 +1486,7 @@ onBeforeUnmount(() => {
       :ship="ship"
       :passage="ship"
       :voyage-seconds="voyageEta"
-      :kraken-window="krakenWindow"
+      :kraken-windows="krakenWindows"
       :kraken-now-ms="krakenNowMs"
       :kraken-warning="huntWarning"
       :offline-status="offlineStatus"

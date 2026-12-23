@@ -7,6 +7,8 @@ namespace App\Tests\Functional;
 use App\Economy\Effects;
 use App\Economy\LedgerAudit;
 use App\Entity\User;
+use App\Kraken\Encounter;
+use App\Kraken\EncounterStore;
 use App\Kraken\Orders;
 use App\Kraken\Schedule;
 use App\Movement\MovementService;
@@ -59,6 +61,66 @@ final class KrakenTest extends WebCase
     private function command(string $order = 'fire', int $revision = 1): array
     {
         return ['epoch' => 2, 'id' => $this->window['startsMs'], 'revision' => $revision, 'commandId' => 'kraken-order-trial-'.$revision, 'order' => $order];
+    }
+
+    /** The chart keeps the Kraken this captain can still hunt. */
+    private function assertOnlyTheOtherKraken(): void
+    {
+        $sync = $this->poll();
+        self::assertNotSame($this->window['name'], $sync['kraken']['window']['name']);
+        self::assertSame(['window'], array_keys($sync['kraken']));
+    }
+
+    public function testBothKrakenAreOnTheChartAndOnlyTheNearOneQuickensThePoll(): void
+    {
+        $this->join('Lookout', -1500);
+        $near = $this->poll();
+        self::assertSame($this->window, $near['kraken']['window']);
+        self::assertCount(1, $near['kraken']['others']);
+        self::assertSame(3000, $near['nextPollMs']);
+        $this->join('Coaster', -60000);
+        $far = $this->poll();
+        self::assertSame($near['kraken'], $far['kraken']);
+        self::assertSame(6000, $far['nextPollMs']);
+    }
+
+    public function testABeatenKrakenRisesAfterHisRestForNewCaptainsAndStillOwesTheFirstCrew(): void
+    {
+        $winner = $this->join('Winner');
+        $this->poll();
+        $this->db()->executeStatement("UPDATE encounter SET state = JSON_SET(state, '$.strength', 4)");
+        $this->clock->sleep(5);
+        $this->postJson(self::API.'kraken', $this->command());
+        self::assertResponseIsSuccessful();
+        // The crew wins with the tab closed. Nobody has collected the prize when the next crew arrives.
+        $this->clock->sleep(3);
+        $restMs = self::getContainer()->get(Schedule::class)->rules['restMs'];
+        $now = (int) $this->clock->now()->format('Uv');
+        $fight = $this->db()->transactional(function () use ($now): Encounter {
+            $store = self::getContainer()->get(EncounterStore::class);
+            $fight = $store->lock($this->window['startsMs']);
+            self::assertNotNull($fight);
+            $fight->advance(self::getContainer()->get(Schedule::class), $now);
+            $store->save($fight);
+
+            return $fight;
+        });
+        self::assertSame('victory', $fight->result);
+        $this->join('Early');
+        $this->assertOnlyTheOtherKraken();
+        $this->clock->sleep(($restMs + 1000) / 1000);
+        $this->join('Next', 80);
+        $next = $this->poll()['kraken']['battle'];
+        self::assertSame('', $next['result']);
+        self::assertSame($this->window['startsMs'], $next['id']);
+        self::assertCount(1, $next['ships']);
+        self::assertSame(182, $next['strength']);
+        // The first captain comes back, sees no old battle and is paid on the first poll.
+        $this->client->loginUser($winner);
+        $this->postJson(self::API.'join', self::JOIN);
+        $this->poll($this->json()['epoch']);
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'kraken_prize'"));
+        self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
     }
 
     public function testAuthenticatedOrderPaysForOneBundleUnderRetryAndReload(): void
@@ -191,7 +253,7 @@ final class KrakenTest extends WebCase
         self::assertSame(2, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'kraken_prize'"));
         self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
         $this->join('Lookout', -1500);
-        self::assertArrayNotHasKey('kraken', $this->poll());
+        $this->assertOnlyTheOtherKraken();
         self::assertSame(1, self::getContainer()->get(Orders::class)->cleanup($this->window['endsMs'] + 91 * 86400000));
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM encounter_participant'));
         self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
@@ -208,7 +270,7 @@ final class KrakenTest extends WebCase
         self::assertSame('withdrawn', $escaped['kraken']['battle']['status']);
         self::assertSame('abandoned', $escaped['kraken']['battle']['result']);
         self::assertNull($this->db()->fetchOne('SELECT encounter_ms FROM movement_actor'));
-        self::assertArrayNotHasKey('kraken', $this->poll());
+        $this->assertOnlyTheOtherKraken();
 
         $this->join('Relief');
         $another = $this->poll()['kraken']['battle'];
@@ -223,7 +285,7 @@ final class KrakenTest extends WebCase
         self::assertResponseIsSuccessful();
         $this->client->loginUser($passer);
         $this->db()->executeStatement("UPDATE movement_actor SET plan = JSON_SET(plan, '$.start.x', CAST(? AS SIGNED), '$.legs', JSON_ARRAY()) WHERE user_id = ?", [$this->window['x'], $passer->getId()]);
-        self::assertArrayNotHasKey('kraken', $this->poll());
+        $this->assertOnlyTheOtherKraken();
         $this->postJson(self::API.'kraken', $this->command());
         self::assertSame('encounter_closed', $this->errorCode());
     }

@@ -32,7 +32,7 @@ export function heldMotion(plan: MovementPlan, state: ShipMotionState): ShipMoti
 export function approachingHunt(report: KrakenReport | undefined, now: number, pos: Vec2, loaded: boolean) {
   if (!report || report.battle?.result || report.battle?.status === 'withdrawn') return false;
   const w = report.window;
-  return now >= w.startsMs - 60000 && now < w.endsMs && Math.hypot(w.x - pos.x, w.z - pos.z) < (loaded ? 2200 : 1500);
+  return now < w.endsMs && Math.hypot(w.x - pos.x, w.z - pos.z) < (loaded ? 2200 : 1500);
 }
 
 /** Optional sea effects. Control and warnings are independent of asset loading. */

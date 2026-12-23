@@ -156,11 +156,12 @@ test('two signed-in helms follow a chart warning, fire on one Kraken, reload and
     await expect(b.page.getByTestId('hud-speed')).toBeHidden();
     await a.page.keyboard.press('m');
     const chart = a.page.getByRole('region', { name: 'Mediterranean atlas' });
-    const mark = chart.getByRole('button', { name: /^Show Kraken hunting ground/ }).first();
+    // Until he moves into the Ionian Sea he hunts off Crete. The other Kraken is far to the west.
+    const mark = chart.locator('.hunt-mark').and(chart.getByRole('button', { name: /Cretan Sea/ }));
     await expect(mark).toBeVisible(wait);
     await expect(a.page.locator('.mp-badge[data-tone="live"]')).toBeHidden();
     await mark.click();
-    await expect(chart).toContainText('Ionian Sea');
+    await expect(chart).toContainText('Hunting here until');
     await a.page.screenshot({ path: captures + 'announcement.png' });
     await expect(a.page.getByTestId('kraken-ships')).toHaveText('2 ships', wait);
     await expect(b.page.getByTestId('kraken-ships')).toHaveText('2 ships', wait);
@@ -202,7 +203,7 @@ test('two signed-in helms follow a chart warning, fire on one Kraken, reload and
     expect(latest(a)?.resolvedMs).toBe(latest(b)?.resolvedMs);
     await a.page.keyboard.press('m');
     await expect(chart).toBeVisible();
-    await expect(mark).toHaveCount(0);
+    await expect(chart.locator('.hunt-mark')).toHaveCount(0);
   } catch (failure) {
     release();
     await Promise.all(

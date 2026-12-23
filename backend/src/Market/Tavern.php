@@ -29,10 +29,9 @@ final class Tavern
         $lines = $this->eventsAt($port, $tick, $this->rules);
         $here = $this->world->settlement($port)['pos'] ?? throw new MarketRefusal('port_unknown', 'Unknown port.');
         $now = (int) $this->clock->now()->format('Uv');
-        $rumour = $this->kraken?->rumour($here['x'], $here['z'], $now);
-        $window = $this->kraken?->visible($now);
-        if ($rumour && $window && !$this->encounters?->resolved($window['startsMs'])) {
-            array_unshift($lines, $rumour);
+        $window = $this->kraken?->near($here['x'], $here['z'], $now);
+        if ($window && !$this->encounters?->resting($window['startsMs'], $now - $this->kraken->rules['restMs'])) {
+            array_unshift($lines, Schedule::rumour($window));
         }
         foreach ($this->book->entries($account) as $id => $entry) {
             if (count($lines) >= 3) {

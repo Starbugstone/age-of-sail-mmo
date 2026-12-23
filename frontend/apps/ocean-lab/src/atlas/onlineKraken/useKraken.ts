@@ -33,7 +33,11 @@ export function useKraken(onShot: (receipt: KrakenReceipt) => void) {
   const stampedMs = ref(0);
   const dismissed = ref(0);
   const battle = computed(() => currentReport.value?.battle);
-  const krakenWindow = computed(() => (battle.value?.result ? null : (currentReport.value?.window ?? null)));
+  /** Every Kraken still open to this captain, the nearest first. */
+  const krakenWindows = computed(() => {
+    const now = currentReport.value;
+    return now ? [...(battle.value?.result ? [] : [now.window]), ...(now.others ?? [])] : [];
+  });
   const show = computed(
     () => !!report.value?.waiting || (!!report.value?.battle && dismissed.value !== report.value.battle.id),
   );
@@ -115,7 +119,7 @@ export function useKraken(onShot: (receipt: KrakenReceipt) => void) {
     failure,
     stampedMs,
     battle,
-    krakenWindow,
+    krakenWindows,
     show,
     plan,
     sync,
