@@ -62,11 +62,12 @@ export function roofCoat(color: number) {
   return r - b < 26 ? coat.slates : coat.pantiles;
 }
 
-/** Red walls are brick, pale ones dressed stone and the rest rubble. */
+/** Red walls are brick, white ones limewashed, pale ones dressed stone and the rest rubble. */
 export function stoneCoat(color: number) {
   const [r, g, b] = channels(color);
   if (r - g > 42) return coat.brick;
-  return r + g + b > 520 ? coat.ashlar : coat.rubble;
+  const light = r + g + b;
+  return light > 690 ? bare : light > 520 ? coat.ashlar : coat.rubble;
 }
 
 export const storey = 3.1;
