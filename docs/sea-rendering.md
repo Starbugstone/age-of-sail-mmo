@@ -30,7 +30,7 @@ The CPU inverse and the vertex shader fade each fundamental between 0.65 and 1.5
 
 The horizontal Jacobian marks a crest that is squeezing water into a small area. The front sheds a narrow broken rim above a broader band of aerated water. In rough weather, only steep, locally folding sections get extra foam. Overcast light mutes the green on wave backs while thin nearby tips still transmit light. Spent foam follows a past crest passage at 1.65 seconds on Medium and two passages at 1.65 and 3.9 seconds on High. The [foam web](#one-foam-web) decides which water that foam covers. Unresolved slope variance feeds whitecaps around the ship. As the view becomes more oblique, the detailed foam, surf and bubble shading blend into the coarse result before the shader skips the texture lookup.
 
-At full zoom the 650 m camera can see past the grid’s 440 m band of intermediate cells. Using only interpolated swell height to colour the water exposed the rectangular boundary where the grid stops resolving that swell. On Medium and High the four swells themselves now run on past the mesh in the light of each pixel (`farSwellGLSL` in [`waves.ts`](../frontend/packages/ocean/src/waves.ts)): each one fades in as the mesh sheds it, so the long sets reach the horizon. From 82 to 380 m of eye distance the fragment shader gradually transfers deep-water colour and reflected light to two crossing samples of the same wind texture. The whitecap blend runs from 65 to 270 m to cover the loss of small geometric crests. The 154 m and 391 m tiles travel at separate speeds proportional to the square root of their wavelengths. Each wraps independently and stops drifting under reduced motion. The broad wind field bends both patterns at fixed world coordinates. Shallows keep their depth tint. The mesh, wave sampling and hull support use the same spectrum at every zoom.
+At full zoom the 650 m camera can see past the grid’s 440 m band of intermediate cells. Using only interpolated swell height to colour the water exposed the rectangular boundary where the grid stops resolving that swell. On High the four swells themselves now run on past the mesh in the light of each pixel (`farSwellGLSL` in [`waves.ts`](../frontend/packages/ocean/src/waves.ts)): each one fades in as the mesh sheds it, so the long sets reach the horizon. `farSwell` in [`ocean.ts`](../frontend/packages/ocean/src/ocean.ts) switches this on for other presets. From 82 to 380 m of eye distance the fragment shader gradually transfers deep-water colour and reflected light to two crossing samples of the same wind texture. The whitecap blend runs from 65 to 270 m to cover the loss of small geometric crests. The 154 m and 391 m tiles travel at separate speeds proportional to the square root of their wavelengths. Each wraps independently and stops drifting under reduced motion. The broad wind field bends both patterns at fixed world coordinates. Shallows keep their depth tint. The mesh, wave sampling and hull support use the same spectrum at every zoom.
 
 The far-zoom sea journey compares one second of motion in two open-water strips on opposite sides of the former boundary. For a visual check, set Medium, Breeze, 13 kn from 244°, heading 250°, orbit 78°, zoom 1, time 100 s and hour 15. Repeat at hour 22 and zoom 0.82. Look for uninterrupted surface detail between the ship and the haze, with scattered whitecaps in place of straight bands.
 
@@ -91,7 +91,7 @@ Two changes to the daytime sea and coast. All numbers are tuning defaults in `sh
 - **Range.** No shadow falls within 300 m of the ship, and the shadows reach full strength 750 m off. They fade out again between 6 and 12 km from the ship, before the deck's own horizon and before the repeat of the tile shows.
 
 | Preset | Sea | Hill ground | Trees |
-| --- | --- | --- | --- |
+| ------------------------------ | --: | -----: | ----: |
 | Low | none | none | none |
 | Medium | one lookup a vertex | one lookup a vertex | one lookup a vertex |
 | High | one lookup a pixel | one lookup a pixel | one lookup a vertex |
@@ -113,14 +113,14 @@ Limits, by design or for later:
 
 The sea now dies down on the way into a harbour. `coastalShelter()` in [`dispersion.ts`](../frontend/packages/ocean/src/dispersion.ts) looks along 16 bearings for land up to 940 m away. A straight coast keeps the lee it had, at most 0.7 of the swell. Water that land closes in on most sides loses up to 0.92 of what is left, and so do the roads of a port, fully within 420 m of the quay and fading out at 1,250 m. The value sits in the phase atlas, so the drawn waves and the waves the hulls ride calm together. Only an eighth of the wind sea is left where no swell reaches, against 0.38 before. Speed, leeway and every other rule of the [sailing model](wind-physics.md) ignore it.
 
-The water shader reads the same share of the open sea (`haven.y`). Breaking, wind strength and gusts fall with it, the body turns greener and more even, and the surface starts to mirror its shore:
+The water shader reads the same share of the open sea (`haven.y`). Breaking, wind strength and gusts fall with it, the body turns greener and more even, and on High the surface starts to mirror its shore:
 
-- The frame is copied once on the GPU as soon as the land, the towns and the sky are in it ([`worldCopy.ts`](../frontend/packages/ocean/src/worldCopy.ts)). The player's ship and then the sea are drawn after the copy, so her sails never hide the town from the water. Low copies at its own render size.
+- The frame is copied once on the GPU as soon as the land, the towns and the sky are in it ([`worldCopy.ts`](../frontend/packages/ocean/src/worldCopy.ts)). The player's ship and then the sea are drawn after the copy, so her sails never hide the town from the water.
 - Each vertex walks the shore tile along its bearing to find the land (`landRange()` in [`stillWater.ts`](../frontend/packages/ocean/src/stillWater.ts)). Each pixel follows its reflected ray to that range and reads the copy there, so the image of a town hangs from its quay and the ripples draw it out.
 - A ray that leaves the screen falls back to the sky over the last sixth of the view. A ship near the camera is mirrored at the range of the shore behind her, which is too far: High hides this with its own mirror of the near ships.
 - After dark, lamps and lit windows are gathered along a longer path and draw broken gold lines towards the ship.
 
-The copy is only taken while the coastal program is live. High also lets a cliff darken a working sea within 430 m.
+The copy is only taken while the coastal program is live. High also lets a cliff darken a working sea within 430 m. Medium and Low calm in the same way but reflect the sky alone: the mirror works on both, and `worldMirror` in [`ocean.ts`](../frontend/packages/ocean/src/ocean.ts) switches it on, but [integrated graphics lose frames to it](rendering-measurements.md#water-and-shore-on-23-december-2026).
 
 `stillWater.test.ts` covers the shelter of a lagoon, a straight coast and a port, and checks that the sampled waves calm with the drawn ones.
 
@@ -137,6 +137,10 @@ Crests, bow wave, wake, surf and spent foam used to break up in separate ways, a
 The [web](provenance/ocean.md) repeats every 6.2 m (`laceTileM` in [`windVisuals.ts`](../frontend/packages/ocean/src/windVisuals.ts)). High shears a second copy, twice as wide, across the first. The number of texture lookups is unchanged. Beside a surf coast Medium gains that second copy, and Low looks up the web once inside the breakers. Elsewhere Low has no web lookup and tears the density with the chop and ripples it has already sampled. Medium and Low leave the shader early where the density is under 0.012, which would dissolve completely. [Measured cost](rendering-measurements.md#sea-colour-foam-and-bow-wave-on-22-december-2026)
 
 In a gale the wind combs spent foam into long threads across crests and troughs. They start at a wind strength of 0.62 and reach full density at 1.2. Overcast storm seas on Medium and High also shade the small windlets on each face, which keeps a big wave from looking moulded.
+
+### What the shader costs on integrated graphics
+
+The wash along the hulls is worked out first in the pixel shader, from its own two looks at the chop. It touches few pixels, but in the middle of the shader it slowed the whole view on Intel. Medium and Low replace every `smoothstep` with a straight ramp. Working out the foam before the light, to hold fewer values at once, was slower and was dropped. Time Medium on Intel after moving anything in this shader: counting operations or live values offline did not predict the result.
 
 ### Low-eye haze and shallows
 
@@ -155,7 +159,7 @@ The tallest breaker grows with the sea from 0.4 m to 3.1 m. The foot of the whit
 The surf is drawn only. It lifts the visible water and the edge on the sand, but never enters the wave sampler, buoyancy, navigation or grounding. The drawn waves flatten out around the player's hull, which floats on the sampled sea. Reduced motion holds the waves still.
 
 |                         | Low           | Medium        | High                      |
-| ----------------------- | ------------- | ------------- | ------------------------- |
+| ------------------------------ | --: | -----: | ----: |
 | Range of the surf       | 560 m         | 800 m         | 1,000 m                   |
 | Waterline and wave face | From the mesh | From the mesh | From the chart, per pixel |
 | Bursts on rock at once  | 3             | 5             | 10                        |

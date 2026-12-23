@@ -4,6 +4,23 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Water and shore on 23 December 2026
+
+Production builds of `6aa9f6f0` (before) and the water branch (after), headless Edge on the Windows workstation, i7-10750H, 1920 × 1080 at DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Low draws at 1280 × 720. Each window is 6 seconds after 8 seconds of settling. Other work was running on the machine. In these builds Medium and Low still had the [mirrored shore](sea-rendering.md#sheltered-water), and Medium the far swell.
+
+| View    | GPU and preset | GPU p50 before, ms | GPU p50 after, ms | CPU p50 before / after, ms |
+| ------- | -------------- | -----------------: | ----------------: | -------------------------: |
+| Venice  | RTX, High      |               2.59 |              3.04 |                  7.6 / 8.2 |
+| Sailing | RTX, High      |               2.97 |              3.48 |                  7.3 / 7.4 |
+| Venice  | Intel, Medium  |              34.48 |             37.09 |                  6.5 / 7.6 |
+| Sailing | Intel, Medium  |              34.41 |             38.34 |                  6.9 / 7.1 |
+| Venice  | Intel, Low     |              14.48 |             14.16 |                  5.1 / 5.8 |
+| Sailing | Intel, Low     |              14.46 |             15.38 |                  5.9 / 5.6 |
+
+The target was 2 ms less than before on Medium and 1.5 ms less on Low, so the mirror and the far swell are now off on both. The final setting has not been timed. In the open sea on Medium the water draw alone took 23.1 ms before and after, and 20.8 ms with the far swell removed.
+
+Removing one part of the Medium water at a time, near Genoa, gave the largest savings for the hull contact block (3.9 ms, although few pixels run it) and for replacing `smoothstep` with straight ramps (1.8 ms). On Low the same two gave 0.6 and 0.7 ms. The far swell cost 5.5 ms in the open sea before its sines became parabolas.
+
 ## Loading, stalls and frame cost on 23 December 2026
 
 Production demo builds of `6aa9f6f0` (before) and the branch with [split loading](client.md#loading) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Other work ran on the machine. Every "after" figure is from `6380cc38`, before the chart moved to a worker and before the quay's shaders were requested in slices, so those two changes have no figures here.
