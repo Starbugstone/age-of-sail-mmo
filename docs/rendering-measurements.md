@@ -44,7 +44,7 @@ Production demo builds of `develop` at `9d6bf0ab` and of the branch at `4f1300e2
 
 The RTX changes its clock during a run, so its pairs differ by up to 0.35 ms in either direction. Read High as no slower, not as faster.
 
-**The first version was slower.** Medium took 28.07 ms under sail against 27.65 for develop, in all nine pairs. The pattern of the sun glitter cost about 0.35 ms and the tint of the shaded walls about 0.2 ms. The pattern now takes fewer steps, and only High adds the finest ripples and sparks. The shade of a wall is worked out at its corners, and the light of the lanterns is skipped by day.
+**An earlier version was slower.** Medium took 28.07 ms under sail against 27.65 for develop, in all nine pairs. The pattern of the sun glitter cost about 0.35 ms and the tint of the shaded walls about 0.2 ms. The pattern now takes fewer steps, and only High adds the finest ripples and sparks. The shade of a wall is worked out at its corners, and the light of the lanterns is skipped by day.
 
 **How to measure.** One page of a build can differ from the next by as much as 1 ms on Medium, whatever the code, and more turns on the same page do not average that out. Several variants were blamed wrongly before the pages were reloaded for every pair. For a change below 3%, load fresh pages. To find where the time goes, put a timer query round every draw: between pages, most draws repeated within 0.05 ms.
 
