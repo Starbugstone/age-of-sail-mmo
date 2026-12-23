@@ -18,7 +18,7 @@ import { arch, belfry, cupola, flag, iron, panel, timber, wallRungs } from './to
 import type { House, Plan } from './town';
 import { randomFor } from './townForm';
 import { wares } from './townWares';
-import { litWindows, roofTone, washTone } from './townStyles';
+import { asleep, litRuns, litWindows, roofTone, washTone } from './townStyles';
 
 type Quay = ReturnType<typeof quayKit>;
 
@@ -394,23 +394,26 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
     }
     // Every third bay used to stay dark. A lit house now shows a run of neighbouring
     // bays, never more of them than it showed before, and some houses stay dark.
-    for (const [, bay] of litWindows(plan.streets.seed, h.x, h.z, 1, bays, bays - Math.ceil(bays / 3))) {
-      if (projected) {
-        glass.place(h.x, h.z, 0, () => bayLight(glass, t, w, 3.71, bay, 0xffdb88));
-        continue;
-      }
+    const lit = (floor: number, bay: number) => {
       const x = h.x + opening(t, w, bays, bay);
       for (const side of [-1, 1])
         panel(
           glass,
           0xffdb88,
           x + side * (t.sparse ? 0.13 : 0.19),
-          t.sparse ? 4.43 : 4.18,
+          (t.sparse ? 1.33 : 1.08) + 3.1 * floor,
           h.z - 0.251,
           t.sparse ? 0.21 : 0.28,
-          0.69,
+          floor > 1 && !t.sparse ? 1.1 : 0.69,
         );
+    };
+    for (const [, bay] of litWindows(plan.streets.seed, h.x, h.z, 1, bays, bays - Math.ceil(bays / 3))) {
+      if (projected) glass.place(h.x, h.z, 0, () => bayLight(glass, t, w, 3.71, bay, 0xffdb88));
+      else lit(1, bay);
     }
+    if (projected || asleep(plan.streets.seed, h.x, h.z)) continue;
+    for (let floor = 2; floor < floors; floor++)
+      litRuns(plan.streets.seed, h.x, h.z, floor, bays).forEach((on, bay) => on && lit(floor, bay));
   }
   return lampSites;
 }

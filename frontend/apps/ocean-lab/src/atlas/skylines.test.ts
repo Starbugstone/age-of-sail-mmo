@@ -30,6 +30,7 @@ function draw(spec: Monument, lod: Stand['lod']) {
       lod,
       seed: 0.4,
       lamp: () => void lamps++,
+      smoke: () => {},
     },
     spec,
     -2,

@@ -14,8 +14,8 @@
     "plaster": ["#ecd2a0", "#f3e6c8", "#dcb27c", "#f8f0de", "#e6c08e"]
   },
   "form": {
-    "storeys": 2.2,
-    "core": 290,
+    "storeys": 2.6,
+    "core": 330,
     "houses": 820,
     "wall": 0
   },
@@ -33,40 +33,50 @@
     {
       "kind": "castle",
       "name": "Castle of Limassol",
-      "at": [-165, 60],
-      "size": 1,
+      "at": [-175, 90],
+      "size": 1.45,
       "count": 4,
       "wall": "#dcbc86",
       "tower": "square",
-      "high": 28
+      "high": 38,
+      "crag": 9
     },
     {
       "kind": "church",
       "name": "Ayia Napa",
       "at": [150, 130],
-      "size": 1,
+      "size": 1.35,
       "wall": "#ecd4a4",
       "trim": "#f8ecd0",
       "roof": "#b9683c",
       "count": 2,
-      "high": 34,
+      "high": 50,
       "tower": "baroque"
     },
     {
       "kind": "mosque",
       "name": "Kebir Mosque",
-      "at": [-120, 200],
-      "size": 0.75,
+      "at": [-20, 260],
+      "size": 1,
       "count": 1,
-      "high": 40,
+      "high": 54,
       "wall": "#efdcb4"
+    },
+    {
+      "kind": "arsenal",
+      "name": "Sugar vaults of the Commandery",
+      "at": [-300, 60],
+      "count": 5,
+      "size": 1.15,
+      "wall": "#e6c48e"
     },
     {
       "kind": "columns",
       "name": "Columns of Amathus",
-      "at": [330, 90],
-      "count": 7,
-      "high": 12
+      "at": [350, 130],
+      "count": 8,
+      "high": 17,
+      "crag": 24
     },
     {
       "kind": "palms",
