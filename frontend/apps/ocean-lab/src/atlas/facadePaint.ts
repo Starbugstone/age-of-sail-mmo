@@ -51,9 +51,15 @@ export const coat = {
   weed: 141,
   /** The same canvas on a flagpole: it waves the more, the farther it is from the pole. */
   bunting: 142,
-  /** Limewashed plaster seen from the street, worn down to its bricks: `port/streetLight.ts`. */
+  /** Limewashed plaster seen from the street, worn down to its bricks: `port/streetLight.ts`.
+   * The coats from here to 254 carry the width of the wall: see `plasterCoat`. */
   plaster: 143,
 } as const;
+
+/** Plaster on a wall this many metres wide, to an eighth of a metre between 2 and 15.9. The
+ * shader finds the corners and the space under the windows from it. */
+export const plasterCoat = (width: number) =>
+  Math.min(bare - 1, coat.plaster + Math.max(0, Math.round((width - 2) * 8)));
 
 /** Where the shaders find the picture of a material: the last column of its row. */
 export const stuffLayer = (material: number) => (material - 128) * 16 + 15;
