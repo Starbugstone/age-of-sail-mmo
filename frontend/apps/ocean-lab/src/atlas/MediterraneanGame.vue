@@ -1879,6 +1879,7 @@ small {
 .late-chart {
   top: 32%;
   bottom: auto;
+  box-sizing: border-box;
   width: max-content;
   max-width: calc(100% - 2em);
 }
