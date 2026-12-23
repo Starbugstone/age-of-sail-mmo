@@ -101,18 +101,18 @@ canvas {
 }
 .caption {
   top: 0.55em;
-  background: #142937df;
+  background: var(--m-panel);
   padding: 0.4em 0.65em;
-  color: #ffe4ad;
+  color: var(--m-title);
 }
 .caption button {
   margin-left: auto;
 }
 button {
   min-height: 44px;
-  background: #1a303d;
-  color: #ffe4ae;
-  border: 1px solid #ac925e;
+  background: var(--m-raised);
+  color: var(--m-title);
+  border: 1px solid var(--m-brass);
   border-radius: 0.28em;
   font: inherit;
   cursor: pointer;

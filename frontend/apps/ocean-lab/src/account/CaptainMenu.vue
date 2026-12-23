@@ -44,34 +44,32 @@ defineProps<{ account: OnlineAccount; leaveSea?: () => Promise<(() => void) | un
   flex: 1 1 auto;
 }
 .captain strong {
-  color: #ffda98;
-  font:
-    600 1.1em Georgia,
-    serif;
+  color: var(--m-title);
+  font: 600 1.1em var(--m-serif);
 }
 .captain a {
   display: inline-flex;
   align-items: center;
   min-height: 32px;
-  color: #ffda98;
+  color: var(--m-title);
 }
 .captain button {
   min-height: 34px;
   padding: 0.25em 0.6em;
-  color: #ffe4ae;
-  background: #1a3745;
+  color: var(--m-title);
+  background: var(--m-raised);
   font: inherit;
-  border: 1px solid #ac925e;
+  border: 1px solid var(--m-brass);
   border-radius: 4px;
   cursor: pointer;
 }
 .captain button:hover {
-  color: #102633;
-  background: #ffdc95;
+  color: var(--m-ink);
+  background: var(--m-gold);
 }
 .captain .warning {
   flex-basis: 100%;
-  color: #ffb3a1;
+  color: var(--m-bad);
 }
 .sr-only {
   position: absolute;

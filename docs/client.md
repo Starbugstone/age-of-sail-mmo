@@ -25,7 +25,7 @@ All frontend code lives in `frontend/`, an npm workspace. The app composes packa
 | `@aos/ocean` | `frontend/packages/ocean` | Sky, sun/moon, fog, lighting, post-processing look, ocean surface shader, CPU wave sampler, foam, wakes, cosmetic buoyancy | Change horizontal speed, position or grounding |
 | `@aos/ships` | `frontend/packages/ships` | Ship loading (GLB), materials, LOD, sail/rig animation, lanterns, flag | Simulate movement |
 | `@aos/world` | `frontend/packages/world` | Region data loading, chunked terrain, coastline, rocks, vegetation, landmarks, `WorldQuery`, chart data, shore elevation texture | Read the camera every frame for anything heavier than chunk selection |
-| `@aos/ui` | `frontend/packages/ui` | Vue HUD components shared with the future game: compass, chart canvas | Know about Babylon |
+| `@aos/ui` | `frontend/packages/ui` | The [design language](navigation-and-hud.md#the-look) (`theme.css`, icons, action slots, help notes), the compass and the chart canvas | Know about Babylon |
 | `@aos/audio` | `frontend/packages/audio` | Sailing ambience: recorded CC0 loops (sea, wind, bow wash, surf) and one-shots (creaks, canvas, gulls, thunder) driven by conditions, synthesised fallback, master/ambient/effects volumes and mute; the sound manifest (`sounds.ts`) | Import Babylon or Vue; hardcode asset URLs (the app passes them); ship audio files without provenance |
 | `@aos/wildlife` | `frontend/packages/wildlife` | Deterministic encounter schedule and habitat rules | Import Babylon or the DOM |
 | `@aos/wildlife-view` | `frontend/packages/wildlife-view` | Render local animals and feeding cues | Award catches or change navigation |

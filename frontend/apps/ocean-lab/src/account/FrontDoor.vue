@@ -5,6 +5,7 @@ import type { DoorView, Session } from './session';
 
 const props = defineProps<{ session: Session }>();
 const s = props.session.state;
+const logo = `${import.meta.env.BASE_URL}assets/brand/maestrale.webp`;
 
 const email = ref(s.email);
 const password = ref('');
@@ -49,8 +50,10 @@ const resend = () => props.session.resendVerification(email.value);
 <template>
   <main class="door door-sea" aria-labelledby="door-title">
     <section class="door-card door-fade">
-      <h1 id="door-title" class="door-title">Maestrale</h1>
-      <p>Mediterranean trade under sail. Sign in to take the helm of your own ship.</p>
+      <h1 id="door-title" class="door-title">
+        <img :src="logo" class="door-logo" width="960" height="640" alt="Maestrale" />
+      </h1>
+      <p class="tagline">Mediterranean trade under sail. Sign in to take the helm of your own ship.</p>
       <h2 ref="heading" tabindex="-1">{{ titles[s.view] }}</h2>
 
       <div v-if="s.feedback" ref="alert" class="door-alert" role="alert" tabindex="-1">
@@ -160,7 +163,7 @@ const resend = () => props.session.resendVerification(email.value);
   gap: 0.2rem 0.8rem;
   margin-top: 0.9rem;
   padding-top: 0.7rem;
-  border-top: 1px solid #dcb27740;
+  border-top: 1px solid var(--m-line);
 }
 .door-guest p {
   margin: 0;

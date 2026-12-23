@@ -68,11 +68,11 @@ onBeforeUnmount(() => gestures.abort());
   max-width: min(32em, 100%);
   margin: 0;
   padding: 0 0 0 0.95em;
-  border-radius: 999px;
-  background: #0b1f2ad9;
-  color: #fff4d6;
-  font-size: 0.95em;
-  line-height: 1.3;
+  border-radius: 4px;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
+  color: var(--m-text);
+  font: 500 0.95em/1.3 var(--m-sans);
   pointer-events: none;
 }
 .voyage-hint button {
@@ -81,14 +81,14 @@ onBeforeUnmount(() => gestures.abort());
   height: 44px;
   border: 0;
   background: none;
-  color: inherit;
+  color: var(--m-title);
   font-size: 1.25em;
   cursor: pointer;
   pointer-events: auto;
 }
 @media (prefers-reduced-motion: no-preference) {
   .voyage-hint {
-    animation: hint-in 0.35s ease-out;
+    animation: hint-in 0.18s ease-out;
   }
   @keyframes hint-in {
     from {

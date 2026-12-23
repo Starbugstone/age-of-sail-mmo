@@ -162,12 +162,12 @@ function turn(e: PointerEvent, direction: number) {
 }
 .card {
   position: absolute;
-  background: linear-gradient(145deg, #193c49f7, #081e2af7 76%);
+  background: var(--m-panel);
   border: 1px solid var(--line);
   border-radius: 15px;
   box-shadow:
-    inset 0 0 0 2px #0e2330b0,
-    0 5px 16px #04101952;
+    inset 0 0 0 2px var(--m-shade),
+    0 5px 16px var(--m-shade);
   font-variant-numeric: tabular-nums;
 }
 .condition {
@@ -186,7 +186,7 @@ function turn(e: PointerEvent, direction: number) {
 }
 .meter {
   height: 8px;
-  background: #020e16;
+  background: var(--m-deep);
   border-radius: 4px;
   box-shadow: 0 1px 0 #c6b2934d;
   overflow: hidden;
@@ -213,13 +213,13 @@ function turn(e: PointerEvent, direction: number) {
   padding: 10px 20px;
   font-weight: 650;
   font-size: 16px;
-  text-shadow: 0 1px 2px #0a1622;
+  text-shadow: 0 1px 2px #0a0604;
 }
 .danger {
-  color: #ffe7c0;
+  color: var(--m-title);
   /* Drawing a new gradient stalled the first attack warning in Edge. */
-  background: #712c21;
-  border-color: #ffbf77;
+  background: var(--m-wax-face);
+  border-color: var(--m-brass);
 }
 .console {
   bottom: 17px;
@@ -242,7 +242,7 @@ footer {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  color: #c6dfdf;
+  color: var(--m-dim);
   font-size: 14px;
   margin: 0 3px 7px;
 }
@@ -272,9 +272,9 @@ button {
   min-height: 53px;
   padding: 3px 6px;
   cursor: pointer;
-  background: #264d5c;
-  border: 1px solid #e6d5aa40;
-  color: #fff4d8;
+  background: var(--m-raised);
+  border: 1px solid var(--m-line);
+  color: var(--m-text);
   border-radius: 10px;
   font: inherit;
   font-weight: 600;
@@ -293,20 +293,20 @@ button:hover:enabled {
   filter: brightness(1.14);
 }
 button:disabled {
-  background: #193644;
-  color: #a1bbbf;
+  background: var(--m-raised);
+  color: var(--m-dim);
   cursor: default;
 }
 button.fire:disabled {
-  color: #e9dfc5;
+  color: var(--m-dim);
 }
 .fire:disabled small {
-  color: #ffcd78;
+  color: var(--m-title);
 }
 .gold,
 button[aria-pressed='true'] {
-  background: linear-gradient(165deg, #ffe4aa, #edb45e);
-  border-color: #ffeab3;
+  background: var(--m-gold);
+  border-color: var(--m-title);
   color: var(--ink);
 }
 .wheel button {
@@ -319,10 +319,10 @@ button[aria-pressed='true'] {
 .turn {
   touch-action: none;
   color: var(--gold);
-  background: #285968;
+  background: var(--m-raised);
 }
 .turn:active {
-  background: #427780;
+  background: var(--m-raised);
 }
 svg {
   width: 24px;
@@ -348,12 +348,10 @@ svg {
 }
 .result small,
 .result span {
-  color: #b4d2d3;
+  color: var(--m-dim);
 }
 h2 {
-  font:
-    600 27px Georgia,
-    serif;
+  font: 600 27px var(--m-serif);
   color: var(--gold);
   margin: 7px 0;
 }

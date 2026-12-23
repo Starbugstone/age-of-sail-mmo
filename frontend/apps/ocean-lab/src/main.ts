@@ -1,4 +1,5 @@
 import { createApp } from 'vue';
+import '@aos/ui/theme.css';
 import './safeArea.css';
 import { bootGame, practiceKind, type StartWorld } from './gameBoot';
 import { loadOnline } from './mode';
