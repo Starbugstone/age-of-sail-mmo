@@ -125,6 +125,8 @@ const glsl = {
         }
       }
       vec4 art=texture(facadePaint,vec3(bayUV.xy,layer));
+      // Dressed stone shows its joints, no more.
+      if(coat>131.5 && coat<132.5) art.a*=.6;
       baseColor.rgb=mix(baseColor.rgb,art.rgb*(.86+.14*baseColor.g),art.a);
       // Stains and shutters grey a wall seen from the sea. The pigment is laid on stronger for it.
       baseColor.rgb=max(vec3(0.),mix(vec3(dot(baseColor.rgb,vec3(.3,.59,.11))),baseColor.rgb,1.2)*1.08);
