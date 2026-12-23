@@ -6,6 +6,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Scene } from '@babylonjs/core/scene';
+import { filmGradeGLSL } from '@aos/ocean';
 
 /** Sheltered harbour ripples, separate from the open-sea simulation. */
 export function harbourWater(scene: Scene, daylight: number, district?: TransformNode) {
@@ -30,6 +31,7 @@ export function harbourWater(scene: Scene, daylight: number, district?: Transfor
     #endif
     uniform float t,daylight;
     uniform vec3 eye;
+    ${filmGradeGLSL}
     void main(){
       vec2 p=basin;
       p+=.3*vec2(sin(p.y*1.6+t*.43),sin(p.x*.8+sin(p.y*.35+t)));
@@ -59,7 +61,7 @@ export function harbourWater(scene: Scene, daylight: number, district?: Transfor
       vec4 image=texture2D(harbour,clamp(uv,0.,1.));
       col=mix(col,image.rgb*vec3(.77,.85,.85),image.a*(.37+.4*fresnel));
       #endif
-      gl_FragColor=vec4(col,1.);
+      gl_FragColor=vec4(filmGrade(col),1.);
     }`,
     },
     { attributes: ['position'], uniforms: ['worldViewProjection', 't', 'daylight', 'eye'], samplers: ['harbour'] },

@@ -1,11 +1,26 @@
 {
-  "about": "Observed sky and drifting clouds (docs/weather-service.md#sky-on-the-client). Tuning defaults. deck and coverCurve are measured from cloud-light.webp by frontend/packages/ocean/art/measure_deck.py; rerun it if the atlas changes.",
+  "about": "Painted sky (docs/sea-rendering.md, The baked sky, and docs/weather-service.md#sky-on-the-client). Client tuning defaults. observed: how a weather reading becomes cloud cover, grey deck and rain. deck: lengths in deck heights; tile is the width of the noise map. drift: the wind aloft, in m/s at three strengths of the wind below, and the number of compass headings it is rounded to. character: how the sky varies from place to place and hour to hour under the same reading. palette: display colours by the sine of the sun's elevation; low is the horizon away from the sun, sun the horizon under it, then mid and high up to the zenith, lit and shade the two sides of a cloud, glow the light round the sun.",
   "observed": {
     "approachSec": 20,
-    "coverCurve": [[0, -0.75], [0.05, -0.567], [0.1, -0.475], [0.2, -0.283], [0.3, 0.04], [0.4, 0.52], [0.5, 1.016], [0.6, 1.375], [0.7, 1.62], [0.8, 1.884], [1, 2]],
     "overcast": { "fromCloud": 0.7, "toCloud": 1, "max": 0.6 },
     "rain": { "fromMm": 0.1, "fullMm": 4, "precipitation": 0.9, "overcast": 0.3 }
   },
-  "deck": { "curve": 0.00837, "tilePeriod": 2.7527 },
-  "drift": { "deckHeightM": 1500, "speedFactor": 1.6, "veerDeg": 15, "fadeSec": 24, "hysteresis": 0.1 }
+  "deck": { "heightM": 1500, "curve": 0.005, "tile": 16 },
+  "drift": { "veerDeg": 15, "headings": 16, "hysteresis": 0.2, "speeds": [{ "belowMs": 8, "aloftMs": 11 }, { "belowMs": 14, "aloftMs": 17 }, { "belowMs": 1000, "aloftMs": 26 }] },
+  "character": { "spanKm": 260, "spanHours": 5, "coverSwing": 0.62, "cirrus": 0.85 },
+  "bake": {
+    "low": { "width": 1024, "height": 320, "steps": 110, "stride": 0.016, "cycleSec": 14 },
+    "medium": { "width": 2048, "height": 512, "steps": 150, "stride": 0.0115, "cycleSec": 12 },
+    "high": { "width": 4096, "height": 1024, "steps": 220, "stride": 0.008, "cycleSec": 9 }
+  },
+  "palette": [
+    { "y": -0.34, "low": [0.060, 0.095, 0.165], "sun": [0.062, 0.095, 0.165], "mid": [0.030, 0.056, 0.120], "high": [0.010, 0.022, 0.062], "lit": [0.17, 0.22, 0.32], "shade": [0.040, 0.060, 0.105], "glow": [0, 0, 0] },
+    { "y": -0.15, "low": [0.115, 0.145, 0.245], "sun": [0.36, 0.25, 0.29], "mid": [0.080, 0.110, 0.225], "high": [0.026, 0.050, 0.130], "lit": [0.30, 0.27, 0.37], "shade": [0.075, 0.095, 0.170], "glow": [0.10, 0.04, 0.03] },
+    { "y": -0.06, "low": [0.30, 0.29, 0.41], "sun": [0.92, 0.47, 0.28], "mid": [0.26, 0.26, 0.45], "high": [0.085, 0.135, 0.31], "lit": [0.80, 0.41, 0.38], "shade": [0.18, 0.185, 0.32], "glow": [0.36, 0.13, 0.05] },
+    { "y": 0.02, "low": [0.62, 0.50, 0.54], "sun": [1.06, 0.58, 0.23], "mid": [0.56, 0.45, 0.57], "high": [0.19, 0.27, 0.50], "lit": [1.18, 0.64, 0.33], "shade": [0.35, 0.30, 0.45], "glow": [0.75, 0.32, 0.08] },
+    { "y": 0.12, "low": [0.80, 0.71, 0.65], "sun": [1.06, 0.79, 0.47], "mid": [0.54, 0.59, 0.73], "high": [0.19, 0.36, 0.63], "lit": [1.18, 0.88, 0.60], "shade": [0.44, 0.45, 0.59], "glow": [0.62, 0.38, 0.15] },
+    { "y": 0.30, "low": [0.75, 0.83, 0.87], "sun": [0.95, 0.89, 0.76], "mid": [0.45, 0.65, 0.86], "high": [0.12, 0.33, 0.66], "lit": [1.14, 1.05, 0.91], "shade": [0.46, 0.55, 0.70], "glow": [0.42, 0.34, 0.20] },
+    { "y": 0.62, "low": [0.69, 0.83, 0.91], "sun": [0.77, 0.88, 0.94], "mid": [0.34, 0.59, 0.86], "high": [0.085, 0.29, 0.60], "lit": [1.14, 1.11, 1.05], "shade": [0.49, 0.59, 0.73], "glow": [0.32, 0.30, 0.22] }
+  ],
+  "lightning": { "fromPrecipitation": 0.55, "slotSec": 13, "chance": 0.72, "riseSec": 0.09, "fallSec": 0.75 }
 }

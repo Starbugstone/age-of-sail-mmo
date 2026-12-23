@@ -5,6 +5,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { clamp, type FrameContext, type Vec3, type WakeSource, type WaveSampler } from '@aos/contracts';
 
+import { filmGradeGLSL } from './filmGrade';
 import { sampleHullWash, SprayHistory, sprayGLSL, sprayStations } from './spray';
 import { spumeGLSL } from './waterShader';
 import { wakeStrength, waterline } from './wakeGeometry';
@@ -65,9 +66,9 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     ${
       kind === 'rain'
         ? `
-    vec3 travel=vec3(wind.x*windSpeed*.42,-21.,wind.y*windSpeed*.42);
-    p=vec3(hash(id),hash(id+17.),hash(id+49.))*42.+vec3(airOffset.x,-21.*seconds,airOffset.y);
-    vec3 ray=mod(p-eye+21.,42.)-21.;
+    vec3 travel=vec3(wind.x*windSpeed*.55,-28.,wind.y*windSpeed*.55);
+    p=vec3(hash(id),hash(id+17.),hash(id+49.))*56.+vec3(airOffset.x,-28.*seconds,airOffset.y);
+    vec3 ray=mod(p-eye+28.,56.)-28.;
     float dist=length(ray);
     // The projection's Y row gives the lens scale and W gives forward depth.
     // Allow for extra magnification off axis (dist/depth), even at deck zoom.
@@ -76,12 +77,12 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
     float metresPerNdc=depth*depth/max(.001,lens*dist);
     float rain=smoothstep(.08,.91,amount);
     float size=.72+.28*hash(id+73.);
-    vec2 halfSize=size*min(mix(vec2(.012,.10),vec2(.020,.32),rain),
-                           mix(vec2(.0017,.015),vec2(.0028,.039),rain)*metresPerNdc);
+    vec2 halfSize=size*min(mix(vec2(.012,.16),vec2(.026,.70),rain),
+                           mix(vec2(.0015,.020),vec2(.0026,.085),rain)*metresPerNdc);
     vec3 right=cross(travel,ray);
     right/=max(.001,length(right));
     p=eye+ray+right*uv.x*halfSize.x+normalize(travel)*uv.y*halfSize.y;
-    alpha=mix(.13,.42,rain)*size*smoothstep(2.5,6.,dist)*(1.-smoothstep(16.,21.,dist));`
+    alpha=mix(.16,.62,rain)*size*smoothstep(2.5,6.,dist)*(1.-smoothstep(21.,28.,dist));`
         : kind === 'crest'
           ? `
     // Backtrack each splash to the compression and elevation at release.
@@ -239,6 +240,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
         varying vec2 uv; varying float alpha; uniform vec3 airLight;
         varying vec2 sprayUV; varying float mist; uniform sampler2D foamMap;
         ${spumeGLSL}
+        ${filmGradeGLSL}
         void main(){
           ${
             kind === 'crest'
@@ -262,7 +264,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
             fade*=smoothstep(-1.,-.71,uv.y)*(mix(.19,.012,rim)+.68*strands);
           }else fade*=mix(1.,veil*fade,mist);`
           }
-          gl_FragColor=vec4(spumeLight(airLight.x,airLight.y,airLight.z),alpha*fade);}`
+          gl_FragColor=vec4(filmGrade(spumeLight(airLight.x,airLight.y,airLight.z)),alpha*fade);}`
           : dropletFragment,
     },
     {

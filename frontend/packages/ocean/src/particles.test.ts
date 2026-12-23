@@ -81,9 +81,9 @@ it('bounds the projected width and length of wind-driven rain at the centre and 
           return Math.hypot((a.x - b.x) * aspect, a.y - b.y) / 2;
         };
         expect(span(1, right)).toBeLessThan(0.002);
-        expect(span(2, travel)).toBeLessThan(0.016);
+        expect(span(2, travel)).toBeLessThan(0.021);
         expect(span(3, right)).toBeLessThan(0.003);
-        expect(span(4, travel)).toBeLessThan(0.04);
+        expect(span(4, travel)).toBeLessThan(0.09);
         expect(span(4, travel)).toBeGreaterThan(0.015);
       }
     }

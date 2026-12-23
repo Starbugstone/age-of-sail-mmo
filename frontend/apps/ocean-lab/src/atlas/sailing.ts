@@ -1502,6 +1502,7 @@ export async function sail(
       const { lat, lon } = coordinates(m.pos);
       ocean.setSeaPlace(lat, lon);
     }
+    environment.setPlace({ eastM: m.pos.x, northM: m.pos.z, utcMs: utc, ...coordinates(m.pos) });
     environment.update(ctx);
     attitude = combat
       ? combat.pose(pose, pull)

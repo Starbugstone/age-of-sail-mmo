@@ -39,7 +39,7 @@ float landCloudShade(vec3 world){
       return;
     }
     const { params, edge, anchor } = optics.cloudShadows;
-    const { shift } = optics.drift;
+    const shift = optics.clouds.shadowShift;
     buffer.updateFloat4('cloudShadow', params.x, params.y, mode === 'off' ? 0 : params.z, params.w);
     buffer.updateFloat4('cloudShadowShift', shift.x, shift.y, mode === 'pixel' ? 1 : 0, 0);
     buffer.updateFloat4('cloudShadowView', anchor.x, anchor.y, edge.x, edge.y);
