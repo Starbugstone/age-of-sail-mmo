@@ -4,7 +4,8 @@
     "clearM": 2500,
     "aheadM": [700, 1000],
     "waterM": 150,
-    "reachM": 600,
+    "hailM": 450,
+    "reachM": 690,
     "lostM": 9000,
     "stayMinutes": 120,
     "gapMinutes": [25, 45]

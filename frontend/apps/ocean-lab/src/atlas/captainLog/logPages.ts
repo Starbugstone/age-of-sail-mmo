@@ -101,7 +101,7 @@ export function tallies(log: LogState) {
   ];
 }
 /** A day in the log: "12 Jun, off Venice". */
-export function dateline({ at, near }: LogEntry, where = true) {
+export function dateline({ at, near }: Pick<LogEntry, 'at' | 'near'>, where = true) {
   const day = new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   const port = where && near && byPort.get(near)?.name;
   return port ? day + ', off ' + port : day;

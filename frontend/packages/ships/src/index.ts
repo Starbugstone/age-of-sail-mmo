@@ -9,17 +9,18 @@ import type { Scene } from '@babylonjs/core/scene';
 import '@babylonjs/loaders/glTF/2.0/glTFLoader';
 import '@babylonjs/loaders/glTF/2.0/Extensions/KHR_mesh_quantization';
 import { STOWED_SWEEPS } from '@aos/contracts';
-import type { QualityPreset, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
+import type { QualityPreset, ShipDress, ShipPose, ShipVisual, ShipVisualSpec, WaveSampler } from '@aos/contracts';
 import { createBattery } from './hullOrnaments';
 import { createShipDetail } from './shipDetail';
 import { clothWeights, MastWhip, trimCloth, upperReef, vesselPhase } from './cloth';
 import { createSmoulder } from './smoulder';
-import { smokeStrength } from './hullDamage';
+import { loftScale, smokeStrength } from './hullDamage';
 import { CanvasMaterial, timberLight } from './canvasMaterial';
-import type { Livery } from './livery';
+import { dressed, type Livery } from './livery';
+import { carve, CarvedHull } from './carving';
 import { RigShade, type RigJoint, type RigPlan } from './rigShade';
 import { createLampHalo } from './lampHalo';
-import { ShipLamps } from './shipLamps';
+import { FLAME, ShipLamps } from './shipLamps';
 import { capstanAngle, crewLod, type CapstanDeck, type DeckStation } from './crew';
 import { createSweeps, sweepWatch } from './sweeps';
 import { createNetView } from './netView';
@@ -71,6 +72,9 @@ export function poseToTransform(root: TransformNode, pose: ShipPose): void {
     root.rotationQuaternion,
   );
 }
+
+/** Lantern glass with a plain flame in it. */
+const GLASS = [1, 0.41, 0.09] as const;
 
 const clothNames = [
   'Gather',
@@ -230,7 +234,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
       finish.subSurface.translucencyColor = new Color3(1, 0.78, 0.52);
       finish.subSurface.maximumThickness = 0.08;
     }
-    const litColor = new Color3(1, 0.41, 0.09);
+    const litColor = new Color3(...GLASS);
     glass.emissiveColor.set(0, 0, 0);
     const watch = sweepWatch(spec.crewStations);
     const crew = createCrew({
@@ -263,6 +267,11 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const whip = new MastWhip();
     const battery = createBattery({ root, spec });
     const halo = createLampHalo(root, lamps);
+    // The far hull is a few hundred pixels at most: she keeps her carving to herself.
+    const hulls = assets.meshes
+      .filter((mesh) => /^LOD[01]_Hull$/.test(mesh.name))
+      .map((mesh) => new CarvedHull(mesh, loftScale(spec)));
+    let carved = '';
     const turn = Quaternion.Identity();
     const up = Vector3.Up();
     return {
@@ -272,6 +281,18 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
         return cloth?.damage ?? 0;
       },
       setGunPairs: battery.setGunPairs,
+      setDress(dress: ShipDress) {
+        if (cloth) cloth.livery = dressed(options.livery, dress);
+        lamps.tint = dress.lantern ?? FLAME;
+        halo.tint(dress.lantern);
+        litColor.set(...(dress.lantern ?? GLASS));
+        litColor.scaleToRef(brightness, glass.emissiveColor);
+        const wanted = [dress.figurehead, dress.board].join('|');
+        if (wanted === carved || (!carved && wanted === '|')) return;
+        carved = wanted;
+        const carving = carve(dress.figurehead, dress.board);
+        for (const hull of hulls) hull.set(carving);
+      },
       inspectCrew: () => crew.inspect(),
       get pose() {
         return currentPose;

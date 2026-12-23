@@ -120,6 +120,8 @@ export interface RosterEntry {
   /** Visible damage only. Exact points and prices stay in the owner's report. */
   wear?: 'scarred' | 'battered';
   gunPairs?: number;
+  /** What her captain hung on her: one code per slot (docs/stories.md#on-the-ship). */
+  dress?: string;
   town?: TownPose;
   /** The movement actor id. Not an account id. */
   actorId: number;
@@ -421,6 +423,7 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
     kind: oneOf(o, 'kind', path, ACTOR_KINDS),
     ...(pairs === undefined ? {} : { gunPairs: pairs }),
     ...(o.kind === 'captain' && (o.wear === 'scarred' || o.wear === 'battered') ? { wear: o.wear } : {}),
+    ...(typeof o.dress === 'string' && /^\d{1,3}(\.\d{1,3}){5}$/.test(o.dress) ? { dress: o.dress } : {}),
     name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),

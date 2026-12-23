@@ -3,7 +3,9 @@ import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { ShipLamps } from './shipLamps';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { Pigment } from '@aos/contracts';
+import { MAST_LAMP, type ShipLamps } from './shipLamps';
 
 /** A soft halo at each burning lamp, in one draw. From afar it keeps a few pixels, so a ship still shows at night. */
 export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
@@ -42,7 +44,9 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
       uniform mat4 world, view, projection;
       varying vec2 at;
       varying float haze;
+      varying float stern;
       void main() {
+        stern = step(${MAST_LAMP + 1}., abs(uv.x));
         vec4 eye = view * world * vec4(position, 1.);
         float range = length(eye.xyz);
         at = sign(uv);
@@ -54,18 +58,20 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
       }`,
       fragmentSource: `precision highp float;
       uniform float glow;
+      uniform vec3 tint;
       varying vec2 at;
       varying float haze;
+      varying float stern;
       void main() {
         float r = length(at);
         float fade = max(0., 1. - r);
         float light = fade * fade * (.3 + .9 / (1. + 110. * r * r));
-        gl_FragColor = vec4(vec3(1., .57, .22) * light * glow * haze, 1.);
+        gl_FragColor = vec4(mix(vec3(1., .57, .22), tint, stern) * light * glow * haze, 1.);
       }`,
     },
     {
       attributes: ['position', 'uv'],
-      uniforms: ['world', 'view', 'projection', 'glow'],
+      uniforms: ['world', 'view', 'projection', 'glow', 'tint'],
       needAlphaBlending: true,
     },
   );
@@ -73,7 +79,11 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
   mesh.material = material;
+  const colour = new Color3();
+  const tint = (glass: Pigment = [1, 0.57, 0.22]) => material.setColor3('tint', colour.set(...glass));
+  tint();
   return {
+    tint,
     update(glow: number) {
       mesh.setEnabled(glow > 0);
       material.setFloat('glow', glow);

@@ -90,12 +90,13 @@ export interface Outcome {
   readonly standing: number;
 }
 export class StoryRefusal extends Error {
-  constructor(readonly code: 'story_gone' | 'story_needs' | 'story_short') {
+  constructor(readonly code: 'story_gone' | 'story_needs' | 'story_short' | 'hold_full') {
     super(
       {
         story_gone: 'That moment has passed.',
         story_needs: 'Nobody aboard can do that.',
         story_short: 'You do not have what that takes.',
+        hold_full: 'There is no room in the hold for what may come of that.',
       }[code],
     );
   }

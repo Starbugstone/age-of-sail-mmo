@@ -1,0 +1,142 @@
+h4,
+strong {
+  color: #5f2413;
+  font-family: var(--serif);
+  font-weight: 600;
+}
+h4 {
+  margin: 1.4em 0 0.6em;
+  font-size: 1.15em;
+}
+h4:first-child {
+  margin-top: 0;
+}
+p {
+  margin: 0;
+}
+strong {
+  font-size: 1.06em;
+}
+small {
+  color: var(--soft);
+  font-size: 0.88em;
+}
+.line {
+  color: var(--soft);
+  font: italic 1em/1.45 var(--serif);
+}
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+button {
+  min-height: 40px;
+  padding: 0.3em 0.85em;
+  border: 1px solid #7a5320;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #fff8e4b3, #e9d6a9b3);
+  color: #5f2413;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+:focus-visible {
+  outline: 2px solid #14565c;
+  outline-offset: 2px;
+}
+.promises li,
+.next {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4em 1em;
+  padding: 0.6em 0.2em;
+}
+.promises li {
+  padding-left: 0.8em;
+  border-left: 3px solid var(--wax);
+  background: #fff9e866;
+}
+.promises li + li {
+  margin-top: 0.5em;
+}
+.promises span {
+  display: grid;
+}
+.tales {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1em;
+}
+.tales li {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 0.3em;
+  padding: 7px 7px 11px;
+  background: #fbf2dc;
+  box-shadow: 0 1px 4px #4a2f1266;
+}
+.tales strong {
+  margin-top: 0.3em;
+  font-size: 1.15em;
+  line-height: 1.2;
+}
+.tales button {
+  margin-top: auto;
+}
+details {
+  border-top: 1px solid var(--rule);
+}
+summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 1em;
+  min-height: 46px;
+  cursor: pointer;
+}
+summary::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  margin: 0 0.2em 0 0.3em;
+  border: solid #7a5320;
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+details[open] > summary::before {
+  transform: rotate(135deg);
+}
+summary strong {
+  flex: 1;
+}
+.whole {
+  padding: 0 0 0.9em;
+}
+.finds li,
+.told li {
+  display: grid;
+  grid-template-columns: 84px minmax(0, 1fr);
+  align-items: start;
+  gap: 0.9em;
+  padding: 0.6em 0;
+  border-top: 1px dotted var(--rule);
+}
+.finds strong,
+.told strong {
+  display: block;
+}
+.told li > span {
+  display: grid;
+}
+@media (max-width: 760px) {
+  button {
+    min-height: 44px;
+  }
+}

@@ -204,7 +204,7 @@ describe('useCaptainLog', () => {
   const mount = (online: boolean, store = memoryStore()) => {
     const scope = effectScope();
     unmount = () => scope.stop();
-    return scope.run(() => useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef() }))!;
+    return scope.run(() => useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef(), story: () => 3 }))!;
   };
   const answers: LogNews[] = [];
   const fetched = vi.fn(() => Promise.resolve(Response.json(answers.shift() ?? whole)));
@@ -257,7 +257,7 @@ describe('useCaptainLog', () => {
     expect(has(again.log.value, 'goal', 'first-hail')).toBe(true);
     ship.value = { ...offVenice, utcMs: noon + 10000 };
     await settled();
-    expect(fetched).toHaveBeenLastCalledWith('/api/v1/captain/log?version=5', expect.anything());
+    expect(fetched).toHaveBeenLastCalledWith('/api/v1/captain/log?version=5&story=3', expect.anything());
   });
   it('asks for a look at a new sight and never writes it itself', async () => {
     const book = mount(true);

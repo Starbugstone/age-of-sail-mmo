@@ -25,7 +25,7 @@ use App\World\WorldMap;
  * @phpstan-type Encounter array{id:string,at:'sea'|'quay',pool?:bool,when?:array{coasts?:list<string>,notPorts?:list<string>,offM?:array{int,int},night?:bool},choices:list<Choice>}
  * @phpstan-type Arc array{id:string,port:string,start:string}
  * @phpstan-type Pace array{stayMinutes:int,gapMinutes:array{int,int}}
- * @phpstan-type Config array{sea:array{clearM:int,aheadM:array{int,int},waterM:int,reachM:int,lostM:int,stayMinutes:int,gapMinutes:array{int,int}},quay:Pace,nightBelowDeg:int,findM:int,placeM:int,findKn:float,standingCap:int,budget:array{silverMinor:int,goodsMinor:int}}
+ * @phpstan-type Config array{sea:array{clearM:int,aheadM:array{int,int},waterM:int,hailM:int,reachM:int,lostM:int,stayMinutes:int,gapMinutes:array{int,int}},quay:Pace,nightBelowDeg:int,findM:int,placeM:int,findKn:float,standingCap:int,budget:array{silverMinor:int,goodsMinor:int}}
  * @phpstan-type Ornament array{id:string,slot:string,code:int,free?:bool}
  * @phpstan-type Means array{silverMinor:int,hold:Goods,officers:list<string>}
  * @phpstan-type Outcome array{end:int,silverMinor:int,goods:Goods,standing:int}

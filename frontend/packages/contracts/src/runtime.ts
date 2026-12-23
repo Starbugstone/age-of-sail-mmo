@@ -131,6 +131,18 @@ export interface BuoyancyInput {
   readonly loadFraction: number;
 }
 
+/** Linear colour. */
+export type Pigment = readonly [number, number, number];
+/** What a captain hangs on the ship (docs/stories.md#on-the-ship). A name the shipwright does not know shows as nothing. */
+export interface ShipDress {
+  readonly figurehead?: string | undefined;
+  readonly mark?: { readonly pattern: string; readonly pigment: Pigment } | undefined;
+  readonly lantern?: Pigment | undefined;
+  readonly paint?: Pigment | undefined;
+  readonly flag?: { readonly design: string; readonly colours: readonly [Pigment, Pigment, Pigment] } | undefined;
+  readonly board?: string | undefined;
+}
+
 /** A loaded, renderable ship. Owned by @aos/ships. */
 export interface ShipVisual {
   readonly root: TransformNode;
@@ -140,6 +152,8 @@ export interface ShipVisual {
   readonly damageFraction: number;
   /** Render the mounted broadside. Returns true if the fitted meshes changed. */
   setGunPairs(pairs: number): boolean;
+  /** Turns the ship out as her captain chose, whole: what is left out is the yard's own. */
+  setDress(dress: ShipDress): void;
   inspectCrew(): CrewInspection;
   applyPose(pose: ShipPose): void;
   /** After relocation, start the next rig update with fresh sail trim and waterline marks. */

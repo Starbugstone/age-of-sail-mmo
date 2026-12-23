@@ -73,6 +73,8 @@ import { createDiscoveries, createLandfall, portAnnouncement, reckoning } from '
 import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
+import { useStories, type Call } from './story/useStories';
+import StoryCall from './story/StoryCall.vue';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import LogMoment from './captainLog/LogMoment.vue';
 import { coordinates, draw, prepareChart, type Town } from './chart';
@@ -96,6 +98,7 @@ import {
 } from './marketMoves';
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const MarketMovesDialog = defineAsyncComponent(() => import('./MarketMovesDialog.vue'));
+const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
 const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
 import {
   NAMEPLATE_FILTERS,
@@ -333,12 +336,36 @@ const captainLog = useCaptainLog({
   settings: capturing ? memoryStore() : browserStore(),
   ship,
   docked,
+  story: () => stories.version(),
 });
+const stories = useStories({
+  online: services,
+  store,
+  ship,
+  docked,
+  busy: () => combatHud.value || !!demand.value || docking.value,
+  water: (x, z, roomM) => !!game?.clearWater(x, z, roomM),
+  refetch: () => void captainLog.fetchLog(),
+  cargo,
+  standing: (value) => reputation.sync(value),
+});
+const { call: storyCall, dress: shipDressed } = stories;
+const story = shallowRef<{ kind: 'meet' | 'sight'; id: string }>();
+/** The captain opens it. At sea she heaves to first, so that nothing drifts out of hail while they read. */
+function openStory({ kind, id, at }: Call) {
+  if (kind === 'sail' && at) return void plot(at);
+  if (kind !== 'meet' && kind !== 'sight') return;
+  if (!docked.value) game?.stop();
+  story.value = { kind, id };
+}
+watch(shipDressed, (code) => game?.turnOut(code));
 const { log: logged, goal: quest, news: logNews, loaded: logLoaded, failure: logFailure } = captainLog;
 const logOpen = ref(false);
-function openLog() {
+const logTab = ref<'Goals' | 'Ship'>('Goals');
+function openLog(tab: typeof logTab.value = 'Goals') {
   game?.steer(0);
   if (menu.value) closeMenu();
+  logTab.value = tab;
   logOpen.value = true;
 }
 const inventoryOpen = ref(false);
@@ -356,7 +383,13 @@ function openBook() {
 /** The windows opened from the sea view. Under one, the helm's own keys rest. */
 const windowOpen = computed(
   () =>
-    contactsOpen.value || inventoryOpen.value || bookOpen.value || movesOpen.value || provisions.value || logOpen.value,
+    contactsOpen.value ||
+    inventoryOpen.value ||
+    bookOpen.value ||
+    movesOpen.value ||
+    provisions.value ||
+    logOpen.value ||
+    !!story.value,
 );
 const bookOwner = { online: services, sharedSea: online, store };
 const contactsOpen = ref(false),
@@ -423,6 +456,19 @@ const actionIcons: Record<HelmActionKind, IconName> = {
   recover: 'oars',
   course: 'coast',
 };
+/** Never over a fight, a demand or a window, and never while she is being brought alongside or runs aground. */
+const storyShown = computed(
+  () =>
+    !!storyCall.value &&
+    !menu.value &&
+    !minimized.value &&
+    !windowOpen.value &&
+    !combatHud.value &&
+    !showDuel.value &&
+    !demand.value &&
+    !docking.value &&
+    ship.value?.message !== 'Aground',
+);
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock' || kind === 'market') {
     if (town.value) void land(town.value, undefined, kind === 'market');
@@ -648,7 +694,7 @@ function key(e: KeyboardEvent) {
       : pressed(e, 'KeyB')
         ? openBook
         : pressed(e, 'KeyL')
-          ? openLog
+          ? () => openLog()
           : pressed(e, 'KeyN') && !docked.value
             ? () => selectShip(null)
             : undefined;
@@ -660,9 +706,10 @@ function key(e: KeyboardEvent) {
   }
   if (pressed(e, 'KeyE') && !chart.value && !settings.value && !hide.value && ship.value?.ready) {
     const action = quickActions.value.find((a) => !a.disabled);
-    if (action && !combatHud.value) {
+    if (!combatHud.value && (action || storyShown.value)) {
       e.preventDefault();
-      runQuickAction(action.kind);
+      if (action) runQuickAction(action.kind);
+      else openStory(storyCall.value!);
       return;
     }
   }
@@ -818,7 +865,8 @@ onMounted(async () => {
           reputation.sync(value);
           toll.sync(patrol);
         },
-        look: captainLog.look,
+        look: () => [captainLog.look(), stories.asks()].includes(true),
+        storyMark: () => (storyCall.value?.kind === 'sail' ? storyCall.value : undefined),
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
         course: (legs, message, picks) => {
@@ -845,6 +893,7 @@ onMounted(async () => {
       capturing ? captureShot(params, online) : null,
     );
     void outfit.then(dress);
+    game.turnOut(shipDressed.value);
     canvas.focus();
   } catch (e) {
     error.value = e instanceof Error ? e.message : String(e);
@@ -901,7 +950,7 @@ onBeforeUnmount(() => {
       :quality="quality === 'auto' ? recommendation : quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
-      :blocked="logOpen"
+      :blocked="logOpen || !!story"
       @shown="townShown?.()"
       @board="leaveShore()"
       @chart="leaveShore"
@@ -913,7 +962,8 @@ onBeforeUnmount(() => {
       @mute="changeSound({ muted: !sound.muted })"
     >
       <template #goal>
-        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog" />
+        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog()" />
+        <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
       </template>
     </ShoreVisit>
     <template v-else-if="!chart && !hide">
@@ -1009,7 +1059,7 @@ onBeforeUnmount(() => {
           @cargo="openInventory"
           @ships="selectShip(null)"
           @book="openBook"
-          @log="openLog"
+          @log="openLog()"
         />
         <section v-show="compact ? menu : seaNotes" class="location plaque">
           <template v-if="compact">
@@ -1021,7 +1071,7 @@ onBeforeUnmount(() => {
             <button aria-haspopup="dialog" data-testid="open-book" @click="openBook">
               Market book<template v-if="pending.length"> · {{ pending.length }} new</template>
             </button>
-            <button aria-haspopup="dialog" @click="openLog">Captain’s log</button>
+            <button aria-haspopup="dialog" @click="openLog()">Captain’s log</button>
             <template v-if="!docked && !ship.anchored">
               <button @click="plotBank">Fishing ground · {{ range(ship.bank.range) }}</button>
               <button v-if="ship.offshoreBank.id !== ship.bank.id" @click="plotOffshore">
@@ -1100,7 +1150,7 @@ onBeforeUnmount(() => {
             :log="logged"
             :ship="ship"
             :compact="compact"
-            @open="openLog"
+            @open="openLog()"
             @course="plot"
           />
         </div>
@@ -1311,13 +1361,14 @@ onBeforeUnmount(() => {
           @dismiss="kraken.dismiss"
         />
         <div
-          v-if="quickActions.length && !combatHud"
+          v-if="(quickActions.length || storyShown) && !combatHud"
           class="quick-actions"
           role="group"
           aria-label="Available actions"
           :data-port="town?.id"
           data-testid="quick-actions"
         >
+          <StoryCall v-if="storyCall && storyShown" :call="storyCall" @open="openStory" />
           <button
             v-for="action in quickActions"
             :key="action.kind"
@@ -1501,10 +1552,22 @@ onBeforeUnmount(() => {
       :name="identity?.kind === 'captain' ? identity.displayName : undefined"
       :loaded="logLoaded"
       :failure="logFailure"
+      :stories="stories"
+      :first="logTab"
       @close="logOpen = false"
       @choose="captainLog.choose"
       @course="sailFor"
       @retry="captainLog.fetchLog"
+    />
+    <StoryScene
+      v-if="story && ship"
+      :key="story.id"
+      :stories="stories"
+      :kind="story.kind"
+      :id="story.id"
+      @close="story = undefined"
+      @course="sailFor"
+      @ship="openLog('Ship')"
     />
     <LogMoment v-if="logNews[0] && !combatHud && !hide" :moment="logNews[0]" @told="captainLog.told" />
     <FleetStanding

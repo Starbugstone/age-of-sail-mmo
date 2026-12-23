@@ -202,7 +202,7 @@ final class StoryTest extends WebCase
         $captain = $this->sailor();
         $actor = (int) $this->db()->fetchOne('SELECT id FROM movement_actor WHERE captain_id = ?', [$captain]);
         $find = fn (string $sight) => $this->postJson('/api/v1/captain/story/finds', ['epoch' => 1, 'sight' => $sight]);
-        $dress = fn (mixed $chosen) => $this->sendJson('PUT', '/api/v1/captain/story/dress', ['dress' => $chosen]);
+        $dress = fn (mixed $chosen) => $this->sendJson('POST', '/api/v1/captain/story/dress', ['dress' => $chosen]);
         $this->berth($captain, self::VENICE);
         $find(self::SFAX);
         self::assertSame('story_gone', $this->errorCode());

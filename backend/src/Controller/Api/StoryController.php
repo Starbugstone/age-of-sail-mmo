@@ -54,7 +54,7 @@ final class StoryController
         });
     }
 
-    #[Route('/api/v1/captain/story/dress', name: 'api_story_dress', methods: ['PUT'])]
+    #[Route('/api/v1/captain/story/dress', name: 'api_story_dress', methods: ['POST'])]
     public function dress(#[CurrentUser] User $user, Request $request): JsonResponse
     {
         return $this->respond($user, $request, ['dress'], function (int $id, int $captain, array $body): array {

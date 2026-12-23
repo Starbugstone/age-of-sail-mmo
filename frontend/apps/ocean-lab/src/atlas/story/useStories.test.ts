@@ -1,0 +1,221 @@
+import { effectScope, nextTick, shallowRef } from 'vue';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Town } from '../chart';
+import { passNews } from '../captainLog/serverLog';
+import { nearestPort, ports } from '../geography';
+import { soloInventory, soloTradeKey } from '../markets';
+import type { Reading } from '../sailing';
+import { memoryStore } from '../soloStore';
+import { dressCode, dressOf, ornaments, shipDress } from './dress';
+import { applyStory, type StoryNews } from './serverStory';
+import { readSoloStory, saveSoloStory } from './soloStory';
+import { scenes } from './storyArt';
+import { encounters } from './storyData';
+import { emptyStory, type StoryState } from './storyRules';
+import { useStories } from './useStories';
+import { price, whither } from './words';
+
+const noon = Date.UTC(2027, 5, 12, 12);
+const barcelona = ports.find((p) => p.town.name === 'Barcelona')!;
+const reading = (pos: { x: number; z: number }, more: Partial<Reading> = {}) =>
+  ({
+    ready: true,
+    pos,
+    utcMs: noon,
+    phase: 'Daylight',
+    headingRad: 0,
+    speed: 0,
+    range: 9000,
+    epoch: 7,
+    nearby: nearestPort(pos),
+    anchored: false,
+    ...more,
+  }) as Reading;
+const row = (id: string, choice: string) => [id, choice, 0, noon, barcelona.town.id] as const;
+
+describe('the ship’s ornaments', () => {
+  it('travel as one code for each slot', () => {
+    const dress = dressOf('2.4.1.0.3.12');
+    expect(dress).toEqual({
+      figurehead: 'figurehead-dolphin',
+      emblem: 'emblem-moon',
+      lantern: 'lantern-green',
+      pennant: 'pennant-black',
+      name: 'name-ninth-october',
+    });
+    expect(dressCode(dress)).toBe('2.4.1.0.3.12');
+    expect(dressCode({})).toBe('');
+    expect(dressOf('99.0.x')).toEqual({});
+    expect(shipDress('2.4.1.0.3.12')).toMatchObject({ figurehead: 'dolphin', board: 'NINTH OF OCTOBER' });
+    expect(new Set(ornaments.map((o) => o.slot + o.code)).size).toBe(ornaments.length);
+  });
+});
+
+describe('the stories in words and pictures', () => {
+  it('have an engraving for every encounter', () => {
+    for (const e of encounters) expect(Object.keys(scenes), e.id).toContain(e.art);
+  });
+  it('say what a choice costs and how long a promise holds', () => {
+    const paying = encounters.flatMap((e) => e.choices).find((c) => c.pays?.silverMinor && !c.pays.goods)!;
+    expect(price(paying)[0]).toBe(paying.pays!.silverMinor! / 100 + ' silver');
+    const thread = {
+      id: 'x',
+      port: barcelona.town.id,
+      place: null,
+      from: noon,
+      until: noon + 3 * 86_400_000,
+      missed: null,
+    };
+    expect(whither(thread, noon)).toBe('At Barcelona · 3 days left');
+    expect(whither({ ...thread, until: noon - 1 }, noon)).toBe('At Barcelona · too late');
+  });
+});
+
+describe('the server’s stories', () => {
+  const page = (version: number, more: Partial<StoryNews> = {}): StoryNews => ({
+    version,
+    done: [row('lamps-1', 'copy')],
+    finds: {},
+    dress: '',
+    ...more,
+  });
+  it('take each change once and in order', () => {
+    const known = applyStory(undefined, page(4))!;
+    const next = applyStory(known, page(5, { base: 4, done: [row('swimmer', 'haul')], finds: { delos: noon } }))!;
+    expect(next.state.done).toHaveLength(2);
+    expect(next.state.finds).toEqual({ delos: noon });
+    expect(applyStory(next, page(5, { base: 4 }))).toBe(next);
+    expect(applyStory(next, { version: 5 })).toBe(next);
+  });
+  it('are read again when one went missing', () => {
+    const known = applyStory(undefined, page(4))!;
+    expect(applyStory(known, page(7, { base: 6 }))).toBeNull();
+    expect(applyStory(undefined, page(7, { base: 6 }))).toBeNull();
+    expect(applyStory(known, { version: 9 })).toBeNull();
+    expect(applyStory(known, page(9))!.version).toBe(9);
+  });
+});
+
+describe('useStories', () => {
+  const ship = shallowRef<Reading>();
+  const docked = shallowRef<Town>();
+  const refetch = vi.fn();
+  const standing = vi.fn();
+  let stop = () => {};
+  const mount = (online: boolean, store = memoryStore()) => {
+    const scope = effectScope();
+    stop = () => scope.stop();
+    return scope.run(() =>
+      useStories({
+        online,
+        store,
+        ship,
+        docked,
+        busy: () => false,
+        water: () => true,
+        refetch,
+        cargo: vi.fn(),
+        standing,
+      }),
+    )!;
+  };
+  const settle = (book: ReturnType<typeof mount>) => vi.waitFor(() => expect(book.state.value).toBeDefined());
+  const at = async (now: Reading) => {
+    ship.value = now;
+    await nextTick();
+  };
+  const fetched = vi.fn();
+  beforeEach(() => {
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('fetch', fetched);
+    fetched.mockReset();
+    refetch.mockReset();
+    ship.value = docked.value = undefined;
+  });
+  afterEach(() => {
+    stop();
+    vi.unstubAllGlobals();
+  });
+  const saved = (state: Partial<StoryState>, seed = 5) => {
+    const store = memoryStore();
+    saveSoloStory(store, { seed, state: { ...emptyStory(), ...state }, dress: '' });
+    return store;
+  };
+
+  it('opens an arc on its own quay and settles it beside the solo purse', async () => {
+    const store = saved({});
+    const book = mount(false, store);
+    docked.value = barcelona.town as Town;
+    await at(reading(barcelona.town.approach, { range: 100 }));
+    await settle(book);
+    await at(reading(barcelona.town.approach, { range: 100, utcMs: noon + 2000 }));
+    expect(book.call.value).toMatchObject({ kind: 'meet', id: 'lamps-1' });
+    const told = await book.choose('lamps-1', 'copy');
+    expect(told).toMatchObject({ end: 0, silverMinor: 0 });
+    expect(readSoloStory(store).state.done).toHaveLength(1);
+    expect(JSON.parse(store.getItem(soloTradeKey)!)).toMatchObject({ purse: soloInventory(memoryStore()).purse });
+    await expect(book.choose('lamps-1', 'copy')).rejects.toThrow('That moment has passed.');
+  });
+
+  it('marks what drifts ahead and lets her hail it when she is close', async () => {
+    const pos = { x: barcelona.x + 9000, z: barcelona.z - 9000 };
+    const open = {
+      id: 'drifting-boat',
+      at: 'sea',
+      port: barcelona.town.id,
+      x: pos.x,
+      z: pos.z + 900,
+      until: noon + 1e6,
+    } as const;
+    const store = saved({ count: 1, open, seaAt: noon + 1e6 });
+    const book = mount(false, store);
+    await at(reading(pos));
+    await settle(book);
+    await at(reading(pos, { utcMs: noon + 2000 }));
+    expect(book.call.value).toMatchObject({ kind: 'sail', rangeM: 900, at: { x: open.x, z: open.z } });
+    await at(reading({ x: pos.x, z: pos.z + 600 }, { utcMs: noon + 4000 }));
+    expect(book.call.value).toMatchObject({ kind: 'meet', id: 'drifting-boat' });
+  });
+
+  it('keeps one fate through a reload', async () => {
+    const store = memoryStore();
+    const book = mount(false, store);
+    await at(reading({ x: barcelona.x + 9000, z: barcelona.z - 9000 }));
+    await settle(book);
+    await at(reading({ x: barcelona.x + 9000, z: barcelona.z - 9000 }, { utcMs: noon + 2000 }));
+    const before = readSoloStory(store);
+    expect(before.state.count).toBe(1);
+    stop();
+    expect(readSoloStory(store)).toEqual(before);
+    expect(readSoloStory(store).seed).toBe(before.seed);
+  });
+
+  it('asks the server at sea, seldom, and sends one order number until it is answered', async () => {
+    const book = mount(true);
+    const pos = { x: barcelona.x + 9000, z: barcelona.z - 9000 };
+    await at(reading(pos));
+    passNews({ story: { version: 1, done: [], finds: {} } });
+    await vi.waitFor(async () => {
+      await at(reading(pos, { utcMs: ship.value!.utcMs + 2000 }));
+      expect(book.asks()).toBe(true);
+    });
+    await at(reading(pos, { utcMs: ship.value!.utcMs + 2000 }));
+    expect(book.asks()).toBe(false);
+
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    await expect(book.choose('swimmer', 'haul')).rejects.toThrow();
+    fetched.mockResolvedValueOnce(
+      Response.json({
+        receipt: { encounter: 'swimmer', choice: 'haul', end: 0, silverMinor: -50, change: 1, 'good:grain': -2 },
+        story: { version: 2, base: 1, done: [row('swimmer', 'haul')], finds: {} },
+      }),
+    );
+    expect(await book.choose('swimmer', 'haul')).toMatchObject({ silverMinor: -50, standing: 1, goods: { grain: -2 } });
+    const [first, second] = fetched.mock.calls.map(([, init]) => JSON.parse((init as RequestInit).body as string));
+    expect(first.commandId).toBe(second.commandId);
+    expect(book.state.value!.done).toHaveLength(1);
+    passNews({ story: { version: 9, base: 8, done: [], finds: {} } });
+    expect(refetch).toHaveBeenCalledTimes(1);
+    expect(book.version()).toBe(-1);
+  });
+});

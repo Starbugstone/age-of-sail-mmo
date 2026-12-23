@@ -5,11 +5,22 @@ import { read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import type { SoloStore } from '../soloStore';
+import type { StoryNews } from '../story/serverStory';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
 import type { LogEntry, LogState } from './logRules';
 import { moments, type Moment } from './moments';
-import { applyNews, cachedLog, cacheLog, readNews, readWhole, unread, type LogNews, type ServerLog } from './serverLog';
+import {
+  applyNews,
+  cachedLog,
+  cacheLog,
+  passNews,
+  readNews,
+  readWhole,
+  unread,
+  type LogNews,
+  type ServerLog,
+} from './serverLog';
 import { noteDeed, onDeed, readSoloLog, soloLogKey } from './soloLog';
 
 const chosenKey = 'maestrale.captain.log.goal.v1';
@@ -32,6 +43,8 @@ export function useCaptainLog(o: {
   settings: SoloStore;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
+  /** The version of the stories this page has: they are read with the log. */
+  story(): number;
 }) {
   let known: ServerLog = o.online && o.captain ? cachedLog(o.settings, o.captain) : unread;
   const log = shallowRef<LogState>(o.online ? known.log : readSoloLog(o.store));
@@ -61,8 +74,9 @@ export function useCaptainLog(o: {
     readAt = Date.now();
     try {
       for (let more = true; more;) {
-        const query = known.version < 0 ? '' : '?version=' + known.version;
-        const page = await read<LogNews>('captain/log' + query);
+        const query = (known.version < 0 ? '' : 'version=' + known.version + '&') + 'story=' + o.story();
+        const { story, ...page } = await read<LogNews & { story?: StoryNews }>('captain/log?' + query);
+        passNews({ story });
         const whole = readWhole(known, page);
         more = !!page.more;
         // What was written before this voyage is not news.
@@ -110,11 +124,11 @@ export function useCaptainLog(o: {
   const saved = (e: StorageEvent) => {
     if (e.key === soloLogKey) log.value = readSoloLog(o.store);
   };
-  if (o.online) readNews(answered);
+  if (o.online) readNews('log', answered);
   else window.addEventListener('storage', saved);
   onScopeDispose(() => {
     stop();
-    if (o.online) readNews(undefined);
+    if (o.online) readNews('log', undefined);
     else window.removeEventListener('storage', saved);
   });
 
