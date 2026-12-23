@@ -19,7 +19,7 @@ docker compose -f .docker/compose.yaml --env-file .docker/.env exec -T -u app ph
 # On an empty volume, migrate before waiting for a healthy PHP service.
 make migrate       # /api/health answers 503 until the user_account table exists; then the container turns healthy
 curl -s http://127.0.0.1:$API_PORT/api/health            # {"status":"ok"}
-make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate; 833 tests on 2026-12-23)
+make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit in four workers (the CI gate)
 ```
 
 Accounts without a prompt: `app:user:create` reads `AOS_PASSWORD` from the environment

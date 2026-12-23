@@ -30,12 +30,19 @@ const out = {};
 const scene = await until('the story', () => id('story')?.open && id('story'));
 const pick = await until('an open choice', () => scene.querySelector('[data-choice]:not([disabled])'));
 const choices = [...scene.querySelectorAll('[data-choice]')];
-out.story = { title: scene.querySelector('h2').textContent, choices: choices.map((b) => [b.dataset.choice, b.disabled]) };
+const flat = (e) => e.textContent.replace(/\s+/g, ' ').trim();
+const terms = (b) => flat(b.querySelector('.terms') ?? b);
+out.story = {
+  title: flat(scene.querySelector('h2')),
+  ask: flat(scene.querySelector('.ask')),
+  choices: choices.map((b) => [b.dataset.choice, b.disabled, terms(b)]),
+};
 const before = purse();
 pick.click();
 await until('the outcome', () => scene.querySelector('h3'));
 out.story.decided = read('maestrale.captain.story.v1').state.done;
 out.story.purseChange = purse() - before;
+out.story.changes = [...id('story-changes').children].map(flat);
 scene.querySelector('.shut').click();
 
 (await until('the tavern', () => id('port-tavern'))).click();

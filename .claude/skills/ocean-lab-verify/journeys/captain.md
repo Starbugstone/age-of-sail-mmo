@@ -9,7 +9,7 @@ Rules and data: [captain's log](../../../../docs/captains-log.md), [ship's compa
 - `$S/run.sh journeys journeys-log` (2 tests, desktop and phone): the first goal on screen, the book, a goal reached.
 - `GAME=1 RELOAD=1 SHOT=captain-company $S/lab-eval.sh 'quality=low' "$(cat $S/evals/captain-company.js)"`:
   a story, an officer and an ornament. No journey covers these three.
-- `$S/unit.sh logRules captainLog companyRules company.test storyRules useStories turnOut`
+- `$S/unit.sh logRules captainLog companyRules company.test storyRules useStories outlook turnOut`
 - PHPUnit on [your own stack](backend-movement.md#own-stack-with-port-overrides):
   `--filter 'CaptainLogTest|LogParityTest|CompanyTest|CompanyParityTest|StoryTest|StoryParityTest'`
 - `node tools/economy/company-balance.mjs` after a change to `officers.json` (what officers earn and cost three captains).
@@ -32,7 +32,7 @@ seed 7. After the reload it plays the solo game through its own buttons:
 
 | Action | Expected in the printed result |
 | --- | --- |
-| Dock at Venice, answer whoever waits on the quay (`.meet[data-testid="story-call"]`; Venice itself also offers a look, class `sight`) and take the first open choice (`[data-choice]`) | `story`: the title, the choices, the saved decision and the change to the purse |
+| Dock at Venice, answer whoever waits on the quay (`.meet[data-testid="story-call"]`; Venice itself also offers a look, class `sight`) and take the first open choice (`[data-choice]`) | `story`: the title, what is asked, each choice with its **You pay** and **It brings** lines, the saved decision, the change to the purse and the **What changed** list (`story-changes`). The purse and the list agree. |
 | **Tavern**, then **Hear the terms** beside the officer (`tavern-officers`) | `tavern` lists Zanetta Briati; the log opens on the Wardroom with `rank` "Able Seaman" |
 | Sign on (`[data-hire]`) | `aboard` "At work", `fee` 2500 (25.00 silver), `crew` holds the officer |
 | **Ship** tab, **figurehead-scroll** | `dress` is `1.0.0.0.0.0`. The scroll is free. |

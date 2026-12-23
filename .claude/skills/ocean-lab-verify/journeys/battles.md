@@ -13,7 +13,7 @@ tab. They never touch the captain's voyage or call the API. The addresses are `/
 | `$S/run.sh journeys journeys-gunnery` (1 test) | From first aim to a finished drill: 18 shot, **Next target**, **Aim at sail**, **Restart drill**. The save is unchanged and nothing calls the API. |
 | `$S/run.sh journeys journeys-battle` (4 tests) | On a phone the brig turns, fires, braces, repairs and escapes. An idle brig sinks under reduced motion and **Fight again** restarts. A broadside frees a gripped ship. A phone held sideways can hit. |
 | `$S/run.sh journeys journeys-kraken` (3 tests) | At `/?shot=1&kraken=1…` the creature surfaces, casts and dives; under reduced motion it idles; `practice=sighting` sounds once. |
-| `$S/unit.sh atlas/kraken atlas/gunnery atlas/duel atlas/onlineKraken` | Phases, grips, recovery, the hunt's chart mark, the drill and the duel's client state. |
+| `$S/unit.sh atlas/kraken atlas/gunnery atlas/duel atlas/onlineKraken` | Phases, the arm meeting the hull, grips, recovery, the hunts' chart marks, the drill and the duel's client state. |
 
 Live state: `window.__maestrale.inspect()` has `battle`, `gunnery` and `kraken`, each `null` when idle.
 
@@ -31,8 +31,13 @@ Docker, Node 24 and an `aos-php:latest` image.
 | `tools/duel/local.sh patrol`, `repairs` | Bloody Viper's toll; repairs after a lost reply |
 | either script with `manual` | Prints accounts and an address, waits for Enter |
 
-The projects have fixed names (`aos-kraken-load`, `aos-kraken-trial`, `aos-duel-trial`) and ports
-(15171–15173, 18693–18695), shared by every worktree. Check `docker ps -a` first: containers left by
-another checkout are its own, and the script would replace them.
+The ports are fixed (15171–15173, 18693–18695), so one checkout runs a script at a time. The database
+password belongs to the checkout that created the project. Set `KRAKEN_PROJECT=aos-<yours>` to leave the
+default `aos-kraken-load` and `aos-kraken-trial` alone. The duel's project is always `aos-duel-trial`:
+look for it in `docker ps -a` and `docker volume ls` first, and leave another checkout's alone. The scripts
+stop their containers and keep them. Remove your own with `docker compose -p <project> down`.
+
+Two Kraken are always at sea, so **M** shows a mark for each and the sign in the chart's header
+(`.hunt-link`) goes from one to the other. This is the shared sea only: a solo voyage has no hunt.
 
 `run.sh` does not know the suites `kraken` and `duel`; only these scripts provide their fixtures.
