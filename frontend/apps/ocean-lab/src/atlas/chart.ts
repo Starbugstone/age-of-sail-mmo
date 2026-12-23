@@ -521,7 +521,7 @@ function drawCourse(
     if (!text) return;
     ctx.font = `700 12.5px ${engraverFont}`;
     const half = widthOf(ctx, ctx.font, text) / 2 + 3;
-    const box = [t.y + radius + 14, t.y - radius - 6]
+    const box = [t.y + radius + 14, t.y - radius - 6, t.y + radius + 30, t.y - radius - 22]
       .map((y) => ({ l: t.x - half, r: t.x + half, t: y - 11, b: y + 4 }))
       .find((b) => !used.some((o) => overlaps(b, o)));
     if (!box && !last) return;
