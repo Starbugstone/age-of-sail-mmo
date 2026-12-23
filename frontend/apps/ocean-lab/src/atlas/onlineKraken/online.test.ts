@@ -380,6 +380,29 @@ describe('shared Kraken staging', () => {
     expect(view.staging().exitFrom).toBe(19.9);
     expect(view.staging().second).toBeCloseTo(21.92);
   });
+  it('closes the hook on time and then takes the word of the server', () => {
+    const caught = () => {
+      const view = new SharedStage(battle, pass.impactMs - 1000, ship);
+      for (let ms = -900; ms <= 300; ms += 100) view.advance(pass.impactMs + ms);
+      return view;
+    };
+    const view = caught();
+    expect(view.staging()).toMatchObject({ holdFrom: 17.45, holdUntil: 22.45 });
+    // The hull is the server's to change.
+    expect(view.wear).toBe(0);
+    const told = { ...battle, cursor: 2, revision: 2, pass: { ...pass, resolved: true } };
+    view.sync(
+      { ...told, hull: 82, lastBlowMs: pass.impactMs, gripMs: pass.impactMs + 4000 },
+      pass.impactMs + 900,
+      ship,
+    );
+    expect(view.staging()).toMatchObject({ holdFrom: 17.45, holdUntil: 21.45 });
+    expect(view.wear).toBeCloseTo(0.18);
+    const spared = caught();
+    spared.sync(told, pass.impactMs + 900, ship);
+    expect(spared.hold).toBeUndefined();
+    expect(spared.lastBlow).toBe(-Infinity);
+  });
   it('uses the server round arrival and discards stale smoke on reconnect', () => {
     const view = new SharedStage(battle, start + 10100, ship);
     view.leave(start + 10200);
