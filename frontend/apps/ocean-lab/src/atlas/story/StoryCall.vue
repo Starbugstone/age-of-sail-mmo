@@ -101,6 +101,19 @@ button:disabled {
   color: #5b452c;
   cursor: default;
 }
+@media (max-width: 480px) {
+  .call {
+    gap: 0.5em;
+    padding: 5px 6px 5px 9px;
+    font-size: 13px;
+  }
+  .call:not(.greeting) strong {
+    font-size: 15px;
+  }
+  button {
+    padding: 0 0.7em;
+  }
+}
 button:focus-visible {
   outline: 2px solid #14565c;
   outline-offset: 2px;

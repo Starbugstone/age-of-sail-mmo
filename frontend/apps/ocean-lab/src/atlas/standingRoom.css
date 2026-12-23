@@ -79,11 +79,18 @@
     max-width: calc(100% - 14.5rem);
     padding-right: 6px;
   }
+  /* The log's slip hangs below the town's buttons. */
+  .sailing.compact:has(.shore) .slip {
+    top: calc(var(--safe-top) + 150px);
+  }
   .sailing.compact .shore :is(.food-notice, [aria-label='Docking news']) {
     top: max(160px, var(--slip-end, 0px) + 8px);
   }
 }
 @media (max-width: 360px) {
+  .sailing.compact:has(.shore) .slip {
+    top: calc(var(--safe-top) + var(--standing-room) + 130px);
+  }
   .sailing.compact .shore :is(.food-notice, [aria-label='Docking news']) {
     top: max(var(--standing-room) + 138px, var(--slip-end, 0px) + 8px);
   }
@@ -99,6 +106,12 @@
   }
 }
 @media (orientation: landscape) and (min-width: 540px) {
+  /* The log's slip hangs beside the plate, never over the silver. */
+  .sailing.compact .slip {
+    --beside: calc(var(--safe-left) + 84px + 218px * var(--lab-ui-scale, 1));
+    max-width: calc(100vw - var(--beside) - 10px);
+    margin-left: var(--beside);
+  }
   /* Beside the compass: Menu holds the right corner. */
   .sailing.compact {
     --standing-left: calc(var(--safe-left) + 84px);

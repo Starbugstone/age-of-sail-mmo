@@ -578,6 +578,22 @@
     padding: 4px;
   }
 }
+/* One row where it fits leaves more of the town in view. */
+@media (min-width: 380px) and (max-width: 680px) {
+  .sailing.compact .shore .quay footer nav {
+    display: flex;
+    align-items: stretch;
+    box-sizing: border-box;
+    width: 100%;
+  }
+  .sailing.compact .shore .quay footer nav button {
+    flex: 1 1 auto;
+    min-width: 44px;
+    padding: 4px 2px;
+    overflow-wrap: normal;
+    font-size: min(12.5px, 3.1vw);
+  }
+}
 @media (max-width: 365px) {
   .sailing.compact .shore [aria-label='Docking news'] {
     top: 120px;

@@ -84,6 +84,8 @@ const panel = ref<PortService | undefined>(props.market ? 'market' : undefined),
 // A return to the same quay can fall in the same watch. Start each shore visit on its arrival minute.
 const conversation = ref({ at: 0, visit: Math.floor(props.utcNow() / 60000) });
 const journal = inject(foodNewsKey, null);
+/** A phone folds the docking news behind its button, so the town stays in view. */
+const unfolded = ref<boolean>();
 const reports = ref<FoodReport[]>([]);
 const log = ref<PortNews | null>(null);
 function receiveLog(news: PortNews | null) {
@@ -139,6 +141,11 @@ const env = computed(() => {
     ...(sky ? { sky } : {}),
   };
 });
+const docking = computed(
+  () =>
+    !props.online &&
+    !!(props.bookChange || reports.value.length || log.value?.arrivals.length || log.value?.relief.length),
+);
 const cargoPanel = computed(() => panel.value === 'market' || panel.value === 'inventory');
 function move(p: Vec2, heading: number) {
   position.value = p;
@@ -208,13 +215,23 @@ async function save() {
       <template #pin><TownPin :id="town.id" /></template>
       <template v-if="!tour" #goal><slot name="goal" /></template>
       <template #bank
+        ><button
+          v-if="docking"
+          type="button"
+          class="fold"
+          :class="{ fresh: unfolded === undefined }"
+          :aria-expanded="!!unfolded"
+          @click="unfolded = !unfolded"
+        >
+          News</button
         ><button v-if="online && !sharedGuest && !tour" @click="notes?.open()">News &amp; notes</button>
         <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
       >
     </WalkablePort>
     <aside
-      v-if="!online && (bookChange || reports.length || log?.arrivals.length || log?.relief.length) && !panel && !draft"
+      v-if="docking && !panel && !draft"
       class="food-notice"
+      :class="{ folded: !unfolded }"
       role="status"
       aria-label="Docking news"
     >
@@ -359,6 +376,25 @@ async function save() {
   .food-notice {
     top: max(7.4rem, var(--slip-end, 0px) + 8px);
   }
+}
+@media (min-width: 681px) and (min-height: 501px) {
+  .fold {
+    display: none;
+  }
+}
+@media (max-width: 680px), (max-height: 500px) {
+  .folded {
+    display: none;
+  }
+}
+.fresh::after {
+  content: '';
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  margin-left: 0.4em;
+  border-radius: 50%;
+  background: #d8553c;
 }
 .food-talk {
   margin-bottom: 0.8em;

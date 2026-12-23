@@ -207,6 +207,12 @@ aside {
   box-shadow: var(--m-frame);
   max-width: min(26rem, 75vw);
 }
+/* On a phone the button beside the town's name opens the same news. */
+@media (max-width: 680px), (max-height: 500px) {
+  aside {
+    display: none;
+  }
+}
 aside strong {
   color: var(--m-title);
 }
