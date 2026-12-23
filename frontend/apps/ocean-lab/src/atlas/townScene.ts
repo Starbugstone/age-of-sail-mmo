@@ -13,7 +13,7 @@ import { createEnvironment } from '@aos/ocean';
 import type { EnvironmentState } from '@aos/contracts';
 import { limewash, masonryMesh } from '../port/artMesh';
 import { townArt } from './townArt';
-import { paintFacades } from './facadeMaterial';
+import { paintFacades, torchlight } from './facadeMaterial';
 import { fillLight } from './townStyles';
 import { harbourWater } from '../port/artWater';
 import { townPlan } from './town';
@@ -67,7 +67,10 @@ export function createWaterfront(
     amber.emissiveColor.set(level, level * 0.65, level * 0.26);
   });
   waterfront.onDisposeObservable.addOnce(() => dusk.remove());
-  placeLandmark(scene, waterfront, paint, plan.landmark?.mesh, plan.seat, loaded, shadows, air);
+  placeLandmark(scene, waterfront, paint, plan.landmark?.mesh, plan.seat, loaded, shadows, (material) => {
+    torchlight(material, lighting);
+    air?.(material);
+  });
   return { plan, waterfront };
 }
 

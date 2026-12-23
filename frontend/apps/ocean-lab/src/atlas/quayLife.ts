@@ -226,6 +226,8 @@ export function dressStretch(
     [21, 30],
   ] as const) {
     const corners = [at(-w, near), at(w, near), at(w, far), at(-w, far)];
+    // Behind a narrow mole there is water again.
+    if (corners.some((q) => s.seabed(q.x, q.z) < 0.1)) break;
     const heights = corners.map((c, k) => (near < 5 && k < 2 ? 1.34 : floorAt(c) + (near < 5 ? 0 : 0.14)));
     if (max(...heights) > 4.2) break;
     const [a, b, c, d] = corners.map((q, k): [number, number, number] => [q.x, heights[k]!, q.z]);

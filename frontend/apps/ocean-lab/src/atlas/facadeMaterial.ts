@@ -191,6 +191,31 @@ export class Facades extends MaterialPluginBase {
   }
 }
 
+/** Torches at the foot of a great building, which has no painted windows to show after dark. */
+class Torchlight extends MaterialPluginBase {
+  constructor(
+    material: StandardMaterial,
+    private readonly light: TownLight,
+  ) {
+    super(material, 'Torchlight', 290, { TORCHLIGHT: true }, true, true);
+  }
+  override getUniforms() {
+    return { ubo: [{ name: 'torches', size: 1, type: 'float' }], fragment: 'uniform float torches;' };
+  }
+  override bindForSubMesh(buffer: UniformBuffer) {
+    buffer.updateFloat('torches', this.light.lampLevel);
+  }
+  override getCustomCode(stage: string): Record<string, string> {
+    if (stage === 'vertex') return {};
+    return {
+      CUSTOM_FRAGMENT_BEFORE_FOG: `
+      color.rgb+=baseColor.rgb*vec3(1.,.56,.24)*torches*(.10+.46*exp(-max(0.,vPositionW.y-1.6)*.055));`,
+    };
+  }
+}
+
+export const torchlight = (material: StandardMaterial, light: TownLight) => new Torchlight(material, light);
+
 /** Paint the houses of a town. Call before the material is first drawn. The walls stay
  * plain until the pictures arrive. */
 export function paintFacades(scene: Scene, material: StandardMaterial, light: TownLight, quality: QualityPreset) {
