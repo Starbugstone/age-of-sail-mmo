@@ -328,7 +328,7 @@ describe('useCaptainLog', () => {
     settings.setItem('maestrale.captain.log.goal.v1', 'first-hail');
     const as = (online: boolean, captain: number | null) =>
       effectScope().run(() =>
-        useCaptainLog({ online, captain, store: memoryStore(), settings, ship, docked: shallowRef() }),
+        useCaptainLog({ online, captain, store: memoryStore(), settings, ship, docked: shallowRef(), story: () => -1 }),
       )!;
     expect(as(true, 12).goal.value?.id).toBe('first-hail');
     as(true, 12).choose('first-sail');

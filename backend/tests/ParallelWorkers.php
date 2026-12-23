@@ -35,7 +35,7 @@ final class ParallelWorkers
             }
             Assert::assertTrue(flock($barrier, LOCK_UN));
             foreach ($workers as $worker) {
-                Assert::assertSame(0, $worker->wait(), $worker->getErrorOutput());
+                Assert::assertSame(0, $worker->wait(), $worker->getErrorOutput().$worker->getOutput());
                 $answers[] = trim(explode("ready\n", $worker->getOutput(), 2)[1]);
             }
 
