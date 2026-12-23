@@ -12,10 +12,12 @@ export async function prepareSea(h: SharedSea) {
   return {
     dispose: () => preloaded.dispose(),
     async engage(battle: KrakenBattle, now: number) {
-      const stage = new SharedStage(battle, now, h.motion());
+      const stage = new SharedStage(battle, now, h.motion(), () => h.motion());
+      const view = createFightView(h.scene, h.ship, h.ocean.sampler, h.audio, h.rig, h.origin, stage, 4);
       const kraken = await createKraken(h.scene, {
         preloaded,
         battle: stage,
+        deck: () => view.deck(),
         assetBaseUrl: h.assetBaseUrl,
         sampler: h.ocean.sampler,
         sun: () => h.sun(),
@@ -25,7 +27,6 @@ export async function prepareSea(h: SharedSea) {
         start: h.motion(),
         onImpact: (kind, pace, strength) => h.audio.impact(kind, pace, strength),
       });
-      const view = createFightView(h.scene, h.ship, h.ocean.sampler, h.audio, h.rig, h.origin, stage, 4);
       return {
         stage,
         kraken,

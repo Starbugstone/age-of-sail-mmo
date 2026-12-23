@@ -1,4 +1,4 @@
-import type { QualityPreset } from '@aos/contracts';
+import { smooth, type QualityPreset } from '@aos/contracts';
 
 /**
  * Breakers on the coast, drawn only. The charted bed falls one metre in four, so its depth is also a
@@ -33,9 +33,8 @@ export const crestsOffshore = (offshoreM: number) =>
 
 /** Height of one wave over its own length: a steep front before the crest, a long back behind it. */
 export function surfShape(f: number) {
-  const t = Math.min(1, Math.max(0, (f - faceFrom) / (crestAt - faceFrom)));
   const back = 1 - Math.max(0, (f - crestAt) / (1 - crestAt));
-  return t * t * (3 - 2 * t) * back * back;
+  return smooth((f - faceFrom) / (crestAt - faceFrom)) * back * back;
 }
 
 /** The crests at a point, counted like the shader's: whole numbers fall between two waves. */

@@ -9,5 +9,8 @@ export default defineConfig({
     environment: 'node',
     // Long simulations take seconds. The default 5 s fails them on a busy machine.
     testTimeout: 20_000,
+    // Over a second each on the CI runner. `npm run test:fast` and `test:watch` leave them out; `npm test`,
+    // `npm run check` and CI run everything.
+    tags: [{ name: 'slow', description: 'Takes over a second on the CI runner.' }],
   },
 });

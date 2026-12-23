@@ -177,6 +177,18 @@ final class StoryTest extends WebCase
         $this->audit();
     }
 
+    public function testAStoryGivesAGoodTheCaptainNeverHeld(): void
+    {
+        $captain = $this->sailor();
+        $this->plot($captain, ['threads' => [self::thread('coral-thanks')]]);
+        $this->berth($captain, self::VENICE);
+        $this->choose('coral-thanks', 'accept');
+        self::assertResponseIsSuccessful();
+        self::assertSame(1, $this->json()['receipt']['good:coral']);
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT units FROM captain_cargo WHERE store = 'hold' AND commodity_id = 'coral' AND captain_id = ?", [$captain]));
+        $this->audit();
+    }
+
     public function testAnOfficerAboardAndPaidOpensAnotherChoice(): void
     {
         $captain = $this->sailor();

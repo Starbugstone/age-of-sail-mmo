@@ -3,7 +3,7 @@ import { Ray } from '@babylonjs/core/Culling/ray';
 import { Plane } from '@babylonjs/core/Maths/math.plane';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
-import { angleDelta, clamp, type Vec2 } from '@aos/contracts';
+import { angleDelta, clamp, smooth, type Vec2 } from '@aos/contracts';
 import { berth, type Stop } from './paths';
 
 const walkFov = 0.9;
@@ -114,7 +114,7 @@ export class PortCamera {
     const step = dt / 0.32;
     const progress = reducedMotion ? Number(portrait) : clamp(this.portraitProgress + (portrait ? step : -step), 0, 1);
     this.portraitProgress = progress;
-    const t = progress * progress * (3 - 2 * progress);
+    const t = smooth(progress);
     const stacked = bottom > 0;
     const visibleHeight = Math.max(1, height - bottom);
     const fullDistance = stacked ? 5.1 : 3.1;

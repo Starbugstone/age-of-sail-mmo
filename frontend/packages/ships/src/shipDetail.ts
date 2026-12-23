@@ -6,7 +6,7 @@ import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import type { SubMesh } from '@babylonjs/core/Meshes/subMesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp, type QualityPreset } from '@aos/contracts';
+import { smooth, type QualityPreset } from '@aos/contracts';
 
 // Each level owns a half-open interval of the same stable screen-space pattern.
 // Sharing the exact boundary keeps overlapping hulls opaque in either draw order.
@@ -104,8 +104,7 @@ export function attachOrnaments(root: TransformNode, material: Material, meshes:
 }
 
 function transition(distance: number, start: number, width: number) {
-  const t = clamp((distance - start) / width, 0, 1);
-  return t * t * (3 - 2 * t);
+  return smooth((distance - start) / width);
 }
 
 // Keep the default chase view (~74 m, with a little movement in swell) on one complete model.

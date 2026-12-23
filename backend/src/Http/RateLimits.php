@@ -6,7 +6,6 @@ namespace App\Http;
 
 use App\Duel\DuelStore;
 use App\Kraken\EncounterStore;
-use App\Kraken\Schedule;
 use App\Movement\Actor;
 use Psr\Clock\ClockInterface;
 use Psr\Container\ContainerInterface;
@@ -23,7 +22,6 @@ final class RateLimits
         private readonly ContainerInterface $limiters,
         private readonly EncounterStore $encounters,
         private readonly DuelStore $duels,
-        private readonly Schedule $schedule,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -94,15 +92,12 @@ final class RateLimits
     {
         if ($poll && $actor->captainId) {
             $now = (int) $this->clock->now()->format('Uv');
-            $area = $this->schedule->visible($now);
-            $window = $area && $now >= $area['startsMs'];
             // Idle sailing does not need another SQL query. Reserve a couple of
             // regular tokens for a rejoin and bound the admission lookup itself.
             $low = $this->limiter('movement_sync')->create($actor->limiterKey())->consume(0)->getRemainingTokens() <= 2;
-            if ($window || $low) {
+            if ($low) {
                 $this->consume('encounter_sync', $actor->limiterKey());
-                if (($window && $this->encounters->allowsFastPoll($actor->captainId))
-                    || ($low && $this->duels->allowsFastPoll($actor->captainId, $now))) {
+                if ($this->encounters->allowsFastPoll($actor->captainId) || $this->duels->allowsFastPoll($actor->captainId, $now)) {
                     return;
                 }
             }

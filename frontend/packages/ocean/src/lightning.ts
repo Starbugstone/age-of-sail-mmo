@@ -1,4 +1,4 @@
-import { clamp } from '@aos/contracts';
+import { clamp, smooth } from '@aos/contracts';
 import sky from '@shared/data/ocean/sky.json';
 
 const { fromPrecipitation, slotSec, chance, riseSec, fallSec } = sky.lightning;
@@ -35,7 +35,7 @@ export function strikeAt(utcSec: number, precipitation: number): Strike {
   const age = utcSec - slot * slotSec - (1 + hash(n, 2) * (slotSec * 0.55));
   if (age < 0 || age > fallSec * 6) return dark;
   const rise = clamp(age / riseSec, 0, 1);
-  const glow = rise * rise * (3 - 2 * rise) * Math.exp(-Math.max(0, age - riseSec) / fallSec);
+  const glow = smooth(rise) * Math.exp(-Math.max(0, age - riseSec) / fallSec);
   return {
     glow: glow * (0.55 + 0.45 * hash(n, 3)),
     bolt: rise * Math.exp(-Math.max(0, age - riseSec) / (fallSec * 0.32)),

@@ -163,7 +163,7 @@ export function useStories(o: {
     const { open: held } = state;
     const mark = held?.at === 'sea' && !at.docked && at.now <= held.until && rules.encounterById.get(held.id);
     if (held && mark && near! <= rules.storyRules.sea.lostM)
-      return { kind: 'sail', id: held.id, title: mark.who, line: '', at: { x: held.x, z: held.z }, rangeM: near! };
+      return { kind: 'sail', id: held.id, title: mark.title, line: '', at: { x: held.x, z: held.z }, rangeM: near! };
     const sight = o.docked.value && !at.docked ? null : rules.sightHere(state, at);
     if (sight) {
       const still = !!at.docked || ship.anchored || ship.speed <= rules.storyRules.findKn;

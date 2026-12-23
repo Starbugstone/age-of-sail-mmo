@@ -161,6 +161,19 @@ export default defineConfig([
     rules: restrictImports(babylonRoot),
   },
 
+  {
+    files: ['{apps,packages}/*/src/**/*.{ts,vue}'],
+    // Tests check the curve against their own copy. These two packages import no @aos package.
+    ignores: ['**/*.test.ts', 'packages/contracts/src/math.ts', 'packages/{net-sync,game-api}/**'],
+    rules: { 'aos/shared-easing': 'error' },
+  },
+  {
+    files: ['apps/*/src/**/*.{ts,vue}'],
+    // The request helper, and the sign-in that only the online build loads (src/mode.ts).
+    ignores: ['**/*.test.ts', 'apps/ocean-lab/src/apiRequest.ts', 'apps/ocean-lab/src/account/guestSea.ts'],
+    rules: { 'aos/api-path-owner': 'error' },
+  },
+
   // Tests may use the runner's globals and loose typing for fixtures.
   {
     files: ['**/*.test.ts', 'e2e/**/*.ts'],

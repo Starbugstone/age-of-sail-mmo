@@ -6,6 +6,18 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — Stories say what they do
+
+The maintainer found the stories "unreadable, no impact and not understandable", and could not tell whether refusing changed anything for the world. The words and pages were rewritten; prices, odds and rewards are unchanged. The proposals came from cold readings by two other models, Astra and Neon. [What a page says](stories.md#what-a-page-says)
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Where costs, gains and odds come from | Worked out from the rules (Astra). Writing them into each text was the alternative. | A page cannot promise what the game does not do. |
+| The longer prose | Kept behind **Read the full account** (Astra). Deleting it was the alternative. | The page is short, and nothing written is lost. |
+| Reach | Every page says it touches only this captain. A greeting is called words, with the same prices (Neon). | No reader looks for an effect on a town that is not there. |
+| Closing the page | The button says **Decide later**, and the page says how long they wait and what a late promise costs (both). | Refusing and postponing are two different things. |
+| Times | Real hours and days, and called real (Neon). | Nobody confuses them with days at sea. |
+
 ## 2026-12-23 — Stories and choices
 
 The maintainer asked for story choices with consequences, places worth sailing to, and rewards that can be seen.
@@ -185,7 +197,7 @@ The maintainer reviewed the game's direction in a brainstorming session. The [li
 | Market knowledge | Captains share one [market book](economy.md#market-book) per account. Each home port adds three spaced neighbours. A [stock journal](economy.md#transactions-and-recovery) preserves arrival prices across offline voyages. The book is always active online. | [Phases 4–6](living-world-plan.md#phase-4-market-book-fog-of-markets), with an A/B playtest against full information before the decision to keep it. |
 | Selling information | Notes can be given or sold, only between players of the same faction. Sales have a price cap and daily limits on notes sold and bought. | [Phase 5](living-world-plan.md#phase-5-information-spreads). The limits make mule accounts harder. |
 | PvP | Limit player combat to a [tactical 1v1 trial](duels.md) after the PvE encounter engine. Fleet battles need the push gateway and a separate decision. | The trial is optional and requires mutual consent. Reflex PvP on shared hosting remains out of scope. See the [Phase 10 measurements](duel-trial.md). |
-| Kraken | A timed event run by the server, announced in advance, that several captains can fight at once. For now the reward is split equally among the captains in the fight when it ends, each share rounded up to a whole coin. Prototyped first in the lab. | [Phases 8–9](living-world-plan.md#phase-8-kraken-prototype-in-the-lab). |
+| Kraken | Two run by the server are always at sea, each in his own waters, and several captains can fight one at once ([2026-12-23](#2026-12-23--two-kraken-are-always-at-sea)). For now the reward is split equally among the captains in the fight when it ends, each share rounded up to a whole coin. Prototyped first in the lab. | [Phases 8–9](living-world-plan.md#phase-8-kraken-prototype-in-the-lab). |
 | Towns | Every town is generated from a code. The main ports are the 32 home ports a new captain chooses from. No port is the single main one. Each gets a hand-written override, built in batches. | [Track T](living-world-plan.md#track-t-town-codes-v2). |
 | Order | Fleet standing, the bank, offline safety and pirate tolls are built first, then the market book. | [Order](living-world-plan.md#order). [roadmap.md](roadmap.md) is superseded by the plan for these items. |
 
@@ -835,3 +847,11 @@ The maintainer asked for harbours that calm as you approach and mirror the town,
 ## 2026-12-23 · One light on everything white
 
 A dozen pieces of the picture were made separately, and each had its own idea of white: gun smoke stayed white in a storm and foam stayed bright on a moonless night. Foam, spray, smoke and splashes now share [one colour](sea-rendering.md#one-light-on-everything-white), worked out once a frame from the sun, the sky, the cloud and the moon. We chose that over a pass that corrects the finished frame, which would cost time on every machine and could not tell foam from a sail. The cost is a rule for new effects: anything white takes this colour and not a brightness of its own.
+
+## 2026-12-23 · Two Kraken are always at sea
+
+The first schedule opened one hunt for one hour in every eight. The maintainer found him too rare to ever meet and asked for one or two at any time. Two Kraken now alternate between two waters each, four hours at a time and two hours out of step. Advance notice is gone: a four-hour stay is longer than the voyage from the nearest port, so the mark itself is the notice.
+
+A victory used to close the hunt for everyone until the next window, which on a busy server would empty the sea. A beaten Kraken now rests ten minutes and rises for captains who have not fought him during this stay. The prize is unchanged and still paid once per captain per stay, so the silver he adds is bounded by captains and not by attempts. The next crew's fight takes over the stored header, so an unpaid share of the earlier crew is settled from its own claim, on that captain's next poll or by cron.
+
+Because a hunt is now always open, the closer polling and the extra membership query that used to come with an open window apply only near a hunting ground and to captains who are really polling fast. Idle ships cost what they did before. See the [hunt rules](pve.md#online-kraken-hunt).

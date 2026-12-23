@@ -9,7 +9,7 @@ make init     # creates .docker/.env with your UID/GID and random local password
 make install  # installs Composer and frontend dependencies
 make lab      # ocean laboratory only, no backend (foreground; make lab-up for background)
 make e2e      # Playwright smoke test (starts the lab if needed); make journeys for game and rendering, make journeys-full for all offline journeys
-make check    # lint, format check, typecheck and unit tests (see docs/quality.md)
+make check    # lint, format check, typecheck, unit and tooling tests (see docs/quality.md)
 make help     # every target
 ```
 
@@ -82,5 +82,5 @@ shared/                  data definitions and PHP/TS parity fixtures
 ## Troubleshooting
 
 - **`ports are not available ... /forwards/expose returned unexpected status: 500` (Windows/WSL2).** Windows has reserved that port range for Hyper-V. Run `netsh.exe int ipv4 show excludedportrange protocol=tcp` and choose free ports in `.docker/.env`. On the maintainer's machine 7979–8478 is reserved, which is why the defaults avoid 8080.
-- **`aos_test` is missing.** Init scripts run only when the `db_data` volume is first created. Run `make reset-db` (deletes local data), then `make up`.
+- **`aos_test` is missing.** Init scripts run only when the `db_data` volume is first created. `make backend-check` creates it again, with the `aos_test1` to `aos_test4` databases of the parallel PHPUnit workers.
 - **Playwright version mismatch.** Set `PLAYWRIGHT_VERSION` in `.docker/.env` to the `@playwright/test` version in `frontend/package-lock.json`.

@@ -1,7 +1,6 @@
 {
-  "periodMs": 28800000,
-  "durationMs": 3600000,
-  "announceLeadMs": 21600000,
+  "periodMs": 14400000,
+  "restMs": 600000,
   "rumourRadiusM": 220000,
   "encounterPollMs": 1000,
   "maxParticipants": 8,
@@ -10,10 +9,14 @@
   "rewardSilver": 120,
   "rewardPerExtraSilver": 30,
   "roundsPerPair": 10,
-  "areas": [
-    { "name": "Northern Adriatic", "x": -177600, "z": 788800 },
-    { "name": "Ionian Sea", "x": 153000, "z": -43000 },
-    { "name": "Gulf of Lion", "x": -968000, "z": 448000 },
-    { "name": "Cretan Sea", "x": 875000, "z": -245000 }
+  "haunts": [
+    [
+      { "name": "Northern Adriatic", "x": -177600, "z": 788800 },
+      { "name": "Gulf of Lion", "x": -968000, "z": 448000 }
+    ],
+    [
+      { "name": "Ionian Sea", "x": 153000, "z": -43000 },
+      { "name": "Cretan Sea", "x": 875000, "z": -245000 }
+    ]
   ]
 }

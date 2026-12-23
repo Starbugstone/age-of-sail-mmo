@@ -2,6 +2,7 @@ import { Bone } from '@babylonjs/core/Bones/bone';
 import { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
+import { smooth } from '@aos/contracts';
 import { gait } from './gait';
 
 export const chin = 1.515,
@@ -12,16 +13,12 @@ export const stride = 1.12;
 const turn = Math.PI * 2;
 const idle = { attention: 0, yaw: 0, pitch: 0, offer: 0 };
 
-function ease(t: number) {
-  return t * t * (3 - 2 * t);
-}
-
 /** Foot coordinates relative to the moving hip. One half-cycle in stance, one in swing.
  * The return curve matches horizontal velocity as the sole leaves and meets the paving. */
 function footfall(phase: number) {
   const swing = Math.max(0, 2 * phase - 1);
   const arc = Math.sin(Math.PI * swing) ** 2;
-  const z = stride * (0.25 - phase + ease(swing));
+  const z = stride * (0.25 - phase + smooth(swing));
   const drop = 0.062 - 0.052 * Math.sin(turn * phase) ** 2;
   return legPose(z, drop, 0.104 * arc, (0.46 - 0.65 * swing) * arc);
 }
@@ -127,7 +124,7 @@ export function figureRig(scene: Scene, build: number) {
     // The hip travels a quarter stride, the free foot twice that, the support foot stays put.
     shortStep(t: number, leaving: boolean) {
       const reach = (stride / 4) * t * t;
-      const weight = ease(t);
+      const weight = smooth(t);
       const arc = Math.sin(Math.PI * t) ** 2;
       const drop = 0.022 + 0.04 * weight - 0.012 * arc;
       const sign = leaving ? 1 : -1;
@@ -137,13 +134,13 @@ export function figureRig(scene: Scene, build: number) {
       return reach;
     },
     pivot(t: number) {
-      const yaw = Math.PI * ease(t);
+      const yaw = Math.PI * smooth(t);
       // Two quarter turns, stepping out with the right foot then bringing the left alongside.
       const step = t * 4;
       const arc = Math.sin(Math.PI * step) ** 2;
       const footAt = (s: number, offset: number) => {
         const phase = Math.max(0, Math.min(1, (step % 2) - offset));
-        const heading = (Math.floor(step / 2) + ease(phase)) * (Math.PI / 2);
+        const heading = (Math.floor(step / 2) + smooth(phase)) * (Math.PI / 2);
         // The chord from hip to ankle bisects their headings. Split the yaw equally
         // at thigh and ankle to hold both heel and toe fixed throughout support.
         const half = (heading - yaw) / 2;

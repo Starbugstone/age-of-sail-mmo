@@ -4,6 +4,9 @@ includes:
     - vendor/phpstan/phpstan-doctrine/extension.neon
     - vendor/phpstan/phpstan-doctrine/rules.neon
 
+rules:
+    - App\Tests\PHPStan\CaptainRequestRule
+
 parameters:
     level: 8
     paths:

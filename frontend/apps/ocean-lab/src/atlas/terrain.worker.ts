@@ -1,5 +1,5 @@
 import { coastalDem, type ElevationAt } from './coastalDem';
-import type { Vec2 } from '@aos/contracts';
+import { smooth, type Vec2 } from '@aos/contracts';
 import { PhaseAtlas } from '@aos/ocean/dispersion';
 import { coastalMesh, nearElevation, radius, step } from './coastalMesh';
 import { farTown, type FarTown } from './farTown';
@@ -52,8 +52,7 @@ const berthSurf = (m: number) => {
 /** Moles, moored ships and the holding ground of a port keep the swell out. The open sea is back at `openM`. */
 const roads = { calmM: 420, openM: 1250 };
 const harbourCalm = (m: number) => {
-  const t = Math.min(1, Math.max(0, (roads.openM - m) / (roads.openM - roads.calmM)));
-  return t * t * (3 - 2 * t);
+  return smooth((roads.openM - m) / (roads.openM - roads.calmM));
 };
 
 let dem: ElevationAt | undefined;

@@ -2,7 +2,7 @@
  * Pure mapping from sailing conditions to sound layer levels. Kept separate from Web Audio so the
  * mix can be unit-tested and tuned without a browser. All numbers are tuning defaults.
  */
-import { clamp, type SeaStateId } from '@aos/contracts';
+import { clamp, ramp, type SeaStateId } from '@aos/contracts';
 import { boilLoudness, boilNearness } from './boil';
 import { daylight, insectSong } from './shoreLife';
 
@@ -113,10 +113,7 @@ const SEA_ENERGY: Record<SeaStateId, number> = { calm: 0.15, breeze: 0.35, rough
 /** Share of the rough-sea recording in the sea mix. */
 const ROUGH_MIX: Record<SeaStateId, number> = { calm: 0, breeze: 0.15, rough: 0.6, storm: 1 };
 
-const smoothstep = (lo: number, hi: number, v: number): number => {
-  const t = Number.isFinite(v) ? clamp((v - lo) / (hi - lo), 0, 1) : 0;
-  return t * t * (3 - 2 * t);
-};
+const smoothstep = (lo: number, hi: number, v: number): number => (Number.isFinite(v) ? ramp(lo, hi, v) : 0);
 
 /** The ship's gulls are at their full level this close to the camera and unheard this far off, metres. */
 export const GULL_FULL_AT_M = 60;

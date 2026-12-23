@@ -7,7 +7,7 @@ import { townArt } from './townArt';
 
 const planFor = (id: string) => townPlan(atlas.towns.find((t) => t.id === id)!);
 
-it('keeps every home port within the sailing mesh budget', { timeout: 30000 }, () => {
+it('keeps every home port within the sailing mesh budget', { timeout: 30000, tags: 'slow' }, () => {
   const over = [];
   for (const town of atlas.towns.filter((t) => t.rank === 1)) {
     const plan = townPlan(town);

@@ -1,4 +1,4 @@
-import type { Vec2 } from '@aos/contracts';
+import { smooth, type Vec2 } from '@aos/contracts';
 import overviewUrl from '@shared/data/world/mediterranean/coast.json?url';
 import { noise, type Layer } from './chartInk';
 import type { ChartRelief } from './chartRelief';
@@ -63,8 +63,8 @@ function paperTile() {
       j = floor(y / cell);
     let s = x / cell - i,
       t = y / cell - j;
-    s = s * s * (3 - 2 * s);
-    t = t * t * (3 - 2 * t);
+    s = smooth(s);
+    t = smooth(t);
     const at = (a: number, b: number) => noise((a % n) + salt, (b % n) + salt);
     return (at(i, j) * (1 - s) + at(i + 1, j) * s) * (1 - t) + (at(i, j + 1) * (1 - s) + at(i + 1, j + 1) * s) * t;
   };

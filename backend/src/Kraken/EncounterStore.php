@@ -5,27 +5,40 @@ declare(strict_types=1);
 namespace App\Kraken;
 
 use App\Movement\Json;
+use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\ParameterType;
 
+/** @phpstan-import-type Window from Schedule */
 final class EncounterStore
 {
     public function __construct(private readonly Connection $db)
     {
     }
 
-    public function resolved(int $window): bool
+    /** A beaten Kraken stays under until its rest is over. */
+    public function resting(int $window, int $beatenAfter): bool
     {
-        return (bool) $this->db->fetchOne("SELECT 1 FROM encounter WHERE starts_ms = ? AND resolved_ms IS NOT NULL AND JSON_VALUE(state, '$.result') = 'victory'", [$window]);
+        return (bool) $this->db->fetchOne("SELECT 1 FROM encounter WHERE starts_ms = ? AND resolved_ms > ? AND JSON_VALUE(state, '$.result') = 'victory'", [$window, $beatenAfter]);
     }
 
-    /** The caller holds its actor row. One entry per captain per announced window. */
-    public function closedTo(int $window, int $actor): bool
+    /**
+     * The caller holds its actor row. One entry per captain per stay.
+     *
+     * @param non-empty-list<Window> $windows
+     *
+     * @return list<Window>
+     */
+    public function openTo(array $windows, int $actor, int $beatenAfter): array
     {
-        return (bool) $this->db->fetchOne(
-            "SELECT 1 FROM encounter e LEFT JOIN encounter_participant p ON p.starts_ms = e.starts_ms AND p.actor_id = ?
-             WHERE e.starts_ms = ? AND (p.actor_id IS NOT NULL OR (e.resolved_ms IS NOT NULL AND JSON_VALUE(e.state, '$.result') = 'victory'))",
-            [$actor, $window],
+        $closed = $this->db->fetchFirstColumn(
+            "SELECT e.starts_ms FROM encounter e LEFT JOIN encounter_participant p ON p.starts_ms = e.starts_ms AND p.actor_id = ?
+             WHERE e.starts_ms IN (?) AND (p.actor_id IS NOT NULL OR (e.resolved_ms > ? AND JSON_VALUE(e.state, '$.result') = 'victory'))",
+            [$actor, array_column($windows, 'startsMs'), $beatenAfter],
+            [ParameterType::INTEGER, ArrayParameterType::INTEGER, ParameterType::INTEGER],
         );
+
+        return array_values(array_filter($windows, static fn (array $w): bool => !in_array($w['startsMs'], array_map('intval', $closed), true)));
     }
 
     public function allowsFastPoll(int $captain): bool

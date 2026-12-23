@@ -98,7 +98,7 @@ Group contracts let players help one another even if they log in at different ti
 
 [**Fight the Kraken**](armament.md#fight-the-kraken) gives one practice brig a fixed hunting ground. Its 720 m radius is measured from the first breach. A living ship escapes by crossing the boundary under sail, oars or its remaining momentum. Closing the tab discards the exercise. The [sighting](provenance/kraken.md) is a separate animation viewer.
 
-The encounter runs at the sailing model’s 30 Hz step. Each pass plays a 28-second action at a seeded pace. The first is a slam. A grab and a diving surge follow, then the sequence repeats. A new breach takes a single lead on the ship’s current course while the creature is submerged. The threatened area stays fixed after that. The warning changes from danger to clear as the brig moves. Below or at half strength the Kraken moves faster, adds four damage and shortens each warning by two seconds.
+The encounter runs at the sailing model’s 30 Hz step. Each pass plays a 28-second action at a seeded pace. The first is a slam. A grab and a diving surge follow, then the sequence repeats. A new breach takes a single lead on the ship’s current course while the creature is submerged. The threatened area stays fixed after that. Broken water marks its edge. The renderer leads the arm to the hull on a hit and into open water on a miss, without changing either result. The warning changes from danger to clear as the brig moves. Below or at half strength the Kraken moves faster, adds four damage and shortens each warning by two seconds.
 
 | Attack | Initial warning | Damage before bracing | Threat |
 | --- | ---: | ---: | --- |
@@ -112,7 +112,11 @@ The seed, help pause, example prize, combat clock and orders belong to the isola
 
 ## Online Kraken hunt
 
-Open **M** on the shared sea. A mark gives the hunting ground, hours, capacity and prize. Taverns within 220 km also carry the news. The [schedule](../backend/src/Kraken/Schedule.php) uses the server event seed and an eight-hour UTC slot to choose one of four sites and one of two start hours. The [defaults](../shared/data/pve/kraken-online.json) give six hours of advance notice and an hour to hunt. Victory closes the window early. Check the mark before leaving port.
+Two Kraken are always at sea. Open **M**: a mark over each gives his hunting ground, how long he stays, capacity and prize. The sign in the chart's header shows the one nearest to the ship, and pressing it again goes on to the other. Taverns within 220 km also carry the news.
+
+The [schedule](../backend/src/Kraken/Schedule.php) gives each Kraken his own waters. The first alternates between the Northern Adriatic and the Gulf of Lion, the second between the Ionian and the Cretan Sea. A stay lasts four hours, and the two move two hours apart, so somewhere on the chart one always has at least two hours left. The [defaults](../shared/data/pve/kraken-online.json) hold these numbers and the server event seed decides which waters come first.
+
+A beaten Kraken stays under for ten minutes, then rises again in the same waters for captains who have not fought him during this stay. If both are beaten within ten minutes of each other the chart is briefly empty.
 
 | Site | Example departure | Direct distance | At a steady 12 kn |
 | --- | --- | ---: | ---: |
@@ -123,7 +127,7 @@ Open **M** on the shared sea. A mark gives the hunting ground, hours, capacity a
 
 These reference runs start at the port approach and use the 4.3× sailing scale. Allow extra time for wind and turns. A [regression test](../backend/tests/Unit/Kraken/EncounterTest.php) samples direct routes at intervals of at most 20 m and checks the whole hunting ground against the port, shore and chart-edge limits.
 
-A live, signed-in captain inside the 720 m circle joins at the next sync. The first arrival starts the fight. At capacity, later arrivals are safe until a place opens. The server admits each captain once per window. If all captains withdraw, sink or reach the 12-minute fight limit, other captains can start a fresh attempt while more than 20 seconds remain in the window. Sunk captains keep their seats for the current attempt. Guests, captains ashore and offline voyages never join. Sailing through while a tab is closed incurs no ammunition or hull loss. Joining suspends offline sailing for the fight.
+A live, signed-in captain inside the 720 m circle joins at the next sync. The first arrival starts the fight. At capacity, later arrivals are safe until a place opens. The server admits each captain once per stay. If all captains withdraw, sink or reach the 12-minute fight limit, other captains can start a fresh attempt while more than 20 seconds remain in the stay. The same holds ten minutes after a victory. Sunk captains keep their seats for the current attempt. Guests, captains ashore and offline voyages never join. Sailing through while a tab is closed incurs no ammunition or hull loss. Joining suspends offline sailing for the fight.
 
 ### At the helm
 
@@ -140,11 +144,11 @@ Joining is free. A fired gun uses one round. The first shot that needs a fresh s
 
 Let G be the highest count so far of captains still fighting who have fired at least once. At the next hit each raw damage point removes `182 / (182 + 68 × (G − 1))` from the 182-point health bar. The server carries fractions in millionths. Joining alone changes nothing. A late gunner increases resistance to future hits without restoring health. Departures cannot lower that resistance.
 
-The victory pool in silver is `120 + 30 × (eligible − 1)`. Eligible captains include everyone still fighting or sunk in that attempt, regardless of damage contribution. Withdrawals add nothing. Divide equally, rounding each share **up** to whole silver. Four eligible captains each receive 53 silver, eight receive 42 and twelve receive 38. The extra coins created by rounding are fewer than the number of eligible captains. Other outcomes pay zero. All these amounts and costs are tuning defaults.
+The victory pool in silver is `120 + 30 × (eligible − 1)`. Eligible captains include everyone still fighting or sunk in that attempt, regardless of damage contribution. Withdrawals add nothing. Divide equally, rounding each share **up** to whole silver. Four eligible captains each receive 53 silver, eight receive 42 and twelve receive 38. The extra coins created by rounding are fewer than the number of eligible captains. Other outcomes pay zero. One entry per captain per stay limits a captain to six prizes a day from each Kraken, and the two hunting grounds open at once are always more than 500 km apart. All these amounts and costs are tuning defaults.
 
 ## Request-driven encounter simulation
 
-[Movement sync](movement-sync.md) supplies the announcement and participant snapshot. An active fighter polls once a second in the existing loop. Everyone else keeps the ordinary cadence. A [combat order](api.md#kraken-orders) carries the session epoch, encounter id, participant revision, command id and action. The server checks ownership, live lease, plan, equipment, gun side, range, ammunition, reload and crew availability. Neither a client hit nor a client timestamp is accepted. The browser animates the clock and rig. The helm, warning and orders remain usable while models load.
+[Movement sync](movement-sync.md) supplies the hunting grounds and participant snapshot. An active fighter polls once a second in the existing loop. Everyone else keeps the ordinary cadence. A [combat order](api.md#kraken-orders) carries the session epoch, encounter id, participant revision, command id and action. The server checks ownership, live lease, plan, equipment, gun side, range, ammunition, reload and crew availability. Neither a client hit nor a client timestamp is accepted. The browser animates the clock and rig. The helm, warning and orders remain usable while models load.
 
 The [engine](../backend/src/Kraken/Encounter.php) advances only to due events. A fresh pass targets a surviving ship in turn. The server looks for a clear patch among known ships and clips new courses into the 22 m clearance around a surfaced mantle. A course carrying a ship away remains available. Attack locations are fixed until the next breach. Each participant keeps the accepted plan through the next change, including the predicted first crossing of the ring. A helm change advances the old plan through every due impact first. A grab pins the participant at the impact pose immediately, even when another captain advanced the event. The next owner update copies a stationary `grip` plan to the actor. A later turn or reconnect cannot rewrite a prior blow.
 
@@ -173,7 +177,7 @@ Run the [local harness](../tools/kraken/local.sh) from the repository root with 
 
 The line starts with all guns bearing, ships 34 m apart. In the sailing trial ships start 140 m from the centre, sail in, row and turn for each pass. Both crews use real movement plans and a 4/6/4 battery. Each captain has a separate HTTP session and aims for one poll per second while fighting. The harness checks matching outcomes and shares, one recorded payment per captain and a balanced ledger.
 
-The browser journey covers the announcement, a delayed model download through the first warning, a page reload during combat, two payouts and the chart after victory. The touch check uses Chromium emulation at 390 × 844, 844 × 390, 320 × 568 and 568 × 320. It checks all nine helm and combat buttons for unobstructed touch targets of at least 44 × 44 CSS pixels, with speed and heading clear of the orders.
+The browser journey covers the chart mark, a delayed model download through the first warning, a page reload during combat, two payouts and the chart after victory. The touch check uses Chromium emulation at 390 × 844, 844 × 390, 320 × 568 and 568 × 320. It checks all nine helm and combat buttons for unobstructed touch targets of at least 44 × 44 CSS pixels, with speed and heading clear of the orders.
 
 The initial eight-seat playtest limit is configurable per encounter up to twelve. A 1 Hz fight uses about one sync request per second per combatant plus helm and order requests. Before increasing the deployed cap, check p95 latency, contention, warning time left, server throttling and impact on unrelated sites under approved hosting conditions alongside trading and sailing traffic. Local trials provide no production capacity estimate.
 

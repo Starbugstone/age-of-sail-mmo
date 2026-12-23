@@ -12,20 +12,27 @@ it('rests in a loose raft until it is put up', () => {
 });
 
 it('flies off smoothly, away from the ship, at a speed a gull can make', () => {
+  let fastest = 0,
+    steepest = 0,
+    sharpest = 0;
   for (let i = 0; i < 16; i++) {
     const b = raftBird(91, i, 0, away, createRaftBird());
     let { dx, dz, heightM, headingRad } = b;
     for (let t = 0.05; t < RAFT_GONE_SEC; t += 0.05) {
       raftBird(91, i, t, away, b);
-      expect(Math.hypot(b.dx - dx, b.dz - dz) / 0.05).toBeLessThan(11);
-      expect(Math.abs(b.heightM - heightM)).toBeLessThan(0.16);
-      expect(
+      fastest = Math.max(fastest, Math.hypot(b.dx - dx, b.dz - dz) / 0.05);
+      steepest = Math.max(steepest, Math.abs(b.heightM - heightM));
+      sharpest = Math.max(
+        sharpest,
         Math.abs(Math.atan2(Math.sin(b.headingRad - headingRad), Math.cos(b.headingRad - headingRad))),
-      ).toBeLessThan(0.15);
+      );
       ({ dx, dz, heightM, headingRad } = b);
     }
     // It has gone well clear of where the ship came from, and flies where it points.
     expect(b.dx * Math.sin(away) + b.dz * Math.cos(away)).toBeGreaterThan(4 * FLUSH_RANGE_M);
     expect(b.heightM).toBeGreaterThan(5);
   }
+  expect(fastest).toBeLessThan(11);
+  expect(steepest).toBeLessThan(0.16);
+  expect(sharpest).toBeLessThan(0.15);
 });

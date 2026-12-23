@@ -25,8 +25,8 @@ final class DuelTest extends WebCase
     protected function setUp(): void
     {
         parent::setUp();
-        // One hour before window 62345 in the Gulf of Lion.
-        $this->clock = static::mockTime('@1795532400');
+        // One hour before a Kraken moves into the Gulf of Lion.
+        $this->clock = static::mockTime('@1795546800');
     }
 
     private function now(): int
@@ -494,7 +494,7 @@ final class DuelTest extends WebCase
         $this->clock->sleep(6);
         $time = $this->order($alice, 'fire', $id)['serverTimeMs'];
         // Model a request started before the shot but waiting on a lock until afterwards.
-        $this->clock = static::mockTime('@1795532402');
+        $this->clock = static::mockTime('@1795546802');
         self::assertLessThan($time, $this->now());
         $report = $this->poll($bob);
         self::assertSame($time, $report['serverTimeMs']);
@@ -563,7 +563,7 @@ final class DuelTest extends WebCase
         self::assertSame('disconnected', $this->poll($alice)['duel']['result']);
 
         // Requests started two seconds before the locked result reached the lease boundary.
-        $this->clock = static::mockTime('@1795532448');
+        $this->clock = static::mockTime('@1795546848');
         $this->client->loginUser($bob);
         foreach ([
             ['dock/gn-3174742', []],
@@ -578,7 +578,7 @@ final class DuelTest extends WebCase
             $this->postJson('/api/v1/markets/gn-3174742', ['epoch' => 2, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => $side, 'commandId' => 'late-fishing-order-'.$side]);
             self::assertSame('helm_required', $this->errorCode(), $side);
         }
-        self::assertSame(1795532450000, (int) $this->db()->fetchOne('SELECT lease_until_ms FROM movement_actor WHERE id = ?', [$b]));
+        self::assertSame(1795546850000, (int) $this->db()->fetchOne('SELECT lease_until_ms FROM movement_actor WHERE id = ?', [$b]));
         self::assertNull($this->db()->fetchOne('SELECT cast_ms FROM movement_actor WHERE id = ?', [$b]));
     }
 
@@ -588,7 +588,7 @@ final class DuelTest extends WebCase
         [$alice] = $this->join('Alice');
         $this->clock->sleep(3.125);
         $time = $this->order($alice, 'invite', $b)['serverTimeMs'];
-        $this->clock = static::mockTime('@1795532401');
+        $this->clock = static::mockTime('@1795546801');
         $id = (int) $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE id = ?', [$b]);
         $movement = self::getContainer()->get(\App\Movement\MovementService::class);
         $position = $this->db()->transactional(static fn () => $movement->tollPosition($id, 2));
@@ -611,7 +611,7 @@ final class DuelTest extends WebCase
         $time = $this->order($alice, 'invite', $b)['serverTimeMs'];
         // At request entry the boat is still at rest. By the time the invite is
         // visible the oars have brought it up to trolling speed.
-        $this->clock = static::mockTime('@1795532400');
+        $this->clock = static::mockTime('@1795546800');
         $this->client->loginUser($bob);
         $this->postJson('/api/v1/markets/gn-3174742', ['epoch' => 2, 'commodity' => 'fresh-fish', 'units' => 1, 'side' => 'cast', 'commandId' => 'cast-after-a-signal']);
         self::assertResponseIsSuccessful();
@@ -624,7 +624,7 @@ final class DuelTest extends WebCase
         [$held, $actor, $gunner] = $this->rescue();
         $this->clock->sleep(3.125);
         $time = $this->order($gunner, 'invite', $actor)['serverTimeMs'];
-        $this->clock = static::mockTime('@1795536018');
+        $this->clock = static::mockTime('@1795550418');
         $this->client->loginUser($held);
         $this->postJson(self::API.'join', self::JOIN);
         self::assertResponseIsSuccessful();
@@ -644,7 +644,7 @@ final class DuelTest extends WebCase
     {
         [$held] = $this->rescue();
         $time = (int) $this->db()->fetchOne("SELECT JSON_VALUE(state, '$.lastEventMs') FROM encounter");
-        $this->clock = static::mockTime('@1795536017');
+        $this->clock = static::mockTime('@1795550417');
         self::assertGreaterThan($this->now(), $time);
         $this->client->loginUser($held);
         $this->postJson(self::API.'intent', ['epoch' => 2, 'seq' => 2, 'headingDeg' => 0, 'sails' => 'furled', 'rowing' => true]);
@@ -679,7 +679,7 @@ final class DuelTest extends WebCase
     {
         [$held, $actor] = $this->rescue();
         $time = (int) $this->db()->fetchOne("SELECT JSON_VALUE(state, '$.lastEventMs') FROM encounter");
-        $this->clock = static::mockTime('@1795536017');
+        $this->clock = static::mockTime('@1795550417');
         $this->db()->update('movement_actor', ['lease_until_ms' => $time], ['id' => $actor]);
         $this->client->loginUser($held);
         foreach ([

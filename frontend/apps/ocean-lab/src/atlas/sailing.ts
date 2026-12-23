@@ -474,6 +474,7 @@ export async function sail(
         sampler: ocean.sampler,
         pulses,
         battle: fight?.battle,
+        deck: () => fight?.deck(),
         sun: () => sun,
         quality,
         origin,
@@ -2053,6 +2054,10 @@ export async function sail(
     anchor,
     fish,
     setQuality,
+    /** The level drawn now, which automatic graphics may have lowered. */
+    get quality() {
+      return quality;
+    },
     leaveForSignOut: session?.leaveForSignOut,
     trim: (amount: number) => sails(adjacentSailPlan(helm.sails, amount)),
     steer(value: number) {

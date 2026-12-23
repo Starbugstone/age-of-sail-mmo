@@ -689,7 +689,7 @@ final class MarketService
             $this->updateLoad($result['state'], $now);
         }
         foreach ($effects->cargoDeltas['hold'] ?? [] as $id => $delta) {
-            $this->captains->setCost($state->id, 'hold', $id, CostBasis::after($costs['hold'][$id] ?? null, $state->hold[$id], $delta));
+            $this->captains->setCost($state->id, 'hold', $id, CostBasis::after($costs['hold'][$id] ?? null, $state->hold[$id] ?? 0, $delta));
         }
 
         return $result['receipt'];

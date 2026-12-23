@@ -1,3 +1,5 @@
+import { smooth } from '@aos/contracts';
+
 /** Elevation below which the opaque sea covers the seabed. The water material
  * still reads the complete height field for wave travel, shoals and surf. */
 export const lowestVisibleBedM = -4;
@@ -28,8 +30,7 @@ if(rangeMask.x>0. || rangeMask.y<1.){
 }`;
 
 export function fadeIn(distance: number, end: number) {
-  const u = Math.min(1, Math.max(0, (distance / end - 0.8) * 5));
-  return u * u * (3 - 2 * u);
+  return smooth((distance / end - 0.8) * 5);
 }
 
 /** Individual, repeatable retirement distances break up rows of vegetation.

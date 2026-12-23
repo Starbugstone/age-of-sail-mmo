@@ -2,7 +2,7 @@
 
 Things that happen to a captain, decisions that stay made, and places worth the detour. A drifting boat, a rival's sealed offer, a light that should be dark. Stories work alone and on the shared sea with the same rules, and an existing captain may begin at once.
 
-- **Encounters.** 17 situations can turn up, nine at sea and eight on a quay. Each has two to four choices whose stakes are written on them. Many bring somebody back days later.
+- **Encounters.** 17 situations can turn up, nine at sea and eight on a quay. Each has two to four choices, and [each says what it costs and brings](#what-a-page-says). Many bring somebody back days later. They touch one captain only, and the page says so.
 - **Three arcs** of five steps start in a town and end one of two ways: _The Night of Covered Lamps_ (Barcelona), _The Island That Came to Look_ (Palermo) and _The Paper Island_ (Rhodes).
 - **Sights.** All 70 places of note and 32 landmarks have something to say to a ship that stops. Eleven coasts reward a captain who has stopped at every one.
 - **The ship.** Stories and coasts leave figureheads, sail emblems, lantern glass, hull trim, pennants and names. They are worn, never sold.
@@ -24,6 +24,29 @@ Text is data, in [`shared/data/captain/stories/`](../shared/data/captain/stories
 An encounter marked `pool` turns up by itself where its `when` allows. Any other is reached from a choice. A choice may ask a price (`pays`), a good aboard, an earlier choice or an officer (`needs`). A choice that needs an [officer](ships-company.md) is shown either way, and says who is missing or waiting to be paid. No tale needs one: every page keeps at least two choices without, and every ending can be reached alone. Eight sights name an officer and a town where they drink. Its `ends` are drawn by weight. An end can pay, move the fleet's standing, change how a town greets the captain, give an ornament, and name the encounter that follows: where, after how many hours, and what happens when nobody comes.
 
 [`storyRules.test.ts`](../frontend/apps/ocean-lab/src/atlas/story/storyRules.test.ts) walks every branch of every encounter to its end. It refuses an unknown name, a dead end, an ornament nobody can earn, and a sum above the budget.
+
+## What a page says
+
+A captain should know at a glance who asks for what, and what each answer does. Every page therefore has the same parts in the same order.
+
+| Part | Says | Comes from |
+| --- | --- | --- |
+| Title, `who`, `ask`, `brief` | What it is, who stands there, what they want, and one or two plain sentences of why | Written |
+| Each choice | Its name, and in one sentence what it means for the people in the story (`stake`) | Written |
+| **You pay**, **It brings**, **Later**, **Then** | The price, the gains, who returns where and when, and how long no other story comes | Worked out |
+| **50% chance** | One line for each way it may fall, with everything that comes together | Worked out |
+| Why a choice is closed | "You are short of 2 olive oil", "You have no surgeon aboard." | Worked out, or `needs.missing` |
+| **Whom it touches**, **If you decide later** | That no town and no other player is affected; how long they wait, and what a late promise costs | Worked out |
+| After the choice | What happened (`brief` of the end), a list of every change and where to see it, and what comes next (`then.task`) | Both |
+
+[`outlook.ts`](../frontend/apps/ocean-lab/src/atlas/story/outlook.ts) works out every number, chance and time from the same data that decides them, so a page cannot promise what the rules do not do. The longer account in `text` stays behind **Read the full account**. The Stories page of the log lists open promises first, and keeps each choice with what it brought.
+
+How to write one:
+
+- Titles, asks and choices use common words. Give a title that says what happens, not a riddle.
+- `ask` has at most 120 characters, `brief` 150 and `stake` 90, in sentences of at most 19 words. A test refuses more.
+- Write no number, price, chance or reward by hand. Do not hint at an effect that the lines below the choice do not show.
+- Times are real hours and days, and are called so.
 
 ## Rules
 

@@ -47,28 +47,35 @@ final class EncounterTest extends TestCase
         return new Plan($id, 'sea:mediterranean', 1, 1, $this->t, new Pose($x, 0, $heading, $speed), [new Leg(30000, 0, $speed, 1, 4.3)], $this->t + 30000, 'open', ['rev' => 1, 'fromDeg' => 90, 'kn' => 13, 'sea' => 'breeze'], Intent::hold($heading));
     }
 
-    public function testSeededScheduleNeverShowsTwoWindowsOrSchedulesAnUnsafeArea(): void
+    public function testBothKrakenAreAlwaysSomewhereSafeAndMoveOnWhenTheirStayEnds(): void
     {
         $copy = new Schedule(self::DATA);
         $waters = new ChallengeWaters(self::DATA, new MovementData(self::DATA), new ArrayAdapter());
-        $seen = [];
-        for ($slot = 62500; $slot < 62550; ++$slot) {
-            $w = $this->rules->window($slot);
-            $seen[$w['name']] = true;
-            self::assertSame($w, $copy->visible($w['announcedMs']));
-            self::assertSame($w, $copy->visible($w['startsMs']));
-            self::assertSame($w, $copy->visible($w['endsMs'] - 1));
-            self::assertNotSame($w, $copy->visible($w['announcedMs'] - 1));
-            self::assertNotSame($w, $copy->visible($w['endsMs']));
-            self::assertSame(21600000, $w['startsMs'] - $w['announcedMs']);
-            self::assertLessThanOrEqual($this->rules->window($slot + 1)['announcedMs'], $w['endsMs']);
-            self::assertStringContainsString('Kraken', (string) $copy->rumour($w['x'], $w['z'], $w['announcedMs']));
-            self::assertNull($copy->rumour($w['x'] + 220001, $w['z'], $w['announcedMs']));
-            foreach ([0, M_PI_2, M_PI, -M_PI_2] as $h) {
-                self::assertTrue($waters->allows(new Pose($w['x'] + $w['radiusM'] * sin($h), $w['z'] + $w['radiusM'] * cos($h), 0, 0)));
+        $seen = $ids = [];
+        for ($slot = 62500; $slot < 62504; ++$slot) {
+            foreach ([0, 1] as $kraken) {
+                $w = $this->rules->window($slot, $kraken);
+                $seen[$w['name']] = true;
+                $ids[$w['startsMs']] = true;
+                foreach ([$w['startsMs'], $w['endsMs'] - 1] as $at) {
+                    $open = $copy->open($at);
+                    self::assertCount(2, $open);
+                    self::assertSame($w, $open[$kraken]);
+                    self::assertGreaterThan(500000, hypot($open[0]['x'] - $open[1]['x'], $open[0]['z'] - $open[1]['z']));
+                }
+                $next = $copy->open($w['endsMs'])[$kraken];
+                self::assertSame($w['endsMs'], $next['startsMs']);
+                self::assertNotSame($w['name'], $next['name']);
+                self::assertSame($w, $copy->near($w['x'], $w['z'], $w['startsMs']));
+                self::assertNull($copy->near($w['x'] + 220001, $w['z'], $w['startsMs']));
+                self::assertStringContainsString($w['name'].' until '.gmdate('H:i', intdiv($w['endsMs'], 1000)), Schedule::rumour($w));
+                foreach ([0, M_PI_2, M_PI, -M_PI_2] as $h) {
+                    self::assertTrue($waters->allows(new Pose($w['x'] + $w['radiusM'] * sin($h), $w['z'] + $w['radiusM'] * cos($h), 0, 0)));
+                }
             }
         }
-        self::assertCount(count($this->rules->rules['areas']), $seen);
+        self::assertCount(8, $ids, 'A stay is identified by its start.');
+        self::assertCount(count(array_merge(...$this->rules->rules['haunts'])), $seen);
     }
 
     public function testEachHuntHasAnOpenEscapeRingAndAShortApproachFromANearbyTavern(): void
@@ -85,7 +92,7 @@ final class EncounterTest extends TestCase
         $radius = $this->rules->fight['escapeRadiusM'];
         $shore = $radius + Json::float($limits['challengeMinShoreM']);
         $towns = $map->region()['settlements'];
-        foreach ($this->rules->rules['areas'] as ['name' => $name, 'x' => $x, 'z' => $z]) {
+        foreach (array_merge(...$this->rules->rules['haunts']) as ['name' => $name, 'x' => $x, 'z' => $z]) {
             self::assertNull($coast->check($x, $z), $name);
             self::assertGreaterThan($radius, $coast->edgeRoom($x, $z), $name);
             self::assertGreaterThan($shore, $coast->clearance($x, $z, $shore + 1), $name);
