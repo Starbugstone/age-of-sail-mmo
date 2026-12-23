@@ -83,10 +83,35 @@ const sharedEasing = {
   },
 };
 
+/**
+ * Server addresses belong to the request helper. Written anywhere else they reach the demo, which has
+ * no server, and bring another copy of the request code (PR #82 merged six).
+ */
+const apiPathOwner = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Keep /api/ addresses in the request helpers.' },
+    schema: [],
+    messages: {
+      path: "Call the server through apiRequest() in src/apiRequest.ts, which keeps '{{path}}' out of the demo.",
+    },
+  },
+  create(context) {
+    const check = (node, text) => {
+      if (/^\/api(\/|$)/.test(text)) context.report({ node, messageId: 'path', data: { path: text } });
+    };
+    return {
+      Literal: (node) => check(node, typeof node.value === 'string' ? node.value : ''),
+      TemplateLiteral: (node) => check(node, node.quasis[0].value.raw),
+    };
+  },
+};
+
 export default {
   meta: { name: 'aos' },
   rules: {
     'no-cross-package-relative': noCrossPackageRelative,
     'shared-easing': sharedEasing,
+    'api-path-owner': apiPathOwner,
   },
 };

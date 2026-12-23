@@ -167,6 +167,12 @@ export default defineConfig([
     ignores: ['**/*.test.ts', 'packages/contracts/src/math.ts', 'packages/{net-sync,game-api}/**'],
     rules: { 'aos/shared-easing': 'error' },
   },
+  {
+    files: ['apps/*/src/**/*.{ts,vue}'],
+    // The request helper, and the sign-in that only the online build loads (src/mode.ts).
+    ignores: ['**/*.test.ts', 'apps/ocean-lab/src/apiRequest.ts', 'apps/ocean-lab/src/account/guestSea.ts'],
+    rules: { 'aos/api-path-owner': 'error' },
+  },
 
   // Tests may use the runner's globals and loose typing for fixtures.
   {
