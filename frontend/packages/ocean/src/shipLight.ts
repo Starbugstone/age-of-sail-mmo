@@ -15,6 +15,19 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
   mirror.clearColor = new Color4(0, 0, 0, 0);
   mirror.renderList = meshes.slice();
   mirror.renderParticles = false;
+  // Babylon draws an explicit list whole. The mirrored view is set by now, so this frame's camera decides.
+  let coast: readonly AbstractMesh[] = [];
+  const drawn: AbstractMesh[] = [];
+  mirror.getCustomRenderList = () => {
+    drawn.length = 0;
+    drawn.push(...meshes);
+    for (const mesh of coast) {
+      if (mesh.isDisposed()) continue;
+      mesh.computeWorldMatrix();
+      if (mesh.isInFrustum(scene.frustumPlanes)) drawn.push(mesh);
+    }
+    return drawn;
+  };
   scene.customRenderTargets.push(mirror);
 
   key.shadowFrustumSize = 68;
@@ -37,7 +50,8 @@ export function createShipLight(root: TransformNode, key: DirectionalLight, wate
   water.setTexture('shipMirror', mirror);
   water.setDefine('SHIP_LIGHT', true);
   return {
-    setCoast(coast: readonly AbstractMesh[]) {
+    setCoast(next: readonly AbstractMesh[]) {
+      coast = next;
       mirror.renderList = [...meshes, ...coast];
     },
     update() {

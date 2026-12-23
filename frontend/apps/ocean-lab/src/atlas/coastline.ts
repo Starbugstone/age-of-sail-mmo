@@ -1,5 +1,5 @@
 import { coastalAir, coastalMaterials } from './coastalMaterial';
-import { paintFacades, type TownLight } from './facadeMaterial';
+import { paintFacades, setFacadeQuality, type TownLight } from './facadeMaterial';
 import { scatter } from './coastalScatter';
 import { townLife } from './townLifeMaterial';
 import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.worker';
@@ -92,7 +92,13 @@ export function createCoastline(
     const batches: { mesh: Mesh; quads: CoastTile['town']['blocks'][number]['data']['quads'] }[] = [];
     for (const { near, data } of town.blocks) {
       const mesh = add(near ? 'Town quarter' : 'Distant quarter', data);
-      if (near) mirrored.push(mesh);
+      if (near) {
+        // The water is too broken to show more than the Low town. No camera draws this copy.
+        const reflection = mesh.clone('Town quarter in the water', land);
+        reflection.layerMask = 0;
+        reflection.subMeshes[0]!.indexCount = data.quads[0]! * 6;
+        mirrored.push(reflection);
+      }
       batches.push({ mesh, quads: data.quads });
       yield;
     }
@@ -250,6 +256,7 @@ export function createCoastline(
     setQuality(q: QualityPreset) {
       quality = q;
       materials.setQuality(q);
+      setFacadeQuality(scene, q);
       setScatter?.(q);
       setDensity?.(q);
     },
