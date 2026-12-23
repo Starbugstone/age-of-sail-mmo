@@ -138,11 +138,12 @@ describe('SyncParts', () => {
       const sent = { body: encode(answer, have), whole: answer, have };
       const luck = random();
       if (luck < 0.15) continue; // Lost: the tab still holds what it held.
-      if (luck < 0.3) late.push(sent);
-      else late.unshift(sent);
-      // Any waiting answer may arrive now, in any order.
-      const next = random() < 0.8 ? late.shift() : late.pop();
-      if (!next) continue;
+      if (luck < 0.3) {
+        late.push(sent);
+        continue;
+      }
+      // Now and then an answer that was given up on arrives instead of the new one.
+      const next = (random() < 0.2 && late.splice(Math.floor(random() * late.length), 1)[0]) || sent;
       const merged = parts.merge(next.body, next.have);
       if (merged === null) missed += 1;
       else {
@@ -151,7 +152,7 @@ describe('SyncParts', () => {
       }
     }
     expect(whole).toBeGreaterThan(1500);
-    expect(missed).toBeGreaterThan(0);
+    expect(missed).toBeGreaterThan(50);
   });
 });
 

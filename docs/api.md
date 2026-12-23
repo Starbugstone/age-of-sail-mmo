@@ -245,6 +245,14 @@ Transactions, lock order, ledger invariants and failure cases: [backend README](
 - **`POST {commandId, commodity, units, epoch, minTotal}`** sells, with exactly these five fields. `minTotal` is the least the sale may earn. The receipt is `{outpostId, outpostName, commodity, units, epoch, minTotal, total, stockAfter, kind: "outpost", commandId, appliedAtMs, revision, purseMinor}`. The same `commandId` returns the same receipt.
 - **Errors**: 401 `unauthenticated`, 403 `account_suspended`, 404 `outpost_unknown`; 409 `outpost_closed`, `not_wanted`, `helm_required`, `not_lying_off` (more than 475 m off, anchored, sails set, oars out or moving), `not_aboard` and `store_full` (both with `available`), `price_changed` (with `units`, `total` and `minTotal`), `idempotency_conflict`; 422 `invalid_order`, `unknown_goods`; 429 and 503 `busy`.
 
+### Unchanged answers
+
+Every successful JSON `GET` under `/api/` carries an `ETag`, a digest of the finished answer with the server time left out, and `X-Server-Time` when the answer has a `serverTimeMs`. A request with that tag in `If-None-Match` gets an empty 304 when the answer is still the same. The tag is compared after the session, captain and rate checks, so it saves transfer and never opens a read. A `-gzip` or `-br` suffix added by Apache's compression is accepted.
+
+Answers remain `no-store`. [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) keeps the last 24 in the tab's memory, forgets them on a 401, and puts the time of a 304 in place of the old one wherever it appears. All JSON calls of the game outside the movement sync and the account pages go through that file. Two views that read the same path at once share one request, but not across an order.
+
+A refusal thrown by the game rules (`CaptainRefusal`, `MarketRefusal`, `MovementException`, `ChartPinRefusal`) becomes its JSON error in `ApiExceptionListener`, for every controller.
+
 ### Market moves
 
 The following endpoints require a signed-in account. Guests receive 401.
@@ -289,7 +297,8 @@ The online build ([online mode](client.md#online-mode)) plays the Mediterranean 
 
 - `GET /api/v1/auth/session` decides the first screen. Its `guestPlay` is read as on only when it is `true`; a failed check is Harbour closed, never a guest voyage. Sign-in, registration, password reset and sign-out go through `@aos/game-api`.
 - A signed-in captain joins `/api/v1/movement` and trades through `/api/v1/markets/{port}`. The client keeps no copy of the purse or hold; a 401 from the market opens the sign-in dialog over the running scene.
-- A signed-in captain's game reads [market moves](#market-moves) once with `?away=1` when it opens, then about every 60 seconds while the tab is visible (`frontend/apps/ocean-lab/src/atlas/marketMoves.ts`). A failed read keeps the last feed and tries again at the next refresh.
+- A signed-in captain's game reads [market moves](#market-moves) once with `?away=1` when it opens and again when the player opens the moves, never on a timer (`frontend/apps/ocean-lab/src/atlas/marketMoves.ts`): the list is always empty, and a minute poll for it was the second most frequent call.
+- An open market reads its board every minute and the [trade leads](#trade-leads) only when the board changed.
 - A guest calls no captain or market endpoint: the voyage runs the solo market rules in the page and is never sent to the server or imported into an account on registration. It calls only `POST /api/v1/auth/guest` and the [movement routes](movement-sync.md#guests), so its ship is seen on the shared sea.
 - Signed-in play reads the outfit through `/api/v1/captain` and commissions or updates the captain on save. The client sends no `X-Rules-Version` header.
 
