@@ -1013,16 +1013,18 @@ onBeforeUnmount(() => {
     >
       <template #goal>
         <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog()" />
-        <CrisisCall
-          v-if="crisisPage && crisisHere && crisisTown"
-          :page="crisisPage"
-          :town="crisisTown.name"
-          :solo="!services"
-          :now-ms="crisisNow"
-          here
-          @open="crisisOpen = true"
-        />
-        <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
+        <div class="notices">
+          <CrisisCall
+            v-if="crisisPage && crisisHere && crisisTown"
+            :page="crisisPage"
+            :town="crisisTown.name"
+            :solo="!services"
+            :now-ms="crisisNow"
+            here
+            @open="crisisOpen = true"
+          />
+          <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
+        </div>
       </template>
       <template #table>
         <TavernTable :company="company" :port="ashore.town.id" @talk="openLog('Wardroom', $event)" />
@@ -1685,6 +1687,17 @@ onBeforeUnmount(() => {
   position: static;
   min-height: 44px;
   padding-inline: 1.2em;
+}
+/* A phone held sideways has room beside a notice, not below it. */
+@media (max-height: 480px) {
+  .notices {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+  .notices > * {
+    margin-inline: 0;
+  }
 }
 .berth {
   display: flex;
