@@ -88,6 +88,7 @@
         }
     },
     "require-dev": {
+        "brianium/paratest": "^7.20",
         "dama/doctrine-test-bundle": "^8.8",
         "friendsofphp/php-cs-fixer": "^3.95",
         "phpstan/phpstan": "^2.4",

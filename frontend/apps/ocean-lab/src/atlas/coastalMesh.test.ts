@@ -69,27 +69,34 @@ it('matches the ocean shader on both sides of each 8 m SW–NE diagonal', () => 
   }
 });
 
-it('keeps cliff height and grove pigment fixed at shared Amalfi posts when the patch moves', () => {
-  const read = (file: string) => gunzipSync(readFileSync(new URL(file, import.meta.url)));
-  const bytes = read('../../../../../shared/data/world/mediterranean/shore.bin');
-  const sea = new Coast(new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
-  const grid = read('./elevation.bin');
-  const dem = sampler(new Map([[49014, decodeTile(read('../../public/assets/world/relief/N40E014.bin'))]]));
-  const { east, north, post } = coastalMesh();
-  const first = relief({ x: -41984, z: 289792 }, sea, grid, dem);
-  const next = relief({ x: -41472, z: 290304 }, sea, grid, dem);
-  let checked = 0,
-    moved = 0;
-  for (let i = 0; i < east.length; i++) {
-    if (first.positions[3 * i + 1]! < 65) continue;
-    const x = east[i]! - 512,
-      z = north[i]! - 512;
-    const j = post(x, z);
-    if (east[j] !== x || north[j] !== z) continue;
-    checked++;
-    if (first.positions[3 * i + 1] !== next.positions[3 * j + 1] || first.colors[4 * i + 1] !== next.colors[4 * j + 1])
-      moved++;
-  }
-  expect(checked).toBeGreaterThan(1000);
-  expect(moved).toBe(0);
-}, 20000);
+it(
+  'keeps cliff height and grove pigment fixed at shared Amalfi posts when the patch moves',
+  { timeout: 20000, tags: 'slow' },
+  () => {
+    const read = (file: string) => gunzipSync(readFileSync(new URL(file, import.meta.url)));
+    const bytes = read('../../../../../shared/data/world/mediterranean/shore.bin');
+    const sea = new Coast(new Int32Array(bytes.buffer, bytes.byteOffset, bytes.byteLength / 4));
+    const grid = read('./elevation.bin');
+    const dem = sampler(new Map([[49014, decodeTile(read('../../public/assets/world/relief/N40E014.bin'))]]));
+    const { east, north, post } = coastalMesh();
+    const first = relief({ x: -41984, z: 289792 }, sea, grid, dem);
+    const next = relief({ x: -41472, z: 290304 }, sea, grid, dem);
+    let checked = 0,
+      moved = 0;
+    for (let i = 0; i < east.length; i++) {
+      if (first.positions[3 * i + 1]! < 65) continue;
+      const x = east[i]! - 512,
+        z = north[i]! - 512;
+      const j = post(x, z);
+      if (east[j] !== x || north[j] !== z) continue;
+      checked++;
+      if (
+        first.positions[3 * i + 1] !== next.positions[3 * j + 1] ||
+        first.colors[4 * i + 1] !== next.colors[4 * j + 1]
+      )
+        moved++;
+    }
+    expect(checked).toBeGreaterThan(1000);
+    expect(moved).toBe(0);
+  },
+);

@@ -54,6 +54,8 @@ describe('the ship’s company of birds', () => {
       const spec = flightSpec(id)!;
       let worst = 0,
         fastest = 0,
+        steepest = 0,
+        lowest = Infinity,
         checked = 0;
       for (let step = 0; step <= 6; step++)
         for (const turn of [0, 0.03, -0.08, 0.2]) {
@@ -80,12 +82,14 @@ describe('the ship’s company of birds', () => {
               if (speed < 1) continue;
               worst = Math.max(worst, Math.abs(deg(wrap(Math.atan2(vx, vz) - company.headingRad(i)))));
               checked++;
-              expect(Math.abs(company.roll(i))).toBeLessThan(1.2);
-              expect(company.heightM(i)).toBeGreaterThan(0.5);
+              steepest = Math.max(steepest, Math.abs(company.roll(i)));
+              lowest = Math.min(lowest, company.heightM(i));
             }
           }
         }
       expect(checked).toBeGreaterThan(30_000);
+      expect(steepest).toBeLessThan(1.2);
+      expect(lowest).toBeGreaterThan(0.5);
       // The body is within a few degrees of the path (the brief allows 20°).
       expect(worst).toBeLessThan(5);
       // Positions are 32-bit floats: the finite difference is good to a centimetre a second.
@@ -101,6 +105,9 @@ describe('the ship’s company of birds', () => {
     company.step(0, ship.x, ship.z, ship.heading);
     const turned = new Float64Array(6);
     let before = Array.from({ length: 6 }, (_, i) => company.headingRad(i));
+    let nearest = Infinity,
+      farthest = 0,
+      left = 0;
     for (let frame = 1; frame <= 90 / DT; frame++) {
       ship.advance(DT);
       company.step(frame * DT, ship.x, ship.z, ship.heading);
@@ -108,13 +115,16 @@ describe('the ship’s company of birds', () => {
       for (let i = 0; i < 6; i++) {
         // Round the spot she started from (0, 0), not round the ship, who has moved 72 m by the end.
         const fromSpot = Math.hypot(company.x(i), company.z(i));
-        expect(fromSpot).toBeGreaterThan(COMPANY.wheelRadiusM[0]! - 14);
-        expect(fromSpot).toBeLessThan(COMPANY.wheelRadiusM[1]! + 14);
-        expect(company.away(i)).toBe(false);
+        nearest = Math.min(nearest, fromSpot);
+        farthest = Math.max(farthest, fromSpot);
+        if (company.away(i)) left++;
         turned[i] = turned[i]! + wrap(company.headingRad(i) - before[i]!);
       }
       before = Array.from({ length: 6 }, (_, i) => company.headingRad(i));
     }
+    expect(nearest).toBeGreaterThan(COMPANY.wheelRadiusM[0]! - 14);
+    expect(farthest).toBeLessThan(COMPANY.wheelRadiusM[1]! + 14);
+    expect(left).toBe(0);
     // Each has gone right round, more than once.
     for (let i = 0; i < 6; i++) expect(Math.abs(turned[i]!)).toBeGreaterThan(TAU);
   });
@@ -129,6 +139,8 @@ describe('the ship’s company of birds', () => {
     let astern = 0,
       withHer = 0,
       seen = 0,
+      left = 0,
+      farthest = 0,
       widest = 0;
     for (let frame = 1; frame <= 120 / DT; frame++) {
       ship.advance(DT);
@@ -136,18 +148,20 @@ describe('the ship’s company of birds', () => {
       if (frame * DT < 20) continue;
       expect(company.following).toBe(true);
       for (let i = 0; i < 6; i++) {
-        expect(company.away(i)).toBe(false);
+        if (company.away(i)) left++;
         const dx = company.x(i) - ship.x,
           dz = company.z(i) - ship.z;
         const along = dx * Math.sin(ship.heading) + dz * Math.cos(ship.heading);
         const across = dx * Math.cos(ship.heading) - dz * Math.sin(ship.heading);
-        expect(Math.hypot(dx, dz)).toBeLessThan(200);
+        farthest = Math.max(farthest, Math.hypot(dx, dz));
         widest = Math.max(widest, Math.abs(across));
         seen++;
         if (along < 0) astern++;
         if (Math.abs(wrap(company.headingRad(i) - ship.heading)) < Math.PI / 3) withHer++;
       }
     }
+    expect(left).toBe(0);
+    expect(farthest).toBeLessThan(200);
     expect(astern / seen).toBeGreaterThan(0.9);
     expect(withHer / seen).toBeGreaterThan(0.75);
     // They weave across the wake and peel off wide, not hold a line.
@@ -308,7 +322,13 @@ describe('the ship’s company and flying fish as motion poses them', () => {
   it('flying fish: each glides straight through the world, nose along its path, at a fish’s speed, whatever the ship does', () => {
     const glide = createFishGlide(),
       next = createFishGlide();
-    let checked = 0;
+    let checked = 0,
+      fastest = 0,
+      slowest = Infinity,
+      askew = 0,
+      highest = 0,
+      lowest = Infinity,
+      wrongNose = 0;
     for (let burst = 0; burst < 40; burst++)
       for (let i = 0; i < 5; i++)
         for (let t = 0; t < 4; t += DT) {
@@ -317,17 +337,23 @@ describe('the ship’s company and flying fish as motion poses them', () => {
           if (!glide.out || !next.out) continue;
           const vx = (next.dx - glide.dx) / DT,
             vz = (next.dz - glide.dz) / DT;
-          expect(Math.hypot(vx, vz)).toBeLessThanOrEqual(FLYING_FISH_MAX_MS + 1e-6);
-          expect(Math.hypot(vx, vz)).toBeGreaterThan(8);
-          expect(Math.abs(deg(wrap(Math.atan2(vx, vz) - glide.headingRad)))).toBeLessThan(0.01);
-          expect(glide.lift).toBeGreaterThanOrEqual(0);
-          expect(glide.lift).toBeLessThan(1.5);
+          fastest = Math.max(fastest, Math.hypot(vx, vz));
+          slowest = Math.min(slowest, Math.hypot(vx, vz));
+          askew = Math.max(askew, Math.abs(deg(wrap(Math.atan2(vx, vz) - glide.headingRad))));
+          lowest = Math.min(lowest, glide.lift);
+          highest = Math.max(highest, glide.lift);
           // The nose is up while it climbs and down as it comes back to the water.
-          if (next.lift > glide.lift + 0.01) expect(glide.pitch).toBeGreaterThan(0);
-          if (next.lift < glide.lift - 0.01) expect(glide.pitch).toBeLessThan(0);
+          if (next.lift > glide.lift + 0.01 && !(glide.pitch > 0)) wrongNose++;
+          if (next.lift < glide.lift - 0.01 && !(glide.pitch < 0)) wrongNose++;
           checked++;
         }
     expect(checked).toBeGreaterThan(10_000);
+    expect(fastest).toBeLessThanOrEqual(FLYING_FISH_MAX_MS + 1e-6);
+    expect(slowest).toBeGreaterThan(8);
+    expect(askew).toBeLessThan(0.01);
+    expect(lowest).toBeGreaterThanOrEqual(0);
+    expect(highest).toBeLessThan(1.5);
+    expect(wrongNose).toBe(0);
     // Every fish is back in the water before the 4 s window closes.
     for (let burst = 0; burst < 40; burst++)
       for (let i = 0; i < 5; i++) expect(flyingFishGlide(burst, i, 3.96, 0, glide).out).toBe(false);
