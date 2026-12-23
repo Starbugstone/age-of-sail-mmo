@@ -79,6 +79,8 @@ type TackleSound = DeckSound | 'net-splash' | 'net-haul';
 export interface SeaAudio {
   /** Must be called from a user gesture (browser autoplay policy). Safe to call repeatedly. */
   start(): void;
+  /** Stops the mixer while nobody can hear or see the game, and starts it again. Saves a phone's battery. */
+  rest(resting: boolean): void;
   /** A shared voyage has approached a hunt. Fetch just the missing Kraken
    * recordings, without starting or unmuting the mixer. Safe to repeat. */
   primeKraken(): void;
@@ -675,6 +677,10 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         // A denied gesture leaves the speaker available for a retry.
         void ctx.resume().catch(() => {});
       }
+    },
+    rest(resting) {
+      if (!ctx || ctx.state === 'closed') return;
+      void (resting ? ctx.suspend() : ctx.resume()).catch(() => {});
     },
     primeKraken() {
       if (disposed || sounds === manifest || options.assetBaseUrl === undefined) return;

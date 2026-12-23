@@ -1273,6 +1273,7 @@ export async function sail(
     }
   }
   window.addEventListener('pagehide', save, { signal: listeners.signal });
+  document.addEventListener('visibilitychange', () => audio.rest(document.hidden), { signal: listeners.signal });
   window.addEventListener(
     'resize',
     () => {

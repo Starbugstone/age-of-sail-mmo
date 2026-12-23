@@ -78,21 +78,22 @@ let tint: Shading | undefined;
 let dry: ((p: Vec2) => boolean) | undefined;
 /** Whether the overview grid has land there. It is too coarse to tell one side of a quay from the other. */
 export const onDryLand = (p: Vec2) => !!dry?.(p);
-/** `pause` lets a frame through before each half of the shading, when the chart is not open yet. */
+/** `pause` lets a frame through between strips of the shading, when the chart is not open yet. */
 export async function prepareChart(pause?: () => Promise<void>) {
   if (tint) return;
   const [grid] = await Promise.all([loadGrid(), loadOverview()]);
   dry = ({ x, z }) => elevation(grid, x, z) > 0;
   const width = 1320,
     height = 540;
-  function layer(dry: boolean) {
+  async function layer(dry: boolean) {
     const canvas = document.createElement('canvas');
     canvas.width = width;
     canvas.height = height;
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
     const buffer = ctx.createImageData(width, height);
     const channel = (k: number) => (grid[k]! > 160 ? 0 : grid[k]!);
-    for (let y = 0; y < height; y++)
+    for (let y = 0; y < height; y++) {
+      if (y % 60 === 0) await pause?.();
       for (let x = 0; x < width; x++) {
         const n = (1079 - 2 * y) * 2641 + 2 * x + 1;
         const i = 4 * (y * width + x);
@@ -113,13 +114,12 @@ export async function prepareChart(pause?: () => Promise<void>) {
         }
         buffer.data[i + 3] = 255;
       }
+    }
     ctx.putImageData(buffer, 0, 0);
     return canvas;
   }
-  await pause?.();
-  const land = layer(true);
-  await pause?.();
-  tint ??= { land, water: layer(false) };
+  const land = await layer(true);
+  tint ??= { land, water: await layer(false) };
 }
 
 export function draw(

@@ -157,9 +157,33 @@ Press **F3**, select **Download profile JSON** and inspect [`gpu.renderer`, `gpu
 
 Dated frame-time windows and GPU timer results are in [rendering reviews and measurements](rendering-measurements.md).
 
+## Loading
+
+The page shows a plain loading note from `index.html` itself, then the helm, then the sea. [`vite.config.ts`](../frontend/apps/ocean-lab/vite.config.ts) names one file for each stage and `index.html` asks for all of them at once, with the coastline, the brig and her crew.
+
+| File | Holds | Fetched |
+| --- | --- | --- |
+| `index` | Vue, the front door or the demo start | First |
+| `helm`, `shared` | The interface. It never imports the engine, so it appears before the engine has loaded | With the page |
+| `engine` | Babylon and the shader modules of [`shaders.ts`](../frontend/apps/ocean-lab/src/atlas/shaders.ts), which it would otherwise fetch a few at a time | With the page |
+| `voyage`, `charts` | The sailing scene, and the ports and lanes it reads | With the page |
+| Chart, town visits, market dialogs | [`later.ts`](../frontend/apps/ocean-lab/src/atlas/later.ts) | One at a time, in idle time after the helm is ready |
+
+- **Models are gzipped in the build**, because a static host sends `.glb` files as they are. `unpack` in `@aos/contracts` opens them, and leaves a plain file from the dev server alone. The wildlife view reads its own files uncompressed.
+- **Images decode off the main thread** where the browser honours the options that keep data in the alpha channel intact ([`assetLoading.ts`](../frontend/apps/ocean-lab/src/assetLoading.ts)). Every ship uses one decoded copy of each ship texture.
+- **Other ships are built one after another**, nearest first. A new coast tile is built hidden, a step a frame, and replaces the old one when complete.
+- **The host** compresses scripts and styles and lets browsers keep `build/` files and `?v=` addresses for a year ([`.htaccess`](../backend/public/.htaccess)). `index.html` is always checked again.
+- **The budget**: CI runs `node tools/repo/check-download.mjs frontend/apps/ocean-lab/dist` after the build and fails when the files named by `index.html` outgrow it.
+
+## Frame pacing
+
+The frame loop takes its time from `document.timeline`, the moment the display frame began. `performance.now()` also counts how late the callback ran, which shakes the motion. The ship is interpolated between 30 Hz steps and the camera eases by elapsed time, so a voyage looks the same at every refresh rate ([test](../frontend/apps/ocean-lab/src/smoothMotion.test.ts)).
+
+On automatic graphics [`ResolutionPacer`](../frontend/apps/ocean-lab/src/atlas/resolution.ts) answers a slow graphics card in this order: a softer 3D picture, a simpler preset, then an even 30 frames a second. An even 30 looks smoother than an uneven 40. A failed try at a sharper picture or the full rate waits one, then four, then ten minutes before the next, so a warm phone does not change picture every minute. A preset the player chose is never paced.
+
 ## Entering port after an update
 
-GitHub Pages replaces content-hashed files when a new release is published. A crew still at sea on the previous build could request a retired JavaScript or CSS file the first time they docked. The voyage now loads the port UI, styling and the WebGL shader modules it needs at startup. The second scene and captain are still created on demand. Older tabs showing “Couldn’t load the harbour” can choose **Return aboard**, reload the page and go ashore from the saved berth. Keep site data to preserve the voyage.
+GitHub Pages replaces content-hashed files when a new release is published. A crew still at sea on the previous build could request a retired JavaScript or CSS file the first time they docked. The voyage therefore fetches the port UI and its styling soon after the helm is ready ([loading](#loading)). The second scene and captain are still created on demand. Older tabs showing “Couldn’t load the harbour” can choose **Return aboard**, reload the page and go ashore from the saved berth. Keep site data to preserve the voyage.
 
 The [client build](../frontend/apps/ocean-lab/vite.config.ts) fingerprints each captain and hull model and each ship texture separately. The [model loader](../frontend/apps/ocean-lab/src/modelAssets.ts) adds the first 16 hexadecimal digits of the file’s SHA-256 digest to its URL, including external textures referenced inside a hull. The paths stay relative to the demo. This keeps older cached meshes from silently dropping the skipper’s saved appearance when a player returns after an update. Unchanged art keeps its cache key. Restart Vite after regenerating art locally so it reads the new digests.
 
