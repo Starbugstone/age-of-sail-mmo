@@ -8,17 +8,15 @@
   width: max-content;
   max-width: calc(100vw - 1em);
   padding: 0.12em 0.75em 0.18em;
-  border-block: 1px solid #edcd91;
+  border-block: 1px solid var(--m-brass);
   border-radius: 0.16em;
-  background: #102633ea;
-  box-shadow: 0 1px 5px #07101999;
-  color: #fff1c9;
-  font:
-    600 calc(17px * var(--lab-ui-scale, 1)) / 1.25 Georgia,
-    serif;
+  background: linear-gradient(#2b1b10d9, #160d08e6);
+  box-shadow: 0 1px 5px #0009;
+  color: var(--m-text);
+  font: 600 calc(17px * var(--lab-ui-scale, 1)) / 1.25 var(--m-serif);
   letter-spacing: 0.025em;
   text-align: center;
-  text-shadow: 0 1px 2px #071019;
+  text-shadow: 0 1px 2px #0a0604;
 }
 .port-name::after {
   content: '';
@@ -26,26 +24,24 @@
   top: 100%;
   left: clamp(0px, calc(var(--port-tip, 50%) - 5px), 100% - 10px);
   border: 5px solid transparent;
-  border-top-color: #edcd91;
+  border-top-color: var(--m-brass);
 }
 .port-name.sight {
   padding: 0.1em 0.6em 0.2em;
-  border-block-color: #edcd9177;
-  background: #102633c4;
+  border-block-color: var(--m-line);
+  background: linear-gradient(#2b1b10d9, #160d08e6);
   font-size: calc(14px * var(--lab-ui-scale, 1));
 }
 .port-name.sight small {
   display: block;
-  color: #c7d4d7;
-  font:
-    400 0.82em/1.15 system-ui,
-    sans-serif;
+  color: var(--m-dim);
+  font: 400 0.82em/1.15 var(--m-sans);
   letter-spacing: 0;
 }
 .port-names.night .port-name {
-  color: #ffda98;
-  border-color: #ceaa73;
-  background: #091b29ed;
+  color: var(--m-title);
+  border-color: var(--m-brass);
+  background: #120b07d9;
 }
 @media (max-width: 720px), (max-width: 1000px) and (max-height: 500px) {
   .port-name {

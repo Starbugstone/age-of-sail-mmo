@@ -11,7 +11,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
-  border-top: 1px solid #d5b27552;
+  border-top: 1px solid var(--m-line);
   padding-top: 0.75em;
   margin-top: 0.75em;
 }
@@ -22,16 +22,17 @@
   min-height: 44px;
   flex: 1 1 9em;
   gap: 0.4em;
-  color: #ffdf9e;
-  background: #204451;
-  border: 1px solid #ac925e88;
-  border-radius: 8px;
+  color: var(--m-title);
+  background: var(--m-raised);
+  border: 1px solid var(--m-brass);
+  border-radius: 6px;
+  font-weight: 700;
   font-size: 0.94rem;
   text-decoration: none;
 }
 .drills a:hover {
-  color: #102633;
-  background: #ffdc95;
+  color: var(--m-ink);
+  background: var(--m-gold);
 }
 .drills small {
   width: 100%;

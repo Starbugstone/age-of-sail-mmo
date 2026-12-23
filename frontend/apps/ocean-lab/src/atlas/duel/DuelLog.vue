@@ -61,18 +61,13 @@ const entries = computed(() => resolvedShots(props.log, lastImpact(props.duel)))
 dialog {
   width: min(390px, 100vw - 44px);
   max-height: 75dvh;
-  background: #102837;
-  color: #fff3da;
-  border: 1px solid #dcb779;
+  background: var(--m-panel);
+  color: var(--m-text);
+  border: 1px solid var(--m-brass);
   border-radius: 12px;
-  font:
-    14px/1.45 system-ui,
-    sans-serif;
+  font: 14px/1.45 var(--m-sans);
   text-align: left;
   pointer-events: auto;
-}
-dialog::backdrop {
-  background: #051522a8;
 }
 header,
 li {
@@ -84,10 +79,8 @@ header {
   justify-content: space-between;
 }
 h2 {
-  font:
-    600 22px Georgia,
-    serif;
-  color: #ffdd97;
+  font: 600 22px var(--m-serif);
+  color: var(--m-title);
   margin: 0;
 }
 ol {
@@ -95,7 +88,7 @@ ol {
   margin: 8px 0 0;
 }
 li {
-  border-top: 1px solid #ffe4a544;
+  border-top: 1px solid var(--m-line);
   padding: 8px 0;
 }
 li span {
@@ -103,24 +96,22 @@ li span {
 }
 small {
   display: block;
-  color: #b1d4d8;
+  color: var(--m-sea);
 }
 button {
-  border: 1px solid #cfa364;
+  border: 1px solid var(--m-brass);
   border-radius: 6px;
   padding: 4px 10px;
   cursor: pointer;
   min-height: 44px;
-  background: #22495a;
-  color: #fff4db;
-  font:
-    600 14px system-ui,
-    sans-serif;
+  background: var(--m-raised);
+  color: var(--m-text);
+  font: 600 14px var(--m-sans);
   pointer-events: auto;
 }
 button[aria-pressed='true'] {
-  background: #f8d491;
-  color: #102837;
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
 button[aria-pressed='true']::before {
   content: '✓ ';

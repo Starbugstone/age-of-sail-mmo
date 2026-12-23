@@ -1,4 +1,5 @@
 import { createApp, markRaw } from 'vue';
+import '@aos/ui/theme.css';
 import './safeArea.css';
 import LabHud from './LabHud.vue';
 import { createControl, type LabControl } from './control';

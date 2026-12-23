@@ -27,11 +27,11 @@ const doorUrl = (view: DoorView): string => {
   gap: 0.2em;
   margin: 0;
   padding-left: 0.6em;
-  border-left: 3px solid #ffda98;
+  border-left: 3px solid var(--m-title);
   line-height: 1.3;
 }
 .guest-warning strong {
-  color: #ffda98;
+  color: var(--m-title);
 }
 .links {
   display: flex;
@@ -41,9 +41,9 @@ const doorUrl = (view: DoorView): string => {
 .links a {
   display: inline-block;
   padding: 0.25em 0;
-  color: #ffda98;
+  color: var(--m-title);
 }
 .ends {
-  color: #d9ccb4;
+  color: var(--m-dim);
 }
 </style>
