@@ -221,6 +221,9 @@ resume only the missing checks. Investigate failures individually and report any
   [waypoints](journeys/waypoints.md); `helm: raise sail` (real time, see [helm](journeys/helm.md)).
 - `journeys-log.spec.ts`: at load 28–43 (2026-12-23) it missed the 5 s waits for the log to open or
   close, though the failure page showed the step done.
+- `journeys-kraken.spec.ts` (`the Kraken breaks the surface…`) and `journeys-battle.spec.ts` (`phone
+  captain turns, fires…`): the same night both ran out of their whole-test limits (180 s and 300 s)
+  twice, in a screenshot or a stepped frame. No assertion had failed.
 - `online.spec.ts`: `one account sails two captains in two tabs at once`. At load 15–16 both tabs'
   timers stalled for 25–40 s, one tab's 50 s movement lease ran out and its sync answered 409
   `lease_expired`, which the journey counts as a console error.
