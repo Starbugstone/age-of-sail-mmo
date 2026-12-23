@@ -15,6 +15,8 @@ export function swellElevation(s: number, steepness: number, harmonic = 1) {
   const shape = Math.min(swellLimit, steepness) * harmonic;
   return (s + shape * (s * s - 0.5)) / Math.sqrt(1 + 0.25 * shape * shape);
 }
+// Share of the short wind waves that rise even where no swell reaches: the ripples of a harbour.
+const windSeaInLee = 0.12;
 const fundamentalFade = [0.65, 1.55] as const;
 const harmonicFade = [0.55, 1.35] as const;
 function resolvedBand(radians: number, [start, end]: readonly [number, number]) {
@@ -64,6 +66,32 @@ const foamLag = definition.bands.map(({ lengthM }) => {
   const phases = [1.65, 3.9].flatMap((age) => [Math.cos(age * omega), Math.sin(age * omega)]);
   return `vec4(${phases.map((v) => v.toFixed(8)).join(',')})`;
 });
+const groupGLSL = `const vec2 groupX=vec2(${groupX.join(',')}),groupZ=vec2(${groupZ.join(',')});
+const vec2 groupBendX=vec2(${groupBendX.map((v) => v.toFixed(1)).join(',')}),groupBendZ=vec2(${groupBendZ.map((v) => v.toFixed(1)).join(',')});`;
+
+/**
+ * The four swells again, for the light of water beyond the even mesh: the same crests, bent by the same groups.
+ * Each fades in exactly as the mesh sheds it and out again as a pixel outgrows it. Returns the slope and the
+ * height as a share of all four. Offshore only: it leaves out the refraction over a shoaling bed.
+ */
+export const farSwellGLSL = `
+${groupGLSL}
+uniform mat4 farSwellK;
+uniform vec4 farSwellA;
+uniform vec2 farSwellGroup;
+// A sine from two parabolas, given in turns. The true one runs at a quarter of the speed on integrated graphics.
+vec2 arch(vec2 turns){vec2 u=fract(turns+.5)-.5;return u*(8.-16.*abs(u));}
+vec4 arch(vec4 turns){vec4 u=fract(turns+.5)-.5;return u*(8.-16.*abs(u));}
+vec3 farSwell(vec2 p,float footprintM,float heightM){
+  vec2 group=arch(farSwellGroup+p.x*vec2(${groupX.map((v) => (v / TAU).toFixed(8)).join(',')})+p.y*vec2(${groupZ.map((v) => (v / TAU).toFixed(8)).join(',')}));
+  vec2 bent=p+vec2(dot(groupBendX,group),dot(groupBendZ,group));
+  vec4 turns=(farSwellK[0]*bent.x+farSwellK[1]*bent.y)*${(1 / TAU).toFixed(8)}+farSwellK[3];
+  float spacing=max(8.5,(max(abs(p.x),abs(p.y))-440.)*.6);
+  vec4 weight=farSwellA*smoothstep(${fundamentalFade.join(',')},farSwellK[2]*spacing)*(1.-smoothstep(.45,2.3,farSwellK[2]*footprintM));
+  vec4 rise=arch(turns+.25)*weight;
+  return vec3(dot(rise,farSwellK[0]),dot(rise,farSwellK[1]),dot(arch(turns),weight)/heightM);
+}`;
+
 // vec4(kx, kz, omega, phase), vec3(vertical amplitude, horizontal X, horizontal Z).
 // Both consumers evaluate dot(k, undisplaced world XZ) - omega * lab seconds + phase.
 export const waveGLSL = `
@@ -71,8 +99,7 @@ uniform vec4 waveK[${WAVE_COUNT}];
 uniform vec3 waveA[${WAVE_COUNT}];
 uniform float waveSeconds, amplitudeSum, slopeHeadroom;
 uniform vec2 swellOrigin;
-const vec2 groupX=vec2(${groupX.join(',')}),groupZ=vec2(${groupZ.join(',')});
-const vec2 groupBendX=vec2(${groupBendX.map((v) => v.toFixed(1)).join(',')}),groupBendZ=vec2(${groupBendZ.map((v) => v.toFixed(1)).join(',')});
+${groupGLSL}
 ${phaseGLSL}
 ${gridGLSL}
 
@@ -104,7 +131,7 @@ void surfaceBandsAt(float seconds, vec2 p, float depth, float spacing, out vec3 
       localK=length(gradient);
       scale=min(breaker,slopeHeadroom*k0/max(.00001,localK));
     }
-    scale*=i<4?exposure:mix(.38,1.,exposure);
+    scale*=i<4?exposure:mix(${windSeaInLee},1.,exposure);
     // Radians per mesh edge. Remove each band before the mesh can alias it into a longer wave.
     float edgePhase=localK*spacing;
     float resolved=1.-smoothstep(${fundamentalFade.join(',')},edgePhase);
@@ -157,6 +184,10 @@ export class Spectrum implements WaveSampler {
   readonly swellOrigin = { x: 0, y: 0 };
   private readonly spread = new SwellSpread();
   readonly shaderA = new Float32Array(3 * WAVE_COUNT);
+  /** The four swells by component, for farSwellGLSL: wavenumber east and north, its length, and the phase now in turns. */
+  readonly farSwellK = new Float32Array(16);
+  readonly farSwellA = new Float32Array(4);
+  readonly farSwellGroup = { x: 0, y: 0 };
   slopeHeadroom = 1;
   constructor() {
     for (const b of definition.bands) {
@@ -181,7 +212,18 @@ export class Spectrum implements WaveSampler {
       (groupX[0] * this.footprint.x + groupZ[0] * this.footprint.z - groupFrequency[0] * origin) % TAU;
     this.swellOrigin.y =
       (groupX[1] * this.footprint.x + groupZ[1] * this.footprint.z - groupFrequency[1] * origin) % TAU;
-    return timeSec - origin;
+    const seconds = timeSec - origin;
+    for (let i = 0; i < 4; i++) {
+      const omega = this.k[4 * i + 2]!;
+      this.farSwellK[i] = this.shaderK[4 * i]!;
+      this.farSwellK[4 + i] = this.shaderK[4 * i + 1]!;
+      this.farSwellK[8 + i] = omega ** 2 / definition.gravityMs2;
+      this.farSwellK[12 + i] = ((this.shaderK[4 * i + 3]! - omega * seconds) / TAU) % 1;
+      this.farSwellA[i] = this.shaderA[3 * i]!;
+    }
+    this.farSwellGroup.x = ((this.swellOrigin.x - groupFrequency[0] * seconds) / TAU) % 1;
+    this.farSwellGroup.y = ((this.swellOrigin.y - groupFrequency[1] * seconds) / TAU) % 1;
+    return seconds;
   }
 
   configure(weather: WeatherState, wind: WindState, seed: number): void {
@@ -325,7 +367,7 @@ export class Spectrum implements WaveSampler {
         const limit = this.slopeLimit[i]!;
         const k2 = gx * gx + gz * gz;
         let scale = breaker * breaker * k2 > limit * limit ? limit / Math.sqrt(k2) : breaker;
-        scale *= i < 4 ? exposure : 0.38 + 0.62 * exposure;
+        scale *= i < 4 ? exposure : windSeaInLee + (1 - windSeaInLee) * exposure;
         const edgePhase = spacing > 0 ? Math.sqrt(k2) * spacing : 0;
         if (edgePhase > fundamentalFade[0]) scale *= resolvedBand(edgePhase, fundamentalFade);
         if (scale === 0) continue;

@@ -1,8 +1,17 @@
 import { kelvinSpread, loft, waterline } from './wakeGeometry';
+import { chopTileM, packetTileM, rippleTileM } from './windVisuals';
 
 // Keep the CPU spray and fragment footprint on the same sections of the loft.
 // A smooth end cap in the fragment lets foam run past the last solid frame.
 const centre = loft.sections.map(([a, b]) => `${a}+${b}*height`).reduce((a, b) => `min(${a},${b})`);
+
+/** The hull reads the chop and the ripples for itself, before the open sea has fetched its own. */
+export const hullNoiseGLSL = `
+      float lod=log2(max(1.,dist*.03)),nearWater=1.-smoothstep(72.,185.,dist);
+      vec3 longRipple=textureLod(packetMap,oceanUV/${packetTileM}.+vec2(packetDrift.x,0.),0.).rgb;
+      vec3 chop=textureLod(chopMap,crossTurn*oceanUV/${chopTileM}+chopDrift+(longRipple.rg-.5)*.075,lod).rgb;
+      vec3 ripples=nearWater*(textureLod(chopMap,oceanUV*vec2(1.,.69)/${rippleTileM}+vec2(rippleDrift,0.),lod+2.).rgb-.5);
+      float swirl=.17+.20*longRipple.r+.46*chop.b+.26*ripples.b,broken=smoothstep(.35,.68,swirl);`;
 
 export const hullWaterGLSL = `
       vec4 hullPose=hullPoses[index], hullSize=hullSizes[index], attitude=hullAttitudes[index];
@@ -41,8 +50,8 @@ export const hullWaterGLSL = `
         // The channel crosses the centreline during a turn. Blend its two
         // sides across the rudder so the froth has no hard seam down the middle.
         float turning=1.-.44*attitude.w*clamp(transverse/(.13*beamM),-1.,1.);
-        wake.r*=1.-seat*(.72-.33*rim);
-        wake.b=max(wake.b,seat*(.65+.28*broken));
+        rudder.x*=1.-seat*(.72-.33*rim);
+        rudder.y=max(rudder.y,seat*(.65+.28*broken));
         wash=seat*(.2+.63*rim)*turning;
         contact=seat*turning*(.07+.75*rim)*(.53+.75*broken);
         waterlineShade=smoothstep(-.8,-.4,sternDistance)*(1.-smoothstep(-.4,1.9,sternDistance))
