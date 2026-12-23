@@ -26,6 +26,29 @@ describe('the sailing chart', () => {
       expect(sea.elevationAt(p.x, p.z)).toBeCloseTo(d < 0 ? Math.max(-80, d * 0.25) : d * 0.15, 6);
     });
   });
+  it('measures the nearest shore whatever was sounded before', () => {
+    let seed = 7;
+    const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (const name of ['Venice', 'Dubrovnik', 'Naples']) {
+      const { x, z } = ports.find(({ town }) => town.name === name)!;
+      for (let i = 0; i < 90; i++) {
+        // Short steps, long jumps and back: the last sounding bounds the search for the next.
+        const reach = i % 3 ? 60 : 6000;
+        const p = { x: x + (random() - 0.5) * reach, z: z + (random() - 0.5) * reach };
+        let nearest = 512;
+        for (const ring of sea.localRings(p, 600))
+          for (let n = 1; n < ring.length; n++) {
+            const a = ring[n - 1]!,
+              dx = ring[n]!.x - a.x,
+              dz = ring[n]!.z - a.z;
+            const t = ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1);
+            const along = Math.min(1, Math.max(0, t));
+            nearest = Math.min(nearest, Math.hypot(p.x - a.x - along * dx, p.z - a.z - along * dz));
+          }
+        expect(Math.abs(sea.signedDistance(p.x, p.z))).toBeCloseTo(nearest, 6);
+      }
+    }
+  });
   it('clips distant coastlines without losing a crossing whose ends are both off screen', () => {
     const ring = [
       { x: -100, z: -30 },

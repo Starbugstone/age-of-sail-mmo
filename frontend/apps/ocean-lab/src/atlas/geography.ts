@@ -27,6 +27,9 @@ export function nearestPort(p: Vec2) {
 }
 
 const cell = 512;
+const strip = 32;
+/** Edges that share a box. */
+const reach = 8;
 const deepM = 80,
   bedSlope = 0.25,
   flatM = deepM / bedSlope;
@@ -52,9 +55,14 @@ export function harbourRings(center: Vec2, radius: number) {
 export class Coast implements WorldQuery {
   readonly bounds = bounds;
   private bands = new Map<number, number[]>();
+  /** The same edges by strips of `strip` metres of latitude, sorted out when a sounding first needs them. */
+  private strips = new Map<number, number[]>();
   private rings: Chunk[][] = [];
-  /** Shore edges round each cell, five numbers an edge: start, run and one over the length squared. */
-  private cells = new Map<number, Float64Array>();
+  /** Shore edges round each cell, five numbers an edge: start, run and one over the length squared.
+   * Neighbours along the shore stay together, and each `reach` of them has its box: x and z, low and high. */
+  private cells = new Map<number, { edges: Float64Array; boxes: Float64Array }>();
+  /** The last sounding. No distance changes by more than the way between two of them. */
+  private last = { x: NaN, z: NaN, d: 0 };
   private row = NaN;
   private crossings: number[] = [];
   private region?: { x: number; z: number; radius2: number; sign: number };
@@ -122,13 +130,31 @@ export class Coast implements WorldQuery {
     }
   }
 
+  private stripAt(row: number) {
+    const known = this.strips.get(row);
+    if (known) return known;
+    // Sort out a whole band at a time: soundings come in neighbouring rows.
+    const first = Math.floor((row * strip) / cell) * (cell / strip),
+      sorted = Array.from({ length: cell / strip }, (): number[] => []),
+      p = this.points;
+    for (const i of this.bands.get((first * strip) / cell) ?? []) {
+      const a = p[i + 1]!,
+        b = p[i + 3]!;
+      const from = Math.max(0, Math.floor(Math.min(a, b) / strip) - first),
+        to = Math.min(sorted.length - 1, Math.floor(Math.max(a, b) / strip) - first);
+      for (let n = from; n <= to; n++) sorted[n]!.push(i);
+    }
+    if (this.strips.size >= 2048) this.strips.clear();
+    sorted.forEach((edges, n) => this.strips.set(first + n, edges));
+    return sorted[row - first]!;
+  }
   onLand(x: number, z: number) {
     if (this.row !== z) {
       this.row = z;
       const p = this.points;
       const xs = this.crossings;
       xs.length = 0;
-      for (const i of this.bands.get(Math.floor(z / cell)) ?? []) {
+      for (const i of this.stripAt(Math.floor(z / strip))) {
         const a = p[i + 1]!,
           b = p[i + 3]!;
         if (a > z !== b > z) xs.push(p[i]! + ((z - a) * (p[i + 2]! - p[i]!)) / (b - a));
@@ -175,8 +201,8 @@ export class Coast implements WorldQuery {
     const i = Math.floor(x / cell),
       j = Math.floor(z / cell),
       key = j * 8192 + i;
-    let edges = this.cells.get(key);
-    if (!edges) {
+    let near = this.cells.get(key);
+    if (!near) {
       const nearby = new Set<number>();
       const p = this.points;
       for (let k = j - 1; k <= j + 1; k++)
@@ -184,32 +210,55 @@ export class Coast implements WorldQuery {
           if (Math.max(p[n]!, p[n + 2]!) >= (i - 1) * cell && Math.min(p[n]!, p[n + 2]!) <= (i + 2) * cell)
             nearby.add(n);
         }
-      edges = new Float64Array(5 * nearby.size);
+      const edges = new Float64Array(5 * nearby.size),
+        boxes = new Float64Array(4 * Math.ceil(nearby.size / reach));
       let at = 0;
-      for (const n of nearby) {
+      for (const n of [...nearby].sort((a, b) => a - b)) {
         const x = p[n]!,
           z = p[n + 1]!,
           dx = p[n + 2]! - x,
           dz = p[n + 3]! - z;
         edges.set([x, z, dx, dz, 1 / (dx * dx + dz * dz || 1)], at);
+        const box = 4 * Math.floor(at / (5 * reach)),
+          fresh = at % (5 * reach) === 0;
+        boxes[box] = Math.min(fresh ? x : boxes[box]!, x, x + dx);
+        boxes[box + 1] = Math.max(fresh ? x : boxes[box + 1]!, x, x + dx);
+        boxes[box + 2] = Math.min(fresh ? z : boxes[box + 2]!, z, z + dz);
+        boxes[box + 3] = Math.max(fresh ? z : boxes[box + 3]!, z, z + dz);
         at += 5;
       }
+      near = { edges, boxes };
       if (this.cells.size >= 512) this.cells.clear();
-      this.cells.set(key, edges);
+      this.cells.set(key, near);
     }
+    const { edges, boxes } = near,
+      { last } = this;
     let d2 = cell * cell;
-    for (let k = 0; k < edges.length; k += 5) {
-      const u = x - edges[k]!,
-        v = z - edges[k + 1]!,
-        dx = edges[k + 2]!,
-        dz = edges[k + 3]!;
-      let t = (u * dx + v * dz) * edges[k + 4]!;
-      t = t > 1 ? 1 : t > 0 ? t : 0;
-      const a = u - t * dx,
-        b = v - t * dz,
-        next = a * a + b * b;
-      if (next < d2) d2 = next;
+    const moved = Math.sqrt((x - last.x) ** 2 + (z - last.z) ** 2);
+    // A little over, so that rounding never hides the nearest edge.
+    let bound = last.d + moved < cell ? (last.d + moved + 0.01) ** 2 : d2;
+    for (let n = 0, box = 0; n < edges.length; n += 5 * reach, box += 4) {
+      const east = Math.max(boxes[box]! - x, x - boxes[box + 1]!, 0),
+        north = Math.max(boxes[box + 2]! - z, z - boxes[box + 3]!, 0);
+      if (east * east + north * north > bound) continue;
+      const end = Math.min(edges.length, n + 5 * reach);
+      for (let k = n; k < end; k += 5) {
+        const u = x - edges[k]!,
+          v = z - edges[k + 1]!,
+          dx = edges[k + 2]!,
+          dz = edges[k + 3]!;
+        let t = (u * dx + v * dz) * edges[k + 4]!;
+        t = t > 1 ? 1 : t > 0 ? t : 0;
+        const a = u - t * dx,
+          b = v - t * dz,
+          next = a * a + b * b;
+        if (next < d2) d2 = next;
+      }
+      if (d2 < bound) bound = d2;
     }
+    last.x = x;
+    last.z = z;
+    last.d = Math.sqrt(d2);
     // The nearest edge bounds an open disc on one side of the coast. Successive
     // hull probes inside it need a fresh depth, but can skip the ray across the basin.
     let region = this.region;
@@ -218,7 +267,7 @@ export class Coast implements WorldQuery {
     } else if (d2 > flatM ** 2 && !this.overFlatBed(x, z)) {
       region = this.region = { x, z, radius2: d2, sign: region.sign };
     }
-    return region.sign * Math.sqrt(d2);
+    return region.sign * last.d;
   }
   /** Inside the disc around the last sounding, and still too far from its edge for any shoal. */
   private overFlatBed(x: number, z: number) {

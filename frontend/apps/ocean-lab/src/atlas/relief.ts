@@ -124,7 +124,7 @@ const bay = 105;
 /** Distance to the shoreline between posts 32 m apart, for shapes far wider than that. */
 function broadShore(coast: Coast) {
   const cell = 32,
-    run = 32;
+    run = 8;
   const rows = new Map<number, Float32Array>();
   // The coast answers fastest along a line of latitude, so fill a run at a time.
   const post = (i: number, j: number) => {
