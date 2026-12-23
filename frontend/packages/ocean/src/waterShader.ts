@@ -106,8 +106,6 @@ ${horizonGLSL}
 #ifndef WATER_HIGH
 #define FILM_LITE
 ${filmGradeGLSL}
-#endif
-#ifdef WATER_MEDIUM
 ${reflectionGLSL}
 #endif
 #ifdef WATER_MEDIUM
