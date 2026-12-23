@@ -610,8 +610,24 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setVector3('surfState', surfState)
         .setFloat('visibility', optics.visibilityM)
         .setFloat('openBreaking', w.breaking);
-      rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, optics.whiteSeen.scaleToRef(1.3, rainLight));
-      crests.update(ctx, windBudget[quality].crest, crestSpray(w.breaking, air.speedMs), wind, air.speedMs, 0, optics.whiteSeen);
+      rain.update(
+        ctx,
+        windBudget[quality].rain,
+        w.precipitation,
+        wind,
+        air.speedMs,
+        0,
+        optics.whiteSeen.scaleToRef(1.3, rainLight),
+      );
+      crests.update(
+        ctx,
+        windBudget[quality].crest,
+        crestSpray(w.breaking, air.speedMs),
+        wind,
+        air.speedMs,
+        0,
+        optics.whiteSeen,
+      );
       impact = 0;
       const newSea = spraySerial !== waves.resetSerial;
       if (newSea || ctx.reducedMotion) stemTime = -Infinity;

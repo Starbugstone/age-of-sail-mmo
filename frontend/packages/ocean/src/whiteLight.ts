@@ -12,14 +12,14 @@ export const moonRisen = (moonY: number) => {
 /**
  * The colour of something white in this light: foam, spray, gun smoke, the splash of a dolphin. By day the
  * sun decides it. After sunset it is the glow left in the sky plus what the moon adds, so a wake fades on a
- * dark night. `sky` is the sky away from the sun; `moonlight` is the moon's strength through the clouds.
+ * dark night but can still be found. `sky` is the sky away from the sun; `moonlight` is the moon's strength through the clouds.
  */
 export function whiteLight(day: number, dusk: number, overcast: number, sky: Rgb, moonlight: number, out: Vector3) {
   const veil = 1 - 0.24 * overcast;
   // A low sun shares its work with the coloured sky around it.
-  const night = 0.9 * (1 - day) + 0.28 * day * dusk,
+  const night = 1.5 * (1 - day) + 0.28 * day * dusk,
     sun = day * (1 - 0.28 * dusk) * veil,
-    moon = 0.92 * (1 - day) * moonlight;
+    moon = 0.8 * (1 - day) * moonlight;
   return out.set(
     night * sky.x + moon * 0.19 + sun * (0.9 + 0.06 * dusk),
     night * sky.y + moon * 0.29 + sun * (0.94 - 0.12 * dusk),

@@ -18,7 +18,7 @@ describe('the light on foam, spray and smoke', () => {
   it('follows the moon at night and nearly goes out without one', () => {
     const moonless = at(0, 0, 0, 0),
       full = at(0, 0, 0, 1);
-    expect(sum(full)).toBeGreaterThan(3 * sum(moonless));
+    expect(sum(full)).toBeGreaterThan(2.5 * sum(moonless));
     expect(sum(full)).toBeLessThan(0.5 * sum(at(1, 0, 0, 1)));
     expect(full.z).toBeGreaterThan(full.x);
     expect(sum(at(0, 0, 0, 0.5))).toBeCloseTo((sum(full) + sum(moonless)) / 2, 9);

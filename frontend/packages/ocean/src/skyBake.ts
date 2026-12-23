@@ -80,7 +80,7 @@ void main(){
   vec3 d=vec3(sin(azimuth)*across,y,cos(azimuth)*across);
   float toward=max(0.,dot(d,key));
   float silver=.66+.26*toward*toward*toward+1.05*pow(toward,20.);
-  float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  float jitter=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453);
   float clear=1.;
   vec2 light=vec2(0.);
   float base=deckHit(y,1.);
@@ -108,7 +108,9 @@ void main(){
   float end=min(deckHit(y,1.7+cloud.z*1.4),38.);
   vec3 toKey=normalize(vec3(key.x,max(.07,key.y),key.z));
   float t=base,stride=max(.022,base*FINE);
-  t+=stride*jitter*2.6;
+  // Enough to break up the shells of equal range. More frays the edges of the clouds, two or three
+  // pixels at a time on Low and Medium.
+  t+=stride*(.8+jitter);
   bool inside=false;
   for(int i=0;i<STEPS;i++){
     if(t>end || clear<.012) break;
