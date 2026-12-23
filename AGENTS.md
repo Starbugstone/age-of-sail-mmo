@@ -11,3 +11,17 @@ This is an original design-stage browser maritime trading game. Read README and 
 - Use readable, accessible interfaces, reduced-motion support and text labels in addition to colour. Keep art provenance documented and secrets out of public commits. No licence decision has been made; ask the maintainer to select one before assuming reuse rights.
 - Prefer independent issue-sized changes. Run the tests relevant to the change, including PHPUnit for backend changes. State any untested behaviour. Do not claim real hosting capacity until benchmarked under approved conditions.
 - Follow [the local verification guide](docs/quality.md#local-verification). Run `make check` once before pushing. For visual changes, default to `make journeys` (two browser checks) and a few representative views. Use a focused test for a specific risk. Reuse passing results on unchanged code. Reserve full journey runs, complete render comparisons and soak tests for releases, explicit requests or evidence of a wider regression.
+
+## Repeated mistakes and what stops them
+
+Each of these happened at least twice. When a mistake comes back, stop it with structure, a type, a lint rule or a check before adding prose, prove that the check fails on the real mistake and add a row here. Drop a row once the mistake can no longer happen.
+
+| Rule | Enforced by |
+| --- | --- |
+| No captures in git, and no links to them | `npm run check:captures` |
+| No server address in the demo | The demo build stops and names the module (`demoWithoutServer` in `frontend/apps/ocean-lab/vite.config.ts`) |
+| The app calls the server through `apiRequest()` | ESLint `aos/api-path-owner` |
+| `smooth()` and `ramp()` from `@aos/contracts`, never a local copy | ESLint `aos/shared-easing` |
+| API controllers ask `CaptainPin` for the captain and leave refusals to `ApiExceptionListener` | PHPStan `CaptainRequestRule` |
+| A test that replays an old migration also replays the later ones | PHPUnit `SchemaGuard` names the test class |
+| Tables in Markdown keep their layout | The root `.prettierrc.json`: Prettier leaves Markdown outside `frontend/` alone |

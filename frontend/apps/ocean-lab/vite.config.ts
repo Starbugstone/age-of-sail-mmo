@@ -154,6 +154,32 @@ function packModels(): Plugin {
   };
 }
 
+/**
+ * The demo has no server. Stops its build when a server address reaches it, whether written in the app
+ * or carried in by an import from a package that also holds the addresses.
+ */
+const demoWithoutServer: Plugin = {
+  name: 'demo-without-server',
+  generateBundle(_options, bundle) {
+    const address = /\/api\/(?:v1|health)[\w/-]*/;
+    const found = Object.values(bundle).flatMap((file) => {
+      if (file.fileName.endsWith('.map')) return [];
+      const text = file.type === 'chunk' ? file.code : file.source;
+      const path = address.exec(typeof text === 'string' ? text : Buffer.from(text).toString('latin1'))?.[0];
+      if (!path) return [];
+      const modules = file.type === 'chunk' ? Object.entries(file.modules) : [];
+      const from = modules.filter(([, module]) => address.test(module.code ?? '')).map(([id]) => id);
+      return `  ${path} in ${from.join(', ') || file.fileName}`;
+    });
+    if (found.length)
+      this.error(
+        `The demo build carries server addresses:\n${found.join('\n')}\n` +
+          'Call the server through src/apiRequest.ts or load the code from src/mode.ts. An address in a package the ' +
+          'demo also imports needs /* @__PURE__ */ before its Object.freeze(), so the bundler can drop it.',
+      );
+  },
+};
+
 export default defineConfig(({ command, isPreview, mode }) => {
   if (command === 'build' && !BUILD_MODES.includes(mode)) {
     throw new Error(
@@ -175,6 +201,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
       vue(),
       shoreSites,
       mode !== 'fixtures' && [preloadGame, packModels()],
+      mode === 'demo' && demoWithoutServer,
       mode === 'fixtures' && {
         name: 'laboratory-fixture',
         transformIndexHtml: {

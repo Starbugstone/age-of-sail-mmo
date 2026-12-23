@@ -1,4 +1,11 @@
-import { TAU, type WaveSampler, type WaveSurfaceSample, type WeatherState, type WindState } from '@aos/contracts';
+import {
+  smooth,
+  TAU,
+  type WaveSampler,
+  type WaveSurfaceSample,
+  type WeatherState,
+  type WindState,
+} from '@aos/contracts';
 import definition from '@shared/data/ocean/spectrum.json';
 
 import { SurfaceFootprint, gridGLSL } from './grid';
@@ -22,8 +29,7 @@ const harmonicFade = [0.55, 1.35] as const;
 function resolvedBand(radians: number, range: readonly [number, number]) {
   const start = range[0],
     end = range[1];
-  const u = Math.min(1, Math.max(0, (radians - start) / (end - start)));
-  return 1 - u * u * (3 - 2 * u);
+  return 1 - smooth((radians - start) / (end - start));
 }
 export const windElevation = (s: number, c: number, harmonic = 1) =>
   normalise * (s + harmonic * (peak * (s * s - 0.5) - lean * s * c));

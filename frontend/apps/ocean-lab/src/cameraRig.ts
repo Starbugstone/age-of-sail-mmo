@@ -1,7 +1,7 @@
 import { ArcRotateCamera } from '@babylonjs/core/Cameras/arcRotateCamera';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Scene } from '@babylonjs/core/scene';
-import { angleDelta, clamp, type QualityPreset, type ShipVisualSpec, type Vec2 } from '@aos/contracts';
+import { angleDelta, clamp, smooth, type QualityPreset, type ShipVisualSpec, type Vec2 } from '@aos/contracts';
 import { fleet } from '@aos/trade-lab';
 import { CameraDirector, type Steerable } from './cameraDirector';
 import { OrbitAxis } from './orbitFeel';
@@ -54,10 +54,6 @@ type Hull = Pick<ShipVisualSpec, 'id' | 'lengthM' | 'beamM'>;
 const kestrel = fleet['three-mast-trader'];
 /** Pirate pose and the player's hull dimensions. Only supplied during a tracked rush. */
 type Rush = { pos: Vec2; heading: number; lengthM: number; beamM: number };
-
-function ease(t: number) {
-  return t * t * (3 - 2 * t);
-}
 
 /** The view stands a little off the wake, so the masts never hide the way ahead. */
 export const ASTERN_ORBIT = 0.14;
@@ -293,21 +289,20 @@ export class CameraRig implements Steerable {
     }
     const z = this.zoom;
     const radius = CLOSE_RADIUS_M * RADIUS_RATIO ** z;
-    const chase = 1 - clamp(z / CHASE_END_ZOOM, 0, 1);
-    const lowAngle = chase * chase * (3 - 2 * chase);
+    const lowAngle = smooth(1 - clamp(z / CHASE_END_ZOOM, 0, 1));
     const turn = this.snapNext ? 1 : 1 - Math.exp(-dtSec / (this.reducedMotion ? 2.5 : 0.75));
     this.sailingFocus += (Number(!tracking) - this.sailingFocus) * turn;
     // See across rough water at sailing distance. Follow the blended sea state,
     // never individual crests, and keep both deck and overview framing fixed.
-    const sea = ease(clamp((this.significantHeightM - 3) / 2, 0, 1));
-    const band = ease(clamp(1 - Math.abs(z / SAILING_ZOOM - 1), 0, 1));
+    const sea = smooth(clamp((this.significantHeightM - 3) / 2, 0, 1));
+    const band = smooth(clamp(1 - Math.abs(z / SAILING_ZOOM - 1), 0, 1));
     const drop = this.reducedMotion ? 0 : sea * band * this.sailingFocus;
     const beta = 1.36 - 0.08 * z + 0.16 * lowAngle + 0.105 * drop;
     let lift = 6.5 + 32.5 * z - (1.1 + 16 * z) * lowAngle - 2.35 * drop;
     if (this.helmDrop) {
       // Lower the whole orbit, preserving the horizon angle, lens and picking rays.
       // Ease back to the original eye height at both ends of the sailing zoom.
-      const weight = ease(Math.min(z / SAILING_ZOOM, (1 - z) / (1 - SAILING_ZOOM)));
+      const weight = smooth(Math.min(z / SAILING_ZOOM, (1 - z) / (1 - SAILING_ZOOM)));
       lift *= 1 - this.helmDrop * weight * this.sailingFocus;
     }
 
@@ -345,8 +340,7 @@ export class CameraRig implements Steerable {
       const gap = Math.hypot(this.rescueX, this.rescueZ);
       const across = this.rescueX * Math.cos(headingRad) - this.rescueZ * Math.sin(headingRad);
       if (!this.rescueRail || Math.abs(across) > 3) this.rescueRail = Math.sign(across) || 1;
-      const t = clamp((72 - gap) / 34, 0, 1);
-      close = t * t * (3 - 2 * t);
+      close = smooth((72 - gap) / 34);
       const beam = (this.rescueRail > 0 ? 0 : Math.PI) - headingRad - this.rescueRail * 0.28;
       desiredAlpha += angleDelta(desiredAlpha, beam) * close;
     } else this.rescueRail = 0;
@@ -356,7 +350,7 @@ export class CameraRig implements Steerable {
     this.rushFocus = clamp(this.rushFocus + (trackingRush ? step : -step), 0, 1);
     // Yield to the tactical end of the zoom and reserve the boarding shot's share
     // of the camera move if the player counters while the lines are still fast.
-    const rushWeight = ease(this.rushFocus) * ease(clamp((0.65 - z) / 0.38, 0, 1)) * (1 - focus);
+    const rushWeight = smooth(this.rushFocus) * smooth(clamp((0.65 - z) / 0.38, 0, 1)) * (1 - focus);
     const narrow = rushWeight > 0 ? clamp((1.3 - this.aspect) / 0.8, 0, 1) : 0;
     if (trackingRush) {
       const dx = rush.pos.x - shipX,
@@ -384,7 +378,8 @@ export class CameraRig implements Steerable {
     const tow = tracking || this.reducedMotion ? 0 : this.towSpread;
     this.towFocus = Math.max(tow, this.towFocus * (1 - turn));
     // Keep the pocket in the chase view. Leave deck zoom and the chart-scale orbit alone.
-    const towFrame = this.towFocus * ease(clamp(this.gestureZoom / 0.18, 0, 1)) * ease(clamp((0.55 - z) / 0.23, 0, 1));
+    const towFrame =
+      this.towFocus * smooth(clamp(this.gestureZoom / 0.18, 0, 1)) * smooth(clamp((0.55 - z) / 0.23, 0, 1));
     if (towFrame > 0.001) {
       this.target.x -= Math.sin(headingRad) * 20 * towFrame;
       this.target.z -= Math.cos(headingRad) * 20 * towFrame;
@@ -438,13 +433,13 @@ export class CameraRig implements Steerable {
       this.camera.fov = 2 * Math.atan(HALF_SPAN * RADIUS_RATIO ** optical);
       // The trader's helm is forward of the mizzen. Aim at chest height between the helm
       // and the aft rail hand. Only the eye moves, so the water grid still follows the hull.
-      const weight = ease(optical / DECK_LIMIT);
+      const weight = smooth(optical / DECK_LIMIT);
       const aft = this.deck.lengthM * (this.deck.id === 'three-mast-trader' ? 0.23 : 0.3);
       this.camera.target.x -= Math.sin(headingRad) * aft * weight;
       this.camera.target.z -= Math.cos(headingRad) * aft * weight;
       this.camera.target.y += (this.deck.beamM * 0.46 + 1.1 - lift) * weight;
       // Clear the stern rail, then dip under the canvas as the eye rounds either quarter.
-      const astern = ease(clamp(Math.cos(this.camera.alpha - behind) / Math.SQRT1_2, 0, 1));
+      const astern = smooth(clamp(Math.cos(this.camera.alpha - behind) / Math.SQRT1_2, 0, 1));
       this.camera.beta -= (0.11 + 0.18 * astern) * weight;
     }
   }

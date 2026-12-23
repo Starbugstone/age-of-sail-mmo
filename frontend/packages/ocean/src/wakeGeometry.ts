@@ -1,3 +1,5 @@
+import { smooth } from '@aos/contracts';
+
 // Fractions of the shipyard loft at the design waterline. The power-series
 // half-breadths fit the two inset buoyancy stations on each side of midships.
 export const waterline = {
@@ -58,8 +60,7 @@ export const lanternRangeSquared = 1000;
 export const wakeTexelM = 1440 / 384;
 
 export function wakeStrength(speedMs: number) {
-  const u = Math.min(1, Math.max(0, (speedMs - 0.12) / 5));
-  return u * u * (3 - 2 * u);
+  return smooth((speedMs - 0.12) / 5);
 }
 
 // The blades entrain a thin trail before headway alone throws spray.
@@ -81,8 +82,7 @@ export function bowImpact(breaking: number, upSlope: number, riseMs: number, cle
 }
 
 function immersion(clearance: number) {
-  const wet = Math.min(1, Math.max(0, (loft.liftClear - clearance) / (loft.liftClear - loft.liftStart)));
-  return wet * wet * (3 - 2 * wet);
+  return smooth((loft.liftClear - clearance) / (loft.liftClear - loft.liftStart));
 }
 
 // Reserve the upper range of the spray history for actual entries. The

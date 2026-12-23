@@ -1,3 +1,5 @@
+import { ramp } from '@aos/contracts';
+
 /**
  * The horizon, for animals. The scene's one key light stands for the sun by day and the moon by
  * night, and it keeps its strength after either has set: at 19:36 it is a moon 21° below the horizon.
@@ -13,8 +15,7 @@ export const KEY_RISEN_Y = 0.04;
 
 /** The share of the key light that reaches an animal, from the height of the unit vector towards it. */
 export function keyReach(towardsY: number): number {
-  const t = Math.min(1, Math.max(0, (towardsY - KEY_SET_Y) / (KEY_RISEN_Y - KEY_SET_Y)));
-  return t * t * (3 - 2 * t);
+  return ramp(KEY_SET_Y, KEY_RISEN_Y, towardsY);
 }
 
 /**

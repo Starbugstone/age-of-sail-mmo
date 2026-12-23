@@ -1,4 +1,4 @@
-import { ramp } from '@aos/contracts';
+import { ramp, smooth } from '@aos/contracts';
 import { nearElevation, radius, step } from './coastalMesh';
 import type { Habit } from './coastalRegions';
 
@@ -15,8 +15,8 @@ export function pigment(u: number, v: number) {
     j = Math.floor(v);
   const a = u - i,
     b = v - j;
-  const s = a * a * (3 - 2 * a),
-    t = b * b * (3 - 2 * b);
+  const s = smooth(a),
+    t = smooth(b);
   const first = grain(i, j) * (1 - s) + grain(i + 1, j) * s;
   const second = grain(i, j + 1) * (1 - s) + grain(i + 1, j + 1) * s;
   return first * (1 - t) + second * t;

@@ -1,4 +1,12 @@
-import { angleDelta, clamp, knotsToMs, wrapAngle, type EnvironmentState, type SeaStateId } from '@aos/contracts';
+import {
+  angleDelta,
+  clamp,
+  knotsToMs,
+  smooth,
+  wrapAngle,
+  type EnvironmentState,
+  type SeaStateId,
+} from '@aos/contracts';
 import schedule from '@shared/data/ocean/lab-weather.json';
 import defaults from '@shared/data/ocean/weather.json';
 import { degToRad } from './testParams';
@@ -42,7 +50,7 @@ export function weatherLegAt(timeSec: number, rejoin?: Conditions): WeatherLeg {
 export function weatherAt(leg: WeatherLeg, timeSec: number): Conditions {
   const { from, to, startSec, endSec } = leg;
   const u = clamp((timeSec - startSec) / (endSec - startSec), 0, 1);
-  const blend = u * u * (3 - 2 * u);
+  const blend = smooth(u);
   return {
     seaState: u < 0.5 ? from.seaState : to.seaState,
     wind: {

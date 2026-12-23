@@ -4,7 +4,15 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { clamp, type FrameContext, type QualityPreset, type Vec2, type Vec3, type WaveSampler } from '@aos/contracts';
+import {
+  clamp,
+  smooth,
+  type FrameContext,
+  type QualityPreset,
+  type Vec2,
+  type Vec3,
+  type WaveSampler,
+} from '@aos/contracts';
 
 import { IMPACT_SEC, PLUNGE_SEC } from './choreography';
 import type { HullPull } from './grip';
@@ -199,8 +207,7 @@ function createPool(scene: Scene, sites: number) {
 }
 
 function pulse(t: number, centre: number, width: number) {
-  const u = clamp(1 - Math.abs(t - centre) / width, 0, 1);
-  return u * u * (3 - 2 * u);
+  return smooth(1 - Math.abs(t - centre) / width);
 }
 
 /** Fraction along the joint to its neighbour at which it crosses the

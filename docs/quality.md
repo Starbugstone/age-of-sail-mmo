@@ -166,6 +166,14 @@ Upgrading TypeScript past the range typescript-eslint supports breaks lint: chec
 
 [`.editorconfig`](../.editorconfig) sets UTF-8, LF, final newline and 2-space indent (4 for PHP). [`.gitattributes`](../.gitattributes) stores text with LF and marks binary assets (`*.glb`, `*.blend`, images, audio, `*.ktx2`, `*.hdr`, `*.exr`) as binary.
 
+Prettier formats `frontend/` only. The root `.prettierrc.json` makes it skip Markdown elsewhere, because formatting a whole document re-pads every table in it. Nine commits between 16 and 23 December 2026 re-padded tables or put them back.
+
+## Checks outside lint
+
+- **Demo without a server.** `npm run build:demo` stops when a server address reaches a script or a worker, and names the module it came from. The `e2e` job in CI makes that build for every pull request. `npm run check` does not build the demo, so run `npm run build:demo` after changing what the app imports from `@aos/net-sync`.
+- **Test database.** The PHPUnit extension [`SchemaGuard`](../backend/tests/PHPUnit/SchemaGuard.php) compares the schema before and after each functional and integration test class. The run fails with the class and the columns, keys or constraints it left changed.
+- **Captain of a request.** The PHPStan rule [`CaptainRequestRule`](../backend/tests/PHPStan/CaptainRequestRule.php) refuses a second copy of the captain lookup or of the refusal answers in an API controller.
+
 ## Architecture rules enforced by lint
 
 These encode the package table in [client.md](client.md#packages). Breaking one fails `npm run lint`.
@@ -182,6 +190,9 @@ These encode the package table in [client.md](client.md#packages). Breaking one 
 | Everywhere | Relative imports never leave the current package or app folder (custom rule `aos/no-cross-package-relative` in `frontend/eslint/aos-rules.js`). Other packages are imported only by their `@aos/<name>` entry point, never `@aos/<name>/src/...`. Packages never import from apps. |
 
 Other rules worth knowing:
+
+- `aos/shared-easing`: the curve `t * t * (3 - 2 * t)` is `smooth(t)` from `@aos/contracts`, or `ramp(from, to, x)` over a range. The rule reports the curve where it stands alone. A factor in front (`0.9 * t * t * (3 - 2 * t)`) rounds differently, so those few places keep their own order.
+- `aos/api-path-owner`: in the app, only `apiRequest.ts` and the online build's `guestSea.ts` write an `/api/` address.
 
 - `@typescript-eslint/no-import-type-side-effects` and `consistent-type-imports`: type-only imports use `import type { X }`. Under `verbatimModuleSyntax`, `import { type X } from 'm'` still loads `m` at runtime, which would pull a whole Babylon entry point into the bundle.
 - `@typescript-eslint/no-floating-promises`, `no-misused-promises` and the `no-unsafe-*` family come from `recommendedTypeChecked`. Unused arguments are allowed when prefixed with `_`.
