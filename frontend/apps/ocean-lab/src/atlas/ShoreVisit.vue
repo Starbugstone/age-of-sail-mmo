@@ -29,6 +29,8 @@ import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
 import type { Town } from './chart';
 import { townPlan } from './town';
+import { trade } from './markets';
+import { displayed } from '../port/townsfolk';
 import { sunlight } from './sun';
 import { appearance } from './harbour';
 import { maxHull } from './repairs';
@@ -111,7 +113,13 @@ watch(panel, (open) => {
     void notes.value?.refresh();
   } else refreshLocal();
 });
-const plan = townPlan(props.town);
+const { makes, staples } = trade(props.town.id);
+const base = townPlan(props.town);
+const plan = {
+  ...base,
+  // The counters show what this port sells, its own speciality first. Two are enough for one stall.
+  wares: [...new Set([base.market?.good, ...makes, ...staples])].filter(displayed).slice(0, 2),
+};
 const clues = props.online || props.sharedGuest ? [] : tradeClues(props.town).slice(0, 4);
 const talk = computed(() => tavernTalk(props.town, clues, conversation.value.at, conversation.value.visit));
 const sun = () =>
@@ -172,7 +180,7 @@ async function save() {
 }
 </script>
 <template>
-  <div class="shore" :class="{ alongside: market }">
+  <div class="shore">
     <WalkablePort
       v-if="!market"
       :name="town.name"
@@ -190,7 +198,7 @@ async function save() {
       :environment="env"
       :harbour="{ sun, plan, utcNow, tour }"
       @mute="emit('mute')"
-      @shown="emit('shown')"
+      @standing="emit('shown')"
       @return-aboard="emit('board')"
       @move="move"
       @service="service"
@@ -331,10 +339,7 @@ async function save() {
   position: absolute;
   inset: 0;
   pointer-events: auto;
-  background: var(--m-deep);
-}
-/* The market from the helm: the ship at her quay stays in view behind it. */
-.shore.alongside {
+  /* The last picture of the sea stays in view until the quay is drawn over it. */
   background: none;
 }
 .food-notice {

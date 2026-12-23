@@ -266,6 +266,94 @@ export function bird(m: Masonry, span: number, color: number, tip: number, legs 
   if (legs) spar(m, 0xd9707a, [0, 0, -0.28 * span], [0, 0, -(0.28 + legs) * span], 0.03 * span, true);
 }
 
+/** A gull at rest on a post. */
+export function gull(m: Masonry) {
+  const white = 0xf4f3ee,
+    grey = 0x9aa1a8;
+  // Rings of a plump body from tail to breast, then folded wings that cross over the tail.
+  const rings: [number, number, number][] = [
+    [-0.13, 0.135, 0.018],
+    [-0.05, 0.13, 0.046],
+    [0.03, 0.135, 0.056],
+    [0.09, 0.155, 0.042],
+    [0.115, 0.205, 0.026],
+    [0.125, 0.235, 0.032],
+    [0.155, 0.24, 0.02],
+  ];
+  const at = ([z, y, r]: [number, number, number], k: number): Corner => [
+    r * cos((k * PI) / 3),
+    y + r * sin((k * PI) / 3),
+    z,
+  ];
+  for (let i = 1; i < rings.length; i++)
+    for (let k = 0; k < 6; k++)
+      m.face(
+        white,
+        at(rings[i - 1]!, k),
+        at(rings[i]!, k),
+        at(rings[i]!, k + 1),
+        at(rings[i - 1]!, k + 1),
+        0.82 + 0.18 * sin((k + 0.5) * (PI / 3)),
+      );
+  for (const s of [-1, 1]) {
+    m.face(grey, [s * 0.052, 0.17, 0.07], [s * 0.062, 0.12, 0.02], [s * 0.012, 0.14, -0.19], [s * 0.01, 0.185, 0]);
+    m.face(
+      0x33363a,
+      [s * 0.03, 0.125, -0.1],
+      [s * 0.01, 0.13, -0.2],
+      [s * 0.008, 0.142, -0.2],
+      [s * 0.022, 0.15, -0.1],
+    );
+    spar(m, 0xd98a4a, [s * 0.022, 0, 0.01], [s * 0.022, 0.1, 0.01], 0.01);
+  }
+  spar(m, 0xe2a23c, [0, 0.238, 0.16], [0, 0.23, 0.205], 0.014);
+}
+
+const furs = [0x3a3432, 0xc9813f, 0x8f8578, 0xe8dfcf] as const;
+/** A harbour cat, sitting up. */
+export function cat(m: Masonry, r: number) {
+  const fur = furs[floor(r * furs.length)]!;
+  m.turn(
+    fur,
+    0,
+    0,
+    [
+      [0, 0.12],
+      [0.12, 0.125],
+      [0.26, 0.075],
+      [0.3, 0],
+    ],
+    7,
+  );
+  m.turn(
+    fur,
+    0,
+    0.05,
+    [
+      [0.28, 0.02],
+      [0.305, 0.052],
+      [0.345, 0.066],
+      [0.385, 0.052],
+      [0.405, 0],
+    ],
+    8,
+    1.06,
+  );
+  for (const s of [-1, 1]) {
+    m.face(
+      fur,
+      [s * 0.055, 0.39, 0.06],
+      [s * 0.015, 0.39, 0.06],
+      [s * 0.04, 0.445, 0.05],
+      [s * 0.04, 0.445, 0.05],
+      0.8,
+    );
+    m.box(fur, s * 0.04, 0.08, 0.1, 0.035, 0.16, 0.045, 1.05);
+    m.box(0xd7c14a, s * 0.027, 0.352, 0.11, 0.018, 0.014, 0.008);
+  }
+  spar(m, fur, [0.09, 0.03, -0.06], [0.22, 0.05, 0.1], 0.045);
+}
+
 export interface Craft {
   length: number;
   beam: number;

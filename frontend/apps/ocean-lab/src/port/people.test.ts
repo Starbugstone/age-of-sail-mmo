@@ -9,7 +9,7 @@ import { chin, figureRig } from './figureRig';
 import { merchants, stops, validPortPosition } from './paths';
 import { createPeople } from './people';
 import { PortCamera } from './portCamera';
-import { stallholders, townsfolk, townsperson } from './townsfolk';
+import { displayed, dressOf, stallholders, townsfolk, townsperson, type Dress } from './townsfolk';
 
 describe('quayside figures', () => {
   let scene: Scene;
@@ -18,8 +18,16 @@ describe('quayside figures', () => {
   });
   afterEach(() => scene.getEngine().dispose());
 
-  const outfits = [...townsfolk, ...Object.values(stallholders)];
-  it.each(outfits)('builds $variant with valid faces, indices and joint weights', (outfit) => {
+  const outfits: [string, Dress][] = [
+    ...[...townsfolk, ...Object.values(stallholders)].map((dress): [string, Dress] => [
+      `outfit ${dress.variant}`,
+      dress,
+    ]),
+    ...(['sunni', 'greek'] as const).flatMap((faith) =>
+      townsfolk.map((_, i): [string, Dress] => [`${faith} outfit ${i}`, dressOf(i, faith)]),
+    ),
+  ];
+  it.each(outfits)('builds %s with valid faces, indices and joint weights', (name, outfit) => {
     const rig = figureRig(scene, outfit.build);
     const data = townsperson(outfit, rig);
     const p = data.positions!,
@@ -50,14 +58,25 @@ describe('quayside figures', () => {
     expect(Math.min(...weights)).toBeGreaterThanOrEqual(0);
     expect(minY).toBeCloseTo(0);
     expect(maxY).toBeGreaterThan(chin + 0.23);
-    expect(maxY).toBeLessThan(chin + 0.3);
+    // A turban or a veil stands a little higher than a hat; a jar or a basket rides on top of it.
+    expect(maxY).toBeLessThan(chin + (outfit.load ? 0.75 : outfit.hat === 'turban' ? 0.36 : 0.3));
     expect(maxWidth * 2).toBeGreaterThan(0.46);
-    expect(maxWidth * 2).toBeLessThan(0.72);
-    if (outfit.variant === 0) {
+    expect(maxWidth * 2).toBeLessThan(outfit.skirt || outfit.load ? 1 : 0.72);
+    if (name === 'outfit 0') {
       const second = townsperson({ ...outfit }, rig);
       expect(second.positions).toEqual(p);
       expect(second.colors).toEqual(data.colors);
     }
+  });
+
+  it('dresses a town for its shore, keeps each outfit once and leaves a Latin port as it was', () => {
+    const hats = (faith: Parameters<typeof dressOf>[1]) => townsfolk.map((_, i) => dressOf(i, faith).hat);
+    expect(hats('sunni').filter((hat) => ['turban', 'fez', 'veil'].includes(hat))).toHaveLength(townsfolk.length);
+    expect(hats('greek')).toContain('fez');
+    expect(townsfolk.every((dress, i) => dressOf(i, 'latin') === dress)).toBe(true);
+    expect(dressOf(3, 'sunni')).toBe(dressOf(3, 'sunni'));
+    expect(dressOf(0, 'latin', 'wine')).toBe(stallholders.wine);
+    expect([displayed('wine'), displayed('marble'), displayed(undefined)]).toEqual([true, false, false]);
   });
 
   it('reuses packed outfits after disembarking again with an independent rig', () => {

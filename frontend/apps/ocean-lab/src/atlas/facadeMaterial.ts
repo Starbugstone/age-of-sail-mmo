@@ -114,7 +114,7 @@ const glsl = {
     facadeGlow=vec3(0.);
     // Metres above the street, or above the quays for what is no house.
     float coat=floor(bayUV.z+.5), street=vPositionW.y-1.6;
-    if(coat<254.5 && facadeNight.z>.5){
+    if(coat<142.5 && facadeNight.z>.5){
       float layer, lit=0.;
       if(coat>127.5) layer=(coat>141.5?10.:coat-128.)*16.+15.;
       else {
