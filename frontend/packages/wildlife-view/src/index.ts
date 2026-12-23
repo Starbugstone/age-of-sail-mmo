@@ -9,7 +9,7 @@ import { BOIL_SLOTS } from './boil';
 import type { FishGround } from './groundFish';
 import { GroundFishView, type GroundFishState } from './groundFishView';
 import { createWildlifeMotion } from './motion';
-import type { BoilState, CompanyGulls, WildlifeMotion, WildlifeMotionOptions } from './pose';
+import type { BoilState, BreathState, CompanyGulls, WildlifeMotion, WildlifeMotionOptions } from './pose';
 import { loadWildlifeAssets, type AssetLoading, type AssetSource } from './render/assetLoader';
 import { SampleBudget, hasNearBand } from './render/budget';
 import { createFixtureMotion } from './render/fixtures';
@@ -24,6 +24,7 @@ export {
   type PoseBatch,
   type PoseState,
   type BoilState,
+  type BreathState,
   COMPANY_GULLS_HEARD_M,
   type CompanyGulls,
 } from './pose';
@@ -132,6 +133,8 @@ export type WildlifeView = WildlifeSystem & {
    * them: the same object every frame, for their calls. A count of 0 when none is drawn.
    */
   readonly companyGulls: Readonly<CompanyGulls>;
+  /** The nearest whale or dolphin drawing breath in the last frame: the same object every frame. */
+  readonly breath: Readonly<BreathState>;
 };
 
 export function createWildlife(scene: Scene, options: WildlifeOptions): WildlifeView {
@@ -189,6 +192,7 @@ export function createWildlife(scene: Scene, options: WildlifeOptions): Wildlife
     get boils() {
       return motion.boils ?? noBoils;
     },
+    breath: renderer.breath,
     update(ctx) {
       timeSec = ctx.timeSec;
       motion.update(ctx);

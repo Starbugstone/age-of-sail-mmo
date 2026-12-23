@@ -34,7 +34,15 @@ import {
   boilHash,
   breakHeightM,
 } from '../boil';
-import { POSE_STATES, POSE_STRIDE, REST_SURFACE, type BoilState, type PoseBatch, type PoseState } from '../pose';
+import {
+  POSE_STATES,
+  POSE_STRIDE,
+  REST_SURFACE,
+  type BoilState,
+  type BreathState,
+  type PoseBatch,
+  type PoseState,
+} from '../pose';
 import { SIZE_VARIATION } from '../pelagic';
 import {
   ANIM_KIND,
@@ -91,6 +99,8 @@ const BOIL_FLICKERS = 3;
 const BOIL_FLICKER_SEC = 1.4;
 /** Whales too far to draw whose blow still shows: x, y, z, heading, slot offset each. */
 const FAR_BLOWS = 8;
+/** A breath is heard as it begins: this much of the way through the spout. */
+const FRESH_BREATH = 0.12;
 /** Beyond this an animal's contact shadow is too small to see, and none is drawn. */
 const SHADOW_RANGE_M = 260;
 /** Ground this near the sea's level is awash: nothing casts a shadow on it. */
@@ -245,6 +255,7 @@ export class WildlifeRenderer {
     culled: 0,
     close: 0,
   };
+  readonly breath: BreathState = { kind: 'whale', distanceM: Infinity, x: 0, z: 0, id: 0 };
   readonly assets: AssetStatus = { loaded: [], failed: [] };
   readonly adoption: AdoptionCost = {
     steps: 0,
@@ -580,6 +591,16 @@ export class WildlifeRenderer {
     return text;
   }
 
+  private breathe(kind: BreathState['kind'], distanceM: number, x: number, z: number, id: number): void {
+    const { breath } = this;
+    if (distanceM >= breath.distanceM) return;
+    breath.kind = kind;
+    breath.distanceM = distanceM;
+    breath.x = x;
+    breath.z = z;
+    breath.id = id;
+  }
+
   /**
    * `surfaceAt` is the wave sampler at the frame's time; every call is paid for from `samples`.
    * Wing beats and tail strokes run on the renderer's own clocks from `ctx.timeSec`, so motion only
@@ -603,6 +624,7 @@ export class WildlifeRenderer {
     if (this.waiting.length > 0 || this.cardsStale) this.adoptStep();
     const eye = ctx.camera.globalPosition;
     const reduced = !!ctx.reducedMotion;
+    this.breath.distanceM = Infinity;
     plan.reset();
     stats.unknown = 0;
     stats.finClearanceM = 0;
@@ -855,6 +877,7 @@ export class WildlifeRenderer {
       if (blow) {
         if (pose === DIVE) continue;
         if (this.whale.breath >= 0) {
+          if (this.whale.breath < FRESH_BREATH) this.breathe('whale', plan.distance[c]!, x, z, slot);
           this.whale.spout(
             blow,
             this.blowholes[v]!,
@@ -996,6 +1019,7 @@ export class WildlifeRenderer {
         // Lead the entry with the rostrum, and leave the exit splash behind
         // the flukes. Emit only during the actual crossing of this wave.
         const rising = pitch > 0;
+        if (rising && above > 0) this.breathe('dolphin', plan.distance[c]!, x, z, seed);
         const progress = rising ? (above + 0.46) / 1.17 : (0.46 - above) / 1.06;
         const contact = length * (rising ? 0.22 - 0.71 * progress : 0.36 - 0.65 * progress);
         const px = x + fx * contact,
@@ -1067,6 +1091,11 @@ export class WildlifeRenderer {
         const blow = species[whale]!.blow!;
         const turn = fract(ctx.timeSec / blow.periodSec + OFFSET[own]!) * (blow.periodSec / blow.surfaceSec);
         if (turn >= 1) continue;
+        if (turn < FRESH_BREATH) {
+          const dx = this.farBlows[f]! - eye.x,
+            dz = this.farBlows[f + 2]! - eye.z;
+          this.breathe('whale', Math.hypot(dx, dz), this.farBlows[f]!, this.farBlows[f + 2]!, own);
+        }
         const heading = this.farBlows[f + 3]!;
         this.whale.spout(
           blow,

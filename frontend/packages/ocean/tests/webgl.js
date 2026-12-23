@@ -310,7 +310,7 @@ try {
           vec2 p=vec2(gl_VertexID==2 ? .32 : 3.97,0.), pressureSlope=vec2(0.);
           vec3 surfacePos=vec3(0.), normal=vec3(0.,1.,0.), sunDir=normal, moonDir=normal;
           vec3 chop=vec3(.5), longRipple=chop, ripples=vec3(0.);
-          vec4 wake=vec4(0.);
+          vec2 rudder=vec2(1.,0.);
           float day=1., nearWater=1., swirl=.5, broken=gl_VertexID==1 ? 0. : 1., breaking=.94;
           float contact=0., wash=0., hullShade=0., waterlineShade=0.;
           ${hullWaterGLSL}
@@ -350,7 +350,7 @@ try {
     let waterDraws = 0;
     gl.drawElements = function (...args) {
       draw.apply(this, args);
-      if (gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM), 'windStrength')) waterDraws++;
+      if (gl.getUniformLocation(gl.getParameter(gl.CURRENT_PROGRAM), 'airStrength')) waterDraws++;
     };
     try {
       const deadline = performance.now() + timeoutMs;
@@ -436,10 +436,12 @@ try {
 
       const program = gl.getParameter(gl.CURRENT_PROGRAM);
       const loc = gl.getUniformLocation(program, 'gridCentre');
-      if (!gl.getUniformLocation(program, 'windStrength')) return;
+      if (!gl.getUniformLocation(program, 'airStrength')) return;
       draws++;
       edge = gl.getUniform(program, gl.getUniformLocation(program, 'gridEdge'));
-      surfPhase = gl.getUniform(program, gl.getUniformLocation(program, 'surfPhase'));
+      // Low draws no swash. Reading a missing uniform would throw inside the render loop and stop it.
+      const swash = gl.getUniformLocation(program, 'surfPhase');
+      surfPhase = swash ? gl.getUniform(program, swash) : null;
       const rain = gl.getUniformLocation(program, 'rainAmount');
       rainAmount = rain ? gl.getUniform(program, rain) : null;
       if (loc)
@@ -460,8 +462,8 @@ try {
             if (!centre || draws !== 1) throw Error('Expected one ocean draw at ' + [quality, zoom, draws]);
             if (performance.now() > deadline) throw Error('Water preset never applied at ' + [quality, zoom, edge]);
           } while (Math.abs(edge - target) > 0.001);
-          if (quality === 'high' ? rainAmount !== 0 : rainAmount !== null)
-            throw Error('Unexpected storm ripple uniform at ' + [quality, zoom, rainAmount]);
+          if ((quality === 'high') !== (rainAmount !== null))
+            throw Error('Only High draws rain ripples, not ' + [quality, zoom, rainAmount]);
           const pose = control.pose();
           samples.push(Math.hypot(pose.x - centre[0][0], pose.z - centre[0][1]));
           if (zoom === 1 && Math.hypot(...centre[1]) < 80)

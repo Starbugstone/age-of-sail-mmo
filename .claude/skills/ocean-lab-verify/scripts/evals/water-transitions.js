@@ -9,7 +9,7 @@ gl.useProgram = function (next) {
   return use.call(this, next);
 };
 gl.drawElements = function (...args) {
-  if (!isWater.has(program)) isWater.set(program, this.getUniformLocation(program, 'windStrength') !== null);
+  if (!isWater.has(program)) isWater.set(program, this.getUniformLocation(program, 'airStrength') !== null);
   if (isWater.get(program)) { programs.add(program); draws++; }
   return draw.apply(this, args);
 };

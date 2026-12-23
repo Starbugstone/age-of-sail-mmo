@@ -6,6 +6,16 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — Sound and life at sea
+
+The maintainer asked for a sea that sounds and feels alive. The details below are implementation choices.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| New recordings | Field recordings from the Mediterranean where one was found: crickets on Mljet, bells in Naples and Palermo. Rain is CC BY, so its [credit](provenance/audio.md#weather-and-the-coast) has to stay. | 0.45 MB more in the build, fetched only when the weather or coast calls for it. |
+| Music under way | None added. | The pursuit piece stays the only music. |
+| Life to come upon | Rafts of gulls, birds over working nets, wreckage, dawn mist and a lit wake are [scenery only](wildlife.md#912-small-things-to-come-upon). | No reward, no rule and no server call. Birds that point to fish still mean fish. |
+
 ## 2026-12-23 — A captain's log
 
 The maintainer asked for progression: a story to begin with, goals to choose from, and discoveries to collect. They also asked for the smallest possible calls and the least possible server work. The choices below follow from that.
@@ -781,3 +791,7 @@ The walk used to have its own plainer town. It now draws the same crowd, boats, 
 One script held the whole game, so a player waited for the chart, the market and every town before the first screen. The start is now [split by what it needs first](client.md#loading), and the rest follows in idle time once the helm is ready. We chose a few named files over many small ones: a browser fetches them side by side, a returning player keeps the engine and the charts across releases, and a tab left open across a release already holds what it needs to dock. Models are gzipped in the build instead of by the host, because GitHub Pages and the shared host both send `.glb` files as they are. We left out a service worker. It would save the same downloads as the cache headers and could keep a player on an old release.
 
 When neither a softer picture nor a simpler preset lets a machine keep up, automatic graphics [hold an even 30 frames a second](client.md#frame-pacing). The cost is that a machine able to reach 45 shows 30. The maintainer asked for motion that looks fluid, and an uneven rate shows as judder in every swell.
+
+## 2026-12-23 · Harbours mirror the frame already drawn
+
+The maintainer asked for harbours that calm as you approach and mirror the town, without a slower frame. A second drawing of the coast gave High a dim, coarse reflection and was out of reach for Medium and Low. Copying the frame once and reading it along the reflected ray costs one copy and three texture reads where the water is still. High uses it. It works on Medium and Low too, but the water as a whole was over its frame budget on integrated graphics, so it is switched off there. The cost is accuracy: only what is on screen can be mirrored, and ships between the player and the shore are mirrored too far away. The shelter that calms the water is shared by the drawn waves and the hulls that ride them, and by nothing the server or the sailing model reads.
