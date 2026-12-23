@@ -73,7 +73,7 @@ function build(name: string, port: (typeof ports)[number], center: Vec2) {
   return { port, center, settlements, plan, tile, town, surface };
 }
 
-describe('settlements', () => {
+describe('settlements', { tags: 'slow' }, () => {
   it.each(['Venice', 'Genoa', 'Valletta', 'Vernazza', 'Istanbul'])(
     '%s stands on dry land inside its budget',
     (name) => {

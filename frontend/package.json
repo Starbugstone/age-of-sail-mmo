@@ -23,7 +23,9 @@
     "test:wildlife-tools": "node --test ../tools/wildlife/*.test.mjs",
     "test:trade-tools": "node --test ../tools/economy/*.test.mjs",
     "test:sync-tools": "node ../tools/sailing/trajectory-parity.mjs && node --test ../tools/sync/*.test.mjs ../tools/weather/*.test.mjs ../tools/sync-model/*.test.mjs",
-    "test:watch": "vitest",
+    "test:fast": "vitest run --tags-filter=!slow",
+    "test:slow": "vitest run --tags-filter=slow",
+    "test:watch": "vitest --tags-filter=!slow",
     "e2e": "playwright test",
     "check": "node ../tools/checks/side-by-side.mjs check:captures lint test typecheck format:check test:sync-tools test:trade-tools test:wildlife-tools",
     "check:captures": "node ../tools/repo/check-no-captures.mjs"
