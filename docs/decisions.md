@@ -723,3 +723,9 @@ The maintainer asked for small towns that may look generic, great ports that are
 ## 2026-12-22 · Surf is drawn, not simulated
 
 The maintainer asked for shores with real waves and a bow that throws a splash. Crests follow the charted depth and one shared clock, with no solver, extra pass or network state. The cost is accuracy: waves always arrive square to the shore, whatever the swell direction, and the drawn breakers do not rock a ship at anchor. Keeping them out of the sampler means [server movement](movement-sync.md) and grounding are untouched. High works the surf out per pixel. Medium and Low take it from the mesh, because each extra term in the water shader costs integrated graphics over the whole view. The maintainer then accepted a few lost frames for a stunning coast, so both also get the torn foam and turquoise water of High, and Low gets the bow splash and the bursts on rock. See [surf](sea-rendering.md#surf).
+
+## 2026-12-23 · The sky is baked while you sail, and the film look lives in each shader
+
+The old sky was one picture of clouds for every hour and place. We wanted volumetric clouds that change with weather, clock and position at no extra frame time. Ray marching per pixel was far over the budget, and a set of finished sky pictures would repeat and cost megabytes. The browser therefore paints its own panorama off screen, one strip a frame, from 261 kB of noise, and the four old cloud images are gone. The cost is that the clouds change shape every ten seconds or so, not every frame. Position, kind of sky and lightning come from the shared clock and the chart, so captains agree without any network traffic.
+
+Tone mapping is a function at the end of each shader, not a post-processing pass. A pass would treat every material alike with no edits, but a phone GPU then has to store and read back the full picture. The cost is that each new custom shader has to call [`filmGrade()`](sea-rendering.md#film-grade) itself.
