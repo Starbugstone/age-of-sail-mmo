@@ -1,13 +1,10 @@
-import { clamp } from '@aos/contracts';
+import { ramp } from '@aos/contracts';
 import type { Vector3 } from '@babylonjs/core/Maths/math.vector';
 
 type Rgb = { readonly x: number; readonly y: number; readonly z: number };
 
 /** Height of the moon, zero when it is set and one once it stands clear of the horizon. */
-export const moonRisen = (moonY: number) => {
-  const t = clamp((moonY + 0.03) / 0.25, 0, 1);
-  return t * t * (3 - 2 * t);
-};
+export const moonRisen = (moonY: number) => ramp(-0.03, 0.22, moonY);
 
 /**
  * The colour of something white in this light: foam, spray, gun smoke, the splash of a dolphin. By day the

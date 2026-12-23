@@ -142,7 +142,7 @@ A new effect that draws something white should use this colour rather than a bri
 
 ### Sun glitter
 
-Sunlight gathers in broken patches on the faces of the chop, with quiet water between them. The gate comes from the two bands of chop and the wind field that every preset has already sampled. Close by on Medium and High the finest ripples fray the edge of each patch into a few sparks. The gate weakens with distance, where the glitter thins into a path. It replaces a grain of even sparks that made calm water look like sandpaper.
+Sunlight gathers in broken patches on the faces of the chop, with quiet water between them. The gate comes from the two bands of chop and the wind field that every preset has already sampled. The backs of the swell stay dark. Close by on Medium and High the finest ripples fray the edge of each patch, and High adds a few sparks. The gate weakens with distance, where the glitter thins into a path. It replaces a grain of even sparks that made calm water look like sandpaper.
 
 ### What the shader costs on integrated graphics
 
