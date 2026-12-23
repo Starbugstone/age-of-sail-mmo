@@ -18,10 +18,17 @@ const portNamed = (name: string) => ports.find((p) => p.town.name === name)!;
 const snap = (n: number) => Math.round(n / 512) * 512;
 const middle = (p: Vec2) => ({ x: snap(p.x), z: snap(p.z) });
 
+const visits = new Map<string, ReturnType<typeof build>>();
+/** A built town with its land around it. Tests only read it, so each town is built once. */
 function visit(name: string) {
   const port = portNamed(name),
     center = middle(port.town.approach);
   dem = survey(center);
+  const built = visits.get(name) ?? build(name, port, center);
+  visits.set(name, built);
+  return built;
+}
+function build(name: string, port: (typeof ports)[number], center: Vec2) {
   const settlements = createSettlements(land, lights);
   const places = pointsOfInterest
     .filter((p) => distance(p.pos, center) < 21000)
