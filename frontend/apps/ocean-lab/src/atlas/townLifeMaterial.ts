@@ -300,6 +300,8 @@ export function townLife(scene: Scene, light: EnvironmentSystem & { readonly lam
     mesh.setVerticesBuffer(attribute(data.shapes, 'shape', 4));
     mesh.setVerticesBuffer(attribute(data.paths, 'path', 4));
     mesh.setIndices(cornersOf(data.anchors.length / 12));
+    // Low draws part of the index buffer; Babylon sorts that submesh by its own bounds.
+    mesh.subMeshes[0]!.setBoundingInfo(mesh.getBoundingInfo());
     mesh.material = airs;
     mesh.parent = land;
     mesh.isPickable = false;

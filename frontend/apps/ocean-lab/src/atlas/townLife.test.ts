@@ -1,3 +1,6 @@
+import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
+import { Scene } from '@babylonjs/core/scene';
 import { expect, it } from 'vitest';
 import type { Vec2 } from '@aos/contracts';
 import { Masonry } from '../port/masonry';
@@ -5,6 +8,7 @@ import { moments, portMoment } from './portMoments';
 import { ports } from './geography';
 import { dressStretch, harbourLife, type QuayStage } from './quayLife';
 import { act, Cast, craft, Glows, person, squareRigger } from './townLife';
+import { townLife } from './townLifeMaterial';
 import { styles } from './townStyles';
 
 const flat = (center: Vec2): QuayStage & { lamps: number[][] } => {
@@ -126,4 +130,29 @@ it('gives each great port a scene of its own', () => {
   // Gondolas, the barge at her anchor and the rockets of the feast.
   expect(stage.cast.figures).toBeGreaterThan(8);
   expect(stage.glows.pack().anchors.every(Number.isFinite)).toBe(true);
+});
+
+it('draws the lamps and smoke of a town on every preset', () => {
+  const engine = new NullEngine();
+  const scene = new Scene(engine);
+  const list = new Glows();
+  list.add('lamp', [0, 4, 0], 1, 1);
+  list.rest();
+  list.add('smoke', [9, 4, 0], 1, 1);
+  const data = list.pack();
+  const light = { environment: { wind: { speedMs: 5, fromRad: 0 }, timeOfDayHours: 21 }, lampLevel: 1 };
+  const life = townLife(scene, light as never, { timeSec: 0 } as never);
+  const glows = life.glows(data, new TransformNode('land', scene));
+  const mesh = scene.getMeshByName('Lamps and smoke')!;
+  for (const [quality, discs] of [
+    ['low', 1],
+    ['medium', 2],
+    ['high', 2],
+  ] as const) {
+    glows.setQuality(quality);
+    expect(mesh.subMeshes[0]!.indexCount, quality).toBe(6 * discs);
+    // The transparent pass sorts by these bounds and throws without them.
+    expect(mesh.subMeshes[0]!.getBoundingInfo(), quality).toBeDefined();
+  }
+  engine.dispose();
 });
