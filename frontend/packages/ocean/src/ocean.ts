@@ -26,7 +26,6 @@ import packetUrl from '../art/wind-packets.webp?url';
 import foamUrl from '../art/foam.webp?url';
 import detailUrl from '../art/water-detail.png?url';
 import { buildGrid, gridEdge, gridMaxEdge } from './grid';
-import { createLanternGlow } from './lanternGlow';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
 import { MarineOptics } from './sky';
@@ -199,7 +198,6 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
 
   const wakes = new WakeField(scene);
   const rain = createParticles(scene, 'rain');
-  const lanterns = createLanternGlow(scene, wakes);
   const crests = createParticles(scene, 'crest');
   const bowSplash = createBowSplash(scene, foam);
   const shoreBursts = createShoreBursts(scene, foam);
@@ -575,7 +573,6 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setFloat('visibility', optics.visibilityM)
         .setFloat('breaking', w.breaking);
       const light = 1 - 0.22 * (ctx.lampLevel ?? Number(env.isDark));
-      lanterns.update(ctx.lampLevel ?? Number(env.isDark), ctx.camera.position, optics.visibilityM);
       rain.update(ctx, windBudget[quality].rain, w.precipitation, wind, air.speedMs, 0, 0.35 + 0.95 * optics.day);
       crests.update(ctx, windBudget[quality].crest, crestSpray(w.breaking, air.speedMs), wind, air.speedMs, 0, light);
       sprayLight.x = optics.day;
@@ -654,7 +651,6 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       for (const { drops } of spray) drops.dispose();
       spray.length = 0;
       rain.dispose();
-      lanterns.dispose();
       crests.dispose();
       assist.dispose();
       water.dispose();

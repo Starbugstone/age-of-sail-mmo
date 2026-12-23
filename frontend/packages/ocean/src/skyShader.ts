@@ -26,10 +26,13 @@ vec3 horizon(vec3 d){
   s*=s;
   return mix(airLow,airSun,s*(.30+.70*s*s));
 }
+// Two exponential falloffs, exp(-8.5e) and exp(-e(2.1+2.6e)), within 0.025 and from a single division:
+// Medium asks this at every pixel of the sea.
 vec3 skyAir(vec3 airHorizon, float elevation){
   float e=clamp(elevation,0.,1.);
-  vec3 lower=mix(airHorizon,airMid,1.-exp(-8.5*e));
-  return mix(lower,airHigh,1.-exp(-e*(2.1+2.6*e)));
+  vec2 q=1.+e*(vec2(6.45,1.63)+e*(vec2(73.1,4.11)+e*vec2(60.3,23.7)));
+  float near=1./(q.x*q.y),low=q.x*near;
+  return airHorizon*near+airMid*(low-near)+airHigh*(1.-low);
 }
 `;
 /** CPU mirror of skyAir(), in the display colours of the palette. */
@@ -40,12 +43,9 @@ export function skyAir(
   elevation: number,
 ) {
   const e = clamp(elevation, 0, 1);
-  const lower = 1 - Math.exp(-8.5 * e);
-  const upper = 1 - Math.exp(-e * (2.1 + 2.6 * e));
-  return airHorizon.map((v, i) => {
-    const l = v + (mid[i]! - v) * lower;
-    return l + (high[i]! - l) * upper;
-  });
+  const low = 1 / (1 + e * (1.63 + e * (4.11 + e * 23.7)));
+  const near = low / (1 + e * (6.45 + e * (73.1 + e * 60.3)));
+  return airHorizon.map((v, i) => v * near + mid[i]! * (low - near) + high[i]! * (1 - low));
 }
 
 /** Uniforms and samplers of skyGLSL beyond skyUniforms. */
