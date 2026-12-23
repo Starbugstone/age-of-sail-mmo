@@ -14,7 +14,8 @@ import {
 import { shoreDepthGLSL } from './shore';
 import { seaRoomGLSL, seaVeilGLSL, skylineVeilGLSL } from './seaLook';
 import { cloudShadowGLSL, cloudShadowLook } from './cloudShadow';
-import { horizonGLSL } from './sky';
+import { filmGradeGLSL } from './filmGrade';
+import { horizonGLSL, mirrorUVGLSL } from './skyShader';
 import { surfFragmentGLSL, surfFragmentLiteGLSL, surfGLSL, surfVertexGLSL } from './surf';
 import { kelvinSpread, lanternRangeSquared, loft, wakeTexelM, waterline } from './wakeGeometry';
 import { chopTileM, laceTileM, packetTileM, rippleTileM, swellTileM } from './windVisuals';
@@ -38,57 +39,17 @@ export const spumeGLSL = `vec3 spumeLight(float day,float dusk,float overcast){
   return mix(vec3(.29,.40,.48),mix(vec3(.90,.94,.93),vec3(.96,.82,.66),dusk),day)*(1.-.24*overcast);
 }`;
 
-// The filtered cloud hemisphere varies on the long waves. Medium and Low evaluate it
-// with the swell vertices; the solar, lunar and lantern glints still use each pixel's normal.
-const reflectionGLSL = `uniform sampler2D cloudHemisphere;
-// Octahedral lookup (art/bake_sea.py) of the drifted deck along an atlas ray (east, up, north).
-vec2 hemisphereUV(vec2 deck,vec2 shift){
-  vec3 q=deckRay(deck-shift);
-  return vec2(q.x+q.z,q.z-q.x)/max(.000001,abs(q.x)+abs(q.z)+q.y)*.5+.5;
-}
-// The same two views of the drifting deck as the dome (sky.ts).
-vec3 reflectedDeck(vec3 mirror,float lod){
-  vec2 deck=deckPoint(vec3(mirror.x,max(0.,mirror.y),mirror.z));
-  vec3 cloud=textureLod(cloudHemisphere,hemisphereUV(deck,cloudBlend<.5?cloudShift.xy:cloudShift.zw),lod).rgb;
-  if(cloudBlend>.001 && cloudBlend<.999){
-    vec3 other=textureLod(cloudHemisphere,hemisphereUV(deck,cloudBlend<.5?cloudShift.zw:cloudShift.xy),lod).rgb;
-    cloud=mix(cloud,other,cloudBlend<.5?cloudBlend:1.-cloudBlend);
-  }
-  return cloud;
-}
-vec3 waterSky(vec3 mirror,vec3 hazeColor,float sunVisible,float dist){
-  float elevation=clamp(mirror.y,0.,1.);
-  #ifdef AOS_SKY_AIR
-  vec3 reflected=skyAir(hazeColor,elevation)*(1.-.35*overcast);
+// The sky painted by sky.ts, blurred by the roughness of the water. It varies on the long waves:
+// Medium and Low read it with the swell vertices; the glints still use each pixel's normal.
+const reflectionGLSL = `uniform sampler2D skyMirror;
+${mirrorUVGLSL}
+vec3 waterSky(vec3 mirror,float dist){
+  #ifdef WATER_HIGH
+  float lod=1.2+1.5*smoothstep(80.,1600.,dist);
   #else
-  vec3 zenith=mix(vec3(.032,.065,.13),mix(vec3(.14,.36,.62),vec3(.39,.28,.40),dusk),day);
-  vec3 reflected=mix(hazeColor,zenith,smoothstep(.0,.56,elevation))*(1.-.35*overcast);
+  float lod=2.2+smoothstep(80.,1600.,dist);
   #endif
-  #ifndef WATER_HIGH
-  if(overcast<.93){
-  #else
-  {
-  #endif
-    #ifdef WATER_HIGH
-    vec3 cloud=reflectedDeck(mirror,1.15+1.6*smoothstep(80.,1600.,dist)+2.*smoothstep(.55,.95,overcast));
-    #else
-    vec3 cloud=reflectedDeck(mirror,2.4+smoothstep(80.,1600.,dist));
-    #endif
-    float light=clamp(mix(cloud.b,cloud.g,dusk)/max(.06,cloud.r),0.,1.);
-    vec3 deck=mix(vec3(.26,.33,.41),mix(vec3(.92,.93,.92),vec3(1.,.62,.35),dusk),light);
-    float deckMask=smoothstep(.62-cover*.55,.95-cover*.43,cloud.r);
-    reflected=mix(reflected,deck*(.17+.83*day),sunVisible*smoothstep(.025,.20,elevation)*deckMask*.81);
-    #ifdef WATER_HIGH
-    // Under the front the same cloud hemisphere reflects cold shelf light.
-    vec3 shelf=mix(vec3(.065,.083,.11),vec3(.39,.43,.48),(.26+.48*(1.-cloud.r)+.26*light)*(.30+.70*day));
-    reflected=mix(reflected,shelf,smoothstep(.50,.96,overcast)*smoothstep(.012,.22,elevation));
-    #endif
-  }
-  #ifndef WATER_HIGH
-  vec3 cloudAir=mix(hazeColor,vec3(.235,.275,.315)*(.25+.75*day),elevation*.75);
-  reflected=mix(reflected,cloudAir,smoothstep(.72,.93,overcast));
-  #endif
-  return reflected;
+  return textureLod(skyMirror,mirrorUV(mirror),lod).rgb*(1.-.25*overcast);
 }`;
 
 const crestFoamGLSL = `float lipThreshold(float breaking,float family){
@@ -143,6 +104,8 @@ uniform sampler2D shoreMap;
 ${waveGLSL}
 ${horizonGLSL}
 #ifndef WATER_HIGH
+#define FILM_LITE
+${filmGradeGLSL}
 ${reflectionGLSL}
 #endif
 #ifdef WATER_MEDIUM
@@ -200,7 +163,11 @@ void main(){
     #ifdef WORLD_MIRROR
     worldRange=1600.;
     #endif
-    bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);gl_Position=clip;return;
+    bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);
+    #ifndef WATER_HIGH
+    hazeColor=filmGrade(hazeColor);
+    #endif
+    gl_Position=clip;return;
   }
   vec3 displacement;
   vec2 bedGradient;
@@ -276,7 +243,7 @@ ${stillVertexGLSL}
   hazeColor=horizon(ray);
   #ifndef WATER_HIGH
   float distanceToEye=length(surfacePos-cameraPosition);
-  skyPacket=waterSky(reflect(ray,normal),hazeColor,1.-smoothstep(.40,.93,overcast),distanceToEye);
+  skyPacket=waterSky(reflect(ray,normal),distanceToEye);
   float fogDistance=1.53*distanceToEye/visibility;
   float trans=exp(-fogDistance*fogDistance);
   vertexHaze=1.-trans*smoothstep(.10,.30,trans)*(1.-veil);
@@ -307,6 +274,10 @@ ${stillVertexGLSL}
   float ledge=smoothstep(.13,.48,length(bedGradient*shoreBounds.zw));
   #endif
   if(depth<28.) bodyColor=shallowBody(bodyColor,${opticalDepth},ray.y,ledge,.5,1.,0.);
+  #endif
+  #ifndef WATER_HIGH
+  // Low and Medium grade the light they mix at each vertex; at each pixel it is too dear for them.
+  skyPacket=filmGrade(skyPacket);hazeColor=filmGrade(hazeColor);bodyColor=filmGrade(bodyColor);
   #endif
   gl_Position=viewProjection*vec4(surfacePos,1.);
 }`;
@@ -363,7 +334,12 @@ varying float cloudDim;
 
 ${horizonGLSL}
 #ifdef WATER_HIGH
+${filmGradeGLSL}
+#define waterGrade(c) filmGrade(c)
 ${reflectionGLSL}
+#else
+// The vertices are graded already.
+#define waterGrade(c) (c)
 #endif
 #ifdef WATER_HIGH
 ${shallowBodyGLSL}
@@ -429,7 +405,12 @@ void main(){
   vec2 p=surfacePos.xz;
   vec3 view=vec3(-eyeLocal.x,cameraPosition.y-surfacePos.y,-eyeLocal.y);
   float dist=length(view); view/=max(.01,dist);
-  if(dist>=visibility){gl_FragColor=vec4(hazeColor,1.);return;}
+  #ifdef WATER_LOW
+  // At the rim of the grid multisampling carries hazeColor past the ends of its triangle.
+  if(dist>=visibility){gl_FragColor=vec4(waterGrade(clamp(hazeColor,.75*min(airLow,airSun),1.05*max(airLow,airSun))),1.);return;}
+  #else
+  if(dist>=visibility){gl_FragColor=vec4(waterGrade(hazeColor),1.);return;}
+  #endif
   // Behind the land and in port the whole sea state falls with the swell: its breakers, its wind and its gusts.
   float seaRoom=haven.x,reachesHere=min(1.,1.3*haven.y);
   float breaking=openBreaking*reachesHere,windStrength=airStrength*(.22+.78*reachesHere);
@@ -641,7 +622,6 @@ ${surfFragmentLiteGLSL}
   #endif
   float sunVisible=1.-smoothstep(.40,.93,overcast);
   // The sky still mirrors its clouds inside a cloud's shadow. Only the sun's own light is lost there.
-  float skyOpen=sunVisible;
   #ifdef WATER_HIGH
   float cloudDim=cloudShadow.z>0.?cloudShade(p-gridCentre,0.,cloudShadow,cloudEdge,cloudShift.xy):0.;
   #elif defined(WATER_LOW)
@@ -738,7 +718,7 @@ ${bedLiteGLSL}
   #else
   vec3 skyNormal=normalize(mix(waveN,N,mix(.77,.85,unresolvedFace)));
   vec3 mirror=reflect(-view,skyNormal);
-  vec3 reflected=waterSky(mirror,hazeColor,skyOpen,dist);
+  vec3 reflected=waterSky(mirror,dist);
   #endif
   fresnel+=distant*(1.-fresnel)*(.035+.12*(1.-day));
   #ifndef WATER_LOW
@@ -978,7 +958,7 @@ ${lappingFoamGLSL}
     #ifdef WORLD_MIRROR
 ${worldFragmentGLSL}
     #endif
-    gl_FragColor=vec4(mix(color,hazeColor,clamp(vertexHaze,0.,1.)),1.);
+    gl_FragColor=vec4(waterGrade(mix(color,hazeColor,clamp(vertexHaze,0.,1.))),1.);
     return;
   }
   #endif
@@ -1081,5 +1061,5 @@ ${worldFragmentGLSL}
   float haze=1.-trans*smoothstep(.10,.30,trans)*(1.-airVeil);
   #endif
   color=mix(color,hazeColor,clamp(haze,0.,1.));
-  gl_FragColor=vec4(color,1.);
+  gl_FragColor=vec4(waterGrade(color),1.);
 }`;

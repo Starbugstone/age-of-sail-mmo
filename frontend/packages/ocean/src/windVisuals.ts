@@ -18,8 +18,8 @@ const crossX = 0.79,
 const chopRate = middleBandSpeedMs(chopTileM) / (chopTileM * Math.hypot(crossX, crossY));
 export const windBudget = {
   low: { rain: 0, bow: 80, crest: 0, windrows: false },
-  medium: { rain: 330, bow: 160, crest: 320, windrows: false },
-  high: { rain: 750, bow: 640, crest: 960, windrows: true },
+  medium: { rain: 600, bow: 160, crest: 320, windrows: false },
+  high: { rain: 1400, bow: 640, crest: 960, windrows: true },
 } as const satisfies Record<QualityPreset, { rain: number; bow: number; crest: number; windrows: boolean }>;
 
 /** Five full-density bow plumes fit in the lab budget. Larger groups share the same index budget. */

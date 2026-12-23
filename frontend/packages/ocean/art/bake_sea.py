@@ -1,4 +1,4 @@
-"""Bake wind-wave packets and a hemisphere reflection lookup from the lab's own cloud atlas.
+"""Bake wind-wave packets and crossing chop.
 Run with uv run --with numpy --with scipy --with pillow python bake_sea.py.
 """
 from pathlib import Path
@@ -27,21 +27,6 @@ group=noise(13)
 coverage=np.clip((height-.58-group*.24)*1.32,0,1)*np.clip(.46+.36*group+.22*noise(3),0,1)
 a=np.stack((.5-.16*sx/sx.std(),.5-.16*sz/sx.std(),coverage),axis=-1)
 Image.fromarray(np.uint8(255*np.clip(a,0,1))).save(out/'wind-packets.webp',lossless=True)
-
-# View-direction lookup for the same atlas the dome uses. Octahedral coordinates avoid two
-# transcendental functions per water pixel. The reflected hemisphere occupies the entire square.
-source=np.asarray(Image.open(out/'cloud-light.webp').convert('RGB')).astype(float)
-q=(np.arange(256)+.5)/256*2-1
-a,b=np.meshgrid(q,q)
-dx=(a+b)*.5
-dz=(a-b)*.5
-dy=1-np.abs(dx)-np.abs(dz)
-elevation=dy/np.sqrt(dx*dx+dy*dy+dz*dz)
-h,w=source.shape[:2]
-v=np.clip(h-.5-h*np.arcsin(np.clip(elevation,0,1))*2/np.pi,0,h-1)
-u=(w*np.arctan2(dx,dz)/(2*np.pi)-.5)%w
-rgb=np.stack([map_coordinates(c,[v,u],order=1,mode='grid-wrap') for c in source.transpose(2,0,1)],axis=-1)
-Image.fromarray(np.uint8(rgb)).save(out/'reflected-clouds.webp',lossless=True)
 
 # A 19.7 m tile between the capillaries and long wave packets. The blue channel
 # carries a separate multiscale envelope for scraps of foam and disturbed water.
