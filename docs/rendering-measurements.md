@@ -4,6 +4,25 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Hero ships on 23 December 2026
+
+Production demo builds of `6aa9f6f0` (before) and the branch with the [hero ship pass](provenance/ships.md) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The builds take turns, each window lasting 6 seconds after 10 seconds of settling. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per window. Other work was running on the machine, so rows can be compared only across.
+
+| View    | GPU, preset and size        | Commit after |    Before, ms |     After, ms |
+| ------- | --------------------------- | ------------ | ------------: | ------------: |
+| Venice  | Intel, Medium, 1920 × 1080  | `a8cbf0ce`   | 35.06 / 34.15 | 35.53 / 35.45 |
+| Sailing | Intel, Medium, 1920 × 1080  | `a8cbf0ce`   | 35.53 / 35.30 | 36.69 / 36.76 |
+| Venice  | Intel, Low, 1280 × 720      | `a8cbf0ce`   |   9.37 / 9.19 |   9.45 / 9.45 |
+| Sailing | Intel, Low, 1280 × 720      | `a8cbf0ce`   |   9.11 / 9.06 |   9.29 / 9.29 |
+| Venice  | RTX, High, 1920 × 1080      | `7bd3c591`   |          2.70 |          3.08 |
+| Sailing | RTX, High, 1920 × 1080      | `7bd3c591`   |          3.59 |          4.08 |
+
+Medium costs 0.9 to 1.3 ms more and Low about 0.2 ms. CPU time on Intel stayed level. On the RTX it read 6.1 to 7.5 ms at Venice and 6.0 to 6.3 ms sailing, in a noisy hour.
+
+The first version worked out the shade of every sail, mast and shroud in each pixel and cost Medium 4.5 to 6 ms. Drawing the rig's outline along the sun into one small texture and reading it once per pixel removed most of that. Cloth wear, cloth relief and timber weather are painted once into three textures for the same reason.
+
+Two later commits drop shader terms that change nothing visible: light through cloth on the hull, and highlights on canvas. With the first of them, the ship alone at 1920 × 1080 on Intel fell from 5.72–6.01 ms to 5.42–5.55 ms, against 4.68–4.94 ms for the old ship. The second was not timed separately. These are short windows on one machine and do not prove sustained play or phone performance.
+
 ## Surf and splashes on 22 December 2026
 
 Development servers of `513d0ac1` (before) and the branch with the [surf](sea-rendering.md#surf) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Each build is loaded twice in one browser. The four pages take turns of 2.6 seconds with the others frozen, three or four turns each. The ship lies still under furled sails, except in the bow rows. A splash fills only part of the time, so its median hides the busiest frames. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per page.
