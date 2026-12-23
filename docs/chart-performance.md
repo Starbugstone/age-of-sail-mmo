@@ -21,18 +21,20 @@ The inset uses the same washes and sea lines, on the page's thread because it is
 
 ## In the game, 23 December 2026
 
-One run on a shared, busy machine, in Edge on Windows, demo builds, 1600 × 900 on Low. "Before" is `develop` at `0318937c`. Opening is from the key to the first painted frame. The first opening also mounts the component.
+One run on a shared machine under heavy load, in Edge on Windows, demo builds, 1600 × 900 on Low. "Before" is `develop` at `0318937c`, measured in the same minutes. Opening is from the key to the first painted frame. The first opening also mounts the component. The new chart ran twice on RTX, so that column has two figures.
 
-|                                            | Intel before | Intel now | RTX now  |
-| ------------------------------------------ | ------------ | --------- | -------- |
-| First opening, ms                          | 689          | 349       | 408      |
-| Later openings, ms                         | 100–114      | 98–101    | 33–54    |
-| Panning a region, p95 / longest frame, ms  | 7.0 / 14     | 7.0 / 14  | 7.1 / 90 |
-| Wheel zoom, p95 / longest frame, ms        | 7.1 / 14     | 7.0 / 7   | 7.1 / 10 |
-| Panning the basin, p95 / longest frame, ms | 7.0 / 14     | 7.0 / 7   | 7.0 / 9  |
-| Page heap over the test, MB                | +47          | +34       | +50      |
+|                                            | Intel before | Intel now | RTX before | RTX now            |
+| ------------------------------------------ | ------------ | --------- | ---------- | ------------------ |
+| First opening, ms                          | 915          | 372       | 448        | 605, 330           |
+| Later openings, ms                         | 109–115      | 107–122   | 38–52      | 35–44              |
+| Panning a region, p95 / longest frame, ms  | 7.1 / 18     | 7.1 / 14  | 7.1 / 90   | 7.1 / 90, 7.1 / 14 |
+| Wheel zoom, p95 / longest frame, ms        | 7.1 / 21     | 7.1 / 14  | 7.1 / 10   | 7.1 / 11, 7.1 / 14 |
+| Panning the basin, p95 / longest frame, ms | 7.0 / 9      | 7.1 / 10  | 7.1 / 14   | 7.1 / 11, 7.1 / 14 |
+| Page heap over the test, MB                | +11          | +59       | +62        | +28, +42           |
 
-The first opening misses the 100 ms goal on both chips, and later ones on Intel only just meet it. One frame of 90 ms was seen on RTX. The heap figures leave out the sheets themselves. With the chart closed, the median processor time per frame changed by −0.4 to +0.1 ms in five of six scenes. In the sixth, Venice on RTX High, it rose from 7.0 to 8.1 ms, with 59 draws against 54. One run cannot say whether that is the chart or a different scene.
+The first opening misses the 100 ms goal on both chips, and later ones on Intel miss it by 7 to 22 ms under this load. On a quieter machine the same day they took 98 to 101 ms. The frame of 90 ms on RTX comes and goes with both charts. The heap figures leave out the sheets themselves.
+
+With the chart closed, an earlier run found the median processor time per frame changed by −0.4 to +0.1 ms in five of six scenes. In the sixth, Venice on RTX High, it rose from 7.0 to 8.1 ms, with 59 draws against 54. One run cannot say whether that is the chart or a different scene.
 
 ## Isolated Canvas 2D measurements, 13 December 2026
 
