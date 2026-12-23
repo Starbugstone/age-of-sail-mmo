@@ -36,6 +36,7 @@ const groupZ = [0.013, 0.023] as const;
 const groupFrequency = [0.055, 0.042] as const;
 const groupBendX = [12, 6] as const;
 const groupBendZ = [-8, 13] as const;
+const groups = [0, 1] as const;
 export class SwellSpread {
   x = 0;
   z = 0;
@@ -45,7 +46,7 @@ export class SwellSpread {
   zz = 0;
   set(x: number, z: number, t: number) {
     this.x = this.z = this.xx = this.xz = this.zx = this.zz = 0;
-    for (let i = 0; i < 2; i++) {
+    for (const i of groups) {
       const phase = groupX[i] * x + groupZ[i] * z - groupFrequency[i] * t;
       const sine = Math.sin(phase),
         cosine = Math.cos(phase);

@@ -306,7 +306,8 @@ export class WakeField {
     // Signed distance to a capsule whose end caps reach the stem and stern.
     const r = waterline.halfBeam * beamM;
     const past = Math.max(0, waterline.stern * lengthM + r - along, along - (waterline.bow * lengthM - r));
-    return Math.hypot(dx * cosine - dz * sine, past) - r;
+    const across = dx * cosine - dz * sine;
+    return Math.sqrt(across * across + past * past) - r;
   }
   // Two one-based slots in G, nearest in the low nibble. A lone hull keeps its original byte.
   private insertHull(slots: number, index: number, i: number, j: number) {
@@ -356,6 +357,11 @@ export class WakeField {
           v = tr.speed[i]!,
           x = tr.x[i]!,
           z = tr.z[i]!;
+        // Far from the map, neither the arms of the V nor the foam inside them can touch it.
+        const distance = tr.groundSpeed[i]! * age;
+        const spread = waterline.bowOffsetBeam * beam + kelvinSpread * (bowToTrail * tr.source.lengthM + distance);
+        const reach = spread + beam + 3 * wakeTexelM;
+        if (x + reach < left || x - reach > left + SPAN || z + reach < bottom || z - reach > bottom + SPAN) continue;
         const foam = Math.max(0, 1 - age / LIFETIME);
         const previous = (i + COUNT - 1) % COUNT;
         const densePair =
@@ -369,7 +375,6 @@ export class WakeField {
         const bubbles = (1 - age / BUBBLE_LIFETIME) ** 1.3;
         const power = trailStrength(v) * beamScale;
         const elapsed = age * voyage.groundScale;
-        const distance = tr.groundSpeed[i]! * age;
         const rightX = Math.cos(h),
           rightZ = -Math.sin(h);
         // Stern water entrains separate port and starboard vortices. Age expands
@@ -388,7 +393,6 @@ export class WakeField {
         // The wider pressure stamps overlap. Keep alternating records, the head and
         // isolated samples (a gap, teleport or tight turn can separate their centres).
         const pressure = foam > 0 && !densePair && this.quality !== 'low';
-        const spread = waterline.bowOffsetBeam * beam + kelvinSpread * (bowToTrail * tr.source.lengthM + distance);
         const phase = distance / Math.max(2.5, (v * v) / GRAVITY);
         for (let side = -1; side <= 1; side += 2) {
           const swirl = side * eddy;

@@ -79,3 +79,16 @@ const LAB_LENS = Math.tan(0.4);
 export function takesTurn(actorId: number, frame: number, rangeM: number, fov: number) {
   return (rangeM * Math.tan(fov / 2)) / LAB_LENS < DISTANT_M || (frame + Math.abs(actorId)) % 3 === 0;
 }
+
+/** Farther than any hull reaches. */
+const ASIDE_M = 60;
+/**
+ * Behind the camera or well to one side of the picture, given Babylon's planes near, far, left, right,
+ * top and bottom. A ship above or below the picture does not count: she can still show in the water.
+ */
+export function outOfView(planes: readonly { normal: Vec2; d: number }[], { x, z }: Vec2) {
+  return [0, 2, 3].some((i) => {
+    const side = planes[i];
+    return !!side && side.normal.x * x + side.normal.z * z + side.d < -ASIDE_M;
+  });
+}
