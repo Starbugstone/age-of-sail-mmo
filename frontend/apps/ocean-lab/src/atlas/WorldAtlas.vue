@@ -116,7 +116,7 @@ const props = withDefaults(
     /** Server time left to the destination while a voyage sails there; replaces the local estimate of it. */
     voyageSeconds?: number | null;
     offlineStatus?: string;
-    /** Town id to open on, for Compare course from the market moves feed. */
+    /** Town id to open on, for showing a town from the market book. */
     focus?: string;
     /** The goal in hand and the log it is measured by. */
     goal?: Goal;
