@@ -64,10 +64,10 @@ let simple = false;
 
 class FilmGradePlugin extends MaterialPluginBase {
   constructor(material: Material) {
-    super(material, 'Film grade', 900, { FILM_LITE: false }, true, true);
+    super(material, 'Film grade', 900, { FILM_GRADED: true }, true, true);
   }
   override prepareDefines(defines: MaterialDefines) {
-    defines.FILM_LITE = simple;
+    defines.FILM_GRADED = !simple;
   }
   override getClassName() {
     return 'FilmGradePlugin';
@@ -76,7 +76,7 @@ class FilmGradePlugin extends MaterialPluginBase {
     return stage === 'fragment'
       ? {
           CUSTOM_FRAGMENT_DEFINITIONS: filmGradeGLSL,
-          CUSTOM_FRAGMENT_MAIN_END: 'gl_FragColor.rgb=filmGrade(gl_FragColor.rgb);',
+          CUSTOM_FRAGMENT_MAIN_END: '#ifdef FILM_GRADED\ngl_FragColor.rgb=filmGrade(gl_FragColor.rgb);\n#endif\n',
         }
       : null;
   }
@@ -89,7 +89,10 @@ export function gradeMaterials(): void {
   );
 }
 
-/** Choose the grade of the preset for the standard and PBR materials of a scene. */
+/**
+ * Standard and PBR materials are graded on High only. The curve hardly moves the middle tones of a hull
+ * or a wall, and on an integrated GPU the grade costs more there than anywhere else.
+ */
 export function setGradeQuality(scene: Scene, quality: QualityPreset): void {
   if (simple === (quality !== 'high')) return;
   simple = !simple;

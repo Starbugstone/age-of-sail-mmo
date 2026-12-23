@@ -75,9 +75,11 @@ uniform vec4 shoreBounds;
 uniform sampler2D shoreMap;
 ${waveGLSL}
 ${horizonGLSL}
-#ifdef WATER_MEDIUM
+#ifndef WATER_HIGH
 #define FILM_LITE
 ${filmGradeGLSL}
+#endif
+#ifdef WATER_MEDIUM
 ${reflectionGLSL}
 ${shallowBodyGLSL}
 ${cloudShadowGLSL}
@@ -120,7 +122,7 @@ void main(){
   if(max(abs(clip.x),abs(clip.y))>clip.w+guard) {
     surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
     seabedDepth=80.;seaRoom=1.;bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);
-    #ifdef WATER_MEDIUM
+    #ifndef WATER_HIGH
     hazeColor=filmGrade(hazeColor);
     #endif
     gl_Position=clip;return;
@@ -220,8 +222,11 @@ ${surfVertexGLSL}
   crestLight=vec2(shoulder,day*(.34+.66*(1.-smoothstep(.40,.93,overcast)))*shoulder*(.24+.76*smoothstep(-.32,.90,dot(ray,sunDir))));
   float depth=seabedDepth+surfacePos.y;
   if(depth<28.) bodyColor=shallowBody(bodyColor,depth,ray.y,smoothstep(.13,.48,length(bedGradient*shoreBounds.zw)),.5,0.);
-  // Medium grades the light it mixes at each vertex; a grade at each pixel costs it half a millisecond.
-  hazeColor=filmGrade(hazeColor);skyPacket=filmGrade(skyPacket);bodyColor=filmGrade(bodyColor);
+  skyPacket=filmGrade(skyPacket);
+  #endif
+  #ifndef WATER_HIGH
+  // Low and Medium grade the light they mix at each vertex; at each pixel it is too dear for them.
+  hazeColor=filmGrade(hazeColor);bodyColor=filmGrade(bodyColor);
   #endif
   gl_Position=viewProjection*vec4(surfacePos,1.);
 }`;
@@ -260,15 +265,12 @@ varying float airVeil;
 #endif
 
 ${horizonGLSL}
-#ifdef WATER_MEDIUM
-// The vertices are graded already.
-#define waterGrade(c) (c)
-#else
-#ifdef WATER_LOW
-#define FILM_LITE
-#endif
+#ifdef WATER_HIGH
 ${filmGradeGLSL}
 #define waterGrade(c) filmGrade(c)
+#else
+// The vertices are graded already.
+#define waterGrade(c) (c)
 #endif
 #ifndef WATER_MEDIUM
 ${reflectionGLSL}
@@ -321,7 +323,7 @@ void main(){
   float dist=length(view); view/=max(.01,dist);
   #ifdef WATER_LOW
   // At the rim of the grid multisampling carries hazeColor past the ends of its triangle.
-  if(dist>=visibility){gl_FragColor=vec4(waterGrade(clamp(hazeColor,min(airLow,airSun),max(airLow,airSun))),1.);return;}
+  if(dist>=visibility){gl_FragColor=vec4(waterGrade(clamp(hazeColor,.75*min(airLow,airSun),1.05*max(airLow,airSun))),1.);return;}
   #else
   if(dist>=visibility){gl_FragColor=vec4(waterGrade(hazeColor),1.);return;}
   #endif
