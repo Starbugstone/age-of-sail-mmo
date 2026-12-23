@@ -13,11 +13,13 @@ const later: readonly (() => Promise<unknown>)[] = [
   () => import('./MarketMovesDialog.vue'),
   () => import('./captainLog/LogMoment.vue'),
   () => import('./story/StoryCall.vue'),
-  () => import('./company/TavernTable.vue'),
   () => import('./captainLog/CaptainLog.vue'),
   () => import('./story/StoryScene.vue'),
   () => import('./story/shipDress'),
   () => import('./story/seaMark'),
+  () => import('./SeaInventory.vue'),
+  () => import('./FleetBank.vue'),
+  () => import('./company/TavernTable.vue'),
 ];
 
 export function idle() {

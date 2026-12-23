@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { foodJournal, foodNewsKey } from './foodNews';
 import { useChallengeWarning, useToll } from './useToll';
-import FleetBank from './FleetBank.vue';
 import terms from '@shared/data/economy/factions.json';
 import bank from '@shared/data/economy/bank.json';
 import {
@@ -32,7 +31,6 @@ import { usePurse } from './usePurse';
 import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
-import SeaInventory from './SeaInventory.vue';
 import { appearance, dock, dockingAdvice } from './harbour';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
@@ -50,6 +48,9 @@ const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const loadAtlas = () => twice(() => import('./WorldAtlas.vue'));
 const WorldAtlas = defineAsyncComponent(loadAtlas);
+const FleetBank = defineAsyncComponent(() => twice(() => import('./FleetBank.vue')));
+const SeaInventory = defineAsyncComponent(() => twice(() => import('./SeaInventory.vue')));
+const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
 import { maxHull } from './repairs';
@@ -102,7 +103,6 @@ import {
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const MarketMovesDialog = defineAsyncComponent(() => import('./MarketMovesDialog.vue'));
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
-const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
 const LogMoment = defineAsyncComponent(() => twice(() => import('./captainLog/LogMoment.vue')));
 const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
 const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
