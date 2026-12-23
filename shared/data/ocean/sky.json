@@ -5,7 +5,7 @@
     "overcast": { "fromCloud": 0.7, "toCloud": 1, "max": 0.6 },
     "rain": { "fromMm": 0.1, "fullMm": 4, "precipitation": 0.9, "overcast": 0.3 }
   },
-  "deck": { "heightM": 1500, "curve": 0.005, "tile": 16 },
+  "deck": { "heightM": 1500, "curve": 0.005, "tile": 20.8 },
   "drift": { "veerDeg": 15, "headings": 16, "hysteresis": 0.2, "speeds": [{ "belowMs": 8, "aloftMs": 11 }, { "belowMs": 14, "aloftMs": 17 }, { "belowMs": 1000, "aloftMs": 26 }] },
   "character": { "spanKm": 260, "spanHours": 5, "coverSwing": 0.62, "cirrus": 0.85 },
   "bake": {

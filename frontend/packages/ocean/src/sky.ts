@@ -240,7 +240,6 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
   );
   material.backFaceCulling = false;
   material.disableDepthWrite = true;
-  material.setDefine('SKY_DETAIL', true);
   dome.material = material;
   const stars = createStarField(scene, skyGLSL, [...skyUniforms, ...skyViewUniforms], skyViewSamplers);
   const bolt = createLightningBolt(scene);
@@ -342,7 +341,6 @@ export function createEnvironment(scene: Scene, options: EnvironmentOptions): Ma
     },
     setQuality(quality) {
       optics.setQuality(quality);
-      material.setDefine('SKY_DETAIL', quality !== 'low');
       material.setDefine('FILM_LITE', quality !== 'high');
       setGradeQuality(scene, quality);
     },

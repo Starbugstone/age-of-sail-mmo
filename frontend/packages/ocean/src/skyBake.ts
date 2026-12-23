@@ -50,24 +50,23 @@ uniform highp sampler3D volume;
 uniform vec3 place,key;
 uniform vec4 cloud;
 const float K=${glsl(curve)},TILE=${glsl(tile)},SIGMA=15.;
-// Tall clouds lean downwind, and their sides bulge as they rise instead of standing as walls.
-vec4 plate(vec2 p,float h){return textureLod(plates,(p-cloud.z*.16*h+.045*sin(vec2(8.,10.5)*h+p.yx*5.))/TILE,0.);}
 vec4 plate(vec2 p){return textureLod(plates,p/TILE,0.);}
 float strength(vec4 m){return clamp((m.r-1.+cloud.x)/(.10+.62*cloud.x),0.,1.);}
+// Clouds are far wider than tall; only the heart of a tall cell climbs.
 float thickness(vec4 m,float s){
-  return (.07+.62*s)*(1.+cloud.z*3.2*s*s*smoothstep(.45,.98,m.g));
+  return .07+.50*s*(2.-s)+cloud.z*1.2*s*s*smoothstep(.55,.95,m.g);
 }
-// How dense the cloud is at a point: rounded masses on a flat base, eaten into at the edges.
+// How dense the cloud is at a point: a level base, and a top that swells into rounded heads.
 float densityAt(vec3 p,float s,float thick,float lod){
-  float up=(p.y-1.)/thick;
-  if(up<=0. || up>=1.) return 0.;
+  float y=p.y-1.;
+  if(y<=0. || y>=thick*1.25) return 0.;
   vec2 n=textureLod(volume,vec3(p.x,p.y+place.z,p.z)/1.6,lod).rg;
-  float body=min(1.,1.3*sqrt(s))*(1.-up*up)*smoothstep(0.,.10,up);
-  float d=body-(1.-n.r)*(.92+.30*up);
-  if(d<=-.05) return 0.;
+  float top=thick*(.10+.72*n.r+.55*n.g);
+  float d=min((top-y)/(.10+.25*thick),s*3.+(n.r-.66)*.9+(n.g-.5)*.7);
+  if(d<=0.) return 0.;
   float e=textureLod(volume,vec3(p.x,p.y-place.z*.5,p.z)/.4,lod+2.).g;
-  d-=(1.-smoothstep(0.,.55,d))*((1.-n.g)*.34+(1.-e)*.30);
-  return clamp(d*5.,0.,1.);
+  d-=(1.-smoothstep(0.,1.,d))*((1.-n.g)*.30+(1.-e)*.22);
+  return clamp(d*1.6,0.,1.)*smoothstep(0.,.05,y);
 }
 `;
 
@@ -104,7 +103,7 @@ void main(){
     }
   }
   // The cloud layer itself, front to back: long strides through open air, short ones in a cloud.
-  float end=min(deckHit(y,2.1+cloud.z*3.0),38.);
+  float end=min(deckHit(y,1.7+cloud.z*1.4),38.);
   vec3 toKey=normalize(vec3(key.x,max(.07,key.y),key.z));
   float t=base,stride=max(.022,base*FINE);
   t+=stride*jitter*2.6;
@@ -112,11 +111,11 @@ void main(){
   for(int i=0;i<STEPS;i++){
     if(t>end || clear<.012) break;
     vec3 p=vec3(place.x+d.x*t,y*t+K*t*t,place.y+d.z*t);
-    vec4 m=plate(p.xz,p.y-1.);
+    vec4 m=plate(p.xz);
     float s=strength(m);
     stride=max(.022,t*FINE);
     float thick=thickness(m,s);
-    if(s<=0. || p.y>1.+thick){inside=false;t+=stride*2.6;continue;}
+    if(s<=0. || p.y>1.+thick*1.25){inside=false;t+=stride*2.6;continue;}
     // A long stride may have carried the ray some way into the cloud: go back to its edge.
     if(!inside){inside=true;t-=stride*1.6;continue;}
     float lod=log2(stride*20.);
@@ -125,7 +124,7 @@ void main(){
       float tau=0.,reach=.045;
       for(int j=0;j<LIGHT_STEPS;j++){
         vec3 q=p+toKey*reach;
-        vec4 n=plate(q.xz,q.y-1.);
+        vec4 n=plate(q.xz);
         float b=strength(n);
         if(b>0.) tau+=densityAt(q,b,thickness(n,b),lod+float(j)*.7)*reach*.62;
         reach*=1.85;
@@ -152,7 +151,7 @@ void main(){
   }
   if(cloud.y>.01){
     vec2 at=place.xy+d.xz*deckHit(y,5.6);
-    float fibre=plate(at*.62+4.).b,fine=plate(at.yx*1.7).b;
+    float fibre=plate(at*.62+4.).b,fine=plate(at*1.7+2.).b;
     float a=clamp(cloud.y*(fibre*1.05*(.62+.6*fine)),0.,.85);
     light+=clear*a*vec2(.78*silver,.9);
     clear*=1.-a;

@@ -54,12 +54,12 @@ def plate(volume):
     return volume.reshape(8, 8, V, V).transpose(0, 2, 1, 3).reshape(512, 512)
 
 N = 512
-masses = smooth(N, 8, 2)
-cells = worley(N, 22, 2)
-small = worley(N, 47, 2)
-grain = smooth(N, 40, 2) + .6 * smooth(N, 90, 2)
-cumulus = equalise(.42 * masses + 2.1 * cells + .85 * small + .22 * grain)
-tall = equalise(smooth(N, 7, 2) + .55 * masses + .9 * worley(N, 13, 2))
+masses = smooth(N, 5, 2)
+# Rounded hearts: a plain distance would bring every cloud to a point.
+cells = 1 - (1 - worley(N, 12, 2)) ** 2
+lobes = 1 - (1 - worley(N, 29, 2)) ** 2
+cumulus = equalise(gaussian_filter(.6 * masses + 2. * cells + .5 * lobes, 2, mode='wrap'))
+tall = equalise(smooth(N, 5, 2) + .8 * masses + 1.2 * cells)
 
 # Cirrus: fine noise combed along a slowly turning flow.
 fibre = smooth(N, 60, 2) + .7 * smooth(N, 130, 2)
