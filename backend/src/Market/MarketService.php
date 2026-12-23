@@ -77,6 +77,7 @@ final class MarketService
                 }
             }
         }
+        $now = (int) $this->clock->now()->format('Uv');
         $offers = [];
         foreach ($scan as $id) {
             $port = $catalogue[$id] ?? throw new MarketRefusal('port_unknown', 'Unknown port.', 404);
@@ -85,10 +86,10 @@ final class MarketService
             if (null !== $live && $this->atQuay($live[0], $live[1], $port)) {
                 $listing = $this->market->listings($id, $port['rank'])[$good] ?? null;
                 if (null !== $listing) {
-                    $offers[] = ['port' => $id, ...$this->rules->publicQuote($listing['line'], $listing['stock']), ...$this->stamp(null)];
+                    $offers[] = ['port' => $id, ...$this->rules->publicQuote($listing['line'], $listing['stock']), ...$this->stamp(null, $now)];
                 }
             } elseif (null !== $quote && null !== $entry) {
-                $offers[] = ['port' => $id, ...$quote, ...$this->stamp($entry)];
+                $offers[] = ['port' => $id, ...$quote, ...$this->stamp($entry, $now)];
             }
         }
 
@@ -100,9 +101,8 @@ final class MarketService
      *
      * @return array{observedAt:int,source:string,sourceRef?:string,serverTimeMs:int}
      */
-    private function stamp(?array $entry): array
+    private function stamp(?array $entry, int $now): array
     {
-        $now = (int) $this->clock->now()->format('Uv');
         $stamp = ['observedAt' => $entry['observedAt'] ?? $now, 'source' => $entry['source'] ?? 'docked'];
         if (isset($entry['sourceRef'])) {
             $stamp['sourceRef'] = $entry['sourceRef'];
@@ -161,7 +161,7 @@ final class MarketService
             $local = $this->canInspect($captainId, $port);
             $stock = $lines = $quotes = [];
             $entry = !$local ? ($this->book->entries($userId, $id)[$id] ?? null) : null;
-            $stamp = ($local || null !== $entry) ? $this->stamp($entry) : [];
+            $stamp = ($local || null !== $entry) ? $this->stamp($entry, (int) $this->clock->now()->format('Uv')) : [];
             if (!$local) {
                 foreach ($entry['snapshot'] ?? [] as $key => $item) {
                     $quotes[$key] = [...$item['quote'], ...$stamp];
@@ -199,7 +199,8 @@ final class MarketService
     {
         $port = $this->port($id);
         $entries = $this->book->entries($userId);
-        $survey = ['tick' => $this->rules->tick($this->clock->now()->getTimestamp()), 'goods' => []];
+        $now = (int) $this->clock->now()->format('Uv');
+        $survey = ['tick' => $this->rules->tick(intdiv($now, 1000)), 'goods' => []];
         $towns = array_column($this->world->region()['settlements'], null, 'id');
         foreach ($entries as $dest => $entry) {
             $town = $towns[$dest];
@@ -236,7 +237,7 @@ final class MarketService
             }
         }
 
-        $stamp = fn (array $buyer): array => [...$buyer, ...$this->stamp($entries[$buyer['port']])];
+        $stamp = fn (array $buyer): array => [...$buyer, ...$this->stamp($entries[$buyer['port']], $now)];
         foreach ($buy as $good => $buyers) {
             $buy[$good] = array_map($stamp, $buyers);
         }
@@ -246,7 +247,7 @@ final class MarketService
 
         return [
             'port' => $id, 'tick' => $survey['tick'], 'surveyedAtMs' => $this->rules->tickStartMs($survey['tick']),
-            'serverTimeMs' => (int) $this->clock->now()->format('Uv'), 'limits' => $this->leads->limits(),
+            'serverTimeMs' => $now, 'limits' => $this->leads->limits(),
             'buy' => (object) $buy, 'held' => (object) $held,
         ];
     }

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Shipyard;
 
 use App\Market\MarketRefusal;
+use App\World\SharedData;
 
 /**
  * Each purchased pair permanently occupies the same station on port and starboard.
@@ -22,7 +23,7 @@ final class Guns
 
     public function __construct(string $sharedDataDir)
     {
-        $data = json_decode((string) file_get_contents($sharedDataDir.'/ships/guns.json'), true, flags: JSON_THROW_ON_ERROR);
+        $data = SharedData::json($sharedDataDir.'/ships/guns.json');
         $this->guns = $data['guns'];
         $this->hulls = $data['hulls'];
     }

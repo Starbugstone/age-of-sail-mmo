@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Movement;
 
 use App\Faction\SignalRules;
+use App\World\SharedData;
 
 /** The live browser can sail through danger. Only unattended sailing needs clearance. */
 final class OfflineSafety
@@ -16,7 +17,7 @@ final class OfflineSafety
 
     public function __construct(string $sharedDataDir, private readonly ChallengeWaters $waters, private readonly SignalRules $factions)
     {
-        $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
+        $terms = SharedData::json($sharedDataDir.'/economy/factions.json');
         $this->hostileM = 1000 * Json::float($terms['offlineHostileKm']);
         $this->cooldownMs = 1000 * Json::int($terms['offlineCooldownS']);
         $this->challengeM = Json::int($terms['challengeRangeM']);

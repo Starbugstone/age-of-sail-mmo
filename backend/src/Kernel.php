@@ -2,6 +2,7 @@
 
 namespace App;
 
+use App\World\SharedData;
 use Symfony\Bundle\FrameworkBundle\Kernel\MicroKernelTrait;
 use Symfony\Component\HttpKernel\Kernel as BaseKernel;
 
@@ -21,6 +22,13 @@ class Kernel extends BaseKernel
     public function boot(): void
     {
         date_default_timezone_set('UTC');
+        // Only the web server keeps OPcache between requests; elsewhere the JSON is quicker to read.
+        $keep = 'prod' === $this->environment && 'cli' !== \PHP_SAPI && filter_var(\ini_get('opcache.enable'), \FILTER_VALIDATE_BOOL);
+        if ('prod' === $this->environment) {
+            // Library deprecations are read in dev and CI, not logged again on every request.
+            $_SERVER['DOCTRINE_DEPRECATIONS'] ??= 'none';
+        }
+        SharedData::compileInto($keep ? $this->getCacheDir().'/shared-data' : null);
         parent::boot();
     }
 

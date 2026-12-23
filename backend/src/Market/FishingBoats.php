@@ -6,6 +6,7 @@ namespace App\Market;
 
 use App\Movement\MovementData;
 use App\Movement\Pose;
+use App\World\SharedData;
 
 /**
  * Independent of merchant calls and player nets. Stock lands at the first bell after return.
@@ -14,6 +15,9 @@ use App\Movement\Pose;
  */
 final class FishingBoats
 {
+    /** A departure is announced this long before, so the boat leaves on time between two polls. */
+    private const LEAD_MS = 15000;
+
     /** @var array<string,array{period:int,phase:int,legSec:int,ground:string,paths:non-empty-list<non-empty-list<array{int,int}>>}> */
     private array $boats;
     /** @var array<string,FishingGround|null> */
@@ -22,8 +26,8 @@ final class FishingBoats
 
     public function __construct(string $sharedDataDir, private readonly MovementData $data)
     {
-        $this->tickMs = 1000 * json_decode((string) file_get_contents($sharedDataDir.'/economy/coastal-markets.json'), true, flags: JSON_THROW_ON_ERROR)['tickSeconds'];
-        $this->boats = json_decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/fishing-boats.json'), true, 16, \JSON_THROW_ON_ERROR);
+        $this->tickMs = 1000 * SharedData::json($sharedDataDir.'/economy/coastal-markets.json')['tickSeconds'];
+        $this->boats = SharedData::json($sharedDataDir.'/world/mediterranean/fishing-boats.json');
     }
 
     public function serves(string $port): bool
@@ -70,7 +74,7 @@ final class FishingBoats
             $next = $boat['phase'] + (int) ceil(($now / $this->tickMs - $boat['phase']) / $boat['period']) * $boat['period'];
             foreach ([$next - $boat['period'], $next] as $tick) {
                 $trip = $this->trip($port, $tick, $forecasts[$port] ?? null);
-                if ($trip && $trip['departure'] <= $now && $now < $trip['return']) {
+                if ($trip && $trip['departure'] <= $now + self::LEAD_MS && $now < $trip['return']) {
                     $plans[] = ['port' => $port, 'tick' => $tick, 'legMs' => $trip['leg']];
                 }
             }

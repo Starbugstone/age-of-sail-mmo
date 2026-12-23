@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Economy;
 
 use App\Captain\CaptainQuery;
+use App\World\SharedData;
 use Doctrine\DBAL\Connection;
 
 final class FleetBank
@@ -16,7 +17,7 @@ final class FleetBank
 
     public function __construct(private readonly Connection $db, string $sharedDataDir)
     {
-        $rules = json_decode((string) file_get_contents($sharedDataDir.'/economy/bank.json'), true, 8, \JSON_THROW_ON_ERROR);
+        $rules = SharedData::json($sharedDataDir.'/economy/bank.json');
         $costs = $rules['commissionCostMinor'];
         $this->feeBp = $rules['withdrawFeeBp'];
         $this->portRank = $rules['portRank'];
