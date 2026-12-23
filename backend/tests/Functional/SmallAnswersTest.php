@@ -17,7 +17,7 @@ final class SmallAnswersTest extends WebCase
     use ClockSensitiveTrait;
 
     /** What a ship may tell the others. Anything else on a captain is private. */
-    private const PUBLIC_SHIP = ['actorId', 'kind', 'name', 'hullId', 'plan', 'gunPairs', 'wear', 'town', 'away', 'offlineVoyage', 'hailing'];
+    private const PUBLIC_SHIP = ['actorId', 'kind', 'name', 'hullId', 'plan', 'gunPairs', 'wear', 'dress', 'town', 'away', 'offlineVoyage', 'hailing'];
 
     private ClockInterface $clock;
 

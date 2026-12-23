@@ -1,0 +1,581 @@
+{
+  "slots": [
+    {
+      "id": "figurehead",
+      "name": "Figurehead"
+    },
+    {
+      "id": "emblem",
+      "name": "Sail emblem"
+    },
+    {
+      "id": "lantern",
+      "name": "Stern lanterns"
+    },
+    {
+      "id": "trim",
+      "name": "Hull trim"
+    },
+    {
+      "id": "pennant",
+      "name": "Pennant"
+    },
+    {
+      "id": "name",
+      "name": "Name board"
+    }
+  ],
+  "ornaments": [
+    {
+      "id": "figurehead-scroll",
+      "slot": "figurehead",
+      "code": 1,
+      "title": "A carved scroll",
+      "how": "The shipwright had the wood over.",
+      "free": true,
+      "look": {}
+    },
+    {
+      "id": "figurehead-dolphin",
+      "slot": "figurehead",
+      "code": 2,
+      "title": "The dolphin in a baker's cap",
+      "how": "Danced into being at a wedding on your deck.",
+      "look": {}
+    },
+    {
+      "id": "figurehead-lion",
+      "slot": "figurehead",
+      "code": 3,
+      "title": "The Canon's lion",
+      "how": "Of no scholarly interest whatever.",
+      "look": {}
+    },
+    {
+      "id": "figurehead-horse",
+      "slot": "figurehead",
+      "code": 4,
+      "title": "The wooden knight",
+      "how": "The only piece that ever leaves the board.",
+      "look": {}
+    },
+    {
+      "id": "figurehead-siren",
+      "slot": "figurehead",
+      "code": 5,
+      "title": "The siren of the Paper Island",
+      "how": "She looks at a place where there is nothing at all.",
+      "look": {}
+    },
+    {
+      "id": "figurehead-gryphon",
+      "slot": "figurehead",
+      "code": 6,
+      "title": "The gryphon of the Gulf",
+      "how": "For the whole of the Venetian Gulf.",
+      "look": {}
+    },
+    {
+      "id": "figurehead-owl",
+      "slot": "figurehead",
+      "code": 7,
+      "title": "The owl of the Archipelago",
+      "how": "For the whole of the Archipelago.",
+      "look": {}
+    },
+    {
+      "id": "figurehead-heron",
+      "slot": "figurehead",
+      "code": 8,
+      "title": "The heron of the Lotus Shore",
+      "how": "For the whole shore of the Lotus-Eaters.",
+      "look": {}
+    },
+    {
+      "id": "emblem-stripes",
+      "slot": "emblem",
+      "code": 1,
+      "title": "Broad stripes",
+      "how": "Any sailmaker can do it.",
+      "free": true,
+      "look": {
+        "pattern": "stripes",
+        "pigment": [0.36, 0.055, 0.045]
+      }
+    },
+    {
+      "id": "emblem-band",
+      "slot": "emblem",
+      "code": 2,
+      "title": "A single band",
+      "how": "Any sailmaker can do it.",
+      "free": true,
+      "look": {
+        "pattern": "band",
+        "pigment": [0.045, 0.11, 0.2]
+      }
+    },
+    {
+      "id": "emblem-sun",
+      "slot": "emblem",
+      "code": 3,
+      "title": "The sun of Sansone and Company",
+      "how": "Rather more expression than a sun should have.",
+      "look": {
+        "pattern": "sun",
+        "pigment": [0.62, 0.3, 0.04]
+      }
+    },
+    {
+      "id": "emblem-moon",
+      "slot": "emblem",
+      "code": 4,
+      "title": "The moon of two continents",
+      "how": "For the whole coast from the Bosphorus to the Rocks.",
+      "look": {
+        "pattern": "moon",
+        "pigment": [0.06, 0.14, 0.3]
+      }
+    },
+    {
+      "id": "emblem-star",
+      "slot": "emblem",
+      "code": 5,
+      "title": "The pilgrims' star",
+      "how": "Followed by both ends of one ship.",
+      "look": {
+        "pattern": "star",
+        "pigment": [0.05, 0.16, 0.28]
+      }
+    },
+    {
+      "id": "emblem-hand",
+      "slot": "emblem",
+      "code": 6,
+      "title": "The bronze hand",
+      "how": "Somebody down there is waiting to be given something.",
+      "look": {
+        "pattern": "hand",
+        "pigment": [0.05, 0.2, 0.16]
+      }
+    },
+    {
+      "id": "emblem-bird",
+      "slot": "emblem",
+      "code": 7,
+      "title": "The bird flying home",
+      "how": "It is the others who are going the wrong way.",
+      "look": {
+        "pattern": "bird",
+        "pigment": [0.04, 0.13, 0.36]
+      }
+    },
+    {
+      "id": "emblem-eye",
+      "slot": "emblem",
+      "code": 8,
+      "title": "The eye of the three corners",
+      "how": "For all of Sicily, the whole way round.",
+      "look": {
+        "pattern": "eye",
+        "pigment": [0.05, 0.1, 0.2]
+      }
+    },
+    {
+      "id": "emblem-anchor",
+      "slot": "emblem",
+      "code": 9,
+      "title": "The anchor of the western shore",
+      "how": "For the whole Coast of the Setting Sun.",
+      "look": {
+        "pattern": "anchor",
+        "pigment": [0.06, 0.09, 0.12]
+      }
+    },
+    {
+      "id": "emblem-rose",
+      "slot": "emblem",
+      "code": 10,
+      "title": "Donata Zen's compass rose",
+      "how": "So handsome that nobody asks what it is covering.",
+      "look": {
+        "pattern": "rose",
+        "pigment": [0.34, 0.07, 0.04]
+      }
+    },
+    {
+      "id": "emblem-island",
+      "slot": "emblem",
+      "code": 11,
+      "title": "The Island That Came to Look",
+      "how": "A small black mountain, and two boats to wave at it.",
+      "look": {
+        "pattern": "island",
+        "pigment": [0.09, 0.07, 0.07]
+      }
+    },
+    {
+      "id": "lantern-green",
+      "slot": "lantern",
+      "code": 1,
+      "title": "The pilot's green lantern",
+      "how": "His father's, and very steady.",
+      "look": {
+        "rgb": [0.16, 1.0, 0.42]
+      }
+    },
+    {
+      "id": "lantern-ruby",
+      "slot": "lantern",
+      "code": 2,
+      "title": "The red of Murano",
+      "how": "Sand, ash, a little gold, and something you do with your wrist.",
+      "look": {
+        "rgb": [1.0, 0.09, 0.06]
+      }
+    },
+    {
+      "id": "lantern-white",
+      "slot": "lantern",
+      "code": 3,
+      "title": "The headland glass",
+      "how": "Seen for four miles, unofficially.",
+      "look": {
+        "rgb": [1.0, 0.86, 0.66]
+      }
+    },
+    {
+      "id": "lantern-gold",
+      "slot": "lantern",
+      "code": 4,
+      "title": "The lantern of the Morning Shore",
+      "how": "For the whole of the Levant.",
+      "look": {
+        "rgb": [1.0, 0.66, 0.1]
+      }
+    },
+    {
+      "id": "lantern-vigil",
+      "slot": "lantern",
+      "code": 5,
+      "title": "The lantern of the ninth of October",
+      "how": "The one that said it was enough.",
+      "look": {
+        "rgb": [0.42, 0.7, 1.0]
+      }
+    },
+    {
+      "id": "trim-tar",
+      "slot": "trim",
+      "code": 1,
+      "title": "Honest tar",
+      "how": "It keeps the water out.",
+      "free": true,
+      "look": {
+        "paint": [0.022, 0.02, 0.019]
+      }
+    },
+    {
+      "id": "trim-ochre",
+      "slot": "trim",
+      "code": 2,
+      "title": "Yard ochre",
+      "how": "Whatever was left in the pot.",
+      "free": true,
+      "look": {
+        "paint": [0.42, 0.22, 0.05]
+      }
+    },
+    {
+      "id": "trim-deep",
+      "slot": "trim",
+      "code": 3,
+      "title": "Madame d'Aubarède's deep water",
+      "how": "The blue she keeps for places nobody has sounded.",
+      "look": {
+        "paint": [0.012, 0.07, 0.17]
+      }
+    },
+    {
+      "id": "trim-ivory",
+      "slot": "trim",
+      "code": 4,
+      "title": "Letter-writer's ivory",
+      "how": "Two halves, stitched with sail twine.",
+      "look": {
+        "paint": [0.72, 0.63, 0.45]
+      }
+    },
+    {
+      "id": "trim-oxblood",
+      "slot": "trim",
+      "code": 5,
+      "title": "Ransom oxblood",
+      "how": "The colour of a pair of shoes somebody paid for.",
+      "look": {
+        "paint": [0.2, 0.022, 0.018]
+      }
+    },
+    {
+      "id": "trim-orange",
+      "slot": "trim",
+      "code": 6,
+      "title": "Valencia orange",
+      "how": "For the whole of the Peninsula.",
+      "look": {
+        "paint": [0.62, 0.2, 0.025]
+      }
+    },
+    {
+      "id": "trim-umber",
+      "slot": "trim",
+      "code": 7,
+      "title": "Tower umber",
+      "how": "For the whole Coast of Towers.",
+      "look": {
+        "paint": [0.17, 0.085, 0.04]
+      }
+    },
+    {
+      "id": "pennant-red",
+      "slot": "pennant",
+      "code": 1,
+      "title": "A red pennant",
+      "how": "From the bottom of the flag locker.",
+      "free": true,
+      "look": {
+        "design": "house",
+        "colours": [
+          [0.4, 0.03, 0.03],
+          [0.4, 0.03, 0.03],
+          [0.75, 0.68, 0.5]
+        ]
+      }
+    },
+    {
+      "id": "pennant-coral",
+      "slot": "pennant",
+      "code": 2,
+      "title": "The coral girl's pennant",
+      "how": "Crooked. Nobody will hear of having it moved.",
+      "look": {
+        "design": "roundel",
+        "colours": [
+          [0.8, 0.74, 0.6],
+          [0.6, 0.09, 0.06],
+          [0.6, 0.09, 0.06]
+        ]
+      }
+    },
+    {
+      "id": "pennant-black",
+      "slot": "pennant",
+      "code": 3,
+      "title": "Friday's silk",
+      "how": "Some captains see it and give you room.",
+      "look": {
+        "design": "lozenge",
+        "colours": [
+          [0.012, 0.012, 0.016],
+          [0.6, 0.5, 0.28],
+          [0.6, 0.5, 0.28]
+        ]
+      }
+    },
+    {
+      "id": "pennant-saffron",
+      "slot": "pennant",
+      "code": 4,
+      "title": "The saffron of Sfax",
+      "how": "It hung at every window while the fever flag came down.",
+      "look": {
+        "design": "horizontal",
+        "colours": [
+          [0.72, 0.36, 0.03],
+          [0.78, 0.7, 0.52],
+          [0.72, 0.36, 0.03]
+        ]
+      }
+    },
+    {
+      "id": "pennant-mistral",
+      "slot": "pennant",
+      "code": 5,
+      "title": "The mistral pennant",
+      "how": "For the whole of the Mistral Coast. Already frayed.",
+      "look": {
+        "design": "vertical",
+        "colours": [
+          [0.08, 0.2, 0.42],
+          [0.78, 0.74, 0.64],
+          [0.08, 0.2, 0.42]
+        ]
+      }
+    },
+    {
+      "id": "pennant-chequer",
+      "slot": "pennant",
+      "code": 6,
+      "title": "The pilot's chequer",
+      "how": "For the whole of the Thousand Channels.",
+      "look": {
+        "design": "saltire",
+        "colours": [
+          [0.75, 0.7, 0.58],
+          [0.5, 0.04, 0.035],
+          [0.75, 0.7, 0.58]
+        ]
+      }
+    },
+    {
+      "id": "name-swallow",
+      "slot": "name",
+      "code": 1,
+      "title": "Swallow",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "SWALLOW"
+      }
+    },
+    {
+      "id": "name-halcyon",
+      "slot": "name",
+      "code": 2,
+      "title": "Halcyon",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "HALCYON"
+      }
+    },
+    {
+      "id": "name-good-intent",
+      "slot": "name",
+      "code": 3,
+      "title": "Good Intent",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "GOOD INTENT"
+      }
+    },
+    {
+      "id": "name-bonaventura",
+      "slot": "name",
+      "code": 4,
+      "title": "Bonaventura",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "BONAVENTURA"
+      }
+    },
+    {
+      "id": "name-patience",
+      "slot": "name",
+      "code": 5,
+      "title": "Patience",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "PATIENCE"
+      }
+    },
+    {
+      "id": "name-tramontana",
+      "slot": "name",
+      "code": 6,
+      "title": "Tramontana",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "TRAMONTANA"
+      }
+    },
+    {
+      "id": "name-second-breakfast",
+      "slot": "name",
+      "code": 7,
+      "title": "Second Breakfast",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "SECOND BREAKFAST"
+      }
+    },
+    {
+      "id": "name-perseverance",
+      "slot": "name",
+      "code": 8,
+      "title": "Perseverance",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "PERSEVERANCE"
+      }
+    },
+    {
+      "id": "name-nightingale",
+      "slot": "name",
+      "code": 9,
+      "title": "Nightingale",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "NIGHTINGALE"
+      }
+    },
+    {
+      "id": "name-cousin",
+      "slot": "name",
+      "code": 10,
+      "title": "Honest Cousin",
+      "how": "Yours for the price of the paint.",
+      "free": true,
+      "look": {
+        "board": "HONEST COUSIN"
+      }
+    },
+    {
+      "id": "name-turtle",
+      "slot": "name",
+      "code": 11,
+      "title": "Turtle",
+      "how": "For a boatswain who is a poor judge of them.",
+      "look": {
+        "board": "TURTLE"
+      }
+    },
+    {
+      "id": "name-ninth-october",
+      "slot": "name",
+      "code": 12,
+      "title": "Ninth of October",
+      "how": "Wind south-west, light; oil, two measures; lit.",
+      "look": {
+        "board": "NINTH OF OCTOBER"
+      }
+    },
+    {
+      "id": "name-freehold",
+      "slot": "name",
+      "code": 13,
+      "title": "Freehold",
+      "how": "Signed, witnessed and paid for.",
+      "look": {
+        "board": "FREEHOLD"
+      }
+    },
+    {
+      "id": "name-inkwell",
+      "slot": "name",
+      "code": 14,
+      "title": "Inkwell",
+      "how": "It goes a remarkably long way.",
+      "look": {
+        "board": "INKWELL"
+      }
+    }
+  ]
+}

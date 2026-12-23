@@ -20,6 +20,7 @@ use App\Economy\LedgerAudit;
 use App\Movement\MovementData;
 use App\Shipyard\Refits;
 use App\Tests\Captains;
+use App\Tests\Unit\Movement\MovementFixtures;
 use App\Tests\KrakenFleet;
 use App\Tests\ParallelWorkers;
 use Doctrine\DBAL\Connection;
@@ -63,7 +64,7 @@ final class CaptainLockTest extends KernelTestCase
         try {
             $range = $this->a->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$this->userId]);
             if (false !== $range) {
-                self::assertSame([], (new LedgerAudit($this->a, Captains::catalog()))->check((int) $range, (int) $range));
+                self::assertSame([], (new LedgerAudit($this->a, Captains::catalog(), MovementFixtures::sharedDataDir()))->check((int) $range, (int) $range));
             }
         } finally {
             $this->a->executeStatement('DELETE FROM user_account WHERE id = ?', [$this->userId]);

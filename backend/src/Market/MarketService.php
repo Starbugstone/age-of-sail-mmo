@@ -613,6 +613,21 @@ final class MarketService
         return $this->spendAtSea($state, $effects, $key, 'outpost', $now);
     }
 
+    /** What a story's choice cost and gave. The caller holds the captain, ship and inventory locks.
+     * @param array<string,int> $most units each good could have brought: room is asked for whatever the end was
+     *
+     * @return array<string,mixed>
+     */
+    public function settleStory(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now, array $most): array
+    {
+        $hull = $this->data->hull($state->activeHull);
+        if ($most && (null === $hull || $this->rules->mass($state->hold) + $this->rules->mass($most) + $this->refits->mass($state) > $hull->cargoCapacityKg)) {
+            throw new MarketRefusal('hold_full', 'Make room in the hold first.');
+        }
+
+        return $this->spendAtSea($state, $effects, $key, 'story', $now);
+    }
+
     public function settleAmmunition(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): void
     {
         $this->spendAtSea($state, $effects, $key, 'kraken_ammo', $now);

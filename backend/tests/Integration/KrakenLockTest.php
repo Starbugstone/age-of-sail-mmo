@@ -8,6 +8,7 @@ use App\Economy\LedgerAudit;
 use App\Kraken\Schedule;
 use App\Movement\Pose;
 use App\Tests\Captains;
+use App\Tests\Unit\Movement\MovementFixtures;
 use App\Tests\KrakenFleet;
 use App\Tests\ParallelWorkers;
 use Doctrine\DBAL\Connection;
@@ -80,7 +81,7 @@ final class KrakenLockTest extends KernelTestCase
             self::assertSame(1, (int) $db->fetchOne("SELECT COUNT(*) FROM encounter_event WHERE starts_ms = ? AND JSON_VALUE(event, '$.kind') = 'hit'", [$window]));
             self::assertSame($eligible, (int) $db->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'kraken_prize' AND JSON_VALUE(response, '$.encounterId') = ?", [$window]));
             self::assertSame(2, (int) $db->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'kraken_ammo' AND JSON_VALUE(response, '$.encounterId') = ?", [$window]));
-            self::assertSame([], (new LedgerAudit($db, Captains::catalog()))->check($actors[0]['captain_id'], $actors[$limit + 1]['captain_id']));
+            self::assertSame([], (new LedgerAudit($db, Captains::catalog(), MovementFixtures::sharedDataDir()))->check($actors[0]['captain_id'], $actors[$limit + 1]['captain_id']));
         } finally {
             $db->delete('encounter', ['starts_ms' => $window]);
             foreach ($users as $user) {

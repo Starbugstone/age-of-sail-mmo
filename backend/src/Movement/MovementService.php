@@ -40,7 +40,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * @phpstan-import-type Condition from Repairs
  * @phpstan-import-type WindArray from Plan
  *
- * @phpstan-type RosterEntry array{gunPairs?:int,wear?:'scarred'|'battered',town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
+ * @phpstan-type RosterEntry array{gunPairs?:int,wear?:'scarred'|'battered',dress?:string,town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
  */
 final class MovementService
 {
@@ -79,6 +79,7 @@ final class MovementService
         private readonly Repairs $repairs,
         #[AutowireServiceClosure(OutpostStore::class)] private readonly \Closure $outposts,
         private readonly \App\Log\Logbook $log,
+        private readonly \App\Story\StoryOffers $stories,
     ) {
     }
 
@@ -269,6 +270,7 @@ final class MovementService
                 $this->store->walk($ship['id'], $ship['town_walk']);
             }
             if ($newVisit) {
+                $this->stories->look($ship, $now);
                 $this->log->sighted($ship, $now);
             }
 
@@ -477,6 +479,27 @@ final class MovementService
         return [$pose, AtSea::eventTime($time, $now), $available ? $ship : null, $duel];
     }
 
+    /**
+     * Where a story finds the ship. Caller holds the captain lock. Null while she is fighting.
+     *
+     * @return array{MovementRow, Pose, \DateTimeImmutable}|null
+     */
+    public function storyPosition(int $captainId, int $epoch): ?array
+    {
+        $row = $this->store->lock($captainId);
+        $voyage = null === $row ? null : $this->voyages->lock($row['id']);
+        $time = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        $now = (int) $time->format('Uv');
+        $duel = $this->duels->prepare($row, $now);
+        $ship = $this->claim($row, $epoch, $now);
+        if ($duel?->accepted() || $this->kraken->engaged($ship)) {
+            return null;
+        }
+        [$pose] = $this->currentPose($voyage, $ship, $now);
+
+        return [$ship, $pose, AtSea::eventTime($time, $now)];
+    }
+
     /** @return array{outcome: 'accepted'|'stale', serverTimeMs: int, leaseUntilMs: int, plan: array<string, mixed>} */
     public function intent(Actor $actor, int $epoch, Intent $intent): array
     {
@@ -640,6 +663,9 @@ final class MovementService
             }
 
             if ($look) {
+                if (!$duel?->accepted() && !isset($kraken['battle'])) {
+                    $this->stories->look($row, $now);
+                }
                 $this->log->sighted($row, $now);
             }
 
@@ -677,7 +703,7 @@ final class MovementService
                 $answer['nextPollMs'] = $this->duels->pollMs();
             }
         }
-        $answer['roster'] = $this->withWear($answer['roster']);
+        $answer['roster'] = $this->withExterior($answer['roster']);
         if ($kraken) {
             $answer['kraken'] = $kraken;
         }
@@ -1342,7 +1368,7 @@ final class MovementService
      *
      * @return list<RosterEntry>
      */
-    private function withWear(array $roster): array
+    private function withExterior(array $roster): array
     {
         $hulls = [];
         foreach ($roster as $ship) {
@@ -1350,11 +1376,9 @@ final class MovementService
                 $hulls[$ship['actorId']] = $ship['hullId'];
             }
         }
-        $wear = $this->repairs->wear($hulls);
+        $exterior = $this->repairs->exterior($hulls);
         foreach ($roster as $index => $ship) {
-            if (isset($wear[$ship['actorId']])) {
-                $roster[$index]['wear'] = $wear[$ship['actorId']];
-            }
+            $roster[$index] += $exterior[$ship['actorId']] ?? [];
         }
 
         return $roster;

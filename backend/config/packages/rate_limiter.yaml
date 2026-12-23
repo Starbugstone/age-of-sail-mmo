@@ -60,6 +60,11 @@ framework:
             policy: token_bucket
             limit: 12
             rate: { interval: '10 seconds', amount: 4 }
+        # Stories (docs/api.md#stories), per user: a choice, a find or an ornament is a click.
+        story:
+            policy: token_bucket
+            limit: 12
+            rate: { interval: '10 seconds', amount: 5 }
         # Market moves feed, watched goods and the seen mark (docs/api.md#market-moves), per user.
         # The game reads the feed on open and about once a minute; watching a good is a click.
         market_moves:

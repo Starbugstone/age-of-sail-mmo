@@ -9,6 +9,7 @@ use App\Movement\Actor;
 use App\Movement\Json;
 use App\Movement\Pose;
 use App\Tests\Captains;
+use App\Tests\Unit\Movement\MovementFixtures;
 use App\Tests\KrakenFleet;
 use App\Tests\ParallelWorkers;
 use Doctrine\DBAL\Connection;
@@ -86,7 +87,7 @@ final class DuelLockTest extends KernelTestCase
             self::assertSame(1, $left['condition']['revision']);
             self::assertLessThan(88, $left['condition']['hull']);
             self::assertSame($left['duel']['hull'], $left['condition']['hull']);
-            self::assertSame([], (new LedgerAudit($db, Captains::catalog()))->check((int) $actor->captainId, (int) $actor->captainId));
+            self::assertSame([], (new LedgerAudit($db, Captains::catalog(), MovementFixtures::sharedDataDir()))->check((int) $actor->captainId, (int) $actor->captainId));
         } finally {
             $db->delete('user_account', ['id' => $user]);
             $db->close();
@@ -148,7 +149,7 @@ final class DuelLockTest extends KernelTestCase
                 self::assertSame(7, $reply['duel']['reserve']);
                 self::assertCount(2, $reply['duel']['volleys']);
             }
-            self::assertSame([], (new LedgerAudit($db, Captains::catalog()))->check((int) $west->captainId, (int) $east->captainId));
+            self::assertSame([], (new LedgerAudit($db, Captains::catalog(), MovementFixtures::sharedDataDir()))->check((int) $west->captainId, (int) $east->captainId));
             // A lease gap produces a retained result. Even a fresh rejoin may
             // read the immutable report without taking the shared row lock.
             [$ended] = self::race([self::job($west, 'join', 55)]);

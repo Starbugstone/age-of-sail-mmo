@@ -47,29 +47,33 @@ final class Repairs
     }
 
     /**
-     * One read after proximity filtering and the roster cap. Only return an exterior band,
-     * and omit an actor who changed ships between the public plan and this read.
+     * What others see of a hull: how worn she looks and what her captain's stories put on her
+     * (docs/stories.md#on-the-ship). One read after proximity filtering and the roster cap. Only
+     * return an exterior band, and omit an actor who changed ships between the public plan and this read.
      *
      * @param array<int,string> $hulls actor id to visible hull id
      *
-     * @return array<int,'scarred'|'battered'>
+     * @return array<int,array{wear?:'scarred'|'battered',dress?:string}>
      */
-    public function wear(array $hulls): array
+    public function exterior(array $hulls): array
     {
         if (!$hulls) {
             return [];
         }
         $visible = [];
         foreach ($this->db->iterateAssociative(
-            'SELECT m.id, m.hull_id, i.hull_damage >= ? AS battered
-             FROM movement_actor m JOIN captain_ship_item i ON i.captain_id = m.captain_id AND i.item_id = m.hull_id
-             WHERE m.id IN (?) AND m.guest_key IS NULL AND i.hull_damage >= ?',
-            [$this->maximum - $this->battered, array_keys($hulls), $this->maximum - $this->scarred],
-            [ParameterType::INTEGER, ArrayParameterType::INTEGER, ParameterType::INTEGER],
+            "SELECT m.id, m.hull_id, i.hull_damage >= ? AS battered, s.dress
+             FROM movement_actor m
+             LEFT JOIN captain_ship_item i ON i.captain_id = m.captain_id AND i.item_id = m.hull_id AND i.hull_damage >= ?
+             LEFT JOIN captain_story s ON s.captain_id = m.captain_id AND s.dress <> ''
+             WHERE m.id IN (?) AND m.guest_key IS NULL AND (i.item_id IS NOT NULL OR s.captain_id IS NOT NULL)",
+            [$this->maximum - $this->battered, $this->maximum - $this->scarred, array_keys($hulls)],
+            [ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::INTEGER],
         ) as $ship) {
             $actor = (int) $ship['id'];
             if ($hulls[$actor] === $ship['hull_id']) {
-                $visible[$actor] = $ship['battered'] ? 'battered' : 'scarred';
+                $visible[$actor] = (null === $ship['battered'] ? [] : ['wear' => $ship['battered'] ? 'battered' : 'scarred'])
+                    + (null === $ship['dress'] ? [] : ['dress' => (string) $ship['dress']]);
             }
         }
 

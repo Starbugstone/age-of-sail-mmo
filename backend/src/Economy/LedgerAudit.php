@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace App\Economy;
 
 use App\Captain\CaptainCatalog;
+use App\Movement\Json;
 use App\Shipyard\Refits;
+use App\World\SharedData;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -26,6 +28,7 @@ final class LedgerAudit
     public function __construct(
         private readonly Connection $db,
         private readonly CaptainCatalog $catalog,
+        private readonly string $sharedDataDir,
     ) {
     }
 
@@ -273,6 +276,9 @@ final class LedgerAudit
                      OR (l.account = 'hold' AND JSON_VALUE(r.response,'$.action') = 'cargo')))
                OR (r.command = 'signal' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0
                    AND l.counterparty = COALESCE(CONCAT('signal:', JSON_VALUE(r.response, '$.action')), ''))
+               OR (r.command = 'story' AND r.captain_id = l.captain_id AND l.counterparty = COALESCE(CONCAT('story:', JSON_VALUE(r.response, '$.encounter')), '')
+                   AND ((l.account = 'purse' AND l.asset = 'silver' AND l.delta = JSON_VALUE(r.response, '$.silverMinor'))
+                     OR (l.account = 'hold' AND l.delta = JSON_VALUE(r.response, CONCAT('$.\"good:', l.asset, '\"')))))
                OR (r.command='fishing' AND r.captain_id=l.captain_id AND l.account='hold' AND l.asset IN (?)
                    AND l.asset=COALESCE(JSON_VALUE(r.response,'$.commodity'), 'fresh-fish')
                    AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 9 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
@@ -294,6 +300,17 @@ final class LedgerAudit
                OR COUNT(DISTINCT l.asset) <> COUNT(l.id)", [$from, $to],
         ) as $id) {
             $problems[] = 'invariant 5: unbalanced receipt '.$id;
+        }
+
+        // A story pays once, and all of them together no more than their budget (docs/stories.md#the-silver-budget).
+        $budget = SharedData::json($this->sharedDataDir.'/captain/stories/rules.json')['budget'];
+        foreach ($this->db->fetchFirstColumn(
+            "SELECT r.captain_id FROM action_receipt r WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'story'
+             GROUP BY r.captain_id HAVING COUNT(*) <> COUNT(DISTINCT JSON_VALUE(r.response, '$.encounter'))
+               OR SUM(GREATEST(0, JSON_VALUE(r.response, '$.silverMinor'))) > ?",
+            [$from, $to, Json::int(Json::arr($budget)['silverMinor'])],
+        ) as $id) {
+            $problems[] = 'invariant 5: captain '.$id.' was paid for a story twice or beyond the budget';
         }
 
         // Use the accepted quote, so later changes to the yard rate cannot invalidate old receipts.
