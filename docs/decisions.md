@@ -723,3 +723,9 @@ The maintainer asked for small towns that may look generic, great ports that are
 ## 2026-12-22 · Surf is drawn, not simulated
 
 The maintainer asked for shores with real waves and a bow that throws a splash. Crests follow the charted depth and one shared clock, with no solver, extra pass or network state. The cost is accuracy: waves always arrive square to the shore, whatever the swell direction, and the drawn breakers do not rock a ship at anchor. Keeping them out of the sampler means [server movement](movement-sync.md) and grounding are untouched. High works the surf out per pixel. Medium and Low take it from the mesh, because each extra term in the water shader costs integrated graphics over the whole view. The maintainer then accepted a few lost frames for a stunning coast, so both also get the torn foam and turquoise water of High, and Low gets the bow splash and the bursts on rock. See [surf](sea-rendering.md#surf).
+
+## 2026-12-23 · Rig shade is projected, and lamps belong to the ship
+
+The maintainer asked for richer ships at the same frame rate. A shadow map for Medium would redraw the ship's 37,000 triangles every frame. We project flat sail, mast and shroud outlines along the sun in the ship's own shader instead. The cost is accuracy: a sail throws the shade of its outline, not of its folds, and hull, crew and cargo throw none. We also dropped the player's two scene point lights for lamps inside the ship shaders. Every ship now lights her deck the same way, and no other material pays for the lights. Lamps do not light the sea or other ships.
+
+NPC variety comes from two extra rigs on existing hulls and from uniforms. New hulls would need their own sailing and collision data on the server.
