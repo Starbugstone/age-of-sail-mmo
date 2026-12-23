@@ -2,10 +2,11 @@ import { coastalAir, coastalMaterials } from './coastalMaterial';
 import { paintFacades, type TownLight } from './facadeMaterial';
 import { scatter } from './coastalScatter';
 import { townLife } from './townLifeMaterial';
-import type { CoastTile, TerrainRequest, TownModel } from './terrain.worker';
+import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.worker';
 import { limewash, packedMesh } from '../port/artMesh';
 import type { PackedMasonry } from '../port/masonry';
 import { Constants } from '@babylonjs/core/Engines/constants';
+import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
@@ -78,7 +79,7 @@ export function createCoastline(
   let tile: { mesh: Mesh; texture: RawTexture; center: Vec2 } | undefined;
   let requested: Vec2 | undefined, lastCheck: Vec2 | undefined;
   /** Stand the buildings of a tile on its land. Returns the ones the water mirrors. */
-  function* settle(land: Mesh, { town, farTowns: distant, center }: CoastTile) {
+  function* settle(land: Mesh, { town, life: finds, farTowns: distant, center }: CoastTile) {
     const mirrored: Mesh[] = [];
     const lit: Mesh[] = [];
     const add = (name: string, data: PackedMasonry, windows = false) => {
@@ -95,6 +96,7 @@ export function createCoastline(
       batches.push({ mesh, quads: data.quads });
       yield;
     }
+    if (finds.positions.length) batches.push({ mesh: add('Ruins, huts and herds', finds), quads: finds.quads });
     if (town.windows.positions.length) mirrored.push(add('Lit windows', town.windows, true));
     const figures = town.life.positions.length ? life.figures(town.life, land) : undefined;
     yield;
@@ -142,9 +144,13 @@ export function createCoastline(
     seat(root, port);
     showFar(id);
   }
-  worker.onmessage = ({ data }: MessageEvent<CoastTile | TownModel | null>) => {
+  worker.onmessage = ({ data }: MessageEvent<CoastTile | CoastForm | TownModel | null>) => {
     if (data && 'art' in data) {
       openTown(data);
+      return;
+    }
+    if (data && 'form' in data) {
+      materials.setForm(data.center, data.form);
       return;
     }
     if (!data) {
@@ -249,8 +255,9 @@ export function createCoastline(
     },
     /** What shines on the water after dark. */
     lamps: () => lamps,
-    /** `timeSec` moves the people, boats and flags of the ports. It stands still under reduced motion. */
-    update(p: Vec2, rebase = false, timeSec = 0) {
+    /** `timeSec` moves the trees and the people, boats and flags of the ports. It stands still under reduced motion. */
+    update(p: Vec2, rebase = false, utcMs = Date.now(), timeSec = 0) {
+      materials.setTime(utcMs, timeSec);
       tide.timeSec = timeSec % 3600;
       tide.captain.x = p.x - origin.x;
       tide.captain.z = p.z - origin.z;
@@ -286,6 +293,8 @@ export function createCoastline(
       if (tile && rebase) tile.mesh.position.set(tile.center.x - origin.x, 0, tile.center.z - origin.z);
       return !!tile && distance(p, tile.center) < radius;
     },
+    settled: materials.relieved,
+    isHillside: (mesh: AbstractMesh) => mesh === tile?.mesh,
     dispose() {
       worker.terminate();
       abandon();

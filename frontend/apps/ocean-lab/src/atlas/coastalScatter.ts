@@ -192,8 +192,28 @@ export function scatter(parent: Mesh, terrain: Terrain, materials: ReturnType<ty
     if (styles) mesh.thinInstanceSetBuffer('crown', styles, 2, true);
     batches.push({ mesh, counts });
   }
+  const { crags } = terrain;
+  let cliffs: Mesh | undefined;
+  if (crags.indices.length) {
+    cliffs = new Mesh('Stacks, arches and buttresses', parent.getScene());
+    const shape = new VertexData();
+    shape.positions = crags.positions;
+    shape.normals = crags.normals;
+    shape.colors = crags.colors;
+    shape.indices = crags.indices;
+    shape.applyToMesh(cliffs);
+    cliffs.setVerticesData('sink', crags.sink, false, 1);
+    cliffs.setVerticesData('ridge', crags.sky, false, 4);
+    cliffs.isPickable = false;
+    cliffs.parent = parent;
+    cliffs.material = materials.land;
+  }
   return (quality: QualityPreset) => {
     const tier = quality === 'low' ? 0 : quality === 'medium' ? 1 : 2;
+    if (cliffs) {
+      cliffs.subMeshes[0]!.indexCount = crags.counts[tier]!;
+      cliffs.setEnabled(crags.counts[tier]! > 0);
+    }
     for (const { mesh, counts } of batches) {
       mesh.thinInstanceCount = counts[tier]!;
       mesh.setEnabled(mesh.thinInstanceCount > 0);

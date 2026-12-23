@@ -448,7 +448,9 @@ export async function sail(
   function order(mesh: AbstractMesh) {
     if (mesh === ocean.surface) return 3;
     if (mesh === environment.dome) return 2;
-    return mesh.isDescendantOf(ship.root) ? 0 : 1;
+    if (mesh.isDescendantOf(ship.root)) return 0;
+    // Crags and houses hide part of the hillside, which costs the most to shade.
+    return coast.isHillside(mesh) ? 1.5 : 1;
   }
   scene.setRenderingOrder(
     0,
@@ -1440,7 +1442,7 @@ export async function sail(
       ocean.resetWakes();
       buoyancy.reset();
     }
-    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase, reducedMotion ? 0 : timeSec));
+    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase, utc, reducedMotion ? 0 : timeSec));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
     encounter?.advance(utc);
@@ -1684,7 +1686,7 @@ export async function sail(
           rig,
           shot,
           frame,
-          loaded: () => ready && terrainBuilt,
+          loaded: () => ready && terrainBuilt && coast.settled(),
           scaling: () => renderScale(quality),
           resetMotion() {
             ship.resetMotion();
