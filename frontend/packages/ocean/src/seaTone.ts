@@ -10,7 +10,7 @@ export interface SeaTone {
 const channels = ['deep', 'lit', 'glow'] as const;
 const KM_PER_DEGREE = 111.32;
 
-/** Colours of the water under a closed sky and under a low sun, both of the same lightness as the clear one. */
+/** Tints of luminance one, and how far the water goes towards each: under a closed storm sky and at a low sun. */
 const { storm, ember } = tones.skies;
 const luma = (c: readonly number[]) => 0.2126 * c[0]! + 0.7152 * c[1]! + 0.0722 * c[2]!;
 

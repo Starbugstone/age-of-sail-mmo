@@ -205,8 +205,7 @@ export function createParticles(scene: Scene, kind: 'rain' | 'spray' | 'crest', 
       foot.y-=.18;
       float span=(wash?.71:(.64-.30*fork))*(.74+.54*seed+.76*burst);
       p=mix(foot,p,uv.y*.5+.5)+right*uv.x*span*(1.-.25*uv.y);
-      // Lay the foam in metres, a little longer than wide, so that a tall sheet tears into clumps
-      // and a short one is not drawn out into threads.
+      // Foam in metres: a tall sheet tears into clumps, not threads.
       vec2 grain=vec2(.25*span,.07+(.08+.03*jet)*reach);
       sprayUV=vec2(seed,hash(id+28.))+grain*uv;
       sprayUV.x+=(seed-.5)*.084*uv.y;

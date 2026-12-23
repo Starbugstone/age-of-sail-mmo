@@ -759,7 +759,7 @@ ${stillFragmentGLSL}
             +shift*mix(min(.16,.42*rangeM/max(1.,dist)),.085,proximity);
     if(all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
       // Ripples too fine to resolve draw the image of a far sail out downwards.
-      // Each facet throws its own look-up somewhere else: read a softer image, or the hull breaks into dots.
+      // Never sharp, or the facets break the hull into dots.
       float blur=1.3+proximity*(.2+1.2*breeze);
       vec2 smear=vec2(.0009,.0035+.016*breeze)*proximity;
       vec4 image=.44*textureLod(shipMirror,uv,blur)
@@ -842,11 +842,10 @@ ${stillFragmentGLSL}
       float glint=(glitter/(1.+.44*glitter)+sparks/(1.+.66*sparks))*(.51+.58*fresnel)*sunVisible*power;
       // The backs of the travelling swell and the aerated wake interrupt the path of light.
       glint*=(1.+.55*breezeLook*(1.3*smoothstep(-.10,.10,facet)-.8))*(1.-.80*breezeLook*min(1.,1.3*wake.b+wake.r));
-      // Sunlight gathers in broken patches on the faces of the chop, with quiet water between them.
+      // Sunlight gathers on the faces of the chop.
       float gather=.40*chop.b+.34*longRipple.r+.26*field.b;
       float gathering=day*(1.-.6*distant);
       #ifndef WATER_LOW
-      // Close by, the finest ripples fray the edge of each patch into a few sparks.
       gather+=.34*nearWater*(smallRipple.b-.5);
       #endif
       glint*=mix(1.,.07+1.5*smoothstep(.44,.66,gather),gathering);

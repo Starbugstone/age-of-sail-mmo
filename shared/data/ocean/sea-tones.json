@@ -1,5 +1,5 @@
 {
-  "about": "Colour of clear open water by region of the Mediterranean (docs/sea-rendering.md, Sea colour by region). Tuning defaults, display RGB in daylight. deep is water seen straight down or in a trough, lit the sunward face of a swell, glow the light that comes through a thin crest. Each region adds its colour with a Gaussian weight around lat/lon (reachKm is one standard deviation) and base fills the rest, so the colour changes over tens of kilometres and never at a line. skies moves those colours with the light: tint is a colour of luminance one, share how far the water goes towards it under a closed storm sky (storm) and at a low sun (ember).",
+  "about": "Colour of clear open water by region of the Mediterranean (docs/sea-rendering.md, Sea colour by region). Tuning defaults, display RGB in daylight. deep is water seen straight down or in a trough, lit the sunward face of a swell, glow the light that comes through a thin crest. Each region adds its colour with a Gaussian weight around lat/lon (reachKm is one standard deviation) and base fills the rest, so the colour changes over tens of kilometres and never at a line.",
   "skies": {
     "storm": { "share": 0.8, "tint": [0.606, 1.102, 1.146] },
     "ember": { "share": 0.42, "tint": [0.485, 1.154, 0.992] }
