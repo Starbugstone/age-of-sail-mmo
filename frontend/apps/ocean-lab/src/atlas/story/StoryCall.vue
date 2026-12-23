@@ -15,7 +15,7 @@ const line = computed(() => (props.call.rangeM === undefined ? props.call.line :
 
 <template>
   <section class="call" :class="[call.kind, call.tone]" :aria-label="act || 'On the quay'" data-testid="story-call">
-    <span class="mark" aria-hidden="true"><UiIcon :name="call.kind === 'sight' ? 'coast' : 'log'" /></span>
+    <span class="mark" aria-hidden="true"><UiIcon :name="call.kind === 'sight' ? 'chart' : 'log'" /></span>
     <span class="words"
       ><strong v-if="call.title">{{ call.title }}</strong> <span v-if="line">{{ line }}</span></span
     >

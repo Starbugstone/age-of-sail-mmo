@@ -59,11 +59,11 @@
   "finds": {
     "porto-pi": {
       "kind": "survey",
-      "text": "You take the bearing of the light from three places while the keeper's hens inspect the boat. The old chart had it forty paces out, and had been right until they moved it."
+      "text": "You take the bearing of the light from three places while the keeper’s hens inspect the boat. The old chart had it forty paces out, and had been right until they moved it."
     },
     "barcelona-llum": {
       "kind": "clue",
-      "text": "The keeper's daughter waves you up. On the desk there are thirty years of ledgers and a finger-mark on every page numbered the ninth. She sees you see it.",
+      "text": "The keeper’s daughter waves you up. On the desk there are thirty years of ledgers and a finger-mark on every page numbered the ninth. She sees you see it.",
       "arc": "covered-lamps"
     },
     "torre-horadada": {
@@ -117,7 +117,7 @@
     },
     "collioure": {
       "kind": "find",
-      "text": "The anchovy women let you into the salting house on condition that you do not talk. A jar comes back with you. The boat's crew talk about nothing else until Toulon."
+      "text": "The anchovy women let you into the salting house on condition that you do not talk. A jar comes back with you. The boat’s crew talk about nothing else until Toulon."
     },
     "gn-2995469": {
       "kind": "clue",
@@ -130,7 +130,7 @@
     },
     "fanale-livorno": {
       "kind": "survey",
-      "text": "You fix the shoals of the Meloria from the gallery, with bearings that will save somebody's keel. The lampman lends you his pencil and asks for it back twice."
+      "text": "You fix the shoals of the Meloria from the gallery, with bearings that will save somebody’s keel. The lampman lends you his pencil and asks for it back twice."
     },
     "torre-truglia": {
       "kind": "view",
@@ -150,7 +150,7 @@
     },
     "san-fruttuoso": {
       "kind": "clue",
-      "text": "In the cove the monks mend a boat they will not discuss. The one who can really caulk is not a monk. He says that he used to be a ship's carpenter, and looks at your seams with pain.",
+      "text": "In the cove the monks mend a boat they will not discuss. The one who can really caulk is not a monk. He says that he used to be a ship’s carpenter, and looks at your seams with pain.",
       "officer": "carpenter"
     },
     "aragonese": {
@@ -175,7 +175,7 @@
     },
     "st-elmo-light": {
       "kind": "view",
-      "text": "The two harbours lie open on either hand like a book. A gunner names every battery for you, and then his wife's cousin's house, in the same tone."
+      "text": "The two harbours lie open on either hand like a book. A gunner names every battery for you, and then his wife’s cousin’s house, in the same tone."
     },
     "comino": {
       "kind": "find",
@@ -254,7 +254,7 @@
     },
     "gn-3190261": {
       "kind": "view",
-      "text": "The town lives inside an emperor's house. There is washing in the vestibule and a cobbler in the guardroom, and the sphinx has seen it all and has somebody's cat between her paws."
+      "text": "The town lives inside an emperor’s house. There is washing in the vestibule and a cobbler in the guardroom, and the sphinx has seen it all and has somebody’s cat between her paws."
     },
     "chania-light": {
       "kind": "survey",
@@ -307,11 +307,11 @@
     },
     "souda": {
       "kind": "survey",
-      "text": "It is the best anchorage in the island and you spend a day proving it. Four empires have measured this bay. You find their marks on one rock, one above another, like a child's height on a door."
+      "text": "It is the best anchorage in the island and you spend a day proving it. Four empires have measured this bay. You find their marks on one rock, one above another, like a child’s height on a door."
     },
     "frangokastello": {
       "kind": "clue",
-      "text": "A square castle on an empty beach. At dawn, they say, an army of dew walks past it to the sea. The herbalist picking sage below was once a ship's surgeon, and has seen it twice, sober.",
+      "text": "A square castle on an empty beach. At dawn, they say, an army of dew walks past it to the sea. The herbalist picking sage below was once a ship’s surgeon, and has seen it twice, sober.",
       "officer": "surgeon"
     },
     "corfu-old": {
@@ -414,7 +414,7 @@
     },
     "gn-146384": {
       "kind": "find",
-      "text": "They still press the Knights' sweet wine at Kolossi. The old woman at the press claims that one of the sugar kettles is a crusader helmet. It is certainly the right size."
+      "text": "They still press the Knights’ sweet wine at Kolossi. The old woman at the press claims that one of the sugar kettles is a crusader helmet. It is certainly the right size."
     },
     "gn-361058": {
       "kind": "view",
@@ -422,7 +422,7 @@
     },
     "gn-294801": {
       "kind": "find",
-      "text": "Elijah's cave is kept by a dervish and visited by everybody: Jews, Christians, Muslims, Druze. They take off their shoes at the same mat. Finding your own again is the only quarrel."
+      "text": "Elijah’s cave is kept by a dervish and visited by everybody: Jews, Christians, Muslims, Druze. They take off their shoes at the same mat. Finding your own again is the only quarrel."
     },
     "gn-276781": {
       "kind": "clue",
@@ -439,7 +439,7 @@
     },
     "gn-2507480": {
       "kind": "view",
-      "text": "The white town goes up the hill in steps. Every roof has a view of the sea, because by custom no one may build in front of a neighbour's. You think about this for some time."
+      "text": "The white town goes up the hill in steps. Every roof has a view of the sea, because by custom no one may build in front of a neighbour’s. You think about this for some time."
     },
     "gn-2485926": {
       "kind": "clue",
@@ -472,7 +472,7 @@
     },
     "gn-2470656": {
       "kind": "clue",
-      "text": "In the hatmakers' market a man offers you tea, silence, and lace at half price. He says he can come and go on any beach in this sea. He says it is a gift, like singing.",
+      "text": "In the hatmakers’ market a man offers you tea, silence, and lace at half price. He says he can come and go on any beach in this sea. He says it is a gift, like singing.",
       "officer": "smuggler"
     },
     "gn-2467454": {

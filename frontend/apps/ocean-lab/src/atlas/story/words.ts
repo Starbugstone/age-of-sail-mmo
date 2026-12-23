@@ -32,7 +32,7 @@ export function price({ pays }: Choice): string[] {
   return [
     ...(pays.silverMinor ? [coins(pays.silverMinor)] : []),
     ...lots(pays.goods ?? {}),
-    ...(pays.hours ? [count(pays.hours, 'hour') + ' of the ship’s time'] : []),
+    ...(pays.hours ? [count(pays.hours, 'hour') + ' before the next tale'] : []),
     ...(pays.standing ? [(pays.standing > 0 ? '+' : '−') + Math.abs(pays.standing) + ' fleet standing'] : []),
   ];
 }

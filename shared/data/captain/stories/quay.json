@@ -20,7 +20,7 @@
       },
       "text": [
         "He has stopped ten paces off, from habit. Sfax has fever in the lower town, he says, and has hoisted the flag itself, before anyone made it. So no ship calls. So there is no bread.",
-        "\"They have done the honest thing,\" he says, \"and are starving of it.\""
+        "“They have done the honest thing,” he says, “and are starving of it.”"
       ],
       "choices": [
         {
@@ -147,7 +147,7 @@
       "who": "A felucca captain with a letter",
       "art": "letter",
       "text": [
-        "The six days are gone. The letter is short. \"We watched for you until the seventh day. Then a Djerban came who had heard nothing about it, and had barley. We trust that you are not drowned. M.\"",
+        "The six days are gone. The letter is short. “We watched for you until the seventh day. Then a Djerban came who had heard nothing about it, and had barley. We trust that you are not drowned. M.”",
         "The felucca captain studies the horizon while you read it twice."
       ],
       "choices": [
@@ -157,7 +157,7 @@
           "stake": "It has to go in writing.",
           "ends": [
             {
-              "text": "It takes you five drafts. The answer, when it comes, is one line. \"Then that is two things we need not worry about.\" You keep it.",
+              "text": "It takes you five drafts. The answer, when it comes, is one line. “Then that is two things we need not worry about.” You keep it.",
               "standing": -3
             }
           ]
@@ -186,7 +186,7 @@
       "who": "A gentleman at the corner table",
       "art": "sealed-offer",
       "text": [
-        "He buys the wine, and it is the good wine. He represents a house that would prefer a certain widow's cargo to find no ship this week. Not lost, he says, wincing. Late. There is a sealed paper on the table and it is heavy at one end.",
+        "He buys the wine, and it is the good wine. He represents a house that would prefer a certain widow’s cargo to find no ship this week. Not lost, he says, wincing. Late. There is a sealed paper on the table and it is heavy at one end.",
         "The widow is at the bar, asking each captain in turn. She has not reached you yet."
       ],
       "choices": [
@@ -247,7 +247,7 @@
             },
             {
               "share": 40,
-              "text": "She sits. He stands, bows, and leaves with the paper. The widow and you finish the good wine. \"That was brave,\" she says, \"and I still have no ship.\" In the end she finds a Ragusan."
+              "text": "She sits. He stands, bows, and leaves with the paper. The widow and you finish the good wine. “That was brave,” she says, “and I still have no ship.” In the end she finds a Ragusan."
             }
           ]
         }
@@ -260,7 +260,7 @@
       "who": "The same gentleman, a different table",
       "art": "sealed-offer",
       "text": [
-        "\"We were so pleased,\" he says. This time it is a list: which captains are short of money, and which drink. You would know, he says. It is a small thing. There is no paper on the table, because he no longer thinks it needs one."
+        "“We were so pleased,” he says. This time it is a list: which captains are short of money, and which drink. You would know, he says. It is a small thing. There is no paper on the table, because he no longer thinks it needs one."
       ],
       "choices": [
         {
@@ -292,7 +292,7 @@
             },
             {
               "share": 35,
-              "text": "He reads it, folds it, and smiles with the lower part of his face. \"Captain Buonasera,\" he says. For some months your papers are always the last ones on the pile.",
+              "text": "He reads it, folds it, and smiles with the lower part of his face. “Captain Buonasera,” he says. For some months your papers are always the last ones on the pile.",
               "standing": -3
             }
           ]
@@ -324,7 +324,7 @@
       "who": "Benedetta Sansone, with accounts",
       "art": "chart-table",
       "text": [
-        "The oil arrived, the oil sold, and Benedetta Sansone now has two rooms, one clerk and a shop sign. She has come to settle. She has drawn up your account to the last soldo, with a column headed \"Not Asked For\"."
+        "The oil arrived, the oil sold, and Benedetta Sansone now has two rooms, one clerk and a shop sign. She has come to settle. She has drawn up your account to the last soldo, with a column headed “Not Asked For”."
       ],
       "choices": [
         {
@@ -333,7 +333,7 @@
           "stake": "It is fair to a fault. It closes the matter.",
           "ends": [
             {
-              "text": "You sign, she signs, and she blots both. \"Now we may be friends,\" she says, visibly relieved. \"I could not have afforded it before.\"",
+              "text": "You sign, she signs, and she blots both. “Now we may be friends,” she says, visibly relieved. “I could not have afforded it before.”",
               "gives": {
                 "silverMinor": 900
               },
@@ -382,7 +382,7 @@
           },
           "ends": [
             {
-              "text": "The men in black ask whether you have anything to declare. \"Sails,\" says your boatswain, leaning on the locker. \"In poor condition.\" The locker does not sneeze until you are past the bar.",
+              "text": "The men in black ask whether you have anything to declare. “Sails,” says your boatswain, leaning on the locker. “In poor condition.” The locker does not sneeze until you are past the bar.",
               "then": {
                 "id": "glass-marseille",
                 "port": "gn-2995469",
@@ -442,7 +442,7 @@
           "stake": "That includes you.",
           "ends": [
             {
-              "text": "He thinks about it, and nods, and for the first time looks his age. In the winter a packet comes, wrapped in four shirts: a ship's lantern of deep red glass, without one bubble. There is no note. Your name is cut in the foot of it, very small, where only you would look.",
+              "text": "He thinks about it, and nods, and for the first time looks his age. In the winter a packet comes, wrapped in four shirts: a ship’s lantern of deep red glass, without one bubble. There is no note. Your name is cut in the foot of it, very small, where only you would look.",
               "ornament": "lantern-ruby"
             }
           ]
@@ -453,7 +453,7 @@
           "stake": "He offered. He is fifteen.",
           "ends": [
             {
-              "text": "It is sand, ash and a little gold, and a thing you do at the end with your wrist, which cannot be written down. You sell it as it stands. The buyer's glass comes out brown. The boy, when he hears, laughs for the first time since the Lido.",
+              "text": "It is sand, ash and a little gold, and a thing you do at the end with your wrist, which cannot be written down. You sell it as it stands. The buyer’s glass comes out brown. The boy, when he hears, laughs for the first time since the Lido.",
               "gives": {
                 "silverMinor": 1500
               }
@@ -469,13 +469,13 @@
       "who": "The boy, with his bundle",
       "art": "stowaway",
       "text": [
-        "He has had a birthday in your sail locker. The twelve days were over some time ago and the glasshouse at Marseille has taken on somebody's nephew. \"It does not matter,\" he says, in the voice people use.",
+        "He has had a birthday in your sail locker. The twelve days were over some time ago and the glasshouse at Marseille has taken on somebody’s nephew. “It does not matter,” he says, in the voice people use.",
         "He has learnt to reef, and to swear in Genoese."
       ],
       "choices": [
         {
           "id": "crew",
-          "label": "Enter him in the ship's book",
+          "label": "Enter him in the ship’s book",
           "stake": "He is still what the men in black were looking for.",
           "ends": [
             {
@@ -520,7 +520,7 @@
           "stake": "Twenty days. The notary is not a young man.",
           "ends": [
             {
-              "text": "He shakes your hand with both of his. \"Do not let him tell you he was winning,\" he says.",
+              "text": "He shakes your hand with both of his. “Do not let him tell you he was winning,” he says.",
               "then": {
                 "id": "chess-genoa",
                 "port": "gn-3176219",
@@ -559,7 +559,7 @@
           "stake": "Somebody will be, sooner or later.",
           "ends": [
             {
-              "text": "He puts it back in the drawer, on top of some others. \"There is no hurry,\" he says. \"It is quite a strong position.\""
+              "text": "He puts it back in the drawer, on top of some others. “There is no hurry,” he says. “It is quite a strong position.”"
             }
           ]
         }
@@ -573,7 +573,7 @@
       "art": "chess",
       "text": [
         "Notary Bastiano Croce breaks the seal standing up, reads the move, and sits down. The board has its own table. There is no dust on it anywhere.",
-        "\"Oh,\" he says. \"Oh, that is good.\" And then, more quietly: \"I am seventy-nine. I have worked it out. At this rate I shall lose in the year 1731.\""
+        "“Oh,” he says. “Oh, that is good.” And then, more quietly: “I am seventy-nine. I have worked it out. At this rate I shall lose in the year 1731.”"
       ],
       "choices": [
         {
@@ -585,7 +585,7 @@
           },
           "ends": [
             {
-              "text": "He brings the board, in his lap, the whole way. The two of them look at each other on the quay for some time. \"I thought you would be taller,\" says Othman. The game lasts eleven days. Neither will tell you who won, and both look smug.",
+              "text": "He brings the board, in his lap, the whole way. The two of them look at each other on the quay for some time. “I thought you would be taller,” says Othman. The game lasts eleven days. Neither will tell you who won, and both look smug.",
               "standing": 3,
               "ornament": "figurehead-horse"
             }
@@ -625,7 +625,7 @@
           },
           "ends": [
             {
-              "text": "It arrives. You know it does because a letter comes back, quite soon, without greeting or signature. It says only: \"Knight takes. Ha!\""
+              "text": "It arrives. You know it does because a letter comes back, quite soon, without greeting or signature. It says only: “Knight takes. Ha!”"
             }
           ]
         },
@@ -635,7 +635,7 @@
           "stake": "It was none of your business then either.",
           "ends": [
             {
-              "text": "It says: \"Bishop to the fourth square. How is your chest? I have found a syrup.\" You read it, and seal it again as well as you can, and hand it to the next ship. After that you are more careful about the bottom of the chest.",
+              "text": "It says: “Bishop to the fourth square. How is your chest? I have found a syrup.” You read it, and seal it again as well as you can, and hand it to the next ship. After that you are more careful about the bottom of the chest.",
               "standing": -1
             }
           ]
@@ -666,7 +666,7 @@
       "choices": [
         {
           "id": "mother",
-          "label": "Take the name on the friar's list",
+          "label": "Take the name on the friar’s list",
           "stake": "A ropemaker of Toulon, taken seven years ago. He has a daughter of seven. The other name must wait a year.",
           "pays": {
             "hours": 3
@@ -681,14 +681,14 @@
         },
         {
           "id": "scholar",
-          "label": "Take the name on the merchant's list",
+          "label": "Take the name on the merchant’s list",
           "stake": "A schoolmaster of Bona, nine years at an oar. The other name must wait a year.",
           "pays": {
             "hours": 3
           },
           "ends": [
             {
-              "text": "He is courteous to everyone and will not sit down until he is asked. On the second day he is found correcting the ship's boy's sums. When he steps ashore he turns and thanks the ship itself, by name. Father Anselme has paid for his shoes.",
+              "text": "He is courteous to everyone and will not sit down until he is asked. On the second day he is found correcting the ship’s boy’s sums. When he steps ashore he turns and thanks the ship itself, by name. Father Anselme has paid for his shoes.",
               "standing": 1,
               "ornament": "trim-oxblood"
             }
@@ -740,7 +740,7 @@
               "text": "You tear it across, and he picks up the pieces and folds them into his cap. The bread is terrible for a year. After that it is very good. There is a loaf for the ship each time you call, and he always looks up at the yards.",
               "regard": {
                 "tone": "warm",
-                "words": "There is a warm loaf on the bollard with the ship's name pricked in the crust. The spelling is Tomeu's."
+                "words": "There is a warm loaf on the bollard with the ship’s name pricked in the crust. The spelling is Tomeu’s."
               }
             }
           ]
@@ -748,7 +748,7 @@
         {
           "id": "wedding",
           "label": "Marry them on your own deck",
-          "stake": "It means a day's drink for the whole street. He leaves with the honours of the ship.",
+          "stake": "It means a day’s drink for the whole street. He leaves with the honours of the ship.",
           "pays": {
             "hours": 5,
             "goods": {
@@ -757,7 +757,7 @@
           },
           "ends": [
             {
-              "text": "The priest is seasick at the mooring. The street dances on your deck until the harbourmaster comes to complain, and he is still dancing at two. In the morning somebody has carved a dolphin with a baker's cap on, and is too proud of it to own up.",
+              "text": "The priest is seasick at the mooring. The street dances on your deck until the harbourmaster comes to complain, and he is still dancing at two. In the morning somebody has carved a dolphin with a baker’s cap on, and is too proud of it to own up.",
               "standing": 2,
               "ornament": "figurehead-dolphin"
             }
@@ -770,11 +770,11 @@
           "ends": [
             {
               "share": 70,
-              "text": "\"Yes, captain,\" he says, and goes back up. He is as good as ever. He never drops anything, he is never late, and he does not sing any more. You had not realised that that was him."
+              "text": "“Yes, captain,” he says, and goes back up. He is as good as ever. He never drops anything, he is never late, and he does not sing any more. You had not realised that that was him."
             },
             {
               "share": 30,
-              "text": "\"Yes, captain,\" he says. Fiora comes down herself in the morning, flour to the elbows, and signs on as your cook's mate. It turns out nobody had asked her.",
+              "text": "“Yes, captain,” he says. Fiora comes down herself in the morning, flour to the elbows, and signs on as your cook’s mate. It turns out nobody had asked her.",
               "gives": {
                 "goods": {
                   "grain": 4
@@ -798,7 +798,7 @@
       },
       "text": [
         "Gülizar has been four years at this carpet. It is for a house in Venice that ordered it for a wedding, and it is perfect except in one corner, where a small blue bird is flying the wrong way.",
-        "\"They will say it is a mistake,\" she says. \"Do not let them say it is a mistake.\""
+        "“They will say it is a mistake,” she says. “Do not let them say it is a mistake.”"
       ],
       "choices": [
         {
@@ -840,7 +840,7 @@
       "who": "A steward with a magnifying glass",
       "art": "carpet",
       "text": [
-        "The steward of the house goes over the carpet on his knees, inch by inch, with a glass. It takes him most of an hour to reach the corner. Then he sits back on his heels. \"Ah,\" he says, with satisfaction. \"There is a mistake.\"",
+        "The steward of the house goes over the carpet on his knees, inch by inch, with a glass. It takes him most of an hour to reach the corner. Then he sits back on his heels. “Ah,” he says, with satisfaction. “There is a mistake.”",
         "The bride has come in behind him and is looking too."
       ],
       "choices": [
@@ -862,7 +862,7 @@
           "stake": "You keep a commission. Gülizar gets less, and an explanation.",
           "ends": [
             {
-              "text": "You settle at four-fifths, which the steward will tell people about for years. You write to her that they were very pleased. She writes back a single line in a neat hand: \"All but one of them, you mean.\"",
+              "text": "You settle at four-fifths, which the steward will tell people about for years. You write to her that they were very pleased. She writes back a single line in a neat hand: “All but one of them, you mean.”",
               "gives": {
                 "silverMinor": 1100
               }
@@ -891,7 +891,7 @@
           },
           "ends": [
             {
-              "text": "You send her the full price with the steward's compliments, which you also have to invent. She replies that the compliments were very well written, for a steward.",
+              "text": "You send her the full price with the steward’s compliments, which you also have to invent. She replies that the compliments were very well written, for a steward.",
               "standing": 1
             }
           ]
@@ -899,7 +899,7 @@
         {
           "id": "send-back",
           "label": "Send it home to her with an apology",
-          "stake": "Four years' work, back where it began.",
+          "stake": "Four years’ work, back where it began.",
           "ends": [
             {
               "text": "She hangs it in her own window. Nobody has ever bought it, though a great many people come in to try, and most of them leave with something else. She says to tell you that it was going home after all.",
@@ -914,7 +914,7 @@
       "at": "quay",
       "pool": true,
       "title": "The Thumb on the Scale",
-      "who": "The market weigher's apprentice",
+      "who": "The market weigher’s apprentice",
       "art": "scales",
       "text": [
         "She waits until the weigher has gone to dinner. The big scale, she says, is wrong. It has been wrong for eleven years, always in favour of the ships. That is you. She found it with a sack of nails and a sleepless night.",
@@ -934,7 +934,7 @@
               "standing": 3,
               "regard": {
                 "tone": "warm",
-                "words": "The farmers' carts draw aside to let you by. There is, once again, a goose."
+                "words": "The farmers’ carts draw aside to let you by. There is, once again, a goose."
               }
             }
           ]
@@ -955,7 +955,7 @@
               "standing": 1,
               "regard": {
                 "tone": "warm",
-                "words": "The weigher's apprentice gives you the smallest nod in the Mediterranean."
+                "words": "The weigher’s apprentice gives you the smallest nod in the Mediterranean."
               }
             }
           ]
@@ -966,7 +966,7 @@
           "stake": "It has been worth a little to you every time you called. She will understand exactly what you mean.",
           "ends": [
             {
-              "text": "\"Yes,\" she says. \"I thought it might be.\" She goes back to the scale and stands beside it with her hands folded. You notice that she is not surprised. It is the kind of thing one goes on noticing.",
+              "text": "“Yes,” she says. “I thought it might be.” She goes back to the scale and stands beside it with her hands folded. You notice that she is not surprised. It is the kind of thing one goes on noticing.",
               "gives": {
                 "silverMinor": 500
               },

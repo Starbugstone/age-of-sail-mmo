@@ -39,7 +39,7 @@
       "id": "figurehead-dolphin",
       "slot": "figurehead",
       "code": 2,
-      "title": "The dolphin in a baker's cap",
+      "title": "The dolphin in a baker’s cap",
       "how": "Danced into being at a wedding on your deck.",
       "look": {}
     },
@@ -47,7 +47,7 @@
       "id": "figurehead-lion",
       "slot": "figurehead",
       "code": 3,
-      "title": "The Canon's lion",
+      "title": "The Canon’s lion",
       "how": "Of no scholarly interest whatever.",
       "look": {}
     },
@@ -141,7 +141,7 @@
       "id": "emblem-star",
       "slot": "emblem",
       "code": 5,
-      "title": "The pilgrims' star",
+      "title": "The pilgrims’ star",
       "how": "Followed by both ends of one ship.",
       "look": {
         "pattern": "star",
@@ -196,7 +196,7 @@
       "id": "emblem-rose",
       "slot": "emblem",
       "code": 10,
-      "title": "Donata Zen's compass rose",
+      "title": "Donata Zen’s compass rose",
       "how": "So handsome that nobody asks what it is covering.",
       "look": {
         "pattern": "rose",
@@ -218,8 +218,8 @@
       "id": "lantern-green",
       "slot": "lantern",
       "code": 1,
-      "title": "The pilot's green lantern",
-      "how": "His father's, and very steady.",
+      "title": "The pilot’s green lantern",
+      "how": "His father’s, and very steady.",
       "look": {
         "rgb": [0.16, 1.0, 0.42]
       }
@@ -290,7 +290,7 @@
       "id": "trim-deep",
       "slot": "trim",
       "code": 3,
-      "title": "Madame d'Aubarède's deep water",
+      "title": "Madame d’Aubarède’s deep water",
       "how": "The blue she keeps for places nobody has sounded.",
       "look": {
         "paint": [0.012, 0.07, 0.17]
@@ -300,7 +300,7 @@
       "id": "trim-ivory",
       "slot": "trim",
       "code": 4,
-      "title": "Letter-writer's ivory",
+      "title": "Letter-writer’s ivory",
       "how": "Two halves, stitched with sail twine.",
       "look": {
         "paint": [0.72, 0.63, 0.45]
@@ -356,7 +356,7 @@
       "id": "pennant-coral",
       "slot": "pennant",
       "code": 2,
-      "title": "The coral girl's pennant",
+      "title": "The coral girl’s pennant",
       "how": "Crooked. Nobody will hear of having it moved.",
       "look": {
         "design": "roundel",
@@ -371,7 +371,7 @@
       "id": "pennant-black",
       "slot": "pennant",
       "code": 3,
-      "title": "Friday's silk",
+      "title": "Friday’s silk",
       "how": "Some captains see it and give you room.",
       "look": {
         "design": "lozenge",
@@ -416,7 +416,7 @@
       "id": "pennant-chequer",
       "slot": "pennant",
       "code": 6,
-      "title": "The pilot's chequer",
+      "title": "The pilot’s chequer",
       "how": "For the whole of the Thousand Channels.",
       "look": {
         "design": "saltire",

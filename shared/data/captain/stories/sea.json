@@ -88,7 +88,7 @@
       "art": "quay-figure",
       "text": [
         "The old man from the coral boat is mending a net he has plainly mended already. He has a twist of cloth for you, and inside it a branch of red coral as long as a finger.",
-        "\"My niece says it was you,\" he says. \"She also says you are real. I told her we would see.\""
+        "“My niece says it was you,” he says. “She also says you are real. I told her we would see.”"
       ],
       "choices": [
         {
@@ -279,7 +279,7 @@
           "ends": [
             {
               "share": 60,
-              "text": "He looks at you, then at the cat, and laughs until he has to sit on a bollard. \"She was the only one aboard who saw it coming,\" he says. He takes the cat and leaves you the timber.",
+              "text": "He looks at you, then at the cat, and laughs until he has to sit on a bollard. “She was the only one aboard who saw it coming,” he says. He takes the cat and leaves you the timber.",
               "standing": 1
             },
             {
@@ -297,14 +297,14 @@
       "who": "A harbour pilot, in his best coat",
       "art": "quay-figure",
       "text": [
-        "\"There is a cask on the bar,\" says the pilot, \"with a rag on it. I had forty people aboard and the sun in my eyes.\" He turns his cap round once. \"They tell me it is your cask.\"",
+        "“There is a cask on the bar,” says the pilot, “with a rag on it. I had forty people aboard and the sun in my eyes.” He turns his cap round once. “They tell me it is your cask.”",
         "He has a lantern under his arm, old bronze, with glass the green of shallow water."
       ],
       "choices": [
         {
           "id": "lantern",
           "label": "Take the lantern",
-          "stake": "It was his father's. He has two sons and only one lantern.",
+          "stake": "It was his father’s. He has two sons and only one lantern.",
           "ends": [
             {
               "text": "It burns green and very steady. Your people hang it aft and stand about looking at it, hands in their belts, like men who have never admired anything in their lives.",
@@ -419,7 +419,7 @@
           "stake": "Your pens will need somewhere else to live.",
           "ends": [
             {
-              "text": "Next year his book is printed. You are in the preface, spelt wrong, between a cardinal and a printer's error. He sends the ship a carved lion's head he says is of no scholarly interest whatever.",
+              "text": "Next year his book is printed. You are in the preface, spelt wrong, between a cardinal and a printer’s error. He sends the ship a carved lion’s head he says is of no scholarly interest whatever.",
               "ornament": "figurehead-lion"
             }
           ]
@@ -490,7 +490,7 @@
         {
           "id": "warn",
           "label": "Stand off and burn a warning flare",
-          "stake": "If it is wreckers, you spoil their night. If it is anything else, you spoil somebody's.",
+          "stake": "If it is wreckers, you spoil their night. If it is anything else, you spoil somebody’s.",
           "pays": {
             "hours": 1
           },
@@ -510,7 +510,7 @@
           },
           "ends": [
             {
-              "text": "Your smuggler takes the lamp, sighs and gives three slow and two quick. The headland answers. \"Lace,\" the smuggler reports, \"and somebody's sister-in-law.\" A skiff brings you a bottle for your manners, and the lace goes elsewhere.",
+              "text": "Your smuggler takes the lamp, sighs and gives three slow and two quick. The headland answers. “Lace,” the smuggler reports, “and somebody’s sister-in-law.” A skiff brings you a bottle for your manners, and the lace goes elsewhere.",
               "gives": {
                 "goods": {
                   "wine": 1
@@ -538,7 +538,7 @@
           "stake": "The lantern goes back up the hill.",
           "ends": [
             {
-              "text": "He nods, professionally. That autumn the pilot book has a new line for the headland: \"Light, small, unofficial, reliable.\" There is a drawing of a boy next to it that the printer swears he never set.",
+              "text": "He nods, professionally. That autumn the pilot book has a new line for the headland: “Light, small, unofficial, reliable.” There is a drawing of a boy next to it that the printer swears he never set.",
               "standing": 2,
               "regard": {
                 "tone": "warm",
@@ -576,20 +576,20 @@
       },
       "text": [
         "A man is swimming, quite steadily, away from everything. There is an iron ring on his ankle and the chain is wrapped round his waist so as not to waste his kick.",
-        "Astern of him, a long way off, a galley's boat is quartering the sea like a dog in a field."
+        "Astern of him, a long way off, a galley’s boat is quartering the sea like a dog in a field."
       ],
       "choices": [
         {
           "id": "hide",
           "label": "Haul him in on the blind side",
-          "stake": "You will be stopping the king's oars, or the sultan's. The boat will ask, and you will have to look it in the eye.",
+          "stake": "You will be stopping the king’s oars, or the sultan’s. The boat will ask, and you will have to look it in the eye.",
           "pays": {
             "standing": -4
           },
           "ends": [
             {
               "share": 75,
-              "text": "\"A turtle,\" says your boatswain to the officer in the boat. \"Big one.\" The officer looks at the wet deck, and at you, and at the hour. He has had a long day too. He writes down: turtle.",
+              "text": "“A turtle,” says your boatswain to the officer in the boat. “Big one.” The officer looks at the wet deck, and at you, and at the hour. He has had a long day too. He writes down: turtle.",
               "then": {
                 "id": "swimmer-word",
                 "port": "any",
@@ -628,13 +628,13 @@
             },
             {
               "share": 45,
-              "text": "The spar goes over by accident. The galley's boat turns towards the splash. You watch it for as long as you can bear, which is not quite long enough to be sure."
+              "text": "The spar goes over by accident. The galley’s boat turns towards the splash. You watch it for as long as you can bear, which is not quite long enough to be sure."
             }
           ]
         },
         {
           "id": "point",
-          "label": "Signal the galley's boat",
+          "label": "Signal the galley’s boat",
           "stake": "It is the law on every coast of this sea. They pay for it, too.",
           "ends": [
             {
@@ -656,13 +656,13 @@
       "who": "A barber with a message",
       "art": "tavern",
       "text": [
-        "The barber finishes your left side and stops. \"A man passed through,\" he says. \"He left this for a captain whose boatswain is a poor judge of turtles.\"",
+        "The barber finishes your left side and stops. “A man passed through,” he says. “He left this for a captain whose boatswain is a poor judge of turtles.”",
         "It is an iron ring, filed through, and polished until it could be silver."
       ],
       "choices": [
         {
           "id": "hang",
-          "label": "Have it set over the ship's bell",
+          "label": "Have it set over the ship’s bell",
           "stake": "People will ask what it is.",
           "ends": [
             {
@@ -699,8 +699,8 @@
         "offM": [6000, 400000]
       },
       "text": [
-        "She could have had the wind of you an hour ago and chose not to. Her captain comes across alone in a skiff, a small tidy woman in a man's coat, and asks whether you can spare any oil or wine for wounds.",
-        "\"I would pay,\" she says, \"but you would only worry about where it came from.\""
+        "She could have had the wind of you an hour ago and chose not to. Her captain comes across alone in a skiff, a small tidy woman in a man’s coat, and asks whether you can spare any oil or wine for wounds.",
+        "“I would pay,” she says, “but you would only worry about where it came from.”"
       ],
       "choices": [
         {
@@ -716,7 +716,7 @@
           },
           "ends": [
             {
-              "text": "She counts the casks, writes you a receipt in a beautiful hand, and signs it with a name that has a price on it in four harbours. \"I pay on Fridays,\" she says.",
+              "text": "She counts the casks, writes you a receipt in a beautiful hand, and signs it with a name that has a price on it in four harbours. “I pay on Fridays,” she says.",
               "then": {
                 "id": "corsair-friday",
                 "port": "any",
@@ -737,7 +737,7 @@
           },
           "ends": [
             {
-              "text": "The surgeon comes back after dark, sleeves rolled up, humming. Nine men, none lost. \"Very clean ship,\" says the surgeon. \"Dreadful coffee.\" The xebec shows a lamp to you until you are out of sight.",
+              "text": "The surgeon comes back after dark, sleeves rolled up, humming. Nine men, none lost. “Very clean ship,” says the surgeon. “Dreadful coffee.” The xebec shows a lamp to you until you are out of sight.",
               "then": {
                 "id": "corsair-friday",
                 "port": "any",
@@ -752,7 +752,7 @@
           "stake": "She came under truce and will leave under it. She will also remember it.",
           "ends": [
             {
-              "text": "She looks along your rail at the slow-match, and nods as one does to a sensible child. \"Quite right,\" she says. All night there is a gap in the stars to windward, keeping pace, and in the morning there is not.",
+              "text": "She looks along your rail at the slow-match, and nods as one does to a sensible child. “Quite right,” she says. All night there is a gap in the stars to windward, keeping pace, and in the morning there is not.",
               "standing": 2,
               "knows": ["corsair-refused"]
             }
@@ -767,7 +767,7 @@
       "who": "A fish-seller who will not sell you fish",
       "art": "quay-figure",
       "text": [
-        "\"Not that one,\" says the fish-seller, and gives you a different basket. Under the fish there is a folded paper in a beautiful hand. It says: Friday.",
+        "“Not that one,” says the fish-seller, and gives you a different basket. Under the fish there is a folded paper in a beautiful hand. It says: Friday.",
         "Under the paper there is a length of black silk, and a drawing of where on a ship to put it."
       ],
       "choices": [
@@ -881,7 +881,7 @@
       "art": "letter",
       "text": [
         "The letter-writer reads it to you, since that is what he is paid for. One half says you will be remembered at Arafat. The other half says you will be remembered at the Sepulchre. The join in the middle is stitched with sail twine.",
-        "\"They wished to share the postage,\" he explains."
+        "“They wished to share the postage,” he explains."
       ],
       "choices": [
         {
@@ -904,7 +904,7 @@
           },
           "ends": [
             {
-              "text": "He writes it once, folds it down the middle and cuts it so that each half still makes sense. \"I have waited all my life for that commission,\" he says, and gives you back your money.",
+              "text": "He writes it once, folds it down the middle and cuts it so that each half still makes sense. “I have waited all my life for that commission,” he says, and gives you back your money.",
               "gives": {
                 "silverMinor": 300
               },
@@ -954,7 +954,7 @@
           "stake": "It says not to in five languages.",
           "ends": [
             {
-              "text": "Inside there is a clock, a compass, forty pounds of lead and a slip of paper: \"Two years and four months. Well, now I shall have to begin again. Yours, H. d'Aubarède, Marseille.\" The cook puts the lid back on very quietly.",
+              "text": "Inside there is a clock, a compass, forty pounds of lead and a slip of paper: “Two years and four months. Well, now I shall have to begin again. Yours, H. d’Aubarède, Marseille.” The cook puts the lid back on very quietly.",
               "gives": {
                 "goods": {
                   "wine": 1
@@ -992,12 +992,12 @@
     {
       "id": "cask-lady",
       "at": "quay",
-      "title": "Madame d'Aubarède's Currents",
+      "title": "Madame d’Aubarède’s Currents",
       "who": "A lady with a very large notebook",
       "art": "chart-table",
       "text": [
-        "Madame d'Aubarède has thrown sixty-one casks into the sea at Marseille, one each quarter day, to see where it takes them. The harbour thinks she is mourning somebody. She is measuring.",
-        "She opens the notebook. \"Now,\" she says. \"Exactly where?\""
+        "Madame d’Aubarède has thrown sixty-one casks into the sea at Marseille, one each quarter day, to see where it takes them. The harbour thinks she is mourning somebody. She is measuring.",
+        "She opens the notebook. “Now,” she says. “Exactly where?”"
       ],
       "choices": [
         {
@@ -1006,11 +1006,11 @@
           "stake": "Everything includes the cook.",
           "ends": [
             {
-              "text": "She writes for an hour. At the end she draws one small arrow on a very large map, and sits back and looks at it with the whole of her attention. \"There,\" she says. \"That was not known this morning.\" She has your ship's paint done in the blue she uses for deep water.",
+              "text": "She writes for an hour. At the end she draws one small arrow on a very large map, and sits back and looks at it with the whole of her attention. “There,” she says. “That was not known this morning.” She has your ship’s paint done in the blue she uses for deep water.",
               "ornament": "trim-deep",
               "regard": {
                 "tone": "warm",
-                "words": "\"You are the arrow,\" says the harbour porter, and will not explain."
+                "words": "“You are the arrow,” says the harbour porter, and will not explain."
               }
             }
           ]
@@ -1052,7 +1052,7 @@
           "ends": [
             {
               "share": 50,
-              "text": "It is ambergris. A perfumer's man gives you a tenth of its worth and you are both content. The three in the boat have rowed home, and they have told it well.",
+              "text": "It is ambergris. A perfumer’s man gives you a tenth of its worth and you are both content. The three in the boat have rowed home, and they have told it well.",
               "gives": {
                 "silverMinor": 1200
               },
@@ -1104,7 +1104,7 @@
           },
           "ends": [
             {
-              "text": "\"Squid beaks,\" says the naturalist, up to the elbow and radiant. \"It is the real thing.\" You divide it with the three in the boat, by weight, after the whole of the lecture.",
+              "text": "“Squid beaks,” says the naturalist, up to the elbow and radiant. “It is the real thing.” You divide it with the three in the boat, by weight, after the whole of the lecture.",
               "gives": {
                 "silverMinor": 900
               },

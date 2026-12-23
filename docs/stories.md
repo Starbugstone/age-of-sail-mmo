@@ -21,7 +21,7 @@ Text is data, in [`shared/data/captain/stories/`](../shared/data/captain/stories
 | `ornaments.json` | What a ship can wear, by slot. A `code` is what travels: never reuse one |
 | `rules.json` | Distances, waits, the standing cap and the budget |
 
-An encounter without `when` is reached only from another one. A choice may ask a price (`pays`), a good aboard, an earlier choice or an officer (`needs`). A choice that needs an officer is shown either way, and says who is missing. Its `ends` are drawn by weight. An end can pay, move the fleet's standing, change how a town greets the captain, give an ornament, and name the encounter that follows: where, after how many hours, and what happens when nobody comes.
+An encounter marked `pool` turns up by itself where its `when` allows. Any other is reached from a choice. A choice may ask a price (`pays`), a good aboard, an earlier choice or an officer (`needs`). A choice that needs an officer is shown either way, and says who is missing. Its `ends` are drawn by weight. An end can pay, move the fleet's standing, change how a town greets the captain, give an ornament, and name the encounter that follows: where, after how many hours, and what happens when nobody comes.
 
 [`storyRules.test.ts`](../frontend/apps/ocean-lab/src/atlas/story/storyRules.test.ts) walks every branch of every encounter to its end. It refuses an unknown name, a dead end, an ornament nobody can earn, and a sum above the budget.
 
@@ -29,7 +29,7 @@ An encounter without `when` is reached only from another one. A choice may ask a
 
 One set of pure rules is written twice: [`storyRules.ts`](../frontend/apps/ocean-lab/src/atlas/story/storyRules.ts) and [`StoryRules.php`](../backend/src/Story/StoryRules.php). `parity.json` pins both. After a rule or data change run `UPDATE_PARITY=1 npx vitest run storyRules` in `frontend/`, then PHPUnit `tests/Unit/Story`.
 
-- **One offer at a time**, 25 to 45 minutes apart at sea and 15 to 30 on the quays. It fits the coast, the cargo-free facts of the voyage (night, distance from port) and what was done before. An encounter that was decided never comes back.
+- **One offer at a time**, 25 to 45 minutes apart at sea and 15 to 30 on the quays. It fits the coast, the distance from port and the hour. An encounter that was decided never comes back.
 - **No second roll.** Each captain has a random seed that never leaves the server. The offer, its place and the end of every choice are functions of the seed and the encounter, so a reload, a second tab or a retry gives the same answer.
 - **At sea** the seal lies 700 to 1,000 m ahead in open water. The page opens it within 450 m. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
 - **Promises** wait in the captain's threads. A few expire, and then somebody has something to say about it at the next quay.

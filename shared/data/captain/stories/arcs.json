@@ -3,7 +3,7 @@
     {
       "id": "covered-lamps",
       "title": "The Night of Covered Lamps",
-      "rumour": "At Barcelona a lighthouse keeper's daughter is asking captains about a night that is missing from a book.",
+      "rumour": "At Barcelona a lighthouse keeper’s daughter is asking captains about a night that is missing from a book.",
       "port": "gn-3128760",
       "start": "lamps-1",
       "steps": 5,
@@ -48,7 +48,7 @@
       "art": "lighthouse-ledger",
       "text": [
         "Her father has kept the harbour light for thirty years and written down every night of it: oil, wind, wick. Perpètua has read all of it. There is no ninth of October. There has not been one since 1676. The page goes from the eighth to the tenth, every year, in his best hand.",
-        "\"He does not make mistakes,\" she says. \"I asked him. He went to trim a lamp that was already trimmed.\""
+        "“He does not make mistakes,” she says. “I asked him. He went to trim a lamp that was already trimmed.”"
       ],
       "choices": [
         {
@@ -57,7 +57,7 @@
           "stake": "Her father has asked her to leave it alone. She is asking you not to.",
           "ends": [
             {
-              "text": "She copies it on the spot, in a hand very like his. \"The light at Marseille is kept by a man called Barthélemy,\" she says. \"He writes to my father every autumn. I am not supposed to know that either.\"",
+              "text": "She copies it on the spot, in a hand very like his. “The light at Marseille is kept by a man called Barthélemy,” she says. “He writes to my father every autumn. I am not supposed to know that either.”",
               "then": {
                 "id": "lamps-2",
                 "port": "gn-2995469"
@@ -74,7 +74,7 @@
           },
           "ends": [
             {
-              "text": "He gives you a stool and a view. He tells you about oil for an hour. As you leave he says, to the lamp, \"Barthélemy talks too much. He always did.\" Then he shuts the trap very gently behind you.",
+              "text": "He gives you a stool and a view. He tells you about oil for an hour. As you leave he says, to the lamp, “Barthélemy talks too much. He always did.” Then he shuts the trap very gently behind you.",
               "knows": ["lamps-father"],
               "then": {
                 "id": "lamps-2",
@@ -94,7 +94,7 @@
       "who": "Barthélemy, keeper of the Planier light",
       "art": "tavern",
       "text": [
-        "He talks about his knees, his gulls, and the price of rape oil. When you say \"the ninth of October\" he stops, as a clock stops. It takes him a glass and a half to start again.",
+        "He talks about his knees, his gulls, and the price of rape oil. When you say “the ninth of October” he stops, as a clock stops. It takes him a glass and a half to start again.",
         "There was a ship, the Santa Tecla. Ninety aboard. She came up the coast looking for a light, and there was no light. That is all he will say. It was not lit, he says, because somebody had been paid."
       ],
       "choices": [
@@ -104,7 +104,7 @@
           "stake": "He will answer. He has been waiting twenty-four years for somebody to be so rude.",
           "ends": [
             {
-              "text": "\"I was,\" he says. \"Four of us were. One light each, one night. They said it was for a wedding.\" He turns his glass round. \"The man had a Genoese purse. That is all I ever saw of him: the purse.\"",
+              "text": "“I was,” he says. “Four of us were. One light each, one night. They said it was for a wedding.” He turns his glass round. “The man had a Genoese purse. That is all I ever saw of him: the purse.”",
               "knows": ["lamps-confessed"],
               "then": {
                 "id": "lamps-3",
@@ -119,7 +119,7 @@
           "stake": "He will be grateful. You will know less.",
           "ends": [
             {
-              "text": "He tells you the ship: her green sides, her bad pump, a fiddler aboard whom you could hear from the shore. He knows a great deal about a vessel he never saw. \"She was insured in Genoa,\" he says at the end, and pays for the wine, and goes out into the light.",
+              "text": "He tells you the ship: her green sides, her bad pump, a fiddler aboard whom you could hear from the shore. He knows a great deal about a vessel he never saw. “She was insured in Genoa,” he says at the end, and pays for the wine, and goes out into the light.",
               "then": {
                 "id": "lamps-3",
                 "port": "gn-3176219"
@@ -151,7 +151,7 @@
           },
           "ends": [
             {
-              "text": "He copies it all night and seals it at dawn, and his hand is not quite steady on the seal. \"Old Spinadoro is dead,\" he says. \"The son is said to be charming. I only mention it.\"",
+              "text": "He copies it all night and seals it at dawn, and his hand is not quite steady on the seal. “Old Spinadoro is dead,” he says. “The son is said to be charming. I only mention it.”",
               "knows": ["lamps-policy"],
               "then": {
                 "id": "lamps-4",
@@ -183,7 +183,7 @@
           },
           "ends": [
             {
-              "text": "Your supercargo comes out after an hour with dusty knees and the light of battle. \"Double entry,\" says the supercargo, \"is a beautiful thing. You cannot hide a murder in it. You can only carry it forward.\" You have your copy, and it balances.",
+              "text": "Your supercargo comes out after an hour with dusty knees and the light of battle. “Double entry,” says the supercargo, “is a beautiful thing. You cannot hide a murder in it. You can only carry it forward.” You have your copy, and it balances.",
               "knows": ["lamps-policy"],
               "then": {
                 "id": "lamps-4",
@@ -204,7 +204,7 @@
       "art": "lace",
       "text": [
         "She is thirty-three and makes lace by a north window. She remembers the fiddler. She remembers someone saying, quite cheerfully, that they would see the light at any moment now.",
-        "She has had a letter every October, unsigned, with money in it, from four different hands. \"I know who they are,\" she says. \"I have always known. They write like men who are holding their breath.\" She bites off a thread. \"What do you mean to do with it?\""
+        "She has had a letter every October, unsigned, with money in it, from four different hands. “I know who they are,” she says. “I have always known. They write like men who are holding their breath.” She bites off a thread. “What do you mean to do with it?”"
       ],
       "choices": [
         {
@@ -216,7 +216,7 @@
           },
           "ends": [
             {
-              "text": "\"Good,\" she says at once. And then, after a dozen more stitches, \"Good,\" again, more slowly, as if she had been handed something and was finding out what it weighed.",
+              "text": "“Good,” she says at once. And then, after a dozen more stitches, “Good,” again, more slowly, as if she had been handed something and was finding out what it weighed.",
               "knows": ["lamps-chose-court"],
               "then": {
                 "id": "lamps-court",
@@ -228,10 +228,10 @@
         {
           "id": "keepers",
           "label": "Carry her answer to the keepers instead",
-          "stake": "Spinadoro's son will go on being charming. Nobody will ever be tried.",
+          "stake": "Spinadoro’s son will go on being charming. Nobody will ever be tried.",
           "ends": [
             {
-              "text": "She thinks for so long that you suppose she has refused. Then she writes four lines and does not seal them. \"I should like to see it,\" she says. \"I never have. The light.\" It is only then that you understand she is asking for a passage.",
+              "text": "She thinks for so long that you suppose she has refused. Then she writes four lines and does not seal them. “I should like to see it,” she says. “I never have. The light.” It is only then that you understand she is asking for a passage.",
               "knows": ["lamps-chose-keepers"],
               "then": {
                 "id": "lamps-vigil",
@@ -277,7 +277,7 @@
           "stake": "It is a good court. It will be exact.",
           "ends": [
             {
-              "text": "The court is exact. The house falls, and two of the four towers have new keepers by winter, younger men who sleep well. Perpètua Vidal keeps her father's light herself, and signs the book in her own name. She is always civil to you. She writes every line of the ninth of October in full.",
+              "text": "The court is exact. The house falls, and two of the four towers have new keepers by winter, younger men who sleep well. Perpètua Vidal keeps her father’s light herself, and signs the book in her own name. She is always civil to you. She writes every line of the ninth of October in full.",
               "standing": 8,
               "ornament": "name-ninth-october",
               "gives": {
@@ -308,7 +308,7 @@
           "stake": "One of you has to say that it is enough.",
           "ends": [
             {
-              "text": "You raise it. For a moment yours is the only light in the world. Then Planier opens like an eye, and the next, and the next, away down the coast into Spain, further than you would have thought a light could carry. \"There it is,\" says Micaela Zammit, quite cheerfully. \"I said we should see it.\"",
+              "text": "You raise it. For a moment yours is the only light in the world. Then Planier opens like an eye, and the next, and the next, away down the coast into Spain, further than you would have thought a light could carry. “There it is,” says Micaela Zammit, quite cheerfully. “I said we should see it.”",
               "standing": 3,
               "ornament": "lantern-vigil"
             }
@@ -320,7 +320,7 @@
           "stake": "She may not want it.",
           "ends": [
             {
-              "text": "She holds it for a long time without raising it, and they wait, all of them, all down that coast, with their arms aching. When she lifts it the whole shore answers at once. Later she gives you the lantern back. \"You had better keep it,\" she says. \"I live quite near a lighthouse. I may start going to look.\"",
+              "text": "She holds it for a long time without raising it, and they wait, all of them, all down that coast, with their arms aching. When she lifts it the whole shore answers at once. Later she gives you the lantern back. “You had better keep it,” she says. “I live quite near a lighthouse. I may start going to look.”",
               "standing": 3,
               "ornament": "lantern-vigil"
             }
@@ -338,7 +338,7 @@
       "art": "tonnara",
       "text": [
         "There has never been a woman rais before, and there would not be one now if her father had had a son or the fishery had had any luck. Three seasons without tunny. This spring her great net came up in rags.",
-        "\"The Tunisians,\" say the men behind her. Nunzia does not say it. She is looking at the end of a rope."
+        "“The Tunisians,” say the men behind her. Nunzia does not say it. She is looking at the end of a rope."
       ],
       "choices": [
         {
@@ -352,7 +352,7 @@
           },
           "ends": [
             {
-              "text": "They find it very hard. An old man manages it on behalf of the rest, looking at your boots. Nunzia cuts off a fathom of the bad rope and gives it to you. \"Show that to Hamouda, at Tunis,\" she says. \"He is rais on the other side. Watch his face for me.\"",
+              "text": "They find it very hard. An old man manages it on behalf of the rest, looking at your boots. Nunzia cuts off a fathom of the bad rope and gives it to you. “Show that to Hamouda, at Tunis,” she says. “He is rais on the other side. Watch his face for me.”",
               "standing": 1,
               "knows": ["tunny-fed"],
               "then": {
@@ -372,7 +372,7 @@
           "stake": "The men want somebody to hate, and you are about to take an interest in rope.",
           "ends": [
             {
-              "text": "She hands it over. The end is not cut. It is brown and soft, and comes away in the fingers like overdone meat. \"I know,\" she says, low. \"But what would I tell them it was? Go to Tunis. Ask Hamouda, who is rais there, what his looks like.\"",
+              "text": "She hands it over. The end is not cut. It is brown and soft, and comes away in the fingers like overdone meat. “I know,” she says, low. “But what would I tell them it was? Go to Tunis. Ask Hamouda, who is rais there, what his looks like.”",
               "knows": ["tunny-rope"],
               "then": {
                 "id": "tunny-2",
@@ -392,8 +392,8 @@
       "who": "Hamouda ben Aïssa, rais of Sidi Daoud",
       "art": "tonnara",
       "text": [
-        "\"The Sicilians,\" say the men behind him. Hamouda does not say it. He looks at your fathom of rope, goes into his store, and comes back with a fathom of his own. You could not tell them apart.",
-        "\"I have never met her,\" he says. \"I knew her father thirty years. We used to wave.\""
+        "“The Sicilians,” say the men behind him. Hamouda does not say it. He looks at your fathom of rope, goes into his store, and comes back with a fathom of his own. You could not tell them apart.",
+        "“I have never met her,” he says. “I knew her father thirty years. We used to wave.”"
       ],
       "choices": [
         {
@@ -407,7 +407,7 @@
           },
           "ends": [
             {
-              "text": "He weighs it, though you said it was a gift, and writes it down as a debt between fisheries. Then he shows you a jar of seawater from the outer net. It is warm. It has been in a cellar for a week. \"There is a Maltese who dives,\" he says. \"He would know. People do not like to ask him.\"",
+              "text": "He weighs it, though you said it was a gift, and writes it down as a debt between fisheries. Then he shows you a jar of seawater from the outer net. It is warm. It has been in a cellar for a week. “There is a Maltese who dives,” he says. “He would know. People do not like to ask him.”",
               "standing": 1,
               "knows": ["tunny-salted"],
               "then": {
@@ -423,7 +423,7 @@
           "stake": "It is true, and he may as well hear it from you. The men behind him will hear it too.",
           "ends": [
             {
-              "text": "He listens to the end. \"We say the same,\" he admits, \"but with better verbs.\" Two of the younger men have gone out. He watches the door. \"Be quick, captain. Ask the Maltese who dives, at Valletta. Somebody will do something stupid by midsummer, and I should like it not to be mine.\"",
+              "text": "He listens to the end. “We say the same,” he admits, “but with better verbs.” Two of the younger men have gone out. He watches the door. “Be quick, captain. Ask the Maltese who dives, at Valletta. Somebody will do something stupid by midsummer, and I should like it not to be mine.”",
               "knows": ["tunny-hurry"],
               "then": {
                 "id": "tunny-3",
@@ -459,7 +459,7 @@
           },
           "ends": [
             {
-              "text": "At dawn they are still at it, with bread for the seabed and wine for the sea. \"It is a mountain,\" says the naturalist, hoarse with joy. \"It is a small mountain, and it is coming up to look.\" Ġwann is crying a little. He says it is the onions. There are no onions.",
+              "text": "At dawn they are still at it, with bread for the seabed and wine for the sea. “It is a mountain,” says the naturalist, hoarse with joy. “It is a small mountain, and it is coming up to look.” Ġwann is crying a little. He says it is the onions. There are no onions.",
               "knows": ["tunny-mountain"],
               "then": {
                 "id": "tunny-4",
@@ -474,7 +474,7 @@
           "stake": "You will have to go and see, now.",
           "ends": [
             {
-              "text": "He looks at you carefully for the joke. When he does not find it he draws you the bearings on the table in wine. \"Off the old temples,\" he says. \"Selinunte. Go when it is calm. You will smell it first.\"",
+              "text": "He looks at you carefully for the joke. When he does not find it he draws you the bearings on the table in wine. “Off the old temples,” he says. “Selinunte. Go when it is calm. You will smell it first.”",
               "then": {
                 "id": "tunny-4",
                 "place": "selinunte"
@@ -491,7 +491,7 @@
           },
           "ends": [
             {
-              "text": "He counts it twice. Then he takes out Pallavolta's coin, which he has never spent, and drops it into the harbour, and listens to it go. \"Off the old temples at Selinunte,\" he says. \"When it is calm. If your lead comes up warm, captain, do not stay to be polite.\"",
+              "text": "He counts it twice. Then he takes out Pallavolta’s coin, which he has never spent, and drops it into the harbour, and listens to it go. “Off the old temples at Selinunte,” he says. “When it is calm. If your lead comes up warm, captain, do not stay to be polite.”",
               "then": {
                 "id": "tunny-4",
                 "place": "selinunte"
@@ -523,7 +523,7 @@
           },
           "ends": [
             {
-              "text": "You write the same letter twice, and take care that it really is the same. It is the shortest you have ever written. \"It was the sea. Come and look. Bring no one who shouts.\"",
+              "text": "You write the same letter twice, and take care that it really is the same. It is the shortest you have ever written. “It was the sea. Come and look. Bring no one who shouts.”",
               "knows": ["tunny-chose-both"],
               "then": {
                 "id": "tunny-island",
@@ -561,7 +561,7 @@
       "art": "sealed-offer",
       "text": [
         "The leases are on the table, his on both shores. He is delighted with you. He has a place for you to sign, as a witness, and a purse beside it so that you will not have to reach.",
-        "Through the window you can see Nunzia Cusenza on the quay, selling her father's boats one at a time."
+        "Through the window you can see Nunzia Cusenza on the quay, selling her father’s boats one at a time."
       ],
       "choices": [
         {
@@ -621,7 +621,7 @@
           "stake": "It could change its mind while you are standing on it.",
           "ends": [
             {
-              "text": "They step out at the same time; they had plainly each been watching the other's foot. The ground hums. \"Your father used to wave,\" says Hamouda. \"He said you never caught anything,\" says Nunzia, and starts to laugh, and cannot stop, on an island eleven hours old. By spring the sea has taken it back. The two fisheries haul together now, one May at each, and the treaty is a fathom of rope: half his, half hers, spliced.",
+              "text": "They step out at the same time; they had plainly each been watching the other’s foot. The ground hums. “Your father used to wave,” says Hamouda. “He said you never caught anything,” says Nunzia, and starts to laugh, and cannot stop, on an island eleven hours old. By spring the sea has taken it back. The two fisheries haul together now, one May at each, and the treaty is a fathom of rope: half his, half hers, spliced.",
               "standing": 5,
               "ornament": "emblem-island"
             }
@@ -633,7 +633,7 @@
           "stake": "Wars have been started over less, and over smaller islands.",
           "ends": [
             {
-              "text": "There is a dreadful silence. Each waits for the other to be insulting. \"Not after a king,\" says Nunzia at last. \"No,\" Hamouda agrees, \"it has done nothing to deserve that.\" So it never has a name, and by spring it is gone, and four empires that sent ships to claim it find only sea. But the tunny come round it, both sides of it, and both fisheries are there to wave.",
+              "text": "There is a dreadful silence. Each waits for the other to be insulting. “Not after a king,” says Nunzia at last. “No,” Hamouda agrees, “it has done nothing to deserve that.” So it never has a name, and by spring it is gone, and four empires that sent ships to claim it find only sea. But the tunny come round it, both sides of it, and both fisheries are there to wave.",
               "standing": 5,
               "ornament": "emblem-island"
             }
@@ -651,7 +651,7 @@
       "art": "chart-table",
       "text": [
         "It is on the best charts, Venetian and Turkish alike: a small island east of nothing much, with an anchorage, a spring and eleven soundings. Kyra Zinovia has sold it to three captains. All three have come back to complain that it is not there.",
-        "\"One chart may be wrong,\" she says. \"But two charts, from two enemies, wrong in the same place? For that you need an agreement.\""
+        "“One chart may be wrong,” she says. “But two charts, from two enemies, wrong in the same place? For that you need an agreement.”"
       ],
       "choices": [
         {
@@ -663,7 +663,7 @@
           },
           "ends": [
             {
-              "text": "She wraps them together, face to face. \"The Turkish one is from the shop of Yakub Çelebi, by the arsenal at Istanbul,\" she says. \"Take him my respects, and ask him where he goes for water.\"",
+              "text": "She wraps them together, face to face. “The Turkish one is from the shop of Yakub Çelebi, by the arsenal at Istanbul,” she says. “Take him my respects, and ask him where he goes for water.”",
               "knows": ["paper-charts"],
               "then": {
                 "id": "paper-2",
@@ -701,16 +701,16 @@
       "art": "chart-table",
       "text": [
         "Yakub Çelebi is nearly blind, and Ayşe draws the charts now. When she took over the shop he gave her a single rule. She might correct any coast she liked. The small island was to stay, and its soundings were to be changed each spring, to the numbers he would give her.",
-        "\"He is the most exact man alive,\" she says. \"I draw a lie for him every year, and he asks me to describe it.\""
+        "“He is the most exact man alive,” she says. “I draw a lie for him every year, and he asks me to describe it.”"
       ],
       "choices": [
         {
           "id": "numbers",
-          "label": "Ask her for every year's numbers",
+          "label": "Ask her for every year’s numbers",
           "stake": "She is not certain that they are hers to give.",
           "ends": [
             {
-              "text": "She writes them from memory: twenty-nine springs, eleven numbers in each. In the next room an old man has stopped moving about. \"The Venetian ones change too,\" she says softly. \"In the autumn. I look forward to it. There is an engraver called Zen.\"",
+              "text": "She writes them from memory: twenty-nine springs, eleven numbers in each. In the next room an old man has stopped moving about. “The Venetian ones change too,” she says softly. “In the autumn. I look forward to it. There is an engraver called Zen.”",
               "knows": ["paper-numbers"],
               "then": {
                 "id": "paper-3",
@@ -725,7 +725,7 @@
           "stake": "You are not sure what you will be telling him.",
           "ends": [
             {
-              "text": "You read him this autumn's eleven soundings. He listens with his whole face. At the seventh he laughs aloud; at the last he turns his head away. \"The engraving is good?\" he asks after a time. \"Zen's hand is still steady?\" You say that it is. \"Good,\" he says. \"Good. Mine has gone.\"",
+              "text": "You read him this autumn’s eleven soundings. He listens with his whole face. At the seventh he laughs aloud; at the last he turns his head away. “The engraving is good?” he asks after a time. “Zen’s hand is still steady?” You say that it is. “Good,” he says. “Good. Mine has gone.”",
               "knows": ["paper-yakub"],
               "then": {
                 "id": "paper-3",
@@ -741,12 +741,12 @@
       "arc": "paper-island",
       "step": 3,
       "at": "quay",
-      "title": "The Engraver's Error",
+      "title": "The Engraver’s Error",
       "who": "Donata Zen, engraver of charts",
       "art": "engraver",
       "text": [
         "Zen is a woman of sixty with copper dust in the creases of her hands. The house prints her charts as the work of her late brother, which saves explaining. She looks at your eleven numbers and then at the door.",
-        "\"It is a common fault,\" she says, \"to copy an island from another man's chart.\" It would be more convincing if she were not smiling."
+        "“It is a common fault,” she says, “to copy an island from another man’s chart.” It would be more convincing if she were not smiling."
       ],
       "choices": [
         {
@@ -755,7 +755,7 @@
           "stake": "It was treason. It may still be.",
           "ends": [
             {
-              "text": "\"One is twenty-five,\" says Donata Zen, \"and drawing the walls of Candia from the inside, for the Republic. And someone is drawing them from the outside. And in a truce, to bury people, one is asked to compare.\" She blows the dust off the plate. \"Go to Candia. Look at the seaward bastion, on the inner face. I should like to know if it is still there.\"",
+              "text": "“One is twenty-five,” says Donata Zen, “and drawing the walls of Candia from the inside, for the Republic. And someone is drawing them from the outside. And in a truce, to bury people, one is asked to compare.” She blows the dust off the plate. “Go to Candia. Look at the seaward bastion, on the inner face. I should like to know if it is still there.”",
               "then": {
                 "id": "paper-4",
                 "port": "gn-261745"
@@ -765,11 +765,11 @@
         },
         {
           "id": "regards",
-          "label": "Tell her that Yakub Çelebi's hand has gone",
+          "label": "Tell her that Yakub Çelebi’s hand has gone",
           "stake": "You are speaking his name in a city that pays for names.",
           "ends": [
             {
-              "text": "The burin stops. \"Since when?\" she says, and then, \"No. I knew. The spring numbers have been a young person's for six years. She makes her sevens kindly.\" She wipes the plate for some time, though it is clean. \"Go to Candia,\" she says. \"The seaward bastion, on the inner face. One of us ought to go and look, and I am watched.\"",
+              "text": "The burin stops. “Since when?” she says, and then, “No. I knew. The spring numbers have been a young person’s for six years. She makes her sevens kindly.” She wipes the plate for some time, though it is clean. “Go to Candia,” she says. “The seaward bastion, on the inner face. One of us ought to go and look, and I am watched.”",
               "then": {
                 "id": "paper-4",
                 "port": "gn-261745"
@@ -786,7 +786,7 @@
           },
           "ends": [
             {
-              "text": "\"They are not depths,\" says your cartographer. \"They are letters. This one is about a cat.\" Donata Zen puts down her burin. Nobody says anything. \"It was a very good cat,\" she says finally. \"You had better go to Candia. The seaward bastion, on the inner face. Then you will have the beginning.\"",
+              "text": "“They are not depths,” says your cartographer. “They are letters. This one is about a cat.” Donata Zen puts down her burin. Nobody says anything. “It was a very good cat,” she says finally. “You had better go to Candia. The seaward bastion, on the inner face. Then you will have the beginning.”",
               "knows": ["paper-read"],
               "then": {
                 "id": "paper-4",
@@ -816,7 +816,7 @@
           "stake": "The charts will be corrected, and ships will be the safer for it. The letters will stop.",
           "ends": [
             {
-              "text": "He writes it all down, and at the end does not close the book. \"It is a hazard to navigation,\" he says. He seems to be asking you. Then he closes it.",
+              "text": "He writes it all down, and at the end does not close the book. “It is a hazard to navigation,” he says. He seems to be asking you. Then he closes it.",
               "knows": ["paper-chose-explain"],
               "then": {
                 "id": "paper-corrected",
@@ -827,14 +827,14 @@
         },
         {
           "id": "meet",
-          "label": "Tell him it is a printer's error, and write two letters",
+          "label": "Tell him it is a printer’s error, and write two letters",
           "stake": "He will not believe you. An old man who cannot see and a woman whom the Republic watches will have to cross a sea.",
           "pays": {
             "standing": -2
           },
           "ends": [
             {
-              "text": "\"A printer's error,\" he repeats, and looks at the wall for a while. \"They do occur.\" He writes that down instead. Your two letters are not in cipher. They give a date, and a position everybody has on the chart, off Delos, where there is nothing at all.",
+              "text": "“A printer’s error,” he repeats, and looks at the wall for a while. “They do occur.” He writes that down instead. Your two letters are not in cipher. They give a date, and a position everybody has on the chart, off Delos, where there is nothing at all.",
               "knows": ["paper-chose-meet"],
               "then": {
                 "id": "paper-meeting",
@@ -866,7 +866,7 @@
           "stake": "It is yours. Ships will be the safer.",
           "ends": [
             {
-              "text": "She counts it into your hand. \"You were right, of course,\" she says. \"It was a hazard.\" The spring charts from Istanbul are accurate as well. In the empty place Ayşe has drawn a small cat, asleep. It is not to scale.",
+              "text": "She counts it into your hand. “You were right, of course,” she says. “It was a hazard.” The spring charts from Istanbul are accurate as well. In the empty place Ayşe has drawn a small cat, asleep. It is not to scale.",
               "gives": {
                 "silverMinor": 1600
               },
@@ -880,7 +880,7 @@
           "stake": "You are the reason that it has to be the last.",
           "ends": [
             {
-              "text": "She does not forgive you, and does not pretend to, and takes three days over the letter. Ayşe reads it to him in the back of the shop. You wait outside. After a while you hear him say, with great exactness, \"Again.\"",
+              "text": "She does not forgive you, and does not pretend to, and takes three days over the letter. Ayşe reads it to him in the back of the shop. You wait outside. After a while you hear him say, with great exactness, “Again.”",
               "standing": 1,
               "ornament": "emblem-rose"
             }
@@ -908,7 +908,7 @@
           "stake": "Somebody ought to begin.",
           "ends": [
             {
-              "text": "\"By the mark, seven!\" sings your leadsman, though there are ninety fathoms if there is one; he is a man of feeling. \"Sand,\" says Yakub Çelebi. \"And a good spring,\" says Donata Zen, \"a little way up the hill.\" He puts out his hand towards the voice. You take your ship a mile off and leave them to go ashore.",
+              "text": "“By the mark, seven!” sings your leadsman, though there are ninety fathoms if there is one; he is a man of feeling. “Sand,” says Yakub Çelebi. “And a good spring,” says Donata Zen, “a little way up the hill.” He puts out his hand towards the voice. You take your ship a mile off and leave them to go ashore.",
               "standing": 2,
               "ornament": "figurehead-siren"
             }
@@ -920,7 +920,7 @@
           "stake": "You will never know what they said.",
           "ends": [
             {
-              "text": "You put a mile of water between you and them, and the whole crew finds things to do on the other side. The boats lie together until evening. Every chart printed since, on either shore, has the island on it, with the same eleven soundings. They do not change any more. Kyra Zinovia still sells it. \"It is there,\" she tells the ones who come back. \"You went on the wrong day.\"",
+              "text": "You put a mile of water between you and them, and the whole crew finds things to do on the other side. The boats lie together until evening. Every chart printed since, on either shore, has the island on it, with the same eleven soundings. They do not change any more. Kyra Zinovia still sells it. “It is there,” she tells the ones who come back. “You went on the wrong day.”",
               "standing": 2,
               "ornament": "figurehead-siren"
             }
