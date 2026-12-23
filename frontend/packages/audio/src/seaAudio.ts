@@ -1,8 +1,8 @@
 /**
  * Sailing ambience with Web Audio.
  *
- * Recorded CC0 loops (sea, wind, bow wash, surf) and randomly chosen one-shots (creaks, hull
- * groans, canvas, gulls, thunder) are listed in sounds.ts and loaded lazily once start() runs from
+ * Recorded loops (sea, wind, bow wash, surf, rain, crickets) and randomly chosen one-shots (creaks,
+ * hull groans, canvas, gulls, thunder, a town's bell and dogs) are listed in sounds.ts and loaded lazily once start() runs from
  * the first user gesture. Until a recording has decoded, or if it fails to load, the synthesised
  * voices (noise and oscillators) play that layer instead, so the lab never goes silent or throws.
  *
@@ -13,6 +13,7 @@
 import { clamp } from '@aos/contracts';
 import { emptyLayerLevels, writeLayerLevels, type LayerLevels, type SoundConditions } from './levels';
 import {
+  LATE_KINDS,
   LOOP_KINDS,
   ONE_SHOT_KINDS,
   SAILING_SOUNDS,
@@ -24,6 +25,7 @@ import {
 } from './sounds';
 
 import { playImpact, type Impact } from './combat';
+import { breathGain, clapOf, type Breath } from './shoreLife';
 export type AudioBus = 'ambient' | 'effects';
 
 export interface SeaAudioOptions {
@@ -68,6 +70,9 @@ export interface SeaAudioInspection {
     readonly splashes: number;
     readonly splashRecordings: number;
   };
+  /** Every layer's level now, and how many animals have been heard to breathe. */
+  readonly layers: LayerLevels | null;
+  readonly breaths: number;
   /** Average gull calls per second now. */
   readonly gullRate: number;
   /** Gull calls played since start(), and how many recordings of them have decoded. */
@@ -99,6 +104,14 @@ export interface SeaAudio {
    * minimum gap, so it may be called for every fall.
    */
   fishSplash(slash: boolean): void;
+  /**
+   * The thunder of a drawn flash, heard after the time its sound takes to arrive. `bearing` is where
+   * it struck across the view, -1 hard left to 1 hard right. Call once a strike, and set
+   * `drawnLightning` in the conditions so that no other thunder rolls.
+   */
+  thunder(distanceM: number, bearing: number): void;
+  /** One whale blowing or dolphin breathing at the surface. Silent out of hearing. */
+  breath(kind: Breath, distanceM: number, bearing: number): void;
   /** The crew handling canvas or the helm under load, at once on the captain's order. `strength` is 0 to 1. */
   handle(kind: 'canvas' | 'creak', strength: number): void;
   /** What is sounding, for the verification recipes: not for the frame loop. */
@@ -114,6 +127,8 @@ export interface SeaAudio {
 }
 
 const GLIDE_SEC = 0.6;
+/** Weather and places come and go more slowly than the ship answers her helm. */
+const WEATHER_GLIDE_SEC = 4;
 const TICK_SEC = 0.25;
 /** Handling sounds beside the ambient flaps and creaks (levels.ts): heard, never startling. Tuning defaults. */
 const HANDLING_GAIN = { canvas: 0.45, creak: 0.35 };
@@ -131,6 +146,8 @@ const LOOP_TRIM: Record<LoopKind, number> = {
   'bow-wash': 2.4,
   surf: 2.2,
   boil: 2.6,
+  rain: 2.4,
+  insects: 2.6,
 };
 const ONE_SHOT: Record<
   OneShotKind,
@@ -142,6 +159,8 @@ const ONE_SHOT: Record<
   gull: { trim: 1.2, voices: 2, minGapSec: 2, detune: 0.06, pan: 0.85, jitter: 0.4 },
   thunder: { trim: 1.0, voices: 2, minGapSec: 14, detune: 0.1, pan: 0.6, jitter: 0.3 },
   'fish-splash': { trim: 1.5, voices: 3, minGapSec: 0.25, detune: 0.12, pan: 0.7, jitter: 0.35 },
+  bell: { trim: 1.1, voices: 1, minGapSec: 25, detune: 0, pan: 0.1, jitter: 0.2 },
+  dog: { trim: 1.1, voices: 1, minGapSec: 6, detune: 0.05, pan: 0.3, jitter: 0.5 },
 };
 
 interface Voice {
@@ -271,6 +290,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     'bow-wash': null,
     surf: null,
     boil: null,
+    rain: null,
+    insects: null,
   };
   const loopReady: Record<LoopKind, boolean> = {
     market: false,
@@ -281,8 +302,13 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     'bow-wash': false,
     surf: false,
     boil: false,
+    rain: false,
+    insects: false,
   };
   let recordedWindFilter: BiquadFilterNode | null = null;
+  let marketFilter: BiquadFilterNode | null = null;
+  /** Recordings a voyage has not needed yet. */
+  let waiting: readonly SoundFile[] = [];
   let score: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
   let music: AudioBuffer | undefined;
   const clips = new Map<string, AudioBuffer>();
@@ -317,6 +343,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     gull: [],
     thunder: [],
     'fish-splash': [],
+    bell: [],
+    dog: [],
   };
   const voices: Record<OneShotKind, Voice[]> = {
     creak: [],
@@ -325,6 +353,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     gull: [],
     thunder: [],
     'fish-splash': [],
+    bell: [],
+    dog: [],
   };
   const lastPick: Record<OneShotKind, number> = {
     creak: -1,
@@ -333,6 +363,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     gull: -1,
     thunder: -1,
     'fish-splash': -1,
+    bell: -1,
+    dog: -1,
   };
   const nextAllowed: Record<OneShotKind, number> = {
     creak: 0,
@@ -341,7 +373,12 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     gull: 0,
     thunder: 0,
     'fish-splash': 0,
+    bell: 0,
+    dog: 0,
   };
+  /** Noise for the breaths of whales and dolphins. */
+  let air: AudioBuffer | undefined;
+  let breaths = 0;
   let splashes = 0;
   let gullCalls = 0;
   const tackleBuffers = new Map<TackleSound, AudioBuffer>();
@@ -351,9 +388,9 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
   let failed = 0;
   let pending = 0;
 
-  const glide = (param: AudioParam | null | undefined, value: number): void => {
+  const glide = (param: AudioParam | null | undefined, value: number, sec = GLIDE_SEC): void => {
     if (!ctx || !param) return;
-    param.setTargetAtTime(value, ctx.currentTime, GLIDE_SEC / 3);
+    param.setTargetAtTime(value, ctx.currentTime, sec / 3);
   };
 
   const loop = (buffer: AudioBuffer, ...chain: AudioNode[]): void => {
@@ -443,6 +480,10 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         return levels.thunderRate;
       case 'fish-splash':
         return 0; // played by fishSplash(), on the fall of a drawn fish
+      case 'bell':
+        return levels.bellRate;
+      case 'dog':
+        return levels.dogRate;
     }
   };
   const shotGain = (kind: OneShotKind): number => {
@@ -458,13 +499,39 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         return levels.thunderGain;
       case 'fish-splash':
         return levels.fishSplashGain;
+      case 'bell':
+        return levels.bellGain;
+      case 'dog':
+        return levels.dogGain;
     }
+  };
+
+  const shotPan = (kind: OneShotKind): number =>
+    kind === 'bell' || kind === 'dog'
+      ? levels.townPan
+      : kind === 'creak-heavy' || kind === 'creak'
+        ? levels.creakPan
+        : 0;
+
+  /** Fetches the first recordings that the weather or the coast now calls for, one kind at a time. */
+  const loadWanted = (): void => {
+    if (!ctx || pending > 0 || waiting.length === 0 || options.assetBaseUrl === undefined) return;
+    const kind = waiting.find(({ kind }) => {
+      if (kind === 'rain') return levels.rain > 0;
+      if (kind === 'insects') return levels.insects > 0;
+      return kind === 'bell' ? levels.bellRate > 0 : levels.dogRate > 0;
+    })?.kind;
+    if (!kind) return;
+    const batch = waiting.filter((s) => s.kind === kind);
+    waiting = waiting.filter((s) => s.kind !== kind);
+    load(ctx, options.assetBaseUrl, batch);
   };
 
   /** Poisson events per tick: adapts immediately when rates change; a minimum gap per kind. */
   const tick = (): void => {
     if (!ctx || ctx.state !== 'running' || muted || !haveLevels) return;
     const now = ctx.currentTime;
+    loadWanted();
     for (const kind of ONE_SHOT_KINDS) {
       const rate = shotRate(kind);
       if (rate <= 0 || now < nextAllowed[kind]) continue;
@@ -478,19 +545,23 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
         const before = nextAllowed.gull;
         playShot(kind, levels.gullGain, levels.gullPan, levels.gullPanSpread);
         if (nextAllowed.gull !== before) gullCalls++;
-      } else playShot(kind, shotGain(kind));
+      } else playShot(kind, shotGain(kind), shotPan(kind));
     }
   };
 
   /** Moves every layer to the current levels; recorded layers take over from synth ones. */
   const applyLevels = (): void => {
     const l: LayerLevels = levels;
+    const slow = WEATHER_GLIDE_SEC;
     glide(loopGain.market?.gain, loopReady.market ? l.market * LOOP_TRIM.market : 0);
+    glide(marketFilter?.frequency, l.marketBrightHz);
+    glide(loopGain.rain?.gain, loopReady.rain ? l.rain * LOOP_TRIM.rain : 0, slow);
+    glide(loopGain.insects?.gain, loopReady.insects ? l.insects * LOOP_TRIM.insects : 0, slow);
     // Sea: calm + rough recordings, or whichever loaded, or the synth sea.
     const calm = loopReady['sea-calm'];
     const rough = loopReady['sea-rough'];
-    glide(loopGain['sea-calm']?.gain, calm ? (rough ? l.seaCalm : l.sea) * LOOP_TRIM['sea-calm'] : 0);
-    glide(loopGain['sea-rough']?.gain, rough ? (calm ? l.seaRough : l.sea) * LOOP_TRIM['sea-rough'] : 0);
+    glide(loopGain['sea-calm']?.gain, calm ? (rough ? l.seaCalm : l.sea) * LOOP_TRIM['sea-calm'] : 0, slow);
+    glide(loopGain['sea-rough']?.gain, rough ? (calm ? l.seaRough : l.sea) * LOOP_TRIM['sea-rough'] : 0, slow);
     glide(synth.sea?.gain, calm || rough ? 0 : l.sea);
     // Wind: light + strong recordings, brighter with more wind.
     const light = loopReady['wind-light'];
@@ -600,6 +671,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     const pink = noiseBuffer(c, 'pink');
     const brown = noiseBuffer(c, 'brown');
     const white = noiseBuffer(c, 'white');
+    air = white;
 
     windFilter = c.createBiquadFilter();
     windFilter.type = 'bandpass';
@@ -651,10 +723,20 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     recordedWindFilter.type = 'lowpass';
     recordedWindFilter.frequency.value = 3000;
     recordedWindFilter.connect(ambient);
+    marketFilter = c.createBiquadFilter();
+    marketFilter.type = 'lowpass';
+    marketFilter.frequency.value = 3000;
+    marketFilter.connect(ambient);
     for (const kind of LOOP_KINDS) {
       const g = c.createGain();
       g.gain.value = 0;
-      g.connect(kind === 'wind-light' || kind === 'wind-strong' ? recordedWindFilter : ambient);
+      g.connect(
+        kind === 'wind-light' || kind === 'wind-strong'
+          ? recordedWindFilter
+          : kind === 'market'
+            ? marketFilter
+            : ambient,
+      );
       loopGain[kind] = g;
     }
     // One-shot voice pool.
@@ -668,7 +750,15 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
     }
 
     ticker = setInterval(tick, TICK_SEC * 1000);
-    if (options.assetBaseUrl !== undefined) load(c, options.assetBaseUrl, sounds);
+    if (options.assetBaseUrl === undefined) return;
+    // The sound lab, which leaves `kraken` unset, loads every credited recording.
+    const late = (s: SoundFile) => options.kraken !== undefined && LATE_KINDS.includes(s.kind);
+    waiting = sounds.filter(late);
+    load(
+      c,
+      options.assetBaseUrl,
+      sounds.filter((s) => !late(s)),
+    );
   };
 
   function setTackleSound(kind: TackleSound, elapsed: number | null): void {
@@ -773,6 +863,57 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       playShot('fish-splash', gain);
       if (nextAllowed['fish-splash'] !== before) splashes++;
     },
+    thunder(distanceM, bearing) {
+      const c = ctx;
+      const list = shots.thunder;
+      if (!c || c.state !== 'running' || !buses.effects || list.length === 0) return;
+      const { delaySec, gain, cutoffHz } = clapOf(distanceM);
+      const src = c.createBufferSource();
+      const air = c.createBiquadFilter();
+      const level = c.createGain();
+      const pan = c.createStereoPanner();
+      lastPick.thunder = (lastPick.thunder + 1) % list.length;
+      src.buffer = list[lastPick.thunder]!;
+      air.type = 'lowpass';
+      air.frequency.value = cutoffHz;
+      level.gain.value = gain * ONE_SHOT.thunder.trim;
+      pan.pan.value = clamp(bearing, -1, 1) * 0.7;
+      src.connect(air).connect(level).connect(pan).connect(buses.effects);
+      src.onended = () => pan.disconnect();
+      src.start(c.currentTime + delaySec);
+    },
+    breath(kind, distanceM, bearing) {
+      const c = ctx;
+      const gain = breathGain(kind, distanceM);
+      if (!c || c.state !== 'running' || muted || !air || !buses.effects || gain < 0.005) return;
+      const now = c.currentTime;
+      const whale = kind === 'whale';
+      // Air driven hard through a blowhole, then the hollow gasp in. A whale's is long and low.
+      const [out, gap, gasp] = whale ? [1.7, 0.25, 0.9] : [0.22, 0.05, 0.16];
+      const src = c.createBufferSource();
+      const throat = c.createBiquadFilter();
+      const level = c.createGain();
+      const pan = c.createStereoPanner();
+      src.buffer = air;
+      throat.type = 'bandpass';
+      throat.Q.value = whale ? 0.6 : 0.9;
+      throat.frequency.setValueAtTime(whale ? 950 : 2600, now);
+      throat.frequency.exponentialRampToValueAtTime(whale ? 420 : 1500, now + out);
+      throat.frequency.linearRampToValueAtTime(whale ? 760 : 2100, now + out + gap + gasp);
+      const top = gain * 2.2;
+      level.gain.setValueAtTime(0, now);
+      level.gain.linearRampToValueAtTime(top, now + (whale ? 0.09 : 0.018));
+      level.gain.exponentialRampToValueAtTime(top * 0.02, now + out);
+      level.gain.setValueAtTime(top * 0.02, now + out + gap);
+      level.gain.linearRampToValueAtTime(top * 0.22, now + out + gap + 0.5 * gasp);
+      level.gain.linearRampToValueAtTime(0, now + out + gap + gasp);
+      pan.pan.value = clamp(bearing, -1, 1) * 0.8;
+      src.connect(throat).connect(level).connect(pan).connect(buses.effects);
+      src.onended = () => pan.disconnect();
+      const length = out + gap + gasp;
+      src.start(now, Math.random() * (air.duration - length - 0.1), length + 0.05);
+      breaths++;
+    },
     inspect() {
       const running = ctx?.state === 'running';
       const voice = !ctx ? 'off' : loopReady.boil ? 'recorded' : 'synth';
@@ -789,6 +930,8 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
           splashes,
           splashRecordings: shots['fish-splash'].length,
         },
+        layers: haveLevels ? { ...levels } : null,
+        breaths,
         gullRate: haveLevels ? levels.gullRate : 0,
         gullCalls,
         gullRecordings: shots.gull.length,
@@ -811,7 +954,7 @@ export function createSeaAudio(options: SeaAudioOptions = {}): SeaAudio {
       glide(buses[bus]?.gain, busVolume[bus]);
     },
     status() {
-      const total = options.assetBaseUrl === undefined ? 0 : sounds.length;
+      const total = options.assetBaseUrl === undefined ? 0 : sounds.length - waiting.length;
       const recordings: SeaAudioStatus['recordings'] =
         !ctx || total === 0
           ? 'off'
