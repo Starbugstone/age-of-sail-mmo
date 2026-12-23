@@ -107,13 +107,13 @@ it('keeps the sea visible while a hunt loads, even across a preset change or a c
     expect(definitions()).toEqual(ordinary);
     callbacks[2]!();
     const elevated = definitions();
-    expect(elevated).toEqual(['LOCAL_SURGE true', 'SHIP_LIGHT true', 'WATER_HIGH true']);
+    expect(elevated).toEqual(['LOCAL_SURGE true', 'SHIP_LIGHT true', 'FAR_SWELL true', 'WATER_HIGH true']);
     pulses.shade(5, 6, 12, 1);
     ocean.setSurge(false);
     expect(pulses.body[3]).toBe(0);
     expect(definitions()).toEqual(elevated);
     callbacks[3]!();
-    expect(definitions()).toEqual(['SHIP_LIGHT true', 'WATER_HIGH true']);
+    expect(definitions()).toEqual(['SHIP_LIGHT true', 'FAR_SWELL true', 'WATER_HIGH true']);
   } finally {
     vi.restoreAllMocks();
     ocean.dispose();

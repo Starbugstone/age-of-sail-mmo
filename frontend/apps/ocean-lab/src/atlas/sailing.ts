@@ -486,9 +486,10 @@ export async function sail(
       window.addEventListener(name, unlock, { once: true, signal: listeners.signal });
   }
   function order(mesh: AbstractMesh) {
-    if (mesh === ocean.surface) return 3;
+    if (mesh === ocean.surface) return 4;
     if (mesh === environment.dome) return 2;
-    if (mesh.isDescendantOf(ship.root)) return 0;
+    // The mirror copies the frame before the ship is drawn, so she is not in it twice.
+    if (mesh.isDescendantOf(ship.root)) return ocean.mirrorsWorld ? 3 : 0;
     // Crags and houses hide part of the hillside, which costs the most to shade.
     return coast.isHillside(mesh) ? 1.5 : 1;
   }
