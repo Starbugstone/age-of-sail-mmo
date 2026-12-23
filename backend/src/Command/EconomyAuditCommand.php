@@ -33,6 +33,10 @@ final class EconomyAuditCommand
             }
             $captains = $to;
         }
+        foreach ($this->audit->crises() as $problem) {
+            $io->writeln($problem);
+            ++$problems;
+        }
         $io->writeln(\sprintf('Checked captains up to id %d: %d problem(s).', $captains, $problems));
 
         return 0 === $problems ? Command::SUCCESS : Command::FAILURE;

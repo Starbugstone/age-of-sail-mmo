@@ -6,6 +6,7 @@ namespace App\Controller\Api;
 
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
+use App\Crisis\Crises;
 use App\Duel\Orders as DuelOrders;
 use App\Economy\CommandAborted;
 use App\Economy\InvalidInput;
@@ -49,6 +50,7 @@ final class MovementController
         private readonly GuestSession $guests,
         private readonly CaptainRoster $roster,
         private readonly CaptainPin $pin,
+        private readonly Crises $crises,
     ) {
     }
 
@@ -98,6 +100,10 @@ final class MovementController
                 if (null !== $actor->captainId && $factions->hostile('Pirates', $reply['standing']['reputation'])) {
                     $reply['toll'] = $tolls->poll($actor->userId, $actor->captainId, $body->epoch, $contacts, $reply['serverTimeMs']);
                 }
+            }
+
+            if (null !== $body->crisis && null !== $actor->userId) {
+                $this->crises->tell($actor->userId, $reply['serverTimeMs'], $body->crisis);
             }
 
             return null === $body->have ? $reply : SyncParts::encode($reply, $body->have);

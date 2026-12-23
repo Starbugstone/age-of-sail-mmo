@@ -11,6 +11,7 @@ use Symfony\Component\HttpFoundation\Request;
  * Body of POST /api/v1/movement/sync, the one call a sailing tab repeats, read by hand: Symfony's
  * serializer and validator cost more than the rest of the poll's own work. `have` lists the parts
  * the tab already holds (SyncParts); a client from before it sends none and gets the whole answer.
+ * With `crisis` it asks for the town in trouble, and names the state it holds ('' for none).
  * With `look` the page's lookout sees something its captain's log lacks: the server looks for itself.
  */
 final readonly class SyncRequest
@@ -18,7 +19,7 @@ final readonly class SyncRequest
     /** A roster of 64 ships, ten merchants and the other sections, with room to spare. */
     private const MAX_PARTS = 160;
 
-    private function __construct(public int $epoch, public mixed $town, public ?string $have, public bool $look)
+    private function __construct(public int $epoch, public mixed $town, public ?string $have, public bool $look, public ?string $crisis)
     {
     }
 
@@ -40,6 +41,11 @@ final readonly class SyncRequest
             throw InvalidInput::field('have', 'Send the parts of your last answer.');
         }
 
-        return new self($epoch, $body['town'] ?? null, $have, true === ($body['look'] ?? null));
+        $crisis = $body['crisis'] ?? null;
+        if (null !== $crisis && (!\is_string($crisis) || \strlen($crisis) > 48)) {
+            throw InvalidInput::field('crisis', 'Send the crisis state of your last answer.');
+        }
+
+        return new self($epoch, $body['town'] ?? null, $have, true === ($body['look'] ?? null), $crisis);
     }
 }

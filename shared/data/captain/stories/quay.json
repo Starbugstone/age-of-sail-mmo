@@ -3,7 +3,7 @@
     {
       "id": "fever-flag",
       "at": "quay",
-      "pool": true,
+      "retired": true,
       "title": "Fever in Sfax",
       "who": "A captain back from Sfax",
       "ask": "Sfax has fever and no food ships call. He asks you to help.",
@@ -1070,6 +1070,33 @@
                 "tone": "cold",
                 "words": "The apprentice weighs your sacks twice, aloud. She remembers that you would not help."
               }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "town-crisis",
+      "at": "quay",
+      "title": "Thanks from a Town in Trouble",
+      "who": "The town council",
+      "ask": "The town asked every captain for food during the fever.",
+      "brief": "Food came by sea, from many ships or from one.",
+      "art": "fever-flag",
+      "text": [
+        "The yellow flag was up and the market was empty. The council wrote to every port and asked for food.",
+        "The clerk kept a list of the ships that came. It hangs in the town hall, and it is not a long one."
+      ],
+      "choices": [
+        {
+          "id": "helped",
+          "label": "Sell the town what it needs",
+          "stake": "Ordinary sales count. 10 units earn the pennant.",
+          "ends": [
+            {
+              "brief": "You brought food during the fever. The town gave you a saffron pennant.",
+              "text": "You sold them food when other ships kept away. A boy brings the pennant to the gangway. It is yellow, like the flag, so that people will remember which one you came for.",
+              "ornament": "pennant-saffron"
             }
           ]
         }

@@ -45,6 +45,14 @@ services:
             $environment: '%kernel.environment%'
             $marketEvents: '%env(bool:MARKET_EVENTS)%'
 
+    # Town crises follow the same seed and the same switch (docs/town-crises.md).
+    App\Crisis\Schedule:
+        factory: [null, 'fromEnv']
+        arguments:
+            $marketEventSeed: '%env(MARKET_EVENT_SEED)%'
+            $environment: '%kernel.environment%'
+            $marketEvents: '%env(bool:MARKET_EVENTS)%'
+
     app.session_pdo:
         class: PDO
         factory: ['@doctrine.dbal.default_connection', 'getNativeConnection']
