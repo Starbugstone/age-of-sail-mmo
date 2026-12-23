@@ -12,19 +12,21 @@ if (!sessionStorage.getItem('seeded')) {
   Storage.prototype.setItem = () => undefined;
   return 'seeded';
 }
-const until = async (what, find, sec = 60) => {
+// Loading the town and walking to the tavern take minutes on a busy machine.
+const until = async (what, find, sec = 240) => {
   for (const end = Date.now() + sec * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) {
     const found = find();
     if (found) return found;
   }
-  throw Error('Not shown in ' + sec + ' s: ' + what);
+  const shown = document.body.innerText.replace(/\s+/g, ' ').slice(0, 300);
+  throw Error('Not shown in ' + sec + ' s: ' + what + '. On screen: ' + shown);
 };
 const id = (name) => document.querySelector(`[data-testid="${name}"]`);
 const button = (root, text) => [...root.querySelectorAll('button')].find((b) => b.textContent.includes(text));
 const purse = () => read('maestrale.solo.trade.v1')?.purse ?? 30000;
 const out = {};
 
-(await until('Dock at Venice', () => id('quick-dock'), 180)).click();
+(await until('Dock at Venice', () => id('quick-dock'))).click();
 // Venice itself is a sight to look at, and its button can come first.
 (await until('somebody on the quay', () => document.querySelector('.meet[data-testid="story-call"] button'))).click();
 const scene = await until('the story', () => id('story')?.open && id('story'));
@@ -46,8 +48,7 @@ out.story.changes = [...id('story-changes').children].map(flat);
 scene.querySelector('.shut').click();
 
 (await until('the tavern', () => id('port-tavern'))).click();
-// The captain walks there first, at most 0.35 s of the way per frame.
-const table = await until('an officer in the tavern', () => id('tavern-officers'), 240);
+const table = await until('an officer in the tavern', () => id('tavern-officers'));
 out.tavern = [...table.querySelectorAll('strong')].map((e) => e.textContent);
 button(table, 'Hear the terms').click();
 const book = await until('the wardroom', () => id('captain-log')?.open && id('captain-log'));

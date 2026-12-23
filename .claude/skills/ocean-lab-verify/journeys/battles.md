@@ -25,7 +25,7 @@ Docker, Node 24 and an `aos-php:latest` image.
 
 | Command | Case |
 | --- | --- |
-| `tools/kraken/local.sh journey`, `phone` or `escape` | Browser hunt (`e2e/online-kraken.spec.ts`, suite `kraken`) |
+| `tools/kraken/local.sh escape`, `phone` or `journey` | Browser hunt (`e2e/online-kraken.spec.ts`, suite `kraken`). `escape` is the short one: 48 s after startup on SwiftShader |
 | `tools/kraken/local.sh both '4 8 12'` | HTTP load only, `line` or `sailing` for one formation |
 | `tools/duel/local.sh journey`, `decline`, `escape`, `rejoin` or `victory` | Two captains in browsers (`e2e/online-duel.spec.ts`, suite `duel`) |
 | `tools/duel/local.sh patrol`, `repairs` | Bloody Viper's toll; repairs after a lost reply |
@@ -41,6 +41,10 @@ stop their containers and keep them. Remove your own with `docker compose -p <pr
 the ship. On 2026-12-23, with two software-rendered browsers at load 17, the reload took 100 s, so the run ended on
 `"withdrawn"` instead of `"fighting"`. Compare the `movement/leave` and `movement/join` times in
 `docker logs <project>-php-1` before calling that a bug.
+
+On 2026-12-24 `tools/duel/local.sh decline` offered and declined the duel, then failed on its last check: the
+spec counts the `304` of an unchanged `/movement/factions` read as an error. Judge a duel run by its other
+steps until `online-duel.spec.ts` accepts 304.
 
 Two Kraken are always at sea, so **M** shows a mark for each and the sign in the chart's header
 (`.hunt-link`) goes from one to the other. This is the shared sea only: a solo voyage has no hunt.
