@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Market;
 
+use App\World\SharedData;
+
 /**
  * Deterministic regional market events (docs/economy.md#regional-market-events): harvests,
  * storms, blockades. Pure and stateless: the schedule is a function of the seed and the UTC date,
@@ -50,9 +52,9 @@ final class RegionalEvents
     public function __construct(string $sharedDataDir, ?int $seed = null, private readonly bool $enabled = true)
     {
         /** @var Config $config */
-        $config = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-events.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $config = SharedData::json($sharedDataDir.'/economy/market-events.json');
         /** @var array{regions:array<string,array{made:list<string>,traded:list<string>,ports:list<string>}>} $table */
-        $table = json_decode((string) file_get_contents($sharedDataDir.'/economy/market-regions.json'), true, 32, \JSON_THROW_ON_ERROR);
+        $table = SharedData::json($sharedDataDir.'/economy/market-regions.json');
         $this->config = $config;
         $this->seed = $seed ?? $config['seed'];
         foreach ($config['regions'] as $region) {

@@ -105,7 +105,8 @@ final class FleetWeatherTest extends WebCase
         $contacts = $shipping->nearbyFleet($observer, $at + 120000, true);
         $heldPlan = array_values(array_filter($contacts, static fn (array $c): bool => 1 === $c['ship']['id']))[0]['plan'];
         self::assertSame(0, $heldPlan['pace'] ?? null);
-        self::assertSame($at + 120000, $heldPlan['sampleMs'] ?? null);
+        self::assertSame($at, $heldPlan['sampleMs'] ?? null, 'The plan is tied to the publication, so it stays the same from poll to poll.');
+        self::assertSame($heldPlan, array_values(array_filter($shipping->nearbyFleet($observer, $at + 123000, true), static fn (array $c): bool => 1 === $c['ship']['id']))[0]['plan']);
         $held = $shipping->position($lane, $ship, $at + 120000);
         self::assertSame(0, $held['pace'] ?? null);
         self::assertSame($before['x'], $held['x']);

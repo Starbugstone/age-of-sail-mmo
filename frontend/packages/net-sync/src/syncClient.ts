@@ -33,6 +33,7 @@ import {
   type VoyageSails,
   type VoyageWaypoint,
 } from './protocol';
+import { SyncParts } from './syncParts';
 import { resolveTuning, type NetSyncTuning } from './tuning';
 
 export const MOVEMENT_PATHS = Object.freeze({
@@ -127,6 +128,8 @@ interface Request {
   intent: SentIntent | null;
   /** The voyage command this request carries, when it is one. */
   voyage: VoyageCommand | null;
+  /** The parts this poll listed as held. */
+  have: string;
 }
 
 /**
@@ -224,6 +227,9 @@ export class SyncClient {
   /** Latest voyage command not yet answered: sent, or resent with the same id after a failure. */
   private pendingVoyage: VoyageCommand | null = null;
   private voyageReport: VoyageReport | null = null;
+
+  /** What this tab holds of the last sync answer, so the next one can leave it out. */
+  private readonly parts = new SyncParts();
 
   private hidden = false;
   private nextPollMs: number;
@@ -520,7 +526,7 @@ export class SyncClient {
     // and the lease, the roster and the plan renewal all ride on the poll.
     if (now >= pollDueAtMs) {
       const town = this.deps.town?.();
-      this.send('sync', town ? { epoch, town } : { epoch });
+      this.send('sync', { epoch, have: this.parts.have, ...(town ? { town } : {}) });
       return;
     }
     if (this.pendingVoyage !== null) {
@@ -584,7 +590,8 @@ export class SyncClient {
     voyage: VoyageCommand | null = null,
   ): void {
     this.inFlight = true;
-    const request: Request = { kind, generation: this.generation, sentAtMs: this.deps.now(), intent, voyage };
+    const { have } = this.parts;
+    const request: Request = { kind, generation: this.generation, sentAtMs: this.deps.now(), intent, voyage, have };
     let answer: Promise<TransportResponse>;
     try {
       answer = this.deps.transport.post(MOVEMENT_PATHS[kind], body);
@@ -637,7 +644,7 @@ export class SyncClient {
     try {
       // The other captain may have accepted the offer while our final poll was in flight.
       if (request.kind === 'sync' && this.leaving !== null) {
-        const answer = parseSyncResponse(response.body);
+        const answer = parseSyncResponse(this.parts.merge(response.body, request.have));
         if (answer.plan.epoch === this.currentEpoch) {
           this.leaving.epoch = duelHoldsHelm(answer) ? null : this.currentEpoch;
         }
@@ -750,7 +757,14 @@ export class SyncClient {
       this.feedClock(request, answer.serverTimeMs);
       this.onVoyageAnswer(request, answer);
     } else {
-      const answer = parseSyncResponse(body);
+      const whole = this.parts.merge(body, request.have);
+      if (whole === null && request.have !== '') {
+        // The answer leaves out something this tab does not hold. Ask for all of it at once.
+        this.markReachable();
+        this.pollBaseMs = Number.NEGATIVE_INFINITY;
+        return;
+      }
+      const answer = parseSyncResponse(whole);
       this.feedClock(request, answer.serverTimeMs);
       this.onSynced(answer, request.sentAtMs);
     }
@@ -777,6 +791,7 @@ export class SyncClient {
       this.fail(request, { request: 'join', status: 200, code: 'lease_expired', message });
       return;
     }
+    this.parts.reset();
     // An unanswered intent belonged to the old epoch. Its order is sent again as a new intent.
     this.pendingOrder ??= this.retryIntent?.order ?? null;
     this.retryIntent = null;
@@ -885,6 +900,8 @@ export class SyncClient {
    */
   private fail(request: Request, error: SyncError): void {
     if (request.intent !== null) this.retryIntent = request.intent;
+    // Whatever went wrong with a poll, the next one asks for a complete answer.
+    if (request.kind === 'sync') this.parts.reset();
     let delay = Math.min(this.tuning.pollMs * 2 ** this.failures, this.maxBackoffMs);
     const leaseLeftMs = this.leaseRetryWindowMs();
     if (leaseLeftMs !== null) delay = Math.min(delay, Math.max(leaseLeftMs, MIN_RETRY_MS));

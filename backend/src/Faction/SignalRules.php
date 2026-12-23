@@ -7,7 +7,7 @@ namespace App\Faction;
 use App\Economy\Effects;
 use App\Economy\LedgerLine;
 use App\Market\MarketRefusal;
-use App\Movement\Json;
+use App\World\SharedData;
 
 /**
  * @phpstan-type Standing array{sequence:int,reputation:int,paid:int,appliedAtMs:int,recent:list<array{targetId:int,appliedAtMs:int}>}
@@ -24,7 +24,7 @@ final class SignalRules
     public function __construct(string $sharedDataDir)
     {
         /** @var Terms $terms */
-        $terms = Json::decode((string) file_get_contents($sharedDataDir.'/economy/factions.json'));
+        $terms = SharedData::json($sharedDataDir.'/economy/factions.json');
         $strongest = max(0, ...array_map(static fn (array $action): int => abs($action['reputation']), array_values($terms['actions'])));
         // One signal may leave a side, but never carry a member straight into the other one.
         if ($terms['member'] < 1 || $terms['trust'] < $terms['member'] || 2 * $terms['member'] <= $strongest) {

@@ -6,16 +6,21 @@ namespace App\Weather;
 
 /**
  * The parsed content of shared/data/world/weather-regions.json: rules, regions and the scene
- * lookup (docs/weather-service.md#region-lookup). Construction validates everything, so a bad
- * data file fails on the first read instead of producing wrong weather.
+ * lookup (docs/weather-service.md#region-lookup). check() validates everything, so a bad data file
+ * fails on the first read instead of producing wrong weather. Its answer is plain data that
+ * WeatherRegions keeps, because every movement sync needs the catalogue.
+ *
+ * @phpstan-type Station array{kind: string, lat: float, lon: float, tz: string, name: string|null}
+ * @phpstan-type Scene array{kind: 'fixed', regionId: string}|array{kind: 'geo', originLat: float, originLon: float, maxX: float, maxZ: float}
+ * @phpstan-type Checked array{rules: array{float, float, float, float, float, float, float}, regions: array<string, Station>, scenes: array<string, Scene>}
  */
 final class RegionCatalogue
 {
     private const EARTH_METRES_PER_DEGREE = 111_320.0;
 
     /**
-     * @param array<string, WeatherRegion>                                                                                                           $regions keyed by id
-     * @param array<string, array{kind: 'fixed', regionId: string}|array{kind: 'geo', originLat: float, originLon: float, maxX: float, maxZ: float}> $scenes  keyed by scene id
+     * @param array<string, Station> $regions keyed by id
+     * @param array<string, Scene>   $scenes  keyed by scene id
      */
     private function __construct(
         public readonly WeatherRules $rules,
@@ -26,19 +31,32 @@ final class RegionCatalogue
 
     public static function fromArray(mixed $doc): self
     {
+        return self::fromChecked(self::check($doc));
+    }
+
+    /** @param Checked $data an answer of check() */
+    public static function fromChecked(array $data): self
+    {
+        return new self(new WeatherRules(...$data['rules']), $data['regions'], $data['scenes']);
+    }
+
+    /** @return Checked */
+    public static function check(mixed $doc): array
+    {
         $doc = self::arr($doc, 'document');
         $rules = self::arr($doc['rules'] ?? null, 'rules');
         $thresholds = self::arr($rules['seaStateMinWindMs'] ?? null, 'rules.seaStateMinWindMs');
         $fallback = self::arr($rules['fallback'] ?? null, 'rules.fallback');
-        $weatherRules = new WeatherRules(
+        $weatherRules = [
             self::num($rules['gameplayWindCapMs'] ?? null, 'gameplayWindCapMs'),
             self::num($thresholds['breeze'] ?? null, 'breeze'),
             self::num($thresholds['rough'] ?? null, 'rough'),
             self::num($thresholds['storm'] ?? null, 'storm'),
             self::num($fallback['windFromDeg'] ?? null, 'fallback.windFromDeg'),
             SpeedUnit::Knots->toMs(self::num($fallback['windSpeedKn'] ?? null, 'fallback.windSpeedKn')),
-            self::num($rules['cellSizeDeg'] ?? null, 'cellSizeDeg'),
-        );
+            $cellSize = self::num($rules['cellSizeDeg'] ?? null, 'cellSizeDeg'),
+        ];
+        $zones = array_flip(\DateTimeZone::listIdentifiers());
 
         $regions = [];
         foreach (self::arr($doc['regions'] ?? null, 'regions') as $raw) {
@@ -54,13 +72,13 @@ final class RegionCatalogue
             if (!\in_array($kind, ['cell', 'port', 'point'], true) || abs($lat) > 90 || abs($lon) > 180) {
                 throw new \InvalidArgumentException(\sprintf('Region "%s" has a bad kind or position.', $id));
             }
-            if (!\in_array($tz, \DateTimeZone::listIdentifiers(), true)) {
+            if (!isset($zones[$tz])) {
                 throw new \InvalidArgumentException(\sprintf('Region "%s" has an unknown time zone "%s".', $id, $tz));
             }
-            if ('cell' === $kind && self::cellId($lat, $lon, $weatherRules->cellSizeDeg) !== $id) {
+            if ('cell' === $kind && self::cellId($lat, $lon, $cellSize) !== $id) {
                 throw new \InvalidArgumentException(\sprintf('Cell "%s" has its point outside the cell.', $id));
             }
-            $regions[$id] = new WeatherRegion($id, $kind, $lat, $lon, $tz, isset($raw['name']) ? self::str($raw['name'], 'name') : null);
+            $regions[$id] = ['kind' => $kind, 'lat' => $lat, 'lon' => $lon, 'tz' => $tz, 'name' => isset($raw['name']) ? self::str($raw['name'], 'name') : null];
         }
         if ([] === $regions) {
             throw new \InvalidArgumentException('The weather catalogue has no regions.');
@@ -90,18 +108,20 @@ final class RegionCatalogue
             }
         }
 
-        return new self($weatherRules, $regions, $scenes);
+        return ['rules' => $weatherRules, 'regions' => $regions, 'scenes' => $scenes];
     }
 
     /** @return list<WeatherRegion> */
     public function regions(): array
     {
-        return array_values($this->regions);
+        return array_map(fn (string $id): WeatherRegion => $this->region($id), array_keys($this->regions));
     }
 
     public function region(string $id): WeatherRegion
     {
-        return $this->regions[$id] ?? throw new \InvalidArgumentException(\sprintf('Unknown weather region "%s".', $id));
+        $r = $this->regions[$id] ?? throw new \InvalidArgumentException(\sprintf('Unknown weather region "%s".', $id));
+
+        return new WeatherRegion($id, $r['kind'], $r['lat'], $r['lon'], $r['tz'], $r['name']);
     }
 
     /**
@@ -141,8 +161,8 @@ final class RegionCatalogue
     {
         $distance = [];
         $scale = cos(deg2rad($lat));
-        foreach ($this->regions as $region) {
-            $distance[$region->id] = hypot($lat - $region->lat, ($lon - $region->lon) * $scale);
+        foreach ($this->regions as $id => $region) {
+            $distance[$id] = hypot($lat - $region['lat'], ($lon - $region['lon']) * $scale);
         }
         asort($distance, \SORT_NUMERIC);
         $nearest = array_slice($distance, 0, 7, true);
@@ -161,19 +181,19 @@ final class RegionCatalogue
     public function cellAt(float $lat, float $lon): string
     {
         $id = self::cellId($lat, $lon, $this->rules->cellSizeDeg);
-        if (isset($this->regions[$id]) && 'cell' === $this->regions[$id]->kind) {
+        if (isset($this->regions[$id]) && 'cell' === $this->regions[$id]['kind']) {
             return $id;
         }
         $best = null;
         $bestDistance = \INF;
         $cosLat = cos(deg2rad($lat));
-        foreach ($this->regions as $region) {
-            if ('cell' !== $region->kind) {
+        foreach ($this->regions as $key => $region) {
+            if ('cell' !== $region['kind']) {
                 continue;
             }
-            $distance = ($region->lat - $lat) ** 2 + (($region->lon - $lon) * $cosLat) ** 2;
+            $distance = ($region['lat'] - $lat) ** 2 + (($region['lon'] - $lon) * $cosLat) ** 2;
             if ($distance < $bestDistance) {
-                [$best, $bestDistance] = [$region->id, $distance];
+                [$best, $bestDistance] = [$key, $distance];
             }
         }
 

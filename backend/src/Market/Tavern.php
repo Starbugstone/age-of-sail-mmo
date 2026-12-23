@@ -6,6 +6,7 @@ namespace App\Market;
 
 use App\Kraken\EncounterStore;
 use App\Kraken\Schedule;
+use App\World\SharedData;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
 
@@ -16,7 +17,9 @@ final class Tavern
 
     public function __construct(string $sharedDataDir, private readonly MarketBook $book, private readonly WorldMap $world, private readonly ClockInterface $clock, private readonly MarketRules $rules, private readonly PortMarket $market, private readonly ?Schedule $kraken = null, private readonly ?EncounterStore $encounters = null)
     {
-        $this->templates = json_decode((string) file_get_contents($sharedDataDir.'/economy/rumours.json'), true, 8, JSON_THROW_ON_ERROR);
+        /** @var array{food:array{harbourKm:int,urgentPercent:int,warningPercent:int,warningHours:int,urgentHours:int,hours:int,maxPorts:int,tavernLimit:int},radiusKm:int,properNames:list<string>,articleRegions:list<string>,forecasts:array<string,string>,active:list<string>,due:list<string>,short:list<string>,glut:list<string>} $templates */
+        $templates = SharedData::json($sharedDataDir.'/economy/rumours.json');
+        $this->templates = $templates;
     }
 
     /** @return list<string> */

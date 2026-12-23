@@ -43,7 +43,15 @@ final class Tuning
         public readonly float $stopRadiusM = 5.0,
         public readonly float $stopSpeedMs = 0.05,
         public readonly float $sailChangeSec = 5.0,
+        /** Poll interval while nothing afloat is within quietRadiusM. */
+        public readonly int $quietPollMs = 6000,
+        public readonly float $quietRadiusM = 5000.0,
     ) {
+        // Two ships closing at 35 m/s each cannot enter the interest radius between two polls,
+        // and a plan must still be renewed in time.
+        if ($quietPollMs < $pollMs || 2 * $quietPollMs > $renewWithinMs || $quietRadiusM < $interestRadiusM + 0.07 * $quietPollMs) {
+            throw new \InvalidArgumentException('A quiet poll must not miss a ship or a renewal.');
+        }
         if ($voyageStepMs <= 0 || $voyageStepMs > $segmentMaxMs) {
             throw new \InvalidArgumentException('voyageStepMs must be positive and at most segmentMaxMs.');
         }
@@ -96,6 +104,8 @@ final class Tuning
             Json::float($a['stopRadiusM'] ?? null),
             Json::float($a['stopSpeedMs'] ?? null),
             Json::float($a['sailChangeSec'] ?? null),
+            Json::int($a['quietPollMs'] ?? null),
+            Json::float($a['quietRadiusM'] ?? null),
         );
     }
 }

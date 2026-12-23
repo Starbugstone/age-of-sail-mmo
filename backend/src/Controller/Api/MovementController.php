@@ -26,6 +26,8 @@ use App\Movement\IntentRequest;
 use App\Movement\JoinRequest;
 use App\Movement\MovementException;
 use App\Movement\MovementService;
+use App\Movement\SyncParts;
+use App\Movement\SyncRequest;
 use App\Movement\VoyageRequest;
 use Doctrine\DBAL\Exception\RetryableException;
 use Symfony\Component\HttpFoundation\JsonResponse;
@@ -82,9 +84,11 @@ final class MovementController
     }
 
     #[Route('/api/v1/movement/sync', name: 'api_movement_sync', methods: ['POST'])]
-    public function sync(#[CurrentUser] ?User $user, Request $request, #[MapRequestPayload] EpochRequest $body, SignalService $signals, SignalRules $factions, TollService $tolls, Orders $orders): JsonResponse
+    public function sync(#[CurrentUser] ?User $user, Request $request, SignalService $signals, SignalRules $factions, TollService $tolls, Orders $orders): JsonResponse
     {
-        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $factions, $tolls, $orders): array {
+        $body = SyncRequest::read($request);
+
+        return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $factions, $tolls, $orders): array|string {
             $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement);
             $duelling = in_array($reply['duel']['phase'] ?? '', ['countdown', 'fighting'], true);
             if (null !== $actor->userId && !isset($reply['kraken']['pollMs']) && !$duelling) {
@@ -97,7 +101,7 @@ final class MovementController
                 }
             }
 
-            return $reply;
+            return null === $body->have ? $reply : SyncParts::encode($reply, $body->have);
         }, poll: true);
     }
 
@@ -150,7 +154,7 @@ final class MovementController
     /**
      * Resolves the actor, applies its rate limit (before any lock), then runs the action.
      *
-     * @param callable(Actor): array<string, mixed> $action
+     * @param callable(Actor): (array<string, mixed>|string) $action the answer, or its JSON
      */
     private function act(?User $user, Request $request, callable $action, bool $intent = false, bool $join = false, bool $poll = false): JsonResponse
     {
@@ -165,6 +169,9 @@ final class MovementController
         $intent ? $this->limits->movementIntent($actor) : $this->limits->movementSync($actor, $poll);
         try {
             $answer = $action($actor);
+            if (\is_string($answer)) {
+                return JsonResponse::fromJsonString($answer);
+            }
 
             return new JsonResponse($answer, isset($answer['catchingUp']) ? Response::HTTP_ACCEPTED : Response::HTTP_OK);
         } catch (RetryableException) {

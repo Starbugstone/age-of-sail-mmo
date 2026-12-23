@@ -10,6 +10,7 @@ use App\Movement\Shipping;
 use App\Weather\WeatherAttribution;
 use App\Weather\WeatherRegions;
 use App\Weather\WeatherStore;
+use App\World\SharedData;
 use App\World\WorldMap;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
@@ -44,7 +45,7 @@ final class PortNews
         private readonly WeatherStore $weather,
         private readonly Connection $db,
     ) {
-        $config = json_decode((string) file_get_contents($sharedDataDir.'/economy/rumours.json'), true, 8, JSON_THROW_ON_ERROR);
+        $config = SharedData::json($sharedDataDir.'/economy/rumours.json');
         $this->traffic = $config['traffic'];
         $this->radius = $config['radiusKm'] * 1000;
         $this->limit = $config['food']['maxPorts'];

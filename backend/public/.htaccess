@@ -14,6 +14,16 @@ DirectoryIndex index.html index.php
     </FilesMatch>
 </IfModule>
 
+# Compress what players download, API answers included. The host uses the first module it has.
+<IfModule mod_brotli.c>
+    AddOutputFilterByType BROTLI_COMPRESS application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
+</IfModule>
+<IfModule !mod_brotli.c>
+    <IfModule mod_deflate.c>
+        AddOutputFilterByType DEFLATE application/json application/javascript text/javascript text/css text/html image/svg+xml application/wasm
+    </IfModule>
+</IfModule>
+
 <IfModule mod_rewrite.c>
     RewriteEngine On
     # Let the host serve HTTP-01 tokens for certificate renewal.
