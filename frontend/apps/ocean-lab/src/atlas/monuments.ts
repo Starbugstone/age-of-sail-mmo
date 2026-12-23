@@ -411,6 +411,12 @@ function mosque(s: Stand, spec: Monument, look: Look, k: number, foot: number) {
     [-1, -1.04],
   ];
   const high = spec.high ?? 48;
+  // The mahya: lamps strung between two minarets over a feast night.
+  const span = w + 4.8 * k;
+  for (let i = 1; i < 16 && (spec.count ?? 2) > 1; i++) {
+    const t = i / 8 - 1;
+    s.lamp((t * span) / 2, high * (0.66 - 0.1 * (1 - t * t)), 6 * k + w * 0.418, 0.12);
+  }
   for (const [i, [x, z]] of corners.slice(0, spec.count ?? 2).entries()) {
     // The balcony lamps that Ottoman cities hang out on feast nights.
     s.lamp(x * (w / 2 + 2.4 * k), high * (i > 3 ? 0.6 : 0.73), 6 * k + z * w * 0.72 - 3 * k, 0.34);

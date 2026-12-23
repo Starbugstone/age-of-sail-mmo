@@ -346,7 +346,9 @@ At Cala and middle distance, renders that changed only the canopy cutout retaine
 | Asset | Editable source | Author and tool | Output |
 | --- | --- | --- | --- |
 | Houses, churches, mosques, walls, farms, windmills, watchtowers, forts, temples, monasteries, salt pans and lighthouses | `frontend/apps/ocean-lab/src/atlas/{settlement,settlementArt,shoreArt}.ts` | Original procedural geometry and vertex colour by Claude Opus 5.6. No imported models or images. | Built in the terrain worker |
-| Lighthouse lamps | `frontend/apps/ocean-lab/src/atlas/lighthouseGlow.ts` | Original shader and geometry by Claude Opus 5.6. | Built when a tile arrives |
+| Painted house fronts and materials | `tools/world/paint_facades.py` | Original pictures drawn by a script with numpy, Pillow and SciPy, by Claude Opus 5.6. No photograph, scan or generated image was used. | `frontend/apps/ocean-lab/public/assets/world/{facades,facade-lights}.webp` (705 kB and 59 kB) |
+| People, carts, camels, birds, boats, ships and quay goods | `frontend/apps/ocean-lab/src/atlas/{townLife,quayLife,portMoments}.ts` | Original procedural geometry and vertex colour by Claude Opus 5.6. | Built in the terrain worker |
+| Lamps, smoke, beams and rockets | `frontend/apps/ocean-lab/src/atlas/townLifeMaterial.ts` | Original shader by Claude Opus 5.6. | Built when a tile arrives |
 | Distant monuments | `tools/world/landmark_silhouettes.mjs` | Height maps computed from the project's own landmark models by Claude Opus 5.6. | `frontend/apps/ocean-lab/src/atlas/landmarkSilhouettes.json` |
 | Named places | `shared/data/world/mediterranean/points-of-interest.json` | Names, positions and facts gathered by Claude Opus 5.6. The one-line descriptions are original text. | The same file |
 

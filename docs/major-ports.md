@@ -106,3 +106,44 @@ A keeper’s display comes from [local wares](../frontend/apps/ocean-lab/src/atl
 From `frontend`, run `npx vitest run apps/ocean-lab/src/atlas/town apps/ocean-lab/src/port/`. The tests cover all 32 city identities, landmark bounds and minimum skyline height, local goods, district geometry, camera motion and a limit of 25,000 quads on each distant masonry mesh. The largest measured home-port mesh in this pass was Genoa at 24,580 quads. Landmark GLBs are separate. The largest was Istanbul at 8,040 triangles and 517,096 bytes. File sizes and geometry counts describe assets only.
 
 The development browser test `journeys-districts` walks to the market, checks the local keeper and two tavern visits, then boards the ship again in Venice, Genoa, Dubrovnik, Haifa and Palermo. When editing a skyline, also check the ship’s approach, the initial 3D view and a phone at the quay. Confirm that nearby roofs leave a clear view of the landmark from the square.
+
+## Living harbours
+
+Every quay has people, carts, stalls, cargo, lamp posts, moored craft and gulls, more of them in a greater port. Each home port adds scenes of its own from [`portMoments.ts`](../frontend/apps/ocean-lab/src/atlas/portMoments.ts). A scene needs water or beach of the right kind beside the quay, so a crowded shore may show fewer boats than another. All of it is decoration: nothing can be boarded or traded with.
+
+| Home port | Look out for |
+| --- | --- |
+| Venice | the gilded state barge at anchor; gondolas with lanterns; rockets on a feast evening, 20:40–23:20 |
+| Genoa | galleys moored in a row; great merchantmen at anchor |
+| Naples | the plume of Vesuvius; fishermen’s fires on the beach |
+| Marseille | a fleet of tartanes; galleys moored in a row |
+| Barcelona | fishermen’s fires on the beach; a fleet of tartanes |
+| Istanbul | rowing caïques with lanterns; great merchantmen at anchor |
+| Valletta | a saluting battery; galleys moored in a row; rockets on a feast evening, 20:40–23:20 |
+| Algiers | three-masted xebecs; a saluting battery |
+| Alexandria | white lateen sails; a camel train along the quay |
+| Tunis | a skein of flamingos; three-masted xebecs |
+| İzmir | a camel train along the quay; great merchantmen at anchor |
+| Palermo | a fleet of tartanes; fishermen’s fires on the beach |
+| Piraeus | rowing caïques with lanterns |
+| Thessaloniki | rowing caïques with lanterns; great merchantmen at anchor |
+| Dubrovnik | great merchantmen at anchor; galleys moored in a row |
+| Split | a fleet of tartanes; fishermen’s fires on the beach |
+| Gibraltar | a saluting battery; great merchantmen at anchor |
+| Málaga | fishermen’s fires on the beach; a fleet of tartanes |
+| Valencia | rockets on a feast evening, 20:40–23:20; a fleet of tartanes |
+| Palma | three-masted xebecs; fishermen’s fires on the beach |
+| Cagliari | a skein of flamingos; a fleet of tartanes |
+| Oran | three-masted xebecs; a camel train along the quay |
+| Tangier | white lateen sails; a camel train along the quay |
+| Sfax | white lateen sails; a skein of flamingos |
+| Tripoli | three-masted xebecs; a camel train along the quay |
+| Benghazi | a camel train along the quay; a skein of flamingos |
+| Antalya | rowing caïques with lanterns; white lateen sails |
+| Rhodes | galleys moored in a row; fishermen’s fires on the beach |
+| Heraklion | galleys moored in a row; white lateen sails |
+| Limassol | white lateen sails; a skein of flamingos |
+| Haifa | white lateen sails; a camel train along the quay |
+| Beirut | white lateen sails; great merchantmen at anchor |
+
+Muslim ports also hang a string of lamps along the quay, and the imperial mosques of Istanbul light a mahya between their minarets.

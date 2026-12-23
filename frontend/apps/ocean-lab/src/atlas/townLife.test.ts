@@ -1,0 +1,97 @@
+import { expect, it } from 'vitest';
+import type { Vec2 } from '@aos/contracts';
+import { Masonry } from '../port/masonry';
+import { moments, portMoment } from './portMoments';
+import { ports } from './geography';
+import { harbourLife, type QuayStage } from './quayLife';
+import { act, Cast, craft, Glows, person, squareRigger } from './townLife';
+import { styles } from './townStyles';
+
+const flat = (center: Vec2): QuayStage & { lamps: number[][] } => {
+  const lamps: number[][] = [];
+  return {
+    m: new Masonry(),
+    glass: new Masonry(),
+    cast: new Cast(),
+    glows: new Glows(),
+    palette: styles.venetian,
+    center,
+    surface: (_, z) => (z > 0 ? 1.6 : -4),
+    seabed: (_, z) => (z > -5 ? 1 : -6),
+    lamp: (...lamp) => lamps.push(lamp),
+    lamps,
+  };
+};
+const venice = ports.find((p) => p.town.name === 'Venice')!;
+const berth = { x: 0, z: 0, headingRad: 0, halfWidth: 106, seed: 42, country: 'IT' };
+
+it('keeps the anchor and the way of a figure beside every one of its vertices', () => {
+  const cast = new Cast();
+  cast.add(1, 'walk', [5, 1, 7], 0.25, [3, 0, 4, 0.05], (m) => person(m, 0.4, 0xff0000));
+  cast.add(0, 'moored', [9, 0, 2], 0.5, [1, 0.04, 0, 0], (m) =>
+    craft(m, { length: 9, beam: 3, rail: 1, hull: 0x885533, strake: 0xaa3322, rig: 'lateen' }),
+  );
+  const { positions, colors, anchors, paths, quads } = cast.pack();
+  // Low draws the boat alone: tiers follow one another in the buffer, whatever order they came in.
+  expect(quads[0]).toBeGreaterThan(40);
+  expect(quads[1]).toBe(positions.length / 12);
+  expect([...anchors.slice(0, 4)]).toEqual([9, 0, 2, 0.5]);
+  expect(colors[3]).toBe(act.moored);
+  expect([...anchors.slice(-4)]).toEqual([5, 1, 7, 0.25]);
+  expect([...paths.slice(-4)].map((v) => +v.toFixed(3))).toEqual([3, 0, 4, 0.05]);
+  expect(colors.at(-1)).toBe(act.walk);
+  expect(anchors.length).toBe((positions.length / 3) * 4);
+});
+
+it('draws people and ships of a believable size, with their feet on the ground', () => {
+  const size = (draw: (m: Masonry) => void) => {
+    const m = new Masonry();
+    draw(m);
+    const { positions } = Masonry.pack([m]);
+    const y = positions.filter((_, i) => i % 3 === 1);
+    return [y.reduce((a, b) => Math.min(a, b)), y.reduce((a, b) => Math.max(a, b)), m.quads];
+  };
+  for (const r of [0.05, 0.3, 0.55, 0.9]) {
+    const [foot, crown, quads] = size((m) => person(m, r, 0x336699));
+    expect(foot).toBeGreaterThan(-0.05);
+    expect(crown).toBeGreaterThan(2);
+    expect(crown).toBeLessThan(3.1);
+    expect(quads).toBeLessThan(68);
+  }
+  const [keel, truck, quads] = size((m) => squareRigger(m, 32, 0xc7913f, 0xaa2222, true));
+  expect(keel).toBeLessThan(0);
+  expect(truck).toBeGreaterThan(28);
+  expect(quads).toBeLessThan(420);
+});
+
+it('fills the same quay in the same way from every tile, and floats every boat', () => {
+  const draw = () => {
+    const stage = flat({ x: 0, z: 0 });
+    harbourLife(stage, { rank: 1, country: 'IT', style: 'venetian' }, berth);
+    return { ...stage.cast.pack(), figures: stage.cast.figures, lamps: stage.lamps };
+  };
+  const a = draw(),
+    b = draw();
+  expect(a.anchors).toEqual(b.anchors);
+  expect(a.figures).toBeGreaterThan(150);
+  expect(a.lamps.length).toBeGreaterThan(10);
+  for (let i = 0; i < a.anchors.length; i += 4) {
+    const role = a.colors[i + 3]!,
+      z = a.anchors[i + 2]!;
+    if (role === act.moored || role === act.sail) expect(z).toBeLessThan(-6);
+    if (role === act.walk || role === act.stand) expect(z).toBeGreaterThan(-5);
+  }
+  // Low keeps a crowd worth looking at.
+  expect(a.quads[0]!).toBeGreaterThan(a.quads[2]! * 0.2);
+  expect(a.quads[2]!).toBeLessThan(34000);
+});
+
+it('gives each great port a scene of its own', () => {
+  const great = ports.filter((p) => p.town.rank === 1);
+  for (const { town } of great) expect(moments[town.id], town.name).toBeDefined();
+  const stage = flat({ x: 0, z: 0 });
+  portMoment(stage, venice.town.id, berth);
+  // Gondolas, the barge at her anchor and the rockets of the feast.
+  expect(stage.cast.figures).toBeGreaterThan(8);
+  expect(stage.glows.pack().anchors.every(Number.isFinite)).toBe(true);
+});

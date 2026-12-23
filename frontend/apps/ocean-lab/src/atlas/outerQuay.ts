@@ -75,6 +75,8 @@ export function outerQuay(
   { center, colors, heights }: Pick<Terrain, 'center' | 'colors' | 'heights'>,
   harbour: Harbour,
   lamps?: Masonry,
+  /** Dresses each stretch of the edge. `true`: a stage takes the water in front of it. */
+  dress?: (edge: Vec2 & { nx: number; nz: number; length: number }, taken: boolean) => void,
 ) {
   if (harbour.rank > 3) return;
   const extent = [0, 332, 209, 127][harbour.rank]!;
@@ -115,8 +117,11 @@ export function outerQuay(
         });
         // Sample an absolute lattice so the scene survives tile rebases.
         const axis = Math.abs(nz) > Math.abs(nx) ? x + center.x : z + center.z;
-        if (dock || axis % 48 !== 0 || length < 2 || stages.some((t) => Math.hypot(t.x - u, t.z - v) < 28)) continue;
         if (Math.abs(u) > radius - 20 || Math.abs(v) > radius - 20) continue;
+        // Stages stand every 48 m with a lighter to one side: small craft lie between them.
+        const between = ((axis % 48) + 48) % 48;
+        dress?.(face, between < 16 || between > 32);
+        if (dock || between || length < 2 || stages.some((t) => Math.hypot(t.x - u, t.z - v) < 28)) continue;
         const submerged = (t: number) =>
           nearElevation(heights, (u - nx * 7 + nz * t + radius) / step, (v - nz * 7 - nx * t + radius) / step) < -0.45;
         if (!submerged(-9) || !submerged(0) || !submerged(9)) continue;

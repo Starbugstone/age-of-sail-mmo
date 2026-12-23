@@ -1,9 +1,12 @@
 import type { Vec2 } from '@aos/contracts';
 import { Masonry, type PackedMasonry } from '../port/masonry';
-import { horizon, radius } from './coastalMesh';
+import { horizon, nearElevation, radius, step } from './coastalMesh';
+import { bare, coat, roofCoat, stoneCoat } from './facadePaint';
 import { distance, ports } from './geography';
 import { outerQuay } from './outerQuay';
 import type { PointOfInterest } from './pointsOfInterest';
+import { portMoment } from './portMoments';
+import { dressStretch, harbourLife, roadLife, type Custom, type QuayStage } from './quayLife';
 import type { Terrain } from './relief';
 import { drawMonument } from './monuments';
 import { manners } from './regions';
@@ -13,6 +16,7 @@ import {
   faithAt,
   formOf,
   paletteOf,
+  styleOf,
   type Building,
   type Curtain,
   type Land,
@@ -22,6 +26,8 @@ import { house, type Drawing } from './settlementHouse';
 import * as shore from './shoreArt';
 import { slab, type Stand } from './shoreArt';
 import { arch, cupola, cypress, flag, iron, panel, tiledRoof, wallRungs } from './townArchitecture';
+import { Cast, Glows, type GlowMesh, type LifeMesh } from './townLife';
+import { townForm } from './townForm';
 import { districtExtent, mix, occlusion, roofTone, type Palette } from './townStyles';
 
 /**
@@ -42,7 +48,7 @@ export const sight = {
 /** Metres of water between the captain and the middle of the tile, at most. */
 const drift = 620;
 
-const { atan2, cos, hypot, max, min, PI, sin } = Math;
+const { abs, atan2, cos, hypot, max, min, PI, sin } = Math;
 
 /** One lamp of a lighthouse for the glow at night: tile offsets, height and strength. */
 export type Lamp = [x: number, y: number, z: number, power: number];
@@ -51,7 +57,11 @@ export interface SettlementMeshes {
   /** Four quarters of the near town, then four of the far one. Empty batches are left out. */
   blocks: { near: boolean; data: PackedMasonry }[];
   windows: PackedMasonry;
+  /** Every lamp that lights the water, `Lamp` after `Lamp`. */
   lamps: Float32Array;
+  /** Figures, boats and birds, and all that glows or smokes. */
+  life: LifeMesh;
+  glows: GlowMesh;
 }
 
 /** The towers, domes and halls that make the skyline of a port. */
@@ -331,6 +341,9 @@ export function drawSettlement(
   const batches = Array.from({ length: 8 }, () => [new Masonry(), new Masonry(), new Masonry()]);
   const windows = new Masonry();
   const lamps: number[] = [];
+  const cast = new Cast(),
+    glows = new Glows();
+  const chimneys: [x: number, y: number, z: number][] = [];
   const batch = (dx: number, dz: number, tier: number) =>
     batches[(hypot(dx, dz) < radius * 0.9 ? 0 : 4) + (dx < 0 ? 0 : 1) + (dz < 0 ? 0 : 2)]![tier]!;
 
@@ -368,8 +381,12 @@ export function drawSettlement(
       lod: range < sight.close ? 0 : range < sight.middle ? 1 : 2,
       seed: at.seed,
       lamp: (x, h, z, power) => lamps.push(dx + c * x + n * z, y + h, dz - n * x + c * z, power),
+      smoke: (x, h, z) => chimneys.push([dx + c * x + n * z, y + h, dz - n * x + c * z]),
     };
+    const from = m.quads;
     m.place(dx, dz, at.yaw, () => windows.place(dx, dz, at.yaw, () => draw(s, low - y - 1, range), y), y);
+    // Everything that is not a house shows the stone, brick or tiles it is built of.
+    m.clad(from, manners[at.style].lime ? () => bare : stoneCoat, roofCoat);
   }
 
   for (const b of plan.buildings) {
@@ -424,12 +441,15 @@ export function drawSettlement(
       z = (wall.a.z + wall.b.z) / 2 - center.z;
     const range = hypot(x, z);
     if (range > sight.far) continue;
-    curtain(batch(x, z, 0), coloursOf(wall), wall, center, surface, range < sight.close ? 0 : 1);
+    const m = batch(x, z, 0),
+      from = m.quads;
+    curtain(m, coloursOf(wall), wall, center, surface, range < sight.close ? 0 : 1);
+    m.clad(from, () => coat.blocks, roofCoat);
   }
   for (const { place, at } of places) {
     const x = at.x - center.x,
       z = at.z - center.z;
-    if (max(Math.abs(x), Math.abs(z)) > horizon - 200) continue;
+    if (max(abs(x), abs(z)) > horizon - 200) continue;
     if (place.form === 'landmark') {
       lamps.push(x, place.lampM ?? 30, z, 1.3);
       continue;
@@ -438,6 +458,8 @@ export function drawSettlement(
     const seed = (Math.abs(sin(place.pos.x * 0.013 + place.pos.z * 0.007)) * 7) % 1;
     put({ ...at, w: wide, l: wide, seed, style: place.style }, 0, (s, foot) => drawPlace(s, place, at.size, foot));
   }
+  const quayLamps: number[] = [];
+  let travellers: QuayStage | undefined;
   for (const port of ports) {
     if (distance(port, center) > radius * Math.SQRT2 + 520) continue;
     const { rank } = port.town;
@@ -449,13 +471,46 @@ export function drawSettlement(
       halfWidth: districtExtent(rank).halfWidth,
       palette: paletteOf(port.town),
     };
-    outerQuay(batch(harbour.x, harbour.z, 0), tile, harbour, windows);
+    const stage: QuayStage = {
+      m: batch(harbour.x, harbour.z, 0),
+      glass: windows,
+      cast,
+      glows,
+      palette: harbour.palette,
+      center,
+      surface,
+      seabed: (x, z) => nearElevation(tile.heights, (x + radius) / step, (z + radius) / step),
+      lamp: (...lamp) => quayLamps.push(...lamp),
+    };
+    const { country, id } = port.town;
+    const custom: Custom = { rank, country, style: styleOf(port.town) };
+    outerQuay(stage.m, tile, harbour, windows, (edge, taken) => dressStretch(stage, custom, edge, taken));
+    if (hypot(harbour.x, harbour.z) > radius) continue;
+    const berth = { ...harbour, seed: Number(id.slice(3)), country };
+    harbourLife(stage, custom, berth, townForm(port.town).streets.canal);
+    portMoment(stage, id, berth);
+    travellers ??= stage;
+  }
+  if (travellers) roadLife(travellers, plan.roads, 700);
+  for (let i = 0; i < lamps.length; i += 4) {
+    const [x, y, z, power] = lamps.slice(i, i + 4) as Lamp;
+    const phase = (abs(x + z + center.x + center.z) * 0.137) % 1;
+    glows.add('lamp', [x, y, z], power, 1, phase);
+    // Only the great lights had mirrors that turned.
+    if (power > 0.9) for (const half of [0, 0.5]) glows.add('beam', [x, y, z], 1500 * power, 0.8, (phase + half) % 1);
+  }
+  chimneys.sort((a, b) => hypot(a[0], a[2]) - hypot(b[0], b[2]));
+  for (const at of chimneys.slice(0, 44)) {
+    const puffs = 5;
+    for (let i = 0; i < puffs; i++) glows.add('smoke', at, 2.1, 0.34, (i / puffs + abs(at[0] + center.x) * 0.31) % 1);
   }
   return {
     blocks: batches
       .map((tiers, i) => ({ near: i < 4, data: Masonry.pack(tiers) }))
       .filter(({ data }) => data.positions.length),
     windows: Masonry.pack([windows]),
-    lamps: new Float32Array(lamps),
+    lamps: new Float32Array(lamps.concat(quayLamps)),
+    life: cast.pack(),
+    glows: glows.pack(),
   };
 }

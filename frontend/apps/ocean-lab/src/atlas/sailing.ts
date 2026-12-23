@@ -353,7 +353,7 @@ export async function sail(
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const place = coordinates(start.pos);
   ocean.setSeaPlace(place.lat, place.lon);
-  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment);
+  const coast = createCoastline(scene, ocean, origin, (text) => ui.fail(text), environment, quality);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
@@ -1433,7 +1433,7 @@ export async function sail(
       ocean.resetWakes();
       buoyancy.reset();
     }
-    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase));
+    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase, reducedMotion ? 0 : timeSec));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
     encounter?.advance(utc);
