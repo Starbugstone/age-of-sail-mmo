@@ -23,12 +23,18 @@
   stroke-linecap: round;
   fill: none;
 }
-.sailing.compact .orders button,
-.sailing.compact .berth button,
-.sailing.compact .tools :where(.location, .map, .course, .away, .conditions:not(.collapsed)) button,
-.sailing.compact .atlas :is(.directory, header, .chart aside) button:where(:not(.hunt-link)),
+/* The shared phone look (buttons, then the sheet further down) weighs one class. It beats a screen's
+   plain element rules and gives way to any screen that names its own window or button. Keep the
+   exceptions inside :where(): a heavier rule here makes every such screen fight back. */
+.sailing.compact .orders button:where(:not(.pin-toggle)),
+.sailing.compact .berth button:where(:not(.pin-toggle)),
+.sailing.compact
+  .tools
+  :where(.location, .map, .course, .away, .conditions:not(.collapsed))
+  button:where(:not(.pin-toggle)),
 .sailing.compact .shore .close,
-.sailing.compact dialog:not(.book) > header > button {
+.sailing.compact :where(.atlas :is(.directory, header, .chart aside)) button:where(:not(.pin-toggle)),
+.compact dialog:where(:not(.book)) > header > button {
   background: var(--m-raised);
   color: var(--m-text);
   border: 1px solid var(--m-line);
@@ -36,7 +42,7 @@
   min-height: 44px;
   font-weight: 550;
 }
-.sailing.compact .orders button:is(:first-child, :last-child) {
+.sailing.compact .orders button:is(:first-child, :last-child):where(:not(.pin-toggle)) {
   color: var(--m-title);
   background: var(--m-raised);
 }
@@ -52,8 +58,8 @@
 .sailing.compact .orders button:is(:active, [aria-pressed='true']),
 .sailing.compact .quick-action:not(:disabled),
 .sailing.compact .tools .quay-actions button:first-child,
-.sailing.compact .tools .map button,
-.sailing.compact .atlas .directory button[aria-pressed='true'],
+.sailing.compact .tools .map button:where(:not(.pin-toggle)),
+.sailing.compact .atlas .directory button[aria-pressed='true']:where(:not(.pin-toggle)),
 .sailing.compact .atlas .directory .plot,
 .sailing.compact .conditions dialog form > button,
 .sailing.compact .quay footer nav .aboard {
@@ -314,23 +320,23 @@
 
 /* A readable sheet with a persistent way back. Limit this to native game dialogs,
    leaving specialised controls such as the order ticket to the trade desk. */
-.sailing.compact dialog:not(.book) {
+.compact dialog:where(:not(.book)) {
   box-sizing: border-box;
-  width: min(var(--sheet-width, 37rem), var(--safe-width) - 16px);
+  width: min(37rem, var(--safe-width) - 16px);
   max-width: calc(var(--safe-width) - 16px);
   max-height: calc(var(--safe-height) - 16px);
   overscroll-behavior: contain;
   color: var(--m-text);
   border-radius: 16px;
-  background: var(--sheet, var(--m-panel));
+  background: var(--m-panel);
   border: 1px solid var(--m-line);
   box-shadow: var(--sea-shadow);
   scrollbar-color: #a98a55 transparent;
 }
-.sailing.compact dialog:not(.book) :is(header, footer) {
+.compact dialog:where(:not(.book)) :is(header, footer) {
   gap: 8px;
 }
-.sailing.compact dialog:not(.book) h2 {
+.compact dialog:where(:not(.book)) h2 {
   color: var(--m-title);
   font: 600 clamp(20px, 5.7vw, 26px)/1.2 var(--m-serif);
 }
@@ -391,8 +397,6 @@
 }
 .sailing.compact dialog[aria-labelledby='hold-heading'] header kbd {
   display: none;
-}
-.sailing.compact .cargo {
 }
 
 .sailing.compact .atlas.full {
@@ -625,6 +629,7 @@
 }
 
 .sailing.compact .shore dialog:is(.yard, .tavern) {
+  width: min(37rem, var(--safe-width) - 16px);
   font-size: 15px;
   line-height: 1.48;
   scroll-padding-top: 60px;
@@ -710,7 +715,7 @@
   min-height: 0;
   margin-top: 6px;
 }
-.sailing.compact .atlas[data-page] > .directory nav button {
+.sailing.compact .atlas[data-page] > .directory nav button:where(:not(.pin-toggle)) {
   padding: 10px 12px;
 }
 .sailing.compact .atlas[data-page] > .directory nav small {
@@ -883,26 +888,18 @@
   font: 600 13px/1.2 var(--m-serif);
 }
 /* The pin beside a town's name keeps its own quiet look among the brass orders. */
-.sailing.compact.compact.compact.compact button.pin-toggle:not(.large, .trade-desk .bill *, .trade-desk .finder *) {
+.sailing.compact .pin-toggle:where(:not(.large, .trade-desk .bill *, .trade-desk .finder *)) {
   width: 28px;
   height: 28px;
-  min-width: 0;
   min-height: 0;
-  padding: 0;
-  border: 1px solid var(--edge);
   border-radius: 6px;
-  background: none;
-  color: var(--rest);
-  box-shadow: none;
-}
-.sailing.compact.compact.compact.compact button.pin-toggle[aria-pressed='true'] {
-  border-color: var(--on-face);
-  background: var(--on-face);
-  color: var(--on-ink);
 }
 .sailing.compact .atlas .directory .course-card {
   margin-bottom: 8px;
   border-radius: 8px;
+}
+.sailing.compact .atlas .directory .course-card button {
+  min-height: 44px;
 }
 .sailing.compact .atlas .directory .entry {
   margin-bottom: 4px;

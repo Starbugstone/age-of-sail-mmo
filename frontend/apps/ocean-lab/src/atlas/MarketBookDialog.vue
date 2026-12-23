@@ -127,7 +127,7 @@ onMounted(() => {
 </template>
 <style scoped>
 dialog {
-  width: min(48rem, var(--safe-width) - 1.5rem);
+  width: min(48rem, var(--safe-width) - 1rem);
 }
 .search {
   display: flex;

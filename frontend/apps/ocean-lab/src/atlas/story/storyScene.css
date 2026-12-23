@@ -3,7 +3,7 @@
   --wax: #8c2716;
   pointer-events: auto;
   box-sizing: border-box;
-  width: min(62rem, var(--safe-width, 100dvw) - 1.5rem);
+  width: min(62rem, var(--safe-width, 100dvw) - 1rem);
   max-width: none;
   max-height: min(46rem, var(--safe-height, 100dvh) - 1.5rem);
   padding: 1.4rem;
@@ -31,7 +31,7 @@
   animation: open 0.4s cubic-bezier(0.2, 0.9, 0.3, 1) backwards;
 }
 .scene.sighted {
-  width: min(44rem, var(--safe-width, 100dvw) - 1.5rem);
+  width: min(44rem, var(--safe-width, 100dvw) - 1rem);
 }
 .scene::backdrop {
   background: #04131f99;

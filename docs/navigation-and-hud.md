@@ -109,6 +109,8 @@ On phones, **Chart** and **Menu** sit beside the current objective. A pennant ma
 
 On arrival the HUD puts docking, fishing or rescue actions first. The mark and its clear button remain in **Menu**. During a pursuit on a short portrait screen, swipe the hull readings to see the rest of the report. The countdown and orders stay in place as you scroll.
 
+The shared phone look for buttons and windows is in [`mobileProposal.css`](../frontend/apps/ocean-lab/src/atlas/mobileProposal.css). Its window and chart rules carry little selector weight, so a screen that names its own window or button keeps its own look without `!important` or repeated class names. Put new exceptions inside `:where()`, which adds no weight.
+
 The [safe area](../frontend/apps/ocean-lab/src/safeArea.css) applies to controls and dialogs while the sea fills the screen. Some Android custom tabs report zero bottom inset when the system navigation buttons overlap the page. Android reserves the larger of 56 CSS pixels and the reported bottom inset. Browsers that already exclude the bar can show extra sea below the helm. The [compact layout](../frontend/apps/ocean-lab/src/mobileHud.css) starts at widths up to 720 CSS pixels and also covers landscape windows up to 1000 × 500.
 
 The [sailing camera](../frontend/apps/ocean-lab/src/cameraRig.ts) uses the space reserved for the closed instruments and helm. A resize observer measures that space on layout changes. The default opening view pulls back enough to see the coast above the sails. An explicit zoom takes precedence, and opening the instruments or rotating the phone preserves the chosen zoom. [Mediterranean phone journeys](../frontend/e2e/journeys-instruments.spec.ts) exercise touch input, viewport changes and menu focus.
