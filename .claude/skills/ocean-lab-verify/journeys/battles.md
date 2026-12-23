@@ -37,6 +37,11 @@ default `aos-kraken-load` and `aos-kraken-trial` alone. The duel's project is al
 look for it in `docker ps -a` and `docker volume ls` first, and leave another checkout's alone. The scripts
 stop their containers and keep them. Remove your own with `docker compose -p <project> down`.
 
+`journey` reloads one captain in the fight, who must be back within the 50 s lease or the server withdraws
+the ship. On 2026-12-23, with two software-rendered browsers at load 17, the reload took 100 s, so the run ended on
+`"withdrawn"` instead of `"fighting"`. Compare the `movement/leave` and `movement/join` times in
+`docker logs <project>-php-1` before calling that a bug.
+
 Two Kraken are always at sea, so **M** shows a mark for each and the sign in the chart's header
 (`.hunt-link`) goes from one to the other. This is the shared sea only: a solo voyage has no hunt.
 

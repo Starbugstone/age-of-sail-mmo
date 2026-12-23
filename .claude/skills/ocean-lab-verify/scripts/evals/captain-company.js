@@ -46,7 +46,8 @@ out.story.changes = [...id('story-changes').children].map(flat);
 scene.querySelector('.shut').click();
 
 (await until('the tavern', () => id('port-tavern'))).click();
-const table = await until('an officer in the tavern', () => id('tavern-officers'));
+// The captain walks there first, at most 0.35 s of the way per frame.
+const table = await until('an officer in the tavern', () => id('tavern-officers'), 240);
 out.tavern = [...table.querySelectorAll('strong')].map((e) => e.textContent);
 button(table, 'Hear the terms').click();
 const book = await until('the wardroom', () => id('captain-log')?.open && id('captain-log'));
