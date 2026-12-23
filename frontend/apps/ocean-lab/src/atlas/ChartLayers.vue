@@ -43,6 +43,8 @@ const set = (key: keyof Layers, event: Event) =>
       ><input type="checkbox" :checked="layers.sights" @change="set('sights', $event)" /> Lights and landmarks
       <small>zoom in</small></label
     >
+    <label><input type="checkbox" :checked="layers.ships" @change="set('ships', $event)" /> Ships in sight</label>
+    <label><input type="checkbox" :checked="layers.goal" @change="set('goal', $event)" /> Your goal</label>
     <label><input type="checkbox" :checked="layers.villages" @change="set('villages', $event)" /> Villages only</label>
     <label
       ><input type="checkbox" :checked="layers.sites" @change="set('sites', $event)" /> Shore sites
@@ -63,10 +65,9 @@ const set = (key: keyof Layers, event: Event) =>
   max-height: calc(100% - 5em);
   overflow: auto;
   padding: 0.6em 0.8em 0.8em;
-  border: 1px solid #d5b275;
-  border-radius: 0.5em;
-  background: #10212bf5;
-  box-shadow: 0 6px 24px #0b1c26aa;
+  border-radius: 8px;
+  background: var(--m-panel);
+  box-shadow: var(--m-frame);
 }
 header {
   display: flex;
@@ -74,10 +75,8 @@ header {
   justify-content: space-between;
 }
 strong {
-  font:
-    600 1.1em Georgia,
-    serif;
-  color: #ffda98;
+  font: 600 1.1em var(--m-serif);
+  color: var(--m-title);
 }
 label {
   display: flex;
@@ -91,12 +90,12 @@ input {
   width: 1.15em;
   height: 1.15em;
   margin: 0;
-  accent-color: #ffdf9e;
+  accent-color: #eec475;
 }
 small,
 .key {
   font-size: 0.84em;
-  color: #d9c9a3;
+  color: var(--m-dim);
 }
 .key {
   display: inline-flex;
@@ -146,16 +145,16 @@ small,
 button {
   min-height: 34px;
   padding: 0.2em 0.6em;
-  border: 1px solid #ac925e;
-  border-radius: 0.28em;
-  background: #233843;
-  color: #ffe4ae;
+  border: 1px solid var(--m-brass);
+  border-radius: 6px;
+  background: var(--m-raised);
+  color: var(--m-title);
   font: inherit;
   cursor: pointer;
 }
 button:is(:hover, :focus-visible) {
-  background: #ffda98;
-  color: #112630;
+  background: var(--m-gold);
+  color: var(--m-ink);
 }
 header button {
   width: 34px;
