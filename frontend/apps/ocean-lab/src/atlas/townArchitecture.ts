@@ -1,3 +1,4 @@
+import { coat } from './facadePaint';
 import { tau, type Masonry } from '../port/masonry';
 import { occlusion, type Palette } from './townStyles';
 
@@ -157,7 +158,15 @@ export function flag(m: Masonry, x: number, y: number, z: number, scale: number,
       [0.15, 0.9, color],
       [0.9, 1, 0xf4cb6c],
     ] as const)
-      m.face(tint, point(high, a), point(high, b), point(low, b), point(low, a));
+      m.bays(
+        tint,
+        point(high, a),
+        point(high, b),
+        point(low, b),
+        point(low, a),
+        [a * 0.79 * scale, high, b * 0.79 * scale, low],
+        coat.bunting,
+      );
   }
   m.turn(
     0xefbb51,

@@ -10,14 +10,7 @@
     "banner": "#a54729",
     "tiles": "#b98352",
     "copper": "#b8483a",
-    "plaster": [
-      "#e6c083",
-      "#f0d49c",
-      "#d8a060",
-      "#f3e3bd",
-      "#dd9168",
-      "#c97a58"
-    ]
+    "plaster": ["#e6c083", "#f0d49c", "#d8a060", "#f3e3bd", "#dd9168", "#c97a58"]
   },
   "form": {
     "storeys": 3.2,
@@ -38,20 +31,21 @@
       "kind": "cathedral",
       "name": "Cathedral of Palermo",
       "at": [150, 190],
-      "size": 1.05,
+      "size": 1.35,
       "wall": "#e2b870",
       "trim": "#f0d59c",
       "domes": 1,
       "count": 2,
-      "high": 48,
-      "tower": "noble"
+      "high": 62,
+      "tower": "noble",
+      "crag": 10
     },
     {
       "kind": "domes",
       "name": "San Cataldo",
       "at": [-150, 90],
       "count": 3,
-      "size": 1.1,
+      "size": 1.5,
       "wall": "#e4c184",
       "roof": "#c2453a"
     },
@@ -59,22 +53,22 @@
       "kind": "palace",
       "name": "Palace of the Normans",
       "at": [-120, 320],
-      "size": 1.1,
-      "crag": 10,
+      "size": 1.3,
+      "crag": 26,
       "wall": "#dcb06c",
       "count": 2,
       "tower": "noble",
-      "high": 34
+      "high": 44
     },
     {
       "kind": "church",
       "name": "La Martorana",
       "at": [60, 300],
-      "size": 0.8,
+      "size": 1,
       "wall": "#ecca8d",
       "roof": "#c2453a",
       "count": 1,
-      "high": 40,
+      "high": 54,
       "tower": "baroque"
     },
     {

@@ -25,6 +25,58 @@ The first version worked out the shade of every sail, mast and shroud in each pi
 
 Two later commits drop shader terms that change nothing visible: light through cloth on the hull, and highlights on canvas. With the first of them, the ship alone at 1920 × 1080 on Intel fell from 5.72–6.01 ms to 5.42–5.55 ms, against 4.68–4.94 ms for the old ship. The second was not timed, and neither has been timed in the full game. These are short windows on one machine and do not prove sustained play or phone performance.
 
+## From input to the first changed frame on 23 December 2026
+
+Production builds of `6aa9f6f0` with only the timing hook added (before) and `bb65e38a` (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High, one page after the other in one browser. The time runs from the event's own time stamp to the first frame that shows the order: the blade, the canvas, the view or the open window. Median of six inputs, four for windows and two for docking. The phone is an emulated 390 × 844 touch screen on the same computer. Other work was running on the machine.
+
+| Order                                   | Desktop before | Desktop after | Phone before | Phone after |
+| --------------------------------------- | -------------: | ------------: | -----------: | ----------: |
+| Helm: the rudder moves                  |          26 ms |         14 ms |       115 ms |      118 ms |
+| Sail: the canvas moves                  |          21 ms |         26 ms |        55 ms |       67 ms |
+| Sail: the reading changes               |         139 ms |         23 ms |       176 ms |       49 ms |
+| Drag: the view turns                    |          36 ms |         41 ms |        26 ms |       32 ms |
+| Drag: the view has made 90% of the turn |        1256 ms |        121 ms |      1234 ms |      112 ms |
+| Wheel: the view comes closer            |          29 ms |         27 ms |            – |           – |
+| Market opens                            |         106 ms |         26 ms |       139 ms |       86 ms |
+| Chart opens                             |         281 ms |        269 ms |       141 ms |      176 ms |
+| Chart closes                            |          31 ms |         32 ms |        16 ms |       33 ms |
+| Dock: first answer                      |         133 ms |         97 ms |       145 ms |      146 ms |
+
+On the desktop the rudder went from the fourth frame after the key to the first. On the phone it was already the first frame. Differences of 10 ms or so are within what this busy machine does by itself. The chart still opens over the 100 ms target, and docking does on the phone. The longest pause of the page is 245 ms for the chart, 423 ms for the market on the phone and 220 ms on the desktop.
+
+## Taps and seconds round the main loops on 23 December 2026
+
+Production builds of `6aa9f6f0` (before) and `bb65e38a` with [orders in one tap](navigation-and-hud.md) (after), headless Edge on the Windows workstation, i7-10750H, GeForce RTX 2060, preset High. A script plays each loop with real clicks or touches and counts them. The time runs from the first tap until the next screen can be used. Other work was running on the machine, so differences under half a second mean nothing.
+
+| Loop                                          | Desktop before | Desktop after | Phone before  | Phone after   |
+| --------------------------------------------- | -------------- | ------------- | ------------- | ------------- |
+| On foot at the quay to the market open        | 1 tap, 5.5 s   | 2 taps, 0.6 s | 1 tap, 5.4 s  | 2 taps, 0.7 s |
+| At the quay by ship to the market open        | 2 taps, 6.0 s  | 1 tap, 0.4 s  | 2 taps, 5.6 s | 1 tap, 0.2 s  |
+| That market back to sea                       | 3 taps, 5.8 s  | 2 taps, 0.7 s | 3 taps, 5.6 s | 2 taps, 0.6 s |
+| The market in town back to sea                | 3 taps, 5.8 s  | 4 taps, 0.9 s | 3 taps, 5.7 s | 4 taps, 0.9 s |
+| 10 kn under full sail to on foot in Venice    | 3 taps, 13.5 s | 1 tap, 13.7 s | 3 taps, 13.5 s | 1 tap, 13.9 s |
+| 10 kn under full sail to nets out on a bank   | 4 taps, 13.5 s | 1 tap, 13.3 s | 4 taps, 13.5 s | 1 tap, 13.2 s |
+| Dock button to on foot in Venice, second pair | 1 tap, 2.4 s   | 1 tap, 2.0 s  | 1 tap, 1.7 s  | 1 tap, 1.8 s  |
+
+Stopping takes as long as it did because the ship loses her way under the same rules. In town the second tap, on **Go straight there**, is optional: the walk is still there. These builds came before the [quay built in slices](client.md#loading), which shortens the pause on going ashore.
+
+## Painted houses and living quays on 23 December 2026
+
+Production demo builds of `6aa9f6f0` (before) and `9300d2af` (after), headless Edge on the same workstation, DPR 1. The two builds were loaded in turn, twice each, with 6 seconds measured after a 12-second warm-up. Each figure is the mean of the two p50 values. Low draws 853 × 480 pixels in a 1280 × 720 window; the others draw 1920 × 1080.
+
+| GPU, preset | Scene | GPU ms before | GPU ms after | CPU ms before | CPU ms after | Triangles before | Triangles after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Intel UHD, Low | Venice, at rest | 9.34 | 9.66 | 4.9 | 5.0 | 470k | 485k |
+| Intel UHD, Low | under sail | 9.33 | 9.88 | 4.6 | 5.4 | 425k | 437k |
+| Intel UHD, Medium | Venice, at rest | 34.27 | 34.96 | 5.7 | 5.6 | 658k | 700k |
+| Intel UHD, Medium | under sail | 36.36 | 38.31 | 5.8 | 6.8 | 605k | 644k |
+| RTX 2060, High | Venice, at rest | 2.92 | 3.31 | 6.8 | 8.2 | 1,126k | 1,195k |
+| RTX 2060, High | under sail | 3.68 | 3.74 | 7.5 | 7.1 | 1,072k | 1,135k |
+
+Other work shared the machine. CPU time moved by up to 1.6 ms between two runs of the same build, so the CPU columns settle nothing. The budget for the change was 0.7 ms of GPU time on the RTX, 0.3 ms on Medium and nothing on Low: the RTX is inside it, Medium and Low are not.
+
+At dusk, `bfe8723c`, the same work before its last trim of triangles, took 44.49 ms at Venice against 42.71 on Medium and 3.69 against 3.61 on High.
+
 ## Wild coasts on 23 December 2026
 
 Development servers of `6aa9f6f0` (before) and `d3e20143` with the [carved and painted coast](mediterranean.md#geography-and-provenance) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4 and RTX the GeForce RTX 2060. The ship sails along the Amalfi cliffs from the same saved position. Values are the GPU p50 of single loads of 3.5 to 50 seconds. Other agents were using the machine.

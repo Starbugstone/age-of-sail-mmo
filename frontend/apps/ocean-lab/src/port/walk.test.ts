@@ -45,6 +45,16 @@ describe('quayside controls', () => {
     expect(walk.speed).toBe(0);
     expect(walk.p).toEqual(end);
   });
+  it('goes straight to the counter when asked, and only on the way to one', () => {
+    const market = stops.find((stop) => stop.id === 'market')!;
+    const walk = new Walk(null);
+    expect(walk.arrive()).toBeUndefined();
+    walk.walkTo(market, market);
+    walk.step(1 / 60, 0);
+    expect(walk.arrive()?.id).toBe('market');
+    expect(walk.route).toHaveLength(0);
+    expect(walk.arrive()).toBeUndefined();
+  });
   it('uses the entire distance across waypoints for a slow animation frame', () => {
     const walk = new Walk(null);
     walk.route = [
