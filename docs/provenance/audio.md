@@ -111,6 +111,19 @@ Rain on deck, crickets on a warm night, church bells and far dogs. The licence w
 | `dog-2.mp3` | 119.2–121.9 | as `dog-1.mp3` | 2.7 s | -27.4 LUFS |
 | `dog-3.mp3` | 129.7–132.0 | as `dog-1.mp3` | 2.3 s | -27.4 LUFS |
 
+The engine was rendered offline on 2026-12-23 at full volume through 126 seconds of changing conditions. Nobody has judged the mix by ear.
+
+| Passage | Loudness | Highest peak |
+| --- | ---: | ---: |
+| Light air, running | -28.9 LUFS | -9.7 dBFS |
+| Breeze, beating | -23.6 LUFS | -6.3 dBFS |
+| Storm with rain and a strike 1.2 km off | -18.1 LUFS | -3.8 dBFS |
+| Coming up to a town by day | -25.1 LUFS | -6.7 dBFS |
+| At rest off a town on a July night | -23.7 LUFS | -5.8 dBFS |
+| Whale and dolphins alongside | -27.1 LUFS | -6.9 dBFS |
+
+No sample step stood more than 14 times above the sound within 10 ms of it, which is how a click would show. The thunder began 3.5 s after its flash.
+
 The breath of a whale or a dolphin is synthesised from filtered noise. No recording of a blow was looked for.
 
 ## Ground tackle
