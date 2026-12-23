@@ -63,6 +63,9 @@ import { bestUpwindAngle, polarNoGoHalfAngle, TackPlanner } from '../autopilot';
 import { loadMultiplayer } from '../mode';
 import { passNews } from './captainLog/serverLog';
 import type { NameplateFilter } from '../multiplayer/nameplates';
+import type { Marked, SeaMark } from './story/seaMark';
+import { turnOut } from './story/turnOut';
+import { twice } from './later';
 import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
 import limits from '@shared/data/sailing/navigation.json';
 import movement from '@shared/data/sailing/movement.json';
@@ -217,6 +220,8 @@ interface Callbacks {
   covered(): boolean;
   /** What the captain has open that the camera may turn to: the quay alongside, a ship's card. */
   looking?(): { quay?: Vec2; ship?: number };
+  /** Where a story waits on the water. */
+  storyMark?(): Marked | undefined;
   /** The player hid the HUD: keep the sea clear of navigation aids too. */
   hidden(): boolean;
   fail(message: string): void;
@@ -543,6 +548,14 @@ export async function sail(
   };
   ocean.addWakeSource(wake);
   const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
+  let seaMark: SeaMark | undefined;
+  let seal: Promise<void> | undefined;
+  /** The seal loads with the first story that waits at sea. */
+  const loadSeal = async () => {
+    const { SeaMark } = await twice(() => import('./story/seaMark'));
+    if (!listeners.signal.aborted) seaMark = new SeaMark(scene, canvas);
+  };
+  let dress = '';
   const portNames = new PortNameplates(scene, canvas, ui.placeNote);
   // Leave the compass and the warning line clear in both fleet layers,
   // including a wrapped status on short phones. No per-frame layout reads.
@@ -1383,6 +1396,7 @@ export async function sail(
     const dtSec = practice?.paused() ? 0 : frameSec;
     if (!joined || (!online && ui.covered() && !walking) || document.hidden) {
       waypoint.project(false);
+      seaMark?.hide();
       portNames.hide();
       return;
     }
@@ -1720,7 +1734,13 @@ export async function sail(
     waypoint.project(showMarks);
     if (showMarks && live && ready && terrainReady && ui.atHelm()) {
       portNames.project(m.pos, origin, environment.isDark, reducedMotion);
-    } else portNames.hide();
+      const mark = ui.storyMark?.();
+      if (mark) seal ??= loadSeal().catch(() => undefined);
+      seaMark?.project(mark, m.pos, origin);
+    } else {
+      portNames.hide();
+      seaMark?.hide();
+    }
     if (now - lastSave > 10000) {
       save();
       lastSave = now;
@@ -1959,6 +1979,12 @@ export async function sail(
       outfit = look;
       skipper = resolveLook(look);
     },
+    /** What the captain hangs on the ship, by its codes (story/dress.ts). */
+    turnOut(code: string) {
+      dress = code;
+      void turnOut(ship, code, () => !listeners.signal.aborted && dress === code);
+    },
+    clearWater: (x: number, z: number, roomM: number) => inChart(x, z) && world.signedDistance(x, z) <= -roomM,
     visit(port?: string) {
       dockedTown = port;
       streets = port ? districtFor(port) : undefined;
@@ -2042,6 +2068,7 @@ export async function sail(
       delete (window as unknown as { __maestrale?: unknown }).__maestrale;
       waypoint.dispose();
       portNames.dispose();
+      seaMark?.dispose();
       capture?.dispose();
       engine.stopRenderLoop();
       coast.dispose();

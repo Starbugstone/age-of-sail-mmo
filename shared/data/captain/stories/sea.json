@@ -1,0 +1,1129 @@
+{
+  "encounters": [
+    {
+      "id": "drifting-boat",
+      "at": "sea",
+      "pool": true,
+      "title": "Five Oars and No Sail",
+      "who": "A boat lying low in the water",
+      "art": "drifting-boat",
+      "when": {
+        "offM": [4000, 400000]
+      },
+      "text": [
+        "A coral boat, mast gone, with five men and a girl of ten baling in turns. They have been out four days. The oldest greets you as if you had met by appointment.",
+        "The girl asks whether you are real. Your boatswain, who has been asked worse, says he believes so."
+      ],
+      "choices": [
+        {
+          "id": "aboard",
+          "label": "Take them aboard and tow the boat",
+          "stake": "Six more mouths and a slow tow. The crew will grumble until somebody sings.",
+          "pays": {
+            "hours": 3,
+            "goods": {
+              "grain": 4
+            }
+          },
+          "ends": [
+            {
+              "text": "You tow the boat home at the pace of a funeral. The girl steers for an hour and is better at it than two of your watch. Their harbour says little when you put them ashore, which in that harbour is a speech.",
+              "standing": 3,
+              "regard": {
+                "tone": "warm",
+                "words": "A coral fisher lifts his cap to you, and then so does everyone who can see him do it."
+              },
+              "then": {
+                "id": "coral-thanks",
+                "port": "here",
+                "afterH": 20
+              }
+            }
+          ]
+        },
+        {
+          "id": "supply",
+          "label": "Pass down food, a spare sail and a course",
+          "stake": "They keep their boat and you keep your day. They will still have thirty miles to row.",
+          "pays": {
+            "goods": {
+              "grain": 8
+            }
+          },
+          "ends": [
+            {
+              "share": 70,
+              "text": "They bend your old canvas on an oar and it draws. The old man takes the bearing, repeats it twice and corrects it by half a point. He is right.",
+              "then": {
+                "id": "coral-thanks",
+                "port": "here",
+                "afterH": 30
+              }
+            },
+            {
+              "share": 30,
+              "text": "They bend your old canvas on an oar and go off under it, small and upright. The wind backs at nightfall. You look for them at first light, and find only water with nothing to say.",
+              "knows": ["coral-boat-lost"]
+            }
+          ]
+        },
+        {
+          "id": "signal",
+          "label": "Hold your course and signal the next sail",
+          "stake": "It costs nothing. You will wonder about it on night watches.",
+          "ends": [
+            {
+              "text": "You hoist the signal and a tartane alters course towards it. By the time she is hull up you are hull down. Nobody aboard mentions it at supper, and it is a long supper.",
+              "standing": -3
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "coral-thanks",
+      "at": "quay",
+      "title": "A Debt Paid in Red",
+      "who": "The old coral fisher",
+      "art": "quay-figure",
+      "text": [
+        "The old man from the coral boat is mending a net he has plainly mended already. He has a twist of cloth for you, and inside it a branch of red coral as long as a finger.",
+        "“My niece says it was you,” he says. “She also says you are real. I told her we would see.”"
+      ],
+      "choices": [
+        {
+          "id": "accept",
+          "label": "Accept it",
+          "stake": "It is worth a month of his winter. He would be ashamed to have it refused.",
+          "ends": [
+            {
+              "text": "You accept. He is so relieved to be out of your debt that he buys you a cup of something and tells you which rocks to fear. It is better than the coral.",
+              "gives": {
+                "goods": {
+                  "coral": 1
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "for-the-girl",
+          "label": "Ask him to keep it for the girl who steered",
+          "stake": "You go away with nothing in your hand.",
+          "ends": [
+            {
+              "text": "He folds the cloth again, slowly. Next morning there is a small red hand painted on your sternpost, for luck. It is crooked. Nobody aboard will hear of having it moved.",
+              "standing": 2,
+              "ornament": "pennant-coral",
+              "regard": {
+                "tone": "warm",
+                "words": "The coral boats dip their yards as you come in. The girl steering the first one does not wave, because she is working."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wreck-shallows",
+      "at": "sea",
+      "pool": true,
+      "title": "The Patient Wreck",
+      "who": "A hull heeled over on a bar",
+      "art": "wreck",
+      "when": {
+        "offM": [2500, 60000]
+      },
+      "text": [
+        "A pinco lies on the bar with her back broken and her hatches still on. No boats, no flag, no bodies. Somebody left in good order and meant to come back.",
+        "The swell is working at her. Your carpenter gives her until dark."
+      ],
+      "choices": [
+        {
+          "id": "salvage",
+          "label": "Send the boat across now",
+          "stake": "What the sea takes tonight belongs to nobody. What you take this afternoon may belong to somebody.",
+          "pays": {
+            "hours": 2
+          },
+          "ends": [
+            {
+              "share": 65,
+              "text": "The boat comes back with sound timber, a kettle and a wet cat. An hour later the wreck sighs and lies down. The cat is not grateful.",
+              "gives": {
+                "goods": {
+                  "timber": 4
+                }
+              },
+              "knows": ["wreck-salvaged"],
+              "then": {
+                "id": "wreck-owner",
+                "port": "here",
+                "afterH": 24
+              }
+            },
+            {
+              "share": 35,
+              "text": "A sea breaks across the bar and the boat comes back on its side, with everybody and nothing else. You spend the rest of the day drying men and explaining your judgement to them.",
+              "knows": ["wreck-salvaged"]
+            }
+          ]
+        },
+        {
+          "id": "carpenter",
+          "label": "Let your carpenter shore her up and float her",
+          "stake": "A long wet afternoon under a hull that may settle.",
+          "needs": {
+            "officer": "carpenter"
+          },
+          "pays": {
+            "hours": 4,
+            "goods": {
+              "timber": 2
+            }
+          },
+          "ends": [
+            {
+              "text": "The carpenter talks to her all afternoon in a low voice, like a midwife. At high water she lifts, sulking. You bring her in on a long warp, and the whole harbour comes down to look at a ship that had already been prayed for.",
+              "standing": 5,
+              "regard": {
+                "tone": "warm",
+                "words": "Three shipwrights ask, separately and in confidence, how much you pay your carpenter."
+              }
+            }
+          ]
+        },
+        {
+          "id": "buoy",
+          "label": "Moor a cask on the bar to mark her",
+          "stake": "A lost cask and an hour of cold hands. The next ship will never know who to thank.",
+          "pays": {
+            "hours": 1,
+            "goods": {
+              "timber": 1
+            }
+          },
+          "ends": [
+            {
+              "text": "You anchor a painted cask to seaward, with a rag on a pole. It looks like a hat somebody has dropped. Two days later a pilot will stand up in his boat, see it, and put his helm over.",
+              "standing": 4,
+              "then": {
+                "id": "buoy-pilot",
+                "port": "here",
+                "afterH": 48
+              }
+            }
+          ]
+        },
+        {
+          "id": "pass",
+          "label": "Note the bearing and stand on",
+          "stake": "You lose nothing. By nightfall it will be too late to change your mind.",
+          "ends": [
+            {
+              "text": "You write down the bearing and the hour. The log looks tidy. At sunset she goes, and you hear it, a long way off, like a door being closed by someone polite."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "wreck-owner",
+      "at": "quay",
+      "title": "Whose Timber",
+      "who": "A man counting planks",
+      "art": "quay-figure",
+      "text": [
+        "A man in a good coat gone at the elbows is looking at the timber on your deck. He knows each plank by its knots. The pinco was his, and so was the debt on her.",
+        "He does not accuse you of anything. He asks, politely, after the cat."
+      ],
+      "choices": [
+        {
+          "id": "return",
+          "label": "Give the timber back",
+          "stake": "The law of the sea is on your side. So is everybody watching, for the moment.",
+          "pays": {
+            "goods": {
+              "timber": 4
+            }
+          },
+          "ends": [
+            {
+              "text": "He signs for it, though you did not ask him to. In the spring there is a new boat on that slip, rather small, with a cat on the foredeck that pretends not to know you.",
+              "standing": 4,
+              "regard": {
+                "tone": "warm",
+                "words": "The shipwrights here have a word for you. It means something like straight-grained."
+              }
+            }
+          ]
+        },
+        {
+          "id": "keep",
+          "label": "Keep it, and tell him the law",
+          "stake": "The law will hold. This quay has a longer memory than the law.",
+          "ends": [
+            {
+              "text": "You are correct on every point. He thanks you for explaining it. The quay goes back to its work in a way that leaves a clear space round you.",
+              "regard": {
+                "tone": "cold",
+                "words": "The rope-walkers stop talking as you pass, and begin again when you have gone."
+              }
+            }
+          ]
+        },
+        {
+          "id": "cat",
+          "label": "Offer him the cat",
+          "stake": "He may laugh. He may not.",
+          "ends": [
+            {
+              "share": 60,
+              "text": "He looks at you, then at the cat, and laughs until he has to sit on a bollard. “She was the only one aboard who saw it coming,” he says. He takes the cat and leaves you the timber.",
+              "standing": 1
+            },
+            {
+              "share": 40,
+              "text": "The cat has opinions and goes below. The man nods as though this were one more thing the sea had decided, and walks away with his hands behind him."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "buoy-pilot",
+      "at": "quay",
+      "title": "The Man Who Saw the Hat",
+      "who": "A harbour pilot, in his best coat",
+      "art": "quay-figure",
+      "text": [
+        "“There is a cask on the bar,” says the pilot, “with a rag on it. I had forty people aboard and the sun in my eyes.” He turns his cap round once. “They tell me it is your cask.”",
+        "He has a lantern under his arm, old bronze, with glass the green of shallow water."
+      ],
+      "choices": [
+        {
+          "id": "lantern",
+          "label": "Take the lantern",
+          "stake": "It was his father’s. He has two sons and only one lantern.",
+          "ends": [
+            {
+              "text": "It burns green and very steady. Your people hang it aft and stand about looking at it, hands in their belts, like men who have never admired anything in their lives.",
+              "ornament": "lantern-green"
+            }
+          ]
+        },
+        {
+          "id": "keep-buoy",
+          "label": "Ask him to look after the buoy instead",
+          "stake": "He gives his word, and you get no lantern.",
+          "ends": [
+            {
+              "text": "He gives his word, which here is a legal instrument. The cask is painted every spring. In time the bar takes its name from it, and nobody remembers whose hat it was.",
+              "standing": 5,
+              "regard": {
+                "tone": "warm",
+                "words": "The pilots wave you in without a fee and will not discuss it."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "strange-net",
+      "at": "sea",
+      "pool": true,
+      "title": "Not a Fish",
+      "who": "A fishing smack with her net hung up",
+      "art": "bronze-hand",
+      "when": {
+        "coasts": [
+          "tyrrhenian",
+          "sicily",
+          "greece",
+          "anatolia",
+          "ifriqiya",
+          "italian-adriatic"
+        ],
+        "offM": [2500, 60000]
+      },
+      "text": [
+        "The smack has been hauling since noon and has caught, as far as anyone can tell, a man. He is bronze, and green, and there is only one hand of him above the rail, open, as if waiting to be given something.",
+        "The skipper wants it gone before dark. His brother wants to sell it for cannon. They would each like you to agree."
+      ],
+      "choices": [
+        {
+          "id": "buy",
+          "label": "Buy the hand and let the rest go",
+          "stake": "It is worth less than you will pay and more than they will ever know.",
+          "pays": {
+            "silverMinor": 600
+          },
+          "ends": [
+            {
+              "text": "They cut it free at the wrist with an apology. The hand sits in your cabin and holds your pens. Now and then you catch yourself about to shake it.",
+              "knows": ["bronze-hand"],
+              "then": {
+                "id": "scholar-hand",
+                "port": "gn-3172394"
+              }
+            }
+          ]
+        },
+        {
+          "id": "back",
+          "label": "Help them put him back",
+          "stake": "It means a heavy job for two crews, and nobody the richer.",
+          "pays": {
+            "hours": 2
+          },
+          "ends": [
+            {
+              "text": "Both crews lower him by the armpits, as gently as one lowers a grandfather into a chair. The bubbles go on for a long time. The skipper takes the bearings and then, looking at you, tears them up.",
+              "standing": 2,
+              "ornament": "emblem-hand"
+            }
+          ]
+        },
+        {
+          "id": "leave",
+          "label": "Tell the brothers it is their sea",
+          "stake": "You will not be there when they decide.",
+          "ends": [
+            {
+              "share": 50,
+              "text": "You leave them to it. Weeks later a gunner shows you a very fine small swivel, new cast, with an odd green shine in the metal, and asks why you have gone quiet."
+            },
+            {
+              "share": 50,
+              "text": "You leave them to it. When you look back both of them are sitting on the gunwale on either side of the hand, sharing a loaf, and the skipper has put his hat on it."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "scholar-hand",
+      "at": "quay",
+      "title": "The Canon of the Missing Man",
+      "who": "A canon with ink on his cuffs",
+      "art": "tavern",
+      "text": [
+        "Canon Ruoppolo of Naples has heard about the hand. He has been writing a book for thirty years about a man he has never seen, and he would like, very much, to hold his hand.",
+        "He holds it. He does not say anything for some time."
+      ],
+      "choices": [
+        {
+          "id": "give",
+          "label": "Leave the hand with him",
+          "stake": "Your pens will need somewhere else to live.",
+          "ends": [
+            {
+              "text": "Next year his book is printed. You are in the preface, spelt wrong, between a cardinal and a printer’s error. He sends the ship a carved lion’s head he says is of no scholarly interest whatever.",
+              "ornament": "figurehead-lion"
+            }
+          ]
+        },
+        {
+          "id": "sell",
+          "label": "Name a price",
+          "stake": "He will pay it. He should not.",
+          "ends": [
+            {
+              "text": "He pays, in small coin, from three different pockets, and asks whether you would mind his writing down where it was found. Then he carries it out under his cloak like a sleeping child.",
+              "gives": {
+                "silverMinor": 1600
+              },
+              "regard": {
+                "tone": "cold",
+                "words": "The booksellers of the port know to a coin what a canon has to live on. They serve you correctly."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "dark-light",
+      "at": "sea",
+      "pool": true,
+      "title": "A Light That Should Be Dark",
+      "who": "A light on an empty headland",
+      "art": "false-light",
+      "when": {
+        "night": true,
+        "offM": [2500, 60000]
+      },
+      "text": [
+        "The pilot book gives this headland no light. There is a light on it. It is small and low, and swings a little, as a lantern does on the horn of a cow.",
+        "Everybody aboard has heard the same story about lights like that. Nobody has ever met the man it happened to."
+      ],
+      "choices": [
+        {
+          "id": "ashore",
+          "label": "Send the boat in, lamps covered",
+          "stake": "Your people will be on a dark beach with somebody who wants ships to come closer.",
+          "pays": {
+            "hours": 1
+          },
+          "ends": [
+            {
+              "share": 60,
+              "text": "There is no cow. There is a boy with a lantern on a stick, walking up and down. His father went out on Tuesday and has never come home in the dark before. Your people stay until dawn and help him keep it lit.",
+              "standing": 2,
+              "then": {
+                "id": "light-father",
+                "port": "here",
+                "afterH": 18
+              }
+            },
+            {
+              "share": 40,
+              "text": "There is a cow. There are also three men behind a rock with boathooks, who had hoped for somebody smaller. Your boatswain confiscates the lantern and, after thought, the cow, and sets the cow loose a mile up the shore.",
+              "standing": 4,
+              "gives": {
+                "silverMinor": 300
+              }
+            }
+          ]
+        },
+        {
+          "id": "warn",
+          "label": "Stand off and burn a warning flare",
+          "stake": "If it is wreckers, you spoil their night. If it is anything else, you spoil somebody’s.",
+          "pays": {
+            "hours": 1
+          },
+          "ends": [
+            {
+              "text": "The flare goes up blue and the headland jumps out of the dark with its arms spread. The little light stops. After a moment it goes out. Two other ships bear away. You will never know which story it was.",
+              "standing": 3
+            }
+          ]
+        },
+        {
+          "id": "answer",
+          "label": "Answer it: raise and lower your own lamp",
+          "stake": "Whoever it is will know exactly where you are.",
+          "needs": {
+            "officer": "smuggler"
+          },
+          "ends": [
+            {
+              "text": "Your smuggler takes the lamp, sighs and gives three slow and two quick. The headland answers. “Lace,” the smuggler reports, “and somebody’s sister-in-law.” A skiff brings you a bottle for your manners, and the lace goes elsewhere.",
+              "gives": {
+                "goods": {
+                  "wine": 1
+                }
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "light-father",
+      "at": "quay",
+      "title": "Home by Wednesday",
+      "who": "A man and a boy with a lantern",
+      "art": "quay-figure",
+      "text": [
+        "The father was becalmed. He says it as though it were a fault of character. He saw the light at four in the morning, when he had stopped looking for one.",
+        "The boy has brought the lantern. He holds it out without letting go."
+      ],
+      "choices": [
+        {
+          "id": "refuse",
+          "label": "Tell him a headland needs its light",
+          "stake": "The lantern goes back up the hill.",
+          "ends": [
+            {
+              "text": "He nods, professionally. That autumn the pilot book has a new line for the headland: “Light, small, unofficial, reliable.” There is a drawing of a boy next to it that the printer swears he never set.",
+              "standing": 2,
+              "regard": {
+                "tone": "warm",
+                "words": "Somebody has told the children who you are. You are followed to the market at a respectful distance by nine of them."
+              }
+            }
+          ]
+        },
+        {
+          "id": "glass",
+          "label": "Buy them a proper glass for it",
+          "stake": "Good glass costs money. It will be seen for four miles.",
+          "pays": {
+            "silverMinor": 700
+          },
+          "ends": [
+            {
+              "text": "The glazier, told what it is for, charges you for the glass and not for the work. The first night it is lit, half the town walks out along the shore to look back at it. The glazier sends your ship its twin.",
+              "standing": 3,
+              "ornament": "lantern-white"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swimmer",
+      "at": "sea",
+      "pool": true,
+      "title": "The Swimmer",
+      "who": "Something moving in the water",
+      "art": "swimmer",
+      "when": {
+        "offM": [2500, 40000]
+      },
+      "text": [
+        "A man is swimming, quite steadily, away from everything. There is an iron ring on his ankle and the chain is wrapped round his waist so as not to waste his kick.",
+        "Astern of him, a long way off, a galley’s boat is quartering the sea like a dog in a field."
+      ],
+      "choices": [
+        {
+          "id": "hide",
+          "label": "Haul him in on the blind side",
+          "stake": "You will be stopping the king’s oars, or the sultan’s. The boat will ask, and you will have to look it in the eye.",
+          "pays": {
+            "standing": -4
+          },
+          "ends": [
+            {
+              "share": 75,
+              "text": "“A turtle,” says your boatswain to the officer in the boat. “Big one.” The officer looks at the wet deck, and at you, and at the hour. He has had a long day too. He writes down: turtle.",
+              "then": {
+                "id": "swimmer-word",
+                "port": "any",
+                "afterH": 40
+              }
+            },
+            {
+              "share": 25,
+              "text": "The officer looks at the wet deck and puts out his hand, and it costs you your ink-pot, your second-best spyglass and an hour of excellent lies. The swimmer sleeps through all of it.",
+              "then": {
+                "id": "swimmer-word",
+                "port": "any",
+                "afterH": 40
+              }
+            }
+          ]
+        },
+        {
+          "id": "plank",
+          "label": "Drop him a spar and a file, and sail on",
+          "stake": "You will have helped, and not seen anything. He is still six miles from land.",
+          "pays": {
+            "goods": {
+              "timber": 1
+            }
+          },
+          "ends": [
+            {
+              "share": 55,
+              "text": "The spar goes over the side by accident, with a file tied to it by a different accident. When you look back there is a small rasping sound on the water, and then there is not.",
+              "then": {
+                "id": "swimmer-word",
+                "port": "any",
+                "afterH": 60
+              }
+            },
+            {
+              "share": 45,
+              "text": "The spar goes over by accident. The galley’s boat turns towards the splash. You watch it for as long as you can bear, which is not quite long enough to be sure."
+            }
+          ]
+        },
+        {
+          "id": "point",
+          "label": "Signal the galley’s boat",
+          "stake": "It is the law on every coast of this sea. They pay for it, too.",
+          "ends": [
+            {
+              "text": "They haul him in. He does not shout. As the boat passes under your quarter he looks up at each of your people in turn, carefully, like a man learning a list. The officer tosses up a purse. It lies on the deck until dark.",
+              "gives": {
+                "silverMinor": 400
+              },
+              "standing": 3,
+              "knows": ["swimmer-taken"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "swimmer-word",
+      "at": "quay",
+      "title": "One Ring, No Chain",
+      "who": "A barber with a message",
+      "art": "tavern",
+      "text": [
+        "The barber finishes your left side and stops. “A man passed through,” he says. “He left this for a captain whose boatswain is a poor judge of turtles.”",
+        "It is an iron ring, filed through, and polished until it could be silver."
+      ],
+      "choices": [
+        {
+          "id": "hang",
+          "label": "Have it set over the ship’s bell",
+          "stake": "People will ask what it is.",
+          "ends": [
+            {
+              "text": "People ask what it is. Your crew tell them, each with a different ending. The barber finishes your right side and will not take the money. The ship has a new name on certain quays, and you may as well paint it up.",
+              "ornament": "name-turtle"
+            }
+          ]
+        },
+        {
+          "id": "pass-on",
+          "label": "Leave it with the barber for the next man",
+          "stake": "It is a good file-mark. Somebody could learn from it.",
+          "ends": [
+            {
+              "text": "The barber hangs it behind the bottles, where one customer in a hundred will look at it for slightly too long. Those ones, he says, he does not charge either.",
+              "standing": -1,
+              "regard": {
+                "tone": "warm",
+                "words": "The barber raises his razor to you across the square. From him this is a compliment."
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "polite-corsair",
+      "at": "sea",
+      "pool": true,
+      "title": "A Civil Question",
+      "who": "A lean xebec under a flag of truce",
+      "art": "xebec",
+      "when": {
+        "offM": [6000, 400000]
+      },
+      "text": [
+        "She could have had the wind of you an hour ago and chose not to. Her captain comes across alone in a skiff, a small tidy woman in a man’s coat, and asks whether you can spare any oil or wine for wounds.",
+        "“I would pay,” she says, “but you would only worry about where it came from.”"
+      ],
+      "choices": [
+        {
+          "id": "give",
+          "label": "Give what she asks",
+          "stake": "The convoys would call it feeding wolves.",
+          "pays": {
+            "goods": {
+              "olive-oil": 3,
+              "wine": 2
+            },
+            "standing": -3
+          },
+          "ends": [
+            {
+              "text": "She counts the casks, writes you a receipt in a beautiful hand, and signs it with a name that has a price on it in four harbours. “I pay on Fridays,” she says.",
+              "then": {
+                "id": "corsair-friday",
+                "port": "any",
+                "afterH": 60
+              }
+            }
+          ]
+        },
+        {
+          "id": "surgeon",
+          "label": "Send your surgeon across",
+          "stake": "It costs hours alongside an armed stranger. The surgeon seems keen.",
+          "needs": {
+            "officer": "surgeon"
+          },
+          "pays": {
+            "hours": 3
+          },
+          "ends": [
+            {
+              "text": "The surgeon comes back after dark, sleeves rolled up, humming. Nine men, none lost. “Very clean ship,” says the surgeon. “Dreadful coffee.” The xebec shows a lamp to you until you are out of sight.",
+              "then": {
+                "id": "corsair-friday",
+                "port": "any",
+                "afterH": 40
+              }
+            }
+          ]
+        },
+        {
+          "id": "decline",
+          "label": "Decline, with your matches lit",
+          "stake": "She came under truce and will leave under it. She will also remember it.",
+          "ends": [
+            {
+              "text": "She looks along your rail at the slow-match, and nods as one does to a sensible child. “Quite right,” she says. All night there is a gap in the stars to windward, keeping pace, and in the morning there is not.",
+              "standing": 2,
+              "knows": ["corsair-refused"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "corsair-friday",
+      "at": "quay",
+      "title": "Friday",
+      "who": "A fish-seller who will not sell you fish",
+      "art": "quay-figure",
+      "text": [
+        "“Not that one,” says the fish-seller, and gives you a different basket. Under the fish there is a folded paper in a beautiful hand. It says: Friday.",
+        "Under the paper there is a length of black silk, and a drawing of where on a ship to put it."
+      ],
+      "choices": [
+        {
+          "id": "fly",
+          "label": "Keep the silk",
+          "stake": "It is only a pennant. Some captains will see it and give you room. Others will see it and not.",
+          "ends": [
+            {
+              "text": "The silk is the best thing in your flag locker. The fish, you find later, is also excellent.",
+              "ornament": "pennant-black",
+              "standing": -2
+            }
+          ]
+        },
+        {
+          "id": "news",
+          "label": "Send it back and ask for news instead",
+          "stake": "She may have none. She may have some you would rather not know.",
+          "ends": [
+            {
+              "text": "The basket comes back with three lines in it: a shoal the Navy does not chart, a harbour clerk who sells lists, and a recipe. You use all three.",
+              "standing": 1,
+              "knows": ["corsair-news"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pilgrims",
+      "at": "sea",
+      "pool": true,
+      "title": "Two Companies, One Ship",
+      "who": "A crowded saïque, sails aback",
+      "art": "saique",
+      "when": {
+        "coasts": [
+          "levant",
+          "anatolia",
+          "greece",
+          "ifriqiya",
+          "barbary",
+          "sicily"
+        ],
+        "offM": [5000, 400000]
+      },
+      "text": [
+        "She carries pilgrims for Mecca forward, and pilgrims for Jerusalem aft, and between them a rope, a water-butt and a very tired captain. The butt is empty. Both ends blame the rope.",
+        "The captain asks for water, a noon position and, if you have one, a joke."
+      ],
+      "choices": [
+        {
+          "id": "escort",
+          "label": "Sail with them until their landfall",
+          "stake": "It costs most of a day at the speed of a crowded ship.",
+          "pays": {
+            "hours": 4
+          },
+          "ends": [
+            {
+              "text": "By afternoon the rope has washing on it from both sides. At landfall two old men, one from each end, come to the rail together and bless you in turn, then argue about whose took.",
+              "standing": 4,
+              "ornament": "emblem-star"
+            }
+          ]
+        },
+        {
+          "id": "stores",
+          "label": "Send across water and bread, and the position",
+          "stake": "It comes out of your own bread room.",
+          "pays": {
+            "goods": {
+              "grain": 16
+            }
+          },
+          "ends": [
+            {
+              "text": "They form a line to pass the sacks, and the line runs straight through the rope as if it were not there. The captain watches it and does not say a word, in case it notices.",
+              "standing": 2,
+              "then": {
+                "id": "pilgrim-letter",
+                "port": "gn-361058",
+                "afterH": 24
+              }
+            }
+          ]
+        },
+        {
+          "id": "joke",
+          "label": "Give the position and the joke",
+          "stake": "It is free. It has to be a good joke.",
+          "ends": [
+            {
+              "share": 50,
+              "text": "It is the one about the donkey and the customs officer. It crosses the ship twice, being translated, and gets a laugh at each end and a third in the middle. She fills her sails and goes."
+            },
+            {
+              "share": 50,
+              "text": "It is the one about the donkey and the customs officer. There is, it turns out, a customs officer aboard. He explains the regulations concerning donkeys until dusk."
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "pilgrim-letter",
+      "at": "quay",
+      "title": "Written by Two Hands",
+      "who": "A letter-writer with a folded sheet",
+      "art": "letter",
+      "text": [
+        "The letter-writer reads it to you, since that is what he is paid for. One half says you will be remembered at Arafat. The other half says you will be remembered at the Sepulchre. The join in the middle is stitched with sail twine.",
+        "“They wished to share the postage,” he explains."
+      ],
+      "choices": [
+        {
+          "id": "frame",
+          "label": "Nail it up in the cabin",
+          "stake": "It will fade.",
+          "ends": [
+            {
+              "text": "It fades, and the stitches do not. You sail rather well that season. You make no claims for it.",
+              "ornament": "trim-ivory"
+            }
+          ]
+        },
+        {
+          "id": "reply",
+          "label": "Pay the letter-writer for a reply to both",
+          "stake": "He charges by the line and by the religion.",
+          "pays": {
+            "silverMinor": 300
+          },
+          "ends": [
+            {
+              "text": "He writes it once, folds it down the middle and cuts it so that each half still makes sense. “I have waited all my life for that commission,” he says, and gives you back your money.",
+              "gives": {
+                "silverMinor": 300
+              },
+              "regard": {
+                "tone": "warm",
+                "words": "The letter-writers of the arcade rise as you pass, all eleven of them, pens in hand."
+              },
+              "ornament": "trim-ivory"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "sealed-cask",
+      "at": "sea",
+      "pool": true,
+      "title": "This Way Up",
+      "who": "A cask riding upright on the swell",
+      "art": "cask",
+      "when": {
+        "offM": [3000, 400000]
+      },
+      "text": [
+        "It is a wine cask, tarred, ballasted to float upright, with a tin funnel on top. Painted round it in five languages are the words: DO NOT OPEN. DO NOT DRINK. KINDLY WRITE DOWN WHERE.",
+        "Your cook has already fetched a mallet."
+      ],
+      "choices": [
+        {
+          "id": "write",
+          "label": "Write down where, and let it go",
+          "stake": "You will not find out what is in it.",
+          "ends": [
+            {
+              "text": "You write down the place, the hour, the wind and the set. The cook writes down his opinion. The cask goes on its way, bowing.",
+              "then": {
+                "id": "cask-lady",
+                "port": "gn-2995469",
+                "afterH": 12
+              }
+            }
+          ]
+        },
+        {
+          "id": "open",
+          "label": "Let the cook open it",
+          "stake": "It says not to in five languages.",
+          "ends": [
+            {
+              "text": "Inside there is a clock, a compass, forty pounds of lead and a slip of paper: “Two years and four months. Well, now I shall have to begin again. Yours, H. d’Aubarède, Marseille.” The cook puts the lid back on very quietly.",
+              "gives": {
+                "goods": {
+                  "wine": 1
+                }
+              },
+              "knows": ["cask-opened"],
+              "then": {
+                "id": "cask-lady",
+                "port": "gn-2995469",
+                "afterH": 12
+              }
+            }
+          ]
+        },
+        {
+          "id": "aboard",
+          "label": "Bring it aboard and carry it to Marseille",
+          "stake": "A long errand for a cask, and it was clearly going somewhere of its own.",
+          "pays": {
+            "hours": 2
+          },
+          "ends": [
+            {
+              "text": "You lash it on the quarterdeck, where it leans with the ship and seems to be enjoying itself. Two of the watch begin wishing it good morning.",
+              "knows": ["cask-carried"],
+              "then": {
+                "id": "cask-lady",
+                "port": "gn-2995469"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "cask-lady",
+      "at": "quay",
+      "title": "Madame d’Aubarède’s Currents",
+      "who": "A lady with a very large notebook",
+      "art": "chart-table",
+      "text": [
+        "Madame d’Aubarède has thrown sixty-one casks into the sea at Marseille, one each quarter day, to see where it takes them. The harbour thinks she is mourning somebody. She is measuring.",
+        "She opens the notebook. “Now,” she says. “Exactly where?”"
+      ],
+      "choices": [
+        {
+          "id": "truth",
+          "label": "Tell her everything, just as it happened",
+          "stake": "Everything includes the cook.",
+          "ends": [
+            {
+              "text": "She writes for an hour. At the end she draws one small arrow on a very large map, and sits back and looks at it with the whole of her attention. “There,” she says. “That was not known this morning.” She has your ship’s paint done in the blue she uses for deep water.",
+              "ornament": "trim-deep",
+              "regard": {
+                "tone": "warm",
+                "words": "“You are the arrow,” says the harbour porter, and will not explain."
+              }
+            }
+          ]
+        },
+        {
+          "id": "polish",
+          "label": "Tell her, leaving out anything awkward",
+          "stake": "It is kinder to you. Her arrow may be a little wrong.",
+          "ends": [
+            {
+              "text": "She writes it down, pauses, and puts a very small question mark beside it. She thanks you warmly. You think about the question mark for some weeks.",
+              "gives": {
+                "silverMinor": 500
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "grey-amber",
+      "at": "sea",
+      "pool": true,
+      "title": "Forty Pounds of Something",
+      "who": "Gulls quarrelling over a grey lump",
+      "art": "gulls",
+      "when": {
+        "offM": [8000, 400000]
+      },
+      "text": [
+        "It is grey, waxy, the size of a sleeping dog, and it smells of a stable that has been to church. Half the crew say it is ambergris and the other half say it is not a fit subject for guessing.",
+        "A small fishing boat has seen it too. They are nearer. You are faster."
+      ],
+      "choices": [
+        {
+          "id": "race",
+          "label": "Make sail and take it",
+          "stake": "It is lawful enough. There are three of them in that boat and they will see your name as you turn.",
+          "ends": [
+            {
+              "share": 50,
+              "text": "It is ambergris. A perfumer’s man gives you a tenth of its worth and you are both content. The three in the boat have rowed home, and they have told it well.",
+              "gives": {
+                "silverMinor": 1200
+              },
+              "regard": {
+                "tone": "cold",
+                "words": "Nobody here will sell you bait. They have run out, they say, standing beside it."
+              }
+            },
+            {
+              "share": 50,
+              "text": "It is not ambergris. It is now on your deck. The three in the boat rest on their oars, a little upwind, and watch you find out."
+            }
+          ]
+        },
+        {
+          "id": "share",
+          "label": "Wave them alongside and share it",
+          "stake": "Half of it may be half of nothing. You split it on the spot either way.",
+          "ends": [
+            {
+              "share": 50,
+              "text": "It is ambergris. You divide it with a cheese wire, with great ceremony, and the skipper insists you choose first. His share is a new boat, and he names it, unwisely, after your cook.",
+              "gives": {
+                "silverMinor": 700
+              },
+              "standing": 2,
+              "regard": {
+                "tone": "warm",
+                "words": "There is a boat here named after your cook. He goes to look at it every time."
+              }
+            },
+            {
+              "share": 50,
+              "text": "It is not ambergris. All ten of you stand round it for a while. Then somebody laughs, and they give you a dish of sardines so as not to have come out for nothing.",
+              "gives": {
+                "goods": {
+                  "fresh-fish": 4
+                }
+              }
+            }
+          ]
+        },
+        {
+          "id": "naturalist",
+          "label": "Ask your naturalist before anybody races",
+          "stake": "The naturalist will want to touch it, and then to tell you about it.",
+          "needs": {
+            "officer": "naturalist"
+          },
+          "ends": [
+            {
+              "text": "“Squid beaks,” says the naturalist, up to the elbow and radiant. “It is the real thing.” You divide it with the three in the boat, by weight, after the whole of the lecture.",
+              "gives": {
+                "silverMinor": 900
+              },
+              "standing": 2
+            }
+          ]
+        },
+        {
+          "id": "leave",
+          "label": "Leave it to them",
+          "stake": "You will never know what it was.",
+          "ends": [
+            {
+              "text": "You touch your hat and stand on. Behind you there is a long silence, then a shout. It could be joy. It could be the smell. The gulls give nothing away.",
+              "standing": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

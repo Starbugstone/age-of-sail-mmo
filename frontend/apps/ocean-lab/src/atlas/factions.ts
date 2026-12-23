@@ -139,6 +139,12 @@ function log(store: SoloStore): Log {
   const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Log | null;
   return save ?? { purse: startingPurseMinor, hold: {}, markets: {} };
 }
+/** A story moves the fleet's opinion without a signal. */
+export function swayed(value: unknown, change: number): Standing {
+  const before = readStanding(value ?? neutral);
+  const reputation = Math.max(-100, Math.min(100, before.reputation + change));
+  return reputation === before.reputation ? before : { ...before, sequence: before.sequence + 1, reputation };
+}
 export function localStanding(store: SoloStore) {
   return readStanding(log(store).standing ?? neutral);
 }

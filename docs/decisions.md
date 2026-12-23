@@ -6,6 +6,18 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-23 — Stories and choices
+
+The maintainer asked for story choices with consequences, places worth sailing to, and rewards that can be seen.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Reward | Ornaments on the ship, a town's greeting, standing within ±15, and a [small fixed budget](stories.md#the-silver-budget) of silver and goods. | A story is never the best way to earn. Nothing repeats, so nothing can be farmed. |
+| Chance | Drawn from a secret seed per captain, fixed before the choice. | A reload or a second tab changes nothing. |
+| Interruption | None. An offer waits as a mark or a person. | A captain may ignore every one of them. |
+| Requests | Offers ride on docking, `look` and the log. | [No polling](stories.md#what-an-action-costs). |
+| Choice and log | The log still pays nothing. Stories are a table and a set of rules of their own. | The log's promise holds. |
+
 ## 2026-12-23 — A ship's company
 
 The maintainer asked for progression that changes play: officers found by exploring, each a choice with a price, in berths that rank opens. The choices below are implementation choices. [Rules, cost and balance](ships-company.md)

@@ -3,7 +3,7 @@ import { towns } from '../directory';
 import { distance } from '../geography';
 import { measured, renown, type LogState } from '../captainLog/logRules';
 import type { Moment } from '../captainLog/moments';
-import { readCompanyNews } from '../captainLog/serverLog';
+import { readNews } from '../captainLog/serverLog';
 import type { Town } from '../chart';
 import { soloTill } from '../markets';
 import { newCommandId, OrderRefused, read } from '../marketRequest';
@@ -159,11 +159,11 @@ export function useCompany(o: {
   const saved = (e: StorageEvent) => {
     if (e.key === soloCompanyKey) company.value = readSoloCompany(o.store);
   };
-  if (o.online) readCompanyNews((next) => loaded.value && follow(next));
+  if (o.online) readNews('company', (next) => loaded.value && follow(next));
   else window.addEventListener('storage', saved);
   onScopeDispose(() => {
     stop();
-    if (o.online) readCompanyNews(undefined);
+    if (o.online) readNews('company', undefined);
     else window.removeEventListener('storage', saved);
   });
 

@@ -72,12 +72,15 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | GET | `/api/v1/markets/{port}/leads` | [Trade leads](#trade-leads): the best buyers for each good listed here and each good aboard |
 | GET | `/api/v1/outposts` | [Outposts](#outposts) this fleet has visited: `{serverTimeMs, entries: {outpost: {observedAt, stock}}}` |
 | GET, POST | `/api/v1/outposts/{outpost}` | [Stores and sales of provisions](#outposts) → 200 `{board, receipt}` |
-| GET | `/api/v1/captain/log?version=N` | [Captain's log](#captains-log): `{version, entries, counters, more?}`, or `{version}` when `N` is current |
+| GET | `/api/v1/captain/log?version=N&story=M` | [Captain's log](#captains-log): `{version, entries, counters, more?}`, or `{version}` when `N` is current. With `story`, the captain's [stories](#stories) too |
+| POST | `/api/v1/captain/story/choice` | [Stories](#stories): `{commandId, epoch, encounter, choice}` → 200 `{receipt}` |
+| POST | `/api/v1/captain/story/finds` | `{epoch, sight}` → 200 `{}` |
+| POST | `/api/v1/captain/story/dress` | `{dress: {slot: ornament}}` → 200 `{}` |
 | GET, POST | `/api/v1/captain/company` | [Ship's company](#ships-company): the officers, and orders about them |
 | GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
 | GET | `/api/v1/markets/history/{commodity}?port=gn-3164603` | [Price history](#price-history) of one good at one port, or its map average without `port` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
-| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?, gunPairs?, wear?}` |
+| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?, gunPairs?, wear?, dress?}` |
 | POST | `/api/v1/movement/anchor/{down,up}` | `{epoch}` → `{anchored, serverTimeMs}` for captains and guests. Dropping can return `too_deep` or `too_fast`. |
 | POST | `/api/v1/movement/dock/{port}` | `{epoch}` → `{port, epoch}` after a live quay check. A sailing voyage or an unsafe approach gives `not_at_quay`. `{port}` may also be an [outpost](#outposts): the ship then lies off where she stopped, and the refusals are `not_lying_off` and `outpost_closed`. |
 | POST | `/api/v1/movement/hail/{target}` | `{epoch}` → `{untilMs}` for a live actor within 1,500 m. Only the recipient sees `hailing: true` for 12 seconds. Negative targets request [NPC news](#market-notes-and-news). |
@@ -257,6 +260,16 @@ Transactions, lock order, ledger invariants and failure cases: [backend README](
 - Errors: 401 `unauthenticated`, 409 `no_captain` and `captain_unknown`, 429, 503 `busy`.
 
 There is no way to write to it. The answer to any movement, market or outpost order that changed the log carries `log: {version, entries, counters}` with only the new entries and the counters that moved. Apply it when `version` is yours plus one. Ignore it when it is not newer, and read the log again when it is further ahead. `POST /api/v1/movement/sync` takes an optional `look: true`, which makes the server check what is in sight of the ship on that poll.
+
+### Stories
+
+The rules are in [stories](stories.md). Registered captains only. All of it honours the captain pin and shares one rate limit per user.
+
+- **State** travels as `story: {version, base?, open, threads, seaAt, quayAt, dress, done, finds}` in the answer that changed it, or with the log when `story` is sent. With `base`, `done` and `finds` hold only what is new: apply it when `base` is your version, and read again otherwise. The whole state is `{version}` alone when `M` is current. The seed is never sent.
+- **Offers** come with docking and with a movement poll that carries `look: true`. Nothing asks for one.
+- **`choice`** answers `{receipt: {encounter, choice, end, silverMinor, change, "good:<id>"…}}`. `end` is the index of the end that was drawn, `change` the standing moved. The same `commandId` returns the same receipt.
+- **`dress`** is whole: a slot left out goes back to the yard's own. The roster's `dress` is six codes, `"2.3.1.3.2.7"`, and absent on a ship as built.
+- **Errors**: 401 `unauthenticated`; 409 `story_gone`, `story_needs`, `story_short`, `story_busy`, `story_moving`, `hold_full`, `captain_unknown`, `idempotency_conflict`; 422 for a malformed order; 429 and 503 `busy`.
 
 ### Ship's company
 

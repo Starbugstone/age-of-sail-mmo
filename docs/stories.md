@@ -1,0 +1,93 @@
+# Stories
+
+Things that happen to a captain, decisions that stay made, and places worth the detour. A drifting boat, a rival's sealed offer, a light that should be dark. Stories work alone and on the shared sea with the same rules, and an existing captain may begin at once.
+
+- **Encounters.** 17 situations can turn up, nine at sea and eight on a quay. Each has two to four choices whose stakes are written on them. Many bring somebody back days later.
+- **Three arcs** of five steps start in a town and end one of two ways: _The Night of Covered Lamps_ (Barcelona), _The Island That Came to Look_ (Palermo) and _The Paper Island_ (Rhodes).
+- **Sights.** All 70 places of note and 32 landmarks have something to say to a ship that stops. Eleven coasts reward a captain who has stopped at every one.
+- **The ship.** Stories and coasts leave figureheads, sail emblems, lantern glass, hull trim, pennants and names. They are worn, never sold.
+
+Nothing interrupts. An offer at sea is a wax seal on the water and one line beside the helm. On the quay it is somebody waiting beside the harbour notes. Neither appears during a fight, a chase or a berthing. Opening one at sea heaves the ship to.
+
+## Data
+
+Text is data, in [`shared/data/captain/stories/`](../shared/data/captain/stories):
+
+| File | Holds |
+| --- | --- |
+| `sea.json`, `quay.json` | Encounters: when they fit, the words, the choices, what each end does |
+| `arcs.json` | The three arcs and their steps |
+| `finds.json` | What each sight says, and the coast sets |
+| `ornaments.json` | What a ship can wear, by slot. A `code` is what travels: never reuse one |
+| `rules.json` | Distances, waits, the standing cap and the budget |
+
+An encounter marked `pool` turns up by itself where its `when` allows. Any other is reached from a choice. A choice may ask a price (`pays`), a good aboard, an earlier choice or an officer (`needs`). A choice that needs an [officer](ships-company.md) is shown either way, and says who is missing or waiting to be paid. No tale needs one: every page keeps at least two choices without, and every ending can be reached alone. Eight sights name an officer and a town where they drink. Its `ends` are drawn by weight. An end can pay, move the fleet's standing, change how a town greets the captain, give an ornament, and name the encounter that follows: where, after how many hours, and what happens when nobody comes.
+
+[`storyRules.test.ts`](../frontend/apps/ocean-lab/src/atlas/story/storyRules.test.ts) walks every branch of every encounter to its end. It refuses an unknown name, a dead end, an ornament nobody can earn, and a sum above the budget.
+
+## Rules
+
+One set of pure rules is written twice: [`storyRules.ts`](../frontend/apps/ocean-lab/src/atlas/story/storyRules.ts) and [`StoryRules.php`](../backend/src/Story/StoryRules.php). `parity.json` pins both. After a rule or data change run `UPDATE_PARITY=1 npx vitest run storyRules` in `frontend/`, then PHPUnit `tests/Unit/Story`.
+
+- **One offer at a time**, 25 to 45 minutes apart at sea and 15 to 30 on the quays. It fits the coast, the distance from port and the hour. An encounter that was decided never comes back.
+- **No second roll.** Each captain has a random seed that never leaves the server. The offer, its place and the end of every choice are functions of the seed and the encounter, so a reload, a second tab or a retry gives the same answer.
+- **At sea** the seal lies 700 to 1,000 m ahead in open water. The page opens it within 450 m. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
+- **Promises** wait in the captain's threads. A few expire, and then somebody has something to say about it at the next quay.
+- **Sights** need a ship at rest within 1,500 m of a landmark or 2,500 m of a place of note, or docked there.
+- **Standing** from all stories together stays within ±15 per fleet.
+
+### The silver budget
+
+Whatever a captain chooses, stories pay at most 150 silver and goods worth 60 at base price, once, over a whole career. The richest path through today's text is 147 silver and 58.90 in goods. Both limits are in `rules.json`, a test finds the richest path, and [`app:economy:audit`](../backend/README.md#ledger-invariants) checks every captain. Sights and ornaments pay nothing.
+
+Each payment is one receipt and ledger lines against `story:<encounter>`. Silver that a choice costs leaves the same way.
+
+## Solo and guests
+
+The story is a key beside the purse, hold and log in the same store. A choice there changes the purse, the hold and the standing in one step, as on the server. A guest's stories end with the page.
+
+## Online
+
+The server decides what is offered, whether a choice is allowed, and what it does, from the ship's stored plan and its own clock. [API](api.md#stories).
+
+### What an action costs
+
+Queries counted from the MariaDB query log on 23 December 2026. Bytes are JSON before compression.
+
+| Action | Queries | Bytes in the answer |
+| --- | --- | --- |
+| Ordinary poll, trade, fishing, repair | 0 added. The roster's existing query reads the ornaments of the ships in it. | 0, and up to 25 for each ship that wears something |
+| Docking, or a poll with `look` | 1 locking read added, and 1 update when the offer changed | 0, or about 240 with an offer |
+| A choice | 9 or 10 locking reads, 4 to 7 writes | about 420 with its receipt |
+| Looking at a sight | 5 reads, 1 update | about 180 |
+| Changing an ornament | 3 reads, 1 update | about 150 |
+| Opening the game | 1 read, with the log | 23 when unchanged, 5.7 KB with every story and sight done |
+| A captain's first opening | 1 insert and 1 read more | |
+
+There is no polling. At sea the page sets `look` on a poll it already sends, once an offer is due and at most every three minutes.
+
+### Storage and locks
+
+`captain_story` has one row per captain: `version`, `seed`, `dress`, and compact JSON for the offer and threads, the choices made, and the sights. Known facts, a town's regard, ornaments and the standing already moved are worked out from the choices and sights, and never stored.
+
+A choice is one transaction. It locks fleet standing first when the choice can move it, then captain, ship, voyage, items, cargo, the story row, and the log last. It writes `action_receipt` like any order, so a repeated `commandId` answers its first receipt.
+
+### Failures and rollback
+
+- A refusal or a lost connection changes nothing. The page keeps its order number until it has an answer.
+- Two tabs that choose at once queue on the captain row. The second finds the encounter gone.
+- A hold that could not take the largest possible end refuses the choice before the draw, so a refusal never tells the end.
+- A lost answer shows as a version gap. The page reads log and stories again.
+- The migration adds one table. The previous release runs on it, but its ledger audit does not know `story` receipts and would report them. `down()` drops choices, sights and ornaments. Silver, goods and standing stay, with their receipts. After a later `up()` a captain starts the stories again, and the audit reports a story that pays a second time.
+
+## On the ship
+
+Six slots: figurehead, sails, lanterns, trim, pennant and name. Six codes such as `2.3.1.3.2.7` say what a ship wears; 0 is the yard's own work. They travel in the roster entry, so every captain in sight sees them.
+
+Nothing here adds a draw call, a texture or a shader program, on any preset. Trim, emblems, pennants and lantern light are uniforms and patterns of the [livery shader](../frontend/packages/ships/src/livery.ts). A figurehead and the name board are one to two and a half thousand triangles that [`carving.ts`](../frontend/packages/ships/src/carving.ts) joins to the close and medium hull meshes. The ornaments load with the first ship in sight that wears one, or in idle time ([`turnOut.ts`](../frontend/apps/ocean-lab/src/atlas/story/turnOut.ts)). The ship joins them to her hull in small steps, one a frame.
+
+Capture shots take `&dress=2.3.1.3.2.7`.
+
+## Drawings
+
+The vignettes ([`storyArt.ts`](../frontend/apps/ocean-lab/src/atlas/story/storyArt.ts)), ornament pictures, sail emblems and carvings are original work written for this game on 23 December 2026. They use no outside image or trace. All names, letters and people in the stories are invented. The towns are real.

@@ -1,0 +1,26 @@
+.sea-mark {
+  position: fixed;
+  inset: 0 auto auto 0;
+  display: grid;
+  justify-items: center;
+  gap: 2px;
+  color: #fff3d6;
+  font: 600 14px/1.2 var(--m-serif, Georgia, serif);
+  text-shadow:
+    0 0 4px #0b1820,
+    0 1px 2px #0b1820;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.sea-mark[hidden] {
+  display: none;
+}
+.sea-mark::after {
+  content: '';
+  width: 13px;
+  height: 13px;
+  border: 2px solid #f8d9c8;
+  border-radius: 47% 53% 50% 50% / 52% 48% 53% 47%;
+  background: radial-gradient(circle at 36% 30%, #c65540, #8c2716 58%, #651a0e);
+  box-shadow: 0 1px 4px #0009;
+}

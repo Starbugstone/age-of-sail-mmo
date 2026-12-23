@@ -14,7 +14,7 @@ import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
 import { loadShip } from './index';
 import brig from './specs/hero-merchant.json';
-import { MAST_LAMP, ShipLamps, STERN_LAMP } from './shipLamps';
+import { FLAME, MAST_LAMP, ShipLamps, STERN_LAMP } from './shipLamps';
 
 function resolveAssetUrl(url: string) {
   const data = readFileSync('apps/ocean-lab/public/assets/ships/' + basename(url));
@@ -132,7 +132,7 @@ it('carries every lamp with the hull and puts them out in daylight', async () =>
     const upload = vi.fn<(name: string, data: Float32Array) => void>();
     const ubo = { updateFloatArray: upload } as unknown as UniformBuffer;
     lamps.bind(ubo);
-    expect(upload).toHaveBeenLastCalledWith('shipLamps', new Float32Array(16));
+    expect(upload).toHaveBeenLastCalledWith('shipLamps', new Float32Array(20));
 
     const places = [anchors.lanternPort, anchors.lanternStarboard, anchors.lampMain, anchors.lampFore];
     lamps.glow = 0.75;
@@ -152,6 +152,7 @@ it('carries every lamp with the hull and puts them out in daylight', async () =>
         expect(lz).toBeCloseTo(expected.z, 3);
         expect(strength).toBeCloseTo(0.75 * (i < 2 ? STERN_LAMP : MAST_LAMP), 4);
       });
+      expect([...lamps.data.slice(16)]).toEqual([...new Float32Array([...FLAME, 0])]);
     }
 
     ship.dispose();
