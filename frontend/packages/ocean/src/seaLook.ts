@@ -1,10 +1,5 @@
-import { clamp } from '@aos/contracts';
+import { clamp, ramp } from '@aos/contracts';
 import look from '@shared/data/ocean/sea-look.json';
-
-function ramp(from: number, to: number, x: number): number {
-  const t = clamp((x - from) / (to - from), 0, 1);
-  return t * t * (3 - 2 * t);
-}
 
 const { bands } = look.veil;
 

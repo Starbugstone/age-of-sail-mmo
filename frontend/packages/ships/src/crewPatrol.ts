@@ -1,7 +1,7 @@
-import { clamp, type SailPlan } from '@aos/contracts';
+import { clamp, ramp, type SailPlan } from '@aos/contracts';
 import type { DeckStation } from './crew';
 import { createStance, type Stance } from './figure';
-import { createTread, ease, tread, type Tread } from './gait';
+import { createTread, tread, type Tread } from './gait';
 
 // Endpoints sampled from hull.py's crowned deck in ship metres. Keep the stern
 // crossing abaft the bales and the foredeck walk on the clear side of the mast.
@@ -42,18 +42,19 @@ function passage(from: DeckStation, to: DeckStation, pace: number) {
   const climb = to.y - from.y;
   const a = from.slopeX * dx + from.slopeZ * dz,
     b = to.slopeX * dx + to.slopeZ * dz;
-  const ramp = Math.min(0.3, (1.3 * pace) / walkSec);
+  const spool = Math.min(0.3, (1.3 * pace) / walkSec);
   function route(clock: number) {
     // Even speed between gentle ramps, about one step at each end.
     const t = clamp((clock - setOff) / walkSec, 0, 1);
-    const run = t < ramp ? (t * t) / (2 * ramp) : t > 1 - ramp ? 1 - ramp - (1 - t) ** 2 / (2 * ramp) : t - ramp / 2;
-    const u = run / (1 - ramp);
+    const run =
+      t < spool ? (t * t) / (2 * spool) : t > 1 - spool ? 1 - spool - (1 - t) ** 2 / (2 * spool) : t - spool / 2;
+    const u = run / (1 - spool);
     pose.x = from.x + u * dx;
     pose.z = from.z + u * dz;
     pose.y = from.y + u * climb + u * (1 - u) * ((1 - u) * (a - climb) + u * (climb - b));
     pose.slopeX = from.slopeX + u * (to.slopeX - from.slopeX);
     pose.slopeZ = from.slopeZ + u * (to.slopeZ - from.slopeZ);
-    pose.yaw = from.yaw + away * ease(0, first, clock) + settle * ease(sec - last, sec, clock);
+    pose.yaw = from.yaw + away * ramp(0, first, clock) + settle * ramp(sec - last, sec, clock);
     return pose;
   }
   return { route, sec, steps: Math.max(2, Math.round(sec / pace)) };

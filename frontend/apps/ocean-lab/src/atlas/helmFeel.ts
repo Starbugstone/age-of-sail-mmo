@@ -1,4 +1,4 @@
-import { clamp, type SailPlan, type ShipPose } from '@aos/contracts';
+import { clamp, smooth, type SailPlan, type ShipPose } from '@aos/contracts';
 
 /** What the captain sees of the ship's answer. The movement rules never read any of it. */
 export interface HelmMotion {
@@ -29,10 +29,6 @@ const GUST_FALL_SEC = 6.2;
 const GUST_WIND_MS = 4;
 
 const settle = (dtSec: number, seconds: number) => -Math.expm1(-dtSec / seconds);
-function ease(t: number) {
-  const x = clamp(t, 0, 1);
-  return x * x * (3 - 2 * x);
-}
 /** The same number for the same gust on every screen, 0 to 1. */
 function lot(n: number) {
   const x = Math.sin(n * 127.1 + 311.7) * 43758.5453;
@@ -45,7 +41,7 @@ export function gustAt(timeSec: number): number {
   const start = (slot + 0.1 + 0.45 * lot(slot)) * GUST_SPACING_SEC;
   const age = timeSec - start;
   if (age <= 0) return 0;
-  const swell = ease(age / GUST_RISE_SEC) * (1 - ease((age - GUST_RISE_SEC) / GUST_FALL_SEC));
+  const swell = smooth(age / GUST_RISE_SEC) * (1 - smooth((age - GUST_RISE_SEC) / GUST_FALL_SEC));
   return (0.55 + 0.45 * lot(slot + 0.5)) * swell;
 }
 

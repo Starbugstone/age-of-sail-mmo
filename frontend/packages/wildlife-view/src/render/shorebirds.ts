@@ -9,8 +9,9 @@
  * - Heron: flies with the neck drawn back and the legs trailing. Second pose: the body stood up,
  *   the neck raised in its S and the legs down, for a bird standing or stalking.
  */
+import { ramp } from '@aos/contracts';
 import type { BirdSpec } from './birds';
-import { mixRgb, smooth, type Point, type Rgb, type TubePoint } from './model';
+import { mixRgb, type Point, type Rgb, type TubePoint } from './model';
 
 const at = (y: number, z: number, r: number, x = 0): TubePoint => ({ x, y, z, r });
 
@@ -73,10 +74,10 @@ export const SHAG: BirdSpec = {
   ],
   wrist: 2,
   foldedTipZ: -0.3,
-  body: (_z, up) => mixRgb(SHAG_BELLY, SHAG_DARK, smooth(-0.4, 0.3, up)),
+  body: (_z, up) => mixRgb(SHAG_BELLY, SHAG_DARK, ramp(-0.4, 0.3, up)),
   // Bronze-brown coverts with dark edges against the black-green body: what shows when the wings are held out.
-  upperwing: (u, chord) => mixRgb(SHAG_WING, SHAG_TIP, Math.max(smooth(0.5, 0.95, u), 0.7 * smooth(0.45, 0.95, chord))),
-  underwing: (u) => mixRgb([0.15, 0.155, 0.15], SHAG_TIP, smooth(0.6, 1, u)),
+  upperwing: (u, chord) => mixRgb(SHAG_WING, SHAG_TIP, Math.max(ramp(0.5, 0.95, u), 0.7 * ramp(0.45, 0.95, chord))),
+  underwing: (u) => mixRgb([0.15, 0.155, 0.15], SHAG_TIP, ramp(0.6, 1, u)),
   limbs: [
     {
       // Neck, head and the thin hooked bill.
@@ -199,11 +200,10 @@ export const HERON: BirdSpec = {
   wrist: 2,
   foldedTipZ: -0.28,
   stand,
-  body: (_z, up) => mixRgb(HERON_PALE, HERON_GREY, smooth(-0.35, 0.3, up)),
+  body: (_z, up) => mixRgb(HERON_PALE, HERON_GREY, ramp(-0.35, 0.3, up)),
   // Grey coverts against dark flight feathers: the two-tone wing that marks a heron in the air.
-  upperwing: (u, chord) => mixRgb(HERON_GREY, HERON_DARK, Math.max(smooth(0.45, 0.75, chord), smooth(0.6, 0.9, u))),
-  underwing: (u, chord) =>
-    mixRgb([0.4, 0.42, 0.46], HERON_DARK, Math.max(smooth(0.5, 0.8, chord), smooth(0.6, 0.9, u))),
+  upperwing: (u, chord) => mixRgb(HERON_GREY, HERON_DARK, Math.max(ramp(0.45, 0.75, chord), ramp(0.6, 0.9, u))),
+  underwing: (u, chord) => mixRgb([0.4, 0.42, 0.46], HERON_DARK, Math.max(ramp(0.5, 0.8, chord), ramp(0.6, 0.9, u))),
   limbs: [
     {
       // Neck (drawn back into the shoulders in flight), head with its dark crest, dagger bill.
@@ -224,7 +224,7 @@ export const HERON: BirdSpec = {
         at(0.511, 0.245, 0),
       ],
       colour: (i, up) =>
-        i < 2 ? HERON_WHITE : i === 2 ? mixRgb(HERON_WHITE, HERON_BLACK, smooth(0.1, 0.7, up)) : HERON_BILL,
+        i < 2 ? HERON_WHITE : i === 2 ? mixRgb(HERON_WHITE, HERON_BLACK, ramp(0.1, 0.7, up)) : HERON_BILL,
       sides: [4, 3],
       simple: [0, 2, 5],
     },

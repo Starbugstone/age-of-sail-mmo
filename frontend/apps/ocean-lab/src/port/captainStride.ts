@@ -1,3 +1,4 @@
+import { smooth } from '@aos/contracts';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { gait } from './gait';
@@ -10,11 +11,6 @@ const walkStep = 0.74,
 const stopTime = 0.32;
 const stepLength = (run: number) => walkStep + (runStep - walkStep) * run;
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
-function ease(x: number) {
-  const t = clamp(x);
-  return t * t * (3 - 2 * t);
-}
-
 // Captain bind offsets in metres, including the slight bend at the knee.
 const thigh = Math.hypot(0.415, 0.017);
 const shin = Math.hypot(0.398, 0.017);
@@ -24,7 +20,7 @@ const shinRest = Math.atan2(0.017, 0.398);
 // Hermite interpolation with tangents in metres per cycle. The return is
 // slower behind the body as the knee folds, then the heel comes through.
 function arc(u: number, from: number, to: number, out = 0, into = 0) {
-  return from + (to - from) * ease(u) + u * (1 - u) * ((1 - u) * out - u * into);
+  return from + (to - from) * smooth(u) + u * (1 - u) * ((1 - u) * out - u * into);
 }
 
 function floorHeight(pitch: number, toes: number) {
@@ -38,7 +34,7 @@ function floorHeight(pitch: number, toes: number) {
 // The ankle passes under the hip at t=0. Stay fixed to one paving stone until
 // push-off, then return to the next with matching velocity at both contacts.
 function path(t: number, running: boolean) {
-  const ramp = (start: number, end: number) => ease((t - start) / (end - start));
+  const ramp = (start: number, end: number) => smooth((t - start) / (end - start));
   const release = running ? 0.122 : 0.275;
   const land = running ? 0.921 : 0.746;
   const flight = clamp((t - release) / (land - release));
@@ -48,7 +44,7 @@ function path(t: number, running: boolean) {
   const flat = ramp(land, running ? 1 : 0.881);
   const pitch = (running ? 1.22 : 0.83) * push * (1 - recover) - (running ? 0.118 : 0.213) * strike * (1 - flat);
   // Bend at the ball so the toe still supports the boot when the heel lifts.
-  const toes = -Math.max(0, pitch) * (1 - ease(flight * 2.4));
+  const toes = -Math.max(0, pitch) * (1 - smooth(flight * 2.4));
   const sin = Math.sin(pitch),
     cos = Math.cos(pitch);
   const sole = floorHeight(pitch, toes);
@@ -57,7 +53,7 @@ function path(t: number, running: boolean) {
   // Ease off and on to the contact surface, leaving the vertical path
   // independent of the changing boot angle through the middle of the swing.
   const transition = running ? (flight < 0.5 ? 0.089 : 0.154) : 0.25;
-  const air = ease(Math.min(flight, 1 - flight) / transition);
+  const air = smooth(Math.min(flight, 1 - flight) / transition);
   const raised = running ? 0.18 + 0.229 * high : 0.145 + 0.105 * high;
   const stride = 2 * (running ? runStep : walkStep);
   const back = running ? 0.306 : 0.32,
@@ -125,7 +121,7 @@ function footwork(side: number) {
     const planted = from.y <= floorHeight(from.pitch, from.toes) + 0.002;
     const wait = support && planted && !moving ? 1 : 0;
     const step = clamp(moving ? elapsed / 0.13 : (2 * elapsed) / stopTime - wait);
-    const amount = ease(step);
+    const amount = smooth(step);
     const lift = Math.min(0.046, Math.abs(goal.z - from.z) * 0.24) * Math.sin(Math.PI * step) ** 2;
     const pitch = from.pitch + (goal.pitch - from.pitch) * amount;
     const toes = from.toes + (goal.toes - from.toes) * amount;
@@ -188,7 +184,7 @@ export function captainStride(bones: Map<string, TransformNode>) {
     const moving = speed > 0.001;
     const run = clamp((speed - walkSpeed) / (routeSpeed - walkSpeed));
     fade = clamp(fade + dt * (moving ? 6.5 : -1 / stopTime));
-    const weight = ease(fade),
+    const weight = smooth(fade),
       idle = 1 - weight;
     if (moving) {
       cycle = (cycle + (dt * speed) / (2 * stepLength(run))) % 1;
@@ -214,7 +210,7 @@ export function captainStride(bones: Map<string, TransformNode>) {
     let height = 0.91 - weight * (walkingDrop + (runningDrop - walkingDrop) * pace);
     // Stay on the support leg until the first closing step has landed.
     stopping = moving ? 0 : Math.min(stopTime, stopping + dt);
-    if (!moving) height = stopHeight + (0.91 - stopHeight) * ease((2 * stopping) / stopTime - 1);
+    if (!moving) height = stopHeight + (0.91 - stopHeight) * smooth((2 * stopping) / stopTime - 1);
     const legs = limbs.map(({ sign, step }) => {
       const goal = step(dt, (cycle + (sign < 0 ? 0.5 : 0)) % 1, pace, weight, moving);
       axis.set(sign * 0.092, -0.003, 0).rotateByQuaternionToRef(pelvis, axis);

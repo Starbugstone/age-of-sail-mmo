@@ -1,6 +1,7 @@
 import {
   angleDelta,
   clamp,
+  smooth,
   wrapAngle,
   type HullDefinition,
   type ShipMotionState,
@@ -8,7 +9,7 @@ import {
   type WorldQuery,
 } from '@aos/contracts';
 import { advanceSweeps } from './rowing';
-import { cruisingYawRate, smoothWeight, steerageWeight, travelScale, yawAcceleration } from './turning';
+import { cruisingYawRate, steerageWeight, travelScale, yawAcceleration } from './turning';
 import gear from '@shared/data/sailing/anchor.json';
 
 interface AnchorOrderResult {
@@ -107,8 +108,8 @@ export function stepAtAnchor(
   const weighing = anchor.phase === 'weighing';
   const tether = weighing ? remaining / gear.weighSec : 1;
   const bowDistance = Math.hypot(along + hull.lengthM / 2, across);
-  const paidOut = smoothWeight(bowDistance / (gear.driftMs * gear.handoffSec));
-  const ease = (v: number) => 1 - paidOut * tether * (1 - smoothWeight(v / (brake * gear.handoffSec)));
+  const paidOut = smooth(bowDistance / (gear.driftMs * gear.handoffSec));
+  const ease = (v: number) => 1 - paidOut * tether * (1 - smooth(v / (brake * gear.handoffSec)));
   const travel = (before * ease(state.speedMs) + after * ease(speed)) * 0.5 * Math.min(dt, stopSec);
   const fx = Math.sin(heading);
   const fz = Math.cos(heading);
@@ -117,7 +118,7 @@ export function stepAtAnchor(
 
   // Blend in the sideways and following pull before the hull loses way.
   // Over three drift speeds smoothstep adds at most half the speed we lose.
-  const weight = 1 - smoothWeight(travel / (dt * 3 * gear.driftMs));
+  const weight = 1 - smooth(travel / (dt * 3 * gear.driftMs));
   if (weight > 0) {
     const tx = anchor.point.x - hull.lengthM * Math.sin(wind.fromRad) - x;
     const tz = anchor.point.z - hull.lengthM * Math.cos(wind.fromRad) - z;

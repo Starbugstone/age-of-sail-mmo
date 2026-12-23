@@ -1,7 +1,7 @@
-import { clamp, type Vec3 } from '@aos/contracts';
+import { clamp, ramp, type Vec3 } from '@aos/contracts';
 import type { DeckStation } from './crew';
 import { copyStance, createStance, mixStance, turned, type Hand, type Stance } from './figure';
-import { ease, plant, type Tread } from './gait';
+import { plant, type Tread } from './gait';
 import helm from './wardrobe.json';
 
 /** What a pose may depend on. Time is simulation time, so a paused or replayed ship repeats itself. */
@@ -45,7 +45,7 @@ function drift(beat: Beat, channel: number, hold: number, quick: number) {
   const k = Math.floor(t);
   const a = draw(beat.seed + channel, k),
     b = draw(beat.seed + channel, k + 1);
-  return 2 * (a + (b - a) * ease(1 - quick, 1, t - k)) - 1;
+  return 2 * (a + (b - a) * ramp(1 - quick, 1, t - k)) - 1;
 }
 const clock = (beat: Beat, sec: number, offset = 0) =>
   beat.calm ? 0.3 : (((beat.time / sec + beat.seed * 5.1 + offset) % 1) + 1) % 1;
@@ -332,7 +332,7 @@ export function standEasy(p: Stance, at: DeckStation, beat: Beat) {
   const k = Math.floor(t);
   const kind = (n: number) => Math.floor(draw(beat.seed, 40 + n) * (beat.calm ? EASES - 1 : EASES));
   pose(p, kind(k));
-  const swap = beat.calm ? 1 : ease(0, 0.11, t - k);
+  const swap = beat.calm ? 1 : ramp(0, 0.11, t - k);
   if (swap < 1) {
     pose(scratch, kind(k - 1));
     mixStance(p, scratch, p, swap);
@@ -372,7 +372,7 @@ export function patrol(p: Stance, at: DeckStation & Tread & { feet: Stance['feet
   if (draw(beat.seed, 8) > 0.55)
     for (const s of [-1, 1]) b.rest(s, v(0.05, 0.945, -0.2 - 0.02 * s), v(0, 0, -1), v(1, 0, -0.45), 0.5);
   else swing(b, at);
-  const shade = still * ease(0.25, 0.6, 0.5 + 0.5 * drift(beat, 9, 4.6, 0.12));
+  const shade = still * ramp(0.25, 0.6, 0.5 + 0.5 * drift(beat, 9, 4.6, 0.12));
   if (shade > 0 && !beat.calm) {
     copyStance(scratch, p);
     shadeEyes(spare.take(scratch, beat).like(b));
@@ -428,7 +428,7 @@ export function lookout(p: Stance, at: DeckStation, beat: Beat) {
   const k = Math.floor(t);
   const kind = (n: number) => ((n % 3) + 3) % 3;
   pose(p, kind(k));
-  const swap = ease(0, 0.12, t - k);
+  const swap = ramp(0, 0.12, t - k);
   if (swap < 1) {
     pose(scratch, kind(k - 1));
     mixStance(p, scratch, p, swap);
@@ -450,7 +450,7 @@ export function rimAngle(side: number, wheel: number) {
   const span = 0.95;
   const t = wheel / span + (side < 0 ? 0.5 : 0);
   const u = t - Math.floor(t);
-  const travel = u < 0.72 ? u / 0.72 - 0.5 : 0.5 - ease(0.72, 1, u);
+  const travel = u < 0.72 ? u / 0.72 - 0.5 : 0.5 - ramp(0.72, 1, u);
   // Clockwise travel carries the port hand up and the starboard hand down.
   return side * (Math.PI / 2 - 0.42) + travel * 0.72 * span;
 }
@@ -503,7 +503,7 @@ function atHelm(b: Poser, at: DeckStation, rudder: number, tiller: boolean) {
 /** The captain steers, watches the luff, the compass and either beam. */
 export function steer(p: Stance, at: DeckStation, beat: Beat, rudder: number, tiller: boolean, bearing?: number) {
   const b = poser.take(p, beat).stand(at, 0.15, 0.03);
-  const aloft = ease(0.3, 0.7, drift(beat, 6, 5.2, 0.14));
+  const aloft = ramp(0.3, 0.7, drift(beat, 6, 5.2, 0.14));
   if (beat.calm) b.look(0, -0.02);
   else b.look(0.5 * drift(beat, 1, 3.6, 0.12) * (1 - 0.6 * aloft) + 0.18 * rudder, -0.02 - 0.26 * aloft);
   b.live(0.8).balance(0.8);
@@ -534,7 +534,7 @@ export function coil(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line: Li
   const turns = beat.calm ? 0.3 : beat.time / beatSec + 9 * beat.seed;
   const pause = Math.floor(turns) % 4 === 3 ? 1 : 0;
   const q = turns - Math.floor(turns);
-  const reach = pause ? 0 : ease(0, 0.34, q) * (1 - ease(0.42, 0.88, q));
+  const reach = pause ? 0 : ramp(0, 0.34, q) * (1 - ramp(0.42, 0.88, q));
   const scoop = pause ? 0 : Math.sin(Math.PI * clamp((q - 0.42) / 0.5, 0, 1));
   const glance = pause ? Math.sin(Math.PI * q) : 0;
   b.look(0.12 * drift(beat, 1, 2.6, 0.2) * (1 - glance) + 0.8 * glance * drift(beat, 4, 7, 0.1), 0.36 - 0.36 * glance);
@@ -599,7 +599,7 @@ export function haul(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line: Li
   // Each hand rides in with the line for most of the beat and flies back over the other.
   const pull = (u: number) => {
     const t = u - Math.floor(u);
-    return t < 0.64 ? t / 0.64 : 1 - ease(0.64, 1, t);
+    return t < 0.64 ? t / 0.64 : 1 - ramp(0.64, 1, t);
   };
   const fist = (offset: number) => {
     const u = q + offset - Math.floor(q + offset);
@@ -643,7 +643,7 @@ export function haulNet(p: Stance, at: DeckStation, beat: Beat, pin: Vec3, line:
   const axis = b.way(0, 0.8, 0.6);
   const fist = (s: number, offset: number) => {
     const u = q + offset - Math.floor(q + offset);
-    const t = beat.calm ? 0.5 : u < 0.62 ? u / 0.62 : 1 - ease(0.62, 1, u);
+    const t = beat.calm ? 0.5 : u < 0.62 ? u / 0.62 : 1 - ramp(0.62, 1, u);
     return b.point(0.07 * s, 0.8 + 0.31 * t, 0.38 - 0.09 * t + (u < 0.62 ? 0 : 0.05));
   };
   const left = fist(-1, 0),
@@ -673,7 +673,7 @@ export function caulk(p: Stance, at: DeckStation, beat: Beat) {
   const q = t - Math.floor(t);
   // Lift slowly, hang for a moment, strike hard and rebound.
   const raised = work
-    ? ease(0.12, 0.55, q) * (1 - ease(0.66, 0.8, q)) + 0.12 * Math.sin(Math.PI * clamp((q - 0.8) / 0.2, 0, 1))
+    ? ramp(0.12, 0.55, q) * (1 - ramp(0.66, 0.8, q)) + 0.12 * Math.sin(Math.PI * clamp((q - 0.8) / 0.2, 0, 1))
     : 0.2;
   const check = work ? 0 : Math.sin(Math.PI * clamp((t - 5) / 3, 0, 1));
   b.look(0.4 * check * drift(beat, 1, 2, 0.2), 0.62 - 0.1 * raised - 0.3 * check);
@@ -758,7 +758,7 @@ export function row(
 ) {
   const b = poser.take(p, beat).stand(at);
   const { inboard, outboard } = loom;
-  const settled = ease(0.75, 1, attendance);
+  const settled = ramp(0.75, 1, attendance);
   // Walk to the seat, then brace fore and aft.
   if (attendance < 1) for (const side of ['port', 'starboard'] as const) Object.assign(p.feet[side], feet[side]);
   else {
@@ -812,8 +812,8 @@ export function board(
   const q = clock(beat, 1.35 + 0.3 * draw(beat.seed, 1));
   const run = gait?.walking ?? 0;
   const fight = eager * (1 - run) * (1 - leap);
-  const windUp = ease(0, 0.4, q) * (1 - ease(0.5, 0.64, q)) * fight;
-  const cut = ease(0.5, 0.64, q) * (1 - ease(0.74, 1, q)) * fight;
+  const windUp = ramp(0, 0.4, q) * (1 - ramp(0.5, 0.64, q)) * fight;
+  const cut = ramp(0.5, 0.64, q) * (1 - ramp(0.74, 1, q)) * fight;
   if (feet && run > 0) for (const side of ['port', 'starboard'] as const) Object.assign(p.feet[side], feet[side]);
   else {
     b.foot(-1, 0.16, -0.2, at, 0.6);

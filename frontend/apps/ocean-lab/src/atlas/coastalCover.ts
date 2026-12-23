@@ -1,13 +1,9 @@
+import { ramp } from '@aos/contracts';
 import { nearElevation, radius, step } from './coastalMesh';
 import type { Habit } from './coastalRegions';
 
 export const contactSize = 768;
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-export function smooth(from: number, to: number, value: number) {
-  const t = clamp01((value - from) / (to - from));
-  return t * t * (3 - 2 * t);
-}
-
 /** Signed, stable even at negative chart coordinates and across tile changes. */
 function grain(i: number, j: number) {
   let h = Math.imul(i, 0x1f123bb5) ^ Math.imul(j, 0x5f356495);
@@ -119,7 +115,7 @@ function fineBedding(x: number, z: number) {
   const east = x - 321000,
     north = z - 497000;
   if (Math.abs(east) >= 24000 || Math.abs(north) >= 24000) return false;
-  return (grain(x + 97, z - 557) + 1) * 0.5 >= smooth(16000, 24000, Math.hypot(east, north));
+  return (grain(x + 97, z - 557) + 1) * 0.5 >= ramp(16000, 24000, Math.hypot(east, north));
 }
 
 export function coverBuilder(heights: Float32Array) {
@@ -163,9 +159,7 @@ export function coverBuilder(heights: Float32Array) {
       const size = 0.64 + 0.75 * tuft;
       const wet = h < 4.8 && d >= 3 && d < 29 && slope < 0.32;
       const rocky = slope > 0.21 || grove < -0.21;
-      const pocket = near
-        ? smooth(-0.23, 0.29, pigment(x * 0.056 + z * 0.019, z * 0.056 - x * 0.019) + grove * 0.54)
-        : 0;
+      const pocket = near ? ramp(-0.23, 0.29, pigment(x * 0.056 + z * 0.019, z * 0.056 - x * 0.019) + grove * 0.54) : 0;
       // Broken limestone shelves follow a contour, with occasional gaps
       // between the exposed beds. Keep the low shore shingle much smaller.
       const bed = near && d > 14 && h > 7 && x % 16 === 0 && z % 16 === 0;
@@ -174,24 +168,21 @@ export function coverBuilder(heights: Float32Array) {
         bed &&
         seed <
           (fine ? 0.86 : 0.72) *
-            smooth(0.3, 0.64, slope) *
-            smooth(-0.16, 0.5, 0.49 - 0.55 * pocket - 0.64 * grove) *
-            smooth(fine ? -0.24 : 0.15, fine ? 0.63 : 0.8, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
+            ramp(0.3, 0.64, slope) *
+            ramp(-0.16, 0.5, 0.49 - 0.55 * pocket - 0.64 * grove) *
+            ramp(fine ? -0.24 : 0.15, fine ? 0.63 : 0.8, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
       let kind: Species | 'stone';
       let span: number, height: number;
       const orchard = x % 16 === 0 && z % 16 === 0;
       // Trees close over the woods the land is painted with, and stand alone elsewhere.
       const planted =
-        orchard &&
-        d > 17 &&
-        slope < 1.05 &&
-        seed < (wood > 0.2 ? 1.15 * wood : 0) + 0.1 * (1 - smooth(0.3, 0.6, slope));
+        orchard && d > 17 && slope < 1.05 && seed < (wood > 0.2 ? 1.15 * wood : 0) + 0.1 * (1 - ramp(0.3, 0.6, slope));
       if (shelf) {
         kind = 'stone';
         span = size * (8 + 6 * r);
         if (!fine) span = Math.min(14, span);
         height = span * (fine ? 0.16 + 0.08 * r : 0.34 + 0.12 * r);
-      } else if (near && d < 26 && r < (rocky ? 0.4 : 0.08) * (1 - smooth(6, 26, d)) + 0.3 * (1 - smooth(2, 5, d))) {
+      } else if (near && d < 26 && r < (rocky ? 0.4 : 0.08) * (1 - ramp(6, 26, d)) + 0.3 * (1 - ramp(2, 5, d))) {
         kind = 'stone';
         span = Math.min(0.78 * d, size * (rocky ? 7.3 : 3.6));
         height = span * (0.13 + 0.29 * seed + 0.28 * Math.min(1, slope));
@@ -205,20 +196,20 @@ export function coverBuilder(heights: Float32Array) {
         d > 7 &&
         seed <
           0.05 +
-            0.3 * pocket * (1 - smooth(0.6, 1.1, slope)) +
+            0.3 * pocket * (1 - ramp(0.6, 1.1, slope)) +
             (0.14 + 0.5 * habit.scrubby) * grove +
             0.3 * habit.scrubby -
             0.1 * dry -
             0.2 * farm -
-            0.3 * smooth(0.8, 1.3, slope)
+            0.3 * ramp(0.8, 1.3, slope)
       ) {
         kind = r < 0.36 && slope < 0.63 ? 'grass' : 'scrub';
         span = size * (kind === 'grass' ? 5.5 : 7.4);
         height = size * (kind === 'grass' ? 1.45 : 3.5);
       } else {
         const stand = clamp01(0.3 + 0.7 * grove - 0.3 * dry - 0.38 * farm + habit.wooded);
-        const lone = orchard && d > 17 && slope < 0.7 && seed < stand * 0.75 * (1 - smooth(0.35, 0.7, slope));
-        if (!(planted || lone) || seed >= 1.2 * (1 - smooth(2300, 3072, range))) return;
+        const lone = orchard && d > 17 && slope < 0.7 && seed < stand * 0.75 * (1 - ramp(0.35, 0.7, slope));
+        if (!(planted || lone) || seed >= 1.2 * (1 - ramp(2300, 3072, range))) return;
         const share = r * (habit.olive + habit.pine + habit.cypress + habit.palm);
         if (range > radius && wood > 0.2 && x % 32 === 0 && z % 32 === 0) {
           // Too far to tell the trees apart: a whole stand on one pair of profiles.

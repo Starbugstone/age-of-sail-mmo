@@ -4,7 +4,7 @@ import { type Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vec
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
-import { angleDelta, clamp, type ShipVisualSpec } from '@aos/contracts';
+import { angleDelta, clamp, ramp, type ShipVisualSpec } from '@aos/contracts';
 import { Paint, paintedMesh } from './distressBoat';
 import { armPivot, gripOffset, paintSurvivor, type Pose, reach, rungPitch, stations } from './distressFigure';
 
@@ -16,11 +16,6 @@ const scaleY = (size: Size) => Math.max(0.6, size.lengthM / 30);
 const railHeight = (size: Size, z: number) => (3.18 + 1.96 * ((-2 * z) / size.lengthM) ** 1.4) * scaleY(size);
 const top = (size: Size) => railHeight(size, ladderZ(size)) + 0.08;
 const sole = 0.14;
-
-function ease(a: number, b: number, x: number) {
-  const u = clamp((x - a) / (b - a), 0, 1);
-  return u * u * (3 - 2 * u);
-}
 
 export function rescuePaint(scene: Scene) {
   const paint = new StandardMaterial('sun-faded oak and canvas', scene);
@@ -260,10 +255,10 @@ export function createPassengers(root: TransformNode, paint: StandardMaterial) {
         if (!close) continue;
         const start = 0.515 + i * 0.13;
         const step = still ? Number(progress >= start + 0.18) : clamp((progress - start) / 0.18, 0, 1);
-        const rise = ease(0, 0.3, step),
-          mount = ease(0.19, 0.34, step);
-        const over = ease(0.74, 0.93, step),
-          settle = ease(0.87, 1, step);
+        const rise = ramp(0, 0.3, step),
+          mount = ramp(0.19, 0.34, step);
+        const over = ramp(0.74, 0.93, step),
+          settle = ramp(0.87, 1, step);
         const startFacing = i === 2 ? towardShip : seat.yaw;
         const rotation = mesh.rotationQuaternion!;
         Quaternion.RotationYawPitchRollToRef(startFacing + rise * angleDelta(startFacing, inward), 0, 0, rotation);
@@ -276,13 +271,13 @@ export function createPassengers(root: TransformNode, paint: StandardMaterial) {
         // Move up whole rungs. Each change of leading foot cancels the rise at the planted boot.
         const climbed = steps * clamp((step - 0.34) / 0.45, 0, 1);
         const n = Math.floor(climbed),
-          phase = ease(0, 1, climbed - n);
+          phase = ramp(0, 1, climbed - n);
         const stride = n % 2 ? 1 - phase : phase;
-        const grip = mount * (1 - ease(0.66, 0.83, step));
+        const grip = mount * (1 - ramp(0.66, 0.83, step));
         person.pose(rise, grip, stride);
         if (i === 2) {
           arm.pose(rise, grip, stride);
-          const wave = still ? 1 - rise : 1 - ease(0.09, 0.23, progress);
+          const wave = still ? 1 - rise : 1 - ramp(0.09, 0.23, progress);
           arm.mesh.rotation.x = -2.72 * wave;
           arm.mesh.rotation.z = (0.38 + 0.48 * Math.sin(idle * 4.8)) * wave;
         }

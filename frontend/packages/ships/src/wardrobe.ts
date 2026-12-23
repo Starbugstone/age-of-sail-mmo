@@ -1,4 +1,4 @@
-import { unpack } from '@aos/contracts';
+import { ramp, unpack } from '@aos/contracts';
 import { joint } from './figure';
 import type { Outfit } from './crewCast';
 
@@ -63,11 +63,6 @@ const FACE_LEFT = 0.75 * 65535,
   FACE_TOP = 0.25 * 65535,
   FACE_END = 0.5 * 65535;
 
-const smooth = (a: number, b: number, x: number) => {
-  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
-
 /** Fit a modelled vertex to its wearer. Heights are those of the standing figure. */
 function tailor(p: Float32Array, n: Int8Array, bone: number, who: Outfit) {
   const trunk = TRUNK.includes(bone);
@@ -75,20 +70,20 @@ function tailor(p: Float32Array, n: Int8Array, bone: number, who: Outfit) {
     const out = (who.girth - 1) * (trunk ? 0.2 : 0.1);
     p[0]! += (out * n[0]!) / 127;
     p[2]! += (out * n[2]!) / 127;
-    if (trunk) p[2]! += who.belly * Math.exp(-(((p[1]! - 1.07) / 0.12) ** 2)) * smooth(0.02, 0.13, p[2]!);
+    if (trunk) p[2]! += who.belly * Math.exp(-(((p[1]! - 1.07) / 0.12) ** 2)) * ramp(0.02, 0.13, p[2]!);
   }
   if (!who.female) return;
   if (bone === HEAD) {
     // A narrower jaw and a finer nose under the same brow.
-    const jaw = (1 - smooth(1.464, 1.551, p[1]!)) * smooth(0.015, 0.086, p[2]!);
-    const nose = (1 - smooth(0.011, 0.028, Math.abs(p[1]! - 1.528))) * smooth(0.111, 0.143, p[2]!);
+    const jaw = (1 - ramp(1.464, 1.551, p[1]!)) * ramp(0.015, 0.086, p[2]!);
+    const nose = (1 - ramp(0.011, 0.028, Math.abs(p[1]! - 1.528))) * ramp(0.111, 0.143, p[2]!);
     p[0]! *= 1 - 0.145 * jaw - 0.08 * nose;
     p[1]! += 0.015 * jaw;
     p[2]! -= 0.0105 * jaw + 0.013 * nose;
   } else if (trunk) {
-    const fitted = smooth(0.8, 1.0, p[1]!) * (1 - smooth(1.2, 1.34, p[1]!));
+    const fitted = ramp(0.8, 1.0, p[1]!) * (1 - ramp(1.2, 1.34, p[1]!));
     p[0]! *= 1 - 0.1 * fitted;
-    p[2]! += 0.024 * smooth(0.05, 0.13, p[2]!) * (1 - smooth(0, 0.15, Math.abs(p[1]! - 1.22)));
+    p[2]! += 0.024 * ramp(0.05, 0.13, p[2]!) * (1 - ramp(0, 0.15, Math.abs(p[1]! - 1.22)));
   }
 }
 

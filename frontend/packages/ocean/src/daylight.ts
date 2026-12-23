@@ -1,14 +1,9 @@
-import { clamp } from '@aos/contracts';
+import { ramp } from '@aos/contracts';
 
 // One hour in 90 simulation seconds. Supplying an hour in the lab URL
 // fixes the sky for repeatable lighting and wildlife fixtures.
 export function sailingHour(hour: number, elapsedSec: number) {
   return (hour + elapsedSec / 90) % 24;
-}
-
-function ramp(a: number, b: number, x: number) {
-  const u = clamp((x - a) / (b - a), 0, 1);
-  return u * u * (3 - 2 * u);
 }
 
 export function daylight(sunHeight: number) {

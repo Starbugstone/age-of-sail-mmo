@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { angleDelta, beaufort, compassPoint, headingToVector, vectorToHeading, wrapAngle } from './math';
+import { angleDelta, beaufort, compassPoint, headingToVector, ramp, smooth, vectorToHeading, wrapAngle } from './math';
 
 describe('angle conventions', () => {
   it('measures headings clockwise from north', () => {
@@ -21,5 +21,15 @@ describe('angle conventions', () => {
     expect(beaufort(0.2)).toBe(0);
     expect(beaufort(6.5)).toBe(4);
     expect(beaufort(40)).toBe(12);
+  });
+});
+
+describe('easing', () => {
+  it('holds outside its range and meets in the middle', () => {
+    expect([-1, 0, 0.5, 1, 2].map(smooth)).toEqual([0, 0, 0.5, 1, 1]);
+    expect([9, 10, 15, 20, 21].map((x) => ramp(10, 20, x))).toEqual([0, 0, 0.5, 1, 1]);
+  });
+  it('runs downwards too', () => {
+    expect([21, 20, 15, 10, 9].map((x) => ramp(20, 10, x))).toEqual([0, 0, 0.5, 1, 1]);
   });
 });

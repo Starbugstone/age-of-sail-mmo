@@ -1,4 +1,5 @@
-import { pigment, smooth } from './coastalCover';
+import { ramp } from '@aos/contracts';
+import { pigment } from './coastalCover';
 
 /**
  * Rock that stands clear of the slope: buttresses under a cliff, sea stacks, arches, caves and
@@ -252,7 +253,7 @@ export function crags(center: { x: number; z: number }, site: CragSite): CragMes
         const norm = hypot(inland.x, inland.z) || 1;
         const behind = site.ground(x + (75 * inland.x) / norm, z + (75 * inland.z) / norm);
         const cove = site.cove(x, z);
-        const rough = craggy * smooth(5, 34, behind) * (1 - 0.85 * max(0, cove)) + 0.3 * craggy * max(0, -cove);
+        const rough = craggy * ramp(5, 34, behind) * (1 - 0.85 * max(0, cove)) + 0.3 * craggy * max(0, -cove);
         if (pick > 0.92 * rough) continue;
         const along = atan2(inland.x, -inland.z);
         const free = site.room(x, z);
@@ -305,7 +306,7 @@ export function crags(center: { x: number; z: number }, site: CragSite): CragMes
         continue;
       }
       // Ledges and buttresses on the faces above.
-      const steep = smooth(0.42, 0.85, slope);
+      const steep = ramp(0.42, 0.85, slope);
       const outcrop = pigment((x + center.x) / 190, (z + center.z) / 190 + 60);
       if (pick > craggy * steep * (0.1 + 0.28 * outcrop)) continue;
       const size = (9 + 19 * r) * (0.7 + 0.5 * steep);
