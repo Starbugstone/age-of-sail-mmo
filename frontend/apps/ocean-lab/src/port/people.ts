@@ -24,8 +24,8 @@ function resident(scene: Scene, wool: StandardMaterial, dress: Dress) {
   townsperson(dress, rig).applyToMesh(mesh);
   // GPU skinning moves boots and outstretched hands beyond the bind pose. Keep one
   // local envelope for all outfits and let the world matrix handle height and heading.
-  // A load on the head swings out with a bow.
-  const spare = dress.load ? 0.12 : 0;
+  // A long hem swings out with the stride, and a load on the head with a bow.
+  const spare = dress.load || dress.skirt ? 0.12 : 0;
   mesh.setBoundingInfo(
     new BoundingInfo(
       new Vector3(-0.43 - spare, -0.02, -0.45 - spare),
