@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import CrisisCall from './crisis/CrisisCall.vue';
+import { crisisKey } from './crisis/useCrisis';
 import { availableKg } from './armament';
 import { age, priceAge, type MarketBook } from './marketBook';
 import { learnPrices, soloBook } from './soloBook';
@@ -145,6 +147,12 @@ function measure() {
   if (next.single !== layout.value.single || next.short !== layout.value.short) layout.value = next;
 }
 
+const crisis = inject(crisisKey, null);
+/** The town's own crisis, over the prices it moves. */
+const trouble = computed(() => {
+  const page = crisis?.page.value;
+  return page?.port === props.town.id ? page : undefined;
+});
 const busy = ref(false),
   message = ref('');
 /** An order (not a refresh) is in flight. */
@@ -614,6 +622,13 @@ onMounted(() => {
     if (!document.hidden && !retry.value && tab.value !== 'store') void load(undefined, true);
   }, 60000);
 });
+/** The board read before the town's trouble took its next turn shows the wrong prices. */
+let dressed = trouble.value?.stage;
+watch([() => trouble.value?.stage, tab, busy, retry], ([stage]) => {
+  if (stage === dressed || tab.value === 'store' || busy.value || retry.value) return;
+  dressed = stage;
+  void load(undefined, true);
+});
 onBeforeUnmount(() => {
   window.clearInterval(refreshTimer);
   window.clearTimeout(stampTimer);
@@ -681,6 +696,16 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
         </div>
       </div>
     </header>
+    <CrisisCall
+      v-if="trouble && crisis && !storage"
+      class="in-market"
+      :page="trouble"
+      :town="town.name"
+      :solo="crisis.solo"
+      :now-ms="crisis.nowMs.value"
+      here
+      @open="crisis.open()"
+    />
     <!-- The town's entrepôt is a transfers-only window, as compact as before the trade desk. -->
     <nav v-if="!storage" class="bar" aria-label="Market sections">
       <div ref="tabList" class="tabs" role="tablist" @keydown="tabKey">

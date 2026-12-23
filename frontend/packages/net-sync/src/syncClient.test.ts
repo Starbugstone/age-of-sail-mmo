@@ -156,6 +156,7 @@ class Harness {
   rev = 0;
   commands = 0;
   look = false;
+  crisis: string | undefined;
 
   constructor(joinId?: string) {
     const deps: SyncClientDeps = {
@@ -164,6 +165,7 @@ class Harness {
       setTimer: this.timers.setTimer,
       clearTimer: this.timers.clearTimer,
       look: () => this.look,
+      crisis: () => this.crisis,
     };
     const newCommandId = (): string => {
       this.commands += 1;
@@ -608,6 +610,18 @@ describe('SyncClient: polls', () => {
     await h.timers.advance(2000);
     expect(h.transport.last.body).toEqual({ epoch: 1, have: '', look: true });
     h.look = false;
+    await h.answerSync({ nextPollMs: 2000 });
+    await h.timers.advance(2000);
+    expect(h.transport.last.body).toEqual({ epoch: 1, have: '' });
+  });
+
+  it('says which state of the town crisis it holds only when it wants a newer one', async () => {
+    const h = new Harness();
+    await h.joined(2000);
+    h.crisis = '';
+    await h.timers.advance(2000);
+    expect(h.transport.last.body).toEqual({ epoch: 1, have: '', crisis: '' });
+    h.crisis = undefined;
     await h.answerSync({ nextPollMs: 2000 });
     await h.timers.advance(2000);
     expect(h.transport.last.body).toEqual({ epoch: 1, have: '' });

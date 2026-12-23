@@ -55,6 +55,9 @@ import type { Goal, LogState } from './captainLog/logRules';
 import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
+import CrisisMark from './crisis/CrisisMark.vue';
+import CrisisCall from './crisis/CrisisCall.vue';
+import { crisisKey } from './crisis/useCrisis';
 import { arrivalHint, laneTag, loadArrivals, LANE_MARK, type ArrivalBoard } from './arrivals';
 import { browserStore, type SoloStore } from './soloStore';
 import ChartPins from './ChartPins.vue';
@@ -319,6 +322,12 @@ const seaMarks = computed(() => {
     const mark = huntMark(project(area), (w * area.radiusM) / at.spanM, w, h, labels);
     return mark ? [{ ...mark, notice }] : [];
   });
+});
+const crisis = inject(crisisKey, null);
+const trouble = computed(() => {
+  const page = crisis?.page.value;
+  const place = page && towns.find((t) => t.id === page.port);
+  return place && !placing.value && seen.value.w ? { page, place, ...project(place.pos) } : undefined;
 });
 const foodMarks = computed(() => {
   const { w, h } = seen.value;
@@ -1099,6 +1108,15 @@ onBeforeUnmount(() => {
           <HuntSign />
         </button>
       </template>
+      <CrisisMark
+        v-if="trouble && crisis"
+        v-bind="trouble"
+        :town="trouble.place.name"
+        :w="seen.w"
+        :h="seen.h"
+        :now-ms="crisis.nowMs.value"
+        @pick="select(trouble.place)"
+      />
       <svg v-if="grounds.length" class="grounds" aria-hidden="true">
         <g v-for="mark in grounds" :key="mark.bank.id">
           <line
@@ -1335,6 +1353,14 @@ onBeforeUnmount(() => {
             · about {{ legEstimate(destination) }}</span
           ></small
         >
+        <CrisisCall
+          v-if="crisis && trouble && trouble.place === town"
+          :page="trouble.page"
+          :town="town.name"
+          :solo="crisis.solo"
+          :now-ms="crisis.nowMs.value"
+          @open="crisis.open()"
+        />
         <small v-if="spot?.note">{{ spot.note }}</small>
         <small v-if="sight">{{ sight.blurb }}</small>
         <template v-if="sightOutpost">

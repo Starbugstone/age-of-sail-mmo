@@ -71,7 +71,7 @@ import CaptainPlate from './CaptainPlate.vue';
 import LoadingScreen from './LoadingScreen.vue';
 import SeaBanner from './SeaBanner.vue';
 import TargetFrame from './TargetFrame.vue';
-import { createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
+import { type Announcement, createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
 import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
@@ -79,6 +79,10 @@ import { useStories, type Call } from './story/useStories';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import type { LogPage } from './captainLog/logPages';
 import { useCompany } from './company/useCompany';
+import { crisisKey, useCrisis } from './crisis/useCrisis';
+import { crisisRibbon } from './crisis/crisisWords';
+import CrisisCall from './crisis/CrisisCall.vue';
+import { towns } from './directory';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
 import { coordinates, drawInset, type Town } from './chart';
 import { useLateChart } from './useLateChart';
@@ -90,6 +94,7 @@ import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
 const LogMoment = defineAsyncComponent(() => twice(() => import('./captainLog/LogMoment.vue')));
+const CrisisWindow = defineAsyncComponent(() => twice(() => import('./crisis/CrisisWindow.vue')));
 const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
 const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
 import {
@@ -340,6 +345,40 @@ const stories = useStories({
   cargo,
   standing: (value) => reputation.sync(value),
 });
+const crisis = useCrisis({
+  online: services,
+  store,
+  now: () => (online && game ? game.utcNow() : Date.now()),
+});
+const { page: crisisPage, nowMs: crisisNow } = crisis;
+const crisisOpen = ref(false);
+// The board belongs to one crisis: it closes with it, and so frees the helm.
+watch(
+  () => crisisPage.value?.id,
+  () => (crisisOpen.value = false),
+);
+const crisisTown = computed(() => towns.find((t) => t.id === crisisPage.value?.port));
+provide(crisisKey, { page: crisisPage, nowMs: crisisNow, solo: !services, open: () => (crisisOpen.value = true) });
+/** Near enough to see the quay, or on it: the notice stays for as long as the ship does. */
+const CRISIS_NEAR_M = 9000;
+const crisisHere = computed(() => {
+  const at = ship.value;
+  if (!crisisPage.value || !crisisTown.value || !at) return false;
+  return docked.value
+    ? docked.value.id === crisisPage.value.port
+    : distance(at.pos, crisisTown.value.pos) < CRISIS_NEAR_M;
+});
+// Solo the thanks are written here. Online they come with the sale (App\Crisis\Crises).
+watch(() => crisisPage.value?.yours, stories.thank);
+watch([() => docked.value?.id, crisisOpen], crisis.want);
+/** The chart opens on the town, from the sea or from its quay. */
+async function crisisChart() {
+  const place = crisisTown.value;
+  crisisOpen.value = false;
+  if (!place) return;
+  if (ashore.value) await leaveShore(place);
+  else compareCourse(place.id);
+}
 const { call: storyCall, dress: shipDressed } = stories;
 const story = shallowRef<{ kind: 'meet' | 'sight'; id: string }>();
 /** The captain opens it. At sea she heaves to first, so that nothing drifts out of hail while they read. */
@@ -393,7 +432,13 @@ function openBook() {
 /** The windows opened from the sea view. Under one, the helm's own keys rest. */
 const windowOpen = computed(
   () =>
-    contactsOpen.value || inventoryOpen.value || bookOpen.value || provisions.value || logOpen.value || !!story.value,
+    contactsOpen.value ||
+    inventoryOpen.value ||
+    bookOpen.value ||
+    provisions.value ||
+    logOpen.value ||
+    crisisOpen.value ||
+    !!story.value,
 );
 const bookOwner = { online: services, sharedSea: online, store };
 const contactsOpen = ref(false),
@@ -464,9 +509,8 @@ const actionIcons: Record<HelmActionKind, IconName> = {
   course: 'coast',
 };
 /** Never over a fight, a demand or a window, and never while she is being brought alongside or runs aground. */
-const storyShown = computed(
+const callsShown = computed(
   () =>
-    !!storyCall.value &&
     !menu.value &&
     !minimized.value &&
     !windowOpen.value &&
@@ -475,6 +519,14 @@ const storyShown = computed(
     !demand.value &&
     !docking.value &&
     ship.value?.message !== 'Aground',
+);
+const storyShown = computed(() => !!storyCall.value && callsShown.value);
+/** One paper slip at a time at sea: somebody who asks the captain a question comes first. In the town both stand. */
+const crisisShown = computed(
+  () =>
+    crisisHere.value &&
+    callsShown.value &&
+    (!!docked.value || !(storyCall.value && ['meet', 'sail'].includes(storyCall.value.kind))),
 );
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock' || kind === 'market') {
@@ -501,10 +553,30 @@ const chosen = computed(() =>
 const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
+let crisisTold = '';
+/** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
+function announceTown(port: string, usual?: Announcement) {
+  if (!banner.value) return;
+  const page = crisisPage.value;
+  const stage = page && page.id + '/' + page.stage;
+  const troubled = page?.port === port && crisisTown.value && crisisTold !== stage;
+  if (troubled) crisisTold = stage!;
+  const news = troubled ? crisisRibbon(page, crisisTown.value.name, !services) : usual;
+  if (news) banner.value.announce(news);
+}
+// Every captain hears of a new stage once, wherever they sail.
+watch(
+  () =>
+    [ship.value?.ready && !joinStatus.value && !!banner.value, crisisPage.value?.id, crisisPage.value?.stage] as const,
+  ([ready]) => {
+    if (ready && crisisPage.value) announceTown(crisisPage.value.port);
+  },
+  { flush: 'post' },
+);
 watch(ship, (now) => {
   if (!now?.ready || ashore.value) return;
   const news = landfall(now.nearby.town, now.range, now.seaBasin);
-  if (news && !combatHud.value) banner.value?.announce(news);
+  if (news && !combatHud.value) announceTown(now.nearby.town.id, news);
 });
 watch(
   () => ship.value?.sightings,
@@ -573,7 +645,7 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
       docked.value = place;
       wardroom.arrived(place, game.utcNow());
       purseOnArrival = purse.minor.value;
-      banner.value?.announce(portAnnouncement(place, ship.value.seaBasin));
+      announceTown(place.id, portAnnouncement(place, ship.value.seaBasin));
     } catch (e) {
       dockError.value = e instanceof Error ? e.message : 'Could not dock. Try again.';
       menu.value = compact.value;
@@ -670,6 +742,8 @@ function toggleChart() {
 // A guest's local hold never weighs on a ship the server sails (its plans carry an empty hold).
 function cargo(kg: number) {
   if (!(guest && online)) game?.cargo(kg);
+  // A sale at home may have helped a town.
+  crisis.refresh();
 }
 function depart(id: string) {
   if (online || !game) return;
@@ -848,6 +922,8 @@ onMounted(async () => {
           toll.sync(patrol);
         },
         look: () => [captainLog.look(), stories.asks()].includes(true),
+        crisis: () => crisis.asks(),
+        trouble: () => crisisPage.value,
         storyMark: () => (storyCall.value?.kind === 'sail' ? storyCall.value : undefined),
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
@@ -933,7 +1009,8 @@ onBeforeUnmount(() => {
       :quality="game.quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
-      :blocked="logOpen || !!story"
+      :blocked="logOpen || !!story || crisisOpen"
+      :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
       @shown="townShown?.()"
       @board="leaveShore()"
       @chart="leaveShore"
@@ -946,7 +1023,18 @@ onBeforeUnmount(() => {
     >
       <template #goal>
         <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog()" />
-        <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
+        <div class="notices">
+          <CrisisCall
+            v-if="crisisPage && crisisHere && crisisTown"
+            :page="crisisPage"
+            :town="crisisTown.name"
+            :solo="!services"
+            :now-ms="crisisNow"
+            here
+            @open="crisisOpen = true"
+          />
+          <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
+        </div>
       </template>
       <template #table>
         <TavernTable :company="company" :port="ashore.town.id" @talk="openLog('Wardroom', $event)" />
@@ -1333,14 +1421,23 @@ onBeforeUnmount(() => {
           @dismiss="kraken.dismiss"
         />
         <div
-          v-if="(quickActions.length || storyShown) && !combatHud"
+          v-if="(quickActions.length || storyShown || crisisShown) && !combatHud"
           class="quick-actions"
           role="group"
           aria-label="Available actions"
           :data-port="town?.id"
           data-testid="quick-actions"
         >
-          <StoryCall v-if="storyCall && storyShown" :call="storyCall" @open="openStory" />
+          <CrisisCall
+            v-if="crisisPage && crisisShown && crisisTown"
+            class="call"
+            :page="crisisPage"
+            :town="crisisTown.name"
+            :solo="!services"
+            :now-ms="crisisNow"
+            @open="crisisOpen = true"
+          />
+          <StoryCall v-else-if="storyCall && storyShown" :call="storyCall" @open="openStory" />
           <button
             v-for="action in quickActions"
             :key="action.kind"
@@ -1538,6 +1635,16 @@ onBeforeUnmount(() => {
       @course="sailFor"
       @ship="openLog('Ship')"
     />
+    <CrisisWindow
+      v-if="crisisOpen && crisisPage && crisisTown"
+      :page="crisisPage"
+      :town="crisisTown.name"
+      :solo="!services"
+      :now-ms="crisisNow"
+      :pennant="!!stories.state.value?.done.some(([page]) => page === 'town-crisis')"
+      @close="crisisOpen = false"
+      @course="crisisChart"
+    />
     <LogMoment v-if="logNews[0] && !combatHud && !hide" :moment="logNews[0]" @told="captainLog.told" />
     <FleetStanding
       v-if="ship && !hide"
@@ -1591,6 +1698,17 @@ onBeforeUnmount(() => {
   position: static;
   min-height: 44px;
   padding-inline: 1.2em;
+}
+/* A phone held sideways has room beside a notice, not below it. */
+@media (max-height: 480px) {
+  .notices {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+  }
+  .notices > * {
+    margin-inline: 0;
+  }
 }
 .berth {
   display: flex;

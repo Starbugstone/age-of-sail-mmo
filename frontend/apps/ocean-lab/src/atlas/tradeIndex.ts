@@ -4,12 +4,15 @@ import { soloEvents, type RegionalEvents } from './regionalEvents';
 import { distance } from './geography';
 import type { Town } from './chart';
 import type { SoloStore } from './soloStore';
+import type { SoloPart } from './crisis/crisisRules';
 import {
   mid,
   profile,
   soloFood,
   soloListing,
   soloStocks,
+  postedLine,
+  soloPart,
   trade,
   type IndexEntry,
   type Line,
@@ -85,12 +88,13 @@ export function* survey(
   saved: ReturnType<typeof soloStocks> = {},
   now = Date.now(),
   events: RegionalEvents = soloEvents,
+  part?: SoloPart,
 ) {
   for (const town of towns) {
     const food = soloFood(town, saved, now, events);
     for (const id of profile(town).goods) {
       const { line, stock } = food[id] ?? soloListing(town, id, saved[town.id + '/' + id], now, events);
-      yield { port: town.id, commodity: id, line, basis: stock };
+      yield { port: town.id, commodity: id, line: postedLine(town.id, id, line, part, now), basis: stock };
     }
   }
 }
@@ -99,8 +103,9 @@ let cached: { key: string; index: MapIndex } | undefined;
 /** The solo world's index. Prices move after a solo trade and as stock recovers on the half-hour. */
 export function soloIndex(store: SoloStore, now = Date.now()) {
   const saved = soloStocks(store);
-  const key = Math.floor(now / 1000 / rules.tickSeconds) + JSON.stringify(saved);
-  if (cached?.key !== key) cached = { key, index: mapIndex(survey(saved, now)) };
+  const part = soloPart(store);
+  const key = Math.floor(now / 1000 / rules.tickSeconds) + JSON.stringify([saved, part]);
+  if (cached?.key !== key) cached = { key, index: mapIndex(survey(saved, now, undefined, part)) };
   return cached.index;
 }
 

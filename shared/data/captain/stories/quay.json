@@ -3,7 +3,7 @@
     {
       "id": "fever-flag",
       "at": "quay",
-      "pool": true,
+      "retired": true,
       "title": "Fever in Sfax",
       "who": "A captain back from Sfax",
       "ask": "Sfax has fever and no food ships call. He asks you to help.",
@@ -412,7 +412,7 @@
         {
           "id": "carry",
           "label": "Hide him and take him to Marseille",
-          "stake": "He goes free. Venice calls it theft.",
+          "stake": "He goes free. Merchants will call it theft.",
           "pays": {
             "standing": -3
           },
@@ -524,7 +524,7 @@
         {
           "id": "crew",
           "label": "Let him join your crew",
-          "stake": "He has a home. He does ordinary work, and Venice is still looking for him.",
+          "stake": "He has a home and does plain work. Merchants call it theft.",
           "ends": [
             {
               "brief": "He signs with a drawing of a glass. He is a fair sailor, and sings while he works.",
@@ -580,7 +580,7 @@
                 "withinD": 20,
                 "missed": "chess-late",
                 "task": "Bring the letter to Genoa.",
-                "late": "the old man waits for nothing"
+                "late": "the old man waits in vain"
               }
             }
           ]
@@ -639,7 +639,7 @@
         {
           "id": "invite",
           "label": "Take him to meet his friend",
-          "stake": "He sails with you, and they finish the game together.",
+          "stake": "He comes aboard, and they finish the game. You need not sail anywhere.",
           "pays": {
             "hours": 3
           },
@@ -822,7 +822,7 @@
         {
           "id": "wedding",
           "label": "Let him go, and hold the wedding aboard",
-          "stake": "A feast for the whole street. The wine is yours.",
+          "stake": "A feast for the whole street. You bring the wine.",
           "pays": {
             "hours": 5,
             "goods": {
@@ -850,7 +850,7 @@
             },
             {
               "share": 30,
-              "brief": "Next morning Fiora sends grain aboard for him. She will wait out the year.",
+              "brief": "Next morning Fiora signs on as your cook’s mate, and brings grain for the stores.",
               "text": "“Yes, captain,” he says. Fiora comes down herself in the morning, flour to the elbows, and signs on as your cook’s mate. It turns out nobody had asked her.",
               "gives": {
                 "goods": {
@@ -932,7 +932,7 @@
         {
           "id": "defend",
           "label": "Say the bird is there on purpose",
-          "stake": "If they believe you, Gülizar gets her full price.",
+          "stake": "They believe you, and Gülizar gets her full price.",
           "ends": [
             {
               "brief": "The bride is far from home too. She puts her own chair beside the bird. Gülizar is paid in full.",
@@ -1058,7 +1058,7 @@
         {
           "id": "silence",
           "label": "Tell her to leave it alone",
-          "stake": "You are paid to say nothing. The farmers lose.",
+          "stake": "You keep what the false scale gives you. The farmers lose.",
           "ends": [
             {
               "brief": "“I thought so,” she says. She goes back to the scale and stands beside it.",
@@ -1070,6 +1070,33 @@
                 "tone": "cold",
                 "words": "The apprentice weighs your sacks twice, aloud. She remembers that you would not help."
               }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "town-crisis",
+      "at": "quay",
+      "title": "Thanks from a Town in Trouble",
+      "who": "The town council",
+      "ask": "The town asked every captain for food during the fever.",
+      "brief": "Food came by sea, from many ships or from one.",
+      "art": "fever-flag",
+      "text": [
+        "The yellow flag was up and the market was empty. The council wrote to every port and asked for food.",
+        "The clerk kept a list of the ships that came. It hangs in the town hall, and it is not a long one."
+      ],
+      "choices": [
+        {
+          "id": "helped",
+          "label": "Sell the town what it needs",
+          "stake": "Ordinary sales count. 10 units earn the pennant.",
+          "ends": [
+            {
+              "brief": "You brought food during the fever. The town gave you a saffron pennant.",
+              "text": "You sold them food when other ships kept away. A boy brings the pennant to the gangway. It is yellow, like the flag, so that people will remember which one you came for.",
+              "ornament": "pennant-saffron"
             }
           ]
         }

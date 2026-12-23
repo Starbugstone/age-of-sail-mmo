@@ -61,6 +61,8 @@ export interface SyncClientDeps {
   town?(): TownOrder | undefined;
   /** Ask the server's lookout to report on this poll (docs/captains-log.md#online). */
   look?(): boolean;
+  /** The state of the town crisis this page holds, when this poll should bring a newer one (docs/api.md#town-crises). */
+  crisis?(): string | undefined;
   /** Local monotonic milliseconds, e.g. `performance.now()`. Never the wall clock. */
   now(): number;
   setTimer(fn: () => void, ms: number): unknown;
@@ -525,7 +527,14 @@ export class SyncClient {
     if (now >= pollDueAtMs) {
       const town = this.deps.town?.();
       const look = this.deps.look?.() && { look: true };
-      this.send('sync', { epoch, have: this.parts.have, ...(town ? { town } : {}), ...look });
+      const crisis = this.deps.crisis?.();
+      this.send('sync', {
+        epoch,
+        have: this.parts.have,
+        ...(town ? { town } : {}),
+        ...look,
+        ...(crisis !== undefined && { crisis }),
+      });
       return;
     }
     if (this.pendingVoyage !== null) {

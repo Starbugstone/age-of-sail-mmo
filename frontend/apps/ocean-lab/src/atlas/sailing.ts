@@ -81,6 +81,7 @@ import { nearbyContacts, soloTraffic, validMerchant, trafficSample, escortMark, 
 import { Navigator } from './navigator';
 import { clearDeparture, editCourse } from './navigation';
 import { createCoastline, terrainWorker } from './coastline';
+import type { Trouble } from './crisis/crisisRules';
 import { PortNameplates } from './portNameplates';
 import { catches } from './fishCatch';
 import { fishingOrder, orderAnchor } from './harbour';
@@ -209,6 +210,10 @@ interface Callbacks {
   standing(value: unknown, toll?: unknown): void;
   /** The captain's log wants the server's lookout on the next poll. */
   look?(): boolean;
+  /** Which state of the town crisis the page holds, on the polls that should bring a newer one (crisis/useCrisis.ts). */
+  crisis?(): string | undefined;
+  /** The town in trouble, as the coast draws it. */
+  trouble?(): Trouble | undefined;
   /** Without it a solo voyage meets no Kraken. */
   kraken?(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   krakenPlan?(plan: MovementPlan): void;
@@ -414,7 +419,16 @@ export async function sail(
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const place = coordinates(start.pos);
   ocean.setSeaPlace(place.lat, place.lon);
-  const coast = createCoastline(scene, terrain, ocean, origin, (text) => ui.fail(text), environment, quality);
+  const coast = createCoastline(
+    scene,
+    terrain,
+    ocean,
+    origin,
+    (text) => ui.fail(text),
+    environment,
+    quality,
+    () => ui.trouble?.(),
+  );
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
@@ -1221,6 +1235,7 @@ export async function sail(
         },
         onStanding: (value, toll) => ui.standing(value, toll),
         look: () => ui.look?.() ?? false,
+        crisis: () => ui.crisis?.(),
         onLog: passNews,
         onPlan(plan) {
           if (duel) ui.duelPlan?.(plan);

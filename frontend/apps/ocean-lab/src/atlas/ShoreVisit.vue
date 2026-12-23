@@ -34,6 +34,7 @@ import { displayed } from '../port/townsfolk';
 import { sunlight } from './sun';
 import { appearance } from './harbour';
 import { maxHull } from './repairs';
+import type { Stage } from './crisis/crisisRules';
 
 const props = defineProps<{
   seaNews: string[];
@@ -54,6 +55,8 @@ const props = defineProps<{
   market?: boolean;
   /** A book is open over the town. */
   blocked?: boolean;
+  /** The stage of this town's crisis on arrival. The quay is drawn for it. */
+  trouble?: Stage;
 }>();
 const emit = defineEmits<{
   board: [];
@@ -120,6 +123,7 @@ const base = townPlan(props.town);
 const plan = {
   ...base,
   // The counters show what this port sells, its own speciality first. Two are enough for one stall.
+  ...(props.trouble && !props.tour && { trouble: props.trouble }),
   wares: [...new Set([base.market?.good, ...makes, ...staples])].filter(displayed).slice(0, 2),
 };
 const clues = props.online || props.sharedGuest ? [] : tradeClues(props.town).slice(0, 4);

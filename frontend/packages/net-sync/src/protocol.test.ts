@@ -13,6 +13,7 @@ import {
   parseWind,
   ProtocolError,
 } from './protocol';
+import { newsNames } from './syncParts';
 import { makeEntry, makePlan, T0 } from './testing';
 
 /** The example plan of docs/movement-sync.md, as JSON text so nothing is typed before parsing. */
@@ -126,11 +127,11 @@ describe('response parsers', () => {
     expect(parseSyncResponse(body).roster[0]?.town?.look).toEqual({ female: true, beard: false });
   });
 
-  it('hands on what a poll changed in the captain’s log', () => {
-    const log = { version: 3, entries: [['goal', 'first-sail', T0, null]], counters: { sailed: 1 } };
+  it.each(newsNames)('hands on the %s news of a poll', (name) => {
+    const news = { version: 3 };
     const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan, wind, roster: [] };
-    expect(parseSyncResponse({ ...body, log }).log).toEqual(log);
-    expect(parseSyncResponse(body)).not.toHaveProperty('log');
+    expect(parseSyncResponse({ ...body, [name]: news })[name]).toEqual(news);
+    expect(parseSyncResponse(body)).not.toHaveProperty(name);
   });
 
   it('parses a join answer', () => {

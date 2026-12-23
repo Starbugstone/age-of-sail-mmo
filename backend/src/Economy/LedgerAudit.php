@@ -19,7 +19,7 @@ use Doctrine\DBAL\ParameterType;
  * 3 market receipts move -/+ total silver and +/- units of their commodity in the hold, with
  * their port as counterparty, nothing else; 4 only the starter hull and paid refits; 5 silver and
  * cargo appear and vanish only at their sources; 6 no balance out of range, no empty cargo row;
- * 7 each balance_after = previous + delta.
+ * 7 each balance_after = previous + delta. Once for all captains, 8: town crises add up (crises()).
  */
 final class LedgerAudit
 {
@@ -373,10 +373,42 @@ final class LedgerAudit
         return $problems;
     }
 
+    /**
+     * Town crises (docs/town-crises.md#what-it-can-pay): the shared count holds at least every fleet's
+     * part, the outcome fits the goal, and a part holds at least the sales whose receipts name the
+     * crisis. Deleted accounts and captains take their parts and receipts along, so none is exact.
+     *
+     * @return list<string>
+     */
+    public function crises(): array
+    {
+        $problems = [];
+        foreach ($this->db->fetchFirstColumn(
+            'SELECT c.cycle FROM town_crisis c LEFT JOIN town_crisis_help h ON h.cycle = c.cycle GROUP BY c.cycle
+             HAVING COALESCE(SUM(h.units), 0) > MAX(c.delivered) OR COUNT(h.user_id) > MAX(c.fleets)
+               OR (MAX(c.met_tick) IS NOT NULL) <> (MAX(c.delivered) >= MAX(c.goal))',
+        ) as $cycle) {
+            $problems[] = 'invariant 8: crisis '.$cycle.' does not add up';
+        }
+        foreach ($this->db->fetchAllAssociative(
+            "SELECT s.user_id, s.cycle FROM (
+               SELECT c.user_id, JSON_VALUE(r.response, '$.crisis') AS cycle, SUM(JSON_VALUE(r.response, '$.units')) AS units
+               FROM action_receipt r JOIN captain c ON c.id = r.captain_id
+               JOIN town_crisis t ON t.cycle = JSON_VALUE(r.response, '$.crisis') AND r.id > t.after_receipt
+               WHERE r.command = 'market' AND JSON_VALUE(r.response, '$.crisis') IS NOT NULL GROUP BY 1, 2
+             ) s LEFT JOIN town_crisis_help h ON h.cycle = s.cycle AND h.user_id = s.user_id
+             WHERE COALESCE(h.units, 0) < s.units",
+        ) as $r) {
+            $problems[] = \sprintf('invariant 8: account %d sold more to crisis %d than its part says', $r['user_id'], $r['cycle']);
+        }
+
+        return $problems;
+    }
+
     /** @return list<string> every problem, walking all captains in batches */
     public function checkAll(int $batch = self::BATCH): array
     {
-        $problems = [];
+        $problems = $this->crises();
         foreach ($this->batches($batch) as [$from, $to]) {
             array_push($problems, ...$this->check($from, $to));
         }

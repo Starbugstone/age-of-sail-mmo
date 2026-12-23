@@ -3,8 +3,9 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { UiIcon } from '@aos/ui';
 import type { Announcement } from './announcements';
+import CrisisSign from './crisis/CrisisSign.vue';
 
-const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200 };
+const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200, crisis: 8000 };
 const marks = { port: 'anchor', discovery: 'laurel', silver: 'coins' } as const;
 const now = shallowRef<Announcement>();
 const turn = ref(0);
@@ -21,7 +22,8 @@ function next() {
   timer = setTimeout(next, SHOWN_MS[now.value.kind]);
 }
 function announce(news: Announcement) {
-  if (waiting.length < 3) waiting.push(news);
+  // A town in trouble is told once for each stage, so it is never the one left out.
+  if (waiting.length < 3 || news.kind === 'crisis') waiting.push(news);
   if (!timer) next();
 }
 defineExpose({ announce });
@@ -31,7 +33,8 @@ onBeforeUnmount(() => clearTimeout(timer));
 <template>
   <div class="sea-banner" role="status" data-testid="sea-banner">
     <div v-if="now" :key="turn" class="ribbon" :class="now.kind" :style="{ '--shown': SHOWN_MS[now.kind] + 'ms' }">
-      <UiIcon :name="marks[now.kind]" />
+      <CrisisSign v-if="now.stage" :stage="now.stage" class="trouble" />
+      <UiIcon v-else-if="now.kind !== 'crisis'" :name="marks[now.kind]" />
       <p class="m-rule">
         <strong>{{ now.title }}</strong>
       </p>
@@ -61,6 +64,14 @@ onBeforeUnmount(() => clearTimeout(timer));
 .sea-banner.ashore {
   top: max(40%, var(--slip-end, 0px) + 96px);
 }
+/* A phone held sideways has notices across its lower half: between the town's name and the buttons. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .sea-banner.ashore {
+    top: 54px;
+    left: 38%;
+    width: min(26rem, 48%);
+  }
+}
 .ribbon {
   --icon: 26px;
   --m-brass: #f0cf8a;
@@ -70,6 +81,10 @@ onBeforeUnmount(() => clearTimeout(timer));
   background: linear-gradient(90deg, transparent, #120b07d9 22%, #120b07e6 50%, #120b07d9 78%, transparent);
   color: #f5d797;
   animation: ribbon var(--shown) ease-out both;
+}
+.ribbon .trouble {
+  width: 46px;
+  height: 46px;
 }
 .ribbon p {
   width: 100%;
@@ -88,6 +103,13 @@ onBeforeUnmount(() => clearTimeout(timer));
 }
 .ribbon:not(.port) strong {
   font-size: clamp(19px, 3vw, 25px);
+}
+.ribbon.crisis strong {
+  font-size: clamp(22px, 3.6vw, 32px);
+}
+.ribbon.crisis span {
+  text-wrap: balance;
+  font-style: normal;
 }
 @keyframes ribbon {
   0% {

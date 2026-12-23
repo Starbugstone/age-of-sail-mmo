@@ -25,6 +25,7 @@ import {
   type Shift,
 } from './regionalEvents';
 import type { SoloStore } from './soloStore';
+import { dressBoard, helped, soloCrises, type Crises, type SoloPart } from './crisis/crisisRules';
 export { cargoCapacityKg };
 export type GoodClass = 'staple' | 'speciality' | 'luxury';
 export type Commodity = Pick<
@@ -92,6 +93,8 @@ export type Saved = Pick<Board, 'hold' | 'purse' | 'entrepot'> & {
   /** An outpost's store after the last sale to it (outpostStores.ts). */
   outposts?: Record<string, { units: number; tick: number }>;
   relief?: Record<string, { good: string; observedAt: number }>;
+  /** This captain's part in the last town crisis they helped with (docs/town-crises.md). */
+  crisis?: SoloPart;
   cost?: Costs;
 };
 export type Trade = {
@@ -567,6 +570,28 @@ export function soloListing(
     : rest(town, id, tick, events);
   return { line, stock: Math.max(0, Math.min(2 * line.target, units + merchant)), merchant, tick };
 }
+/** A solo town's lines with its crisis on them, as the board shows them and orders fill (PortMarket::project). */
+function inCrisis(
+  crises: Crises,
+  part: SoloPart | undefined,
+  town: string,
+  lines: Record<string, Line>,
+  tick: number,
+): Record<string, Line> {
+  const { export: out, makes } = trade(town);
+  return dressBoard(crises, part, town, lines, [out, ...makes], tick);
+}
+/** `soloListing` or a stall of `soloFood` as a buyer or seller meets it at `now`. */
+export function postedLine(
+  town: string,
+  id: string,
+  line: Line,
+  part: SoloPart | undefined,
+  now: number,
+  crises: Crises = soloCrises,
+) {
+  return inCrisis(crises, part, town, { [id]: line }, Math.floor(now / 1000 / rules.tickSeconds))[id]!;
+}
 /** One snapshot of the save and clock, using the same balances as each quay. */
 export function soloOffers(
   store: SoloStore,
@@ -574,8 +599,10 @@ export function soloOffers(
   id: string,
   now = Date.now(),
   events: RegionalEvents = soloEvents,
+  crises: Crises = soloCrises,
 ): Offer[] {
   const saved = soloStocks(store);
+  const part = soloPart(store);
   const offers: Offer[] = [];
   for (const town of towns) {
     const market = profile(town);
@@ -583,7 +610,7 @@ export function soloOffers(
     const { line, stock } = foods.includes(id)
       ? soloFood(town, saved, now, events)[id]!
       : soloListing(town, id, saved[town.id + '/' + id], now, events);
-    offers.push({ port: town.id, ...publicQuote(line, stock) });
+    offers.push({ port: town.id, ...publicQuote(postedLine(town.id, id, line, part, now, crises), stock) });
   }
   return offers;
 }
@@ -593,6 +620,7 @@ export function soloMarket(
   order?: Order,
   now = Date.now(),
   events: RegionalEvents = soloEvents,
+  crises: Crises = soloCrises,
 ): Board & { receipt?: Receipt } {
   const save = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
     purse: rules.startingPurseMinor,
@@ -612,6 +640,7 @@ export function soloMarket(
     merchant[id] = listing.merchant;
   }
   const tick = Math.floor(now / 1000 / rules.tickSeconds);
+  const board = () => inCrisis(crises, save.crisis, town.id, lines, tick);
   const aboard = mounted(store, save);
   const haggle = haggleAt(readSoloCompany(store), gunPairs(aboard.refits ?? []), town.rank);
   if (order) {
@@ -630,7 +659,7 @@ export function soloMarket(
     if (!transfer && (!lines[key] || (side === 'buy' && key !== id)))
       throw Error(town.name + ' does not trade ' + good.name + '.');
     // The same limit order as MarketService: a better total fills, a worse one only up to the limit.
-    const total = transfer ? 0 : quote({ ...cargoLine(lines[key]!, id), haggle }, current, side, units);
+    const total = transfer ? 0 : quote({ ...cargoLine(board()[key]!, id), haggle }, current, side, units);
     if (total === null) throw Error('Not enough stock or room for ' + units + '. Check the new quote.');
     if (side === 'buy' ? total > (order.maxTotal ?? 0) : side === 'sell' && total < (order.minTotal ?? Infinity))
       throw Error('The price moved beyond your limit. Check the new quote.');
@@ -670,6 +699,7 @@ export function soloMarket(
       }
       for (const k of food[key] ? Object.keys(food) : [key])
         save.markets[town.id + '/' + k] = { units: stock[k]!, tick, merchant: merchant[k]! };
+      if (side === 'sell') save.crisis = helped(crises, save.crisis, town.id, key, units, now);
     }
     store.setItem(soloTradeKey, JSON.stringify(save));
     const profit = paid === null ? null : total - paid;
@@ -685,7 +715,7 @@ export function soloMarket(
     events.foodDelays(town.id, town.rank, tick, tick + 1).length ? market.supply : undefined,
   );
   return {
-    lines,
+    lines: board(),
     entrepot: save.entrepot ?? {},
     ...mounted(store, save),
     ...(haggle && { haggle }),
@@ -703,6 +733,14 @@ function soloCosts(save: Saved): Costs {
     for (const [id, units] of Object.entries(save[where] ?? {}))
       if (units > 0) out[where][id] = save.cost?.[where][id] ?? null;
   return out;
+}
+/** The solo captain's part in the last crisis they helped with. */
+export function soloPart(store: SoloStore): SoloPart | undefined {
+  try {
+    return (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null)?.crisis;
+  } catch {
+    return undefined;
+  }
 }
 /** Read the solo save's stock records, for the solo map index. */
 export function soloStocks(store: SoloStore): Saved['markets'] {

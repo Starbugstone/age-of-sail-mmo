@@ -271,6 +271,14 @@ The rules are in [stories](stories.md). Registered captains only. All of it hono
 - **`dress`** is whole: a slot left out goes back to the yard's own. The roster's `dress` is six codes, `"2.3.1.3.2.7"`, and absent on a ship as built.
 - **Errors**: 401 `unauthenticated`; 409 `story_gone`, `story_needs`, `story_short`, `story_busy`, `story_moving`, `hold_full`, `captain_unknown`, `idempotency_conflict`; 422 for a malformed order; 429 and 503 `busy`.
 
+### Town crises
+
+The rules are in [town crises](town-crises.md). Registered captains only. There is no endpoint of their own.
+
+- **Asking:** `POST /api/v1/movement/sync` takes an optional `crisis`, the `v` of the state you hold, or `""` for none. Anything but a string of up to 48 characters is a 422. Without the field nothing is read or sent.
+- **Answer:** `crisis: {v, id, kind, port, stage, untilMs, goal, got, fleets, yours, met?}`, or `{v: "calm"}` between crises. It is left out when you hold that very state. `stage` is `warning`, `peak`, `better` or `worse`. `untilMs` is when the stage ends. `met: true` during `peak` means that the goal is reached: `untilMs` is then the next half hour, when the relief starts.
+- **Helping:** sell a needed good through the [market](#markets). The receipt then carries `crisis`, the number of the crisis it counted for, and the answer carries the new state.
+
 ### Ship's company
 
 `/api/v1/captain/company` holds the tab captain's [officers](ships-company.md). Registered captains only. It honours the captain pin and shares the market's rate limit.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseSyncResponse, type RosterEntry, type SyncResponse } from './protocol';
 import { SyncClient, type SyncState, type TransportResponse } from './syncClient';
-import { SyncParts } from './syncParts';
+import { newsNames, SyncParts } from './syncParts';
 import { makeEntry, makePlan, T0 } from './testing';
 
 type Json = Record<string, unknown>;
@@ -70,13 +70,13 @@ const strip = (answer: SyncResponse) => ({
 const same = (rebuilt: unknown, whole: Json) => expect(strip(read(rebuilt))).toEqual(strip(read(whole)));
 
 describe('SyncParts', () => {
-  it('passes on news of the log beside the parts, once', () => {
+  it.each(newsNames)('passes on the %s news beside the parts, once', (name) => {
     const parts = new SyncParts();
-    const log = { version: 2, entries: [], counters: {} };
+    const news = { version: 2, entries: [], counters: {} };
     const first = answerAt(0, []);
-    expect(parts.merge({ ...encode(first, ''), log }, '')).toMatchObject({ log });
+    expect(parts.merge({ ...encode(first, ''), [name]: news }, '')).toMatchObject({ [name]: news });
     const { have } = parts;
-    expect(parts.merge(encode(answerAt(3000, []), have), have)).not.toHaveProperty('log');
+    expect(parts.merge(encode(answerAt(3000, []), have), have)).not.toHaveProperty(name);
   });
 
   it('rebuilds the whole answer from the first poll, a change, and a poll without news', () => {

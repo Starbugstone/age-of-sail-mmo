@@ -8,6 +8,7 @@ use App\Captain\CaptainState;
 use App\Captain\CaptainStore;
 use App\Company\CompanyNews;
 use App\Company\Officers;
+use App\Crisis\Crises;
 use App\Duel\AtSea;
 use App\Economy\CommandInput;
 use App\Economy\CommandKey;
@@ -42,7 +43,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs, private readonly Logbook $log, private readonly Officers $officers, private readonly CompanyNews $news)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs, private readonly Logbook $log, private readonly Officers $officers, private readonly CompanyNews $news, private readonly Crises $crises)
     {
     }
 
@@ -319,6 +320,7 @@ final class MarketService
             try {
                 return $db->transactional(fn (): array => $this->execute($userId, $captainId, $port, $listed, $key, $order));
             } catch (RetryableException) {
+                $this->crises->reset();
                 if ($attempt >= 3) {
                     throw new MarketRefusal('busy', 'Market busy. Retry this order.', 503);
                 }
@@ -476,7 +478,7 @@ final class MarketService
                 // Never fill fewer units than asked: say how many the quay can take now.
                 $available = max(0, $buy ? MarketRules::available($line, $stock) : 2 * $line['target'] - $stock);
                 if ($buy && isset($line['residentReserve'])) {
-                    throw new MarketRefusal('price_changed', 'The village keeps food for residents. Only '.$available.' available to buy.', extra: ['available' => $available]);
+                    throw new MarketRefusal('price_changed', 'The town keeps this for its own people. '.($available ? 'Only '.$available : 'None').' is for sale.', extra: ['available' => $available]);
                 }
                 throw new MarketRefusal('price_changed', ($buy ? 'Only '.$available.' left to buy.' : 'The market can take only '.$available.' more.').' Check the new quote.', extra: ['available' => $available]);
             }
@@ -489,9 +491,10 @@ final class MarketService
             $delta = $buy ? $order['units'] : -$order['units'];
             $silver = $buy ? -$total : $total;
             $counterparty = 'market:'.$id;
+            $crisis = $buy ? null : $this->crises->helps($id, $stockId, $listing['tick']);
             $cost = $buy ? null : CostBasis::share($costs['hold'][$commodity] ?? null, $state->hold[$commodity] ?? 0, $order['units']);
             $profit = null === $cost ? null : $total - $cost;
-            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta, ...($buy ? [] : ['profit' => $profit])], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
+            $effects = new Effects(purseDeltaMinor: $silver, cargoDeltas: ['hold' => [$commodity => $delta]], receipt: ['settlementId' => $id, ...$order, 'total' => $total, 'stockAfter' => $stock - $delta, ...($buy ? [] : ['profit' => $profit]), ...(null === $crisis ? [] : ['crisis' => $crisis['cycle']])], ledger: [LedgerLine::silver($silver, $counterparty), new LedgerLine('hold', $commodity, $delta, $counterparty)]);
             $result = $this->apply($state, $effects, $key, 'market', $now);
             $entry = $this->book->entries($userId, $id)[$id] ?? null;
             $age = isset($entry['snapshot'][$stockId]) ? max(0, (int) $now->format('Uv') - $entry['observedAt']) : null;
@@ -506,6 +509,9 @@ final class MarketService
                 $changes['relief_at_ms'] = (int) $this->clock->now()->format('Uv');
             }
             $db->update('port_stock', $changes, ['settlement_id' => $id, 'commodity_id' => $stockId]);
+            if (null !== $crisis) {
+                $this->crises->help($crisis, $userId, $state->id, $order['units'], $listing['tick'], (int) $now->format('Uv'));
+            }
         }
         foreach ($basis as [$store, $good, $cost]) {
             if (($result['state']->cargo($store)[$good] ?? 0) > 0) {

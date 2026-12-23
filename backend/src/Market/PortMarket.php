@@ -6,6 +6,7 @@ namespace App\Market;
 
 use App\Audit\AuditLog;
 use App\Audit\AuditType;
+use App\Crisis\Crises;
 use App\Entity\User;
 use App\Movement\Shipping;
 use Doctrine\DBAL\ArrayParameterType;
@@ -24,7 +25,7 @@ final class PortMarket
     /** Transaction-local marker beyond any supported UTC date. Replaced before commit. */
     private const NEW_ROW = 4294967295;
 
-    public function __construct(private readonly Connection $db, private readonly MarketRules $rules, private readonly Shipping $shipping, private readonly ClockInterface $clock, private readonly AuditLog $audit, private readonly ?SupplyWeather $weather = null)
+    public function __construct(private readonly Connection $db, private readonly MarketRules $rules, private readonly Shipping $shipping, private readonly ClockInterface $clock, private readonly AuditLog $audit, private readonly ?SupplyWeather $weather = null, private readonly ?Crises $crises = null)
     {
     }
 
@@ -38,7 +39,7 @@ final class PortMarket
      *
      * @return array<string,Listing>
      */
-    private function project(string $port, int $rank, array $rows, int $nowMs, array $streams, ?string $only = null, ?array $forecasts = null): array
+    private function project(string $port, int $rank, array $rows, int $nowMs, array $streams, ?string $only = null, ?array $forecasts = null, bool $lock = false): array
     {
         $tick = $this->rules->tick(intdiv($nowMs, 1000));
         $forecasts ??= $this->weather?->departures([$port], $nowMs);
@@ -69,7 +70,10 @@ final class PortMarket
             $list[$key] = ['line' => $line, 'stock' => max(0, min(2 * $line['target'], $units + $merchant)), 'revision' => (int) ($row['revision'] ?? 0), 'tick' => $tick, 'merchant' => $merchant];
         }
 
-        return $this->rules->priceFood($list, $rank);
+        $list = $this->rules->priceFood($list, $rank);
+        $trade = $this->rules->trade($port);
+
+        return $this->crises?->dress($port, $list, $tick, [$trade['export'], ...$trade['makes']], $lock) ?? $list;
     }
 
     // Retain assignments whose last cargo can still be unloading, even after reassignment.
@@ -252,7 +256,7 @@ final class PortMarket
         }
         $now = $this->nowMs();
         $streams = $this->shipping->streams([$port], $this->earliestCall($now), $now)[$port] ?? [];
-        $list = $this->project($port, $rank, $rows, $now, $streams, $key);
+        $list = $this->project($port, $rank, $rows, $now, $streams, $key, lock: true);
         foreach ($rows as $id => $row) {
             $this->db->executeStatement('INSERT INTO market_stock_change (port_id,commodity_id,changed_ms,previous_state) VALUES (?,?,?,?) ON DUPLICATE KEY UPDATE changed_ms=changed_ms',
                 [$port, $id, $now, json_encode($row, \JSON_THROW_ON_ERROR)]);

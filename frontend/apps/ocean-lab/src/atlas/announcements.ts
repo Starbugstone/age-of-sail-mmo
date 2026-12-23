@@ -1,11 +1,14 @@
 import mottos from './townMottos.json';
 import { plateSilver } from './fleetStanding';
+import type { Stage } from './crisis/crisisRules';
 
-/** One line of news over the sea: a landfall, a first sighting or what a call in port brought. */
+/** One line of news over the sea: a landfall, a first sighting, what a call in port brought or a town in trouble. */
 export interface Announcement {
-  kind: 'port' | 'discovery' | 'silver';
+  kind: 'port' | 'discovery' | 'silver' | 'crisis';
   title: string;
   detail: string;
+  /** Of a town in trouble. */
+  stage?: Stage;
 }
 
 /** A town is announced on entering its waters, then again only after the ship has really left them. */

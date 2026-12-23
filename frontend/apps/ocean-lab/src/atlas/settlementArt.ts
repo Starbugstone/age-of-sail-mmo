@@ -6,6 +6,8 @@ import { distance, ports } from './geography';
 import { outerQuay } from './outerQuay';
 import type { PointOfInterest } from './pointsOfInterest';
 import { portMoment } from './portMoments';
+import { bustle, crisisQuay } from './crisis/crisisQuay';
+import type { Trouble } from './crisis/crisisRules';
 import { dressStretch, harbourLife, roadLife, type Custom, type QuayStage } from './quayLife';
 import type { Terrain } from './relief';
 import { drawMonument } from './monuments';
@@ -336,6 +338,8 @@ export function drawSettlement(
   places: readonly { place: PointOfInterest; at: Footing }[],
   tile: Pick<Terrain, 'center' | 'colors' | 'heights'>,
   surface: (x: number, z: number) => number,
+  /** A town in trouble shows it on its quay. */
+  trouble?: Trouble,
 ): SettlementMeshes {
   const { center } = tile;
   const batches = Array.from({ length: 8 }, () => [new Masonry(), new Masonry(), new Masonry()]);
@@ -488,12 +492,20 @@ export function drawSettlement(
       lamp: (...lamp) => quayLamps.push(...lamp),
     };
     const { country, id } = port.town;
-    const custom: Custom = { rank, country, style: styleOf(port.town) };
+    const look = trouble?.port === id ? trouble.stage : undefined;
+    const custom: Custom = {
+      rank,
+      country,
+      style: styleOf(port.town),
+      ...(look && { bustle: bustle[look] }),
+    };
     outerQuay(stage.m, tile, harbour, windows, (edge, taken) => dressStretch(stage, custom, edge, taken));
     if (hypot(harbour.x, harbour.z) > radius) continue;
     const berth = { ...harbour, seed: Number(id.slice(3)), country };
-    harbourLife(stage, custom, berth, townForm(port.town).streets.canal);
-    portMoment(stage, id, berth);
+    const { canal } = townForm(port.town).streets;
+    harbourLife(stage, custom, berth, canal);
+    if (look) crisisQuay(stage, berth, look, canal);
+    else portMoment(stage, id, berth);
     travellers ??= stage;
   }
   if (travellers) roadLife(travellers, plan.roads, 700);
