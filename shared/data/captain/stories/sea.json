@@ -124,7 +124,7 @@
           "ends": [
             {
               "brief": "He folds the cloth again. Next morning she sews you a red pennant, for luck. It is crooked.",
-              "text": "He folds the cloth again, slowly. Next morning there is a small red hand painted on your sternpost, for luck. It is crooked. Nobody aboard will hear of having it moved.",
+              "text": "He folds the cloth again, slowly. Next morning there is a small red hand sewn on a pennant for your ship, for luck. It is crooked. Nobody aboard will hear of having it straightened.",
               "standing": 2,
               "ornament": "pennant-coral",
               "regard": {
@@ -189,7 +189,7 @@
         {
           "id": "carpenter",
           "label": "Have your carpenter repair and float her",
-          "stake": "The ship is saved.",
+          "stake": "The ship is saved for her owners. She does not become yours.",
           "needs": {
             "officer": "carpenter"
           },
@@ -230,7 +230,7 @@
                 "id": "buoy-pilot",
                 "port": "here",
                 "afterH": 48,
-                "task": "A harbour pilot has seen your cask."
+                "task": "Hear what a harbour pilot says about your cask."
               }
             }
           ]
@@ -650,7 +650,7 @@
                 "id": "swimmer-word",
                 "port": "any",
                 "afterH": 40,
-                "task": "A free man has left you a message."
+                "task": "Read the message of a free man."
               }
             },
             {
@@ -661,7 +661,7 @@
                 "id": "swimmer-word",
                 "port": "any",
                 "afterH": 40,
-                "task": "A free man has left you a message."
+                "task": "Read the message of a free man."
               }
             }
           ]
@@ -684,7 +684,7 @@
                 "id": "swimmer-word",
                 "port": "any",
                 "afterH": 60,
-                "task": "A free man has left you a message."
+                "task": "Read the message of a free man."
               }
             },
             {
@@ -740,7 +740,7 @@
         {
           "id": "pass-on",
           "label": "Leave it for the next man who needs hope",
-          "stake": "The barber will show it to those who need it. He will remember you.",
+          "stake": "The barber shows it to runaways and will remember you. Merchants will not like it.",
           "ends": [
             {
               "brief": "The barber hangs it behind his bottles. Now and then a customer looks at it for a little too long.",
@@ -791,7 +791,7 @@
                 "id": "corsair-friday",
                 "port": "any",
                 "afterH": 60,
-                "task": "The pirate captain has sent you something."
+                "task": "Receive what the pirate captain sends you."
               }
             }
           ]
@@ -814,7 +814,7 @@
                 "id": "corsair-friday",
                 "port": "any",
                 "afterH": 40,
-                "task": "The pirate captain has sent you something."
+                "task": "Receive what the pirate captain sends you."
               }
             }
           ]
@@ -903,7 +903,7 @@
         {
           "id": "escort",
           "label": "Sail with them until they see land",
-          "stake": "Everybody arrives safely.",
+          "stake": "Everybody arrives safely. Your own course stays as it is.",
           "pays": {
             "hours": 4
           },
@@ -934,7 +934,7 @@
                 "id": "pilgrim-letter",
                 "port": "gn-361058",
                 "afterH": 24,
-                "task": "The pilgrims have sent you a letter."
+                "task": "Read the letter from the pilgrims."
               }
             }
           ]

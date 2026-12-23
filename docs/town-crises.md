@@ -30,19 +30,19 @@ All words come from [`crisisWords.ts`](../frontend/apps/ocean-lab/src/atlas/cris
 | Anywhere at sea | A ribbon of a few seconds, once for each new stage and page load |
 | Chart | A mark on the town that is always drawn, or a pointer at the edge towards it. It opens the town's card. |
 | Within 9 km, on the quay, in the town's market, on its chart card | A paper slip with one line and **Details** |
-| **Details** | What all captains brought, what is still needed, the time left, the fleet's own part, what happens either way, and what staying away costs |
+| **Details** | What all captains brought, what is still needed, the time left, the fleet's own part, what happens either way, and what staying away costs. Once the goal is reached the clock counts to the relief. |
 
 Nothing opens by itself, and there is no text from one player to another.
 
 ## At sea and ashore
 
-[`crisisQuay.ts`](../frontend/apps/ocean-lab/src/atlas/crisis/crisisQuay.ts) dresses the quay for the stage: one tall mast with a yellow flag; a row of yellow and black flags with dark smoke; garlands and bright streamers; or long black and ash cloth hung straight down. The same cloth hangs over the square for a captain on foot. People, boats and moored ships are fewer in trouble and more in relief. All of it goes into the batches a quay already has, so no draw call is added.
+[`crisisQuay.ts`](../frontend/apps/ocean-lab/src/atlas/crisis/crisisQuay.ts) dresses the quay for the stage: two tall masts with great plain yellow flags; a row of yellow flags with a black bar and dark smoke; garlands and bright streamers; or long black cloth with white edges, hung straight down. The same cloth hangs over the square for a captain on foot. People, boats and moored ships are fewer in trouble and more in relief. All of it goes into the batches a quay already has, so no draw call is added.
 
 The view from the sea changes with the stage. A town already open on foot keeps the look it had on arrival, while its texts and prices change.
 
 ## Solo, guests and the demo
 
-The same rules run in the browser ([`crisisRules.ts`](../frontend/apps/ocean-lab/src/atlas/crisis/crisisRules.ts)) with the public seed and a goal of 120 units, over the captain's own sales. Every slip and board says that it is the player's solo world. No request is made. [`crisis-parity.json`](../shared/data/economy/crisis-parity.json) pins the schedule and prices of both implementations.
+The same rules run in the browser ([`crisisRules.ts`](../frontend/apps/ocean-lab/src/atlas/crisis/crisisRules.ts)) with the public seed and a goal of 120 units, over the captain's own sales. Every slip and board says that it is the player's solo world, and no sentence there speaks of other captains. No request is made. [`crisis-parity.json`](../shared/data/economy/crisis-parity.json) pins the schedule and prices of both implementations.
 
 ## What it can pay
 

@@ -184,7 +184,7 @@ onMounted(() => {
                       gets.length ? 'nothing more' : 'nothing'
                     }}</template></span
                   >
-                  <span v-if="quietH"><i>Then</i> no other story for {{ counted(quietH, 'real hour') }}</span>
+                  <span v-if="quietH"><i>Then</i> the next story waits {{ counted(quietH, 'real hour') }}</span>
                 </span>
                 <em v-if="why" class="bar">{{ why }}</em>
                 <em v-else-if="who" class="crew">{{ who }}</em>

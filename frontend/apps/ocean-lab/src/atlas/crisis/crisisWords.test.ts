@@ -36,9 +36,9 @@ describe('what a captain reads about a crisis', () => {
   it('says before the outcome what both ends mean and that staying away costs nothing', () => {
     for (const stage of ['warning', 'peak'] as const) {
       expect(all(stage, false)).toMatch(/10% less, for every captain.*10% more, for every captain/);
-      expect(all(stage, false)).toContain('You lose no silver, standing or welcome.');
+      expect(all(stage, false)).toContain('You lose nothing: no silver, no standing, and no town likes you less.');
     }
-    expect(all('warning', false)).toContain('Sales count only once the outbreak starts');
+    expect(all('warning', false)).toContain('only then do sales count');
     expect(all('worse', false)).toContain('Nothing of your own');
   });
 
@@ -53,17 +53,25 @@ describe('what a captain reads about a crisis', () => {
   });
 
   it('counts down to the pennant', () => {
-    expect(yourPart(page('peak', { yours: 0 }), false)).toBe('Nothing yet. Sell 10 units to earn a saffron pennant.');
-    expect(yourPart(page('peak'), false)).toBe('4 units. 6 more earn a saffron pennant.');
-    expect(yourPart(page('peak', { yours: 12 }), true)).toBe('12 units. You have the saffron pennant.');
-    expect(yourPart(page('warning'), false)).toBe('');
-    expect(yourPart(page('worse', { yours: 0 }), false)).toBe('Nothing this time.');
+    expect(yourPart(page('peak', { yours: 0 }), false, 0)).toBe(
+      'Nothing yet. Sell 10 units to earn a saffron pennant for your ship.',
+    );
+    expect(yourPart(page('peak'), false, 0)).toBe('4 units. 6 more earn a saffron pennant for your ship.');
+    expect(yourPart(page('peak', { yours: 12 }), true, 0)).toBe('12 units. You have the saffron pennant.');
+    expect(yourPart(page('warning'), false, 0)).toBe('');
+    expect(yourPart(page('worse', { yours: 0 }), false, 0)).toBe('Nothing this time.');
   });
 
   it('promises no pennant to a captain who has it, nor to a second one of a fleet that is done', () => {
-    expect(yourPart(page('peak'), true)).toBe('4 units. You have the saffron pennant.');
-    expect(yourPart(page('peak', { yours: 12 }), false)).toBe('12 units. Your fleet has done its part.');
-    expect(yourPart(page('worse', { yours: 0 }), true)).toBe('Nothing this time.');
+    expect(yourPart(page('peak'), true, 0)).toBe('4 units. You have the saffron pennant.');
+    expect(yourPart(page('peak', { yours: 12 }), false, 0)).toBe('12 units. Your fleet has done its part.');
+    expect(yourPart(page('worse', { yours: 0 }), true, 0)).toBe('Nothing this time.');
+  });
+
+  it('still offers the pennant to a late helper while the outbreak would have lasted', () => {
+    const relief = page('better', { untilMs: 25 * 3_600_000 });
+    expect(yourPart(relief, false, 0)).toBe('4 units. 6 more earn a saffron pennant for your ship.');
+    expect(yourPart(relief, false, 2 * 3_600_000)).toBe('4 units.');
   });
 
   it('never shows less time than is left', () => {

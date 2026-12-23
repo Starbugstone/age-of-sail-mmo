@@ -521,9 +521,12 @@ const callsShown = computed(
     ship.value?.message !== 'Aground',
 );
 const storyShown = computed(() => !!storyCall.value && callsShown.value);
-/** One paper slip at a time: somebody who asks the captain a question comes first. */
+/** One paper slip at a time at sea: somebody who asks the captain a question comes first. In the town both stand. */
 const crisisShown = computed(
-  () => crisisHere.value && callsShown.value && !(storyCall.value && ['meet', 'sail'].includes(storyCall.value.kind)),
+  () =>
+    crisisHere.value &&
+    callsShown.value &&
+    (!!docked.value || !(storyCall.value && ['meet', 'sail'].includes(storyCall.value.kind))),
 );
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock' || kind === 'market') {

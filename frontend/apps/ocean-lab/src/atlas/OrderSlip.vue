@@ -682,7 +682,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
             (every unit at the posted price there)</template
           ><template v-if="side === 'buy' && postedOnly">
             (the cost here at the posted price; bulk buying costs more at the quay)</template
-          >. Other captains and merchants move them.
+          >. {{ online ? 'Other captains and merchants move them.' : 'Merchants move them.' }}
         </p>
       </template>
       <div class="bill-foot">
@@ -713,7 +713,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
               (every unit at the posted price there)</template
             ><template v-if="side === 'buy' && postedOnly">
               (the cost here at the posted price; bulk buying costs more at the quay)</template
-            >. Other captains and merchants move them.
+            >. {{ online ? 'Other captains and merchants move them.' : 'Merchants move them.' }}
           </p>
         </template>
         <!-- A re-quote takes the order button's place until it is accepted or the amount changed. -->

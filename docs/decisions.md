@@ -21,6 +21,13 @@ The maintainer had met a "virus outbreak" that was only a story page, and asked 
 | Being noticed | A mark on the chart, a slip near the town, and flags, smoke or cloth on its quay. Each stage has its own shape (Neon). | A captain who opens no page still sees it. Nothing opens by itself. |
 | The standing plate | Always wood, also over a paper page. | The fleet's pennant keeps its contrast for all three sides. |
 
+What the reviews of the finished work changed:
+
+- **Astra read the code.** The board now closes with its crisis; it could hide the helm's controls. A sale's own answer prices on the outcome that sale decided. The count and the fleet's part come from one read. A late poll no longer turns the count back. The clock counts to the relief. An open market reads new prices when the stage turns. The audit stays clean when the tables are made again.
+- **Neon read the screens cold.** The warning says to load food and that sales count later, because "Bring some" was read as "sell now". Time is what is left, never "lasts". The board says that all captains share the count, because "2 fleets" was read as computer ships. The warning and the hunger looked like a calm town from the sea and got larger, plainer cloth. The ribbon of a phone held sideways no longer lies behind the notices.
+- **Neon also read the stories.** Texts that promised a voyage, a ship, a sailor, wine or a later use that does not exist now say what the choice does. A promise under **Later** is a task and no longer sounds as if it had happened.
+- **Not taken:** "yellow flag" for the saffron pennant, because the ship's fittings use that name, and shorter lines that dropped who gains.
+
 ## 2026-12-23 — Stories say what they do
 
 The maintainer found the stories "unreadable, no impact and not understandable", and could not tell whether refusing changed anything for the world. The words and pages were rewritten; prices, odds and rewards are unchanged. The proposals came from cold readings by two other models, Astra and Neon. [What a page says](stories.md#what-a-page-says)

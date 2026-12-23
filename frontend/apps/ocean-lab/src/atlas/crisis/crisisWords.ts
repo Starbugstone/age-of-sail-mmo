@@ -1,6 +1,6 @@
 import type { Announcement } from '../announcements';
 import { goodsById } from '../markets';
-import { crisisKind, thanksUnits, type CrisisPage, type Stage } from './crisisRules';
+import { counting, crisisKind, reliefDays, thanksUnits, type CrisisPage, type Stage } from './crisisRules';
 
 /**
  * What a captain reads about a town in trouble (docs/town-crises.md#what-a-captain-reads). Every
@@ -27,8 +27,8 @@ export function crisisRibbon(page: CrisisPage, town: string, solo: boolean): Ann
   const kind = crisisKind(page.kind);
   const everyone = solo ? '.' : ' for everyone.';
   const detail = {
-    warning: 'It will need ' + needed(page) + '. Bring some.',
-    peak: 'Sell ' + needed(page) + ' there: it pays ' + percent(kind.peakValuePercent) + ' more.',
+    warning: 'Load ' + needed(page) + ' now. Sales count once it starts.',
+    peak: 'Sell ' + needed(page) + ': it pays ' + percent(kind.peakValuePercent) + ' more.',
     better: 'Its own goods cost ' + percent(kind.betterValuePercent) + ' less' + everyone,
     worse: 'Its own goods cost ' + percent(kind.worseValuePercent) + ' more' + everyone,
   }[page.stage];
@@ -38,10 +38,10 @@ export function crisisRibbon(page: CrisisPage, town: string, solo: boolean): Ann
 /** One line for the helm, the quay and the market. */
 export function crisisLine(page: CrisisPage, nowMs: number, here = false) {
   const left = timeLeft(page.untilMs - nowMs);
-  if (page.stage === 'warning') return 'Starts in ' + left + '. Bring ' + needed(page) + '.';
+  if (page.stage === 'warning') return 'Starts in ' + left + '. Load ' + needed(page) + ' elsewhere.';
   if (page.stage === 'peak')
     return page.met
-      ? 'Enough food has come. Relief starts within half an hour.'
+      ? 'Enough food has come. Relief starts in ' + left + '.'
       : 'Sell ' +
           needed(page) +
           (here ? ' here. ' : ' there. ') +
@@ -53,7 +53,7 @@ export function crisisLine(page: CrisisPage, nowMs: number, here = false) {
           ' left.';
   const { betterValuePercent, worseValuePercent } = crisisKind(page.kind);
   if (page.stage === 'better') return 'Its own goods cost ' + percent(betterValuePercent) + ' less for ' + left + '.';
-  return 'Its own goods cost ' + percent(worseValuePercent) + ' more for ' + left + '.';
+  return 'No food for sale. Its own goods cost ' + percent(worseValuePercent) + ' more for ' + left + '.';
 }
 
 export interface CrisisText {
@@ -65,7 +65,8 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
   const kind = crisisKind(page.kind);
   const food = needed(page);
   const everyone = solo ? '' : ', for every captain';
-  const good = town + ' sells its own goods for ' + percent(kind.betterValuePercent) + ' less' + everyone + '.';
+  const cheaper = town + ' sells its own goods for ' + percent(kind.betterValuePercent) + ' less' + everyone;
+  const good = cheaper + ', for ' + reliefDays.join(' to ') + ' days.';
   const bad =
     town +
     ' sells no ' +
@@ -75,13 +76,22 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
     ' more' +
     everyone +
     '.';
-  const free = ['If you stay away', 'You lose no silver, standing or welcome.'] as const;
+  const free = ['If you stay away', 'You lose nothing: no silver, no standing, and no town likes you less.'] as const;
   const brought = solo ? 'You brought ' + page.got : 'All captains together brought ' + page.got;
   if (page.stage === 'warning')
     return {
       lead: 'Fever is coming to ' + town + '. It will need food from the sea.',
       rows: [
-        ['What you can do', 'Load ' + food + ' elsewhere. Sales count only once the outbreak starts.'],
+        [
+          'What you can do',
+          'Load ' +
+            food +
+            ' elsewhere. Once the outbreak starts, ' +
+            town +
+            ' pays ' +
+            percent(kind.peakValuePercent) +
+            ' more, and only then do sales count.',
+        ],
         ['Until then', town + ' keeps its own ' + goods(page).join(' and ') + ' and sells none.'],
         ['If enough comes', good],
         ['If too little comes', bad],
@@ -91,9 +101,9 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
   const pays = 'It pays ' + percent(kind.peakValuePercent) + ' more, and every unit counts.';
   if (page.stage === 'peak' && page.met)
     return {
-      lead: 'Enough food has come. Relief starts within half an hour.',
+      lead: 'Enough food has come to ' + town + '.',
       rows: [
-        ['What changes then', good + ' It sells food again.'],
+        ['What changes then', cheaper + ', for at least ' + reliefDays[0] * 24 + ' hours. It sells food again.'],
         ['Until then', 'You can still sell ' + food + ' there. ' + pays],
       ],
     };
@@ -109,7 +119,7 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
             town +
             ' market. ' +
             pays +
-            ' If the market is full of one, bring the other or come back later.',
+            ' If the store is full of one, sell the other, or try again in half an hour.',
         ],
         ['If ' + page.goal + ' units come in time', good],
         ['If too little comes', bad],
@@ -119,7 +129,7 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
   if (page.stage === 'better')
     return {
       lead: 'The fever is over. ' + brought + ' units of food.',
-      rows: [['What changed', good + ' It sells food again.']],
+      rows: [['What changed', cheaper + '. It sells food again.']],
     };
   const still =
     town +
@@ -134,19 +144,24 @@ export function crisisText(page: CrisisPage, town: string, solo: boolean): Crisi
     lead: 'Too little food came. ' + brought + ' of the ' + page.goal + ' units it needed.',
     rows: [
       ['What changed', still],
-      ['What you lost', 'Nothing of your own: no silver, standing or welcome.'],
+      ['What you lost', 'Nothing of your own: no silver, no standing, and no town likes you less.'],
     ],
   };
 }
 
 /** What this captain's own fleet did, and how far the pennant is. `pennant`: this captain has it already. */
-export function yourPart(page: CrisisPage, pennant: boolean) {
+export function yourPart(page: CrisisPage, pennant: boolean, nowMs: number) {
   if (page.stage === 'warning') return '';
   const missing = thanksUnits - page.yours;
   const units = page.yours ? page.yours + (page.yours === 1 ? ' unit. ' : ' units. ') : 'Nothing yet. ';
-  if (page.stage !== 'peak' && !page.yours) return 'Nothing this time.';
+  const open = counting(page, nowMs);
+  if (!open && !page.yours) return 'Nothing this time.';
   if (pennant) return units + 'You have the saffron pennant.';
   if (missing <= 0) return units + 'Your fleet has done its part.';
-  if (page.stage !== 'peak') return units.trim();
-  return units + (page.yours ? missing + ' more earn' : 'Sell ' + missing + ' units to earn') + ' a saffron pennant.';
+  if (!open) return units.trim();
+  return (
+    units +
+    (page.yours ? missing + ' more earn' : 'Sell ' + missing + ' units to earn') +
+    ' a saffron pennant for your ship.'
+  );
 }

@@ -53,6 +53,11 @@ export interface SoloPart {
 
 export const tickMs = 1_800_000;
 export const { thanksUnits } = config;
+/** The relief starts at the goal and lasts through the aftermath: fewest and most days. */
+export const reliefDays = [config.aftermathTicks / 48, (config.peakTicks + config.aftermathTicks) / 48] as const;
+/** Deliveries count for all the hours of the outbreak, also once the relief has come. */
+export const counting = (page: CrisisPage, nowMs: number) =>
+  page.stage === 'peak' || (page.stage === 'better' && page.untilMs - nowMs > config.aftermathTicks * tickMs);
 type Kind = (typeof config.kinds)[number];
 export function crisisKind(id: string): Kind {
   const kind = config.kinds.find((k) => k.id === id);

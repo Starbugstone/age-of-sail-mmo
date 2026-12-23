@@ -7,21 +7,22 @@ import { crisisText, stageName, timeLeft, yourPart } from './crisisWords';
 
 const props = defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number; pennant: boolean }>();
 const text = computed(() => crisisText(props.page, props.town, props.solo));
-const mine = computed(() => yourPart(props.page, props.pennant));
+const mine = computed(() => yourPart(props.page, props.pennant, props.nowMs));
 const left = computed(() => timeLeft(props.page.untilMs - props.nowMs));
 const clock = computed(() => {
   if (props.page.stage === 'peak' && props.page.met) return 'Relief starts in ' + left.value;
   return (
-    { warning: 'Starts in ', peak: 'Time left: ', better: 'Lasts ', worse: 'Lasts ' }[props.page.stage] + left.value
+    { warning: 'Starts in ', peak: 'Time left: ', better: 'Lower prices end in ', worse: 'Higher prices end in ' }[
+      props.page.stage
+    ] + left.value
   );
 });
 const share = computed(() => Math.min(100, Math.floor((100 * props.page.got) / props.page.goal)));
 const from = computed(() => {
   if (props.solo) return 'Solo world: only your own sales count here.';
   const { fleets } = props.page;
-  return fleets
-    ? 'Brought by ' + fleets + (fleets === 1 ? ' fleet' : ' fleets') + ' so far.'
-    : 'No fleet has brought any yet.';
+  const helped = ['No fleet has', '1 fleet has'][fleets] ?? fleets + ' fleets have';
+  return 'All captains share this count. ' + helped + ' helped so far.';
 });
 </script>
 
@@ -55,7 +56,7 @@ const from = computed(() => {
     </div>
     <dl>
       <template v-if="mine">
-        <dt>{{ solo ? 'Your part' : 'Your fleet’s part' }}</dt>
+        <dt>Your part</dt>
         <dd data-testid="crisis-yours">{{ mine }}</dd>
       </template>
       <template v-for="[heading, words] in text.rows" :key="heading">

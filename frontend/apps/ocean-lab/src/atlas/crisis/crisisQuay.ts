@@ -9,8 +9,9 @@ import type { Stage } from './crisisRules';
 /**
  * How a town in trouble looks from the sea and on foot (docs/town-crises.md#at-sea-and-ashore). It is
  * drawn into the batches every quay has, so a stage costs no draw call of its own. The outlines are
- * made to be told apart from a kilometre off: one tall mast with a yellow flag, a row of them under
- * columns of smoke, garlands and streamers across the front, or long black and ash cloth hung straight down.
+ * made to be told apart from a kilometre off: two tall masts with a great plain yellow
+ * flag, a row of barred ones under columns of smoke, garlands and streamers across the front, or long
+ * white-edged black cloth hung straight down.
  */
 const { cos, max, min, PI, sin } = Math;
 const yellow = 0xf2c230;
@@ -43,12 +44,15 @@ export function crisisQuay(
     return q;
   }
   /** Cloth beside its mast, along the quay so that it faces the sea. It sways a little. */
-  function flag(at: Vec2, top: number, long: number, drop: number, color: number, k: number, cross = false) {
+  function flag(at: Vec2, top: number, long: number, drop: number, color: number, k: number, over?: 'cross' | 'edge') {
     cast.add(0, 'moored', [at.x, quay + top, at.z], r(k, 1), [berth.headingRad, 0.05, 0, 0], (f) => {
       const cloth = (tint: number, a: number, b: number, hi: number, lo: number, z: number) =>
         f.face(tint, [a, -lo, z], [b, -lo - 0.3, z + 0.5], [b, -hi - 0.3, z + 0.5], [a, -hi, z]);
       cloth(color, 0.2, long, 0, drop, 0);
-      if (cross) for (const z of [-0.06, 0.06]) cloth(0x21130b, 0.2, long, drop * 0.4, drop * 0.6, z);
+      for (const z of [-0.06, 0.06]) {
+        if (over === 'cross') cloth(0x21130b, 0.2, long, drop * 0.4, drop * 0.6, z);
+        if (over === 'edge') cloth(mourning, 1.3, long - 1.1, 0, drop - 1.1, z);
+      }
     });
   }
   /** Small pennants on a rope between two masts. */
@@ -99,7 +103,7 @@ export function crisisQuay(
         b = p(-reach + (i + 1) * 1.9);
       m.face(timber, [a.x, a.y, a.z], [b.x, b.y, b.z], [b.x, b.y + 0.06, b.z], [a.x, a.y + 0.06, a.z]);
     }
-    if (stage === 'warning') hang(yellow, 0, 2.6, 1.7, true);
+    if (stage === 'warning') hang(yellow, 0, 4.4, 1.5);
     if (stage === 'peak') for (const x of [-7, -3.5, 0, 3.5, 7]) hang(yellow, x, 2.2, 1.6, true);
     if (stage === 'better')
       for (let i = 0; i < 17; i++)
@@ -107,15 +111,14 @@ export function crisisQuay(
     if (stage === 'worse') for (const x of [-6.6, -2.2, 2.2, 6.6]) hang(mourning, x, 1.1, 2.3);
   }
   if (stage === 'warning') {
-    const x = dry(-19) ? -19 : 19;
-    flag(mast(x, front, 21, 0.5), 20.6, 9, 5.6, yellow, 0, true);
+    for (const x of [-19, 19]) if (dry(x)) flag(mast(x, front, 25, 0.55), 24.6, 13, 8, 0xffcf1a, x);
     return;
   }
   if (stage === 'peak') {
     const step = max(15, half / 5);
     for (let x = -half, k = 0; x <= half; x += step, k++) {
       if (!dry(x) || Math.abs(x) < 6) continue;
-      flag(mast(x, front, 17), 16.7, 8.2, 5.6, yellow, k, true);
+      flag(mast(x, front, 17), 16.7, 8.2, 5.6, yellow, k, 'cross');
     }
     // Pitch and juniper burn against the bad air, a little behind the front so that the houses stand clear.
     const fires = [-0.82, -0.42, 0.36, 0.8].map((t) => t * min(half, 95));
@@ -144,10 +147,10 @@ export function crisisQuay(
     }
     return;
   }
-  // Long cloth hung straight down, black and ash by turns. Nobody lights the lanterns of a feast here.
+  // Long black cloth hung straight down. The white edges keep it clear of dark houses.
   const step = max(17, half / 4.5);
   for (let x = -half + 6, k = 0; x <= half; x += step, k++) {
     if (!dry(x) || Math.abs(x) < 6) continue;
-    flag(mast(x, front, 17), 16.4, 4.2, 11, k % 2 ? 0xd9d2c4 : mourning, k);
+    flag(mast(x, front, 18), 17.4, 7, 12.5, 0xe9e4d8, k, 'edge');
   }
 }

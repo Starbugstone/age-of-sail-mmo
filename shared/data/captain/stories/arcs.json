@@ -701,7 +701,7 @@
           "stake": "They must agree on something.",
           "ends": [
             {
-              "brief": "There is a dreadful silence. Then both say the same thing: her father’s name.",
+              "brief": "There is a dreadful silence. Neither wants a king’s name on it, so it never has a name.",
               "text": "There is a dreadful silence. Each waits for the other to be insulting. “Not after a king,” says Nunzia at last. “No,” Hamouda agrees, “it has done nothing to deserve that.” So it never has a name, and by spring it is gone, and four empires that sent ships to claim it find only sea. But the tunny come round it, both sides of it, and both fisheries are there to wave.",
               "standing": 5,
               "ornament": "emblem-island"
@@ -728,7 +728,7 @@
         {
           "id": "buy",
           "label": "Buy both charts",
-          "stake": "You have them to show. Istanbul comes next either way.",
+          "stake": "You keep them, and nothing asks for them later. Istanbul comes next either way.",
           "pays": {
             "silverMinor": 500
           },
