@@ -183,6 +183,8 @@ The frame loop takes its time from `document.timeline`, the moment the display f
 
 On automatic graphics [`ResolutionPacer`](../frontend/apps/ocean-lab/src/atlas/resolution.ts) answers a slow graphics card in this order: a softer 3D picture, a simpler preset, then an even 30 frames a second. An even 30 looks smoother than an uneven 40. A failed try at a sharper picture or the full rate waits one, then four, then ten minutes before the next, so a warm phone does not change picture every minute. A preset the player chose is never paced.
 
+Medium draws one pixel for each CSS pixel on a computer. A phone's page is small, so there Medium draws up to 1.5 pixels each way and still fills less than a 1280 × 720 window. Low draws two thirds of a pixel each way and High up to two.
+
 ## Entering port after an update
 
 GitHub Pages replaces content-hashed files when a new release is published. A crew still at sea on the previous build could request a retired JavaScript or CSS file the first time they docked. The voyage therefore fetches the port UI and its styling soon after the helm is ready ([loading](#loading)). The second scene and captain are still created on demand. Older tabs showing “Couldn’t load the harbour” can choose **Return aboard**, reload the page and go ashore from the saved berth. Keep site data to preserve the voyage.

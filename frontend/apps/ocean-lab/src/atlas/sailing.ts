@@ -111,7 +111,7 @@ import { districtFor, type District } from '../port/district';
 import { coordinates, sunlight, skyPhase } from './sun';
 import type { Passage } from './arrival';
 import type { CaptureShot } from './captureShot';
-import { ResolutionPacer } from './resolution';
+import { pixelSize, ResolutionPacer } from './resolution';
 import type { CaptureControl } from './capture';
 import type { BattleReading } from './kraken/battle';
 import type { KrakenInspection } from './kraken';
@@ -1250,7 +1250,7 @@ export async function sail(
   const utcNow = (): number =>
     setup ? setup.utcMs + (timeSec - setup.timeSec) * 1000 : (session?.serverNowMs() ?? Date.now());
   const renderScale = (q: QualityPreset) =>
-    q === 'low' ? 1.5 : q === 'medium' ? 1 : 1 / Math.min(2, devicePixelRatio);
+    pixelSize(q, canvas.clientWidth || 1, canvas.clientHeight || 1, devicePixelRatio);
   const pacer = new ResolutionPacer();
   function setQuality(q: QualityPreset) {
     pacer.reset();
@@ -1279,7 +1279,7 @@ export async function sail(
   window.addEventListener(
     'resize',
     () => {
-      engine.resize();
+      engine.setHardwareScalingLevel(renderScale(quality) / pacer.scale);
       waypoint.resize(canvas);
       portNames.resize();
       session?.resize();

@@ -1,3 +1,5 @@
+import type { QualityPreset } from '@aos/contracts';
+
 // Automatic graphics keep the frame rate by rendering the 3D view at a lower resolution than the
 // window when the graphics card cannot keep up. The HUD and charts are HTML and stay sharp.
 export const sharpness = [1, 0.85, 0.75, 0.66] as const;
@@ -137,4 +139,14 @@ export class ResolutionPacer {
     this.spentMs = 0;
     this.settling = settling;
   }
+}
+
+// Fewer pixels than a 1280 × 720 window. A phone's small page has room to be drawn finer than that.
+const mediumPixels = 760_000;
+
+/** CSS pixels per rendered pixel at a preset, before the pacer softens the picture. */
+export function pixelSize(quality: QualityPreset, width: number, height: number, density: number) {
+  if (quality === 'low') return 1.5;
+  if (quality === 'high') return 1 / Math.min(2, density);
+  return 1 / Math.max(1, Math.min(1.5, density, Math.sqrt(mediumPixels / (width * height))));
 }

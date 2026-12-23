@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ResolutionPacer, sharpness } from './resolution';
+import { pixelSize, ResolutionPacer, sharpness } from './resolution';
 
 /** Plays frames whose length depends on the scale in use, as a graphics card would. */
 function play(pacer: ResolutionPacer, seconds: number, cost: (scale: number) => number, from = 0) {
@@ -125,5 +125,25 @@ describe('automatic resolution', () => {
     const pacer = new ResolutionPacer();
     const { changes } = play(pacer, 1800, (s) => Math.max(16.7, 4 + 26 * s * s));
     expect(changes.length).toBeLessThan(14);
+  });
+});
+
+describe('the size of a drawn pixel', () => {
+  it('draws a phone finer than its page and leaves a laptop at one to one on Medium', () => {
+    expect(1 / pixelSize('medium', 390, 844, 3)).toBeCloseTo(1.5);
+    expect(1 / pixelSize('medium', 390, 844, 1)).toBe(1);
+    expect(pixelSize('medium', 1920, 1080, 1)).toBe(1);
+    expect(pixelSize('medium', 1536, 864, 1.25)).toBe(1);
+  });
+
+  it('never asks a phone on Medium for more than a small laptop window draws', () => {
+    for (const [w, h] of [
+      [360, 640],
+      [390, 844],
+      [430, 932],
+      [600, 960],
+      [844, 390],
+    ] as const)
+      expect((w * h) / pixelSize('medium', w, h, 3) ** 2).toBeLessThan(1280 * 720);
   });
 });
