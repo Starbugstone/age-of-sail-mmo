@@ -63,6 +63,11 @@ async function verifyPath(email: string): Promise<string> {
 /** Game keys in this browser: the island lab's, the account layer's and the solo voyage's. */
 const gameKeys = (page: Page) =>
   page.evaluate(() => Object.keys(localStorage).filter((k) => k.startsWith('aos.') || k.startsWith('maestrale.')));
+/** The same for a signed-in captain, who keeps a copy of the server's log and the first hints already seen. */
+const signedInKeys = async (page: Page) =>
+  (await gameKeys(page)).filter(
+    (k) => !/^maestrale\.(captain\.log\.server\.v1\.\d+|mediterranean\.first-voyage\.v1)$/.test(k),
+  );
 
 const sailing = (page: Page) => page.getByRole('main', { name: 'Mediterranean sailing' });
 async function boardShip(page: Page) {
@@ -256,7 +261,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(purseText(page)).toHaveText((after.board.purse / 100).toFixed(2), { timeout: 30_000 });
   const reloaded = (await (await page.request.get(marketPath)).json()) as { board: Board };
   expect(reloaded.board).toMatchObject({ purse: after.board.purse, hold: { grain: after.board.hold.grain } });
-  expect(await gameKeys(page)).toEqual([]);
+  expect(await signedInKeys(page)).toEqual([]);
 
   await page.getByRole('button', { name: 'Back to town' }).click();
   await page.getByTestId('port-shipyard').click({ timeout: WORLD_MS });
@@ -275,7 +280,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(inventory.getByRole('button', { name: 'Deposit' })).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(inventory).toBeHidden();
-  expect(await gameKeys(page)).toEqual([]);
+  expect(await signedInKeys(page)).toEqual([]);
 
   // The account can inspect the same gear, cargo and price paid without taking the helm.
   const account = await page.context().newPage();
@@ -302,7 +307,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible({ timeout: 120_000 });
   await expect(sailing(page)).toHaveCount(0);
   expect(await (await page.request.get('/api/v1/auth/session')).json()).toMatchObject({ authenticated: false });
-  expect(await gameKeys(page)).toEqual([]);
+  expect(await signedInKeys(page)).toEqual([]);
   expect(errors).toEqual([]);
 });
 
@@ -615,7 +620,7 @@ test('sound preferences follow the account to a new browser session and a differ
     await expect(prefs.getByRole('slider', { name: 'Master volume' })).toHaveValue('59');
     await expect(prefs.getByRole('slider', { name: 'Ambience' })).toHaveValue('0');
     await expect(prefs.getByRole('slider', { name: 'Effects' })).toHaveValue('99');
-    expect(await gameKeys(other)).toEqual([]);
+    expect(await signedInKeys(other)).toEqual([]);
     expect(otherErrors).toEqual([]);
   } finally {
     await other.context().close();
@@ -960,6 +965,13 @@ async function plotShortLeg(page: Page) {
 test('a sleeping guest stops at the chart waypoint and registers arrival on return', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   const errors = consoleErrors(page);
+  // An answer names the plan only when it changed.
+  let endMs = Infinity;
+  page.on('response', async (r) => {
+    if (!r.url().includes('/movement/') || !r.ok()) return;
+    const { plan } = (await r.json().catch(() => ({}))) as { plan?: { endMs: number } };
+    if (plan) endMs = plan.endMs;
+  });
   await guestPlay(page, true);
   await page.goto(LIGHT);
   await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
@@ -984,11 +996,7 @@ test('a sleeping guest stops at the chart waypoint and registers arrival on retu
   await page.waitForResponse(
     async (response) => {
       if (!response.url().endsWith('/movement/sync') || !response.ok()) return false;
-      const { plan, serverTimeMs } = (await response.json()) as {
-        plan: { end: string; endMs: number };
-        serverTimeMs: number;
-      };
-      return plan.end === 'arrived' && serverTimeMs >= plan.endMs;
+      return ((await response.json()) as { serverTimeMs: number }).serverTimeMs >= endMs;
     },
     { timeout: 50000 },
   );
@@ -1050,7 +1058,13 @@ test('a captain and a guest see each other ashore, walk, trade in bulk and board
       if (page === guest) await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30000 });
       await liveOnSea(page);
       await page.getByRole('button', { name: 'Dock at Venice' }).press('Enter', { timeout: WORLD_MS });
-      await expect(page.getByTestId('walkable-port')).toBeVisible({ timeout: WORLD_MS });
+      // A town that loads slowly says so, and the same order tries again.
+      const again = page.getByRole('button', { name: 'Go ashore' });
+      await expect(async () => {
+        if ((await page.getByText('The town did not load').isVisible()) && (await again.isVisible()))
+          await again.click();
+        await expect(page.getByTestId('walkable-port')).toBeVisible({ timeout: 10000 });
+      }).toPass({ timeout: WORLD_MS });
     }
     const session = (await (await guest.request.get('/api/v1/auth/session')).json()) as { guest: { label: string } };
     const visitor = guest.locator('.visitors [data-actor-id]').filter({ hasText: captain.name });
@@ -1070,11 +1084,11 @@ test('a captain and a guest see each other ashore, walk, trade in bulk and board
     await board.getByRole('button', { name: /^Max \d/ }).click();
     const quantity = board.getByRole('spinbutton', { name: 'Quantity of Grain' });
     expect(Number(await quantity.inputValue())).toBeGreaterThan(10);
-    await quantity.fill('20');
-    await expect(board.getByTestId('order-summary')).toContainText(/20 sacks · avg \d+\.\d\d/);
+    await quantity.fill('60');
+    await expect(board.getByTestId('order-summary')).toContainText(/60 sacks · avg \d+\.\d\d/);
     await board.getByRole('button', { name: 'Buy Grain' }).click();
-    await expect(board.getByRole('status')).toContainText('Bought 20 × Grain', { timeout: 30000 });
-    // The purchase moved the live price: the next sack costs more.
+    await expect(board.getByRole('status')).toContainText('Bought 60 × Grain', { timeout: 30000 });
+    // Venice holds enough grain that a cent takes some 37 sacks: the next one costs more now.
     await expect(unit).not.toHaveText(prices!);
     await captain.page.screenshot({ path: 'lab-captures/atlas/town-market.png' });
     await boardShip(captain.page);

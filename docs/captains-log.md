@@ -35,7 +35,7 @@ The log is a key beside the purse and hold in the same store. Solo market, fishi
 
 ## Online
 
-The server decides everything from what it already verified. The page never reports progress.
+The server decides everything from what it already verified. The page never reports progress. A signed-in browser keeps a copy of the last log it read, under one storage key per captain, so an unchanged log is not sent again. A guest stores nothing.
 
 - **Orders.** `MarketService::apply` writes every economy receipt. It hands the new receipt to [`Logbook`](../backend/src/Log/Logbook.php) in the same transaction. A repeated command answers its first receipt before it gets there, so it counts once.
 - **Docking and hails** add their entry in the transaction that accepts them.
