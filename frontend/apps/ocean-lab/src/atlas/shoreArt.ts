@@ -1,6 +1,7 @@
 import { tau, type Masonry } from '../port/masonry';
 import type { Style } from '../port/district';
 import { cypress, flag, iron, panel, timber } from './townArchitecture';
+import { bare, roofCoat } from './facadePaint';
 import { manners } from './regions';
 import { tower } from './towers';
 import { mix, occlusion, type Palette } from './townStyles';
@@ -12,6 +13,8 @@ import { mix, occlusion, type Palette } from './townStyles';
  */
 export interface Stand {
   m: Masonry;
+  /** Trimmings of the same thing, which Low goes without. Left out, they go into `m`. */
+  fine?: Masonry;
   /** Lamplight, drawn with the lit windows of the town. */
   glass: Masonry;
   palette: Palette;
@@ -21,6 +24,8 @@ export interface Stand {
   /** 0 close by, 1 across a bay, 2 on the horizon. */
   lod: 0 | 1 | 2;
   seed: number;
+  /** The top of a chimney with a fire below it. */
+  smoke: (x: number, y: number, z: number) => void;
   /** Records a lamp for the glow of the night: local position and strength. */
   readonly lamp: (x: number, y: number, z: number, power: number) => void;
 }
@@ -92,6 +97,7 @@ export function gable(
   for (const dir of [-1, 1]) {
     const f = (dir * l) / 2,
       a = (dir * w) / 2;
+    m.coat = roofCoat(tile);
     m.face(
       tile,
       [a, eave, f + dir * 0.35],
@@ -101,6 +107,7 @@ export function gable(
       shade,
       slope,
     );
+    m.coat = bare;
     m.face(wall, [a, eave, f], [a, eave + rise, 0], [a, eave, -f], [a, eave, f], shade);
   }
 }
@@ -112,10 +119,12 @@ export function hip(m: Masonry, tile: number, w: number, l: number, eave: number
     r = Math.max(0.2, a - f * 0.8);
   const slope = [occlusion.roofEave, occlusion.roofEave, 1, 1];
   const y = eave + rise;
+  m.coat = roofCoat(tile);
   m.face(tile, [-a, eave, -f], [a, eave, -f], [r, y, 0], [-r, y, 0], shade, slope);
   m.face(tile, [a, eave, f], [-a, eave, f], [-r, y, 0], [r, y, 0], shade * 0.9, slope);
   m.face(tile, [a, eave, -f], [a, eave, f], [r, y, 0], [r, y, 0], shade * 0.95, slope);
   m.face(tile, [-a, eave, f], [-a, eave, -f], [-r, y, 0], [-r, y, 0], shade * 0.95, slope);
+  m.coat = bare;
 }
 
 /** A wall that follows the ground in level steps, as dry-stone builders lay it. */

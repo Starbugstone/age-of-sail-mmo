@@ -75,6 +75,8 @@ export interface Building extends Vec2 {
   style: Style;
   /** The town it belongs to, whose own colours it takes. Country buildings have none. */
   town?: string;
+  /** How closely the next house stands to each wall, front first: 0 open, 1 touching. */
+  hemmed?: [number, number, number, number];
   /** What to draw, for one of the city's own great buildings. */
   monument?: Monument;
   /** Drawn on Low and up, on Medium and up, or on High only. */
@@ -154,6 +156,13 @@ class Neighbours<T extends Vec2> {
     const cell = this.cells.get(key);
     if (cell) cell.push(p);
     else this.cells.set(key, [p]);
+  }
+  /** Everything in the nine buckets round a point. */
+  each(x: number, z: number, visit: (p: T) => void) {
+    const u = floor(x / this.size),
+      v = floor(z / this.size);
+    for (let i = u - 1; i <= u + 1; i++)
+      for (let j = v - 1; j <= v + 1; j++) this.cells.get(this.key(i, j))?.forEach(visit);
   }
   /** `r` may not exceed the bucket size. */
   nearest(x: number, z: number, r: number) {
@@ -636,7 +645,34 @@ export function growTown(land: Land, port: Port, lights: readonly Vec2[] = []): 
     buildings.push(lot);
   }
   buildings.push(...monuments);
+  crowd(buildings);
   return { buildings, curtains, roads, trees: orchards(land, port, reach, core, wall, buildings, roads), taken: [] };
+}
+
+/** Metres between the middles of two houses at which one still darkens the lane beside the other. */
+const lane = { touching: 9, open: 19 };
+
+/** Measure how narrow the lane beside each wall is, for the shade painted at its foot. */
+function crowd(buildings: Building[]) {
+  const near = new Neighbours<Building>(lane.open);
+  for (const b of buildings) near.add(b);
+  for (const b of buildings) {
+    if (b.kind !== 'house') continue;
+    const hemmed: Building['hemmed'] = [0, 0, 0, 0];
+    near.each(b.x, b.z, (o) => {
+      const dx = o.x - b.x,
+        dz = o.z - b.z,
+        range = hypot(dx, dz);
+      if (o === b || range > lane.open) return;
+      const close = 1 - smooth(lane.touching, lane.open, range);
+      for (let face = 0; face < 4; face++) {
+        const a = b.yaw + (face * PI) / 2;
+        const ahead = -(sin(a) * dx + cos(a) * dz) / range;
+        hemmed[face] = max(hemmed[face]!, close * smooth(0.45, 0.85, ahead));
+      }
+    });
+    b.hemmed = hemmed;
+  }
 }
 
 /** Olives, citrus and garden cypresses in short straight rows behind the last houses. */

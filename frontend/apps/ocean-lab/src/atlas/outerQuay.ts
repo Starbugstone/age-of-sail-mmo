@@ -2,6 +2,7 @@ import type { Vec2 } from '@aos/contracts';
 import type { Masonry } from '../port/masonry';
 import { nearElevation, radius, side, step } from './coastalMesh';
 import type { Terrain } from './relief';
+import { slab } from './shoreArt';
 import { tideCourse, weed } from './tideLine';
 import { iron, timber } from './townArchitecture';
 import { lighter } from './townArt';
@@ -48,6 +49,22 @@ export function shoreline(
   return { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2, nx: (-dir * dz) / length, nz: (dir * dx) / length, length };
 }
 
+/** The seaward and the landward face of one block. */
+function sides(
+  m: Masonry,
+  color: number,
+  w: number,
+  low: number,
+  high: number,
+  sea: number,
+  land: number,
+  shade: number,
+) {
+  const a = w / 2;
+  m.face(color, [-a, low, sea], [a, low, sea], [a, high, sea], [-a, high, sea], shade);
+  m.face(color, [a, low, land], [-a, low, land], [-a, high, land], [a, high, land], shade);
+}
+
 function stage(m: Masonry, wide: boolean) {
   const w = wide ? 3.8 : 2.45;
   m.box(timber, 0, 0.86, -4.13, w, 0.42, 6.4);
@@ -75,6 +92,8 @@ export function outerQuay(
   { center, colors, heights }: Pick<Terrain, 'center' | 'colors' | 'heights'>,
   harbour: Harbour,
   lamps?: Masonry,
+  /** Dresses each stretch of the edge. `true`: a stage takes the water in front of it. */
+  dress?: (edge: Vec2 & { nx: number; nz: number; length: number }, taken: boolean) => void,
 ) {
   if (harbour.rank > 3) return;
   const extent = [0, 332, 209, 127][harbour.rank]!;
@@ -108,15 +127,28 @@ export function outerQuay(
         if (Math.abs(cross) < harbour.halfWidth - 2 && Math.abs(along) < 14) continue;
         const yaw = Math.atan2(nx, nz);
         m.place(u, v, yaw, () => {
-          m.box(weed, 0, -0.6, 1.86, length + 0.37, 3.52, 6.1, 0.88);
+          // Only what the sea or the far side of a mole can see: the rest is buried.
+          sides(m, weed, length + 0.37, -2.36, 1.16, -1.19, 4.91, 0.88);
           tideCourse(m, p.paving, 0, 0.74, -1.23, length + 0.15, 0.91, 0.5, 0.73 + seed * 0.22);
-          m.box(p.stone, 0, 1.23 + seed * 0.012, 1.77, length + 0.2, 0.21, 6.73, 0.77);
-          if (length > 3.1) m.box(timber, 0, 0.26, -1.57, 0.41, 3.35, 0.42);
+          const top = 1.335 + seed * 0.012;
+          sides(m, p.stone, length + 0.2, top - 0.21, top, -1.595, 5.135, 0.77);
+          m.face(
+            p.stone,
+            [-length / 2 - 0.1, top, -1.595],
+            [length / 2 + 0.1, top, -1.595],
+            [length / 2 + 0.1, top, 5.135],
+            [-length / 2 - 0.1, top, 5.135],
+            0.77,
+          );
+          if (length > 3.1) slab(m, timber, 0, -1.57, 0.41, 0.42, -1.4, 1.935);
         });
         // Sample an absolute lattice so the scene survives tile rebases.
         const axis = Math.abs(nz) > Math.abs(nx) ? x + center.x : z + center.z;
-        if (dock || axis % 48 !== 0 || length < 2 || stages.some((t) => Math.hypot(t.x - u, t.z - v) < 28)) continue;
         if (Math.abs(u) > radius - 20 || Math.abs(v) > radius - 20) continue;
+        // Stages stand every 48 m with a lighter to one side: small craft lie between them.
+        const between = ((axis % 48) + 48) % 48;
+        dress?.(face, between < 16 || between > 32);
+        if (dock || between || length < 2 || stages.some((t) => Math.hypot(t.x - u, t.z - v) < 28)) continue;
         const submerged = (t: number) =>
           nearElevation(heights, (u - nx * 7 + nz * t + radius) / step, (v - nz * 7 - nx * t + radius) / step) < -0.45;
         if (!submerged(-9) || !submerged(0) || !submerged(9)) continue;

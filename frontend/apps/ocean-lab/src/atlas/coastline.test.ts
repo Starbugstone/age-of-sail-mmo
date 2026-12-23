@@ -7,9 +7,18 @@ import { side } from './coastalMesh';
 import type { CoastTile, TerrainRequest } from './terrain.worker';
 
 vi.mock('./coastalMaterial', () => ({
-  coastalMaterials: () => ({ land: null, vegetation: null, setTile: vi.fn(), setQuality: vi.fn(), dispose: vi.fn() }),
+  coastalMaterials: () => ({
+    land: null,
+    vegetation: null,
+    setTile: vi.fn(),
+    setTime: vi.fn(),
+    setQuality: vi.fn(),
+    relieved: () => true,
+    dispose: vi.fn(),
+  }),
   coastalAir: vi.fn(),
 }));
+vi.mock('./facadeMaterial', () => ({ paintFacades: vi.fn() }));
 vi.mock('./coastalScatter', () => ({ scatter: () => vi.fn() }));
 
 const quad = () => ({
@@ -35,8 +44,11 @@ function tile(center: { x: number; z: number }) {
     town: {
       blocks: [1, 2, 3].map(() => ({ near: true, data: quad() })),
       windows: { ...quad(), positions: new Float32Array(0) },
+      life: { ...quad(), positions: new Float32Array(0) },
+      glows: { anchors: new Float32Array(0) },
       lamps: new Float32Array(0),
     },
+    life: quad(),
     farTowns: [],
   } as unknown as CoastTile;
 }
@@ -60,6 +72,7 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
       throw new Error(text);
     },
     lighting,
+    'medium',
   );
   const answer = () => {
     const request = asked.at(-1)!;
@@ -73,6 +86,7 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
   expect(coast.update(start)).toBe(true);
   const [first] = shown();
   expect(setShore).toHaveBeenCalledTimes(1);
+  expect(coast.lamps()!.place).toBe(first!.position);
 
   const next = { x: start.x + 600, z: start.z };
   coast.update(next);
@@ -80,6 +94,7 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
   let frames = 0;
   while (setShore.mock.calls.length < 2 && frames < 50) {
     expect(shown()).toEqual([first]);
+    expect(coast.lamps()!.place).toBe(first!.position);
     expect(coast.update(next)).toBe(true);
     frames++;
   }
@@ -87,6 +102,7 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
   expect(frames).toBeLessThan(12);
   expect(shown()).toHaveLength(1);
   expect(first!.isDisposed()).toBe(true);
+  expect(coast.lamps()!.place).toBe(shown()[0]!.position);
 
   // A tile the ship has already left is dropped half built.
   coast.update({ x: next.x + 600, z: next.z });
