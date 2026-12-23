@@ -8,20 +8,22 @@ Record new frame-time figures with the browser, GPU, resolution and preset, as t
 
 Production demo builds of `6aa9f6f0` (before) and the branch with the [hero ship pass](provenance/ships.md) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. The builds take turns, each window lasting 6 seconds after 10 seconds of settling. Figures are GPU p50 from `EXT_disjoint_timer_query_webgl2`, one per window. Other work was running on the machine, so rows can be compared only across.
 
-| View    | GPU, preset and size        | Commit after |    Before, ms |     After, ms |
-| ------- | --------------------------- | ------------ | ------------: | ------------: |
-| Venice  | Intel, Medium, 1920 × 1080  | `a8cbf0ce`   | 35.06 / 34.15 | 35.53 / 35.45 |
-| Sailing | Intel, Medium, 1920 × 1080  | `a8cbf0ce`   | 35.53 / 35.30 | 36.69 / 36.76 |
-| Venice  | Intel, Low, 1280 × 720      | `a8cbf0ce`   |   9.37 / 9.19 |   9.45 / 9.45 |
-| Sailing | Intel, Low, 1280 × 720      | `a8cbf0ce`   |   9.11 / 9.06 |   9.29 / 9.29 |
-| Venice  | RTX, High, 1920 × 1080      | `7bd3c591`   |          2.70 |          3.08 |
-| Sailing | RTX, High, 1920 × 1080      | `7bd3c591`   |          3.59 |          4.08 |
+| View    | GPU, preset and window     | Commit after |            Before, ms |             After, ms |
+| ------- | -------------------------- | ------------ | --------------------: | --------------------: |
+| Venice  | Intel, Medium, 1920 × 1080 | `a8cbf0ce`   | 35.06 / 34.15 / 35.67 | 35.53 / 35.45 / 36.47 |
+| Sailing | Intel, Medium, 1920 × 1080 | `a8cbf0ce`   | 35.53 / 35.30 / 36.61 | 36.69 / 36.76 / 37.53 |
+| Venice  | Intel, Low, 1280 × 720     | `a8cbf0ce`   |    9.37 / 9.19 / 9.43 |   9.45 / 9.45 / 10.01 |
+| Sailing | Intel, Low, 1280 × 720     | `a8cbf0ce`   |    9.11 / 9.06 / 9.35 |    9.29 / 9.29 / 9.52 |
+| Venice  | RTX, High, 1920 × 1080     | `7bd3c591`   |                  2.70 |                  3.08 |
+| Sailing | RTX, High, 1920 × 1080     | `7bd3c591`   |                  3.59 |                  4.08 |
+| Venice  | RTX, High, 1920 × 1080     | `a8cbf0ce`   |                  2.66 |                  2.88 |
+| Sailing | RTX, High, 1920 × 1080     | `a8cbf0ce`   |                  3.16 |                  3.28 |
 
-Medium costs 0.9 to 1.3 ms more and Low about 0.2 ms. CPU time on Intel stayed level. On the RTX it read 6.1 to 7.5 ms at Venice and 6.0 to 6.3 ms sailing, in a noisy hour.
+Low draws the 3D view at 853 × 480 in that window. The third Intel figure and the last two RTX rows come from a later run with one window per build. Medium costs 0.5 to 1.5 ms more, Low 0.1 to 0.6 ms, and High 0.1 to 0.2 ms after the change described below. CPU p50 moved both ways by up to 1.2 ms between single windows, which is within the noise of that hour, so a small CPU cost cannot be ruled out.
 
 The first version worked out the shade of every sail, mast and shroud in each pixel and cost Medium 4.5 to 6 ms. Drawing the rig's outline along the sun into one small texture and reading it once per pixel removed most of that. Cloth wear, cloth relief and timber weather are painted once into three textures for the same reason.
 
-Two later commits drop shader terms that change nothing visible: light through cloth on the hull, and highlights on canvas. With the first of them, the ship alone at 1920 × 1080 on Intel fell from 5.72–6.01 ms to 5.42–5.55 ms, against 4.68–4.94 ms for the old ship. The second was not timed separately. These are short windows on one machine and do not prove sustained play or phone performance.
+Two later commits drop shader terms that change nothing visible: light through cloth on the hull, and highlights on canvas. With the first of them, the ship alone at 1920 × 1080 on Intel fell from 5.72–6.01 ms to 5.42–5.55 ms, against 4.68–4.94 ms for the old ship. The second was not timed, and neither has been timed in the full game. These are short windows on one machine and do not prove sustained play or phone performance.
 
 ## Surf and splashes on 22 December 2026
 
