@@ -24,6 +24,7 @@ final class GuestActorMigrationTest extends KernelTestCase
     private const CAPTAINS = 'App\\Migrations\\Version20261214170000';
     private const SAFETY = 'App\\Migrations\\Version20261217201500';
     private const REFITS = 'App\\Migrations\\Version20261215120000';
+    private const OFFICERS = 'App\\Migrations\\Version20261223140000';
 
     public function testMigrationGoesUpDownAndUpAgain(): void
     {
@@ -31,6 +32,7 @@ final class GuestActorMigrationTest extends KernelTestCase
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"), 'The test schema is migrated.');
 
         try {
+            $this->console('doctrine:migrations:execute', self::OFFICERS, '--down');
             $this->console('doctrine:migrations:execute', self::PATROLS, '--down');
             $this->console('doctrine:migrations:execute', self::DUELS, '--down');
             $this->console('doctrine:migrations:execute', self::ENCOUNTERS, '--down');
@@ -50,6 +52,7 @@ final class GuestActorMigrationTest extends KernelTestCase
             $this->console('doctrine:migrations:execute', self::ENCOUNTERS, '--up');
             $this->console('doctrine:migrations:execute', self::DUELS, '--up');
             $this->console('doctrine:migrations:execute', self::PATROLS, '--up');
+            $this->console('doctrine:migrations:execute', self::OFFICERS, '--up');
         }
         self::assertStringContainsString('YES', $this->sql("SHOW COLUMNS FROM duel LIKE 'defender_id'"));
         self::assertStringContainsString('guest_key', $this->sql("SHOW COLUMNS FROM movement_actor LIKE 'guest_key'"));
