@@ -384,15 +384,26 @@ dialog:is(.tavern, .yard) :deep(h2) {
 dialog.book[open] {
   display: flex;
   flex-direction: column;
-  gap: 0.45em;
   width: min(75rem, 96vw);
   height: min(56rem, 94dvh);
-  max-width: 96vw;
-  max-height: none;
-  padding: 0.6em;
+  overflow: hidden;
 }
 dialog.book > .close {
-  align-self: flex-end;
+  position: absolute;
+  z-index: 5;
+  top: 14px;
+  right: 14px;
+}
+dialog.book :deep(.trade-desk) {
+  max-width: none;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+@media (min-width: 721px) and (min-height: 521px) {
+  dialog.book :deep(.trade-desk > .top) {
+    padding-right: 10.5rem;
+  }
 }
 .back {
   display: none;

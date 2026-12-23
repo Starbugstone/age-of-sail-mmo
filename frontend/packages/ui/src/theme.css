@@ -230,7 +230,7 @@
   outline: 2px solid var(--m-focus);
   outline-offset: 2px;
 }
-:where(.m-window :is(input:not([type='checkbox'], [type='range']), select)) {
+:where(.m-window :is(input:not([type='checkbox'], [type='radio'], [type='range']), select)) {
   box-sizing: border-box;
   min-height: 42px;
   padding: 0.3em 0.65em;
@@ -244,7 +244,7 @@
   color: var(--m-dim);
 }
 @media (pointer: coarse) {
-  :where(.m-window :is(button, input:not([type='checkbox'], [type='range']), select)) {
+  :where(.m-window :is(button, input:not([type='checkbox'], [type='radio'], [type='range']), select)) {
     min-height: 44px;
   }
 }

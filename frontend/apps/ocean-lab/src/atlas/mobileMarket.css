@@ -37,14 +37,14 @@
     width: calc(100% - 12px);
     min-height: 68px;
     border: 1px solid var(--m-line);
-    border-radius: 11px;
-    background: var(--m-raised);
+    border-radius: 9px;
+    background: #0a060480;
     padding: 9px;
     gap: 4px 8px;
   }
   .market.trade-desk .ledger .row[aria-selected='true'] {
     border-color: var(--brass);
-    background: var(--m-raised);
+    background: var(--m-tint);
     box-shadow: inset 3px 0 var(--brass);
   }
   .market.trade-desk .row .name {

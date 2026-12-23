@@ -503,8 +503,8 @@ p {
   flex-wrap: wrap;
   justify-content: center;
 }
-.quay :slotted(button),
-.quay button {
+.quay :slotted(button:not(.pin-toggle)),
+.quay button:where(:not(.pin-toggle)) {
   min-height: 40px;
   min-width: 40px;
   font: inherit;
@@ -624,7 +624,7 @@ kbd {
   .desktop {
     display: none;
   }
-  .quay button {
+  .quay button:where(:not(.pin-toggle)) {
     min-height: 44px;
     padding: 0.3em 0.42em;
   }
@@ -654,7 +654,7 @@ kbd {
   .desktop {
     display: none;
   }
-  .quay button {
+  .quay button:where(:not(.pin-toggle)) {
     min-height: 40px;
     padding-inline: 0.42em;
   }

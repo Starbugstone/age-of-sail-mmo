@@ -808,11 +808,14 @@
   padding: 0.75em 0.7em;
   border: 0;
   border-radius: 7px;
-  background: var(--ink);
-  color: var(--canvas);
+  background: linear-gradient(#9c3426, #7a2319 55%, #5f1a12);
+  color: #fff3d8;
   font-size: 1.07em;
   font-weight: 700;
-  box-shadow: 0 2px 0 #000a;
+  box-shadow:
+    inset 0 1px #ffffff40,
+    0 2px 0 #3d0f09,
+    0 4px 8px #0005;
 }
 .trade-desk .cta:active:enabled {
   transform: translateY(1px);
@@ -962,7 +965,8 @@
     z-index: 2;
     box-shadow:
       0 2px 0 #000a,
-      0 0 0 5px #e2d2b0;
+      0 0 0 5px #e2d2b0,
+      0 14px 0 5px #e2d2b0;
   }
   .trade-desk .bill-foot > .cta.plan {
     background: var(--m-paper-tile) #e9d9b5;

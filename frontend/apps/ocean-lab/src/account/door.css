@@ -147,7 +147,8 @@
 .door-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.2rem 1.1rem;
+  justify-content: center;
+  gap: 0 1.1rem;
   margin-top: 0.7rem;
 }
 /* The ship keeps the left of the picture; the card stands in the empty sky beside her. */
@@ -185,5 +186,13 @@
   }
   .door-logo {
     width: 11rem;
+  }
+}
+@media (max-height: 520px) {
+  .door-card {
+    padding-top: 0.8rem;
+  }
+  .door-logo {
+    width: 8rem;
   }
 }

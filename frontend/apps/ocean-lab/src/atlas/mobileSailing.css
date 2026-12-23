@@ -276,6 +276,7 @@
   }
   .compact .helm:not(:has(.berth)) .readings > span:last-child {
     grid-column: 5 / 8;
+    justify-content: center;
   }
   .compact .orders {
     grid-area: 2 / 1 / 3 / -1;

@@ -119,4 +119,23 @@ button:focus-visible {
   --icon: 13px;
   padding: 0 9px;
 }
+@media (max-width: 960px) {
+  .target-frame {
+    display: grid;
+    grid-template-columns: auto 1fr auto auto;
+    max-width: 23em;
+  }
+  .who {
+    grid-column: 2 / 4;
+  }
+  .clear {
+    grid-area: 1 / 4;
+    justify-self: end;
+  }
+  dl {
+    grid-column: 1 / 3;
+    border: 0;
+    padding: 0;
+  }
+}
 </style>

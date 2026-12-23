@@ -276,7 +276,6 @@ watch(
   display: flex;
   flex-direction: column;
   overflow-y: auto;
-  background: var(--m-deep);
 }
 input,
 select,

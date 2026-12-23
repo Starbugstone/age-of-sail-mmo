@@ -1639,6 +1639,12 @@ small {
   left: 50%;
   transform: translateX(-50%);
 }
+/* Between the captain and the purse when both leave the room, else a row lower. */
+@media (max-width: 1460px) {
+  .target {
+    top: 126px;
+  }
+}
 .hide-hint {
   bottom: 1em;
   left: 50%;
@@ -1799,6 +1805,12 @@ button:disabled {
   }
   .sailing:not(.compact) :is(.captain-plate, .location, .conditions) {
     position: static;
+  }
+  .target {
+    top: 74px;
+    right: 208px;
+    left: auto;
+    transform: none;
   }
 }
 @media (max-width: 870px) {

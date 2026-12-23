@@ -88,8 +88,7 @@ defineProps<{ icon: IconName; label: string; hotkey?: string; count?: number; al
   text-align: center;
 }
 .alarm {
-  top: auto;
-  bottom: 16px;
+  top: 11px;
   background: #a5301f;
   color: #fff3e2;
 }

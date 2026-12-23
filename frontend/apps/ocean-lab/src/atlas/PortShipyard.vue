@@ -271,7 +271,7 @@ onMounted(() => load());
 </template>
 <style scoped>
 .shipyard > :not(h2) {
-  margin-inline: 1.15em;
+  margin-inline: 1.1rem;
 }
 .shipyard > small {
   display: block;
