@@ -52,6 +52,10 @@ function visit(name: string) {
       town.blocks.filter((b) => b.near).reduce((sum, b) => sum + b.data.positions.length / 3, 0),
       'windows',
       town.windows.positions.length / 3,
+      'life',
+      town.life.quads,
+      'glows',
+      town.glows.anchors.length / 12,
       'trees',
       plan.trees.length,
       tile.trees.counts,
@@ -86,8 +90,11 @@ describe('settlements', () => {
       expect(closest).toBeGreaterThan(8.5);
       // Tuning budgets: what one tile may cost in vertices on each preset.
       const total = (part: number) => town.blocks.reduce((sum, b) => sum + 4 * b.data.quads[part]!, 0);
-      // 460k before the home ports had skylines of their own (2026-12-22).
-      expect(total(2)).toBeLessThan(480000);
+      // 480k with 17k of window glass beside it until the fronts were painted (2026-12-23).
+      expect(total(2)).toBeLessThan(490000);
+      expect(town.life.quads[0]!).toBeLessThan(9000);
+      expect(town.life.quads[2]!).toBeLessThan(33000);
+      expect(town.glows.anchors.length / 12).toBeLessThan(1500);
       expect(total(0)).toBeLessThan(0.86 * total(2));
       expect(town.blocks.length).toBeLessThanOrEqual(8);
       for (const { data } of town.blocks) {
@@ -135,11 +142,10 @@ describe('settlements', () => {
 
   it('stands in for every distant waterfront at a small fixed cost', () => {
     for (const { town } of ports.filter((_, i) => i % 9 === 0 || ports[i]!.town.rank === 1)) {
-      const { walls, windows } = farTown(town);
+      const { walls } = farTown(town);
       expect(walls.positions.length / 12, town.name).toBeLessThan(1400);
       expect(walls.positions.length / 12, town.name).toBeGreaterThan(60);
       expect(walls.positions.every(Number.isFinite), town.name).toBe(true);
-      expect(windows.positions.length, town.name).toBeGreaterThan(0);
     }
   });
 });

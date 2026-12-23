@@ -359,7 +359,7 @@ export async function sail(
   const ocean = createOcean(scene, { environment, pulses: pulses ?? sharedPulses, deferSurge: !!sharedPulses });
   const place = coordinates(start.pos);
   ocean.setSeaPlace(place.lat, place.lon);
-  const coast = createCoastline(scene, terrain, ocean, origin, (text) => ui.fail(text), environment);
+  const coast = createCoastline(scene, terrain, ocean, origin, (text) => ui.fail(text), environment, quality);
   if (!online) coast.update(start.pos);
   const assetBaseUrl = import.meta.env.BASE_URL + 'assets/';
   const ship = await loadLabShip(scene, { id: hullId, assetBaseUrl, quality, sweepWater: ocean.sampler });
@@ -448,8 +448,10 @@ export async function sail(
   function order(mesh: AbstractMesh) {
     if (mesh === ocean.surface) return 4;
     if (mesh === environment.dome) return 2;
-    if (!mesh.isDescendantOf(ship.root)) return 1;
-    return ocean.mirrorsWorld ? 3 : 0;
+    // The mirror copies the frame before the ship is drawn, so she is not in it twice.
+    if (mesh.isDescendantOf(ship.root)) return ocean.mirrorsWorld ? 3 : 0;
+    // Crags and houses hide part of the hillside, which costs the most to shade.
+    return coast.isHillside(mesh) ? 1.5 : 1;
   }
   scene.setRenderingOrder(
     0,
@@ -1441,7 +1443,7 @@ export async function sail(
       ocean.resetWakes();
       buoyancy.reset();
     }
-    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase));
+    const terrainReady = (terrainBuilt = coast.update(m.pos, rebase, utc, reducedMotion ? 0 : timeSec));
     local = { x: m.pos.x - origin.x, z: m.pos.z - origin.z };
     ocean.advance(timeSec, local);
     encounter?.advance(utc);
@@ -1685,7 +1687,7 @@ export async function sail(
           rig,
           shot,
           frame,
-          loaded: () => ready && terrainBuilt,
+          loaded: () => ready && terrainBuilt && coast.settled(),
           scaling: () => renderScale(quality),
           resetMotion() {
             ship.resetMotion();

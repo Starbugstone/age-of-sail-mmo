@@ -21,6 +21,39 @@ The target was 2 ms less than before on Medium and 1.5 ms less on Low, so the mi
 
 Removing one part of the Medium water at a time, near Genoa, gave the largest savings for the hull contact block (3.9 ms, although few pixels run it) and for replacing `smoothstep` with straight ramps (1.8 ms). On Low the same two gave 0.6 and 0.7 ms. The far swell cost 5.5 ms in the open sea before its sines became parabolas.
 
+## Painted houses and living quays on 23 December 2026
+
+Production demo builds of `6aa9f6f0` (before) and `9300d2af` (after), headless Edge on the same workstation, DPR 1. The two builds were loaded in turn, twice each, with 6 seconds measured after a 12-second warm-up. Each figure is the mean of the two p50 values. Low draws 853 × 480 pixels in a 1280 × 720 window; the others draw 1920 × 1080.
+
+| GPU, preset | Scene | GPU ms before | GPU ms after | CPU ms before | CPU ms after | Triangles before | Triangles after |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Intel UHD, Low | Venice, at rest | 9.34 | 9.66 | 4.9 | 5.0 | 470k | 485k |
+| Intel UHD, Low | under sail | 9.33 | 9.88 | 4.6 | 5.4 | 425k | 437k |
+| Intel UHD, Medium | Venice, at rest | 34.27 | 34.96 | 5.7 | 5.6 | 658k | 700k |
+| Intel UHD, Medium | under sail | 36.36 | 38.31 | 5.8 | 6.8 | 605k | 644k |
+| RTX 2060, High | Venice, at rest | 2.92 | 3.31 | 6.8 | 8.2 | 1,126k | 1,195k |
+| RTX 2060, High | under sail | 3.68 | 3.74 | 7.5 | 7.1 | 1,072k | 1,135k |
+
+Other work shared the machine. CPU time moved by up to 1.6 ms between two runs of the same build, so the CPU columns settle nothing. The budget for the change was 0.7 ms of GPU time on the RTX, 0.3 ms on Medium and nothing on Low: the RTX is inside it, Medium and Low are not.
+
+At dusk, `bfe8723c`, the same work before its last trim of triangles, took 44.49 ms at Venice against 42.71 on Medium and 3.69 against 3.61 on High.
+
+## Wild coasts on 23 December 2026
+
+Development servers of `6aa9f6f0` (before) and `d3e20143` with the [carved and painted coast](mediterranean.md#geography-and-provenance) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4 and RTX the GeForce RTX 2060. The ship sails along the Amalfi cliffs from the same saved position. Values are the GPU p50 of single loads of 3.5 to 50 seconds. Other agents were using the machine.
+
+| GPU and preset | Size | Before, ms | After, ms | Triangles before / after |
+| --- | --- | ---: | ---: | ---: |
+| RTX, High | 1920 × 1080 | 2.67 / 2.78 / 2.68 | 2.70 | 582k / 673k |
+| Intel, Medium | 1920 × 1080 | 31.56 / 31.88 | 32.48 / 32.19 | 349k / 390k |
+| Intel, Low | 1280 × 720 | 7.47 / 7.57 / 7.65 | 7.94 / 8.04 | 226k / 230k |
+
+Medium is about 0.6 ms and Low about 0.4 ms above the old build here. The Low rows, and two of the High rows, come from separate sessions an hour or more apart, so treat those differences as rough. CPU p50 stayed within the spread between two loads of the same build.
+
+The first version cost 3.0 ms on Medium. Nearly all of it was the land shader, not the added plants or crags. Giving each preset its own program and skipping soil, woods and shore paint where the ground has none removed most of it. Leaving out the relief atlas and the finer rock layer as well saved nothing measurable, so every preset keeps them.
+
+One 35-second passage on High had a single frame of 69 ms. The old build had none above 60 ms in 50 seconds.
+
 ## Loading, stalls and frame cost on 23 December 2026
 
 Production demo builds of `6aa9f6f0` (before) and the branch with [split loading](client.md#loading) (after), headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Other work ran on the machine. Every "after" figure is from `6380cc38`, before the chart moved to a worker and before the quay's shaders were requested in slices, so those two changes have no figures here.

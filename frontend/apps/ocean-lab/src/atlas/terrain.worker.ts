@@ -5,10 +5,13 @@ import { coastalMesh, nearElevation, radius, step } from './coastalMesh';
 import { farTown, type FarTown } from './farTown';
 import { distance, loadCoast, ports } from './geography';
 import { pointsOfInterest } from './pointsOfInterest';
-import { relief, loadGrid, surveyLand, type Terrain } from './relief';
+import { landForm } from './coastalForm';
+import { drawShoreLife, lifeRoom, shoreLife } from './coastalLife';
+import { relief, loadGrid, shoreAround, surveyLand, surveyor, type Terrain } from './relief';
 import { createSettlements } from './settlement';
 import type { Plan } from './town';
 import { townArt } from './townArt';
+import type { PackedMasonry } from '../port/masonry';
 import { buffers } from './transfer';
 import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
 
@@ -17,7 +20,16 @@ export interface CoastTile extends Terrain {
   /** How the swell bends and slows over this seabed, for the ocean. */
   swell: Float32Array;
   town: SettlementMeshes;
+  /** Ruins, huts, jetties, goats and driftwood (coastalLife.ts). */
+  life: PackedMasonry;
   farTowns: FarTown[];
+}
+
+/** Normals, gullies and woods out to the horizon (coastalForm.ts). Follows its tile, which can
+ * already be drawn without it. */
+export interface CoastForm {
+  center: Vec2;
+  form: Uint8Array;
 }
 
 /** The full waterfront of one port, for the scene to stand on its quay. */
@@ -45,6 +57,7 @@ const harbourCalm = (m: number) => {
 };
 
 let dem: ElevationAt | undefined;
+const form = landForm();
 const world = Promise.all([loadGrid(), loadCoast()])
   .then(([grid, coast]) => {
     const land = surveyLand(coast, grid, () => dem);
@@ -53,6 +66,7 @@ const world = Promise.all([loadGrid(), loadCoast()])
       grid,
       coast,
       land,
+      life: shoreLife(land, shoreAround(coast)),
       settlements: createSettlements(
         land,
         lights.map((p) => p.pos),
@@ -74,7 +88,7 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
     return;
   }
   dem = heights;
-  const { grid, coast, land, settlements } = ready;
+  const { grid, coast, land, life, settlements } = ready;
   const places = pointsOfInterest
     .filter((p) => distance(p.pos, center) < 21000)
     .map((place) => ({ place, at: footing(land, place) }));
@@ -83,9 +97,13 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
     sight.far,
     places.map(({ place, at }) => ({ ...at, r: placeRadius({ ...place, size: at.size }) })),
   );
+  const finds = life.around(center, plan);
+  plan.buildings.push(...life.homes(finds));
+  plan.taken = [...plan.taken, ...lifeRoom(finds)];
   const tile = relief(center, coast, grid, dem, plan);
   const mesh = coastalMesh();
-  const town = drawSettlement(plan, places, tile, (x, z) => mesh.surface(tile.positions, x, z));
+  const surface = (x: number, z: number) => mesh.surface(tile.positions, x, z);
+  const town = drawSettlement(plan, places, tile, surface);
   const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
   const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
   const berths = ports
@@ -103,6 +121,14 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
       (1 - 0.8 * calmAt(x, z)),
     calmAt,
   ).data;
-  const message: CoastTile = { ...tile, town, farTowns, swell };
+  const message: CoastTile = {
+    ...tile,
+    town,
+    life: drawShoreLife(finds, center, land, surface),
+    farTowns,
+    swell,
+  };
   self.postMessage(message, { transfer: buffers(message) });
+  const shape: CoastForm = { center, form: form(center, surveyor(center, coast, grid, heights), coast) };
+  self.postMessage(shape, { transfer: [shape.form.buffer as ArrayBuffer] });
 };
