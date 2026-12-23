@@ -43,6 +43,8 @@ export class CloudLayer {
   private shadowAge = Infinity;
   private characterAt = -Infinity;
   private strips = 0;
+  /** Strips due but not painted yet. */
+  private pending = 0;
 
   constructor(
     scene: Scene,
@@ -153,7 +155,6 @@ export class CloudLayer {
     this.strips += count;
     if (bake.advance(count)) this.strips = bake.length;
   }
-  private pending = 0;
 
   /** The scene changed more than a slow fade can follow: another place, another hour, another sky. */
   private jumped(shown: Painted, next: Painted): boolean {

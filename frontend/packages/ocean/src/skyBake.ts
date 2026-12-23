@@ -53,14 +53,14 @@ vec4 plate(vec2 p,float h){return textureLod(plates,(p-cloud.z*.16*h)/TILE,0.);}
 vec4 plate(vec2 p){return textureLod(plates,p/TILE,0.);}
 float strength(vec4 m){return clamp((m.r-1.+cloud.x)/(.10+.62*cloud.x),0.,1.);}
 float thickness(vec4 m,float s){
-  return (.12+.50*s)*(1.+cloud.z*3.2*s*s*smoothstep(.45,.98,m.g));
+  return (.07+.62*s)*(1.+cloud.z*3.2*s*s*smoothstep(.45,.98,m.g));
 }
 // How dense the cloud is at a point: rounded masses on a flat base, eaten into at the edges.
 float densityAt(vec3 p,float s,float thick,float lod){
   float up=(p.y-1.)/thick;
   if(up<=0. || up>=1.) return 0.;
   vec2 n=textureLod(volume,vec3(p.x,p.y+place.z,p.z)/1.6,lod).rg;
-  float body=min(1.,1.5*sqrt(s))*(1.-up*up)*smoothstep(0.,.10,up);
+  float body=min(1.,1.3*sqrt(s))*(1.-up*up)*smoothstep(0.,.10,up);
   float d=body-(1.-n.r)*(.92+.30*up);
   if(d<=-.05) return 0.;
   float e=textureLod(volume,vec3(p.x,p.y-place.z*.5,p.z)/.4,lod+2.).g;

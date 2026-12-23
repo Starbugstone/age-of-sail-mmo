@@ -84,10 +84,7 @@ export function createLanternGlow(scene: Scene, wakes: Pick<WakeField, 'lampX' |
       mesh.setEnabled(level > 0.02 && wakes.lampCount > 0);
       if (!mesh.isEnabled()) return;
       mesh.subMeshes[0]!.indexCount = wakes.lampCount * 6;
-      material
-        .setVector3('eye', eye)
-        .setFloat('visibility', visibilityM)
-        .setFloat('strength', level);
+      material.setVector3('eye', eye).setFloat('visibility', visibilityM).setFloat('strength', level);
     },
     dispose() {
       mesh.dispose(false, true);
