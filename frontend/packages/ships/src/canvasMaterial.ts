@@ -146,8 +146,9 @@ export class CanvasMaterial extends MaterialPluginBase {
   override prepareDefines(defines: MaterialDefines, _scene: Scene, mesh: AbstractMesh) {
     defines.STORM_REEF = mesh.isVerticesDataPresent('reefPosition');
     defines.RIGGED = defines.NUM_BONE_INFLUENCERS > 0 || !!defines.MORPHTARGETS;
-    // Light shines through canvas, never through planks.
-    if (!defines.RIGGED) defines.SUBSURFACE = defines.SS_TRANSLUCENCY = false;
+    // Light shines through canvas, never through planks. Flax and hemp are too rough to gleam.
+    if (defines.RIGGED) defines.SPECULARTERM = false;
+    else defines.SUBSURFACE = defines.SS_TRANSLUCENCY = false;
   }
 
   private readonly scale;
