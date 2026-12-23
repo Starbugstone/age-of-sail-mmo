@@ -93,4 +93,15 @@ An independent Babylon replay at 60 Hz placed `Hunter.L.21` about 9.54 m to star
 
 The same replay sampled all eight arms at 1,681 instants, including both ends of the loop. Each segment kept its length within 0.03 mm. From seconds 3 to 25, the distance from the base to the tip of the right hunting arm varied from 12.95 to 28.85 m as it folded and unrolled.
 
-Two runs of the production build with sound enabled reached 57 seconds of combat in headless Edge on an RTX 2060 with WebGL 2 and Medium graphics. The drawing buffers were 1,440 × 900 and 375 × 690. Each run recorded 1,008 animation frame intervals during the slap, 720 during the hold and 690 during recovery. In each phase the median was 6.9 ms, the 95th percentile was 7.0 ms and the 99th percentile was 7.1 ms. These were measured before the arm followed the hull. These are browser frame intervals at the desktop display cadence. They do not measure rendering headroom or physical phone performance. A separate 1,920 × 1,080 High replay checked all 840 poses of the sighting at 30 Hz against simulation time.
+Two runs of the production build with sound enabled reached 57 seconds of combat in headless Edge on an RTX 2060 with WebGL 2 and Medium graphics. The drawing buffers were 1,440 × 900 and 375 × 690. Each run recorded 1,008 animation frame intervals during the slap, 720 during the hold and 690 during recovery. In each phase the median was 6.9 ms, the 95th percentile was 7.0 ms and the 99th percentile was 7.1 ms. These are browser frame intervals at the desktop display cadence. They do not measure rendering headroom or physical phone performance.
+
+Those runs came before the arm followed the hull. The first 24 seconds of the fight were then timed in the demo build before and after that change, two runs each in alternating order, in headless Edge on the same card at 1,920 × 1,080. Other work was running on the computer. Values are medians in milliseconds, one per run.
+
+| Preset | Build | Frame interval | GPU time | CPU time |
+| --- | --- | ---: | ---: | ---: |
+| High | Before | 7.2, 7.3 | 2.79, 3.18 | 6.6, 6.7 |
+| High | After | 7.5, 7.7 | 2.98, 3.07 | 6.8, 7.1 |
+| Medium | Before | 6.9, 6.9 | 1.55, 1.78 | 4.7, 5.0 |
+| Medium | After | 6.9, 6.9 | 1.64, 1.74 | 5.5, 5.3 |
+
+A separate 1,920 × 1,080 High replay checked all 840 poses of the sighting at 30 Hz against simulation time.
