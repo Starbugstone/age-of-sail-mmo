@@ -107,7 +107,7 @@ export function preview(
   const { plan, waterfront } = createWaterfront(scene, town, loaded, sky, shadows, undefined, undefined, (paint) =>
     paintFacades(scene, paint, sky, 'low'),
   );
-  const water = harbourWater(scene, sky, waterfront);
+  const water = harbourWater(scene, sky, true, waterfront);
   let ship: Awaited<ReturnType<typeof loadLabShip>> | undefined;
   void loadLabShip(scene, { id: 'lateen-coaster', quality: 'low', captainAshore: true })
     .then((model) => {

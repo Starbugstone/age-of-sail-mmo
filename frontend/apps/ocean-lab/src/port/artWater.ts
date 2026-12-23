@@ -9,8 +9,13 @@ import { CreateGround } from '@babylonjs/core/Meshes/Builders/groundBuilder';
 import type { Scene } from '@babylonjs/core/scene';
 import { chopUrl, type createEnvironment } from '@aos/ocean';
 
-/** Sheltered harbour ripples in the colours of the open sea: three reads of its own chop. */
-export function harbourWater(scene: Scene, sky: ReturnType<typeof createEnvironment>, district?: TransformNode) {
+/** Sheltered harbour ripples in the colours of the open sea: two reads of its own chop, or three when `rich`. */
+export function harbourWater(
+  scene: Scene,
+  sky: ReturnType<typeof createEnvironment>,
+  rich: boolean,
+  district?: TransformNode,
+) {
   const mesh = CreateGround('Velastra • harbour basin', { width: 1700, height: 1700 }, scene);
   mesh.position.y = -1.6;
   mesh.isPickable = false;
@@ -42,7 +47,11 @@ export function harbourWater(scene: Scene, sky: ReturnType<typeof createEnvironm
       vec3 v=toEye/dist;
       vec3 broad=texture2D(chop,mat2(.92,.39,-.39,.92)*p/27.+t*vec2(.004,.007)).rgb-.5;
       vec3 near=texture2D(chop,p/9.1+.05*broad.xy-t*vec2(.013,-.017)).rgb-.5;
+      #ifdef HARBOUR_RICH
       vec3 fine=texture2D(chop,mat2(.6,.8,-.8,.6)*p/3.4+t*vec2(.031,.022)).rgb-.5;
+      #else
+      vec3 fine=.7*near.yzx;
+      #endif
       vec2 slope=.30*broad.xy+.34*near.xy+.20*fine.xy;
       vec3 n=normalize(vec3(slope.x,1.,slope.y));
       float fresnel=.03+.97*pow(1.-max(0.,dot(n,v)),5.);
@@ -78,6 +87,7 @@ export function harbourWater(scene: Scene, sky: ReturnType<typeof createEnvironm
     },
   );
   material.setTexture('chop', chop);
+  if (rich) material.setDefine('HARBOUR_RICH', true);
   // The directory camera sees the entire harbour. The walking camera usually
   // points inland, so it only pays for the basic ripple shader.
   const mirror = district && new MirrorTexture('Basin reflection', { width: 512, height: 288 }, scene, false);

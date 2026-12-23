@@ -130,7 +130,7 @@ export async function buildVelastra(
   mat.twoSidedLighting = true;
   if (harbour) {
     paintFacades(scene, mat, sky, 'high');
-    streetLight(mat, sky, true);
+    streetLight(mat, sky, true, quality === 'high');
   }
   const glow = harbour && lanterns(scene, town.sites);
   glow?.(sky.lampLevel);
@@ -175,7 +175,7 @@ export async function buildVelastra(
     );
   const collision = cameraObstacles(scene, harbour?.plan);
   await pause();
-  const water = harbourWater(scene, sky);
+  const water = harbourWater(scene, sky, quality === 'high');
   // Small craft keep clear of the captain's own ship.
   const tide = { timeSec: 0, captain: { x: 0, z: -13 } };
   const crowd = townLife(scene, sky, tide);

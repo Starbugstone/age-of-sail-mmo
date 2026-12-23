@@ -7,26 +7,29 @@ import { shoulder } from '../atlas/coastalMaterial';
 import { coat, stuffLayer } from '../atlas/facadePaint';
 
 /** What a captain sees from a few steps away and nobody sees from the sea: worn flagstones, a wet
- * kerb and plaster that has come off its bricks. One or two reads of the limewash per pixel. */
+ * kerb and plaster that has come off its bricks. Paving and plaster share their reads of the
+ * limewash, because Direct3D pays for a read inside a branch on every pixel. High adds two more. */
 const surfaces = `
   quayGloss=0.;
-  float quayWet=0.;
-  if(abs(normalW.y)>.97 && abs(vPositionW.y)<.07){
-    vec2 at=vPositionW.xz;
-    float age=texture2D(diffuseSampler,at*.031).r, scuff=texture2D(diffuseSampler,at.yx*.13).r;
-    float dirt=smoothstep(.93,.80,age);
-    baseColor.rgb*=mix(vec3(1.05,1.03,1.),vec3(.83,.79,.76),dirt)*(.50+.65*scuff);
-    quayWet=max(smoothstep(-3.2,-4.6,at.y+(age-.88)*11.),quayRain*(.5+.5*dirt));
-    baseColor.rgb*=1.-.40*quayWet;
-    quayGloss=.15+.75*quayWet;
-  } else if(abs(bayUV.z-${coat.plaster}.)<.5){
-    vec2 at=bayUV.xy;
-    float broad=texture2D(diffuseSampler,at*.17).r, fine=texture2D(diffuseSampler,at.yx*.71+.37).r;
-    float runs=texture2D(diffuseSampler,vec2(at.x*1.3,at.y*.045)).r;
+  bool paving=abs(normalW.y)>.97 && abs(vPositionW.y)<.07, plaster=abs(bayUV.z-${coat.plaster}.)<.5;
+  vec2 at=paving?vPositionW.xz:bayUV.xy;
+  float broad=texture2D(diffuseSampler,at*(paving?.031:.17)).r, fine=.88, runs=.9;
+  #ifdef STREET_RICH
+  fine=texture2D(diffuseSampler,at.yx*(paving?.13:.71)+.37).r;
+  runs=texture2D(diffuseSampler,vec2(at.x*1.3,at.y*.045)).r;
+  #endif
+  if(paving){
+    float dirt=smoothstep(.93,.80,broad);
+    baseColor.rgb*=mix(vec3(1.05,1.03,1.),vec3(.83,.79,.76),dirt)*(.50+.65*fine);
+    float wet=max(smoothstep(-3.2,-4.6,at.y+(broad-.88)*11.),quayRain*(.5+.5*dirt));
+    baseColor.rgb*=1.-.40*wet;
+    quayGloss=.15+.75*wet;
+  } else if(plaster){
     float worn=(.86-broad)*3.6+(.87-fine)*.6+.34*exp(-.6*max(0.,vPositionW.y-.7))-.42;
     float open=smoothstep(0.,.09,worn)*facadeNight.z;
     baseColor.rgb*=(.66+.38*runs)*(1.-.24*smoothstep(-.16,0.,worn));
-    baseColor.rgb=mix(baseColor.rgb,texture(facadePaint,vec3(at,${stuffLayer(coat.brick)}.)).rgb*(.62+.5*vColor.g),open*.8);
+    vec2 across=dFdx(at), up=dFdy(at);
+    if(open>.01) baseColor.rgb=mix(baseColor.rgb,textureGrad(facadePaint,vec3(at,${stuffLayer(coat.brick)}.),across,up).rgb*(.62+.5*vColor.g),open*.8);
   }
 `;
 
@@ -51,9 +54,10 @@ class StreetLight extends MaterialPluginBase {
     material: StandardMaterial,
     private readonly sky: Sky,
     private readonly paved: boolean,
+    rich: boolean,
   ) {
     // Before the painted facades, so that their lamps shine over this light.
-    super(material, 'Street light', 285, { STREET_LIGHT: true }, true, true);
+    super(material, 'Street light', 285, { STREET_LIGHT: true, STREET_RICH: rich }, true, true);
   }
   override getUniforms() {
     return {
@@ -84,7 +88,7 @@ class StreetLight extends MaterialPluginBase {
   }
 }
 
-/** The light of a street on its walls and people. `paved` also wears the stone and plaster, and
- * needs `paintFacades` on the same material. */
-export const streetLight = (material: StandardMaterial, sky: Sky, paved = false) =>
-  new StreetLight(material, sky, paved);
+/** The light of a street on its walls and people. `paved` also wears the stone and plaster, more
+ * finely when `rich`, and needs `paintFacades` on the same material. */
+export const streetLight = (material: StandardMaterial, sky: Sky, paved = false, rich = false) =>
+  new StreetLight(material, sky, paved, rich);
