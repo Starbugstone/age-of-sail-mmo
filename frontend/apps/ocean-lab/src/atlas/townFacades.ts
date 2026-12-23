@@ -17,7 +17,6 @@ import type { quayKit } from '../port/artQuay';
 import { arch, belfry, cupola, flag, iron, panel, timber, wallRungs } from './townArchitecture';
 import type { House, Plan } from './town';
 import { randomFor } from './townForm';
-import { bare, coat } from './facadePaint';
 import type { MarketGood } from '../port/district';
 import { wares } from './townWares';
 import { asleep, litRuns, litWindows, roofTone, washTone } from './townStyles';
@@ -206,10 +205,10 @@ export function streetBuildings(m: Masonry, glass: Masonry, quay: Quay, plan: Pl
     const radius = Math.min(w, d) * 0.4;
     const tiles = roofTone(p, plan.streets.seed, h.x, h.z);
     m.place(h.x, h.z, 0, () => {
-      // Up close one house in five still shows the masonry that the others hide under plaster.
-      if (detail && r > 0.2) m.coat = coat.plaster;
+      const first = m.quads;
       m.walls(h.paint, 0, d / 2, w, d, wallRungs(0, top, !h.flat), washTone(plan.streets.seed, h.x, h.z));
-      m.coat = bare;
+      // Up close one house in five still shows the masonry that the others hide under plaster.
+      if (detail && r > 0.2) m.plaster(first);
       m.box(p.slate, 0, 0.38, d / 2, w + 0.13, 0.76, d + 0.13);
       m.box(p.stone, 0, 0.77, d / 2, w + 0.22, 0.11, d + 0.22, 0.77);
       m.box(p.stone, 0, top - 0.19, d / 2, w + 0.39, 0.26, d + 0.37);
