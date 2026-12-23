@@ -1,6 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { test, expect, type APIRequestContext, type Browser, type Page } from '@playwright/test';
-import type { KrakenBattle, KrakenReceipt } from '../packages/net-sync/src/kraken';
+import type { KrakenBattle, KrakenReceipt, KrakenReport } from '../packages/net-sync/src/kraken';
 import type { SailingInspection } from '../apps/ocean-lab/src/atlas/sailing';
 
 // Only tools/kraken/local.sh prepares the local users and schedule for these tests.
@@ -42,9 +42,12 @@ async function captain(browser: Browser, index: number, mobile = false) {
     const path = new URL(response.url()).pathname;
     if (!response.ok() || !path.startsWith('/api/v1/movement/')) return;
     if (path.endsWith('/sync')) {
+      // A poll carries only the parts that changed (docs/movement-sync.md#small-answers).
       const result = (await response.json().catch(() => undefined)) as
-        { kraken?: { battle?: KrakenBattle } } | undefined;
-      if (result?.kraken?.battle) syncs.push(result.kraken.battle);
+        { parts?: Record<string, [string, unknown]> } | undefined;
+      const part = Object.values(result?.parts ?? {}).find(([name]) => name === 'kraken');
+      const battle = (part?.[1] as KrakenReport | undefined)?.battle;
+      if (battle) syncs.push(battle);
     } else if (path.endsWith('/kraken')) {
       const receipt = (await response.json().catch(() => undefined)) as KrakenReceipt | undefined;
       if (receipt) orders.push(receipt);
@@ -156,8 +159,9 @@ test('two signed-in helms follow a chart warning, fire on one Kraken, reload and
     await expect(b.page.getByTestId('hud-speed')).toBeHidden();
     await a.page.keyboard.press('m');
     const chart = a.page.getByRole('region', { name: 'Mediterranean atlas' });
-    // Until he moves into the Ionian Sea he hunts off Crete. The other Kraken is far to the west.
+    // Until he moves into the Ionian Sea he hunts off Crete, beyond the edge of the chart. The sign finds him.
     const mark = chart.locator('.hunt-mark').and(chart.getByRole('button', { name: /Cretan Sea/ }));
+    await chart.locator('.hunt-link').click(wait);
     await expect(mark).toBeVisible(wait);
     await expect(a.page.locator('.mp-badge[data-tone="live"]')).toBeHidden();
     await mark.click();
@@ -172,6 +176,11 @@ test('two signed-in helms follow a chart warning, fire on one Kraken, reload and
     expect(latest(a)?.pairs).toBe(4);
     expect(latest(b)?.pairs).toBe(4);
     await expect(a.page.getByTestId('kraken-cost')).toContainText('10 rounds');
+    const spill = await a.page.locator('#sailing-helm').evaluate((helm) => {
+      const edge = helm.getBoundingClientRect().right;
+      return [...helm.querySelectorAll('.orders button')].filter((b) => b.getBoundingClientRect().right > edge).length;
+    });
+    expect(spill).toBe(0);
     await Promise.all([shoot(a), shoot(b)]);
     expect(waiting).toBe(true);
     await expect(b.page.getByTestId('kraken-warning')).toContainText('Arm strike in', { timeout: 15_000 });

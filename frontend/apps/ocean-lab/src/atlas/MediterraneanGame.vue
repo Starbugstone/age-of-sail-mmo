@@ -2054,6 +2054,15 @@ button:disabled {
 .sailing.hunting:not(.compact) .helm {
   width: min(368px, 100% - 32px);
 }
+/* Six orders, one of them "Heave to", share the width of the fight's own panel. */
+.sailing.hunting:not(.compact) .orders {
+  gap: 4px;
+}
+.sailing.hunting:not(.compact) .orders button {
+  width: auto;
+  min-width: 0;
+  padding-inline: 0;
+}
 .sailing.hunting:not(.compact) .location,
 .sailing:not(.compact):has(#duel-notices:not(:empty)) .location {
   max-width: min(34em, max(240px, 50vw - 230px));
