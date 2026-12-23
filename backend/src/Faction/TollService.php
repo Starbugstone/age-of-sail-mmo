@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Faction;
 
 use App\Captain\CaptainStore;
+use App\Company\Officers;
 use App\Duel\Patrols;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
@@ -13,6 +14,7 @@ use App\Market\MarketRefusal;
 use App\Market\MarketService;
 use App\Movement\MovementService;
 use App\Movement\Shipping;
+use App\Shipyard\Refits;
 use Doctrine\DBAL\Exception\RetryableException;
 
 /**
@@ -34,6 +36,7 @@ final class TollService
         private readonly TollRules $rules,
         private readonly SignalRules $factions,
         private readonly Patrols $patrols,
+        private readonly Officers $officers,
     ) {
     }
 
@@ -198,7 +201,7 @@ final class TollService
         $status = 'skip';
         if (random_int(1, 1000000) <= $terms['tollChancePerChallenge'] * 1000000) {
             $state = $this->market->commission($this->captains->loadLocked($captain, $name), $now);
-            $amount = $this->rules->quote($state->purseMinor);
+            $amount = $this->officers->toll($state->company, Refits::gunPairs(Refits::of($state)), $this->rules->quote($state->purseMinor));
             $status = 'open';
             if (0 === $amount) {
                 $effects = $this->rules->seizure($state->hold, $candidate['name']);

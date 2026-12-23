@@ -49,11 +49,14 @@ final class MovementStore
      *
      * @return T
      */
-    public function withLockedRow(Actor $actor, callable $fn, bool $create = false): mixed
+    public function withLockedRow(Actor $actor, callable $fn, bool $create = false, ?callable $first = null): mixed
     {
         // A first join takes a gap lock on the unique index; two first joins can deadlock on
         // their inserts, or the second can hit the first one's row.
-        return $this->transactional(function () use ($actor, $fn, $create) {
+        return $this->transactional(function () use ($actor, $fn, $create, $first) {
+            if (null !== $first) {
+                $first();
+            }
             $row = $this->lockActor($actor);
             if (null !== $row) {
                 return $fn($row, $row['id']);

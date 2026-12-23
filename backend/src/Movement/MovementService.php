@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Movement;
 
 use App\Captain\CaptainStore;
+use App\Company\Officers;
+use App\Company\Wardroom;
 use App\Duel\AtSea;
 use App\Duel\Duel;
 use App\Economy\CommandKey;
@@ -32,6 +34,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * guest_play_closed), their hold is always empty, leave deletes their row, and they never get a
  * voyage or an away ship (registered_only).
  *
+ * @phpstan-import-type CaptainRow from CaptainStore
  * @phpstan-import-type Contact from Shipping
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type VoyageRow from VoyageStore
@@ -52,6 +55,7 @@ final class MovementService
      * @param \Closure():MarketBook   $book
      * @param \Closure():OutpostStore $outposts
      * @param \Closure():ShipLoadout  $loadout
+     * @param \Closure():Wardroom     $wardroom
      */
     public function __construct(
         private readonly MovementStore $store,
@@ -79,6 +83,7 @@ final class MovementService
         private readonly Repairs $repairs,
         #[AutowireServiceClosure(OutpostStore::class)] private readonly \Closure $outposts,
         private readonly \App\Log\Logbook $log,
+        #[AutowireServiceClosure(Wardroom::class)] private readonly \Closure $wardroom,
     ) {
     }
 
@@ -110,7 +115,7 @@ final class MovementService
 
         $duel = null;
         [$row, $voyage] = $this->store->withLockedRow($actor, function (?array $row, int $actorId) use ($actor, $sceneId, $hullId, &$now, &$duel, $tuning, $joinId, $resumeEpoch): array {
-            $loadout = $this->loadoutForJoin($actor, $hullId) ?? throw MovementException::of('hull_unknown');
+            $loadout = $this->loadoutForJoin($actor, $hullId, $row['refits'] ?? 0) ?? throw MovementException::of('hull_unknown');
             if (null !== $row) {
                 self::refuseRemoved($row);
             } elseif (!$actor->isGuest() && null !== $resumeEpoch) {
@@ -241,7 +246,9 @@ final class MovementService
             throw MovementException::of('outpost_closed');
         }
         $quay = $this->world->settlement($port)['quay'] ?? $outpost['approach'] ?? throw MovementException::of('not_at_quay');
-        $change = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay, $port, $outpost): int {
+        /** @var CaptainRow|null $captain */
+        $captain = null;
+        $change = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $quay, $port, $outpost, &$captain): int {
             $now = $this->now();
             $ship = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($ship['id']);
@@ -269,10 +276,16 @@ final class MovementService
                 $this->store->walk($ship['id'], $ship['town_walk']);
             }
             if ($newVisit) {
+                if (null !== $captain && null === $outpost) {
+                    ($this->wardroom)()->docked($captain, $port, $now);
+                }
                 $this->log->sighted($ship, $now);
             }
 
             return $change ?? 0;
+        }, first: function () use ($actor, $outpost, &$captain): void {
+            // The captain comes before the ship: officers are paid inside this docking.
+            $captain = null === $actor->captainId || null === $actor->userId || null !== $outpost ? null : $this->captains->lock($actor->captainId, $actor->userId);
         });
 
         return ['port' => $port, 'epoch' => $epoch, 'bookChange' => match ($change) {
@@ -498,6 +511,7 @@ final class MovementService
             [$pose, $voyage] = $this->endVoyage($before, $row, $now);
             $intent = new Intent($intent->seq, fmod($intent->headingDeg, 360.0), $intent->sails, $intent->rowing, $intent->stopAt);
             $lease = $now + $tuning->leaseMs;
+            $row = $this->makeSail($row, $intent->sails, $pose, $now);
             $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease, $actor->isGuest(), $duel);
             $castMs = $this->activeCast($row, $pose, 'furled' !== $intent->sails || $intent->rowing);
             $next = [...$row, 'cast_ms' => $castMs, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
@@ -684,6 +698,10 @@ final class MovementService
         $answer['sea']['fishing'] = $this->boats->nearby($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, $this->weather);
         $answer['sea']['loadPermille'] = $row['load_permille'];
         $answer['sea']['refits'] = Refits::names($row['refits'] ?? 0);
+        $hands = Officers::hands($row['refits'] ?? 0);
+        if ($hands) {
+            $answer['sea']['hands'] = $hands;
+        }
         if (null !== $actor->captainId) {
             $answer['sea']['condition'] = $this->repairs->condition($actor->captainId, $row['hull_id']);
         }
@@ -849,8 +867,9 @@ final class MovementService
 
         return $this->command($actor, $epoch, $commandId, ['set', $epoch, $route, $sails], function (array $row, ?array $voyage, int $now) use ($epoch, $route, $sails): array {
             $tuning = $this->data->tuning();
-            $loadout = $this->loadoutOf($row);
             [$pose] = $this->currentPose($voyage, $row, $now);
+            $row = $this->makeSail($row, $sails, $pose, $now);
+            $loadout = $this->loadoutOf($row);
             $start = (new Pose($pose->x, $pose->z, $pose->h, $pose->v))->rounded();
             if ($row['anchored']) {
                 throw MovementException::of('anchored');
@@ -1020,6 +1039,7 @@ final class MovementService
     public function changeLoad(int $captain, int $load, int $refits, int $now): void
     {
         $row = $this->store->lock($captain);
+        $refits |= ($row['refits'] ?? 0) & Officers::ASLEEP;
         if (null === $row || ($load === $row['load_permille'] && $refits === ($row['refits'] ?? 0))) {
             return;
         }
@@ -1298,10 +1318,13 @@ final class MovementService
     }
 
     /** Guests sail any catalogue hull with an empty hold; the server keeps no loadout for them. */
-    private function loadoutForJoin(Actor $actor, string $hullId): ?Loadout
+    private function loadoutForJoin(Actor $actor, string $hullId, int $before): ?Loadout
     {
         if (null !== $actor->captainId) {
-            return $this->loadout()->forJoin($actor->captainId, $hullId);
+            $loadout = $this->loadout()->forJoin($actor->captainId, $hullId);
+
+            // A pilot who went below does not come up because the page was reloaded.
+            return null === $loadout ? null : $this->loadoutWith($hullId, $loadout->loadPermille, $loadout->refits | ($before & Officers::ASLEEP));
         }
         $hull = $this->data->hull($hullId);
 
@@ -1311,10 +1334,30 @@ final class MovementService
     /** @param MovementRow $row */
     private function loadoutOf(array $row): Loadout
     {
-        $refits = null === $row['guest_key'] ? ($row['refits'] ?? 0) : 0;
-        $hull = $this->data->hull($row['hull_id'], $refits) ?? throw MovementException::of('hull_unknown');
+        return null === $row['guest_key'] ? $this->loadoutWith($row['hull_id'], $row['load_permille'], $row['refits'] ?? 0) : $this->loadoutWith($row['hull_id'], 0, 0);
+    }
 
-        return new Loadout($hull, null === $row['guest_key'] ? $row['load_permille'] : 0, $refits);
+    private function loadoutWith(string $hullId, int $loadPermille, int $flags): Loadout
+    {
+        return new Loadout($this->data->hull($hullId, $flags) ?? throw MovementException::of('hull_unknown'), $loadPermille, $flags);
+    }
+
+    /**
+     * Making sail from rest: a pilot who dislikes the dark comes on watch or goes below. The sun is
+     * only worked out with one aboard.
+     *
+     * @param MovementRow $row
+     *
+     * @return MovementRow
+     */
+    private function makeSail(array $row, string $sails, Pose $pose, int $now): array
+    {
+        $flags = $row['refits'] ?? 0;
+        if ('furled' !== $row['intent']->sails || 'furled' === $sails || true !== ($this->data->officers()->atSea($flags & ~Officers::ASLEEP, 'pilot')['daylight'] ?? null)) {
+            return $row;
+        }
+
+        return [...$row, 'refits' => Officers::makeSail($flags, $this->data->solarElevationDeg($pose->x, $pose->z, $now) < Officers::DARK_DEG)];
     }
 
     /** @param MovementRow $row */

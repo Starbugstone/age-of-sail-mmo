@@ -6,6 +6,8 @@ namespace App\Market;
 
 use App\Captain\CaptainState;
 use App\Captain\CaptainStore;
+use App\Company\CompanyNews;
+use App\Company\Officers;
 use App\Duel\AtSea;
 use App\Economy\CommandInput;
 use App\Economy\CommandKey;
@@ -40,7 +42,7 @@ final class MarketService
     public const HULL = 'hero-merchant';
     public const LOOK = ['skin' => 'Honey', 'hair' => 'Chestnut', 'coat' => 'Admiralty', 'sash' => 'Scarlet', 'hat' => true, 'beard' => false, 'queue' => true];
 
-    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs, private readonly Logbook $log)
+    public function __construct(private readonly CaptainStore $captains, private readonly MovementStore $movement, private readonly MovementService $pilot, private readonly MovementData $data, private readonly WorldMap $world, private readonly MarketRules $rules, private readonly ClockInterface $clock, private readonly Ledger $ledger, private readonly PortMarket $market, private readonly Refits $refits, private readonly MarketMoves $moves, private readonly MarketLeads $leads, private readonly FleetBank $bank, private readonly VoyageStore $voyages, private readonly MarketBook $book, private readonly MarketActivity $activity, private readonly AtSea $duels, private readonly Repairs $repairs, private readonly Logbook $log, private readonly Officers $officers, private readonly CompanyNews $news)
     {
     }
 
@@ -178,6 +180,7 @@ final class MarketService
             return [
                 ...$stamp,
                 'refits' => Refits::names(Refits::of($captain)),
+                'berthKg' => null === $captain ? 0 : $this->officers->spaceKg($captain->company),
                 'condition' => $this->repairs->condition($captainId, $captain->activeHull ?? self::HULL),
                 'entrepot' => (object) ($captain->entrepot ?? []), 'hold' => (object) ($captain->hold ?? []), 'purse' => $captain->purseMinor ?? $this->captains->startingGrant($userId, $captainId, $this->rules->grant()), 'stock' => (object) $stock,
                 ...($local ? ['lines' => $lines] : ['quotes' => $quotes]),
@@ -424,7 +427,7 @@ final class MarketService
                 throw new MarketRefusal('not_ready', 'Let the nets soak for at least one minute.');
             }
             $bout = $this->data->feedingBout($ground, $when);
-            $units = $setting ? 0 : $this->data->catchUnits($ground, $ms - $cast, $bout);
+            $units = $setting ? 0 : $this->officers->haul($state->company, $this->data->catchUnits($ground, $ms - $cast, $bout));
             $ready = $setting ? null : $ms + 1000 * $rules['cooldownSec'];
             $db->update('movement_actor', ['cast_ms' => $setting ? $ms : null, 'cast_ground' => $setting ? $ground['id'] : null, 'fish_ready_ms' => $ready], ['id' => $ship['id']]);
             $commodity = $this->rules->catchId($ground['kind']);
@@ -477,6 +480,7 @@ final class MarketService
                 }
                 throw new MarketRefusal('price_changed', ($buy ? 'Only '.$available.' left to buy.' : 'The market can take only '.$available.' more.').' Check the new quote.', extra: ['available' => $available]);
             }
+            $total = $this->officers->haggle($state->company, Refits::gunPairs(Refits::of($state)), $buy, $port['rank'], $total);
             // A limit order: any better total fills, a worse one only up to the limit the captain sent.
             $limit = $buy ? $order['maxTotal'] ?? 0 : $order['minTotal'] ?? \PHP_INT_MAX;
             if ($buy ? $total > $limit : $total < $limit) {
@@ -525,35 +529,14 @@ final class MarketService
         try {
             return $db->transactional(function () use ($user, $captainId, $side, $key, $amount, $epoch): array {
                 $balance = $this->bank->lock($user);
-                $id = $captainId ?? $this->captains->activeId($user);
-                $captain = null === $id ? null : $this->captains->lock($id, $user);
-                $account = $this->captains->account($user);
-                if (null === $captain || null === $account || $account['suspended']) {
-                    throw new MarketRefusal('captain_unknown', 'Captain unavailable.', 403);
+                $visit = $this->ashore($user, $captainId, $key, $epoch);
+                if (isset($visit['receipt'])) {
+                    return $visit['receipt'];
                 }
-                $previous = $this->captains->findReceipt($id, $key->commandId);
-                if (null !== $previous) {
-                    if (!hash_equals($previous['request_hash'], $key->requestHash)) {
-                        throw new MarketRefusal('idempotency_conflict', 'That command id has been used.');
-                    }
-
-                    return $previous['response'];
-                }
-                $ship = $this->movement->lock($id);
-                $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
-                $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
-                $ms = (int) $now->format('Uv');
-                if (null === $ship || $ship['epoch'] !== $epoch || $ship['lease_until_ms'] <= $ms || $ship['scene_id'] !== $this->data->seaSceneId() || null !== $ship['removed_at_ms'] || VoyageStore::SAILING === ($voyage['status'] ?? null)) {
-                    throw new MarketRefusal('helm_required', 'Rejoin the ship and end any voyage.');
-                }
-                $port = $ship['town_walk']['port'] ?? null;
-                if (!\is_string($port) || !$this->atQuay($ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms'])), $this->port($port))) {
-                    throw new MarketRefusal('dock_required', 'Dock before banking.');
-                }
+                [$state, $port, $now] = [$visit['state'], $visit['port'], $visit['now']];
                 if ($this->port($port)['rank'] !== $this->bank->portRank) {
                     throw new MarketRefusal('no_bank', 'This town has no bank.');
                 }
-                $state = $this->commission($this->captains->loadLocked($captain, $account['name']), $now);
                 $delta = 'withdraw' === $side ? $amount : -$amount;
                 $fee = 'withdraw' === $side ? $this->bank->fee($amount) : 0;
                 $after = $balance - $delta - $fee;
@@ -574,6 +557,57 @@ final class MarketService
         }
     }
 
+    /**
+     * Opens a command given in a town, inside the caller's transaction: locks the captain, the ship
+     * and the inventory, and answers the earlier receipt of a repeated command instead.
+     *
+     * @return array{receipt:array<string,mixed>}|array{state:CaptainState,port:string,now:\DateTimeImmutable}
+     */
+    public function ashore(int $user, ?int $captainId, CommandKey $key, int $epoch): array
+    {
+        $id = $captainId ?? $this->captains->activeId($user);
+        $captain = null === $id ? null : $this->captains->lock($id, $user);
+        $account = $this->captains->account($user);
+        if (null === $captain || null === $account || $account['suspended']) {
+            throw new MarketRefusal('captain_unknown', 'Captain unavailable.', 403);
+        }
+        $previous = $this->captains->findReceipt($id, $key->commandId);
+        if (null !== $previous) {
+            if (!hash_equals($previous['request_hash'], $key->requestHash)) {
+                throw new MarketRefusal('idempotency_conflict', 'That command id has been used.');
+            }
+
+            return ['receipt' => $previous['response']];
+        }
+        $ship = $this->movement->lock($id);
+        $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
+        $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        $ms = (int) $now->format('Uv');
+        if (null === $ship || $ship['epoch'] !== $epoch || $ship['lease_until_ms'] <= $ms || $ship['scene_id'] !== $this->data->seaSceneId() || null !== $ship['removed_at_ms'] || VoyageStore::SAILING === ($voyage['status'] ?? null)) {
+            throw new MarketRefusal('helm_required', 'Rejoin the ship and end any voyage.');
+        }
+        $port = $ship['town_walk']['port'] ?? null;
+        if (!\is_string($port) || isset($ship['town_walk']['outpost']) || !$this->atQuay($ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms'])), $this->port($port))) {
+            throw new MarketRefusal('dock_required', 'Dock at a town first.');
+        }
+
+        return ['state' => $this->commission($this->captains->loadLocked($captain, $account['name']), $now), 'port' => $port, 'now' => $now];
+    }
+
+    /**
+     * Signing on, paying or choosing for an officer, and wages at docking. The caller holds the
+     * captain, ship and inventory locks.
+     *
+     * @return array<string,mixed>
+     */
+    public function settleCompany(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now): array
+    {
+        $result = $this->apply($state, $effects, $key, $kind, $now);
+        $this->updateLoad($result['state'], $now);
+
+        return $result['receipt'];
+    }
+
     public function commission(CaptainState $state, \DateTimeImmutable $now): CaptainState
     {
         if (0 !== $state->revision) {
@@ -587,12 +621,13 @@ final class MarketService
 
     private function updateLoad(CaptainState $state, \DateTimeImmutable $now): void
     {
-        $kg = $this->rules->mass($state->hold) + $this->refits->mass($state);
+        $cargoKg = $this->rules->mass($state->hold);
         $hull = $this->data->hull($state->activeHull);
-        if (null === $hull || $kg > $hull->cargoCapacityKg) {
+        if (null === $hull || $cargoKg + $this->refits->mass($state) > $hull->cargoCapacityKg) {
             throw new MarketRefusal('hold_full', 'Insufficient cargo space.');
         }
-        $this->pilot->changeLoad($state->id, (int) round(1000 * $kg / $hull->cargoCapacityKg), Refits::of($state), (int) $now->format('Uv'));
+        [$load, $flags] = $this->refits->loadout($state, $cargoKg, $hull->cargoCapacityKg);
+        $this->pilot->changeLoad($state->id, $load, $flags, (int) $now->format('Uv'));
     }
 
     /** Caller holds the captain and inventory locks.
@@ -679,6 +714,9 @@ final class MarketService
         } catch (\DomainException) {
             throw new MarketRefusal('insufficient_balance', 'Check your silver and cargo.');
         }
+        $port = $effects->receipt['settlementId'] ?? null;
+        $company = $this->officers->worked($next->company, $kind, $effects->receipt ?? [], \is_string($port) ? $this->port($port)['rank'] : 0);
+        $next = $next->withCompany($company);
         $receipt = [...($effects->receipt ?? []), 'commandId' => $key->commandId, 'kind' => $kind, 'appliedAtMs' => (int) $now->format('Uv'), 'revisionAfter' => $next->revision];
         if ($duel) {
             $receipt['duel'] = $duel;
@@ -687,6 +725,10 @@ final class MarketService
         $receiptId = $this->captains->insertReceipt($state->id, $key, $kind, $receipt, $next->revision, $now);
         $this->ledger->append($state, $receiptId, $effects->ledger, $now);
         $this->log->acted($state->id, $kind, $receipt);
+        // A prize is paid by whichever ship polls first, so that answer may be another captain's.
+        if ($company !== $state->company && 'kraken_prize' !== $kind) {
+            $this->news->tell($company);
+        }
 
         return ['state' => $next, 'receipt' => $receipt, 'receiptId' => $receiptId];
     }

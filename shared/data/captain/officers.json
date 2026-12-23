@@ -1,0 +1,439 @@
+{
+  "version": 1,
+  "note": "The ship's company (docs/ships-company.md). Tuning defaults. Silver is in soldi (100 a silver coin). Wages are per 100 nautical miles between paydays.",
+  "berthRanks": ["Able Seaman", "Master's Mate", "Lieutenant", "Post-Captain"],
+  "maxPaydayNmi": 600,
+  "settledWagePercent": 80,
+  "greatPortRank": 1,
+  "smallPortRank": 3,
+  "letterPorts": 6,
+  "letterHours": 6,
+  "foods": ["grain", "olive-oil", "fresh-fish", "salted-fish"],
+  "officers": [
+    {
+      "id": "pilot",
+      "name": "Yannis Korthios",
+      "post": "Pilot",
+      "home": "gn-259973",
+      "taverns": ["gn-259973", "gn-255274", "gn-745044", "gn-3165185", "gn-263870"],
+      "signMinor": 2500,
+      "wageMinor": 450,
+      "effects": { "closeHauled": 6, "daylight": true },
+      "grows": "miles",
+      "levels": [300, 1200],
+      "forks": [
+        { "id": "close", "name": "Weather Eye", "effects": { "closeHauled": 8 }, "text": "Sails 8% faster close to the wind." },
+        { "id": "night", "name": "Night Owl", "effects": { "daylight": false }, "text": "Stands his watch after dark departures too." }
+      ],
+      "strength": "Sails 6% faster close to the wind.",
+      "price": "Leave in the dark and he stays in his bunk until you make sail by day.",
+      "loves": "a headland rounded close",
+      "hates": "casting off in the dark",
+      "story": "Took a brig through the Corinth narrows on a bet, then through the Corinth taverns on the winnings.",
+      "lines": {
+        "found": "You came in on the wrong tack. Handsomely, but wrong.",
+        "hired": "Show me the wind and get out of my light.",
+        "home": "Chios. You can smell the mastic trees before you see her. Do not hurry.",
+        "storm": "This is not a storm. This is the sea clearing its throat.",
+        "night": "Dark, is it? Then I am asleep. The rocks keep their own hours.",
+        "sale": "A fine price. Now, about the wind going home.",
+        "unpaid": "I steer by three things: stars, soundings and wages.",
+        "grown": "She has started to listen to me. The ship, I mean. You, not yet."
+      },
+      "hints": [
+        { "measure": "hails", "count": 1, "text": "A crew speaks of a Chian pilot who sails between raindrops." },
+        { "measure": "ports", "count": 4, "text": "He was last heard arguing with a chart in Trieste, or was it Piraeus." }
+      ]
+    },
+    {
+      "id": "boatswain",
+      "name": "Mahmut Dalyan",
+      "post": "Boatswain",
+      "home": "gn-311046",
+      "taverns": ["gn-311046", "gn-734077", "gn-276781", "gn-2507480", "gn-3183089"],
+      "signMinor": 2000,
+      "wageMinor": 350,
+      "effects": { "gather": 15, "turn": 8, "maxLoad": 850 },
+      "grows": "miles",
+      "levels": [300, 1200],
+      "forks": [
+        { "id": "driver", "name": "Driver", "effects": { "gather": 25, "turn": 12 }, "text": "Gathers way 25% sooner and turns 12% quicker." },
+        { "id": "stevedore", "name": "Stevedore", "effects": { "maxLoad": 1000 }, "text": "Works her just as hard with a full hold." }
+      ],
+      "strength": "She gathers way 15% sooner and turns 8% quicker.",
+      "price": "Does nothing for a ship loaded past 85%. He calls it burying her.",
+      "loves": "canvas that fills with one crack",
+      "hates": "a ship loaded like a donkey",
+      "story": "Can splice a hawser, a topsail and a quarrel, in any order, before breakfast.",
+      "lines": {
+        "found": "Your braces are led wrong. I counted eleven faults from the door.",
+        "hired": "Good. Nobody touch anything until I have shouted at it.",
+        "home": "İzmir! The figs, the bells, my aunt. We are not telling my aunt.",
+        "storm": "Now she wakes up! Two hands for the ship, and find a third for yourself.",
+        "night": "Night work. Good. The lazy ones cannot hide, I know them by the yawning.",
+        "sale": "Silver, very nice. It will not coil a rope.",
+        "unpaid": "The men pull for me. I pull for money. See how that goes.",
+        "grown": "They sing while they haul now. I did not permit it. I did not stop it."
+      },
+      "hints": [
+        { "measure": "ports", "count": 2, "text": "On the quay they say a boatswain in Ancona was heard from Zadar." },
+        { "measure": "hails", "count": 3, "text": "He signs on where the big ships lie: İzmir, Thessaloniki, Beirut, Algiers." }
+      ]
+    },
+    {
+      "id": "supercargo",
+      "name": "Zanetta Briati",
+      "post": "Supercargo",
+      "home": "gn-3164603",
+      "taverns": ["gn-3164603", "gn-3174659", "gn-2523083", "gn-3201047", "gn-2523920"],
+      "signMinor": 2500,
+      "wageMinor": 200,
+      "effects": { "letters": 1, "cut": 4 },
+      "grows": "sales",
+      "levels": [12, 50],
+      "forks": [
+        { "id": "correspondent", "name": "Correspondent", "effects": { "letters": 2 }, "text": "Two letters wait at every new port." },
+        { "id": "partner", "name": "Partner", "effects": { "cut": 2 }, "text": "Takes 2% of a profit, not 4%." }
+      ],
+      "strength": "At every new port a letter brings her the prices of another market.",
+      "price": "Keeps 4% of the profit on every cargo sold.",
+      "loves": "a ledger that closes",
+      "hates": "round numbers",
+      "story": "Dismissed from a counting house for being right, twice, in front of clients.",
+      "lines": {
+        "found": "You overpaid for that coat. Sit down, we should talk about the rest.",
+        "hired": "I have read your accounts. I laughed, and then I did not.",
+        "home": "Venice. Everything is for sale and nobody will say so. I have missed it.",
+        "storm": "If we go down, the salt goes first. It is only fair to the wine.",
+        "night": "The figures look better by candle. It is why merchants work late.",
+        "sale": "That is not luck. That is a letter I paid four coppers for.",
+        "unpaid": "I note that I am the one item aboard you have not settled.",
+        "grown": "Half the counting houses write to me now. The other half write about me."
+      },
+      "hints": [
+        { "measure": "ports", "count": 1, "text": "Someone in Venice corrects the exchange's sums, uninvited, from a tavern table." },
+        { "measure": "profitable", "count": 3, "text": "The lady with the ledger also winters in Dubrovnik, Livorno and Palermo." }
+      ]
+    },
+    {
+      "id": "fisher",
+      "name": "Tonin Boscolo",
+      "post": "Fishing master",
+      "home": "gn-3178784",
+      "taverns": ["gn-3178784", "gn-3190261", "gn-2525473", "gn-2467454", "gn-2522876"],
+      "signMinor": 1500,
+      "wageMinor": 150,
+      "effects": { "cratesPer": 6, "crateMinor": 12, "spaceKg": 5000 },
+      "grows": "crates",
+      "levels": [60, 250],
+      "forks": [
+        { "id": "nets", "name": "Full Nets", "effects": { "cratesPer": 5 }, "text": "One more crate for every five hauled." },
+        { "id": "shares", "name": "Fair Shares", "effects": { "crateMinor": 5 }, "text": "Asks 0.05 silver a crate, not 0.12." }
+      ],
+      "strength": "Hauls one more crate for every six in the net.",
+      "price": "His boat and nets fill 5 t of the hold, and he takes 0.12 silver a crate.",
+      "loves": "tunny at first light",
+      "hates": "people who call it all fish",
+      "story": "Has fished the lagoon since before it had opinions about him.",
+      "lines": {
+        "found": "Shh. You walk like a man who frightens sardines.",
+        "hired": "My boat comes too. She is older than you and less talkative.",
+        "home": "Chioggia. That is my mother on the bridge. Wave. No, bigger.",
+        "storm": "The fish are down where it is quiet. Clever, fish.",
+        "night": "Put a lamp over the side and be patient. That is the whole trade.",
+        "sale": "You sold it well. You did not sell it to its face, like I must.",
+        "catch": "Look at that. Look at it! Nobody hum.",
+        "unpaid": "I have worked for nothing before. I was married to it.",
+        "grown": "I dreamt where they would be, and there they were. Do not tell the priest."
+      },
+      "hints": [
+        { "measure": "catches", "count": 1, "text": "Your nets were mended with a Chioggia knot. The old man who ties it is particular." },
+        { "measure": "ports", "count": 5, "text": "A silent fisherman drinks alone in Split, in Trapani and in Cagliari. The same one." }
+      ]
+    },
+    {
+      "id": "gunner",
+      "name": "Catalina Ferrer",
+      "post": "Gunner",
+      "home": "gn-2512989",
+      "taverns": ["gn-2512989", "gn-2514256", "gn-3172394", "gn-2522013", "gn-3191648"],
+      "signMinor": 2000,
+      "wageMinor": 300,
+      "effects": { "toll": 25, "minPairs": 1 },
+      "grows": "parleys",
+      "levels": [4, 15],
+      "forks": [
+        { "id": "reach", "name": "Long Reach", "effects": { "toll": 40 }, "text": "Pirates ask 40% less." },
+        { "id": "bluff", "name": "Painted Ports", "effects": { "minPairs": 0 }, "text": "Paints gun ports so well that no gun is needed." }
+      ],
+      "strength": "Pirates look at her gun crews and ask a 25% smaller toll.",
+      "price": "Useless without a pair of guns mounted, and guns are heavy.",
+      "loves": "a clean bore",
+      "hates": "warning shots, as a waste of a shot",
+      "story": "Won her first cannon at cards. Kept the cannon, returned the cards.",
+      "lines": {
+        "found": "I do not start fights. I am where they stop.",
+        "hired": "I will need powder, shot and a door that locks. In that order.",
+        "home": "Palma. Salute the cathedral. With a hand, please, not the battery.",
+        "storm": "Keep my powder dry and I will forgive the rest of it.",
+        "night": "Quiet. Quiet is when they come. It is also when I sleep. Choose.",
+        "sale": "All this silver. You might buy something loud.",
+        "toll": "Did you see him count the ports? He counted twice. Good.",
+        "unpaid": "An unpaid gunner is a philosophical problem with a match.",
+        "grown": "They have a name for us over there. I asked. It is not polite."
+      },
+      "hints": [
+        { "measure": "hails", "count": 2, "text": "A crew paid half toll by waving a Majorcan lady's hat at the pirates." },
+        { "measure": "ports", "count": 6, "text": "She plays cards for ironmongery in Naples, Málaga and Rijeka." }
+      ]
+    },
+    {
+      "id": "surgeon",
+      "name": "Samuel Attias",
+      "post": "Surgeon",
+      "home": "gn-2470656",
+      "taverns": ["gn-2470656", "gn-294801", "gn-3128760", "gn-3174659", "gn-3182351"],
+      "signMinor": 2000,
+      "wageMinor": 250,
+      "effects": { "outpost": 10, "maxPairs": 2 },
+      "grows": "outposts",
+      "levels": [5, 20],
+      "forks": [
+        { "id": "garrison", "name": "Garrison Physician", "effects": { "outpost": 15 }, "text": "Forts and lights pay 15% more." },
+        { "id": "steady", "name": "Steady Hands", "effects": { "maxPairs": 4 }, "text": "Stays aboard whatever guns you carry." }
+      ],
+      "strength": "Sees the sick ashore, so forts, lights and monasteries pay 10% more for provisions.",
+      "price": "Lays down his instruments on a ship with more than two pairs of guns.",
+      "loves": "a lighthouse keeper with an interesting cough",
+      "hates": "gunfire, professionally",
+      "story": "Trained in three cities and disagreed with all of them about leeches.",
+      "lines": {
+        "found": "Sit. Tongue. As I thought: a captain.",
+        "hired": "I treat everyone aboard the same. Badly before coffee.",
+        "home": "Tunis. My brother is on that quay and so is the money I owe him.",
+        "storm": "Hold on to something. If it breaks, do not bring it to me tonight.",
+        "night": "Go to bed. That is medical advice and I charge for it.",
+        "sale": "Excellent. Prosperity is very good for the circulation.",
+        "outpost": "The garrison is well. It was the soup. It is always the soup.",
+        "unpaid": "I took an oath. It covered the patients, not the shipowner.",
+        "grown": "Two forts now light a lamp when they see us. One wants its lamp looked at."
+      },
+      "hints": [
+        { "measure": "outposts", "count": 1, "text": "The keeper asks if you carry the Tunis doctor. He was kind about the leg." },
+        { "measure": "ports", "count": 7, "text": "Dr Attias buys instruments in Barcelona and Livorno and regrets it in Bari." }
+      ]
+    },
+    {
+      "id": "carpenter",
+      "name": "Jozo Radman",
+      "post": "Carpenter",
+      "home": "gn-3201047",
+      "taverns": ["gn-3201047", "gn-323777", "gn-2485926", "gn-2524170", "gn-3197710"],
+      "signMinor": 3000,
+      "wageMinor": 700,
+      "effects": { "spaceKg": -3000, "repairs": 40 },
+      "grows": "miles",
+      "levels": [300, 1200],
+      "forks": [
+        { "id": "stower", "name": "Master Stower", "effects": { "spaceKg": -5000 }, "text": "Finds room for 5 t more cargo." },
+        { "id": "shipwright", "name": "Shipwright", "effects": { "repairs": 70 }, "text": "Repairs cost 70% less." }
+      ],
+      "strength": "Finds room for 3 t more cargo, and repairs cost 40% less.",
+      "price": "The highest wage aboard, in good weather and bad.",
+      "loves": "Slavonian oak",
+      "hates": "nails where a peg would do",
+      "story": "Says he can hear a rotten plank. Says it to people's faces at weddings.",
+      "lines": {
+        "found": "That is your ship? I will come. For the ship.",
+        "hired": "She is not old. She is badly spoken to.",
+        "home": "Dubrovnik. See the walls? No nails.",
+        "storm": "Listen to her work. That groan is good. That one I will see to.",
+        "night": "I tap the hull at night. If it taps back, I wake you.",
+        "sale": "Buy oak. Nobody was ever sorry they bought oak.",
+        "unpaid": "I can put the partition back where it was, you know.",
+        "grown": "I moved one bulkhead a hand's width. She thanked me. You did not notice."
+      },
+      "hints": [
+        { "measure": "hails", "count": 4, "text": "A Ragusan carpenter refused a ship in Korčula because it lied to him." },
+        { "measure": "ports", "count": 6, "text": "He is choosing timber in Antalya, or Oran, or Messina. He is slow at it." }
+      ]
+    },
+    {
+      "id": "naturalist",
+      "name": "Élise Aubanel",
+      "post": "Naturalist",
+      "home": "gn-2995469",
+      "taverns": ["gn-2995469", "gn-261745", "gn-2514301", "gn-3188763", "gn-2976742"],
+      "signMinor": 1500,
+      "wageMinor": 200,
+      "effects": { "creatures": 60, "maxKn": 6, "spaceKg": 1500 },
+      "grows": "finds",
+      "levels": [8, 30],
+      "forks": [
+        { "id": "spyglass", "name": "Spyglass", "effects": { "creatures": 120 }, "text": "Knows a creature from more than twice as far." },
+        { "id": "heron", "name": "Quick Sketch", "effects": { "maxKn": 20 }, "text": "Draws at any speed the ship can make." }
+      ],
+      "strength": "Knows a sea creature from 60% further, for the log.",
+      "price": "Needs the ship under 6 kn to see one, and her jars fill 1.5 t of the hold.",
+      "loves": "anything with more than four legs or fewer than two",
+      "hates": "the word monster",
+      "story": "Published a treatise on sunfish. The sunfish has not replied.",
+      "lines": {
+        "found": "Do not sit there, that is a crab. Do not sit there either.",
+        "hired": "Wonderful. The jars are labelled. Mostly. Do not drink the jars.",
+        "home": "Marseille! The Academy said I would never sail. Go past slowly.",
+        "storm": "The shearwaters adore this. Look at them. Insufferable.",
+        "night": "The water glows if you stir it. Stir it. Go on.",
+        "sale": "How much? For salt? I have been giving away the wrong things.",
+        "sight": "There! No, there. Oh, it is looking at us. How do we look?",
+        "unpaid": "The jars have eaten better than I have this week.",
+        "grown": "I have filled the third notebook. One page is only the word oh."
+      },
+      "hints": [
+        { "measure": "species", "count": 1, "text": "A letter pinned in the harbour asks: whoever saw that animal, write to E. Aubanel." },
+        { "measure": "ports", "count": 5, "text": "She was seen wading at Heraklion, fully dressed, and again at Mahón." }
+      ]
+    },
+    {
+      "id": "cook",
+      "name": "Concetta Lo Bue",
+      "post": "Cook",
+      "home": "gn-2523920",
+      "taverns": ["gn-2523920", "gn-2509954", "gn-146384", "gn-3192224", "gn-2524379"],
+      "signMinor": 1500,
+      "wageMinor": 150,
+      "effects": { "galley": 30, "food": true },
+      "grows": "miles",
+      "levels": [300, 1200],
+      "forks": [
+        { "id": "quartermaster", "name": "Quartermaster", "effects": { "galley": 45 }, "text": "The others ask 45% less." },
+        { "id": "stone", "name": "Stone Soup", "effects": { "food": false }, "text": "Feeds them on nothing you can find in the hold." }
+      ],
+      "strength": "Fed people forgive much: the other officers ask 30% lower wages.",
+      "price": "Only while grain, oil or fish is in the hold at payday. Alone she saves nothing.",
+      "loves": "an empty plate",
+      "hates": "biscuit",
+      "story": "Left a duke's kitchen over a remark about capers. The duke still writes.",
+      "lines": {
+        "found": "You are thin. Your ship is thin. Whose idea was this?",
+        "hired": "First, the biscuit goes over the side. Second, we apologise to the fish.",
+        "home": "Palermo. Nobody eat. We eat there.",
+        "storm": "Soup is off. Everybody gets a lemon and a kind word.",
+        "night": "The night watch gets the crisp part. It is a secret. It is why they volunteer.",
+        "sale": "So we can afford saffron. No? I will ask again after supper.",
+        "unpaid": "Tonight there is biscuit. Think about why.",
+        "grown": "The boatswain cried at the caponata. I will deny I told you."
+      },
+      "hints": [
+        { "measure": "goods", "count": 3, "text": "The stevedores compare every meal to one they had in Palermo, and sigh." },
+        { "measure": "hails", "count": 3, "text": "A cook in Valencia, or in Pula, turned a captain away for his biscuit." }
+      ]
+    },
+    {
+      "id": "smuggler",
+      "name": "Tamsin Pryke",
+      "post": "Smuggler",
+      "home": "gn-2411585",
+      "taverns": ["gn-2411585", "gn-2530335", "gn-88319", "gn-2463679", "gn-3183719"],
+      "signMinor": 2500,
+      "wageMinor": 250,
+      "effects": { "smallBuy": 3, "customs": 1 },
+      "grows": "bargains",
+      "levels": [12, 50],
+      "forks": [
+        { "id": "doors", "name": "Back Doors", "effects": { "smallBuy": 4 }, "text": "Buys 4% cheaper in towns and villages." },
+        { "id": "papers", "name": "Clean Papers", "effects": { "customs": 0 }, "text": "The customs men at great ports find nothing to charge." }
+      ],
+      "strength": "Buys 3% cheaper in small towns and villages.",
+      "price": "Customs know her face: great ports take 1% of every sale there.",
+      "loves": "a cove with no name",
+      "hates": "lanterns held by officials",
+      "story": "Has never been convicted. Has been congratulated on it, by judges.",
+      "lines": {
+        "found": "I was never here. Neither were you. Lovely to meet you.",
+        "hired": "I will not touch the honest cargo. I would not know how.",
+        "home": "Gibraltar. If a man in a blue coat asks, I am a passenger. And taller.",
+        "storm": "Lovely. No customs boat comes out in this.",
+        "night": "Now this is a working hour.",
+        "sale": "And all of it legal? I feel a little faint.",
+        "unpaid": "I know nine ways off this ship. I am fond of you, so I mention it.",
+        "grown": "They know your knock now, in the villages. It is a compliment."
+      },
+      "hints": [
+        { "measure": "ports", "count": 3, "text": "A customs man in Corfu is looking for a woman he describes as polite." },
+        { "measure": "hails", "count": 5, "text": "Try Tangier, or Benghazi. Do not ask loudly." }
+      ]
+    },
+    {
+      "id": "cartographer",
+      "name": "Nadia Sabbagh",
+      "post": "Cartographer",
+      "home": "gn-361058",
+      "taverns": ["gn-361058", "gn-2210247", "gn-3176219", "gn-2523083", "gn-3186952"],
+      "signMinor": 1500,
+      "wageMinor": 250,
+      "effects": { "places": 50, "byDay": true },
+      "grows": "finds",
+      "levels": [8, 30],
+      "forks": [
+        { "id": "survey", "name": "Survey", "effects": { "places": 100 }, "text": "Logs a place from twice as far." },
+        { "id": "stars", "name": "Star Fix", "effects": { "byDay": false }, "text": "Fixes a place by night as well." }
+      ],
+      "strength": "Logs landmarks and places of note from 50% further.",
+      "price": "Works by daylight only, and her instruments eat silver.",
+      "loves": "a coast nobody has drawn right",
+      "hates": "sea serpents in the margins",
+      "story": "Found an error in a royal chart. It was the king's island.",
+      "lines": {
+        "found": "This table is four degrees out. So is the tavern. Good evening.",
+        "hired": "I will need the big table, the north light, and no soup near either.",
+        "home": "Alexandria. The light is gone, and every chart still points at it.",
+        "storm": "Noted: here the sea is steep. Hold the lamp still. Stiller.",
+        "night": "Black on black. A coast should have the manners to wait for morning.",
+        "sale": "You could buy a chronometer with that. I only mention it hourly.",
+        "sight": "There it is, half a mile west of where everyone swore it was.",
+        "unpaid": "I have drawn a small island and named it after your debts.",
+        "grown": "The pilot asked for my chart today. He asked nicely. I have it framed."
+      },
+      "hints": [
+        { "measure": "places", "count": 2, "text": "Fresh survey pegs stand on the headland, signed N.S. in a very small hand." },
+        { "measure": "ports", "count": 5, "text": "She corrects the harbour chart of Genoa, and lately Zadar's, without being asked." }
+      ]
+    },
+    {
+      "id": "chaplain",
+      "name": "Fra Anselm Zerafa",
+      "post": "Chaplain",
+      "home": "gn-2562305",
+      "taverns": ["gn-2562305", "gn-400666", "gn-3197538", "gn-3171785", "gn-2467920"],
+      "signMinor": 1500,
+      "wageMinor": 200,
+      "effects": { "smallSell": 3, "maxPairs": 0 },
+      "grows": "bargains",
+      "levels": [12, 50],
+      "forks": [
+        { "id": "parish", "name": "Wide Parish", "effects": { "smallSell": 4 }, "text": "Towns and villages pay 4% more." },
+        { "id": "militant", "name": "Old Soldier", "effects": { "maxPairs": 2 }, "text": "Overlooks up to two pairs of guns." }
+      ],
+      "strength": "Small towns and villages trust him: they pay 3% more for your cargo.",
+      "price": "Will not lend his name to a ship with a single gun aboard.",
+      "loves": "bells across water",
+      "hates": "cannon, having once been good with them",
+      "story": "Was a gunner for twenty years and has been quiet about it for ten.",
+      "lines": {
+        "found": "Peace on this table. I have the other chair, if you have the wine.",
+        "hired": "I shall pray for the ship. You may see to the pumps.",
+        "home": "Valletta. I left as a soldier. Let us go in quietly.",
+        "storm": "I am praying. I am also holding this rope. One does both.",
+        "night": "On nights like this I nearly understand it. Then someone snores.",
+        "sale": "Generous of them. Leave a coin for the roof, captain. There is always a roof.",
+        "unpaid": "I took a vow of poverty. You did not take it for me.",
+        "grown": "Three villages now ring for us. One of them has only the one bell."
+      },
+      "hints": [
+        { "measure": "ports", "count": 3, "text": "A village priest asks after Fra Anselm, who fixed the bell in Kotor by hitting it once." },
+        { "measure": "nights", "count": 1, "text": "The night watch swears a friar in Rhodes talks to the harbour cannon. Kindly." }
+      ]
+    }
+  ]
+}

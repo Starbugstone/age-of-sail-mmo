@@ -32,6 +32,10 @@ final class Lookout
         $pose = $ship['plan']->evaluate(min($now, $ship['plan_end_ms']));
         [$port, $away] = $this->nearestPort($pose);
         $sight = $this->rules->sight;
+        $dark = $this->data->solarElevationDeg($pose->x, $pose->z, $now) < $sight['nightBelowDeg'];
+        $officers = $this->data->officers();
+        $flags = $ship['refits'] ?? 0;
+        $places = $officers->placesPercent($flags, $dark);
         $visit = $ship['town_walk'] ?? null;
         $deeds = [];
         if (null !== $visit) {
@@ -43,20 +47,20 @@ final class Lookout
             if ($pose->v >= $sight['underWayKn'] * 1852 / 3600) {
                 $deeds[] = ['type' => 'sail'];
             }
-            if ($away > $sight['clearOfPortM'] && $this->data->solarElevationDeg($pose->x, $pose->z, $now) < $sight['nightBelowDeg']) {
+            if ($away > $sight['clearOfPortM'] && $dark) {
                 $deeds[] = ['type' => 'night'];
             }
         }
-        if ($away < $sight['landmarkM'] && $this->rules->isGreatPort($port)) {
+        if (100 * $away < $sight['landmarkM'] * $places && $this->rules->isGreatPort($port)) {
             $deeds[] = ['type' => 'landmark', 'id' => $port];
         }
         foreach ($this->rules->places() as $id => $place) {
-            if (hypot($place['x'] - $pose->x, $place['z'] - $pose->z) <= $sight['placeM']) {
+            if (100 * hypot($place['x'] - $pose->x, $place['z'] - $pose->z) <= $sight['placeM'] * $places) {
                 $deeds[] = ['type' => 'place', 'id' => $id];
             }
         }
         $sea = $ship['plan']->wind['sea'];
-        foreach ($this->wildlife->near($pose->x, $pose->z, $now, $sea, $this->data->solarHour($pose->x, $now), $sight['speciesM']) as $id) {
+        foreach ($this->wildlife->near($pose->x, $pose->z, $now, $sea, $this->data->solarHour($pose->x, $now), intdiv($sight['speciesM'] * $officers->creaturesPercent($flags, $pose->v * 3600 / 1852), 100)) as $id) {
             $deeds[] = ['type' => 'species', 'id' => $id];
         }
 

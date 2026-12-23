@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Captain;
 
+use App\Company\Officers;
 use App\Economy\CommandInput;
 use App\Economy\Rules\EconomyCatalogue;
 use App\Shipyard\Guns;
@@ -42,6 +43,7 @@ final class CaptainCatalog
     /** @var Data|null */
     private ?array $data = null;
     private ?Guns $guns = null;
+    private ?Officers $officers = null;
     private ?EconomyCatalogue $economy = null;
     private ?string $rulesVersion = null;
     /** @var array<string, Commodity>|null */
@@ -115,6 +117,11 @@ final class CaptainCatalog
     public function guns(): Guns
     {
         return $this->guns ??= new Guns($this->sharedDataDir);
+    }
+
+    public function officers(): Officers
+    {
+        return $this->officers ??= new Officers($this->sharedDataDir);
     }
 
     /** @param list<string> $items */
