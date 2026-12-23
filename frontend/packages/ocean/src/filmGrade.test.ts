@@ -24,12 +24,12 @@ it('keeps the middle of the scale, so ships and labels stay readable at night', 
 it('grades every way out of the water shader', () => {
   const outputs = waterFragment.match(/gl_FragColor=vec4\([^;]*/g)!;
   expect(outputs.length).toBeGreaterThan(0);
-  for (const output of outputs) expect(output).toContain('filmGrade(');
+  for (const output of outputs) expect(output).toContain('waterGrade(');
   expect(waterFragment).toContain(filmGradeGLSL);
 });
 
 it('gives a grey the same tone in the short form of Low and Medium', () => {
-  const [, short] = /defined\(WATER_LOW\)\nvec3 filmGrade\(vec3 c\)\{([^}]*)\}/.exec(filmGradeGLSL)!;
+  const [, short] = /#ifdef FILM_LITE\nvec3 filmGrade\(vec3 c\)\{([^}]*)\}/.exec(filmGradeGLSL)!;
   const [k1, k2, k3] = [...short!.matchAll(/vec3\(([^)]*)\)/g)].map((m) => m[1]!.split(',').map(Number));
   for (let v = 0; v <= 1; v += 0.05)
     for (const [i, full] of filmGrade([v, v, v]).entries())

@@ -31,7 +31,7 @@ const lite = [
 export const filmGradeGLSL = `
 #ifndef FILM_GRADE
 #define FILM_GRADE
-#if defined(FILM_LITE) || defined(WATER_MEDIUM) || defined(WATER_LOW)
+#ifdef FILM_LITE
 vec3 filmGrade(vec3 c){
   vec3 x=clamp(c,0.,1.);
   return x*(${vec3(lite[0])}+x*(${vec3(lite[1])}+x*${vec3(lite[2])}));

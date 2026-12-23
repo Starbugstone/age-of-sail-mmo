@@ -9,9 +9,9 @@
   "drift": { "veerDeg": 15, "headings": 16, "hysteresis": 0.2, "speeds": [{ "belowMs": 8, "aloftMs": 11 }, { "belowMs": 14, "aloftMs": 17 }, { "belowMs": 1000, "aloftMs": 26 }] },
   "character": { "spanKm": 260, "spanHours": 5, "coverSwing": 0.62, "cirrus": 0.85 },
   "bake": {
-    "low": { "width": 1536, "height": 448, "steps": 110, "stride": 0.016, "cycleSec": 14 },
-    "medium": { "width": 2048, "height": 512, "steps": 150, "stride": 0.0115, "cycleSec": 12 },
-    "high": { "width": 4096, "height": 1024, "steps": 220, "stride": 0.008, "cycleSec": 9 }
+    "low": { "width": 1536, "height": 448, "steps": 110, "stride": 0.016, "cycleSec": 22 },
+    "medium": { "width": 2048, "height": 512, "steps": 150, "stride": 0.0115, "cycleSec": 20 },
+    "high": { "width": 4096, "height": 1024, "steps": 220, "stride": 0.008, "cycleSec": 16 }
   },
   "palette": [
     { "y": -0.34, "low": [0.060, 0.095, 0.165], "sun": [0.062, 0.095, 0.165], "mid": [0.030, 0.056, 0.120], "high": [0.010, 0.022, 0.062], "lit": [0.17, 0.22, 0.32], "shade": [0.040, 0.060, 0.105], "glow": [0, 0, 0] },

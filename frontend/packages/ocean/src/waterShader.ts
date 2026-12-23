@@ -76,6 +76,8 @@ uniform sampler2D shoreMap;
 ${waveGLSL}
 ${horizonGLSL}
 #ifdef WATER_MEDIUM
+#define FILM_LITE
+${filmGradeGLSL}
 ${reflectionGLSL}
 ${shallowBodyGLSL}
 ${cloudShadowGLSL}
@@ -117,7 +119,11 @@ void main(){
             *(2.+max(length(viewProjection[0].xy),length(viewProjection[1].xy)));
   if(max(abs(clip.x),abs(clip.y))>clip.w+guard) {
     surfacePos=base;normal=vec3(0.,1.,0.); ridge=0.;oldFold=0.;missingVariance=0.;
-    seabedDepth=80.;seaRoom=1.;bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);gl_Position=clip;return;
+    seabedDepth=80.;seaRoom=1.;bodyColor=rainHaze;hazeColor=horizon(base-cameraPosition);
+    #ifdef WATER_MEDIUM
+    hazeColor=filmGrade(hazeColor);
+    #endif
+    gl_Position=clip;return;
   }
   vec3 displacement;
   vec2 bedGradient;
@@ -214,6 +220,8 @@ ${surfVertexGLSL}
   crestLight=vec2(shoulder,day*(.34+.66*(1.-smoothstep(.40,.93,overcast)))*shoulder*(.24+.76*smoothstep(-.32,.90,dot(ray,sunDir))));
   float depth=seabedDepth+surfacePos.y;
   if(depth<28.) bodyColor=shallowBody(bodyColor,depth,ray.y,smoothstep(.13,.48,length(bedGradient*shoreBounds.zw)),.5,0.);
+  // Medium grades the light it mixes at each vertex; a grade at each pixel costs it half a millisecond.
+  hazeColor=filmGrade(hazeColor);skyPacket=filmGrade(skyPacket);bodyColor=filmGrade(bodyColor);
   #endif
   gl_Position=viewProjection*vec4(surfacePos,1.);
 }`;
@@ -252,7 +260,16 @@ varying float airVeil;
 #endif
 
 ${horizonGLSL}
+#ifdef WATER_MEDIUM
+// The vertices are graded already.
+#define waterGrade(c) (c)
+#else
+#ifdef WATER_LOW
+#define FILM_LITE
+#endif
 ${filmGradeGLSL}
+#define waterGrade(c) filmGrade(c)
+#endif
 #ifndef WATER_MEDIUM
 ${reflectionGLSL}
 #endif
@@ -302,8 +319,12 @@ void main(){
   vec2 p=surfacePos.xz;
   vec3 view=vec3(-eyeLocal.x,cameraPosition.y-surfacePos.y,-eyeLocal.y);
   float dist=length(view); view/=max(.01,dist);
+  #ifdef WATER_LOW
   // At the rim of the grid multisampling carries hazeColor past the ends of its triangle.
-  if(dist>=visibility){gl_FragColor=vec4(filmGrade(clamp(hazeColor,min(airLow,airSun),max(airLow,airSun))),1.);return;}
+  if(dist>=visibility){gl_FragColor=vec4(waterGrade(clamp(hazeColor,min(airLow,airSun),max(airLow,airSun))),1.);return;}
+  #else
+  if(dist>=visibility){gl_FragColor=vec4(waterGrade(hazeColor),1.);return;}
+  #endif
   // Look up the passing air mass in wind coordinates. Broad gust fronts break into
   // narrower downwind tails; the water remains anchored when the camera orbits.
   vec2 across=vec2(windTo.y,-windTo.x);
@@ -801,7 +822,7 @@ ${lappingFoamGLSL}
   // lanterns needs only its atmospheric fade. Preserve the full treatment at night.
   // Foam this thin dissolves completely, so leaving here draws no edge.
   if(signal<.012 && waterlineShade==0. && hullShade==0. && (day>=1. || lampCount==0)){
-    gl_FragColor=vec4(filmGrade(mix(color,hazeColor,clamp(mediumHaze,0.,1.))),1.);
+    gl_FragColor=vec4(waterGrade(mix(color,hazeColor,clamp(mediumHaze,0.,1.))),1.);
     return;
   }
   #endif
@@ -899,5 +920,5 @@ ${tornWebGLSL}
   float haze=1.-trans*smoothstep(.10,.30,trans)*(1.-airVeil);
   #endif
   color=mix(color,hazeColor,clamp(haze,0.,1.));
-  gl_FragColor=vec4(filmGrade(color),1.);
+  gl_FragColor=vec4(waterGrade(color),1.);
 }`;

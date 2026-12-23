@@ -21,6 +21,8 @@ export const shadowWindow = 17;
 
 const PLATE = 512;
 const SLICES = 64;
+/** Width of the strip of panorama painted at a time. */
+const STRIP = 8;
 
 /** Everything one panorama of the clouds depends on. */
 export interface CloudScene {
@@ -405,7 +407,7 @@ export class SkyBake<Job extends CloudScene = CloudScene> {
     for (const old of this.panoramas) old.texture.dispose();
     const { width, height } = sky.bake[this.quality];
     this.size = this.quality;
-    this.strips = width / 16;
+    this.strips = width / STRIP;
     this.panoramas = [0, 1, 2].map((i) => {
       const target: Target<Job> = this.target(`clouds ${i}`, width, height, false);
       target.texture.wrapU = Texture.WRAP_ADDRESSMODE;
