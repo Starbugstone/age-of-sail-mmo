@@ -2,6 +2,7 @@
 // Requests are serialised per captain, like the game client's single request in flight.
 import { ClockEstimator } from './clock.mjs';
 import { ApiClient, wallNow } from './http.mjs';
+import { SyncParts } from '../../frontend/packages/net-sync/src/syncParts.ts';
 import { PlanStream, evaluatePlan, planProblems } from './plan.mjs';
 
 export class Captain {
@@ -13,6 +14,7 @@ export class Captain {
   wind = null;
   actorId = null;
   planProblems = [];
+  #parts = new SyncParts();
   #queue = Promise.resolve();
 
   constructor({ label, email, name, password, baseUrl, metrics, delayMs = null }) {
@@ -54,8 +56,10 @@ export class Captain {
     return this.#call('intent', { epoch: this.epoch, seq, headingDeg, sails, rowing });
   }
 
+  /** Polls like the game client: parts already held are left out of the answer. */
   sync(epoch = this.epoch) {
-    return this.#call('sync', { epoch }, (body) => {
+    const { have } = this.#parts;
+    return this.#call('sync', { epoch, have }, (body) => {
       this.roster = body.roster ?? [];
       this.wind = body.wind ?? this.wind;
     });
@@ -70,6 +74,9 @@ export class Captain {
       const response = await this.api.post(`/api/v1/movement/${endpoint}`, body);
       this.metrics.record(endpoint, response.ms, response.status, response.code);
       if (!response.ok || response.body === null) return response;
+      // The rest of the harness reads the whole answer.
+      if (endpoint === 'sync') response.body = this.#parts.merge(response.body, body.have);
+      if (response.body === null) return response;
       const answer = response.body;
       if (Number.isFinite(answer.serverTimeMs)) this.clock.addSample(response.sentAt, answer.serverTimeMs, response.receivedAt);
       onOk?.(answer);

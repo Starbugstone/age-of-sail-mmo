@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\World\SharedData;
 use Symfony\Contracts\Cache\CacheInterface;
 
 /**
@@ -31,7 +32,7 @@ final class Shipping
 
         return $this->cache->get('shipping_'.md5($path.filemtime($path).$key), function () use ($path, $key, $x, $z) {
             /** @var array{routes:list<Lane>,calls:array<string,list<int>>,tiles:array<string,list<int>>} $data */
-            $data = $this->index ?? Json::decode((string) file_get_contents($path));
+            $data = $this->index ?? SharedData::json($path);
             $this->index = $data;
             $ids = $data['calls'][$key] ?? [];
             if (null !== $x && null !== $z) {
@@ -59,7 +60,7 @@ final class Shipping
 
         return $this->cache->get('shipping_catalogue_'.md5($path.filemtime($path)), static function () use ($path) {
             /** @var list<Lane> $lanes */
-            $lanes = Json::decode((string) file_get_contents($path))['routes'];
+            $lanes = SharedData::json($path)['routes'];
 
             return $lanes;
         });
@@ -86,6 +87,19 @@ final class Shipping
         }
 
         return $i;
+    }
+
+    /**
+     * Milliseconds a merchant has sailed on its passage. A plan with a pace counts from its weather
+     * publication, as passage() in atlas/traffic.ts does.
+     *
+     * @param array{startMs:int,sampleMs?:int,pace?:int,...} $plan
+     */
+    public static function sailed(array $plan, int $now): int
+    {
+        $sample = $plan['sampleMs'] ?? $now;
+
+        return max(0, $sample - $plan['startMs'] + (int) floor(($now - $sample) * ($plan['pace'] ?? 100) / 100));
     }
 
     /** @param list<int> $routes */
@@ -116,10 +130,13 @@ final class Shipping
         }
         [$progress, $pace, $departure] = FleetWeather::sample($lane, $ship, $now, $at, $state);
         $pose = self::pose($lane, $ship, $progress);
-        $pose['startMs'] += $now - $progress;
+        // Tie the passage to the published state, not to this read: it then stays the same from
+        // poll to poll until the next publication, and gives the same place at every instant.
+        $sample = $now < $at ? $now : ($now - $at < PassageClock::VALID_MS ? $at : $at + PassageClock::VALID_MS);
+        $pose['startMs'] += $sample - ($now < $at ? $progress : $state[0] + PassageClock::advance($sample - $at, $state[1]));
         $pose['knots'] *= $pace / 100;
 
-        return $pose + ['sampleMs' => $now, 'pace' => $pace, 'departedAt' => $departure];
+        return $pose + ['sampleMs' => $sample, 'pace' => $pace, 'departedAt' => $departure];
     }
 
     /** @param Lane $lane
@@ -190,10 +207,13 @@ final class Shipping
     /**
      * The ten roster ships with lane and timing. Offline safety needs all local rivals before the cap.
      *
+     * @param-out float $nearest metres to the nearest ship, in range or not
+     *
      * @return list<Contact>
      */
-    public function nearbyFleet(Pose $pose, int $now, bool $all = false): array
+    public function nearbyFleet(Pose $pose, int $now, bool $all = false, ?float &$nearest = null): array
     {
+        $nearest = \INF;
         $x = (int) floor($pose->x / 5000);
         $z = (int) floor($pose->z / 5000);
         $ships = [];
@@ -205,6 +225,7 @@ final class Shipping
                 continue;
             }
             $range = hypot($pos['x'] - $pose->x, $pos['z'] - $pose->z);
+            $nearest = min($nearest, $range);
             if ($range <= 3200) {
                 $plan = ['route' => $ship['route'], 'slot' => $ship['slot'], 'startMs' => $pos['startMs']];
                 if (isset($pos['pace'], $pos['sampleMs'], $pos['departedAt'])) {

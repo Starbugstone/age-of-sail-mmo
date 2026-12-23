@@ -23,11 +23,12 @@ final class ResponseHeaders
         $headers = $event->getResponse()->headers;
         $headers->set('X-Content-Type-Options', 'nosniff');
         $headers->set('Referrer-Policy', 'same-origin');
-        if (!$headers->has('Content-Security-Policy') && !str_starts_with($event->getRequest()->getPathInfo(), '/_')) {
-            $headers->set('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
-        }
         if (ApiError::isApi($event->getRequest())) {
+            // An answer to a script loads nothing and is never framed.
+            $headers->set('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'");
             $headers->set('Cache-Control', 'no-store');
+        } elseif (!$headers->has('Content-Security-Policy') && !str_starts_with($event->getRequest()->getPathInfo(), '/_')) {
+            $headers->set('Content-Security-Policy', "default-src 'self'; img-src 'self' data:; style-src 'self'; script-src 'self'; frame-ancestors 'none'; form-action 'self'; base-uri 'none'");
         }
     }
 }

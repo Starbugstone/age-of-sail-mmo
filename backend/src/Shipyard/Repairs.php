@@ -11,6 +11,7 @@ use App\Economy\LedgerLine;
 use App\Market\MarketRefusal;
 use App\Market\OrderRequest;
 use App\Movement\Json;
+use App\World\SharedData;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\ParameterType;
@@ -32,7 +33,7 @@ final class Repairs
 
     public function __construct(private readonly Connection $db, string $sharedDataDir, Rules $rules)
     {
-        $terms = Json::decode((string) file_get_contents($sharedDataDir.'/ships/repairs.json'));
+        $terms = SharedData::json($sharedDataDir.'/ships/repairs.json');
         $this->maximum = Json::int($terms['maxHull'] ?? null);
         $this->rescue = Json::int($terms['rescueHull'] ?? null);
         $this->scarred = Json::int($terms['scarredHull'] ?? null);

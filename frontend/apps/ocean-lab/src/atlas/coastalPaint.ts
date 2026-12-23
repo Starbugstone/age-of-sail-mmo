@@ -1,7 +1,10 @@
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import type { Scene } from '@babylonjs/core/scene';
-import { species } from './coastalCover';
+import { species, stands } from './coastalCover';
+
+/** Columns and rows of the canopy sheet. */
+export const canopySheet = [4, 6] as const;
 
 function brushes(scene: Scene, name: string, width: number, height: number) {
   const canvas = document.createElement('canvas');
@@ -103,7 +106,12 @@ export function paintShingle(scene: Scene) {
  * so the trunk stays rooted and the crown has volume as the camera orbits. */
 export function paintCanopies(scene: Scene) {
   const cell = 192;
-  const { ctx, texture, random } = brushes(scene, 'Stone pine, cypress, olive and salt meadow', cell * 4, cell * 4);
+  const { ctx, texture, random } = brushes(
+    scene,
+    'Stone pine, cypress, olive and salt meadow',
+    cell * canopySheet[0],
+    cell * canopySheet[1],
+  );
   const tau = Math.PI * 2;
   const between = (from: number, to: number) => from + random() * (to - from);
   function stroke(
@@ -132,6 +140,7 @@ export function paintCanopies(scene: Scene) {
   const olive = ['#323d30', '#46513a', '#606b46', '#7b8350', '#979858', '#b5b575'];
   const pine = ['#223830', '#30462c', '#45582d', '#5b6b32', '#7d853c', '#9c9b50'];
   const cypress = ['#1e322b', '#203c2e', '#314932', '#405632', '#5a6934', '#7b843f'];
+  const oak = ['#26321f', '#34432a', '#465732', '#5b6b3a', '#74803f', '#929a50'];
   const scrub = ['#373c25', '#4c5028', '#686733', '#787d38', '#95934e', '#b0aa61'];
   function spray(palette: string[], x: number, y: number, w: number, h: number) {
     // Layer broken dabs from the cool underskirt up to the sunlit tips.
@@ -233,6 +242,93 @@ export function paintCanopies(scene: Scene) {
       ctx.restore();
     }
   }
+  for (const [index, kind] of stands.entries())
+    for (let variant = 0; variant < 2; variant++) {
+      ctx.save();
+      ctx.translate(((index * 2 + variant) % 4) * cell, (4 + Math.floor(index / 2)) * cell);
+      ctx.beginPath();
+      ctx.rect(3, 3, cell - 6, cell - 6);
+      ctx.clip();
+      ctx.lineCap = 'round';
+      if (kind === 'palm') {
+        const lean = variant ? 13 : -9;
+        stroke('#5b4631', 10, 96, 189, 96 + lean * 0.2, 130, 96 + lean, 62);
+        stroke('#9a7c55', 4, 98, 189, 98 + lean * 0.2, 130, 97 + lean, 62);
+        for (let i = 0; i < 40; i++)
+          stroke(
+            '#6c5438',
+            1.4,
+            91 + lean * 0.4 * (i / 40),
+            186 - i * 3,
+            96,
+            184 - i * 3,
+            101 + lean * 0.4 * (i / 40),
+            186 - i * 3,
+          );
+        const green = ['#2c3a22', '#3c4e29', '#546632', '#74803c', '#97994c'];
+        for (let i = 0; i < 23; i++) {
+          const turn = (i / 23) * tau + between(-0.1, 0.1);
+          const reach = between(56, 82) * (0.62 + 0.38 * Math.abs(Math.cos(turn)));
+          const x = 96 + lean,
+            y = 58;
+          const ex = x + Math.cos(turn) * reach,
+            ey = y - Math.sin(turn) * reach * 0.62 + 30 * Math.abs(Math.cos(turn));
+          const mx = x + Math.cos(turn) * reach * 0.55,
+            my = y - Math.sin(turn) * reach * 0.62 - 15;
+          const tone = Math.min(4, Math.max(0, Math.round(1.4 + 2 * Math.sin(turn) + between(-0.7, 0.9))));
+          stroke(green[tone]!, 3, x, y, mx, my, ex, ey);
+          // Leaflets hang from both sides of the rib.
+          for (let k = 2; k < 15; k++) {
+            const t = k / 14,
+              u = (1 - t) ** 2 * x + 2 * t * (1 - t) * mx + t * t * ex,
+              v = (1 - t) ** 2 * y + 2 * t * (1 - t) * my + t * t * ey;
+            stroke(
+              green[Math.min(4, tone + (k % 2))]!,
+              1.7,
+              u,
+              v,
+              u + between(-3, 3),
+              v + 6,
+              u + between(-7, 7),
+              v + between(9, 17),
+            );
+          }
+        }
+        for (let i = 0; i < 9; i++) mark('#a9742f', 96 + lean + between(-11, 11), 68 + between(0, 9), 3, 5, 0);
+      } else if (kind === 'maquis') {
+        for (let i = 0; i < 26; i++) {
+          const x = between(16, 176);
+          const y = between(118, 172) - 22 * Math.sin((x / 192) * Math.PI);
+          spray(i % 3 ? oak : scrub, x, y, between(13, 24), between(17, 31));
+        }
+      } else {
+        // Trunks first, then crowns from the back row to the front.
+        const pines = kind === 'pinewood';
+        const crowns = Array.from({ length: pines ? 13 : 15 }, (_, i) => ({
+          x: between(20, 172),
+          y: pines ? between(44, 112) : between(74, 136),
+          back: i < 5,
+        }));
+        for (const { x, y } of crowns) {
+          stroke('#3d3127', 4, x, 189, x + between(-4, 4), 160, x, y);
+          stroke('#7c6248', 1.4, x + 1.6, 189, x + between(-4, 4), 160, x + 1.6, y);
+        }
+        for (const { x, y } of crowns.sort((a, b) => a.y - b.y)) {
+          const wide = pines ? between(20, 31) : between(21, 33);
+          for (const side of [-0.6, 0.6, 0])
+            spray(
+              pines ? pine : oak,
+              x + side * wide,
+              y + between(-3, 5),
+              wide * 0.72,
+              pines ? between(17, 26) : between(20, 30),
+            );
+        }
+        if (!pines)
+          for (let i = 0; i < 9; i++) spray(oak, between(18, 174), between(148, 172), between(12, 20), between(12, 19));
+      }
+      ctx.restore();
+    }
   // Three-dimensional trees use separate branch clusters and solid bark.
   for (const [i, palette] of [olive, pine].entries()) {
     ctx.save();

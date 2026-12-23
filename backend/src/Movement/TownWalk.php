@@ -7,6 +7,7 @@ namespace App\Movement;
 use App\Captain\CaptainCatalog;
 use App\Captain\LookInput;
 use App\Economy\InvalidInput;
+use App\World\SharedData;
 
 /** Approve short walking paths from the last accepted point under the ship's lock.
  * @phpstan-type Point array{x:float,z:float}
@@ -18,7 +19,9 @@ final class TownWalk
 
     public function __construct(private readonly string $sharedDataDir, private readonly CaptainCatalog $catalog)
     {
-        $this->streets = json_decode((string) file_get_contents($sharedDataDir.'/captain/streets.json'), true, 8, JSON_THROW_ON_ERROR);
+        /** @var array{berth:Point,runSpeed:float} $streets */
+        $streets = SharedData::json($sharedDataDir.'/captain/streets.json');
+        $this->streets = $streets;
     }
 
     /** @return array<string,mixed> */

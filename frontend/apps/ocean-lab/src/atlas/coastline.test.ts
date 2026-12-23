@@ -7,7 +7,15 @@ import { side } from './coastalMesh';
 import type { CoastTile, TerrainRequest } from './terrain.worker';
 
 vi.mock('./coastalMaterial', () => ({
-  coastalMaterials: () => ({ land: null, vegetation: null, setTile: vi.fn(), setQuality: vi.fn(), dispose: vi.fn() }),
+  coastalMaterials: () => ({
+    land: null,
+    vegetation: null,
+    setTile: vi.fn(),
+    setTime: vi.fn(),
+    setQuality: vi.fn(),
+    relieved: () => true,
+    dispose: vi.fn(),
+  }),
   coastalAir: vi.fn(),
 }));
 vi.mock('./coastalScatter', () => ({ scatter: () => vi.fn() }));
@@ -37,6 +45,7 @@ function tile(center: { x: number; z: number }) {
       windows: { ...quad(), positions: new Float32Array(0) },
       lamps: new Float32Array(0),
     },
+    life: quad(),
     farTowns: [],
   } as unknown as CoastTile;
 }

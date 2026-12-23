@@ -84,6 +84,7 @@ import {
 } from './chartPins';
 import { currentReports, foodLabel, foodNewsKey, reliefPassage, reportAge } from './foodNews';
 import { marketMark, since, sourceText, type MarketBook } from './marketBook';
+import { apiRequest } from '../apiRequest';
 import { readKnowledge } from './marketKnowledge';
 import { countryName } from './countries';
 import { portAt, sightBound } from './bound';
@@ -864,15 +865,10 @@ watch(
           x: String(Math.round(pos.x)),
           z: String(Math.round(pos.z)),
         });
-        const res = await fetch('/api/v1/weather/region?' + query.toString(), {
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10000)]),
-          headers: { Accept: 'application/json' },
-          cache: 'no-store',
-        });
-        if (!res.ok) throw new Error();
-        const body = (await res.json()) as { weather: Report };
+        const { ok, body } = await apiRequest('weather/region?' + query.toString(), { signal: controller.signal });
+        if (!ok || !body) throw new Error();
         if (controller.signal.aborted) return;
-        report.value = body.weather;
+        report.value = (body as { weather: Report }).weather;
         status.value = '';
       } catch {
         if (controller.signal.aborted) return;

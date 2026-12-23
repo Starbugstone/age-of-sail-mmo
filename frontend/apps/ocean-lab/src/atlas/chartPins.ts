@@ -1,7 +1,9 @@
 import { shallowRef, type InjectionKey, type ShallowRef } from 'vue';
 import type { Vec2 } from '@aos/contracts';
+import { newId as newPinId } from '@aos/net-sync';
 import definition from '@shared/data/world/chart-pins.json';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+import { apiRequest } from '../apiRequest';
 import { towns } from './directory';
 import { goodsById } from './markets';
 import type { SoloStore } from './soloStore';
@@ -26,6 +28,8 @@ export interface ChartPin {
   readonly note: string;
 }
 
+export { newPinId };
+
 export const glyphs: readonly { readonly id: string; readonly label: string }[] = definition.glyphs;
 export const pinLimit = definition.limit;
 export const noteLength = definition.noteLength;
@@ -33,10 +37,6 @@ export const defaultGlyph = glyphs[0]!.id;
 const glyphLabels = new Map(glyphs.map((g) => [g.id, g.label]));
 const townsById = new Map(towns.map((t) => [t.id, t]));
 const { bounds } = manifest;
-
-export function newPinId() {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 /** One line: control characters and runs of spaces become one space, cut to the note length. */
 export function tidyNote(note: string) {
@@ -242,15 +242,12 @@ export function soloPinBook(store: SoloStore): PinBook {
 class PinRefused extends Error {}
 const unreachable = 'Could not reach the chart room. Try again.';
 
-// The demo bundle carries no API path (pages.yml checks it): Vite folds this test.
-const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/captain/pins';
-
 /**
  * Pins of the tab's captain on the server (docs/api.md#chart-pins). A change shows at once and is
  * sent in order; every answer carries the whole list, which replaces the local one when no other
  * change is waiting. A refused or lost change is undone by reading the list again.
  */
-export function onlinePinBook(send: typeof fetch = (input, init) => fetch(input, init)): PinBook {
+export function onlinePinBook(send?: typeof fetch): PinBook {
   const pins = shallowRef<readonly ChartPin[]>([]);
   const error = shallowRef('');
   let limit = pinLimit;
@@ -258,23 +255,15 @@ export function onlinePinBook(send: typeof fetch = (input, init) => fetch(input,
   let queue: Promise<unknown> = Promise.resolve();
 
   async function request(method: 'GET' | 'PUT' | 'DELETE', id = '', body?: Omit<ChartPin, 'id'>) {
-    const response = await send(api + (id && '/' + id), {
-      method,
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      cache: 'no-store',
-      // The API takes state-changing requests as JSON only, so a DELETE sends an empty object.
-      body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
-      signal: AbortSignal.timeout(10000),
-    });
-    if (response.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
-    const answer = (await response.json().catch(() => null)) as {
-      pins?: unknown;
-      limit?: unknown;
-      error?: { message?: unknown };
-    } | null;
-    if (!response.ok || !answer || !Array.isArray(answer.pins)) {
+    const {
+      ok,
+      status,
+      body: data,
+    } = await apiRequest('captain/pins' + (id && '/' + id), { method, body, fetch: send });
+    const answer = data as { pins?: unknown; limit?: unknown; error?: { message?: unknown } } | null;
+    if (!ok || !answer || !Array.isArray(answer.pins)) {
       const message = answer?.error?.message;
-      throw typeof message === 'string' && response.status < 500 ? new PinRefused(message) : Error(unreachable);
+      throw typeof message === 'string' && status < 500 ? new PinRefused(message) : Error(unreachable);
     }
     if (typeof answer.limit === 'number') limit = answer.limit;
     return parsePins(answer.pins);

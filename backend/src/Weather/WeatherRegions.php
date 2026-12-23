@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Weather;
 
+use App\World\SharedData;
+
 /** The fixed scenes and geographic charts share the same forecast cache. */
 final class WeatherRegions
 {
@@ -23,18 +25,33 @@ final class WeatherRegions
     public function catalogue(): RegionCatalogue
     {
         if (null === $this->catalogue) {
-            $doc = $this->read('weather-regions.json');
-            if (!\is_array($doc['regions'] ?? null) || !\is_array($doc['scenes'] ?? null)) {
-                throw new \RuntimeException('Invalid weather regions.');
+            $files = ['weather-regions.json'];
+            foreach (array_keys($this->charts()) as $sceneId) {
+                array_push($files, substr($sceneId, 4).'/manifest.json', substr($sceneId, 4).'/weather.json');
             }
-            foreach ($this->charts() as $sceneId => $chart) {
-                $doc['regions'] = array_merge($doc['regions'], $this->read(substr($sceneId, 4).'/weather.json'));
-                $doc['scenes'][$sceneId] = ['kind' => 'geo'] + $chart;
-            }
-            $this->catalogue = RegionCatalogue::fromArray($doc);
+            $this->catalogue = RegionCatalogue::fromChecked(SharedData::compiled(
+                'weather-catalogue',
+                array_map(fn (string $file): string => $this->sharedDataDir.'/world/'.$file, $files),
+                fn (): array => RegionCatalogue::check($this->document()),
+            ));
         }
 
         return $this->catalogue;
+    }
+
+    /** @return array<mixed> the fixed scenes, with each chart's stations and scene added */
+    private function document(): array
+    {
+        $doc = $this->read('weather-regions.json');
+        if (!\is_array($doc['regions'] ?? null) || !\is_array($doc['scenes'] ?? null)) {
+            throw new \RuntimeException('Invalid weather regions.');
+        }
+        foreach ($this->charts() as $sceneId => $chart) {
+            $doc['regions'] = array_merge($doc['regions'], $this->read(substr($sceneId, 4).'/weather.json'));
+            $doc['scenes'][$sceneId] = ['kind' => 'geo'] + $chart;
+        }
+
+        return $doc;
     }
 
     /** @return array<string,array<mixed>> */
@@ -46,11 +63,6 @@ final class WeatherRegions
     /** @return array<mixed> */
     private function read(string $path): array
     {
-        $json = file_get_contents($this->sharedDataDir.'/world/'.$path);
-        if (false === $json || !\is_array($data = json_decode($json, true, 32, \JSON_THROW_ON_ERROR))) {
-            throw new \RuntimeException('Cannot read weather data '.$path);
-        }
-
-        return $data;
+        return SharedData::json($this->sharedDataDir.'/world/'.$path);
     }
 }

@@ -1,4 +1,5 @@
 import { nearElevation, radius, step } from './coastalMesh';
+import type { Habit } from './coastalRegions';
 
 export const contactSize = 768;
 export const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -26,9 +27,16 @@ export function pigment(u: number, v: number) {
 }
 
 // Two painted variations per species, each paired with a second view of
-// the same crown. Keep the order in step with the canopy sheet.
+// the same crown. Keep the order in step with the canopy sheet: the fourth
+// row holds the boughs and the bark of the trees built in the round.
 export const species = ['olive', 'pine', 'cypress', 'scrub', 'reed', 'grass'] as const;
-type Species = (typeof species)[number];
+/** Fifth and sixth rows: whole stands on one profile, palms, and a bank of maquis. */
+export const stands = ['pinewood', 'oakwood', 'palm', 'maquis'] as const;
+type Species = (typeof species)[number] | (typeof stands)[number];
+const sheetTile = (kind: Species) => {
+  const stand = (stands as readonly string[]).indexOf(kind);
+  return stand < 0 ? 2 * (species as readonly string[]).indexOf(kind) : 16 + 2 * stand;
+};
 
 function instances() {
   const tiers = [[], [], []] as number[][];
@@ -95,8 +103,13 @@ interface Site {
   sx: number;
   sz: number;
   grove: number;
+  /** 1 at the head of a cove, -1 on a point. */
+  cove: number;
   dry: number;
+  /** 0–1: under trees. */
+  wood: number;
   farm: number;
+  habit: Habit;
 }
 
 // Keep the finer, closely layered limestone around the Bay of Kotor.
@@ -140,7 +153,7 @@ export function coverBuilder(heights: Float32Array) {
       if (range < radius - step) shade(contact, x, z, 0.8 * span, 0.9, tier);
     },
     place(site: Site) {
-      const { x, z, dx, dz, height: h, shore: d, slope, grove, dry, farm, sx, sz } = site;
+      const { x, z, dx, dz, height: h, shore: d, slope, grove, dry, farm, sx, sz, wood, habit } = site;
       const range = Math.max(Math.abs(dx), Math.abs(dz));
       if (range > 3072 || d <= 1.5 || h >= 1700) return;
       const near = range < radius - step;
@@ -166,6 +179,13 @@ export function coverBuilder(heights: Float32Array) {
             smooth(fine ? -0.24 : 0.15, fine ? 0.63 : 0.8, Math.sin(0.16 * h + 0.017 * x + 0.009 * z + 1.3 * grove));
       let kind: Species | 'stone';
       let span: number, height: number;
+      const orchard = x % 16 === 0 && z % 16 === 0;
+      // Trees close over the woods the land is painted with, and stand alone elsewhere.
+      const planted =
+        orchard &&
+        d > 17 &&
+        slope < 1.05 &&
+        seed < (wood > 0.2 ? 1.15 * wood : 0) + 0.1 * (1 - smooth(0.3, 0.6, slope));
       if (shelf) {
         kind = 'stone';
         span = size * (8 + 6 * r);
@@ -175,26 +195,48 @@ export function coverBuilder(heights: Float32Array) {
         kind = 'stone';
         span = Math.min(0.78 * d, size * (rocky ? 7.3 : 3.6));
         height = span * (0.13 + 0.29 * seed + 0.28 * Math.min(1, slope));
-      } else if (near && wet && seed < 0.07 + 0.62 * pocket - 0.18 * dry) {
+      } else if (near && wet && seed < (0.07 + 0.62 * pocket - 0.18 * dry) * (1 - Math.max(0, site.cove))) {
         kind = 'reed';
         span = (4 + 5 * pocket) * size;
         height = (1.3 + 1.94 * r) * size;
       } else if (
         near &&
-        slope < 0.63 &&
+        !planted &&
         d > 7 &&
-        seed < 0.04 + 0.32 * pocket + 0.14 * grove - 0.12 * dry - 0.14 * farm
+        seed <
+          0.05 +
+            0.3 * pocket * (1 - smooth(0.6, 1.1, slope)) +
+            (0.14 + 0.5 * habit.scrubby) * grove +
+            0.3 * habit.scrubby -
+            0.1 * dry -
+            0.2 * farm -
+            0.3 * smooth(0.8, 1.3, slope)
       ) {
-        kind = r < 0.48 ? 'grass' : 'scrub';
-        span = size * (kind === 'grass' ? 5.5 : 6.7);
+        kind = r < 0.36 && slope < 0.63 ? 'grass' : 'scrub';
+        span = size * (kind === 'grass' ? 5.5 : 7.4);
         height = size * (kind === 'grass' ? 1.45 : 3.5);
       } else {
-        if (d < 17 || slope > 0.7 || x % 16 || z % 16) return;
-        const stand = clamp01(0.43 + 0.82 * grove - 0.39 * dry - 0.38 * farm);
-        if (seed >= stand * (1 - smooth(2200, 3072, range)) * (1 - smooth(0.35, 0.7, slope))) return;
-        kind = r < 0.16 ? 'cypress' : r < 0.52 || farm > 0.38 ? 'olive' : 'pine';
-        height = size * (kind === 'cypress' ? 15.6 : kind === 'pine' ? 12.8 : 8.6);
-        span = height * (kind === 'cypress' ? 0.34 : kind === 'pine' ? 1.32 : 1.46);
+        const stand = clamp01(0.3 + 0.7 * grove - 0.3 * dry - 0.38 * farm + habit.wooded);
+        const lone = orchard && d > 17 && slope < 0.7 && seed < stand * 0.75 * (1 - smooth(0.35, 0.7, slope));
+        if (!(planted || lone) || seed >= 1.2 * (1 - smooth(2300, 3072, range))) return;
+        const share = r * (habit.olive + habit.pine + habit.cypress + habit.palm);
+        if (range > radius && wood > 0.2 && x % 32 === 0 && z % 32 === 0) {
+          // Too far to tell the trees apart: a whole stand on one pair of profiles.
+          kind = share < habit.pine ? 'pinewood' : share < habit.pine + habit.palm ? 'palm' : 'oakwood';
+          height = size * (kind === 'pinewood' ? 17 : kind === 'palm' ? 12 : 15);
+          span = kind === 'palm' ? 0.8 * height : (kind === 'pinewood' ? 1.9 : 2.1) * height;
+        } else {
+          kind =
+            share < habit.cypress
+              ? 'cypress'
+              : share < habit.cypress + habit.palm
+                ? 'palm'
+                : share < habit.cypress + habit.palm + habit.olive || farm > 0.38
+                  ? 'olive'
+                  : 'pine';
+          height = size * (kind === 'cypress' ? 15.6 : kind === 'pine' ? 13.4 : kind === 'palm' ? 14 : 8.6);
+          span = height * (kind === 'cypress' ? 0.34 : kind === 'pine' ? 1.32 : kind === 'palm' ? 0.62 : 1.46);
+        }
       }
       // Only jitter where we can interpolate the actual triangle underneath.
       // Keep the entire footprint clear of the water and quay district.
@@ -209,7 +251,8 @@ export function coverBuilder(heights: Float32Array) {
       if (y <= 0.2) return;
       const accent = grain(x + 23, z + 211);
       const priority = range / 3310 + 0.64 * Math.abs(accent) + (kind === 'reed' || kind === 'grass' ? 0.12 : 0);
-      const tier = priority < 0.61 ? 0 : priority < 0.95 ? 1 : 2;
+      // The paint on the hillside carries the woods: Low stands trees in the near ones only.
+      const tier = priority < (planted ? (near ? 0.3 : 0) : 0.58) ? 0 : priority < (planted ? 0.66 : 0.86) ? 1 : 2;
       const angle = shelf ? Math.atan2(-sx, sz) : Math.PI * grain(z + 73, x + 231);
       if (shelf) {
         // A negative depth marks an embedded ledge in the shared rock batch.
@@ -222,8 +265,8 @@ export function coverBuilder(heights: Float32Array) {
       if (kind === 'stone') {
         stones.add(tier, u, y - 0.17 * height, v, span, height, angle, 0.085 * accent, 0.75 + 0.33 * r);
       } else {
-        const style = 2 * species.indexOf(kind) + Number(grain(x - 329, z + 611) > 0);
-        const batch = range < 830 && (kind === 'pine' || kind === 'olive') ? trees : plants;
+        const style = sheetTile(kind) + Number(grain(x - 329, z + 611) > 0);
+        const batch = range < 760 && (kind === 'pine' || kind === 'olive') ? trees : plants;
         batch.add(
           tier,
           u,
@@ -278,7 +321,7 @@ export function coverBuilder(heights: Float32Array) {
             extent,
             rise,
             a,
-            2 * species.indexOf(kind) + Number(sign === 1),
+            sheetTile(kind) + Number(sign === 1),
             0.83 + 0.08 * accent,
           );
         shade(contact, bx, bz, 0.87 * extent, 0.8, detail);
