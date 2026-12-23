@@ -45,6 +45,10 @@ export class CloudLayer {
   private strips = 0;
   /** Strips due but not painted yet. */
   private pending = 0;
+  private next: Painted | undefined;
+  private shadowDue = false;
+  /** The clouds were just painted whole, not a strip at a time. */
+  repainted = false;
 
   constructor(
     scene: Scene,
@@ -93,7 +97,15 @@ export class CloudLayer {
       );
     }
     if (!this.bake.ready) return;
-    this.paint(dt, climate, light);
+    this.next = this.describe(climate, light);
+    const [, shown] = this.bake.jobs;
+    this.repainted = !shown || this.jumped(shown, this.next);
+    if (this.repainted) {
+      this.bake.paintAll(this.next);
+      this.shadowTrack = undefined;
+      this.strips = this.bake.length;
+    }
+    this.pending = Math.min(4, this.pending + (dt / sky.bake[this.quality].cycleSec) * this.bake.length);
     this.follow(dt);
   }
 
@@ -133,25 +145,21 @@ export class CloudLayer {
     return ((this.utcSec! / 5400) % 1) * 1.6;
   }
 
-  private paint(dt: number, climate: MarineClimate, light: CloudLight): void {
+  /** Paint the shadow map if it is due, or else the strips that are: one small job. */
+  paintNext(): void {
     const { bake } = this;
-    const [, shown] = bake.jobs;
-    const next = this.describe(climate, light);
-    if (!bake.shown || !shown || this.jumped(shown, next)) {
-      bake.paintAll(next);
-      this.shadowTrack = undefined;
-      this.strips = bake.length;
+    if (!this.next) return;
+    if (this.shadowDue) {
+      this.paintShadow(this.field(this.shadowTrack!));
       return;
     }
-    if (this.strips >= bake.length) {
-      bake.begin(next);
-      this.strips = 0;
-    }
-    const due = (dt / sky.bake[this.quality].cycleSec) * bake.length;
-    this.pending = Math.min(4, this.pending + due);
     const count = Math.floor(this.pending);
     if (count < 1) return;
     this.pending -= count;
+    if (this.strips >= bake.length) {
+      bake.begin(this.next);
+      this.strips = 0;
+    }
     this.strips += count;
     if (bake.advance(count)) this.strips = bake.length;
   }
@@ -191,13 +199,17 @@ export class CloudLayer {
     if (turn) this.shadowTrack = this.track;
     this.shadowAge += dt;
     const here = this.field(this.shadowTrack!);
-    if (turn || !this.shadowField || this.shadowAge > SHADOW_EVERY_SEC) {
-      this.shadowAge = 0;
-      this.shadowField = here;
-      bake.paintShadow(onTile(here), this.churn, this.character.cumulus, this.character.tower);
-    }
-    this.shadowShift.x = this.shadowField.x - here.x;
-    this.shadowShift.y = this.shadowField.z - here.z;
+    if (turn || !this.shadowField) this.paintShadow(here);
+    else if (this.shadowAge > SHADOW_EVERY_SEC) this.shadowDue = true;
+    this.shadowShift.x = this.shadowField!.x - here.x;
+    this.shadowShift.y = this.shadowField!.z - here.z;
+  }
+
+  private paintShadow(here: DeckPoint): void {
+    this.shadowDue = false;
+    this.shadowAge = 0;
+    this.shadowField = here;
+    this.bake.paintShadow(onTile(here), this.churn, this.character.cumulus, this.character.tower);
   }
 
   dispose(): void {

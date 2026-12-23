@@ -8,6 +8,7 @@ import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Scene } from '@babylonjs/core/scene';
 import { clamp, type EnvironmentState, type EnvironmentSystem, type QualityPreset } from '@aos/contracts';
+import sky from '@shared/data/ocean/sky.json';
 import { CloudLayer } from './cloudLayer';
 import { CloudShadows } from './cloudShadow';
 import { daylight, lampBrightness } from './daylight';
@@ -22,7 +23,6 @@ import { MarineClimate } from './weather';
 
 /** Width of the mirrored sky, and the frames between two paintings of it. */
 const MIRROR = 256;
-const MIRROR_EVERY = 6;
 const SYNODIC_DAYS = 29.530588;
 
 interface SolarPosition {
@@ -84,12 +84,20 @@ export class MarineOptics {
   private readonly moonFace = new Vector2(0, 1);
   private place: EnvironmentPlace | undefined;
   private frames = 0;
+  private mirrorEvery;
+  private reflected = false;
+  private readonly afterRender;
   private hour = 12;
 
-  constructor(scene: Scene, initial: EnvironmentState, quality: QualityPreset = 'medium') {
+  constructor(
+    private readonly scene: Scene,
+    initial: EnvironmentState,
+    quality: QualityPreset = 'medium',
+  ) {
     this.climate = new MarineClimate(initial);
     this.clouds = new CloudLayer(scene, quality);
-    const { bake } = this.clouds;
+    const { clouds } = this;
+    const { bake } = clouds;
     this.cloudShadowMap = bake.shadow;
     this.mirror = bake.target('mirrored sky', MIRROR, MIRROR, true);
     this.skyMirror = this.mirror.texture;
@@ -100,6 +108,13 @@ export class MarineOptics {
       '',
       skyViewSamplers,
     );
+    this.mirrorEvery = sky.bake[quality].mirrorEvery;
+    // Off-screen painting waits for the end of the frame, one job at a time. At its start the GPU would
+    // begin early and then sit idle until the CPU has prepared the scene.
+    this.afterRender = scene.onAfterRenderObservable.add(() => {
+      if (++this.frames % (this.strike.glow > 0 ? 3 : this.mirrorEvery) === 0) this.reflect();
+      else clouds.paintNext();
+    });
     this.atHour(initial.timeOfDayHours);
   }
   setPlace(place: EnvironmentPlace): void {
@@ -107,6 +122,7 @@ export class MarineOptics {
     this.clouds.setPlace(place);
   }
   setQuality(quality: QualityPreset): void {
+    this.mirrorEvery = sky.bake[quality].mirrorEvery;
     this.clouds.setQuality(quality);
   }
   atHour(hour: number, position?: SolarPosition) {
@@ -148,7 +164,7 @@ export class MarineOptics {
     this.skyShift.set(s.x, s.y, s.z, s.w);
     this.shadowShift.set(clouds.shadowShift.x, clouds.shadowShift.y);
     this.cloudShadows.fade = clouds.shadowFade;
-    if (this.frames++ % MIRROR_EVERY === 0) this.reflect();
+    if (!this.reflected || clouds.repainted) this.reflect();
   }
   /** Bind the uniforms of horizonGLSL. */
   bind(m: ShaderMaterial | Effect) {
@@ -190,13 +206,12 @@ export class MarineOptics {
     m.setVector3('starEast', east).setVector3('starUp', up).setVector3('starNorth', north);
   }
   private reflect() {
-    if (!this.mirrorBrush.effect.isReady()) {
-      this.frames = 0;
-      return;
-    }
+    if (!this.mirrorBrush.effect.isReady()) return;
+    this.reflected = true;
     this.clouds.bake.draw(this.mirrorBrush, this.mirror.wrapper, () => this.bindSky(this.mirrorBrush.effect));
   }
   dispose() {
+    this.scene.onAfterRenderObservable.remove(this.afterRender);
     this.mirror.texture.dispose();
     this.mirrorBrush.dispose();
     this.clouds.dispose();

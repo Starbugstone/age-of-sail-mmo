@@ -189,12 +189,13 @@ The sail shape follows changes in fill over a 0.42 s time constant. Reefing ease
 
 ## The baked sky
 
-The clouds are a volume with rounded tops, flat bases and light passing through them. Ray marching that volume for every pixel of every frame would cost more than the sea, so [`skyBake.ts`](../frontend/packages/ocean/src/skyBake.ts) marches it off screen into a panorama, one narrow strip per frame. The dome only looks up the result.
+The clouds are a volume with level bases, rounded tops and light passing through them. They are far wider than tall, and only the heart of a tall cell climbs. Ray marching that volume for every pixel of every frame would cost more than the sea, so [`skyBake.ts`](../frontend/packages/ocean/src/skyBake.ts) marches it off screen into a panorama, one narrow strip at a time. The dome only looks up the result.
 
 - **Panorama.** Width is the bearing and height is the square root of the sine of the elevation, which gives the low sky the most rows. The channels hold opacity, sunlight and sky light sent to the eye, and the share of the air below the clouds that stands in the sun (used for shafts of light). Colour is not baked, so the light can change without a new bake.
 - **Cross-fade.** Two finished panoramas are on show while a third is painted. The dome fades from one to the next and moves each one with the wind and the ship since it was painted (`deckPoint`, `panorama`). A jump in place, hour or weather paints a full panorama at once.
-- **Preset.** Low bakes 1536 × 448 and reads the panorama without extra detail. Medium bakes 2048 × 512 and High 4096 × 1024. Both add two noise lookups along the cloud edges. Sizes, steps and cycle times are in `shared/data/ocean/sky.json`.
-- **Reflection.** The finished sky is drawn into a 256 × 256 octahedral map with mipmaps every six frames. The sea mirrors that one map on every preset.
+- **Preset.** Low bakes 1536 × 448, Medium 2048 × 512 and High 4096 × 1024. Sizes, steps, strip widths and cycle times are in `shared/data/ocean/sky.json`.
+- **Reflection.** The finished sky is drawn into a 256 × 256 octahedral map with mipmaps every 8 frames on High and every 12 on Low and Medium, and every 3 while lightning glows. The sea mirrors that one map on every preset.
+- **After the frame.** The strips, the reflection and the shadow map are painted once the frame is drawn, one of them per frame. Painted at its start, they made the GPU begin early and wait for the CPU, and the slowest frames on High took 8 to 11 ms instead of 3 to 4 ms.
 - **Colour.** [`skyPalette.ts`](../frontend/packages/ocean/src/skyPalette.ts) blends seven sets of colours by the height of the sun. The sky, the fog, the clouds and the sea's horizon read the same uniforms, so they always agree.
 - **Night.** [`starField.ts`](../frontend/packages/ocean/src/starField.ts) draws the bright stars at their real places plus a seeded field of faint ones, turned by the clock and the ship's latitude. Clouds hide them. The Milky Way lies on its real plane. The moon has a phase from the date but never wanes past the half, because a moonless sea was too dark to sail.
 - **Mist.** A quiet dawn can lay mist on the water. It shortens the visibility of the fog and softens the horizon.

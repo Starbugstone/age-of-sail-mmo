@@ -21,8 +21,6 @@ export const shadowWindow = 17;
 
 const PLATE = 512;
 const SLICES = 64;
-/** Width of the strip of panorama painted at a time. */
-const STRIP = 8;
 
 /** Everything one panorama of the clouds depends on. */
 export interface CloudScene {
@@ -51,7 +49,11 @@ uniform vec3 place,key;
 uniform vec4 cloud;
 const float K=${glsl(curve)},TILE=${glsl(tile)},SIGMA=15.;
 vec4 plate(vec2 p){return textureLod(plates,p/TILE,0.);}
-float strength(vec4 m){return clamp((m.r-1.+cloud.x)/(.10+.62*cloud.x),0.,1.);}
+// The thin rims of the clouds hide little: a fifth more of the map gives the cover asked for.
+float strength(vec4 m){
+  float share=1.2*cloud.x;
+  return clamp((m.r-1.+share)/(.10+.62*share),0.,1.);
+}
 // Clouds are far wider than tall; only the heart of a tall cell climbs.
 float thickness(vec4 m,float s){
   return .07+.50*s*(2.-s)+cloud.z*1.2*s*s*smoothstep(.55,.95,m.g);
@@ -62,7 +64,7 @@ float densityAt(vec3 p,float s,float thick,float lod){
   if(y<=0. || y>=thick*1.25) return 0.;
   vec2 n=textureLod(volume,vec3(p.x,p.y+place.z,p.z)/1.6,lod).rg;
   float top=thick*(.10+.72*n.r+.55*n.g);
-  float d=min((top-y)/(.10+.25*thick),s*3.+(n.r-.66)*.9+(n.g-.5)*.7);
+  float d=min((top-y)/(.10+.25*thick),s*3.4+(n.r-.5)*.9+(n.g-.5)*.6);
   if(d<=0.) return 0.;
   float e=textureLod(volume,vec3(p.x,p.y-place.z*.5,p.z)/.4,lod+2.).g;
   d-=(1.-smoothstep(0.,1.,d))*((1.-n.g)*.30+(1.-e)*.22);
@@ -131,9 +133,9 @@ void main(){
       }
       tau*=SIGMA;
       float direct=.68*exp(-tau*.60)+.32*exp(-tau*.12);
-      direct*=.66+.34*(1.-exp(-den*3.2));
+      direct*=.42+.58*(1.-exp(-den*3.2));
       float open=clamp((p.y-1.)/thick,0.,1.);
-      float fill=.38+.62*sqrt(open);
+      float fill=.47+.53*sqrt(open);
       float a=1.-exp(-den*stride*SIGMA);
       light+=clear*a*vec2(direct*silver,fill);
       clear*=1.-a;
@@ -404,9 +406,9 @@ export class SkyBake<Job extends CloudScene = CloudScene> {
   private fit(): void {
     if (this.panoramas.length && this.size === this.quality) return;
     for (const old of this.panoramas) old.texture.dispose();
-    const { width, height } = sky.bake[this.quality];
+    const { width, height, strip } = sky.bake[this.quality];
     this.size = this.quality;
-    this.strips = width / STRIP;
+    this.strips = width / strip;
     this.panoramas = [0, 1, 2].map((i) => {
       const target: Target<Job> = this.target(`clouds ${i}`, width, height, false);
       target.texture.wrapU = Texture.WRAP_ADDRESSMODE;
