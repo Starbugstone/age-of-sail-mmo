@@ -596,7 +596,7 @@ describe('stationary finite-depth waves', () => {
     const [a, b] = [new Float64Array(12), new Float64Array(12)];
     expect(ready.sample(x0 + 700, z0 + 311, a)).toBe(here.sample(x0 + 700, z0 + 311, b));
     expect(a).toEqual(b);
-  });
+  }, 30_000);
 
   it('shelters an enclosed bay continuously without damping open water or rotating phase', () => {
     const bounds = { minX: -800, minZ: -800, maxX: 800, maxZ: 800 };

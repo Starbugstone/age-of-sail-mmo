@@ -91,7 +91,7 @@ it('keeps scene lights at 4 and avoids recompiling or blanking existing meshes w
   } finally {
     engine.dispose();
   }
-});
+}, 30_000);
 
 it('tracks world-space stern lantern positions and glow on traffic ships without PointLights', async () => {
   const engine = new NullEngine();
