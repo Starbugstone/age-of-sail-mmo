@@ -1,4 +1,4 @@
-import { clamp } from '@aos/contracts';
+import { clamp, smooth } from '@aos/contracts';
 import sky from '@shared/data/ocean/sky.json';
 import type { SkyState } from './weather';
 
@@ -15,7 +15,7 @@ function hash(x: number, y: number, z: number, channel: number): number {
 /** Smooth noise over the chart and the clock, from zero to one. */
 function wander(x: number, y: number, z: number, channel: number): number {
   const at = [x, y, z].map(Math.floor) as [number, number, number];
-  const f = [x - at[0], y - at[1], z - at[2]].map((t) => t * t * (3 - 2 * t));
+  const f = [x - at[0], y - at[1], z - at[2]].map(smooth);
   let sum = 0;
   for (let corner = 0; corner < 8; corner++) {
     const bits = [corner & 1, (corner >> 1) & 1, corner >> 2];

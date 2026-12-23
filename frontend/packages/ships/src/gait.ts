@@ -1,4 +1,4 @@
-import { clamp, ramp } from '@aos/contracts';
+import { clamp, ramp, smooth } from '@aos/contracts';
 import type { DeckStation } from './crew';
 import type { Sole, Stance } from './figure';
 
@@ -19,7 +19,6 @@ export interface Tread {
 
 export const createTread = (): Tread => ({ walking: 0, load: 0.5, port: 0, starboard: 0 });
 
-const smooth = (x: number) => x * x * (3 - 2 * x);
 /** Put one sole down beside a station, on that station's planks. */
 export function plant(out: Sole, p: DeckStation, side: number, x = REST.x, z = side * REST.z, turn = REST.out) {
   const yaw = (p.yaw * Math.PI) / 180;

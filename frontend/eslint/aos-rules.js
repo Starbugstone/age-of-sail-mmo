@@ -46,7 +46,47 @@ const noCrossPackageRelative = {
   },
 };
 
+const isProduct = (node, left, right) =>
+  node.type === 'BinaryExpression' && node.operator === '*' && left(node.left) && right(node.right);
+const isNumber = (value) => (node) => node.type === 'Literal' && node.value === value;
+
+/** The name in `t * t * (3 - 2 * t)`, or null. The product must stand alone, so `smooth(t)` gives the same bits. */
+function smoothstepOf(node) {
+  if (node.operator !== '*' || node.right.type !== 'BinaryExpression' || node.right.operator !== '-') return null;
+  const t = node.right.right.right;
+  if (t?.type !== 'Identifier') return null;
+  const isT = (n) => n.type === 'Identifier' && n.name === t.name;
+  const matches =
+    isProduct(node.left, isT, isT) && isNumber(3)(node.right.left) && isProduct(node.right.right, isNumber(2), isT);
+  return matches ? t.name : null;
+}
+
+/** One smooth step for the whole game: more than twenty files each kept their own (PR #100). */
+const sharedEasing = {
+  meta: {
+    type: 'problem',
+    docs: { description: 'Use the smooth step of @aos/contracts instead of writing it out.' },
+    schema: [],
+    messages: {
+      copy:
+        "Use smooth({{name}}) from '@aos/contracts', or ramp(from, to, x) for a range. Both hold at 0 and 1, " +
+        'so drop the clamp as well.',
+    },
+  },
+  create(context) {
+    return {
+      BinaryExpression(node) {
+        const name = smoothstepOf(node);
+        if (name) context.report({ node, messageId: 'copy', data: { name } });
+      },
+    };
+  },
+};
+
 export default {
   meta: { name: 'aos' },
-  rules: { 'no-cross-package-relative': noCrossPackageRelative },
+  rules: {
+    'no-cross-package-relative': noCrossPackageRelative,
+    'shared-easing': sharedEasing,
+  },
 };

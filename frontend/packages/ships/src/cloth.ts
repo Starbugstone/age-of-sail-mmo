@@ -1,4 +1,4 @@
-import { angleDelta, clamp, TAU, wrapAngle, type RigState } from '@aos/contracts';
+import { angleDelta, clamp, smooth, TAU, wrapAngle, type RigState } from '@aos/contracts';
 
 /** Stable across reloads, LODs and fleet loading order, including sister ships with adjacent IDs. */
 export function vesselPhase(id: string): number {
@@ -143,7 +143,7 @@ export function clothWeights(trim: ClothTrim, reducedMotion: boolean, phase: num
     Backwind: belly * (0.5 + 0.5 * clamp(5 * Math.sin(windRad), -1, 1)),
     LuffSin: folds * Math.sin(flogPhase),
     LuffCos: folds * Math.cos(flogPhase),
-    FlagDroop: 1 - stream * stream * (3 - 2 * stream),
+    FlagDroop: 1 - smooth(stream),
     FlagWave: flagRipple * Math.sin(flagPhase),
     FlagReturn: flagRipple * Math.cos(flagPhase),
   };

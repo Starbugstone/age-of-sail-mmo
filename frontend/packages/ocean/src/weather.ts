@@ -5,6 +5,7 @@ import {
   clamp,
   ramp,
   sailingWindMs,
+  smooth,
   wrapAngle,
   type EnvironmentState,
   type SkyObservation,
@@ -173,7 +174,7 @@ export class MarineClimate {
   private sample(t: number): void {
     if (!this.duration) return;
     const u = clamp((t - this.start) / this.duration, 0, 1),
-      f = u * u * (3 - 2 * u);
+      f = smooth(u);
     this.windFromRad = wrapAngle(this.fromAngle + angleDelta(this.fromAngle, this.env.wind.fromRad) * f);
     this.windSpeedMs = this.fromSpeed + (this.env.wind.speedMs - this.fromSpeed) * f;
     for (const key of keys) this.weather[key] = this.from[key] + (this.to[key] - this.from[key]) * f;
@@ -190,7 +191,7 @@ export class MarineClimate {
       const change = 0.13 + ((band * 5) % 8) * 0.105;
       const newTrain = u >= change;
       const visibility = Math.min(1, Math.abs(u - change) / 0.12);
-      const envelope = visibility * visibility * (3 - 2 * visibility);
+      const envelope = smooth(visibility);
       const k = newTrain ? this.target.k : this.startPhase;
       const amps = newTrain ? this.target.a : this.startA;
       this.waves.k[j] = k[j]!;

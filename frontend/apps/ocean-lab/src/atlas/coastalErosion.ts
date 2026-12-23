@@ -1,4 +1,4 @@
-import { ramp } from '@aos/contracts';
+import { ramp, smooth } from '@aos/contracts';
 import { pigment } from './coastalCover';
 
 /**
@@ -59,8 +59,8 @@ export function carve(x: number, z: number, sx: number, sz: number, sets: number
       j = floor(v),
       a = u - i,
       b = v - j;
-    const s = a * a * (3 - 2 * a),
-      t = b * b * (3 - 2 * b);
+    const s = smooth(a),
+      t = smooth(b);
     let wave = 0,
       turn = 0;
     const k = 9.11; // 2π × 1.45 waves in a cell.

@@ -7,7 +7,7 @@ import type { BaseTexture } from '@babylonjs/core/Materials/Textures/baseTexture
 import { Vector2, Vector3, Vector4 } from '@babylonjs/core/Maths/math.vector';
 import { CreateSphere } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import { Scene } from '@babylonjs/core/scene';
-import { clamp, type EnvironmentState, type EnvironmentSystem, type QualityPreset } from '@aos/contracts';
+import { clamp, smooth, type EnvironmentState, type EnvironmentSystem, type QualityPreset } from '@aos/contracts';
 import sky from '@shared/data/ocean/sky.json';
 import { CloudLayer } from './cloudLayer';
 import { CloudShadows } from './cloudShadow';
@@ -143,8 +143,7 @@ export class MarineOptics {
     this.moon.set(-0.86 * Math.cos(lunar), 0.105 + 0.55 * Math.sin(lunar), -0.64).normalize();
     this.day = daylight(this.sun.y);
     this.rainHaze.set(0.075 + 0.2 * this.day, 0.098 + 0.225 * this.day, 0.128 + 0.23 * this.day);
-    const u = clamp((this.sun.y - 0.015) / 0.48, 0, 1);
-    this.dusk = (1 - u * u * (3 - 2 * u)) * this.day;
+    this.dusk = (1 - smooth((this.sun.y - 0.015) / 0.48)) * this.day;
   }
   /** Move the sky on to scene time `time`: once a frame, by whichever of the sky and the sea asks first. */
   advance(time: number, still = false): void {
