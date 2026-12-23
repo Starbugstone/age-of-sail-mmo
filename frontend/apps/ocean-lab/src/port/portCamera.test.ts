@@ -3,7 +3,7 @@ import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Viewport } from '@babylonjs/core/Maths/math.viewport';
 import { Scene } from '@babylonjs/core/scene';
 import { angleDelta } from '@aos/contracts';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { berth, merchants, stops } from './paths';
 import { PortCamera } from './portCamera';
 import { Walk } from './walk';
@@ -160,4 +160,38 @@ it('eases the view and restores the walking camera immediately even when closing
   expect(rig.camera.fov).toBe(0.9);
   rig.follow(berth, full, 0, false);
   expect(project(0, 0).equalsWithEpsilon(boots, 0.01)).toBe(true);
+});
+
+describe('the landing', () => {
+  const fly = (hurry: boolean) => {
+    const { rig } = setup(1440, 810);
+    const path: Vector3[] = [];
+    rig.follow(berth, null, 1 / 60, false);
+    const rest = rig.camera.position.clone();
+    rig.land(1);
+    for (let i = 0; i < 240; i++) {
+      if (hurry && i === 30) rig.hurry();
+      rig.follow(berth, null, 1 / 60, false);
+      path.push(rig.camera.position.clone());
+    }
+    const landed = path.findIndex((p) => Vector3.Distance(p, rest) < 0.01);
+    return { path, rest, landed };
+  };
+
+  it('comes down from the yards to the captain without a jolt', () => {
+    const { path, rest, landed } = fly(false);
+    expect(path[0]!.y).toBeGreaterThan(8);
+    expect(landed).toBeGreaterThan(120);
+    expect(landed).toBeLessThan(200);
+    expect(Vector3.Distance(path.at(-1)!, rest)).toBeLessThan(0.01);
+    const steps = path.slice(1).map((p, i) => Vector3.Distance(p, path[i]!));
+    expect(Math.max(...steps)).toBeLessThan(0.3);
+    expect(steps[0]).toBeLessThan(0.02);
+    // Above the bulwarks all the way, and never over the houses.
+    expect(path.every((p) => p.y > 1 && p.z < 1)).toBe(true);
+  });
+
+  it('is cut short as soon as the captain moves', () => {
+    expect(fly(true).landed).toBeLessThan(75);
+  });
 });

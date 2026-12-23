@@ -99,7 +99,7 @@ A drag turns the view with the next frame: the ordered orbit changes at once and
 
 [`HelmFeel`](../frontend/apps/ocean-lab/src/atlas/helmFeel.ts) draws the ship's answer on the frame of the order, alone or on the shared sea: the blade moves, the hull leans into the turn, setting or furling rocks her once with the sound of canvas, she draws a few metres ahead of the view as she gathers way, and a passing gust heels her and fills the sails. It is presentation only. Speeds, headings, wind readings and every movement rule ignore it.
 
-A short dip through dark covers the change between sea and town. It starts with the tap and lifts on the new scene's second frame. Reduced motion changes at once.
+Going ashore never goes dark. The sea drifts slowly closer while the town is built, the quay fades in over it, and the camera comes down from the height of the yards to the captain's shoulder in about three seconds. Any step, tap or drag hurries it. Going back to the helm takes a short dip through dark, which lifts on the sea's second frame. Reduced motion changes at once, both ways.
 
 ## Phone layout and local feedback
 

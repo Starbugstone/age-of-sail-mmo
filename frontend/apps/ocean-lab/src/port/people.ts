@@ -12,17 +12,26 @@ import { merchants as islandMerchants, type StreetPlan } from './paths';
 import { promenades } from './promenades';
 import { chin, figureRig, stride } from './figureRig';
 import { swatch } from './finish';
-import { stallholders, townsfolk, townsperson } from './townsfolk';
+import { dressOf, townsfolk, townsperson, type Dress } from './townsfolk';
+import type { MarketGood } from './district';
+import type { Faith } from '../atlas/regions';
 
 const figureHeight = 1.85;
 
-function resident(scene: Scene, wool: StandardMaterial, dress: (typeof townsfolk)[number]) {
+function resident(scene: Scene, wool: StandardMaterial, dress: Dress) {
   const rig = figureRig(scene, dress.build);
   const mesh = new Mesh('Velastra • shopkeeper', scene);
   townsperson(dress, rig).applyToMesh(mesh);
   // GPU skinning moves boots and outstretched hands beyond the bind pose. Keep one
   // local envelope for all outfits and let the world matrix handle height and heading.
-  mesh.setBoundingInfo(new BoundingInfo(new Vector3(-0.43, -0.02, -0.45), new Vector3(0.43, figureHeight, 0.56)));
+  // A long hem swings out with the stride, and a load on the head with a bow.
+  const spare = dress.load || dress.skirt ? 0.12 : 0;
+  mesh.setBoundingInfo(
+    new BoundingInfo(
+      new Vector3(-0.43 - spare, -0.02, -0.45 - spare),
+      new Vector3(0.43 + spare, dress.load ? 2.2 : figureHeight, 0.56 + spare),
+    ),
+  );
   mesh.skeleton = rig.skeleton;
   mesh.numBoneInfluencers = 2;
   mesh.material = wool;
@@ -74,8 +83,10 @@ export async function createPeople(
   utcNow?: () => number,
   townId = '',
   streets?: StreetPlan,
-  marketGood?: keyof typeof stallholders,
+  marketGood?: MarketGood,
   pause?: () => Promise<void>,
+  light?: (material: StandardMaterial) => void,
+  faith: Faith = 'latin',
 ) {
   const merchants = streets?.merchants ?? islandMerchants;
   const shade = new StandardMaterial('contact shadow', scene);
@@ -94,6 +105,7 @@ export async function createPeople(
   wool.diffuseTexture = swatch(scene, 'twill');
   wool.specularColor = Color3.Black();
   wool.ambientColor.set(0.62, 0.54, 0.43);
+  light?.(wool);
   const halo = new StandardMaterial('course marker', scene);
   halo.disableLighting = true;
   halo.emissiveColor = Color3.FromHexString('#ffdc83');
@@ -102,7 +114,7 @@ export async function createPeople(
   marker.setEnabled(false);
   const residents: { mesh: Mesh; feet: Mesh }[] = [];
   function addResident(index: number, label: string) {
-    const dress = index === 0 && marketGood ? stallholders[marketGood] : townsfolk[index]!;
+    const dress = dressOf(index, faith, index === 0 ? marketGood : undefined);
     const person = { ...resident(scene, wool, dress), feet: contact.clone(label) };
     shadows.addShadowCaster(person.mesh, false);
     residents.push(person);

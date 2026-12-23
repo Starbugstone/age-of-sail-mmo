@@ -20,7 +20,7 @@ import { steepCover, steepCoverGlsl, terraceTowns } from './steepCover';
 
 // StandardMaterial clamps its lighting sum before applying the pigment. A soft
 // shoulder retains the difference between sunlight on a slope and on a flat.
-const shoulder = `
+export const shoulder = `
   vec3 illumination = 1.77 * diffuseBase / (1.43 + diffuseBase);
   color.rgb = baseColor.rgb * illumination;
 `;
