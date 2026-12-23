@@ -5,18 +5,16 @@ import type { LabelBox } from '../chart';
 
 const utc = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' });
 
-export function huntNotice(area: KrakenWindow | null, now: number) {
-  if (!area || !(now >= area.announcedMs && now < area.endsMs) || !Number.isFinite(new Date(area.endsMs).getTime()))
-    return null;
-  const active = now >= area.startsMs;
-  const minutes = Math.ceil(((active ? area.endsMs : area.startsMs) - now) / 60000);
+export type HuntNotice = NonNullable<ReturnType<typeof huntNotice>>;
+
+export function huntNotice(area: KrakenWindow, now: number) {
+  if (!(now >= area.startsMs && now < area.endsMs) || !Number.isFinite(new Date(area.endsMs).getTime())) return null;
+  const minutes = Math.ceil((area.endsMs - now) / 60000);
   const hours = Math.floor(minutes / 60);
-  const left = [hours && hours + ' h', minutes % 60 && (minutes % 60) + ' min'].filter(Boolean).join(' ');
   return {
     area,
-    active,
-    countdown: active ? left + ' left' : 'in ' + left,
-    hours: utc.format(area.startsMs) + '–' + utc.format(area.endsMs) + ' UTC',
+    countdown: [hours && hours + ' h', minutes % 60 && (minutes % 60) + ' min'].filter(Boolean).join(' ') + ' left',
+    until: 'until ' + utc.format(area.endsMs) + ' UTC',
   };
 }
 

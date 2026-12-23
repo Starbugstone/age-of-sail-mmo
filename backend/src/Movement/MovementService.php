@@ -11,6 +11,7 @@ use App\Duel\AtSea;
 use App\Duel\Duel;
 use App\Economy\CommandKey;
 use App\Faction\SignalRules;
+use App\Kraken\Participant;
 use App\Kraken\SeaEncounter;
 use App\Market\MarketBook;
 use App\Market\OutpostStore;
@@ -688,9 +689,9 @@ final class MovementService
 
         $contacts = isset($row['town_walk']) ? [] : array_slice($fleet, 0, 10);
         $roster = $this->roster($row, $now, $tuning, $nearest);
-        // With nobody to draw or to meet, a poll only keeps the ship sailing. A hunt that is
-        // open or about to open needs the usual pace to notice the ship sailing into it.
-        $hunt = isset($kraken['battle']) || (isset($kraken['window']) && $now + $tuning->quietPollMs >= $kraken['window']['startsMs']);
+        // With nobody to draw or to meet, a poll only keeps the ship sailing. Close to
+        // a hunting ground the usual pace notices the ship sailing into it.
+        $hunt = isset($kraken['battle']) || (isset($kraken['window']) && Participant::gap($kraken['window'], $row['plan']->evaluate($now)) > -$tuning->quietRadiusM);
         $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],

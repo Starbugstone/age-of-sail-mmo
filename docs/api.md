@@ -403,7 +403,8 @@ Use FK constraints, integer units/currency, UTC server timestamps, index active 
 
 A signed-in `POST /api/v1/movement/sync` may include `kraken`. The [typed reader](../frontend/packages/net-sync/src/kraken.ts) accepts these fields.
 
-- `window` contains the name, world `x` and `z`, `radiusM`, `announcedMs`, `startsMs`, `endsMs`, `maxParticipants`, `rewardSilver` and `rewardPerExtraSilver`. Times are server UTC milliseconds. A missing event clears the chart mark.
+- `window` contains the name, world `x` and `z`, `radiusM`, `startsMs`, `endsMs`, `maxParticipants`, `rewardSilver` and `rewardPerExtraSilver`. Times are server UTC milliseconds. It is the hunt the ship is in, or else the nearest Kraken still open to this captain.
+- `others` lists further Kraken in the same form, for the chart. A missing event clears every mark.
 - `waiting: true` means the fight has reached capacity. No combat orders or damage apply while waiting.
 - `battle` contains the window id (`startsMs`), participant `revision`, encounter `cursor`, deadlines, committed `pass`, strength, ships, own hull, kits, ammunition, reload and permitted actions. A terminal snapshot includes the result and `shareMinor` in soldi. A withdrawal notice is sent once. A sunk ship keeps receiving results at normal speed.
 - Active fighters receive `pollMs` and a matching `nextPollMs` of 1000. Use the existing sync loop. Retain the last standing and patrol offer when a combat poll omits them. The patrol deadline still applies.
