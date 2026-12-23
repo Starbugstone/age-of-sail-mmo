@@ -5,6 +5,7 @@ import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { clamp, type Bounds2, type FrameContext, type QualityPreset } from '@aos/contracts';
 
+import { filmGradeGLSL } from './filmGrade';
 import { sprayGLSL, sprayStations } from './spray';
 import { surf, surfCrest, surfSection } from './surf';
 import { spumeGLSL } from './waterShader';
@@ -51,6 +52,7 @@ const fragmentSource = `precision highp float;
 varying vec2 weave; varying vec4 sheet;
 uniform sampler2D foamMap; uniform vec3 airLight; uniform float veil;
 ${spumeGLSL}
+${filmGradeGLSL}
 void main(){
   // Strength, thinning, edge and height of this parcel.
   float whole=sheet.x*sheet.z;
@@ -67,7 +69,7 @@ void main(){
   vec3 lit=spumeLight(airLight.x,airLight.y,airLight.z);
   float fold=.80+.32*smoothstep(.22,.68,.5*fine.b+.3*coarse.b+.2*grain.g)+.10*sheet.w;
   vec3 color=mix(lit*vec3(.58,.80,.82),lit*fold,.45+.55*thick);
-  gl_FragColor=vec4(color,max(cover*(.34+.60*thick),.55*beads)*veil);
+  gl_FragColor=vec4(filmGrade(color),max(cover*(.34+.60*thick),.55*beads)*veil);
 }`;
 
 // Water flung off rock breaks into threads and mist within a second, so nothing here has a hard rim.

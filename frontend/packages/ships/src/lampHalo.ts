@@ -31,6 +31,9 @@ export class CabinGlass extends MaterialPluginBase {
   }
 }
 
+/** The most a halo may reach, as a share of its distance: 35 pixels on a full screen. */
+const NEAR_HALO = '.028';
+
 /** A soft halo at each burning lamp, in one draw. From afar it keeps a few pixels, so a ship still shows at night. */
 export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
   const scene = root.getScene();
@@ -76,8 +79,9 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
         at = sign(uv);
         // Stand clear of the lamp's own frame, on the line of sight.
         eye.xyz *= 1. - .45 / range;
-        eye.xy += uv * (.08 + .00022 * range);
-        haze = exp(-range / 1500.) * mix(.55, 1., smoothstep(20., 160., range));
+        // Beside the ship a halo keeps the size it has on screen, and fades before it fills the view.
+        eye.xy += sign(uv) * min(abs(uv) * (.08 + .00022 * range), vec2(${NEAR_HALO} * range));
+        haze = exp(-range / 1500.) * mix(.55, 1., smoothstep(20., 160., range)) * mix(.3, 1., smoothstep(3., 22., range));
         gl_Position = projection * eye;
       }`,
       fragmentSource: `precision highp float;

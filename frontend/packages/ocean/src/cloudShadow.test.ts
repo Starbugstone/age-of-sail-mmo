@@ -2,10 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { EnvironmentState, SeaStateId } from '@aos/contracts';
 import look from '@shared/data/ocean/cloud-shadow.json';
 import sky from '@shared/data/ocean/sky.json';
-import { CloudDrift, deckPoint } from './cloudDrift';
+import { deckPoint } from './cloudDrift';
 import {
   cloudShade,
-  cloudShadowEdge,
   cloudShadowGLSL,
   CloudShadows,
   cloudShadowStrength,
@@ -13,15 +12,16 @@ import {
   shadowDeckPoint,
   shadowRange,
   shadowReach,
-  shadowTileUV,
+  shadowMapUV,
 } from './cloudShadow';
 import { solarDirection } from './sky';
+import { shadowWindow } from './skyBake';
 import { waterFragment, waterVertex } from './waterShader';
 import { MarineClimate } from './weather';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { preset } from '../tests/preset';
 
-const H = sky.drift.deckHeightM;
+const H = sky.deck.heightM;
 const knots = (kn: number) => kn * 0.514444;
 
 /** Unit direction toward a point `elevationDeg` above the horizon at `bearingDeg` clockwise from north. */
@@ -42,16 +42,8 @@ function shadowOf(d: { x: number; y: number; z: number }, sun: { x: number; y: n
   return { cloud: p, ground: { x: p.x - sun.x * fall, z: p.z - sun.z * fall } };
 }
 
-const P = sky.deck.tilePeriod;
 /** A number as the shaders write it: GLSL has no implicit float from an integer literal. */
 const literal = (x: number) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
-const fract = (x: number) => x - Math.floor(x);
-/** Metres between two places on the repeating shadow tile, the short way round. */
-function onTile(a: { u: number; v: number }, b: { u: number; v: number }) {
-  const wrap = (d: number) => Math.abs(fract(d + 0.5) - 0.5);
-  return Math.hypot(wrap(a.u - b.u), wrap(a.v - b.v)) * P * H;
-}
-
 function weather(seaState: SeaStateId, windKn: number) {
   const env: EnvironmentState = { seaState, timeOfDayHours: 14, wind: { fromRad: 0, speedMs: knots(windKn) } };
   return new MarineClimate(env).weather;
@@ -101,86 +93,13 @@ describe('where a cloud throws its shadow', () => {
     }
   });
 
-  it('lays the deck out flat on the tile: east right, north up, one period across', () => {
-    // The atlas zenith, straight above the ship before any drift, is the middle of the tile.
-    expect(shadowTileUV({ x: 0, z: 0 })).toEqual({ u: 0.5, v: 0.5 });
-    const east = shadowTileUV({ x: 0.5, z: 0 }),
-      north = shadowTileUV({ x: 0, z: 0.5 });
-    expect(east.u).toBeGreaterThan(0.5);
-    expect(east.v).toBe(0.5);
-    expect(north.v).toBeGreaterThan(0.5);
-    expect(north.u).toBe(0.5);
-    // One tile period further on the deck repeats, and so does the tile.
-    for (const p of [
-      { x: 0.3, z: -0.2 },
-      { x: -1.4, z: 0.9 },
-      { x: 2.6, z: 3.1 },
-    ]) {
-      const here = shadowTileUV(p);
-      expect(onTile(here, shadowTileUV({ x: p.x + P, z: p.z - 2 * P }))).toBeLessThan(1e-6);
-      expect(onTile(here, shadowTileUV({ x: p.x + 0.1, z: p.z }))).toBeCloseTo(0.1 * H, 6);
-    }
-  });
-});
-
-describe('shadows under the drifting deck', () => {
-  it('reads the same cloud as the dome in both of its views while the deck drifts', () => {
-    const drift = new CloudDrift();
-    const sun = direction(48, 250);
-    const reach = shadowReach(sun);
-    let fading = 0;
-    for (let t = 0; t <= 900; t += 7.5) {
-      drift.advance(t, 0.9, 14);
-      if (drift.blend > 0 && drift.blend < 1) fading++;
-      const s = drift.shift;
-      const views = [
-        { x: s.x, z: s.y },
-        { x: s.z, z: s.w },
-      ];
-      for (const d of [direction(70, 20), direction(38, 200), direction(52, 305)]) {
-        const { cloud, ground } = shadowOf(d, sun);
-        const above = shadowDeckPoint(ground, 0, reach);
-        const read = views.map((shift) => shadowTileUV({ x: above.x - shift.x, z: above.z - shift.z }));
-        for (const [i, shift] of views.entries()) {
-          // The dome: the view ray's deck point less the drift (deckAt() in sky.ts).
-          const dome = shadowTileUV({ x: cloud.x - shift.x, z: cloud.z - shift.z });
-          // The shadow: the same drift taken from the deck point above the shaded sea.
-          expect(onTile(read[i]!, dome)).toBeLessThan(30);
-        }
-        // The two views differ by whole tiles, so one lookup serves both while the dome fades.
-        expect(onTile(read[0]!, read[1]!)).toBeLessThan(1e-6);
-      }
-    }
-    expect(fading).toBeGreaterThan(0);
-  });
-
-  it('crosses the sea at the speed and heading of the clouds', () => {
-    const drift = new CloudDrift();
-    const reach = shadowReach(direction(60, 180));
-    const fromRad = 0.5,
-      windMs = 8,
-      seconds = 20;
-    drift.advance(0, fromRad, windMs);
-    const before = { ...drift.shift };
-    drift.advance(seconds, fromRad, windMs);
-    const moved = { x: drift.shift.x - before.x, z: drift.shift.y - before.y };
-    expect(Math.hypot(moved.x, moved.z) * H).toBeCloseTo(windMs * sky.drift.speedFactor * seconds, 6);
-    expect(Math.atan2(moved.x, moved.z)).toBeCloseTo(CloudDrift.heading(fromRad) - 2 * Math.PI, 6);
-    // The sea that was shaded by a cloud is shaded by the same cloud after moving with the deck.
-    const ground = { x: 0.6, z: -0.3 };
-    const was = shadowDeckPoint(ground, 0, reach);
-    const now = shadowDeckPoint({ x: ground.x + moved.x, z: ground.z + moved.z }, 0, reach);
-    expect(now.x - drift.shift.x).toBeCloseTo(was.x - before.x, 3);
-    expect(now.z - drift.shift.y).toBeCloseTo(was.z - before.y, 3);
-  });
-
-  it('holds still with the clouds under reduced motion', () => {
-    const drift = new CloudDrift();
-    drift.advance(0, 0, 10);
-    drift.advance(5, 0, 10);
-    const held = { ...drift.shift };
-    drift.advance(60, 0, 10, true);
-    expect(drift.shift).toEqual(held);
+  it('lays the clouds out flat round the ship: east right, north up, past the last shadow', () => {
+    expect(shadowMapUV({ x: 0, z: 0 })).toEqual({ u: 0.5, v: 0.5 });
+    expect(shadowMapUV({ x: 0.5, z: 0 }).u).toBeGreaterThan(0.5);
+    expect(shadowMapUV({ x: 0, z: 0.5 }).v).toBeGreaterThan(0.5);
+    const edge = shadowMapUV({ x: look.range.fadeToDeck, z: -look.range.fadeToDeck });
+    expect(edge.u).toBeLessThan(1);
+    expect(edge.v).toBeGreaterThan(0);
   });
 });
 
@@ -226,22 +145,16 @@ describe('strength of the cloud shadows', () => {
     expect(cloudShadowStrength(-0.2, 0, 0.9)).toBe(0);
   });
 
-  it('shades more of the sea as the cloud cover grows, most under the thickest cloud', () => {
-    const thin = cloudShadowEdge(weather('calm', 6).cloudCover, 0.03);
-    const broken = cloudShadowEdge(weather('breeze', 13).cloudCover, 0.08);
-    expect(broken.from).toBeLessThan(thin.from);
-    for (const edge of [thin, broken, cloudShadowEdge(2, 0.6), cloudShadowEdge(-0.75, 0)]) {
-      expect(edge.to).toBeGreaterThan(edge.from);
-      let last = 0;
-      for (let density = 0; density <= 1; density += 0.02) {
-        const shade = cloudShade(density, edge);
-        expect(shade).toBeGreaterThanOrEqual(last);
-        last = shade;
-      }
+  it('leaves clear sky unshaded and shades fully under a thick cloud', () => {
+    const edge = look.edge;
+    let last = 0;
+    for (let opacity = 0; opacity <= 1; opacity += 0.02) {
+      const shade = cloudShade(opacity, edge);
+      expect(shade).toBeGreaterThanOrEqual(last);
+      last = shade;
     }
-    // Clear sky between the clouds is never shaded, and a thick cloud shades fully.
-    expect(cloudShade(0.2, broken)).toBe(0);
-    expect(cloudShade(0.95, broken)).toBe(1);
+    expect(cloudShade(0, edge)).toBe(0);
+    expect(cloudShade(0.95, edge)).toBe(1);
   });
 
   it('leaves the water round the ship in the sun and fades out before the deck ends', () => {
@@ -274,16 +187,19 @@ describe('strength of the cloud shadows', () => {
   it('publishes one reading a frame for the sea and the land', () => {
     const shadows = new CloudShadows();
     const breeze = weather('breeze', 13);
-    shadows.update(120, -40, noon, 1, breeze.overcast, breeze.cloudCover);
+    shadows.update(120, -40, noon, 1, breeze.overcast);
     expect(shadows.anchor).toEqual({ x: 120, y: -40 });
     expect(shadows.params.z).toBe(1);
     expect(shadows.params.w).toBeCloseTo(1 / H, 12);
     const reach = shadowReach(noon);
     expect([shadows.params.x, shadows.params.y]).toEqual([reach.x, reach.z]);
-    const edge = cloudShadowEdge(breeze.cloudCover, breeze.overcast);
-    expect(shadows.edge).toEqual({ x: edge.from, y: edge.to });
+    expect(shadows.edge).toEqual({ x: look.edge.from, y: look.edge.to });
+    // While the clouds change to another wind the shade fades with them.
+    shadows.fade = 0.25;
+    shadows.update(120, -40, noon, 1, breeze.overcast);
+    expect(shadows.params.z).toBe(0.25);
     // Night: the strength is exactly zero, and every shader skips its lookup.
-    shadows.update(0, 0, noon, 0, breeze.overcast, breeze.cloudCover);
+    shadows.update(0, 0, noon, 0, breeze.overcast);
     expect(shadows.params.z).toBe(0);
   });
 });
@@ -293,10 +209,8 @@ describe('cloud shadows in the water shader', () => {
 
   it('uses the measured deck, one lookup of the tile and the shades from the data', () => {
     expect(cloudShadowGLSL).toContain(`const float shadowDeckCurve=${sky.deck.curve};`);
-    expect(count(cloudShadowGLSL, `textureLod(cloudShadowMap,(deck-shift)/${P}+.5,0.).r`)).toBe(1);
+    expect(count(cloudShadowGLSL, `textureLod(cloudShadowMap,(deck-shift)/${literal(shadowWindow)}+.5,0.).r`)).toBe(1);
     expect(count(cloudShadowGLSL, 'texture')).toBe(1);
-    expect(look.tile.size).toBeGreaterThanOrEqual(32);
-    expect(look.tile.softM).toBeGreaterThan(0);
     expect(waterFragment).toContain(`sunVisible*=1.-${look.sea.direct}*cloudDim;`);
     expect(waterFragment).toContain(`deep*=mix(vec3(1.),vec3(${look.sea.body.join(',')}),cloudDim);`);
     expect(waterFragment).toContain(`reflected*=1.-${look.sea.sky}*cloudDim;`);
@@ -325,7 +239,6 @@ describe('cloud shadows in the water shader', () => {
   });
 
   it('keeps the reflected clouds in a shadow and takes only the sunlight', () => {
-    expect(waterFragment).toContain('vec3 reflected=waterSky(mirror,hazeColor,skyOpen,dist);');
-    expect(waterFragment).toMatch(/float skyOpen=sunVisible;/);
+    expect(waterFragment).toContain('vec3 reflected=waterSky(mirror,dist);');
   });
 });

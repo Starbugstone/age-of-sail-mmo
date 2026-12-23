@@ -25,24 +25,15 @@ function smooth(from: number, to: number, x: number): number {
 
 /**
  * The painted sky for an observed cloud fraction and rain amount (docs/weather-service.md#sky-on-the-client).
- * `cloudCover` is the shader's cover parameter, measured so the deck covers the observed fraction of the
- * sky overhead. A near-full sky and rain close the grey deck (`overcast`); rain also falls (`precipitation`).
+ * `cloudCover` is the share of the sky under cloud. A near-full sky and rain close the grey deck
+ * (`overcast`); rain also falls (`precipitation`).
  */
 export function observedSky(observation: SkyObservation): SkyState {
-  const { coverCurve, overcast, rain } = sky.observed;
+  const { overcast, rain } = sky.observed;
   const cloud = clamp(observation.cloud, 0, 1);
-  let cover = coverCurve[0]![1]!;
-  for (let i = 1; i < coverCurve.length; i++) {
-    const [f0, c0] = coverCurve[i - 1] as [number, number];
-    const [f1, c1] = coverCurve[i] as [number, number];
-    if (cloud <= f1) {
-      cover = c0 + ((c1 - c0) * (cloud - f0)) / (f1 - f0);
-      break;
-    }
-  }
   const wet = smooth(rain.fromMm, rain.fullMm, Math.max(0, observation.rainMm));
   return {
-    cloudCover: cover,
+    cloudCover: cloud,
     overcast: Math.min(
       0.96,
       overcast.max * smooth(overcast.fromCloud, overcast.toCloud, cloud) + rain.overcast * wet * cloud,
@@ -156,6 +147,10 @@ export class MarineClimate {
    * exponentially, so readings every few seconds or minutes make one continuous change. Until the
    * first reading the sky follows the sea-state preset; a lost reading eases back to that preset.
    */
+  /** True while the sky follows a weather reading rather than the sea-state preset. */
+  get observed(): boolean {
+    return this.skyTarget !== undefined;
+  }
   private observe(env: EnvironmentState, immediate: boolean): void {
     const next = env.sky;
     if (next?.cloud === this.skyObservation?.cloud && next?.rainMm === this.skyObservation?.rainMm) return;
