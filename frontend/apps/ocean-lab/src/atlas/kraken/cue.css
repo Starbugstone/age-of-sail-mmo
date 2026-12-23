@@ -1,0 +1,24 @@
+.strike-cue {
+  position: fixed;
+  left: 0;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 11px 6px 7px;
+  font: 650 14px/1 var(--m-sans);
+  color: var(--m-title);
+  background: var(--m-wax-face);
+  border: 1px solid var(--m-brass);
+  border-radius: 999px;
+  pointer-events: none;
+  user-select: none;
+}
+.strike-cue[hidden] {
+  display: none;
+}
+.strike-cue svg {
+  width: 20px;
+  height: 20px;
+  fill: currentColor;
+}

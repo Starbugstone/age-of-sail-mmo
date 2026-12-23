@@ -98,7 +98,7 @@ Group contracts let players help one another even if they log in at different ti
 
 [**Fight the Kraken**](armament.md#fight-the-kraken) gives one practice brig a fixed hunting ground. Its 720 m radius is measured from the first breach. A living ship escapes by crossing the boundary under sail, oars or its remaining momentum. Closing the tab discards the exercise. The [sighting](provenance/kraken.md) is a separate animation viewer.
 
-The encounter runs at the sailing model’s 30 Hz step. Each pass plays a 28-second action at a seeded pace. The first is a slam. A grab and a diving surge follow, then the sequence repeats. A new breach takes a single lead on the ship’s current course while the creature is submerged. The threatened area stays fixed after that. The warning changes from danger to clear as the brig moves. Below or at half strength the Kraken moves faster, adds four damage and shortens each warning by two seconds.
+The encounter runs at the sailing model’s 30 Hz step. Each pass plays a 28-second action at a seeded pace. The first is a slam. A grab and a diving surge follow, then the sequence repeats. A new breach takes a single lead on the ship’s current course while the creature is submerged. The threatened area stays fixed after that. Broken water marks its edge. The renderer leads the arm to the hull on a hit and into open water on a miss, without changing either result. The warning changes from danger to clear as the brig moves. Below or at half strength the Kraken moves faster, adds four damage and shortens each warning by two seconds.
 
 | Attack | Initial warning | Damage before bracing | Threat |
 | --- | ---: | ---: | --- |

@@ -1,18 +1,19 @@
 import type { Skeleton } from '@babylonjs/core/Bones/skeleton';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import { releaseTime, type Stage } from './action';
+import type { Stage } from './action';
+import { letGoAt } from './reach';
 
 export const WRIST = [21, 19, 17, 15, 13, 11, 9] as const;
 export const WATER_HZ = 8;
 const steps = 2.5 * WATER_HZ;
 export const MAX_SHEDS = steps * WRIST.length;
 
-/** Unlike the slap, the hook can come free at any instant. Sample only the
- * actual recovery in the unrotated lair, up to 2.5 seconds. Work one
+/** Unlike the slap, the arm can come off the hull at any instant. Sample only
+ * the actual recovery in the frame of the breach, up to 2.5 seconds. Work one
  * interval ahead for interpolated crossings, including after a seek. The
  * caller poses the live frame after these samples. */
-export function createRecovery(skeleton: Skeleton, root: TransformNode, act: (s: Stage) => void) {
+export function createRecovery(skeleton: Skeleton, lair: TransformNode, act: (s: Stage) => void) {
   const chain = WRIST.map((i) =>
     skeleton.bones.find((b) => b.name === 'Hunter.L.' + i.toString().padStart(2, '0'))!.getTransformNode()!,
   );
@@ -29,7 +30,7 @@ export function createRecovery(skeleton: Skeleton, root: TransformNode, act: (s:
     exit: number | undefined,
     frame = 0;
   return (stage: Stage) => {
-    const release = releaseTime(stage);
+    const release = letGoAt(stage);
     if (release === undefined) return;
     // A win moves the body clock to the dive. Keep airborne water on the
     // uninterrupted clock of the arm that threw it.
@@ -42,13 +43,14 @@ export function createRecovery(skeleton: Skeleton, root: TransformNode, act: (s:
       exit = stage.exitFrom;
       frame = 0;
       sites.length = spans.length = 0;
-      wet.fill(false);
+      // The arm was under the splash or the pull until now.
+      wet.fill(true);
       for (const crossing of crossings) crossing.time = Infinity;
       wake.revision++;
     }
     const limit = Math.min(steps, Math.floor(age * WATER_HZ) + 1);
     if (frame > limit) return wake;
-    root.computeWorldMatrix(true).invertToRef(inverse);
+    lair.computeWorldMatrix(true).invertToRef(inverse);
     for (; frame <= limit; frame++) {
       const t = start + frame / WATER_HZ;
       const leaving = exit !== undefined && t >= exit ? exit : undefined;
@@ -58,6 +60,7 @@ export function createRecovery(skeleton: Skeleton, root: TransformNode, act: (s:
         second: leaving === undefined ? t : stage.second - stage.exitAge + exitAge,
         exitFrom: leaving,
         exitAge,
+        beaten: stage.beaten === undefined || leaving === undefined ? undefined : exitAge,
       });
       chain[0]!.computeWorldMatrix(true);
       for (let j = 0; j < chain.length; j++)

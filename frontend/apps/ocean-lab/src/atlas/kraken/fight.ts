@@ -15,7 +15,9 @@ import { recoil } from '../../battleStaging';
 import { createShot } from '../gunnery/broadside';
 import { battery } from '../gunnery/drill';
 import { Battle, type Order } from './battle';
+import { createCue } from './cue';
 import { hullPull, type HullPull } from './grip';
+import type { Deck } from './reach';
 
 /** Track the fight in a moving shot. The heading of the camera never affects aim.
  * Ease the focus onto a new bearing during the Kraken's underwater turn. */
@@ -42,7 +44,7 @@ export function createFight(
 
 type FightStage = Pick<
   Battle,
-  'anchor' | 'staging' | 'time' | 'salvo' | 'hold' | 'wear' | 'lastHit' | 'lastBlow' | 'outcome' | 'aftermath'
+  'anchor' | 'staging' | 'time' | 'salvo' | 'hold' | 'wear' | 'lastHit' | 'lastBlow' | 'blow' | 'outcome' | 'aftermath'
 >;
 
 /** Practice and the shared sea stage the same shots, rig and ship response. */
@@ -62,7 +64,11 @@ export function createFightView(
   // Keep the focus in world space so an origin shift cannot turn the camera.
   let fx = battle.anchor.x,
     fz = battle.anchor.z;
+  let deck: Deck | undefined;
+  const cue = createCue(scene);
   return {
+    /** The hull as last drawn. The arm lies over this rail, wherever it rides. */
+    deck: () => deck,
     pull(): HullPull {
       if (!battle.hold || rig.reducedMotion) return;
       return hullPull(battle.hold, battle.time, battle.anchor, ship.spec, origin);
@@ -127,20 +133,29 @@ export function createFightView(
       const lift = short ? -6 : 3.1 - portrait * 4.5;
       rig.focus.set(pos.x + x * offset, lift + heave * 0.14, pos.z + z * offset);
       camera.target.copyFrom(rig.focus);
+      const { threat, kind } = battle.staging();
+      cue?.update(camera, threat, kind, origin);
     },
     pose(pose: ShipPose, pull: HullPull): ShipPose {
       const first = battle.salvo[0];
       const roll = first
         ? recoil(battle.time - first.fired, ((first.side === 'starboard' ? -1 : 1) * battle.salvo.length) / 6)
         : 0;
-      const heel = rig.reducedMotion ? 0 : roll + recoil(battle.time - battle.lastBlow, 2);
+      // She is thrown over away from the blow, then rolls back through it.
+      const { blow } = battle;
+      const age = battle.time - battle.lastBlow;
+      const kick = rig.reducedMotion || !blow ? 0 : recoil(age, 2.1 * blow.strength * (battle.hold ? 0.5 : 1));
+      const heel = rig.reducedMotion ? 0 : roll - kick * (blow?.side ?? 0);
+      const toss = 0.45 * kick * (blow?.fore ?? 0);
       const sink = battle.outcome === 'sunk' ? clamp(battle.aftermath / 5, 0, 1) : 0;
-      return {
+      const drawn = {
         ...pose,
         rollRad: pose.rollRad + heel - 0.1 * battle.wear - sink * 0.61 + (pull?.roll ?? 0),
         heaveM: pose.heaveM - 0.54 * battle.wear - 18 * sink * sink + (pull?.heave ?? 0),
-        pitchRad: pose.pitchRad + sink * 0.45 + (pull?.pitch ?? 0),
+        pitchRad: pose.pitchRad + toss + sink * 0.45 + (pull?.pitch ?? 0),
       };
+      deck = drawn;
+      return drawn;
     },
     update(ctx: FrameContext) {
       if (battle.lastHit > heard) {
@@ -151,6 +166,7 @@ export function createFightView(
       for (const shot of shots) shot.update(frame, low);
     },
     dispose() {
+      cue?.dispose();
       for (const shot of shots) shot.dispose();
     },
   };

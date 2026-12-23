@@ -3,7 +3,9 @@ import { FIXED_STEP_SEC, VOYAGE_SCALE } from '@aos/sailing-model';
 import tuning from '@shared/data/pve/kraken.json';
 import gunnery from '@shared/data/pve/gunnery.json';
 import { battery, degrees, discharge, gunState, lay, magazine, type Ball, type Side } from '../gunnery/drill';
+import { StrikeAim } from './aim';
 import { CYCLE_SEC, IMPACT_SEC, PLUNGE_SEC, fromRig, lair, type Breach } from './choreography';
+import { flinch, jolt } from './poise';
 
 export type Attack = keyof typeof tuning.attacks;
 export type Outcome = 'victory' | 'sunk' | 'escaped';
@@ -37,6 +39,12 @@ interface Pass {
   hold?: Hold;
 }
 
+/** The committed water, the same as Attack::breach on the server. A hit then
+ * leads the arm on to the hull. The dive sends a surge out from the mantle. */
+export function strikePoint(anchor: Breach, kind: Attack): Vec2 {
+  return kind === 'dive' ? { x: anchor.x, z: anchor.z } : fromRig(anchor, tuning.choreography.wrist);
+}
+
 function pass(anchor: Breach, kind: Attack, starts: number, speed: number, furious: boolean): Pass {
   const strike = starts + (kind === 'dive' ? PLUNGE_SEC : IMPACT_SEC) / speed;
   return {
@@ -47,11 +55,29 @@ function pass(anchor: Breach, kind: Attack, starts: number, speed: number, furio
     furious,
     strike,
     warn: strike - tuning.attacks[kind].warningSec + (furious ? tuning.fury.shorterWarningSec : 0),
-    // The exported hunter's wrist hits beside the hull. The dive sends a radial surge from the mantle.
-    target: kind === 'dive' ? anchor : fromRig(anchor, tuning.choreography.wrist),
+    target: strikePoint(anchor, kind),
     resolved: false,
     broken: false,
   };
+}
+
+export interface Threat extends Vec2 {
+  radiusM: number;
+  age: number;
+  left: number;
+  warningSec: number;
+}
+
+/** Which way the ship is knocked, in hull axes: starboard +1, bow +1. */
+export interface Blow {
+  side: number;
+  fore: number;
+  strength: number;
+}
+
+export function blowFrom(ship: { pos: Vec2; headingRad: number }, from: Vec2, braced: boolean): Blow {
+  const a = bearing(ship.pos, from) - ship.headingRad;
+  return { side: Math.sin(a), fore: Math.cos(a), strength: braced ? 0.4 : 1 };
 }
 
 /** Pure 30 Hz encounter. The renderer follows this clock and never reports hits.
@@ -79,6 +105,8 @@ export class Battle {
   private _salvo: Ball[] = [];
   lastHit = -Infinity;
   lastBlow = -Infinity;
+  blow?: Blow;
+  private aim = new StrikeAim();
 
   constructor(initial: ShipMotionState, seed = tuning.seed) {
     this.ship = initial;
@@ -86,6 +114,7 @@ export class Battle {
     const opening = lair(initial);
     this.centre = { x: opening.x, z: opening.z };
     this.course = pass(opening, 'slam', 0, 1, false);
+    this.follow(0);
   }
   get time() {
     return this.tick * FIXED_STEP_SEC;
@@ -130,6 +159,28 @@ export class Battle {
     return (this.time - this.course.starts) * this.course.speed;
   }
 
+  private follow(dt: number) {
+    const { anchor, target, kind, strike, broken } = this.course;
+    this.aim.step(
+      dt,
+      { anchor, target, kind, left: strike - this.time, harmless: broken, held: this.gripped },
+      this.ship,
+    );
+  }
+
+  /** The committed water, from the warning until just after the blow. */
+  private threat(): Threat | undefined {
+    const { target, kind, strike, warn, broken } = this.course;
+    if (broken || this.outcome || this.time < warn || this.time > strike + 0.7) return;
+    return {
+      ...target,
+      radiusM: tuning.attacks[kind].radiusM,
+      age: this.time - warn,
+      left: strike - this.time,
+      warningSec: strike - warn,
+    };
+  }
+
   staging() {
     // When the ship breaks contact or wins, go directly into the authored dive.
     // Keep an already-submerged creature below the surface.
@@ -153,18 +204,19 @@ export class Battle {
       holdFrom: this.hold ? (this.hold.start - this.course.starts) * this.course.speed : undefined,
       holdUntil: this.hold ? (this.hold.until - this.course.starts) * this.course.speed : undefined,
       recoil: this.recoil(),
+      flinch: this.landed ? flinch(this.time - this.salvo[0]!.arrives, this.time - this.lastHit) : 0,
+      beaten: withdraw && last >= 1.6 && this.outcome === 'victory' ? this.aftermath : undefined,
       waterSec: withdraw ? (last < 1.6 ? CYCLE_SEC + 10 : 20.82 + this.aftermath) : this.second,
+      aim: this.aim.read(),
+      threat: this.threat(),
     };
   }
   // Sum the individual impulses. A later round must not reset an earlier
   // round's reaction halfway through its movement.
   private recoil() {
-    if (this.time - this.lastHit >= 1.8) return 0;
+    if (this.time - this.lastHit >= 2.1) return 0;
     let recoil = 0;
-    for (let i = 0; i < this.landed; i++) {
-      const age = this.time - this.salvo[i]!.arrives;
-      if (age >= 0 && age < 1.8) recoil += Math.sin(age * 4.8) * (1 - age / 1.8) ** 2;
-    }
+    for (let i = 0; i < this.landed; i++) recoil += jolt(this.time - this.salvo[i]!.arrives);
     return Math.tanh(recoil * 0.88);
   }
   private random(salt: number) {
@@ -230,7 +282,18 @@ export class Battle {
     );
   }
   private get canBrace() {
-    return this.warning && !this.course.broken && !this.repairing && !this.incoming && this.time >= this.braceReady;
+    // Too early and the crew let go before the blow lands.
+    return (
+      this.warning &&
+      !this.course.broken &&
+      !this.repairing &&
+      !this.incoming &&
+      this.time >= this.braceReady &&
+      this.braceWait <= 0
+    );
+  }
+  private get braceWait() {
+    return this.course.strike - this.time - (tuning.ship.braceSec - FIXED_STEP_SEC);
   }
   order(order: Order) {
     if (this.outcome) return false;
@@ -296,6 +359,7 @@ export class Battle {
     const loss = this.bracing ? Math.ceil(damage / 4) : damage;
     this.hull = Math.max(0, this.hull - loss);
     this.lastBlow = this.time;
+    this.blow = blowFrom(this.ship, attack.anchor, this.bracing);
     if (attack.kind === 'grab' && !this.bracing && this.hull > 0) {
       attack.hold = {
         position: { ...this.ship.pos },
@@ -325,6 +389,12 @@ export class Battle {
   /** Resolve flight, crossing, then incoming blows. A finishing shot or the
    * escape of a living ship on the same tick beats a last incoming hit. */
   step(before: ShipMotionState, next: ShipMotionState): ShipMotionState {
+    const over = this.outcome;
+    const after = this.advance(before, next);
+    if (!over) this.follow(FIXED_STEP_SEC);
+    return after;
+  }
+  private advance(before: ShipMotionState, next: ShipMotionState): ShipMotionState {
     this.tick++;
     if (this.outcome) {
       // Keep the result at the crossing. In the background the helm is
@@ -382,6 +452,7 @@ export class Battle {
       impactSec: this.warning ? course.strike - this.time : 0,
       brace: secondsLeft(this.braceUntil, this.time),
       canBrace: this.canBrace,
+      braceIn: this.warning ? Math.max(0, Math.ceil(this.braceWait)) : 0,
       repair: secondsLeft(this.repairUntil, this.time),
       canRepair: this.canRepair,
       grip: secondsLeft(this.gripUntil, this.time),
