@@ -1,3 +1,5 @@
+import { newId } from '@aos/net-sync';
+import { apiRequest } from '../apiRequest';
 import { distance } from './geography';
 import type { Board } from './markets';
 import { readLook, type CaptainLook } from '../port/appearance';
@@ -24,37 +26,30 @@ export function dockingAdvice(ship: Reading, range = ship.range, place = 'the qu
   return '';
 }
 
-const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
-async function call(path: string, method: string, data?: unknown) {
-  const res = await fetch(api + path, {
-    method,
-    headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-    cache: 'no-store',
-    signal: AbortSignal.timeout(20000),
-    body: data ? JSON.stringify(data) : undefined,
-  }).catch((error: unknown) => {
+type Reply = {
+  error?: { message: string };
+  look?: CaptainLook | null;
+  captain?: { look: CaptainLook } | null;
+  anchored?: boolean;
+  news?: string;
+  departure?: { port: string; observedAt: number };
+  bookChange?: string;
+  serverTimeMs?: number;
+  board?: Board;
+  receipt?: { appliedAtMs: number; readyMs: number | null; units: number };
+  epoch?: number;
+  port?: string;
+};
+async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown) {
+  const { ok, body } = await apiRequest(path, { method, body: data, timeoutMs: 20_000 }).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === 'TimeoutError')
       throw Error('No response from the harbour. Try again.');
     throw error;
   });
-  if (res.status === 401) window.dispatchEvent(new Event('aos:unauthorized'));
-  const result = (await res.json()) as {
-    error?: { message: string };
-    look?: CaptainLook | null;
-    captain?: { look: CaptainLook } | null;
-    anchored?: boolean;
-    news?: string;
-    departure?: { port: string; observedAt: number };
-    bookChange?: string;
-    serverTimeMs?: number;
-    board?: Board;
-    receipt?: { appliedAtMs: number; readyMs: number | null; units: number };
-    epoch?: number;
-    port?: string;
-  };
-  if (!res.ok) throw Error(result.error?.message ?? 'Service unavailable. Try again.');
-  passNews(result);
-  return result;
+  const reply = (body ?? {}) as Reply;
+  if (!ok || !body) throw Error(reply.error?.message ?? 'Service unavailable. Try again.');
+  passNews(reply);
+  return reply;
 }
 export async function dock(port: string, epoch: number) {
   const result = await call('movement/dock/' + port, 'POST', { epoch });
@@ -81,12 +76,9 @@ export async function orderAnchor(down: boolean, epoch: number) {
   return reply.serverTimeMs;
 }
 export async function fishingOrder(port: string, epoch: number, cast: boolean) {
-  const commandId = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join(
-    '',
-  );
   const { receipt, board } = await call('markets/' + port, 'POST', {
     epoch,
-    commandId,
+    commandId: newId(),
     side: cast ? 'cast' : 'haul',
     commodity: 'fresh-fish',
     units: 1,

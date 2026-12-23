@@ -599,7 +599,6 @@ describe('tuna boil motion', () => {
       expect(states.has(PLUNGE)).toBe(true);
       expect(states.has(REST)).toBe(true);
     },
-    20_000,
   );
 
   it('rests a bird on the water it sits on and drops a fish back under at the end of its break', () => {

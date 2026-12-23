@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Movement;
 
+use App\World\SharedData;
+
 /**
  * @phpstan-type Plot array{x:int,z:int,width:int,depth:int,use?:string}
  * @phpstan-type Canal array{x:int,width:int,bridges:list<array{int,int}>}
@@ -22,12 +24,12 @@ final readonly class TownDistrict
     public static function forPort(string $sharedDataDir, string $port): self
     {
         /** @var array{plans:list<Pattern>,ports:array<string,Options>,defaultPlans:non-empty-list<string>} $catalogue */
-        $catalogue = json_decode((string) file_get_contents($sharedDataDir.'/captain/districts.json'), true, 8, JSON_THROW_ON_ERROR);
+        $catalogue = SharedData::json($sharedDataDir.'/captain/districts.json');
         $rotation = $catalogue['defaultPlans'];
         $options = $catalogue['ports'][$port] ?? [];
         if (isset($options['profile'])) {
             /** @var Options $options */
-            $options = json_decode((string) file_get_contents($sharedDataDir.'/captain/ports/'.$options['profile'].'.json'), true, 8, JSON_THROW_ON_ERROR);
+            $options = SharedData::json($sharedDataDir.'/captain/ports/'.$options['profile'].'.json');
         }
         $seed = $options['seed'] ?? (int) substr($port, 3);
         $name = $options['plan'] ?? $rotation[$seed % count($rotation)];

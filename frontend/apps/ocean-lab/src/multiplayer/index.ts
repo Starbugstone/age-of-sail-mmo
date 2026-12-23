@@ -41,6 +41,7 @@ import {
   type VoyageReport,
   type VoyageSails,
   type VoyageSource,
+  newId,
 } from '@aos/net-sync';
 import { connectionBadge, reconcilesOwner } from './connection';
 import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
@@ -155,12 +156,6 @@ export interface MultiplayerSession {
   dispose(): void;
 }
 
-/** randomUUID needs a secure context; a phone on the LAN opens the lab over plain http. */
-function newJoinId(): string {
-  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
-}
-
 export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const client = new SyncClient(
     {
@@ -172,7 +167,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       clearTimer: (handle) => window.clearTimeout(handle as number),
     },
     // One identity per tab, reused for every join so a retried join replays its epoch.
-    { joinId: newJoinId() },
+    { joinId: newId() },
   );
   const roster = new Roster();
   const fleet = new RemoteFleet(host);

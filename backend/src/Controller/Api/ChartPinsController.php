@@ -4,9 +4,6 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Captain\CaptainRefusal;
-use App\Captain\CaptainStore;
-use App\Chart\ChartPinRefusal;
 use App\Chart\ChartPins;
 use App\Entity\User;
 use App\Http\ApiError;
@@ -29,7 +26,6 @@ final class ChartPinsController
 {
     public function __construct(
         private readonly ChartPins $pins,
-        private readonly CaptainStore $captains,
         private readonly CaptainPin $pin,
         private readonly RateLimits $limits,
     ) {
@@ -40,9 +36,9 @@ final class ChartPinsController
     {
         $userId = self::id($user);
         $this->limits->captainRead($userId);
-        $captainId = $this->captain($request, $userId);
+        $captainId = $this->pin->required($request, $userId);
 
-        return $captainId instanceof JsonResponse ? $captainId : $this->answer($captainId);
+        return $this->answer($captainId);
     }
 
     /** `{"x": 1200, "z": -5300, "icon": "warning", "good": null, "port": null, "note": "Shoals"}`. */
@@ -59,16 +55,9 @@ final class ChartPinsController
         if (!\is_array($body) || array_is_list($body)) {
             return ApiError::response('invalid_input', 'Check the highlighted fields.', 422, ['body' => 'Send a JSON object.']);
         }
-        $captainId = $this->captain($request, $userId);
-        if ($captainId instanceof JsonResponse) {
-            return $captainId;
-        }
-        try {
-            /** @var array<string, mixed> $body */
-            $this->pins->put($captainId, $key, $body);
-        } catch (ChartPinRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
-        }
+        $captainId = $this->pin->required($request, $userId);
+        /** @var array<string, mixed> $body */
+        $this->pins->put($captainId, $key, $body);
 
         return $this->answer($captainId);
     }
@@ -78,10 +67,7 @@ final class ChartPinsController
     {
         $userId = self::id($user);
         $this->limits->chartPins($userId);
-        $captainId = $this->captain($request, $userId);
-        if ($captainId instanceof JsonResponse) {
-            return $captainId;
-        }
+        $captainId = $this->pin->required($request, $userId);
         $this->pins->remove($captainId, $key);
 
         return $this->answer($captainId);
@@ -90,17 +76,6 @@ final class ChartPinsController
     private function answer(int $captainId): JsonResponse
     {
         return new JsonResponse(['pins' => $this->pins->list($captainId), 'limit' => $this->pins->limit()], headers: ['Cache-Control' => 'private, no-store']);
-    }
-
-    private function captain(Request $request, int $userId): int|JsonResponse
-    {
-        try {
-            $id = $this->pin->fromRequest($request, $userId) ?? $this->captains->activeId($userId);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
-        }
-
-        return $id ?? ApiError::response('no_captain', 'Commission a captain first.', 409);
     }
 
     private static function id(User $user): int

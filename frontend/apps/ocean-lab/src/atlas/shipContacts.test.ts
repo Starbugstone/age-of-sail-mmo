@@ -411,7 +411,6 @@ describe('merchant lookouts', () => {
       expect(opacity).toBe(1);
       expect(step).toBeLessThan(15 / hz);
     },
-    20_000,
   );
 
   it('gives way early to a stopped ship, keeps a safe side and rejoins the timed lane', () => {

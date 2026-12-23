@@ -605,9 +605,8 @@ function dismissAway() {
 }
 /**
  * Market moves (docs/economy.md#market-moves), for a signed-in captain only: read when the game
- * opens (with the "while you were away" summary) and about once a minute while the tab is
- * visible. Never on the movement poll. Moves already in the feed when it was first read belong to
- * the summary; later ones in carried or watched goods become notices at sea.
+ * opens (with the "while you were away" summary) and again when the player opens the moves, never on
+ * a timer: the server keeps other captains' moves to the book, so the list it sends is empty.
  */
 const feed = shallowRef<MovesAnswer | null>(null);
 const feedError = ref('');
@@ -621,8 +620,7 @@ const pending = computed(() =>
 );
 const notice = computed(() => pending.value[0]);
 const FEED_MS = 60_000;
-let feedTimer = 0,
-  lastFeed = 0;
+let lastFeed = 0;
 async function refreshMoves() {
   if (!services) return;
   const first = noticeAfter.value === null;
@@ -640,9 +638,9 @@ async function refreshMoves() {
     feedError.value = e instanceof Error ? e.message : 'Market moves unavailable.';
   }
 }
-function visibleAgain() {
-  if (!document.hidden && Date.now() - lastFeed >= FEED_MS) void refreshMoves();
-}
+watch(movesOpen, (open) => {
+  if (open && Date.now() - lastFeed >= FEED_MS) void refreshMoves();
+});
 function seen(throughId: number) {
   void markSeen(throughId).catch(() => undefined);
 }
@@ -708,10 +706,6 @@ onMounted(async () => {
     void refreshMoves();
     // Without it the chart only says that a place takes provisions.
     void outpostBook.load().catch(() => undefined);
-    feedTimer = window.setInterval(() => {
-      if (!document.hidden) void refreshMoves();
-    }, FEED_MS);
-    document.addEventListener('visibilitychange', visibleAgain);
   }
   if (strip.value) {
     stripSize = new ResizeObserver(() => (stripHeight.value = strip.value?.offsetHeight ?? 0));
@@ -777,9 +771,7 @@ watchEffect(
 onBeforeUnmount(() => {
   phone.removeEventListener('change', resizeHud);
   window.removeEventListener('keydown', key);
-  clearInterval(feedTimer);
   clearTimeout(hintTimer);
-  document.removeEventListener('visibilitychange', visibleAgain);
   stripSize?.disconnect();
   game?.dispose();
 });

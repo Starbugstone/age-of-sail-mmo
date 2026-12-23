@@ -82,8 +82,10 @@ final class CaptainLogTest extends WebCase
     /** @return list<string> what a poll adds when the page asks the server's lookout to report */
     private function look(): array
     {
-        $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'look' => true]);
+        // As the game polls: the answer comes in parts, and the news travels beside them.
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'have' => '', 'look' => true]);
         self::assertResponseIsSuccessful();
+        self::assertArrayHasKey('parts', $this->json());
 
         return $this->news();
     }

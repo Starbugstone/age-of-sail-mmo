@@ -4,16 +4,12 @@ declare(strict_types=1);
 
 namespace App\Controller\Api;
 
-use App\Captain\CaptainRefusal;
-use App\Captain\CaptainStore;
 use App\Economy\InvalidInput;
 use App\Entity\User;
-use App\Http\ApiError;
 use App\Http\CaptainPin;
 use App\Http\JsonBody;
 use App\Http\RateLimits;
 use App\Market\MarketMoves;
-use App\Market\MarketRefusal;
 use Psr\Clock\ClockInterface;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
@@ -31,7 +27,6 @@ final class MarketMovesController
 {
     public function __construct(
         private readonly MarketMoves $moves,
-        private readonly CaptainStore $captains,
         private readonly CaptainPin $pin,
         private readonly RateLimits $limits,
         private readonly ClockInterface $clock,
@@ -43,11 +38,7 @@ final class MarketMovesController
     {
         $userId = $this->userId($user);
         $this->limits->marketMoves($userId);
-        try {
-            $captainId = $this->pin->fromRequest($request, $userId) ?? $this->captains->activeId($userId);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
-        }
+        $captainId = $this->pin->current($request, $userId);
         $mine = null;
         if (null !== $captainId) {
             $mine = $this->moves->mine($captainId);
@@ -82,15 +73,8 @@ final class MarketMovesController
             throw InvalidInput::field('goods', 'Send a list of commodity ids.');
         }
         /** @var list<string> $goods */
-        $captainId = $this->captain($request, $userId);
-        if ($captainId instanceof JsonResponse) {
-            return $captainId;
-        }
-        try {
-            $this->moves->watch($captainId, $goods);
-        } catch (MarketRefusal $e) {
-            return ApiError::response($e->reason, $e->getMessage(), $e->getCode());
-        }
+        $captainId = $this->pin->required($request, $userId);
+        $this->moves->watch($captainId, $goods);
 
         return new JsonResponse(['mine' => $this->moves->mine($captainId)], headers: ['Cache-Control' => 'private, no-store']);
     }
@@ -105,10 +89,7 @@ final class MarketMovesController
         if (!\is_int($through) || $through < 1) {
             throw InvalidInput::field('throughId', 'Send the id of the newest entry shown.');
         }
-        $captainId = $this->captain($request, $userId);
-        if ($captainId instanceof JsonResponse) {
-            return $captainId;
-        }
+        $captainId = $this->pin->required($request, $userId);
         $this->moves->markSeen($captainId, $through);
 
         return new JsonResponse(['seenId' => $this->moves->mine($captainId)['seenId']], headers: ['Cache-Control' => 'private, no-store']);
@@ -117,16 +98,5 @@ final class MarketMovesController
     private function userId(User $user): int
     {
         return $user->getId() ?? throw new \LogicException('Only stored accounts read the feed.');
-    }
-
-    private function captain(Request $request, int $userId): int|JsonResponse
-    {
-        try {
-            $id = $this->pin->fromRequest($request, $userId) ?? $this->captains->activeId($userId);
-        } catch (CaptainRefusal $e) {
-            return ApiError::response($e->codeName, $e->getMessage(), 409);
-        }
-
-        return $id ?? ApiError::response('no_captain', 'Commission a captain first.', 409);
     }
 }

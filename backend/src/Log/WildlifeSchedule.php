@@ -6,6 +6,7 @@ namespace App\Log;
 
 use App\Market\RegionalEvents;
 use App\Movement\MovementData;
+use App\World\SharedData;
 
 /**
  * The shared wildlife schedule, so the log can confirm a sighting from the ship's own position.
@@ -242,6 +243,6 @@ final class WildlifeSchedule
     /** @return array<string,mixed> */
     private function read(string $file): array
     {
-        return json_decode((string) file_get_contents($this->sharedDataDir.'/'.$file), true, 32, \JSON_THROW_ON_ERROR);
+        return SharedData::json($this->sharedDataDir.'/'.$file);
     }
 }

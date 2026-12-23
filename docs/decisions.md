@@ -18,6 +18,20 @@ The maintainer asked for progression: a story to begin with, goals to choose fro
 | Proof | The server writes the log inside orders it already checks. The page can only ask it to look. | [No request of its own](captains-log.md#cost) beyond one versioned read when the game opens. |
 | Storage | One row per captain with compact JSON. | One read and one write at most for an action. The entries are not queried across captains. |
 
+## 2026-12-23 — Small answers and less server work
+
+The maintainer asked for client-server calls as small as possible, no duplicate code, and the least server work that keeps security and play intact. The choices below follow from that request. [Measurements and estimate](hosting-estimate.md)
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Movement polls | The tab names what it holds and gets [only the changed parts](movement-sync.md#small-answers). Parts are named by their content. A numbered cursor was the alternative. | The server stores nothing per tab. A lost answer is recovered by asking for everything. Six characters per ship held go up with each poll. |
+| Poll rate | [6 s in quiet water](movement-sync.md#quiet-water), 3 s with any ship within 5 km, 1 s in a fight. | Half the calls of a lone ship. Nothing in view is updated less often. |
+| Reads that repeat | [ETag and 304](api.md#unchanged-answers), kept in the tab's memory. The browser's disk cache was the alternative. | No private answer stays on a shared computer. The server still computes the answer. |
+| Market moves | No longer polled. | The server has kept that list empty since prices became the fleet's own knowledge. |
+| Definitions in `shared/data` | Decoded once per release into [PHP files that OPcache holds](deployment.md#what-the-server-keeps-ready). | No Redis, APCu or extra service. The first request after a release builds them. |
+| Sessions | [Written when they change](../backend/README.md#sessions-and-csrf), at most every two minutes in use. | A poll writes nothing. An idle session ends up to two minutes sooner than before. |
+| Compression | Apache compresses JSON, scripts, styles and SVG with Brotli, else deflate. | Costs a little CPU per answer and saves most of a market or arrivals answer. |
+
 ## 2026-12-22 — Forts take provisions
 
 The maintainer came across a fort with nothing to do there and asked to dock and sell food to such places across the map. They have nothing to sell in return. The details below are implementation choices.

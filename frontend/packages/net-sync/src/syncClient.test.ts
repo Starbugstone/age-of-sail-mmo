@@ -607,11 +607,11 @@ describe('SyncClient: polls', () => {
     await h.joined(2000);
     h.look = true;
     await h.timers.advance(2000);
-    expect(h.transport.last.body).toEqual({ epoch: 1, look: true });
+    expect(h.transport.last.body).toEqual({ epoch: 1, have: '', look: true });
     h.look = false;
     await h.answerSync({ nextPollMs: 2000 });
     await h.timers.advance(2000);
-    expect(h.transport.last.body).toEqual({ epoch: 1 });
+    expect(h.transport.last.body).toEqual({ epoch: 1, have: '' });
   });
 
   it('polls at the interval the server gives', async () => {
@@ -621,7 +621,7 @@ describe('SyncClient: polls', () => {
     expect(h.transport.kinds).toEqual(['join']);
     await h.timers.advance(1);
     expect(h.transport.last.path).toBe('/api/v1/movement/sync');
-    expect(h.transport.last.body).toEqual({ epoch: 1 });
+    expect(h.transport.last.body).toEqual({ epoch: 1, have: '' });
     // The next poll is counted from the answer, with the interval that answer carries.
     await h.timers.advance(300);
     await h.answerSync({ nextPollMs: 5000 });
@@ -917,7 +917,7 @@ describe('SyncClient: failures', () => {
     expect(h.transport.last.body).toEqual({ epoch: 2, seq: 1, ...east });
     await h.answerIntent();
     await h.timers.advance(pollMs);
-    expect(h.transport.last.body).toEqual({ epoch: 2 });
+    expect(h.transport.last.body).toEqual({ epoch: 2, have: '' });
   });
 
   it('is live again within a second of coming back to a tab that slept through its lease', async () => {

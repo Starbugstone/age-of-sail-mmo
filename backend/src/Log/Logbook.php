@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Log;
 
 use App\Movement\MovementStore;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Contracts\Service\ResetInterface;
 
 /**
@@ -28,8 +29,17 @@ final class Logbook implements ResetInterface
     /** @var Page|null */
     private ?array $news = null;
 
-    public function __construct(private readonly LogStore $store, private readonly LogRules $rules, private readonly Lookout $lookout)
-    {
+    /**
+     * Every answer asks for news and few have any, so the rules are built on first use.
+     *
+     * @param \Closure():LogRules $rules
+     * @param \Closure():Lookout  $lookout
+     */
+    public function __construct(
+        private readonly LogStore $store,
+        #[AutowireServiceClosure(LogRules::class)] private readonly \Closure $rules,
+        #[AutowireServiceClosure(Lookout::class)] private readonly \Closure $lookout,
+    ) {
     }
 
     /**
@@ -54,7 +64,7 @@ final class Logbook implements ResetInterface
                     if ($receipt['id'] > $log->receiptCursor) {
                         [$port, $deeds] = Receipts::deeds($receipt['command'], $receipt['response']);
                         foreach ($deeds as $deed) {
-                            $this->rules->record($log, $deed, $receipt['at'], $port);
+                            ($this->rules)()->record($log, $deed, $receipt['at'], $port);
                         }
                         $log->receiptCursor = $receipt['id'];
                     }
@@ -96,7 +106,7 @@ final class Logbook implements ResetInterface
     public function sighted(array $ship, int $now): void
     {
         if (isset($ship['captain_id'])) {
-            [$port, $deeds] = $this->lookout->report($ship, $now);
+            [$port, $deeds] = ($this->lookout)()->report($ship, $now);
             $this->write($ship['captain_id'], $deeds, $now, $port);
         }
     }
@@ -109,7 +119,7 @@ final class Logbook implements ResetInterface
     public function hailed(array $ship, int $target, int $now): void
     {
         if (isset($ship['captain_id'])) {
-            [$port] = $this->lookout->nearestPort($ship['plan']->evaluate(min($now, $ship['plan_end_ms'])));
+            [$port] = ($this->lookout)()->nearestPort($ship['plan']->evaluate(min($now, $ship['plan_end_ms'])));
             $this->write($ship['captain_id'], [['type' => 'hail', 'ship' => $target]], $now, $port);
         }
     }
@@ -140,7 +150,7 @@ final class Logbook implements ResetInterface
         $before = $log->counters;
         $fresh = [];
         foreach ($deeds as $deed) {
-            array_push($fresh, ...$this->rules->record($log, $deed, $now, $port));
+            array_push($fresh, ...($this->rules)()->record($log, $deed, $now, $port));
         }
         $moved = array_diff_assoc($log->counters, $before);
         if ([] === $fresh && [] === $moved && null === $receiptId) {

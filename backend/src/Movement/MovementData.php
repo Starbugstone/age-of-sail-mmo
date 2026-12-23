@@ -6,6 +6,7 @@ namespace App\Movement;
 
 use App\Shipyard\Refits;
 use App\Weather\Solar;
+use App\World\SharedData;
 
 /**
  * Reads the movement inputs from shared/data: hull catalogue, voyage constants, sea-state
@@ -411,11 +412,9 @@ final class MovementData
     private function read(string $relative): array
     {
         if (!isset($this->files[$relative])) {
-            $raw = @file_get_contents($this->path($relative));
-            if (false === $raw) {
-                throw new \RuntimeException(\sprintf('Cannot read shared data file "%s".', $relative));
-            }
-            $this->files[$relative] = Json::decode($raw);
+            /** @var array<string, mixed> $data */
+            $data = SharedData::json($this->path($relative));
+            $this->files[$relative] = $data;
         }
 
         return $this->files[$relative];

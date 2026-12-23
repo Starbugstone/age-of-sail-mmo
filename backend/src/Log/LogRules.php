@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Log;
 
 use App\Market\RegionalEvents;
+use App\World\SharedData;
 use App\World\WorldMap;
 
 /**
@@ -44,9 +45,9 @@ final class LogRules
     public function __construct(string $sharedDataDir, private readonly WorldMap $world)
     {
         /** @var array{sight:Sight,goals:list<array{id:string,measure:string,target:int,renown:int}>,renown:array<string,int>,hailAgainMs:int,species:list<string>} $data */
-        $data = json_decode((string) file_get_contents($sharedDataDir.'/captain/log.json'), true, 16, \JSON_THROW_ON_ERROR);
+        $data = SharedData::json($sharedDataDir.'/captain/log.json');
         /** @var array{places:list<array{id:string,pos:array{x:float|int,z:float|int}}>} $map */
-        $map = json_decode((string) file_get_contents($sharedDataDir.'/world/mediterranean/points-of-interest.json'), true, 16, \JSON_THROW_ON_ERROR);
+        $map = SharedData::json($sharedDataDir.'/world/mediterranean/points-of-interest.json');
         $this->sight = $data['sight'];
         $this->goals = $data['goals'];
         $this->worth = $data['renown'];

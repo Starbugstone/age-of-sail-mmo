@@ -211,7 +211,7 @@ describe('waterplane support and displacement', () => {
       waves.depthAt = () => 4;
       for (let i = 0; i < 120; i++) expect(Math.abs(waves.heightAt(0, 0, i))).toBeLessThan(4 * 0.4);
     }
-  }, 20_000);
+  });
 
   it('heels out of a turn, with bounded load response and no roll from rudder alone', () => {
     const solve = (speedMs: number, yawRateRadS: number, loadFraction = 0, grounded = false) => {
@@ -596,7 +596,7 @@ describe('stationary finite-depth waves', () => {
     const [a, b] = [new Float64Array(12), new Float64Array(12)];
     expect(ready.sample(x0 + 700, z0 + 311, a)).toBe(here.sample(x0 + 700, z0 + 311, b));
     expect(a).toEqual(b);
-  }, 20_000);
+  });
 
   it('shelters an enclosed bay continuously without damping open water or rotating phase', () => {
     const bounds = { minX: -800, minZ: -800, maxX: 800, maxZ: 800 };

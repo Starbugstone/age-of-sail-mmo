@@ -10,11 +10,14 @@ use App\Duel\Duel;
 use App\Economy\CommandKey;
 use App\Faction\SignalRules;
 use App\Kraken\SeaEncounter;
+use App\Market\MarketBook;
+use App\Market\OutpostStore;
 use App\Settings\GameSettings;
 use App\Shipyard\Refits;
 use App\Shipyard\Repairs;
 use App\World\WorldMap;
 use Psr\Clock\ClockInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 
 /**
  * Join, intent, sync, leave and voyages for server-approved movement plans
@@ -35,11 +38,21 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Waypoint from VoyageCourse
  * @phpstan-import-type VoyageAnswer from VoyageKeeper
  * @phpstan-import-type Condition from Repairs
+ * @phpstan-import-type WindArray from Plan
  *
  * @phpstan-type RosterEntry array{gunPairs?:int,wear?:'scarred'|'battered',town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
  */
 final class MovementService
 {
+    private const WIND_HOLDS_MS = 30000;
+
+    /**
+     * The market services load every price rule, which a sync never reads: they are built on first use.
+     *
+     * @param \Closure():MarketBook   $book
+     * @param \Closure():OutpostStore $outposts
+     * @param \Closure():ShipLoadout  $loadout
+     */
     public function __construct(
         private readonly MovementStore $store,
         private readonly SeaEncounter $kraken,
@@ -47,7 +60,7 @@ final class MovementService
         private readonly WorldMap $world,
         private readonly MovementData $data, private readonly Shipping $shipping,
         private readonly ShipTraffic $traffic,
-        private readonly ShipLoadout $loadout,
+        #[AutowireServiceClosure(ShipLoadout::class)] private readonly \Closure $loadout,
         private readonly ClockInterface $clock,
         private readonly MovementWind $wind,
         private readonly GameSettings $guestPlay,
@@ -59,14 +72,29 @@ final class MovementService
         private readonly TownWalk $towns,
         private readonly OfflineSafety $safety,
         private readonly SignalRules $factions,
-        private readonly \App\Market\MarketBook $book,
+        #[AutowireServiceClosure(MarketBook::class)] private readonly \Closure $book,
         private readonly \App\Market\MarketActivity $activity,
         private readonly \App\Market\FishingBoats $boats,
         private readonly \App\Market\SupplyWeather $weather,
         private readonly Repairs $repairs,
-        private readonly \App\Market\OutpostStore $outposts,
+        #[AutowireServiceClosure(OutpostStore::class)] private readonly \Closure $outposts,
         private readonly \App\Log\Logbook $log,
     ) {
+    }
+
+    private function book(): MarketBook
+    {
+        return ($this->book)();
+    }
+
+    private function outposts(): OutpostStore
+    {
+        return ($this->outposts)();
+    }
+
+    private function loadout(): ShipLoadout
+    {
+        return ($this->loadout)();
     }
 
     /** @return array{catchingUp: true}|array{serverTimeMs: int, epoch: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, voyage?: VoyageAnswer, duel?:array<string,mixed>, condition?:Condition} */
@@ -208,8 +236,8 @@ final class MovementService
     {
         $this->guardGuestPlay($actor);
         // An outpost has no quay: the ship lies off where she stopped and her boat goes in.
-        $outpost = $this->outposts->rules->find($port);
-        if (null !== $outpost && null !== $this->outposts->rules->closed($port)) {
+        $outpost = $this->outposts()->rules->find($port);
+        if (null !== $outpost && null !== $this->outposts()->rules->closed($port)) {
             throw MovementException::of('outpost_closed');
         }
         $quay = $this->world->settlement($port)['quay'] ?? $outpost['approach'] ?? throw MovementException::of('not_at_quay');
@@ -221,12 +249,12 @@ final class MovementService
             $this->claim($ship, $epoch, $now);
             $pose = $ship['plan']->evaluate(min($now, $ship['plan_end_ms']));
             if ($ship['anchored'] || VoyageStore::SAILING === ($voyage['status'] ?? null) || 'furled' !== $ship['intent']->sails || $ship['intent']->rowing || $pose->v >= 1852 / 3600
-                || !(null === $outpost ? hypot($pose->x - $quay['x'], $pose->z - $quay['z']) < 475 : $this->outposts->rules->inReach($outpost, $pose))) {
+                || !(null === $outpost ? hypot($pose->x - $quay['x'], $pose->z - $quay['z']) < 475 : $this->outposts()->rules->inReach($outpost, $pose))) {
                 throw MovementException::of(null === $outpost ? 'not_at_quay' : 'not_lying_off');
             }
             $newVisit = ($ship['town_walk']['port'] ?? null) !== $port;
             if ($newVisit) {
-                $change = null === $outpost ? $this->book->observe($actor->userId, $port, $now) : $this->outposts->observe($actor->userId, $outpost, $now);
+                $change = null === $outpost ? $this->book()->observe($actor->userId, $port, $now) : $this->outposts()->observe($actor->userId, $outpost, $now);
                 $ship['town_walk'] = null === $outpost ? $this->towns->dock($port, $now) : ['port' => $port, 'at' => $now, 'outpost' => true];
             }
             // Take the last drift off at the actual mooring. A retry at rest is a read.
@@ -319,7 +347,8 @@ final class MovementService
     /** @return array{untilMs:int,news?:string,bookChange?:string,departure?:array{port:string,observedAt:int}} */
     public function hail(Actor $actor, int $epoch, int $target): array
     {
-        $guests = $this->guardGuestPlay($actor);
+        $this->guardGuestPlay($actor);
+        $guests = $actor->isGuest() || $this->guestPlay->guestPlayEnabled();
 
         return $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $target, $guests): array {
             $now = $this->now();
@@ -342,7 +371,7 @@ final class MovementService
                     $lane = $contact['lane'];
                     $start = $contact['plan']['startMs'];
                     $stops = Shipping::stops($lane);
-                    $origin = $stops[Shipping::leg($stops, $now - $start)];
+                    $origin = $stops[Shipping::leg($stops, Shipping::sailed($contact['plan'], $now))];
                     $port = $origin['port'];
                     $departure = $contact['plan']['departedAt'] ?? ($start + $origin['departMs']);
                     $this->activity->record($actor->userId, 'hail');
@@ -352,7 +381,7 @@ final class MovementService
                         return $answer;
                     }
                     // Departure is constant for this leg. The strict upsert is also the replay guard.
-                    $changed = $this->book->observe($actor->userId, $port, $departure, 'hail', true, $npc['name']);
+                    $changed = $this->book()->observe($actor->userId, $port, $departure, 'hail', true, $npc['name']);
 
                     if (!$changed) {
                         return $answer + ['news' => 'No newer news.'];
@@ -362,7 +391,7 @@ final class MovementService
                     $news = $label.' · '.($this->world->settlement($port)['name'] ?? $port).' · '.$npc['name'];
                     // Only describe the accepted observation. A guest has different, local stocks.
                     if (null !== $actor->userId) {
-                        $entry = $this->book->entries($actor->userId, $port)[$port];
+                        $entry = $this->book()->entries($actor->userId, $port)[$port];
                         foreach ($entry['snapshot'] as $item) {
                             if ('Famished' === ($item['quote']['cause'] ?? null)) {
                                 $news .= ' · Famished when we left, '.intdiv(max(0, $now - $departure), 60000).' min ago.';
@@ -489,12 +518,13 @@ final class MovementService
      * @return array{serverTimeMs: int, leaseUntilMs: int, nextPollMs: int, plan: array<string, mixed>, wind: array{rev: int, fromDeg: float, kn: float, sea: string, source?: string, stale?: bool}, roster: list<RosterEntry>, town?:array<string,mixed>, sea:array<string,mixed>, voyage?: VoyageAnswer, kraken?:array<string,mixed>, duel?:array<string,mixed>} */
     public function sync(Actor $actor, int $epoch, mixed $town = null, ?array &$contacts = null, ?int &$settlement = null, bool $look = false): array
     {
-        $guestsOpen = $this->guardGuestPlay($actor);
+        $this->guardGuestPlay($actor);
         $now = $this->now();
         $tuning = $this->data->tuning();
         $this->keeper->evaluator()->horizon($now);
+        $nearest = \INF;
 
-        [$row, $voyage, $state, $fleet, $kraken, $now, $settlement, $duel] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town, $look): array {
+        [$row, $voyage, $state, $fleet, $kraken, $now, $settlement, $duel] = $this->store->withLockedRow($actor, function (?array $row) use ($actor, $epoch, $now, $tuning, $town, $look, &$nearest): array {
             $row = $this->claim($row, $epoch, $now);
             $voyage = $actor->isGuest() ? null : $this->voyages->lock($row['id']);
             $duel = $this->duels->prepare($row, $now, $tuning);
@@ -566,7 +596,7 @@ final class MovementService
                 $voyage = $this->keepAway($voyage, $row, $now);
             }
 
-            $fleet = $this->shipping->nearbyFleet($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, true);
+            $fleet = $this->shipping->nearbyFleet($row['plan']->evaluate(min($now, $row['plan_end_ms'])), $now, true, $nearest);
             if (null !== $voyage && null !== $row['user_id']) {
                 $checked = $this->clearance($row, $voyage, $now, $reissued, $fleet);
                 if ($duel?->npc && ($reissued || $duel->resolvedMs)) {
@@ -617,14 +647,18 @@ final class MovementService
         });
 
         $contacts = isset($row['town_walk']) ? [] : array_slice($fleet, 0, 10);
+        $roster = $this->roster($row, $now, $tuning, $nearest);
+        // With nobody to draw or to meet, a poll only keeps the ship sailing. A hunt that is
+        // open or about to open needs the usual pace to notice the ship sailing into it.
+        $hunt = isset($kraken['battle']) || (isset($kraken['window']) && $now + $tuning->quietPollMs >= $kraken['window']['startsMs']);
         $answer = [
             'serverTimeMs' => $now,
             'leaseUntilMs' => $row['lease_until_ms'],
-            'nextPollMs' => $kraken['pollMs'] ?? $tuning->pollMs,
+            'nextPollMs' => $kraken['pollMs'] ?? ($hunt || $nearest <= $tuning->quietRadiusM ? $tuning->pollMs : $tuning->quietPollMs),
             'plan' => $row['plan']->toArray(),
-            'wind' => $this->windAt($row, $now)->toArray(),
+            'wind' => $this->windAt($row, $now),
             'sea' => ['anchored' => $row['anchored'], 'castMs' => $row['cast_ms'], 'readyMs' => $row['fish_ready_ms'], 'merchants' => array_column(array_slice($fleet, 0, 10), 'plan')],
-            'roster' => $this->roster($row, $now, $tuning, $guestsOpen),
+            'roster' => $roster,
         ];
         if ($duel) {
             $answer['duel'] = $this->duels->snapshot($duel, $row['id'], $now);
@@ -941,7 +975,7 @@ final class MovementService
         }
         $state = $evaluator->at($course, $cp->sailing() ? $this->keeper->bestCheckpoint($course, $cp, $now) : $cp, $now);
         if (VoyageCheckpoint::ARRIVED === $state->status && null !== $state->endedAtMs) {
-            $this->book->arrival((int) $row['user_id'], $state->pose, $state->endedAtMs);
+            $this->book()->arrival((int) $row['user_id'], $state->pose, $state->endedAtMs);
         }
         $voyage = $this->withCheckpoint([...$voyage, 'away_sailed_m' => max(0.0, $state->sailedM - $atDeparture)], $state);
         if (!$state->complete) {
@@ -1248,15 +1282,12 @@ final class MovementService
     }
 
     /**
-     * Captains always pass and get true. For a guest, a closed switch deletes the guest's ship
-     * (so it leaves every roster at the next poll) and answers guest_play_closed.
-     *
-     * @return bool whether guests are shown in rosters
+     * Captains always pass. For a guest, a closed switch deletes the guest's ship (so it leaves
+     * every roster at the next poll) and answers guest_play_closed.
      */
-    private function guardGuestPlay(Actor $actor): bool
+    private function guardGuestPlay(Actor $actor): void
     {
-        $open = $this->guestPlay->guestPlayEnabled();
-        if (!$open && $actor->isGuest()) {
+        if ($actor->isGuest() && !$this->guestPlay->guestPlayEnabled()) {
             $this->store->withLockedRow($actor, function (?array $row): void {
                 if (null !== $row && null === $row['removed_at_ms']) {
                     $this->store->deleteGuest($row['id']);
@@ -1264,15 +1295,13 @@ final class MovementService
             });
             throw MovementException::of('guest_play_closed');
         }
-
-        return $open;
     }
 
     /** Guests sail any catalogue hull with an empty hold; the server keeps no loadout for them. */
     private function loadoutForJoin(Actor $actor, string $hullId): ?Loadout
     {
         if (null !== $actor->captainId) {
-            return $this->loadout->forJoin($actor->captainId, $hullId);
+            return $this->loadout()->forJoin($actor->captainId, $hullId);
         }
         $hull = $this->data->hull($hullId);
 
@@ -1336,20 +1365,22 @@ final class MovementService
      * then ships whose captains are away (docs/movement-sync.md#away-ships, `away: true`), each
      * group nearest first. Guests are left out while guest play is closed, and are never away.
      * Never carries email, IP, account id or the other ships' intents. Away ships are read and
-     * evaluated without taking their owners' locks.
+     * evaluated without taking their owners' locks. $nearest comes back at most the distance of
+     * the nearest ship within the quiet radius.
      *
      * @param MovementRow $row
      *
      * @return list<RosterEntry>
      */
-    private function roster(array $row, int $now, Tuning $tuning, bool $withGuests): array
+    private function roster(array $row, int $now, Tuning $tuning, float &$nearest): array
     {
         $self = $row['plan']->evaluate($now);
         $near = [];
-        $live = $this->store->liveInScene($row['scene_id'], $now, $row['id'], $withGuests);
+        $live = $this->store->liveInScene($row['scene_id'], $now, $row['id'], $self, $tuning->quietRadiusM);
         foreach ($live as $candidate) {
             $p = $candidate['plan']->evaluate($now);
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
+            $nearest = min($nearest, $distance);
             if ($distance <= $tuning->interestRadiusM) {
                 $visit = $candidate['town'];
                 $town = isset($row['town_walk']['look'],$visit['look']) && $row['town_walk']['port'] === $visit['port'] ? ['town' => $visit] : [];
@@ -1358,7 +1389,7 @@ final class MovementService
             }
         }
         $budget = $tuning->voyageRosterStepsPerSync;
-        $away = $this->voyages->awayInScene($row['scene_id'], $now, $self->x, $self->z, $tuning->interestRadiusM, MovementStore::CANDIDATE_LIMIT - \count($live), $row['id']);
+        $away = $this->voyages->awayInScene($row['scene_id'], $now, $self->x, $self->z, $tuning->quietRadiusM, MovementStore::CANDIDATE_LIMIT - \count($live), $row['id']);
         foreach ($away as $candidate) {
             $protected = false;
             $plan = $this->awayPlan($candidate, $now, $budget, $protected);
@@ -1367,6 +1398,7 @@ final class MovementService
             }
             $p = $plan->evaluate($now);
             $distance = hypot($p->x - $self->x, $p->z - $self->z);
+            $nearest = min($nearest, $distance);
             if ($distance <= $tuning->interestRadiusM) {
                 $actorId = $candidate['voyage']['actor_id'];
                 $pairs = Refits::gunPairs($candidate['refits']);
@@ -1422,12 +1454,22 @@ final class MovementService
         return $rev > $candidate['revision'] ? $this->keeper->evaluator()->plan($course, $state->checkpoint, $candidate['epoch'], $rev, 0) : $candidate['plan'];
     }
 
-    /** @param MovementRow $row */
-    private function windAt(array $row, int $now): Wind
+    /**
+     * The wind of a plan just issued still holds where the ship is: the forecast eases over
+     * minutes and tens of kilometres. A ship at rest has an old plan, so its wind is read.
+     *
+     * @param MovementRow $row
+     *
+     * @return WindArray
+     */
+    private function windAt(array $row, int $now): array
     {
+        if ($now - $row['plan']->t0 < self::WIND_HOLDS_MS) {
+            return $row['plan']->wind;
+        }
         $self = $row['plan']->evaluate($now);
 
-        return $this->wind->at($row['scene_id'], $self->x, $self->z, $now);
+        return $this->wind->at($row['scene_id'], $self->x, $self->z, $now)->toArray();
     }
 
     /**

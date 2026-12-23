@@ -9,98 +9,84 @@ use App\Kraken\EncounterStore;
 use App\Kraken\Schedule;
 use App\Movement\Actor;
 use Psr\Clock\ClockInterface;
-use Symfony\Component\DependencyInjection\Attribute\Target;
+use Psr\Container\ContainerInterface;
+use Symfony\Component\DependencyInjection\Attribute\AutowireLocator;
 use Symfony\Component\HttpKernel\Exception\TooManyRequestsHttpException;
 use Symfony\Component\RateLimiter\RateLimiterFactoryInterface;
 
 /** Named limiters from config/packages/rate_limiter.yaml. */
 final class RateLimits
 {
+    /** @param ContainerInterface $limiters built one at a time: a request consults one or two of them */
     public function __construct(
-        #[Target('registration.limiter')] private readonly RateLimiterFactoryInterface $registration,
-        #[Target('account_email.limiter')] private readonly RateLimiterFactoryInterface $accountEmail,
-        #[Target('presence_sync.limiter')] private readonly RateLimiterFactoryInterface $presenceSync,
-        #[Target('password_change.limiter')] private readonly RateLimiterFactoryInterface $passwordChange,
-        #[Target('captain_read.limiter')] private readonly RateLimiterFactoryInterface $captainRead,
-        #[Target('captain_write.limiter')] private readonly RateLimiterFactoryInterface $captainWrite,
-        #[Target('captain_create.limiter')] private readonly RateLimiterFactoryInterface $captainCreate,
-        #[Target('session_read.limiter')] private readonly RateLimiterFactoryInterface $sessionRead,
-        #[Target('movement_intent.limiter')] private readonly RateLimiterFactoryInterface $movementIntent,
+        #[AutowireLocator('rate_limiter', indexAttribute: 'name')]
+        private readonly ContainerInterface $limiters,
         private readonly EncounterStore $encounters,
         private readonly DuelStore $duels,
         private readonly Schedule $schedule,
         private readonly ClockInterface $clock,
-        #[Target('encounter_sync.limiter')] private readonly RateLimiterFactoryInterface $encounterSync,
-        #[Target('movement_sync.limiter')] private readonly RateLimiterFactoryInterface $movementSync,
-        #[Target('guest_movement_intent.limiter')] private readonly RateLimiterFactoryInterface $guestMovementIntent,
-        #[Target('guest_movement_sync.limiter')] private readonly RateLimiterFactoryInterface $guestMovementSync,
-        #[Target('guest_session.limiter')] private readonly RateLimiterFactoryInterface $guestSession,
-        #[Target('market_moves.limiter')] private readonly RateLimiterFactoryInterface $marketMoves,
-        #[Target('port_arrivals.limiter')] private readonly RateLimiterFactoryInterface $portArrivals,
-        #[Target('chart_pins.limiter')] private readonly RateLimiterFactoryInterface $chartPins,
-        #[Target('captain_log.limiter')] private readonly RateLimiterFactoryInterface $captainLog,
     ) {
     }
 
     public function registration(?string $ip): void
     {
-        self::consume($this->registration, 'ip:'.($ip ?? 'none'));
+        $this->consume('registration', 'ip:'.($ip ?? 'none'));
     }
 
     /** Verification and reset emails, per client address and per target address. */
     public function accountEmail(?string $ip, string $email): void
     {
-        self::consume($this->accountEmail, 'ip:'.($ip ?? 'none'));
-        self::consume($this->accountEmail, 'email:'.hash('sha256', mb_strtolower(trim($email))));
+        $this->consume('account_email', 'ip:'.($ip ?? 'none'));
+        $this->consume('account_email', 'email:'.hash('sha256', mb_strtolower(trim($email))));
     }
 
     public function presenceSync(int $userId): void
     {
-        self::consume($this->presenceSync, 'user:'.$userId);
+        $this->consume('presence_sync', 'user:'.$userId);
     }
 
     /** Bounds guesses of the current password from a stolen session. */
     public function passwordChange(int $userId): void
     {
-        self::consume($this->passwordChange, 'user:'.$userId);
+        $this->consume('password_change', 'user:'.$userId);
     }
 
     public function captainRead(int $userId): void
     {
-        self::consume($this->captainRead, 'user:'.$userId);
+        $this->consume('captain_read', 'user:'.$userId);
     }
 
     /** Look and guide changes. */
     public function captainWrite(int $userId): void
     {
-        self::consume($this->captainWrite, 'user:'.$userId);
+        $this->consume('captain_write', 'user:'.$userId);
     }
 
     public function soundWrite(int $userId): void
     {
-        self::consume($this->captainWrite, 'sound:'.$userId);
+        $this->consume('captain_write', 'sound:'.$userId);
     }
 
     public function captainCreate(int $userId): void
     {
-        self::consume($this->captainCreate, 'user:'.$userId);
+        $this->consume('captain_create', 'user:'.$userId);
     }
 
     /** Expected arrivals board: the chart reads it once per tick. */
     public function portArrivals(int $userId): void
     {
-        self::consume($this->portArrivals, 'user:'.$userId);
+        $this->consume('port_arrivals', 'user:'.$userId);
     }
 
     public function sessionRead(?int $userId, ?string $ip): void
     {
-        self::consume($this->sessionRead, null !== $userId ? 'user:'.$userId : 'ip:'.($ip ?? 'none'));
+        $this->consume('session_read', null !== $userId ? 'user:'.$userId : 'ip:'.($ip ?? 'none'));
     }
 
     /** Guests have their own, lower bucket. */
     public function movementIntent(Actor $actor): void
     {
-        self::consume($actor->isGuest() ? $this->guestMovementIntent : $this->movementIntent, $actor->limiterKey());
+        $this->consume($actor->isGuest() ? 'guest_movement_intent' : 'movement_intent', $actor->limiterKey());
     }
 
     /** Sync, join and leave. Guests have their own, lower bucket. */
@@ -112,45 +98,51 @@ final class RateLimits
             $window = $area && $now >= $area['startsMs'];
             // Idle sailing does not need another SQL query. Reserve a couple of
             // regular tokens for a rejoin and bound the admission lookup itself.
-            $low = $this->movementSync->create($actor->limiterKey())->consume(0)->getRemainingTokens() <= 2;
+            $low = $this->limiter('movement_sync')->create($actor->limiterKey())->consume(0)->getRemainingTokens() <= 2;
             if ($window || $low) {
-                self::consume($this->encounterSync, $actor->limiterKey());
+                $this->consume('encounter_sync', $actor->limiterKey());
                 if (($window && $this->encounters->allowsFastPoll($actor->captainId))
                     || ($low && $this->duels->allowsFastPoll($actor->captainId, $now))) {
                     return;
                 }
             }
         }
-        self::consume($actor->isGuest() ? $this->guestMovementSync : $this->movementSync, $actor->limiterKey());
+        $this->consume($actor->isGuest() ? 'guest_movement_sync' : 'movement_sync', $actor->limiterKey());
     }
 
     /** Market moves feed reads, watched goods and the seen mark. */
     public function marketMoves(int $userId): void
     {
-        self::consume($this->marketMoves, 'user:'.$userId);
+        $this->consume('market_moves', 'user:'.$userId);
     }
 
     /** Adding, changing and removing chart pins. */
     public function chartPins(int $userId): void
     {
-        self::consume($this->chartPins, 'user:'.$userId);
+        $this->consume('chart_pins', 'user:'.$userId);
     }
 
     /** Bringing the captain's log up to date. */
     public function captainLog(int $userId): void
     {
-        self::consume($this->captainLog, 'user:'.$userId);
+        $this->consume('captain_log', 'user:'.$userId);
     }
 
     /** New guest sessions per client address. */
     public function guestSession(?string $ip): void
     {
-        self::consume($this->guestSession, 'ip:'.($ip ?? 'none'));
+        $this->consume('guest_session', 'ip:'.($ip ?? 'none'));
     }
 
-    private static function consume(RateLimiterFactoryInterface $factory, string $key): void
+    private function limiter(string $name): RateLimiterFactoryInterface
     {
-        $limit = $factory->create($key)->consume();
+        /** @var RateLimiterFactoryInterface */
+        return $this->limiters->get($name);
+    }
+
+    private function consume(string $name, string $key): void
+    {
+        $limit = $this->limiter($name)->create($key)->consume();
         if (!$limit->isAccepted()) {
             throw new TooManyRequestsHttpException($limit->getRetryAfter()->getTimestamp() - time());
         }

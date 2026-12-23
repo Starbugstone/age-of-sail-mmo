@@ -74,6 +74,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Economy and trading](docs/economy.md)
 - [Architecture, deployment and performance](docs/architecture.md)
 - [Deployment runbook (O2switch)](docs/deployment.md)
+- [Cost of each call and hosting estimate](docs/hosting-estimate.md) (local simulation)
 - [Backend: accounts, admin panel and presence](backend/README.md)
 - [Live players and proximity chat](docs/presence.md)
 - [Movement sync: server-approved sailing plans](docs/movement-sync.md)
