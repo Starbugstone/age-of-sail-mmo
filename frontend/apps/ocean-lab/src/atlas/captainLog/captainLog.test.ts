@@ -13,7 +13,7 @@ import { emptyLog, goals, has, isGreatPort, record, speciesIds } from './logRule
 import { entryLine, moments } from './moments';
 import { applyNews, cachedLog, cacheLog, passNews, readWhole, unread, type LogNews } from './serverLog';
 import { creatures, sketches, sketchOf } from './sketches';
-import { noteDeed, readSoloLog } from './soloLog';
+import { readSoloLog } from './soloLog';
 import { useCaptainLog } from './useCaptainLog';
 
 const venice = ports.find((p) => p.town.name === 'Venice')!;

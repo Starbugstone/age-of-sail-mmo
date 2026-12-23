@@ -6,7 +6,7 @@ import { nearestPort } from '../geography';
 import { regionName, regionOf } from '../regionalEvents';
 import { landmarks } from '../town';
 import { has, isGreatPort, speciesIds, type EntryKind, type LogEntry, type LogState } from './logRules';
-import { sketchOf, type SketchName } from './sketches';
+import { sketchOf } from './sketches';
 import { speciesNames } from './species';
 
 /** One page of the discoveries: a sight, drawn, and when it was logged. */
@@ -14,7 +14,8 @@ export interface Sight {
   readonly key: string;
   readonly name: string;
   readonly place: string;
-  readonly sketch: SketchName | (typeof speciesIds)[number];
+  /** A drawing's name, or a creature's id. */
+  readonly sketch: string;
   /** Where a course to it ends. A creature has no address. */
   readonly at?: Vec2;
   readonly entry?: LogEntry;
