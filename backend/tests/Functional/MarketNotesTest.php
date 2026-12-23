@@ -337,10 +337,9 @@ final class MarketNotesTest extends WebCase
         self::assertStringEndsWith(' The harvest failed.', $heard[0]);
     }
 
-    public function testOnlyLocalTavernsAnnounceTheHuntAndVictorySilencesTheRumour(): void
+    public function testOnlyLocalTavernsSpeakOfTheKrakenAndABeatenOneIsQuietWhileItRests(): void
     {
         $schedule = static::getContainer()->get(Schedule::class);
-        // One of the first two hours of a UTC day, announced the preceding evening.
         $window = $schedule->window(63000);
         $nearby = match ($window['name']) {
             'Northern Adriatic' => self::PORT,
@@ -350,19 +349,18 @@ final class MarketNotesTest extends WebCase
             default => self::fail('Select a nearby tavern for '.$window['name']),
         };
         $far = self::PORT === $nearby ? 'gn-3129007' : self::PORT;
-        $clock = static::mockTime('@'.intdiv($window['announcedMs'], 1000));
+        $clock = static::mockTime('@'.intdiv($window['startsMs'], 1000));
         $tavern = static::getContainer()->get(Tavern::class);
         $account = (int) $this->user('Lookout')->getId();
-        $line = $tavern->hear($nearby, $account)[0] ?? '';
-        self::assertStringContainsString('Kraken sighting in the '.$window['name'].', tomorrow from ', $line);
+        self::assertStringContainsString('A Kraken is hunting in the '.$window['name'].' until ', $tavern->hear($nearby, $account)[0] ?? '');
         self::assertStringNotContainsString('Kraken', implode(' ', $tavern->hear($far, $account)));
-        $clock->sleep(($window['startsMs'] - $window['announcedMs']) / 1000);
-        self::assertStringContainsString('now until', $tavern->hear($nearby, $account)[0] ?? '');
         $this->db()->insert('encounter', [
             'starts_ms' => $window['startsMs'], 'ends_ms' => $window['endsMs'],
             'resolved_ms' => $window['startsMs'], 'state' => '{"result":"victory"}',
         ]);
         self::assertStringNotContainsString('Kraken', implode(' ', $tavern->hear($nearby, $account)));
+        $clock->sleep($schedule->rules['restMs'] / 1000);
+        self::assertStringContainsString('Kraken', $tavern->hear($nearby, $account)[0] ?? '');
     }
 
     public function testTavernHasNoPrices(): void
