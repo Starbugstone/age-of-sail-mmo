@@ -141,6 +141,9 @@ test('says what a damaged save lost, once, and keeps the rest', async ({ page })
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(note).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: 'lab-captures/solo-saves/note-phone.png' });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: 'lab-captures/solo-saves/note-landscape.png' });
   await note.getByRole('button', { name: 'Got it' }).click();
   await expect(note).toBeHidden();
   expect(await page.evaluate((key) => localStorage.getItem(key + '.damaged-1'), key)).toContain('"hold":[]');
