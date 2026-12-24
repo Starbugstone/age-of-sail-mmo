@@ -1,4 +1,4 @@
-# Journey: the captain's log, officers, stories and ornaments
+# Journey: the captain's log, officers, stories, ornaments and town crises
 
 Rules and data: [captain's log](../../../../docs/captains-log.md), [ship's company](../../../../docs/ships-company.md),
 [stories](../../../../docs/stories.md). One window (test id `captain-log`) holds all four: **L** opens it,
@@ -9,6 +9,8 @@ Rules and data: [captain's log](../../../../docs/captains-log.md), [ship's compa
 - `$S/run.sh journeys journeys-log` (2 tests, desktop and phone): the first goal on screen, the book, a goal reached.
 - `GAME=1 RELOAD=1 SHOT=captain-company $S/lab-eval.sh 'quality=low' "$(cat $S/evals/captain-company.js)"`:
   a story, an officer and an ornament. No journey covers these three.
+- `GAME=1 SHOT=town-crisis $S/lab-eval.sh 'quality=low' "$(cat $S/evals/town-crisis.js)"`: [a town in trouble](#a-town-in-trouble).
+  No journey covers it.
 - `$S/unit.sh logRules captainLog companyRules company.test storyRules useStories outlook turnOut`
 - PHPUnit on [your own stack](backend-movement.md#own-stack-with-port-overrides):
   `--filter 'CaptainLogTest|LogParityTest|CompanyTest|CompanyParityTest|StoryTest|StoryParityTest'`
@@ -43,3 +45,21 @@ a copy of the log it last read, in `maestrale.captain.log.server.v1.<id>`.
 
 To look at ornaments on a hull, add `dress=2.3.1.3.2.7` to a [`?shot=1`](visual-review.md) address.
 By eye: the officers' portraits, the story drawings and the carvings at close zoom.
+
+## A town in trouble
+
+Rules: [town crises](../../../../docs/town-crises.md). One town at a time, every five days, by the UTC clock. Solo and
+as a guest the page works it out itself, so `town-crisis.js` moves `Date.now` into the next crisis and
+through three of its stages:
+
+| Stage | Expected in the printed result |
+| --- | --- |
+| `warning`, 12 h | "Fever soon": load grain or salted fish elsewhere; sales do not count yet |
+| `peak`, 48 h | "Fever outbreak": 0 of 120 units, 25% more for food, 10 units earn the saffron pennant |
+| `worse`, 24 h | "Hunger after fever": no food for sale, the town's own goods cost 10% more |
+
+Each stage gives its `ribbon`, the `mark` on the chart (`crisis-mark`), the `slip` on the town's chart card
+(`crisis-call`) and the `board` behind **Details**. The fourth stage, "Fever cleared", needs 120 units sold.
+The eval does not sell; `unit.sh crisisRules crisisWords` covers the goal, the prices and the words, and pins the schedule that
+PHP shares (`crisis-parity.json`). Server: `--filter 'CrisisTest|Crisis.ScheduleTest'`.
+`MARKET_EVENTS=0` switches crises off online. By eye: the dressed quay (`crisisQuay.ts`) in each stage.
