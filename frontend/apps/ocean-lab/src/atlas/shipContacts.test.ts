@@ -192,6 +192,13 @@ describe('Mediterranean hull contact', () => {
   });
 });
 
+it('gives a captain the title of a calling, and nobody a title that does not exist', () => {
+  const titles = ['2.1', '9.9', undefined].map(
+    (calling) => nearbyContacts({ x: 0, z: 0 }, [npc(10, { kind: 'captain', calling })], () => false)[0]!.title,
+  );
+  expect(titles).toEqual(['Scout', undefined, undefined]);
+});
+
 describe('merchant lookouts', () => {
   it.each([82689, 5735000 - 82689, 2880000, 5760000])(
     'rounds the Monaco bends and turns at the quay without snapping or cutting the fairway at %i ms',
