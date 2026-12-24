@@ -27,7 +27,8 @@ const tabs = Number(process.env.TABS || 1);
 const ready = (page) =>
   page.waitForFunction(
     (game) => game
-      ? window.__maestrale && document.querySelector('[data-testid="hud-speed"]') !== null
+      // A capture shot with hud=0 has no speed on the page: its hook is there once the sea is ready.
+          ? window.__maestrale && (window.__maestrale.capture || document.querySelector('[data-testid="hud-speed"]')) != null
       : window.__aosLab?.ready || window.__aosLab?.error,
     game,
     { timeout: tabs > 1 ? 600_000 : 120_000 },
