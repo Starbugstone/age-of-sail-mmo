@@ -234,7 +234,7 @@ The maintainer decided on 2026-12-13 that anonymous visitors may play the online
 **Removal.** A guest ship is deleted:
 
 - on `leave`;
-- after its lease ends (the existing idle expiry, `leaseMs`): rosters stop listing it at once, the next guest session start purges up to 500 such rows and `app:cron:run` purges the rest;
+- after its lease ends (the existing idle expiry, `leaseMs`): rosters stop listing it and it leaves the guest cap at once. The row stays for 30 minutes (`GuestSession::RETURN_MS`), so a guest whose connection dropped comes back where the ship stopped. After that the next guest session start purges up to 500 such rows and `app:cron:run` purges the rest;
 - within one sync once guest play closes: rosters leave guests out from the next sync, and the guest's own next call deletes its row and answers 403 `guest_play_closed`; the cron then deletes every remaining guest row;
 - when its guest signs in or out.
 
