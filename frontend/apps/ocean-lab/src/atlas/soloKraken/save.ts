@@ -1,8 +1,10 @@
 import type { KrakenWindow } from '@aos/net-sync';
-import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
+import { noteDeed } from '../captainLog/soloLog';
+import { crewWorked } from '../company/soloCompany';
 import type { BattleRecord } from '../kraken/battle';
-import { costAfter, soloTradeKey, type Saved } from '../markets';
-import type { SoloStore } from '../soloStore';
+import { costAfter, type Saved } from '../markets';
+import { together, type SoloStore } from '../soloStore';
+import { inspect, readTrade, soloTradeKey, writeTrade } from '../soloTrade';
 
 /** A hunt under way. It lives in the same record as the purse and hold, so one write changes them together. */
 export interface SavedHunt {
@@ -13,6 +15,8 @@ export interface SavedHunt {
   /** Rounds left from the opened keg and crate. */
   reserve: number;
   battle: BattleRecord;
+  /** The tab that fights it. The last one to take it up has it, and the others stop. */
+  helm?: number;
 }
 export interface KrakenSave {
   /** When each Kraken rises again after a hunt, by index. */
@@ -21,39 +25,38 @@ export interface KrakenSave {
 }
 type Voyage = Saved & { kraken?: KrakenSave };
 
-function open(store: SoloStore): Voyage {
-  const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Voyage | null;
-  return save ?? { purse: startingPurseMinor, hold: {}, markets: {} };
+const open = (store: SoloStore): Voyage => readTrade(store);
+/** The hunt saved here is still this one, and this tab's. */
+function current(save: Voyage, { window, helm }: SavedHunt) {
+  const held = save.kraken?.hunt;
+  return held?.window.startsMs === window.startsMs && held.helm === helm;
 }
-function write(store: SoloStore, save: Voyage) {
-  store.setItem(soloTradeKey, JSON.stringify(save));
-}
-/** The hunt saved here is still this one. Another tab may have finished it. */
-const current = (save: Voyage, hunt: SavedHunt) => save.kraken?.hunt?.window.startsMs === hunt.window.startsMs;
 
-export function readKraken(store: SoloStore): KrakenSave {
+// Asked every frame of a fight and every second at sea, and the save rarely changes between two of them.
+let glimpse: { raw: string | null; save: Voyage } = { raw: null, save: inspect(null).save };
+function glance(store: SoloStore) {
+  const raw = store.getItem(soloTradeKey);
+  if (raw !== glimpse.raw) glimpse = { raw, save: open(store) };
+  return glimpse.save;
+}
+export function readKraken(store: SoloStore): Readonly<KrakenSave> {
   try {
-    return open(store).kraken ?? {};
+    return glance(store).kraken ?? {};
   } catch {
     return {};
   }
 }
 /** Sets of one powder keg and one crate of round shot in the hold. */
 export function ammunition(store: SoloStore) {
-  // Asked every frame of a fight, and the save rarely changes between two of them.
-  const raw = store.getItem(soloTradeKey);
-  if (raw !== counted.raw) {
-    const { hold } = open(store);
-    counted = { raw, sets: Math.min(hold.powder ?? 0, hold.shot ?? 0) };
-  }
-  return counted.sets;
+  const { hold } = glance(store);
+  return Math.min(hold.powder ?? 0, hold.shot ?? 0);
 }
-let counted: { raw: string | null; sets: number } = { raw: null, sets: 0 };
-export function beginHunt(store: SoloStore, hunt: SavedHunt) {
+/** Puts this tab at the helm of the hunt: a new one, or one that another tab or an earlier page began. */
+export function takeHunt(store: SoloStore, hunt: SavedHunt) {
   const save = open(store);
-  write(store, { ...save, kraken: { ...save.kraken, hunt } });
+  writeTrade(store, { ...save, kraken: { ...save.kraken, hunt } } as Voyage);
 }
-/** The fight as it stands, with the sets that a broadside just opened. False when it is no longer under way. */
+/** The fight as it stands, with the sets that a broadside just opened. False when it is no longer this tab's. */
 export function keepHunt(store: SoloStore, hunt: SavedHunt, opened = 0) {
   const save = open(store);
   if (!current(save, hunt)) return false;
@@ -66,15 +69,22 @@ export function keepHunt(store: SoloStore, hunt: SavedHunt, opened = 0) {
       save.hold[id] = held - opened;
     }
   }
-  write(store, { ...save, kraken: { ...save.kraken, hunt } });
+  writeTrade(store, { ...save, kraken: { ...save.kraken, hunt } } as Voyage);
   return true;
 }
-/** Ends the hunt, pays the prize and sends him under in one write. The hunt it pays for goes with it,
- * so a reload or another tab finds nothing left to pay. False when it had already ended. */
-export function settleHunt(store: SoloStore, hunt: SavedHunt, prizeMinor: number, restsUntil: number) {
-  const save = open(store);
-  if (!current(save, hunt)) return false;
-  const rests = { ...save.kraken?.rests, [hunt.kraken]: restsUntil };
-  write(store, { ...save, purse: save.purse + prizeMinor, kraken: { rests } });
-  return true;
+/** Ends the hunt, pays the prize, writes it in the log and sends him under, all in one save. The hunt it
+ * pays for goes with it, so a reload or another tab finds nothing left to pay. False when it had already
+ * ended or is another tab's. */
+export function settleHunt(store: SoloStore, hunt: SavedHunt, prizeMinor: number, restsUntil: number, now: number) {
+  return together(store, (draft) => {
+    const save = open(draft);
+    if (!current(save, hunt)) return false;
+    const rests = { ...save.kraken?.rests, [hunt.kraken]: restsUntil };
+    writeTrade(draft, { ...save, purse: save.purse + prizeMinor, kraken: { rests } } as Voyage);
+    if (prizeMinor) {
+      noteDeed(draft, { type: 'kraken' }, now);
+      crewWorked(draft, 'kraken_prize', { total: prizeMinor });
+    }
+    return true;
+  });
 }

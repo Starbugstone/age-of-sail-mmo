@@ -1,12 +1,10 @@
 import type { ShipMotionState } from '@aos/contracts';
 import type { KrakenOrder, KrakenReport, KrakenWindow, MovementPlan } from '@aos/net-sync';
-import { noteDeed } from '../captainLog/soloLog';
-import { crewWorked } from '../company/soloCompany';
 import { insideHunt } from '../kraken/huntChart';
 import { openWaters } from '../kraken/schedule';
 import type { SoloStore } from '../soloStore';
 import type { SoloHunt } from './hunt';
-import { readKraken, settleHunt } from './save';
+import { readKraken, settleHunt, type SavedHunt } from './save';
 
 /** As online: nobody joins in his last seconds. */
 const LAST_ENTRY_MS = 20000;
@@ -42,7 +40,10 @@ export interface SoloSea {
  * elsewhere costs one look at the schedule a second. */
 export function soloKraken(sea: SoloSea) {
   const { store } = sea;
-  let saved = readKraken(store);
+  /** The page opened in the middle of a hunt. */
+  let left = !!readKraken(store).hunt;
+  /** The hunt that another tab took from this one. */
+  let lost = 0;
   let hunt: SoloHunt | undefined;
   let rulebook: { SoloHunt: typeof SoloHunt } | undefined;
   let fetching = false;
@@ -78,27 +79,32 @@ export function soloKraken(sea: SoloSea) {
       end: 'open',
     };
   }
-  function resume(now: number) {
-    const last = saved.hunt!;
-    // He moved on while the game was closed.
-    let gone = now >= last.window.endsMs;
-    if (!gone) {
-      if (!rulebook) return fetchRules();
-      try {
-        hunt = rulebook.SoloHunt.resume(store, last, sea.refits(), sea.motion());
-      } catch {
-        gone = true;
-      }
+  /** Takes up a hunt from the save, or lets it go when he moved on meanwhile or it cannot be read. */
+  function resume(now: number, last: SavedHunt) {
+    const up = now < last.window.endsMs;
+    if (up && !rulebook) return fetchRules();
+    const next = up ? rulebook!.SoloHunt.resume(store, last, sea.refits(), sea.motion()) : undefined;
+    take(next, () => settleHunt(store, last, 0, 0, now));
+  }
+  /** While storage is full nothing begins. The next look tries again. */
+  function take(next: SoloHunt | undefined, orElse?: () => void) {
+    try {
+      if (next) next.take();
+      else orElse?.();
+      hunt = next;
+      left = false;
+    } catch {
+      /* Not saved, so not begun. */
     }
-    if (gone) settleHunt(store, last, 0, 0);
-    saved = readKraken(store);
-    saved.hunt = undefined;
   }
   function look(now: number, ashore: boolean) {
-    if (saved.hunt) return resume(now);
+    // Another tab may have fought since the last look.
+    const { rests = {}, hunt: held } = readKraken(store);
+    left &&= !!held;
+    if (left) return resume(now, held!);
     const { pos } = sea.motion();
     const range = ({ x, z }: KrakenWindow) => Math.hypot(x - pos.x, z - pos.z);
-    const up = kraken(now, saved.rests ?? {}).sort((a, b) => range(a.window) - range(b.window));
+    const up = kraken(now, rests).sort((a, b) => range(a.window) - range(b.window));
     const [nearest, ...others] = up;
     const report = nearest && { window: nearest.window, others: others.map((k) => k.window) };
     const news = up.map((k) => k.window.startsMs).join();
@@ -110,18 +116,17 @@ export function soloKraken(sea: SoloSea) {
     if (!nearest || range(nearest.window) > FETCH_M) return;
     fetchRules();
     if (!rulebook || ashore || !insideHunt(nearest.window, pos) || now + LAST_ENTRY_MS >= nearest.window.endsMs) return;
+    const { startsMs } = nearest.window;
+    if (startsMs === lost) return;
+    if (held?.window.startsMs === startsMs) return resume(now, held);
     const at = { kraken: nearest.id, window: nearest.window };
-    hunt = rulebook.SoloHunt.begin(store, at, sea.refits(), sea.motion(), now);
+    take(rulebook.SoloHunt.begin(store, at, sea.refits(), sea.motion(), now));
   }
   function follow(now: number, fight: SoloHunt) {
     if (fight.cursor !== cursor && now >= retryAt) {
       try {
-        const silver = fight.keep(now);
+        fight.keep(now);
         sea.place();
-        if (silver) {
-          noteDeed(store, { type: 'kraken' }, now);
-          crewWorked(store, 'kraken_prize', { total: silver });
-        }
       } catch {
         retryAt = now + LOOK_MS;
       }
@@ -140,7 +145,7 @@ export function soloKraken(sea: SoloSea) {
     cursor = 0;
     told = '';
     lookedAt = now;
-    saved = readKraken(store);
+    if (fight.lost) lost = fight.id;
   }
   return {
     get fighting() {

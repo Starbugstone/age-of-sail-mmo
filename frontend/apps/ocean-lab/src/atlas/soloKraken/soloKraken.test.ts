@@ -261,19 +261,91 @@ describe('the Kraken of a solo voyage', () => {
     expect(saved(store).purse).toBe(17000);
   });
 
-  it('pays nothing for a hunt another tab has already finished', async () => {
+  it('is fought in one tab: the last to take it up', async () => {
     const one = voyage(store, first);
     await one.engage();
     const two = voyage(store, first, one.world.now);
     await two.engage();
-    win(one);
+    while (!one.battle()?.canFire) one.tick(standOff);
+    expect(() => one.order('fire')).toThrow('over');
+    one.run(30, standOff);
+    expect(one.sea.fighting, 'and it does not take it back').toBe(false);
+    expect(one.battle()).toBeUndefined();
+    win(two);
     expect(saved(store).purse).toBe(17000);
-    while (!two.battle()?.canFire) two.tick(standOff);
-    expect(() => two.order('fire')).toThrow('over');
-    two.run(30, standOff);
-    expect(two.sea.fighting).toBe(false);
-    expect(two.battle()).toBeUndefined();
+    one.run(3);
+    expect(one.sea.fighting).toBe(false);
     expect(saved(store).purse).toBe(17000);
+  });
+
+  it('fires one salvo, not two, when two tabs resume the same moment', async () => {
+    const v = voyage(store, first);
+    await v.engage();
+    while (!v.battle()?.canFire) v.tick(standOff);
+    const tabs = [voyage(store, v.ship().pos, v.world.now), voyage(store, v.ship().pos, v.world.now)];
+    for (const tab of tabs) await tab.engage();
+    for (const tab of tabs) while (!tab.battle()?.canFire) tab.tick(standOff);
+    const fired = tabs.filter((tab) => {
+      try {
+        return !!tab.order('fire');
+      } catch {
+        return false;
+      }
+    });
+    expect(fired).toHaveLength(1);
+    expect(saved(store).hold).toEqual({ powder: 8, shot: 7, wine: 3 });
+    for (const tab of tabs) tab.run(4, standOff);
+    expect(readKraken(store).hunt?.battle).toMatchObject({ guns: { fired: 3, hits: 3 } });
+  });
+
+  it('does not begin again in a tab that slept through the hunt and its prize', async () => {
+    const idle = voyage(store, { x: first.x + 5000, z: first.z });
+    idle.run(3);
+    const v = voyage(store, first);
+    await v.engage();
+    win(v);
+    expect(saved(store).purse).toBe(17000);
+    idle.world.now = v.world.now;
+    // The first look fetches the rules, and a later one would begin.
+    for (let i = 0; i < 5; i++) {
+      idle.run(1.1, () => ({ pos: { x: first.x, z: first.z } }));
+      await new Promise((done) => setTimeout(done));
+    }
+    expect(idle.sea.fighting).toBe(false);
+    expect(saved(store).purse).toBe(17000);
+  });
+
+  it('goes on in a second tab that sails into it, with the hull and the powder as they stand', async () => {
+    const other = voyage(store, { x: first.x + 5000, z: first.z });
+    other.run(3);
+    const v = voyage(store, first);
+    await v.engage();
+    while (!v.battle()?.canFire) v.tick(standOff);
+    v.order('fire');
+    v.run(14, inReach);
+    other.world.now = v.world.now;
+    other.tick(() => ({ pos: v.ship().pos }));
+    expect(await other.engage()).toMatchObject({ id: v.battle()!.id, hull: 75, fired: 3, reserve: 7, pairs: 7 });
+  });
+
+  it('writes the prize and the deed together', async () => {
+    const v = voyage(store, first);
+    await v.engage();
+    const write = store.setItem;
+    let full = true;
+    store.setItem = (key, value) => {
+      if (full && key !== soloTradeKey) throw new DOMException('Full', 'QuotaExceededError');
+      write(key, value);
+    };
+    for (let i = 0; i < 30 * 700 && v.sea.fighting; i++) {
+      v.tick(standOff);
+      if (v.battle()?.canFire && v.sea.fighting) v.order('fire');
+    }
+    v.run(3);
+    expect([saved(store).purse, readSoloLog(store).counters.kraken]).toEqual([5000, undefined]);
+    full = false;
+    v.run(1.1);
+    expect([saved(store).purse, readSoloLog(store).counters.kraken]).toEqual([17000, 1]);
   });
 
   it('leaves a sunk captain everything but the prize', async () => {
