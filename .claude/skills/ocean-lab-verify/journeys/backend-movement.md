@@ -187,6 +187,15 @@ away ships at the same quay.
 `E2E_ARGS=journeys-bank` deposits, withdraws and retries lost replies once; `journeys-market-book`
 reads a far port's prices; `journeys-market-notes` hands a note between two captains.
 
+Two failures seen on 2026-12-24 that are not bugs in the game:
+
+- `online-outposts` expects Fort Sant'Andrea to take 12 sacks of grain. Its store (`outpost_stock`) stays in
+  the database, so a second run 2½ hours after the first sold only 6. Use a fresh database volume.
+- `journeys-bank` and `journeys-market-notes` ended on "The town did not load. Check the connection and try
+  again." The game gives a town 6 s (`LONGEST_MS` in `useVeil.ts`). The dev server sends it as many hundreds of
+  separate modules, which two software-rendered pages did not finish in time. Both passed docking in an
+  earlier run. The same button tries again, but the specs do not press it twice.
+
 On repeated direct runs a 429 from
 `POST /api/v1/auth/guest` can mean the local IP has used its hourly guest allocation.
 `make journeys-online` clears the limiter for the test stack before running.
