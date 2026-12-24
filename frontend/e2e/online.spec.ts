@@ -1232,6 +1232,8 @@ test(
     const stopped = await Promise.all(pages.map(seaSession));
     for (const page of pages) await page.context().setOffline(true);
     await expect.poll(async () => (await seaSession(guest)).state, { timeout: 30_000 }).toBe('reconnecting');
+    // An order given without a connection must not be lost: the guest rows on once she is back.
+    await guest.keyboard.press('o');
     await captain.waitForTimeout(55_000);
     // Another guest arriving must not clear away the ship of the one who dropped out.
     const newcomer = await browser.newContext();
@@ -1269,19 +1271,17 @@ test(
     }
     await Promise.all(seen);
     await Promise.all(pages.map((page) => liveOnSea(page)));
-    for (const [i, page] of pages.entries()) {
-      // The page may rest up to 6 m from the server's place without correcting it.
-      const { x, z } = stopped[i]!.serverAt!;
-      await expect
-        .poll(
-          async () => {
-            const { pos } = await sailingState(page);
-            return Math.hypot(pos.x - x, pos.z - z);
-          },
-          { timeout: 60_000 },
-        )
-        .toBeLessThan(7);
-    }
+    // The page may rest up to 6 m from the server's place without correcting it.
+    const { x, z } = stopped[0]!.serverAt!;
+    await expect
+      .poll(
+        async () => {
+          const { pos } = await sailingState(captain);
+          return Math.hypot(pos.x - x, pos.z - z);
+        },
+        { timeout: 60_000 },
+      )
+      .toBeLessThan(7);
     // Each page shows the other ship under way again.
     const joined = await Promise.all(returned);
     for (const [i, page] of pages.entries()) {
@@ -1291,7 +1291,7 @@ test(
       const place = async () => (await remotes(page)).find((ship) => ship.actorId === other && ship.visible);
       await expect.poll(place, { timeout: 60_000 }).toBeDefined();
       const rest = await place();
-      await pages[1 - i]!.keyboard.press('o');
+      if (pages[1 - i] === captain) await captain.keyboard.press('o');
       await expect
         .poll(
           async () => {

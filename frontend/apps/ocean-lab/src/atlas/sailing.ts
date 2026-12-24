@@ -234,6 +234,8 @@ interface Callbacks {
   hidden(): boolean;
   fail(message: string): void;
   joinStatus(status: 'retrying' | 'catching_up' | null): void;
+  /** Whether the shared sea answers now. */
+  seaLive?(live: boolean): void;
   /** "Names over ships" on the shared sea, or 'off' while the HUD is hidden. */
   nameplates(): NameplateFilter;
   /** A few words under the name of a fort, light or monastery, such as "short of grain". */
@@ -789,6 +791,7 @@ export async function sail(
     manual();
     if (value !== helm.sails) audio.handle('canvas', value === 'furled' ? 0.7 : 1);
     helm.sails = value;
+    session?.steer();
     answer();
   }
   function row() {
@@ -796,6 +799,7 @@ export async function sail(
     if (anchored()) return notify('Weigh anchor to row.');
     manual();
     sim.setRowing(!sweepsOrdered(sim.authoritative().rowing));
+    session?.steer();
     answer();
   }
   /** Take the way off her: sails furled, oars in, no pilot. */
@@ -804,6 +808,7 @@ export async function sail(
     helm.sails = 'furled';
     helm.buttonRudder = 0;
     sim.setRowing(false);
+    session?.steer();
   }
   const recentre = () => rig.recentre(sim.current().headingRad);
   let held = false,
@@ -1215,6 +1220,7 @@ export async function sail(
         },
         onState(state) {
           live = state === 'live';
+          ui.seaLive?.(live);
           if (state === 'catching_up') joined = false;
           ui.joinStatus(
             state === 'catching_up' ? 'catching_up' : !joined && state === 'reconnecting' ? 'retrying' : null,

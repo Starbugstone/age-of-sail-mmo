@@ -177,6 +177,18 @@ export function priceMoveText(from: number, to: number) {
   );
 }
 
+export const tooMany = (side: string, most: number) =>
+  `The price moved before the order filled. You can now ${side} ${most} at most.`;
+/** Why an open offer ends on a reloaded board, or null while it still stands. Accept never outlives its price. */
+export function offerEnded(
+  now: { total: number | null; most: number } | null,
+  offer: { to: number; order: { side: string; units: number } },
+) {
+  if (!now) return null;
+  if (now.most < offer.order.units) return tooMany(offer.order.side, now.most);
+  return now.total === offer.to ? null : 'The price moved again. Check the new total before you order.';
+}
+
 /** A short "+44 aboard" or "+23.14" stamp for the row after a fill. */
 export function fillStamp(side: 'buy' | 'sell', units: number, profit: number | null, proceeds: number) {
   if (side === 'buy') return '+' + units.toLocaleString('en') + ' aboard';

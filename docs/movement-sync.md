@@ -383,6 +383,7 @@ Migration `Version20261213213000` only adds `movement_voyage`, one row per capta
 | Lease expired before the command arrived | `lease_expired`; the client joins again and resends the route under a new `commandId`, because ids are bound to the epoch. The route then starts from the pose at the new join. |
 | Tab closes during a voyage | `leave` ends the lease and keeps the voyage. If refused or disconnected, the last safety decision determines whether the voyage continues at lease expiry. |
 | Captain returns | Join evaluates the voyage from the stored checkpoint at the moment the captain left and at now, stores the new checkpoint and reports `distanceSailedM` once ("While you were away"). The client takes the plan as the new session's. |
+| Helm order given while reconnecting | `SyncClient` keeps the latest one and sends it once the server answers, also after a new join. Sails, oars and Stop hand it over at once, without waiting for a frame. |
 | Re-join while a voyage sails | The client does not resend its last helm order, which would cancel the voyage |
 | Two tabs | The newer join supersedes the older as before; the voyage belongs to the captain, not the tab |
 | Weather published while away | Steps already past keep the wind they read; later steps read the new one |
