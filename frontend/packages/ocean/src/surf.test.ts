@@ -79,7 +79,9 @@ describe('breakers', () => {
     for (const stage of [waterVertex, waterFragment]) {
       expect(stage).toContain(count);
       expect(stage).toContain('.40*sin(2.*a.x+a.y)+.27*sin(3.*a.y-2.*a.x+1.7)+.13*sin(6.*a.x+5.*a.y+.6)');
-      expect(stage).toContain('.56+.31*sin(25.*n+3.*a.x+4.*a.y)+.27*sin(11.*n-5.*a.x+7.*a.y+2.1)');
+      expect(stage).toContain(
+        '.50+.28*sin(25.*n+3.*a.x+4.*a.y)+.25*sin(11.*n-5.*a.x+7.*a.y+2.1)+.27*sin(18.*n+13.*a.x-9.*a.y+.8)',
+      );
     }
   });
 
@@ -91,6 +93,13 @@ describe('breakers', () => {
         expect(preset(waterFragment, [quality])).toContain('float spill=');
         expect(preset(waterFragment, [quality, 'SURF'])).not.toContain('float spill=');
       }
+  });
+
+  it('whiten each crest by its own stretch of coast in every pixel', () => {
+    for (const pixels of [surfFragmentGLSL, surfFragmentLiteGLSL]) {
+      expect(pixels.match(/surfSection\(n,/g)).toHaveLength(1);
+      expect(pixels).toMatch(/body=[^;]*section|body=[^;]*surfSection/i);
+    }
   });
 
   it('sound the chart for each pixel on High only', () => {
