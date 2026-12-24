@@ -1015,7 +1015,8 @@
     min-width: 0;
     line-height: 1.5;
   }
-  .trade-desk .versus .word {
+  .trade-desk .versus .word,
+  .trade-desk .lead .far {
     display: none;
   }
   .trade-desk .price {

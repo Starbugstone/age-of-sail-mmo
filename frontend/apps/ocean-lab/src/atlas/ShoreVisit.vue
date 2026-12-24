@@ -285,6 +285,7 @@ async function save() {
         :town="town"
         :online="online"
         :ship="tour ? undefined : ship"
+        :passage="tour ? undefined : ship"
         :store="store"
         :show-on-chart="tour ? undefined : (place) => emit('chart', place)"
         @cargo="emit('cargo', $event)"

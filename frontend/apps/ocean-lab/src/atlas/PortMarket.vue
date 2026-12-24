@@ -48,13 +48,16 @@ import {
 } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 import { eventNote, soloTownEvents } from './eventNotes';
+import type { Passage } from './arrival';
 import type { ArrivalBoard } from './arrivals';
+import { crossing } from './crossing';
 import { towns } from './directory';
 import { useTradeLeads } from './tradeLeads';
 import { playTradeCue, primeTradeSound, tradeSoundKey } from './tradeSound';
 import {
   deskLayout,
   fillStamp,
+  firstTradeKey,
   noLeadNote,
   pickLead,
   pillParts,
@@ -86,6 +89,8 @@ const props = defineProps<{
   /** Open on the entrepôt (the town's inventory service). */
   storage?: boolean;
   ship?: ShipMark;
+  /** The ship as she would sail from here: it times the way to each buyer. */
+  passage?: Passage;
   online: boolean;
   sharedGuest?: boolean;
   store: SoloStore;
@@ -103,6 +108,12 @@ const market = profile(props.town);
 const nearest = computed(() => portsByDistance(waterfront(props.town), props.town.id));
 const byId = new Map(towns.map((t) => [t.id, t]));
 const portName = (id: string) => byId.get(id)?.name ?? id;
+/** Taken as the market opens: the wind shifts five times a second, a plan does not. */
+const { passage } = props;
+const sailingTime = (id: string) => {
+  const to = byId.get(id);
+  return passage && to ? crossing(passage, props.town, to) : '';
+};
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const soundSettings = inject(tradeSoundKey, undefined);
 
@@ -254,7 +265,7 @@ const rumours = computed(() => [
   })),
 ]);
 
-const sort = ref<LeadSort>('trip');
+const sort = ref<LeadSort>(inject(firstTradeKey, null)?.value ? 'hop' : 'trip');
 const rangeKm = computed(() => leads.book.value?.rangeKm ?? 1500);
 const buyRows = computed<BuyRow[]>(() => {
   const b = board.value;
@@ -283,6 +294,7 @@ const buyRows = computed<BuyRow[]>(() => {
         versus: versusAverage(prices, knownAverage.value(c.id)),
         lead,
         leadName: lead ? portName(lead.port) : '',
+        leadTime: lead ? sailingTime(lead.port) : '',
         note: prices.residentsOnly ? 'Kept for residents' : noLeadNote(role, rangeKm.value, affordable, c.unit),
       },
     ];
@@ -321,6 +333,7 @@ const heldRows = computed<HeldRow[]>(() => {
         here,
         best,
         bestName: best ? portName(best.port) : '',
+        bestTime: best ? sailingTime(best.port) : '',
         better: !!best && bestValue > hereValue,
       },
     ];
@@ -772,6 +785,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             :held-buyers="leads.book.value?.held[selectedGood.id] ?? []"
             :initial-port="initialPort"
             :fixed-port="chosenPort"
+            :sailing-time="sailingTime"
             :ports="nearest"
             :show-on-chart="showOnChart"
             :busy="busy"

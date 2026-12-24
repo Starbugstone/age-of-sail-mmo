@@ -66,6 +66,8 @@ const props = defineProps<{
   initialPort?: string;
   /** The port the captain chose in Find ports (Compare): kept even when it leaves the leads. */
   fixedPort?: string;
+  /** Sailing time from here to a port, or '' when it cannot be told. */
+  sailingTime: (port: string) => string;
   ports: PortList;
   showOnChart?: (town: Town) => void;
   busy: boolean;
@@ -536,7 +538,7 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ portName(b.port) }}</b
                   ><small
-                    >{{ portRange(b.km * 1000) }}{{ aged(b)
+                    >{{ [sailingTime(b.port), portRange(b.km * 1000)].filter(Boolean).join(' · ') }}{{ aged(b)
                     }}<span class="rest"> · pays {{ silver(b.sell) }} · room {{ b.roomBand }}</span></small
                   ></span
                 >
@@ -558,7 +560,11 @@ const destTown = computed(() => (destination.value ? byId.get(destination.value.
                 <span
                   ><b>{{ other ? other.name : 'Other port…' }}</b
                   ><small v-if="otherDestination"
-                    >{{ portRange(otherDestination.km * 1000) }}{{ aged(otherBoard)
+                    >{{
+                      [sailingTime(otherDestination.port), portRange(otherDestination.km * 1000)]
+                        .filter(Boolean)
+                        .join(' · ')
+                    }}{{ aged(otherBoard)
                     }}<span class="rest">
                       · pays {{ silver(otherDestination.sell) }} · room {{ otherDestination.roomBand }}</span
                     ></small

@@ -1639,6 +1639,7 @@ onBeforeUnmount(() => {
       :online="online"
       :store="store"
       :ship="ship"
+      :passage="passage"
       :arrivals="arrivals"
       @cargo="$emit('cargo', $event)"
     >

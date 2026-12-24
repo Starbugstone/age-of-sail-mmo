@@ -78,6 +78,8 @@ import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import type { LogPage } from './captainLog/logPages';
+import { has } from './captainLog/logRules';
+import { firstTradeKey } from './tradeDesk';
 import { useCompany } from './company/useCompany';
 import { crisisKey, useCrisis } from './crisis/useCrisis';
 import { crisisRibbon } from './crisis/crisisWords';
@@ -390,6 +392,10 @@ function openStory({ kind, id, at }: Call) {
 }
 watch(shipDressed, (code) => game?.turnOut(code));
 const { log: logged, goal: quest, news: logNews, loaded: logLoaded, failure: logFailure } = captainLog;
+provide(
+  firstTradeKey,
+  computed(() => logLoaded.value && !has(logged.value, 'goal', 'first-profit')),
+);
 const wardroom = useCompany({
   online: services,
   store,
@@ -496,6 +502,7 @@ const flow = useSeaFlow({
   dock: async () => {
     if (town.value) await land(town.value);
   },
+  store: online ? undefined : store,
 });
 const quickActions = computed(() => (menu.value ? [] : flow.actions.value));
 const actionIcons: Record<HelmActionKind, IconName> = {

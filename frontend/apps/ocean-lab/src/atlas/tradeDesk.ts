@@ -1,3 +1,4 @@
+import type { InjectionKey, Ref } from 'vue';
 import type { ShipMark, Town } from './chart';
 import { distance } from './geography';
 import { ladderProceeds, type Buyer } from './leads';
@@ -74,6 +75,8 @@ export function versusAverage(prices: PublicQuote, average: number | undefined):
 }
 
 export type LeadSort = 'trip' | 'hop';
+/** A captain who has yet to sell at a profit: the ledger opens on the sales closest to hand. */
+export const firstTradeKey: InjectionKey<Readonly<Ref<boolean>>> = Symbol('firstTrade');
 /** What a lead earns: its profit, or its proceeds when the stack's cost is unrecorded. */
 export const leadValue = (b: Buyer) => b.profit ?? b.proceeds;
 const rate = (b: Buyer) => leadValue(b) / Math.max(1, b.km);
@@ -194,6 +197,8 @@ export type BuyRow = {
   versus: Versus | null;
   lead: Buyer | null;
   leadName: string;
+  /** Sailing time to the lead in the wind now, or '' when it cannot be told. */
+  leadTime: string;
   note: string;
 };
 /** A stack aboard, under "Your cargo". */
@@ -209,6 +214,7 @@ export type HeldRow = {
   here: { units: number; proceeds: number; profit: number | null } | null;
   best: Buyer | null;
   bestName: string;
+  bestTime: string;
   /** The best other buyer earns more than selling here. */
   better: boolean;
 };
