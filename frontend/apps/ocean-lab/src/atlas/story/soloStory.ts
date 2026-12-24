@@ -3,13 +3,13 @@ import { serving } from '../company/companyRules';
 import { readSoloCompany } from '../company/soloCompany';
 import { swayed, type Standing } from '../factions';
 import { costAfter, mass, soloInventory, type Saved } from '../markets';
+import { soloStoryKey } from '../soloMend';
 import { together, type SoloStore } from '../soloStore';
 import { readTrade, writeTrade } from '../soloTrade';
 import { encounterById } from './storyData';
 import { choose, emptyStory, met, mostGoods, StoryRefusal, type Situation, type StoryState } from './storyRules';
 
 /** A solo or guest voyage's stories, beside its purse and its log. */
-export const soloStoryKey = 'maestrale.captain.story.v1';
 export interface SoloStory {
   readonly seed: number;
   readonly state: StoryState;
