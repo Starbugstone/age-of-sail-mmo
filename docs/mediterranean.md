@@ -183,7 +183,7 @@ The ship and town views use the same NOAA solar calculation as the server fixtur
 
 ## Voyages and rendering
 
-The static game uses simulated weather. In solo play the chart pauses the voyage. **Start solo here** or `?port=gn-3164603` begins a new local voyage. A validated position and heading are saved every ten seconds and on leaving the page. A reload starts with sails furled. Existing island saves are left untouched.
+The static game uses simulated weather. In solo play the chart pauses the voyage. **Start solo here** or `?port=gn-3164603` begins a new local voyage. A validated position and heading are saved every ten seconds and on leaving the page. A reload starts with sails furled and offers the [last course](navigation-and-hud.md#orders-in-one-tap) again. Existing island saves are left untouched.
 
 In the online build or a signed-in development session with `?mp=1`, the server selects the spawn or resumes the previous Mediterranean plan. The browser ignores solo saves and port parameters. An old island row gets a new epoch at the Venice spawn on joining. A stale island session cannot issue orders. Movement uses the captain tables for load on join. Apply the [economy migrations](economy.md) before deploying. Rolling back to the old build would start a fresh island voyage on the next join. The shared voyage continues while the chart or visit is open. Furl the sails before a visit. [Regional weather](weather-service.md) feeds both the server planner and the visual wave and sky transitions. Each sync can update the local wind within one forecast revision.
 

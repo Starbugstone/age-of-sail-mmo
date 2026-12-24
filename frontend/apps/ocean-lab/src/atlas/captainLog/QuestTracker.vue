@@ -53,10 +53,8 @@ function act() {
       @click="act"
     >
       <strong>{{ goal.title }}</strong>
-      <span
-        ><template v-if="step.place && !ashore">{{ step.place.name }} · {{ portRange(step.place.range) }}</template
-        ><template v-else>{{ step.text }}</template></span
-      >
+      <span class="say">{{ step.text }}</span>
+      <span v-if="step.place && !ashore" class="away"><UiIcon name="chart" />{{ portRange(step.place.range) }}</span>
     </button>
   </section>
   <section v-else class="card" aria-label="Current goal" data-testid="quest-tracker">
@@ -185,23 +183,39 @@ p {
 }
 .next {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 9px;
   min-width: 0;
   min-height: 44px;
   align-content: center;
-  padding: 2px 16px 2px 10px;
+  padding: 4px 16px 4px 10px;
   text-align: left;
 }
-.next :is(strong, span) {
+.next strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.say {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+}
+.away {
+  --icon: 20px;
+  grid-area: 1 / 2 / 3 / 3;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: var(--bright);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .ashore {
   max-width: min(27rem, 100%);
-}
-@media (min-width: 681px) {
-  .ashore .next span {
-    white-space: normal;
-  }
 }
 </style>

@@ -7,6 +7,7 @@ import { pointsOfInterest } from '../pointsOfInterest';
 import { portRange } from '../portSearch';
 import { regionOf } from '../regionalEvents';
 import type { Reading } from '../sailing';
+import { QUAY_RANGE_M } from '../tradeDesk';
 import { sunlight } from '../sun';
 import { landmarks } from '../town';
 import { goals, has, isGreatPort, measured, sight, type Goal, type LogState } from './logRules';
@@ -69,6 +70,7 @@ function toPort({ pos }: Bearings, verb: string, wanted: (id: string) => boolean
   );
   if (!found) return { text: 'No such port is left on the chart.' };
   const { name, approach } = found.item.town;
+  if (found.range < QUAY_RANGE_M) return { text: 'You are off ' + name + '. Furl the sails and dock.' };
   return { text: verb + ' ' + name + about + '.', place: { name, at: approach, range: found.range } };
 }
 
@@ -186,7 +188,7 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings, plan?: Cargo
         return { text: 'Sell the ' + buyer.good + ' at ' + buyer.name + '.', place: { ...buyer, range } };
       }
       return {
-        text: 'Buy what ' + town.name + ' makes cheaply and ask in the tavern where it sells.',
+        text: 'Buy a cargo at ' + town.name + '. The market names the best buyer for each good.',
         // At the berth there is no course to set: the market is one button away.
         place: ship.range > 500 ? { name: town.name, at: town.approach, range: ship.range } : undefined,
       };

@@ -41,13 +41,13 @@ The gold buttons above the helm ([`helmActions.ts`](../frontend/apps/ocean-lab/s
 
 - **Dock at …** leads to the town on foot. **Market** beside it docks and opens the market at once, over the ship at her quay, without building the town. Leaving that market returns to the helm.
 - **Stop and dock** appears in reach of a quay while the ship still has way on, sails set or a pilot whose course ends close by. It furls, ships the oars, waits until she is below 1 kn and docks. **Weigh and dock** does the same from the anchor. **Stop and fish** and **Anchor and fish** bring her to rest on a ground and cast.
-- **Back to course · …** stays for 45 seconds after a touch of the helm or a tap on the water dropped a course with more than 1.5 km to run. It takes up the marks still ahead. A course that ended by itself, or was changed on the chart, is not offered.
+- **Back to course · …** stays for 45 seconds after a touch of the helm or a tap on the water dropped a course with more than 1.5 km to run. It takes up the marks still ahead. A course that ended by itself, or was changed on the chart, is not offered. In solo play a page that reloads under way starts with her sails furled and offers the course for ten minutes. The course is kept in the solo store until it ends.
 
 [`useSeaFlow.ts`](../frontend/apps/ocean-lab/src/atlas/useSeaFlow.ts) carries these orders out through the ordinary commands, step by step from the ship's readings, so distance, speed, depth and server refusals are unchanged. Setting sail, rowing or plotting ends a standing order. The anchor is tried once.
 
 In the quay market, **Show … on the chart** leaves for the chart with that port selected. Once a course is set there, the same button becomes **Return to helm**. On foot, a second tap on a destination, or **Go straight there**, skips the rest of the walk.
 
-[`firstVoyage.ts`](../frontend/apps/ocean-lab/src/atlas/firstVoyage.ts) gives a new captain one short hint at a time: buy a cargo, set a course, set sail, steer, look around, dock. A hint goes when the captain has done the thing, with or without it, and never returns. The × ends them all. They live in the solo store, set no goals and give no rewards.
+[`firstVoyage.ts`](../frontend/apps/ocean-lab/src/atlas/firstVoyage.ts) gives a new captain one short hint at a time: set sail, steer, look around, buy a cargo while docked, set a course, dock. The order is that of the log's opening goals, so the hint, the goal and the gold button ask for the same thing. A hint shows the button it means with the button's own icon. It goes when the captain has done the thing, with or without it, and never returns. The × ends them all. They live in the solo store, set no goals and give no rewards.
 
 ## Leaving the berth
 
