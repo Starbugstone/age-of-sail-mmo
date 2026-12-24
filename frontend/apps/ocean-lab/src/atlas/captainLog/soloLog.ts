@@ -1,4 +1,4 @@
-import type { SoloStore } from '../soloStore';
+import { onceSaved, type SoloStore } from '../soloStore';
 import { emptyLog, entryKey, record, type Deed, type LogEntry, type LogState } from './logRules';
 
 /** A solo or guest voyage's log, beside its purse and hold. */
@@ -31,5 +31,5 @@ export function noteDeed(store: SoloStore, deed: Deed, at: number, near: string 
   if (!fresh.length && counted === JSON.stringify([log.counters, log.hailed])) return;
   const saved: Saved = { counters: log.counters, hailed: log.hailed, entries: [...log.entries.values()] };
   store.setItem(soloLogKey, JSON.stringify(saved));
-  for (const reader of readers) reader(store, log, fresh);
+  onceSaved(store, (saved) => readers.forEach((reader) => reader(saved, log, fresh)));
 }

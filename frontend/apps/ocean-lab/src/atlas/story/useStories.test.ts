@@ -176,7 +176,7 @@ describe('useStories', () => {
     await settle(book);
     const sign = (unpaid: boolean) =>
       store.setItem(soloCompanyKey, JSON.stringify({ ...emptyCompany, crew: ['surgeon'], unpaid }));
-    store.setItem(soloTradeKey, JSON.stringify({ markets: {}, hold: { grain: 45 } }));
+    store.setItem(soloTradeKey, JSON.stringify({ purse: 0, markets: {}, hold: { grain: 45 } }));
     await expect(book.choose('fever-quay', 'surgeon')).rejects.toThrow('Nobody aboard can do that.');
     sign(true);
     await expect(book.choose('fever-quay', 'surgeon')).rejects.toThrow('Nobody aboard can do that.');

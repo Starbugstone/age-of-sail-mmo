@@ -77,7 +77,7 @@ One code base builds the online game and the solo demo. Both play the Mediterran
 
 A bare `vite build` refuses to run, so the host can never ship the demo by accident. `index.html` carries `<meta name="aos-build-mode">`. `tests/o2switch/site-build.php` requires `online` in the release, and `pages.yml` requires `demo` and fails if the published files mention `/api/v1` or `/api/health`. `src/mode.ts` keeps every online-only `import()` behind an inline `import.meta.env.MODE` test, so the demo bundle contains no account or API code. A test on `ONLINE` imported from another module is not folded before chunks are planned and would ship the online chunk.
 
-**Demo.** Starts the Mediterranean game at once and never calls a backend. A solo voyage (position, purse, hold and local market stock) saves in `localStorage`.
+**Demo.** Starts the Mediterranean game at once and never calls a backend. A solo voyage (position, purse, hold and local market stock) saves in `localStorage` ([solo saves](#solo-saves)).
 
 **Online.** Before the world loads, the game asks `GET /api/v1/auth/session` (public, always 200). `{"authenticated": true, "user": {...}}` goes straight into the game. `{"authenticated": false}` opens the front door. Anything else (5xx, 404, network error, timeout, malformed JSON) shows **Harbour closed** and retries after 2, 4, 8 ... up to 60 seconds, with a Try again button. The online build never falls back to the demo or its save. The decision is `bootScreen` in `src/account/bootDecision.ts`.
 
@@ -90,6 +90,26 @@ In the game, the conditions panel shows the captain's name, **Account**, **Admin
 **Captain.** A signed-in captain sails the shared sea (`?mp=1` behaviour) and trades on the shared quay markets (`/api/v1/markets/{port}`). The server creates the captain row on the first market call with a default look, so the Mediterranean game has no commission step. Nothing of the captain is cached in the browser: purse and hold come from each market answer, position from the movement service. Signing in or out clears any `aos.online.captain.v1.*` and `aos.online.voyage.v1.*` keys the island lab's retired online client left behind.
 
 **Removed.** The island lab's online client (`ServerTradeAuthority`, `captainBoot.ts`, `captainCache.ts`, `CommissionScreen.vue`, `onlineTrade.ts`, the `X-Rules-Version` header and its build-time hash) was removed with the island economy endpoints it called ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)). Only `src/account/forgetCaptains.ts` remains, to clear the caches it left in browsers. The lab's offline trade, the `TradeAuthority` seam in `@aos/trade-lab` and the Mediterranean game's account code are unchanged.
+
+### Solo saves
+
+A solo voyage is a few JSON records in the browser: the trade save (`maestrale.solo.trade.v1`: purse, hold, storage, stocks, refits, standing and the Kraken hunt), the log, the officers and the stories. A guest has the same records in page memory.
+
+**One deed, one save.** A rule that changes more than one record runs inside `together(store, act)` in [`soloStore.ts`](../frontend/apps/ocean-lab/src/atlas/soloStore.ts). `act` reads and writes a draft. When it is done, all its changes go into one journal entry (`maestrale.solo.journal.v1`), then to their own keys, and then the journal is emptied. A single changed key is written directly.
+
+| What happens | Result |
+| --- | --- |
+| `act` throws, or there is no room for the journal | Nothing changed, and the player sees the refusal |
+| The page closes, or storage fills up, after the journal is written | Everything changed. `browserStore()` reads through the journal, and the next write finishes it |
+| A rule calls another rule that uses `together` | They share the outer save |
+
+Listeners such as the log's news are told with `onceSaved`, after the save and never before it. New solo progress uses the same two functions: write to the draft, never to the outer store.
+
+**Damaged saves.** Rules read the trade save with `readTrade` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)). It refuses a save with a missing purse, a hold that is not a list of goods, or other parts it cannot use, so no rule writes over one. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens. It keeps every part that can be read, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. An unreadable purse becomes zero, not a new starting purse. Add a new record to its list. Saves from earlier releases load unchanged.
+
+**Two tabs.** Every rule reads the save again before it changes it. A [Kraken hunt](pve.md#solo-kraken-hunt) belongs to the last tab that took it up. Two tabs writing in the same instant can still lose one change, because browser storage has no lock that a synchronous rule can take.
+
+**Rollback.** The previous release reads the same records and ignores the journal. A journal left by a page that closed halfway would then wait, and would be replayed over newer saves by a later upgrade. That needs a crash within the few writes of one deed just before the rollback.
 
 ### Local development
 

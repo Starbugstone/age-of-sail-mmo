@@ -1,10 +1,9 @@
 import terms from '@shared/data/economy/factions.json';
-import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
 import { noteDeed } from './captainLog/soloLog';
 import { crewWorked } from './company/soloCompany';
 import { company, type Faction } from './fleet';
-import { soloTradeKey } from './markets';
-import type { SoloStore } from './soloStore';
+import { together, type SoloStore } from './soloStore';
+import { readTrade, soloTradeKey } from './soloTrade';
 import type { Contact } from './traffic';
 
 export type SignalAction = keyof typeof terms.actions;
@@ -136,8 +135,7 @@ type Log = {
   lastSignal?: Receipt & { epoch: number };
 };
 function log(store: SoloStore): Log {
-  const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Log | null;
-  return save ?? { purse: startingPurseMinor, hold: {}, markets: {} };
+  return readTrade(store) as Log;
 }
 /** A story moves the fleet's opinion without a signal. */
 export function swayed(value: unknown, change: number): Standing {
@@ -150,6 +148,9 @@ export function localStanding(store: SoloStore) {
 }
 
 export function soloSignal(store: SoloStore, order: SignalOrder, contacts: readonly Contact[], clockMs: number) {
+  return together(store, (draft) => signalled(draft, order, contacts, clockMs));
+}
+function signalled(store: SoloStore, order: SignalOrder, contacts: readonly Contact[], clockMs: number) {
   // The shared sea's estimated clock can include fractions of a millisecond on guest voyages.
   const now = Math.floor(clockMs);
   if (

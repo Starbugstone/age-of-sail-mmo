@@ -1,12 +1,12 @@
 import { armamentKg, fittingProblem, pairs, type GunPair } from './armament';
 import { HULLS } from '@aos/sailing-model';
 import { readHullCondition, type HullCondition } from '@aos/net-sync';
-import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
 import yard from '@shared/data/economy/lab-shipyard.json';
 import { spaceKg } from './company/companyRules';
 import { readSoloCompany } from './company/soloCompany';
-import { goodsById, soloTradeKey } from './markets';
+import { goodsById } from './markets';
 import type { SoloStore } from './soloStore';
+import { readTrade, record, soloTradeKey } from './soloTrade';
 
 export const fittings = ['sweeps', 'canvas'] as const;
 export type Refit = (typeof fittings)[number] | GunPair;
@@ -38,9 +38,6 @@ export function fittedBrig(refits: readonly Refit[]) {
   };
 }
 
-function record(v: unknown): v is Record<string, unknown> {
-  return !!v && typeof v === 'object' && !Array.isArray(v);
-}
 function amount(v: unknown): v is number {
   return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 1e12;
 }
@@ -92,11 +89,9 @@ export function savedRefits(store: SoloStore): Refit[] {
 }
 
 export function soloShipyard(store: SoloStore, dockedPort?: string, order?: RefitOrder): Shipyard {
-  const raw = store.getItem(soloTradeKey);
-  const save: unknown = raw === null ? { purse: startingPurseMinor, hold: {}, markets: {} } : JSON.parse(raw);
-  if (!record(save) || !record(save.markets)) throw Error('Could not read the solo trade save.');
-  const receipts = save.shipyard ?? [];
-  if (!Array.isArray(receipts) || receipts.length > available.length || !receipts.every(receipt))
+  const save = readTrade(store);
+  const receipts: unknown[] = save.shipyard ?? [];
+  if (receipts.length > available.length || !receipts.every(receipt))
     throw Error('Could not read the shipyard receipts.');
   const state = readShipyard({
     ...save,
