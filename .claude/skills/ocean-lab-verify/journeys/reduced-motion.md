@@ -1,6 +1,6 @@
 # Journey: reduced motion
 
-**Run:** `$S/run.sh journeys -g 'reduced motion'` (five tests in three specs, including the crew resting and the tuna boil under reduced motion) and
+**Run:** `$S/run.sh journeys -g 'reduced motion'` (five tests in three specs, including the crew at rest and the Kraken in the Mediterranean game) and
 `npm run check` (step 6).
 **Calibration (2026-12-07):** with the URL override ignored, "URL overrides the OS preference"
 failed. Passes on the fixed code.
@@ -26,8 +26,8 @@ dismissal survives a reload. `$S/webgl-probe.sh windAssist` (`packages/ocean/tes
 reads the submitted trail draw: under reduced motion `trailStatic` is 1 with at most 4 instances,
 and after `step(1)` with a ×1.15 gust at least two trails are retained with identical anchors and
 phase; the still trails change between 60 and 4 000 pixels of the whole frame. `$S/captures.sh -g 'far-zoom wind lines'`
-compares trails on and off at far, medium and close zoom (animated mode). Judge the contrast
-against the sea by eye on those stills.
+compares trails on and off in eight views. One of them, `reduced-close`, has reduced motion on. Judge the
+contrast against the sea by eye on those stills.
 
 Wind visuals under reduced motion (cat's-paw and wind-line translation frozen, surface contrast × 0.62,
 wind lines "static", rain and spray off) are in [wind visuals](wind-visuals.md).

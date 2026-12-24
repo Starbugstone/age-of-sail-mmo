@@ -12,6 +12,7 @@ Several stacks share this machine (on 2026-12-13: `aos-backend` on 8610/3317, `a
 
 ```sh
 export COMPOSE_PROJECT_NAME=aos-verify API_PORT=8630 MAILPIT_PORT=8632 DB_PORT=8633 ADMINER_PORT=8631
+make init          # writes .docker/.env; a fresh worktree has none and every command below reads it
 docker compose -f .docker/compose.yaml --env-file .docker/.env up -d --build db php mailpit
 # A fresh worktree has no backend/vendor/: install it once (git-ignored). Without it /api/health prints a
 # PHP fatal with status 200, so the container still reports healthy.
@@ -157,7 +158,7 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 `state`, `badge`, `epoch`, `serverNowMs`, `ownPlan`, `correctionM`, `lastOrder`, `lastError`,
 `remotes[]` with `actorId`, `kind` ("captain" or "guest"), `name`, `hullId`, `x`, `z`,
 `headingDeg`, `speedMs`, `opacity`, `visible`, `label` (spoken form, "Guest 4821 (guest)") and
-`nameplate` (`{text, tag, opacity}` or null when none is drawn), plus `guestVoyageEnded`). It is not part of `control.inspect()`. Units: `unit.sh multiplayer net-sync`.
+`away`, and `nameplate` (`{text, tag, away, opacity}` or null when none is drawn), plus `guestVoyageEnded`). It is not part of `control.inspect()`. Units: `unit.sh multiplayer net-sync`.
 
 ## Online build journeys
 
@@ -173,7 +174,7 @@ make journeys-online > "$LOG" 2>&1              # or E2E_ARGS="-g 'two captains'
 ```
 
 `journeys-online` force-recreates this project's `ocean-lab` with `LAB_MODE=online` (Vite proxies
-`/api` and the account pages to php), migrates, clears the rate limiter, seeds the raider fleets (`tests/online-fleets.php`) and runs the suite in the
+`/api` and the account pages to php), migrates, clears the rate limiter, seeds 15 test accounts with money and ships (`backend/tests/online-fleets.php`, removed again at the end) and runs the suite in the
 e2e container, which reads confirmation emails from `MAILPIT_URL=http://mailpit:8025`. The lab
 stays in online mode afterwards: stop it with `$S/down.sh` and the same `COMPOSE_PROJECT_NAME`
 (keeps the database volume).
@@ -184,8 +185,13 @@ a shared berth, or `E2E_ARGS="-g 'sound preferences'"` for a new session and a s
 The nameplate journey should let the guest hail and follow the live captain even with
 away ships at the same quay.
 
+Other single tests worth knowing: `-g 'failed join'` (a guest on a phone, the server down and back),
+`-g 'shares tribute'` (one captain's **Demand tribute** lowers the standing the other captain sees),
+`-g 'tab is hidden'` (the chart drops a finished leg), `-g 'cannot be hailed'` (a ship on an offline voyage) and
+`-g 'pirate toll'` (60 silver paid from the purse).
+
 `E2E_ARGS=journeys-bank` deposits, withdraws and retries lost replies once; `journeys-market-book`
-reads a far port's prices; `journeys-market-notes` hands a note between two captains.
+docks at Antalya, sails to Konyaaltı and expects both ports' prices in the trade desk as seen in port; `journeys-market-notes` hands a note between two captains.
 
 Failures seen on 2026-12-24 that are not bugs in the game:
 
@@ -225,14 +231,14 @@ Since 2026-12-13 `inspect()` also has `voyage` and `voyageActive`, and `ownPlan`
 ### Offline voyage journey (`?mp=1`)
 
 `frontend/e2e/journeys-offline.spec.ts` creates its own captain (`app:user:create`), places the
-ship in open Ionian water with one SQL row, signs in through the proxy, plots a 1.3 km course on
+ship in open Ionian water with one SQL row, signs in through the proxy, plots a 1.55 km course on
 the minimap, closes the tab, reopens it under way (ETA, pose on the course, "While you were away"
 note) and after arrival (pose within 40 m of the waypoint, note, Dismiss). It skips unless
 `AOS_E2E_ONLINE=1`:
 
 ```sh
-AOS_API_URL=http://host.docker.internal:$API_PORT COMPOSE_PROJECT_NAME=$P LAB_PORT=$LAB_PORT $S/lab-up.sh --recreate
-cd frontend && COMPOSE_PROJECT_NAME=$P AOS_E2E_ONLINE=1 AOS_E2E_SUITES=journeys \
+AOS_API_URL=http://php $S/lab-up.sh --recreate   # COMPOSE_PROJECT_NAME and LAB_PORT exported as above
+cd frontend && AOS_E2E_ONLINE=1 AOS_E2E_SUITES=journeys \
   LAB_URL=http://127.0.0.1:$LAB_PORT npx playwright test e2e/journeys-offline.spec.ts
 ```
 

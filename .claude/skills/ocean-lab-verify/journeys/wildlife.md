@@ -323,3 +323,18 @@ In play the game has no `step` or `setPose` (only `?shot=1` steps): a bout needs
 that a helm sighting of a striped dolphin, a blue shark and a sperm whale has a drawn animal near it;
 `journeys-trolling` trails a net past feeding tuna.
 Unit: `$S/unit.sh medWildlife`.
+
+## Things to come upon
+
+Wreckage, mist and a lit wake (docs/wildlife.md §9.12) follow from the clock and the chart, so a fixed instant
+always gives the same. Open each with
+`GAME=1 SHOT=<name> $S/lab-eval.sh 'shot=1&pos=-188745,788250&heading=90&quality=low&utc=<UTC>&windKn=<kn>' 'await s.capture.step(5); await s.capture.settled(); return s.inspect().finds'`:
+
+| UTC, wind | `finds` |
+| --- | --- |
+| `2026-07-01T13:00:00Z`, 6 kn | `wreckage` at (−188445, 788250), 300 m ahead; `mist` 0, `sparkle` 0 |
+| `2026-07-01T22:30:00Z`, 6 kn, with `&speedKn=6&sails=full` | `sparkle` 1; other wreckage at (−189285, 788010) |
+| `2026-07-01T05:15:00Z`, 6 kn | `mist` 1 |
+| `2026-07-01T05:15:00Z`, 20 kn | `mist` 0: the wind clears it |
+
+`$S/unit.sh seaFinds` covers the rules.

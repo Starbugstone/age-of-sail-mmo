@@ -28,15 +28,17 @@ reload goes on with the same fight, and the win pays 120 silver once. The hunt l
 ## Online hunts and duels
 
 `tools/kraken/local.sh` and `tools/duel/local.sh` each start their own Compose project with a private
-database, seed captains, run a case, audit the ledger and stop. Run them from the repository root with
+database, seed captains, run a case and stop. The duel script audits the ledger after every case, the Kraken script
+only after `journey` and the HTTP load. Run them from the repository root with
 Docker, Node 24 and an `aos-php:latest` image.
 
 | Command | Case |
 | --- | --- |
 | `tools/kraken/local.sh escape`, `phone` or `journey` | Browser hunt (`e2e/online-kraken.spec.ts`, suite `kraken`). `escape` is the short one: 48 s after startup on SwiftShader |
-| `tools/kraken/local.sh both '4 8 12'` | HTTP load only, `line` or `sailing` for one formation |
+| `tools/kraken/local.sh both '4 8 12'` | HTTP load only, `line` or `sailing` for one formation. A second argument is the list of ship counts, here and for `phone` |
 | `tools/duel/local.sh journey`, `decline`, `escape`, `rejoin` or `victory` | Two captains in browsers (`e2e/online-duel.spec.ts`, suite `duel`) |
 | `tools/duel/local.sh patrol`, `repairs` | Bloody Viper's toll; repairs after a lost reply |
+| `tools/duel/local.sh trial`, `staggered` | Nine duels: the ships in line, under way and wide apart, each with 0, 150 and 400 ms of delay |
 | either script with `manual` | Prints accounts and an address, waits for Enter |
 
 The ports are fixed (15171–15173, 18693–18695), so one checkout runs a script at a time. The database

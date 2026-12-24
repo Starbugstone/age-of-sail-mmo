@@ -40,7 +40,7 @@ seed 7. After the reload it plays the solo game through its own buttons:
 | **Ship** tab, **figurehead-scroll** | `dress` is `1.0.0.0.0.0`. The scroll is free. |
 
 Solo saves: `maestrale.captain.log.v1`, `maestrale.captain.company.v1`, `maestrale.captain.story.v1`,
-and the tracked goal in `maestrale.captain.log.goal.v1`. Online the server decides; the page keeps only
+and the tracked goal in `maestrale.captain.log.goal.v2.solo` (`….v2.<captain id>` online; the old `v1` key is only read). Online the server decides; the page keeps only
 a copy of the log it last read, in `maestrale.captain.log.server.v1.<id>`.
 
 To look at ornaments on a hull, add `dress=2.3.1.3.2.7` to a [`?shot=1`](visual-review.md) address.
