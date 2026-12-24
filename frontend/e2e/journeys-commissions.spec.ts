@@ -1,0 +1,112 @@
+import type { Page } from '@playwright/test';
+import { expect, test } from './support/lab';
+
+/**
+ * A first commission, solo, through the real game (docs/commissions.md): a paper from the board in Venice,
+ * the chart, the errand in Marghera, the decision, the silver, a title and a trait, and a reload in between.
+ */
+const views = [
+  { name: 'desktop', use: { viewport: { width: 1600, height: 900 } } },
+  { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
+];
+const key = 'maestrale.captain.calling.v1';
+/** On this day the short hop from Venice carries sealed letters to Marghera, eleven kilometres away. */
+const day = Date.parse('2026-06-11T13:30:00Z');
+
+async function dockAt(page: Page, port: string) {
+  await page
+    .getByRole('button', { name: 'Dock at ' + port })
+    .first()
+    .click({ timeout: 60_000 });
+  await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 90_000 });
+}
+const silver = async (page: Page) =>
+  Number((await page.getByTestId('hud-purse').first().textContent())!.replace(/[^\d.]/g, ''));
+
+for (const { name, use } of views)
+  test.describe(name, () => {
+    test.use(use);
+
+    test('a first commission leads to Marghera, pays once and teaches a trait', async ({ page }) => {
+      test.setTimeout(8 * 60_000);
+      await page.addInitScript(
+        ({ ahead, key }) => {
+          const now = Date.now.bind(Date);
+          Date.now = () => now() + ahead;
+          // One courier's errand is behind them, so that this one brings the first title.
+          if (!localStorage.getItem(key))
+            localStorage.setItem(key, JSON.stringify({ record: { rev: 1, xp: { merchants: 1 } } }));
+        },
+        { ahead: day - Date.now(), key },
+      );
+      const open = async () => {
+        await page.goto('/?quality=low');
+        await expect(page.getByTestId('quest-tracker')).toBeVisible({ timeout: 240_000 });
+      };
+      const call = page.getByTestId('work-call');
+      const book = page.getByTestId('captain-log');
+      const tracker = page.getByTestId('quest-tracker');
+      const moment = page.getByTestId('log-moment');
+      await open();
+
+      await dockAt(page, 'Venice');
+      await call.getByRole('button', { name: 'Read it' }).click();
+      await expect(book.getByTestId('board').locator('> li')).toHaveCount(3);
+      const paper = book.locator('[data-span="hop"]');
+      await expect(paper).toContainText('Sealed letters for Marghera');
+      await expect(paper).toContainText(/\d silver/);
+      await paper.getByRole('button', { name: /^Take this/ }).click();
+      const hand = book.getByTestId('commission');
+      await expect(hand).toContainText('Dock at Marghera');
+      await expect(hand).toBeFocused();
+      await expect(book.locator('[data-take]').first()).toBeDisabled();
+      await page.keyboard.press('Escape');
+      await expect(tracker).toContainText('Sealed letters for Marghera');
+
+      // A reload on the way, then the chart: the mark stands on Marghera.
+      await open();
+      await expect(tracker).toContainText('Sealed letters for Marghera');
+      if (name === 'phone')
+        await page
+          .getByRole('button', { name: /^Chart$/ })
+          .first()
+          .click();
+      else await page.keyboard.press('m');
+      const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
+      await atlas.getByRole('button', { name: 'Goal · Sealed letters for Marghera · Marghera' }).click();
+      await atlas.getByText('More about this place').click();
+      await atlas.getByRole('button', { name: 'Start solo here' }).click();
+
+      await dockAt(page, 'Marghera');
+      await expect(moment).toContainText('Now choose how it ends', { timeout: 20_000 });
+      await call.getByRole('button', { name: 'Decide' }).click();
+      const sealed = book.locator('article').first();
+      await expect(sealed).toContainText('Right here in Marghera');
+      await expect(sealed).toContainText('Vidal becomes a friend, and pays 10% more');
+      await expect(book.locator('article').nth(1)).toContainText('Vidal is let down');
+      await sealed.getByRole('button', { name: 'Choose this' }).click();
+
+      const over = book.getByTestId('hand-over');
+      const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
+      expect(pay).toBeGreaterThan(0);
+      const before = await silver(page);
+      await over.click();
+      await expect.poll(() => silver(page)).toBeCloseTo(before + pay, 2);
+      await expect(over).toHaveCount(0);
+      await expect(book.locator('[data-calling="merchants"]')).toContainText('Courier');
+
+      const trait = book.locator('[data-trait="good-master"]');
+      await trait.click();
+      await expect(trait).toHaveAttribute('aria-pressed', 'true');
+      await page.keyboard.press('Escape');
+
+      await open();
+      if (name === 'desktop') await expect(page.getByLabel('Captain and ship')).toContainText('Courier');
+      const saved = await page.evaluate((k) => JSON.parse(localStorage.getItem(k)!) as unknown, key);
+      expect(saved).toMatchObject({
+        record: { xp: { merchants: 2 }, traits: ['good-master'], regard: { vidal: 1 } },
+        task: { now: null },
+      });
+      expect(await silver(page)).toBeCloseTo(before + pay, 2);
+    });
+  });

@@ -408,6 +408,8 @@ Solo uses the same prices and multipliers. The yard rereads the trade save under
 
 ### Officers' wages and prices
 
+[Commissions](commissions.md#the-silver) pay silver that enters the economy from `patron:<id>`, at most 120 and under half of what trading earns in the same time.
+
 [Officers](ships-company.md) are paid at docking and signed on at a quay. That silver leaves the economy through `sink:company`. The smuggler and the chaplain change the total of the captain's own order in towns of rank 3 and below by 3 to 4%, and the surgeon adds 6 to 9% at outposts. The change is made on the finished total, after the live stock has priced the order, so posted prices and other captains are not affected. Buying and selling back in one port still loses silver. [Balance by style of play](ships-company.md#balance)
 
 ### Expected arrivals

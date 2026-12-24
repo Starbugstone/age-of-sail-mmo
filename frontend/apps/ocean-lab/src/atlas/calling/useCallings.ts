@@ -113,6 +113,7 @@ export function useCallings(o: {
     if (sending.value) return false;
     failure.value = '';
     sending.value = true;
+    const hand = task.value.now;
     try {
       if (o.online) {
         const key = JSON.stringify(request);
@@ -132,6 +133,8 @@ export function useCallings(o: {
       if (refused) retry = undefined;
       // Another tab may have moved the commission on: show what is true now, and why this was refused.
       if (refused) await fetchCallings();
+      // Its answer was lost and she reconnected since: the patron has paid.
+      if (refused && request.action === 'finish' && hand && !task.value.now) return true;
       failure.value = e instanceof Error ? e.message : 'No answer. Try again.';
       return false;
     } finally {

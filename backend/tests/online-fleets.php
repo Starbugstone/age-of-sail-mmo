@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Calling\CallingRecord;
+use App\Calling\TaskState;
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
@@ -10,6 +12,7 @@ use App\Economy\ItemGrant;
 use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Kernel;
+use App\Log\LogStore;
 use App\Market\MarketService;
 use App\Movement\Actor;
 use App\Movement\Intent;
@@ -31,7 +34,7 @@ $run = $argv[1];
 if (!preg_match('/^[a-f0-9]{10}$/D', $run)) {
     throw new InvalidArgumentException('Invalid journey id.');
 }
-foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume', 'fort'] as $case) {
+foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume', 'fort', 'work'] as $case) {
     $tag = $case.$run;
     $email = 'gsea-'.$tag.'@example.com';
     if ('clear' === $argv[2]) {
@@ -43,10 +46,21 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
     $db->insert('fleet_bank', ['user_id' => $userId, 'balance_minor' => 'bank' === $case ? $second : 150000]);
     // Raider 136459 circles the offshore toll fixture. Offline journeys start in the Ionian Sea.
     // The provisions journey lies off Fort Sant'Andrea with grain aboard.
-    if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume', 'fort'], true)) {
+    if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume', 'fort', 'work'], true)) {
         $captains = new CaptainStore($db);
         $captains->seed($userId, MarketService::LOOK, MarketService::HULL, new DateTimeImmutable('now', new DateTimeZone('UTC')));
         $captainId = (int) $captains->activeId($userId);
+        // The commissions journey starts off Venice, back from an errand with one thing left to decide.
+        if ('work' === $case) {
+            $db->update('captain', ['calling' => json_encode(new CallingRecord(1, ['trader' => 1]), \JSON_THROW_ON_ERROR)], ['id' => $captainId]);
+            $logs = new LogStore($db);
+            $logs->open($captainId);
+            $logs->saveTask($captainId, new TaskState(3, [
+                'key' => 'gn-3164603/1/hop', 'work' => 'rope-samples', 'span' => 'hop', 'home' => 'gn-3164603', 'there' => 'gn-3181402', 'near' => null,
+                'good' => null, 'km' => 12, 'nearKm' => 0, 'until' => 1, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => null,
+            ]));
+            continue;
+        }
         $actor = Actor::captain($userId, $captainId);
         if ('fort' === $case) {
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));

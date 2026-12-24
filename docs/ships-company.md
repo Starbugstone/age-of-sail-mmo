@@ -50,6 +50,8 @@ The pilot and the boatswain change the hull the ship sails: the polar near the w
 
 The pilot, the helm and the server's plans use the same hull, so an officer helps an offline voyage as much as a hand on the wheel. The test in `tackPlanner.test.ts` holds the best pilot and boatswain to the [3% limit](decisions.md) on attentive helming (0.9% measured). Together they make a 3 km beat to windward 8.6% shorter in time and a broad reach 1%.
 
+A captain's own [traits](commissions.md#traits) use the same effects and are added to the officers'. Six of them travel in bits 23 to 28.
+
 ### Is this officer aboard?
 
 Other systems ask with one function on each side. It is true when the officer is in the crew and paid.

@@ -18,6 +18,7 @@ use App\World\WorldMap;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Schema\Schema;
 use Psr\Log\NullLogger;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 /**
@@ -70,7 +71,7 @@ final class CallingTest extends WebCase
         self::fail('No board has '.$work.'.');
     }
 
-    private function dock(string $port): void
+    private function dock(string $port, int $epoch = 1): void
     {
         $town = static::getContainer()->get(WorldMap::class)->settlement($port) ?? self::fail($port);
         $berth = MovementService::harbourSpawn($town['harbour'], $town['quay']);
@@ -79,7 +80,7 @@ final class CallingTest extends WebCase
             "UPDATE movement_actor SET town_walk = NULL, lease_until_ms = ?, plan_end_ms = ?, plan = JSON_SET(plan, '$.t0', CAST(? AS SIGNED), '$.start.x', CAST(? AS DOUBLE), '$.start.z', CAST(? AS DOUBLE), '$.legs', JSON_ARRAY())",
             [$now + 60000, $now + 60000, $now, $berth->x, $berth->z],
         );
-        $this->postJson('/api/v1/movement/dock/'.$port, ['epoch' => 1]);
+        $this->postJson('/api/v1/movement/dock/'.$port, ['epoch' => $epoch]);
         self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
     }
 
@@ -237,6 +238,44 @@ final class CallingTest extends WebCase
         $this->audit();
     }
 
+    public function testAReloadAReconnectAndALateRetryPayOnce(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('rope-samples');
+        $this->dock($paper['home']);
+        $this->order('take', ['offer' => $paper['key']]);
+        $rejoin = function (int $epoch): void {
+            $this->postJson('/api/v1/movement/join', self::JOIN);
+            self::assertSame($epoch, $this->json()['plan']['epoch'] ?? $this->json()['epoch'] ?? null);
+        };
+        $rejoin(2);
+        $this->client->request('GET', self::API);
+        self::assertSame([$paper['key'], 0], [$this->json()['calling']['task']['now']['key'], $this->json()['calling']['task']['now']['leg']]);
+        $this->dock($paper['there'], 2);
+        $this->order('choose', ['end' => 1, 'epoch' => 2]);
+        $rejoin(3);
+        $this->client->request('GET', self::API);
+        self::assertSame(1, $this->json()['calling']['task']['now']['end'], 'The choice stands after a reload.');
+        $this->dock($paper['there'], 3);
+        $this->postJson(self::API, ['commandId' => 'calling-old-tab-01', 'epoch' => 2, 'action' => 'finish']);
+        self::assertResponseStatusCodeSame(409, 'The tab from before the reload.');
+
+        $purse = $this->purse($captain);
+        $finish = ['commandId' => 'calling-lost-reply', 'epoch' => 3, 'action' => 'finish'];
+        $this->postJson(self::API, $finish);
+        $total = $this->json()['receipt']['total'];
+        $this->postJson(self::API, $finish);
+        self::assertSame($total, $this->json()['receipt']['total'], 'The reply was lost and is answered again.');
+        $rejoin(4);
+        // The page asks again after it reconnected, with its new epoch.
+        foreach ([$finish, ['epoch' => 4] + $finish, ['epoch' => 4, 'commandId' => 'calling-new-command'] + $finish] as $late) {
+            $this->postJson(self::API, $late);
+        }
+        self::assertSame($purse + $total, $this->purse($captain));
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE captain_id = ? AND counterparty LIKE 'patron:%'", [$captain]));
+        $this->audit();
+    }
+
     public function testAFullHoldStandsInNobodysWay(): void
     {
         $captain = $this->sailor();
@@ -290,6 +329,56 @@ final class CallingTest extends WebCase
         $this->db()->executeStatement('UPDATE movement_actor a JOIN movement_actor b ON b.id = ? SET a.plan = b.plan', [$actor]);
         $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
         self::assertSame('2.2', array_column($this->json()['roster'], null, 'actorId')[$actor]['calling'] ?? null);
+    }
+
+    /** docs/commissions.md#what-an-action-costs gives these figures. COST=1 prints them. */
+    public function testACommissionInHandAddsNoQueryToAPollOrASale(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('first-cargo');
+        $good = $paper['good'] ?? self::fail();
+        // One kernel for the whole test, so that its log of queries is the one read here.
+        $this->client->disableReboot();
+        $costs = [];
+        $cost = function (string $what, callable $act) use (&$costs): void {
+            /** @var DebugDataHolder $holder */
+            $holder = static::getContainer()->get('doctrine.debug_data_holder');
+            $holder->reset();
+            $act();
+            $costs[$what] = [\count($holder->getData()['default'] ?? []), \strlen((string) $this->client->getResponse()->getContent())];
+        };
+        $poll = fn () => $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'have' => '']);
+        $look = fn () => $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'have' => '', 'look' => true]);
+        $this->dock($paper['home']);
+        $this->trade($paper['home'], $good, 12, 'buy');
+        foreach (['without', 'with'] as $case) {
+            $this->dock($paper['home']);
+            $poll();
+            $look();
+            $cost('poll '.$case, $poll);
+            $cost('look '.$case, $look);
+            $this->dock($paper['there']);
+            $this->trade($paper['there'], $good, 1, 'sell');
+            $cost('dock again '.$case, fn () => $this->postJson('/api/v1/movement/dock/'.$paper['there'], ['epoch' => 1]));
+            $cost('sale '.$case, fn () => $this->trade($paper['there'], $good, 1, 'sell'));
+            if ('without' === $case) {
+                $this->dock($paper['home']);
+                $cost('read', fn () => $this->client->request('GET', self::API));
+                $cost('board', fn () => $this->client->request('GET', self::API.'?port='.$paper['home']));
+                $cost('take', fn () => $this->order('take', ['offer' => $paper['key']]));
+            }
+        }
+        $this->hold($captain, new TaskState(90, [...$paper, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => null]));
+        $cost('choose', fn () => $this->order('choose', ['end' => 0]));
+        $cost('finish', fn () => $this->order('finish'));
+        if (false !== getenv('COST')) {
+            fwrite(\STDERR, json_encode($costs, \JSON_THROW_ON_ERROR)."\n");
+        }
+        self::assertGreaterThan(0, $costs['poll with'][0]);
+        foreach (['poll', 'look', 'dock again'] as $what) {
+            self::assertSame($costs[$what.' without'][0], $costs[$what.' with'][0], $what);
+        }
+        self::assertLessThanOrEqual($costs['sale without'][0] + 1, $costs['sale with'][0]);
     }
 
     public function testNonsenseIsRefusedAndACallingBelongsToOneCaptain(): void

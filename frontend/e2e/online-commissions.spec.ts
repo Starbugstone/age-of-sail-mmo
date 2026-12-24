@@ -1,0 +1,61 @@
+import { expect, test } from '@playwright/test';
+
+/** Commissions on the shared sea (docs/commissions.md#online): the server pays once, whatever becomes of its answers. */
+test('a captain hands an errand over in Venice, loses the reply, is paid once and takes the next paper', async ({
+  page,
+}) => {
+  test.setTimeout(8 * 60_000);
+  const tag = 'work' + process.env.FLEET_RUN;
+  const login = await page.request.post('/api/v1/auth/login', {
+    data: { email: 'gsea-' + tag + '@example.com', password: 'harbour-' + tag + '-pass' },
+  });
+  expect(login.ok()).toBe(true);
+  await page.setViewportSize({ width: 960, height: 700 });
+  const book = page.getByTestId('captain-log');
+  const call = page.getByTestId('work-call');
+  const tracker = page.getByTestId('quest-tracker');
+  const purse = page.getByTestId('hud-purse').first();
+  const ashore = async () => {
+    await page.getByRole('button', { name: 'Dock at Venice' }).first().click({ timeout: 240_000 });
+    await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 90_000 });
+  };
+  await page.goto('/?quality=low');
+  await expect(tracker).toContainText('Rope for Burano', { timeout: 240_000 });
+  await ashore();
+  await call.getByRole('button', { name: 'Decide' }).click();
+  await book.locator('article').first().getByRole('button', { name: 'Choose this' }).click();
+  const over = book.getByTestId('hand-over');
+  const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
+  await expect(purse).toHaveText('300.00');
+
+  // The errand is handed over on the server and its answer is lost: the same order is asked again.
+  let lost = 0;
+  await page.route('**/api/v1/captain/calling', async (route) => {
+    if (route.request().method() !== 'POST' || lost++) return route.fallback();
+    await route.fetch();
+    await route.abort();
+  });
+  await over.click();
+  await expect(book.getByRole('alert')).toBeVisible({ timeout: 60_000 });
+  await over.click();
+  await expect(over).toHaveCount(0, { timeout: 60_000 });
+  await expect(purse).toHaveText((300 + pay).toFixed(2));
+  expect(lost).toBe(2);
+  await expect(book.locator('[data-calling="trader"]')).toContainText('Carrier');
+  await book.locator('[data-trait="tight-stowage"]').click();
+  await expect(book.locator('[data-trait="tight-stowage"]')).toHaveAttribute('aria-pressed', 'true');
+
+  await book.locator('[data-take="hop"]').click();
+  const title = (await book.getByTestId('commission').getByRole('heading').first().textContent())!.trim();
+  await page.keyboard.press('Escape');
+
+  await page.reload();
+  await expect(tracker).toContainText(title, { timeout: 240_000 });
+  await expect(purse).toHaveText((300 + pay).toFixed(2));
+  const { calling } = (await (await page.request.get('/api/v1/captain/calling')).json()) as {
+    calling: { record: { badge: string; traits: string[] } };
+  };
+  expect(calling.record).toMatchObject({ badge: '1.1', traits: ['tight-stowage'] });
+  await ashore();
+  await expect(call).toHaveCount(0);
+});
