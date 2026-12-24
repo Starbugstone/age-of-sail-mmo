@@ -1118,6 +1118,7 @@ onBeforeUnmount(() => {
         :y="trouble.y"
         :w="seen.w"
         :h="seen.h"
+        :foot="compact ? 114 : 34"
         :now-ms="crisis.nowMs.value"
         @pick="select(trouble.place)"
       />
@@ -2399,6 +2400,9 @@ small {
     flex-wrap: wrap;
     font-size: 0.88em;
     margin-bottom: 0.45em;
+  }
+  .details > .quiet {
+    flex: 1 1 100%;
   }
   .card-head,
   .card-actions {

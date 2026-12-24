@@ -1,6 +1,7 @@
 import mottos from './townMottos.json';
 import { plateSilver } from './fleetStanding';
-import type { Stage } from './crisis/crisisRules';
+import type { CrisisPage, Stage } from './crisis/crisisRules';
+import type { SoloStore } from './soloStore';
 
 /** One line of news over the sea: a landfall, a first sighting, what a call in port brought or a town in trouble. */
 export interface Announcement {
@@ -36,6 +37,29 @@ export function createDiscoveries() {
     const first = known && sightings.find((s) => !known!.has(s.speciesId));
     known = new Set(sightings.map((s) => s.speciesId));
     return first && { kind: 'discovery', title: first.name, detail: 'First sighting · ' + first.sea };
+  };
+}
+
+const TOLD_KEY = 'maestrale.crisis-told.v1';
+
+/** Whether a stage of a town crisis is news to this captain. Each is told once, also after a reload. */
+export function createCrisisNews(store: SoloStore) {
+  let told = '';
+  try {
+    told = store.getItem(TOLD_KEY) ?? '';
+  } catch {
+    /* Blocked storage: told again after a reload. */
+  }
+  return ({ id, stage }: Pick<CrisisPage, 'id' | 'stage'>): boolean => {
+    const news = id + '/' + stage;
+    if (news === told) return false;
+    told = news;
+    try {
+      store.setItem(TOLD_KEY, news);
+    } catch {
+      /* Private browsing. */
+    }
+    return true;
   };
 }
 

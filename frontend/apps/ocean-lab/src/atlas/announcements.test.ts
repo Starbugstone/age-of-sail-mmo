@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
-import { createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
+import { createCrisisNews, createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
 import { crewWatch } from './crewWatch';
+import { memoryStore } from './soloStore';
 import mottos from './townMottos.json';
 
 const venice = { id: 'gn-3164603', name: 'Venice' };
@@ -37,6 +38,16 @@ describe('announcements', () => {
       detail: 'First sighting · Ionian Sea',
     });
     expect(discover([turtle, dolphin])).toBeUndefined();
+  });
+
+  it('tells each stage of a town crisis once, also after the page is loaded again', () => {
+    const store = memoryStore();
+    const isNews = createCrisisNews(store);
+    expect(isNews({ id: 4, stage: 'warning' })).toBe(true);
+    expect(isNews({ id: 4, stage: 'warning' })).toBe(false);
+    const reloaded = createCrisisNews(store);
+    expect(reloaded({ id: 4, stage: 'warning' })).toBe(false);
+    expect(reloaded({ id: 4, stage: 'peak' })).toBe(true);
   });
 
   it('reckons a call in port with a sign and a word', () => {

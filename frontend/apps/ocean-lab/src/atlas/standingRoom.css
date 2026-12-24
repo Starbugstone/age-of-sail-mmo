@@ -95,6 +95,12 @@
     top: max(var(--standing-room) + 138px, var(--slip-end, 0px) + 8px);
   }
 }
+@media (max-width: 680px) {
+  /* In an open market it covers the heading, never the goods. */
+  .sailing.compact:has(.shore dialog[open]) .slip {
+    top: calc(var(--safe-top) + var(--standing-room));
+  }
+}
 
 /* At sea: notices stand under the first row, and a tall menu stops short of it. */
 .sailing .signals {

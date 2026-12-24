@@ -71,7 +71,14 @@ import CaptainPlate from './CaptainPlate.vue';
 import LoadingScreen from './LoadingScreen.vue';
 import SeaBanner from './SeaBanner.vue';
 import TargetFrame from './TargetFrame.vue';
-import { type Announcement, createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
+import {
+  type Announcement,
+  createCrisisNews,
+  createDiscoveries,
+  createLandfall,
+  portAnnouncement,
+  reckoning,
+} from './announcements';
 import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
@@ -394,9 +401,10 @@ function openStory({ kind, id, at }: Call) {
 }
 watch(shipDressed, (code) => game?.turnOut(code));
 const { log: logged, goal: quest, news: logNews, loaded: logLoaded, failure: logFailure } = captainLog;
+const hasTraded = computed(() => has(logged.value, 'goal', 'first-profit'));
 provide(
   firstTradeKey,
-  computed(() => logLoaded.value && !has(logged.value, 'goal', 'first-profit')),
+  computed(() => logLoaded.value && !hasTraded.value),
 );
 const wardroom = useCompany({
   online: services,
@@ -562,21 +570,23 @@ const chosen = computed(() =>
 const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
-let crisisTold = '';
+const crisisIsNews = createCrisisNews(store);
 /** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
 function announceTown(port: string, usual?: Announcement) {
   if (!banner.value) return;
   const page = crisisPage.value;
-  const stage = page && page.id + '/' + page.stage;
-  const troubled = page?.port === port && crisisTown.value && crisisTold !== stage;
-  if (troubled) crisisTold = stage!;
+  const troubled = page?.port === port && crisisTown.value && crisisIsNews(page);
   const news = troubled ? crisisRibbon(page, crisisTown.value.name, !services) : usual;
   if (news) banner.value.announce(news);
 }
-// Every captain hears of a new stage once, wherever they sail.
+// Every captain who has made a first profit hears of a new stage once, wherever they sail.
 watch(
   () =>
-    [ship.value?.ready && !joinStatus.value && !!banner.value, crisisPage.value?.id, crisisPage.value?.stage] as const,
+    [
+      ship.value?.ready && !joinStatus.value && !!banner.value && hasTraded.value,
+      crisisPage.value?.id,
+      crisisPage.value?.stage,
+    ] as const,
   ([ready]) => {
     if (ready && crisisPage.value) announceTown(crisisPage.value.port);
   },

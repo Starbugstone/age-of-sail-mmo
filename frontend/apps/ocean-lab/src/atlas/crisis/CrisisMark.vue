@@ -16,14 +16,17 @@ const props = defineProps<{
   y: number;
   w: number;
   h: number;
+  /** The chart's own controls along its lower edge. */
+  foot: number;
   nowMs: number;
 }>();
 defineEmits<{ pick: [] }>();
 const place = computed(() => {
-  const { x, y, w, h } = props;
+  const { x, y, w, h, foot } = props;
+  const lowest = Math.max(34, h - foot - 26);
   const away = x < 0 || y < 0 || x > w || y > h;
   const left = clamp(x, 78, Math.max(78, w - 78));
-  const top = away ? clamp(y, 34, Math.max(34, h - 60)) : clamp(y - 40, 34, Math.max(34, h - 60));
+  const top = clamp(away ? y : y - 40, 34, lowest);
   return { left, top, away, turn: (Math.atan2(y - top, x - left) * 180) / Math.PI };
 });
 const title = computed(
