@@ -63,11 +63,15 @@
   );
   --m-wood-tile: url('/assets/ui/wood.webp');
   --m-paper-tile: url('/assets/ui/paper.webp');
-  --m-focus: #9beaf5;
   --m-quick: 0.14s ease-out;
 
   word-spacing: 0.06em;
+}
 
+/* The wood itself, and `.m-wood` for a wooden plate that has to stay one on a sheet of paper. */
+:root,
+.m-wood {
+  --m-focus: #9beaf5;
   --m-text: #f8ecd3;
   --m-dim: #d3bf9b;
   --m-title: #f5d797;

@@ -487,6 +487,10 @@ The insert takes no new lock. The captain row is already locked, the receipt row
 
 **Migration and rollback.** Migration `20261215190000` adds the `market_move` table, `captain.watched_goods`, `captain.market_moves_seen_id` and `user_account.market_name_hidden` (default 0: named). It is additive: an older release ignores all four. Roll back the code first. The down migration drops the feed, every watched list and seen mark, and every opt-out. Trades, receipts and ledger rows are untouched. Restore a backup if the opt-outs must survive a schema rollback.
 
+## Town crises
+
+Every five days one regional port has a fever that all captains share. It pays 25% more for grain and salted fish and sells none. Its own goods then cost 10% less or 10% more for a day, depending on what captains brought. This is a change of the posted line in the present half hour, laid over events and food premiums. It never enters the replay of the stock. Rules, the most it can pay, locks and rollback: [town crises](town-crises.md).
+
 ## Regional market events
 
 Without players most lines would sit at their defaults, and the public prices could be solved once and copied forever. Regional events move prices on their own: a harvest failure, a bumper harvest, storms closing a coast, a blockade, shipyards buying timber, a rich fishing season ([decision](decisions.md#2026-12-15--regional-market-events)). Rules: [`RegionalEvents`](../backend/src/Market/RegionalEvents.php), mirrored for solo play by [`atlas/regionalEvents.ts`](../frontend/apps/ocean-lab/src/atlas/regionalEvents.ts); tuning: [`market-events.json`](../shared/data/economy/market-events.json).

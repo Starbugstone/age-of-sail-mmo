@@ -20,6 +20,7 @@ import type { EnvironmentSystem, OceanSystem, QualityPreset, Vec2 } from '@aos/c
 import { nearElevation, radius, side, step } from './coastalMesh';
 import { distance, ports } from './geography';
 import { townPlan } from './town';
+import type { Trouble } from './crisis/crisisRules';
 import { createWaterfront, fillLight } from './townScene';
 
 /** Started before the engine, so the elevation downloads beside everything else. */
@@ -38,6 +39,8 @@ export function createCoastline(
   fail: (message: string) => void,
   lighting: EnvironmentSystem & { readonly lampLevel: number },
   quality: QualityPreset,
+  /** The town in trouble, whose quay is drawn anew when its stage turns. The same object while nothing changed. */
+  trouble: () => Trouble | undefined = () => undefined,
 ) {
   const materials = coastalMaterials(scene, origin, lighting);
   const plaster = new StandardMaterial('Outer district limewash', scene);
@@ -84,6 +87,18 @@ export function createCoastline(
   let lamps: { place: Vector3; list: Float32Array } | undefined;
   let tile: { mesh: Mesh; texture: RawTexture; center: Vec2 } | undefined;
   let requested: Vec2 | undefined, lastCheck: Vec2 | undefined;
+  let troubled: Trouble | undefined;
+  /** Whether a town in trouble that this tile shows, or showed, looks different now. */
+  function turned() {
+    const next = trouble();
+    if (next === troubled) return false;
+    const seen = [troubled, next].map((t) => {
+      const port = t && ports.find((p) => p.town.id === t.port);
+      return port && requested && distance(port, requested) < radius * Math.SQRT2 ? t.port + t.stage : '';
+    });
+    troubled = next;
+    return seen[0] !== seen[1];
+  }
   /** Stand the buildings of a tile on its land. Returns the ones the water mirrors. */
   function* settle(land: Mesh, { town, life: finds, farTowns: distant, center }: CoastTile) {
     const mirrored: Mesh[] = [];
@@ -292,10 +307,14 @@ export function createCoastline(
           }
         }
       }
-      if (rebase || !requested || distance(p, requested) > 490) {
+      if (turned() || rebase || !requested || distance(p, requested) > 490) {
         const snap = (n: number) => Math.round(n / 512) * 512;
         requested = { x: snap(p.x), z: snap(p.z) };
-        ask({ center: requested, base: new URL('assets/world/relief/', document.baseURI).href });
+        ask({
+          center: requested,
+          base: new URL('assets/world/relief/', document.baseURI).href,
+          ...(troubled && { trouble: { port: troubled.port, stage: troubled.stage } }),
+        });
       }
       if (tile && rebase) tile.mesh.position.set(tile.center.x - origin.x, 0, tile.center.z - origin.z);
       return !!tile && distance(p, tile.center) < radius;

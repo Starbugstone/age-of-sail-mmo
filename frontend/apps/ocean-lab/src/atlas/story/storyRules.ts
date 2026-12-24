@@ -112,7 +112,7 @@ export function draw(seed: number, key: string) {
 const between = ([low, high]: readonly number[], roll: number) => low! + (roll % (high! - low! + 1));
 
 const places = new Map(pointsOfInterest.map((p) => [p.id, p]));
-const met = (s: StoryState, id: string) => s.done.some((d) => d[0] === id);
+export const met = (s: StoryState, id: string) => s.done.some((d) => d[0] === id);
 const off = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 
 export function endOf([encounter, choice, end]: Done): { choice: Choice; end: End } | null {

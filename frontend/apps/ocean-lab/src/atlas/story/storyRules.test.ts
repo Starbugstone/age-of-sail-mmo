@@ -68,7 +68,9 @@ describe('the stories as written', () => {
       expect(e.id.length, e.id).toBeLessThanOrEqual(32);
       expect(e.title.length, e.id).toBeLessThanOrEqual(42);
       expect(e.text.join(' ').length, e.id).toBeLessThanOrEqual(620);
-      expect(e.choices.filter((c) => !c.needs?.officer).length, e.id).toBeGreaterThanOrEqual(2);
+      expect(e.choices.filter((c) => !c.needs?.officer).length, e.id).toBeGreaterThanOrEqual(
+        e.id === 'town-crisis' ? 1 : 2,
+      );
       expect(e.choices.length, e.id).toBeLessThanOrEqual(4);
       expect(new Set(e.choices.map((c) => c.id)).size, e.id).toBe(e.choices.length);
       // Nobody is ever shut in with a page they cannot leave.
@@ -149,9 +151,11 @@ describe('the stories as written', () => {
   it('reach an end down every branch, and every arc its last scenes, with officers aboard or with none', () => {
     const followers = new Set(allEnds.flatMap(({ end }) => next(end)));
     for (const e of encounters)
-      expect(!!e.pool || followers.has(e.id) || arcs.some((a) => a.start === e.id), e.id + ' can be reached').toBe(
-        true,
-      );
+      // A retired story is met only by those who began it. The town crisis writes its own page (crisis/crisisRules.ts).
+      expect(
+        [!!e.pool, !!e.retired, followers.has(e.id), arcs.some((a) => a.start === e.id), e.id === 'town-crisis'],
+        e.id + ' can be reached',
+      ).toContain(true);
     const walk = (id: string, path: readonly string[], alone = false): string[][] => {
       expect(path, id + ' comes round again').not.toContain(id);
       const here = [...path, id];
@@ -264,7 +268,8 @@ describe('offers', () => {
       const day = offer(emptyStory(), seed, sea(venice, 9000), water).open!.id;
       expect(day).not.toBe('dark-light');
       expect(day).not.toBe('pilgrims');
-      expect(offer(emptyStory(), seed, quay(sfax), water).open!.id).not.toBe('fever-flag');
+      // Retired for the shared crisis.
+      expect(offer(emptyStory(), seed, quay(venice), water).open!.id).not.toBe('fever-flag');
     }
     const seen = new Set(
       Array.from({ length: 400 }, (_, i) => offer(emptyStory(), i, sea(venice, 9000, T0, true), water).open!.id),

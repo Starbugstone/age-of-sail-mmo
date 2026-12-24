@@ -1,0 +1,120 @@
+{
+  "note": "Pinned by frontend/apps/ocean-lab/src/atlas/crisis/crisisRules.test.ts and backend/tests/Unit/Crisis/ScheduleTest.php. Regenerate with UPDATE_PARITY=1 npx vitest run crisisRules after an intended rule or tuning change.",
+  "from": 998832,
+  "step": 120,
+  "line": {
+    "target": 40,
+    "value": 1000,
+    "flow": 3,
+    "swing": 20
+  },
+  "schedule": [
+    {
+      "seed": null,
+      "rows": [
+        null,
+        [4161, "fever", "gn-255683", 998846, 998870, 998966, 999014],
+        null,
+        [4162, "fever", "gn-3117164", 999086, 999110, 999206, 999254],
+        null,
+        [4163, "fever", "gn-2214846", 999326, 999350, 999446, 999494],
+        null,
+        [4164, "fever", "gn-2464871", 999566, 999590, 999686, 999734],
+        null,
+        [4165, "fever", "gn-251280", 999806, 999830, 999926, 999974],
+        null,
+        [4166, "fever", "gn-2520058", 1000046, 1000070, 1000166, 1000214],
+        null,
+        [4167, "fever", "gn-305359", 1000286, 1000310, 1000406, 1000454],
+        null,
+        [4168, "fever", "gn-3029090", 1000526, 1000550, 1000646, 1000694],
+        null,
+        [4169, "fever", "gn-305359", 1000766, 1000790, 1000886, 1000934],
+        null,
+        [4170, "fever", "gn-2468369", 1001006, 1001030, 1001126, 1001174],
+        null,
+        [4171, "fever", "gn-318755", 1001246, 1001270, 1001366, 1001414],
+        null,
+        [4172, "fever", "gn-2520058", 1001486, 1001510, 1001606, 1001654]
+      ]
+    },
+    {
+      "seed": 7,
+      "rows": [
+        null,
+        [4162, "fever", "gn-3029090", 998885, 998909, 999005, 999053],
+        null,
+        [4163, "fever", "gn-318755", 999125, 999149, 999245, 999293],
+        null,
+        [4164, "fever", "gn-2972328", 999365, 999389, 999485, 999533],
+        null,
+        [4165, "fever", "gn-318755", 999605, 999629, 999725, 999773],
+        null,
+        [4166, "fever", "gn-2972328", 999845, 999869, 999965, 1000013],
+        null,
+        [4167, "fever", "gn-2214846", 1000085, 1000109, 1000205, 1000253],
+        null,
+        [4168, "fever", "gn-2520058", 1000325, 1000349, 1000445, 1000493],
+        null,
+        [4169, "fever", "gn-173576", 1000565, 1000589, 1000685, 1000733],
+        null,
+        [4170, "fever", "gn-3029090", 1000805, 1000829, 1000925, 1000973],
+        null,
+        [4171, "fever", "gn-318755", 1001045, 1001069, 1001165, 1001213],
+        null,
+        [4172, "fever", "gn-2520058", 1001285, 1001309, 1001405, 1001453],
+        null,
+        [4173, "fever", "gn-2214846", 1001525, 1001549, 1001645, 1001693]
+      ]
+    }
+  ],
+  "lines": [
+    [
+      "warning",
+      "grain",
+      false,
+      1000,
+      80,
+      "Fever is coming. The town keeps its food."
+    ],
+    ["warning", "wine", true, 1000, 0, null],
+    ["warning", "wine", false, 1000, 0, null],
+    [
+      "peak",
+      "grain",
+      false,
+      1250,
+      80,
+      "Fever in town. It pays more for food and sells none."
+    ],
+    ["peak", "wine", true, 1000, 0, null],
+    ["peak", "wine", false, 1000, 0, null],
+    ["better", "grain", false, 1000, 0, null],
+    [
+      "better",
+      "wine",
+      true,
+      900,
+      0,
+      "The fever is over. The town sells its own goods for less."
+    ],
+    ["better", "wine", false, 1000, 0, null],
+    [
+      "worse",
+      "grain",
+      false,
+      1000,
+      80,
+      "The fever went on. Food is kept back and the town's goods cost more."
+    ],
+    [
+      "worse",
+      "wine",
+      true,
+      1100,
+      0,
+      "The fever went on. Food is kept back and the town's goods cost more."
+    ],
+    ["worse", "wine", false, 1000, 0, null]
+  ]
+}

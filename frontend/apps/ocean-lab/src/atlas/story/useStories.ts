@@ -3,7 +3,7 @@ import type { Vec2 } from '@aos/contracts';
 import { readNews } from '../captainLog/serverLog';
 import type { Town } from '../chart';
 import { loadLater } from '../later';
-import { mass, soloInventory, type Manifest } from '../markets';
+import { mass, soloInventory, soloPart, type Manifest } from '../markets';
 import { newCommandId, OrderRefused, read, requestInventory } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
@@ -101,6 +101,7 @@ export function useStories(o: {
       keepSolo(story);
     }
     engine.value = loaded;
+    thank();
   }
   function heard(news: StoryNews) {
     const next = applyStory(known.value, news);
@@ -230,6 +231,16 @@ export function useStories(o: {
     saveSoloStory(o.store, next);
     keepSolo(next);
   }
+  /** Solo, the thanks of a town that this captain's own sales helped (crisis/crisisRules.ts). Online the server writes them. */
+  function thank() {
+    if (o.online || !engine.value) return;
+    const { readSoloStory, saveSoloStory, thanked } = engine.value;
+    const story = readSoloStory(o.store);
+    const state = thanked(story.state, soloPart(o.store)?.thanked);
+    if (state === story.state) return;
+    saveSoloStory(o.store, { ...story, state });
+    keepSolo({ ...story, state });
+  }
   /** What the captain can lay out now. Online the answer also sets the purse on the plate. */
   async function means(): Promise<Manifest> {
     if (!o.online) return soloInventory(o.store);
@@ -250,6 +261,7 @@ export function useStories(o: {
     choose,
     look,
     wear,
+    thank,
     means,
     version: () => (stale ? -1 : (known.value?.version ?? -1)),
     /** Whether the next poll should ask the server what waits at sea. */

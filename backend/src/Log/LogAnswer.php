@@ -5,25 +5,27 @@ declare(strict_types=1);
 namespace App\Log;
 
 use App\Company\CompanyNews;
+use App\Crisis\CrisisNews;
 use App\Story\StoryStore;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpKernel\Event\ResponseEvent;
 
 /**
- * Adds `log`, `story` and `company` to the answer of the action that changed the captain's log, stories
- * or officers, so the page never has to ask for them (docs/api.md#captains-log, docs/api.md#stories).
+ * Adds `log`, `story`, `company` and `crisis` to the answer of the action that changed the captain's log,
+ * stories or officers or the state of a town in trouble, so the page never has to ask for them
+ * (docs/api.md#captains-log, docs/api.md#stories, docs/api.md#town-crises).
  */
 #[AsEventListener]
 final class LogAnswer
 {
-    public function __construct(private readonly Logbook $log, private readonly StoryStore $stories, private readonly CompanyNews $company)
+    public function __construct(private readonly Logbook $log, private readonly StoryStore $stories, private readonly CompanyNews $company, private readonly CrisisNews $crisis)
     {
     }
 
     public function __invoke(ResponseEvent $event): void
     {
-        $news = array_filter(['log' => $this->log->news(), 'story' => $this->stories->news(), 'company' => $this->company->news()]);
+        $news = array_filter(['log' => $this->log->news(), 'story' => $this->stories->news(), 'company' => $this->company->news(), 'crisis' => $this->crisis->news()]);
         $response = $event->getResponse();
         if ([] === $news || !$response instanceof JsonResponse || !$response->isSuccessful()) {
             return;

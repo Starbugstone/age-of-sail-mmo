@@ -1,0 +1,43 @@
+{
+  "version": 1,
+  "note": "Town crises (docs/town-crises.md). Half-hour market ticks. The town, the kind and the hours come from the seed and the UTC time; needed goods, shifts and towns are tuning defaults. Every town is a regional port that trades each needed good and exports neither.",
+  "cycleTicks": 240,
+  "warningTicks": 24,
+  "peakTicks": 96,
+  "aftermathTicks": 48,
+  "goal": { "units": 180, "perCaptains": 4, "most": 1260, "solo": 120 },
+  "thanksUnits": 10,
+  "kinds": [
+    {
+      "id": "fever",
+      "needs": ["grain", "salted-fish"],
+      "peakValuePercent": 25,
+      "betterValuePercent": -10,
+      "worseValuePercent": 10,
+      "causes": {
+        "warning": "Fever is coming. The town keeps its food.",
+        "peak": "Fever in town. It pays more for food and sells none.",
+        "better": "The fever is over. The town sells its own goods for less.",
+        "worse": "The fever went on. Food is kept back and the town's goods cost more."
+      }
+    }
+  ],
+  "towns": [
+    "gn-3038334",
+    "gn-255683",
+    "gn-2972328",
+    "gn-146400",
+    "gn-2520058",
+    "gn-3166350",
+    "gn-2464871",
+    "gn-305359",
+    "gn-3117164",
+    "gn-251280",
+    "gn-2468369",
+    "gn-173576",
+    "gn-3029090",
+    "gn-318755",
+    "gn-2521978",
+    "gn-2214846"
+  ]
+}

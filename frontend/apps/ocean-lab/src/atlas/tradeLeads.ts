@@ -13,6 +13,8 @@ import {
   soloListing,
   soloStocks,
   soloTradeKey,
+  postedLine,
+  soloPart,
   trade,
   type Board,
 } from './markets';
@@ -124,16 +126,26 @@ const listsGood = (town: Town, id: string) => {
  * changes only this quay's record, so the buyers' listings survive it.
  */
 const listings = new Map<string, { sig: string; listing: Listing }>();
-function cachedListing(town: Town, id: string, saved: ReturnType<typeof soloStocks>, now: number): Listing {
+function cachedListing(
+  town: Town,
+  id: string,
+  saved: ReturnType<typeof soloStocks>,
+  now: number,
+  part: ReturnType<typeof soloPart>,
+): Listing {
   const key = town.id + '/' + id;
   const record = saved[key];
   const sig =
-    tickOf(now) + ':' + JSON.stringify(foods.includes(id) ? foods.map((k) => saved[town.id + '/' + k]) : record);
+    tickOf(now) +
+    ':' +
+    (part?.met ?? '') +
+    ':' +
+    JSON.stringify(foods.includes(id) ? foods.map((k) => saved[town.id + '/' + k]) : record);
   const hit = listings.get(key);
   if (hit?.sig === sig) return hit.listing;
   if (listings.size > 40000) listings.clear();
   const { line, stock } = foods.includes(id) ? soloFood(town, saved, now)[id]! : soloListing(town, id, record, now);
-  const listing = { line, stock };
+  const listing = { line: postedLine(town.id, id, line, part, now), stock };
   listings.set(key, { sig, listing });
   return listing;
 }
@@ -155,6 +167,7 @@ export async function soloLeadBook(
   const markets = board.known;
   if (!markets && memo?.key === key) return memo.book;
   const saved = soloStocks(store);
+  const part = soloPart(store);
   const candidates = (cargo: string) => {
     const id = stockId(cargo);
     return candidatesFor(
@@ -164,7 +177,7 @@ export async function soloLeadBook(
       (t) => {
         const { line, stock } = markets
           ? { line: markets[t.id]!.lines![id]!, stock: markets[t.id]!.stock[id]! }
-          : cachedListing(t, id, saved, now);
+          : cachedListing(t, id, saved, now, part);
         return { line: cargoLine(line, cargo), stock };
       },
     );

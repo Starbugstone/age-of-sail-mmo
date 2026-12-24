@@ -1,3 +1,4 @@
+import { newsOf, type News } from './syncParts';
 import { krakenReport, type KrakenReport } from './kraken';
 import { validDuel, validReceipt, type Duel, type DuelReceipt } from './duel';
 import repairs from '@shared/data/ships/repairs.json';
@@ -240,12 +241,8 @@ export interface SeaState {
   merchants: MerchantPlan[];
   fishing?: { port: string; tick: number; legMs: number }[];
 }
-export interface SyncResponse {
+export interface SyncResponse extends News {
   standing?: unknown;
-  /** What this poll changed in the captain's log. */
-  log?: unknown;
-  /** What it changed among the captain's officers. */
-  company?: unknown;
   toll?: unknown;
   kraken?: KrakenReport;
   duel?: Duel;
@@ -614,8 +611,7 @@ export function parseSyncResponse(value: unknown): SyncResponse {
     ...(o.kraken !== undefined ? { kraken: krakenReport(o.kraken) } : {}),
     ...(isDuel(o.duel) ? { duel: o.duel } : {}),
     ...(o.standing !== undefined ? { standing: o.standing } : {}),
-    ...(o.log !== undefined ? { log: o.log } : {}),
-    ...(o.company !== undefined ? { company: o.company } : {}),
+    ...newsOf(o),
     roster: array(o.roster, 'sync.roster', MAX_ROSTER_ENTRIES).map((entry, i) =>
       parseRosterEntry(entry, `sync.roster[${i}]`),
     ),

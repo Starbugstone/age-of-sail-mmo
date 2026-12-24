@@ -81,6 +81,7 @@ export interface MultiplayerHost {
   onWind?(wind: PlanWind): void;
   town?(): TownOrder | undefined;
   look?(): boolean;
+  crisis?(): string | undefined;
   onLog?(reply: { log?: unknown }): void;
   onTown?(own: TownPose | undefined, entries: RosterEntry[]): void;
   onStanding?(standing: unknown, toll?: unknown): void;
@@ -162,6 +163,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       transport: fetchTransport(),
       town: () => host.town?.(),
       look: () => host.look?.() ?? false,
+      crisis: () => host.crisis?.(),
       now: () => performance.now(),
       setTimer: (fn, ms) => window.setTimeout(fn, ms),
       clearTimer: (handle) => window.clearTimeout(handle as number),

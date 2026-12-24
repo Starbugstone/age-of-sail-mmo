@@ -82,6 +82,7 @@ The project is a spiritual successor to classic maritime MMOs, not a clone. Use 
 - [Chart pins](docs/chart-pins.md)
 - [The captain's log](docs/captains-log.md)
 - [Stories](docs/stories.md)
+- [Town crises](docs/town-crises.md)
 - [The ship's company](docs/ships-company.md) (officers, wages, balance)
 - [PvE and cooperative play](docs/pve.md)
 - [Roadmap and acceptance tests](docs/roadmap.md)

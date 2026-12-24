@@ -60,6 +60,8 @@ export interface Encounter {
   readonly at: 'sea' | 'quay';
   /** Drawn for a captain in the right place; the others follow from a choice or open an arc. */
   readonly pool?: boolean;
+  /** No longer offered. Kept for the captains who met it. */
+  readonly retired?: boolean;
   readonly arc?: string;
   readonly step?: number;
   readonly end?: boolean;

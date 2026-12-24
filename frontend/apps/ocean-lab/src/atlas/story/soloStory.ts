@@ -5,7 +5,7 @@ import { swayed, type Standing } from '../factions';
 import { costAfter, mass, soloInventory, soloTradeKey, type Saved } from '../markets';
 import type { SoloStore } from '../soloStore';
 import { encounterById } from './storyData';
-import { choose, emptyStory, mostGoods, StoryRefusal, type Situation, type StoryState } from './storyRules';
+import { choose, emptyStory, met, mostGoods, StoryRefusal, type Situation, type StoryState } from './storyRules';
 
 /** A solo or guest voyage's stories, beside its purse and its log. */
 export const soloStoryKey = 'maestrale.captain.story.v1';
@@ -28,6 +28,12 @@ export function readSoloStory(store: SoloStore): SoloStory {
   };
 }
 export const saveSoloStory = (store: SoloStore, story: SoloStory) => store.setItem(soloStoryKey, JSON.stringify(story));
+
+/** Mirrors App\Crisis\Crises::thank: the pennant and the page in the log, once. */
+export function thanked(state: StoryState, by: readonly [number, string] | undefined): StoryState {
+  if (!by || met(state, 'town-crisis')) return state;
+  return { ...state, done: [...state.done, ['town-crisis', 'helped', 0, ...by]] };
+}
 
 /** Mirrors App\Story\StoryBook::choose: the purse, the hold and the fleet's opinion move with the tale, or nothing does. */
 export function soloChoose(store: SoloStore, story: SoloStory, at: Situation, encounter: string, choiceId: string) {
