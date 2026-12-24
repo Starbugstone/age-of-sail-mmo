@@ -1,6 +1,6 @@
 // GAME=1 lab-eval.sh body: the Market book window and the 3D town preview of the solo game
-// (SKILL.md, "Solo market book"). Opens the book empty, docks at Venice, opens it again, reads the
-// prices, follows Show on chart and opens See it in 3D. Throws at the first thing that is missing.
+// (SKILL.md, "Solo market book"). Opens the book a new captain starts with, docks at Venice, opens it again,
+// reads the prices, follows Show on chart and opens See it in 3D. Throws at the first thing that is missing.
 const until = async (what, find, sec = 240) => {
   for (const end = Date.now() + sec * 1000; Date.now() < end; await new Promise((r) => setTimeout(r, 250))) {
     const found = find();
@@ -22,8 +22,9 @@ await until('the book after B', () => {
   if (!book()) document.body.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB', key: 'b', bubbles: true }));
   return book();
 });
-await until('an empty book', () => book()?.textContent.includes('No prices yet. Dock at a port or hail a merchant.'));
-out.before = flat(book().querySelector('.search span'));
+const venice = () => book()?.querySelector('li[data-port="gn-3164603"]');
+await until('Venice among the first charts', venice);
+out.before = [flat(book().querySelector('.search span')), flat(venice().querySelector('.news'))];
 button(book(), 'Close').click();
 await until('the book closed', () => !book());
 
@@ -35,9 +36,9 @@ button(document, 'Back to town').click();
 await until('Undock', () => [...document.querySelectorAll('button')].some((b) => /Undock/.test(b.textContent)));
 
 (await until('the Market book button', () => id('open-book'))).click();
-const row = await until('Venice in the book', () => book()?.querySelector('li[data-port="gn-3164603"]'));
-out.after = flat(book().querySelector('.search span'));
-out.news = flat(row.querySelector('.news'));
+const row = await until('Venice in the book', venice);
+out.after = [flat(book().querySelector('.search span')), flat(row.querySelector('.news'))];
+if (!out.after[1].includes('seen in port')) throw Error('Docking left the news as it was: ' + out.after[1]);
 button(row, 'Prices').click();
 const table = await until('the price table', () => row.querySelector('table'));
 out.goods = table.querySelectorAll('tbody tr').length;
