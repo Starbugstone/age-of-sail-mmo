@@ -527,6 +527,7 @@ interface SeaRemote {
   name: string;
   x: number;
   z: number;
+  visible: boolean;
   away: boolean;
   label: string | null;
   nameplate: { text: string; tag: string | null; away: boolean; opacity: number } | null;
@@ -1285,8 +1286,9 @@ test(
     const joined = await Promise.all(returned);
     for (const [i, page] of pages.entries()) {
       const other = joined[1 - i]!.plan.actorId;
-      // Drawn, not only listed: a ship that came back has no place before its first frame.
-      const place = async () => (await remotes(page)).find((ship) => ship.actorId === other && ship.nameplate);
+      // Drawn, not only listed: a ship that came back has no place before its first frame. It may lie
+      // astern, out of the camera's sight, and then has no nameplate.
+      const place = async () => (await remotes(page)).find((ship) => ship.actorId === other && ship.visible);
       await expect.poll(place, { timeout: 60_000 }).toBeDefined();
       const rest = await place();
       await pages[1 - i]!.keyboard.press('o');
