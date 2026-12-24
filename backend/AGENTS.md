@@ -33,19 +33,19 @@ RateLimiter, Workflow... Usually there is one, and `composer require` installs i
 
 - The database, PHP and Mailpit run in Docker through the root `Makefile`:
   `make up` starts them, and `make sh` opens a shell in the PHP container, where
-  `bin/console` and `bin/phpunit` see the right environment.
+  `bin/console` sees the right environment.
 - There's no need to clear the cache in dev: the kernel rebuilds what changed.
-- When something fails, read `var/log/dev.log` or `make logs` before
-  changing code.
+- When something fails, read `var/log/dev.log` before changing code.
 - Makers (`bin/console make:*`) ask for missing arguments, and a
   non-interactive shell then waits forever. Pass all the arguments, with
   `--no-interaction`.
 
 ## Tests
 
-Run `php bin/phpunit` in the PHP container, or `make backend-check` for the whole
-gate. Extend `WebTestCase` to test HTTP requests and `KernelTestCase` to test
-services. These helpers replace a lot of setup code:
+Run `APP_ENV=test php bin/phpunit` in the PHP container, which is in the dev
+environment otherwise, or `make backend-check` for the whole gate. Extend
+`WebTestCase` to test HTTP requests and `KernelTestCase` to test services. These
+helpers replace a lot of setup code:
 
 - `$client->loginUser($user)` instead of submitting a login form;
 - `ClockSensitiveTrait::mockTime()` to control the time.
@@ -84,8 +84,8 @@ the app write boilerplate, in Symfony or in any other package:
 - Before you write a workaround, check that the problem is real. Reproduce it in
   a few lines, compare the installed version with the latest release, and
   search the issues and pull requests of the project.
-- For a performance issue, measure it first, with the profiler or a benchmark,
-  and keep the numbers.
+- For a performance issue, measure it first, with a benchmark, and keep the
+  numbers.
 - Keep the workaround small. Link the workaround to the upstream issue or pull
   request in a comment, so that it can be removed after the fix is released.
 - Offer to report it upstream. Draft the issue with the reproduction or the
@@ -102,8 +102,6 @@ Symfony's APIs change between versions, and what you remember may be outdated.
 The application can tell what exists:
 
 - `bin/console debug:autowiring <keyword>`: the services you can type-hint;
-- `bin/console debug:autoconfiguration <keyword>`: the attributes and interfaces
-  that make a class a command, a listener, a voter...;
 - `bin/console debug:config <root key>`: the configuration as resolved;
 - `bin/console debug:router`, `debug:container --env-vars`,
   `debug:event-dispatcher`...;
