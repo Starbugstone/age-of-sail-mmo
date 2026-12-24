@@ -8,6 +8,8 @@ Sailing menu and one order such as **Dock at Venice** (`quick-dock`) stay over t
 the menu. Open Settings for graphics quality, then Done. Plot on the inset and check the compass
 mark remains visible after the menu closes. Reopen for the estimate, then cancel.
 This is touch emulation. Check physical safe areas separately.
+The same file has two more tests: **Cast nets** on a shoal without opening the menu, and the market ashore on a
+phone, where a tap on a good opens its order sheet.
 
 ## Island controls
 
@@ -25,7 +27,7 @@ and `frontend/e2e/journeys-wind.spec.ts`.
 | `wind: cosmetic` | Both modes show gust and lull readings. Gameplay gusts change passage speed and the gale cue. The cue holds in the 11.5–12.5 m/s band and clears below it. A gale in the mean wind still shows through a cosmetic lull. |
 | `drop anchor at Cala` | The Anchor button and X key drop and weigh. The tracker reports depth refusal, setting, holding and weighing in text. The button exposes its pressed state and Raise sails is disabled while tethered. |
 | `helm controls and help work on a phone` | on-screen Raise/Lower sails and steering at enlarged UI scale on a phone viewport; Help opens and Escape closes it (first Escape leaves a focused control) |
-| Manual route check | At 1280×720 and 390×844 the tracker fits the current stop and total remaining distance. The compass bearing moves to the next stop and clears on arrival. Manual helm, anchor and unreachable pauses show their reason and the Resume route button. |
+| Manual route check | At 1280×720 and 390×844 the tracker fits the current stop and total remaining distance. The compass bearing moves to the next stop and stays on the last one after arrival. On arrival the tracker says "Arrived". Anchoring, docking and an unreachable stop pause the route: the tracker gives the reason and a **Resume route** button (disabled while anchored). Steering by hand clears the route instead. |
 | `layout: long wind text` | at 130 % interface scale, desktop and phone: no HUD panel outside the viewport, overlapping or overflowing; Force 9 wind text fits |
 | `keyboard: visible modals` | with the chart open, F3 and \` do not open diagnostics underneath and Escape closes the chart; Escape in a diagnostics control does not clear the waypoint; with the HUD hidden, M and ? open nothing but W still raises sail |
 | capture `navigation HUD at <size>` | Current tack, waypoint tracker and world marker are visible, with panels inside the viewport. The capture directory contains `navigation-<size>.png`, `chart-<size>.png` and `chart-zoomed-<size>.png`. |

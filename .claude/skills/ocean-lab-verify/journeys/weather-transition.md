@@ -10,12 +10,12 @@ change at once while the clock is paused (`setEnvironment(next, state.sim.paused
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | Open paused at noon with `quality=medium&sea=calm&windKn=4&windFrom=315&zoom=0.4&hud=0`; canvas shot | Hs = calm preset at 4 kn (1.26 m) |
+| 1 | Open paused at noon with `quality=medium&sea=calm&windKn=4&windFrom=315&zoom=0.4&hud=0`; canvas shot | Hs 1.26 m. The wind sets the height (`seaAtWind` in `weather.ts`), the preset the sky, rain and visibility |
 | 2 | In one page task: `resume()`, `setEnvironment({sea:'storm', windKn:35, windFromDeg:225})`, `pause()` | target is storm at once; rendered Hs has not jumped |
 | 3 | `step(7)` (half the transition) | Hs within 0.6 m of the calm/storm mid-point; precipitation 0.2–0.7; wind direction within 15° of the mid-point |
 | 4 | Interrupt: back to calm the same way | no jump (< 0.3 m); `step(7)`: between the interrupted value and calm; `step(14)`: calm |
-| 5 | Storm (35 kn), `step(15)`, 3 frames | Hs = storm preset at 35 kn (6.54 m), visibility = storm preset; rain mesh enabled; canvas differs from calm (mean abs diff > 4/255); screenshot `storm.png` |
-| 6 | Paused `setEnvironment({sea:'calm'})` | applies at once. Check rain is off after two frames |
+| 5 | Storm (35 kn), `step(15)`, 3 frames | Hs 6.54 m (35 kn), visibility = storm preset; rain mesh enabled; canvas differs from calm (mean abs diff > 4/255); screenshot `storm.png` |
+| 6 | Paused `setEnvironment({sea:'calm', windKn:4})` | applies at once: Hs 1.26 m, rain off after two frames. With `sea` alone the rain stops but the 35 kn wind keeps the sea at 6.54 m |
 
 The older [weather-time](weather-time.md) journey covers the diagnostics controls and day/night.
 Judge the look (sky, clouds, rain streaks, whitecaps) on the storm and sunset sheets of the
