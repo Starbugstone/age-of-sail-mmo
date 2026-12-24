@@ -644,6 +644,8 @@ export async function sail(
     planner = new TackPlanner(bestUpwindAngle(hull));
   let ready = false,
     live = !online,
+    /** Out of touch after joining: orders wait in the session until the server answers. */
+    reconnecting = false,
     joined = !online,
     source = 'fallback',
     stale = false,
@@ -1092,7 +1094,7 @@ export async function sail(
       if (action === 'recentre') recentre();
     },
     // A window over the sea keeps the keys: Escape closes it and never drops the course.
-    () => live && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
+    () => (live || reconnecting) && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
     sails,
     cancel,
   );
@@ -1220,6 +1222,7 @@ export async function sail(
         },
         onState(state) {
           live = state === 'live';
+          reconnecting = joined && state === 'reconnecting';
           ui.seaLive?.(live);
           if (state === 'catching_up') joined = false;
           ui.joinStatus(
