@@ -187,6 +187,10 @@ describe('the page', () => {
     expect(page.told.map((m) => m.kind)).toContain('paid');
     expect(page.task.value.now).toBeNull();
     expect(page.quayAtHelm.value, 'the board calls loudly only once').toBeUndefined();
+    page.docked.value = venice;
+    await page.fetchCallings();
+    await page.order({ action: 'take', offer: offer.key });
+    expect(page.failure.value, 'a paper that was paid').toBe('That paper is no longer on the board.');
   });
 
   it('lets a goal take the tracker until the next commission', async () => {

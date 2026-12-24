@@ -271,7 +271,8 @@ final class CallingTest extends WebCase
         $this->postJson(self::API, $finish);
         self::assertSame($total, $this->json()['receipt']['total'], 'The reply was lost and is answered again.');
         $rejoin(4);
-        // The page asks again after it reconnected, with its new epoch.
+        $this->dock($paper['there'], 4);
+        // The page asks again after it reconnected, on the same quay and with its new epoch.
         foreach ([$finish, ['epoch' => 4] + $finish, ['epoch' => 4, 'commandId' => 'calling-new-command'] + $finish] as $late) {
             $this->postJson(self::API, $late);
         }

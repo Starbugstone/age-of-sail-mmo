@@ -10,6 +10,7 @@ use App\Log\Logbook;
 use App\Log\LogRules;
 use App\Market\OutpostRules;
 use App\Migrations\Version20261223090000;
+use App\Migrations\Version20261224100000;
 use App\Movement\Json;
 use App\Movement\MovementData;
 use App\Movement\MovementService;
@@ -405,10 +406,14 @@ final class CaptainLogTest extends WebCase
         $schema = $db->createSchemaManager();
         $tables = $schema->listTableNames();
         $run = static function (string $way) use ($db): void {
-            $migration = new Version20261223090000($db, new NullLogger());
-            $migration->$way(new Schema());
-            foreach ($migration->getSql() as $query) {
-                $db->executeStatement($query->getStatement());
+            // The commission in hand is a later column of the same table.
+            $versions = [Version20261223090000::class, Version20261224100000::class];
+            foreach ('up' === $way ? $versions : array_reverse($versions) as $version) {
+                $migration = new $version($db, new NullLogger());
+                $migration->$way(new Schema());
+                foreach ($migration->getSql() as $query) {
+                    $db->executeStatement($query->getStatement());
+                }
             }
         };
         $captain = $this->sailor('Marco');
