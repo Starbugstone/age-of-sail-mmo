@@ -78,6 +78,12 @@ describe('captainFetch', () => {
     expect(header(inner)).toBeNull();
   });
 
+  it('names a guest tab, so it cannot act for a captain who signs in later', async () => {
+    const inner = vi.fn<typeof fetch>(async () => new Response());
+    await captainFetch(inner, 'guest', origin)('/api/v1/movement/intent', { method: 'POST' });
+    expect(header(inner)).toBe('guest');
+  });
+
   it('keeps a captain the request already names', async () => {
     const { inner, fetch } = sent();
     await fetch('/api/v1/movement/join', { headers: { [CAPTAIN_HEADER]: '4' } });

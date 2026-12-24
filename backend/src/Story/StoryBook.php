@@ -74,11 +74,14 @@ final class StoryBook
             [$ship, $pose, $at] = $this->pilot->storyPosition($captainId, $order['epoch']) ?? throw StoryRefusal::of('story_busy');
             $state = $this->market->commission($this->captains->loadLocked($captain, $captain['name'] ?? ''), $at);
             $row = $this->row($captainId);
+            $before = $this->rules->standing($row['state']);
             $told = $this->rules->choose($row['state'], $row['seed'], $this->offers->situation($ship, $pose, (int) $at->format('Uv')),
                 ['silverMinor' => $state->purseMinor, 'hold' => $state->hold, 'officers' => array_values(array_filter($state->company->crew, static fn (string $id): bool => Officers::aboard($state->company, $id)))], $order['encounter'], $order['choice']);
             $change = 0;
             if (null !== $standing) {
-                $reputation = max(-100, min(100, $standing['reputation'] + $told['standing']));
+                $others = array_sum(array_map(fn (StoryState $s): int => $this->rules->standing($s), $this->store->others($userId, $captainId)));
+                $moved = $this->rules->fleetChange($others, $before, $before + $told['standing']);
+                $reputation = max(-100, min(100, $standing['reputation'] + $moved));
                 $change = $reputation - $standing['reputation'];
                 if (0 !== $change) {
                     $this->captains->connection()->update('fleet_standing', ['reputation' => $reputation, 'signal_sequence' => $standing['sequence'] + 1], ['user_id' => $userId]);

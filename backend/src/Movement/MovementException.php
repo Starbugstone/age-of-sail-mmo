@@ -46,6 +46,7 @@ final class MovementException extends \RuntimeException
         'hull_unknown' => ['The hull is not in the ship catalogue.', 422],
         'guest_play_closed' => ['Guest play is closed. Your guest voyage has ended.', 403],
         'guest_removed' => ['A harbour master removed this guest ship.', 403],
+        'guest_signed_in' => ['You signed in from another tab. Reload this tab to sail your captain.', 403],
         'guest_capacity' => ['The shared sea is full of guests. Try again shortly, or sign in.', 503],
         'registered_only' => ['Voyages are for registered captains.', 403],
         'route_blocked' => ['A leg of this route crosses land or runs too close to the shore. Add a waypoint around it.', 422],

@@ -276,7 +276,9 @@ describe('the page', () => {
     const request = { action: 'hire', officer: 'supercargo', fork: 0, total: 2500 } as const;
     await order(request);
     expect(failure.value).not.toBe('');
-    answer = () => ({ receipt: { purseMinor: 7 }, company: { ...hire(saved, 'supercargo', venice.id, 0) } });
+    // The first order went through and only its answer was lost: the server repeats the receipt alone.
+    answer = (_url, body) =>
+      body ? { receipt: { purseMinor: 7 } } : { company: { ...hire(saved, 'supercargo', venice.id, 0) } };
     await order(request);
     const [lost, again] = requests.filter((r) => r.body);
     expect(again!.body).toEqual(lost!.body);
@@ -289,7 +291,7 @@ describe('the page', () => {
     passNews({ company: { ...company.value, rev: 9, unpaid: true, owed: 10 } });
     await nextTick();
     expect(company.value.unpaid).toBe(true);
-    expect(requests.filter((r) => !r.body)).toHaveLength(1);
+    expect(requests.filter((r) => !r.body)).toHaveLength(2);
   });
 
   it('reads the purse in the wardroom’s own answer', () => {

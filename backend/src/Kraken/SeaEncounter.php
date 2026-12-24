@@ -154,6 +154,8 @@ final class SeaEncounter
         $id = $row['id'];
         $previous = $row['encounter_ms'] ?? null;
         if ($previous && $now > $previous + $this->schedule->rules['periodMs'] + self::RESULT_MS) {
+            // The claim of a winner nobody paid yet, for example after a crash.
+            $settlement = $previous;
             $this->store->assign($id, null);
             $previous = $row['encounter_ms'] = null;
         }

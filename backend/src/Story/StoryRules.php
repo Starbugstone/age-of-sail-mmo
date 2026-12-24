@@ -146,6 +146,14 @@ final class StoryRules
         return $sum;
     }
 
+    /** How far a fleet's opinion moves when one captain's stories go from $before to $after and its other captains' stand at $others. */
+    public function fleetChange(int $others, int $before, int $after): int
+    {
+        $cap = $this->config['standingCap'];
+
+        return max(-$cap, min($cap, $others + $after)) - max(-$cap, min($cap, $others + $before));
+    }
+
     /** @return array<string,true> */
     public function ornaments(StoryState $s): array
     {

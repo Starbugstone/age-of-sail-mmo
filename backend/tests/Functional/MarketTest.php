@@ -4,12 +4,16 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Captain\CaptainStore;
 use App\Economy\LedgerAudit;
 use App\Market\CostBasis;
 use App\Market\MarketIndex;
 use App\Market\MarketRules;
+use App\Market\MarketService;
 use App\Market\PortMarket;
+use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\DriverManager;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class MarketTest extends WebCase
@@ -411,6 +415,39 @@ final class MarketTest extends WebCase
         self::assertNull($cost['entrepot']['silk']);
         $this->postJson(self::VENICE, [...$sale, 'commodity' => 'silk', 'units' => 1, 'minTotal' => 3000, 'commandId' => 'sell-venice-silk']);
         self::assertSame('not_traded', $this->errorCode());
+    }
+
+    #[SkipDatabaseRollback]
+    public function testAnOrderThatWaitedForAnotherTabKeepsWhatThatTabPaid(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $user = $this->user('Two Tab Factor');
+        $db = $this->db();
+        try {
+            $this->client->loginUser($user);
+            $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+            $this->postJson(self::VENICE, self::BUY);
+            self::assertResponseIsSuccessful();
+            $first = $this->json()['receipt']['total'];
+            $db = $this->db();
+            $captain = (int) $db->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
+            $other = DriverManager::getConnection($db->getParams());
+            // This order has read its captain when the other tab's purchase commits.
+            $db->beginTransaction();
+            self::assertSame($captain, static::getContainer()->get(CaptainStore::class)->activeId((int) $user->getId()));
+            $other->executeStatement("UPDATE captain_cargo SET units = units + 2, cost_minor = cost_minor + 400 WHERE captain_id = ? AND commodity_id = 'grain'", [$captain]);
+            $receipt = static::getContainer()->get(MarketService::class)->trade((int) $user->getId(), $captain, 'gn-3164603', 'order-venice-grain-wait', ['commodity' => 'grain', 'units' => 1, 'side' => 'buy', 'maxTotal' => 990, 'epoch' => 1]);
+            $db->commit();
+
+            self::assertSame(8, (int) $db->fetchOne("SELECT units FROM captain_cargo WHERE captain_id = ? AND store = 'hold' AND commodity_id = 'grain'", [$captain]));
+            self::assertSame($first + 400 + $receipt['total'], (int) $db->fetchOne("SELECT cost_minor FROM captain_cargo WHERE captain_id = ? AND store = 'hold' AND commodity_id = 'grain'", [$captain]));
+        } finally {
+            while ($db->isTransactionActive()) {
+                $db->rollBack();
+            }
+            $db->executeStatement('DELETE FROM user_account WHERE id = ?', [$user->getId()]);
+            $db->executeStatement('DELETE FROM port_stock');
+        }
     }
 
     public function testBuyingIntoAStackWithNoRecordedCostAveragesItAsPaidZero(): void

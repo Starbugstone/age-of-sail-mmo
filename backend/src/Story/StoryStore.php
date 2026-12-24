@@ -54,6 +54,23 @@ final class StoryStore implements ResetInterface
     }
 
     /**
+     * The stories of the account's other captains, read under the lock on its fleet standing.
+     *
+     * @return list<StoryState>
+     */
+    public function others(int $userId, int $captainId): array
+    {
+        $states = [];
+        foreach ($this->db->fetchFirstColumn('SELECT s.done FROM captain_story s JOIN captain c ON c.id = s.captain_id WHERE c.user_id = ? AND c.id <> ?', [$userId, $captainId]) as $json) {
+            /** @var list<Done> $done */
+            $done = Json::decode((string) $json);
+            $states[] = new StoryState(done: $done);
+        }
+
+        return $states;
+    }
+
+    /**
      * One write, of the columns that changed. The answer of this request carries the change.
      *
      * @param Row $row   as it is now

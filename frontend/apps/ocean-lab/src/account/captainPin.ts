@@ -40,8 +40,9 @@ export function tabCaptain(
 /**
  * Wraps fetch so same-origin requests for one captain carry the tab's selection. Other
  * requests, other origins and requests that already name a captain pass through unchanged.
+ * A guest tab names 'guest': after a sign-in in another tab the server refuses it, or it would steer that captain.
  */
-export function captainFetch(inner: typeof fetch, captainId: number, origin: string): typeof fetch {
+export function captainFetch(inner: typeof fetch, captainId: number | 'guest', origin: string): typeof fetch {
   return (input, init) => {
     const href = input instanceof Request ? input.url : input instanceof URL ? input.href : String(input);
     let url: URL;

@@ -177,6 +177,27 @@ final class StoryTest extends WebCase
         $this->audit();
     }
 
+    public function testTheStandingLimitCountsEveryCaptainOfTheFleet(): void
+    {
+        $captain = $this->sailor();
+        $this->berth($captain, self::VENICE, false);
+        $this->cargo($captain, 'grain', 45);
+        $sister = $this->db()->fetchAssociative('SELECT * FROM captain WHERE id = ?', [$captain]);
+        self::assertIsArray($sister);
+        unset($sister['id']);
+        $this->db()->insert('captain', ['name' => 'Bianca'] + $sister);
+        $this->db()->insert('captain_story', [
+            'captain_id' => (int) $this->db()->lastInsertId(), 'version' => 2, 'seed' => 7, 'progress' => '{}', 'finds' => '{}', 'dress' => '',
+            'done' => json_encode([['fever-quay', 'land', 0, 1, self::SFAX], ['lamps-court', 'silent', 0, 2, self::VENICE]], \JSON_THROW_ON_ERROR),
+        ]);
+        $this->plot($captain, ['threads' => [self::thread('fever-quay', self::SFAX)]]);
+        $this->berth($captain, self::SFAX);
+        $this->choose('fever-quay', 'land');
+        self::assertResponseIsSuccessful();
+        self::assertSame(1, $this->json()['receipt']['change'], 'The other captain already earned 14 of the 15.');
+        self::assertSame(1, (int) $this->db()->fetchOne('SELECT reputation FROM fleet_standing'));
+    }
+
     public function testAStoryGivesAGoodTheCaptainNeverHeld(): void
     {
         $captain = $this->sailor();

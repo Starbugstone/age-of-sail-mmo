@@ -118,19 +118,23 @@ export function createSession(deps: SessionDeps) {
       state.busy = false;
     }
     if (next.screen === 'game') {
-      failures = 0;
       enter(next.user);
     } else if (next.screen === 'front-door') {
       failures = 0;
       state.guestPlay = next.guestPlay;
       state.phase = 'signed-out';
     } else {
-      failures += 1;
-      const delay = retryDelayMs(failures);
-      state.retryInSec = Math.round(delay / 1000);
-      state.phase = 'closed';
-      cancelRetry = deps.schedule(() => void boot(), delay);
+      harbourClosed();
     }
+  }
+
+  /** The server cannot serve the game now: say so and start again after a wait that grows. */
+  function harbourClosed(): void {
+    failures += 1;
+    const delay = retryDelayMs(failures);
+    state.retryInSec = Math.round(delay / 1000);
+    state.phase = 'closed';
+    cancelRetry = deps.schedule(() => void boot(), delay);
   }
 
   async function attempt<T>(email: string, request: () => Promise<ApiResult<T>>): Promise<T | undefined> {
@@ -300,6 +304,7 @@ export function createSession(deps: SessionDeps) {
     state: readonly(state),
     boot,
     retry: boot,
+    harbourClosed,
     show,
     signIn,
     register,

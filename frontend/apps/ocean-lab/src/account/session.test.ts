@@ -117,6 +117,19 @@ describe('session boot', () => {
   });
 });
 
+describe('a server that answers the session but not the captain list', () => {
+  it('closes the harbour, waits longer each time and reads the session again', async () => {
+    const { session, scheduled } = setup({ session: vi.fn(async () => as(ada)) });
+    await session.boot();
+    session.harbourClosed();
+    expect(session.state.phase).toBe('closed');
+    scheduled[0]?.task();
+    await vi.waitFor(() => expect(session.state.phase).toBe('signed-in'));
+    session.harbourClosed();
+    expect(scheduled.map((s) => s.ms)).toEqual([2000, 4000]);
+  });
+});
+
 describe('guest play', () => {
   it('opens a guest voyage only when the server allows guests', async () => {
     const { session, api } = setup({ session: vi.fn(async () => as(null, true)) });

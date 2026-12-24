@@ -127,6 +127,7 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 | `validation_failed` | 422 | Bad body (heading outside 0–360, unknown sail setting, negative seq, a waypoint without finite `x` and `z`, more than `voyageMaxWaypoints` waypoints) |
 | `guest_play_closed` | 403 | Guests only: an administrator closed guest play. The guest's ship is deleted first. Final: the client stops and ends the guest voyage. |
 | `guest_removed` | 403 | Guests only: an administrator removed this guest ship. Final, as above. |
+| `guest_signed_in` | 403 | A guest tab is still open after a sign-in from another tab of that browser ([tabs](captains.md#tabs)). Final, as above. |
 | `guest_capacity` | 503 | Guests only, on a first join: `app.guest.max_concurrent` guest ships already sail. `Retry-After: 30`. |
 | `registered_only` | 403 | A guest sent a voyage command (set or cancel). Not final: the guest keeps sailing with intents. |
 | `offline_encounter`, `offline_pursued`, `offline_hostile`, `offline_cooldown` | 409 | [Offline departure refused](piracy.md#offline-departure) on voyage set or leave. |
@@ -240,7 +241,7 @@ The maintainer decided on 2026-12-13 that anonymous visitors may play the online
 
 An administrator can also remove one guest ship from the world view (CSRF-checked form, audited as `admin.remove_guest_ship`). The ship stops, its lease ends and its row stays as a tombstone (`removed_at_ms`) for an hour, so that guest session's next call answers 403 `guest_removed` and an automatic re-join cannot bring it back. It is not a ban: a new guest session can sail again.
 
-**Client.** `SyncClient` stops on 403 `guest_play_closed` or `guest_removed` from any request. The ocean lab shows "Guest voyage ended" with the server's message and calls the host's `onGuestVoyageEnded`, which sets `state.sharedSea.guestVoyageEnded` for the guest client to end the voyage.
+**Client.** `SyncClient` stops on 403 `guest_play_closed`, `guest_removed` or `guest_signed_in` from any request. The ocean lab shows "Guest voyage ended" with the server's message and calls the host's `onGuestVoyageEnded`, which sets `state.sharedSea.guestVoyageEnded` for the guest client to end the voyage.
 
 ## Nameplates
 

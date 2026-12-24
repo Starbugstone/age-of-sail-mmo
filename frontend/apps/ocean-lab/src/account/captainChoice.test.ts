@@ -15,7 +15,7 @@ describe('captainChoice', () => {
       { id: 1, name: 'Ada Rossi', active: false },
       { id: 2, name: 'Calico Jack', active: true },
     ]);
-    expect(captainChoice({ ok: true, value }, 'Ada Rossi')).toEqual({
+    expect(captainChoice(value, 'Ada Rossi')).toEqual({
       kind: 'sail',
       captainId: 2,
       name: 'Calico Jack',
@@ -27,7 +27,7 @@ describe('captainChoice', () => {
       { id: 1, name: 'Ada Rossi', active: false },
       { id: 2, name: 'Calico Jack', active: true },
     ]);
-    expect(captainChoice({ ok: true, value }, 'Ada Rossi', '1', '2')).toEqual({
+    expect(captainChoice(value, 'Ada Rossi', '1', '2')).toEqual({
       kind: 'sail',
       captainId: 1,
       name: 'Ada Rossi',
@@ -35,17 +35,9 @@ describe('captainChoice', () => {
   });
 
   it('sends an account without captains to commission one', () => {
-    expect(captainChoice({ ok: true, value: roster([]) }, 'Ada Rossi')).toEqual({
+    expect(captainChoice(roster([]), 'Ada Rossi')).toEqual({
       kind: 'commission',
       url: '/account/captains?first=1',
-    });
-  });
-
-  it('sails under the account name when the list cannot be read', () => {
-    expect(captainChoice({ ok: false, error: { kind: 'network' } }, 'Ada Rossi')).toEqual({
-      kind: 'sail',
-      captainId: null,
-      name: 'Ada Rossi',
     });
   });
 });

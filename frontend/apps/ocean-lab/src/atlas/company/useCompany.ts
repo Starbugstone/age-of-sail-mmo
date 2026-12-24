@@ -107,10 +107,13 @@ export function useCompany(o: {
     try {
       if (o.online) {
         const key = JSON.stringify(request);
-        if (retry?.key !== key) retry = { key, id: newCommandId() };
+        const again = retry?.key === key;
+        if (!again) retry = { key, id: newCommandId() };
         const epoch = o.ship.value?.epoch;
         if (!epoch) throw Error('Waiting for the shared sea.');
-        await read('captain/company', { ...request, commandId: retry.id, epoch });
+        await read('captain/company', { ...request, commandId: retry!.id, epoch });
+        // The answer to a repeated order is its receipt alone.
+        if (again) await fetchCompany();
       } else soloOrder(o.store, port, request, () => soloTill(o.store));
       retry = undefined;
     } catch (e) {

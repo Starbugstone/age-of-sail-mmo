@@ -57,7 +57,7 @@ One set of pure rules is written twice: [`storyRules.ts`](../frontend/apps/ocean
 - **At sea** the seal lies 700 to 1,000 m ahead in open water. The page opens it within 450 m. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
 - **Promises** wait in the captain's threads. A few expire, and then somebody has something to say about it at the next quay.
 - **Sights** need a ship at rest within 1,500 m of a landmark or 2,500 m of a place of note, or docked there.
-- **Standing** from all stories together stays within ±15 per fleet.
+- **Standing** from all stories together stays within ±15 per fleet. The stories of all its captains count towards the one limit.
 
 ### The silver budget
 
