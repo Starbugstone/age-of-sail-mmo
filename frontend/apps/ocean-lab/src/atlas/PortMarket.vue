@@ -566,6 +566,7 @@ async function load(order?: Order, automatic = false) {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
       if (order && (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)) {
+        moved.value = null;
         try {
           board.value = props.online ? await requestMarket(props.town.id) : (await soloBoard()).board;
           const priced = order.side === 'buy' || order.side === 'sell';
@@ -581,7 +582,13 @@ async function load(order?: Order, automatic = false) {
                     order.units,
                   ) ?? undefined)
                 : undefined;
-          if (priced && total !== undefined && quoted !== null && total !== quoted) {
+          const most =
+            line && (order.side === 'buy' || order.side === 'sell')
+              ? lotLimits(board.value, line, goodsById.get(order.commodity)!)[order.side]
+              : order.units;
+          if (priced && total !== quoted && most < order.units)
+            message.value = `The price moved before the order filled. You can now ${order.side} ${Math.max(0, most)} at most.`;
+          else if (priced && total !== undefined && quoted !== null && total !== quoted) {
             moved.value = { order, from: quoted, to: total };
             message.value = 'The price moved before the order filled. Accept the new price or change the amount.';
           } else if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';

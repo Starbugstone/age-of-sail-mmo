@@ -14,7 +14,11 @@ on:
       - "frontend/apps/ocean-lab/src/account/**"
       - "frontend/apps/ocean-lab/src/multiplayer/**"
       - "frontend/apps/ocean-lab/src/atlas/**"
+      - "frontend/apps/ocean-lab/src/*.ts"
       - "frontend/e2e/online*.spec.ts"
+      - "frontend/e2e/support/**"
+      - "frontend/playwright.config.ts"
+      - "Makefile"
       - ".docker/**"
       - ".github/workflows/online.yml"
   workflow_dispatch:
@@ -30,7 +34,7 @@ jobs:
   journeys:
     name: Shared sea journeys (Playwright, Symfony, MariaDB)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
       - run: make init
@@ -39,7 +43,9 @@ jobs:
       # The PHP container is healthy only once the tables exist, and `make journeys-online` waits for that first.
       - name: Create the tables
         run: docker compose -f .docker/compose.yaml --env-file .docker/.env run --rm -u app php bin/console doctrine:migrations:migrate --no-interaction
+      # Its own limit, so that a journey that hangs fails this step and the log and traces below are kept.
       - run: make journeys-online E2E_ARGS="--grep @ci --forbid-only"
+        timeout-minutes: 30
       - name: Server log
         if: failure()
         run: docker compose -f .docker/compose.yaml --env-file .docker/.env --profile lab logs --tail 200 php ocean-lab

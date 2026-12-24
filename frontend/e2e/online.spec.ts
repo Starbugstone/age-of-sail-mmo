@@ -201,6 +201,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(market(page).getByTestId('market-rumours')).toHaveCount(0);
   expect(after.board.index).toBeUndefined();
   await expect(page.getByRole('region', { name: 'Price history', exact: true })).toHaveCount(0);
+  await expect(market(page).getByRole('button', { name: /history/i })).toHaveCount(0);
   expect((await page.request.get('/api/v1/markets/history/grain')).status()).toBe(403);
 
   // The captain's seeded book determines which destinations can appear, including after sorting.
@@ -461,6 +462,53 @@ test(
     expect(errors).toEqual([]);
   },
 );
+
+test('a guest is offered the new price when it moved before the order filled', { tag: '@ci' }, async ({ page }) => {
+  test.setTimeout(240_000);
+  // Salt goes up 7% at Venice between these two times: a regional event (shared/data/economy).
+  let time = Date.UTC(2027, 0, 2, 12);
+  await page.route('**/api/v1/market-book', async (route) => {
+    const response = await route.fetch();
+    const book = (await response.json()) as Record<string, unknown>;
+    await route.fulfill({ response, json: { ...book, serverTimeMs: time } });
+  });
+  await page.setViewportSize({ width: 980, height: 600 });
+  await guestPlay(page, true);
+  await page.goto(LIGHT);
+  await page.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30_000 });
+  await openVeniceMarket(page);
+  const silver = async (of: Locator) => Math.round(Number(/\d+\.\d\d/.exec((await of.textContent())!)?.[0]) * 100);
+  const lot = async (units: number) => {
+    await market(page).getByTestId('market-salt').click();
+    await market(page).getByRole('spinbutton', { name: 'Quantity of Salt' }).fill(String(units));
+    return market(page).getByRole('button', { name: 'Buy Salt' });
+  };
+  const accept = market(page).getByRole('button', { name: /^Accept: / });
+  const before = time;
+  const after = before + 6 * 3_600_000;
+
+  // The whole purse buys 285 sacks before, and fewer after: nothing to accept.
+  const all = await lot(285);
+  time = after;
+  await all.click();
+  await expect(market(page)).toContainText(/You can now buy \d+ at most\./);
+  await expect(accept).toHaveCount(0);
+  await expect(purseText(page)).toHaveText('300.00');
+
+  time = before;
+  await page.getByRole('button', { name: 'Back to town' }).click();
+  await page.getByTestId('port-market').click();
+  const few = await lot(5);
+  time = after;
+  await few.click();
+  await expect(accept).toBeVisible();
+  await expect(purseText(page)).toHaveText('300.00');
+  const offered = Math.round(Number(/ for (\d+\.\d\d)$/.exec((await accept.textContent())!.trim())?.[1]) * 100);
+  await accept.click();
+  await expect(market(page).getByRole('status')).toContainText(/^Bought 5 /);
+  await expect(accept).toHaveCount(0);
+  expect(await silver(purseText(page))).toBe(30000 - offered);
+});
 
 test('closed guest voyages show no guest button', async ({ page }) => {
   await guestPlay(page, false);
@@ -1058,7 +1106,7 @@ test('the signed-in chart advances past a completed leg while the tab is hidden'
 
 const seaSession = (page: Page) =>
   page.evaluate(() => {
-    type Inspect = { state: string; epoch: number; badge: string; correctionM: number | null };
+    type Inspect = { state: string; epoch: number; badge: string; serverAt: { x: number; z: number } | null };
     return (window as unknown as { __aosMultiplayer: { inspect(): Inspect } }).__aosMultiplayer.inspect();
   });
 
@@ -1186,20 +1234,26 @@ test(
     for (const page of pages) await page.context().setOffline(false);
     for (const [i, { epoch, plan }] of (await Promise.all(returned)).entries()) {
       expect(epoch).toBe(before[i]!.epoch + 1);
-      // The page may rest a few metres from the server's place without correcting it.
-      const { pos, correctionM } = stopped[i]!;
-      expect(correctionM).not.toBeNull();
-      expect(Math.hypot(plan.start.x - pos.x, plan.start.z - pos.z)).toBeLessThan(correctionM! + 1);
+      const { serverAt } = stopped[i]!;
+      expect(serverAt).not.toBeNull();
+      expect(Math.hypot(plan.start.x - serverAt!.x, plan.start.z - serverAt!.z)).toBeLessThan(1);
     }
     await Promise.all(seen);
     await Promise.all(pages.map((page) => liveOnSea(page)));
+    for (const [i, page] of pages.entries()) {
+      // The page may rest up to 6 m from the server's place without correcting it.
+      const { pos } = await sailingState(page);
+      const { x, z } = stopped[i]!.serverAt!;
+      expect(Math.hypot(pos.x - x, pos.z - z)).toBeLessThan(7);
+    }
     // Each page shows the other ship under way again.
     const joined = await Promise.all(returned);
     for (const [i, page] of pages.entries()) {
       const other = joined[1 - i]!.plan.actorId;
-      const place = async () => (await remotes(page)).find((ship) => ship.actorId === other);
+      // Drawn, not only listed: a ship that came back has no place before its first frame.
+      const place = async () => (await remotes(page)).find((ship) => ship.actorId === other && ship.nameplate);
+      await expect.poll(place, { timeout: 60_000 }).toBeDefined();
       const rest = await place();
-      expect(rest).toBeDefined();
       await pages[1 - i]!.keyboard.press('o');
       await expect
         .poll(
