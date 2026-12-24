@@ -44,7 +44,8 @@ import {
   newId,
 } from '@aos/net-sync';
 import { connectionBadge, reconcilesOwner } from './connection';
-import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
+import { helmRelay } from './helmRelay';
+import type { HelmOrder, HelmReading } from './intent';
 import { correctedState, correctionGapM, ownerPose, reachedStop, voyageHelm, type OwnerPoseLike } from './owner';
 import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
@@ -145,6 +146,8 @@ export interface MultiplayerSession {
   reachedStop(mark: Vec2): OwnerPoseLike | null;
   /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
+  /** Hand over the helm's order now instead of at the next frame, which may come late or never in a hidden tab. */
+  steer(): void;
   /** Leave the ship sailing through these absolute waypoints, online or not. */
   setVoyage(waypoints: readonly Vec2[], sails: VoyageSails): void;
   cancelVoyage(): void;
@@ -178,7 +181,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const badge = new ConnectionBadgeView(host.canvas);
   let lastError: string | null = null;
   let lastCode: string | null = null;
-  let lastOrder: HelmOrder | null = null;
+  const relay = helmRelay(client, host);
   let orderEpoch: number | null = null;
   let correctionM: number | null = null;
   let guestEnded: GuestVoyageEnd | null = null;
@@ -220,7 +223,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
           client.waitingOrder ?? undefined,
         );
         orderEpoch = plan.epoch;
-        lastOrder = null;
+        relay.reset();
       }
       if (joined) host.onDuel?.(joined.duel, joined.serverTimeMs, plan);
       host.onPlan?.(plan);
@@ -267,15 +270,6 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   client.setHidden(document.hidden);
   showState();
   client.join(host.sceneId, host.hullId);
-
-  function steer(): void {
-    // A helm order would cancel the voyage: manual control goes through cancelVoyage first.
-    if (client.state !== 'live' || client.voyageActive || host.holdingCourse?.()) return;
-    const order = helmOrder(host.helm());
-    if (!shouldSendOrder(lastOrder, order)) return;
-    lastOrder = order;
-    client.steer(order);
-  }
 
   function evaluated(plan: MovementPlan) {
     const { x, z } = evaluatePlan(plan, client.serverNow());
@@ -355,13 +349,14 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       !client.voyageActive && client.clock.isSynced ? reachedStop(client.ownPlan, mark, client.serverNow()) : null,
     serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
     update(ctx, wind, lightsOn, nameplates) {
-      steer();
+      relay.steer();
       reconcile(ctx.dtSec);
       if (!client.clock.isSynced) return;
       const serverNow = client.serverNow();
       if (roster.sweep(serverNow).length) reconcileFleet();
       fleet.update(ctx, samples(serverNow), wind, lightsOn, nameplates, client.ownPlan?.actorId ?? null);
     },
+    steer: () => relay.steer(),
     setVoyage(waypoints, sails) {
       client.setVoyage(waypoints, sails);
     },
@@ -398,7 +393,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
           : null,
         serverAt: plan ? evaluated(plan) : null,
         correctionM,
-        lastOrder,
+        lastOrder: relay.last,
         lastError,
         guestVoyageEnded: guestEnded,
         voyage: client.voyage,

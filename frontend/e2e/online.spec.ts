@@ -1216,7 +1216,8 @@ test(
     };
     for (const [i, page] of pages.entries()) {
       await page.keyboard.press('o');
-      await expect.poll(() => sailedM(i), { timeout: 60_000 }).toBeGreaterThan(15);
+      // Both start on one spot with one heading. The captain goes well ahead, clear of the guest's bow.
+      await expect.poll(() => sailedM(i), { timeout: 60_000 }).toBeGreaterThan(page === captain ? 60 : 15);
       // The server must have the order to stop before the connection goes: without it the ship sails on.
       const ordered = page.waitForResponse(
         (r) =>
@@ -1231,7 +1232,13 @@ test(
     }
     const stopped = await Promise.all(pages.map(seaSession));
     for (const page of pages) await page.context().setOffline(true);
-    await expect.poll(async () => (await seaSession(guest)).state, { timeout: 30_000 }).toBe('reconnecting');
+    await Promise.all(
+      pages.map((page) =>
+        expect.poll(async () => (await seaSession(page)).state, { timeout: 30_000 }).toBe('reconnecting'),
+      ),
+    );
+    // An order given without a connection must not be lost: the captain rows on, ahead of the guest, once back.
+    await captain.keyboard.press('o');
     await captain.waitForTimeout(55_000);
     // Another guest arriving must not clear away the ship of the one who dropped out.
     const newcomer = await browser.newContext();
@@ -1269,29 +1276,31 @@ test(
     }
     await Promise.all(seen);
     await Promise.all(pages.map((page) => liveOnSea(page)));
-    for (const [i, page] of pages.entries()) {
-      // The page may rest up to 6 m from the server's place without correcting it.
-      const { x, z } = stopped[i]!.serverAt!;
-      await expect
-        .poll(
-          async () => {
-            const { pos } = await sailingState(page);
-            return Math.hypot(pos.x - x, pos.z - z);
-          },
-          { timeout: 60_000 },
-        )
-        .toBeLessThan(7);
-    }
-    // Each page shows the other ship under way again.
+    // The page may rest up to 6 m from the server's place without correcting it.
+    const { x, z } = stopped[1]!.serverAt!;
+    await expect
+      .poll(
+        async () => {
+          const { pos } = await sailingState(guest);
+          return Math.hypot(pos.x - x, pos.z - z);
+        },
+        { timeout: 60_000 },
+      )
+      .toBeLessThan(7);
+    // Each page shows the other ship under way again. The captain already is, without another key.
     const joined = await Promise.all(returned);
-    for (const [i, page] of pages.entries()) {
+    for (const i of [1, 0]) {
+      const page = pages[i]!;
       const other = joined[1 - i]!.plan.actorId;
-      // Drawn, not only listed: a ship that came back has no place before its first frame. It may lie
-      // astern, out of the camera's sight, and then has no nameplate.
-      const place = async () => (await remotes(page)).find((ship) => ship.actorId === other && ship.visible);
+      // Drawn, not only listed: a ship that came back has no place before its first frame. The guest
+      // lies astern of the captain, out of the camera's sight, and so shows no nameplate there.
+      const place = async () =>
+        (await remotes(page)).find(
+          (ship) => ship.actorId === other && ship.visible && (page === captain || !!ship.nameplate),
+        );
       await expect.poll(place, { timeout: 60_000 }).toBeDefined();
       const rest = await place();
-      await pages[1 - i]!.keyboard.press('o');
+      if (page === captain) await guest.keyboard.press('o');
       await expect
         .poll(
           async () => {
