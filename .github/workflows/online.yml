@@ -36,10 +36,13 @@ jobs:
       - run: make init
       - run: make build
       - run: make install
-      - run: make journeys-online E2E_ARGS="--grep @ci"
+      # The PHP container is healthy only once the tables exist, and `make journeys-online` waits for that first.
+      - name: Create the tables
+        run: docker compose -f .docker/compose.yaml --env-file .docker/.env run --rm -u app php bin/console doctrine:migrations:migrate --no-interaction
+      - run: make journeys-online E2E_ARGS="--grep @ci --forbid-only"
       - name: Server log
         if: failure()
-        run: docker compose -f .docker/compose.yaml --env-file .docker/.env logs --tail 200 php ocean-lab
+        run: docker compose -f .docker/compose.yaml --env-file .docker/.env --profile lab logs --tail 200 php ocean-lab
       - name: Upload Playwright report and traces
         if: failure()
         uses: actions/upload-artifact@v7

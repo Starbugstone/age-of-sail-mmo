@@ -603,7 +603,7 @@ final class GuestSeaTest extends WebCase
         self::assertSame(WorldController::REMOVE_TOKEN, 'admin-world-remove-guest');
     }
 
-    public function testAJoinBeyondTheCapIsRefusedButARejoinIsNot(): void
+    public function testTheCapCountsAGuestWhoComesBackAfterTheLease(): void
     {
         $guest = $this->startGuest();
         $max = (int) static::getContainer()->getParameter('app.guest.max_concurrent');
@@ -615,6 +615,22 @@ final class GuestSeaTest extends WebCase
         self::assertResponseStatusCodeSame(503);
         self::assertSame('guest_capacity', $this->errorCode());
         self::assertSame($max, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor'), 'The placeholder row was rolled back.');
+
+        $this->db()->executeStatement("DELETE FROM movement_actor WHERE guest_key = 'c0'");
+        $ship = $this->joinAs($guest);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseIsSuccessful();
+        self::assertSame($ship['epoch'] + 1, $this->json()['epoch'], 'A guest still at sea keeps the place.');
+        $this->clock->sleep(51);
+        $this->db()->executeStatement("UPDATE movement_actor SET lease_until_ms = ? WHERE guest_key LIKE 'c%'", [self::T0 + 90000]);
+        $this->seedGuest('newcomer', self::T0 + 90000);
+        $this->as($guest);
+        $rejoin = self::JOIN + ['resumeEpoch' => $ship['epoch'] + 1];
+        $this->postJson('/api/v1/movement/join', $rejoin);
+        self::assertSame('guest_capacity', $this->errorCode());
+        $this->db()->executeStatement("DELETE FROM movement_actor WHERE guest_key = 'newcomer'");
+        $this->postJson('/api/v1/movement/join', $rejoin);
+        self::assertResponseIsSuccessful();
     }
 
     /** Starts a guest session in a fresh cookie jar and returns its session cookie. */

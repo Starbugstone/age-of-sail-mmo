@@ -200,7 +200,7 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   await expect(market(page).getByTestId('market-spices')).toHaveCount(0);
   await expect(market(page).getByTestId('market-rumours')).toHaveCount(0);
   expect(after.board.index).toBeUndefined();
-  await expect(market(page).getByRole('button', { name: 'Price history of Grain' })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Price history', exact: true })).toHaveCount(0);
   expect((await page.request.get('/api/v1/markets/history/grain')).status()).toBe(403);
 
   // The captain's seeded book determines which destinations can appear, including after sorting.
@@ -396,19 +396,22 @@ test(
     // events), so the quote is read off the button. The posted price is rounded up to a whole soldo,
     // which can outweigh the curve over 25 sacks (about 16 soldi at Venice), so compare below it.
     const buyGrain = market(page).getByRole('button', { name: 'Buy Grain' });
-    await expect(buyGrain).toHaveText(/^Buy 25 sacks · \d+\.\d\d$/);
-    const quoted = Math.round(Number((await buyGrain.textContent())!.split('·').pop()) * 100);
-    const posted = Math.round(
-      Number(await market(page).getByTestId('market-grain').locator('.price b').textContent()) * 100,
-    );
-    expect(quoted).toBeGreaterThan(25 * (posted - 1));
-    await buyGrain.click();
-    // A merchant call can land between the quote and the click: the order then fills at the new
-    // price within the 2% limit, so the receipt is read rather than assumed equal to the quote.
     const receipt = market(page).getByRole('status');
-    await expect(receipt).toContainText(/Bought 25 × Grain for \d+\.\d\d silver \(avg \d+\.\d\d\)\./);
+    let quoted = 0;
+    // A merchant call or an event can land between the quote and the click. Beyond the 2% limit the
+    // order is refused, and the player reads the new price and orders again.
+    await expect(async () => {
+      await expect(buyGrain).toHaveText(/^Buy 25 sacks · \d+\.\d\d$/);
+      quoted = Math.round(Number((await buyGrain.textContent())!.split('·').pop()) * 100);
+      const posted = Number(await market(page).getByTestId('market-grain').locator('.price b').textContent()) * 100;
+      expect(quoted).toBeGreaterThan(25 * (Math.round(posted) - 1));
+      await buyGrain.click();
+      await expect(receipt).toContainText(/Bought 25 × Grain for \d+\.\d\d silver \(avg \d+\.\d\d\)\./, {
+        timeout: 5000,
+      });
+    }).toPass({ timeout: 60_000 });
     const paid = Math.round(Number(/for (\d+\.\d\d) silver/.exec((await receipt.textContent())!)![1]) * 100);
-    expect(Math.abs(paid - quoted)).toBeLessThanOrEqual(Math.floor(quoted / 50));
+    expect(paid).toBeLessThanOrEqual(Math.floor(quoted * 1.02));
     await expect(receipt).toContainText(`(avg ${(paid / 2500).toFixed(2)}).`);
     await expect(purseText(page)).not.toHaveText(start);
     // Only Venice has been observed. The guest still sees their own fill and live local quote.
@@ -1071,12 +1074,22 @@ async function captainAndGuest(browser: Browser, prepare?: (captain: Page) => Pr
 
 // In a tab left in the background Chrome runs a timer set from a chain of timers about once a minute,
 // and the lease lasts 50 s. Playwright switches that off, so the page holds such timers back itself.
+// Polling from such a chain would renew the lease for 40 s and then not before 100 s.
 test('a captain keeps the ship at sea from a tab left in the background', { tag: '@ci' }, async ({ browser }) => {
   test.setTimeout(420_000);
   const { captain, name, guest } = await captainAndGuest(browser, (page) =>
     page.addInitScript(() => {
       const setTimer = window.setTimeout.bind(window);
+      const setRepeat = window.setInterval.bind(window);
       let depth = 0;
+      window.setInterval = ((run: () => void, ms = 0) => {
+        let ran = Date.now();
+        return setRepeat(() => {
+          if (document.hidden && Date.now() - ran < 60_000) return;
+          ran = Date.now();
+          run();
+        }, ms);
+      }) as typeof window.setInterval;
       window.setTimeout = ((run: () => void, ms = 0) => {
         const chained = depth + 1;
         return setTimer(
@@ -1096,7 +1109,7 @@ test('a captain keeps the ship at sea from a tab left in the background', { tag:
   const errors = consoleErrors(captain);
   const { epoch } = await seaSession(captain);
   await hideGame(captain);
-  const until = Date.now() + 58_000;
+  const until = Date.now() + 115_000;
   while (Date.now() < until) {
     const seen = (await remotes(guest)).find((r) => r.name === name);
     expect(seen, 'the guest still sees the captain at sea').toMatchObject({ away: false });
@@ -1118,17 +1131,19 @@ test(
     const pages = [captain, guest];
     // The first poll after the outage is refused, and the client joins again.
     const errors = pages.map((page) => consoleErrors(page, ['/api/v1/movement/sync']));
-    const moored = await sailingState(guest);
-    for (const page of pages) await page.keyboard.press('o');
-    await expect
-      .poll(
-        async () => {
-          const { pos } = await sailingState(guest);
-          return Math.hypot(pos.x - moored.pos.x, pos.z - moored.pos.z);
-        },
-        { timeout: 60_000 },
-      )
-      .toBeGreaterThan(15);
+    const start = await Promise.all(pages.map(sailingState));
+    const sailedM = async (i: number) => {
+      const { pos, speedKn } = await sailingState(pages[i]!);
+      return { sailed: Math.hypot(pos.x - start[i]!.pos.x, pos.z - start[i]!.pos.z), speedKn };
+    };
+    for (const [i, page] of pages.entries()) {
+      await page.keyboard.press('o');
+      await expect.poll(async () => (await sailedM(i)).sailed, { timeout: 60_000 }).toBeGreaterThan(15);
+      // At rest the ship lies in the same place here and on the server.
+      await page.keyboard.press('o');
+      await expect.poll(async () => (await sailedM(i)).speedKn, { timeout: 60_000 }).toBeLessThan(0.05);
+    }
+    const stopped = await Promise.all(pages.map(sailingState));
     const before = await Promise.all(pages.map(seaSession));
     for (const page of pages) await page.context().setOffline(true);
     await expect.poll(async () => (await seaSession(guest)).state, { timeout: 30_000 }).toBe('reconnecting');
@@ -1138,18 +1153,35 @@ test(
     expect((await newcomer.request.post('/api/v1/auth/guest', { data: {} })).status()).toBe(201);
     await newcomer.close();
 
-    const returned = pages.map((page) =>
-      page.waitForResponse((r) => r.url().endsWith('/movement/join') && r.ok(), { timeout: 60_000 }),
+    type Joined = { epoch: number; plan: { actorId: number; start: { x: number; z: number } } };
+    const returned = pages.map(async (page) => {
+      const answer = await page.waitForResponse((r) => r.url().endsWith('/movement/join') && r.ok(), {
+        timeout: 60_000,
+      });
+      return (await answer.json()) as Joined;
+    });
+    // Each sees the other again from an answer that carries the other's new session, not from an old roster.
+    const seen = pages.map((page, i) =>
+      page.waitForResponse(
+        async (r) => {
+          if (!r.url().endsWith('/movement/sync') || !r.ok()) return false;
+          const { parts = {} } = (await r.json()) as { parts?: Record<string, [string, unknown]> };
+          const peer = await returned[1 - i]!;
+          return Object.values(parts).some(([part, value]) => {
+            const ship = value as { actorId: number; away?: boolean; plan: [epoch: number, ...rest: unknown[]] };
+            return part === 'ship' && ship.actorId === peer.plan.actorId && !ship.away && ship.plan[0] === peer.epoch;
+          });
+        },
+        { timeout: 90_000 },
+      ),
     );
     for (const page of pages) await page.context().setOffline(false);
-    for (const [i, answer] of (await Promise.all(returned)).entries()) {
-      const { epoch, plan } = (await answer.json()) as { epoch: number; plan: { start: { x: number; z: number } } };
+    for (const [i, { epoch, plan }] of (await Promise.all(returned)).entries()) {
       expect(epoch).toBe(before[i]!.epoch + 1);
-      expect(Math.hypot(plan.start.x - moored.pos.x, plan.start.z - moored.pos.z)).toBeGreaterThan(10);
+      expect(Math.hypot(plan.start.x - stopped[i]!.pos.x, plan.start.z - stopped[i]!.pos.z)).toBeLessThan(3);
     }
+    await Promise.all(seen);
     await Promise.all(pages.map((page) => liveOnSea(page)));
-    for (const page of pages)
-      await expect.poll(async () => (await remotes(page)).some((r) => !r.away), { timeout: 30_000 }).toBe(true);
     // Windows the game was still fetching when the network went open all the same.
     await captain.keyboard.press('l');
     await expect(captain.getByTestId('captain-log')).toBeVisible({ timeout: 30_000 });
