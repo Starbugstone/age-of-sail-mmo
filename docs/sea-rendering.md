@@ -116,6 +116,8 @@ The water shader reads the same share of the open sea (`haven.y`). Breaking, win
 - A ray that leaves the screen falls back to the sky over the last sixth of the view. A ship near the camera is mirrored at the range of the shore behind her, which is too far: High hides this with its own mirror of the near ships.
 - After dark, lamps and lit windows are gathered along a longer path and draw broken gold lines towards the ship.
 
+Flat water is not one even blue. Breaths of air cross it as cat's paws, patches of darker, livelier ripples with a sheen between them. The near side of each ripple shows the bright low sky, and the body of the water is lit more than the open sea under the eye. All three grow with the shelter and are drawn only.
+
 The copy is only taken while the coastal program is live. High also lets a cliff darken a working sea within 430 m. Medium and Low calm in the same way but reflect the sky alone: the mirror works on both, and `worldMirror` in [`ocean.ts`](../frontend/packages/ocean/src/ocean.ts) switches it on, but [integrated graphics lose frames to it](rendering-measurements.md#water-and-shore-on-23-december-2026).
 
 `stillWater.test.ts` covers the shelter of a lagoon, a straight coast and a port, and checks that the sampled waves calm with the drawn ones.
