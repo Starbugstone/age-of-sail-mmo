@@ -804,6 +804,10 @@ export async function sail(
     session?.steer();
     answer();
   }
+  /** A hand on the rudder takes the ship from her course. She cannot turn while reconnecting, so the course stays. */
+  function turn() {
+    if (live) cancel();
+  }
   /** Take the way off her: sails furled, oars in, no pilot. */
   function stop() {
     cancel();
@@ -1096,7 +1100,7 @@ export async function sail(
     // A window over the sea keeps the keys: Escape closes it and never drops the course.
     () => (live || reconnecting) && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
     sails,
-    cancel,
+    turn,
   );
   helm.sails = setup?.sails ?? 'furled';
   const feel = new HelmFeel();
@@ -2110,7 +2114,7 @@ export async function sail(
     leaveForSignOut: session?.leaveForSignOut,
     trim: (amount: number) => sails(adjacentSailPlan(helm.sails, amount)),
     steer(value: number) {
-      if (value) cancel();
+      if (value) turn();
       helm.buttonRudder = value;
     },
     dispose() {

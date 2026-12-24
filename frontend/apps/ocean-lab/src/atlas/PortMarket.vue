@@ -366,6 +366,7 @@ function select(pick: LedgerPick, port?: string, fresh = false) {
   picked.value = pick;
   if (same) return;
   slipKey.value++;
+  edits += 1;
   chosenPort.value = port;
   moved.value = null;
 }
@@ -449,7 +450,8 @@ const retry = shallowRef<Order>();
 const moved = shallowRef<{ order: Order; from: number; to: number } | null>(null);
 const slipMoved = computed(() => {
   const m = moved.value;
-  if (!m || m.order.commodity !== selection.value?.id) return null;
+  // Nothing to accept once trading here has closed.
+  if (!m || !canTrade.value || m.order.commodity !== selection.value?.id) return null;
   if (m.order.side !== 'buy' && m.order.side !== 'sell') return null;
   return { from: m.from, to: m.to, side: m.order.side, units: m.order.units };
 });
@@ -457,6 +459,8 @@ const stamp = shallowRef<(LedgerPick & { text: string; key: number }) | null>(nu
 let stampTimer = 0;
 /** The total the board quoted for the order in flight, to show any price move on the receipt. */
 let quoted: number | null = null;
+/** Counts edits of the slip, so that a slow refusal offers no order the captain has changed meanwhile. */
+let edits = 0;
 function receiptText(order: Order, filled: number | undefined) {
   const verb = { buy: 'Bought', sell: 'Sold', store: 'Stored', withdraw: 'Withdrew' }[order.side];
   const item = goodsById.get(order.commodity)!;
@@ -542,6 +546,7 @@ async function load(order?: Order, automatic = false) {
   trading.value = !!order;
   if (!automatic) say('');
   const before = board.value;
+  const asked = edits;
   try {
     let receipt: Receipt | null | undefined;
     if (props.online) {
@@ -588,8 +593,10 @@ async function load(order?: Order, automatic = false) {
             : (now?.total ?? (e instanceof OrderRefused ? e.refusal.total : undefined) ?? undefined);
           if (!told && now && total !== quoted && now.most < order.units) message.value = tooMany(order.side, now.most);
           else if (priced && total !== undefined && quoted !== null && total !== quoted) {
-            moved.value = { order, from: quoted, to: total };
-            message.value = 'The price moved before the order filled. Accept the new price or change the amount.';
+            if (edits === asked) moved.value = { order, from: quoted, to: total };
+            message.value =
+              'The price moved before the order filled. ' +
+              (moved.value ? 'Accept the new price or change the amount.' : 'Check the new total before you order.');
           } else if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';
         } catch {
           // Keep the refusal on screen; the minute refresh reloads the board.
@@ -600,6 +607,10 @@ async function load(order?: Order, automatic = false) {
     busy.value = false;
     trading.value = false;
   }
+}
+function touched() {
+  edits += 1;
+  pin();
 }
 function order(commodity: string, side: Side, total: number | null, units: number) {
   if (total === null || !canTrade.value || retry.value) return;
@@ -790,7 +801,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             @change="moved = null"
             @find="findPorts(selectedGood!.id)"
             @close="closeSheet"
-            @touch="pin"
+            @touch="touched"
             @notice="pinPressed"
           />
           <div v-else-if="unknown" class="empty unknown">

@@ -95,6 +95,20 @@ it('keeps a stop ordered while reconnecting, through the end of the lease', asyn
   expect(sent.at(-1)).toMatchObject({ epoch: 2, rowing: false });
 });
 
+it('gives the same order again after a voyage, which had replaced it', () => {
+  const steer = vi.fn();
+  const client = { state: 'live' as const, epoch: 1, voyageActive: false, steer };
+  const relay = helmRelay(client, { helm: () => rowing });
+  relay.steer();
+  relay.steer();
+  expect(steer).toHaveBeenCalledTimes(1);
+  client.voyageActive = true;
+  relay.steer();
+  client.voyageActive = false;
+  relay.steer();
+  expect(steer).toHaveBeenCalledTimes(2);
+});
+
 it('steers nothing before the first join, during a voyage or once another tab has the helm', () => {
   const steer = vi.fn();
   const at = (state: 'live' | 'reconnecting' | 'superseded', epochNow: number | null, voyageActive = false) =>

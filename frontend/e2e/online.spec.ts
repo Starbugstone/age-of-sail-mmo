@@ -1108,7 +1108,13 @@ test('the signed-in chart advances past a completed leg while the tab is hidden'
 
 const seaSession = (page: Page) =>
   page.evaluate(() => {
-    type Inspect = { state: string; epoch: number; badge: string; serverAt: { x: number; z: number } | null };
+    type Inspect = {
+      state: string;
+      epoch: number;
+      badge: string;
+      serverAt: { x: number; z: number } | null;
+      correctionM: number | null;
+    };
     return (window as unknown as { __aosMultiplayer: { inspect(): Inspect } }).__aosMultiplayer.inspect();
   });
 
@@ -1198,7 +1204,7 @@ test(
   { tag: '@ci' },
   async ({ browser }) => {
     test.setTimeout(420_000);
-    const { captain, guest } = await captainAndGuest(browser);
+    const { captain, guest, actors } = await captainAndGuest(browser);
     const pages = [captain, guest];
     // The first poll after the outage is refused, and the client joins again.
     const errors = pages.map((page) => consoleErrors(page, ['/api/v1/movement/sync']));
@@ -1231,6 +1237,26 @@ test(
       await expect.poll(() => driftM(page), { timeout: 60_000 }).toBeLessThan(0.01);
     }
     const stopped = await Promise.all(pages.map(seaSession));
+    /** The other ship as this page draws it. */
+    const peer = async (page: Page) =>
+      (await remotes(page)).find((ship) => ship.actorId === actors[page === captain ? 1 : 0]);
+    // Where each page shows the other at rest, once word of the stop has reached it.
+    const rests = await Promise.all(
+      pages.map(async (page) => {
+        let rest: SeaRemote | undefined;
+        await expect
+          .poll(
+            async () => {
+              const before = rest;
+              rest = await peer(page);
+              return before && rest ? Math.hypot(rest.x - before.x, rest.z - before.z) : Infinity;
+            },
+            { timeout: 60_000, intervals: [4000] },
+          )
+          .toBeLessThan(0.01);
+        return rest!;
+      }),
+    );
     for (const page of pages) await page.context().setOffline(true);
     await Promise.all(
       pages.map((page) =>
@@ -1287,31 +1313,26 @@ test(
         { timeout: 60_000 },
       )
       .toBeLessThan(7);
-    // Each page shows the other ship under way again. The captain already is, without another key.
-    const joined = await Promise.all(returned);
-    for (const i of [1, 0]) {
-      const page = pages[i]!;
-      const other = joined[1 - i]!.plan.actorId;
-      // Drawn, not only listed: a ship that came back has no place before its first frame. The guest
-      // lies astern of the captain, out of the camera's sight, and so shows no nameplate there.
-      const place = async () =>
-        (await remotes(page)).find(
-          (ship) => ship.actorId === other && ship.visible && (page === captain || !!ship.nameplate),
-        );
-      await expect.poll(place, { timeout: 60_000 }).toBeDefined();
-      const rest = await place();
-      if (page === captain) await guest.keyboard.press('o');
+    // Each page shows the other ship under way again. The captain already is, without another key. Measured
+    // from the rest before the outage, so it does not matter how far she got while the pages were waiting.
+    await guest.keyboard.press('o');
+    for (const [i, page] of pages.entries())
       await expect
         .poll(
           async () => {
-            const now = await place();
-            return now ? Math.hypot(now.x - rest!.x, now.z - rest!.z) : 0;
+            const ship = await peer(page);
+            // Drawn, not only listed: a ship that came back has no place before its first frame. The guest
+            // lies astern of the captain, out of the camera's sight, and so shows no nameplate there.
+            const drawn = ship?.visible && (page === captain || !!ship.nameplate);
+            return drawn ? Math.hypot(ship.x - rests[i]!.x, ship.z - rests[i]!.z) : 0;
           },
           { timeout: 60_000 },
         )
         .toBeGreaterThan(10);
-      await pages[1 - i]!.keyboard.press('o');
-    }
+    // The captain's own page draws her on the server's course again.
+    await expect
+      .poll(async () => (await seaSession(captain)).correctionM ?? Infinity, { timeout: 60_000 })
+      .toBeLessThan(7);
     // Windows the game was still fetching when the network went open all the same.
     await captain.keyboard.press('l');
     await expect(captain.getByTestId('captain-log')).toBeVisible({ timeout: 30_000 });
