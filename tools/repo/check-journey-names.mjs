@@ -11,7 +11,7 @@
 // comment on its line: `// run-time name: <where it comes from>`.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { join, relative, resolve } from 'node:path';
+import { join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = resolve(fileURLToPath(new URL('../..', import.meta.url)));
@@ -22,17 +22,13 @@ const vue = load('@vue/compiler-dom');
 
 const VALUE = '\0';
 const EXCEPTION = /\/\/ run-time name: \S+/;
-const written = new Set();
-/** The same texts in their own case and without their values: Playwright compares an exact name with its case. */
+/** Every text of the game in its own case: Playwright compares an exact name with its case. */
 const spelled = new Set();
 
 const spaced = (text) => text.replace(/\s+/g, ' ').trim();
 const flat = (text) => spaced(text).toLowerCase();
 function write(text) {
-  const line = flat(text);
-  if (!line.replaceAll(VALUE, '').trim()) return;
-  written.add(line);
-  spelled.add(spaced(text.replaceAll(VALUE, '')));
+  if (text.replaceAll(VALUE, '').trim()) spelled.add(spaced(text));
 }
 const testIds = new Set();
 function writeTestId(text) {
@@ -43,6 +39,7 @@ function files(dir, wanted) {
   const at = join(root, dir);
   if (!existsSync(at)) return [];
   return readdirSync(at, { recursive: true })
+    .map((name) => name.replaceAll(sep, '/'))
     .filter((name) => wanted.test(name) && !/(^|\/)(node_modules|dist)\//.test(name))
     .map((name) => join(at, name));
 }
@@ -157,25 +154,31 @@ for (const dir of ['frontend/apps', 'frontend/packages']) {
 for (const file of files('shared', /\.json$/)) readData(JSON.parse(read(file)));
 for (const file of files('backend/src', /\.php$/)) readPhpStrings(read(file));
 for (const file of files('backend/public', /\.js$/)) readCode(parse(read(file)));
-for (const file of files('backend/templates', /\.twig$/)) {
+const pages = [...files('backend/templates', /\.twig$/), ...files('frontend/apps', /^[^/]+\/index\.html$/)];
+for (const file of pages) {
   const page = read(file);
   readPhpStrings(page);
   for (const line of page.replace(/\{%.*?%\}|<[^>]*>/gs, '\n').split('\n')) write(line.replace(/\{\{.*?\}\}/g, VALUE));
 }
 
+const written = new Set([...spelled].map((line) => line.toLowerCase()));
 const wholeSet = new Set([...written].filter((line) => !line.includes(VALUE)));
 const everything = [...written].join('\n');
 const letters = (line) => line.replaceAll(VALUE, '').match(/\p{L}/gu)?.length ?? 0;
 const escape = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const templates = [...written]
-  .filter((line) => line.includes(VALUE) && line.replaceAll(VALUE, '').trim())
-  .map((line) => ({
-    given: letters(line),
-    joins: /\s|^\p{L}{3}/u.test(line),
-    pieces: line.split(VALUE),
-    // The shortest and the longest first values: "{buy} {120} {olive oil} for {216.00} silver".
-    shapes: ['(.*?)', '(.*)'].map((value) => new RegExp(`^${line.split(VALUE).map(escape).join(value)}$`, 'u')),
-  }));
+const templatesOf = (lines) =>
+  [...lines]
+    .filter((line) => line.includes(VALUE))
+    .map((line) => ({
+      given: letters(line),
+      joins: /\s|^\p{L}{3}/u.test(line),
+      pieces: line.split(VALUE),
+      // The shortest and the longest first values: "{buy} {120} {olive oil} for {216.00} silver".
+      shapes: ['(.*?)', '(.*)'].map((value) => new RegExp(`^${line.split(VALUE).map(escape).join(value)}$`, 'u')),
+    }));
+const templates = templatesOf(written);
+const spelledTemplates = templatesOf(spelled);
+const spelledWords = new Set([...spelled].map((line) => spaced(line.replaceAll(VALUE, ''))));
 
 /**
  * A template proves a name when it gives half of its letters. One that only joins values, such as
@@ -184,12 +187,13 @@ const templates = [...written]
 function isWritten(name, depth = 0) {
   const line = flat(name);
   if (depth === 0 ? everything.includes(line) : wholeSet.has(line) || /^[\d\s.,:%+-]*$/.test(line)) return true;
-  return fitsTemplate(line, depth);
+  return fitsTemplate(templates, line, depth);
 }
-const isSpelled = (name) => spelled.has(spaced(name)) || fitsTemplate(flat(name), 1);
+/** The words around the values keep their case. The values do not: some are lowered or capitalised at run time. */
+const isSpelled = (name) => spelledWords.has(spaced(name)) || fitsTemplate(spelledTemplates, spaced(name), 1);
 
-function fitsTemplate(line, depth) {
-  return templates.some(({ given, joins, pieces, shapes }) => {
+function fitsTemplate(among, line, depth) {
+  return among.some(({ given, joins, pieces, shapes }) => {
     if (!pieces.every((piece) => line.includes(piece))) return false;
     if (given * 2 < letters(line) && (!joins || depth === 2)) return false;
     return shapes.some((shape) => {
@@ -214,7 +218,7 @@ const SELECTOR = /\[data-testid=["']?([\w-]+)["']?\]/g;
 
 const option = (options, wanted) =>
   options && ts.isObjectLiteralExpression(options)
-    ? options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === wanted)?.initializer
+    ? options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.text === wanted)?.initializer
     : undefined;
 
 /** The names that a node of a journey looks for, each with the answer to "does the game write it?". */
@@ -224,6 +228,8 @@ function lookupsIn(node) {
   if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return [];
   const method = node.expression.name.text;
   const [first, options] = node.arguments;
+  const text = ['filter', 'locator'].includes(method) ? option(node.arguments.at(-1), 'hasText') : undefined;
+  if (text && ts.isStringLiteralLike(text)) return [{ name: text.text, at: text, found: isWritten(text.text) }];
   const name = method === 'getByRole' ? option(options, 'name') : first;
   if (!name || !ts.isStringLiteralLike(name)) return [];
   if (method === 'getByTestId') return [{ name: name.text, at: name, found: isTestId(name.text) }];
@@ -254,8 +260,10 @@ if (checked === 0) {
   process.exit(1);
 }
 if (problems.length) {
-  console.error('These journeys look for names that the game does not write. Use the new name, or remove the step:');
+  console.error('These journeys look for names that the game does not write:');
   for (const problem of problems) console.error(`  ${problem}`);
+  console.error('Use the new name, or remove the step if the control is gone.');
+  console.error('If the name only exists at run time, end its own line with: // run-time name: <where it comes from>');
   process.exit(1);
 }
 console.log(`check-journey-names: ${checked} names, all written in the game`);
