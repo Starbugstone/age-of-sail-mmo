@@ -190,13 +190,14 @@ reads a far port's prices; `journeys-market-notes` hands a note between two capt
 Failures seen on 2026-12-24 that are not bugs in the game:
 
 - `online-outposts` expects Fort Sant'Andrea to take 12 sacks of grain. Its store (`outpost_stock`) stays in
-  the database, so a second run 2½ hours after the first sold only 6. Use a fresh database volume.
+  the database, so a second run 2½ hours after the first sold only 6. It passed on a fresh database volume.
 - `journeys-bank`, `journeys-market-notes` and the guest's solo market ended on "The town did not load. Check
   the connection and try again." The game gives a town 6 s (`LONGEST_MS` in `useVeil.ts`), and the dev server
   sends it as many hundreds of separate modules, which two software-rendered pages did not finish in time.
-  Bank and notes docked in an earlier run. The chart has the same limit (`useLateChart.ts`): "The chart did not
-  load…" stays for 10 s, then only the unopened helm is left. In the chart-pins test **Open chart** was
-  clicked and no chart came. In both cases the same button tries again, but the specs press it once.
+  Bank and the guest's market passed when run again; market notes failed in every run that night. The chart
+  has the same limit (`useLateChart.ts`): "The chart did not load…" stays for 10 s, then only the unopened
+  helm is left. In the chart-pins test **Open chart** was clicked and no chart came; the next run passed. In
+  both cases the same button tries again, but the specs press it once.
 - A retry (`--retries=1`) of a test that commissions a captain gets 422, because the account already has one.
   Judge the first attempt.
 
