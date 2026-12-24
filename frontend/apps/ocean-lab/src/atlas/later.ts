@@ -20,8 +20,6 @@ const later: readonly (() => Promise<unknown>)[] = [
   () => import('./FleetBank.vue'),
   () => import('./company/TavernTable.vue'),
   () => import('./calling/WorkCall.vue'),
-  () => import('./calling/boards'),
-  () => import('@shared/data/captain/callings/seaways.json'),
 ];
 
 export function idle() {

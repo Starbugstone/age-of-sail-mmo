@@ -31,6 +31,7 @@ use Doctrine\DBAL\Exception\RetryableException;
 use Psr\Clock\ClockInterface;
 
 /**
+ * @phpstan-import-type CaptainRow from CaptainStore
  * @phpstan-import-type Line from MarketRules
  * @phpstan-import-type MovementRow from MovementStore
  * @phpstan-import-type Settlement from WorldMap

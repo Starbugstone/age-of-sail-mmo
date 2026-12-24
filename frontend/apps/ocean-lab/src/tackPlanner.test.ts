@@ -163,12 +163,16 @@ it.each([
 it.each([
   ['the best pilot and boatswain', officers, 0.09],
   ['both and a captain who reads the wind', master, 0.1],
-])('gains no more than a few percent from %s', (_, crew, most) => {
-  const gain = (bearing: number) => 1 - passage(bearing, 19, length, crew).now / passage(bearing, 19).now;
-  expect(gain(0)).toBeGreaterThan(0.03);
-  expect(gain(0)).toBeLessThan(most);
-  expect(Math.abs(gain((2 * Math.PI) / 3))).toBeLessThan(0.02);
-}, 30_000);
+])(
+  'gains no more than a few percent from %s',
+  (_, crew, most) => {
+    const gain = (bearing: number) => 1 - passage(bearing, 19, length, crew).now / passage(bearing, 19).now;
+    expect(gain(0)).toBeGreaterThan(0.03);
+    expect(gain(0)).toBeLessThan(most);
+    expect(Math.abs(gain((2 * Math.PI) / 3))).toBeLessThan(0.02);
+  },
+  30_000,
+);
 
 it('tacks before the dwell when its turning footprint approaches a shoal', () => {
   const world: WorldQuery = { bounds, elevationAt: (x) => (x > 86 ? -1 : -40) };

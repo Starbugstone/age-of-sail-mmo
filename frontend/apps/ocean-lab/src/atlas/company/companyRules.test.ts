@@ -292,7 +292,10 @@ describe('the rules the server keeps too', () => {
     const works = [0, 1, 3, 5, 1 << 3, 3 << 3, 5 << 3, 0o11, asleep | 0o11, asleep | 0o55, 0o1100, 0o3300, 0o5500];
     // The captain's own six, alone and with the best company there is.
     const own = [0, 1, 2, 3, 4, 5].map((bit) => 1 << (13 + bit));
-    works.push(...own, own.reduce((all, bit) => all | bit, 0o3333));
+    works.push(
+      ...own,
+      own.reduce((all, bit) => all | bit, 0o3333),
+    );
     const hulls = works.map((hands) => {
       const { accelTimeSec, maxYawRateRadS, polar } = workedHull(fittedBrig([]), hands);
       return {

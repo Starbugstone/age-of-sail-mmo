@@ -337,8 +337,7 @@ export function payday(
   const next = { port, met: metAt(company, port), finds, xp, owed: owed - paid, unpaid: owed > paid, paid };
   return { company: change(company, next), paid };
 }
-export const lettersDue = (company: Company) =>
-  (skill(company, 'supercargo')?.letters ?? 0) + own(company, 'letters');
+export const lettersDue = (company: Company) => (skill(company, 'supercargo')?.letters ?? 0) + own(company, 'letters');
 /**
  * The large ports whose prices reach the ship here: a few neighbours, taken in turn, but not
  * the one the ship comes from.

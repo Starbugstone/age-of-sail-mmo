@@ -35,6 +35,8 @@ export interface CallingNews {
   readonly record?: CallingRecord;
   readonly task?: TaskState;
 }
+/** What draws a board on this page. Online the server does. */
+export const loadBoards = () => Promise.all([import('./boards'), import('@shared/data/captain/callings/seaways.json')]);
 const RETRY_MS = 20_000;
 /** The paper this browser took off the tracker, so that a goal can stand there. */
 const asideKey = 'maestrale.captain.calling.aside.v1';
@@ -80,10 +82,7 @@ export function useCallings(o: {
     if (loaded.value) o.tell(callingMoments(last, { record: record.value, task: task.value }));
   }
   async function solve(at: Town): Promise<readonly Offer[]> {
-    const [{ offersAt }, { default: sea }] = await Promise.all([
-      import('./boards'),
-      import('@shared/data/captain/callings/seaways.json'),
-    ]);
+    const [{ offersAt }, { default: sea }] = await loadBoards();
     return offersAt(sea, (id) => ranks.get(id) ?? 0, null, at, now());
   }
   /** What the server or the solo save has now, with the papers of the port she lies in. */

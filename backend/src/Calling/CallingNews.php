@@ -14,7 +14,11 @@ final class CallingNews implements ResetInterface
 
     public function tell(CallingRecord|TaskState $changed): void
     {
-        $this->changed[$changed instanceof CallingRecord ? 'record' : 'task'] = $changed;
+        if ($changed instanceof CallingRecord) {
+            $this->changed['record'] = $changed;
+        } else {
+            $this->changed['task'] = $changed;
+        }
     }
 
     /** @return array{record?:CallingRecord,task?:TaskState} */

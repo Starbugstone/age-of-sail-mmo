@@ -78,7 +78,7 @@ import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
 import QuestTracker from './captainLog/QuestTracker.vue';
 import { goalPursuit, workPursuit } from './captainLog/pursuit';
-import { useCallings } from './calling/useCallings';
+import { loadBoards, useCallings } from './calling/useCallings';
 import type { LogPage } from './captainLog/logPages';
 import { useCompany } from './company/useCompany';
 import { crisisKey, useCrisis } from './crisis/useCrisis';
@@ -480,7 +480,9 @@ watch(
       .then(() => import('./chartDraw'))
       .then(({ prepareChart }) => prepareChart(ship.value?.pos))
       .catch(() => undefined)
-      .then(() => loadLater()),
+      .then(() => loadLater())
+      .then(() => (services ? undefined : loadBoards()))
+      .catch(() => undefined),
   { once: true },
 );
 // Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.

@@ -56,7 +56,11 @@ final class CallingTest extends WebCase
         return $captain;
     }
 
-    /** The first paper of this work on any board now. @return Offer */
+    /**
+     * The first paper of this work on any board now.
+     *
+     * @return Offer
+     */
     private static function paper(string $work): array
     {
         $boards = static::getContainer()->get(Boards::class);

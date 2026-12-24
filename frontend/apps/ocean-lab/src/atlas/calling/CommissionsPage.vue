@@ -30,7 +30,7 @@ import {
 } from './callingGuide';
 import {
   boardRank,
-  callings,
+  callings as all,
   legsOf,
   levelOf,
   mayCarry,
@@ -130,7 +130,7 @@ const choosing = computed(() => unchosen(record.value).length > 0);
 /** Callings with a trait to choose first, then the ones the captain knows best. */
 const growth = computed(() => {
   const open = new Set(unchosen(record.value).map((u) => u.calling));
-  return callings
+  return all
     .map((c) => ({
       ...c,
       ...growthOf(record.value, c.id),
