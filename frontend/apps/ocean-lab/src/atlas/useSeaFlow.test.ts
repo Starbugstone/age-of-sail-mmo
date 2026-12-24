@@ -2,6 +2,7 @@ import { computed, nextTick, ref, shallowRef } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
+import { memoryStore } from './soloStore';
 import { useSeaFlow } from './useSeaFlow';
 
 const bank = { id: 'b', name: 'Bank', method: 'anchor' } as unknown as Reading['activeGround'];
@@ -117,6 +118,50 @@ describe('carrying on from one tap', () => {
       [marks[1], true],
     ]);
     await report({ range: 4000, target: marks[0], legs: marks, picks: marks });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('offers the course again after a reload, and forgets it once it has ended', async () => {
+    const store = memoryStore();
+    const load = () =>
+      (flow = useSeaFlow({
+        ship,
+        docked: computed(() => docked.value),
+        docking,
+        onChart,
+        game: () => game,
+        dock,
+        store,
+      }));
+    load();
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    load();
+    await report({ range: 4000 });
+    expect(kinds()).toEqual(['course']);
+    await flow.resume();
+    expect(game.plot).toHaveBeenLastCalledWith(far[0], false);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    await report({ range: 4000, message: 'At destination' });
+    load();
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('starts without a course when the saved one cannot be read', async () => {
+    const store = memoryStore();
+    store.setItem('maestrale.mediterranean.solo.course.v1', '{"name":');
+    flow = useSeaFlow({
+      ship,
+      docked: computed(() => false),
+      docking,
+      onChart,
+      game: () => game,
+      dock,
+      store,
+    });
+    await report({ range: 4000 });
     expect(kinds()).toEqual([]);
   });
 
