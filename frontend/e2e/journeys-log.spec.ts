@@ -45,3 +45,43 @@ for (const { name, use } of views)
       await expect(tracker).toContainText('A Rope Ashore', { timeout: 240_000 });
     });
   });
+
+test.describe('first cargo', () => {
+  test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
+
+  test('a first cargo names its buyer, and its course outlives a reload', async ({ page }) => {
+    test.setTimeout(8 * 60_000);
+    await page.goto('/?quality=low');
+    const press = (name: string | RegExp) =>
+      page.getByRole('button', { name, exact: true }).first().dispatchEvent('click', undefined, { timeout: 240_000 });
+    await press(/^Market/);
+    const market = page.getByRole('region', { name: 'Local market' });
+    const salt = market.getByTestId('market-salt');
+    await expect(salt).toContainText(/→ Chioggia · \d+ min/, { timeout: 60_000 });
+    await salt.click();
+    await press('Buy Salt');
+    await expect(market.getByTestId('cargo-salt')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.keyboard.press('Escape');
+
+    // The goal in hand knows whom the cargo was bought for, and one tap sets the course.
+    await press('Captain’s log');
+    await page.locator('[data-goal="first-profit"] .goal').click();
+    await expect(page.locator('[data-goal="first-profit"]')).toContainText('Sell the salt at Chioggia.');
+    await page
+      .getByTestId('captain-log')
+      .getByRole('button', { name: /^Set course/ })
+      .click();
+    await press('Undock');
+    const legs = () =>
+      page.evaluate(
+        () =>
+          (window as unknown as { __maestrale: { inspect(): { legs: unknown[] } } }).__maestrale.inspect().legs.length,
+      );
+    await expect.poll(legs, { timeout: 60_000 }).toBeGreaterThan(0);
+
+    await page.reload();
+    await press('Back to course · Chioggia');
+    await expect.poll(legs, { timeout: 60_000 }).toBeGreaterThan(0);
+  });
+});
