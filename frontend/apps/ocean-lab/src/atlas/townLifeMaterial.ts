@@ -206,7 +206,8 @@ const fragmentSource = `precision highp float;
     gl_FragColor=vec4(tint*light*strength,0.);
   }`;
 
-const cornersOf = (count: number) => {
+/** Two triangles for each run of four corners. */
+export const quadIndices = (count: number) => {
   const indices = count > 16383 ? new Uint32Array(count * 6) : new Uint16Array(count * 6);
   for (let i = 0; i < count; i++)
     indices.set(
@@ -302,7 +303,7 @@ export function townLife(scene: Scene, light: EnvironmentSystem & { readonly lam
     );
     mesh.setVerticesBuffer(attribute(data.shapes, 'shape', 4));
     mesh.setVerticesBuffer(attribute(data.paths, 'path', 4));
-    mesh.setIndices(cornersOf(data.anchors.length / 12));
+    mesh.setIndices(quadIndices(data.anchors.length / 12));
     // Low draws part of the index buffer; Babylon sorts that submesh by its own bounds.
     mesh.subMeshes[0]!.setBoundingInfo(mesh.getBoundingInfo());
     mesh.material = airs;

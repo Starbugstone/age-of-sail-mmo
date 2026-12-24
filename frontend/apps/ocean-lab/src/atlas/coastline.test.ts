@@ -50,6 +50,7 @@ function tile(center: { x: number; z: number }) {
     },
     life: quad(),
     farTowns: [],
+    images: { feet: new Float32Array(0) },
   } as unknown as CoastTile;
 }
 

@@ -11,10 +11,11 @@ import { relief, loadGrid, shoreAround, surveyLand, surveyor, type Terrain } fro
 import { createSettlements } from './settlement';
 import type { Plan } from './town';
 import type { Trouble } from './crisis/crisisRules';
-import { townArt } from './townArt';
+import { quayM, townArt } from './townArt';
 import type { PackedMasonry } from '../port/masonry';
 import { buffers } from './transfer';
 import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
+import { waterImages, type WaterImages } from './waterImages';
 
 /** The land around the captain and everything built on it, in one message. */
 export interface CoastTile extends Terrain {
@@ -24,6 +25,7 @@ export interface CoastTile extends Terrain {
   /** Ruins, huts, jetties, goats and driftwood (coastalLife.ts). */
   life: PackedMasonry;
   farTowns: FarTown[];
+  images: WaterImages;
 }
 
 /** Normals, gullies and woods out to the horizon (coastalForm.ts). Follows its tile, which can
@@ -121,11 +123,23 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
       (1 - 0.8 * calmAt(x, z)),
     calmAt,
   ).data;
+  const standing = town.blocks.filter(({ near }) => near).map(({ data }) => ({ walls: data }));
+  const waterfronts = farTowns.map(({ id, walls }) => {
+    const { x, z, headingRad } = ports.find((p) => p.town.id === id)!;
+    return { walls, at: { x: x - center.x, z: z - center.z, headingRad, y: quayM } };
+  });
+  const images = waterImages(
+    [...standing, ...waterfronts],
+    town.lamps,
+    (x, z) => -nearElevation(tile.heights, (x + radius) / step, (z + radius) / step),
+    (x, z) => calmAt(x + radius, z + radius),
+  );
   const message: CoastTile = {
     ...tile,
     town,
     life: drawShoreLife(finds, center, land, surface),
     farTowns,
+    images,
     swell,
   };
   self.postMessage(message, { transfer: buffers(message) });

@@ -1,0 +1,146 @@
+import type { Vec2 } from '@aos/contracts';
+import type { PackedMasonry } from '../port/masonry';
+
+/** Which walls, towers and lamps stand on the water as pictures of themselves. High mirrors the
+ * real frame; these strips give Medium and Low the same harbour for the price of a few hundred quads.
+ * Nothing here loads Babylon: the terrain worker gathers them. */
+
+/** Four corners per strip. Offsets are from the middle of the tile. */
+export interface WaterImages {
+  /** x, sea level, z. */
+  feet: Float32Array;
+  /** Height of the top, half the width, strength, and a number of its own. */
+  shapes: Float32Array;
+  /** Colour, then 255 for a lamp and 0 for a wall. */
+  tones: Uint8Array;
+  /** Across from -1 to 1, then 0 at the foot and 1 at the tip. */
+  corners: Int8Array;
+}
+
+export interface Standing {
+  walls: PackedMasonry;
+  /** Where the batch stands, when it is not already placed in the tile. */
+  at?: Vec2 & { headingRad: number; y: number };
+}
+
+/** Metres across one strip, and how far from the water its foot may be. Tall things show from further. */
+const cell = 9,
+  bank = 55,
+  inland = 170,
+  tallM = 20;
+/** The strongest strips drawn, and the strongest lamps. */
+const most = { walls: 900, lamps: 160 };
+
+interface Cell {
+  x: number;
+  z: number;
+  low: number;
+  top: number;
+  area: number;
+  tone: [number, number, number];
+}
+
+function gather(cells: Map<string, Cell>, { walls, at }: Standing) {
+  const { positions: p, colors, normals } = walls;
+  const c = Math.cos(at?.headingRad ?? 0),
+    s = Math.sin(at?.headingRad ?? 0);
+  for (let v = 0; v < p.length / 3; v += 4) {
+    let x = 0,
+      z = 0,
+      low = Infinity,
+      top = -Infinity;
+    for (let k = v; k < v + 4; k++) {
+      x += p[k * 3]! / 4;
+      z += p[k * 3 + 2]! / 4;
+      low = Math.min(low, p[k * 3 + 1]!);
+      top = Math.max(top, p[k * 3 + 1]!);
+    }
+    if (at) {
+      [x, z] = [at.x + c * x + s * z, at.z - s * x + c * z];
+      low += at.y;
+      top += at.y;
+    }
+    const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+    let found = cells.get(key);
+    if (!found) cells.set(key, (found = { x: 0, z: 0, low, top, area: 0, tone: [0, 0, 0] }));
+    found.low = Math.min(found.low, low);
+    found.top = Math.max(found.top, top);
+    // Roofs and paving are hardly seen from below: the walls give the colour.
+    const upright = Math.abs(normals[v * 3 + 1]!) < 50;
+    const width = Math.hypot(p[v * 3]! - p[v * 3 + 6]!, p[v * 3 + 2]! - p[v * 3 + 8]!);
+    const area = (upright ? 1 : 0.08) * width * Math.max(0.2, top - low) + 1e-3;
+    found.area += area;
+    found.x += x * area;
+    found.z += z * area;
+    for (let i = 0; i < 3; i++) found.tone[i]! += colors[v * 4 + i]! * area;
+  }
+}
+
+/** Metres to the nearest water, looking eight ways, or Infinity. */
+function toWater(x: number, z: number, depthAt: (x: number, z: number) => number, reach: number) {
+  for (let far = 12; far <= reach; far *= 1.55)
+    for (let k = 0; k < 8; k++)
+      if (depthAt(x + far * Math.sin((k * Math.PI) / 4), z + far * Math.cos((k * Math.PI) / 4)) > 0.4) return far;
+  return Infinity;
+}
+
+/**
+ * @param lamps x, height, z and power of each, one after the other
+ * @param depthAt metres of water, negative on land
+ * @param calmAt 1 in a sheltered harbour, 0 on an open coast
+ */
+export function waterImages(
+  standing: readonly Standing[],
+  lamps: Float32Array,
+  depthAt: (x: number, z: number) => number,
+  calmAt: (x: number, z: number) => number,
+): WaterImages {
+  const cells = new Map<string, Cell>();
+  for (const batch of standing) gather(cells, batch);
+  type Strip = { x: number; z: number; top: number; half: number; strength: number; tone: number[] };
+  const strips: Strip[] = [];
+  for (const { x, z, low, top, area, tone } of cells.values()) {
+    if (top - Math.max(0, low) < 2.5) continue;
+    const at = { x: x / area, z: z / area };
+    const reach = top - low > tallM ? inland : bank;
+    if (toWater(at.x, at.z, depthAt, reach) > reach) continue;
+    strips.push({
+      ...at,
+      top,
+      half: cell * 0.62,
+      strength: 0.3 + 0.7 * calmAt(at.x, at.z),
+      tone: [...tone.map((sum) => sum / area), 0],
+    });
+  }
+  const lights: Strip[] = [];
+  for (let i = 0; i < lamps.length; i += 4) {
+    const [x, y, z, power] = lamps.slice(i, i + 4) as unknown as [number, number, number, number];
+    if (toWater(x, z, depthAt, inland) > inland) continue;
+    const strength = power * (0.45 + 0.55 * calmAt(x, z));
+    lights.push({ x, z, top: y, half: 1, strength, tone: [255, 172, 84, 255] });
+  }
+  const strongest = (list: Strip[], count: number, weight: (s: Strip) => number) =>
+    list.sort((a, b) => weight(b) - weight(a)).slice(0, count);
+  const all = [
+    ...strongest(lights, most.lamps, (s) => s.strength),
+    ...strongest(strips, most.walls, (s) => s.strength * s.top),
+  ];
+  const count = all.length;
+  const out: WaterImages = {
+    feet: new Float32Array(count * 12),
+    shapes: new Float32Array(count * 16),
+    tones: new Uint8Array(count * 16),
+    corners: new Int8Array(count * 8),
+  };
+  for (const [i, { x, z, top, half, strength, tone }] of all.entries()) {
+    const own = (Math.abs(x * 0.731 + z * 1.173) * 0.37) % 1;
+    for (let k = 0; k < 4; k++) {
+      const v = 4 * i + k;
+      out.feet.set([x, 0, z], v * 3);
+      out.shapes.set([top, half, strength, own], v * 4);
+      out.tones.set(tone, v * 4);
+      out.corners.set([k === 0 || k === 3 ? -1 : 1, k < 2 ? 0 : 1], v * 2);
+    }
+  }
+  return out;
+}

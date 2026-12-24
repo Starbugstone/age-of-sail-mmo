@@ -118,7 +118,9 @@ The water shader reads the same share of the open sea (`haven.y`). Breaking, win
 
 Flat water is not one even blue. Breaths of air cross it as cat's paws, patches of darker, livelier ripples with a sheen between them. The near side of each ripple shows the bright low sky, and the body of the water is lit more than the open sea under the eye. All three grow with the shelter and are drawn only.
 
-The copy is only taken while the coastal program is live. High also lets a cliff darken a working sea within 430 m. Medium and Low calm in the same way but reflect the sky alone: the mirror works on both, and `worldMirror` in [`ocean.ts`](../frontend/packages/ocean/src/ocean.ts) switches it on, but [integrated graphics lose frames to it](rendering-measurements.md#water-and-shore-on-23-december-2026).
+The copy is only taken while the coastal program is live. High also lets a cliff darken a working sea within 430 m. Medium and Low calm in the same way. The mirror works on both, and `worldMirror` in [`ocean.ts`](../frontend/packages/ocean/src/ocean.ts) switches it on, but [integrated graphics lose frames to it](rendering-measurements.md#water-and-shore-on-23-december-2026).
+
+Medium and Low paint the reflections instead. The terrain worker sorts the walls near the water into cells of nine metres and keeps the height and mean colour of each ([`waterImages.ts`](../frontend/apps/ocean-lab/src/atlas/waterImages.ts)). [`waterImageMaterial.ts`](../frontend/apps/ocean-lab/src/atlas/waterImageMaterial.ts) lays one strip per cell on the water, from its foot towards the eye and as long as a mirror would show it, and lets the ripples tear it into dashes. After dark some strips carry lit windows, and each lamp near the water draws a broken gold path. The strips are one draw call of at most 1,060 quads, fade by 2.6 km and are weaker on an open coast. Reduced motion holds them still. They show buildings only: hills and moored ships have no image on these presets.
 
 `stillWater.test.ts` covers the shelter of a lagoon, a straight coast and a port, and checks that the sampled waves calm with the drawn ones.
 

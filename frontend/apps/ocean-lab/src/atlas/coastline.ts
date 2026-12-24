@@ -2,6 +2,7 @@ import { coastalAir, coastalMaterials } from './coastalMaterial';
 import { paintFacades, setFacadeQuality, type TownLight } from './facadeMaterial';
 import { scatter } from './coastalScatter';
 import { townLife } from './townLifeMaterial';
+import { waterImageMaterial } from './waterImageMaterial';
 import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.worker';
 import { limewash, packedMesh } from '../port/artMesh';
 import type { PackedMasonry } from '../port/masonry';
@@ -37,7 +38,7 @@ export function createCoastline(
   ocean: OceanSystem,
   origin: Vec2,
   fail: (message: string) => void,
-  lighting: EnvironmentSystem & { readonly lampLevel: number },
+  lighting: EnvironmentSystem & { readonly lampLevel: number; readonly whiteLight: Vector3 },
   quality: QualityPreset,
   /** The town in trouble, whose quay is drawn anew when its stage turns. The same object while nothing changed. */
   trouble: () => Trouble | undefined = () => undefined,
@@ -69,6 +70,7 @@ export function createCoastline(
   };
   const dress = (paint: StandardMaterial) => paintFacades(scene, paint, lamplight, quality);
   const life = townLife(scene, lighting, tide);
+  const water = waterImageMaterial(scene, lighting, tide);
   dress(plaster);
   coastalAir(plaster);
   const amber = new StandardMaterial('Distant lamplight', scene);
@@ -100,7 +102,7 @@ export function createCoastline(
     return seen[0] !== seen[1];
   }
   /** Stand the buildings of a tile on its land. Returns the ones the water mirrors. */
-  function* settle(land: Mesh, { town, life: finds, farTowns: distant, center }: CoastTile) {
+  function* settle(land: Mesh, { town, life: finds, farTowns: distant, images, center }: CoastTile) {
     const mirrored: Mesh[] = [];
     const lit: Mesh[] = [];
     const add = (name: string, data: PackedMasonry, windows = false) => {
@@ -123,7 +125,10 @@ export function createCoastline(
     yield;
     const glows = town.glows.anchors.length ? life.glows(town.glows, land) : undefined;
     yield;
+    const laid = images.feet.length ? water.lay(images, land) : undefined;
+    yield;
     const density = (q: QualityPreset) => {
+      laid?.setQuality(q);
       figures?.setQuality(q);
       glows?.setQuality(q);
       for (const { mesh, quads } of batches) {
@@ -328,6 +333,7 @@ export function createCoastline(
       materials.dispose();
       plaster.dispose(false, true);
       life.dispose();
+      water.dispose();
       amber.dispose();
       tile?.texture.dispose();
     },
