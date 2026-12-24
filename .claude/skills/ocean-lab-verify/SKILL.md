@@ -229,9 +229,19 @@ resume only the missing checks. Investigate failures individually and report any
 - `journeys-kraken.spec.ts` (`the Kraken breaks the surface…`) and `journeys-battle.spec.ts` (`phone
   captain turns, fires…`): the same night both ran out of their whole-test limits (180 s and 300 s)
   twice, in a screenshot or a stepped frame. At load 18–30 all seven of their tests passed first time.
-- `journeys-products.spec.ts`: failed four of four attempts on 2026-12-23 and 24, at load 10–20: twice its reload
-  outlasted the test's limit, twice the chart missed a 5 s wait after **M**. It runs under Playwright's fake
-  clock. The same reload in a probe took 25 s once and 107 s once; the cause is not known.
+- `journeys-atlas.spec.ts` (`visit the visible town…`): twice out of its 300 s on 2026-12-23 and 24, the second
+  time at load 8 while plotting the last course. The walk ashore in Venice took most of it (one picture
+  56 s). The other seven tests passed each time.
+- `journeys-products.spec.ts`: failed five of five attempts on 2026-12-23 and 24, at load 7–20. Twice its
+  reload outlasted the test's limit. Three times the chart missed a 5 s wait after **M**: its files are
+  fetched when it first opens, here 13 s after the key.
+- **Reloads** are the slow step in several of these. `journeys-products`, `journeys-pins` (90 s limit missed at
+  "Preparing the Mediterranean…") and the online Kraken `journey` all lost to one, 25 to 107 s where the
+  first load took 11 s. CPU profiles of a reload show little of the page's own script; nearly all the time is native
+  code and shader checks (`getProgramParameter`), so suspect the software renderer. Not measured on a real GPU.
+- `journeys-districts.spec.ts`: each town takes 2 to 9 minutes of its 9. On 2026-12-24, at load 8–10, Genoa,
+  Dubrovnik and Haifa passed; Venice and Palermo missed the 5 s wait after **Back to town**. The town's texts
+  return with the market dialog's `close` event, which probably waits for a frame.
 - `journeys-famine.spec.ts`: expects the tavern's report to read "just now" after the walk back aboard. A
   slow walk makes it "2 min ago".
 - `online.spec.ts`: `one account sails two captains in two tabs at once`. At load 15–16 both tabs'
