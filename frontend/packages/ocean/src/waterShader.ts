@@ -541,6 +541,9 @@ ${surfFragmentGLSL}
   chopWeight*=1.-.52*smoothstep(.72,.95,overcast)*smoothstep(.015,.24,footprintWidth);
   // In a breeze the far water keeps the broad travelling faces. The unresolved chop gives way to them.
   chopWeight*=1.-.25*breezeLook*distant;
+  // From high above the eye meets every long face at nearly the same angle. Drawn at full strength they are corrugations.
+  float faces=1.-.75*smoothstep(60.,420.,cameraPosition.y);
+  chopWeight*=.6+.4*faces;
   // The alpha channels carry streamers at two scales. Break up the cat's
   // paws with the wider gust envelope and smooth the lee of each swell.
   // Only short waves steepen in these lanes, leaving the long facets intact.
@@ -556,10 +559,10 @@ ${surfFragmentGLSL}
   vec3 swellFace=vec3(0.);
   #ifdef FAR_SWELL
   // The swell runs on past the even mesh to the horizon, so its long sets never end at a line.
-  // The slow air field raises some crests and lowers others, or they would lie there like ruled lines.
-  if(dist>300.) swellFace=haven.y*(.42+1.16*field.b)*farSwell(p-gridCentre,3.3*footprintWidth,max(.4,amplitudeSum));
+  // It comes in sets with quieter water between, or its crests would lie there like ruled lines.
+  if(dist>300.) swellFace=faces*haven.y*(.12+1.3*smoothstep(.40,.62,field.b+.30*(longRipple.b-.3)))*farSwell(p-gridCentre,3.3*footprintWidth,max(.4,amplitudeSum));
   #endif
-  slope+=distant*(.20*(longRipple.rg-.5)+(.30+.12*breezeLook)*((swell.rg-.5)*turn));
+  slope+=distant*faces*(.20*(longRipple.rg-.5)+(.30+.12*breezeLook)*((swell.rg-.5)*turn));
   vec2 faceSlope=windTo*slope.x+across*slope.y;
   #ifdef WATER_HIGH
   // Smooth wind-driven facets without changing swell displacement or rain.
@@ -689,10 +692,10 @@ ${bedLiteGLSL}
   deep=mix(deep,glass*(1.+.9*day*sunVisible*smoothstep(-.2,.8,-dot(view,sunDir))),.80*rollFace);
   #endif
   float openWater=distant*smoothstep(4.,20.,depth)*reachesHere;
-  float facet=.62*(swell.r-.5)+.62*(longRipple.g-.5);
+  float facet=faces*(.62*(swell.r-.5)+.62*(longRipple.g-.5));
   // The gust shade below already darkens the bright air patches. In a breeze the travelling
   // swell facet carries the distant light and dark instead.
-  facet+=.24*breezeLook*(swell.r-.5);
+  facet+=.24*faces*breezeLook*(swell.r-.5);
   // Dark troughs and lit crests, from the mesh while it carries the wave and from the swells beyond it.
   // Seen from high above they would lie there like stripes, so they soften as the eye looks down.
   float swellRise=surfacePos.y/max(.4,amplitudeSum);
@@ -701,7 +704,7 @@ ${bedLiteGLSL}
   vec2 fromCentre=abs(p-gridCentre);
   swellRise*=1.-smoothstep(120.,430.,max(fromCentre.x,fromCentre.y));
   #endif
-  facet+=2.1*(1.-.72*smoothstep(.10,.42,view.y))*(swellFace.z+haven.y*swellRise);
+  facet+=2.1*(1.-.72*smoothstep(.10,.42,view.y))*(swellFace.z+faces*haven.y*swellRise);
   if(openWater>0.){
     float waveLight=clamp(.50+1.12*facet*(.32+.68*breeze)+(.67-.40*breezeLook)*(field.b-.5),0.,1.);
     vec3 sea=mix(seaDeep*1.05,seaLit*1.04,waveLight);
@@ -816,7 +819,7 @@ ${stillFragmentGLSL}
     // sweeps a false moving highlight across the sea at sunrise.
     float grazingFootprint=smoothstep(.04,.8,footprintWidth);
     float a2=.0045+.0040*(1.-unresolvedFace)+.004*windStrength+.005*gustMask+.014*smoothstep(60.,1400.,dist)
-             +.006*(1.-breeze)*grazingFootprint+aa;
+             +.006*(1.-breeze)*grazingFootprint+.05*(1.-faces)+aa;
     bool solar=day>.25;
     vec3 disc=solar?sunDir:moonDir;
     float power=solar?min(1.,2.*day-.5)*smoothstep(-.012,.052,disc.y):(1.-4.*day)*smoothstep(-.012,.09,disc.y);
