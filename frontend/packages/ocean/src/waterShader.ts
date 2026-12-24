@@ -136,11 +136,13 @@ void main(){
   cloudDim=cloudShadow.z>0.?cloudShade(local,0.,cloudShadow,cloudEdge,cloudShift.xy):0.;
   #endif
   vec3 base=vec3(p.x,0.,p.y);
-  // By day in clear air the far sea pales into the sky through the same veil as the land.
+  // The far sea fades into the sky through the same veil as the land.
   float eyeRange=length(base-cameraPosition);
   float veil=seaLook.y*seaVeil(eyeRange);
   // A low eye reaches the skyline within a few hundred metres of haze. Thicken the last degree of it.
-  veil+=(1.-veil)*seaLook.y*skylineVeil(cameraPosition.y/max(1.,eyeRange));
+  float grazing=cameraPosition.y/max(1.,eyeRange);
+  veil+=(1.-veil)*seaLook.y*skylineVeil(grazing);
+  veil+=(1.-veil)*rimVeil(grazing);
   #ifdef WATER_HIGH
   airVeil=veil;
   #endif

@@ -7,15 +7,16 @@ const { bands } = look.veil;
  * Weights of the daytime look in the water shader (`seaLook`), from the blended weather.
  * `breeze` shapes the sea of a sailing breeze: travelling swell facets, patches of calm and
  * riffle, grouped whitecaps and lit shoulders at low sun. It is zero in a calm, from a rough sea
- * upward and at night. `clearAir` is the strength of the aerial veil over the far sea: zero at
- * night and under a closed sky, where the weather's own haze already hides the horizon.
+ * upward and at night. `clearAir` is the strength of the aerial veil over the far sea: a little
+ * thinner after dark, and thin under a closed sky, where the weather's own haze does most of the work.
  */
 export function seaLook(day: number, overcast: number, breaking: number): { breeze: number; clearAir: number } {
   const light = clamp(day, 0, 1);
   const { riseFrom, riseTo, fallFrom, fallTo } = look.breeze;
+  const { overcastFrom, overcastTo, night, closed } = look.clearAir;
   return {
     breeze: light * ramp(riseFrom, riseTo, breaking) * (1 - ramp(fallFrom, fallTo, breaking)),
-    clearAir: light * (1 - ramp(look.clearAir.overcastFrom, look.clearAir.overcastTo, overcast)),
+    clearAir: (night + (1 - night) * light) * (1 - (1 - closed) * ramp(overcastFrom, overcastTo, overcast)),
   };
 }
 
@@ -60,7 +61,15 @@ export function skylineVeil(grazing: number): number {
   return look.skyline.strength * (1 - ramp(0, look.skyline.fromSlope, grazing));
 }
 
-/** The same skyline for the vertex shader. */
+/** The last fraction of a degree, where sea and sky must agree in any light and weather or the horizon is a ruled line. */
+export function rimVeil(grazing: number): number {
+  return look.rim.strength * (1 - ramp(0, look.rim.fromSlope, grazing));
+}
+
+/** The same two strips for the vertex shader. */
 export const skylineVeilGLSL = `float skylineVeil(float grazing){
   return ${glsl(look.skyline.strength)}*(1.-smoothstep(0.,${glsl(look.skyline.fromSlope)},grazing));
+}
+float rimVeil(float grazing){
+  return ${glsl(look.rim.strength)}*(1.-smoothstep(0.,${glsl(look.rim.fromSlope)},grazing));
 }`;

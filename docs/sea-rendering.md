@@ -59,7 +59,7 @@ A sailing breeze used to read as one even texture to a hard horizon line. The wa
 | Weight | Value | Zero when |
 | --- | --- | --- |
 | `seaLook.x`, breeze | daylight × rise over breaking 0.05–0.14 × fall over breaking 0.36–0.52 | night, a flat calm, rough sea and storm |
-| `seaLook.y`, clear air | daylight × (1 − rise over overcast 0.30–0.62) | night and a closed sky |
+| `seaLook.y`, clear air | (0.8 at night to 1 by day) × (1 to 0.45 as overcast rises over 0.30–0.62) | never |
 
 Breeze at 13 kn has a breaking factor of 0.22 and gets the full weight. Calm at 9 kn (0.04), Rough at 24 kn (0.60) and Storm get none. All numbers below are tuning defaults.
 
@@ -150,7 +150,9 @@ The wash along the hulls is worked out first in the pixel shader, from its own t
 
 ### Low-eye haze and shallows
 
-From a chase camera the last degree below the horizon covers most of the sea's distance, but the distance bands of the [soft horizon](#breeze-sea-structure-and-the-soft-horizon-16-december-2026) had little effect there. `skylineVeil()` in [`seaLook.ts`](../frontend/packages/ocean/src/seaLook.ts) adds up to 62% of horizon air as the view flattens below a slope of 0.032. It uses the clear-air weight, so a closed sky and night have none.
+From a chase camera the last degree below the horizon covers most of the sea's distance, but the distance bands of the [soft horizon](#breeze-sea-structure-and-the-soft-horizon-16-december-2026) had little effect there. `skylineVeil()` in [`seaLook.ts`](../frontend/packages/ocean/src/seaLook.ts) adds up to 62% of horizon air as the view flattens below a slope of 0.032. It uses the clear-air weight, so it thins a little at night and by half under a closed sky.
+
+Until 24 December 2026 that weight was zero after dark and in a gale, and a dark sea met a lighter sky along a ruled line. `rimVeil()` now adds up to 92% of the sky's own horizon colour below a slope of 0.011, about the last twelve rows of a 900-pixel view, in every light and weather. Sea and sky meet in one tone and only the strip next to the line softens. Both strips are worked out per vertex and add no lookup.
 
 The bed shows to 21–28 m in place of 15–20 m, with a brighter turquoise over sand, stronger moving light on the bed and dark patches of sea grass. The tint is cosmetic: charted depths and grounding do not change.
 
