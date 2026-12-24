@@ -21,4 +21,5 @@ for pid in $pids; do
 	wait "$pid" || { echo 'A worker database could not be created or migrated.' >&2; exit 1; }
 done
 
-exec vendor/bin/paratest --processes="$workers" "$@"
+# With OPcache, App\Tests\TestKernel reads the compiled game data instead of decoding JSON at every request.
+exec vendor/bin/paratest --processes="$workers" --passthru-php="'-d' 'opcache.enable_cli=1'" "$@"
