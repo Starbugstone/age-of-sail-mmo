@@ -17,21 +17,27 @@ use PHPStan\Rules\RuleErrorBuilder;
  * the worker while it holds a transaction (php/php-src#26124, JsonTest). PR #67 replaced some and left
  * ten, and ten more were added in the next week. Remove this rule once the host runs PHP 8.4.
  *
- * @implements Rule<Node>
+ * PHPStan gives $object->method(...) and Class::method(...) as two kinds of node, so the rule is registered twice.
+ *
+ * @template T of MethodCallableNode|StaticMethodCallableNode
+ *
+ * @implements Rule<T>
  */
 final class MethodCallableRule implements Rule
 {
+    /** @param class-string<T> $node */
+    public function __construct(private readonly string $node)
+    {
+    }
+
     public function getNodeType(): string
     {
-        return Node::class;
+        return $this->node;
     }
 
     /** @return list<IdentifierRuleError> */
     public function processNode(Node $node, Scope $scope): array
     {
-        if (!$node instanceof MethodCallableNode && !$node instanceof StaticMethodCallableNode) {
-            return [];
-        }
         $namespace = $scope->getNamespace() ?? '';
         if (!str_starts_with($namespace.'\\', 'App\\') || str_starts_with($namespace.'\\', 'App\\Tests\\')) {
             return [];
