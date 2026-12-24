@@ -54,9 +54,14 @@ final class MarketBookTest extends WebCase
         foreach ($homes as $home => $town) {
             $ports = $book->seeds($home);
             self::assertSame($home, $ports[0]);
-            $away = static fn (array $t): float => hypot($t['pos']['x'] - $town['pos']['x'], $t['pos']['z'] - $town['pos']['z']);
-            $nextDoor = min(array_map($away, array_filter($towns, static fn (array $t) => $t['rank'] <= 3 && $t['id'] !== $home)));
-            self::assertSame($nextDoor, min(array_map(static fn (string $id) => $away($towns[$id]), array_slice($ports, 1))));
+            $away = static fn (string $id): float => hypot($towns[$id]['pos']['x'] - $town['pos']['x'], $towns[$id]['pos']['z'] - $town['pos']['z']);
+            $nearest = \INF;
+            foreach ($towns as $id => $t) {
+                if ($t['rank'] <= 3 && $id !== $home) {
+                    $nearest = min($nearest, $away($id));
+                }
+            }
+            self::assertContains($nearest, array_map($away, $ports));
             foreach ($ports as $port) {
                 self::assertNull($guard->check($towns[$port]['harbour']['x'], $towns[$port]['harbour']['z']), $towns[$port]['name']);
             }

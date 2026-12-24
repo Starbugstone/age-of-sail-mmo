@@ -6,7 +6,6 @@ import { memoryStore, type SoloStore } from './soloStore';
 
 const at = Date.parse('2026-06-21T12:10:00Z');
 const hour = 3_600_000;
-const venice = towns.find((t) => t.name === 'Venice')!;
 const split = towns.find((t) => t.name === 'Split')!;
 
 describe('solo market book', () => {
