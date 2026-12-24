@@ -290,31 +290,33 @@ describe('wildlife system', () => {
     climbing.view.dispose();
   });
 
-  it(
-    'walks and grazes: a stride only at a walk, the head down only to graze',
-    { timeout: 30_000, tags: 'slow' },
-    () => {
-      const poseOf = (state: PoseState, timeSec: number) => {
-        const { view, frame } = single('goat', [1000, 20, -200, 0, 0, 0, 0, POSE_STATES.indexOf(state)]);
+  it('walks and grazes: a stride only at a walk, the head down only to graze', () => {
+    const posesOf = (state: PoseState, times: readonly number[]) => {
+      const { view, frame } = single('goat', [1000, 20, -200, 0, 0, 0, 0, POSE_STATES.indexOf(state)]);
+      const mesh = engine!.scenes[0]!.getMeshByName('wildlife goat 0') as Mesh;
+      const poses = times.map((timeSec) => {
         view.update(frame(timeSec));
-        const mesh = engine!.scenes[0]!.getMeshByName('wildlife goat 0') as Mesh;
         const p = mesh._userThinInstanceBuffersStorage.data[POSE_KIND]!;
-        view.dispose();
-        engine?.dispose();
         return { cycle: p[0]!, stride: p[1]!, graze: p[2]! };
-      };
-      expect(poseOf('walk', 3)).toMatchObject({ stride: 1, graze: 0 });
-      expect(poseOf('rest', 3)).toMatchObject({ stride: 0, graze: 0 });
-      // The legs keep time with the clock at a walk.
-      expect(poseOf('walk', 3).cycle).not.toBeCloseTo(poseOf('walk', 3.2).cycle, 2);
-      // Grazing, the muzzle is down most of the time and comes right up now and then.
-      const grazing = Array.from({ length: 80 }, (_, i) => poseOf('graze', i * 0.5));
-      expect(grazing.every((g) => g.stride === 0)).toBe(true);
-      expect(grazing.filter((g) => g.graze === 1).length).toBeGreaterThan(50);
-      expect(Math.min(...grazing.map((g) => g.graze))).toBe(0);
-      // Builds four full goat scenes: about 2 s alone, past the 5 s default when other labs load the host.
-    },
-  );
+      });
+      view.dispose();
+      engine?.dispose();
+      return poses;
+    };
+    const [walking, later] = posesOf('walk', [3, 3.2]);
+    expect(walking).toMatchObject({ stride: 1, graze: 0 });
+    expect(posesOf('rest', [3])[0]).toMatchObject({ stride: 0, graze: 0 });
+    // The legs keep time with the clock at a walk.
+    expect(walking!.cycle).not.toBeCloseTo(later!.cycle, 2);
+    // Grazing, the muzzle is down most of the time and comes right up now and then.
+    const grazing = posesOf(
+      'graze',
+      Array.from({ length: 80 }, (_, i) => i * 0.5),
+    );
+    expect(grazing.every((g) => g.stride === 0)).toBe(true);
+    expect(grazing.filter((g) => g.graze === 1).length).toBeGreaterThan(50);
+    expect(Math.min(...grazing.map((g) => g.graze))).toBe(0);
+  });
 
   it('sets a shag upright on a rock with its wings out, and level on the water with them folded', () => {
     const rest = POSE_STATES.indexOf('rest');
