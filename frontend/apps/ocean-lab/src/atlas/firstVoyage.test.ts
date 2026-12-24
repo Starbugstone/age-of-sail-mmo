@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FirstVoyage, LESSONS } from './firstVoyage';
+import { FirstVoyage, LESSONS, parts } from './firstVoyage';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
 import { memoryStore } from './soloStore';
@@ -21,7 +21,7 @@ describe('hints of a first voyage', () => {
     expect(said({ sails: 'full', speed: 3 })).toBe('look');
     voyage.learn('look');
     expect(said({ sails: 'full', speed: 3 })).toBeUndefined();
-    expect(said({})).toBe('trade');
+    expect(said({})).toBeUndefined();
     expect(said({}, true)).toBe('trade');
     expect(said({ laden: true }, true)).toBe('course');
     expect(said({ laden: true, target: mark, legs: [mark], range: 9000 })).toBeUndefined();
@@ -44,7 +44,11 @@ describe('hints of a first voyage', () => {
   it('names the controls the captain has', () => {
     const voyage = new FirstVoyage(memoryStore());
     expect(voyage.hint(facts({ range: 4000 }))!.text).toContain('Press W');
-    expect(voyage.hint(facts({ range: 4000 }, false, true))!.text).toContain('Tap +');
+    const touch = voyage.hint(facts({ range: 4000 }, false, true))!.text;
+    expect(parts(touch).slice(0, 2)).toEqual([
+      { icon: undefined, text: 'Tap ' },
+      { icon: 'moreSail', text: 'Raise sail' },
+    ]);
   });
 
   it('survives unreadable storage', () => {
