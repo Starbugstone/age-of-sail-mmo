@@ -25,6 +25,7 @@ test('a captain hands an errand over in Venice, loses the reply, is paid once an
   await call.getByRole('button', { name: 'Decide' }).click();
   await book.locator('article').first().getByRole('button', { name: 'Choose this' }).click();
   const over = book.getByTestId('hand-over');
+  await expect(over).toBeVisible({ timeout: 30_000 });
   const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
   await expect(purse).toHaveText('300.00');
 

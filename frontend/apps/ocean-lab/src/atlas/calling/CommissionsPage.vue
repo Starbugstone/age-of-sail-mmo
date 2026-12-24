@@ -393,6 +393,9 @@ onMounted(async () => {
 
 <style scoped src="../captainLog/book.css"></style>
 <style scoped>
+h4 {
+  scroll-margin: 0.6em;
+}
 h4.first {
   margin-top: 0.2em;
 }
@@ -583,18 +586,20 @@ button:disabled {
 
 .board {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(13.5rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(13.5rem, 100%), 1fr));
   gap: 1.1em 0.9em;
 }
 .paper {
-  grid-template-rows: auto auto;
-  padding-top: 1.1em;
+  display: flex;
+  flex-direction: column;
+  padding: 1.1em 0.9em 1em;
 }
 .paper .kicker {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 0 0.8em;
+  gap: 0 0.5em;
+  letter-spacing: 0.03em;
 }
 .paper .kicker span {
   letter-spacing: 0;
@@ -703,6 +708,9 @@ button:disabled {
   .acts > .gold {
     flex: 1 1 100%;
   }
+}
+/* The page beside the rank is narrow on a phone held sideways too. */
+@container (max-width: 640px) {
   .callings li {
     grid-template-columns: 5.6rem minmax(0, 1fr);
   }
