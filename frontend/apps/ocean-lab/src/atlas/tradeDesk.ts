@@ -178,7 +178,7 @@ export function priceMoveText(from: number, to: number) {
 }
 
 export const tooMany = (side: string, most: number) =>
-  `The price moved before the order filled. You can now ${side} ${most} at most.`;
+  `The market changed before the order filled. You can now ${side} ${most} at most.`;
 /** Why an open offer ends on a reloaded board, or null while it still stands. Accept never outlives its price. */
 export function offerEnded(
   now: { total: number | null; most: number } | null,
