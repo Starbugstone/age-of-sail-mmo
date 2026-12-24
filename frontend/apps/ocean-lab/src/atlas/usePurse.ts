@@ -1,7 +1,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { requestInventory, watchReplies } from './marketRequest';
 import { soloInventory, soloTradeKey } from './markets';
-import type { SoloStore } from './soloStore';
+import { journalKey, type SoloStore } from './soloStore';
 
 const amount = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1e12 ? value : undefined;
@@ -30,7 +30,8 @@ export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
     getItem: (key) => store.getItem(key),
     setItem(key, value) {
       store.setItem(key, value);
-      if (key === soloTradeKey) changed();
+      // A deed is saved once its journal is, also when there is no room to finish it.
+      if (key === soloTradeKey || (key === journalKey && value)) changed();
     },
   };
 }
@@ -112,7 +113,7 @@ export function usePurse(online: boolean, base: SoloStore) {
   };
   // The same solo voyage traded in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloTradeKey) void purse.check();
+    if (e.key === soloTradeKey || (e.key === journalKey && e.newValue)) void purse.check();
   };
   onMounted(() => {
     if (online) {

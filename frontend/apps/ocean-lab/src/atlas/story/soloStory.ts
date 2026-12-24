@@ -3,29 +3,18 @@ import { serving } from '../company/companyRules';
 import { readSoloCompany } from '../company/soloCompany';
 import { swayed, type Standing } from '../factions';
 import { costAfter, mass, soloInventory, type Saved } from '../markets';
-import { soloStoryKey } from '../soloMend';
 import { together, type SoloStore } from '../soloStore';
 import { readTrade, writeTrade } from '../soloTrade';
 import { encounterById } from './storyData';
+import { inspectStory, soloStoryKey, type SoloStory } from './storySave';
 import { choose, emptyStory, met, mostGoods, StoryRefusal, type Situation, type StoryState } from './storyRules';
 
-/** A solo or guest voyage's stories, beside its purse and its log. */
-export interface SoloStory {
-  readonly seed: number;
-  readonly state: StoryState;
-  readonly dress: string;
-}
 export function readSoloStory(store: SoloStore): SoloStory {
-  let saved: Partial<SoloStory> | null = null;
-  try {
-    saved = JSON.parse(store.getItem(soloStoryKey) ?? 'null') as Partial<SoloStory> | null;
-  } catch {
-    /* Unreadable: begin again. */
-  }
+  const { save } = inspectStory(store.getItem(soloStoryKey));
   return {
-    seed: saved?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!,
-    state: { ...emptyStory(), ...saved?.state },
-    dress: saved?.dress ?? '',
+    seed: save.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!,
+    state: { ...emptyStory(), ...save.state },
+    dress: save.dress ?? '',
   };
 }
 export const saveSoloStory = (store: SoloStore, story: SoloStory) => store.setItem(soloStoryKey, JSON.stringify(story));

@@ -101,13 +101,28 @@ A solo voyage is a few JSON records in the browser: the trade save (`maestrale.s
 | --- | --- |
 | `act` throws, or there is no room for the journal | Nothing changed, and the player sees the refusal |
 | The page closes, or storage fills up, after the journal is written | Everything changed. `browserStore()` reads through the journal, and the next write finishes it |
+| Storage stays too full to finish the journal | Newer values of its records go into the journal, and other records, such as the ship's place, are saved as usual |
 | A rule calls another rule that uses `together` | They share the outer save |
 
 Listeners such as the log's news are told with `onceSaved`, after the save and never before it. New solo progress uses the same two functions: write to the draft, never to the outer store.
 
-**Damaged saves.** Rules read the trade save with `readTrade` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)). It refuses a save with a missing purse, a hold that is not a list of goods, or other parts it cannot use, so no rule writes over one. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens. It keeps every part that can be read, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. An unreadable purse becomes zero, not a new starting purse. Add a new record to its list. Saves from earlier releases load unchanged.
+**Damaged saves.** Each record has one check that both its reader and the repair use: `inspect` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)), `inspectLog`, `inspectCompany` and `inspectStory`. It answers with what can be read and names what cannot. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens, writes the readable part back, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. After that `readTrade` refuses a damaged trade save, so no rule writes over one. Add a new record and its check to the list in `mendSaves`. Saves from earlier releases load unchanged.
 
-**Two tabs.** Every rule reads the save again before it changes it. A [Kraken hunt](pve.md#solo-kraken-hunt) belongs to the last tab that took it up. Two tabs writing in the same instant can still lose one change, because browser storage has no lock that a synchronous rule can take.
+A damaged row costs that row alone: one good, one gun, one log entry, one officer, one promise. These go further:
+
+| What cannot be read | What the captain keeps |
+| --- | --- |
+| The purse alone | 0 silver, and everything else |
+| The whole trade save | A new voyage with the starting silver, because no silver and no cargo would leave nothing to do |
+| The whole log, company or story record | That record begins again, and the others stay. Finished stories can then be told and paid again |
+| The name of one finished story | That story can be told and paid again. When only its choice, end, time or port is unreadable it stays finished |
+| The wages owed | No debt |
+| The hunt | No hunt. The rests stay, and the Kraken can be hunted again |
+| The journal | The last deed that it held, unless its records were already written |
+
+When there is no room for the repair, the voyage goes on in the page alone, the band says that nothing is saved, and the browser's records stay as they were.
+
+**Two tabs.** Every rule reads the save again before it changes it. A [Kraken hunt](pve.md#solo-kraken-hunt) belongs to the last tab that took it up. Before each write that finishes a journal, a tab checks that no other tab has finished it meanwhile. Two tabs that write between one such check and its write can still lose a deed or part a payment from its reward, because browser storage has no lock that a synchronous rule can take.
 
 **Rollback.** The previous release reads the same records and ignores the journal. A journal left by a page that closed halfway would then wait, and would be replayed over newer saves by a later upgrade. That needs a crash within the few writes of one deed just before the rollback.
 

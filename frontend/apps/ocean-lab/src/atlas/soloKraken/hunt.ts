@@ -62,6 +62,8 @@ export class SoloHunt {
     try {
       const hunt = new SoloHunt(store, saved, refits, ship, true);
       const { hull, strength } = hunt.battle.snapshot();
+      // One step of a copy: a record that would fail in the middle of the fight fails here.
+      Battle.resume(structuredClone(saved.battle), ship, hunt.rules).step(ship, ship);
       const sound = (value: number, most: number) => value > 0 && value <= most;
       if (sound(hull, tuning.ship.hull) && sound(strength, tuning.strength) && hunt.battle.time >= 0) return hunt;
     } catch {

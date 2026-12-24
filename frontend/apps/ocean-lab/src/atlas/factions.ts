@@ -105,6 +105,25 @@ export function readStanding(value: unknown) {
     throw Error('Could not read faction standing.');
   return s;
 }
+/** The parts of a damaged standing that `readStanding` accepts, on top of a neutral one. */
+export function mendStanding(value: unknown): { save: Standing; lost: boolean } {
+  const reads = (s: unknown) => {
+    try {
+      return readStanding(s);
+    } catch {
+      return undefined;
+    }
+  };
+  const whole = reads(value);
+  if (whole) return { save: whole, lost: false };
+  const { recent, ...parts } = (value ?? {}) as Partial<Record<keyof Standing, unknown>>;
+  let save = neutral;
+  for (const part of ['sequence', 'reputation', 'appliedAtMs', 'paid'] as const)
+    save = reads({ ...save, [part]: parts[part] }) ?? save;
+  for (const entry of Array.isArray(recent) ? (recent as unknown[]) : [])
+    save = reads({ ...save, recent: [...save.recent, entry] }) ?? save;
+  return { save, lost: true };
+}
 
 export function readSignalReply(value: unknown, order?: SignalOrder) {
   const reply = value as { standing: unknown; receipt: Receipt | null };

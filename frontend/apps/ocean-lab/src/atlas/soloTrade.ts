@@ -1,68 +1,96 @@
 import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
-import type { Saved } from './markets';
+import { haunts } from '@shared/data/pve/kraken-online.json';
+import { fittingProblem } from './armament';
+import { mendStanding } from './factions';
+import { goodsById, type Saved } from './markets';
+import { receipt } from './shipyard';
+import { amount, finite, parse, record, sift, text, type Found } from './soloRead';
 import type { SoloStore } from './soloStore';
 
 /** The solo purse, hold, storage and town stocks, with the refits, the standing and the Kraken hunt. */
 export const soloTradeKey = 'maestrale.solo.trade.v1';
 
-export function record(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-const units = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
-const cost = (value: unknown) => value === null || Number.isFinite(value);
-const stall = (value: unknown) => record(value) && Number.isFinite(value.units) && Number.isFinite(value.tick);
+const known = (id: string) => goodsById.has(id);
+const stall = (row: unknown) =>
+  record(row) && finite(row.units) && finite(row.tick) && (row.merchant === undefined || finite(row.merchant));
+const news = (row: unknown) => record(row) && text(row.good) && finite(row.observedAt);
+const part = (row: unknown) =>
+  record(row) && amount(row.cycle) && finite(row.units) && (row.met === undefined || finite(row.met));
+const thanks = (row: unknown) => row === undefined || (Array.isArray(row) && finite(row[0]) && text(row[1]));
+/** What the hunt needs before its rules are loaded. They check the fight itself (soloKraken/hunt.ts). */
+const hunt = (row: unknown) =>
+  record(row) &&
+  amount(row.kraken) &&
+  row.kraken < haunts.length &&
+  record(row.window) &&
+  text(row.window.name) &&
+  [row.window.x, row.window.z, row.window.startsMs, row.window.endsMs, row.window.radiusM].every(finite) &&
+  amount(row.window.rewardSilver) &&
+  finite(row.limitSec) &&
+  amount(row.reserve) &&
+  record(row.battle) &&
+  record(row.battle.guns);
 
-/** What can be read of a trade save, and the names of what cannot. */
-export function inspect(text: string | null): { save: Saved; lost: string[] } {
+/** What can be read of a trade save, and the names of what cannot. Each part is asked what its own rules ask of it. */
+export function inspect(saved: string | null): Found<Saved> {
   const fresh: Saved = { purse: startingPurseMinor, hold: {}, markets: {} };
-  if (text === null) return { save: fresh, lost: [] };
-  let saved: unknown;
-  try {
-    saved = JSON.parse(text);
-  } catch {
-    /* Reported below. */
-  }
-  if (saved === null) return { save: fresh, lost: [] };
-  if (!record(saved)) return { save: fresh, lost: ['everything'] };
+  const whole = parse(saved);
+  if (!whole) return { save: fresh, lost: whole === null ? [] : ['everything'] };
 
-  const save = { ...saved };
-  const lost = new Set<string>();
-  const rows = (value: unknown, fits: (row: unknown) => boolean, name: string) => {
-    const all = record(value) ? Object.entries(value) : [];
-    const good = all.filter(([, row]) => fits(row));
-    if (!record(value) || good.length < all.length) lost.add(name);
-    return Object.fromEntries(good);
-  };
+  const { save, lost, one, rows, list } = sift({ hold: null, markets: null, ...whole });
+  const goods = (value: unknown, id: string) => known(id) && amount(value);
+  const cost = (value: unknown, id: string) => known(id) && (value === null || (finite(value) && value >= 0));
   // No purse is no silver: a new one would pay whoever damages the save.
-  if (!units(save.purse)) {
+  if (!amount(save.purse)) {
     lost.add('silver');
     save.purse = 0;
   }
-  save.hold = rows(save.hold, units, 'cargo aboard');
-  save.markets = rows(save.markets, stall, 'town stocks');
-  if ('entrepot' in save) save.entrepot = rows(save.entrepot, units, 'stored cargo');
-  if ('outposts' in save) save.outposts = rows(save.outposts, stall, 'outpost stores');
+  rows('hold', goods, 'cargo aboard');
+  rows('markets', stall, 'town stocks');
+  rows('entrepot', goods, 'stored cargo');
+  rows('outposts', stall, 'outpost stores');
+  rows('relief', news, 'news');
   if ('cost' in save) {
     // A story told before the first order once saved the hold's costs alone.
-    const { hold = {}, entrepot = {} } = record(save.cost) ? save.cost : { hold: null };
-    save.cost = { hold: rows(hold, cost, 'what cargo cost'), entrepot: rows(entrepot, cost, 'what cargo cost') };
+    const costs = sift({ hold: {}, entrepot: {}, ...(record(save.cost) ? save.cost : { hold: null }) });
+    for (const place of ['hold', 'entrepot']) costs.rows(place, cost, 'what cargo cost');
+    save.cost = costs.save;
+    for (const name of costs.lost) lost.add(name);
   }
-  if ('shipyard' in save) {
-    const all: unknown[] = Array.isArray(save.shipyard) ? save.shipyard : [null];
-    save.shipyard = all.filter((row) => record(row) && typeof row.item === 'string');
-    if ((save.shipyard as unknown[]).length < all.length) lost.add('refits');
+  const fitted: string[] = [];
+  list(
+    'shipyard',
+    (row) => {
+      const fits = receipt(row) && !fitted.includes(row.item) && !fittingProblem(fitted, 0, row.item);
+      if (fits) fitted.push(row.item);
+      return fits;
+    },
+    'refits',
+  );
+  if ('standing' in save) {
+    const standing = mendStanding(save.standing);
+    if (standing.lost) lost.add('standing');
+    save.standing = standing.save;
   }
-  for (const [part, name] of Object.entries({
-    standing: 'standing',
-    lastSignal: 'standing',
-    kraken: 'the hunt',
-    crisis: 'news',
-    relief: 'news',
-  }))
-    if (part in save && !record(save[part])) {
-      lost.add(name);
-      delete save[part];
+  one('lastSignal', record, 'the last signal');
+  if ('crisis' in save) {
+    const { crisis } = save;
+    if (!part(crisis) || !thanks((crisis as { thanked?: unknown }).thanked)) {
+      lost.add('news');
+      delete save.crisis;
+      const thanked = record(crisis) ? crisis.thanked : undefined;
+      // The pennant is kept for good.
+      if (part(crisis)) save.crisis = { ...(crisis as object), thanked: undefined };
+      else if (thanked && thanks(thanked)) save.crisis = { cycle: 0, units: 0, thanked };
     }
+  }
+  if ('kraken' in save) {
+    const kraken = sift(record(save.kraken) ? { ...save.kraken } : { hunt: null });
+    kraken.rows('rests', finite, 'the hunt');
+    kraken.one('hunt', hunt, 'the hunt');
+    save.kraken = kraken.save;
+    for (const name of kraken.lost) lost.add(name);
+  }
   return { save: save as unknown as Saved, lost: [...lost] };
 }
 /** The solo voyage's trade save, or a new one. Refuses a damaged save, so that no rule writes over it (soloMend.ts). */

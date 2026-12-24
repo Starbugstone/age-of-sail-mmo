@@ -34,6 +34,8 @@ export interface SoloSea {
   cargo(): void;
   /** The ship's place is saved with the hunt, so a reload finds her where she fought. */
   place(): void;
+  /** A word to the captain. */
+  say(text: string): void;
 }
 
 /** Finds the two Kraken for a solo voyage and fetches their rules near a hunting ground. Sailing
@@ -42,14 +44,14 @@ export function soloKraken(sea: SoloSea) {
   const { store } = sea;
   /** The page opened in the middle of a hunt. */
   let left = !!readKraken(store).hunt;
-  /** The hunt that another tab took from this one. */
+  /** The hunt that another tab took from this one. Forgotten when the captain asks for it here again. */
   let lost = 0;
   let hunt: SoloHunt | undefined;
   let rulebook: { SoloHunt: typeof SoloHunt } | undefined;
   let fetching = false;
   let lookedAt = -Infinity;
   let toldAt = -Infinity;
-  let retryAt = -Infinity;
+  let failedAt = -Infinity;
   let told = '';
   let cursor = 0;
   let rev = 0;
@@ -84,7 +86,10 @@ export function soloKraken(sea: SoloSea) {
     const up = now < last.window.endsMs;
     if (up && !rulebook) return fetchRules();
     const next = up ? rulebook!.SoloHunt.resume(store, last, sea.refits(), sea.motion()) : undefined;
-    take(next, () => settleHunt(store, last, 0, 0, now));
+    take(next, () => {
+      settleHunt(store, last, 0, 0, now);
+      if (up) sea.say('The hunt you left could not be read. The Kraken is still about.');
+    });
   }
   /** While storage is full nothing begins. The next look tries again. */
   function take(next: SoloHunt | undefined, orElse?: () => void) {
@@ -100,12 +105,14 @@ export function soloKraken(sea: SoloSea) {
   function look(now: number, ashore: boolean) {
     // Another tab may have fought since the last look.
     const { rests = {}, hunt: held } = readKraken(store);
-    left &&= !!held;
-    if (left) return resume(now, held!);
     const { pos } = sea.motion();
+    // Another tab may have sailed away since and saved her place. He waits in his ring for her return.
+    left &&= !!held && (now >= held.window.endsMs || insideHunt(held.window, pos));
+    if (left) return resume(now, held!);
     const range = ({ x, z }: KrakenWindow) => Math.hypot(x - pos.x, z - pos.z);
     const up = kraken(now, rests).sort((a, b) => range(a.window) - range(b.window));
     const [nearest, ...others] = up;
+    if (!nearest || !insideHunt(nearest.window, pos)) lost = 0;
     const report = nearest && { window: nearest.window, others: others.map((k) => k.window) };
     const news = up.map((k) => k.window.startsMs).join();
     if (news !== told) {
@@ -122,13 +129,19 @@ export function soloKraken(sea: SoloSea) {
     const at = { kraken: nearest.id, window: nearest.window };
     take(rulebook.SoloHunt.begin(store, at, sea.refits(), sea.motion(), now));
   }
+  function leave(now: number) {
+    hunt = undefined;
+    cursor = 0;
+    told = '';
+    lookedAt = now;
+  }
   function follow(now: number, fight: SoloHunt) {
-    if (fight.cursor !== cursor && now >= retryAt) {
+    if (fight.cursor !== cursor && Math.abs(now - failedAt) >= LOOK_MS) {
       try {
         fight.keep(now);
         sea.place();
       } catch {
-        retryAt = now + LOOK_MS;
+        failedAt = now;
       }
     }
     // Storage is full. No prize is shown before it is saved.
@@ -141,11 +154,14 @@ export function soloKraken(sea: SoloSea) {
       sea.report(report, now, { ...fight.plan(now, sea.motion()), rev: ++rev });
     }
     if (!fight.over) return;
-    hunt = undefined;
-    cursor = 0;
-    told = '';
-    lookedAt = now;
-    if (fight.lost) lost = fight.id;
+    leave(now);
+    if (!fight.lost) return;
+    lost = fight.id;
+    sea.say(
+      readKraken(store).hunt?.window.startsMs === lost
+        ? 'Another tab has taken over this hunt. To take it back, sail out of the ring and in again, or leave this tab and return.'
+        : 'This hunt ended in another tab.',
+    );
   }
   return {
     get fighting() {
@@ -159,6 +175,12 @@ export function soloKraken(sea: SoloSea) {
         look(now, ashore);
       }
       if (hunt) follow(now, hunt);
+    },
+    /** The captain came back to this tab, so a hunt that another tab took over may go on here. */
+    shown(now: number) {
+      this.keep(now);
+      if (hunt?.lost) leave(-Infinity);
+      lost = 0;
     },
     order(command: KrakenOrder, now: number) {
       if (!hunt) throw Error('The hunt is not ready.');

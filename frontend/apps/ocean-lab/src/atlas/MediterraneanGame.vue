@@ -122,10 +122,12 @@ const online = guest
 const services = online && !guest;
 // A review capture (dev server, solo) keeps everything in this page and leaves the real save alone.
 const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
-const purse = usePurse(services, guest || capturing ? memoryStore() : browserStore());
+const saves = guest || capturing ? memoryStore() : browserStore();
+const mended = services ? { store: saves, told: '' } : mendSaves(saves);
+const purse = usePurse(services, mended.store);
 const { store } = purse;
 /** What a damaged solo save lost, until the captain has read it. */
-const saveNote = ref(services ? '' : mendSaves(store));
+const saveNote = ref(mended.told);
 // Shore reports are private chart annotations. Keep shared play out of the solo save.
 function journalStorage() {
   if (!services) return store;

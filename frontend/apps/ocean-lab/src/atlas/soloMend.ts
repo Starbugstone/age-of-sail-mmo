@@ -1,68 +1,58 @@
-import { soloLogKey } from './captainLog/soloLog';
-import { soloCompanyKey } from './company/soloCompany';
-import { together, type SoloStore } from './soloStore';
-import { inspect, record, soloTradeKey } from './soloTrade';
+import { inspectLog, soloLogKey } from './captainLog/soloLog';
+import { inspectCompany, soloCompanyKey } from './company/soloCompany';
+import type { Found } from './soloRead';
+import { journalKey, pageOnly, readJournal, together, type SoloStore } from './soloStore';
+import { inspect, soloTradeKey } from './soloTrade';
+import { inspectStory, soloStoryKey } from './story/storySave';
 
-/** Here because the stories load later (story/soloStory.ts). */
-export const soloStoryKey = 'maestrale.captain.story.v1';
-
-const named = (row: unknown) => record(row) && typeof row.kind === 'string' && typeof row.id === 'string';
-const tables = (saved: Record<string, unknown>, names: string[]) =>
-  names.every((name) => saved[name] === undefined || record(saved[name]));
-const lists = (saved: Record<string, unknown>, names: string[]) =>
-  names.every((name) => saved[name] === undefined || Array.isArray(saved[name]));
-/** The other saves of a voyage: whole, or begun again. Leave out what an older release did not write. */
-const books: readonly [key: string, name: string, sound: (saved: Record<string, unknown>) => boolean][] = [
-  [
-    soloLogKey,
-    'the captain’s log',
-    (s) => record(s.counters) && Array.isArray(s.entries) && s.entries.every(named) && Array.isArray(s.hailed),
-  ],
-  [soloCompanyKey, 'officers', (s) => lists(s, ['crew', 'met']) && tables(s, ['xp', 'forks'])],
-  [
-    soloStoryKey,
-    'stories',
-    (s) =>
-      tables(s, ['state']) && (!record(s.state) || (lists(s.state, ['done', 'threads']) && tables(s.state, ['finds']))),
-  ],
+/** The records of a voyage, each with the check that its own reader uses. */
+const books: readonly [key: string, inspect: (saved: string | null) => Found<unknown>][] = [
+  [soloTradeKey, inspect],
+  [soloLogKey, inspectLog],
+  [soloCompanyKey, inspectCompany],
+  [soloStoryKey, inspectStory],
 ];
-function readable(text: string | null, sound: (saved: Record<string, unknown>) => boolean) {
-  try {
-    const saved: unknown = JSON.parse(text ?? 'null');
-    return saved === null || (record(saved) && sound(saved));
-  } catch {
-    return false;
-  }
-}
 
-function setAside(store: SoloStore, key: string) {
+/** Where the original goes: the first free `<key>.damaged-1`, `-2` and so on. */
+function aside(store: SoloStore, key: string) {
   let n = 1;
   while (store.getItem(key + '.damaged-' + n) !== null) n++;
-  store.setItem(key + '.damaged-' + n, store.getItem(key)!);
+  return key + '.damaged-' + n;
 }
 /**
  * Checks a solo voyage's saves once, as the game opens. A damaged save keeps every part that can be
- * read, and the original stays beside it under `<key>.damaged-1`, `-2` and so on. Answers with what to
- * tell the captain, or nothing.
+ * read, and the original stays beside it. Answers with the store to sail on and what to tell the
+ * captain, or nothing. Without room for the repair, the voyage goes on in this page and the browser's
+ * saves are left as they are.
  */
-export function mendSaves(store: SoloStore): string {
+export function mendSaves(store: SoloStore): { store: SoloStore; told: string } {
+  const mended = new Map<string, string>();
+  const lost: string[] = [];
+  const journal = store.getItem(journalKey);
+  const torn = !readJournal(journal);
+  if (torn) lost.push('your last deed');
+  for (const [key, check] of books) {
+    const saved = store.getItem(key);
+    const found = check(saved);
+    if (!found.lost.length) continue;
+    mended.set(aside(store, key), saved!);
+    mended.set(key, JSON.stringify(found.save));
+    lost.push(...found.lost);
+  }
+  if (!lost.length) return { store, told: '' };
+  const damage = `Part of your saved voyage was damaged and could not be read: ${lost.join(', ')}.`;
   try {
-    const lost = together(store, (draft) => {
-      const trade = inspect(draft.getItem(soloTradeKey));
-      if (trade.lost.length) {
-        setAside(draft, soloTradeKey);
-        draft.setItem(soloTradeKey, JSON.stringify(trade.save));
-      }
-      const unread = books.filter(([key, , sound]) => !readable(draft.getItem(key), sound));
-      for (const [key] of unread) {
-        setAside(draft, key);
-        draft.setItem(key, 'null');
-      }
-      return [...trade.lost, ...unread.map(([, name]) => name)];
-    });
-    if (!lost.length) return '';
-    return `Part of your saved voyage was damaged and could not be read: ${lost.join(', ')}. The rest is as you left it. A copy of the damaged save stays in this browser.`;
+    if (torn) {
+      store.setItem(aside(store, journalKey), journal!);
+      store.setItem(journalKey, '');
+    }
+    together(store, (draft) => mended.forEach((value, key) => draft.setItem(key, value)));
+    return { store, told: `${damage} The rest is as you left it. A copy of the damaged save stays in this browser.` };
   } catch {
-    return 'Your saved voyage is damaged, and this browser has no room to repair it. Free some storage for this site, then reload. Nothing was changed.';
+    mended.set(journalKey, '');
+    return {
+      store: pageOnly(store, mended),
+      told: `${damage} This browser has no room to repair it, so nothing you do now is saved, and your saved voyage stays as it was. Free some storage for this site, then reload.`,
+    };
   }
 }

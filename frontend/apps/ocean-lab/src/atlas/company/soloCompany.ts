@@ -1,5 +1,6 @@
 import { readSoloLog } from '../captainLog/soloLog';
 import { renown } from '../captainLog/logRules';
+import { amount, orNull, parse, sift, text, type Found } from '../soloRead';
 import { onceSaved, together, type SoloStore } from '../soloStore';
 import { pay } from '../soloTrade';
 import {
@@ -24,13 +25,29 @@ import {
 /** A solo or guest voyage's officers, beside its purse, hold and log. */
 export const soloCompanyKey = 'maestrale.captain.company.v1';
 
-export function readSoloCompany(store: SoloStore): Company {
-  try {
-    const saved = JSON.parse(store.getItem(soloCompanyKey) ?? 'null') as Company | null;
-    return saved ? { ...emptyCompany, ...saved } : emptyCompany;
-  } catch {
-    return emptyCompany;
+export function inspectCompany(saved: string | null): Found<Partial<Company>> {
+  const whole = parse(saved);
+  const { save, lost, one, rows, list } = sift({ ...whole });
+  if (whole === undefined) lost.add('the officers');
+  const name = 'part of the officers’ book';
+  const officer = (id: unknown) => officerById.has(id as OfficerId);
+  for (const part of ['crew', 'met']) {
+    const seen = new Set<unknown>();
+    list(part, (id) => officer(id) && !seen.has(id) && !!seen.add(id), name);
   }
+  rows('xp', (value, id) => officer(id) && amount(value), name);
+  rows('forks', (value, id) => officer(id) && (value === 0 || value === 1), name);
+  for (const part of ['rev', 'finds', 'paid']) one(part, amount, name);
+  one('owed', amount, 'the wages you owe');
+  one('unpaid', (value) => typeof value === 'boolean', name);
+  one('port', orNull(text), name);
+  // A debt that is gone cannot keep them from their work.
+  if (lost.size && !save.owed) save.unpaid = false;
+  return { save, lost: [...lost] };
+}
+export function readSoloCompany(store: SoloStore): Company {
+  const saved = store.getItem(soloCompanyKey);
+  return saved ? { ...emptyCompany, ...inspectCompany(saved).save } : emptyCompany;
 }
 const readers = new Set<(store: SoloStore, company: Company) => void>();
 /** Told of every change saved here. Answers with the way to stop listening. */

@@ -6,7 +6,8 @@ import { spaceKg } from './company/companyRules';
 import { readSoloCompany } from './company/soloCompany';
 import { goodsById } from './markets';
 import type { SoloStore } from './soloStore';
-import { readTrade, record, soloTradeKey } from './soloTrade';
+import { amount, record } from './soloRead';
+import { readTrade, soloTradeKey } from './soloTrade';
 
 export const fittings = ['sweeps', 'canvas'] as const;
 export type Refit = (typeof fittings)[number] | GunPair;
@@ -38,13 +39,10 @@ export function fittedBrig(refits: readonly Refit[]) {
   };
 }
 
-function amount(v: unknown): v is number {
-  return typeof v === 'number' && Number.isSafeInteger(v) && v >= 0 && v <= 1e12;
-}
 function fitting(v: unknown): v is Refit {
   return available.some((item) => item === v);
 }
-function receipt(v: unknown): v is Receipt {
+export function receipt(v: unknown): v is Receipt {
   return (
     record(v) && typeof v.commandId === 'string' && typeof v.port === 'string' && fitting(v.item) && amount(v.total)
   );

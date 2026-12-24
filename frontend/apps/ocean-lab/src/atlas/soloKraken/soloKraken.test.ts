@@ -42,6 +42,7 @@ function voyage(store: SoloStore, at: { x: number; z: number }, now = start, ref
   const told: { report: KrakenReport | undefined; at: number; plan: MovementPlan }[] = [];
   const stage = vi.fn();
   const cargo = vi.fn();
+  const say = vi.fn<(text: string) => void>();
   const sea = soloKraken({
     store,
     refits: () => refits,
@@ -50,6 +51,7 @@ function voyage(store: SoloStore, at: { x: number; z: number }, now = start, ref
     stage,
     cargo,
     place: vi.fn(),
+    say,
   });
   const battle = () => told.at(-1)?.report?.battle;
   function tick(place?: (b: KrakenBattle | undefined) => Partial<ShipMotionState>) {
@@ -74,7 +76,7 @@ function voyage(store: SoloStore, at: { x: number; z: number }, now = start, ref
     run(0.1);
     return battle()!;
   }
-  return { world, sea, told, stage, cargo, battle, tick, run, order, engage, ship: () => ship };
+  return { world, sea, told, stage, cargo, say, battle, tick, run, order, engage, ship: () => ship };
 }
 /** Beam on and out of reach of every blow, on the side of him that faces the middle of the ground. */
 function standOff(b: KrakenBattle | undefined) {
@@ -275,6 +277,104 @@ describe('the Kraken of a solo voyage', () => {
     expect(saved(store).purse).toBe(17000);
     one.run(3);
     expect(one.sea.fighting).toBe(false);
+    expect(saved(store).purse).toBe(17000);
+  });
+
+  /** One tab fights, a second takes the hunt over, and the first has noticed. */
+  async function handedOver() {
+    const one = voyage(store, first);
+    await one.engage();
+    const two = voyage(store, first, one.world.now);
+    await two.engage();
+    one.run(30, standOff);
+    expect(one.sea.fighting).toBe(false);
+    return { one, two };
+  }
+  it.each([
+    [
+      'sails out of the ring and in again',
+      (v: ReturnType<typeof voyage>) => {
+        v.run(1.1, () => ({ pos: { x: first.x + 800, z: first.z } }));
+        v.run(1.1, () => ({ pos: { x: first.x, z: first.z } }));
+      },
+    ],
+    [
+      'comes back to the tab',
+      (v: ReturnType<typeof voyage>) => {
+        v.sea.shown(v.world.now);
+        v.run(1.1);
+      },
+    ],
+  ])('goes on in the first tab once the captain %s', async (_, act) => {
+    const { one, two } = await handedOver();
+    while (!two.battle()?.canFire) two.tick(standOff);
+    two.order('fire');
+    act(one);
+    expect(one.sea.fighting).toBe(true);
+    one.run(0.1);
+    expect(one.battle(), 'as the other tab left it').toMatchObject({ fired: 3, reserve: 7, pairs: 7 });
+    two.run(30, standOff);
+    expect(two.sea.fighting).toBe(false);
+    expect(two.say).toHaveBeenCalledOnce();
+    win(one);
+    expect(saved(store).purse).toBe(17000);
+    expect(one.say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Another tab has taken over'));
+  });
+
+  it('comes back at once in a tab that was hidden while another took over', async () => {
+    const one = voyage(store, first);
+    await one.engage();
+    const two = voyage(store, first, one.world.now);
+    await two.engage();
+    one.sea.shown(one.world.now);
+    one.run(1.1);
+    one.run(30, standOff);
+    expect(one.sea.fighting).toBe(true);
+    expect(one.say).not.toHaveBeenCalled();
+  });
+
+  it('is not ended by a page that opens where another tab sailed away', async () => {
+    const { two } = await handedOver();
+    const before = JSON.stringify(readKraken(store).hunt);
+    const far = voyage(store, { x: first.x + 3000, z: first.z }, two.world.now);
+    // Its first looks fetch the rules, and a later one would take the hunt up.
+    for (let i = 0; i < 5; i++) {
+      far.run(1.1);
+      await new Promise((done) => setTimeout(done));
+    }
+    expect(far.sea.fighting).toBe(false);
+    expect(JSON.stringify(readKraken(store).hunt)).toBe(before);
+    win(two);
+    expect(saved(store).purse).toBe(17000);
+  });
+
+  it('says that a hunt left in the save cannot be read, and lets another begin', async () => {
+    const v = voyage(store, first);
+    await v.engage();
+    const save = JSON.parse(store.getItem(soloTradeKey)!) as { kraken: { hunt: { battle: Record<string, unknown> } } };
+    save.kraken.hunt.battle.course = {};
+    store.setItem(soloTradeKey, JSON.stringify(save));
+    const back = voyage(store, first, v.world.now);
+    expect(await back.engage()).toMatchObject({ hull: 100, strength: 182 });
+    expect(back.say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('could not be read'));
+  });
+
+  it('pays a prize that waited for room, also after the clock was set back', async () => {
+    const v = voyage(store, first);
+    await v.engage();
+    const write = store.setItem;
+    store.setItem = (key, value) => {
+      if (!value.includes('"hunt"')) throw new DOMException('Full', 'QuotaExceededError');
+      write(key, value);
+    };
+    for (let i = 0; i < 30 * 700 && v.sea.fighting; i++) {
+      v.tick(standOff);
+      if (v.battle()?.canFire && v.sea.fighting) v.order('fire');
+    }
+    expect(saved(store).purse).toBe(5000);
+    store.setItem = write;
+    v.world.now -= 600_000;
+    v.run(1.1);
     expect(saved(store).purse).toBe(17000);
   });
 

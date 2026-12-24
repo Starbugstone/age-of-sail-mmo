@@ -11,9 +11,10 @@ import { soloOutpost } from './outpostStores';
 import { savedRefits } from './shipyard';
 import { mendSaves } from './soloMend';
 import { browserStore, type SoloStore } from './soloStore';
-import { readSoloStory, soloChoose } from './story/soloStory';
+import { readSoloStory, saveSoloStory, soloChoose } from './story/soloStory';
 import { emptyStory } from './story/storyRules';
 import { trafficSample, type Contact } from './traffic';
+import { createPurse } from './usePurse';
 
 const now = Date.UTC(2026, 11, 13, 12);
 const venice = findTowns('Venice')[0]!;
@@ -25,12 +26,21 @@ function storage(items: Record<string, string>) {
   const shots: Record<string, string>[] = [];
   const disk = {
     room: Infinity,
+    /** Characters it holds in all. */
+    quota: Infinity,
+    /** Runs once, after the next write: another tab, in the middle of this one's deed. */
+    meanwhile: undefined as (() => void) | undefined,
     shots,
     getItem: (key: string) => kept.get(key) ?? null,
     setItem(key: string, value: string) {
-      if (disk.room-- <= 0) throw new DOMException('Full', 'QuotaExceededError');
+      const next = new Map(kept).set(key, value);
+      const size = [...next].reduce((sum, [k, v]) => sum + k.length + v.length, 0);
+      if (disk.room-- <= 0 || size > disk.quota) throw new DOMException('Full', 'QuotaExceededError');
       kept.set(key, value);
       shots.push(Object.fromEntries(kept));
+      const { meanwhile } = disk;
+      disk.meanwhile = undefined;
+      meanwhile?.();
     },
     items: () => Object.fromEntries(kept),
   };
@@ -131,7 +141,11 @@ describe.each(deeds)('%s', (_, items, act) => {
   });
 
   it('is refused or done when storage is full, never half done', () => {
-    for (let room = 0; room < 9; room++) {
+    const whole = open(items);
+    act(whole.store);
+    const writes = whole.disk.shots.length;
+    const done = progress(whole.store);
+    for (let room = 0; room <= writes; room++) {
       const { disk, store } = open(items);
       const before = progress(store);
       disk.room = room;
@@ -142,18 +156,21 @@ describe.each(deeds)('%s', (_, items, act) => {
         refused = true;
       }
       const left = progress(store);
-      disk.room = Infinity;
-      const { store: reloaded } = open(disk.items());
-      expect(progress(reloaded), 'the same after a reload').toEqual(left);
-      if (refused) {
-        expect(left, `room for ${room} writes`).toEqual(before);
-        continue;
-      }
-      act(open(items).store);
-      expect(left).toEqual(progress(browserStore()));
-      return;
+      expect(left, `room for ${room} writes`).toEqual(refused ? before : done);
+      expect(refused, 'the first write decides').toBe(room === 0);
+      const full = open(disk.items());
+      full.disk.room = 0;
+      expect(progress(full.store), 'the same after a reload, still full').toEqual(left);
+      const again = open(disk.items());
+      again.store.setItem('elsewhere', 'x');
+      expect(progress(open(again.disk.items()).store), 'and once there is room').toEqual(left);
     }
-    expect.unreachable('it is never done');
+  });
+
+  it('leaves nothing that the next start takes for damage', () => {
+    const { disk, store } = open(items);
+    act(store);
+    expect(mendSaves(open(disk.items()).store).told).toBe('');
   });
 });
 
@@ -174,7 +191,7 @@ it('opens a voyage that the release before the journal played and saved, and cha
   const items = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
   const saved = <T>(key: string) => JSON.parse(items[key]!) as T;
   const { disk, store } = open(items);
-  expect(mendSaves(store)).toBe('');
+  expect(mendSaves(store).told).toBe('');
   const { purse, hold, entrepot, cost } = saved<Saved>(soloTradeKey);
   expect(soloMarket(store, venice, undefined, now)).toMatchObject({ purse, hold, entrepot, cost });
   expect(savedRefits(store)).toEqual(['sweeps']);
@@ -222,4 +239,75 @@ it('signs nobody on for less than the fee', () => {
   const order = { action: 'hire', officer: 'supercargo', fork: 0, total: 0 } as const;
   expect(() => soloOrder(store, venice, order, till(store))).toThrow(/silver/);
   expect(readSoloCompany(store).crew).toEqual([]);
+});
+
+const journal = 'maestrale.solo.journal.v1';
+const place = 'maestrale.mediterranean.solo.v1';
+
+it('saves the place and later deeds while storage is too full to finish a journal', () => {
+  const items = { ...saves(5000, {}, crew('fisher')), [place]: 'A' };
+  const { disk, store } = open(items);
+  disk.room = 1;
+  landFish(store, 7);
+  expect(disk.items()[journal], 'only the journal fitted').toBeTruthy();
+  disk.room = Infinity;
+  // No room for one character more.
+  disk.quota = Object.entries(disk.items()).reduce((sum, [k, v]) => sum + k.length + v.length, 0);
+  const next = browserStore();
+  next.setItem(place, 'B');
+  expect(next.getItem(place)).toBe('B');
+  const trade = next.getItem(soloTradeKey)!;
+  next.setItem(soloTradeKey, trade.replace('5000', '4000'));
+  const back = progress(open(disk.items()).store);
+  expect([back.purse, back.hold['fresh-fish'], back.counters.fishUnits]).toEqual([4000, 7, 7]);
+});
+
+it('does not write an older deed over a newer one that another tab saved meanwhile', () => {
+  const { disk, store } = open(saves(5000, {}, crew('fisher')));
+  const other = browserStore();
+  disk.meanwhile = () => landFish(other, 2);
+  landFish(store, 7);
+  const { hold, counters } = progress(browserStore());
+  expect([hold['fresh-fish'], counters.fishUnits]).toEqual([9, 9]);
+});
+
+it.each(['null', '7', '[]', '{"a":1}', '{"a":'])('opens with a journal that holds %s, and keeps a copy', (torn) => {
+  const items = { ...saves(5000, { grain: 9 }), [journal]: torn, setting: 'on' };
+  const { disk, store } = open(items);
+  expect(store.getItem('setting')).toBe('on');
+  store.setItem('setting', 'off');
+  expect(disk.items().setting).toBe('off');
+  expect(mendSaves(store).told).toContain('your last deed');
+  expect(disk.items()[journal + '.damaged-1']).toBe(torn);
+  expect(progress(store)).toMatchObject({ purse: 5000, hold: { grain: 9 } });
+  expect(mendSaves(browserStore()).told).toBe('');
+});
+
+it('shows the silver of a deed whose journal fitted and whose own record did not', () => {
+  const { disk, store } = open(saves(5000, { grain: 9 }));
+  const purse = createPurse(false, store);
+  disk.room = 1;
+  sale(purse.store);
+  expect(soloInventory(store).purse).toBeGreaterThan(5000);
+  expect(purse.minor.value).toBe(soloInventory(store).purse);
+});
+
+it.each(['{}', '[]'])('leaves damaged saves alone when there is no room to repair them, with a hold of %s', (hold) => {
+  const items = {
+    [soloTradeKey]: `{"purse":5000,"hold":${hold},"markets":{}}`,
+    [soloLogKey]: '{"counters":{},"entries":[7],"hailed":[]}',
+    [soloCompanyKey]: '{"crew":["cook","missing"]}',
+    'maestrale.captain.story.v1': '{"seed":"x"}',
+  };
+  const { disk, store } = open(items);
+  disk.room = 0;
+  const mended = mendSaves(store);
+  disk.room = Infinity;
+  landFish(mended.store, 4);
+  mended.store.setItem(place, 'here');
+  saveSoloStory(mended.store, readSoloStory(mended.store));
+  expect(progress(mended.store)).toMatchObject({ purse: 5000, hold: { 'fresh-fish': 4 }, company: { crew: ['cook'] } });
+  expect(soloTill(mended.store).purse).toBe(5000);
+  expect(disk.items()).toEqual(items);
+  expect(mended.told).toContain('nothing you do now is saved');
 });

@@ -166,14 +166,17 @@ export function changes(
 /** What was decided, newest first, with what it brought as the story stood then. */
 export const deeds = ({ done }: Pick<StoryState, 'done'>) =>
   done
-    .map((row, i) => {
-      const { choice, end } = endOf(row)!;
+    .flatMap((row, i) => {
+      const known = endOf(row);
+      // Finished, but no longer known how: a repaired save, or one from a newer release.
+      if (!known) return [];
+      const { choice, end } = known;
       const { pays, gets } = outlook(
         { ...choice, ends: [{ ...end, share: undefined }] },
         { ...emptyStory(), done: done.slice(0, i) },
       );
       const came = [...pays.map((p) => 'Paid ' + p), ...gets].join(' · ');
-      return { row, encounter: encounterById.get(row[0])!, choice, end, came };
+      return [{ row, encounter: encounterById.get(row[0])!, choice, end, came }];
     })
     .reverse();
 export type Deed = ReturnType<typeof deeds>[number];

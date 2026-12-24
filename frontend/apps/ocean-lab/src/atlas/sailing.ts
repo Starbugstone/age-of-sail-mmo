@@ -464,6 +464,7 @@ export async function sail(
           stage: (report, at) => encounter.sync(report, at),
           cargo: () => cargo(savedCargoKg(store)),
           place: savePlace,
+          say: notify,
         })
       : undefined;
   let grippedUntil = 0;
@@ -1403,7 +1404,14 @@ export async function sail(
     }
   }
   window.addEventListener('pagehide', save, { signal: listeners.signal });
-  document.addEventListener('visibilitychange', () => audio.rest(document.hidden), { signal: listeners.signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      audio.rest(document.hidden);
+      if (!document.hidden) solo?.shown(utcNow());
+    },
+    { signal: listeners.signal },
+  );
   window.addEventListener(
     'resize',
     () => {
