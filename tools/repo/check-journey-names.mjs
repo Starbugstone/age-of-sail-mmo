@@ -6,7 +6,8 @@
 //   node tools/repo/check-journey-names.mjs [checkout]
 //
 // It reads text, not behaviour: the name must be written somewhere in the game, its shared data or
-// the server, whole or as a template with values in it. A name that only exists at run time gets a
+// the server, whole or as a template with values in it. A test id must be a test id of the game,
+// because Playwright compares it whole. A name that only exists at run time gets a
 // comment on its line: `// run-time name: <where it comes from>`.
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -27,6 +28,10 @@ const flat = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 function write(text) {
   const line = flat(text);
   if (line.replaceAll(VALUE, '').trim()) written.add(line);
+}
+const testIds = new Set();
+function writeTestId(text) {
+  if (text.replaceAll(VALUE, '').trim()) testIds.add(text);
 }
 
 function files(dir, wanted) {
@@ -56,8 +61,24 @@ function textsOf(node) {
 }
 const joined = (starts, ends) => starts.flatMap((start) => ends.map((end) => start + end)).slice(0, 32);
 
+const isTestIdSlot = (node) =>
+  (ts.isPropertyAccessExpression(node) && node.name.text === 'testid') ||
+  (ts.isStringLiteralLike(node) && node.text === 'data-testid');
+
+/** `el.dataset.testid = …`, `{ 'data-testid': … }` and `setAttribute('data-testid', …)`. */
+function testIdIn(node) {
+  if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken)
+    return isTestIdSlot(node.left) ? node.right : undefined;
+  if (ts.isPropertyAssignment(node)) return isTestIdSlot(node.name) ? node.initializer : undefined;
+  if (ts.isCallExpression(node) && node.arguments.length === 2)
+    return isTestIdSlot(node.arguments[0]) ? node.arguments[1] : undefined;
+  return undefined;
+}
+
 function readCode(source) {
   const visit = (node) => {
+    const id = testIdIn(node);
+    if (id) textsOf(id).forEach(writeTestId);
     if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || isSum(node))
       textsOf(node).forEach(write);
     ts.forEachChild(node, visit);
@@ -83,8 +104,15 @@ function readTemplate(nodes) {
     } else if (node.type === ELEMENT) {
       lines = joined(lines, [VALUE]);
       for (const prop of node.props) {
-        if (prop.type === ATTRIBUTE && prop.value) write(prop.value.content);
-        else if (prop.type === DIRECTIVE && prop.exp) readCode(parse(`(${prop.exp.content})`));
+        if (prop.type === ATTRIBUTE && prop.value) {
+          write(prop.value.content);
+          if (prop.name === 'data-testid') writeTestId(prop.value.content);
+        } else if (prop.type === DIRECTIVE && prop.exp) {
+          const code = parse(`(${prop.exp.content})`);
+          readCode(code);
+          const value = code.statements[0]?.expression;
+          if (prop.arg?.content === 'data-testid' && value) textsOf(value).forEach(writeTestId);
+        }
       }
       readTemplate(node.children);
     }
@@ -161,8 +189,10 @@ function isWritten(name, depth = 0) {
   });
 }
 
+const testIdShapes = [...testIds].map((id) => new RegExp(`^${id.split(VALUE).map(escape).join('.+')}$`, 'u'));
+const isTestId = (id) => testIdShapes.some((shape) => shape.test(id));
+
 const LOOKUPS = new Set([
-  'getByTestId',
   'getByText',
   'getByLabel',
   'getByPlaceholder',
@@ -170,16 +200,26 @@ const LOOKUPS = new Set([
   'getByAltText',
 ]);
 
-/** The names a call looks for, as string nodes. */
-function namesIn(call) {
-  if (!ts.isPropertyAccessExpression(call.expression)) return [];
-  const method = call.expression.name.text;
-  const [first, options] = call.arguments;
-  if (LOOKUPS.has(method)) return first && ts.isStringLiteralLike(first) ? [first] : [];
-  if (method !== 'getByRole' || !options || !ts.isObjectLiteralExpression(options)) return [];
-  return options.properties
-    .filter((p) => ts.isPropertyAssignment(p) && p.name.getText() === 'name' && ts.isStringLiteralLike(p.initializer))
-    .map((p) => p.initializer);
+const SELECTOR = /\[data-testid=["']?([\w-]+)["']?\]/g;
+
+const option = (options, wanted) =>
+  options && ts.isObjectLiteralExpression(options)
+    ? options.properties.find((p) => ts.isPropertyAssignment(p) && p.name.getText() === wanted)?.initializer
+    : undefined;
+
+/** The names that a node of a journey looks for, each with the answer to "does the game write it?". */
+function lookupsIn(node) {
+  if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node))
+    return [...node.getText().matchAll(SELECTOR)].map(([, id]) => ({ name: id, found: isTestId(id) }));
+  if (!ts.isCallExpression(node) || !ts.isPropertyAccessExpression(node.expression)) return [];
+  const method = node.expression.name.text;
+  const [first, options] = node.arguments;
+  const name = method === 'getByRole' ? option(options, 'name') : first;
+  if (!name || !ts.isStringLiteralLike(name)) return [];
+  if (method === 'getByTestId') return [{ name: name.text, at: name, found: isTestId(name.text) }];
+  if (method !== 'getByRole' && !LOOKUPS.has(method)) return [];
+  const exact = option(options, 'exact')?.kind === ts.SyntaxKind.TrueKeyword;
+  return [{ name: name.text, at: name, found: isWritten(name.text, exact ? 1 : 0) }];
 }
 
 let checked = 0;
@@ -189,13 +229,10 @@ for (const file of files('frontend/e2e', /\.ts$/)) {
   const lines = code.split('\n');
   const source = parse(code, file);
   const visit = (node) => {
-    if (ts.isCallExpression(node)) {
-      for (const name of namesIn(node)) {
-        checked += 1;
-        const line = source.getLineAndCharacterOfPosition(name.getStart()).line;
-        if (!isWritten(name.text) && !EXCEPTION.test(lines[line]))
-          problems.push(`${relative(root, file)}:${line + 1}: '${name.text}'`);
-      }
+    for (const { name, at = node, found } of lookupsIn(node)) {
+      checked += 1;
+      const line = source.getLineAndCharacterOfPosition(at.getStart()).line;
+      if (!found && !EXCEPTION.test(lines[line])) problems.push(`${relative(root, file)}:${line + 1}: '${name}'`);
     }
     ts.forEachChild(node, visit);
   };
