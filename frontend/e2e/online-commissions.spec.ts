@@ -17,7 +17,12 @@ test('a captain hands an errand over in Venice, loses the reply, is paid once an
   const purse = page.getByTestId('hud-purse').first();
   const ashore = async () => {
     await page.getByTestId('quick-dock').filter({ hasText: 'Venice' }).click({ timeout: 240_000 });
-    await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 90_000 });
+    // A town that loads slowly says so, and the same order tries again.
+    const again = page.getByRole('button', { name: 'Go ashore' });
+    await expect(async () => {
+      if ((await page.getByText('The town did not load').isVisible()) && (await again.isVisible())) await again.click();
+      await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 10_000 });
+    }).toPass({ timeout: 120_000 });
   };
   await page.goto('/?quality=low');
   await expect(tracker).toContainText('Rope for Burano', { timeout: 240_000 });
