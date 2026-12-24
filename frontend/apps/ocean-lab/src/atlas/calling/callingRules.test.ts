@@ -91,7 +91,8 @@ describe('the papers', () => {
         expect(text.match(/\{(?!there|near|home|good)/), text).toBeNull();
       }
     }
-    for (const p of patrons) for (const line of [p.friend, p.crossed]) expect(line.length, line).toBeLessThanOrEqual(90);
+    for (const p of patrons)
+      for (const line of [p.friend, p.crossed]) expect(line.length, line).toBeLessThanOrEqual(90);
   });
 
   it('ask two or three things, then leave one real choice', () => {
@@ -113,8 +114,16 @@ describe('the papers', () => {
         for (const id of [e.friend, e.crosses]) if (id) expect(patronById.has(id), w.id + ' ' + id).toBe(true);
       }
       // From the last leg nobody is sent past the port they came from: that way was never measured.
-      if (w.legs.includes('near')) expect(w.ends.map((e) => e.to), w.id).not.toContain('home');
-      if (w.there === 'sight') expect(w.ends.map((e) => e.to), w.id).not.toContain('there');
+      if (w.legs.includes('near'))
+        expect(
+          w.ends.map((e) => e.to),
+          w.id,
+        ).not.toContain('home');
+      if (w.there === 'sight')
+        expect(
+          w.ends.map((e) => e.to),
+          w.id,
+        ).not.toContain('there');
     }
     expect(patrons.every((p) => works.some((w) => w.patron === p.id))).toBe(true);
     for (const c of callings) expect(works.filter((w) => w.calling === c.id).length, c.id).toBeGreaterThanOrEqual(4);
@@ -154,6 +163,17 @@ describe('a board', () => {
     }
   });
 
+  it('always has one errand close by for a captain on the first day in Venice', () => {
+    const venice = byId.get('gn-3164603')!;
+    for (let w = 0; w < 60; w++) {
+      const first = board(venice, T0 + w * WINDOW, 7)[0]!;
+      expect(first.span).toBe('hop');
+      expect(legsOf(first)).toHaveLength(1);
+      expect(first.km).toBeLessThan(30);
+    }
+    for (const o of papers.filter((p) => p.key.endsWith('/hop'))) expect(legsOf(o), o.key).toHaveLength(1);
+  });
+
   it('is the same however often it is read, and changes every twelve hours', () => {
     const venice = byId.get('gn-3164603')!;
     const [now, ...others] = [0, 60_000, 25 * 60_000].map((later) => board(venice, T0 + later));
@@ -179,7 +199,12 @@ describe('a commission in hand', () => {
   it('counts only the right good in the right town', () => {
     const o = offer('first-cargo');
     const sale = (good: string, units: number): Deed => ({ type: 'sale', good, profit: 1, units });
-    const wrong = play(o, [sale(o.good!, 99), o.home], [sale('silk', 99), o.there], [{ type: 'port', id: o.there }, null]);
+    const wrong = play(
+      o,
+      [sale(o.good!, 99), o.home],
+      [sale('silk', 99), o.there],
+      [{ type: 'port', id: o.there }, null],
+    );
     expect(wrong.now).toMatchObject({ leg: 0, count: 0 });
     const some = advance(wrong, sale(o.good!, 4), o.there);
     expect(some.now).toMatchObject({ leg: 0, count: 4 });
@@ -244,7 +269,10 @@ describe('the pay', () => {
       }
     console.info('best commission', best.toFixed(1), 'silver an hour');
     expect(best).toBeLessThan(tradingPerHour / 2);
-    const mean = papers.reduce((sum, o) => sum + payFor(o, 0, emptyRecord) / 100 / (lengthKm(o, 0) / kmPerHour + 0.1), 0);
+    const mean = papers.reduce(
+      (sum, o) => sum + payFor(o, 0, emptyRecord) / 100 / (lengthKm(o, 0) / kmPerHour + 0.1),
+      0,
+    );
     console.info('mean commission', (mean / papers.length).toFixed(1), 'silver an hour');
     expect(mean / papers.length).toBeLessThan(tradingPerHour / 3);
   });
@@ -262,12 +290,14 @@ describe('traits', () => {
       expect(t.text.length, t.id).toBeLessThanOrEqual(70);
       for (const value of Object.values(t.effects) as number[])
         if (Math.abs(value) > 1) expect(t.text.replaceAll(',', ''), t.id).toContain(String(Math.abs(value)));
-      expect(Object.keys(t.effects).some((k) => ['places', 'nightPlaces', 'creatures', 'gather', 'closeHauled'].includes(k)), t.id).toBe(
-        t.bit !== undefined,
-      );
+      expect(
+        Object.keys(t.effects).some((k) => ['places', 'nightPlaces', 'creatures', 'gather', 'closeHauled'].includes(k)),
+        t.id,
+      ).toBe(t.bit !== undefined);
     }
     // On a voyage alone, every pair still holds something that works.
-    for (const c of callings) for (const pair of c.traits) expect(pair.some((id) => !traitById.get(id)!.shared)).toBe(true);
+    for (const c of callings)
+      for (const pair of c.traits) expect(pair.some((id) => !traitById.get(id)!.shared)).toBe(true);
   });
 
   it('are three of all a captain has earned, one of each pair', () => {

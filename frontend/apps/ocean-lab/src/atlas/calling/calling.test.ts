@@ -1,0 +1,234 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, shallowRef, type EffectScope } from 'vue';
+import sea from '@shared/data/captain/callings/seaways.json';
+import { emptyLog } from '../captainLog/logRules';
+import { goalPursuit, workPursuit } from '../captainLog/pursuit';
+import type { Moment } from '../captainLog/moments';
+import { passNews } from '../captainLog/serverLog';
+import { goals } from '../captainLog/logRules';
+import { noteDeed } from '../captainLog/soloLog';
+import { towns } from '../directory';
+import { nearestPort } from '../geography';
+import { soloTill } from '../markets';
+import type { Reading } from '../sailing';
+import { memoryStore } from '../soloStore';
+import { offersAt } from './boards';
+import { bring, legText, nextLeg, outcome, say, terms, wantedDeeds, workTitle } from './callingGuide';
+import {
+  emptyRecord,
+  legsOf,
+  noTask,
+  payFor,
+  portOf,
+  start,
+  turning,
+  workById,
+  works,
+  type CallingRecord,
+  type Offer,
+  type Task,
+  type TaskState,
+} from './callingRules';
+import type { CallingOrder } from './soloOrders';
+import { useCallings } from './useCallings';
+
+const noon = Date.parse('2026-12-24T12:00Z');
+const rankOf = (id: string) => towns.find((t) => t.id === id)?.rank ?? 0;
+const venice = towns.find((t) => t.name === 'Venice')!;
+const board = (at = noon) => offersAt(sea, rankOf, null, venice, at);
+const reading = (pos = venice.approach, more: Partial<Reading> = {}) =>
+  ({ ready: true, epoch: 4, pos, nearby: nearestPort(pos), contacts: [], utcMs: noon, ...more }) as unknown as Reading;
+/** Papers of a month, so that every work is seen with real names. */
+const month = towns
+  .filter((t) => t.rank <= 2)
+  .flatMap((t) => Array.from({ length: 6 }, (_, d) => offersAt(sea, rankOf, null, t, noon + d * 86_400_000)).flat());
+const task = (offer: Offer, more: Partial<Task> = {}): Task => ({ ...start(noTask, offer).now!, ...more });
+const paperOf = (work: string) => month.find((o) => o.work === work)!;
+
+describe('what a paper says', () => {
+  it('names real places and goods in every work, and leaves no blank', () => {
+    expect(new Set(month.map((o) => o.work)).size, 'every work was drawn').toBe(works.length);
+    for (const offer of month) {
+      const work = workById.get(offer.work)!;
+      const words = [
+        ...[work.title, work.ask, work.brief, work.turn, ...work.ends.flatMap((e) => [e.name, e.stake, e.done])].map(
+          (text) => say(text, offer),
+        ),
+        ...legsOf(offer).map((leg) => legText(offer, leg)),
+        bring(offer),
+        ...([0, 1] as const).flatMap((end) => {
+          const o = outcome(offer, end, emptyRecord);
+          return [o.pay, o.where, ...o.lines.map((l) => l.text)];
+        }),
+      ].join(' ');
+      expect(words, offer.work).not.toMatch(/[{}]|undefined|NaN|gn-\d/);
+    }
+  });
+  it('shows for each end what the rules will do', () => {
+    const offer = paperOf('first-cargo');
+    const [kept, sold] = ([0, 1] as const).map((end) => outcome(offer, end, emptyRecord));
+    expect(kept!.where).toMatch(/^Right here in /);
+    expect(kept!.lines.map((l) => l.text)).toEqual([
+      expect.stringContaining('as trader'),
+      'Oriana becomes a friend, and pays 10% more',
+    ]);
+    expect(sold!.where).toMatch(/, .*about /);
+    expect(sold!.lines.at(-1)).toEqual({ good: false, text: 'Oriana is let down, and pays 10% less' });
+    const friend: CallingRecord = { ...emptyRecord, regard: { oriana: 1 } };
+    expect(terms(offer, friend).pay).not.toBe(terms(offer, emptyRecord).pay);
+    expect(outcome(offer, 0, friend).lines.at(-1)!.text).toBe('Oriana stays your friend');
+  });
+});
+
+describe('the next step', () => {
+  it('leads to a place for every leg but a hail, and to the last port once the end is chosen', () => {
+    for (const offer of month) {
+      legsOf(offer).forEach((leg, i) => {
+        const step = nextLeg(task(offer, { leg: i }), emptyRecord, reading());
+        if (leg !== 'hail') expect(step.place, offer.work + ' ' + leg).toBeDefined();
+        expect(step.text).not.toMatch(/undefined|[{}]/);
+      });
+      const all = legsOf(offer).length;
+      expect(nextLeg(task(offer, { leg: all }), emptyRecord, reading()).place).toBeUndefined();
+      const step = nextLeg(task(offer, { leg: all, end: 1 }), emptyRecord, reading());
+      expect(step.place!.name).toBe(towns.find((t) => t.id === portOf(offer, 1))!.name);
+    }
+  });
+  it('asks the lookout again for a place the log already has', () => {
+    const sight = month.find((o) => legsOf(o)[0] === 'sight')!;
+    expect(wantedDeeds(task(sight))).toContain('place:' + sight.there);
+    expect(wantedDeeds(null)).toEqual([]);
+    expect(wantedDeeds(task(sight, { leg: 9 }))).toEqual([]);
+  });
+  it('stands on the tracker with how far it has come, as a goal does', () => {
+    const offer = month.find((o) => legsOf(o)[0] === 'sell')!;
+    const [fresh, half] = [0, 3].map((count) => workPursuit(task(offer, { count }), emptyRecord));
+    expect(fresh!.title).toBe(workTitle(offer));
+    expect(fresh!.share).toBe(0);
+    expect(half!.share).toBeGreaterThan(0);
+    expect(fresh!.kicker).toBe(`Commission · 1 of ${legsOf(offer).length + 1}`);
+    const silver = goals.find((g) => g.measure.endsWith('Minor') && g.target > 100)!;
+    expect(goalPursuit(silver, emptyLog()).kicker).toContain(`0 of ${silver.target / 100}`);
+  });
+});
+
+describe('the page', () => {
+  let scope: EffectScope;
+  const requests: { url: string; body?: Record<string, unknown> }[] = [];
+  let answer: (body?: Record<string, unknown>) => unknown;
+  beforeEach(() => {
+    scope = effectScope();
+    requests.length = 0;
+    vi.stubGlobal('window', new EventTarget());
+    vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+      const body = typeof init?.body === 'string' ? (JSON.parse(init.body) as Record<string, unknown>) : undefined;
+      requests.push({ url, body });
+      const reply = answer(body);
+      if (reply instanceof Error) throw reply;
+      const status = reply instanceof Object && 'code' in reply ? 409 : 200;
+      return new Response(JSON.stringify(reply), { status, headers: { 'Content-Type': 'application/json' } });
+    });
+  });
+  afterEach(() => {
+    scope.stop();
+    vi.unstubAllGlobals();
+  });
+  function open(online: boolean, store = memoryStore()) {
+    const told: Moment[] = [];
+    const ship = shallowRef<Reading | undefined>(reading());
+    const docked = shallowRef<typeof venice | undefined>(venice);
+    const page = scope.run(() =>
+      useCallings({ online, store, settings: store, ship, docked, tell: (news) => told.push(...news) }),
+    )!;
+    return { ...page, told, ship, docked, store };
+  }
+
+  it('solo, carries one commission from the board to the silver, and survives a reload on the way', async () => {
+    const store = memoryStore();
+    let page = open(false, store);
+    expect(page.quayAtHelm.value?.kind).toBe('board');
+    await page.fetchCallings();
+    const offer = page.board.value!.offers[0]!;
+    expect(await page.order({ action: 'take', offer: offer.key })).toBe(true);
+    expect(page.task.value.now?.key).toBe(offer.key);
+    expect(page.tracked.value?.key).toBe(offer.key);
+    expect(await page.order({ action: 'choose', end: 0 }), 'before the errand is done').toBe(false);
+    expect(page.failure.value).not.toBe('');
+
+    page = open(false, store);
+    for (const leg of legsOf(offer)) {
+      const deeds = {
+        sell: { type: 'sale', units: 99, good: offer.good! } as never,
+        call: { type: 'port', id: offer.there } as const,
+        near: { type: 'port', id: offer.near! } as const,
+        sight: { type: 'place', id: offer.there } as const,
+        catch: { type: 'catch', units: 99 } as never,
+        hail: { type: 'hail', ship: 1 } as never,
+      };
+      noteDeed(store, deeds[leg], noon, offer.there);
+      if (leg === 'hail') noteDeed(store, { type: 'hail', ship: 2 } as never, noon, offer.there);
+    }
+    expect(turning(page.task.value.now!)).toBe(true);
+    expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' });
+    expect(page.quay.value?.kind).toBe('decide');
+    expect(page.note.value).toBe('A decision to make');
+
+    page = open(false, store);
+    await page.order({ action: 'choose', end: 0 });
+    const last = towns.find((t) => t.id === portOf(offer, 0))!;
+    page.docked.value = towns.find((t) => t !== last && t.rank <= 3)!;
+    expect(await page.order({ action: 'finish' }), 'in another port').toBe(false);
+    page.docked.value = last;
+    expect(page.quay.value?.kind).toBe('over');
+    const before = soloTill(store).purse;
+    expect(await page.order({ action: 'finish' })).toBe(true);
+    expect(await page.order({ action: 'finish' }), 'once').toBe(false);
+    expect(soloTill(store).purse - before).toBe(payFor(offer, 0, emptyRecord));
+    expect(page.told.map((m) => m.kind)).toContain('paid');
+    expect(page.task.value.now).toBeNull();
+    expect(page.quayAtHelm.value, 'the board calls loudly only once').toBeUndefined();
+  });
+
+  it('lets a goal take the tracker until the next commission', async () => {
+    const page = open(false);
+    await page.fetchCallings();
+    await page.order({ action: 'take', offer: page.board.value!.offers[0]!.key });
+    page.track(false);
+    expect(page.tracked.value).toBeNull();
+    await page.order({ action: 'drop' });
+    await page.order({ action: 'take', offer: page.board.value!.offers[1]!.key });
+    expect(page.tracked.value).not.toBeNull();
+  });
+
+  it('online, sends a lost order again under the same number, and shows the truth after a refusal', async () => {
+    const offers = board();
+    const empty = { record: emptyRecord, task: noTask };
+    answer = () => ({ calling: { ...empty, board: offers } });
+    const page = open(true);
+    page.ship.value = reading(venice.approach, { utcMs: noon + 1000 });
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    expect(page.board.value?.offers).toEqual(offers);
+
+    const taken: TaskState = start(noTask, offers[0]!);
+    const request: CallingOrder = { action: 'take', offer: offers[0]!.key };
+    answer = () => new TypeError('offline');
+    expect(await page.order(request)).toBe(false);
+    answer = () => ({ receipt: { purseMinor: 5 }, calling: { task: taken } });
+    expect(await page.order(request)).toBe(true);
+    const [lost, again] = requests.filter((r) => r.body);
+    expect(again!.body).toEqual(lost!.body);
+    expect(again!.body).toMatchObject({ epoch: 4, action: 'take', offer: offers[0]!.key });
+    await vi.waitFor(() => expect(page.task.value.now?.key).toBe(offers[0]!.key));
+
+    // Another tab gave it up meanwhile.
+    answer = (body) =>
+      body
+        ? { code: 'conflict', message: 'There is nothing to decide now.' }
+        : { calling: { record: emptyRecord, task: { rev: 2, now: null }, board: offers } };
+    expect(await page.order({ action: 'choose', end: 1 })).toBe(false);
+    expect(page.task.value).toEqual({ rev: 2, now: null });
+    expect(page.failure.value).not.toBe('');
+    passNews({ calling: { task: taken } });
+    expect(page.task.value.now, 'an older answer that arrives late').toBeNull();
+  });
+});

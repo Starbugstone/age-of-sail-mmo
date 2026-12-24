@@ -61,7 +61,10 @@ final class Boards
                     if (isset($papers[$calling])) {
                         continue;
                     }
-                    $own = array_values(array_filter($this->rules->works, static fn (array $work): bool => $work['calling'] === $calling));
+                    $own = array_values(array_filter(
+                        $this->rules->works,
+                        static fn (array $work): bool => $work['calling'] === $calling && \count($work['legs']) <= $slot['legs'],
+                    ));
                     $turn = $draw($salt.'/work', \count($own));
                     foreach (array_keys($own) as $w) {
                         $work = $own[($turn + $w) % \count($own)];

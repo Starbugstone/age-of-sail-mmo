@@ -1,6 +1,6 @@
 import { noteDeed } from '../captainLog/soloLog';
 import { spaceKg } from '../company/companyRules';
-import { readSoloCompany, tellCompany, type Till } from '../company/soloCompany';
+import { readSoloCompany, type Till } from '../company/soloCompany';
 import type { SoloStore } from '../soloStore';
 import {
   carry,
@@ -55,7 +55,6 @@ export function soloCallingOrder(
     if (spaceKg({ ...company, traits: order.traits }) - spaceKg(company) > till().freeKg)
       throw Error('Insufficient cargo space.');
     keepCalling(store, { ...saved, record: carry(record, order.traits) });
-    tellCompany(store);
     return 0;
   }
   const { now } = task;

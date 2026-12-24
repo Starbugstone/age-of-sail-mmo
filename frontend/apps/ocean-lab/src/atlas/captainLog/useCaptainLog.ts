@@ -49,6 +49,8 @@ export function useCaptainLog(o: {
   docked: Ref<Town | Outpost | undefined>;
   /** The version of the stories this page has: they are read with the log. */
   story(): number;
+  /** What a commission in hand waits for, though it may be in the log already. */
+  wanted(): readonly string[];
 }) {
   let known: ServerLog = o.online && o.captain ? cachedLog(o.settings, o.captain) : unread;
   const log = shallowRef<LogState>(o.online ? known.log : readSoloLog(o.store));
@@ -113,7 +115,7 @@ export function useCaptainLog(o: {
     if ((!loaded.value || known.version < newest) && Date.now() - readAt > RETRY_MS) void fetchLog();
     if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;
-    for (const deed of lookout(ship, berth, log.value)) {
+    for (const deed of lookout(ship, berth, log.value, o.wanted())) {
       if (!o.online) {
         noteDeed(o.store, deed, ship.utcMs, ship.nearby.town.id);
         continue;

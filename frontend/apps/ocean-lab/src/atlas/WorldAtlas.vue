@@ -50,8 +50,8 @@ import { profile, commodities, soloInventory } from './markets';
 import { distance } from './geography';
 import { easedView, Glide } from './chartMotion';
 import { sales, saleOf } from './chartSales';
-import { nextStep, type Step, type Bearings } from './captainLog/logGuide';
-import type { Goal, LogState } from './captainLog/logRules';
+import type { Step, Bearings } from './captainLog/logGuide';
+import type { Pursuit } from './captainLog/pursuit';
 import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
@@ -122,9 +122,8 @@ const props = withDefaults(
     offlineStatus?: string;
     /** Town id to open on, for showing a town from the market book. */
     focus?: string;
-    /** The goal in hand and the log it is measured by. */
-    goal?: Goal;
-    log?: LogState;
+    /** The goal or commission in hand. */
+    goal?: Pursuit;
   }>(),
   {
     compact: false,
@@ -141,7 +140,6 @@ const props = withDefaults(
     offlineStatus: '',
     focus: undefined,
     goal: undefined,
-    log: undefined,
   },
 );
 const knowledge = shallowRef<MarketBook>();
@@ -581,12 +579,9 @@ const spotMark = computed(() => (spot.value && !spot.value.sight && seen.value.w
 /** The next step of the goal in hand, when it has a place. */
 const step = shallowRef<Step>();
 watch(
-  [() => props.goal, () => props.log, reference],
+  [() => props.goal, reference],
   () => {
-    step.value =
-      props.goal && props.log && props.ship
-        ? nextStep(props.goal, props.log, props.ship as ShipMark & Bearings)
-        : undefined;
+    step.value = props.ship && props.goal?.step(props.ship as ShipMark & Bearings);
   },
   { immediate: true },
 );

@@ -78,7 +78,8 @@ function darkIn({ pos, utcMs }: Bearings) {
   return 24;
 }
 
-function toCrew({ contacts }: Bearings, faction: 'Merchants' | 'Pirates' | null, act: string): Step {
+/** The nearest crew to speak to, and whether she is in range. */
+export function toCrew({ contacts }: Bearings, faction: 'Merchants' | 'Pirates' | null, act: string): Step {
   const crews = contacts.filter((c) => !faction || c.passage?.faction === faction);
   const crew = crews.reduce<(typeof crews)[number] | undefined>((a, b) => (a && a.range <= b.range ? a : b), undefined);
   const who = faction === 'Pirates' ? 'pirate' : faction ? 'merchant' : 'ship';

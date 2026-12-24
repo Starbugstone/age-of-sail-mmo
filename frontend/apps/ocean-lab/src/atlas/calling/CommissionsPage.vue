@@ -1,0 +1,703 @@
+<script setup lang="ts">
+/**
+ * Commissions, a page of the captain's log (docs/commissions.md): the errand in hand, the papers on
+ * this port's board, and what the captain has become in each calling.
+ */
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from 'vue';
+import type { Vec2 } from '@aos/contracts';
+import PathPennant from '../captainLog/PathPennant.vue';
+import { paths } from '../captainLog/logRules';
+import type { Town } from '../chart';
+import { traitById } from '../company/traits';
+import { towns } from '../directory';
+import { distance } from '../geography';
+import { portRange } from '../portSearch';
+import type { Bearings } from '../captainLog/logGuide';
+import { silver } from '../tradeDesk';
+import PatronFace from './PatronFace.vue';
+import {
+  bring,
+  callingName,
+  growthOf,
+  legCount,
+  legText,
+  nextLeg,
+  outcome,
+  say,
+  terms,
+  townName,
+  workTitle,
+} from './callingGuide';
+import {
+  boardRank,
+  callings,
+  legsOf,
+  levelOf,
+  mayCarry,
+  mostCarried,
+  patronById,
+  payFor,
+  portOf,
+  spanOf,
+  turning,
+  unchosen,
+  workById,
+  type Offer,
+} from './callingRules';
+import type { CallingOrder } from './soloOrders';
+import type { Callings } from './useCallings';
+
+const props = defineProps<{
+  callings: Callings;
+  ship: Bearings;
+  /** The town she lies in. Papers are taken and traits changed there. */
+  port?: Town;
+  /** The market of this voyage is its own: no tolls and no repairs. */
+  solo: boolean;
+  sharedGuest: boolean;
+}>();
+const emit = defineEmits<{ course: [Vec2] }>();
+const { record, task, board, loaded, failure, sending } = props.callings;
+
+const hand = computed(() => task.value.now);
+const work = computed(() => hand.value && workById.get(hand.value.work)!);
+const legs = computed(() =>
+  hand.value
+    ? legsOf(hand.value).map((leg, i) => ({
+        text: legText(hand.value!, leg),
+        count: i === hand.value!.leg ? legCount(hand.value!, leg) : '',
+        done: i < hand.value!.leg,
+        now: i === hand.value!.leg,
+      }))
+    : [],
+);
+const step = computed(() => hand.value && nextLeg(hand.value, record.value, props.ship));
+const deciding = computed(() => !!hand.value && turning(hand.value) && hand.value.end === null);
+/** The last port, once the end is chosen. */
+const last = computed(() => {
+  const now = hand.value;
+  if (!now || now.end === null) return;
+  const port = portOf(now, now.end);
+  return { here: props.port?.id === port, name: townName(port), pay: silver(payFor(now, now.end, record.value)) };
+});
+const ends = computed(() =>
+  hand.value
+    ? ([0, 1] as const).map((end) => ({
+        end,
+        ...work.value!.ends[end]!,
+        ...outcome(hand.value!, end, record.value),
+      }))
+    : [],
+);
+
+const patronOf = (offer: Offer) => patronById.get(workById.get(offer.work)!.patron)!;
+/** How a patron greets a captain they know. */
+function greeting(offer: Offer) {
+  const patron = patronOf(offer);
+  const regard = record.value.regard[patron.id] ?? 0;
+  return regard > 0 ? patron.friend : regard < 0 ? patron.crossed : '';
+}
+const papers = computed(() =>
+  props.port && board.value?.port === props.port.id
+    ? board.value.offers.map((offer) => ({
+        offer,
+        work: workById.get(offer.work)!,
+        patron: patronOf(offer),
+        greeting: greeting(offer),
+        terms: terms(offer, record.value),
+        taken: !!record.value.taken[offer.key],
+        inHand: hand.value?.key === offer.key,
+      }))
+    : [],
+);
+const novice = computed(() => !Object.keys(record.value.xp).length);
+/** New papers go up a little at a time: when the ones here come down. */
+const fresh = computed(() => {
+  const until = papers.value[0]?.offer.until;
+  if (!until) return '';
+  const minutes = Math.max(1, Math.round((until - props.ship.utcMs) / 60_000));
+  return minutes < 90 ? minutes + ' min' : Math.round(minutes / 60) + ' h';
+});
+const nearest = computed(() => {
+  if (props.port && props.port.rank <= boardRank) return;
+  return towns
+    .filter((t) => t.rank <= boardRank)
+    .map((t) => ({ name: t.name, at: t.approach, range: distance(t.pos, props.ship.pos) }))
+    .sort((a, b) => a.range - b.range)[0];
+});
+
+const choosing = computed(() => unchosen(record.value).length > 0);
+/** Callings with a trait to choose first, then the ones the captain knows best. */
+const growth = computed(() => {
+  const open = new Set(unchosen(record.value).map((u) => u.calling));
+  return callings
+    .map((c) => ({
+      ...c,
+      ...growthOf(record.value, c.id),
+      name: callingName(c.id),
+      motto: paths.find((p) => p.id === c.id)!.motto,
+      choosing: open.has(c.id),
+      pairs: c.traits.map((pair, i) => ({
+        open: levelOf(record.value, c.id) > i,
+        at: c.titles[i]!,
+        traits: pair.map((id) => {
+          const trait = traitById.get(id)!;
+          return { ...trait, idle: idle(trait), held: record.value.traits.includes(id) };
+        }),
+      })),
+    }))
+    .sort((a, b) => Number(b.choosing) - Number(a.choosing) || b.xp - a.xp);
+});
+/** Why a trait does nothing on this voyage. */
+function idle(trait: { shared?: true; bit?: number }) {
+  if (trait.shared && props.solo) return 'Only of use on the shared sea.';
+  return trait.bit !== undefined && props.sharedGuest
+    ? 'No help to a guest: the shared sea sails your ship itself.'
+    : '';
+}
+/** The traits carried after a tap on this one: put aside, or taken in the place of the other of its pair. */
+function after(id: string, pair: readonly { id: string }[]) {
+  const held = record.value.traits;
+  return held.includes(id) ? held.filter((t) => t !== id) : [...held.filter((t) => !pair.some((p) => p.id === t)), id];
+}
+
+const leaving = ref(false);
+const top = useTemplateRef<HTMLElement>('top');
+const uid = useId();
+/** The button that gave the order is gone after it: the keyboard goes on from the paper in hand. */
+async function order(request: CallingOrder) {
+  leaving.value = false;
+  if (!(await props.callings.order(request))) return;
+  if (request.action === 'carry') return;
+  await nextTick();
+  top.value?.focus({ preventScroll: true });
+  top.value?.scrollIntoView({ block: 'nearest' });
+}
+onMounted(() => void props.callings.fetchCallings());
+</script>
+
+<template>
+  <p v-if="failure" role="alert" class="note bad">
+    {{ failure }} <button v-if="!loaded" type="button" @click="callings.fetchCallings">Try again</button>
+  </p>
+  <p v-if="!loaded" class="note" role="status">Asking on the quay…</p>
+  <template v-else>
+    <section
+      v-if="hand && work && step"
+      ref="top"
+      class="sheet hand"
+      tabindex="-1"
+      aria-label="Commission in hand"
+      data-testid="commission"
+      :data-work="hand.work"
+    >
+      <div class="head">
+        <PatronFace :id="work.patron" class="face" />
+        <div>
+          <p class="kicker">In hand · {{ spanOf(hand.span).name }}</p>
+          <h3>{{ workTitle(hand) }}</h3>
+          <small>{{ patronOf(hand).name }} · {{ patronOf(hand).post }}</small>
+        </div>
+      </div>
+      <p v-if="!deciding" class="tale">{{ say(work.brief, hand) }}</p>
+      <ol class="legs">
+        <li v-for="(leg, i) in legs" :key="i" :class="{ done: leg.done }" :aria-current="leg.now ? 'step' : undefined">
+          <span class="tick" aria-hidden="true"
+            ><svg v-if="leg.done" viewBox="0 0 24 24"><path d="m6 12.500 4 4L18.500 8" /></svg
+          ></span>
+          <span
+            >{{ leg.text }}<b v-if="leg.count"> · {{ leg.count }}</b
+            ><span v-if="leg.done" class="said"> Done</span></span
+          >
+        </li>
+        <li :aria-current="deciding || last ? 'step' : undefined">
+          <span class="tick" aria-hidden="true"></span>
+          <span>{{ last ? 'Hand it over in ' + last.name : 'Choose how it ends, and be paid' }}</span>
+        </li>
+      </ol>
+
+      <div v-if="deciding" class="turn" role="group" :aria-labelledby="uid + 'turn'">
+        <p :id="uid + 'turn'" class="tale">{{ say(work.turn, hand) }}</p>
+        <div class="ends">
+          <article v-for="e in ends" :key="e.end">
+            <h4>{{ say(e.name, hand) }}</h4>
+            <p>{{ say(e.stake, hand) }}</p>
+            <p class="pay">
+              <b>{{ e.pay }}</b> silver <small>{{ e.where }}</small>
+            </p>
+            <ul>
+              <li v-for="l in e.lines" :key="l.text" :class="l.good ? 'good' : 'ill'">{{ l.text }}</li>
+            </ul>
+            <button
+              type="button"
+              class="gold"
+              :disabled="sending"
+              :data-end="e.end"
+              @click="order({ action: 'choose', end: e.end })"
+            >
+              Choose this
+            </button>
+          </article>
+        </div>
+        <small>There is no hurry, and no way back once you have chosen.</small>
+      </div>
+      <p v-else-if="last?.here" class="step">They are waiting for you here.</p>
+      <p v-else class="step">{{ step.text }}</p>
+
+      <div class="acts">
+        <button
+          v-if="last?.here"
+          type="button"
+          class="gold"
+          data-testid="hand-over"
+          :disabled="sending"
+          @click="order({ action: 'finish' })"
+        >
+          Hand it over · {{ last.pay }} silver
+        </button>
+        <button v-else-if="step.place" type="button" class="gold" @click="emit('course', step.place.at)">
+          Set course · {{ step.place.name }}, {{ portRange(step.place.range) }}
+        </button>
+        <button v-if="!callings.tracked.value" type="button" @click="callings.track(true)">Show on the tracker</button>
+        <template v-if="leaving">
+          <span>It costs no silver. What is done so far is lost.</span>
+          <button type="button" :disabled="sending" @click="order({ action: 'drop' })">Yes, give it up</button>
+          <button type="button" @click="leaving = false">Keep it</button>
+        </template>
+        <button v-else type="button" class="quiet" @click="leaving = true">Give it up</button>
+      </div>
+    </section>
+
+    <template v-if="papers.length">
+      <h4 :class="{ first: !hand }">On the board in {{ port!.name }}</h4>
+      <p v-if="novice && !hand" class="lead">
+        Somebody always needs something done. Take one paper, and it leads you there and pays at the end. There is no
+        deadline.
+      </p>
+      <ul class="board" data-testid="board">
+        <li
+          v-for="p in papers"
+          :key="p.offer.key"
+          class="sheet paper"
+          :class="{ gone: p.taken || p.inHand }"
+          :data-span="p.offer.span"
+          :data-work="p.offer.work"
+        >
+          <span class="pin" aria-hidden="true"></span>
+          <p class="kicker">
+            {{ spanOf(p.offer.span).name }} <span>{{ p.terms.way }}</span>
+          </p>
+          <div class="head">
+            <PatronFace :id="p.patron.id" class="face" />
+            <div>
+              <h5>{{ workTitle(p.offer) }}</h5>
+              <small>{{ p.patron.name }} · {{ p.patron.post }}</small>
+            </div>
+          </div>
+          <p v-if="p.greeting" class="tale">“{{ p.greeting }}”</p>
+          <p>{{ say(p.work.ask, p.offer) }}</p>
+          <p v-if="p.offer.good" class="bring">{{ bring(p.offer) }}</p>
+          <div class="worth">
+            <span
+              ><b>{{ p.terms.pay }}</b> silver</span
+            >
+            <small>+{{ p.terms.xp }} experience as {{ callingName(p.work.calling).toLowerCase() }}</small>
+          </div>
+          <p v-if="p.taken" class="mark">Done. Well sailed.</p>
+          <p v-else-if="p.inHand" class="mark">In your hand</p>
+          <button
+            v-else
+            type="button"
+            :class="{ gold: !hand }"
+            :disabled="!!hand || sending"
+            :aria-label="'Take this: ' + workTitle(p.offer)"
+            :data-take="p.offer.span"
+            @click="order({ action: 'take', offer: p.offer.key })"
+          >
+            {{ hand ? 'One at a time' : 'Take this' }}
+          </button>
+        </li>
+      </ul>
+      <p v-if="fresh" class="aside">New papers go up in {{ fresh }}. The one in your hand stays yours.</p>
+    </template>
+    <p v-else-if="port && port.rank <= boardRank && !failure" class="note" role="status">
+      {{ board?.port === port.id ? 'Nothing on the board here today.' : 'Reading the board…' }}
+    </p>
+    <div v-else-if="nearest" class="away">
+      <p class="motto">
+        {{
+          port
+            ? port.name + ' is too small for a board. Bigger ports have one on the quay.'
+            : 'Papers hang on a board in every bigger port. Dock there and read them.'
+        }}
+      </p>
+      <button type="button" :class="{ gold: !hand }" @click="emit('course', nearest.at)">
+        Set course · {{ nearest.name }}, {{ portRange(nearest.range) }}
+      </button>
+    </div>
+
+    <h4>What you have become</h4>
+    <p class="aside">
+      Commissions teach a calling. A calling teaches traits, and a captain carries {{ mostCarried }} at most:
+      <b>{{ record.traits.length }} of {{ mostCarried }} carried.</b>
+      <template v-if="record.traits.length || choosing">
+        {{ port ? 'Change them here on the quay as often as you like.' : 'Change them in any port.' }}</template
+      >
+    </p>
+    <ul class="callings">
+      <li v-for="c in growth" :key="c.id" :class="{ choosing: c.choosing }" :data-calling="c.id">
+        <PathPennant :path="c.id" :level="c.level" :of="c.titles.length" class="flagged" />
+        <div class="who">
+          <strong>{{ c.title ?? c.name }}</strong>
+          <small v-if="c.next">{{ c.xp }} of {{ c.next }} experience to {{ c.nextTitle }}</small>
+          <small v-else>{{ c.xp }} experience. Nobody has gone further.</small>
+          <span class="bar thin" aria-hidden="true"><span :style="{ width: c.share * 100 + '%' }"></span></span>
+        </div>
+        <div class="pairs">
+          <div v-for="(pair, i) in c.pairs" :key="i" class="pair" role="group" :aria-label="'Traits of a ' + pair.at">
+            <template v-if="pair.open">
+              <button
+                v-for="t in pair.traits"
+                :key="t.id"
+                type="button"
+                class="trait"
+                :aria-pressed="t.held"
+                :data-trait="t.id"
+                :disabled="!port || sending || !mayCarry(record, after(t.id, pair.traits))"
+                @click="order({ action: 'carry', traits: after(t.id, pair.traits) })"
+              >
+                <b>{{ t.name }}</b> <span>{{ t.text }}</span> <small v-if="t.idle">{{ t.idle }}</small>
+                <small v-if="t.held" class="held">Carried</small>
+              </button>
+            </template>
+            <p v-else class="shut">
+              <b>As {{ pair.at }}:</b> {{ pair.traits[0]!.name }} or {{ pair.traits[1]!.name }}
+            </p>
+          </div>
+        </div>
+      </li>
+    </ul>
+  </template>
+</template>
+
+<style scoped src="../captainLog/book.css"></style>
+<style scoped>
+h4.first {
+  margin-top: 0.2em;
+}
+h5 {
+  margin: 0;
+  color: #5f2413;
+  font: 600 1.18em/1.2 var(--serif);
+}
+ul,
+ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bad {
+  color: var(--wax);
+  font-weight: 700;
+}
+.kicker {
+  color: var(--soft);
+  font-size: 0.8em;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.tale,
+.lead {
+  font: italic 1.06em/1.45 var(--serif);
+}
+.lead {
+  max-width: 40em;
+  margin-bottom: 0.9em;
+}
+.aside {
+  margin: 0.7em 0;
+  color: var(--soft);
+  font-size: 0.92em;
+}
+.sheet {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 0.6em;
+  padding: 0.9em 1em 1em;
+  background: #fbf2dc;
+  box-shadow: 0 1px 5px #4a2f1277;
+}
+.head {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.8em;
+}
+.face {
+  width: 3.7rem;
+}
+.hand {
+  margin-bottom: 0.4em;
+  padding: 1.1em 1.3em 1.2em;
+  border-left: 4px solid var(--wax);
+}
+.hand .face {
+  width: 5rem;
+}
+.hand h3 {
+  font-size: 1.55em;
+  line-height: 1.15;
+}
+.legs {
+  display: grid;
+  gap: 0.35em;
+}
+.legs li {
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr);
+  align-items: center;
+  gap: 0.6em;
+  color: var(--soft);
+}
+.legs li[aria-current] {
+  color: var(--ink);
+  font-weight: 700;
+}
+.tick {
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  width: 22px;
+  height: 22px;
+  border: 1.5px dashed #7a532099;
+  border-radius: 50%;
+}
+[aria-current] .tick {
+  border: 2px solid var(--wax);
+}
+.done .tick {
+  border: 0;
+  background: radial-gradient(circle at 36% 30%, #6fa36f, #2f6440 58%, #1d4a2c);
+}
+.tick svg {
+  width: 17px;
+  fill: none;
+  stroke: #f4f2dc;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.said {
+  color: #1d5a32;
+  font-weight: 700;
+}
+.step {
+  padding-left: 0.7em;
+  border-left: 3px solid var(--wax);
+}
+.turn {
+  display: grid;
+  gap: 0.8em;
+  padding-top: 0.8em;
+  border-top: 1px solid var(--rule);
+}
+.ends {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  gap: 0.9em;
+}
+.ends article {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5em;
+  padding: 0.8em 0.9em 0.9em;
+  border: 1px solid #7a532080;
+  background: #fffaeb;
+}
+.ends h4 {
+  margin: 0;
+}
+.ends button {
+  min-height: 44px;
+  margin-top: auto;
+}
+.pay b,
+.worth b {
+  color: #5f2413;
+  font: 600 1.35em/1.15 var(--serif);
+}
+.pay small {
+  display: block;
+}
+.good::before,
+.ill::before {
+  display: inline-block;
+  width: 1.2em;
+  font-weight: 700;
+}
+.good::before {
+  content: '+';
+  color: #1d5a32;
+}
+.ill::before {
+  content: '–';
+  color: var(--wax);
+}
+.ends li {
+  padding-left: 1.2em;
+  text-indent: -1.2em;
+}
+.acts,
+.away {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6em;
+}
+.away {
+  display: grid;
+  justify-items: start;
+}
+.quiet {
+  margin-left: auto;
+  border-color: transparent;
+  background: none;
+  color: var(--soft);
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.board {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(14.5rem, 100%), 1fr));
+  gap: 1.1em 0.9em;
+}
+.paper {
+  grid-template-rows: auto auto;
+  padding-top: 1.1em;
+}
+.paper .kicker {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 0.8em;
+}
+.paper .kicker span {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.paper .worth {
+  display: grid;
+  margin-top: auto;
+  padding-top: 0.5em;
+  border-top: 1px dotted var(--rule);
+}
+.paper button {
+  min-height: 44px;
+}
+.pin {
+  position: absolute;
+  top: -5px;
+  left: 50%;
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #f6d58c, #b07c2c 55%, #6b481c);
+  box-shadow: 0 3px 4px #0006;
+}
+.bring {
+  color: #5f2413;
+  font-weight: 700;
+}
+.gone {
+  background: #fbf2dc80;
+}
+.gone > :not(.mark, .pin) {
+  opacity: 0.6;
+}
+.mark {
+  color: #1d5a32;
+  font-weight: 700;
+}
+
+.callings li {
+  display: grid;
+  grid-template-columns: 7rem minmax(9rem, 13rem) minmax(0, 1fr);
+  align-items: start;
+  gap: 0.4em 1em;
+  padding: 0.8em 0.5em;
+  border-top: 1px solid var(--rule);
+}
+.callings li.choosing {
+  background: #ffe9b466;
+  box-shadow: inset 3px 0 #a87632;
+}
+.who {
+  display: grid;
+}
+.who .bar {
+  margin: 0.4em 0 0;
+}
+.pairs {
+  display: grid;
+  gap: 0.5em;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5em;
+}
+.shut {
+  grid-column: 1 / -1;
+  color: var(--soft);
+}
+.trait {
+  display: grid;
+  align-content: start;
+  gap: 0.1em;
+  padding: 0.5em 0.7em;
+  font-weight: 400;
+  text-align: left;
+}
+.trait[aria-pressed='true'] {
+  border-color: #1d5a32;
+  background: linear-gradient(180deg, #f1f3d8, #d5dfb0);
+  box-shadow: inset 0 0 0 1px #1d5a32;
+}
+.trait[aria-pressed='true']:disabled {
+  opacity: 1;
+}
+.held {
+  color: #1d5a32;
+  font-weight: 700;
+}
+@media (max-width: 760px) {
+  .hand {
+    padding: 0.9em 0.9em 1em;
+  }
+  .hand .face {
+    width: 4.2rem;
+  }
+  .hand h3 {
+    font-size: 1.35em;
+  }
+  .acts > button,
+  .away button,
+  .trait {
+    min-height: 44px;
+  }
+  .acts > .gold {
+    flex: 1 1 100%;
+  }
+  .callings li {
+    grid-template-columns: 5.6rem minmax(0, 1fr);
+  }
+  .pairs {
+    grid-column: 1 / -1;
+  }
+}
+</style>

@@ -49,7 +49,7 @@ export function offersAt(
       for (let c = 0; c < callings.length; c++) {
         const { id: calling } = callings[(first + 2 * i + c) % callings.length]!;
         if (papers.some((p) => workById.get(p.work)!.calling === calling)) continue;
-        const own = works.filter((w) => w.calling === calling);
+        const own = works.filter((w) => w.calling === calling && w.legs.length <= slot.legs);
         const turn = draw(salt + '/work', own.length);
         for (let w = 0; w < own.length; w++) {
           const work = own[(turn + w) % own.length]!;

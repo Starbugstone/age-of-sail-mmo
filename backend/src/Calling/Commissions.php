@@ -79,7 +79,7 @@ final class Commissions
      */
     private function decide(CaptainState $state, string $port, \DateTimeImmutable $now, CommandKey $key, array $order): array
     {
-        $receipt = ['settlementId' => '' === $port ? null : $port, 'action' => $order['action']];
+        $receipt = ['settlementId' => '' === $port ? null : $port, 'action' => $order['action'], 'purseMinor' => $state->purseMinor];
         if ('carry' === $order['action']) {
             if (!$this->rules->mayCarry($state->calling, $order['traits'])) {
                 throw self::refused('Those traits cannot be carried together.');

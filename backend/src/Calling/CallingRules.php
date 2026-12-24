@@ -17,7 +17,7 @@ use App\World\SharedData;
  * @phpstan-type End array{to:'home'|'there'|'near',name:string,stake:string,pay:int,friend?:string,crosses?:string,calling?:string,done:string}
  * @phpstan-type Work array{id:string,calling:string,patron:string,there:'port'|'sight',legs:list<string>,ends:array{End,End}}
  * @phpstan-type Calling array{id:string,titles:list<string>,traits:list<array{string,string}>}
- * @phpstan-type Span array{id:string,km:array{int,int},rank:int,xp:int,units:array<string,int>}
+ * @phpstan-type Span array{id:string,km:array{int,int},rank:int,legs:int,xp:int,units:array<string,int>}
  * @phpstan-type Rates array{baseMinor:int,perKmMinor:int,capMinor:int,regardPercent:int}
  */
 final class CallingRules

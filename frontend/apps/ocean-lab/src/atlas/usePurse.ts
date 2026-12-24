@@ -13,14 +13,14 @@ type Money = {
   board?: { purse?: unknown } | null;
 };
 /** Orders that can move silver. The guns' own orders (kraken, duel) never do. */
-const paid = /^(markets\/|outposts\/|bank\/|captain\/company|market-notes|movement\/factions)/;
+const paid = /^(markets\/|outposts\/|bank\/|captain\/(company|calling)|market-notes|movement\/factions)/;
 
 /** The purse in a reply the game asked for anyway: a market or outpost board, the hold, the bank or a toll. */
 export function purseIn(path: string, reply: unknown) {
   const body = (reply && typeof reply === 'object' ? reply : {}) as Money;
   if (path === 'captain/inventory') return amount(body.purse);
   if (path === 'bank' || path === 'movement/factions/toll') return amount(body.purseMinor);
-  if (path === 'captain/company') return amount(body.receipt?.purseMinor);
+  if (path === 'captain/company' || path === 'captain/calling') return amount(body.receipt?.purseMinor);
   return /^(markets|outposts)\//.test(path) ? amount(body.board?.purse) : undefined;
 }
 

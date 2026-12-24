@@ -1,0 +1,215 @@
+import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
+import type { Moment } from '../captainLog/moments';
+import { readNews } from '../captainLog/serverLog';
+import type { Town } from '../chart';
+import { towns } from '../directory';
+import { soloTill } from '../markets';
+import { newCommandId, OrderRefused, read } from '../marketRequest';
+import type { Outpost } from '../outposts';
+import type { Reading } from '../sailing';
+import type { SoloStore } from '../soloStore';
+import { soloCallingKey } from '../company/traits';
+import { silver } from '../tradeDesk';
+import { wantedDeeds, workTitle } from './callingGuide';
+import {
+  badgeOf,
+  boardRank,
+  emptyRecord,
+  noTask,
+  payFor,
+  portOf,
+  readBadge,
+  turning,
+  unchosen,
+  workById,
+  type CallingRecord,
+  type Offer,
+  type TaskState,
+} from './callingRules';
+import { callingMoments } from './callingMoments';
+import { onCalling, readSoloCalling } from './soloCalling';
+import { soloCallingOrder, type CallingOrder } from './soloOrders';
+
+/** `calling` in the answer to an action, or `GET /api/v1/captain/calling` (docs/api.md#commissions). */
+export interface CallingNews {
+  readonly record?: CallingRecord;
+  readonly task?: TaskState;
+}
+const RETRY_MS = 20_000;
+/** The paper this browser took off the tracker, so that a goal can stand there. */
+const asideKey = 'maestrale.captain.calling.aside.v1';
+const ranks = new Map(towns.map((t) => [t.id, t.rank]));
+
+/**
+ * Commissions and callings on this page (docs/commissions.md). Solo and as a guest the same rules
+ * keep them beside the purse. Online the server decides: this reads once, reads again when a board
+ * is opened, and follows the answers that change something. It never reports progress.
+ */
+export function useCallings(o: {
+  online: boolean;
+  store: SoloStore;
+  /** This browser's own storage, for what the tracker shows. */
+  settings: SoloStore;
+  ship: Ref<Reading | undefined>;
+  docked: Ref<Town | Outpost | undefined>;
+  tell: (news: readonly Moment[]) => void;
+}) {
+  const own = o.online ? { record: emptyRecord, task: noTask } : readSoloCalling(o.store);
+  const record = shallowRef(own.record);
+  const task = shallowRef(own.task);
+  const loaded = ref(!o.online);
+  const failure = ref('');
+  const sending = ref(false);
+  const aside = ref(o.settings.getItem(asideKey));
+  /** The papers of one port, and until when they hang there. */
+  const board = shallowRef<{ readonly port: string; readonly offers: readonly Offer[] }>();
+  let retry: { key: string; id: string } | undefined;
+  let reading = false;
+  let readAt = 0;
+
+  const port = computed(() => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value : undefined));
+  const now = () => o.ship.value?.utcMs ?? Date.now();
+
+  function follow(next: CallingNews) {
+    const last = { record: record.value, task: task.value };
+    // A slow answer must not undo what a later one said.
+    if (next.record && (!loaded.value || next.record.rev > last.record.rev)) record.value = next.record;
+    if (next.task && (!loaded.value || next.task.rev > last.task.rev))
+      // A work this page is too old to know is left alone until it reloads.
+      task.value = next.task.now && !workById.has(next.task.now.work) ? { ...next.task, now: null } : next.task;
+    if (loaded.value) o.tell(callingMoments(last, { record: record.value, task: task.value }));
+  }
+  async function solve(at: Town): Promise<readonly Offer[]> {
+    const [{ offersAt }, { default: sea }] = await Promise.all([
+      import('./boards'),
+      import('@shared/data/captain/callings/seaways.json'),
+    ]);
+    return offersAt(sea, (id) => ranks.get(id) ?? 0, null, at, now());
+  }
+  /** What the server or the solo save has now, with the papers of the port she lies in. */
+  async function fetchCallings() {
+    if (reading) return;
+    reading = true;
+    readAt = Date.now();
+    const at = port.value;
+    try {
+      if (o.online) {
+        const { calling } = await read<{ calling: (Required<CallingNews> & { board: Offer[] }) | null }>(
+          'captain/calling' + (at ? '?port=' + encodeURIComponent(at.id) : ''),
+        );
+        follow(calling ?? { record: emptyRecord, task: noTask });
+        loaded.value = true;
+        if (at) board.value = { port: at.id, offers: calling?.board ?? [] };
+      } else if (at) board.value = { port: at.id, offers: await solve(at) };
+      failure.value = '';
+    } catch (e) {
+      failure.value = e instanceof Error ? e.message : 'The board is out of reach.';
+    } finally {
+      reading = false;
+    }
+  }
+  /** Answers whether it was done. */
+  async function order(request: CallingOrder): Promise<boolean> {
+    if (sending.value) return false;
+    failure.value = '';
+    sending.value = true;
+    try {
+      if (o.online) {
+        const key = JSON.stringify(request);
+        // The same order after a lost answer is the same command: it is carried out once.
+        if (retry?.key !== key) retry = { key, id: newCommandId() };
+        const epoch = o.ship.value?.epoch;
+        if (!epoch) throw Error('Waiting for the shared sea.');
+        await read('captain/calling', { ...request, commandId: retry.id, epoch });
+      } else {
+        const papers = board.value?.port === port.value?.id ? board.value?.offers : undefined;
+        soloCallingOrder(o.store, port.value?.id, papers ?? [], request, () => soloTill(o.store), now());
+      }
+      retry = undefined;
+      return true;
+    } catch (e) {
+      const refused = e instanceof OrderRefused;
+      if (refused) retry = undefined;
+      // Another tab may have moved the commission on: show what is true now, and why this was refused.
+      if (refused) await fetchCallings();
+      failure.value = e instanceof Error ? e.message : 'No answer. Try again.';
+      return false;
+    } finally {
+      sending.value = false;
+    }
+  }
+
+  /** What there is to do on this quay, most pressing first. */
+  const quay = computed(() => {
+    const at = port.value;
+    const { now: hand } = task.value;
+    if (!at || !loaded.value) return;
+    if (hand && turning(hand)) {
+      if (hand.end === null)
+        return { kind: 'decide', title: 'Choose how it ends', line: workTitle(hand), act: 'Decide' } as const;
+      const pay = silver(payFor(hand, hand.end, record.value)) + ' silver';
+      if (portOf(hand, hand.end) === at.id)
+        return { kind: 'over', title: workTitle(hand), line: pay + ' waits here', act: 'Hand it over' } as const;
+    }
+    if (unchosen(record.value).length)
+      return {
+        kind: 'trait',
+        title: 'A trait to choose',
+        line: 'Your calling has taught you something',
+        act: 'Choose',
+      } as const;
+    if (hand || at.rank > boardRank) return;
+    return { kind: 'board', title: 'Work on the board', line: 'Captains wanted, silver paid', act: 'Read it' } as const;
+  });
+
+  watch(o.ship, (ship) => {
+    if (ship?.ready && !loaded.value && Date.now() - readAt > RETRY_MS) void fetchCallings();
+  });
+  const stop = onCalling((store, saved) => {
+    if (!o.online && store === o.store) follow(saved);
+  });
+  // The same solo voyage in another tab.
+  const saved = (e: StorageEvent) => {
+    if (e.key === soloCallingKey) ({ record: record.value, task: task.value } = readSoloCalling(o.store));
+  };
+  if (o.online) readNews('calling', (news) => loaded.value && follow(news));
+  else window.addEventListener('storage', saved);
+  onScopeDispose(() => {
+    stop();
+    if (o.online) readNews('calling', undefined);
+    else window.removeEventListener('storage', saved);
+  });
+
+  return {
+    record,
+    task,
+    board,
+    loaded,
+    failure,
+    sending,
+    fetchCallings,
+    order,
+    traits: computed(() => record.value.traits),
+    /** What wants the captain on the commissions page, in a few words. */
+    note: computed(() => {
+      const { now: hand } = task.value;
+      if (hand && turning(hand) && hand.end === null) return 'A decision to make';
+      return unchosen(record.value).length ? 'A trait to choose' : '';
+    }),
+    quay,
+    /** At the helm the board calls only to a captain who has never taken a paper. */
+    quayAtHelm: computed(() =>
+      quay.value?.kind === 'board' && Object.keys(record.value.xp).length ? undefined : quay.value,
+    ),
+    /** What others call this captain, once a calling has given a title. */
+    title: computed(() => readBadge(badgeOf(record.value))?.title),
+    wanted: () => wantedDeeds(task.value.now),
+    /** The commission on the tracker and the chart. A captain may put it aside for a goal. */
+    tracked: computed(() => (task.value.now?.key === aside.value ? null : task.value.now)),
+    track(shown: boolean) {
+      aside.value = shown ? null : (task.value.now?.key ?? null);
+      o.settings.setItem(asideKey, aside.value ?? '');
+    },
+  };
+}
+export type Callings = ReturnType<typeof useCallings>;

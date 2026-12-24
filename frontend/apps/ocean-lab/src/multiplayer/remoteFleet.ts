@@ -25,6 +25,7 @@ import { createBuoyancy } from '@aos/ocean';
 import { HULLS, advanceSweeps, apparentWind, windHeel } from '@aos/sailing-model';
 import { visibleWear } from '@aos/ships';
 import { loadLabShip } from '../modelAssets';
+import { readBadge } from '../atlas/calling/callingRules';
 import { company } from '../atlas/fleet';
 import { turnout } from '../atlas/livery';
 import { turnOut } from '../atlas/story/turnOut';
@@ -59,6 +60,8 @@ export interface RemoteSample {
   readonly gunPairs?: number;
   /** What her captain hung on her (atlas/story/dress.ts). */
   readonly dress?: string | undefined;
+  /** Her captain's calling and level (atlas/calling/callingRules.ts). */
+  readonly calling?: string | undefined;
   readonly damageFraction?: number;
   readonly duel?: { sails: SailPlan; rowing: boolean };
   readonly offlineVoyage?: boolean;
@@ -117,6 +120,8 @@ export interface RemoteFleetOptions {
 }
 
 interface RemoteShip {
+  /** What a calling has made of her captain. */
+  title?: string | undefined;
   dress?: string | undefined;
   readonly actorId: number;
   rowing?: ShipRowing;
@@ -232,6 +237,7 @@ export class RemoteFleet {
       ship.kind = sample.kind;
       ship.patrol = sample.patrol;
       ship.away = sample.away;
+      ship.title = readBadge(sample.calling)?.title;
       ship.pose = undefined;
       const visual = ship.visual;
       const range = Math.hypot(sample.x - ctx.focus.x, sample.z - ctx.focus.z);
@@ -492,13 +498,14 @@ export class RemoteFleet {
   /** Fills the label with the ship's name and tag; measures it only when they change. */
   private prepareLabel(ship: RemoteShip): void {
     const text = nameplateText(ship.kind === 'npc' ? ship.name.replace(/^NPC · /, '') : ship.name);
-    const key = `${ship.kind}:${ship.patrol ?? ''}:${ship.away}:${text}`;
+    const key = `${ship.kind}:${ship.patrol ?? ''}:${ship.away}:${ship.title ?? ''}:${text}`;
     if (ship.labelKey === key) return;
     ship.labelKey = key;
     ship.labelName.textContent = text;
     ship.label.toggleAttribute('data-attacking', ship.patrol === 'escort' || ship.patrol === 'pirate');
-    ship.labelTag.textContent = ship.patrol === 'ally' ? 'ALLY' : ship.patrol === 'escort' ? 'ESCORT' : ship.baseTag;
-    ship.labelTag.hidden = ship.kind === 'captain';
+    ship.labelTag.textContent =
+      ship.patrol === 'ally' ? 'ALLY' : ship.patrol === 'escort' ? 'ESCORT' : (ship.title ?? ship.baseTag);
+    ship.labelTag.hidden = ship.kind === 'captain' && !ship.title;
     ship.labelAway.hidden = !ship.away;
     ship.label.dataset.kind = ship.kind;
     // One layout read per name change, not per frame.

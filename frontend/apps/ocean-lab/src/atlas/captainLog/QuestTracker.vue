@@ -1,21 +1,21 @@
 <script setup lang="ts">
-/** The goal in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
-import { computed, shallowRef, watch } from 'vue';
+/** The goal or commission in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
+import { shallowRef, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { UiIcon } from '@aos/ui';
 import { portRange } from '../portSearch';
-import { nextStep, progress, type Bearings, type Step } from './logGuide';
-import { paths, type Goal, type LogState } from './logRules';
+import type { Bearings, Step } from './logGuide';
+import type { Pursuit } from './pursuit';
 
-const props = defineProps<{ goal: Goal; log: LogState; ship: Bearings; compact?: boolean; ashore?: boolean }>();
+const props = defineProps<{ pursuit: Pursuit; ship: Bearings; compact?: boolean; ashore?: boolean }>();
 const emit = defineEmits<{ open: []; course: [to: Vec2] }>();
-const step = shallowRef<Step>(nextStep(props.goal, props.log, props.ship));
+const step = shallowRef<Step>(props.pursuit.step(props.ship));
 let writtenAt = props.ship.utcMs;
 const write = () => {
   writtenAt = props.ship.utcMs;
-  step.value = nextStep(props.goal, props.log, props.ship);
+  step.value = props.pursuit.step(props.ship);
 };
-watch(() => [props.goal, props.log], write);
+watch(() => props.pursuit, write);
 // Bearings arrive five times a second. The words change far less often.
 watch(
   () => props.ship,
@@ -23,9 +23,6 @@ watch(
     if (ship.utcMs - writtenAt >= 1000) write();
   },
 );
-const done = computed(() => progress(props.log, props.goal).now);
-const path = computed(() => paths.find((p) => p.id === props.goal.path)!.name);
-const count = (value: number) => (props.goal.measure.endsWith('Minor') ? Math.floor(value / 100) : value);
 /** One tap does the next useful thing: a course when there is somewhere to go, else the log. */
 function act() {
   if (step.value.place && !props.ashore) emit('course', step.value.place.at);
@@ -47,10 +44,10 @@ function act() {
     <button
       type="button"
       class="next"
-      :aria-label="goal.title + '. ' + step.text + (step.place && !ashore ? ' Set course.' : '')"
+      :aria-label="pursuit.title + '. ' + step.text + (step.place && !ashore ? ' Set course.' : '')"
       @click="act"
     >
-      <strong>{{ goal.title }}</strong>
+      <strong>{{ pursuit.title }}</strong>
       <span
         ><template v-if="step.place && !ashore">{{ step.place.name }} · {{ portRange(step.place.range) }}</template
         ><template v-else>{{ step.text }}</template></span
@@ -59,14 +56,12 @@ function act() {
   </section>
   <section v-else class="card" aria-label="Current goal" data-testid="quest-tracker">
     <button type="button" class="title" aria-haspopup="dialog" aria-keyshortcuts="L" @click="emit('open')">
-      <small
-        >{{ path }}<template v-if="goal.target > 1"> · {{ count(done) }} of {{ count(goal.target) }}</template></small
-      >
+      <small>{{ pursuit.kicker }}</small>
       <kbd class="m-key" aria-hidden="true">L</kbd>
-      <strong>{{ goal.title }}</strong>
+      <strong>{{ pursuit.title }}</strong>
     </button>
-    <span v-if="goal.target > 1" class="bar" aria-hidden="true"
-      ><span :style="{ width: (done / goal.target) * 100 + '%' }"></span
+    <span v-if="pursuit.share !== undefined" class="bar" aria-hidden="true"
+      ><span :style="{ width: pursuit.share * 100 + '%' }"></span
     ></span>
     <p>{{ step.text }}</p>
     <button v-if="step.place" type="button" class="sail" @click="act">

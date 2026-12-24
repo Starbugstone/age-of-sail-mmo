@@ -41,10 +41,6 @@ export function onCompany(reader: (store: SoloStore, company: Company) => void) 
 }
 function keep(store: SoloStore, company: Company) {
   store.setItem(soloCompanyKey, JSON.stringify({ ...company, traits: undefined }));
-  tellCompany(store, company);
-}
-/** The officers changed, or the captain's own traits did. */
-export function tellCompany(store: SoloStore, company = readSoloCompany(store)) {
   for (const reader of readers) reader(store, company);
 }
 /** What a solo rule just did, for the officers. Online the server reads its own receipts instead. */

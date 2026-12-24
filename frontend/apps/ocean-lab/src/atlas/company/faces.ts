@@ -5,27 +5,28 @@ import type { OfficerId } from './companyRules';
  * (docs/ships-company.md#portraits). Each layer is one path, laid back to front: paper with an ink
  * edge, a light wash, hatching on the shaded side, solid ink, or a plain line.
  */
-type Layer = readonly ['paper' | 'wash' | 'hatch' | 'ink' | 'line', string];
+export type Layer = readonly ['paper' | 'wash' | 'hatch' | 'ink' | 'line', string];
 
 const eye = (x: number, y: number, open = 1) =>
   `M${x - 3.4} ${y + 0.4}Q${x} ${y - 2.6 * open} ${x + 3.4} ${y + 0.4}Q${x} ${y + 1.9 * open} ${x - 3.4} ${y + 0.4}Z`;
 const pupil = (x: number, y: number, r = 1.15) =>
   `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0Z`;
 const lids = (x: number, y: number) => `M${x - 3.8} ${y + 0.2}Q${x} ${y - 3.6} ${x + 3.8} ${y + 0.2}`;
-const eyes = (y: number, look = 0, open = 1): Layer[] => [
+export const eyes = (y: number, look = 0, open = 1): Layer[] => [
   ['paper', eye(33.8, y, open) + eye(46.2, y, open)],
   ['ink', pupil(33.8 + look, y - 0.1) + pupil(46.2 + look, y - 0.1)],
   ['line', lids(33.8, y) + lids(46.2, y)],
 ];
-const long = 'M27 36C27 23 32 17 40 17S53 23 53 36C53 50 47 63 40 63S27 50 27 36Z';
-const square = 'M26 36C26 23 32 17 40 17S54 23 54 36C54 44 53.5 50 51 56L45 63H35L29 56C26.5 50 26 44 26 36Z';
-const round = 'M24.500 38C24.500 24 31 17 40 17S55.500 24 55.500 38C55.500 53 48 62 40 62S24.500 53 24.500 38Z';
-const shade = 'M47 19C52 23 53.500 30 53 37C52.500 49 47 62 40 63C46 56 48.500 47 48.500 37C48.500 29 48.500 23 47 19Z';
-const neck = 'M33 55V72C35 78 45 78 47 72V55Z';
-const throat = 'M33 59C36 65 44 65 47 57V72C45 78 41 78 39 76C41 70 38 64 33 59Z';
-const coat = 'M2 100C3 84 14 76 31 71L40 84 49 71C66 76 77 84 78 100Z';
-const coatShade = 'M49 71C66 76 77 84 78 100H58C60 88 56 78 49 71Z';
-const nose = 'M41 37C41.500 42 43.500 46 44 48.500C42.500 51 39 51 37 49.600';
+export const long = 'M27 36C27 23 32 17 40 17S53 23 53 36C53 50 47 63 40 63S27 50 27 36Z';
+export const square = 'M26 36C26 23 32 17 40 17S54 23 54 36C54 44 53.5 50 51 56L45 63H35L29 56C26.5 50 26 44 26 36Z';
+export const round = 'M24.500 38C24.500 24 31 17 40 17S55.500 24 55.500 38C55.500 53 48 62 40 62S24.500 53 24.500 38Z';
+export const shade =
+  'M47 19C52 23 53.500 30 53 37C52.500 49 47 62 40 63C46 56 48.500 47 48.500 37C48.500 29 48.500 23 47 19Z';
+export const neck = 'M33 55V72C35 78 45 78 47 72V55Z';
+export const throat = 'M33 59C36 65 44 65 47 57V72C45 78 41 78 39 76C41 70 38 64 33 59Z';
+export const coat = 'M2 100C3 84 14 76 31 71L40 84 49 71C66 76 77 84 78 100Z';
+export const coatShade = 'M49 71C66 76 77 84 78 100H58C60 88 56 78 49 71Z';
+export const nose = 'M41 37C41.500 42 43.500 46 44 48.500C42.500 51 39 51 37 49.600';
 
 export const faces: Readonly<Record<OfficerId, readonly Layer[]>> = {
   pilot: [

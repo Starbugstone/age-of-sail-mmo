@@ -149,6 +149,18 @@ h2 {
   height: 3px;
   background: var(--wax);
 }
+.tabs .flag {
+  display: inline-grid;
+  place-items: center;
+  width: 1.25em;
+  height: 1.25em;
+  margin-left: 0.3em;
+  border-radius: 50%;
+  background: var(--wax);
+  color: #f8d9c8;
+  font: 700 0.75em/1 var(--m-sans, system-ui, sans-serif);
+  vertical-align: 0.15em;
+}
 .leaf {
   overflow: auto;
   overscroll-behavior: contain;
@@ -428,7 +440,7 @@ details .cards {
     flex: auto;
     min-height: 44px;
     padding-inline: 0.15em;
-    /* Six pages in the width of a phone. */
+    /* Seven pages in the width of a phone. */
     font-size: clamp(12.5px, 3.4vw, 17px);
   }
   .tabs button[aria-selected='true']::after {

@@ -244,7 +244,16 @@ describe('the page', () => {
     const docked = shallowRef<typeof venice | undefined>(venice);
     const log = shallowRef<LogState>(readSoloLog(store));
     const page = scope.run(() =>
-      useCompany({ online, store, ship, docked, log, logLoaded: ref(true), tell: (news) => told.push(...news) }),
+      useCompany({
+        online,
+        store,
+        ship,
+        docked,
+        log,
+        logLoaded: ref(true),
+        tell: (news) => told.push(...news),
+        traits: ref([]),
+      }),
     )!;
     return { ...page, told, ship, docked, log, store };
   }

@@ -1,3 +1,4 @@
+import type { CallingNews } from '../calling/useCallings';
 import type { Company } from '../company/companyRules';
 import type { SoloStore } from '../soloStore';
 import type { CrisisNews } from '../crisis/crisisRules';
@@ -66,18 +67,20 @@ interface Carried {
   log: LogNews;
   story: StoryNews;
   company: Company;
+  calling: CallingNews;
   crisis: CrisisNews;
 }
 const readers: { [K in keyof Carried]?: ((news: Carried[K]) => void) | undefined } = {};
 export function readNews<K extends keyof Carried>(part: K, next: (typeof readers)[K]) {
   readers[part] = next;
 }
-/** Every answer of the game's server passes here: an action that changed the log, the stories, the officers or the town crisis says how. */
+/** Every answer of the game's server passes here: an action that changed the log, the stories, the officers, a commission or the town crisis says how. */
 export function passNews(reply: unknown) {
   if (!reply || typeof reply !== 'object') return;
-  const { log, story, company, crisis } = reply as Partial<Carried>;
+  const { log, story, company, calling, crisis } = reply as Partial<Carried>;
   if (log) readers.log?.(log);
   if (story) readers.story?.(story);
   if (company) readers.company?.(company);
+  if (calling) readers.calling?.(calling);
   if (crisis) readers.crisis?.(crisis);
 }
