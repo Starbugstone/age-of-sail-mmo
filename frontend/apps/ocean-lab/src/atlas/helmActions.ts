@@ -67,7 +67,7 @@ export function helmActions(
       disabled: state.docking,
     });
   }
-  if (state.lostCourse && !state.docking && !actions.length)
+  if (state.lostCourse && !state.docking)
     actions.push({ kind: 'course', label: 'Back to course · ' + state.lostCourse, disabled: false });
   return actions;
 }

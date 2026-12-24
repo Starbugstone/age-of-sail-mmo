@@ -40,12 +40,12 @@ describe('helmActions', () => {
     ]);
   });
 
-  it('offers a dropped course only when nothing here comes first', () => {
+  it('offers a dropped course after what can be done here', () => {
     const state = { docked: false, docking: false, lostCourse: 'Zadar' };
     expect(helmActions(reading({ range: 4000 }), state)).toEqual([
       { kind: 'course', label: 'Back to course · Zadar', disabled: false },
     ]);
-    expect(helmActions(reading(), state).map((a) => a.kind)).toEqual(['dock', 'market']);
+    expect(helmActions(reading(), state).map((a) => a.kind)).toEqual(['dock', 'market', 'course']);
   });
 
   it('returns no quick actions while already docked', () => {

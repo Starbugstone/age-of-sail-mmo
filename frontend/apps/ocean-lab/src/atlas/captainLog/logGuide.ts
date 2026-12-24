@@ -61,7 +61,7 @@ function nearest<T>(from: Vec2, all: readonly T[], at: (item: T) => Vec2, wanted
   return found && { item: found, range };
 }
 
-function toPort({ pos }: Bearings, verb: string, wanted: (id: string) => boolean, about = ''): Step {
+function toPort({ pos, sails }: Bearings, verb: string, wanted: (id: string) => boolean, about = ''): Step {
   const found = nearest(
     pos,
     ports,
@@ -70,7 +70,10 @@ function toPort({ pos }: Bearings, verb: string, wanted: (id: string) => boolean
   );
   if (!found) return { text: 'No such port is left on the chart.' };
   const { name, approach } = found.item.town;
-  if (found.range < QUAY_RANGE_M) return { text: 'You are off ' + name + '. Furl the sails and dock.' };
+  if (found.range < QUAY_RANGE_M)
+    return {
+      text: 'You are off ' + name + '. ' + (sails === 'furled' ? 'Dock' : 'Furl the sails and dock') + ' here.',
+    };
   return { text: verb + ' ' + name + about + '.', place: { name, at: approach, range: found.range } };
 }
 

@@ -33,7 +33,7 @@ Lacquered wood, brass and ink on aged paper, on every screen. [`theme.css`](../f
 
 At 1180 CSS pixels and below the action bar stands in two columns, and a short window puts the goal beside the small chart. At 960 and below the compass moves up under the captain.
 
-A slip from the log gives its lower edge as `--slip-end`. The harbour master's notice, the banner and the chosen ship stand below that edge while it shows. A new notice at the top of the screen should do the same. On a phone in town the slip hangs below the town's buttons, and in landscape beside the standing plate, so the silver stays in view. The docking news is folded behind **News** there, or behind **News & notes** for a signed-in captain.
+A slip from the log gives its lower edge as `--slip-end`. The harbour master's notice, the banner and the chosen ship stand below that edge while it shows. At sea on a phone held sideways the slip lies between the thumb pods instead, because the gold orders stand at the top. A new notice at the top of the screen should do the same. On a phone in town the slip hangs below the town's buttons, and in landscape beside the standing plate, so the silver stays in view. The docking news is folded behind **News** there, or behind **News & notes** for a signed-in captain.
 
 ## Orders in one tap
 
@@ -41,7 +41,7 @@ The gold buttons above the helm ([`helmActions.ts`](../frontend/apps/ocean-lab/s
 
 - **Dock at …** leads to the town on foot. **Market** beside it docks and opens the market at once, over the ship at her quay, without building the town. Leaving that market returns to the helm.
 - **Stop and dock** appears in reach of a quay while the ship still has way on, sails set or a pilot whose course ends close by. It furls, ships the oars, waits until she is below 1 kn and docks. **Weigh and dock** does the same from the anchor. **Stop and fish** and **Anchor and fish** bring her to rest on a ground and cast.
-- **Back to course · …** stays for 45 seconds after a touch of the helm or a tap on the water dropped a course with more than 1.5 km to run. It takes up the marks still ahead. A course that ended by itself, or was changed on the chart, is not offered. In solo play a page that reloads under way starts with her sails furled and offers the course for ten minutes. The course is kept in the solo store until it ends.
+- **Back to course · …** stays for 45 seconds after a touch of the helm or a tap on the water dropped a course with more than 1.5 km to run. It takes up the marks still ahead, and stands beside the orders of a quay. A course that ended by itself, or was changed on the chart, is not offered. In solo play a page that reloads under way starts with her sails furled and offers the course for ten minutes. The course is kept in the solo store until it ends.
 
 [`useSeaFlow.ts`](../frontend/apps/ocean-lab/src/atlas/useSeaFlow.ts) carries these orders out through the ordinary commands, step by step from the ship's readings, so distance, speed, depth and server refusals are unchanged. Setting sail, rowing or plotting ends a standing order. The anchor is tried once.
 
@@ -105,7 +105,7 @@ Going ashore never goes dark. The sea drifts slowly closer while the town is bui
 
 Local traffic and shoal contacts supply short HUD notices. The [visual response](../frontend/apps/ocean-lab/src/contactMotion.ts) adds damped motion to the render pose only. Reduced motion leaves the notice visible. The client never infers damage, rewards or server outcomes from this effect.
 
-On phones, **Chart** and **Menu** sit beside the current objective. A pennant marks the destination on the water. Use **Menu** for the ship’s ledger, contracts, piracy and help. Tap the compass to expand the sailing details and minimap controls. Closing the menu leaves the course intact.
+On phones, **Chart** and **Menu** sit beside the current objective. A pennant marks the destination on the water, and the helm names it with the time to go. Use **Menu** for the ship’s ledger, contracts, piracy and help. Tap the compass to expand the sailing details and minimap controls. Closing the menu leaves the course intact.
 
 On arrival the HUD puts docking, fishing or rescue actions first. The mark and its clear button remain in **Menu**. During a pursuit on a short portrait screen, swipe the hull readings to see the rest of the report. The countdown and orders stay in place as you scroll.
 

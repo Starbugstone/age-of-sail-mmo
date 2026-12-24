@@ -1519,6 +1519,11 @@ onBeforeUnmount(() => {
               <button @click="game?.cancel()">Cancel</button>
             </div>
           </Teleport>
+          <!-- The course itself is in the phone's menu. -->
+          <p v-if="compact && ship.target && bound" class="bound-for" data-testid="bound-for">
+            {{ ship.paused ? 'Paused, bound for' : ship.following === null ? 'Bound for' : 'Following' }}
+            <strong>{{ bound.name }}</strong> · {{ bound.total || remaining }}
+          </p>
           <div class="readings">
             <span data-testid="hud-speed">{{ ship.speed.toFixed(1) }} kn</span>
             <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>

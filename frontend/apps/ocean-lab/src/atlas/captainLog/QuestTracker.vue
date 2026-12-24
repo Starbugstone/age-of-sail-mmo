@@ -191,6 +191,9 @@ p {
   padding: 4px 16px 4px 10px;
   text-align: left;
 }
+.next > :is(strong, .say) {
+  grid-column: 1;
+}
 .next strong {
   overflow: hidden;
   text-overflow: ellipsis;

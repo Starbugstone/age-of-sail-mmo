@@ -118,6 +118,12 @@
     max-width: calc(100vw - var(--beside) - 10px);
     margin-left: var(--beside);
   }
+  /* At sea the orders stand at the top, so it lies between the two thumb pods. */
+  .sailing.compact:not(:has(.shore, .berth, dialog[open], .atlas)) .slip {
+    inset: auto 0 calc(var(--safe-bottom, 0px) + 10px);
+    max-width: calc(100vw - 410px);
+    margin: 0 auto;
+  }
   /* Beside the compass: Menu holds the right corner. */
   .sailing.compact {
     --standing-left: calc(var(--safe-left) + 84px);

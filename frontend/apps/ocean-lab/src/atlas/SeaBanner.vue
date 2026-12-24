@@ -67,7 +67,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 /* A phone held sideways has notices across its lower half: between the town's name and the buttons. */
 @media (max-height: 480px) and (orientation: landscape) {
   .sea-banner.ashore {
-    top: 54px;
+    top: max(54px, var(--slip-end, 0px) + 8px);
     left: 38%;
     width: min(26rem, 48%);
   }
