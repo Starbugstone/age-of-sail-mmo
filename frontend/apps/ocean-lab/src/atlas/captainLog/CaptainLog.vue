@@ -3,7 +3,7 @@
  * The captain's log (docs/captains-log.md): goals by path, what was seen and where, and the honours
  * held. A book for reading at leisure. The tracker under the small chart carries the next step.
  */
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import type { Town } from '../chart';
 import CommissionsPage from '../calling/CommissionsPage.vue';
@@ -122,7 +122,14 @@ function walk(by: number) {
   tab.value = tabs[(tabs.indexOf(tab.value) + by + tabs.length) % tabs.length]!;
   dialog.value?.querySelector<HTMLElement>('#log-tab-' + tab.value)?.focus();
 }
-onMounted(() => dialog.value?.showModal());
+/** On a phone the row of tabs is wider than the page. */
+const showTab = () =>
+  dialog.value?.querySelector('#log-tab-' + tab.value)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+watch(tab, showTab, { flush: 'post' });
+onMounted(() => {
+  dialog.value?.showModal();
+  showTab();
+});
 </script>
 
 <template>

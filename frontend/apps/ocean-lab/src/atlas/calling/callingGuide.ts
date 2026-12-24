@@ -153,7 +153,7 @@ export function outcome(offer: Offer, end: 0 | 1, record: CallingRecord): Outcom
   const port = townName(portOf(offer, end));
   const last = work.legs.includes('near') ? 'near' : 'there';
   const away = to === last ? 0 : last === 'near' || to === 'near' ? offer.nearKm : offer.km;
-  const lines = [{ good: true, text: `+${spanOf(offer.span).xp} experience as ${callingName(calling).toLowerCase()}` }];
+  const lines = [{ good: true, text: `${spanOf(offer.span).xp} experience as ${callingName(calling).toLowerCase()}` }];
   const regard = (id: string) => record.regard[id] ?? 0;
   const first = (id: string) => patronById.get(id)!.name.replace(/ .*/, '');
   const share = rates.regardPercent + '%';

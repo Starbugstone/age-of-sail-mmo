@@ -14,10 +14,8 @@ const key = 'maestrale.captain.calling.v1';
 const day = Date.parse('2026-06-11T13:30:00Z');
 
 async function dockAt(page: Page, port: string) {
-  await page
-    .getByRole('button', { name: 'Dock at ' + port })
-    .first()
-    .click({ timeout: 60_000 });
+  // By its id: on a phone the goal is a button too, and its name also says where to dock.
+  await page.getByTestId('quick-dock').filter({ hasText: port }).click({ timeout: 60_000 });
   await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 90_000 });
 }
 const silver = async (page: Page) =>
@@ -52,6 +50,7 @@ for (const { name, use } of views)
       await dockAt(page, 'Venice');
       await call.getByRole('button', { name: 'Read it' }).click();
       await expect(book.getByTestId('board').locator('> li')).toHaveCount(3);
+      expect(await book.evaluate((el) => el.scrollWidth - el.clientWidth), 'nothing is cut off at the side').toBe(0);
       const paper = book.locator('[data-span="hop"]');
       await expect(paper).toContainText('Sealed letters for Marghera');
       await expect(paper).toContainText(/\d silver/);

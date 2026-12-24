@@ -118,8 +118,9 @@ h2 {
 }
 
 .page {
+  container-type: inline-size;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
 }
@@ -131,11 +132,14 @@ h2 {
 }
 .tabs button {
   position: relative;
+  padding-inline: 0.42em;
   border: 0;
   border-radius: 0;
   background: none;
   color: var(--soft);
-  font: 600 1.15em var(--serif);
+  /* Seven pages side by side, on a phone held sideways too. */
+  font: 600 clamp(12.5px, 2.3cqi, 1.15em) var(--serif);
+  white-space: nowrap;
 }
 .tabs button[aria-selected='true'] {
   color: #5f2413;
@@ -143,9 +147,9 @@ h2 {
 .tabs button[aria-selected='true']::after {
   content: '';
   position: absolute;
-  right: 0.7em;
+  right: 0.4em;
   bottom: -2px;
-  left: 0.7em;
+  left: 0.4em;
   height: 3px;
   background: var(--wax);
 }
@@ -439,8 +443,8 @@ details .cards {
   .tabs button {
     flex: auto;
     min-height: 44px;
-    padding-inline: 0.15em;
-    /* Seven pages in the width of a phone. */
+    padding-inline: 0.35em;
+    /* The last page is cut off, which says that the row can be pulled. */
     font-size: clamp(12.5px, 3.4vw, 17px);
   }
   .tabs button[aria-selected='true']::after {

@@ -16,7 +16,7 @@ test('a captain hands an errand over in Venice, loses the reply, is paid once an
   const tracker = page.getByTestId('quest-tracker');
   const purse = page.getByTestId('hud-purse').first();
   const ashore = async () => {
-    await page.getByRole('button', { name: 'Dock at Venice' }).first().click({ timeout: 240_000 });
+    await page.getByTestId('quick-dock').filter({ hasText: 'Venice' }).click({ timeout: 240_000 });
     await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 90_000 });
   };
   await page.goto('/?quality=low');

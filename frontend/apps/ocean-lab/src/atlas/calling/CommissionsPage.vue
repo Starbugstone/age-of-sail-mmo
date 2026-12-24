@@ -72,6 +72,11 @@ const legs = computed(() =>
     : [],
 );
 const step = computed(() => hand.value && nextLeg(hand.value, record.value, props.ship));
+/** Where there are fish or crews, or what waits at the end. The other legs say it all in their line. */
+const hint = computed(() => {
+  const now = hand.value;
+  return now && (turning(now) || ['catch', 'hail'].includes(legsOf(now)[now.leg]!)) ? step.value!.text : '';
+});
 const deciding = computed(() => !!hand.value && turning(hand.value) && hand.value.end === null);
 /** The last port, once the end is chosen. */
 const last = computed(() => {
@@ -99,15 +104,16 @@ function greeting(offer: Offer) {
 }
 const papers = computed(() =>
   props.port && board.value?.port === props.port.id
-    ? board.value.offers.map((offer) => ({
-        offer,
-        work: workById.get(offer.work)!,
-        patron: patronOf(offer),
-        greeting: greeting(offer),
-        terms: terms(offer, record.value),
-        taken: !!record.value.taken[offer.key],
-        inHand: hand.value?.key === offer.key,
-      }))
+    ? board.value.offers
+        .filter((offer) => offer.key !== hand.value?.key)
+        .map((offer) => ({
+          offer,
+          work: workById.get(offer.work)!,
+          patron: patronOf(offer),
+          greeting: greeting(offer),
+          terms: terms(offer, record.value),
+          taken: !!record.value.taken[offer.key],
+        }))
     : [],
 );
 const novice = computed(() => !Object.keys(record.value.xp).length);
@@ -163,17 +169,23 @@ function after(id: string, pair: readonly { id: string }[]) {
 
 const leaving = ref(false);
 const top = useTemplateRef<HTMLElement>('top');
+const grown = useTemplateRef<HTMLElement>('grown');
 const uid = useId();
-/** The button that gave the order is gone after it: the keyboard goes on from the paper in hand. */
+/** The button that gave the order is gone after it: the keyboard goes on from the paper in hand, or from the callings. */
 async function order(request: CallingOrder) {
   leaving.value = false;
   if (!(await props.callings.order(request))) return;
   if (request.action === 'carry') return;
   await nextTick();
-  top.value?.focus({ preventScroll: true });
-  top.value?.scrollIntoView({ block: 'nearest' });
+  const next = top.value ?? grown.value;
+  next?.focus({ preventScroll: true });
+  if (top.value || choosing.value) next?.scrollIntoView({ block: top.value ? 'nearest' : 'start' });
 }
-onMounted(() => void props.callings.fetchCallings());
+onMounted(async () => {
+  await props.callings.fetchCallings();
+  await nextTick();
+  if (!hand.value && choosing.value) grown.value?.scrollIntoView({ block: 'start' });
+});
 </script>
 
 <template>
@@ -242,7 +254,7 @@ onMounted(() => void props.callings.fetchCallings());
         <small>There is no hurry, and no way back once you have chosen.</small>
       </div>
       <p v-else-if="last?.here" class="step">They are waiting for you here.</p>
-      <p v-else class="step">{{ step.text }}</p>
+      <p v-else-if="hint" class="step">{{ hint }}</p>
 
       <div class="acts">
         <button
@@ -279,7 +291,7 @@ onMounted(() => void props.callings.fetchCallings());
           v-for="p in papers"
           :key="p.offer.key"
           class="sheet paper"
-          :class="{ gone: p.taken || p.inHand }"
+          :class="{ gone: p.taken }"
           :data-span="p.offer.span"
           :data-work="p.offer.work"
         >
@@ -297,14 +309,13 @@ onMounted(() => void props.callings.fetchCallings());
           <p v-if="p.greeting" class="tale">“{{ p.greeting }}”</p>
           <p>{{ say(p.work.ask, p.offer) }}</p>
           <p v-if="p.offer.good" class="bring">{{ bring(p.offer) }}</p>
-          <div class="worth">
+          <div v-if="!p.taken" class="worth">
             <span
               ><b>{{ p.terms.pay }}</b> silver</span
             >
             <small>+{{ p.terms.xp }} experience as {{ callingName(p.work.calling).toLowerCase() }}</small>
           </div>
           <p v-if="p.taken" class="mark">Done. Well sailed.</p>
-          <p v-else-if="p.inHand" class="mark">In your hand</p>
           <button
             v-else
             type="button"
@@ -336,12 +347,12 @@ onMounted(() => void props.callings.fetchCallings());
       </button>
     </div>
 
-    <h4>What you have become</h4>
+    <h4 ref="grown" tabindex="-1">What you have become</h4>
     <p class="aside">
       Commissions teach a calling. A calling teaches traits, and a captain carries {{ mostCarried }} at most:
       <b>{{ record.traits.length }} of {{ mostCarried }} carried.</b>
       <template v-if="record.traits.length || choosing">
-        {{ port ? 'Change them here on the quay as often as you like.' : 'Change them in any port.' }}</template
+        {{ port ? ' Change them here on the quay as often as you like.' : ' Change them in any port.' }}</template
       >
     </p>
     <ul class="callings">
@@ -442,6 +453,7 @@ ol {
   margin-bottom: 0.4em;
   padding: 1.1em 1.3em 1.2em;
   border-left: 4px solid var(--wax);
+  scroll-margin: 1em;
 }
 .hand .face {
   width: 5rem;
@@ -533,8 +545,6 @@ ol {
 }
 .good::before,
 .ill::before {
-  display: inline-block;
-  width: 1.2em;
   font-weight: 700;
 }
 .good::before {
@@ -546,8 +556,8 @@ ol {
   color: var(--wax);
 }
 .ends li {
-  padding-left: 1.2em;
-  text-indent: -1.2em;
+  display: grid;
+  grid-template-columns: 1.1em minmax(0, 1fr);
 }
 .acts,
 .away {
@@ -573,7 +583,7 @@ button:disabled {
 
 .board {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(14.5rem, 100%), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(13.5rem, 100%), 1fr));
   gap: 1.1em 0.9em;
 }
 .paper {
@@ -626,7 +636,7 @@ button:disabled {
 
 .callings li {
   display: grid;
-  grid-template-columns: 7rem minmax(9rem, 13rem) minmax(0, 1fr);
+  grid-template-columns: 7rem minmax(8rem, 11rem) minmax(0, 1fr);
   align-items: start;
   gap: 0.4em 1em;
   padding: 0.8em 0.5em;

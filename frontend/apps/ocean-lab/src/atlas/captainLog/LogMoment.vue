@@ -11,7 +11,7 @@ const PatronFace = defineAsyncComponent(() => twice(() => import('../calling/Pat
 const kickers: Partial<Record<Moment['kind'], string>> = {
   goal: 'Goal reached',
   title: 'You are now',
-  level: 'You are now',
+  level: 'A new title',
   leg: 'Commission',
 };
 const props = defineProps<{ moment: Moment }>();
