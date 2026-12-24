@@ -97,6 +97,11 @@ describe('the server’s stories', () => {
     expect(applyStory(next, page(5, { base: 4 }))).toBe(next);
     expect(applyStory(next, { version: 5 })).toBe(next);
   });
+  it('keep what the other captains did until an answer says it anew', () => {
+    const known = applyStory(undefined, page(4, { others: [[noon, 6]] }))!;
+    expect(applyStory(known, page(5, { base: 4 }))!.others).toEqual([[noon, 6]]);
+    expect(applyStory(known, { version: 4, others: [[noon, 14]] })).toEqual({ ...known, others: [[noon, 14]] });
+  });
   it('are read again when one went missing', () => {
     const known = applyStory(undefined, page(4))!;
     expect(applyStory(known, page(7, { base: 6 }))).toBeNull();

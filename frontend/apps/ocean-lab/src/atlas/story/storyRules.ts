@@ -122,17 +122,22 @@ export function endOf([encounter, choice, end]: Done): { choice: Choice; end: En
 export function knows(s: StoryState) {
   return new Set(s.done.flatMap((d) => endOf(d)?.end.knows ?? []));
 }
-/** The fleet's opinion moved by stories so far. Bounded, so that no number of tales buys trust. */
-export function standingOf(s: StoryState) {
-  let sum = 0;
-  for (const d of s.done) {
+/** UTC ms and points of choices that weigh on the fleet's standing, oldest first. */
+export type Moves = readonly (readonly [ms: number, points: number])[];
+export const weight = (choice: Choice, end: End) => (choice.pays?.standing ?? 0) + (end.standing ?? 0);
+export const standingAfter = (sum: number, points: number) =>
+  Math.max(-rules.standingCap, Math.min(rules.standingCap, sum + points));
+/**
+ * The fleet's opinion moved by stories so far. Bounded, so that no number of tales buys trust: the choices of
+ * all its captains, in the order they were made, share the one limit.
+ */
+export function standingOf({ done }: Pick<StoryState, 'done'>, others: Moves = []) {
+  const own = done.map((d) => {
     const told = endOf(d);
-    if (told) sum = standingAfter(sum, told.choice, told.end);
-  }
-  return sum;
+    return [d[3], told ? weight(told.choice, told.end) : 0] as const;
+  });
+  return [...own, ...others].sort((a, b) => a[0] - b[0]).reduce((sum, [, points]) => standingAfter(sum, points), 0);
 }
-export const standingAfter = (sum: number, choice: Choice, end: End) =>
-  Math.max(-rules.standingCap, Math.min(rules.standingCap, sum + (choice.pays?.standing ?? 0) + (end.standing ?? 0)));
 
 /** How a port greets the captain since the last thing that was seen there. */
 export function regard(s: StoryState, port: string): Regard | null {

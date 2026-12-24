@@ -90,7 +90,7 @@ export function useStories(o: {
     return situation(o.ship.value);
   }
   const keepSolo = (story: { seed: number; state: ServerStory['state']; dress: string }) => {
-    known.value = { version: 0, state: story.state, dress: story.dress };
+    known.value = { version: 0, state: story.state, dress: story.dress, others: [] };
   };
   async function open() {
     const loaded = await import('./engine');
@@ -254,6 +254,7 @@ export function useStories(o: {
   }
   return {
     state: computed(() => known.value?.state),
+    others: computed(() => known.value?.others ?? []),
     dress: computed(() => known.value?.dress ?? ''),
     worn: computed((): Dress => engine.value?.dressOf(known.value?.dress) ?? {}),
     now: () => clock.value?.now ?? Date.now(),

@@ -134,24 +134,36 @@ final class StoryRules
         return isset($choice['ends'][$done[2]]) ? [$choice, $choice['ends'][$done[2]]] : null;
     }
 
-    /** The fleet's opinion moved by stories so far. Bounded, so that no number of tales buys trust. */
-    public function standing(StoryState $s): int
+    /**
+     * The fleet's opinion moved by stories so far. Bounded, so that no number of tales buys trust: the choices of all
+     * its captains, in the order they were made, share the one limit.
+     */
+    public function standing(StoryState ...$captains): int
     {
         $sum = 0;
         $cap = $this->config['standingCap'];
-        foreach (array_filter(array_map($this->told(...), $s->done)) as [$choice, $end]) {
-            $sum = max(-$cap, min($cap, $sum + ($choice['pays']['standing'] ?? 0) + ($end['standing'] ?? 0)));
+        foreach ($this->moves(...$captains) as [, $points]) {
+            $sum = max(-$cap, min($cap, $sum + $points));
         }
 
         return $sum;
     }
 
-    /** How far a fleet's opinion moves when one captain's stories go from $before to $after and its other captains' stand at $others. */
-    public function fleetChange(int $others, int $before, int $after): int
+    /** @return list<array{int,int}> UTC ms and points of every choice that weighs on the standing, oldest first */
+    public function moves(StoryState ...$captains): array
     {
-        $cap = $this->config['standingCap'];
+        $moves = [];
+        foreach ($captains as $s) {
+            foreach ($s->done as $done) {
+                [$choice, $end] = $this->told($done) ?? [[], []];
+                if (0 !== $points = ($choice['pays']['standing'] ?? 0) + ($end['standing'] ?? 0)) {
+                    $moves[] = [$done[3], $points];
+                }
+            }
+        }
+        usort($moves, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
 
-        return max(-$cap, min($cap, $others + $after)) - max(-$cap, min($cap, $others + $before));
+        return $moves;
     }
 
     /** @return array<string,true> */

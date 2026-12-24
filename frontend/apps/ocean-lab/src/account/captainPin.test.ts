@@ -53,6 +53,7 @@ describe('captainFetch', () => {
     '/api/v1/captain/inventory',
     '/api/v1/captain/pins',
     '/api/v1/captain/pins/0123456789abcdef0123456789abcdef',
+    '/api/v1/market-book',
     `${origin}/api/v1/movement/sync`,
   ])('names the captain on %s', async (path) => {
     const { inner, fetch } = sent();
@@ -63,7 +64,6 @@ describe('captainFetch', () => {
 
   it.each([
     '/api/v1/captains',
-    '/api/v1/market-book',
     '/api/v1/market-notes/extra',
     '/api/v1/captain/guide',
     '/api/v1/captain/lookalike',

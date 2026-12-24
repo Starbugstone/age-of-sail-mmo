@@ -445,8 +445,10 @@ final class MarketTest extends WebCase
             while ($db->isTransactionActive()) {
                 $db->rollBack();
             }
+            foreach (['port_stock', 'market_stock_change', "audit_event WHERE type = 'market.activity'"] as $rows) {
+                $db->executeStatement('DELETE FROM '.$rows);
+            }
             $db->executeStatement('DELETE FROM user_account WHERE id = ?', [$user->getId()]);
-            $db->executeStatement('DELETE FROM port_stock');
         }
     }
 

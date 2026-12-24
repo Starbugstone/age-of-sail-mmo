@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changes, lateness, outlook, promised, undecided } from './outlook';
+import { changes, deeds, lateness, outlook, promised, undecided } from './outlook';
 import { encounterById, encounters, storyRules } from './storyData';
 import { emptyStory, type Done, type StoryState } from './storyRules';
 import { shortOf } from './words';
@@ -52,6 +52,18 @@ describe('what a page says before a choice', () => {
       done: [did('lamps-court', 'silent'), did('fever-quay', 'surgeon')],
     });
     expect(outlook(pick('fever-quay', 'land'), full).gets).not.toContain('Fleet standing +6, towards Merchants');
+  });
+  it('counts the choices of the other captains towards the same limit, before a choice and in the log', () => {
+    const state = at({ done: [did('fever-quay', 'land')] });
+    const others = [[NOW - HOUR, 14]] as const;
+    expect(outlook(pick('fever-quay', 'land'), emptyStory(), others).gets).toContain(
+      'Fleet standing +1, towards Merchants',
+    );
+    expect(deeds(state, others)[0]!.came).toContain('Fleet standing +1, ');
+    expect(deeds(state, [[NOW + HOUR, 14]])[0]!.came).toContain('Fleet standing +6, ');
+    // What came on top of the limit is not kept for later.
+    const above = [...others, [NOW - 1, 14]] as const;
+    expect(outlook(pick('swimmer', 'hide'), emptyStory(), above).gets).toEqual(['Fleet standing −4, towards Pirates']);
   });
   it('hides nothing: every end that does something shows it beforehand', () => {
     for (const e of encounters)

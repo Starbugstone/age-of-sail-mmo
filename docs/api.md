@@ -265,7 +265,7 @@ There is no way to write to it. The answer to any movement, market or outpost or
 
 The rules are in [stories](stories.md). Registered captains only. All of it honours the captain pin and shares one rate limit per user.
 
-- **State** travels as `story: {version, base?, open, threads, seaAt, quayAt, dress, done, finds}` in the answer that changed it, or with the log when `story` is sent. With `base`, `done` and `finds` hold only what is new: apply it when `base` is your version, and read again otherwise. The whole state is `{version}` alone when `M` is current. The seed is never sent.
+- **State** travels as `story: {version, base?, open, threads, seaAt, quayAt, dress, done, finds, others?}` in the answer that changed it, or with the log when `story` is sent. `others` comes with the log only: `[[ms, points]…]`, the choices of the fleet's other captains that moved the standing. With `base`, `done` and `finds` hold only what is new: apply it when `base` is your version, and read again otherwise. The whole state is `{version}` alone when `M` is current. The seed is never sent.
 - **Offers** come with docking and with a movement poll that carries `look: true`. Nothing asks for one.
 - **`choice`** answers `{receipt: {encounter, choice, end, silverMinor, change, "good:<id>"…}}`. `end` is the index of the end that was drawn, `change` the standing moved. The same `commandId` returns the same receipt.
 - **`dress`** is whole: a slot left out goes back to the yard's own. The roster's `dress` is six codes, `"2.3.1.3.2.7"`, and absent on a ship as built.

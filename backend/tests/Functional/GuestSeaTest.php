@@ -483,6 +483,8 @@ final class GuestSeaTest extends WebCase
         self::assertResponseStatusCodeSame(403);
         self::assertSame('guest_signed_in', $this->errorCode());
         self::assertSame($plan, $this->db()->fetchOne('SELECT plan FROM movement_actor WHERE captain_id IS NOT NULL'));
+        $this->client->request('GET', '/api/v1/market-book', server: $guestTab);
+        self::assertSame('guest_signed_in', $this->errorCode(), 'Nor read the captain\'s market book.');
     }
 
     public function testOnlyTheMovementRoutesAdmitAGuest(): void

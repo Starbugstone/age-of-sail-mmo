@@ -57,7 +57,7 @@ One set of pure rules is written twice: [`storyRules.ts`](../frontend/apps/ocean
 - **At sea** the seal lies 700 to 1,000 m ahead in open water. The page opens it within 450 m. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
 - **Promises** wait in the captain's threads. A few expire, and then somebody has something to say about it at the next quay.
 - **Sights** need a ship at rest within 1,500 m of a landmark or 2,500 m of a place of note, or docked there.
-- **Standing** from all stories together stays within ±15 per fleet. The stories of all its captains count towards the one limit.
+- **Standing** from all stories together stays within ±15 per fleet. The choices of all its captains, in the order they were made, count towards the one limit. The server tells a page when the other captains' choices moved it (`others`), so the preview and the log say what a choice really moves.
 
 ### The silver budget
 
@@ -81,10 +81,10 @@ Queries counted from the MariaDB query log on 23 December 2026. Bytes are JSON b
 | --- | --- | --- |
 | Ordinary poll, trade, fishing, repair | 0 added. The roster's existing query reads the ornaments of the ships in it. | 0, and up to 25 for each ship that wears something |
 | Docking, or a poll with `look` | 1 locking read added, and 1 update when the offer changed | 0, or about 240 with an offer |
-| A choice | 9 or 10 locking reads, 4 to 7 writes | about 420 with its receipt |
+| A choice | 10 or 11 locking reads, 1 read of the other captains when it can move the standing, 4 to 7 writes | about 420 with its receipt |
 | Looking at a sight | 5 reads, 1 update | about 180 |
 | Changing an ornament | 3 reads, 1 update | about 150 |
-| Opening the game | 1 read, with the log | 23 when unchanged, 5.7 KB with every story and sight done |
+| Opening the game | 2 reads, with the log | 23 when unchanged, 5.7 KB with every story and sight done |
 | A captain's first opening | 1 insert and 1 read more | |
 
 There is no polling. At sea the page sets `look` on a poll it already sends, once an offer is due and at most every three minutes.

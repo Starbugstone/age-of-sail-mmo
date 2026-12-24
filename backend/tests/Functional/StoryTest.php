@@ -182,20 +182,44 @@ final class StoryTest extends WebCase
         $captain = $this->sailor();
         $this->berth($captain, self::VENICE, false);
         $this->cargo($captain, 'grain', 45);
-        $sister = $this->db()->fetchAssociative('SELECT * FROM captain WHERE id = ?', [$captain]);
-        self::assertIsArray($sister);
-        unset($sister['id']);
-        $this->db()->insert('captain', ['name' => 'Bianca'] + $sister);
-        $this->db()->insert('captain_story', [
-            'captain_id' => (int) $this->db()->lastInsertId(), 'version' => 2, 'seed' => 7, 'progress' => '{}', 'finds' => '{}', 'dress' => '',
-            'done' => json_encode([['fever-quay', 'land', 0, 1, self::SFAX], ['lamps-court', 'silent', 0, 2, self::VENICE]], \JSON_THROW_ON_ERROR),
-        ]);
+        $this->sister($captain, [['fever-quay', 'land', 0, 1, self::SFAX], ['lamps-court', 'silent', 0, 2, self::VENICE]]);
+        $this->client->request('GET', '/api/v1/captain/log?story=0');
+        self::assertSame([[1, 6], [2, 8]], $this->json()['story']['others'], 'The page counts them before a choice.');
         $this->plot($captain, ['threads' => [self::thread('fever-quay', self::SFAX)]]);
         $this->berth($captain, self::SFAX);
         $this->choose('fever-quay', 'land');
         self::assertResponseIsSuccessful();
         self::assertSame(1, $this->json()['receipt']['change'], 'The other captain already earned 14 of the 15.');
         self::assertSame(1, (int) $this->db()->fetchOne('SELECT reputation FROM fleet_standing'));
+    }
+
+    public function testAFleetAtTheLimitStillPaysForABadChoice(): void
+    {
+        $captain = $this->sailor();
+        $this->sister($captain, [['fever-quay', 'surgeon', 0, 1, self::SFAX], ['lamps-court', 'silent', 0, 2, self::VENICE]]);
+        $this->db()->update('captain_story', ['done' => json_encode([['lamps-court', 'speak', 0, 3, self::VENICE]], \JSON_THROW_ON_ERROR)], ['captain_id' => $captain]);
+        $this->plot($captain, ['threads' => [self::thread('house-again', self::SFAX)]]);
+        $this->berth($captain, self::SFAX);
+        $this->choose('house-again', 'list');
+        self::assertResponseIsSuccessful();
+        self::assertSame(-6, $this->json()['receipt']['change'], 'What came on top of the limit is not kept for later.');
+    }
+
+    /**
+     * Another captain of the same account, with these choices made.
+     *
+     * @param list<array{string,string,int,int,string}> $done
+     */
+    private function sister(int $captain, array $done): void
+    {
+        $sister = $this->db()->fetchAssociative('SELECT * FROM captain WHERE id = ?', [$captain]);
+        self::assertIsArray($sister);
+        unset($sister['id']);
+        $this->db()->insert('captain', ['name' => 'Bianca'] + $sister);
+        $this->db()->insert('captain_story', [
+            'captain_id' => (int) $this->db()->lastInsertId(), 'version' => 2, 'seed' => 7, 'progress' => '{}', 'finds' => '{}', 'dress' => '',
+            'done' => json_encode($done, \JSON_THROW_ON_ERROR),
+        ]);
     }
 
     public function testAStoryGivesAGoodTheCaptainNeverHeld(): void

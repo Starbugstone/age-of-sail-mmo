@@ -50,7 +50,7 @@ const options = computed(() => {
   if (!encounter || !state) return [];
   return encounter.choices.map((choice) => ({
     choice,
-    ...outlook(choice, state),
+    ...outlook(choice, state, props.stories.others.value),
     hand: hand(choice, props.company),
     bar: bar(choice),
   }));

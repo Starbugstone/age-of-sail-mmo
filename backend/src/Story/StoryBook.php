@@ -46,6 +46,7 @@ final class StoryBook
             $row = $this->store->find($captainId) ?? throw new \LogicException('The stories were just opened.');
         }
         $this->store->tell($row, $version);
+        $this->store->tellOthers($this->rules->moves(...$this->store->others($captainId)));
     }
 
     /**
@@ -74,13 +75,13 @@ final class StoryBook
             [$ship, $pose, $at] = $this->pilot->storyPosition($captainId, $order['epoch']) ?? throw StoryRefusal::of('story_busy');
             $state = $this->market->commission($this->captains->loadLocked($captain, $captain['name'] ?? ''), $at);
             $row = $this->row($captainId);
-            $before = $this->rules->standing($row['state']);
+            $others = null === $standing ? [] : $this->store->others($captainId);
+            $before = $this->rules->standing($row['state'], ...$others);
             $told = $this->rules->choose($row['state'], $row['seed'], $this->offers->situation($ship, $pose, (int) $at->format('Uv')),
                 ['silverMinor' => $state->purseMinor, 'hold' => $state->hold, 'officers' => array_values(array_filter($state->company->crew, static fn (string $id): bool => Officers::aboard($state->company, $id)))], $order['encounter'], $order['choice']);
             $change = 0;
             if (null !== $standing) {
-                $others = array_sum(array_map(fn (StoryState $s): int => $this->rules->standing($s), $this->store->others($userId, $captainId)));
-                $moved = $this->rules->fleetChange($others, $before, $before + $told['standing']);
+                $moved = $this->rules->standing($row['state'], ...$others) - $before;
                 $reputation = max(-100, min(100, $standing['reputation'] + $moved));
                 $change = $reputation - $standing['reputation'];
                 if (0 !== $change) {

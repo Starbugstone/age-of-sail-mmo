@@ -2,7 +2,7 @@ import { portName } from '../captainLog/moments';
 import { ornamentById } from './dress';
 import { sightName } from './sights';
 import { arcs, encounterById, storyRules as rules, type Choice, type End, type Then } from './storyData';
-import { emptyStory, endOf, standingAfter, standingOf, type StoryState } from './storyRules';
+import { emptyStory, endOf, standingAfter, standingOf, weight, type Moves, type StoryState } from './storyRules';
 import { coins, lots, price, signed, span, standing } from './words';
 
 /**
@@ -44,9 +44,9 @@ function errand(then: Then) {
   return then.task + (rest ? ` ${rest[0]!.toUpperCase()}${rest.slice(1)}.` : '');
 }
 
-function effects(choice: Choice, end: End, state: StoryState): string[] {
+function effects(choice: Choice, end: End, from: number): string[] {
   const { gives, regard, ornament } = end;
-  const moved = standingAfter(standingOf(state), choice, end) - standingOf(state);
+  const moved = standingAfter(from, weight(choice, end)) - from;
   return [
     ...(gives?.silverMinor ? [signed(1, coins(gives.silverMinor))] : []),
     ...lots(gives?.goods ?? {}).map((goods) => signed(1, goods)),
@@ -57,10 +57,12 @@ function effects(choice: Choice, end: End, state: StoryState): string[] {
       : []),
   ];
 }
-export function outlook(choice: Choice, state: StoryState): Outlook {
+/** `others`: the stories of the fleet's other captains, which share the limit on standing. */
+export function outlook(choice: Choice, state: StoryState, others: Moves = []): Outlook {
+  const from = standingOf(state, others);
   const ends = choice.ends.map((end) => ({
     chance: end.share ?? 100,
-    gets: effects(choice, end, state),
+    gets: effects(choice, end, from),
     next: end.then ? [errand(end.then)] : [],
   }));
   const sure = (of: 'gets' | 'next') => ends[0]![of].filter((text) => ends.every((e) => e[of].includes(text)));
@@ -85,7 +87,7 @@ export function outlook(choice: Choice, state: StoryState): Outlook {
 export function lateness({ missed, late }: Then) {
   if (!missed || !late) return '';
   const prices = encounterById.get(missed)!.choices.map((c) => {
-    const moved = (c.pays?.standing ?? 0) + (c.ends[0]!.standing ?? 0);
+    const moved = weight(c, c.ends[0]!);
     return c.pays?.silverMinor ? coins(c.pays.silverMinor) : -moved + ' fleet standing';
   });
   return `If you are late, ${late}. It then costs you ${prices.join(' or ')}.`;
@@ -122,7 +124,7 @@ export function changes(
   end: End,
   port: string,
 ): Change[] {
-  const nominal = (choice.pays?.standing ?? 0) + (end.standing ?? 0);
+  const nominal = weight(choice, end);
   const hours = choice.pays?.hours;
   return [
     ...(told.silverMinor
@@ -140,7 +142,9 @@ export function changes(
       ? [
           {
             what: standing(told.standing),
-            where: 'Beside your silver, at the top of the screen. It counts for all your own captains.',
+            where:
+              'Beside your silver, at the top of the screen. It counts for all your own captains.' +
+              (told.standing === nominal ? '' : ` All stories together move it by ${rules.standingCap} at most.`),
           },
         ]
       : nominal
@@ -164,13 +168,14 @@ export function changes(
 }
 
 /** What was decided, newest first, with what it brought as the story stood then. */
-export const deeds = ({ done }: Pick<StoryState, 'done'>) =>
+export const deeds = ({ done }: Pick<StoryState, 'done'>, others: Moves = []) =>
   done
     .map((row, i) => {
       const { choice, end } = endOf(row)!;
       const { pays, gets } = outlook(
         { ...choice, ends: [{ ...end, share: undefined }] },
         { ...emptyStory(), done: done.slice(0, i) },
+        others.filter(([ms]) => ms < row[3]),
       );
       const came = [...pays.map((p) => 'Paid ' + p), ...gets].join(' · ');
       return { row, encounter: encounterById.get(row[0])!, choice, end, came };
