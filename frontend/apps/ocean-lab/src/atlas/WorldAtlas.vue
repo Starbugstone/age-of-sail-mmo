@@ -1110,8 +1110,10 @@ onBeforeUnmount(() => {
       </template>
       <CrisisMark
         v-if="trouble && crisis"
-        v-bind="trouble"
+        :page="trouble.page"
         :town="trouble.place.name"
+        :x="trouble.x"
+        :y="trouble.y"
         :w="seen.w"
         :h="seen.h"
         :now-ms="crisis.nowMs.value"

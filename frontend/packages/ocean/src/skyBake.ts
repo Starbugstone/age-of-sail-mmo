@@ -252,7 +252,11 @@ export class SkyBake<Job extends CloudScene = CloudScene> {
     this.shadowTarget = this.target('cloud shadows', 256, 256, false);
     this.shadow = this.shadowTarget.texture;
     this.shade = this.wrapper('cloud shadow bake', shadowFragment, ['place', 'cloud'], '');
-    this.restored = this.engine.onContextRestoredObservable.add(() => (this.painted = 0));
+    this.restored = this.engine.onContextRestoredObservable.add(() => {
+      this.painted = 0;
+      // The new context's panoramas are blank: with no job on show the next update paints a whole one.
+      for (const panorama of this.panoramas) panorama.job = undefined;
+    });
     noise ??= loadNoise();
     noise
       .then(({ plates, volume }) => {

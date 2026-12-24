@@ -50,10 +50,6 @@ the ship. On 2026-12-23, with two software-rendered browsers at load 17, the rel
 `"withdrawn"` instead of `"fighting"`. Compare the `movement/leave` and `movement/join` times in
 `docker logs <project>-php-1` before calling that a bug.
 
-On 2026-12-24 `tools/duel/local.sh decline` offered and declined the duel, then failed on its last check: the
-spec counts the `304` of an unchanged `/movement/factions` read as an error. Judge a duel run by its other
-steps until `online-duel.spec.ts` accepts 304.
-
 Two Kraken are always at sea, so **M** shows a mark for each and the sign in the chart's header
 (`.hunt-link`) goes from one to the other, on the shared sea and on a solo voyage.
 

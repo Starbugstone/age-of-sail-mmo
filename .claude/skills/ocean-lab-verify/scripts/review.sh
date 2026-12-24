@@ -15,6 +15,8 @@
 #                                        since changed): nothing is rendered for <base-ref>. The sheets show
 #                                        the commit recorded with those captures.
 #   REVIEW_KEEP_BASE=1                   leave the base worktree and its lab up afterwards
+#   REVIEW_BASE_SUBNET=10.246.62.0/26    the base lab's network subnet when Docker's address pools are
+#                                        full (LAB_SUBNET in lab-up.sh; must differ from this lab's)
 #
 # What it does:
 #   1. BEFORE: a detached worktree of <base-ref> beside this checkout, with its own lab (own Compose
@@ -78,6 +80,8 @@ remove_base() {
   if [ -f "$base_dir/.docker/.env" ]; then
     (cd "$base_dir" && COMPOSE_PROJECT_NAME=$base_project "${base_dc[@]}" --profile lab --profile e2e down --remove-orphans >/dev/null 2>&1) || true
   fi
+  # A network made for REVIEW_BASE_SUBNET outlives a base that failed before `down` could run.
+  [ -z "${REVIEW_BASE_SUBNET:-}" ] || docker network rm "${base_project}_default" >/dev/null 2>&1 || true
   git worktree remove --force "$base_dir" >/dev/null 2>&1 || rm -rf "$base_dir"
   git worktree prune
 }
@@ -135,8 +139,16 @@ if [ "$need_base" = 1 ]; then
   fi
   # Mount points for this checkout's runner and for the captures, created as this user.
   mkdir -p "$base_dir/frontend/e2e/review" "$base_dir/frontend/lab-captures/review"
+  # The base runs its own lab-up.sh, which may predate LAB_SUBNET: create its network here. Labelled
+  # as the project's default network, Compose adopts it and remove_base's `down` deletes it.
+  if [ -n "${REVIEW_BASE_SUBNET:-}" ] && ! docker network inspect "${base_project}_default" >/dev/null 2>&1; then
+    docker network create --subnet "$REVIEW_BASE_SUBNET" \
+      --label com.docker.compose.network=default \
+      --label "com.docker.compose.project=$base_project" \
+      --label "com.docker.compose.version=$(docker compose version --short)" "${base_project}_default" >/dev/null
+  fi
   base_up() {
-    (cd "$base_dir" && env -u LAB_PORT -u LAB_PORT_AUTO COMPOSE_PROJECT_NAME=$base_project \
+    (cd "$base_dir" && env -u LAB_PORT -u LAB_PORT_AUTO -u LAB_SUBNET COMPOSE_PROJECT_NAME=$base_project \
       .claude/skills/ocean-lab-verify/scripts/lab-up.sh)
   }
   # A cold dev server can pre-bundle a dependency again during its first page load, and the health
