@@ -1,12 +1,15 @@
+import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readSoloLog, soloLogKey } from './captainLog/soloLog';
 import { emptyCompany, hire, officerById, type Company } from './company/companyRules';
 import { readSoloCompany, soloCompanyKey, soloDocked, soloOrder } from './company/soloCompany';
 import { findTowns, towns } from './directory';
 import { localStanding, soloSignal } from './factions';
-import { landFish, quote, soloInventory, soloMarket, soloTill, soloTradeKey, type Order } from './markets';
+import { landFish, quote, soloInventory, soloMarket, soloTill, soloTradeKey, type Order, type Saved } from './markets';
 import { outposts } from './outposts';
 import { soloOutpost } from './outpostStores';
+import { savedRefits } from './shipyard';
+import { mendSaves } from './soloMend';
 import { browserStore, type SoloStore } from './soloStore';
 import { readSoloStory, saveSoloStory, soloChoose } from './story/soloStory';
 import { emptyStory } from './story/storyRules';
@@ -165,12 +168,22 @@ it('lets the next order through after a page closed in the middle of a haul', ()
   }
 });
 
-it('reads saves from before the journal unchanged', () => {
-  const items = { ...saves(4321, { wine: 9 }, crew('fisher')), ...tale };
+it('opens a voyage that the release before the journal played and saved, and changes nothing', () => {
+  // Trades, storage, a haul, a refit, an officer, a payday and a story, written by the rules of a857a407.
+  const file = new URL('./soloVoyage.fixture.json', import.meta.url);
+  const items = JSON.parse(readFileSync(file, 'utf8')) as Record<string, string>;
+  const saved = <T>(key: string) => JSON.parse(items[key]!) as T;
   const { disk, store } = open(items);
-  expect(progress(store)).toMatchObject({ purse: 4321, hold: { wine: 9 }, company: { crew: ['fisher'] } });
-  soloMarket(store, venice, undefined, now);
+  expect(mendSaves(store)).toBe('');
+  const { purse, hold, entrepot, cost } = saved<Saved>(soloTradeKey);
+  expect(soloMarket(store, venice, undefined, now)).toMatchObject({ purse, hold, entrepot, cost });
+  expect(savedRefits(store)).toEqual(['sweeps']);
+  expect(readSoloCompany(store)).toEqual(saved(soloCompanyKey));
+  expect([...readSoloLog(store).entries.values()]).toEqual(saved<{ entries: unknown[] }>(soloLogKey).entries);
+  expect(readSoloStory(store)).toEqual(saved('maestrale.captain.story.v1'));
   expect(disk.items()).toEqual(items);
+  landFish(store, 2);
+  expect(progress(open(disk.items()).store).hold['fresh-fish']).toBe(hold['fresh-fish']! + 2);
 });
 
 it('stores cargo after a story that was chosen before any order', () => {
