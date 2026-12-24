@@ -14,7 +14,7 @@ failed (max height error 0.229 m, normal 0.075). Clean run: 0.0004 m and 0.0002,
 | # | What the probe does | Expected |
 | --- | --- | --- |
 | 1 | Compiles `shoreDepthGLSL` + `waveGLSL` in its own WebGL 2 context; transform feedback returns displaced position, normal and depth for four sea states × nine times up to 1 000 000 s × six points, over a synthetic float shore and phase atlas | shore depth matches; max height error < 4 mm, normal < 0.003; plus 384 samples around a hull at a large world origin (3 presets × radii 0/50/100/200 m × 32) whose triangle interpolation error must stay under 0.08 m RMS and 0.28 m max; prints "600 GPU samples vs inverse CPU surface" |
-| 2 | Opens `/?quality=low&paused=1&sea=storm&hud=0`, loses and restores the context | the captured canvas pixels are byte-identical; no console error; prints "Synthetic float shore and live context restoration passed." |
+| 2 | Opens `/?quality=low&paused=1&sea=storm&windKn=35&hud=0`, loses and restores the context | the captured canvas pixels are byte-identical; no console error; prints "Synthetic float shore and live context restoration passed." |
 | 3 | Reads the submitted ocean draw's grid centre at close and far zoom on Low, Medium and High | the full-band grid centre stays within 0.001 m of the hull at each of 12 draws (six preset selections × two zooms), and at zoom 1 the camera patch is at least 80 m out |
 
 On High the probe also switches to rough weather, checks that light rain perturbs the

@@ -30,7 +30,8 @@ async function openHelm(browser: Browser, index: number) {
   page.on('response', async (response) => {
     const path = new URL(response.url()).pathname;
     if (!path.includes('/api/v1/movement/')) return;
-    if (!response.ok()) errors.push(path + ' ' + response.status());
+    // An unchanged tagged read answers 304.
+    if (!response.ok() && response.status() !== 304) errors.push(path + ' ' + response.status());
     if (path.endsWith('/duel') && response.ok()) orders.push((await response.json()) as DuelReceipt);
   });
   const name = 'duel-' + run + '-' + index;

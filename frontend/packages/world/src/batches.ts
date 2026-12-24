@@ -21,6 +21,10 @@ export class InstanceBatch {
     mesh.isPickable = false;
     mesh.thinInstanceSetBuffer('matrix', this.matrices, 16, false);
     mesh.setEnabled(false);
+    // Babylon keeps no copy of a partly updated buffer, so a restored context starts without these.
+    const { onContextRestoredObservable: restored } = mesh.getEngine();
+    const upload = restored.add(() => this.apply());
+    mesh.onDisposeObservable.add(() => restored.remove(upload));
   }
 
   add(

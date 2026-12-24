@@ -38,7 +38,7 @@ if ('clear' === $mode) {
     return;
 }
 if ('audit' === $mode) {
-    if ((new LedgerAudit($db, Captains::catalog()))->checkAll()) {
+    if ((new LedgerAudit($db, Captains::catalog(), dirname(__DIR__, 2).'/shared/data'))->checkAll()) {
         throw new LogicException('Duel trial ledger mismatch.');
     }
     $rows = $db->fetchAllAssociative('SELECT r.duel_id, r.actor_id, r.response FROM duel_action_receipt r JOIN movement_actor m ON m.id = r.actor_id JOIN user_account u ON u.id = m.user_id WHERE u.email IN (?, ?) ORDER BY r.id', [$email(0), $email(1)]);

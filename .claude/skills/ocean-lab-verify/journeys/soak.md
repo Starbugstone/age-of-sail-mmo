@@ -3,7 +3,8 @@
 **Run:** `$S/run.sh soak` (defaults `SOAK_SIM_SEC=600`, `SOAK_WALL_SEC=120`; about 2.5 min on a quiet
 host, 23 min of wall time at load average 40–50 on 2026-12-09: keep the caller
 alive until exit and verify that the report is fresh).
-Longer: `SOAK_WALL_SEC=600 $S/run.sh soak`.
+Longer: `SOAK_WALL_SEC=600 $S/run.sh soak`. Not shorter: step 4 needs over 100 frames, and software rendering draws
+about one a second (`SOAK_WALL_SEC=60` failed on that alone on 2026-12-20).
 **Caveat:** headless software WebGL. Frame times and long-frame counts here are a stutter/leak
 smoke signal only, never performance evidence.
 **Calibration (2026-12-07):** an on-heap leak of 160 kB per frame failed the heap check

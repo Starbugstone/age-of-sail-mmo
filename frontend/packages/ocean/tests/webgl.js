@@ -340,7 +340,7 @@ try {
   assert.ok(error.heightM < 0.004 && error.normal < 0.003, JSON.stringify(error));
   console.log('600 GPU samples vs inverse CPU surface. Maximum errors', error);
 
-  await page.goto(new URL('/?quality=low&paused=1&sea=storm&hud=0', url).href);
+  await page.goto(new URL('/?quality=low&paused=1&sea=storm&windKn=35&hud=0', url).href);
   await page.waitForFunction(() => window.__aosLab?.ready);
   await page.waitForLoadState('networkidle', { timeout: RESTORE_TIMEOUT_MS });
   // On hardware, several identical frames can pass while the driver compiles the first water program.
@@ -470,7 +470,7 @@ try {
             throw Error('Missing tactical camera offset ' + JSON.stringify([quality, pose, Array.from(centre[1])]));
         }
       }
-      control.setEnvironment({ sea: 'rough' });
+      control.setEnvironment({ sea: 'rough', windKn: 13 });
       await control.nextFrames(3);
       if (!(rainAmount > 0)) throw Error('Light rain should perturb the High surface');
       control.setReducedMotion(true);
