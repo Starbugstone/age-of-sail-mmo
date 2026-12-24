@@ -450,6 +450,14 @@ const slipMoved = computed(() => {
   if (m.order.side !== 'buy' && m.order.side !== 'sell') return null;
   return { from: m.from, to: m.to, side: m.order.side, units: m.order.units };
 });
+/** The most of this order that fits the purse, the hold and the stock on the board now. */
+function most({ side, commodity, units }: Order) {
+  const line = board.value && boardLine(board.value, commodity);
+  if (!line || (side !== 'buy' && side !== 'sell')) return units;
+  return Math.max(0, lotLimits(board.value!, line, goodsById.get(commodity)!)[side]);
+}
+const tooMany = (order: Order) =>
+  `The price moved before the order filled. You can now ${order.side} ${most(order)} at most.`;
 const stamp = shallowRef<(LedgerPick & { text: string; key: number }) | null>(null);
 let stampTimer = 0;
 /** The total the board quoted for the order in flight, to show any price move on the receipt. */
@@ -553,9 +561,14 @@ async function load(order?: Order, automatic = false) {
       say(receiptText(order, receipt?.total));
       moved.value = null;
       filled(order, before, receipt?.total);
+    } else if (moved.value && most(moved.value.order) < moved.value.order.units) {
+      // An open offer ends when the reloaded board no longer allows it.
+      message.value = tooMany(moved.value.order);
+      moved.value = null;
     }
   } catch (e) {
     lasting.value = true;
+    if (order) moved.value = null;
     if (e instanceof OrderRefused) retry.value = undefined;
     if (retry.value)
       message.value =
@@ -566,7 +579,6 @@ async function load(order?: Order, automatic = false) {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
       if (order && (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)) {
-        moved.value = null;
         try {
           board.value = props.online ? await requestMarket(props.town.id) : (await soloBoard()).board;
           const priced = order.side === 'buy' || order.side === 'sell';
@@ -582,12 +594,9 @@ async function load(order?: Order, automatic = false) {
                     order.units,
                   ) ?? undefined)
                 : undefined;
-          const most =
-            line && (order.side === 'buy' || order.side === 'sell')
-              ? lotLimits(board.value, line, goodsById.get(order.commodity)!)[order.side]
-              : order.units;
-          if (priced && total !== quoted && most < order.units)
-            message.value = `The price moved before the order filled. You can now ${order.side} ${Math.max(0, most)} at most.`;
+          // Without a total the server has said itself how many it can fill, and why.
+          const told = e instanceof OrderRefused && total === undefined;
+          if (priced && !told && total !== quoted && most(order) < order.units) message.value = tooMany(order);
           else if (priced && total !== undefined && quoted !== null && total !== quoted) {
             moved.value = { order, from: quoted, to: total };
             message.value = 'The price moved before the order filled. Accept the new price or change the amount.';

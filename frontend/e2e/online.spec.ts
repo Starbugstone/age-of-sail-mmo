@@ -470,7 +470,8 @@ test('a guest is offered the new price when it moved before the order filled', {
   await page.route('**/api/v1/market-book', async (route) => {
     const response = await route.fetch();
     const book = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...book, serverTimeMs: time } });
+    // Without the server's ETag: the next request would get an empty 304.
+    await route.fulfill({ json: { ...book, serverTimeMs: time } });
   });
   await page.setViewportSize({ width: 980, height: 600 });
   await guestPlay(page, true);
@@ -1115,15 +1116,21 @@ async function captainAndGuest(browser: Browser, prepare?: (page: Page) => Promi
   const captain = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
   const guest = await (await browser.newContext()).newPage();
   await guestPlay(guest, true);
+  const joins: Promise<number>[] = [];
   for (const page of [captain.page, guest]) {
     await prepare?.(page);
+    joins.push(
+      page
+        .waitForResponse((r) => r.url().endsWith('/movement/join') && r.ok(), { timeout: WORLD_MS })
+        .then(async (r) => ((await r.json()) as { plan: { actorId: number } }).plan.actorId),
+    );
     await page.setViewportSize({ width: 980, height: 600 });
     await page.goto(LIGHT);
   }
   await guest.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30_000 });
   await Promise.all([liveOnSea(captain.page), liveOnSea(guest)]);
   await nameplateOf(guest, captain.name);
-  return { captain: captain.page, name: captain.name, guest };
+  return { captain: captain.page, guest, actors: await Promise.all(joins) };
 }
 
 // In a tab left in the background Chrome runs a timer set from a chain of timers about once a minute,
@@ -1161,29 +1168,25 @@ const holdBackTimers = (page: Page) =>
 for (const who of ['captain', 'guest'] as const)
   test(`a ${who} keeps the ship at sea from a tab left in the background`, { tag: '@ci' }, async ({ browser }) => {
     test.setTimeout(420_000);
-    const { captain, guest } = await captainAndGuest(browser, holdBackTimers);
+    const { captain, guest, actors } = await captainAndGuest(browser, holdBackTimers);
     const [away, watcher] = who === 'captain' ? [captain, guest] : [guest, captain];
+    const actorId = actors[who === 'captain' ? 0 : 1];
     const errors = consoleErrors(away);
-    let ship: SeaRemote | undefined;
-    await expect
-      .poll(
-        async () => {
-          ship = (await remotes(watcher)).find((r) => r.kind === who && r.nameplate !== null);
-          return ship;
-        },
-        { timeout: 120_000 },
-      )
-      .toBeDefined();
+    const ship = async () => (await remotes(watcher)).find((r) => r.actorId === actorId);
+    await expect.poll(async () => (await ship())?.nameplate, { timeout: 120_000 }).toBeTruthy();
     const { epoch } = await seaSession(away);
     await hideGame(away);
     const until = Date.now() + 115_000;
     while (Date.now() < until) {
-      const seen = (await remotes(watcher)).find((r) => r.actorId === ship!.actorId);
-      expect(seen, `the ${who} is still seen at sea`).toMatchObject({ away: false });
+      expect(await ship(), `the ${who} is still seen at sea`).toMatchObject({ away: false });
       await watcher.waitForTimeout(2000);
     }
     expect(await seaSession(away)).toMatchObject({ state: 'live', epoch });
+    // A lease lost in the last seconds shows in the next answer: only a new session gets one.
+    const synced = away.waitForResponse((r) => r.url().endsWith('/movement/sync') && r.ok());
     await showGame(away);
+    await synced;
+    expect(await seaSession(away)).toMatchObject({ state: 'live', epoch });
     expect(errors).toEqual([]);
     await captain.context().close();
     await guest.context().close();
@@ -1200,20 +1203,32 @@ test(
     const errors = pages.map((page) => consoleErrors(page, ['/api/v1/movement/sync']));
     const start = await Promise.all(pages.map(sailingState));
     const sailedM = async (i: number) => {
-      const { pos, speedKn } = await sailingState(pages[i]!);
-      return { sailed: Math.hypot(pos.x - start[i]!.pos.x, pos.z - start[i]!.pos.z), speedKn };
+      const { pos } = await sailingState(pages[i]!);
+      return Math.hypot(pos.x - start[i]!.pos.x, pos.z - start[i]!.pos.z);
+    };
+    /** How far the server's course takes the ship in a second. The page's own speed says little on a slow renderer. */
+    const driftM = async (page: Page) => {
+      const from = (await seaSession(page)).serverAt!;
+      await page.waitForTimeout(1000);
+      const to = (await seaSession(page)).serverAt!;
+      return Math.hypot(to.x - from.x, to.z - from.z);
     };
     for (const [i, page] of pages.entries()) {
       await page.keyboard.press('o');
-      await expect.poll(async () => (await sailedM(i)).sailed, { timeout: 60_000 }).toBeGreaterThan(15);
-      // At rest the ship lies in the same place here and on the server.
+      await expect.poll(() => sailedM(i), { timeout: 60_000 }).toBeGreaterThan(15);
+      // The server must have the order to stop before the connection goes: without it the ship sails on.
+      const ordered = page.waitForResponse(
+        (r) =>
+          r.url().endsWith('/movement/intent') &&
+          r.ok() &&
+          (r.request().postDataJSON() as { rowing?: boolean }).rowing === false,
+        { timeout: 60_000 },
+      );
       await page.keyboard.press('o');
-      await expect.poll(async () => (await sailedM(i)).speedKn, { timeout: 60_000 }).toBeLessThan(0.05);
+      await ordered;
+      await expect.poll(() => driftM(page), { timeout: 60_000 }).toBeLessThan(0.01);
     }
-    const stopped = await Promise.all(
-      pages.map(async (page) => ({ ...(await sailingState(page)), ...(await seaSession(page)) })),
-    );
-    const before = await Promise.all(pages.map(seaSession));
+    const stopped = await Promise.all(pages.map(seaSession));
     for (const page of pages) await page.context().setOffline(true);
     await expect.poll(async () => (await seaSession(guest)).state, { timeout: 30_000 }).toBe('reconnecting');
     await captain.waitForTimeout(55_000);
@@ -1246,7 +1261,7 @@ test(
     );
     for (const page of pages) await page.context().setOffline(false);
     for (const [i, { epoch, plan }] of (await Promise.all(returned)).entries()) {
-      expect(epoch).toBe(before[i]!.epoch + 1);
+      expect(epoch).toBe(stopped[i]!.epoch + 1);
       const { serverAt } = stopped[i]!;
       expect(serverAt).not.toBeNull();
       expect(Math.hypot(plan.start.x - serverAt!.x, plan.start.z - serverAt!.z)).toBeLessThan(1);
@@ -1255,9 +1270,16 @@ test(
     await Promise.all(pages.map((page) => liveOnSea(page)));
     for (const [i, page] of pages.entries()) {
       // The page may rest up to 6 m from the server's place without correcting it.
-      const { pos } = await sailingState(page);
       const { x, z } = stopped[i]!.serverAt!;
-      expect(Math.hypot(pos.x - x, pos.z - z)).toBeLessThan(7);
+      await expect
+        .poll(
+          async () => {
+            const { pos } = await sailingState(page);
+            return Math.hypot(pos.x - x, pos.z - z);
+          },
+          { timeout: 60_000 },
+        )
+        .toBeLessThan(7);
     }
     // Each page shows the other ship under way again.
     const joined = await Promise.all(returned);

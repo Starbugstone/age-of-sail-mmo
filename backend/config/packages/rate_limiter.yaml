@@ -101,11 +101,16 @@ framework:
             interval: '1 hour'
 
 # The local stack (`make journeys-online`) registers one account per signed-in journey, all from
-# the e2e container's IP. Production and the test environment keep 5 sign-ups per hour.
+# the e2e container's IP, and most journeys with a guest start a new one. Production and the test
+# environment keep 5 sign-ups and 10 guests per hour.
 when@dev:
     framework:
         rate_limiter:
             registration:
+                policy: sliding_window
+                limit: 50
+                interval: '1 hour'
+            guest_session:
                 policy: sliding_window
                 limit: 50
                 interval: '1 hour'
