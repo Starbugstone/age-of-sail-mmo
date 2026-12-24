@@ -302,6 +302,37 @@ test('register, confirm, sign in, buy at the Venice quay, reload, refit and insp
   }
   await liveOnSea(page);
 
+  // A story waits on every new captain's first quay. Its choices wait for the latest standing, and say when it did not come.
+  const story = page.getByTestId('story');
+  const choices = story.getByRole('list', { name: 'What do you do?' }).getByRole('button');
+  const openStory = () => page.getByTestId('story-call').getByRole('button', { name: 'What is it?' }).click();
+  let answer = () => {};
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route('**/api/v1/captain/log?*', async (route) => {
+    await held;
+    await route.fulfill({ json: null });
+  });
+  await openStory();
+  await expect(choices.first()).toBeDisabled({ timeout: 30_000 });
+  answer();
+  await expect(story.getByRole('alert')).toContainText('Your standing may move by less than shown here.');
+  await expect(choices.first()).toBeEnabled();
+  await page.unroute('**/api/v1/captain/log?*');
+  await story.getByRole('button', { name: 'Decide later' }).click();
+  await openStory();
+  await expect(choices.first()).toBeEnabled({ timeout: 30_000 });
+  await expect(story.getByRole('alert')).toHaveCount(0);
+  await liveOnSea(page);
+  const decided = page.waitForResponse('**/api/v1/captain/story/choice');
+  await story.locator('.choice:enabled').first().click();
+  const { receipt } = (await (await decided).json()) as { receipt: { encounter: string; choice: string } };
+  await expect(story.getByTestId('story-changes')).toBeVisible();
+  const { story: kept } = (await (await page.request.get('/api/v1/captain/log?story=-1')).json()) as {
+    story: { done: string[][] };
+  };
+  expect(kept.done.map(([encounter, choice]) => [encounter, choice])).toEqual([[receipt.encounter, receipt.choice]]);
+  await story.getByRole('button', { name: 'Close', exact: true }).click();
+
   // Sign out from the HUD's captain menu: back to the front door.
   await page.getByRole('button', { name: 'Sailing menu' }).click();
   await page.getByRole('button', { name: 'Sign out' }).click({ timeout: 60_000 });

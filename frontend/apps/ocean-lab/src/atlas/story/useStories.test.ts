@@ -109,12 +109,18 @@ describe('the server’s stories', () => {
     expect(applyStory(known, { version: 9 })).toBeNull();
     expect(applyStory(known, page(9))!.version).toBe(9);
   });
+  it('stay as they are when an answer from before the last choice comes late', () => {
+    const known = applyStory(undefined, page(4, { others: [[noon, 6]] }))!;
+    expect(applyStory(known, { version: 3, others: [] }), 'nothing new').toBe(known);
+    expect(applyStory(known, page(3)), 'the whole story').toBe(known);
+    expect(applyStory(known, page(3, { base: 2 })), 'one change').toBe(known);
+  });
 });
 
 describe('useStories', () => {
   const ship = shallowRef<Reading>();
   const docked = shallowRef<Town>();
-  const refetch = vi.fn();
+  const refetch = vi.fn<() => Promise<boolean>>();
   const standing = vi.fn();
   let stop = () => {};
   const mount = (online: boolean, store = memoryStore()) => {
@@ -144,7 +150,7 @@ describe('useStories', () => {
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('fetch', fetched);
     fetched.mockReset();
-    refetch.mockReset();
+    refetch.mockReset().mockResolvedValue(true);
     ship.value = docked.value = undefined;
   });
   afterEach(() => {
@@ -251,7 +257,9 @@ describe('useStories', () => {
     passNews({ story: { version: 9, base: 8, done: [], finds: {} } });
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(book.version()).toBe(-1);
-    book.renew();
+    expect(await book.renew()).toBe(true);
     expect(refetch, 'a story opened reads what the other captains chose').toHaveBeenCalledTimes(2);
+    refetch.mockResolvedValueOnce(false);
+    expect(await book.renew(), 'the preview is not up to date').toBe(false);
   });
 });

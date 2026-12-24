@@ -22,7 +22,8 @@ export function applyStory(known: ServerStory | undefined, news: StoryNews): Ser
   const { version, base, dress = '', done, finds = {}, open = null, threads = [], seaAt = 0, quayAt = 0 } = news;
   const others = news.others ?? known?.others ?? [];
   if (known && version === known.version) return news.others ? { ...known, others } : known;
-  if (known && base !== undefined && version < known.version) return known;
+  // A slow answer from before a choice: what the page has is newer.
+  if (known && version < known.version) return known;
   if (!done || (base !== undefined && base !== known?.version)) return null;
   const before = base === undefined ? undefined : known?.state;
   const state: StoryState = {

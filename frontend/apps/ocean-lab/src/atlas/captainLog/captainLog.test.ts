@@ -202,11 +202,11 @@ describe('the server’s log', () => {
 describe('useCaptainLog', () => {
   const ship = shallowRef<Reading>();
   let unmount = () => {};
-  const mount = (online: boolean, store = memoryStore()) => {
+  const mount = (online: boolean, store = memoryStore(), story = () => 3) => {
     const scope = effectScope();
     unmount = () => scope.stop();
     return scope.run(() =>
-      useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef(), story: () => 3 }),
+      useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef(), story }),
     )!;
   };
   const answers: LogNews[] = [];
@@ -220,6 +220,7 @@ describe('useCaptainLog', () => {
   });
   afterEach(() => {
     unmount();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
   const settled = async () => {
@@ -314,6 +315,36 @@ describe('useCaptainLog', () => {
     await settled();
     expect(has(book.log.value, 'goal', 'first-sail')).toBe(true);
     expect(fetched).toHaveBeenCalledTimes(4);
+  });
+  it('reads once more when asked during a read, and says when the server was out of reach', async () => {
+    const book = mount(true);
+    const first = book.fetchLog();
+    const second = book.fetchLog();
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(fetched, 'the first answer may be older than the question').toHaveBeenCalledTimes(2);
+    expect(await book.fetchLog()).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    expect(await book.fetchLog()).toBe(false);
+  });
+  it('tries again later when the stories went missing and the read failed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: noon });
+    let story = 3;
+    const book = mount(true, memoryStore(), () => story);
+    ship.value = offVenice;
+    await settled();
+    expect(book.loaded.value).toBe(true);
+    story = -1;
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    expect(await book.fetchLog()).toBe(false);
+    const calls = fetched.mock.calls.length;
+    ship.value = { ...offVenice, utcMs: noon + 5000 };
+    await settled();
+    expect(fetched).toHaveBeenCalledTimes(calls);
+    vi.setSystemTime(noon + 25_000);
+    ship.value = { ...offVenice, utcMs: noon + 25_000 };
+    await settled();
+    expect(fetched).toHaveBeenCalledTimes(calls + 1);
   });
   it('does not read for ever when the server stays behind', async () => {
     answers.push(...Array.from({ length: 9 }, () => ({ ...whole, version: 5 })));

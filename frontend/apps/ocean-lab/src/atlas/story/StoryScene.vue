@@ -119,7 +119,11 @@ onMounted(() => {
   dialog.value?.showModal();
   if (sight) void look();
   else {
-    props.stories.renew();
+    // The preview counts the choices of the fleet's other captains, so nothing is chosen on an old one.
+    void run(async () => {
+      if (!(await props.stories.renew()))
+        failure.value = 'The latest news did not reach the ship. Your standing may move by less than shown here.';
+    });
     void count().catch(() => undefined);
   }
 });

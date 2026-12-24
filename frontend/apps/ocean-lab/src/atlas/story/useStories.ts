@@ -60,8 +60,8 @@ export function useStories(o: {
   busy(): boolean;
   /** Whether a point is clear sea, for solo offers. */
   water(x: number, z: number, roomM: number): boolean;
-  /** The log carries the stories, so a missed change reads both again. */
-  refetch(): void;
+  /** The log carries the stories, so a missed change reads both again. False when that failed. */
+  refetch(): Promise<boolean>;
   cargo(kg: number): void;
   standing(value: unknown): void;
 }) {
@@ -110,7 +110,7 @@ export function useStories(o: {
       stale = false;
     } else if (!stale) {
       stale = true;
-      o.refetch();
+      void o.refetch();
     }
   }
 
@@ -264,8 +264,8 @@ export function useStories(o: {
     wear,
     thank,
     means,
-    /** Online, reads what the fleet's other captains chose meanwhile, for the preview of a choice. */
-    renew: () => void (o.online && o.refetch()),
+    /** Online, reads what the fleet's other captains chose meanwhile, for the preview of a choice. False when that failed. */
+    renew: async () => !o.online || (await o.refetch()),
     version: () => (stale ? -1 : (known.value?.version ?? -1)),
     /** Whether the next poll should ask the server what waits at sea. */
     asks() {
