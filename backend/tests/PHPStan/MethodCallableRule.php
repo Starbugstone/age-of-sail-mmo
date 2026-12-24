@@ -14,8 +14,8 @@ use PHPStan\Rules\RuleErrorBuilder;
 
 /**
  * No first-class callable of a method in App\. On PHP 8.3 with OPcache's function JIT, such a method can crash
- * the worker while it holds a transaction (php/php-src#26124, JsonTest). PR #67 took them out, and ten came
- * back in the next week. Remove this rule once the host runs PHP 8.4.
+ * the worker while it holds a transaction (php/php-src#26124, JsonTest). PR #67 replaced some and left
+ * ten, and ten more were added in the next week. Remove this rule once the host runs PHP 8.4.
  *
  * @implements Rule<Node>
  */
