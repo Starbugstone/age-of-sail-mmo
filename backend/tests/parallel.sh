@@ -22,4 +22,6 @@ for pid in $pids; do
 done
 
 # With OPcache, App\Tests\TestKernel reads the compiled game data instead of decoding JSON at every request.
-exec vendor/bin/paratest --processes="$workers" --passthru-php="'-d' 'opcache.enable_cli=1'" "$@"
+# The file protection would keep out what a worker compiles itself: all of it, on a first run such as CI's.
+exec vendor/bin/paratest --processes="$workers" \
+	--passthru-php="'-d' 'opcache.enable_cli=1' '-d' 'opcache.file_update_protection=0'" "$@"
