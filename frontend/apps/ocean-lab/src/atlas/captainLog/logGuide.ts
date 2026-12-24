@@ -1,5 +1,6 @@
 import { isInNoGoSector, type Vec2 } from '@aos/contracts';
 import { distance, ports } from '../geography';
+import { planned, type CargoPlan } from '../cargoPlan';
 import { fishingGrounds, groundKindLabel, nearestBank } from '../fishing';
 import { outposts } from '../outposts';
 import { pointsOfInterest } from '../pointsOfInterest';
@@ -91,12 +92,13 @@ function toCrew({ contacts }: Bearings, faction: 'Merchants' | 'Pirates' | null,
   };
 }
 
-export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
+/** `plan`: the buyer the captain last loaded for. */
+export function nextStep(goal: Goal, log: LogState, ship: Bearings, plan?: CargoPlan): Step {
   switch (goal.measure) {
     case 'sailed':
-      if (ship.sails === 'furled') return { text: 'Raise sail at the helm, or tap the chart and let the pilot steer.' };
+      if (ship.sails === 'furled') return { text: 'Raise sail, or choose a port on the chart.' };
       if (isInNoGoSector(ship.headingRad, ship.windFromRad, ship.noGoHalfAngleRad))
-        return { text: 'The wind is dead ahead. Hold ‹ or › to turn until the sails fill.' };
+        return { text: 'The wind is dead ahead. Turn until the sails fill.' };
       return { text: 'The sails are drawing. Let her gather way.' };
     case 'ports':
       return toPort(ship, 'Drop sail near', (id) => !has(log, 'port', id), ', then dock');
@@ -176,7 +178,13 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
     case 'bestProfitMinor':
     case 'goods': {
       const { town } = ship.nearby;
-      if (ship.laden) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
+      if (ship.laden) {
+        const buyer = planned(plan);
+        if (!buyer) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
+        const range = distance(buyer.at, ship.pos);
+        if (range < 500) return { text: 'Sell the ' + buyer.good + ' here, in the market.' };
+        return { text: 'Sell the ' + buyer.good + ' at ' + buyer.name + '.', place: { ...buyer, range } };
+      }
       return {
         text: 'Buy what ' + town.name + ' makes cheaply and ask in the tavern where it sells.',
         // At the berth there is no course to set: the market is one button away.

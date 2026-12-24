@@ -80,7 +80,8 @@ const props = defineProps<{
   compact: boolean;
 }>();
 const emit = defineEmits<{
-  order: [side: 'buy' | 'sell', units: number, total: number];
+  /** `to`: the buyer on the slip, when loading for one. */
+  order: [side: 'buy' | 'sell', units: number, total: number, to?: string];
   accept: [];
   change: [];
   find: [];
@@ -438,7 +439,7 @@ const primaryLabel = computed(() =>
 );
 function submit() {
   if (!valid.value || total.value === null || props.busy || props.pending) return;
-  emit('order', side.value, qty.value, total.value);
+  emit('order', side.value, qty.value, total.value, side.value === 'buy' ? destination.value?.port : undefined);
 }
 const field = ref<{ focus: () => void }>();
 const primary = ref<HTMLButtonElement>();

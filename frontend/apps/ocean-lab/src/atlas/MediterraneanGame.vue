@@ -80,6 +80,7 @@ import QuestTracker from './captainLog/QuestTracker.vue';
 import type { LogPage } from './captainLog/logPages';
 import { has } from './captainLog/logRules';
 import { firstTradeKey } from './tradeDesk';
+import { cargoPlanKey, useCargoPlan } from './cargoPlan';
 import { useCompany } from './company/useCompany';
 import { crisisKey, useCrisis } from './crisis/useCrisis';
 import { crisisRibbon } from './crisis/crisisWords';
@@ -319,6 +320,7 @@ const docked = shallowRef<Town | Outpost>(),
 const outpost = computed(() => (docked.value && 'crew' in docked.value ? docked.value : undefined));
 const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? docked.value : undefined));
 const provisions = ref(false);
+provide(cargoPlanKey, useCargoPlan(store, identity?.kind === 'captain' ? identity.captainId : null));
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);

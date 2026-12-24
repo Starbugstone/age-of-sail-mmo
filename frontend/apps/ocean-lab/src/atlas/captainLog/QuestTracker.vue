@@ -1,21 +1,23 @@
 <script setup lang="ts">
 /** The goal in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
-import { computed, shallowRef, watch } from 'vue';
+import { computed, inject, shallowRef, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { UiIcon } from '@aos/ui';
+import { cargoPlanKey } from '../cargoPlan';
 import { portRange } from '../portSearch';
 import { nextStep, progress, type Bearings, type Step } from './logGuide';
 import { paths, type Goal, type LogState } from './logRules';
 
 const props = defineProps<{ goal: Goal; log: LogState; ship: Bearings; compact?: boolean; ashore?: boolean }>();
 const emit = defineEmits<{ open: []; course: [to: Vec2] }>();
-const step = shallowRef<Step>(nextStep(props.goal, props.log, props.ship));
+const plan = inject(cargoPlanKey, null)?.plan;
+const step = shallowRef<Step>(nextStep(props.goal, props.log, props.ship, plan?.value));
 let writtenAt = props.ship.utcMs;
 const write = () => {
   writtenAt = props.ship.utcMs;
-  step.value = nextStep(props.goal, props.log, props.ship);
+  step.value = nextStep(props.goal, props.log, props.ship, plan?.value);
 };
-watch(() => [props.goal, props.log], write);
+watch(() => [props.goal, props.log, plan?.value, props.ship.laden], write);
 // Bearings arrive five times a second. The words change far less often.
 watch(
   () => props.ship,

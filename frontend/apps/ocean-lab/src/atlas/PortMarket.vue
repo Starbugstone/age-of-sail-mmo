@@ -31,6 +31,7 @@ import {
   type Receipt,
   type Side,
 } from './markets';
+import { cargoPlanKey } from './cargoPlan';
 import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
 import { pinBookKey, pinTown, restoreProductPin, type PinNotice } from './chartPins';
@@ -562,6 +563,7 @@ async function load(order?: Order, automatic = false) {
       say(receiptText(order, receipt?.total));
       moved.value = null;
       filled(order, before, receipt?.total);
+      if (order.side === 'buy') cargoPlan?.load(order.commodity, loadingFor);
     }
   } catch (e) {
     lasting.value = true;
@@ -608,9 +610,13 @@ async function load(order?: Order, automatic = false) {
     trading.value = false;
   }
 }
-function order(commodity: string, side: Side, total: number | null, units: number) {
+const cargoPlan = inject(cargoPlanKey, null);
+/** The buyer named on the slip of the order in flight. */
+let loadingFor: string | undefined;
+function order(commodity: string, side: Side, total: number | null, units: number, to?: string) {
   if (total === null || !canTrade.value || retry.value) return;
   const commandId = newCommandId();
+  loadingFor = to;
   const priced = side === 'buy' || side === 'sell';
   quoted = priced ? total : null;
   const limit = priced ? limitFields(total, side) : {};
@@ -620,7 +626,7 @@ function order(commodity: string, side: Side, total: number | null, units: numbe
 function accept() {
   const m = moved.value;
   if (!m) return;
-  order(m.order.commodity, m.order.side, m.to, m.order.units);
+  order(m.order.commodity, m.order.side, m.to, m.order.units, loadingFor);
 }
 let refreshTimer: number | undefined;
 onMounted(() => {
@@ -793,7 +799,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             :moved="slipMoved"
             :sheet="sheetOpen"
             :compact="layout.compact"
-            @order="(side, units, total) => order(selectedGood!.id, side, total, units)"
+            @order="(side, units, total, to) => order(selectedGood!.id, side, total, units, to)"
             @accept="accept"
             @change="moved = null"
             @find="findPorts(selectedGood!.id)"

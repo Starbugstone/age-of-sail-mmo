@@ -119,6 +119,19 @@ describe('the guide', () => {
     expect(hint({ sails: 'full', windFromRad: 0.3 })).toContain('dead ahead');
     expect(hint({ sails: 'full' })).toContain('drawing');
   });
+  it('sends a laden ship to the buyer she was loaded for', () => {
+    const profit = goals.find((g) => g.id === 'first-profit')!;
+    const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
+    const plan = { good: 'salt', port: chioggia.id };
+    const laden = { ...offVenice, laden: true };
+    expect(nextStep(profit, emptyLog(), offVenice, plan).text).toContain('Buy');
+    expect(nextStep(profit, emptyLog(), laden).place).toBeUndefined();
+    const step = nextStep(profit, emptyLog(), laden, plan);
+    expect(step.text).toBe('Sell the salt at Chioggia.');
+    expect(step.place).toMatchObject({ name: 'Chioggia', at: chioggia.approach });
+    const there = nextStep(profit, emptyLog(), { ...laden, pos: chioggia.approach }, plan);
+    expect(there).toEqual({ text: 'Sell the salt here, in the market.' });
+  });
   it('sets no course to the port the ship lies in', () => {
     const profit = goals.find((g) => g.id === 'first-profit')!;
     expect(nextStep(profit, emptyLog(), { ...offVenice, range: 350 }).place).toBeUndefined();
