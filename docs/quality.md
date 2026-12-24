@@ -11,7 +11,7 @@ From the repository root, with Docker only (no host Node needed):
 | `make lint` | ESLint, including the architecture rules below |
 | `make format` | Prettier, rewrites files |
 | `make check` | The whole frontend gate, `npm run check` below |
-| `make backend-check` | The whole backend gate: Composer validation, coding style, PHPStan, Symfony lints and PHPUnit. Needs `make up` |
+| `make backend-check` | The whole backend gate: Composer validation, coding style, PHPStan, Symfony lints, the migration round trip and PHPUnit. Needs `make up` |
 | `make e2e` | Playwright smoke test; starts this project's lab if it is not running |
 | `make journeys` | Two quick Playwright checks for game startup and rendering |
 | `make journeys E2E_ARGS="journeys-wind"` | Only the named journey file. Use `E2E_ARGS="-g 'ship LOD'"` for a single behaviour |
@@ -29,7 +29,7 @@ From `frontend/` with Node 24:
 | `npm run test:fast` | Vitest without the tests tagged `slow`, for use while you work. `npm run test:watch` leaves them out too |
 | `npm run test:slow` | Only the tests tagged `slow` |
 | `npm test` | Vitest, every test |
-| `npm run check` | Tracked capture check, lint, formatting, types and the wildlife, trade and sync tools' tests, [side by side](../tools/checks/side-by-side.mjs), then every Vitest test |
+| `npm run check` | Tracked capture check, names in browser journeys, lint, formatting, types and the wildlife, trade and sync tools' tests, [side by side](../tools/checks/side-by-side.mjs), then every Vitest test |
 | `npm run build` | production build of the ocean lab |
 | `node ../tools/repo/check-download.mjs apps/ocean-lab/dist` | The [download budget](client.md#loading) of the build above. CI runs it too |
 
@@ -178,6 +178,9 @@ Prettier formats `frontend/` only. The root `.prettierrc.json` makes it skip Mar
 - **Demo without a server.** `npm run build:demo` stops when a server address reaches a script or a worker, and names the module it came from. The `e2e` job in CI makes that build for every pull request. `npm run check` does not build the demo, so run `npm run build:demo` after changing what the app imports from `@aos/net-sync`.
 - **Test database.** The PHPUnit extension [`SchemaGuard`](../backend/tests/PHPUnit/SchemaGuard.php) compares the schema before and after each functional and integration test class. The run fails with the class and the columns, keys or constraints it left changed.
 - **Captain of a request.** The PHPStan rule [`CaptainRequestRule`](../backend/tests/PHPStan/CaptainRequestRule.php) refuses a second copy of the captain lookup or of the refusal answers in an API controller.
+- **Names in browser journeys.** [`check-journey-names.mjs`](../tools/repo/check-journey-names.mjs) (`npm run check:journey-names`) reads every button name, label and test id that `frontend/e2e` looks for and fails when the game, its shared data and the server write it nowhere. Most journeys run only on request, so a renamed control stayed unnoticed for days. A name that exists only at run time takes `// run-time name: <where it comes from>` on its line. The check reads text only: it does not see a changed flow or a changed number, and a name joined from values (`{good} at {port}`) passes when each value exists.
+- **Method callables in PHP.** The PHPStan rule [`MethodCallableRule`](../backend/tests/PHPStan/MethodCallableRule.php) refuses `self::method(...)` and `$object->method(...)` in `backend/src`. PHP 8.3 with OPcache's function JIT can crash on them ([php-src#26124](https://github.com/php/php-src/issues/26124)). The host leaves the JIT off, and this keeps the game safe if that setting changes. Callables of PHP's own functions, such as `intval(...)`, are fine.
+- **Migrations and entities.** [`backend/tests/migrations.sh`](../backend/tests/migrations.sh) applies every migration to the test database, rolls all of them back, applies them again and compares the result with the entities. PHPUnit does not notice an entity that disagrees with its table.
 
 ## Architecture rules enforced by lint
 
