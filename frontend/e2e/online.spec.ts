@@ -1111,12 +1111,12 @@ const seaSession = (page: Page) =>
   });
 
 /** A captain and a guest at Venice, both on the shared sea and in sight of each other. */
-async function captainAndGuest(browser: Browser, prepare?: (captain: Page) => Promise<unknown>) {
+async function captainAndGuest(browser: Browser, prepare?: (page: Page) => Promise<unknown>) {
   const captain = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
   const guest = await (await browser.newContext()).newPage();
-  await prepare?.(captain.page);
   await guestPlay(guest, true);
   for (const page of [captain.page, guest]) {
+    await prepare?.(page);
     await page.setViewportSize({ width: 980, height: 600 });
     await page.goto(LIGHT);
   }
@@ -1129,52 +1129,65 @@ async function captainAndGuest(browser: Browser, prepare?: (captain: Page) => Pr
 // In a tab left in the background Chrome runs a timer set from a chain of timers about once a minute,
 // and the lease lasts 50 s. Playwright switches that off, so the page holds such timers back itself.
 // Polling from such a chain would renew the lease for 40 s and then not before 100 s.
-test('a captain keeps the ship at sea from a tab left in the background', { tag: '@ci' }, async ({ browser }) => {
-  test.setTimeout(420_000);
-  const { captain, name, guest } = await captainAndGuest(browser, (page) =>
-    page.addInitScript(() => {
-      const setTimer = window.setTimeout.bind(window);
-      const setRepeat = window.setInterval.bind(window);
-      let depth = 0;
-      window.setInterval = ((run: () => void, ms = 0) => {
-        let ran = Date.now();
-        return setRepeat(() => {
-          if (document.hidden && Date.now() - ran < 60_000) return;
-          ran = Date.now();
-          run();
-        }, ms);
-      }) as typeof window.setInterval;
-      window.setTimeout = ((run: () => void, ms = 0) => {
-        const chained = depth + 1;
-        return setTimer(
-          () => {
-            depth = chained;
-            try {
-              run();
-            } finally {
-              depth = 0;
-            }
-          },
-          document.hidden && chained >= 5 ? Math.max(ms, 60_000) : ms,
-        );
-      }) as typeof window.setTimeout;
-    }),
-  );
-  const errors = consoleErrors(captain);
-  const { epoch } = await seaSession(captain);
-  await hideGame(captain);
-  const until = Date.now() + 115_000;
-  while (Date.now() < until) {
-    const seen = (await remotes(guest)).find((r) => r.name === name);
-    expect(seen, 'the guest still sees the captain at sea').toMatchObject({ away: false });
-    await guest.waitForTimeout(2000);
-  }
-  expect(await seaSession(captain)).toMatchObject({ state: 'live', epoch });
-  await showGame(captain);
-  expect(errors).toEqual([]);
-  await captain.context().close();
-  await guest.context().close();
-});
+const holdBackTimers = (page: Page) =>
+  page.addInitScript(() => {
+    const setTimer = window.setTimeout.bind(window);
+    const setRepeat = window.setInterval.bind(window);
+    let depth = 0;
+    window.setInterval = ((run: () => void, ms = 0) => {
+      let ran = Date.now();
+      return setRepeat(() => {
+        if (document.hidden && Date.now() - ran < 60_000) return;
+        ran = Date.now();
+        run();
+      }, ms);
+    }) as typeof window.setInterval;
+    window.setTimeout = ((run: () => void, ms = 0) => {
+      const chained = depth + 1;
+      return setTimer(
+        () => {
+          depth = chained;
+          try {
+            run();
+          } finally {
+            depth = 0;
+          }
+        },
+        document.hidden && chained >= 5 ? Math.max(ms, 60_000) : ms,
+      );
+    }) as typeof window.setTimeout;
+  });
+
+for (const who of ['captain', 'guest'] as const)
+  test(`a ${who} keeps the ship at sea from a tab left in the background`, { tag: '@ci' }, async ({ browser }) => {
+    test.setTimeout(420_000);
+    const { captain, guest } = await captainAndGuest(browser, holdBackTimers);
+    const [away, watcher] = who === 'captain' ? [captain, guest] : [guest, captain];
+    const errors = consoleErrors(away);
+    let ship: SeaRemote | undefined;
+    await expect
+      .poll(
+        async () => {
+          ship = (await remotes(watcher)).find((r) => r.kind === who && r.nameplate !== null);
+          return ship;
+        },
+        { timeout: 120_000 },
+      )
+      .toBeDefined();
+    const { epoch } = await seaSession(away);
+    await hideGame(away);
+    const until = Date.now() + 115_000;
+    while (Date.now() < until) {
+      const seen = (await remotes(watcher)).find((r) => r.actorId === ship!.actorId);
+      expect(seen, `the ${who} is still seen at sea`).toMatchObject({ away: false });
+      await watcher.waitForTimeout(2000);
+    }
+    expect(await seaSession(away)).toMatchObject({ state: 'live', epoch });
+    await showGame(away);
+    expect(errors).toEqual([]);
+    await captain.context().close();
+    await guest.context().close();
+  });
 
 test(
   'a captain and a guest come back where they stopped after a lost connection',

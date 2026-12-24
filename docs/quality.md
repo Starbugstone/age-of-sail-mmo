@@ -49,7 +49,7 @@ Run **`make check` once before pushing** (or `npm run check`). Reuse a pass on t
 
 The `e2e` job builds the demo once and serves it with Vite preview. The [smoke test](../frontend/e2e/ocean-lab.spec.ts) checks Venice, sail controls, movement and the chart. The [shipyard test](../frontend/e2e/journeys-shipyard.spec.ts) docks, buys fittings at desktop and phone widths, boards again and checks the purse and fittings after reload. The first failure stops the run and CI uploads the Playwright report and traces. Chromium uses SwiftShader for correctness checks.
 
-A separate workflow, [`online.yml`](../.github/workflows/online.yml), runs the online journeys tagged `@ci` against a real Symfony and MariaDB stack when a pull request touches the server, the shared data or the shared-sea client. They cover two captains in two tabs, a captain and a guest in sight of each other, the guest's solo market, a tab left in the background and a lost connection. Deployment waits for `ci.yml` only. Run the same set with `make journeys-online E2E_ARGS="--grep @ci"`.
+A separate workflow, [`online.yml`](../.github/workflows/online.yml), runs the online journeys tagged `@ci` against a real Symfony and MariaDB stack when a pull request touches the server, the shared data or the shared-sea client. They cover two captains in two tabs, a captain and a guest in sight of each other, the guest's solo market, a captain's and a guest's tab left in the background, and a lost connection. Deployment waits for `ci.yml` only. Run the same set with `make journeys-online E2E_ARGS="--grep @ci"`.
 
 To reproduce the demo checks from `frontend/` with the Playwright Chromium browser installed, run
 
