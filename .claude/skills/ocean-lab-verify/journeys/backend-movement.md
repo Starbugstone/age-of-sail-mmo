@@ -19,7 +19,7 @@ docker compose -f .docker/compose.yaml --env-file .docker/.env exec -T -u app ph
 # On an empty volume, migrate before waiting for a healthy PHP service.
 make migrate       # /api/health answers 503 until the user_account table exists; then the container turns healthy
 curl -s http://127.0.0.1:$API_PORT/api/health            # {"status":"ok"}
-make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit (the CI gate; 448 tests at 49e24bf)
+make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit in four workers (the CI gate)
 ```
 
 Accounts without a prompt: `app:user:create` reads `AOS_PASSWORD` from the environment
@@ -162,7 +162,8 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 ## Online build journeys
 
 The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
-`online` (`frontend/e2e/online.spec.ts`, 15 tests with #33). `run.sh` cannot run it and it is not in `all`
+`online` (23 tests in 5 files: `online.spec.ts` 19, `online-outposts.spec.ts`, `journeys-bank.spec.ts`,
+`journeys-market-book.spec.ts` and `journeys-market-notes.spec.ts`). `run.sh` cannot run it and it is not in `all`
 or CI. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
 migrated), then with the same variables plus a free `LAB_PORT`:
 
@@ -172,7 +173,7 @@ make journeys-online > "$LOG" 2>&1              # or E2E_ARGS="-g 'two captains'
 ```
 
 `journeys-online` force-recreates this project's `ocean-lab` with `LAB_MODE=online` (Vite proxies
-`/api` and the account pages to php), migrates, clears the rate limiter and runs the suite in the
+`/api` and the account pages to php), migrates, clears the rate limiter, seeds the raider fleets (`tests/online-fleets.php`) and runs the suite in the
 e2e container, which reads confirmation emails from `MAILPIT_URL=http://mailpit:8025`. The lab
 stays in online mode afterwards: stop it with `$S/down.sh` and the same `COMPOSE_PROJECT_NAME`
 (keeps the database volume).
@@ -183,8 +184,24 @@ a shared berth, or `E2E_ARGS="-g 'sound preferences'"` for a new session and a s
 The nameplate journey should let the guest hail and follow the live captain even with
 away ships at the same quay.
 
-On 2026-12-15 all 15 scenarios passed across focused runs of the built game in Edge
-against a local PHP, MariaDB and Mailpit stack. On repeated direct runs a 429 from
+`E2E_ARGS=journeys-bank` deposits, withdraws and retries lost replies once; `journeys-market-book`
+reads a far port's prices; `journeys-market-notes` hands a note between two captains.
+
+Failures seen on 2026-12-24 that are not bugs in the game:
+
+- `online-outposts` expects Fort Sant'Andrea to take 12 sacks of grain. Its store (`outpost_stock`) stays in
+  the database, so a second run 2½ hours after the first sold only 6. It passed on a fresh database volume.
+- `journeys-bank`, `journeys-market-notes` and the guest's solo market ended on "The town did not load. Check
+  the connection and try again." The game gives a town 6 s (`LONGEST_MS` in `useVeil.ts`), and the dev server
+  sends it as many hundreds of separate modules, which two software-rendered pages did not finish in time.
+  Bank and the guest's market passed when run again; market notes failed in every run that night. The chart
+  has the same limit (`useLateChart.ts`): "The chart did not load…" stays for 10 s, then only the unopened
+  helm is left. In the chart-pins test **Open chart** was clicked and no chart came; the next run passed. In
+  both cases the same button tries again, but the specs press it once.
+- A retry (`--retries=1`) of a test that commissions a captain gets 422, because the account already has one.
+  Judge the first attempt.
+
+On repeated direct runs a 429 from
 `POST /api/v1/auth/guest` can mean the local IP has used its hourly guest allocation.
 `make journeys-online` clears the limiter for the test stack before running.
 

@@ -21,10 +21,12 @@ check Venice, the helm and the atlas. For a live reading use
 `GAME=1 $S/lab-eval.sh 'quality=low' 'return s.inspect()'`. Here `s` is `window.__maestrale`.
 Its `inspect()` (`atlas/sailing.ts`, `SailingInspection`) returns `pos`, `headingRad`, `speedKn`,
 `target`, `legs`, `utcMs`, `seaBasin`, `activeGround` (the fishing ground in reach, with its `bout`),
-`merchants`, `arrow`, `groundFish`, `wildlife` and `sightings`.
-The game has no lab controls or frame stepping: its clock is `Date.now()` and its position the
+`merchants`, `arrow`, `groundFish`, `wildlife`, `sightings`, `net`, `crew`, `damageFraction`, `felt`,
+`fishingBoats`, `finds`, `kraken`, `battle` and `gunnery`.
+In play the game has no lab controls: its clock is `Date.now()` and its position the
 `maestrale.mediterranean.solo.v1` save, so the specs shift both with `page.addInitScript`
-(`journeys-atlas.spec.ts`). Use the [shared sea recipe](journeys/backend-movement.md#shared-sea-in-the-game)
+(`journeys-atlas.spec.ts`). On the dev server `?shot=1&pos=…&heading=…&utc=…` opens a set scene with
+frame stepping, `s.capture.step()`, `settled()` and `state()` ([capture hook](journeys/visual-review.md)). Use the [shared sea recipe](journeys/backend-movement.md#shared-sea-in-the-game)
 for a signed-in captain.
 
 Unless marked Mediterranean, the sailing recipes below use the **island test fixture**.
@@ -47,44 +49,43 @@ For manual island testing use the [fixture preview](journeys/profile-real-hardwa
 | --- | --- | --- |
 | Start | `$S/lab-up.sh` | Fresh worktree OK: runs `make init` (creates `.docker/.env`), runs `npm ci` in the container when `frontend/node_modules` is missing or older than `package-lock.json` (a merge added a dependency), chooses and binds the port under a host-wide lock, refuses a Windows-reserved `LAB_PORT`, starts the lab detached, waits for `__aosLab.ready`. Prints the URL. |
 | Doctor | `$S/doctor.sh` | Exit 0 only if `node_modules` is current, the port is not Windows-reserved, this project's lab container is healthy, mounts **this** checkout, answers HTTP and the 3D scene is ready with no console error. `--quick` skips the browser. |
-| Recreate | `$S/lab-up.sh --recreate` | Replaces this project's running lab container with a fresh Vite server (still bound to `127.0.0.1`). The cure for a dev server left stale by a large merge or branch switch: the page or doctor fails with "The requested module '…' does not provide an export named '…'". Stops any suite running against this lab. The port is chosen again and can change (5197 → 5196 on 2026-12-09): use the URL it prints. |
-| Run suites | `$S/run.sh <suite> [playwright args]` | `smoke`, `health`, `journeys` (two quick checks), `journeys-full`, `capture`, `soak`, `all`. A file or `-g` selects specific journeys. See [local checks](#local-checks-and-full-journeys). With dependencies installed, `--list --reporter=list` previews tests without starting the lab. |
+| Recreate | `$S/lab-up.sh --recreate` | Replaces this project's running lab container with a fresh Vite server (still bound to `127.0.0.1`). The cure for a [stale dev server](#pitfalls). Stops any suite running against this lab. The port is chosen again and can change: use the URL it prints. |
+| Run suites | `$S/run.sh <suite> [playwright args]` | `smoke`, `health`, `journeys` (two quick checks), `journeys-full`, `capture`, `soak`, `all`. The Playwright suites `online`, `review`, `kraken` and `duel` need their own launchers (`make journeys-online`, `review.sh`, [battles](journeys/battles.md)). A file or `-g` selects specific journeys. See [local checks](#local-checks-and-full-journeys). With dependencies installed, `--list --reporter=list` previews tests without starting the lab. |
 | Captures | `$S/captures.sh [-g …]` | Concept-art framings, navigation HUD, ship physics and loaded waterlines; comparison sheets. |
 | Visual review | `$S/review.sh <base-ref>` | Before/after pairs of the fixed shot list (sea, ship, shore, town, land) for the maintainer to approve before a push: renders the base commit in its own worktree and lab with this checkout's runner, then this checkout, refuses pairs framed differently, writes sheets, a key-flip `index.html` and `report.md` under `lab-captures/review/pairs/`. `REVIEW_SUBJECT=ship`, `REVIEW_SHOTS=<ids>`, `REVIEW_PRESETS=high` narrow it; `review.sh HEAD` renders one commit twice and must report no change. [visual-review](journeys/visual-review.md) |
 | Browser probes | `$S/webgl-probe.sh [webgl\|windAssist\|benchmarkSampler [/@fs/dir]]` | `@aos/ocean`'s probes in the e2e container: `webgl` (default) shader/CPU wave agreement (deep and shoaling), the hull-centred grid and context restore; `windAssist` the wind-trail draw, gusts, presets, dismissal, reload and still mode; `benchmarkSampler` the CPU sampler's cost per call on the 34-animal motion fixture, optionally paired with older modules. |
 | One-off check | `$S/lab-eval.sh '<query>' '<js>'` | Opens the lab at `/?<query>`, runs `<js>` as an async body with `s` = `__aosLab`, `c` = `control`, prints the JSON it returns; fails on an exception or console error. `SHOT=name` saves `lab-captures/eval/name.png`; `VIEWPORT=WxH`; `REDUCED_MOTION=1`; `DPR=2`; `TABS=<1..4>` runs it in that many tabs of one browser, `RELOAD=1` then reloads each; `GAME=1` keeps the Mediterranean entry (`s` = `window.__maestrale`, no `c`, no `FRAMES`); `FRAMES=<n>` writes stepped frames for `media.sh`. Saved bodies in `scripts/evals/` (`"$(cat $S/evals/bow-ride.js)"`). No test runner, so it can run beside a suite. |
 | Clip | `$S/media.sh <name> <frames> '<query, paused=1>' ['<setup js>']` | Deterministic frames (one `step(1/30)` and one render each; byte-identical between runs) encoded by the host's ffmpeg as H.264 to `lab-captures/media/<name>.mp4`. Interrupted (SIGTERM, SIGINT, SIGHUP) or failed part-way, it removes its own runner, encodes what it has to `<name>-partial.mp4` and exits non-zero; finish with the same command and `RESUME=1` (renders only the missing frames) or `media.sh <name> --encode` (encodes the frames already written). |
-| Unit tests | `$S/unit.sh [file filters]` | Vitest in the node container, e.g. `unit.sh tackPlanner gusts`. The pre-push gate stays `make check`. |
+| Unit tests | `$S/unit.sh [file filters]` | Vitest in the node container, e.g. `unit.sh tackPlanner gusts`; `--tags-filter='!slow'` leaves the slowest out. The pre-push gate stays `make check`. |
 | Stop | `$S/down.sh [--dry-run\|--runs]` | Removes only this project's containers and network, selected by its exact Compose project label; refuses if they mount another checkout. `--runs` removes only this project's one-off e2e runs (a stuck Playwright run) and keeps the lab. |
 
 **Parallel worktrees.** `env.sh` gives each checkout its own Compose project and port: the main
 checkout is `aos` on 5174; a worktree is `aos-<dir name>` on a free, non-reserved port in
-5181–5199, searched from a slot derived from the project name. A port is only "free" until Docker
-binds it, so `lab-up.sh` chooses it again under a host-wide `flock` (`/tmp/aos-lab-ports.lock`) and
-holds the lock until the container has bound it; `run.sh`, `webgl-probe.sh`, `lab-eval.sh` and
-`media.sh` start a missing lab through `lab-up.sh`. (Before this lock, two worktrees starting at
-once both took 5184 and the second failed with "port is already allocated", 2026-12-08.) Raw
-`make lab-up` takes no lock: use the scripts when other agents are starting labs. When a
-coordinator hands out ports, set both variables explicitly and keep them for every command of the
-session.
-Override explicitly when you want: `COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 $S/lab-up.sh`, then
-use the same `COMPOSE_PROJECT_NAME` for `run.sh`, `doctor.sh` and `down.sh`. Raw make works too:
-`COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 make lab-up lab-wait journeys down`.
-Pick one way and keep it: a lab started with an explicit `COMPOSE_PROJECT_NAME` is invisible to a
-later command run without it (that command derives another name and starts a second lab).
-`make` starts the lab with `--no-recreate`, so a later command with a different `LAB_PORT` never
-restarts a running lab; to change the port, `down.sh` first.
-The shell's `COMPOSE_PROJECT_NAME` beats the compose file's `name: aos`, and the shell's `LAB_PORT`
-beats `.docker/.env`. Each project has its own network, so its e2e runner reaches its own
-`ocean-lab`; the health check also compares the lab's `LAB_CHECKOUT` with the runner's.
-Never use Windows-reserved ports (7598–7697, 7779–7878 and 7979–8478 here on 2026-12-08; list them with
-`netsh.exe int ipv4 show excludedportrange protocol=tcp`; `lab-up.sh` and `doctor.sh` check the live
-list when `netsh.exe` is reachable from WSL). The rest of the stack uses 5173
-(game), 3307 (db) and 8600–8602 (API, Adminer, Mailpit), above the reserved ranges. Other stacks
-often hold some of them already (2026-12-13: `aos-backend` on 8610/3317, `aos-sync` on 8620–8623,
-others on 8650+), so whenever you start the backend (`make up`), also in the main checkout, set
-`COMPOSE_PROJECT_NAME`, `API_PORT`, `DB_PORT`, `MAILPIT_PORT` (and `ADMINER_PORT`) to a free block of
-8600+; recipe in [backend-movement](journeys/backend-movement.md).
+5181–5199, searched from a slot derived from the project name. `lab-up.sh` chooses the port under a
+host-wide `flock` (`/tmp/aos-lab-ports.lock`) and holds the lock until the container has bound it, so
+two worktrees cannot take the same one. `run.sh`, `webgl-probe.sh`, `lab-eval.sh` and `media.sh` start
+a missing lab through it. Raw `make lab-up` takes no lock: use the scripts when other agents are
+starting labs.
+
+- To override: `COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 $S/lab-up.sh`, or raw make
+  `COMPOSE_PROJECT_NAME=aos-sea LAB_PORT=5181 make lab-up lab-wait journeys down`. The shell's values
+  beat the compose file's `name: aos` and `.docker/.env`. When a coordinator hands out ports, set both.
+- Keep the same `COMPOSE_PROJECT_NAME` for every command of the session. Without it a later command
+  derives another name and starts a second lab.
+- The scripts derive this checkout's project name. A `docker compose` or `make` command typed by hand does
+  not: without `COMPOSE_PROJECT_NAME` (or `-p`) it uses `aos`, the main checkout's stack, and a probe then
+  tests that checkout's code. Run one-off probes through `$S/lab-eval.sh`, or name the project.
+- `make` starts the lab with `--no-recreate`, so a different `LAB_PORT` never moves a running lab:
+  `down.sh` first.
+- Each project has its own network, so its e2e runner reaches its own `ocean-lab`; the health check
+  also compares the lab's `LAB_CHECKOUT` with the runner's.
+- Never use Windows-reserved ports (7598–7697, 7779–7878 and 7979–8478 here on 2026-12-08; list them with
+  `netsh.exe int ipv4 show excludedportrange protocol=tcp`; `lab-up.sh` and `doctor.sh` check the live
+  list when `netsh.exe` is reachable from WSL).
+- The rest of the stack defaults to 5173 (game), 3307 (db) and 8600–8602 (API, Adminer, Mailpit), and
+  other stacks often hold some of them. Whenever you start the backend (`make up`), also in the main
+  checkout, set `COMPOSE_PROJECT_NAME`, `API_PORT`, `DB_PORT`, `MAILPIT_PORT` and `ADMINER_PORT` to a
+  free block of 8600+; recipe in [backend-movement](journeys/backend-movement.md).
 
 **Clean up only your own project.** Several agents run labs on this machine at once. Stop and
 remove things with `$S/down.sh` (or `down.sh --runs`) from your own checkout, which selects by the
@@ -92,8 +93,7 @@ exact `com.docker.compose.project` label of this worktree and refuses a project 
 mount another checkout. **Never remove containers or kill processes by a name or command-line
 pattern shared across worktrees** (`docker rm -f $(docker ps -q --filter name=e2e-run)`,
 `pkill -f 'run.sh journeys'`, `pkill -f playwright`): every worktree's runner is called
-`…-e2e-run-…` and runs the same commands. On 2026-12-08 one such `docker rm -f` killed other
-worktrees' journey runs. To stop one of your own processes, use its PID (`ps -o pid,args` and check
+`…-e2e-run-…` and runs the same commands (one such `docker rm -f` killed other worktrees' runs). To stop one of your own processes, use its PID (`ps -o pid,args` and check
 the checkout path) or `down.sh --runs`.
 
 **Viewing from Windows.** Docker Desktop forwards `127.0.0.1` ports to Windows: open
@@ -111,6 +111,7 @@ agent's; to recreate a stale lab use `lab-up.sh --recreate`, which stays on loop
 Frontend paths start at `frontend/`. Other paths start at the repository root.
 The Mediterranean rows cover offshore fishing (#23) and the ports, captains and market changes
 in #33. On an earlier checkout, check which specs exist before choosing a filter.
+In the tables a `\|` inside a filter is an escaped bar: type a plain `|` in the shell.
 
 | Feature (owner) | Recipe | Proven by | Source anchor |
 | --- | --- | --- | --- |
@@ -128,25 +129,39 @@ in #33. On an earlier checkout, check which specs exist before choosing a filter
 | Compass, current tack, on-screen helm, Help, interface scale, keyboard modals, chart place names (ui, app) | [hud](journeys/hud.md) | `journeys -g 'compass\|helm controls\|drop anchor at Cala\|layout\|keyboard\|wind: autopilot\|wind: cosmetic'`; `capture -g 'navigation HUD'` at 1280×720, 1920×1080, 390×844: `hud-tack` text, every chart place name painted ≥ 6 px apart in Fit region and zoomed in, Fit region restores positions | `apps/ocean-lab/src/LabHud.vue`, `HelmControls.vue`, `packages/ui/src/CompassRose.vue` |
 | Waypoints from the 3D view, minimap and chart; chart pan/zoom (ui, app) | [waypoints](journeys/waypoints.md) | real clicks on sea, minimap and chart map to the right world point; ships and islands reject the ray; pan/zoom keeps the mapping; autopilot closes distance | `apps/ocean-lab/src/waterInput.ts` (`bindWaterInput`), `ChartPanel.vue`, `packages/ui/src/chart.ts` |
 | Pinch and wheel zoom on the sea view, chart and minimap (ui, app) | [waypoints](journeys/waypoints.md#pinch-and-wheel-zoom) | `journeys journeys-pinch` (7 tests, including fish-symbol and anchorage taps and 5× deck zoom by pinch and wheel): on a phone, a two-finger pinch halves and restores the camera radius without orbiting, page zoom or a waypoint pick, and a one-finger drag still orbits; chart and minimap pinch scale and pan about the moving midpoint without a pick; desktop ctrl+wheel zooms the chart about the cursor; `unit.sh pointerGesture chart.test cameraRig` | `packages/ui/src/pointerGesture.ts`, `ChartCanvas.vue`, `chartView.ts`, `apps/ocean-lab/src/waterInput.ts`, `cameraRig.ts` |
-| Mediterranean game camera: turns with the ship only under the manual helm at sailing distance (app) | [waypoints](journeys/waypoints.md#the-mediterranean-game) | `run.sh journeys journeys-camera` (1 test, about 9 min at load 40–46): a minimap waypoint turn and a zoomed-out (5 wheel notches) manual turn keep the camera yaw within 2°, a close manual turn on D turns it with the ship. The game has no `__aosLab`, so the spec imports the page's own `/src/cameraRig.ts` URL and wraps `update` (dev server only); `unit.sh cameraRig` | `apps/ocean-lab/src/cameraRig.ts` (`cameraFollowsHeading`, `OVERVIEW_DISTANCE_M`), `atlas/sailing.ts` |
-| Mediterranean ports: dock, Venice on foot, tavern rumour, quay market, set course, start solo in another port (app) | spec only | `run.sh journeys journeys-atlas -g 'visit the visible town'` (1 test: "Dock at Venice", Menu quality and mute, "Venice on foot", the coat, the tavern rumour, Undock; atlas **Market prices** at Athens reads "Prices only · trade at the quay" with no Buy button; at Venice the trade desk selects Grain, sets 5 on the order slip and buys for 9.30 silver, then sells all 5; "Set course" gives the course line (test id `course`); "Start solo here" docks at Istanbul with the Hagia Sophia) | `apps/ocean-lab/src/atlas/ShoreVisit.vue`, `TownVisit.vue`, `PortMarket.vue`, `markets.ts`, `harbour.ts`, `WorldAtlas.vue` |
+| Mediterranean game camera: turns with the ship only under the manual helm at sailing distance (app) | [waypoints](journeys/waypoints.md#the-mediterranean-game) | `run.sh journeys journeys-camera` (1 test): a minimap waypoint turn and a zoomed-out (5 wheel notches) manual turn keep the camera yaw within 2°, a close manual turn on D turns it with the ship. The game has no `__aosLab`, so the spec imports the page's own `/src/cameraRig.ts` URL and wraps `update` (dev server only); `unit.sh cameraRig` | `apps/ocean-lab/src/cameraRig.ts` (`cameraFollowsHeading`, `OVERVIEW_DISTANCE_M`), `atlas/sailing.ts` |
+| Mediterranean ports: dock, Venice on foot, tavern rumour, quay market, set course, start solo in another port (app) | spec only | `run.sh journeys journeys-atlas -g 'visit the visible town'` (1 test: "Dock at Venice", Menu quality and mute, "Venice on foot", the coat, the tavern rumour, Undock; atlas **Market prices** at Athens reads "Prices only · trade at the quay" with no Buy button; at Venice the trade desk selects Grain, sets 5 on the order slip and buys at the quoted total, then sells all 5; "Set course" gives the course line (test id `course`); "Start solo here" docks at Istanbul with the Hagia Sophia) | `apps/ocean-lab/src/atlas/ShoreVisit.vue`, `TownVisit.vue`, `PortMarket.vue`, `markets.ts`, `harbour.ts`, `WorldAtlas.vue` |
 | Lights and landmarks: chart marks, card, course and pin, name at sea | spec only | `run.sh journeys journeys-atlas -g 'lighthouse'` opens the Fanale of Livorno from its mark, reads its story, sets a course that ends off it, pins it and finds its name over the sea view. `unit.sh sights pointsOfInterest` checks placement and that every approach is reachable | `apps/ocean-lab/src/atlas/sights.ts`, `pointsOfInterest.ts`, `portNameplates.ts` |
 | Port names and quay controls at Sète | spec only | `run.sh journeys journeys-atlas -g 'port names'` checks the night nameplate, HUD and chart visibility, Dock and Row clear. There is no fishing prompt at the quay. | `apps/ocean-lab/src/atlas/portNameplates.ts`, `atlas/MediterraneanGame.vue` |
 | Trade desk: ledger ranked by trade leads, order slip, other-port compare, Find ports finder | spec only | `run.sh journeys journeys-products` selects Grain, compares Sète by name on the order slip ("Sells at Sète for about", "Profit per trip"), then in **Find ports** checks all 23 products, nearest-first ports, the importer filter, availability and quoted prices; **Compare** returns Marghera to the slip; phone bottom sheet ("Adjust order"), paging and Show Marghera on chart. `unit.sh tradeDesk tradeLeads leads` covers ranking, wording, slip arithmetic, the online lead book (mocked `GET /markets/{port}/leads`) and solo leads. For the solo lead cost, time `soloLeadBook` in the browser at a major port (`GAME=1 lab-eval.sh` importing `/src/atlas/tradeLeads.ts`). | `apps/ocean-lab/src/atlas/PortMarket.vue`, `TradeLedger.vue`, `OrderSlip.vue`, `tradeDesk.ts`, `tradeLeads.ts`, `leads.ts`, `ProductFinder.vue`, `portSearch.ts`, `WorldAtlas.vue` |
 | Outpost provisions: dock at a fort, tower, light or monastery, sell food, chart badge and name caption, solo and signed in (app, backend) | spec only | `run.sh journeys journeys-outposts` (2 tests: a loaded brig 540 m off Fort Sant'Andrea sets a course from its chart mark, docks with `quick-outpost`, sells the grain that fits, sees the store read **Full** and the purse rise by the quoted total, undocks, reloads and finds both; the same sale by touch at 390 × 844). Signed in, with a lost reply: `make journeys-online E2E_ARGS='online-outposts.spec.ts'`. Pictures go to `lab-captures/outposts/`. `unit.sh outposts outpostStores helmActions sights` covers the rules, the balance table of [economy.md](../../../docs/economy.md#outpost-provisions), PHP parity (`UPDATE_PARITY=1` rewrites `outpost-parity.json`), solo refusals and the visit log. Server: `phpunit tests/Functional/OutpostTest.php tests/Unit/Market/OutpostParityTest.php` (replay after a rejoin, two captains racing for the last room, refusals, consumption, guests, migration down and up). | `apps/ocean-lab/src/atlas/outposts.ts`, `outpostStores.ts`, `OutpostVisit.vue`, `NeedsBadge.vue`, `helmActions.ts`, `backend/src/Market/Outpost*.php` |
 | Chart pins: pin a town, open water or a good from the market; marks, notes, the Pins list, clusters; per captain online | spec only | `run.sh journeys journeys-pins` (1 test: **Pin Venice** beside the name, mark and note, a good's icon, one-shot **Place pin** with the foot on the tapped water and no waypoint, **P** pins the chosen place or the centre, Remove and Undo, the trade desk's small pin buttons (tooltip, buyer left as chosen, receipt **Show on chart** and **Undo**, the ledger's pinned mark, the port itself, **Other port…** and its "Pinned for" choices), the same button in **Find ports**, the Pins list, a ringed cluster at Fit that zooms apart, reload, phone widths). `unit.sh chartPins captainPin` covers tidying, one pin per good per town, the limit, the solo and online books (mocked fetch) and layout. Signed in: `make journeys-online E2E_ARGS='-g "chart pins"'` (two captains of one account in two tabs: the PUT carries the tab's captain header, the other captain's chart stays empty, nothing in localStorage, the pin survives a reload). PHPUnit `--filter ChartPins`. | `apps/ocean-lab/src/atlas/chartPins.ts`, `ChartPins.vue`, `PinEditor.vue`, `PinIcon.vue`, `WorldAtlas.vue`, `ProductFinder.vue`, `shared/data/world/chart-pins.json`, `backend/src/Chart/ChartPins.php`, docs/chart-pins.md |
 | Solo market book, hails that bring prices, food shortages on the chart | spec only | `run.sh journeys journeys-factions` (**Hail for news**, the price card, hostile crews give none), `journeys-famine` (the directory's **Food shortages** list and the report on the place card); `unit.sh soloBook bookTable hailNews marketBook bound` | `apps/ocean-lab/src/atlas/soloBook.ts`, `marketKnowledge.ts`, `MarketBookDialog.vue`, `hailNews.ts`, `ShipsNearby.vue` |
-| Square inventory and transfers | spec only | `run.sh journeys journeys-inventory` checks inventory at sea, a second page of stacks, depositing 3 sacks, withdrawing 2 and a reload on a phone. Expect 69 grain aboard at 1.86 silver per sack. The town's entrepôt opens the market window on its **Entrepôt** tab; fish with no recorded cost reads "Cost unknown" on the trade desk. | `apps/ocean-lab/src/atlas/SeaInventory.vue`, `atlas/CargoInventory.vue`, `apps/ocean-lab/src/CargoSlots.vue` |
-| Shipyard and faction signals | spec only | `run.sh journeys journeys-shipyard journeys-factions` checks both fittings and a 160 silver purse after reload, then a separate captain reporting a pirate and keeping the reward after reload. | `apps/ocean-lab/src/atlas/PortShipyard.vue`, `atlas/shipyard.ts`, `atlas/factions.ts`, `atlas/ShipsNearby.vue` |
+| Captain's log, goals, discoveries, ranks; officers; stories with choices; ship ornaments (app, backend) | [captain](journeys/captain.md) | `run.sh journeys journeys-log` (2 tests, desktop and phone); `evals/captain-company.js` plays a story, signs on an officer and hangs an ornament; `unit.sh logRules captainLog companyRules company.test storyRules useStories turnOut`; PHPUnit log, company and story tests with parity | `apps/ocean-lab/src/atlas/captainLog/`, `company/`, `story/`, `shared/data/captain/`, `backend/src/Log/`, `Company/`, `Story/` |
+| Town crises: one town in trouble for every captain, sales that count, the dressed quay (app, backend) | [captain](journeys/captain.md#a-town-in-trouble) | `evals/town-crisis.js` moves the clock through three stages and reads ribbon, chart mark, slip and board; `unit.sh crisisRules crisisWords fleetStanding`; PHPUnit `CrisisTest`, `Unit/Crisis/ScheduleTest` | `apps/ocean-lab/src/atlas/crisis/`, `shared/data/economy/crises.json`, `backend/src/Crisis/`, docs/town-crises.md |
+| Gunnery practice, the Kraken, battle deck, duels and pirate tolls (app, backend) | [battles](journeys/battles.md) | `run.sh journeys journeys-gunnery journeys-battle journeys-kraken journeys-hunt` (9 tests, the last a solo hunt with a prize); online hunts (two Kraken always at sea) and duels only through `tools/kraken/local.sh` and `tools/duel/local.sh` | `apps/ocean-lab/src/atlas/gunnery/`, `kraken/`, `soloKraken/`, `duel/`, `onlineKraken/` |
+| One-tap orders (**E**), first-voyage hints, announcements, captain's plate, target frame, shared look | [hud](journeys/hud.md#mediterranean-instruments) | `unit.sh helmActions useSeaFlow firstVoyage announcements`; `journeys-instruments` and `journeys-mobile` press the orders (`quick-<kind>`: dock, market, outpost, moor, fish, net, recover, course) | `apps/ocean-lab/src/atlas/helmActions.ts`, `useSeaFlow.ts`, `firstVoyage.ts`, `SeaBanner.vue`, `CaptainPlate.vue`, `TargetFrame.vue`, `packages/ui/src/theme.css`, `UiIcon.vue`, `ActionSlot.vue`, docs/navigation-and-hud.md |
+| Phone: a full trading call from the helm, route overview, town shortcuts; the town stays in view ashore | spec only | `run.sh journeys journeys-mobile` (3 tests; market news sits behind **News**). The view of the town ashore: `VIEWPORT=390x844` stills by eye | `apps/ocean-lab/src/atlas/ShoreVisit.vue`, `TownVisit.vue`, `MobileTools.vue` |
+| Towns on foot: painted fronts, residents, shop keepers, walk from quay to market (app port) | spec only | `run.sh journeys journeys-districts` (5 towns: Venice, Genoa, Dubrovnik, Haifa, Palermo; the keeper is named and greets differently the second time); `unit.sh port/ visitScene facadePaint facadeMaterial` | `apps/ocean-lab/src/port/visitScene.ts`, `port/district.ts`, `apps/ocean-lab/src/atlas/facadePaint.ts` |
+| Towns, coast and town life seen from the sea | [visual-review](journeys/visual-review.md) | the game's town and land shots; `unit.sh townLife townAtSea townShade coastalLand coastline steepCover` | `apps/ocean-lab/src/atlas/townLife.ts`, `coastline.ts`, `steepCover.ts`, `coastalMaterial.ts`, docs/mediterranean.md |
+| Engraved chart: worker drawing, inset, pan and zoom easing, late loading | spec only | `run.sh journeys journeys-navigation journeys-pins`; `unit.sh chartEngraving chartInset chartMotion chartSheet useLateChart` | `apps/ocean-lab/src/atlas/chartEngraving.ts`, `chartMotion.ts`, `chartSheet.ts`, `useLateChart.ts`, docs/chart-performance.md |
+| Sea and sky finish: sheltered water, one light on white water, film grade, lightning, water at the hull | [visual-review](journeys/visual-review.md) | the sea shots at Low, Medium and High; `unit.sh stillWater whiteLight filmGrade lightning shipLight hullWater seaTone` | the files of those names in `packages/ocean/src/`, docs/sea-rendering.md |
+| Hull carvings, liveries and lamps (ships) | [captain](journeys/captain.md#a-story-an-officer-and-an-ornament), [visual-review](journeys/visual-review.md) | `dress=` stills by eye; `unit.sh carving livery shipLamps` | `packages/ships/src/carving.ts`, `livery.ts`, `shipLamps.ts`, `apps/ocean-lab/src/atlas/livery.ts` |
+| Sound of the game: town voices, bells, dogs and crickets by hour and month, whales breathing, wind and creaks from the drawn ship, coins and crates | [sound](journeys/sound.md) | `unit.sh shoreLife audioAssets packages/audio`; the game's `inspect()` has no audio, so the mix is judged by ear | `packages/audio/src/shoreLife.ts`, `levels.ts`, `apps/ocean-lab/src/atlas/seaSound.ts`, `tradeSound.ts`, docs/navigation-and-hud.md#what-the-captain-hears |
+| Camera and helm response: easing, drag, motion at any refresh rate | [waypoints](journeys/waypoints.md#the-mediterranean-game) | `unit.sh cameraDirector orbitFeel helmFeel smoothMotion cameraRig`; `journeys-camera` | `apps/ocean-lab/src/cameraDirector.ts`, `orbitFeel.ts`, `apps/ocean-lab/src/atlas/helmFeel.ts` |
+| Loading order, download budget, automatic graphics and frame pacing | unit tests | `unit.sh later useLateChart useVeil assetLoading slices graphics resolution`; after `npm run build`, `node ../tools/repo/check-download.mjs apps/ocean-lab/dist` from `frontend/`. Frame times: [real hardware](journeys/profile-real-hardware.md) only | `apps/ocean-lab/src/atlas/later.ts`, `useVeil.ts`, `graphics.ts`, `resolution.ts`, docs/client.md#loading |
+| Trailing a net or lines on a phone; animals drawn at a helm sighting | [wildlife](journeys/wildlife.md) | `run.sh journeys journeys-trolling` (2 tests: a cast survives the minimised helm and hauls 3 crates; a net passes feeding tuna), `journeys-wildlife` (3: striped dolphin, blue shark, sperm whale) | `apps/ocean-lab/src/atlas/fishing.ts`, `medWildlife.ts` |
+| Square inventory and transfers | spec only | `run.sh journeys journeys-inventory` checks inventory at sea, a second page of stacks, depositing 3 sacks, withdrawing 2 and a reload on a phone. Expect 69 grain aboard at 1.86 silver per sack. The town's entrepôt opens the market window on its **Entrepôt** tab; a second test gives cargo no recorded cost: the hold says "no purchase recorded" and the trade desk "Cost unknown". | `apps/ocean-lab/src/atlas/SeaInventory.vue`, `atlas/CargoInventory.vue`, `apps/ocean-lab/src/CargoSlots.vue` |
+| Shipyard and faction signals | spec only | `run.sh journeys journeys-shipyard journeys-factions` checks sweeps, light canvas and a pair of 4-pounders, with 96.00 silver left after reload. Factions (3 tests): a pirate report and its reward survive a reload, **Demand tribute** reverses both crews' answers, a raider challenges at the helm. | `apps/ocean-lab/src/atlas/PortShipyard.vue`, `atlas/shipyard.ts`, `atlas/factions.ts`, `atlas/ShipsNearby.vue` |
 | Port plans, captain figures and walking | unit tests | `unit.sh port/district port/appearance port/gait` checks the generated waterfront, saved appearance and motion. For a visual check, visit two towns and inspect a clean-shaven face and a walking resident at the quay. | `apps/ocean-lab/src/port/district.ts`, `port/gait.ts`, `port/appearance.ts`, `shared/data/captain/districts.json` |
 | Channel steering, oars and hull contact | unit tests | `unit.sh atlas/harbour atlas/shipContacts` checks rowing away from shore, hull clearance and live ships at a crowded berth. Run `make backend-check` for the Sète and Marghera passage replays and server contact tests. | `apps/ocean-lab/src/atlas/shipContacts.ts`, `backend/tests/Unit/Movement/HarbourPilotTest.php`, `VoyagePilotTest.php`, `ShipContactTest.php` |
-| Mediterranean fishing grounds and open-sea wildlife: zones at every chart scale, hove-to on an offshore shoal in a live tuna boil, anchoring on an offshore bank over reef schools, trolling lanes under way, tuna schools on the spots, anchored daily-ground haul (app, wildlife-view) | spec only | `run.sh journeys journeys-atlas` (7 tests including 5 for fishing. The fishing tests shift `Date.now()` and the `maestrale.mediterranean.solo.v1` save with `page.addInitScript`; test ids `active-ground`, `quick-fish`; "Cast nets" → "Nets soaking", "Trail lines" → "Lines trailing"); `run.sh journeys journeys-navigation -g 'daily fishing ground'` (at the Sète reef, Anchor, Cast nets, "Haul 4 crates", check "4 crates · 100 kg" in Cargo and weigh anchor). `GAME=1 lab-eval.sh` reads `inspect().activeGround`, `groundFish`, `wildlife`, `sightings`; `unit.sh medWildlife atlas/fishing` | `apps/ocean-lab/src/atlas/fishing.ts`, `fishingChart.ts`, `medWildlife.ts`, `sailing.ts`, `shared/data/world/mediterranean/fishing-grounds.json`, `backend/src/Movement/MovementData.php` (online bank and lane checks) |
+| Mediterranean fishing grounds and open-sea wildlife: zones at every chart scale, hove-to on an offshore shoal in a live tuna boil, anchoring on an offshore bank over reef schools, trolling lanes under way, tuna schools on the spots, anchored daily-ground haul (app, wildlife-view) | spec only | `run.sh journeys journeys-atlas` (8 tests including 5 for fishing. The fishing tests shift `Date.now()` and the `maestrale.mediterranean.solo.v1` save with `page.addInitScript`; test ids `active-ground`, `quick-fish`; "Cast nets" → "Nets soaking", "Trail lines" → "Lines trailing"); `run.sh journeys journeys-navigation -g 'daily fishing ground'` (at the Sète reef, Anchor, Cast nets, "Haul 4 crates", check "4 crates · 100 kg" in Cargo and weigh anchor); `-g 'night lamp'` sells a night catch at Venice after a reload, `-g 'fishing boat'` follows a Venetian boat out and back. `GAME=1 lab-eval.sh` reads `inspect().activeGround`, `groundFish`, `wildlife`, `sightings`; `unit.sh medWildlife atlas/fishing` | `apps/ocean-lab/src/atlas/fishing.ts`, `fishingChart.ts`, `medWildlife.ts`, `sailing.ts`, `shared/data/world/mediterranean/fishing-grounds.json`, `backend/src/Movement/MovementData.php` (online bank and lane checks) |
 | Mediterranean "Row clear of shore" from a stalled brig (app) | spec only | `run.sh journeys journeys-navigation -g 'row clear'` (1 test: the button rows the brig into open water with the sails furled) | `apps/ocean-lab/src/atlas/recovery.ts`, `sailing.ts` |
 | Approach land, shoal warning, footprint grounding, refloat hysteresis (world, sailing-model) | [approach-land](journeys/approach-land.md) | `journeys -g 'approach land'` (2 tests; the opening passage is in the harbours row): "Shoal water ahead" before grounding; centre and bow never over elevation > -draft; first scrape to grounding < 10 s; aground at 0 kn with "Aground" text; refloats after turning 160° with exactly one warning change (no aground/afloat flicker) | `packages/world` (`elevationAt`, tiles `shared/data/world/lab-region/`), `packages/sailing-model/src/contact.ts` |
 | Hull support (tripod/waterplane), footprint clearance, shallow-water slowdown and squat, ship–ship contact, NPC laden handling (ocean, sailing-model) | [hull-contact](journeys/hull-contact.md) | `journeys -g 'shallow water\|traffic contact\|traffic uses'`; squat by `lab-eval` (0.18 m at 6 kn over 4.6 m, 0.009 m deep); `capture -g 'ship physics comparison\|loaded waterlines'` sheets and `load-trials.json` | `packages/sailing-model/src/contact.ts` (`shallowest`, `squatAt`, `terrainContact`), `packages/ocean/src/buoyancy.ts`, `dispersion.ts`, docs/ship-physics.md §9 |
 | Cargo load and laden waterlines: draft, heave, speed, turning (sailing-model, ocean) | [cargo-load](journeys/cargo-load.md), [hull-contact](journeys/hull-contact.md) | laden vs empty from the same start: draft +0.5 m, mean heave > 0.5 m lower, < 97 % speed, < 95 % turn; `diag-load` slider; every hull empty vs laden on the `loaded waterlines` sheet | `packages/sailing-model/src/model.ts`, `packages/ocean/src/buoyancy.ts` |
 | NPC traffic (app, ships) | [traffic](journeys/traffic.md) | 4 vessels, each deeper than its own draft and never grounded over 180 stepped seconds; drawn within 6 km only; each moves > 100 m | `apps/ocean-lab/src/traffic.ts` |
-| Sail and flag cloth (ships) | [cloth](journeys/cloth.md) | `inspect().ship.cloth`: full sail drawn and pressed, furled gathered, flag streams in wind and hangs at rest in a calm (it follows the observed apparent wind while the sails draw on the lifted sailing wind); `unit.sh cloth.test` | `packages/ships/src/cloth.ts`, `index.ts` (`updateRig`) |
+| Sail and flag cloth (ships) | [cloth](journeys/cloth.md) | `inspect().ship.cloth`: full sail drawn and pressed, furled gathered, flag streams in wind and hangs lower in light air (it reads the same assisted apparent wind as the sails); `unit.sh cloth.test` | `packages/ships/src/cloth.ts`, `index.ts` (`updateRig`) |
 | Reduced motion: camera, particles, cloth (app, ocean, ships) | [reduced-motion](journeys/reduced-motion.md) | OS preference, URL override and diagnostics toggle reach the rig and HUD; rain and spray off; player and NPC cyclic cloth morphs stop; camera heave follow < 50 % of normal (Vitest `cameraRig.test.ts`) | `apps/ocean-lab/src/cameraRig.ts`, `packages/ocean/src/particles.ts`, `packages/ships/src/cloth.ts` |
 | Quality presets keep motion identical (all) | [quality-determinism](journeys/quality-determinism.md) | same pose after the same stepped time under low / high→medium / medium→high; render width differs | `apps/ocean-lab/src/lab.ts` (`applyQuality`) |
 | Gusts (cosmetic default, `gusts=gameplay`, `setGustOverride`), auto-tack (dwell, hazard override, unreachable), irons recovery, gale cue, current tack (sailing-model, app) | [wind-sailing](journeys/wind-sailing.md) | `journeys journeys-wind -g 'tacks\|recovers\|gusts'`: "Port tack · Auto-tacking", upwind arrival with ≥ 1 tack and no grounding, helm key cancels, "Waypoint unreachable", no way in irons then "Close-hauled" past 37°, cosmetic gusts change no speed and gameplay gusts do; gale cue reads the mean in cosmetic mode and the gusted wind (11.5–12.5 m/s hysteresis) in gameplay; `unit.sh tackPlanner windCues gusts model.test` for dwell, hazard override, escape, cue and tack hysteresis | `apps/ocean-lab/src/autopilot.ts` (`TackPlanner`), `windCues.ts`, `lab.ts`, `packages/sailing-model/src/gusts.ts`, docs/wind-physics.md |
@@ -175,11 +190,12 @@ in #33. On an earlier checkout, check which specs exist before choosing a filter
 | Quay preview hull: `hull=` moors that model at Velastra, fleet and save unchanged (app port) | spec only | `run.sh journeys journeys-quay` (1 test); `unit.sh voyageSave` | `apps/ocean-lab/src/testParams.ts` (`hull`), `lab.ts`, `state.ts` (`ship.visualHullId`), `port/PortVisit.vue` |
 | Scenery: island and cloud detail per preset, horizon broken only by charted land, sunset cloud over the sun (ocean, world) | spec only | `run.sh journeys journeys-scenery` (3 tests; reads `scripts/evals/scenery-quality.js`, so keep that file's name); `unit.sh sky.test scenery.test quality.test` | `packages/ocean/src/sky.ts`, `packages/world/src/terrain.ts` |
 | Backend stack: Compose startup, migrations and `backend-check` on override ports, accounts (backend) | [backend-movement](journeys/backend-movement.md#own-stack-with-port-overrides) | `/api/health` `{"status":"ok"}` after `make migrate` (503 before); `make backend-check` (lint, PHPStan, PHPUnit) | `.docker/compose.yaml`, `Makefile`, `backend/src/Controller/Api/HealthController.php` |
+| Smaller server answers: unchanged parts left out, tagged reads, quiet sessions (net-sync, backend) | [backend-movement](journeys/backend-movement.md#movement-api-by-curl) | `unit.sh syncParts`; PHPUnit `--filter 'SmallAnswers\|AnswerTag\|SessionHandler'` | `packages/net-sync/src/syncParts.ts`, `backend/src/Movement/SyncParts.php`, docs/movement-sync.md#small-answers |
 | Movement sync API: join, intent, sync, leave, stale seq, superseded, lease expiry (backend) | [backend-movement](journeys/backend-movement.md#movement-api-by-curl) | curl steps (200 accepted/stale, 422 `validation_failed`, 422 `scene_unknown`, 409 `lease_expired`, 401 signed out); `node tools/sync/trial.mjs two` (33 checks including the frozen away pose on lease expiry and leave) and `load`; `node --test "tools/sync/*.test.mjs"`; PHPUnit `backend/tests/Unit/Movement/` | `backend/src/Movement/`, `Controller/Api/MovementController.php`, `shared/data/sailing/movement.json`, docs/movement-sync.md |
 | Admin weather map | [backend-movement](journeys/backend-movement.md#admin-weather-map) | Inspect station coordinates and missing observations on a clean database | `backend/src/Controller/Admin/WeatherMapController.php` |
 | Admin world view: page, map, players, ships with live leases (backend) | [backend-movement](journeys/backend-movement.md#admin-world-view) | signed-in admin: `/admin/world` and the three JSON feeds answer 200, `ships.json` lists the joined captain with its plan; signed out 302 to `/login`; `AdminWorldShipsTest` | `backend/src/Controller/Admin/WorldController.php`, `backend/src/Admin/MovementWorldView.php`, `templates/admin/world.html.twig`, `public/ui/admin-world.js` |
 | Shared sea in the game (`?mp=1`): join, intents from the helm, remote ships, badge (app, net-sync) | [backend-movement](journeys/backend-movement.md#shared-sea-in-the-game) | lab recreated with `AOS_API_URL`; `GAME=1 RELOAD=1 $S/lab-eval.sh` signs in then reloads into `mp=1`: `__aosMultiplayer.inspect()` `state` "live", live badge in the compact menu, `remotes` list the `trial.mjs load` captains; `unit.sh multiplayer net-sync`. Pending: a correction bound | `apps/ocean-lab/src/multiplayer/`, `packages/net-sync/`, `apps/ocean-lab/vite.config.ts` (proxy) |
-| Online build: front door, register by Mailpit link, sign in, Venice market and refit, captain details, account sound settings, harbour closed and recovery, guests (no storage, closed guest play), two captains in two tabs, nameplates, hail and follow a merchant, sleeping guest arrival, ashore together, upwind route resumed (app, net-sync, backend) | [backend-movement](journeys/backend-movement.md#online-build-journeys) | `make journeys-online` with this project's `COMPOSE_PROJECT_NAME`, `LAB_PORT` and an 8600+ port block (15 tests in the separate Playwright project `online`); `make down` (or `down.sh`) afterwards: the lab stays in online mode until recreated | `e2e/online.spec.ts`, `apps/ocean-lab/src/account/`, `atlas/MediterraneanGame.vue`, `ShipsNearby.vue`, `PortMarket.vue`, `multiplayer/`, `backend/src/Controller/Api/AuthController.php` |
+| Online build: front door, register by Mailpit link, sign in, Venice market and refit, captain details, account sound settings, harbour closed and recovery, guests (no storage, closed guest play), two captains in two tabs, nameplates, hail and follow a merchant, sleeping guest arrival, ashore together, upwind route resumed (app, net-sync, backend) | [backend-movement](journeys/backend-movement.md#online-build-journeys) | `make journeys-online` with this project's `COMPOSE_PROJECT_NAME`, `LAB_PORT` and an 8600+ port block (23 tests in 5 files, Playwright project `online`: 19 in `online.spec.ts`, plus `journeys-bank`, `journeys-market-book`, `journeys-market-notes` and `online-outposts`); `make down` (or `down.sh`) afterwards: the lab stays in online mode until recreated | `e2e/online.spec.ts`, `apps/ocean-lab/src/account/`, `atlas/MediterraneanGame.vue`, `ShipsNearby.vue`, `PortMarket.vue`, `multiplayer/`, `backend/src/Controller/Api/AuthController.php` |
 | Offline voyages: a course set online keeps sailing with the tab closed, "While you were away", return past the old six-hour cutoff (net-sync, backend) | [backend-movement](journeys/backend-movement.md#offline-voyage-journey-mp1) | host Playwright with `AOS_E2E_ONLINE=1` (2 tests; skipped inside `run.sh journeys`; needs host Node and `docker compose` for its SQL row) | `e2e/journeys-offline.spec.ts`, `apps/ocean-lab/src/atlas/sailing.ts`, `backend/src/Movement/` |
 | Real-hardware profile (maintainer) | [profile-real-hardware](journeys/profile-real-hardware.md) | downloaded `aos-lab-profile-*.json` per browser/GPU/preset; export journey in `journeys -g profile` | `apps/ocean-lab/src/profile.ts` |
 
@@ -203,14 +219,9 @@ or a suspected widespread regression. Full journeys and `all` take the machine-w
 `/tmp/aos-full-journeys.lock`. Run one software-rendered suite at a time. If interrupted,
 resume only the missing checks. Investigate failures individually and report any remaining gaps.
 
-**Load-sensitive journeys** (rerun alone on a quiet host before calling a failure a regression):
-`waypoints: click open water in 3D…` (`journeys.spec.ts:480` on 2026-12-15, the badge moving after a camera
-orbit; one pixel read took 133 s under parallel load) and `HiDPI chart › waypoints…`
-(`journeys.spec.ts:339`), as recorded in [waypoints](journeys/waypoints.md); `helm: raise sail` (real time,
-see [helm](journeys/helm.md)); online `one account sails two captains in two tabs at once`
-(`online.spec.ts:645`): at load 15–16 on 2026-12-16 both tabs' timers stalled for 25–40 s, one
-tab's 50 s movement lease ran out and its sync answered 409 `lease_expired`, which the journey
-counts as a console error (unchanged `develop` failed 3 of 3, a branch 4 of 6).
+**A failure on a busy machine:** look it up in [slow journeys](journeys/slow-journeys.md) and rerun it alone on a
+quiet host before calling it a regression. Known there: some tests of `journeys.spec.ts`, `-log`, `-kraken`,
+`-battle`, `-atlas`, `-products`, `-pins`, `-districts`, `-famine` and the online suite.
 
 Every journey test also fails on any console error or uncaught exception (`e2e/support/lab.ts`).
 
@@ -270,10 +281,10 @@ a snapshot of what the renderer uses now, taking no arguments and changing nothi
 `weather` is the blended `WeatherState` plus wind (it lags `__aosLab.environment`, the target,
 during a 14 s transition); `ship` has the rendered heave/pitch/roll, active `lod`, camera distance
 and `cloth` morph weights, the copied `route` snapshot, `crew` `{lod, count, activities}`, `rowing` `{phase, deployment}`, `net` (the drawn nets: `phase`, `side`, `spread`, `lift`, `trail`, `catchUnits`, `floatCount`, `fishCount`, `drawCalls`, `floats`), `anchor` (order phase) and `anchorVisual` (`stowed`, `falling`, `underwater`, `rising`); `waterQuality` is the water preset actually compiled (it lags `setQuality`; wait for it before stepping); `ship` also has `lodCoverage`, `damageFraction`, `decorativeCannons`; `effects` has whether the `rain` mesh and how many `spray` meshes are
-enabled; `audio` is what the sound engine plays now (`gullRate`, `gullCalls`, `boil`, `combatMusic`); `ship` also has `smouldering` and `visible`; `wake` counts the player's live wake samples; `traffic` lists each NPC's position, speed,
+enabled; `audio` is what the sound engine plays now (`running`, `muted`, `layers`, `marketLevel`, `gullRate`, `gullCalls`, `gullRecordings`, `breaths`, `boil`, `combatMusic`); `ship` also has `smouldering` and `visible`; `wake` counts the player's live wake samples; `traffic` lists each NPC's position, speed,
 grounding, depth, visibility, LOD, cloth and crew; `economy` is the lab trade authority's snapshot (wallet, hold, docked, dock refusal, market rows, fishing ground, bout, cast progress, cooldown, last message, save key); `wildlife` has the mode, the scheduled `events`
 near the ship (a fishing-cue species only on its ground during its bout), the renderer's counts (`animals`, `samplesUsed`, `sampleBudget`, `drawCalls`, `bursts`,
-`impostors`, `close`), `boils`: each tuna boil drawn now as `{x, y, z, radiusM, strength, fish, birds, plunging, groundId}`
+`spouts`, `impostors`, `close`, `activeMeshes`, `culled`, `assets`, `assetErrors`), `boils`: each tuna boil drawn now as `{x, y, z, radiusM, strength, fish, birds, plunging, groundId}`
 (empty outside a feeding bout at a ground), and `groundFish`: each fishing ground whose fish are drawn in the water now as
 `{groundId, speciesId, form, schools, fish, glints, ripples, visibility, nearestM}` (empty away from every ground). It reads `@aos/ocean`'s lab-only
 `LabOcean.wakeStats()` and mesh names (`LOD<n>_*`, `rain`, `spray`); a rename there shows as a
@@ -333,46 +344,38 @@ For a fixed step and a state snapshot run
 - **Do not edit lab source while a suite runs.** Vite hot-reloads the page; the running test fails
   with "Execution context was destroyed" or "Cannot read properties of undefined (reading
   'control')". That is the edit, not the app: rerun. Spec, recipe and script edits are safe.
-- **The machine is shared.** With other labs running, SwiftShader is several times slower (the
-  journeys took ~10 min at load average 20+ on 2026-12-07). Run a single spec or `-g` while
-  iterating. Follow the local checks above before a push. Timeouts in `playwright.config.ts` are sized for
-  that; a timeout on a loaded machine is not an app bug until it reproduces on a quiet one.
+- **The machine is shared.** With other labs running, SwiftShader is several times slower. Run a
+  single spec or `-g` while iterating. A timeout on a loaded machine is not an app bug until it
+  reproduces on a quiet one.
 - **Node ESM cannot import the packages' JSON** (`import x from '*.json'` needs an import
   attribute), so a spec that needs package code with JSON either reads the JSON with `fs`
   (`journeys-sea.spec.ts` does this for `weather.json`) or imports the module **in the page** from
   the Vite dev server (the wave-agreement journey).
 - **One Playwright run per checkout at a time.** Playwright wipes `frontend/test-results/` at start,
-  so a second run in the same checkout deletes the first one's trace files (seen 2026-12-08:
-  "ENOENT … .playwright-artifacts-0/traces"). `make lab-wait` is such a run (its health test):
-  a raw `make lab-wait` or a doctor from before 2026-12-08 during a journeys suite emptied the
-  directory, and the suite reported a trace ENOENT and lost two failure traces. `doctor.sh` and
-  `lab-up.sh` now run the same health test with its output inside the container
-  (`lab_wait` in `env.sh`), so they are safe during a suite. Separate worktrees are
-  independent; `lab-eval.sh` and `media.sh` use no test runner. Two Compose projects on **one**
-  checkout (another agent's `aos-sync-lab` beside yours) share the directory: pass
-  `--output=/tmp/<name> --reporter=list` to `run.sh` (proven 2026-12-13: `frontend/test-results/`
-  and `playwright-report/` kept their timestamps).
-- **Vitest timeouts under heavy load.** At load average 60, `unit.sh --npm check` failed nine
-  slow tests (autopilot, physics, schedule) with "Test timed out in 5000ms"; the same tree passed
-  222/222 at load 30, and it happened again on 2026-12-09. A timeout is not an assertion failure:
-  rerun only the failing files with a longer limit, `$S/unit.sh --testTimeout=60000 <file>`, and
-  report both runs. The gate itself (`npm run check`) keeps Vitest's 5 s default.
-- **Heavy shared load (load average 35–60 on 8 CPUs, 2026-12-09).** `run.sh`, `lab-eval.sh`,
-  `media.sh`, `webgl-probe.sh` and `doctor.sh` print the load first and say when it is above 3 per
-  CPU. Raise `PROBE_TIMEOUT` for the probes (windAssist needed more than 240 s at load 25). Then:
-  run one SwiftShader job at a time from your checkout (a suite, an eval and a clip in parallel
-  slow each other more than they save); start anything longer than a minute in the background
-  with its output in a log. Killing a script does not stop its Docker runner: the runner keeps
-  rendering, detached, and whatever came after it (ffmpeg, a report) never runs. `media.sh`
-  handles this itself (above); for a killed suite, probe or eval, `down.sh --runs` removes the
-  orphan. A clip that was cut off keeps its frames: finish it with `RESUME=1` or
-  `media.sh <name> --encode`, never by starting over.
+  so a second run in the same checkout deletes the first one's trace files ("ENOENT …
+  .playwright-artifacts-0/traces"). Raw `make lab-wait` is such a run; `doctor.sh` and `lab-up.sh` keep
+  their health test's output inside the container (`lab_wait` in `env.sh`), and `lab-eval.sh` and
+  `media.sh` use no test runner, so those four are safe during a suite. Separate worktrees are
+  independent. Two Compose projects on **one** checkout share the directory: pass
+  `--output=/tmp/<name> --reporter=list` to `run.sh`.
+- **Vitest timeouts under heavy load** ("Test timed out in 5000ms", seen from load 60) are not
+  assertion failures: rerun only the failing files with a longer limit,
+  `$S/unit.sh --testTimeout=60000 <file>`, and report both runs. The gate itself (`npm run check`) keeps
+  Vitest's 5 s default.
+- **Heavy shared load (35–60 on 8 CPUs).** `run.sh`, `lab-eval.sh`, `media.sh`, `webgl-probe.sh` and
+  `doctor.sh` print the load first and say when it is above 3 per CPU. Then run one SwiftShader job at
+  a time from your checkout (in parallel they slow each other more than they save), start anything
+  longer than a minute in the background with its output in a log, and raise `PROBE_TIMEOUT` for the
+  probes (windAssist needed more than 240 s at load 25).
+- **Killing a script does not stop its Docker runner.** The runner keeps rendering, detached, and
+  whatever came after it (ffmpeg, a report) never runs. `media.sh` handles this itself; for a killed
+  suite, probe or eval, `down.sh --runs` removes the orphan. A clip that was cut off keeps its frames:
+  finish it with `RESUME=1` or `media.sh <name> --encode`, never by starting over.
 - **Stale dev server after a large merge.** A merge or branch switch that renames or adds
   exports can leave Vite serving an old module: the page, `doctor.sh` or every journey fails with
-  "The requested module '…' does not provide an export named '…'" although the code is right
-  (reported by agents on 2026-12-09; the audit could not reproduce it with in-place or
-  rename-over edits, which the server picked up). `$S/lab-up.sh --recreate` (not `make lab-lan`,
-  which also opens the lab to the LAN), then `doctor.sh`. If `doctor.sh` says `node_modules` is stale, plain `lab-up.sh` reinstalls first.
+  "The requested module '…' does not provide an export named '…'" although the code is right.
+  `$S/lab-up.sh --recreate` (not `make lab-lan`, which also opens the lab to the LAN), then `doctor.sh`.
+  If `doctor.sh` says `node_modules` is stale, plain `lab-up.sh` reinstalls first.
 - **Screenshots under heavy load.** At load average 30–50 (several labs plus suites) one Medium or
   High SwiftShader frame can outlast Playwright's 30 s screenshot default ("page.screenshot:
   Timeout 30000ms exceeded" after "fonts loaded"); Low passes. `lab-eval.sh` waits 180 s. Rerun
@@ -381,13 +384,17 @@ For a fixed step and a state snapshot run
   `journeys.spec.ts`; traffic, cloth, LOD, cargo, weather blends, wakes, reduced motion, audio
   output and crew in `journeys-sea.spec.ts`; wind sailing and wind lines in `journeys-wind.spec.ts`;
   pinch and wheel zoom in `journeys-pinch.spec.ts`, harbours and rowing in `journeys-harbours.spec.ts`,
-  tuna boil and ground fish in `journeys-boil.spec.ts`, weather in `journeys-weather.spec.ts`,
+  tuna boil, its sound and ground fish in `journeys-boil.spec.ts`, weather in `journeys-weather.spec.ts`,
   port visits in `journeys-port.spec.ts` and `journeys-quay.spec.ts`, horizon and clouds in `journeys-scenery.spec.ts`.
   Mediterranean game: launch smoke in `ocean-lab.spec.ts`; ports ashore, quay market and fishing
-  grounds in `journeys-atlas.spec.ts`; chart pins in `journeys-pins.spec.ts`; sky, routes, row clear and anchored fishing in
-  `journeys-navigation.spec.ts`; phone instruments in `journeys-instruments.spec.ts`; the camera in
-  `journeys-camera.spec.ts`; offline voyages in `journeys-offline.spec.ts` (skips unless
-  `AOS_E2E_ONLINE=1`, so `run.sh journeys-full` reports it skipped); the online build in `online.spec.ts`
+  grounds in `journeys-atlas.spec.ts`; chart pins in `journeys-pins.spec.ts`; sky, routes, row clear, anchored and night fishing in
+  `journeys-navigation.spec.ts`; phones in `journeys-instruments.spec.ts` and `journeys-mobile.spec.ts`;
+  the camera, captain's log, five towns, sightings, trailed nets, gunnery, the practice battle, the Kraken
+  and the solo hunt in `journeys-camera`, `-log`, `-districts`, `-wildlife`, `-trolling`, `-gunnery`,
+  `-battle`, `-kraken` and `-hunt`; `-standing`, `-outposts`, `-products`, `-inventory`, `-shipyard`, `-factions` and `-famine`
+  as named; offline voyages in `journeys-offline.spec.ts` (skips unless
+  `AOS_E2E_ONLINE=1`, so `run.sh journeys-full` reports it skipped); the online build in `online.spec.ts`,
+  `journeys-bank`, `journeys-market-book`, `journeys-market-notes` and `online-outposts`
   (Playwright project `online`, `make journeys-online` only: not in `run.sh`, `all` or CI).
   Before adding a test, `grep -n "^test(" e2e/journeys*.spec.ts` and the capture spec: reuse a
   journey or capture that already exists rather than writing a second one.

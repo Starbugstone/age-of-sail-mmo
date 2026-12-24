@@ -3,8 +3,8 @@
 ## Mediterranean instruments
 
 Run `$S/run.sh journeys journeys-instruments`. In portrait and landscape, check the six helm
-buttons have unobstructed targets at least 44 px square. Only the helm, small compass and
-Sailing menu remain over the water. Tap Compass and wind for readings. Escape restores focus to
+buttons have unobstructed targets at least 44 px square. The helm, small compass,
+Sailing menu and one order such as **Dock at Venice** (`quick-dock`) stay over the water, clear of each other. Tap Compass and wind for readings. Escape restores focus to
 the menu. Open Settings for graphics quality, then Done. Plot on the inset and check the compass
 mark remains visible after the menu closes. Reopen for the estimate, then cancel.
 This is touch emulation. Check physical safe areas separately.

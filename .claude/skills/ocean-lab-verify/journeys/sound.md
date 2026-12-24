@@ -2,7 +2,7 @@
 
 **Run:** `$S/run.sh journeys -g 'sound|audio'` (about 2–3 min; 5 tests, one of them the tuna boil's).
 **Unit side:** `npm test` runs `apps/ocean-lab/src/audioAssets.test.ts` (files on disk = manifest, all
-credited in `docs/provenance/audio.md`, total < 4 MB), `packages/audio/src/levels.test.ts` (mix, and the gulls' calls: none with no gull drawn, shore and boil as before),
+credited in `docs/provenance/audio.md`, total < 4.5 MiB: 58 files, 4.41 MiB on 2026-12-23), `packages/audio/src/levels.test.ts` (mix, and the gulls' calls: none with no gull drawn, shore and boil as before),
 `packages/wildlife-view/src/motion/motion.test.ts` (which of the ship's gulls are counted as heard) and
 `packages/audio/src/boil.test.ts` (which boil is heard, the splash gate). The tuna boil's own sound journey is in
 [wildlife](wildlife.md#tuna-boil-sound).

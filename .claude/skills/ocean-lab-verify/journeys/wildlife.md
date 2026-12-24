@@ -32,9 +32,9 @@ differ for that reason alone.
 
 Base query `Q='wildlife=on&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled'`:
 
-| # | Action | Expected (2026-12-08 @ 005eba6; step 1 counts and step 5 re-measured 2026-12-09 @ 6d6e34b) |
+| # | Action | Expected (steps 1–3 re-measured 2026-12-23) |
 | --- | --- | --- |
-| 1 | Open `Q&t=39600` (docs/wildlife.md's pod scene), 2 frames, read `inspect().wildlife` | `mode` `on`; one event `lab-region/3/52817/cell/28/65`, `bottlenose-dolphin`, layer `cell`, 39301–39679, `count` 4, lane `coast-east` track; at the default Medium the renderer draws it: `animals` 14, `drawCalls` 6, `samplesUsed` 15 of `sampleBudget` 48 (the ship's own birds are drawn too) |
+| 1 | Open `Q&t=39600` (docs/wildlife.md's pod scene), 2 frames, read `inspect().wildlife` | `mode` `on`; one event `lab-region/3/52817/cell/28/65`, `bottlenose-dolphin`, layer `cell`, 39301–39679, `count` 4, lane `coast-east` track; at the default Medium the renderer draws it: `animals` 120 (110 are the Secca's reef fish; `posed` 10 is the pod and the ship's own birds), `drawCalls` 5, `samplesUsed` 16 of `sampleBudget` 48 (2026-12-23) |
 | 2 | Open `Q&t=39614`; separately open `Q&t=39007`, `step(600)`, `step(7)` (`step` takes ≤ 600 s) | same keys at 39614 both ways (random access equals sequential); ship still at (780, −290) |
 | 3 | Open `Q&t=39614`; `setEnvironment({sea:'storm'})`; read at +0, +10, +21 s; back to breeze, +1 s | the pod's `endUtcSec` drops to 39634 (20 s departure), still listed at +10, gone at +21; not back after the breeze returns |
 | 4 | Same stepped sail (rudder 0.3, full sail, 3 × `step(40)`) with `wildlife=off`, `on`, `fixture` | identical `pose()` (x, z, heading, speed) in all three: wildlife is cosmetic; `mode` reports each value |
@@ -115,9 +115,9 @@ clocks skewed by a day.
 **C. Quality sample limits.** `$S/lab-eval.sh "$W" "$(cat $S/evals/sample-budget.js)"`: per preset
 it reads the live event keys and `inspect().wildlife`. It then runs the real motion layer on those
 events for 90 frames with a counting sampler and throws if `samplesUsed` exceeds `sampleBudget`
-or undercounts. Measured 2026-12-09 @ 6d6e34b: the same single key at Low, Medium and High; live
-`inspect()` `[samplesUsed, sampleBudget, animals, drawCalls]` = `[14, 16, 13, 4]`, `[15, 48, 14, 5]`,
-`[17, 96, 16, 4]`; the stand-alone motion layer at most 9 samples against its own 13/40/80 (the
+or undercounts. Measured 2026-12-23: the same single key at Low, Medium and High; live
+`inspect()` `[samplesUsed, sampleBudget, animals, drawCalls]` = `[14, 16, 40, 3]`, `[16, 48, 120, 4]`,
+`[19, 96, 240, 3]` (reef fish fill the animal caps); the stand-alone motion layer at most 9 samples against its own 13/40/80 (the
 renderer reserves 3/8/16 of each preset's budget). Unit `shares one <preset> budget
 across swimmers, skimmers, look-ahead and resting normals` fills a crowded scene: samples stay
 within 16/48/96, the animal caps of 40/120/240 hold, and every sample is counted. Live,
@@ -126,12 +126,11 @@ within 16/48/96, the animal caps of 40/120/240 hold, and every sample is counted
 
 **D. Bow ride under reduced motion.** `$S/lab-eval.sh 'quality=low&paused=1' "$(cat
 $S/evals/bow-ride.js)"`. Measured: the lead dolphin of a 4 kn ship's pod is on the bow at t = 12
-(0, 16). A still ship's pod is on its lane at (36, 0) at the same time. At t = 100 both are back on
+(2.65, 18.57). A still ship's pod is on its lane at (36, 0) at the same time. At t = 100 both are back on
 the lane at (124, 0). The ride follows `options.ship()`, the player's own ship; other tabs and NPCs
 see the canonical track. **Under reduced motion the ride never starts** (the
 reduced-motion lead stays on the lane), and the highest leap on a flat sea is 0.10 m against
-0.58 m normal (2026-12-09 @ 6d6e34b; 0.13 against 1.48 m on 2026-12-08, before the later motion
-passes). Unit `lowers leap arcs under reduced motion…` checks the arcs (< 0.3 m against
+0.92 m normal (2026-12-23). Unit `lowers leap arcs under reduced motion…` checks the arcs (< 0.3 m against
 > 0.5 m). No unit test checks that reduced motion suppresses the ride; only this probe does.
 Not yet done live in the drawn scene: the player's ship at 4 kn near the step 1 pod, with and
 without `REDUCED_MOTION=1`.
@@ -319,6 +318,8 @@ cells of dolphins, shearwaters, gulls, sharks, sunfish, turtles and gannets, rar
 nothing in a storm. `atlas/sailing.ts` hands them to the same `createWildlife` renderer, draws
 tuna schools on nearby fishing spots, and plays boil and gull sound. Read it with
 `GAME=1 $S/lab-eval.sh 'quality=medium' 'const i=s.inspect(); return {g:i.activeGround, fish:i.groundFish, w:i.wildlife, sightings:i.sightings}'`.
-The game has no `step` or `setPose`: a bout needs the clock and position shifted with
-`page.addInitScript`, as `journeys-atlas.spec.ts` does (`run.sh journeys journeys-atlas`, tests 3–6).
+In play the game has no `step` or `setPose` (only `?shot=1` steps): a bout needs the clock and position shifted with
+`page.addInitScript`, as `journeys-atlas.spec.ts` does (`run.sh journeys journeys-atlas -g 'fishing|offshore'`). `run.sh journeys journeys-wildlife` checks
+that a helm sighting of a striped dolphin, a blue shark and a sperm whale has a drawn animal near it;
+`journeys-trolling` trails a net past feeding tuna.
 Unit: `$S/unit.sh medWildlife`.

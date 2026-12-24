@@ -1,6 +1,6 @@
 # Journey: reduced motion
 
-**Run:** `$S/run.sh journeys -g 'reduced motion'` (four tests in two specs, including the crew resting under reduced motion) and
+**Run:** `$S/run.sh journeys -g 'reduced motion'` (five tests in three specs, including the crew resting and the tuna boil under reduced motion) and
 `npm run check` (step 6).
 **Calibration (2026-12-07):** with the URL override ignored, "URL overrides the OS preference"
 failed. Passes on the fixed code.
