@@ -23,11 +23,16 @@ const vue = load('@vue/compiler-dom');
 const VALUE = '\0';
 const EXCEPTION = /\/\/ run-time name: \S+/;
 const written = new Set();
+/** The same texts in their own case and without their values: Playwright compares an exact name with its case. */
+const spelled = new Set();
 
-const flat = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+const spaced = (text) => text.replace(/\s+/g, ' ').trim();
+const flat = (text) => spaced(text).toLowerCase();
 function write(text) {
   const line = flat(text);
-  if (line.replaceAll(VALUE, '').trim()) written.add(line);
+  if (!line.replaceAll(VALUE, '').trim()) return;
+  written.add(line);
+  spelled.add(spaced(text.replaceAll(VALUE, '')));
 }
 const testIds = new Set();
 function writeTestId(text) {
@@ -179,6 +184,11 @@ const templates = [...written]
 function isWritten(name, depth = 0) {
   const line = flat(name);
   if (depth === 0 ? everything.includes(line) : wholeSet.has(line) || /^[\d\s.,:%+-]*$/.test(line)) return true;
+  return fitsTemplate(line, depth);
+}
+const isSpelled = (name) => spelled.has(spaced(name)) || fitsTemplate(flat(name), 1);
+
+function fitsTemplate(line, depth) {
   return templates.some(({ given, joins, pieces, shapes }) => {
     if (!pieces.every((piece) => line.includes(piece))) return false;
     if (given * 2 < letters(line) && (!joins || depth === 2)) return false;
@@ -219,7 +229,7 @@ function lookupsIn(node) {
   if (method === 'getByTestId') return [{ name: name.text, at: name, found: isTestId(name.text) }];
   if (method !== 'getByRole' && !LOOKUPS.has(method)) return [];
   const exact = option(options, 'exact')?.kind === ts.SyntaxKind.TrueKeyword;
-  return [{ name: name.text, at: name, found: isWritten(name.text, exact ? 1 : 0) }];
+  return [{ name: name.text, at: name, found: exact ? isSpelled(name.text) : isWritten(name.text) }];
 }
 
 let checked = 0;
