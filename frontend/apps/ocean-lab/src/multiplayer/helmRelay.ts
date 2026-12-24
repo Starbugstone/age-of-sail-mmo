@@ -22,7 +22,11 @@ export function helmRelay(
       // Before the first join there is no ship to steer. A helm order would cancel the voyage: manual
       // control goes through cancelVoyage first.
       if (!reconcilesOwner(client.state) || client.epoch === null) return;
-      if (client.voyageActive || host.holdingCourse?.()) return;
+      if (client.voyageActive || host.holdingCourse?.()) {
+        // The voyage replaced the last order, so the same one given after it is news to the server.
+        last = null;
+        return;
+      }
       const order = helmOrder(host.helm());
       if (!shouldSendOrder(last, order)) return;
       last = order;
