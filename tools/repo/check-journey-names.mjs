@@ -21,14 +21,20 @@ const ts = load('typescript');
 const vue = load('@vue/compiler-dom');
 
 const VALUE = '\0';
+/** A child element inside a text, such as the hidden key of `Help <kbd>?</kbd>`. A browser may leave it out of the name. */
+const CHILD = '\x01';
 const EXCEPTION = /\/\/ run-time name: \S+/;
 /** Every text of the game in its own case: Playwright compares an exact name with its case. */
 const spelled = new Set();
+/** The texts that are whole without a value: "Help", but not "Hail " from 'Hail ' + name. */
+const spelledWhole = new Set();
 
 const spaced = (text) => text.replace(/\s+/g, ' ').trim();
 const flat = (text) => spaced(text).toLowerCase();
 function write(text) {
-  if (text.replaceAll(VALUE, '').trim()) spelled.add(spaced(text));
+  if (!text.replaceAll(VALUE, '').replaceAll(CHILD, '').trim()) return;
+  spelled.add(spaced(text.replaceAll(CHILD, VALUE)));
+  if (!text.includes(VALUE)) spelledWhole.add(spaced(text.replaceAll(CHILD, '')));
 }
 const testIds = new Set();
 function writeTestId(text) {
@@ -81,9 +87,22 @@ function readCode(source) {
   const visit = (node) => {
     const id = testIdIn(node);
     if (id) textsOf(id).forEach(writeTestId);
-    if (ts.isStringLiteralLike(node) || ts.isTemplateExpression(node) || isSum(node))
+    if (ts.isStringLiteralLike(node)) write(node.text);
+    else if (ts.isTemplateExpression(node) || isSum(node)) {
       textsOf(node).forEach(write);
-    ts.forEachChild(node, visit);
+      visitPieces(node);
+    } else ts.forEachChild(node, visit);
+  };
+  /** The strings in 'Hail ' + name are no texts of their own: textsOf() has them as part of the whole. */
+  const visitPieces = (node) => {
+    if (ts.isStringLiteralLike(node)) return;
+    if (isSum(node)) [node.left, node.right].forEach(visitPieces);
+    else if (ts.isTemplateExpression(node)) node.templateSpans.forEach((span) => visitPieces(span.expression));
+    else if (ts.isParenthesizedExpression(node)) visitPieces(node.expression);
+    else if (ts.isConditionalExpression(node)) {
+      visit(node.condition);
+      [node.whenTrue, node.whenFalse].forEach(visitPieces);
+    } else visit(node);
   };
   visit(source);
 }
@@ -104,7 +123,7 @@ function readTemplate(nodes) {
       lines = joined(lines, value ? textsOf(value) : [VALUE]);
       readCode(code);
     } else if (node.type === ELEMENT) {
-      lines = joined(lines, [VALUE]);
+      lines = joined(lines, [CHILD]);
       for (const prop of node.props) {
         if (prop.type === ATTRIBUTE && prop.value) {
           write(prop.value.content);
@@ -178,7 +197,6 @@ const templatesOf = (lines) =>
     }));
 const templates = templatesOf(written);
 const spelledTemplates = templatesOf(spelled);
-const spelledWords = new Set([...spelled].map((line) => spaced(line.replaceAll(VALUE, ''))));
 
 /**
  * A template proves a name when it gives half of its letters. One that only joins values, such as
@@ -190,7 +208,7 @@ function isWritten(name, depth = 0) {
   return fitsTemplate(templates, line, depth);
 }
 /** The words around the values keep their case. The values do not: some are lowered or capitalised at run time. */
-const isSpelled = (name) => spelledWords.has(spaced(name)) || fitsTemplate(spelledTemplates, spaced(name), 1);
+const isSpelled = (name) => spelledWhole.has(spaced(name)) || fitsTemplate(spelledTemplates, spaced(name), 1);
 
 function fitsTemplate(among, line, depth) {
   return among.some(({ given, joins, pieces, shapes }) => {
