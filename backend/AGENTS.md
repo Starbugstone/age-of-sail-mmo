@@ -1,29 +1,27 @@
 # AGENTS.md
 
-This is a Symfony application. `composer.json` gives the versions of Symfony and
-PHP. `symfony.lock` lists the recipes that ran. Check both before you assume
-that a package is installed.
+This is a Symfony 7.4 application on PHP 8.3, because the host runs one PHP
+version for all its sites. Don't use syntax or APIs of later versions. Messenger,
+Scheduler and the web profiler are not installed: check `composer.json` before you
+assume that a package is. The rules of the root `AGENTS.md` come first.
 
 ## Installing packages
 
 Before writing infrastructure code or adding a third-party library, check
 whether a Symfony component does the job: Lock, Cache, HttpClient, Mailer,
-Messenger, Scheduler, RateLimiter, Workflow... Usually there is one, and
-`composer require` installs it.
+RateLimiter, Workflow... Usually there is one, and `composer require` installs it.
 
 ## Configuration
 
-- Since Symfony 8.2, each component is configured at its own root key:
-  `messenger:`, `cache:`, `mailer:`, `validation:`... not under `framework:` as
-  in older versions.
-- `config/reference.php` describes every option of the installed bundles, and
-  `config/schema.json` is their JSON schema, which editors use and `lint:yaml`
-  checks when `opis/json-schema` is installed. Both are regenerated when the
-  container is rebuilt in debug mode. Read them instead of guessing an option.
+- Components are configured under `framework:` (`framework.cache`,
+  `framework.mailer`...). The root keys of Symfony 8.2 don't exist here.
+- `config/reference.php` describes every option of the installed bundles. It is
+  regenerated when the container is rebuilt in debug mode. Read it instead of
+  guessing an option.
 - Prefer attributes to configuration files: `#[Route]`, `#[IsGranted]`,
-  `#[AsCommand]`, `#[AsEventListener]`, `#[AsMessageHandler]`, `#[Autowire]`,
-  `#[Target]`... Services are autowired and autoconfigured, so a service
-  definition in YAML is the last resort.
+  `#[AsCommand]`, `#[AsEventListener]`, `#[Autowire]`, `#[Target]`...
+  Services are autowired and autoconfigured, so a service definition in YAML is
+  the last resort.
 - Map request data with `#[MapRequestPayload]` and `#[MapQueryString]` on the
   arguments of an action. These attributes deserialize and validate the data,
   unlike `json_decode()`.
@@ -33,29 +31,23 @@ Messenger, Scheduler, RateLimiter, Workflow... Usually there is one, and
 
 ## Running the app
 
-- If `compose.yaml` runs services (database, mailer...), run commands through
-  the Symfony CLI: `symfony console ...`, `symfony php bin/phpunit`. The CLI
-  exposes the env vars of the running containers, and `bin/console` alone
-  doesn't see them. `symfony serve -d` starts a web server.
+- The database, PHP and Mailpit run in Docker through the root `Makefile`:
+  `make up` starts them, and `make sh` opens a shell in the PHP container, where
+  `bin/console` and `bin/phpunit` see the right environment.
 - There's no need to clear the cache in dev: the kernel rebuilds what changed.
-- When something fails, read `var/log/dev.log` and the profiler (`/_profiler`
-  lists the last requests) before changing code.
+- When something fails, read `var/log/dev.log` or `make logs` before
+  changing code.
 - Makers (`bin/console make:*`) ask for missing arguments, and a
   non-interactive shell then waits forever. Pass all the arguments, with
   `--no-interaction`.
 
 ## Tests
 
-`symfony/test-pack` provides PHPUnit: run `php bin/phpunit`. Extend
-`WebTestCase` to test HTTP requests and `KernelTestCase` to test services. These
-helpers replace a lot of setup code:
+Run `php bin/phpunit` in the PHP container, or `make backend-check` for the whole
+gate. Extend `WebTestCase` to test HTTP requests and `KernelTestCase` to test
+services. These helpers replace a lot of setup code:
 
 - `$client->loginUser($user)` instead of submitting a login form;
-- `MessengerAssertionsTrait`: a message sent to an async transport isn't handled
-  during a test. Call `consumeQueuedMessages()` and check what the handler did,
-  such as the email it sent, or the handler stays untested;
-- `#[UseRecord]` to record HTTP exchanges once and replay them, instead of
-  calling real APIs;
 - `ClockSensitiveTrait::mockTime()` to control the time.
 
 ## Writing
@@ -111,9 +103,9 @@ The application can tell what exists:
 
 - `bin/console debug:autowiring <keyword>`: the services you can type-hint;
 - `bin/console debug:autoconfiguration <keyword>`: the attributes and interfaces
-  that make a class a command, a listener, a voter, a message handler...;
+  that make a class a command, a listener, a voter...;
 - `bin/console debug:config <root key>`: the configuration as resolved;
-- `bin/console debug:router`, `debug:container --env-vars`, `debug:messenger`,
+- `bin/console debug:router`, `debug:container --env-vars`,
   `debug:event-dispatcher`...;
 - `bin/console lint:container`, `lint:yaml config/`, `lint:twig templates/`: to
   catch errors before running;
