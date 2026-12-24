@@ -83,6 +83,8 @@ section {
   background: var(--m-panel, #102633e8);
   box-shadow: var(--m-frame, 0 0 0 1px #d5b275b3, 0 2px 12px #0f172540);
   color: var(--m-text, #f8ecd3);
+  /* Not tabular: that widens the commas of the serif face. */
+  font-variant-numeric: lining-nums;
   pointer-events: auto;
 }
 button {

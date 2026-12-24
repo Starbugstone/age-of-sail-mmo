@@ -72,16 +72,13 @@ test.describe('first cargo', () => {
       .getByTestId('captain-log')
       .getByRole('button', { name: /^Set course/ })
       .click();
-    await press('Undock');
-    const legs = () =>
-      page.evaluate(
-        () =>
-          (window as unknown as { __maestrale: { inspect(): { legs: unknown[] } } }).__maestrale.inspect().legs.length,
-      );
-    await expect.poll(legs, { timeout: 60_000 }).toBeGreaterThan(0);
+    // The course casts her off. The crew rows her clear of the quay and the pilot keeps the course.
+    await expect(page.getByTestId('pilot-says')).toContainText(/shore/, { timeout: 60_000 });
+    const bound = page.getByTestId('bound-for');
+    await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
 
     await page.reload();
     await press('Back to course · Chioggia');
-    await expect.poll(legs, { timeout: 60_000 }).toBeGreaterThan(0);
+    await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
   });
 });

@@ -1,7 +1,7 @@
-import type { Vec2 } from '@aos/contracts';
+import { angleDelta, type ShipMotionState, type Vec2 } from '@aos/contracts';
 import movement from '@shared/data/sailing/movement.json';
 import limits from '@shared/data/sailing/navigation.json';
-import { inChart, type Coast } from './geography';
+import { distance, inChart, type Coast } from './geography';
 
 // Probe outward from a stopped ship, including when it sits just inside the pilot margin.
 export function escapeCourse(world: Pick<Coast, 'signedDistance' | 'clearLeg'>, pos: Vec2, heading: number) {
@@ -26,4 +26,15 @@ export function escapeCourse(world: Pick<Coast, 'signedDistance' | 'clearLeg'>, 
     }
   }
   return course;
+}
+
+/** Turn her on the spot first, then pull along the way out. */
+export function clearingOrder(ship: Pick<ShipMotionState, 'headingRad'>, heading: number) {
+  const delta = angleDelta(ship.headingRad, heading);
+  return { rudder: Math.max(-1, Math.min(1, delta * 4)), rowing: Math.abs(delta) < 0.24 };
+}
+
+/** Rowed far enough off the quay for the pilot to turn her. */
+export function roomToSail(world: Pick<Coast, 'signedDistance'>, start: Vec2, pos: Vec2) {
+  return distance(start, pos) > 20 && world.signedDistance(pos.x, pos.z) < -48;
 }

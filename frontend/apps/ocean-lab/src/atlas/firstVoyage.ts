@@ -51,8 +51,8 @@ const words: Record<Lesson, [keys: string, touch: string]> = {
     'Begin with a cargo: tap Market, buy what this port makes and sell it where it is wanted.',
   ],
   course: [
-    'Your cargo is aboard. Set a course for its buyer from the goal or the chart (M), then Undock.',
-    'Your cargo is aboard. Set a course for its buyer from the goal or the chart, then Undock.',
+    'Your cargo is aboard. Set a course for its buyer from the goal or the chart (M), and she casts off.',
+    'Your cargo is aboard. Set a course for its buyer from the goal or the chart, and she casts off.',
   ],
   arrive: ['Port ahead. Dock when the gold button appears.', 'Port ahead. Dock when the gold button appears.'],
 };

@@ -1519,8 +1519,11 @@ onBeforeUnmount(() => {
               <button @click="game?.cancel()">Cancel</button>
             </div>
           </Teleport>
-          <!-- The course itself is in the phone's menu. -->
-          <p v-if="compact && ship.target && bound" class="bound-for" data-testid="bound-for">
+          <!-- A phone keeps the course's own controls in its menu. The helm says what the pilot does. -->
+          <p v-if="compact && !docked && ship.message" class="bound-for" role="status" data-testid="pilot-says">
+            {{ ship.message }}
+          </p>
+          <p v-else-if="compact && bound" class="bound-for" data-testid="bound-for">
             {{ ship.paused ? 'Paused, bound for' : ship.following === null ? 'Bound for' : 'Following' }}
             <strong>{{ bound.name }}</strong> · {{ bound.total || remaining }}
           </p>

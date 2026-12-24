@@ -141,6 +141,8 @@
     left: calc(84px + 218px * var(--lab-ui-scale, 1));
     right: 126px;
     max-width: none;
+    /* A second row starts at the left too, clear of the goal on the right. */
+    justify-content: flex-start;
     transform: none;
   }
   /* A story waits between the two halves of the helm. */
