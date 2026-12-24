@@ -12,7 +12,11 @@ export interface ConnectionBadge {
   readonly detail: string;
 }
 
-export function connectionBadge(state: SyncState, lastError: string | null = null): ConnectionBadge {
+export function connectionBadge(
+  state: SyncState,
+  lastError: string | null = null,
+  code: string | null = null,
+): ConnectionBadge {
   switch (state) {
     case 'idle':
     case 'joining':
@@ -22,6 +26,12 @@ export function connectionBadge(state: SyncState, lastError: string | null = nul
     case 'live':
       return { text: 'Live', tone: 'live', detail: 'Sailing on the shared sea.' };
     case 'reconnecting':
+      if (code === 'guest_capacity')
+        return {
+          text: 'The sea is full',
+          tone: 'warning',
+          detail: 'Too many guests are at sea. The game keeps trying to bring you back to your ship.',
+        };
       return {
         text: 'Reconnecting…',
         tone: 'warning',

@@ -126,6 +126,8 @@ export interface MultiplayerInspection {
     /** Absolute world metres the plan starts from. */
     readonly start: { readonly x: number; readonly z: number };
   } | null;
+  /** Where the server's plan has the local ship now, absolute world metres. */
+  readonly serverAt: { readonly x: number; readonly z: number } | null;
   /** Distance from the local ship to its server pose at the last frame, metres. */
   readonly correctionM: number | null;
   readonly lastOrder: HelmOrder | null;
@@ -175,6 +177,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const fleet = new RemoteFleet(host);
   const badge = new ConnectionBadgeView(host.canvas);
   let lastError: string | null = null;
+  let lastCode: string | null = null;
   let lastOrder: HelmOrder | null = null;
   let orderEpoch: number | null = null;
   let correctionM: number | null = null;
@@ -183,18 +186,19 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const currentBadge = () =>
     guestEnded
       ? { text: 'Guest voyage ended', tone: 'off' as const, detail: guestEnded.message }
-      : connectionBadge(client.state, lastError);
+      : connectionBadge(client.state, lastError, lastCode);
   const showState = (): void => badge.show(currentBadge());
   const unsubscribe = [
     client.onWind((wind) => host.onWind?.(wind)),
     client.onState((next) => {
       host.onState?.(next);
-      if (next === 'live') lastError = null;
+      if (next === 'live') lastError = lastCode = null;
       if (next !== 'live' && next !== 'reconnecting') correctionM = null;
       showState();
     }),
     client.onError((error) => {
       lastError = error.message;
+      lastCode = error.code;
       if (error.status === 403 && GUEST_VOYAGE_ENDED.includes(error.code) && !guestEnded) {
         guestEnded = { code: error.code, message: error.message };
         host.onGuestVoyageEnded?.(guestEnded);
@@ -271,6 +275,11 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     if (!shouldSendOrder(lastOrder, order)) return;
     lastOrder = order;
     client.steer(order);
+  }
+
+  function evaluated(plan: MovementPlan) {
+    const { x, z } = evaluatePlan(plan, client.serverNow());
+    return { x, z };
   }
 
   function reconcile(dtSec: number): void {
@@ -387,6 +396,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
               start: { x: plan.start.x, z: plan.start.z },
             }
           : null,
+        serverAt: plan ? evaluated(plan) : null,
         correctionM,
         lastOrder,
         lastError,
