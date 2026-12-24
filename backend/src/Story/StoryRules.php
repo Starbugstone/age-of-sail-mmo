@@ -139,7 +139,7 @@ final class StoryRules
     {
         $sum = 0;
         $cap = $this->config['standingCap'];
-        foreach (array_filter(array_map($this->told(...), $s->done)) as [$choice, $end]) {
+        foreach (array_filter(array_map(fn (array $done): ?array => $this->told($done), $s->done)) as [$choice, $end]) {
             $sum = max(-$cap, min($cap, $sum + ($choice['pays']['standing'] ?? 0) + ($end['standing'] ?? 0)));
         }
 
@@ -150,7 +150,7 @@ final class StoryRules
     public function ornaments(StoryState $s): array
     {
         $owned = array_fill_keys(array_keys(array_filter($this->ornaments, static fn (array $o): bool => $o['free'] ?? false)), true);
-        foreach (array_filter(array_map($this->told(...), $s->done)) as [, $end]) {
+        foreach (array_filter(array_map(fn (array $done): ?array => $this->told($done), $s->done)) as [, $end]) {
             if (isset($end['ornament'])) {
                 $owned[$end['ornament']] = true;
             }

@@ -328,7 +328,7 @@ final class MarketRules
     public function advance(string $port, int $rank, string $id, int $units, int $from, int $to, ?\Closure $policy = null): int
     {
         $base = $this->calmLines($port, $rank)[$id] ?? throw new \LogicException('Not listed: '.$id);
-        $policy ??= self::unchanged(...);
+        $policy ??= static fn (array $line): array => self::unchanged($line);
         $calm = $policy($base);
         if ($to <= $from || 0 === $calm['flow']) {
             return $units;

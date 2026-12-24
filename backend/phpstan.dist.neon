@@ -6,6 +6,7 @@ includes:
 
 rules:
     - App\Tests\PHPStan\CaptainRequestRule
+    - App\Tests\PHPStan\MethodCallableRule
 
 parameters:
     level: 8
