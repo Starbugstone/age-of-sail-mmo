@@ -118,7 +118,10 @@ function fit() {
 onMounted(() => {
   dialog.value?.showModal();
   if (sight) void look();
-  else void count().catch(() => undefined);
+  else {
+    props.stories.renew();
+    void count().catch(() => undefined);
+  }
 });
 </script>
 

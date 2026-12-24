@@ -319,6 +319,13 @@ describe('the page', () => {
     await order(request);
     expect(company.value.crew).toEqual(['cook', 'supercargo']);
     expect(failure.value).toBe('Used.');
+
+    // The same, and the crew cannot be read either.
+    answer = () => new TypeError('offline');
+    await order(request);
+    answer = (_url, body) => (body ? new Response(JSON.stringify(used), { status: 409 }) : new TypeError('offline'));
+    await order(request);
+    expect(loaded.value, 'after a refusal too').toBe(false);
   });
 
   it('reads the purse in the wardroom’s own answer', () => {

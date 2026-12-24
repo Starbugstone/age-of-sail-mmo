@@ -124,7 +124,7 @@ export function useCompany(o: {
       if (e instanceof OrderRefused) {
         retry = undefined;
         // The server may have taken the first try and refuse the second, for example after a new voyage began.
-        if (again) await fetchCompany();
+        if (again && !(await fetchCompany())) loaded.value = false;
       }
       failure.value = e instanceof Error ? e.message : 'The wardroom did not answer. Try again.';
     } finally {

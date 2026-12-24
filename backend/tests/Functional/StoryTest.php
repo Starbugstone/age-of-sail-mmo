@@ -190,6 +190,7 @@ final class StoryTest extends WebCase
         $this->choose('fever-quay', 'land');
         self::assertResponseIsSuccessful();
         self::assertSame(1, $this->json()['receipt']['change'], 'The other captain already earned 14 of the 15.');
+        self::assertSame([[1, 6], [2, 8]], $this->json()['story']['others'], 'The log shows the choice as it counted.');
         self::assertSame(1, (int) $this->db()->fetchOne('SELECT reputation FROM fleet_standing'));
     }
 

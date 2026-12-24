@@ -160,7 +160,7 @@ The server owns each captain. The game caches the JSON below and sends only inte
 
 ### Market book
 
-`GET /api/v1/market-book` returns `{serverTimeMs, entries}`. The server chooses the account from the session. All captains share the book. A guest receives only that session's visit times and sources, with an empty `goods` object and no `severeFood`. The client fills prices and food bands from local stock. The response is private and uncached. Add `?port=gn-3164603` for one port. A malformed ID returns 422 and an unknown port gives an empty entries object.
+`GET /api/v1/market-book` returns `{serverTimeMs, entries}`. The server chooses the account from the session. All captains share the book. A guest receives only that session's visit times and sources, with an empty `goods` object and no `severeFood`. The client fills prices and food bands from local stock. The response is private and uncached. It honours the captain pin: 403 `guest_signed_in` and 409 `captain_unknown` as for movement. Add `?port=gn-3164603` for one port. A malformed ID returns 422 and an unknown port gives an empty entries object.
 
 Each entry is keyed by port ID and contains `observedAt` (UTC milliseconds), `source` (`seeded`, `docked`, `hail` or `shared`), optional `sourceRef` and `goods` keyed by commodity. A good has integer `buy` and `sell` in soldi, `stockBand` and `roomBand`. There is no client write endpoint.
 
@@ -265,7 +265,7 @@ There is no way to write to it. The answer to any movement, market or outpost or
 
 The rules are in [stories](stories.md). Registered captains only. All of it honours the captain pin and shares one rate limit per user.
 
-- **State** travels as `story: {version, base?, open, threads, seaAt, quayAt, dress, done, finds, others?}` in the answer that changed it, or with the log when `story` is sent. `others` comes with the log only: `[[ms, points]…]`, the choices of the fleet's other captains that moved the standing. With `base`, `done` and `finds` hold only what is new: apply it when `base` is your version, and read again otherwise. The whole state is `{version}` alone when `M` is current. The seed is never sent.
+- **State** travels as `story: {version, base?, open, threads, seaAt, quayAt, dress, done, finds, others?}` in the answer that changed it, or with the log when `story` is sent. `others` comes with the log and with a choice that can move the standing: `[[ms, points]…]`, the choices of the fleet's other captains that count towards it. With `base`, `done` and `finds` hold only what is new: apply it when `base` is your version, and read again otherwise. When `M` is current, the state is `{version}`, with `others` if there are any. The seed is never sent.
 - **Offers** come with docking and with a movement poll that carries `look: true`. Nothing asks for one.
 - **`choice`** answers `{receipt: {encounter, choice, end, silverMinor, change, "good:<id>"…}}`. `end` is the index of the end that was drawn, `change` the standing moved. The same `commandId` returns the same receipt.
 - **`dress`** is whole: a slot left out goes back to the yard's own. The roster's `dress` is six codes, `"2.3.1.3.2.7"`, and absent on a ship as built.

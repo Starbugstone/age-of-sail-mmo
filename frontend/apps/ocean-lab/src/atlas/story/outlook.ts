@@ -117,6 +117,7 @@ export function promised(state: StoryState, id: string): Then | undefined {
   return undefined;
 }
 
+const LIMITS = `It stays between −100 and 100, and all stories together move it by ${rules.standingCap} at most.`;
 /** Everything a choice changed, and where the captain sees it. */
 export function changes(
   told: { silverMinor: number; standing: number; goods: Readonly<Record<string, number>> },
@@ -144,14 +145,14 @@ export function changes(
             what: standing(told.standing),
             where:
               'Beside your silver, at the top of the screen. It counts for all your own captains.' +
-              (told.standing === nominal ? '' : ` All stories together move it by ${rules.standingCap} at most.`),
+              (told.standing === nominal ? '' : ' ' + LIMITS),
           },
         ]
       : nominal
         ? [
             {
               what: 'Fleet standing unchanged',
-              where: `All stories together move it by ${rules.standingCap} at most, and you are there.`,
+              where: LIMITS,
             },
           ]
         : []),
@@ -175,7 +176,7 @@ export const deeds = ({ done }: Pick<StoryState, 'done'>, others: Moves = []) =>
       const { pays, gets } = outlook(
         { ...choice, ends: [{ ...end, share: undefined }] },
         { ...emptyStory(), done: done.slice(0, i) },
-        others.filter(([ms]) => ms < row[3]),
+        others.filter(([ms, points]) => ms < row[3] || (ms === row[3] && points < weight(choice, end))),
       );
       const came = [...pays.map((p) => 'Paid ' + p), ...gets].join(' · ');
       return { row, encounter: encounterById.get(row[0])!, choice, end, came };

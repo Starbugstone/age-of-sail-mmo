@@ -136,7 +136,10 @@ export function standingOf({ done }: Pick<StoryState, 'done'>, others: Moves = [
     const told = endOf(d);
     return [d[3], told ? weight(told.choice, told.end) : 0] as const;
   });
-  return [...own, ...others].sort((a, b) => a[0] - b[0]).reduce((sum, [, points]) => standingAfter(sum, points), 0);
+  // Choices of one millisecond go by their points, as on the server.
+  return [...own, ...others]
+    .sort((a, b) => a[0] - b[0] || a[1] - b[1])
+    .reduce((sum, [, points]) => standingAfter(sum, points), 0);
 }
 
 /** How a port greets the captain since the last thing that was seen there. */

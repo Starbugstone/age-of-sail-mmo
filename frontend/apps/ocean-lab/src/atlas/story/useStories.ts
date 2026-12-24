@@ -264,6 +264,8 @@ export function useStories(o: {
     wear,
     thank,
     means,
+    /** Online, reads what the fleet's other captains chose meanwhile, for the preview of a choice. */
+    renew: () => void (o.online && o.refetch()),
     version: () => (stale ? -1 : (known.value?.version ?? -1)),
     /** Whether the next poll should ask the server what waits at sea. */
     asks() {

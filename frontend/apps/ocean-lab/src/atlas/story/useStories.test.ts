@@ -251,5 +251,7 @@ describe('useStories', () => {
     passNews({ story: { version: 9, base: 8, done: [], finds: {} } });
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(book.version()).toBe(-1);
+    book.renew();
+    expect(refetch, 'a story opened reads what the other captains chose').toHaveBeenCalledTimes(2);
   });
 });

@@ -61,6 +61,8 @@ describe('what a page says before a choice', () => {
     );
     expect(deeds(state, others)[0]!.came).toContain('Fleet standing +1, ');
     expect(deeds(state, [[NOW + HOUR, 14]])[0]!.came).toContain('Fleet standing +6, ');
+    const same = [...others, [state.done[0]![3], -6]] as const;
+    expect(deeds(state, same)[0]!.came, 'the same millisecond: fewer points first').toContain('Fleet standing +6, ');
     // What came on top of the limit is not kept for later.
     const above = [...others, [NOW - 1, 14]] as const;
     expect(outlook(pick('swimmer', 'hide'), emptyStory(), above).gets).toEqual(['Fleet standing −4, towards Pirates']);
@@ -132,7 +134,7 @@ describe('what a page says after a choice', () => {
     const list = changes({ silverMinor: 0, standing: 0, goods: { grain: -40 } }, land, land.ends[0]!, sfax);
     expect(list[1]).toEqual({
       what: 'Fleet standing unchanged',
-      where: `All stories together move it by ${storyRules.standingCap} at most, and you are there.`,
+      where: `It stays between −100 and 100, and all stories together move it by ${storyRules.standingCap} at most.`,
     });
     const leave = pick('wreck-shallows', 'pass');
     expect(changes({ silverMinor: 0, standing: 0, goods: {} }, leave, leave.ends[0]!, sfax)).toEqual([]);

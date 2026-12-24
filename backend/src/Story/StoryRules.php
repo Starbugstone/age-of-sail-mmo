@@ -161,7 +161,8 @@ final class StoryRules
                 }
             }
         }
-        usort($moves, static fn (array $a, array $b): int => $a[0] <=> $b[0]);
+        // Choices of one millisecond go by their points, so that every captain of the fleet counts them alike.
+        usort($moves, static fn (array $a, array $b): int => $a <=> $b);
 
         return $moves;
     }

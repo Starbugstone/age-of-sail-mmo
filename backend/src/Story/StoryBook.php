@@ -99,6 +99,7 @@ final class StoryBook
             $effects = new Effects(purseDeltaMinor: $told['silverMinor'], cargoDeltas: $goods ? ['hold' => $goods] : [], receipt: $receipt, ledger: $ledger);
             $answer = $this->market->settleStory($state, $effects, $key, $at, StoryRules::mostGoods($choice));
             $this->store->save($captainId, $row, done: 1);
+            $this->store->tellOthers($this->rules->moves(...$others));
 
             return $answer;
         });
