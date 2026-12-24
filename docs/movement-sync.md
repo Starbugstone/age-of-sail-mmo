@@ -194,7 +194,7 @@ Join, intent, sync and leave each lock the caller's row through its unique `capt
 
 Every call checks, in this order: the row exists (`not_joined`), the epoch is current (`superseded`), the lease is live (`lease_expired`), then the intent sequence (`stale`). `leave` writes an empty plan stopped at the current pose with `rev + 1` and ends the lease, so later calls of that epoch answer `lease_expired`.
 
-**Outage tolerance.** The lease is renewed by every reissue (every 18 to 24 s) or by the heartbeat (at most `leaseHeartbeatMs` + `quietPollMs` = 26 s apart). With `leaseMs` 50 s a visible tab therefore survives at least 24 s of failed requests before the lease expires, 27 s with a ship nearby. A hidden tab polling every `hiddenPollMs` renews at most 30 s apart and survives at least 20 s. The client's error backoff must stay under those figures.
+**Outage tolerance.** The lease is renewed by every reissue (every 18 to 24 s) or by the heartbeat (at most `leaseHeartbeatMs` + `quietPollMs` = 26 s apart). With `leaseMs` 50 s a visible tab therefore survives at least 24 s of failed requests before the lease expires, 27 s with a ship nearby. A hidden tab polling every `hiddenPollMs` renews at most 30 s apart and survives at least 20 s. Chrome runs *chained* timers in a long-hidden page only once a minute, longer than the lease. The client starts each poll timer from a network reply, which is not chained, so keep it that way: measured in stock Chrome, a ship hidden for 435 s kept its lease while a chained control timer waited 60 s. The client's error backoff must stay under those figures.
 
 | Case | Behaviour |
 | --- | --- |
