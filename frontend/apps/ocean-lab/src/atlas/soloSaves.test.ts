@@ -11,7 +11,7 @@ import { soloOutpost } from './outpostStores';
 import { savedRefits } from './shipyard';
 import { mendSaves } from './soloMend';
 import { browserStore, type SoloStore } from './soloStore';
-import { readSoloStory, saveSoloStory, soloChoose } from './story/soloStory';
+import { readSoloStory, soloChoose } from './story/soloStory';
 import { emptyStory } from './story/storyRules';
 import { trafficSample, type Contact } from './traffic';
 

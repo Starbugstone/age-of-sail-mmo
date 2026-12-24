@@ -135,7 +135,7 @@ type Log = {
   lastSignal?: Receipt & { epoch: number };
 };
 function log(store: SoloStore): Log {
-  return readTrade(store) as Log;
+  return readTrade(store);
 }
 /** A story moves the fleet's opinion without a signal. */
 export function swayed(value: unknown, change: number): Standing {
