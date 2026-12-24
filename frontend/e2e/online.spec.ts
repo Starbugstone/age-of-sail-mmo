@@ -1115,15 +1115,21 @@ async function captainAndGuest(browser: Browser, prepare?: (page: Page) => Promi
   const captain = await signedInCaptain(browser, Date.now().toString(36).slice(-6));
   const guest = await (await browser.newContext()).newPage();
   await guestPlay(guest, true);
+  const joins: Promise<number>[] = [];
   for (const page of [captain.page, guest]) {
     await prepare?.(page);
+    joins.push(
+      page
+        .waitForResponse((r) => r.url().endsWith('/movement/join') && r.ok(), { timeout: WORLD_MS })
+        .then(async (r) => ((await r.json()) as { plan: { actorId: number } }).plan.actorId),
+    );
     await page.setViewportSize({ width: 980, height: 600 });
     await page.goto(LIGHT);
   }
   await guest.getByRole('button', { name: 'Sail as a guest' }).click({ timeout: 30_000 });
   await Promise.all([liveOnSea(captain.page), liveOnSea(guest)]);
   await nameplateOf(guest, captain.name);
-  return { captain: captain.page, name: captain.name, guest };
+  return { captain: captain.page, guest, actors: await Promise.all(joins) };
 }
 
 // In a tab left in the background Chrome runs a timer set from a chain of timers about once a minute,
@@ -1161,29 +1167,25 @@ const holdBackTimers = (page: Page) =>
 for (const who of ['captain', 'guest'] as const)
   test(`a ${who} keeps the ship at sea from a tab left in the background`, { tag: '@ci' }, async ({ browser }) => {
     test.setTimeout(420_000);
-    const { captain, guest } = await captainAndGuest(browser, holdBackTimers);
+    const { captain, guest, actors } = await captainAndGuest(browser, holdBackTimers);
     const [away, watcher] = who === 'captain' ? [captain, guest] : [guest, captain];
+    const actorId = actors[who === 'captain' ? 0 : 1];
     const errors = consoleErrors(away);
-    let ship: SeaRemote | undefined;
-    await expect
-      .poll(
-        async () => {
-          ship = (await remotes(watcher)).find((r) => r.kind === who && r.nameplate !== null);
-          return ship;
-        },
-        { timeout: 120_000 },
-      )
-      .toBeDefined();
+    const ship = async () => (await remotes(watcher)).find((r) => r.actorId === actorId);
+    await expect.poll(async () => (await ship())?.nameplate, { timeout: 120_000 }).toBeTruthy();
     const { epoch } = await seaSession(away);
     await hideGame(away);
     const until = Date.now() + 115_000;
     while (Date.now() < until) {
-      const seen = (await remotes(watcher)).find((r) => r.actorId === ship!.actorId);
-      expect(seen, `the ${who} is still seen at sea`).toMatchObject({ away: false });
+      expect(await ship(), `the ${who} is still seen at sea`).toMatchObject({ away: false });
       await watcher.waitForTimeout(2000);
     }
     expect(await seaSession(away)).toMatchObject({ state: 'live', epoch });
+    // A lease lost in the last seconds shows in the next answer: only a new session gets one.
+    const synced = away.waitForResponse((r) => r.url().endsWith('/movement/sync') && r.ok());
     await showGame(away);
+    await synced;
+    expect(await seaSession(away)).toMatchObject({ state: 'live', epoch });
     expect(errors).toEqual([]);
     await captain.context().close();
     await guest.context().close();
