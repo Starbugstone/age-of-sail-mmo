@@ -256,6 +256,11 @@ final class MarketRules
         return intdiv($seconds, $this->rules['tickSeconds']);
     }
 
+    public function luxury(string $id): bool
+    {
+        return 'luxury' === ($this->goods[$id]['class'] ?? null);
+    }
+
     public function baseMinor(string $id): int
     {
         $stock = $this->stockId($id);

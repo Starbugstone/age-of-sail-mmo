@@ -19,6 +19,7 @@ import {
   level,
   mayChoose,
   officerById,
+  signFee,
   terms,
   wages,
   type Company,
@@ -163,7 +164,7 @@ function order(action: CompanyOrder['action'], officer: OfficerId | '', total = 
           </template>
           <div class="leave">
             <template v-if="leaving === c.id">
-              <span>Signing on again costs {{ silver(c.officer.signMinor) }} silver. What was learnt is kept.</span>
+              <span>Signing on again costs {{ silver(signFee(company, c.id)) }} silver. What was learnt is kept.</span>
               <button type="button" :disabled="sending" @click="order('release', c.id)">Yes, put ashore</button>
               <button type="button" @click="leaving = undefined">Keep aboard</button>
             </template>
@@ -207,9 +208,9 @@ function order(action: CompanyOrder['action'], officer: OfficerId | '', total = 
               :class="{ gold: !refusal(o.id) }"
               :disabled="!!refusal(o.id) || sending"
               :data-hire="o.id"
-              @click="order('hire', o.id, o.signMinor)"
+              @click="order('hire', o.id, signFee(company, o.id))"
             >
-              Sign on · {{ silver(o.signMinor) }} silver
+              Sign on · {{ silver(signFee(company, o.id)) }} silver
             </button>
             <small v-if="refusal(o.id)">{{ refusal(o.id) }}</small>
           </div>

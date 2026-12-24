@@ -4,6 +4,9 @@ declare(strict_types=1);
 
 namespace App\Log;
 
+use App\Calling\CallingNews;
+use App\Calling\CallingRules;
+use App\Calling\TaskState;
 use App\Movement\MovementStore;
 use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
 use Symfony\Contracts\Service\ResetInterface;
@@ -32,13 +35,16 @@ final class Logbook implements ResetInterface
     /**
      * Every answer asks for news and few have any, so the rules are built on first use.
      *
-     * @param \Closure():LogRules $rules
-     * @param \Closure():Lookout  $lookout
+     * @param \Closure():LogRules     $rules
+     * @param \Closure():Lookout      $lookout
+     * @param \Closure():CallingRules $callings
      */
     public function __construct(
         private readonly LogStore $store,
         #[AutowireServiceClosure(LogRules::class)] private readonly \Closure $rules,
         #[AutowireServiceClosure(Lookout::class)] private readonly \Closure $lookout,
+        #[AutowireServiceClosure(CallingRules::class)] private readonly \Closure $callings,
+        private readonly CallingNews $callingNews,
     ) {
     }
 
@@ -83,14 +89,18 @@ final class Logbook implements ResetInterface
      */
     public function acted(int $captainId, string $command, array $receipt): void
     {
-        [, $deeds] = Receipts::deeds($command, $receipt);
+        [$port, $deeds] = Receipts::deeds($command, $receipt);
         // The port was written down on docking.
         if ([] === array_filter($deeds, static fn (array $deed): bool => 'port' !== $deed['type'])) {
             return;
         }
         $log = $this->store->find($captainId, lock: true);
-        $waiting = null === $log ? [] : $this->store->receipts($captainId, $log->receiptCursor, self::BATCH);
-        if (null === $log || self::BATCH === \count($waiting)) {
+        if (null === $log) {
+            return;
+        }
+        $this->advance($captainId, $log, $deeds, $port);
+        $waiting = $this->store->receipts($captainId, $log->receiptCursor, self::BATCH);
+        if (self::BATCH === \count($waiting)) {
             return;
         }
         $before = $log->counters;
@@ -148,6 +158,7 @@ final class Logbook implements ResetInterface
         if (null === $log) {
             return;
         }
+        $this->advance($captainId, $log, $deeds, $port);
         $before = $log->counters;
         $fresh = [];
         foreach ($deeds as $deed) {
@@ -156,6 +167,23 @@ final class Logbook implements ResetInterface
         $moved = array_diff_assoc($log->counters, $before);
         if ([] !== $fresh || [] !== $moved) {
             $this->keep($captainId, $log, $fresh, $moved);
+        }
+    }
+
+    /**
+     * What these deeds do for the commission in hand (docs/commissions.md#progress). Its row is locked.
+     *
+     * @param list<Deed> $deeds
+     */
+    private function advance(int $captainId, LogState $log, array $deeds, ?string $port): void
+    {
+        if (null === $log->work->now) {
+            return;
+        }
+        $work = array_reduce($deeds, fn (TaskState $work, array $deed): TaskState => ($this->callings)()->advance($work, $deed, $port), $log->work);
+        if ($work !== $log->work) {
+            $this->store->saveTask($captainId, $work);
+            $this->callingNews->tell($work);
         }
     }
 

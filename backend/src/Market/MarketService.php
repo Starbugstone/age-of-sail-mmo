@@ -571,6 +571,42 @@ final class MarketService
      */
     public function ashore(int $user, ?int $captainId, CommandKey $key, int $epoch): array
     {
+        $known = $this->recognise($user, $captainId, $key);
+        if (isset($known['receipt'])) {
+            return $known;
+        }
+        [$captain, $name] = [$known['captain'], $known['name']];
+        $ship = $this->movement->lock($captain['id']);
+        $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
+        $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
+        $ms = (int) $now->format('Uv');
+        if (null === $ship || $ship['epoch'] !== $epoch || $ship['lease_until_ms'] <= $ms || $ship['scene_id'] !== $this->data->seaSceneId() || null !== $ship['removed_at_ms'] || VoyageStore::SAILING === ($voyage['status'] ?? null)) {
+            throw new MarketRefusal('helm_required', 'Rejoin the ship and end any voyage.');
+        }
+        $port = $ship['town_walk']['port'] ?? null;
+        if (!\is_string($port) || isset($ship['town_walk']['outpost']) || !$this->atQuay($ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms'])), $this->port($port))) {
+            throw new MarketRefusal('dock_required', 'Dock at a town first.');
+        }
+
+        return ['state' => $this->commission($this->captains->loadLocked($captain, $name), $now), 'port' => $port, 'now' => $now];
+    }
+
+    /**
+     * Opens a command that needs no ship, inside the caller's transaction: locks the captain and the
+     * inventory, and answers the earlier receipt of a repeated command instead.
+     *
+     * @return array{receipt:array<string,mixed>}|array{state:CaptainState,now:\DateTimeImmutable}
+     */
+    public function aboard(int $user, ?int $captainId, CommandKey $key): array
+    {
+        $known = $this->recognise($user, $captainId, $key);
+
+        return isset($known['receipt']) ? $known : ['state' => $this->captains->loadLocked($known['captain'], $known['name']), 'now' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))];
+    }
+
+    /** @return array{receipt:array<string,mixed>}|array{captain:CaptainRow,name:string} */
+    private function recognise(int $user, ?int $captainId, CommandKey $key): array
+    {
         $id = $captainId ?? $this->captains->activeId($user);
         $captain = null === $id ? null : $this->captains->lock($id, $user);
         $account = $this->captains->account($user);
@@ -585,19 +621,8 @@ final class MarketService
 
             return ['receipt' => $previous['response']];
         }
-        $ship = $this->movement->lock($id);
-        $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
-        $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
-        $ms = (int) $now->format('Uv');
-        if (null === $ship || $ship['epoch'] !== $epoch || $ship['lease_until_ms'] <= $ms || $ship['scene_id'] !== $this->data->seaSceneId() || null !== $ship['removed_at_ms'] || VoyageStore::SAILING === ($voyage['status'] ?? null)) {
-            throw new MarketRefusal('helm_required', 'Rejoin the ship and end any voyage.');
-        }
-        $port = $ship['town_walk']['port'] ?? null;
-        if (!\is_string($port) || isset($ship['town_walk']['outpost']) || !$this->atQuay($ship, $ship['plan']->evaluate(min($ms, $ship['plan_end_ms'])), $this->port($port))) {
-            throw new MarketRefusal('dock_required', 'Dock at a town first.');
-        }
 
-        return ['state' => $this->commission($this->captains->loadLocked($captain, $account['name']), $now), 'port' => $port, 'now' => $now];
+        return ['captain' => $captain, 'name' => $account['name']];
     }
 
     /**
@@ -610,6 +635,22 @@ final class MarketService
     {
         $result = $this->apply($state, $effects, $key, $kind, $now);
         $this->updateLoad($result['state'], $now);
+
+        return $result['receipt'];
+    }
+
+    /**
+     * A commission taken, decided or paid, or the traits a captain carries. The caller holds the
+     * captain and inventory locks, and the ship's when traits change.
+     *
+     * @return array<string,mixed>
+     */
+    public function settleCalling(CaptainState $state, Effects $effects, CommandKey $key, \DateTimeImmutable $now): array
+    {
+        $result = $this->apply($state, $effects, $key, 'calling', $now);
+        if ($result['state']->calling->traits !== $state->calling->traits) {
+            $this->updateLoad($result['state'], $now);
+        }
 
         return $result['receipt'];
     }
@@ -747,7 +788,7 @@ final class MarketService
         $this->ledger->append($state, $receiptId, $effects->ledger, $now);
         $this->log->acted($state->id, $kind, $receipt);
         // A prize is paid by whichever ship polls first, so that answer may be another captain's.
-        if ($company !== $state->company && 'kraken_prize' !== $kind) {
+        if ($company->rev !== $state->company->rev && 'kraken_prize' !== $kind) {
             $this->news->tell($company);
         }
 

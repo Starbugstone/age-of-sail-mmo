@@ -1,3 +1,4 @@
+import { workMoved } from '../calling/soloCalling';
 import type { SoloStore } from '../soloStore';
 import { emptyLog, entryKey, record, type Deed, type LogEntry, type LogState } from './logRules';
 
@@ -23,8 +24,9 @@ export function onDeed(reader: (store: SoloStore, log: LogState, fresh: LogEntry
   return () => void readers.delete(reader);
 }
 
-/** What a solo rule just did, for the log. Online the server reads its own receipts instead. */
+/** What a solo rule just did, for the log and the commission in hand. Online the server reads its own receipts instead. */
 export function noteDeed(store: SoloStore, deed: Deed, at: number, near: string | null = null) {
+  workMoved(store, deed, near);
   const log = readSoloLog(store);
   const counted = JSON.stringify([log.counters, log.hailed]);
   const fresh = record(log, deed, at, near);

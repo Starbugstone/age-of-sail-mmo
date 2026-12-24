@@ -1,0 +1,370 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Tests\Functional;
+
+use App\Calling\Boards;
+use App\Calling\CallingRecord;
+use App\Calling\CallingRules;
+use App\Calling\TaskState;
+use App\Economy\LedgerAudit;
+use App\Log\LogRules;
+use App\Log\LogStore;
+use App\Migrations\Version20261224100000;
+use App\Movement\MovementService;
+use App\Tests\ParallelWorkers;
+use App\World\WorldMap;
+use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
+use Doctrine\DBAL\Schema\Schema;
+use Psr\Log\NullLogger;
+use Symfony\Component\Clock\Test\ClockSensitiveTrait;
+
+/**
+ * Commissions and traits (docs/commissions.md): the server draws the papers, moves them on from what
+ * it saw itself, pays once and decides which traits a captain carries.
+ *
+ * @phpstan-import-type Offer from TaskState
+ */
+final class CallingTest extends WebCase
+{
+    use ClockSensitiveTrait;
+
+    private const API = '/api/v1/captain/calling';
+    private const JOIN = ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant'];
+    private const NOON = '2026-12-24 12:10:00 UTC';
+    private const VENICE = 'gn-3164603';
+
+    private int $orders = 0;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        static::mockTime(self::NOON);
+    }
+
+    private function sailor(string $name = 'Marco'): int
+    {
+        $this->client->loginUser($this->user($name));
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseIsSuccessful();
+        $captain = (int) $this->db()->fetchOne('SELECT captain_id FROM movement_actor WHERE id = ?', [$this->json()['plan']['actorId']]);
+        $this->client->request('GET', '/api/v1/captain/log');
+        self::assertResponseIsSuccessful();
+
+        return $captain;
+    }
+
+    /** The first paper of this work on any board now. @return Offer */
+    private static function paper(string $work): array
+    {
+        $boards = static::getContainer()->get(Boards::class);
+        $now = (int) static::getContainer()->get('clock')->now()->format('Uv');
+        foreach (static::getContainer()->get(WorldMap::class)->settlements() as $id => $town) {
+            foreach ($boards->at($id, $now) as $offer) {
+                if ($offer['work'] === $work) {
+                    return $offer;
+                }
+            }
+        }
+        self::fail('No board has '.$work.'.');
+    }
+
+    private function dock(string $port): void
+    {
+        $town = static::getContainer()->get(WorldMap::class)->settlement($port) ?? self::fail($port);
+        $berth = MovementService::harbourSpawn($town['harbour'], $town['quay']);
+        $now = (int) static::getContainer()->get('clock')->now()->format('Uv');
+        $this->db()->executeStatement(
+            "UPDATE movement_actor SET town_walk = NULL, lease_until_ms = ?, plan_end_ms = ?, plan = JSON_SET(plan, '$.t0', CAST(? AS SIGNED), '$.start.x', CAST(? AS DOUBLE), '$.start.z', CAST(? AS DOUBLE), '$.legs', JSON_ARRAY())",
+            [$now + 60000, $now + 60000, $now, $berth->x, $berth->z],
+        );
+        $this->postJson('/api/v1/movement/dock/'.$port, ['epoch' => 1]);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+    }
+
+    /**
+     * @param array<string,mixed> $edit
+     *
+     * @return array<string,mixed> the answer
+     */
+    private function order(string $action, array $edit = [], ?string $refused = null): array
+    {
+        $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', ++$this->orders), 'epoch' => 1, 'action' => $action, ...$edit]);
+        $answer = $this->json();
+        self::assertSame($refused, $answer['error']['message'] ?? null, (string) $this->client->getResponse()->getContent());
+
+        return $answer;
+    }
+
+    /** @return array<string,mixed> the market's answer */
+    private function trade(string $port, string $good, int $units, string $side): array
+    {
+        $this->postJson('/api/v1/markets/'.$port, ['commandId' => \sprintf('calling-trade-%04d', ++$this->orders), 'epoch' => 1, 'commodity' => $good, 'side' => $side, 'units' => $units, 'buy' === $side ? 'maxTotal' : 'minTotal' => 'buy' === $side ? 30000 : 1]);
+        self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+
+        return $this->json();
+    }
+
+    private function purse(int $captain): int
+    {
+        return (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$captain]);
+    }
+
+    private function hold(int $captain, TaskState $task): void
+    {
+        static::getContainer()->get(LogStore::class)->saveTask($captain, $task);
+    }
+
+    /** @param array<string,int> $xp */
+    private function experience(int $captain, array $xp): void
+    {
+        $this->db()->update('captain', ['calling' => json_encode(new CallingRecord(1, $xp), \JSON_THROW_ON_ERROR)], ['id' => $captain]);
+    }
+
+    private function audit(): void
+    {
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
+    public function testACargoIsSoldTheEndIsChosenAndThePatronPaysOnce(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('first-cargo');
+        ['home' => $home, 'there' => $there, 'good' => $good, 'key' => $key] = $paper;
+        self::assertNotNull($good);
+        $this->client->request('GET', self::API.'?port='.$home);
+        $calling = $this->json()['calling'];
+        self::assertNull($calling['task']['now']);
+        self::assertContains($paper, $calling['board']);
+        self::assertSame([], $calling['record']['traits']);
+
+        $this->dock($home);
+        $taken = $this->order('take', ['offer' => $key]);
+        self::assertSame($key, $taken['calling']['task']['now']['key']);
+        self::assertSame(30000, $this->purse($captain), 'Taking a paper costs nothing.');
+        $this->order('take', ['offer' => $key], 'One commission at a time. Finish or give up the one in hand.');
+        $this->order('finish', [], 'There is still something to do first.');
+        $this->order('choose', ['end' => 0], 'There is nothing to decide now.');
+
+        $needed = static::getContainer()->get(CallingRules::class)->needed($paper, 'sell');
+        $this->trade($home, $good, $needed + 2, 'buy');
+        self::assertArrayNotHasKey('calling', $this->trade($home, $good, 1, 'sell'), 'Sold in the wrong town.');
+        $this->dock($there);
+        self::assertSame($needed - 1, $this->trade($there, $good, $needed - 1, 'sell')['calling']['task']['now']['count']);
+        self::assertSame(1, $this->trade($there, $good, 1, 'sell')['calling']['task']['now']['leg']);
+        self::assertArrayNotHasKey('calling', $this->trade($there, $good, 1, 'sell'), 'The leg is done.');
+
+        $this->order('finish', [], 'There is still something to do first.');
+        $this->order('choose', ['end' => 0]);
+        $this->order('choose', ['end' => 1], 'There is nothing to decide now.');
+        $purse = $this->purse($captain);
+        $paid = $this->order('finish');
+        self::assertGreaterThan(0, $paid['receipt']['total']);
+        self::assertSame($purse + $paid['receipt']['total'], $this->purse($captain));
+        self::assertNull($paid['calling']['task']['now']);
+        self::assertSame(['oriana' => 1], $paid['calling']['record']['regard']);
+        self::assertSame(['trader'], array_keys($paid['calling']['record']['xp']));
+        self::assertContains('patron', array_column($paid['log']['entries'], 0));
+
+        $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', $this->orders), 'epoch' => 1, 'action' => 'finish']);
+        self::assertSame($paid['receipt'], $this->json()['receipt'], 'A lost reply is answered again.');
+        self::assertArrayNotHasKey('calling', $this->json());
+        $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', $this->orders), 'epoch' => 1, 'action' => 'drop']);
+        self::assertSame('idempotency_conflict', $this->errorCode());
+        self::assertSame($purse + $paid['receipt']['total'], $this->purse($captain));
+        $this->order('finish', [], 'No commission in hand.');
+
+        $this->dock($home);
+        $this->order('take', ['offer' => $key], 'That paper is no longer on the board.');
+        $this->audit();
+    }
+
+    public function testAPlaceSeenByTheLookoutMovesTheCommissionOnAndTheWrongPortPaysNothing(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('coast-drawing');
+        $this->dock($paper['home']);
+        $this->order('take', ['offer' => $paper['key']]);
+        // The page may say what it likes: only the lookout's own report counts.
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'have' => '', 'look' => true]);
+        self::assertArrayNotHasKey('calling', $this->json());
+        $pos = static::getContainer()->get(LogRules::class)->places()[$paper['there']] ?? (static::getContainer()->get(WorldMap::class)->settlement($paper['there']) ?? self::fail($paper['there']))['pos'];
+        $now = (int) static::getContainer()->get('clock')->now()->format('Uv');
+        $this->db()->executeStatement(
+            "UPDATE movement_actor SET town_walk = NULL, lease_until_ms = ?, plan_end_ms = ?, plan = JSON_SET(plan, '$.t0', CAST(? AS SIGNED), '$.start.x', CAST(? AS DOUBLE), '$.start.z', CAST(? AS DOUBLE), '$.legs', JSON_ARRAY(), '$.wind.sea', 'breeze')",
+            [$now + 60000, $now + 60000, $now, $pos['x'], $pos['z']],
+        );
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'have' => '', 'look' => true]);
+        self::assertSame(1, $this->json()['calling']['task']['now']['leg'] ?? null, (string) $this->client->getResponse()->getContent());
+        // The decision may be made at sea; the silver waits on the right quay.
+        $this->order('choose', ['end' => 1]);
+        $this->order('finish', [], 'Dock at a town first.');
+        $this->dock(self::VENICE === $paper['near'] ? $paper['home'] : self::VENICE);
+        $purse = $this->purse($captain);
+        $this->order('finish', [], 'This is not where it is expected.');
+        self::assertSame($purse, $this->purse($captain));
+        $this->dock($paper['near'] ?? self::fail());
+        $receipt = $this->order('finish')['receipt'];
+        self::assertSame($purse + $receipt['total'], $this->purse($captain));
+        $this->audit();
+    }
+
+    public function testNothingIsLostByGivingUpOrStayingAway(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('rope-samples');
+        $this->dock($paper['home']);
+        $this->order('take', ['offer' => $paper['key']]);
+        $purse = $this->purse($captain);
+        $this->order('drop');
+        self::assertNull($this->json()['calling']['task']['now']);
+        self::assertSame($purse, $this->purse($captain));
+        $this->order('drop', [], 'No commission in hand.');
+        $this->order('take', ['offer' => $paper['key']]);
+
+        // Weeks later the paper has long left the board, but not the captain's pocket.
+        static::mockTime('2027-02-01 12:00:00 UTC');
+        $this->client->request('GET', self::API.'?port='.$paper['home']);
+        self::assertSame($paper['key'], $this->json()['calling']['task']['now']['key']);
+        self::assertNotContains($paper['key'], array_column($this->json()['calling']['board'], 'key'));
+        $this->dock($paper['there']);
+        self::assertSame(1, $this->json()['calling']['task']['now']['leg']);
+        $this->order('choose', ['end' => 1]);
+        $this->order('finish');
+        self::assertSame([], (array) $this->json()['calling']['record']['taken']);
+        self::assertSame([], (array) $this->json()['calling']['record']['regard'], 'Nobody was pleased or hurt.');
+        $this->audit();
+    }
+
+    public function testAFullHoldStandsInNobodysWay(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('rope-samples');
+        $this->dock($paper['home']);
+        $this->db()->executeStatement("REPLACE INTO captain_cargo (captain_id, store, commodity_id, units) VALUES (?, 'hold', 'salt', 2400)", [$captain]);
+        $this->order('take', ['offer' => $paper['key']]);
+        $this->dock($paper['there']);
+        $this->order('choose', ['end' => 1]);
+        $this->order('finish');
+        self::assertResponseIsSuccessful();
+    }
+
+    public function testTraitsAreEarnedCarriedAndFelt(): void
+    {
+        $captain = $this->sailor();
+        $this->dock(self::VENICE);
+        $no = 'Those traits cannot be carried together.';
+        $this->order('carry', ['traits' => ['tight-stowage']], $no);
+        $this->experience($captain, ['trader' => 24, 'explorer' => 24]);
+        $this->order('carry', ['traits' => ['tight-stowage', 'penfriends']], $no);
+        $this->order('carry', ['traits' => ['tight-stowage', 'tight-stowage']], $no);
+        $this->order('carry', ['traits' => ['atlantis']], $no);
+        $answer = $this->order('carry', ['traits' => ['tight-stowage', 'keen-buyer', 'wind-reader']]);
+        self::assertSame(['tight-stowage', 'keen-buyer', 'wind-reader'], $answer['calling']['record']['traits']);
+        $this->client->request('GET', '/api/v1/markets/'.self::VENICE);
+        self::assertSame(-2000, $this->json()['board']['berthKg']);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertSame(1 << 13, $this->json()['sea']['hands']);
+        $this->order('carry');
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertSame(0, $this->json()['sea']['hands'] ?? 0);
+        $this->db()->executeStatement('UPDATE movement_actor SET town_walk = NULL');
+        $this->postJson(self::API, ['commandId' => 'calling-at-sea-0001', 'epoch' => 1, 'action' => 'carry', 'traits' => ['tight-stowage']]);
+        self::assertGreaterThanOrEqual(400, $this->client->getResponse()->getStatusCode(), 'Traits change on a quay.');
+        $this->audit();
+    }
+
+    public function testOtherCaptainsSeeTheCalling(): void
+    {
+        $captain = $this->sailor();
+        $actor = (int) $this->db()->fetchOne('SELECT id FROM movement_actor WHERE captain_id = ?', [$captain]);
+        $paper = self::paper('coast-drawing');
+        $this->experience($captain, ['explorer' => 7]);
+        $this->dock($paper['home']);
+        $this->hold($captain, new TaskState(1, [...$paper, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => 0]));
+        $this->order('finish');
+        self::assertSame('2.2', $this->json()['calling']['record']['badge']);
+        $this->client->loginUser($this->user('Lookout'));
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        $this->db()->executeStatement('UPDATE movement_actor a JOIN movement_actor b ON b.id = ? SET a.plan = b.plan', [$actor]);
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1]);
+        self::assertSame('2.2', array_column($this->json()['roster'], null, 'actorId')[$actor]['calling'] ?? null);
+    }
+
+    public function testNonsenseIsRefusedAndACallingBelongsToOneCaptain(): void
+    {
+        $captain = $this->sailor();
+        $this->dock(self::VENICE);
+        $order = ['commandId' => 'calling-nonsense-01', 'epoch' => 1, 'action' => 'take', 'offer' => 'x'];
+        foreach ([
+            ['action' => 'win'], ['action' => null], ['offer' => ['x']], ['offer' => str_repeat('x', 81)], ['end' => 2], ['end' => '0'], ['traits' => 'x'],
+            ['traits' => [1]], ['traits' => ['a' => 'far-sight']], ['traits' => array_fill(0, 9, 'x')], ['epoch' => 0], ['commandId' => 'short'], ['leg' => 2], ['total' => 5],
+        ] as $edit) {
+            $this->postJson(self::API, [...$order, ...$edit]);
+            self::assertResponseStatusCodeSame(422, json_encode($edit, \JSON_THROW_ON_ERROR));
+        }
+        $this->order('take', ['offer' => self::VENICE.'/1/hop'], 'That paper is no longer on the board.');
+        $this->postJson(self::API, ['epoch' => 2] + $order);
+        self::assertResponseStatusCodeSame(409);
+        $this->client->request('GET', self::API.'?port=atlantis');
+        self::assertSame([], $this->json()['calling']['board']);
+
+        $this->client->loginUser($this->user('Bianca'));
+        $this->client->request('GET', self::API);
+        self::assertNull($this->json()['calling']);
+        $this->client->request('GET', self::API, server: ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $captain]);
+        self::assertGreaterThanOrEqual(400, $this->client->getResponse()->getStatusCode());
+        $this->client->restart();
+        $this->postJson('/api/v1/auth/guest', []);
+        $this->client->request('GET', self::API);
+        self::assertResponseStatusCodeSame(401, 'A guest keeps commissions on the page.');
+    }
+
+    #[SkipDatabaseRollback]
+    public function testTwoTabsAtOnceArePaidOnce(): void
+    {
+        $captain = $this->sailor();
+        try {
+            $paper = self::paper('rope-samples');
+            $this->dock($paper['home']);
+            $this->hold($captain, new TaskState(1, [...$paper, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => 0]));
+            $user = (string) $this->db()->fetchOne('SELECT user_id FROM captain WHERE id = ?', [$captain]);
+            $answers = ParallelWorkers::run('calling-worker.php', array_map(static fn (int $tab): array => [$user, (string) $captain, self::NOON, 'calling-parallel-000'.$tab], range(1, 3)));
+            sort($answers);
+            self::assertSame(['calling_refused', 'calling_refused'], \array_slice($answers, 0, 2));
+            self::assertSame('paid '.($this->purse($captain) - 30000), $answers[2]);
+            $this->audit();
+        } finally {
+            $this->db()->executeStatement('DELETE FROM user_account WHERE id = (SELECT user_id FROM captain WHERE id = ?)', [$captain]);
+        }
+    }
+
+    #[SkipDatabaseRollback]
+    public function testTheMigrationGoesDownAndUpAndNobodyLosesAnything(): void
+    {
+        $db = $this->db();
+        $run = static function (string $way) use ($db): void {
+            $migration = new Version20261224100000($db, new NullLogger());
+            $migration->$way(new Schema());
+            foreach ($migration->getSql() as $query) {
+                $db->executeStatement($query->getStatement());
+            }
+        };
+        $captain = $this->sailor();
+        try {
+            $before = $db->fetchAssociative('SELECT purse_minor, company FROM captain WHERE id = ?', [$captain]);
+            $run('down');
+            self::assertArrayNotHasKey('calling', $db->createSchemaManager()->listTableColumns('captain'));
+            $run('up');
+            self::assertSame($before, $db->fetchAssociative('SELECT purse_minor, company FROM captain WHERE id = ?', [$captain]));
+            $this->client->request('GET', self::API);
+            self::assertSame(0, $this->json()['calling']['record']['rev'], 'A captain from before starts at once.');
+        } finally {
+            if (!isset($db->createSchemaManager()->listTableColumns('captain')['calling'])) {
+                $run('up');
+            }
+            $db->executeStatement('DELETE FROM user_account WHERE id = (SELECT user_id FROM captain WHERE id = ?)', [$captain]);
+        }
+    }
+}

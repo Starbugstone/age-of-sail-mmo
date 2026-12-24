@@ -44,7 +44,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * @phpstan-import-type Condition from Repairs
  * @phpstan-import-type WindArray from Plan
  *
- * @phpstan-type RosterEntry array{gunPairs?:int,wear?:'scarred'|'battered',dress?:string,town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
+ * @phpstan-type RosterEntry array{gunPairs?:int,wear?:'scarred'|'battered',dress?:string,calling?:string,town?:array<string,mixed>,actorId: int, kind: 'captain'|'guest', name: string, hullId: string, plan: array<string, mixed>, away?: true, offlineVoyage?: true, hailing?: true}
  */
 final class MovementService
 {

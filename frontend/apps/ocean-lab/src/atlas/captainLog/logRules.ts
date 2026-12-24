@@ -59,7 +59,7 @@ export const { ranks, species: speciesIds, sight } = data;
 export const goalById = new Map(goals.map((g) => [g.id, g]));
 
 /** What is written down once: a goal reached, or something seen or visited for the first time. */
-export type EntryKind = 'goal' | 'port' | 'landmark' | 'place' | 'species' | 'outpost' | 'good' | 'ground';
+export type EntryKind = 'goal' | 'port' | 'landmark' | 'place' | 'species' | 'outpost' | 'good' | 'ground' | 'patron';
 export interface LogEntry {
   readonly kind: EntryKind;
   readonly id: string;
@@ -76,8 +76,8 @@ export interface LogState {
 }
 export type Deed =
   | { type: 'sail' | 'night' | 'kraken' }
-  | { type: 'port' | 'landmark' | 'place' | 'species'; id: string }
-  | { type: 'sale'; good: string; profit: number | null }
+  | { type: 'port' | 'landmark' | 'place' | 'species' | 'patron'; id: string }
+  | { type: 'sale'; good: string; profit: number | null; units?: number }
   | { type: 'catch'; units: number; ground: GroundKind }
   | { type: 'hail'; ship: number }
   | { type: 'outpost'; id: string; good: string; profit: number | null }
@@ -159,6 +159,9 @@ export function record(log: LogState, deed: Deed, at: number, near: string | nul
     case 'species':
       if (species.has(deed.id)) write('species', deed.id);
       break;
+    case 'patron':
+      write('patron', deed.id);
+      break;
     case 'sale':
       sold(deed.good, deed.profit);
       break;
@@ -203,6 +206,7 @@ export function entryRenown({ kind, id }: Pick<LogEntry, 'kind' | 'id'>): number
     case 'place':
     case 'species':
     case 'outpost':
+    case 'patron':
       return worth[kind];
     default:
       return 0;

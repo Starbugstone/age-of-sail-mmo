@@ -81,6 +81,14 @@ class Captain
     #[ORM\Column(type: Types::JSON, nullable: true)]
     private ?array $company = null;
 
+    /**
+     * Callings and traits (App\Calling\CallingRecord, docs/commissions.md); null until the first commission is done.
+     *
+     * @var array<string, mixed>|null
+     */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $calling = null;
+
     /** +1 on every committed change to any captain_* row of this captain. */
     #[ORM\Column(type: Types::INTEGER, options: ['unsigned' => true, 'default' => 1])]
     private int $revision = 1;

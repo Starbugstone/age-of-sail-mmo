@@ -703,7 +703,7 @@ export function soloMarket(
     }
     store.setItem(soloTradeKey, JSON.stringify(save));
     const profit = paid === null ? null : total - paid;
-    if (side === 'sell') noteDeed(store, { type: 'sale', good: id, profit }, now, town.id);
+    if (side === 'sell') noteDeed(store, { type: 'sale', good: id, profit, units }, now, town.id);
     if (!transfer) crewWorked(store, 'market', { side, total, profit: side === 'sell' ? profit : null }, town.rank);
   }
   // A delivery can end a shortage and reveal the underlying regional event again.

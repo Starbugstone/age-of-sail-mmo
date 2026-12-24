@@ -109,12 +109,9 @@ final class MovementData
         $yard = $refits ? $this->read('economy/lab-shipyard.json') : [];
         $rowing = ($refits & Refits::SWEEPS) ? Json::float($yard['rowingMultiplier'] ?? null) : 1.0;
         $acceleration = ($refits & Refits::CANVAS) ? Json::float($yard['accelerationTimeMultiplier'] ?? null) : 1.0;
-        $boatswain = $this->officers()->atSea($refits, 'boatswain');
-        $gather = (int) ($boatswain['gather'] ?? 0);
-        $turn = (int) ($boatswain['turn'] ?? 0);
+        ['gather' => $gather, 'turn' => $turn, 'edge' => $edge] = $this->officers()->seamanship($refits);
         $angles = Json::floats($polar['twaDeg'] ?? null);
         $factors = Json::floats($polar['speedFactor'] ?? null);
-        $edge = (int) ($this->officers()->atSea($refits, 'pilot')['closeHauled'] ?? 0);
         if ($edge > 0) {
             $factors = array_map(static fn (float $factor, float $deg): float => $deg <= Officers::CLOSE_DEG ? $factor * (100 + $edge) / 100 : $factor, $factors, $angles);
         }

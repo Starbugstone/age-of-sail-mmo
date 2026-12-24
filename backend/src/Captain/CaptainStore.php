@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Captain;
 
+use App\Calling\CallingRecord;
 use App\Company\CompanyState;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
@@ -19,7 +20,7 @@ use Symfony\Component\DependencyInjection\Attribute\AutowireServiceClosure;
  * lock order (backend/README.md#lock-order): captain first, then ship items and cargo, then
  * inserts. Writers run inside CaptainCommandRunner's or MarketService's transaction.
  *
- * @phpstan-type CaptainRow array{id: int, user_id: int, name: string|null, home_port: string|null, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, company: CompanyState, revision: int, created_at: \DateTimeImmutable}
+ * @phpstan-type CaptainRow array{id: int, user_id: int, name: string|null, home_port: string|null, purse_minor: int, active_hull: string, look: array<string, string|bool>, guide_enabled: bool, guide_oil_units: int, guide_stored_oil_units: int, guide_profit_minor: int, company: CompanyState, calling: CallingRecord, revision: int, created_at: \DateTimeImmutable}
  * @phpstan-type ReceiptRow array{id: int, command: string, request_hash: string, response: array<string, mixed>, revision_after: int}
  */
 final class CaptainStore
@@ -467,10 +468,10 @@ final class CaptainStore
     {
         $this->db->executeStatement(
             'UPDATE captain SET purse_minor = ?, active_hull = ?, look = ?, guide_enabled = ?, guide_oil_units = ?, guide_stored_oil_units = ?,
-               guide_profit_minor = ?, company = ?, revision = ?, updated_at = ? WHERE id = ? AND revision = ?',
+               guide_profit_minor = ?, company = ?, calling = ?, revision = ?, updated_at = ? WHERE id = ? AND revision = ?',
             [
                 $next->purseMinor, $next->activeHull, json_encode($next->look, \JSON_THROW_ON_ERROR), (int) $next->guideEnabled,
-                $next->guideOilUnits, $next->guideStoredOilUnits, $next->guideProfitMinor, self::company($next->company), $next->revision, $now->format(self::DATETIME),
+                $next->guideOilUnits, $next->guideStoredOilUnits, $next->guideProfitMinor, self::company($next->company), 0 === $next->calling->rev ? null : json_encode($next->calling, \JSON_THROW_ON_ERROR), $next->revision, $now->format(self::DATETIME),
                 $next->id, $prev->revision,
             ],
         );
@@ -560,6 +561,8 @@ final class CaptainStore
      */
     private static function captainRow(array $r): array
     {
+        $calling = CallingRecord::read(null === $r['calling'] ? null : (string) $r['calling']);
+
         return [
             'id' => (int) $r['id'],
             'user_id' => (int) $r['user_id'],
@@ -572,7 +575,8 @@ final class CaptainStore
             'guide_oil_units' => (int) $r['guide_oil_units'],
             'guide_stored_oil_units' => (int) $r['guide_stored_oil_units'],
             'guide_profit_minor' => (int) $r['guide_profit_minor'],
-            'company' => CompanyState::read(null === $r['company'] ? null : (string) $r['company']),
+            'company' => CompanyState::read(null === $r['company'] ? null : (string) $r['company'], $calling->traits),
+            'calling' => $calling,
             'revision' => (int) $r['revision'],
             'created_at' => new \DateTimeImmutable((string) $r['created_at'], new \DateTimeZone('UTC')),
         ];
@@ -611,6 +615,7 @@ final class CaptainStore
             hold: $stores['hold'],
             entrepot: $stores['entrepot'],
             company: $c['company'],
+            calling: $c['calling'],
         );
     }
 }

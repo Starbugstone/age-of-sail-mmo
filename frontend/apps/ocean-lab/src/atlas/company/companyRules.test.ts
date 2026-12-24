@@ -29,6 +29,7 @@ import {
   placesPercent,
   release,
   settle,
+  signFee,
   spaceKg,
   specialise,
   terms,
@@ -152,6 +153,7 @@ describe('the rules the server keeps too', () => {
     | { do: 'hire'; id: OfficerId; port: string; renown: number }
     | { do: 'release' | 'fork'; id: OfficerId; fork?: number }
     | { do: 'pay' }
+    | { do: 'carry'; traits: string[] }
     | { do: 'dock'; port: string; metres: number; finds: number; food: boolean; purse: number }
     | ({ do: 'worked'; command: string; rank: number } & Deed);
   const dock = (port: string, metres: number, more: Partial<Extract<Step, { do: 'dock' }>> = {}): Step => ({
@@ -167,6 +169,7 @@ describe('the rules the server keeps too', () => {
   const sale = { side: 'sell', total: 40_000, profit: 7_777 };
   const steps: Step[] = [
     dock(venice, 0),
+    { do: 'carry', traits: ['penfriends', 'full-nets', 'far-sight'] },
     { do: 'hire', id: 'supercargo', port: venice, renown: 0 },
     { do: 'hire', id: 'supercargo', port: venice, renown: 40 },
     { do: 'hire', id: 'supercargo', port: venice, renown: 900 },
@@ -188,6 +191,7 @@ describe('the rules the server keeps too', () => {
     { do: 'hire', id: 'gunner', port: 'gn-2522013', renown: 5000 },
     ...Array.from({ length: 6 }, () => work('market', 3, { side: 'buy', total: 5_000 })),
     ...Array.from({ length: 6 }, () => work('market', 4, sale)),
+    { do: 'carry', traits: ['keen-buyer', 'ships-table', 'tight-stowage'] },
     work('outpost', 0, { total: 6_000, profit: 2_500 }),
     dock(venice, 5_000_000, { purse: 700 }),
     work('market', 1, sale),
@@ -208,6 +212,7 @@ describe('the rules the server keeps too', () => {
     { do: 'hire', id: 'pilot', port: 'gn-259973', renown: 5000 },
     ...Array.from({ length: 5 }, (_, i) => dock(i % 2 ? venice : 'gn-311046', 1_100_000, { finds: 12 + i })),
     { do: 'fork', id: 'pilot', fork: 0 },
+    { do: 'carry', traits: ['garrisons-friend', 'wind-reader', 'night-eyes'] },
     { do: 'release', id: 'cook' },
     { do: 'hire', id: 'chaplain', port: venice, renown: 5000 },
     { do: 'release', id: 'chaplain' },
@@ -218,6 +223,7 @@ describe('the rules the server keeps too', () => {
     { do: 'release', id: 'smuggler' },
     { do: 'hire', id: 'surgeon', port: 'gn-2470656', renown: 5000 },
     { do: 'release', id: 'surgeon' },
+    { do: 'carry', traits: ['fair-measure', 'good-master', 'cut-and-run'] },
     { do: 'hire', id: 'naturalist', port: 'gn-2995469', renown: 5000 },
     { do: 'release', id: 'supercargo' },
     { do: 'hire', id: 'cartographer', port: 'gn-361058', renown: 5000 },
@@ -240,6 +246,8 @@ describe('the rules the server keeps too', () => {
           : { next: c, refused: 'There is nothing to choose now.' };
       case 'pay':
         return { next: settle(c) };
+      case 'carry':
+        return { next: { ...c, traits: s.traits } };
       case 'dock': {
         const { company, paid } = payday(c, s.port, s.metres, s.finds, s.food, s.purse);
         return { next: company, paid };
@@ -263,6 +271,7 @@ describe('the rules the server keeps too', () => {
     haul: [2, 5, 6, 9, 24].map((units) => haul(c, units)),
     wages: [true, false].map((food) => wages(c, 185_200, food)),
     letters: letters(c, townOf(venice), c.port, towns, NOW),
+    fees: officers.slice(0, 3).map((o) => signFee(c, o.id)),
   });
 
   it('reach the same state by the same steps', () => {
@@ -274,12 +283,16 @@ describe('the rules the server keeps too', () => {
         step,
         ...(refused && { refused }),
         ...(paid !== undefined && { paid }),
-        state: next,
+        // The captain's own traits are kept with the callings, not with the officers.
+        state: { ...next, traits: undefined },
         reads: reads(next),
       };
     });
     // The four who work at sea, plain and with either speciality, awake and asleep.
     const works = [0, 1, 3, 5, 1 << 3, 3 << 3, 5 << 3, 0o11, asleep | 0o11, asleep | 0o55, 0o1100, 0o3300, 0o5500];
+    // The captain's own six, alone and with the best company there is.
+    const own = [0, 1, 2, 3, 4, 5].map((bit) => 1 << (13 + bit));
+    works.push(...own, own.reduce((all, bit) => all | bit, 0o3333));
     const hulls = works.map((hands) => {
       const { accelTimeSec, maxYawRateRadS, polar } = workedHull(fittedBrig([]), hands);
       return {
@@ -302,7 +315,7 @@ describe('the rules the server keeps too', () => {
       totals,
     };
     if (process.env.UPDATE_PARITY) writeFileSync(file, JSON.stringify(fixture) + '\n');
-    expect(fixture).toEqual(JSON.parse(readFileSync(file, 'utf8')));
+    expect(JSON.parse(JSON.stringify(fixture))).toEqual(JSON.parse(readFileSync(file, 'utf8')));
     expect(new Set(played.map((p) => p.refused).filter(Boolean)).size, 'refusals pinned').toBeGreaterThanOrEqual(5);
     expect(played.some((p) => p.state.unpaid)).toBe(true);
   });
