@@ -477,21 +477,21 @@ function receiptText(order: Order, filled: number | undefined) {
   );
 }
 /**
- * After a fill: the row's stamp and the cue. The slip stays on the side the captain was working,
+ * After a fill: a short rest, then for a trade the row's stamp and the cue. The slip stays on the side the captain was working,
  * so the button under the pointer never turns from Buy into Sell. In one pane the sheet closes.
  */
 const resting = ref(false);
 let restTimer = 0;
 function filled(order: Order, before: Board | undefined, total: number | undefined) {
+  // The second press of a double click must not place another order.
+  resting.value = true;
+  window.clearTimeout(restTimer);
+  restTimer = window.setTimeout(() => (resting.value = false), 700);
   if (order.side !== 'buy' && order.side !== 'sell') return;
   const id = order.commodity;
   const paid = before ? costShare(before.cost?.hold[id] ?? null, before.hold[id] ?? 0, order.units) : null;
   const stillHeld = (board.value?.hold[id] ?? 0) > 0;
   const group = order.side === 'sell' && stillHeld ? 'held' : 'buy';
-  // The second press of a double click must not place another order.
-  resting.value = true;
-  window.clearTimeout(restTimer);
-  restTimer = window.setTimeout(() => (resting.value = false), 700);
   closeSheet();
   select({ id, group }, undefined, true);
   const text = fillStamp(
@@ -822,7 +822,7 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
         :cargo="board"
         storage
         :can-transfer="canTrade"
-        :pending="busy || !!retry"
+        :pending="busy || !!retry || resting"
         @transfer="(id, side, units) => order(id, side, 0, units)"
       />
     </div>

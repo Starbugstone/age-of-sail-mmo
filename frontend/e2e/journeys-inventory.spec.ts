@@ -46,7 +46,8 @@ test('inspect cargo under way, split a stack ashore and keep its cost across rel
   const amount = inventory.getByRole('spinbutton', { name: 'Transfer quantity' });
   await expect(amount).toHaveValue('6');
   await amount.fill('3');
-  await inventory.getByRole('button', { name: 'Deposit' }).click();
+  // A double click is one order, though the rest of the stack is picked again at once.
+  await inventory.getByRole('button', { name: 'Deposit' }).dblclick();
   await expect(inventory.getByRole('status')).toContainText('Stored 3 sacks of grain.');
   const store = inventory.getByRole('region', { name: 'Entrepôt', exact: true });
   await store.getByRole('button', { name: /Grain, 3 of 64/ }).click();
@@ -123,4 +124,27 @@ test('reads fish with no recorded cost as paid zero, aboard and on the quay', as
   const after = await read();
   expect(after.hold['fresh-fish']).toBe(8);
   expect(after.cost.hold['fresh-fish']).toBe(total);
+});
+
+test('says what a damaged save lost, once, and keeps the rest', async ({ page }) => {
+  const key = 'maestrale.solo.trade.v1';
+  await page.addInitScript((key) => {
+    if (!localStorage.getItem(key + '.damaged-1'))
+      localStorage.setItem(key, JSON.stringify({ purse: 16980, hold: [], markets: {} }));
+  }, key);
+  await page.setViewportSize({ width: 1024, height: 640 });
+  await page.goto('/?quality=low');
+  const note = page.getByTestId('save-note');
+  await expect(note).toContainText('could not be read: cargo aboard');
+  await expect(page.getByTestId('hud-purse')).toHaveText('169.80', { timeout: 90000 });
+  await page.screenshot({ path: 'lab-captures/solo-saves/note-desk.png' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(note).toBeInViewport({ ratio: 1 });
+  await page.screenshot({ path: 'lab-captures/solo-saves/note-phone.png' });
+  await note.getByRole('button', { name: 'Got it' }).click();
+  await expect(note).toBeHidden();
+  expect(await page.evaluate((key) => localStorage.getItem(key + '.damaged-1'), key)).toContain('"hold":[]');
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Cargo' })).toBeVisible({ timeout: 90000 });
+  await expect(note).toBeHidden();
 });
