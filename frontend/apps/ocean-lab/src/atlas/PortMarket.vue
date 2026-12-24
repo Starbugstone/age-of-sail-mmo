@@ -568,6 +568,7 @@ async function load(order?: Order, automatic = false) {
     }
   } catch (e) {
     lasting.value = true;
+    if (order) moved.value = null;
     if (e instanceof OrderRefused) retry.value = undefined;
     if (retry.value)
       message.value =
@@ -576,7 +577,6 @@ async function load(order?: Order, automatic = false) {
           : 'Confirmation lost. Retry the same order to check it.';
     else {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
-      if (order) moved.value = null;
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
       if (order && (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)) {
         try {
@@ -594,7 +594,9 @@ async function load(order?: Order, automatic = false) {
                     order.units,
                   ) ?? undefined)
                 : undefined;
-          if (priced && total !== quoted && most(order) < order.units) message.value = tooMany(order);
+          // Without a total the server has said itself how many it can fill, and why.
+          const told = e instanceof OrderRefused && total === undefined;
+          if (priced && !told && total !== quoted && most(order) < order.units) message.value = tooMany(order);
           else if (priced && total !== undefined && quoted !== null && total !== quoted) {
             moved.value = { order, from: quoted, to: total };
             message.value = 'The price moved before the order filled. Accept the new price or change the amount.';

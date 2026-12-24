@@ -15,6 +15,7 @@ on:
       - "frontend/apps/ocean-lab/src/multiplayer/**"
       - "frontend/apps/ocean-lab/src/atlas/**"
       - "frontend/apps/ocean-lab/src/*.ts"
+      - "frontend/apps/ocean-lab/vite.config.ts"
       - "frontend/e2e/online*.spec.ts"
       - "frontend/e2e/support/**"
       - "frontend/playwright.config.ts"

@@ -470,7 +470,8 @@ test('a guest is offered the new price when it moved before the order filled', {
   await page.route('**/api/v1/market-book', async (route) => {
     const response = await route.fetch();
     const book = (await response.json()) as Record<string, unknown>;
-    await route.fulfill({ response, json: { ...book, serverTimeMs: time } });
+    // Without the server's ETag: the next request would get an empty 304.
+    await route.fulfill({ json: { ...book, serverTimeMs: time } });
   });
   await page.setViewportSize({ width: 980, height: 600 });
   await guestPlay(page, true);
