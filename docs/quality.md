@@ -161,7 +161,7 @@ A second session repeated a seven-visit circuit four times. Each circuit ended a
 | Tool | Version | Notes |
 | --- | --- | --- |
 | ESLint | 10 | Flat config in `frontend/eslint.config.js` |
-| typescript-eslint | 8.75 | Supports TypeScript `>=4.8.4 <6.1.0`, so TypeScript 6.0 is covered. Type-aware `recommendedTypeChecked` rules through the project service; a full lint takes about 6 s. |
+| typescript-eslint | 8.75 | Supports TypeScript `>=4.8.4 <6.1.0`, so TypeScript 6.0 is covered. Type-aware `recommendedTypeChecked` rules through the project service; a full lint takes 90 s alone on the CI runner and up to 140 s beside the other checks, most of `npm run check`. Leave `--concurrency` off: with two workers, one run of two reported 50 false `any` errors in `atlas/sailing.ts`. |
 | eslint-plugin-vue | 10 | `flat/recommended` for `.vue` files, with type-aware script linting |
 | Prettier | 3.10.2 (pinned) | `frontend/.prettierrc.json`: 2 spaces, single quotes, semicolons, trailing commas, width 120. `eslint-config-prettier` turns off formatting rules that would conflict. |
 
