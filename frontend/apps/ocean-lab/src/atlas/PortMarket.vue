@@ -505,6 +505,34 @@ function filled(order: Order, before: Board | undefined, total: number | undefin
   stampTimer = window.setTimeout(() => (stamp.value = null), 1800);
   playTradeCue(order.side === 'buy' ? 'crate' : 'coin', soundSettings?.());
 }
+/** The browser's own market: a solo captain's, or a guest's at the time and with the news of the shared sea. */
+async function soloBoard(order?: Order): Promise<{ board: Board; receipt: Receipt | undefined }> {
+  const session = props.sharedGuest ? await read<MarketBook>('market-book') : undefined;
+  const now = session?.serverTimeMs ?? Date.now();
+  const run = () => soloMarket(props.store, props.town, order, now);
+  const next = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
+  if (!session && atQuay.value) learnPrices(props.store, props.town.id, 'docked', now);
+  const { book: data, markets } = session
+    ? { book: session, markets: guestMarkets(session, props.store) }
+    : soloBook(props.store, now);
+  const seen = data.entries[props.town.id];
+  const shown: Board = {
+    ...next,
+    known: markets,
+    ...(atQuay.value
+      ? { source: 'docked', observedAt: now, serverTimeMs: now }
+      : {
+          lines: undefined,
+          stock: {},
+          quotes: seen?.goods ?? {},
+          source: seen?.source,
+          sourceRef: seen?.sourceRef ?? null,
+          observedAt: seen?.observedAt,
+          serverTimeMs: now,
+        }),
+  };
+  return { board: shown, receipt: next.receipt };
+}
 async function load(order?: Order, automatic = false) {
   if (busy.value) return;
   busy.value = true;
@@ -518,31 +546,7 @@ async function load(order?: Order, automatic = false) {
       ({ board: board.value, receipt } = await requestTrade(props.town.id, order));
       retry.value = undefined;
     } else {
-      const session = props.sharedGuest ? await read<MarketBook>('market-book') : undefined;
-      const now = session?.serverTimeMs ?? Date.now();
-      const run = () => soloMarket(props.store, props.town, order, now);
-      const next = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
-      ({ receipt } = next);
-      if (!session && atQuay.value) learnPrices(props.store, props.town.id, 'docked', now);
-      const { book: data, markets } = session
-        ? { book: session, markets: guestMarkets(session, props.store) }
-        : soloBook(props.store, now);
-      const seen = data.entries[props.town.id];
-      board.value = {
-        ...next,
-        known: markets,
-        ...(atQuay.value
-          ? { source: 'docked', observedAt: now, serverTimeMs: now }
-          : {
-              lines: undefined,
-              stock: {},
-              quotes: seen?.goods ?? {},
-              source: seen?.source,
-              sourceRef: seen?.sourceRef ?? null,
-              observedAt: seen?.observedAt,
-              serverTimeMs: now,
-            }),
-      };
+      ({ board: board.value, receipt } = await soloBoard(order));
     }
     emit('cargo', mass(board.value.hold));
     if (order) {
@@ -561,13 +565,9 @@ async function load(order?: Order, automatic = false) {
     else {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
-      if (
-        order &&
-        !props.sharedGuest &&
-        (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)
-      ) {
+      if (order && (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)) {
         try {
-          board.value = props.online ? await requestMarket(props.town.id) : soloMarket(props.store, props.town);
+          board.value = props.online ? await requestMarket(props.town.id) : (await soloBoard()).board;
           const priced = order.side === 'buy' || order.side === 'sell';
           const line = boardLine(board.value, order.commodity);
           const total =

@@ -622,7 +622,7 @@ final class GuestSeaTest extends WebCase
         self::assertResponseIsSuccessful();
         self::assertSame($ship['epoch'] + 1, $this->json()['epoch'], 'A guest still at sea keeps the place.');
         $this->clock->sleep(51);
-        $this->db()->executeStatement("UPDATE movement_actor SET lease_until_ms = ? WHERE guest_key LIKE 'c%'", [self::T0 + 90000]);
+        $this->db()->executeStatement("UPDATE movement_actor SET lease_until_ms = ? WHERE CHAR_LENGTH(guest_key) < 5", [self::T0 + 90000]);
         $this->seedGuest('newcomer', self::T0 + 90000);
         $this->as($guest);
         $rejoin = self::JOIN + ['resumeEpoch' => $ship['epoch'] + 1];

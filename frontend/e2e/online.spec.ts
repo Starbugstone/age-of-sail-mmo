@@ -1,7 +1,7 @@
 import { expectCrewGreeting } from './support/hails';
 import type { MarketBook } from '../apps/ocean-lab/src/atlas/marketBook';
 import type { SailingInspection } from '../apps/ocean-lab/src/atlas/sailing';
-import { test, expect, type Browser, type ConsoleMessage, type Page } from '@playwright/test';
+import { test, expect, type Browser, type ConsoleMessage, type Locator, type Page } from '@playwright/test';
 
 // Online build against the local backend: `make journeys-online` (LAB_MODE=online, the Vite proxy to
 // php, Mailpit at MAILPIT_URL). Each test collects console errors and allows only the expected ones.
@@ -397,19 +397,23 @@ test(
     // which can outweigh the curve over 25 sacks (about 16 soldi at Venice), so compare below it.
     const buyGrain = market(page).getByRole('button', { name: 'Buy Grain' });
     const receipt = market(page).getByRole('status');
-    let quoted = 0;
-    // A merchant call or an event can land between the quote and the click. Beyond the 2% limit the
-    // order is refused, and the player reads the new price and orders again.
-    await expect(async () => {
-      await expect(buyGrain).toHaveText(/^Buy 25 sacks · \d+\.\d\d$/);
-      quoted = Math.round(Number((await buyGrain.textContent())!.split('·').pop()) * 100);
-      const posted = Number(await market(page).getByTestId('market-grain').locator('.price b').textContent()) * 100;
-      expect(quoted).toBeGreaterThan(25 * (Math.round(posted) - 1));
-      await buyGrain.click();
-      await expect(receipt).toContainText(/Bought 25 × Grain for \d+\.\d\d silver \(avg \d+\.\d\d\)\./, {
-        timeout: 5000,
-      });
-    }).toPass({ timeout: 60_000 });
+    const total = async (button: Locator) =>
+      Math.round(Number(/\d+\.\d\d$/.exec((await button.textContent())!.trim())?.[0]) * 100);
+    await expect(buyGrain).toHaveText(/^Buy 25 sacks · \d+\.\d\d$/);
+    let quoted = await total(buyGrain);
+    const posted = Number(await market(page).getByTestId('market-grain').locator('.price b').textContent()) * 100;
+    expect(quoted).toBeGreaterThan(25 * (Math.round(posted) - 1));
+    await buyGrain.click();
+    // A merchant call or an event can move the price beyond the 2% limit between the quote and the
+    // click. The order is then refused and the slip offers the new total.
+    const bought = market(page).getByText(/^Bought 25 × Grain/);
+    const accept = market(page).getByRole('button', { name: /^Accept: buy 25 sacks for / });
+    await expect(bought.or(accept).first()).toBeVisible();
+    if (await accept.isVisible()) {
+      quoted = await total(accept);
+      await accept.click();
+    }
+    await expect(receipt).toContainText(/Bought 25 × Grain for \d+\.\d\d silver \(avg \d+\.\d\d\)\./);
     const paid = Math.round(Number(/for (\d+\.\d\d) silver/.exec((await receipt.textContent())!)![1]) * 100);
     expect(paid).toBeLessThanOrEqual(Math.floor(quoted * 1.02));
     await expect(receipt).toContainText(`(avg ${(paid / 2500).toFixed(2)}).`);
@@ -472,6 +476,8 @@ interface SeaRemote {
   actorId: number;
   kind: 'captain' | 'guest';
   name: string;
+  x: number;
+  z: number;
   away: boolean;
   label: string | null;
   nameplate: { text: string; tag: string | null; away: boolean; opacity: number } | null;
@@ -1052,7 +1058,7 @@ test('the signed-in chart advances past a completed leg while the tab is hidden'
 
 const seaSession = (page: Page) =>
   page.evaluate(() => {
-    type Inspect = { state: string; epoch: number; badge: string };
+    type Inspect = { state: string; epoch: number; badge: string; correctionM: number | null };
     return (window as unknown as { __aosMultiplayer: { inspect(): Inspect } }).__aosMultiplayer.inspect();
   });
 
@@ -1143,7 +1149,9 @@ test(
       await page.keyboard.press('o');
       await expect.poll(async () => (await sailedM(i)).speedKn, { timeout: 60_000 }).toBeLessThan(0.05);
     }
-    const stopped = await Promise.all(pages.map(sailingState));
+    const stopped = await Promise.all(
+      pages.map(async (page) => ({ ...(await sailingState(page)), ...(await seaSession(page)) })),
+    );
     const before = await Promise.all(pages.map(seaSession));
     for (const page of pages) await page.context().setOffline(true);
     await expect.poll(async () => (await seaSession(guest)).state, { timeout: 30_000 }).toBe('reconnecting');
@@ -1178,10 +1186,32 @@ test(
     for (const page of pages) await page.context().setOffline(false);
     for (const [i, { epoch, plan }] of (await Promise.all(returned)).entries()) {
       expect(epoch).toBe(before[i]!.epoch + 1);
-      expect(Math.hypot(plan.start.x - stopped[i]!.pos.x, plan.start.z - stopped[i]!.pos.z)).toBeLessThan(3);
+      // The page may rest a few metres from the server's place without correcting it.
+      const { pos, correctionM } = stopped[i]!;
+      expect(correctionM).not.toBeNull();
+      expect(Math.hypot(plan.start.x - pos.x, plan.start.z - pos.z)).toBeLessThan(correctionM! + 1);
     }
     await Promise.all(seen);
     await Promise.all(pages.map((page) => liveOnSea(page)));
+    // Each page shows the other ship under way again.
+    const joined = await Promise.all(returned);
+    for (const [i, page] of pages.entries()) {
+      const other = joined[1 - i]!.plan.actorId;
+      const place = async () => (await remotes(page)).find((ship) => ship.actorId === other);
+      const rest = await place();
+      expect(rest).toBeDefined();
+      await pages[1 - i]!.keyboard.press('o');
+      await expect
+        .poll(
+          async () => {
+            const now = await place();
+            return now ? Math.hypot(now.x - rest!.x, now.z - rest!.z) : 0;
+          },
+          { timeout: 60_000 },
+        )
+        .toBeGreaterThan(10);
+      await pages[1 - i]!.keyboard.press('o');
+    }
     // Windows the game was still fetching when the network went open all the same.
     await captain.keyboard.press('l');
     await expect(captain.getByTestId('captain-log')).toBeVisible({ timeout: 30_000 });
