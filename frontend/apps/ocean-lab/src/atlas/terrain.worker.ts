@@ -123,21 +123,10 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
       (1 - 0.8 * calmAt(x, z)),
     calmAt,
   ).data;
-  const standing = town.blocks.filter(({ near }) => near).map(({ data }) => ({ walls: data }));
-  const waterfronts = farTowns.map(({ id, walls }) => {
-    const { x, z, headingRad } = ports.find((p) => p.town.id === id)!;
-    return { walls, at: { x: x - center.x, z: z - center.z, headingRad, y: quayM } };
-  });
-  // The strips of a far port lie outside the inner square, so ask the whole mesh.
+  // The lamps of a far port lie outside the inner square, so ask the whole mesh.
   const depthAt = (x: number, z: number) => -surface(x, z);
   const images = {
-    ...waterImages(
-      [...standing, ...waterfronts],
-      town.lamps,
-      depthAt,
-      (x, z) => calmAt(x + radius, z + radius),
-      center,
-    ),
+    ...waterImages(town.lamps, depthAt, (x, z) => calmAt(x + radius, z + radius)),
     ...soundBed(depthAt),
   };
   const message: CoastTile = {

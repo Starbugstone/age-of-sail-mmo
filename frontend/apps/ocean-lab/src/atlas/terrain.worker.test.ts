@@ -22,7 +22,7 @@ vi.mock('./coastalForm', () => ({ landForm: () => () => new Uint8Array(1) }));
 
 const worker = { postMessage: vi.fn(), onmessage: async (_: { data: TerrainRequest }) => {} };
 vi.stubGlobal('self', worker);
-const port = ports.find((p) => p.town.name === 'Amalfi')!;
+const port = ports.find((p) => p.town.name === 'Genoa')!;
 const snap = (n: number) => Math.round(n / 512) * 512;
 /** The land around a captain some way north of the port. */
 async function tile(north: number) {
@@ -38,33 +38,26 @@ beforeAll(async () => {
   nearer = await tile(-1024);
 }, 60_000);
 
-/** Colour and number of each strip on the quay, by its cell on the chart. */
-function strips({ center, images: { feet, shapes, tones } }: CoastTile) {
-  const found = new Map<string, number[]>();
-  for (let i = 0; i < tones.length / 16; i++) {
+/** The strength of each lamp near the port, by its place on the chart. */
+function paths({ center, images: { feet, shapes } }: CoastTile) {
+  const found = new Map<string, number>();
+  for (let i = 0; i < feet.length / 12; i++) {
     const at = { x: feet[12 * i]! + center.x, z: feet[12 * i + 2]! + center.z };
-    if (tones[16 * i + 3] || distance(at, port) > 260) continue;
-    const key = `${Math.floor(at.x / 9)},${Math.floor(at.z / 9)}`;
-    found.set(key, [...tones.slice(16 * i, 16 * i + 3), shapes[16 * i + 3]!]);
+    if (distance(at, port) < 260) found.set(`${at.x.toFixed(1)},${at.z.toFixed(1)}`, shapes[8 * i + 1]!);
   }
   return found;
 }
 
-it('reflects a port 1,500 m to the north and one 1,500 m to the south', () => {
-  const [north, south] = [strips(fromSouth).size, strips(fromNorth).size];
-  expect(north).toBeGreaterThan(15);
-  expect(south).toBeGreaterThan(15);
+it('lays the light of a lighthouse on the water 1,500 m to the north and 1,500 m to the south', () => {
+  const [lantern] = paths(fromNorth).keys();
+  expect(lantern).toBeDefined();
+  expect(paths(fromSouth).has(lantern!)).toBe(true);
 });
 
-it('lays the same strips on the chart when the tile moves', () => {
-  const before = strips(fromSouth),
-    after = strips(nearer);
-  const kept = [...before.keys()].filter((key) => after.has(key));
-  // A nearer tile sounds the shore more finely, so a few cells at its edge may change.
-  expect(kept.length).toBeGreaterThan(0.75 * before.size);
-  for (const key of kept)
-    for (const [i, value] of before.get(key)!.entries())
-      expect(Math.abs(value - after.get(key)![i]!)).toBeLessThan(i < 3 ? 6 : 1e-6);
+it('keeps that light where it was, and as strong, when the tile moves', () => {
+  for (const [place, strength] of paths(fromNorth)) expect(paths(nearer).get(place)).toBeCloseTo(strength, 5);
+  // The lamps of the quay join it once the port is near.
+  expect(paths(nearer).size).toBeGreaterThan(8);
 });
 
 it('tells the quay from the water in front of it, near and far', () => {

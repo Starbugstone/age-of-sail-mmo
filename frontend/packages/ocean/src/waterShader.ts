@@ -259,7 +259,7 @@ ${stillVertexGLSL}
   // Cloud-filtered light leaves a cool, muted back on the swell.
   bodyColor=mix(bodyColor,vec3(.052,.135,.175),.55*smoothstep(.12,.87,overcast));
   // Harbour water is young and full of light: greener, and even from one face to the next.
-  bodyColor=mix(bodyColor,mix(seaLit,seaGlow,.22)*(1.-.35*overcast),.46*(1.-smoothstep(.12,.80,shoreExposure)));
+  bodyColor=mix(bodyColor,mix(seaLit,seaGlow,.30)*(1.-.35*overcast),.62*(1.-smoothstep(.12,.80,shoreExposure)));
   #ifdef WATER_LOW
   float shallow=1.-smoothstep(.2,14.,seabedDepth+surfacePos.y);
   bodyColor=mix(bodyColor,vec3(.096,.329,.344)+vec3(.048,.055,.033)*litFace,shallow);
@@ -303,7 +303,7 @@ ${crestFoamGLSL}
 uniform vec3 whiteLight;
 uniform float amplitudeSum,surfPhase,openBreaking,seaFaces,visibility,airStrength,patchContrast,spumeStrength,rainAmount;
 uniform vec2 windPivot,windTo,patchOffset,shortDrift,chopDrift,laceDrift,seaLook;
-uniform vec3 seaDeep,seaLit,seaGlow,surfGlass,roadstead;
+uniform vec3 seaDeep,seaLit,seaGlow,surfGlass;
 uniform float rippleDrift;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds,wakeActive;
@@ -587,11 +587,8 @@ ${surfFragmentGLSL}
   float rippleStrength=(.15+.93*smoothstep(.04,1.02,breeze))*(1.-.30*breezeLook)+(.25+.55*breezeLook)*gustMask;
   #ifdef SURF
   // No swell reaches a harbour, yet every breath of air still darkens it in cat's paws with a sheen between them.
-  float harbour=1.-smoothstep(.12,.80,haven.y), paws=0.;
-  if(harbour>0.){
-    paws=harbour*smoothstep(.30,.62,.55*field.b+.45*longRipple.b+.12*(chop.b-.5));
-    rippleStrength+=.08*harbour+.60*paws;
-  }
+  float harbour=1.-smoothstep(.12,.80,haven.y);
+  rippleStrength+=harbour*(.08+.60*clamp(1.72*field.b+1.41*longRipple.b-.94,0.,1.));
   #endif
   #ifdef WATER_LOW
   // Low omits the short gravity-wave lookup. Recover facet contrast from
@@ -679,10 +676,6 @@ ${bedLightGLSL}
   // scattered through the shoulder, even outside the direct solar path.
   float tilt=dot(facetSlope,sun.xz-.48*view.xz);
   deep*=1.+nearWater*clamp(tilt*1.64,-.24,.36)*(.45+.55*sunVisible);
-  #endif
-  #ifdef SURF
-  // Roadsteads are clear and green under the eye, where the open sea is nearly black.
-  if(harbour>0.) deep=mix(deep,roadstead,.26*(harbour+paws)*smoothstep(3.,12.,depth));
   #endif
   // Break up the band at the chart's depth contours with stationary
   // patches of darker sediment. Never feed optical depth into navigation.

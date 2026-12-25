@@ -52,11 +52,9 @@ function tile(center: { x: number; z: number }) {
     farTowns: [],
     images: {
       ...waterImages(
-        [],
         new Float32Array([0, 4, 6, 1]),
         () => 8,
         () => 1,
-        center,
       ),
       ...soundBed(() => 8),
     },
