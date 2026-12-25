@@ -8,7 +8,7 @@ namespace App\World;
  * The definitions in shared/data, decoded. Every request needs a dozen of these files, so the web
  * server keeps each one as a PHP array file that OPcache holds in shared memory: a later request
  * neither decodes nor copies it. A changed source file gets a new name, and a failed write only
- * costs the decoding. Without a directory (command line, dev, tests) nothing is written.
+ * costs the decoding. Without a directory (command line, dev, tests without OPcache) nothing is written.
  */
 final class SharedData
 {
