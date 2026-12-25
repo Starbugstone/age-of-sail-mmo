@@ -4,6 +4,21 @@ A dated log of the water reviews and frame-time windows taken while the client w
 
 Record new frame-time figures with the browser, GPU, resolution and preset, as the [quality bar](client.md#quality-bar) requires.
 
+## Harbour water, surf and horizon on 25 December 2026
+
+Production demo builds of `develop` at `a857a407` and of the branch at `27802b89`. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Both builds are open in one browser and take eight turns of 2.5 seconds each with the other frozen. The machine's load average was between 0.6 and 1.6 before and after every row. The change is the median of the eight differences between neighbouring turns, with the smallest and largest in brackets.
+
+| GPU and preset | View | develop p50 / p95, ms | branch p50 / p95, ms | Change in p50, ms |
+| --- | --- | ---: | ---: | ---: |
+| Intel, Medium, 1920 × 1080 | Venice | 27.90 / 31.53 | 29.00 / 32.35 | +1.44 (−0.3 to +1.7) |
+| Intel, Medium, 1920 × 1080 | Sail | 29.27 / 33.04 | 31.83 / 35.64 | +2.53 (+0.5 to +3.0) |
+| Intel, Low, 1280 × 720 | Venice | 7.98 / 8.34 | 8.25 / 8.60 | +0.26 (−0.1 to +0.6) |
+| Intel, Low, 1280 × 720 | Sail | 7.64 / 7.89 | 8.13 / 8.51 | +0.50 (+0.2 to +0.6) |
+| RTX, High, 1920 × 1080 | Venice | 3.38 / 4.42 | 3.32 / 4.22 | 0.00 (−0.5 to +0.7) |
+| RTX, High, 1920 × 1080 | Sail | 4.00 / 7.57 | 4.07 / 6.75 | +0.20 (−0.3 to +0.8) |
+
+High stayed level. Medium and Low were slower, so three things were taken out of the pixels afterwards: the search for breakers in sheltered water, the strength of the long faces, which is now one number a frame, and the film over wet sand in deeper water. Their effect is not measured yet: the machine was never quiet enough.
+
 ## The whole of 23 December 2026
 
 Production demo builds of `6aa9f6f0` (the evening before) and of `develop` after everything merged that day, headless Edge on the Windows workstation, i7-10750H, ANGLE Direct3D 11. Each scene is loaded twice per build, in turn, and measured for five seconds after nine. Low draws 1280 × 720, the others 1920 × 1080. Medians, the two runs averaged:
