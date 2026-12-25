@@ -301,13 +301,6 @@
   .sailing.compact:not(.minimized) .quick-actions {
     max-width: calc(100% - 248px);
   }
-  .sailing.compact:has(.quick-actions) .signals {
-    top: 66px;
-    max-height: calc(100% - 160px);
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    pointer-events: auto;
-  }
   .sailing.compact.expanded .tools {
     width: min(615px, 100% - 100px);
     grid-template-columns: repeat(2, minmax(0, 1fr));

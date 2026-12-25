@@ -75,7 +75,7 @@ import { activeLeg, editedPicks, nextLeg, plotCourse, remainingStops, sameStops 
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { RemoteFleet, type RemoteSample } from '../multiplayer/remoteFleet';
 import { MerchantPilots, alongside, fendOff, soloContact, spaceFleet } from './shipContacts';
-import { clearingOrder, escapeCourse, handOrder, restsAtQuay, roomToSail } from './recovery';
+import { clearingOrder, escapeCourse, handOrder, roomToSail } from './recovery';
 import { nearbyContacts, soloTraffic, validMerchant, trafficSample, escortMark, type Contact } from './traffic';
 import { Navigator } from './navigator';
 import { clearDeparture, editCourse } from './navigation';
@@ -645,8 +645,6 @@ export async function sail(
   let unclear: Vec2 | undefined;
   /** Where the crew last rowed her clear for the pilot. If that did not help, the course is blocked. */
   let castOff: Vec2 | undefined;
-  /** Where she was last made fast. */
-  let quay: Vec2 | undefined;
   let paused = false;
   let picks: readonly Vec2[] = [];
   let route: VoyageRoute | null = null,
@@ -1924,10 +1922,11 @@ export async function sail(
           target: target(),
           legs: remainingStops(route),
           picks,
+          // Laden at her berth she touches the bank below the quay. That matters once the captain is at the helm.
           message:
             timeSec < contactUntil
               ? 'Hull contact. Turn clear.'
-              : message || (m.grounded && !restsAtQuay(m, quay) ? 'Aground' : ''),
+              : message || (m.grounded && ui.atHelm() ? 'Aground' : ''),
           ready: ready && terrainReady,
           nearby,
           range: distance(m.pos, nearby),
@@ -2119,7 +2118,6 @@ export async function sail(
       cancel();
       helm.buttonRudder = 0;
       const state = sim.authoritative();
-      quay = { ...state.pos };
       sim.reset({ ...state, speedMs: 0, yawRateRadS: 0, anchor: undefined });
     },
     plot,

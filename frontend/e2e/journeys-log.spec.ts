@@ -161,25 +161,28 @@ test.describe('a phone held sideways', () => {
     const pos = { x: -233216, z: 827459 };
     const save = (key: string, value: unknown) =>
       page.evaluate(([k, v]) => localStorage.setItem(k!, v!), [key, JSON.stringify(value)]);
-    await page.addInitScript(
-      (voyage) => {
-        localStorage.setItem('maestrale.mediterranean.solo.v1', voyage);
-      },
-      JSON.stringify({ pos, headingRad: 5.5 }),
-    );
+    const lies = (at: typeof pos) =>
+      page.addInitScript(
+        (voyage) => localStorage.setItem('maestrale.mediterranean.solo.v1', voyage),
+        JSON.stringify({ pos: at, headingRad: 5.5 }),
+      );
+    await lies(pos);
     const orders = page.locator('.quick-action');
     const goal = page.getByTestId('quest-tracker');
-    /** The orders whose box meets the goal's, or that reach below the place where a hail begins. */
+    /** The orders whose box meets the goal's or the place of a hail, and the hail when that meets the goal. */
     const over = () =>
       goal.evaluate((el) => {
         const { left, right, top, bottom } = el.getBoundingClientRect();
-        const hail = document.querySelector('.signals')!.getBoundingClientRect().top;
-        return [...document.querySelectorAll('.quick-action')]
+        const hail = document.querySelector('.signals')!.getBoundingClientRect();
+        const orders = [...document.querySelectorAll('.quick-action')]
           .filter((order) => {
             const box = order.getBoundingClientRect();
-            return box.bottom > hail || (box.left < right && box.right > left && box.top < bottom && box.bottom > top);
+            return (
+              box.bottom > hail.top || (box.left < right && box.right > left && box.top < bottom && box.bottom > top)
+            );
           })
           .map((order) => order.textContent.trim());
+        return hail.right > left ? [...orders, 'A hail'] : orders;
       });
     const clearAtEveryWidth = async () => {
       for (const width of [740, 700, 640, 892, 568]) {
@@ -202,6 +205,13 @@ test.describe('a phone held sideways', () => {
     await expect(orders).toHaveCount(4, { timeout: 90_000 });
     await expect(orders.last()).toHaveText('Back to course · Chioggia');
     await expect(goal).toBeVisible();
+    await clearAtEveryWidth();
+
+    // In open water there are none, and a hail still leaves the goal alone.
+    await lies({ x: -200000, z: 800000 });
+    await page.reload();
+    await expect(goal).toBeVisible({ timeout: 90_000 });
+    await expect(orders).toHaveCount(0);
     await clearAtEveryWidth();
   });
 });

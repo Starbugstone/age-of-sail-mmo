@@ -34,11 +34,6 @@ export function clearingOrder(ship: Pick<ShipMotionState, 'headingRad'>, heading
   return { rudder: Math.max(-1, Math.min(1, delta * 4)), rowing: Math.abs(delta) < 0.24 };
 }
 
-/** Made fast with nothing set, she may touch the bank below the quay. That is not going aground. */
-export function restsAtQuay(ship: Pick<ShipMotionState, 'pos' | 'sails' | 'rowing'>, quay: Vec2 | undefined) {
-  return !!quay && ship.sails === 'furled' && !sweepsOrdered(ship.rowing) && distance(ship.pos, quay) < 1;
-}
-
 /** Rowed far enough off the quay for the pilot to turn her. */
 export function roomToSail(world: Pick<Coast, 'signedDistance'>, start: Vec2, pos: Vec2) {
   return distance(start, pos) > 20 && world.signedDistance(pos.x, pos.z) < -48;

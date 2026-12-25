@@ -11,10 +11,10 @@ export interface LostCourse {
   untilMs: number;
 }
 
-/** `orderedMs`: when the captain gave this order. The newest one counts. */
+/** `orderedMs`: when the captain gave this order. No two orders share it, and the newest one counts. */
 type Course = Pick<LostCourse, 'name' | 'stops'> & { orderedMs: number };
-/** `at`: where the ship was. The course belongs to that voyage alone. `tab`: the page that sails it. */
-type SavedCourse = Course & { at: Vec2; tab: string };
+/** `at`: where the ship was. The course belongs to that voyage alone. */
+type SavedCourse = Course & { at: Vec2 };
 
 const key = 'maestrale.mediterranean.solo.course.v1';
 const REMEMBER_MS = 45_000;
@@ -24,31 +24,22 @@ const REMEMBER_RELOAD_MS = 600_000;
 const WORTH_KEEPING_M = 1500;
 /** Her place is written again after this much way, and a course is hers within twice that. */
 const PLACE_M = 250;
-/** A tab that was closed leaves its course behind until the next page is loaded. */
-const MAX_TABS = 4;
+/** A tab that was closed leaves its order behind. It is swept out with a later write. */
+const SWEEP_MS = 30 * 86_400_000;
 
 const text = (value: unknown): value is string => typeof value === 'string' && value !== '';
 function point(value: unknown): Vec2 | undefined {
   const { x, z } = (value ?? {}) as Partial<Vec2>;
   return Number.isFinite(x) && Number.isFinite(z) ? { x: x!, z: z! } : undefined;
 }
-/** A save, when every field of it can be sailed by. One from before the tabs were told apart is the oldest order. */
+/** A save, when every field of it can be sailed by. One without a time is from an older version. */
 function readCourse(saved: unknown): SavedCourse[] {
-  const { name, stops, at, tab, orderedMs } = (saved ?? {}) as Record<keyof SavedCourse, unknown>;
+  const { name, stops, at, orderedMs } = (saved ?? {}) as Record<keyof SavedCourse, unknown>;
   const place = point(at);
   const marks = Array.isArray(stops) ? stops.map(point) : [];
   if (!text(name) || !place || !marks.length || !marks.every((p) => p !== undefined)) return [];
-  return [
-    {
-      name,
-      stops: marks,
-      at: place,
-      tab: text(tab) ? tab : '',
-      orderedMs: Number.isFinite(orderedMs) ? (orderedMs as number) : 0,
-    },
-  ];
+  return [{ name, stops: marks, at: place, orderedMs: Number.isFinite(orderedMs) ? (orderedMs as number) : 0 }];
 }
-/** The course of each tab, the last one written at the end. */
 function readCourses(store: SoloStore): SavedCourse[] {
   try {
     const saved: unknown = JSON.parse(store.getItem(key) || 'null');
@@ -60,7 +51,7 @@ function readCourses(store: SoloStore): SavedCourse[] {
 }
 function writeCourses(store: SoloStore, courses: readonly SavedCourse[]) {
   try {
-    store.setItem(key, courses.length ? JSON.stringify(courses.slice(-MAX_TABS)) : '');
+    store.setItem(key, courses.length ? JSON.stringify(courses) : '');
   } catch {
     /* Private browsing. */
   }
@@ -73,9 +64,12 @@ export const forgetCourse = (store: SoloStore) => writeCourses(store, []);
  * A touch of the helm or a stray tap on the water ends a voyage that took a chart to plot. Keep it
  * for a while, so one tap brings it back. A course that ended by itself, or was changed on the
  * chart, is not lost. With a solo `store` the course outlives the page too: a reload furls the sails
- * and drops the pilot, and the same button takes it up again. Each tab keeps its own course there, so
- * none can wipe or block that of another. A page that loads takes the newest order given for a ship
- * where it finds her.
+ * and drops the pilot, and the same button takes it up again.
+ *
+ * The store has one entry for each order, not for each tab. The page that sails an order writes its
+ * entry, and takes it out once the order has ended, was given up or gave way to a new one. Plotting,
+ * editing, resuming and taking up again are new orders. A page that loads only reads, and offers the
+ * newest order given for a ship where it finds her.
  */
 export class CourseMemory {
   lost: (LostCourse & Course) | undefined;
@@ -83,73 +77,75 @@ export class CourseMemory {
   /** The marks of the captain in the last reading. A new list is a new order, also for the same place. */
   private picks: Reading['picks'];
   private paused = false;
-  /** What this page has in the store, once that has been read. */
-  private saved: SavedCourse | null | undefined;
-  private readonly tab = Math.random().toString(36).slice(2);
+  /** The entry offered since the page was loaded. Another tab may still sail that order. */
+  private read: SavedCourse | null | undefined;
+  /** The orders this page had at the last reading, under way or on offer. */
+  private held: number[] = [];
 
   constructor(private readonly store?: SoloStore) {}
 
   observe(ship: Reading, onChart: boolean): void {
     this.recall(ship);
     this.follow(ship, onChart);
-    this.keep(ship.pos);
+    this.keep(ship);
   }
 
   /** She starts again at another port: neither this course nor a dropped one is hers. */
   forget(): void {
     this.last = this.lost = undefined;
-    this.saved = null;
+    this.read = null;
+    this.held = [];
     if (this.store) forgetCourse(this.store);
   }
 
-  /** The course the page was left on, once. A tab that still sails one of the others writes it again. */
+  /** The course the page was left on, once. */
   private recall({ pos, utcMs }: Reading): void {
-    if (!this.store || this.saved !== undefined) return;
-    this.saved = null;
+    if (!this.store || this.read !== undefined) return;
     const [course] = readCourses(this.store)
       .filter(({ at }) => distance(at, pos) <= 2 * PLACE_M)
       .sort((a, b) => b.orderedMs - a.orderedMs);
-    if (!course) return forgetCourse(this.store);
-    this.saved = { ...course, tab: this.tab };
-    writeCourses(this.store, [this.saved]);
+    this.read = course ?? null;
+    if (!course) return;
     const { name, stops, orderedMs } = course;
     this.lost = { name, stops, orderedMs, untilMs: utcMs + REMEMBER_RELOAD_MS };
   }
 
-  private keep(pos: Vec2): void {
-    if (!this.store) return;
-    const { saved } = this;
-    const course = this.last ?? this.lost;
-    if (!course && !saved) return;
-    if (
-      saved &&
-      saved.orderedMs === course?.orderedMs &&
-      saved.name === course.name &&
-      sameStops(saved.stops, course.stops) &&
-      distance(saved.at, pos) < PLACE_M
-    )
-      return;
-    // A stop can carry more than its place, such as a fishing ground's name.
-    this.saved = course
-      ? {
-          name: course.name,
-          stops: course.stops.map(({ x, z }) => ({ x, z })),
-          at: { x: pos.x, z: pos.z },
-          tab: this.tab,
-          orderedMs: course.orderedMs,
-        }
-      : null;
-    const all = readCourses(this.store);
-    const others = all.filter(({ tab }) => tab !== this.tab);
-    // Taken out by a new start or by a page that loaded: only a course under way is written again.
-    if (!this.last && others.length === all.length) return;
-    writeCourses(this.store, this.saved ? [...others, this.saved] : others);
+  private keep({ pos, utcMs }: Reading): void {
+    const { store, last, lost, read, held } = this;
+    const mine = [last, lost].filter((course) => course !== undefined);
+    if (!store || !(mine.length || held.length)) return;
+    this.held = mine.map(({ orderedMs }) => orderedMs);
+    const before = readCourses(store);
+    const text = JSON.stringify(before);
+    /** Only read here, and written by another tab since. */
+    const elsewhere = (entry: SavedCourse) =>
+      entry.orderedMs === read?.orderedMs && JSON.stringify(entry) !== JSON.stringify(read);
+    const after = before.filter(
+      (entry) => this.held.includes(entry.orderedMs) || !held.includes(entry.orderedMs) || elsewhere(entry),
+    );
+    for (const { name, stops, orderedMs } of mine) {
+      if (orderedMs === read?.orderedMs) continue;
+      const i = after.findIndex((entry) => entry.orderedMs === orderedMs);
+      const entry = after[i];
+      // A new start has taken it out: only a course under way is written again.
+      if (!entry && orderedMs !== last?.orderedMs) continue;
+      if (entry?.name === name && sameStops(entry.stops, stops) && distance(entry.at, pos) < PLACE_M) continue;
+      // A stop can carry more than its place, such as a fishing ground's name.
+      const places = stops.map(({ x, z }) => ({ x, z }));
+      after.splice(entry ? i : after.length, 1, { name, stops: places, at: { x: pos.x, z: pos.z }, orderedMs });
+    }
+    if (JSON.stringify(after) === text) return;
+    const old = utcMs - SWEEP_MS;
+    writeCourses(
+      store,
+      after.filter(({ orderedMs }) => orderedMs > old || this.held.includes(orderedMs)),
+    );
   }
 
   /** Later than every order in the store, whatever the clock says. */
   private orderNow(utcMs: number): number {
-    const known = this.store ? readCourses(this.store).map(({ orderedMs }) => orderedMs + 1) : [];
-    return Math.max(utcMs, ...known);
+    const known = this.store ? readCourses(this.store) : [];
+    return Math.max(utcMs, ...known.map(({ orderedMs }) => orderedMs + 1));
   }
 
   private follow(ship: Reading, onChart: boolean): void {

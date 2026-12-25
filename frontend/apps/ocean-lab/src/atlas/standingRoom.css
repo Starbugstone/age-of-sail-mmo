@@ -166,12 +166,15 @@
   .sailing.compact .quest-slot {
     top: var(--under-orders);
   }
-  .sailing.compact:has(.quick-actions) .signals {
+  .sailing.compact .signals {
     top: var(--under-orders);
     max-height: max(60px, 100% - var(--under-orders) - 94px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    pointer-events: auto;
   }
   /* Beside the goal, which is at most 300 px wide. */
-  .sailing.compact:has(.quick-actions):has(.quest-slot:not(:empty)) .signals {
+  .sailing.compact:has(.quest-slot:not(:empty)) .signals {
     left: 84px;
     right: 312px;
     grid-template-columns: minmax(0, 1fr);
@@ -181,6 +184,16 @@
   .sailing.compact .signals .hail {
     max-width: 100%;
     white-space: normal;
+  }
+  /* The time to answer a pirate runs, so the orders make room for all of it. */
+  .sailing.compact:has(.signals [aria-label='Pirate toll']) {
+    --under-orders: var(--standing-room);
+  }
+  .sailing.compact:has(.signals [aria-label='Pirate toll']) .quick-actions {
+    visibility: hidden;
+  }
+  .sailing.compact .signals:has([aria-label='Pirate toll']) {
+    max-height: calc(100% - var(--under-orders) - 8px);
   }
 }
 @media (orientation: landscape) and (min-width: 540px) {
