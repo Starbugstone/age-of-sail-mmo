@@ -1,6 +1,7 @@
 import { dockingAdvice } from './harbour';
 import { outpostNear } from './outposts';
 import type { Reading } from './sailing';
+import type { Call } from './story/useStories';
 import { canMoor, canNet, type StandingOrder } from './standingOrder';
 
 export type HelmActionKind = 'dock' | 'market' | 'outpost' | 'moor' | 'fish' | 'net' | 'recover' | 'course';
@@ -71,6 +72,16 @@ export function helmActions(
   if (state.lostCourse && !state.docking)
     actions.push({ kind: 'course', label: 'Back to course · ' + state.lostCourse, disabled: false });
   return actions;
+}
+
+/**
+ * The one paper slip above the helm, which is also what E opens. At sea somebody who asks the captain
+ * a question comes before a town in need. What a quay merely says hides nothing there is to do.
+ */
+export function helmSlip(o: { crisis: boolean; docked: boolean; story?: Call['kind']; work: boolean }) {
+  if (o.crisis && (o.docked || (o.story !== 'meet' && o.story !== 'sail'))) return 'crisis';
+  if (o.story && o.story !== 'greeting') return 'story';
+  return o.work ? 'work' : o.story;
 }
 
 /**

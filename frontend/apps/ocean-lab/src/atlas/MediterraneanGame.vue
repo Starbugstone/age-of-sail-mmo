@@ -39,7 +39,7 @@ import { renewBerth } from './berth';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
-import { quayAdvice, type HelmActionKind } from './helmActions';
+import { helmSlip, quayAdvice, type HelmActionKind } from './helmActions';
 import { useSeaFlow } from './useSeaFlow';
 import { inTime, useVeil } from './useVeil';
 import VoyageHint from './VoyageHint.vue';
@@ -618,15 +618,21 @@ const callsShown = computed(
     !docking.value &&
     ship.value?.message !== 'Aground',
 );
-const storyShown = computed(() => !!storyCall.value && callsShown.value);
-/** One paper slip at a time at sea: somebody who asks the captain a question comes first. In the town both stand. */
-const crisisShown = computed(
+const slip = computed(
   () =>
-    crisisHere.value &&
     callsShown.value &&
-    (!!docked.value || !(storyCall.value && ['meet', 'sail'].includes(storyCall.value.kind))),
+    helmSlip({
+      crisis: crisisHere.value,
+      docked: !!docked.value,
+      story: storyCall.value?.kind,
+      work: !!quayAtHelm.value,
+    }),
 );
-const workShown = computed(() => !!quayAtHelm.value && callsShown.value && !crisisShown.value && !storyShown.value);
+const slipOpens = {
+  crisis: () => (crisisOpen.value = true),
+  story: () => openStory(storyCall.value!),
+  work: () => openLog('Commissions'),
+};
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock' || kind === 'market') {
     if (town.value) void land(town.value, undefined, kind === 'market');
@@ -948,11 +954,11 @@ function key(e: KeyboardEvent) {
     const action = quickActions.value.find((a) => !a.disabled);
     // While a pirate waits for an answer the buttons can be hidden (standingRoom.css).
     const hidden = action && orders.value && getComputedStyle(orders.value).visibility === 'hidden';
-    if (!combatHud.value && !hidden && (action || storyShown.value || workShown.value)) {
+    const unfold = slip.value && slip.value !== 'greeting' && slipOpens[slip.value];
+    if (!combatHud.value && !hidden && (action || unfold)) {
       e.preventDefault();
       if (action) runQuickAction(action.kind);
-      else if (storyShown.value) openStory(storyCall.value!);
-      else openLog('Commissions');
+      else if (unfold) unfold();
       return;
     }
   }
@@ -1571,7 +1577,7 @@ onBeforeUnmount(() => {
           @dismiss="kraken.dismiss"
         />
         <div
-          v-if="(quickActions.length || storyShown || crisisShown || workShown) && !combatHud"
+          v-if="(quickActions.length || slip) && !combatHud"
           ref="orders"
           class="quick-actions"
           role="group"
@@ -1580,16 +1586,16 @@ onBeforeUnmount(() => {
           data-testid="quick-actions"
         >
           <CrisisCall
-            v-if="crisisPage && crisisShown && crisisTown"
+            v-if="slip === 'crisis' && crisisPage && crisisTown"
             class="call"
             :page="crisisPage"
             :town="crisisTown.name"
             :solo="!services"
             :now-ms="crisisNow"
-            @open="crisisOpen = true"
+            @open="slipOpens.crisis"
           />
-          <StoryCall v-else-if="storyCall && storyShown" :call="storyCall" @open="openStory" />
-          <WorkCall v-else-if="workShown" :callings="callings" @open="openLog('Commissions')" />
+          <WorkCall v-else-if="slip === 'work'" :callings="callings" @open="slipOpens.work" />
+          <StoryCall v-else-if="slip && storyCall" :call="storyCall" @open="openStory" />
           <button
             v-for="action in quickActions"
             :key="action.kind"

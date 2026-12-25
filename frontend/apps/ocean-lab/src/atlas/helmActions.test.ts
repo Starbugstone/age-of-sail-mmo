@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { helmActions, quayAdvice } from './helmActions';
+import { helmActions, helmSlip, quayAdvice } from './helmActions';
 import { outpostById } from './outposts';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
@@ -185,5 +185,25 @@ describe('advice on docking', () => {
     expect(off({ speed: 4, headingRad: Math.PI })).toBe('');
     expect(off({ target: { x: 1, z: 1 } })).toBe('');
     expect(off({ range: 1300 })).toBe('');
+  });
+});
+
+describe('the slip above the helm', () => {
+  const at = { crisis: false, docked: true, work: false };
+  it('lets work on the quay be seen past a greeting, and not past a story', () => {
+    expect(helmSlip({ ...at, story: 'greeting', work: true })).toBe('work');
+    expect(helmSlip({ ...at, story: 'greeting' })).toBe('greeting');
+    expect(helmSlip({ ...at, story: 'meet', work: true })).toBe('story');
+    expect(helmSlip({ ...at, story: 'sight', work: true })).toBe('story');
+    expect(helmSlip({ ...at, work: true })).toBe('work');
+    expect(helmSlip(at)).toBeUndefined();
+  });
+  it('puts a town in need first, but at sea behind somebody who asks', () => {
+    const near = { ...at, crisis: true, work: true };
+    for (const story of ['meet', 'sail', 'sight', 'greeting', undefined] as const)
+      expect(helmSlip({ ...near, story }), story).toBe('crisis');
+    expect(helmSlip({ ...near, docked: false, story: 'meet' })).toBe('story');
+    expect(helmSlip({ ...near, docked: false, story: 'sail' })).toBe('story');
+    expect(helmSlip({ ...near, docked: false, story: 'sight' })).toBe('crisis');
   });
 });
