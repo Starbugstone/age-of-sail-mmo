@@ -7,7 +7,7 @@ Rules and data: [captain's log](../../../../docs/captains-log.md), [ship's compa
 **Run:**
 
 - `$S/run.sh journeys journeys-log` (2 tests, desktop and phone): the first goal on screen, the book, a goal reached.
-- `$S/run.sh journeys journeys-commissions` (2 tests, desktop and phone): a paper from the board in Venice, its mark on the
+- `$S/run.sh journeys journeys-commissions` (3 tests: a first commission on desktop and phone, and crisis news beside it on a phone held sideways): a paper from the board in Venice, its mark on the
   chart, the decision in Marghera, the silver, a title and a trait, each after a reload. The page's clock is set to a day
   whose short hop carries letters to Marghera, and **Start solo here** saves the sail.
   [Commissions](../../../../docs/commissions.md)

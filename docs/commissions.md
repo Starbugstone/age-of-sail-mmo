@@ -163,7 +163,7 @@ Everything is the key `maestrale.captain.calling.v1` beside the purse, hold and 
 
 - **The page** ([`CommissionsPage.vue`](../frontend/apps/ocean-lab/src/atlas/calling/CommissionsPage.vue)) is a tab of the captain's log. It shows the paper in hand, the board of this port, and the five callings with their traits. The log opens here while a commission is on the tracker or a choice waits.
 - **On the quay** a slip offers the next useful thing: hand the errand over, decide, choose a trait, or read the board. At the helm the board calls only to a captain who has never finished a commission.
-- **The tracker and the chart** show the commission in hand with its next step and a course. Following a goal in the log takes the tracker back, and **Show on the tracker** returns it. There is one goal line and one mark: while the commission stands there, its port wins over the [buyer the cargo was loaded for](captains-log.md#on-screen), which a goal of trade follows. Off the quay of its port, by the market's own 475 m, no course is offered.
+- **The tracker and the chart** show the commission in hand with its next step and a course. Following a goal in the log takes the tracker back, and **Show on the tracker** returns it. There is one goal line and one mark: while the commission stands there, its port wins over the [buyer the cargo was loaded for](captains-log.md#on-screen), which a goal of trade follows. Off the quay of its port, by the market's own 475 m, no course is offered. On a phone held sideways, the news of a town in trouble stands below the tracker at sea and above it ashore.
 - **A moment** of a few seconds marks a finished step, a payment and a new title. Nothing opens by itself.
 
 ### What others see
