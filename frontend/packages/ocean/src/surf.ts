@@ -136,7 +136,8 @@ export const surfVertexGLSL = `
     float fine=1.-smoothstep(.22,.55,spacing*surfPace(offshore));
     float rise=fine*power.x*(surfShape(crest-n)-.28);
     #ifndef WATER_HIGH
-    surfWave.z=power.y*smoothstep(.05,.38,height);
+    // The tallest breakers begin farther out than this block reaches, so their white eases in.
+    surfWave.z=power.y*smoothstep(.05,.38,height)*(1.-smoothstep(23.,28.5,seabedDepth));
     float slope=surfSlope(crest-n);
     normal=normalize(normal-vec3(seaward.x,0.,seaward.y)*(fine*power.x*slope*surfPace(offshore)*step(0.,offshore)));
     #endif
@@ -217,7 +218,7 @@ export const surfFragmentGLSL = `
 export const surfFragmentLiteGLSL = `
   float rollWhite=0.,rollShade=0.,rollFace=0.;
   // Sheltered water has no breakers to look for.
-  if(surfWave.y>.05 && seabedDepth<22.){
+  if(surfWave.y>.05){
     float crest=surfCrest(${g(surf.offshorePerDepth)}*seabedDepth,surfWave.x),n=floor(crest);
     float roll=crest-n,torn=roll+.22*(chop.b-.5);
     // A crest breaks along some stretches and runs in green between them.

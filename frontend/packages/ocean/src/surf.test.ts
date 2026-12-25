@@ -6,10 +6,12 @@ import {
   surfCrest,
   surfFragmentGLSL,
   surfFragmentLiteGLSL,
+  surfGLSL,
   surfHeight,
   surfReachM,
   surfSection,
   surfShape,
+  surfVertexGLSL,
 } from './surf';
 import { waterFragment, waterVertex } from './waterShader';
 import { preset } from '../tests/preset';
@@ -100,6 +102,35 @@ describe('breakers', () => {
       expect(pixels.match(/surfSection\(n,/g)).toHaveLength(1);
       expect(pixels).toMatch(/body=[^;]*section|body=[^;]*surfSection/i);
     }
+  });
+
+  it('stay white on Medium and Low until they end, however tall', () => {
+    const smoothstep = (a: number, b: number, x: number) => {
+      const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+      return t * t * (3 - 2 * t);
+    };
+    // The shader's own lines: they read the same in both languages.
+    const script = (glsl: string) => glsl.replace(/\b(float|vec2) (?=\w+=)/g, 'let ');
+    const body = (name: string) => script(new RegExp(`${name}\\([^)]*\\)\\{([\\s\\S]*?)\\n?\\}`).exec(surfGLSL)![1]!);
+    const white = /surfWave\.z=([^;]*);/.exec(surfVertexGLSL)![1]!;
+    const asked = /if\((surfWave\.y[^{]*)\)\{/.exec(surfFragmentLiteGLSL)![1]!;
+    // eslint-disable-next-line @typescript-eslint/no-implied-eval
+    const shown = new Function(
+      ...['smoothstep', 'min', 'mix', 'height', 'seabedDepth'],
+      `const vec2=(x,y)=>({x,y}), surfOuter=(height)=>{${body('float surfOuter')}};
+       const power=((offshore,height,section)=>{${body('vec2 surfPower')}})(4*seabedDepth,height,1), surfWave={y:height};
+       return ${asked}?${white}:0;`,
+    ) as (...a: unknown[]) => number;
+    const at = (height: number, depth: number) =>
+      shown(smoothstep, Math.min, (a: number, b: number, t: number) => a + (b - a) * t, height, depth);
+    for (const height of [0.5, 1.5, 3.1, 3.4]) {
+      expect(at(height, 2)).toBeGreaterThan(0.7);
+      // No step along a depth line, and nothing left where the vertices stop.
+      for (let depth = 2; depth < 29; depth += 0.1)
+        expect(Math.abs(at(height, depth) - at(height, depth + 0.1))).toBeLessThan(0.05);
+      expect(at(height, 28.9)).toBeLessThan(0.01);
+    }
+    expect(at(3.1, 22.5)).toBeGreaterThan(0.6);
   });
 
   it('sound the chart for each pixel on High only', () => {
