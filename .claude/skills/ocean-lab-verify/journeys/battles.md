@@ -22,7 +22,8 @@ Live state: `window.__maestrale.inspect()` has `battle`, `gunnery` and `kraken`,
 A solo voyage meets the same two Kraken without a server: `$S/run.sh journeys journeys-hunt` (1 test). The
 chart's sign names both grounds, the ship sails into the ring, one broadside opens a keg and a crate, a
 reload goes on with the same fight, and the win pays 120 silver once. The hunt lives in
-`maestrale.solo.trade.v1` under `kraken`, beside the purse and hold.
+`maestrale.solo.trade.v1` under `kraken`, beside the purse and hold. With two tabs, the last to sail into the ring or
+open in it fights on and the other stops: [solo Kraken hunt](../../../../docs/pve.md#solo-kraken-hunt).
 `$S/unit.sh soloKraken kraken/schedule` covers the save, the rest after a hunt and the schedule shared with the server.
 
 ## Online hunts and duels
