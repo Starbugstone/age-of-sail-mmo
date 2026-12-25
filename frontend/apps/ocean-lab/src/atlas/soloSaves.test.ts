@@ -99,7 +99,15 @@ const cargo: Task = { ...errand, work: 'first-cargo', there: venice.id, good: 'g
 const waiting: Task = { ...cargo, count: needed(cargo, 'sell') - 5 };
 const holding = (now: Task) => ({ [soloCallingKey]: JSON.stringify({ record: emptyRecord, task: { rev: 4, now } }) });
 const handOver = (s: SoloStore) =>
-  soloCallingOrder(s, venice.id, [], { action: 'finish', offer: over.key, end: home }, till(s), now);
+  soloCallingOrder(
+    s,
+    venice.id,
+    [],
+    { action: 'finish', offer: over.key, end: home },
+    readSoloCalling(s).task.rev,
+    till(s),
+    now,
+  );
 const quay = { ...venice.approach, headingRad: 0, docked: venice.id, night: false, now };
 const crew = (id: Parameters<typeof hire>[1]) => hire(emptyCompany, id, venice.id, 0);
 const till = (store: SoloStore) => () => soloTill(store);

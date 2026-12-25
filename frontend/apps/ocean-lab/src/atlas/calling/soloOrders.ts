@@ -33,11 +33,15 @@ export function soloCallingOrder(
   port: string | undefined,
   board: readonly Offer[],
   order: CallingOrder,
+  /** Of the traits or the commission that the captain saw: another tab may have saved since. */
+  rev: number,
   till: () => Till,
   utcMs: number,
 ): number {
   const saved = readSoloCalling(store);
   const { record, task } = saved;
+  if (order.action === 'carry' && record.rev !== rev) throw Error('Your traits have changed. Look again.');
+  if (order.action !== 'carry' && task.rev !== rev) throw Error('The commission in hand has changed. Look again.');
   const ashore = () => {
     if (!port) throw Error('Dock at a town first.');
     return port;

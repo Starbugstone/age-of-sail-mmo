@@ -116,6 +116,12 @@ export function useCallings(o: {
       () => undefined,
     );
   }
+  /** What another tab saved for this voyage. */
+  function reread() {
+    const now = readSoloCalling(o.store);
+    record.value = now.record;
+    hold(now.task);
+  }
   const firstWork = (offer: Offer) => o.firstWork(workById.get(offer.work)!.patron);
   async function solve(at: Town): Promise<readonly Offer[]> {
     const [{ offersAt }, { default: sea }] = await loadBoards();
@@ -157,10 +163,8 @@ export function useCallings(o: {
     forget();
     sending.value = true;
     const { now: hand } = task.value;
-    /** What the order is about: the traits, or the commission. */
-    const revOf = (at: { record: CallingRecord; task: TaskState }) =>
-      (request.action === 'carry' ? at.record : at.task).rev;
-    const rev = revOf({ record: record.value, task: task.value });
+    /** Of what the order is about: the traits, or the commission. */
+    const { rev } = request.action === 'carry' ? record.value : task.value;
     // The same order after a lost answer is the same command: it is carried out once. After any change of
     // what it is about it is a new one: the same paper may have been taken again.
     const key = JSON.stringify([request, rev]);
@@ -177,10 +181,8 @@ export function useCallings(o: {
         const { soloCallingOrder } = await twice(() => import('./soloOrders')).catch(() => {
           throw Error('That could not be loaded. Check your connection and try again.');
         });
-        // Another tab may have moved it on while that loaded.
-        if (revOf(readSoloCalling(o.store)) !== rev) throw Error('The commission in hand has changed. Look again.');
         const papers = board.value?.port === port.value?.id ? board.value?.offers : undefined;
-        soloCallingOrder(o.store, port.value?.id, papers ?? [], request, () => soloTill(o.store), now());
+        soloCallingOrder(o.store, port.value?.id, papers ?? [], request, rev, () => soloTill(o.store), now());
       }
       retry = undefined;
       return true;
@@ -189,6 +191,7 @@ export function useCallings(o: {
       if (refused) retry = undefined;
       // Another tab may have moved the commission on: show what is true now, and why this was refused.
       if (refused) await fetchCallings();
+      if (!o.online) reread();
       refusal.value = e instanceof Error ? e.message : 'No answer. Try again.';
       return false;
     } finally {
@@ -240,10 +243,7 @@ export function useCallings(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (!savedElsewhere(e, soloCallingKey)) return;
-    const now = readSoloCalling(o.store);
-    record.value = now.record;
-    hold(now.task);
+    if (savedElsewhere(e, soloCallingKey)) reread();
   };
   if (o.online) readNews('calling', follow);
   else window.addEventListener('storage', saved);

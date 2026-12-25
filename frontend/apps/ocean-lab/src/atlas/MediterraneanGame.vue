@@ -14,6 +14,7 @@ import {
   watchEffect,
   watch,
   provide,
+  type Component,
 } from 'vue';
 import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import type { RosterEntry } from '@aos/net-sync';
@@ -48,12 +49,10 @@ import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
 const loadShore = () => twice(() => import('./ShoreVisit.vue'));
 const ShoreVisit = defineAsyncComponent(loadShore);
-const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const loadAtlas = () => twice(() => import('./WorldAtlas.vue'));
 const WorldAtlas = defineAsyncComponent(loadAtlas);
 const loadBank = () => twice(() => import('./FleetBank.vue'));
 const FleetBank = defineAsyncComponent(loadBank);
-const SeaInventory = defineAsyncComponent(() => twice(() => import('./SeaInventory.vue')));
 const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
@@ -110,7 +109,6 @@ import { lateWindow } from './lateWindow';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
-const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
 const WorkCall = defineAsyncComponent(() => twice(() => import('./calling/WorkCall.vue')));
 // The log keeps what a slip that cannot be shown would have told, and other news waits for the slips.
@@ -118,20 +116,41 @@ const LogMoment = lateWindow(
   () => import('./captainLog/LogMoment.vue'),
   () => (logNews.value = []),
 );
-const CrisisWindow = defineAsyncComponent(() => twice(() => import('./crisis/CrisisWindow.vue')));
-const StoryScene = lateWindow(
+/** A window that says so when it cannot open. */
+const helmWindow = <T extends Component>(part: string, load: () => Promise<{ default: T }>, close: () => void) =>
+  lateWindow(load, () => {
+    close();
+    lateChart.failed(part);
+  });
+const StoryScene = helmWindow(
+  'story',
   () => import('./story/StoryScene.vue'),
-  () => {
-    story.value = undefined;
-    lateChart.failed('story');
-  },
+  () => (story.value = undefined),
 );
-const CaptainLog = lateWindow(
+const CaptainLog = helmWindow(
+  'log',
   () => import('./captainLog/CaptainLog.vue'),
-  () => {
-    logOpen.value = false;
-    lateChart.failed('log');
-  },
+  () => (logOpen.value = false),
+);
+const SeaInventory = helmWindow(
+  'cargo list',
+  () => import('./SeaInventory.vue'),
+  () => (inventoryOpen.value = false),
+);
+const MarketBookDialog = helmWindow(
+  'market book',
+  () => import('./MarketBookDialog.vue'),
+  () => (bookOpen.value = false),
+);
+const CrisisWindow = helmWindow(
+  'news of that town',
+  () => import('./crisis/CrisisWindow.vue'),
+  () => (crisisOpen.value = false),
+);
+const OutpostVisit = helmWindow(
+  'provisions list',
+  () => import('./OutpostVisit.vue'),
+  () => (provisions.value = false),
 );
 import {
   NAMEPLATE_FILTERS,

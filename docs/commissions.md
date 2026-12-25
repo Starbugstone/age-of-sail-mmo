@@ -169,7 +169,7 @@ The rules, the titles and everything that the tracker, the chart and the quay sa
 
 - **After a reload** the tracker shows the commission and its next step as soon as it appears. Solo it never shows a goal first. Online it waits for the first answer of the server. A goal the captain follows can stand there for a moment, when the log answers before the callings.
 - **A deed in the first seconds** counts like any other, in the same save. Repairing a save needs no words either, so no paper is dropped for want of them.
-- **A file that fails** is asked for once more, and again at the next need. Until then a slip stays untold. The commission and the pay do not wait for it. A log or a story that cannot load closes again with a short note, so the helm, the chart and the town stay free, and the next press tries again ([`lateWindow.ts`](../frontend/apps/ocean-lab/src/atlas/lateWindow.ts)).
+- **A file that fails** is asked for once more, and again at the next need. Until then a slip stays untold. The commission and the pay do not wait for it. A log that cannot load closes again, [like every window of the helm](client.md#loading).
 
 - **The page** ([`CommissionsPage.vue`](../frontend/apps/ocean-lab/src/atlas/calling/CommissionsPage.vue)) is a tab of the captain's log. It shows the paper in hand, the board of this port, and the five callings with their traits. The log opens here while a commission is on the tracker or a choice waits.
 - **On the quay** a slip offers the next useful thing: hand the errand over, decide, choose a trait, or read the board. At the helm the board calls only to a captain who has never finished a commission.

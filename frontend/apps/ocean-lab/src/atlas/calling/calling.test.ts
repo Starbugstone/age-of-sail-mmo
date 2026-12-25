@@ -362,10 +362,12 @@ describe('the page', () => {
     expect(await page.order({ action: 'drop', offer: second!.key })).toBe(true);
   });
 
-  it.each<[CallingOrder['action'], (offer: Offer) => CallingOrder, Partial<Record<'record' | 'task', number>>]>([
-    ['drop', (offer) => ({ action: 'drop', offer: offer.key }), { task: 4 }],
-    ['carry', () => ({ action: 'carry', traits: ['tight-stowage'] }), { record: 2 }],
-  ])('solo, a %s undoes nothing that another tab saved while its rules were loading', async (_, order, revs) => {
+  it.each<[CallingOrder['action'], (offer: Offer) => CallingOrder, Partial<Record<'record' | 'task', number>>, string]>(
+    [
+      ['drop', (offer) => ({ action: 'drop', offer: offer.key }), { task: 4 }, 'The commission in hand has'],
+      ['carry', () => ({ action: 'carry', traits: ['tight-stowage'] }), { record: 2 }, 'Your traits have'],
+    ],
+  )('solo, a %s undoes nothing that another tab saved while its rules were loading', async (_, order, revs, what) => {
     const page = open(false);
     const offer = board()[0]!;
     const record = { ...emptyRecord, rev: 1, xp: { trader: 24 } };
@@ -378,8 +380,11 @@ describe('the page', () => {
     });
     page.store.setItem(soloCallingKey, theirs);
     expect(await ordered).toBe(false);
-    expect(page.failure.value).toBe('The commission in hand has changed. Look again.');
+    expect(page.failure.value).toBe(what + ' changed. Look again.');
     expect(page.store.getItem(soloCallingKey)).toBe(theirs);
+    // The page never heard of it from the browser. It shows it now, and the next press is about that.
+    expect({ record: page.record.value, task: page.task.value }).toEqual(JSON.parse(theirs));
+    expect(await page.order(order(offer))).toBe(true);
   });
 
   it('forgets why an order was refused in another port, and when the page opens again', async () => {

@@ -151,12 +151,9 @@ function after(id: string, pair: readonly { id: string }[]) {
   return held.includes(id) ? held.filter((t) => t !== id) : [...held.filter((t) => !pair.some((p) => p.id === t)), id];
 }
 
-/** The paper that may be given up. Another tab may put the next one in its place before the captain answers. */
+/** The paper that may be given up. Another tab may move it on, or put the next one in its place, before the captain answers. */
 const leaving = ref<string>();
-watch(
-  () => hand.value?.key,
-  () => (leaving.value = undefined),
-);
+watch([() => hand.value?.key, () => task.value.rev], () => (leaving.value = undefined));
 const alert = useTemplateRef<HTMLElement>('alert');
 const top = useTemplateRef<HTMLElement>('top');
 const grown = useTemplateRef<HTMLElement>('grown');

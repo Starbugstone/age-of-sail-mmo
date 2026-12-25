@@ -64,12 +64,13 @@ for (const { name, use } of views)
       await hand.getByRole('button', { name: 'Give it up' }).click();
       const yes = hand.getByRole('button', { name: 'Yes, give it up' });
       await expect(yes).toBeVisible();
-      const otherTab = (paper: string) =>
+      const otherTab = (paper?: string) =>
         page.evaluate(
           ([key, paper]) => {
-            const saved = JSON.parse(localStorage.getItem(key!)!) as { task: { now: { key: string } } };
+            const saved = JSON.parse(localStorage.getItem(key!)!) as { task: { rev: number; now: { key: string } } };
             const was = saved.task.now.key;
-            saved.task.now.key = paper!;
+            saved.task.rev++;
+            saved.task.now.key = paper ?? was;
             localStorage.setItem(key!, JSON.stringify(saved));
             dispatchEvent(new StorageEvent('storage', { key }));
             return was;
@@ -81,6 +82,10 @@ for (const { name, use } of views)
       await expect(hand.getByRole('button', { name: 'Give it up' })).toBeVisible();
       await otherTab(own);
       await expect(yes, 'the question was about the paper before').toHaveCount(0);
+      await hand.getByRole('button', { name: 'Give it up' }).click();
+      await expect(yes).toBeVisible();
+      await otherTab();
+      await expect(yes, 'the other tab moved the same paper on').toHaveCount(0);
       await hand.getByRole('button', { name: 'Give it up' }).click();
       await hand.getByRole('button', { name: 'Keep it' }).click();
       await page.keyboard.press('Escape');

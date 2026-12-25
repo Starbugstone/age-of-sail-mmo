@@ -11,11 +11,13 @@ export function useLateChart(load: () => Promise<unknown>, open: () => void, lim
   const notice = ref('');
   let here = false,
     asking = false;
+  let read: ReturnType<typeof setTimeout> | undefined;
   /** Says for a while that a part did not load: the chart, or a window that borrows its note. */
   function failed(part: string) {
     const text = `The ${part} did not load. Check the connection and open it again.`;
     notice.value = text;
-    setTimeout(() => {
+    clearTimeout(read);
+    read = setTimeout(() => {
       if (notice.value === text) notice.value = '';
     }, READ_MS);
   }
