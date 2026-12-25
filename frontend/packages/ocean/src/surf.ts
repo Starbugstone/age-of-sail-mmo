@@ -219,7 +219,7 @@ export const surfFragmentLiteGLSL = `
   // Sheltered water has no breakers to look for.
   if(surfWave.y>.05 && seabedDepth<22.){
     float crest=surfCrest(${g(surf.offshorePerDepth)}*seabedDepth,surfWave.x),n=floor(crest);
-    float roll=crest-n,torn=roll+.22*(chop.b-.5)+.16*(longRipple.r-.5);
+    float roll=crest-n,torn=roll+.22*(chop.b-.5);
     // A crest breaks along some stretches and runs in green between them.
     float body=0.;
     if(surfWave.z>0.) body=surfWave.z*smoothstep(.24,.66,surfSection(n,(p-shoreBounds.xy)*${g(1 / latticeM)})+.4*(field.b-.5));
@@ -232,7 +232,7 @@ export const surfFragmentLiteGLSL = `
   }
   if(seabedDepth<1.8){
     // The sheet on the sand: thick at its running edge, thin where it drains.
-    float sheet=seabedDepth+surfacePos.y+.30*(longRipple.b-.5);
+    float sheet=seabedDepth+surfacePos.y;
     rollWhite+=surfWave.w*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.14,.70,sheet))*(.75+.6*chop.b);
   }
   // Traces too thin to see are dropped, so their pixels skip the foam web.
