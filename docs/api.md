@@ -161,7 +161,7 @@ The server owns each captain. The game caches the JSON below and sends only inte
 
 ### Market book
 
-`GET /api/v1/market-book` returns `{serverTimeMs, entries}`. The server chooses the account from the session. All captains share the book. A guest receives only that session's visit times and sources, with an empty `goods` object and no `severeFood`. The client fills prices and food bands from local stock. The response is private and uncached. Add `?port=gn-3164603` for one port. A malformed ID returns 422 and an unknown port gives an empty entries object.
+`GET /api/v1/market-book` returns `{serverTimeMs, entries}`. The server chooses the account from the session. All captains share the book. A guest receives only that session's visit times and sources, with an empty `goods` object and no `severeFood`. The client fills prices and food bands from local stock. The response is private and uncached. It honours the captain pin: 403 `guest_signed_in` and 409 `captain_unknown` as for movement. Add `?port=gn-3164603` for one port. A malformed ID returns 422 and an unknown port gives an empty entries object.
 
 Each entry is keyed by port ID and contains `observedAt` (UTC milliseconds), `source` (`seeded`, `docked`, `hail` or `shared`), optional `sourceRef` and `goods` keyed by commodity. A good has integer `buy` and `sell` in soldi, `stockBand` and `roomBand`. There is no client write endpoint.
 
@@ -266,7 +266,7 @@ There is no way to write to it. The answer to any movement, market or outpost or
 
 The rules are in [stories](stories.md). Registered captains only. All of it honours the captain pin and shares one rate limit per user.
 
-- **State** travels as `story: {version, base?, open, threads, seaAt, quayAt, dress, done, finds}` in the answer that changed it, or with the log when `story` is sent. With `base`, `done` and `finds` hold only what is new: apply it when `base` is your version, and read again otherwise. The whole state is `{version}` alone when `M` is current. The seed is never sent.
+- **State** travels as `story: {version, base?, open, threads, seaAt, quayAt, dress, done, finds, others?}` in the answer that changed it, or with the log when `story` is sent. `others` comes with the log and with a choice that can move the standing: `[[ms, points]…]`, the choices of the fleet's other captains that count towards it. With `base`, `done` and `finds` hold only what is new: apply it when `base` is your version, and read again otherwise. When `M` is current, the state is `{version}`, with `others` if there are any. The seed is never sent.
 - **Offers** come with docking and with a movement poll that carries `look: true`. Nothing asks for one.
 - **`choice`** answers `{receipt: {encounter, choice, end, silverMinor, change, "good:<id>"…}}`. `end` is the index of the end that was drawn, `change` the standing moved. The same `commandId` returns the same receipt.
 - **`dress`** is whole: a slot left out goes back to the yard's own. The roster's `dress` is six codes, `"2.3.1.3.2.7"`, and absent on a ship as built.
@@ -302,7 +302,7 @@ Any docking, market, fishing, hail or `look` answer that moved the commission ca
 
 ### Unchanged answers
 
-Every successful JSON `GET` under `/api/` carries an `ETag`, a digest of the finished answer with the server time left out, and `X-Server-Time` when the answer has a `serverTimeMs`. A request with that tag in `If-None-Match` gets an empty 304 when the answer is still the same. The tag is compared after the session, captain and rate checks, so it saves transfer and never opens a read. A `-gzip` or `-br` suffix added by Apache's compression is accepted.
+Every successful JSON `GET` under `/api/` carries an `ETag`, a digest of the finished answer (the added `log`, `story`, `company` and `crisis` included) with the server time left out, and `X-Server-Time` when the answer has a `serverTimeMs`. A request with that tag in `If-None-Match` gets an empty 304 when the answer is still the same. The tag is compared after the session, captain and rate checks, so it saves transfer and never opens a read. A `-gzip` or `-br` suffix added by Apache's compression is accepted.
 
 Answers remain `no-store`. [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) keeps the last 24 in the tab's memory, forgets them on a 401, and puts the time of a 304 in place of the old one wherever it appears. All JSON calls of the game outside the movement sync and the account pages go through that file. Two views that read the same path at once share one request, but not across an order.
 

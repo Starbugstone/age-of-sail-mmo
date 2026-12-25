@@ -167,13 +167,14 @@ describe('a solo save', () => {
       expect(readSoloCalling(saved(all))).toEqual({ record: emptyRecord, task: noTask });
   });
   it.each([
-    ['both of a pair', ['keen-buyer', 'fair-measure']],
-    ['one not earned', ['tight-stowage', 'far-sight']],
-    ['two that go together', ['tight-stowage', 'fair-measure']],
-  ])('gives the market and the page the same traits: %s', (_, traits) => {
+    ['both of a pair', ['keen-buyer', 'fair-measure'], ['keen-buyer']],
+    ['one not earned', ['far-sight', 'tight-stowage'], ['tight-stowage']],
+    ['one twice', ['tight-stowage', 'tight-stowage'], ['tight-stowage']],
+    ['two that go together', ['tight-stowage', 'fair-measure'], ['tight-stowage', 'fair-measure']],
+  ])('gives the market and the page the same traits: %s', (_, traits, left) => {
     const store = saved({ record: { rev: 1, xp: { trader: 24 }, traits } });
     const carried = readSoloCalling(store).record.traits;
-    expect(carried).toEqual(traits.includes('tight-stowage') && traits.includes('fair-measure') ? traits : []);
+    expect(carried).toEqual(left);
     expect(readSoloCompany(store).traits).toEqual(carried);
   });
 });

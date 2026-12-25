@@ -1,7 +1,8 @@
 import { noteDeed } from '../captainLog/soloLog';
 import { spaceKg } from '../company/companyRules';
 import { readSoloCompany, type Till } from '../company/soloCompany';
-import type { SoloStore } from '../soloStore';
+import { together, type SoloStore } from '../soloStore';
+import { pay } from '../soloTrade';
 import {
   carry,
   drop,
@@ -76,13 +77,12 @@ export function soloCallingOrder(
   }
   if (now.end === null || !known || !turning(now)) throw Error('There is still something to do first.');
   if (ashore() !== portOf(now, now.end)) throw Error('This is not where it is expected.');
-  const pay = payFor(now, now.end, record);
-  till().pay(-pay);
-  keepCalling(store, {
-    ...saved,
-    record: finished(record, now, now.end, utcMs),
-    task: { ...noTask, rev: task.rev + 1 },
+  const reward = payFor(now, now.end, record);
+  const next = { ...saved, record: finished(record, now, now.end, utcMs), task: { ...noTask, rev: task.rev + 1 } };
+  together(store, (draft) => {
+    pay(draft, -reward);
+    keepCalling(draft, next);
+    noteDeed(draft, { type: 'patron', id: workById.get(now.work)!.patron }, utcMs, port);
   });
-  noteDeed(store, { type: 'patron', id: workById.get(now.work)!.patron }, utcMs, port);
-  return pay;
+  return reward;
 }

@@ -1,6 +1,8 @@
 import { readSoloLog } from '../captainLog/soloLog';
 import { renown } from '../captainLog/logRules';
-import type { SoloStore } from '../soloStore';
+import { amount, orNull, parse, sift, text, type Found } from '../soloRead';
+import { onceSaved, together, type SoloStore } from '../soloStore';
+import { pay } from '../soloTrade';
 import {
   emptyCompany,
   hire,
@@ -8,6 +10,7 @@ import {
   lettersDue,
   mayChoose,
   metAt,
+  officerById,
   payday,
   release,
   settle,
@@ -25,14 +28,29 @@ import { noteBusiness, readSoloCalling } from '../calling/soloCalling';
 /** A solo or guest voyage's officers, beside its purse, hold and log. */
 export const soloCompanyKey = 'maestrale.captain.company.v1';
 
+export function inspectCompany(saved: string | null): Found<Partial<Company>> {
+  const whole = parse(saved);
+  const { save, lost, one, rows, list } = sift({ ...whole });
+  if (whole === undefined) lost.add('the officers');
+  const name = 'part of the officers’ book';
+  const officer = (id: unknown) => officerById.has(id as OfficerId);
+  for (const part of ['crew', 'met']) {
+    const seen = new Set<unknown>();
+    list(part, (id) => officer(id) && !seen.has(id) && !!seen.add(id), name);
+  }
+  rows('xp', (value, id) => officer(id) && amount(value), name);
+  rows('forks', (value, id) => officer(id) && (value === 0 || value === 1), name);
+  for (const part of ['rev', 'finds', 'paid']) one(part, amount, name);
+  one('owed', amount, 'the wages you owe');
+  one('unpaid', (value) => typeof value === 'boolean', name);
+  one('port', orNull(text), name);
+  // A debt that is gone cannot keep them from their work.
+  if (lost.size && !save.owed) save.unpaid = false;
+  return { save, lost: [...lost] };
+}
 export function readSoloCompany(store: SoloStore): Company {
   const { traits } = readSoloCalling(store).record;
-  try {
-    const saved = JSON.parse(store.getItem(soloCompanyKey) ?? 'null') as Company | null;
-    return { ...emptyCompany, ...saved, traits };
-  } catch {
-    return { ...emptyCompany, traits };
-  }
+  return { ...emptyCompany, ...inspectCompany(store.getItem(soloCompanyKey)).save, traits };
 }
 const readers = new Set<(store: SoloStore, company: Company) => void>();
 /** Told of every change saved here. Answers with the way to stop listening. */
@@ -41,8 +59,9 @@ export function onCompany(reader: (store: SoloStore, company: Company) => void) 
   return () => void readers.delete(reader);
 }
 function keep(store: SoloStore, company: Company) {
+  // The traits are kept with the callings (calling/soloCalling.ts).
   store.setItem(soloCompanyKey, JSON.stringify({ ...company, traits: undefined }));
-  for (const reader of readers) reader(store, company);
+  onceSaved(store, (saved) => readers.forEach((reader) => reader(saved, company)));
 }
 /** What a solo rule just did, for the officers. Online the server reads its own receipts instead. */
 export function crewWorked(store: SoloStore, command: string, deed: Deed, portRank = 0) {
@@ -50,13 +69,12 @@ export function crewWorked(store: SoloStore, command: string, deed: Deed, portRa
   const next = worked(company, command, deed, portRank);
   if (next !== company) keep(store, next);
 }
-/** The purse and hold these orders are paid from (markets.ts). */
+/** The purse and hold when an order begins (markets.ts). */
 export interface Till {
   readonly purse: number;
   readonly hold: Readonly<Record<string, number>>;
   /** Room left in the hold. */
   readonly freeKg: number;
-  readonly pay: (minor: number) => void;
 }
 /** Mirrors Wardroom::docked: whoever waits here is found, letters are read, and the officers are paid. */
 export function soloDocked(store: SoloStore, port: string, metresFrom: (port: string) => number, till: () => Till) {
@@ -69,12 +87,14 @@ export function soloDocked(store: SoloStore, port: string, metresFrom: (port: st
     return;
   }
   if (company.port === port && !company.unpaid) return;
-  const { purse, hold, pay } = till();
+  const { purse, hold } = till();
   const food = terms.foods.some((good) => hold[good]);
   const metres = company.port ? metresFrom(company.port) : 0;
   const done = payday(company, port, metres, readSoloLog(store).entries.size, food, purse);
-  if (done.paid) pay(done.paid);
-  keep(store, done.company);
+  together(store, (draft) => {
+    if (done.paid) pay(draft, done.paid);
+    keep(draft, done.company);
+  });
 }
 export type CompanyAction = 'hire' | 'release' | 'fork' | 'pay';
 export interface CompanyOrder {
@@ -91,25 +111,23 @@ export function soloOrder(
   till: () => Till,
 ) {
   const company = readSoloCompany(store);
-  const { purse, freeKg, pay } = till();
-  const spend = (minor: number) => {
+  const { purse, freeKg } = till();
+  const buy = (minor: number, next: Company) => {
     if (purse < minor) throw Error('Not enough silver aboard.');
-    pay(minor);
-  };
-  const done = (next: Company) => {
-    keep(store, next);
-    noteBusiness(store, port.id);
+    together(store, (draft) => {
+      if (minor) pay(draft, minor);
+      keep(draft, next);
+      noteBusiness(draft, port.id);
+    });
   };
   /** An officer brings gear, and the carpenter's extra room goes ashore with him. */
   const muster = (next: Company, minor = 0) => {
     if (spaceKg(next) - spaceKg(company) > freeKg) throw Error('Insufficient cargo space.');
-    spend(minor);
-    done(next);
+    buy(minor, next);
   };
   if (action === 'pay') {
     if (!company.owed) throw Error('Nothing is owed.');
-    spend(company.owed);
-    return done(settle(company));
+    return buy(company.owed, settle(company));
   }
   if (!id || (action !== 'hire' && !company.crew.includes(id))) throw Error('That officer is not aboard.');
   if (action === 'release') return muster(release(company, id));

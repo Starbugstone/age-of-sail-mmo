@@ -303,6 +303,7 @@ final class CrisisTest extends WebCase
             foreach (['town_crisis', 'port_stock', 'market_stock_change'] as $table) {
                 $this->db()->executeStatement('DELETE FROM '.$table);
             }
+            $this->db()->executeStatement("DELETE FROM audit_event WHERE type = 'market.activity'");
         }
     }
 

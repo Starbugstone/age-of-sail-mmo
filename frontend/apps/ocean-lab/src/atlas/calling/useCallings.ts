@@ -8,7 +8,7 @@ import { soloTill } from '../markets';
 import { newCommandId, OrderRefused, read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
-import type { SoloStore } from '../soloStore';
+import { savedElsewhere, type SoloStore } from '../soloStore';
 import { soloCallingKey } from '../company/traits';
 import { silver } from '../tradeDesk';
 import { understood, wantedDeeds, workTitle } from './callingGuide';
@@ -193,7 +193,7 @@ export function useCallings(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key !== soloCallingKey) return;
+    if (!savedElsewhere(e, soloCallingKey)) return;
     const now = readSoloCalling(o.store);
     record.value = now.record;
     hold(now.task);

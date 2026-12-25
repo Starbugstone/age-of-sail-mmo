@@ -491,6 +491,28 @@ final class GuestSeaTest extends WebCase
         self::assertResponseStatusCodeSame(401);
     }
 
+    public function testAnOldGuestTabCannotSteerTheCaptainWhoSignedIn(): void
+    {
+        $guestTab = ['HTTP_X_MAESTRALE_CAPTAIN' => 'guest'];
+        $this->startGuest();
+        $this->postJson('/api/v1/movement/join', self::JOIN, $guestTab);
+        self::assertResponseIsSuccessful();
+        $steer = ['epoch' => 1, 'seq' => 9, 'headingDeg' => 90, 'sails' => 'full', 'rowing' => false];
+        $this->postJson('/api/v1/movement/intent', $steer, $guestTab);
+        self::assertResponseIsSuccessful();
+
+        $this->client->loginUser($this->user('Jack Rackham'));
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseIsSuccessful();
+        $plan = $this->db()->fetchOne('SELECT plan FROM movement_actor WHERE captain_id IS NOT NULL');
+        $this->postJson('/api/v1/movement/intent', ['seq' => 10] + $steer, $guestTab);
+        self::assertResponseStatusCodeSame(403);
+        self::assertSame('guest_signed_in', $this->errorCode());
+        self::assertSame($plan, $this->db()->fetchOne('SELECT plan FROM movement_actor WHERE captain_id IS NOT NULL'));
+        $this->client->request('GET', '/api/v1/market-book', server: $guestTab);
+        self::assertSame('guest_signed_in', $this->errorCode(), 'Nor read the captain\'s market book.');
+    }
+
     public function testOnlyTheMovementRoutesAdmitAGuest(): void
     {
         $this->startGuest();

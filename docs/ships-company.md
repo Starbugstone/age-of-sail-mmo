@@ -102,7 +102,7 @@ Silver goes to `sink:company`, with a permanent receipt of kind `company` or `wa
 
 ## Solo and guests
 
-The company is the key `maestrale.captain.company.v1` beside the purse, hold and log, in the same store. The solo market, fishing, outpost, toll and docking rules call [`soloCompany.ts`](../frontend/apps/ocean-lab/src/atlas/company/soloCompany.ts) after they save. A guest's company ends with the page.
+The company is the key `maestrale.captain.company.v1` beside the purse, hold and log, in the same store. The solo market, fishing, outpost, toll and docking rules call [`soloCompany.ts`](../frontend/apps/ocean-lab/src/atlas/company/soloCompany.ts) inside [the same save](client.md#solo-saves), so silver never moves without the officers knowing, nor the other way round. A guest's company ends with the page.
 
 ## On screen
 

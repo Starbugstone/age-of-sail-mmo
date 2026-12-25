@@ -10,7 +10,7 @@ import { newCommandId, OrderRefused, read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import { learnPrices } from '../soloBook';
-import type { SoloStore } from '../soloStore';
+import { savedElsewhere, type SoloStore } from '../soloStore';
 import { silver } from '../useFactionSignals';
 import { berths, emptyCompany, level, letters, officerById, type Company, type OfficerId } from './companyRules';
 import { onCompany, readSoloCompany, soloCompanyKey, soloDocked, soloOrder, type CompanyOrder } from './soloCompany';
@@ -68,8 +68,9 @@ export function useCompany(o: {
     );
     o.tell(news);
   }
-  async function fetchCompany() {
-    if (!o.online || reading) return;
+  /** Whether the crew was read now. */
+  async function fetchCompany(): Promise<boolean> {
+    if (!o.online || reading) return false;
     reading = true;
     readAt = Date.now();
     try {
@@ -77,8 +78,10 @@ export function useCompany(o: {
       follow(saved ?? emptyCompany);
       loaded.value = true;
       failure.value = '';
+      return true;
     } catch (e) {
       failure.value = e instanceof Error ? e.message : 'The wardroom is out of reach.';
+      return false;
     } finally {
       reading = false;
     }
@@ -106,17 +109,25 @@ export function useCompany(o: {
       return;
     }
     sending.value = true;
+    let again = false;
     try {
       if (o.online) {
         const key = JSON.stringify(request);
+        again = retry?.key === key;
         if (retry?.key !== key) retry = { key, id: newCommandId() };
         const epoch = o.ship.value?.epoch;
         if (!epoch) throw Error('Waiting for the shared sea.');
-        await read('captain/company', { ...request, commandId: retry.id, epoch });
+        const reply = await read<{ company?: Company }>('captain/company', { ...request, commandId: retry.id, epoch });
+        // The answer to an order the server already had is its receipt alone. Without the crew, ask again later.
+        if (!reply.company && !(await fetchCompany())) loaded.value = false;
       } else soloOrder(o.store, port, request, () => soloTill(o.store));
       retry = undefined;
     } catch (e) {
-      if (e instanceof OrderRefused) retry = undefined;
+      if (e instanceof OrderRefused) {
+        retry = undefined;
+        // The server may have taken the first try and refuse the second, for example after a new voyage began.
+        if (again && !(await fetchCompany())) loaded.value = false;
+      }
       failure.value = e instanceof Error ? e.message : 'The wardroom did not answer. Try again.';
     } finally {
       sending.value = false;
@@ -159,7 +170,7 @@ export function useCompany(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloCompanyKey) company.value = readSoloCompany(o.store);
+    if (savedElsewhere(e, soloCompanyKey)) company.value = readSoloCompany(o.store);
   };
   if (o.online) readNews('company', (next) => loaded.value && follow(next));
   else window.addEventListener('storage', saved);

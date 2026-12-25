@@ -4,7 +4,7 @@ import { nearestPort } from '../geography';
 import { read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
-import type { SoloStore } from '../soloStore';
+import { savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
@@ -47,7 +47,7 @@ export function useCaptainLog(o: {
   settings: SoloStore;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
-  /** The version of the stories this page has: they are read with the log. */
+  /** The version of the stories this page has, -1 while it misses a change: they are read with the log. */
   story(): number;
   /** What a commission in hand waits for, though it may be in the log already. */
   wanted(): readonly string[];
@@ -62,7 +62,9 @@ export function useCaptainLog(o: {
   const goal = computed(() => trackedGoal(log.value, o.online, chosen.value));
   const offered = new Map<string, number>();
   let looking = false;
-  let reading = false;
+  let reading: Promise<boolean> | undefined;
+  /** Asked for while a read was under way: what that read brings may already be old. */
+  let again = false;
   /** The newest version any answer has named. A read that began before it does not hold it. */
   let newest = known.version;
   let readAt = 0;
@@ -77,27 +79,44 @@ export function useCaptainLog(o: {
     known = next;
     tell(next.log, fresh);
   }
-  async function fetchLog() {
-    if (!o.online || reading) return;
-    reading = true;
+  /** An answer that something newer was asked for or told since, of the log or of the stories. */
+  const outdated = () => again || known.version < newest || o.story() < 0;
+  /**
+   * Reads what changed, and again when asked during a read. False when the newest could not be had: the
+   * server was out of reach, or the last read allowed in a row was already old.
+   */
+  function fetchLog(): Promise<boolean> {
+    if (!o.online) return Promise.resolve(true);
+    again = !!reading;
+    return (reading ??= readLog().finally(() => (reading = undefined)));
+  }
+  async function readLog() {
     readAt = Date.now();
     try {
       let behind = 0;
       for (let more = true; more;) {
+        again = false;
+        const had = known.version;
         const query = (known.version < 0 ? '' : 'version=' + known.version + '&') + 'story=' + o.story();
         const { story, ...page } = await read<LogNews & { story?: StoryNews }>('captain/log?' + query);
         passNews({ story });
+        // The server never goes back, except when its log was made anew. The old number means nothing then,
+        // and one told meanwhile may belong to the new log, so this reads once more.
+        if (page.version < had) {
+          newest = page.version;
+          again = true;
+        }
         const whole = readWhole(known, page);
         // What was written before this voyage is not news.
         keep(whole.known, loaded.value ? whole.fresh : []);
         loaded.value ||= !page.more;
-        more = !!page.more || (known.version < newest && ++behind < CATCH_UP);
+        more = !!page.more || (outdated() && ++behind < CATCH_UP);
       }
       failure.value = '';
+      return !outdated();
     } catch (e) {
       failure.value = e instanceof Error ? e.message : 'The log is out of reach.';
-    } finally {
-      reading = false;
+      return false;
     }
   }
   function answered(change: LogNews) {
@@ -112,7 +131,8 @@ export function useCaptainLog(o: {
   watch(o.ship, (ship) => {
     if (!ship?.ready || ship.utcMs - lookedAt < LOOK_MS) return;
     lookedAt = ship.utcMs;
-    if ((!loaded.value || known.version < newest) && Date.now() - readAt > RETRY_MS) void fetchLog();
+    const behind = !loaded.value || outdated();
+    if (behind && !reading && Date.now() - readAt > RETRY_MS) void fetchLog();
     if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;
     for (const deed of lookout(ship, berth, log.value, o.wanted())) {
@@ -132,7 +152,7 @@ export function useCaptainLog(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloLogKey) log.value = readSoloLog(o.store);
+    if (savedElsewhere(e, soloLogKey)) log.value = readSoloLog(o.store);
   };
   if (o.online) readNews('log', answered);
   else window.addEventListener('storage', saved);

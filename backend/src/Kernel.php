@@ -22,7 +22,8 @@ class Kernel extends BaseKernel
     public function boot(): void
     {
         date_default_timezone_set('UTC');
-        // Only the web server keeps OPcache between requests; elsewhere the JSON is quicker to read.
+        // Only the web server keeps OPcache between requests; a single command reads the JSON quicker.
+        // App\Tests\TestKernel, which boots once per request in one process, names its own folder.
         $keep = 'prod' === $this->environment && 'cli' !== \PHP_SAPI && filter_var(\ini_get('opcache.enable'), \FILTER_VALIDATE_BOOL);
         if ('prod' === $this->environment) {
             // Library deprecations are read in dev and CI, not logged again on every request.

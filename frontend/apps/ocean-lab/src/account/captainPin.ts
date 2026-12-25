@@ -1,7 +1,7 @@
 /**
  * One captain per game tab (docs/captains.md#tabs). An account may sail several captains at once,
- * each in its own tab, so movement, market, market note, bank, wardrobe, inventory, officer,
- * commission, story and chart pin requests name the tab's captain in a header.
+ * each in its own tab, so movement, market, market book, market note, bank, wardrobe, inventory,
+ * officer, commission, story and chart pin requests name the tab's captain in a header.
  * The server checks that the captain belongs to the signed-in account; the session still decides
  * the account.
  */
@@ -13,7 +13,7 @@ export const CAPTAIN_PIN_KEY = 'aos.online.tabCaptain.v1';
 
 /** API paths that act on a captain: the server reads the header there only. */
 const PINNED_PATHS =
-  /^\/api\/v1\/(?:(?:movement|markets|outposts)\/|outposts$|market-notes$|bank(?:\/|$)|captain\/(?:look|log|company|calling|inventory|story\/(?:choice|finds|dress)|pins(?:\/[a-f0-9]+)?)$)/;
+  /^\/api\/v1\/(?:(?:movement|markets|outposts)\/|outposts$|market-notes$|market-book$|bank(?:\/|$)|captain\/(?:look|log|company|calling|inventory|story\/(?:choice|finds|dress)|pins(?:\/[a-f0-9]+)?)$)/;
 
 function parseId(value: string | null): number | null {
   if (value === null || !/^[1-9][0-9]{0,9}$/.test(value)) return null;
@@ -40,8 +40,9 @@ export function tabCaptain(
 /**
  * Wraps fetch so same-origin requests for one captain carry the tab's selection. Other
  * requests, other origins and requests that already name a captain pass through unchanged.
+ * A guest tab names 'guest': after a sign-in in another tab the server refuses it, or it would steer that captain.
  */
-export function captainFetch(inner: typeof fetch, captainId: number, origin: string): typeof fetch {
+export function captainFetch(inner: typeof fetch, captainId: number | 'guest', origin: string): typeof fetch {
   return (input, init) => {
     const href = input instanceof Request ? input.url : input instanceof URL ? input.href : String(input);
     let url: URL;

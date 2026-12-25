@@ -150,7 +150,8 @@ Every order leaves an `action_receipt` of kind `calling`. A payment has one ledg
 - **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand, or that the commission has changed.
 - **Offline.** Nothing runs out. A voyage that arrives while the captain is away counts when they dock.
 - **A work that a release does not know** can still be given up. That happens in an old tab, or after a later release removed one. The page says that it cannot read the paper. Papers of such works are left off its board.
-- **A damaged solo save** is read part by part. What does not make sense is left out and the rest stays. A paper that lacks something its work needs can only be given up. The market and the page read the traits with the same reader.
+- **Solo, one deed is one save.** The pay, the experience, the friend made and the log of a hand-over are saved together or not at all, and so are a sale and the step it finishes ([solo saves](client.md#solo-saves)). A page that closes halfway can neither lose the pay nor get it twice.
+- **A damaged solo save** is repaired as the game opens, and the captain is told what was lost. Damage to the paper in hand costs that paper alone. So does something missing that its work needs. The market and the page read the traits with the same reader.
 - `Version20261224100000` adds the two nullable columns. The previous release runs on that schema and reads neither. `down()` drops them: experience, traits, regard and the commission in hand are lost, and silver and receipts stay. The previous release's audit reports `calling` receipts until the new code returns.
 - **After `down()`, wait twelve hours before `up()`.** Finished papers are forgotten with the columns. One that still hangs on its board could be done and paid a second time, and the audit would report it. After twelve hours every board has new papers.
 

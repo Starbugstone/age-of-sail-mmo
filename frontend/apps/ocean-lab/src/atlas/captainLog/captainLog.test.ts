@@ -202,7 +202,7 @@ describe('the server’s log', () => {
 describe('useCaptainLog', () => {
   const ship = shallowRef<Reading>();
   let unmount = () => {};
-  const mount = (online: boolean, store = memoryStore()) => {
+  const mount = (online: boolean, store = memoryStore(), story = () => 3) => {
     const scope = effectScope();
     unmount = () => scope.stop();
     return scope.run(() =>
@@ -213,7 +213,7 @@ describe('useCaptainLog', () => {
         settings: store,
         ship,
         docked: shallowRef(),
-        story: () => 3,
+        story,
         wanted: () => [],
       }),
     )!;
@@ -229,6 +229,7 @@ describe('useCaptainLog', () => {
   });
   afterEach(() => {
     unmount();
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
   const settled = async () => {
@@ -324,6 +325,67 @@ describe('useCaptainLog', () => {
     expect(has(book.log.value, 'goal', 'first-sail')).toBe(true);
     expect(fetched).toHaveBeenCalledTimes(4);
   });
+  it('reads once more when asked during a read, and says when the server was out of reach', async () => {
+    const book = mount(true);
+    const first = book.fetchLog();
+    const second = book.fetchLog();
+    expect(await Promise.all([first, second])).toEqual([true, true]);
+    expect(fetched, 'the first answer may be older than the question').toHaveBeenCalledTimes(2);
+    expect(await book.fetchLog()).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    expect(await book.fetchLog()).toBe(false);
+  });
+  it('does not call the last read it allows itself current when asked again during it', async () => {
+    const book = mount(true);
+    let last: Promise<boolean> | undefined;
+    // Each of the three reads is asked for again while it is under way.
+    for (let i = 0; i < 3; i++)
+      fetched.mockImplementationOnce(() => {
+        queueMicrotask(() => void (last = book.fetchLog()));
+        return Promise.resolve(Response.json(whole));
+      });
+    expect(await book.fetchLog()).toBe(false);
+    expect(await last).toBe(false);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(await book.fetchLog(), 'a later read is current again').toBe(true);
+  });
+  it('reads again while the stories are behind, and does not call them current before', async () => {
+    let story = -1;
+    const book = mount(true, memoryStore(), () => story);
+    expect(await book.fetchLog(), 'behind after every read').toBe(false);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    fetched.mockImplementationOnce(() => Promise.resolve(Response.json(whole)));
+    fetched.mockImplementationOnce(() => {
+      story = 5;
+      return Promise.resolve(Response.json(whole));
+    });
+    expect(await book.fetchLog()).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(5);
+  });
+  it('tries again later when the stories went missing and the read failed', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: noon });
+    let story = 3;
+    const book = mount(true, memoryStore(), () => story);
+    ship.value = offVenice;
+    await settled();
+    expect(book.loaded.value).toBe(true);
+    story = -1;
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    expect(await book.fetchLog()).toBe(false);
+    const calls = fetched.mock.calls.length;
+    ship.value = { ...offVenice, utcMs: noon + 5000 };
+    await settled();
+    expect(fetched).toHaveBeenCalledTimes(calls);
+    vi.setSystemTime(noon + 25_000);
+    fetched.mockImplementationOnce(() => {
+      story = 4;
+      return Promise.resolve(Response.json(whole));
+    });
+    ship.value = { ...offVenice, utcMs: noon + 25_000 };
+    await settled();
+    expect(fetched).toHaveBeenCalledTimes(calls + 1);
+  });
   it('does not read for ever when the server stays behind', async () => {
     answers.push(...Array.from({ length: 9 }, () => ({ ...whole, version: 5 })));
     mount(true);
@@ -332,6 +394,20 @@ describe('useCaptainLog', () => {
     await settled();
     await settled();
     expect(fetched.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+  it('takes the log of a server that began it anew as current', async () => {
+    const store = memoryStore();
+    answers.push({ ...whole, version: 40 });
+    expect(await mount(true, store).fetchLog()).toBe(true);
+    unmount();
+    fetched.mockClear();
+    // An action writes version 3 while the first read still brings version 2.
+    answers.push({ ...whole, version: 2 }, { ...whole, version: 3 });
+    const read = mount(true, store).fetchLog();
+    passNews({ log: { version: 3, entries: [], counters: {} } });
+    expect(await read).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(cachedLog(store, 12).version).toBe(3);
   });
   it('keeps one chosen goal for each captain, and starts from the choice made before that', () => {
     const settings = memoryStore();

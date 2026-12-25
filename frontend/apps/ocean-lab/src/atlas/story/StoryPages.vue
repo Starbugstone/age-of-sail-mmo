@@ -13,12 +13,12 @@ import { ornamentById } from './dress';
 import { sightAt, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
 import { arcs, coastSets, encounterById, type Arc } from './storyData';
-import { coastSights, endOf, type StoryState, type Thread } from './storyRules';
+import { coastSights, endOf, type Moves, type StoryState, type Thread } from './storyRules';
 import { deeds, promised } from './outlook';
 import StoryDeeds from './StoryDeeds.vue';
 import { count, whither } from './words';
 
-const props = defineProps<{ state: StoryState; ship: Pick<Reading, 'pos' | 'utcMs' | 'nearby'> }>();
+const props = defineProps<{ state: StoryState; others: Moves; ship: Pick<Reading, 'pos' | 'utcMs' | 'nearby'> }>();
 const emit = defineEmits<{ course: [to: Vec2] }>();
 const harbours = new Map(ports.map((p) => [p.town.id, p.town.approach]));
 const off = (to: Vec2) => Math.hypot(to.x - props.ship.pos.x, to.z - props.ship.pos.z);
@@ -26,7 +26,7 @@ const off = (to: Vec2) => Math.hypot(to.x - props.ship.pos.x, to.z - props.ship.
 const at = (t: Thread) => (t.place ? sightAt(t.place) : t.port ? harbours.get(t.port) : undefined);
 const promises = computed(() =>
   props.state.threads
-    .filter((t) => t.until === null || t.until > props.ship.utcMs || t.missed)
+    .filter((t) => t.until === null || t.until > props.ship.utcMs || encounterById.has(t.missed ?? ''))
     .map((thread) => ({ thread, task: promised(props.state, thread.id)?.task ?? '', at: at(thread) })),
 );
 function tale(arc: Arc) {
@@ -50,7 +50,7 @@ const coasts = computed(() =>
     })
     .sort((a, b) => Number(b.id === here) - Number(a.id === here) || b.seen.length / b.of - a.seen.length / a.of),
 );
-const told = computed(() => deeds(props.state));
+const told = computed(() => deeds(props.state, props.others));
 </script>
 
 <template>
