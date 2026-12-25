@@ -43,10 +43,37 @@ test('journeys-market-notes keeps the giver and docking time across two browsers
     const original = await entry(page);
     expect(original.source).toBe('docked');
     expect(original.observedAt).toBeGreaterThan((await entry(receiver)).observedAt);
+    // The reply to the offer is lost, and then the tavern's own reading of the notes is refused.
+    const offers: string[] = [];
+    let readsRefused = 0;
+    await page.route('**/api/v1/market-notes', async (route) => {
+      if (route.request().method() === 'POST') {
+        offers.push(route.request().postData()!);
+        if (offers.length > 1) return route.continue();
+        expect((await route.fetch()).ok()).toBe(true);
+        return route.abort();
+      }
+      if (offers.length !== 1) return route.continue();
+      readsRefused++;
+      return route.fulfill({ status: 409, json: { error: { code: 'dock_required', message: 'Dock first.' } } });
+    });
+    const mine = page.getByRole('dialog', { name: 'Market notes' });
     await page.getByText('News & notes', { exact: true }).click();
     await page.getByLabel('Recipient captain').fill(name);
     await page.getByText('Send offer', { exact: true }).click();
-    await expect(page.getByRole('dialog', { name: 'Market notes' })).toContainText('Offer sent', { timeout: 30000 });
+    const again = mine.getByRole('button', { name: 'Retry command' });
+    await expect(again).toBeVisible({ timeout: 30000 });
+    await mine.getByRole('button', { name: 'Close notes' }).click();
+    await page.getByTestId('port-tavern').click();
+    await expect(page.getByRole('dialog')).toContainText('Tavern', { timeout: 90000 });
+    await expect.poll(() => readsRefused).toBe(1);
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await page.getByText('News & notes', { exact: true }).click();
+    await expect(again, 'the refused reading says nothing about the offer').toBeVisible();
+    await again.click();
+    await expect(mine).toContainText('Offer sent', { timeout: 30000 });
+    expect(offers).toEqual([offers[0], offers[0]]);
     await receiver.getByText('News & notes', { exact: true }).click();
     const notes = receiver.getByRole('dialog', { name: 'Market notes' });
     await notes.getByText('Accept gift').click();

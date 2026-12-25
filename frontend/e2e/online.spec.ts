@@ -336,8 +336,8 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect(story.getByRole('alert')).toHaveCount(0);
   await liveOnSea(page);
 
-  // The choice never reaches the server, and the outage outlasts the lease. The mooring ends with it, so the
-  // captain docks again and asks anew. Then the answer is lost, and the same choice brings the first receipt.
+  // The choice never reaches the server, and the outage outlasts the lease. The berth is renewed under the new
+  // one, so the story stays open with the choice. Then the answer is lost, and the same choice brings the first receipt.
   const CHOICE = '**/api/v1/captain/story/choice';
   // A story can bring silver or goods, so the game asks for the hold after a choice without an answer, too.
   const cut = ['story/choice', 'log', 'inventory'].map((path) => '/api/v1/captain/' + path);
@@ -350,14 +350,10 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect(story.getByRole('alert')).toBeVisible();
   await expect(other).toBeDisabled();
   await expect(other).toContainText('You already chose');
-  await outlastLease(page);
   // The page learns of the new lease with its next drawn frame, which a busy runner can delay.
-  await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible({ timeout: WORLD_MS });
-  await expect(story).toHaveCount(0);
-  await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: WORLD_MS });
-  await page.getByTestId('port-board').click({ timeout: WORLD_MS });
-  await expect(page.getByRole('button', { name: 'Undock' })).toBeVisible({ timeout: WORLD_MS });
-  await openStory();
+  const renewed = page.waitForResponse('**/api/v1/movement/dock/*', { timeout: WORLD_MS });
+  await outlastLease(page);
+  expect((await renewed).status()).toBe(200);
   await expect(mine).toBeEnabled({ timeout: 30_000 });
   await expect(other).toBeDisabled();
   await expect(other).toContainText('You already chose');
@@ -594,6 +590,156 @@ test('a guest is offered the new price when it moved before the order filled', {
   await expect(accept).toHaveCount(0);
   expect(await silver(purseText(page))).toBe(30000 - offered);
 });
+
+test(
+  'a purchase without a reply is paid once, also when the session ends, and the ship comes back after the sign-in',
+  { tag: '@ci' },
+  async ({ browser }) => {
+    test.setTimeout(420_000);
+    const tag = 'again' + process.env.FLEET_RUN;
+    const { page } = await signedInCaptain(browser, tag);
+    const ended = page.getByRole('dialog', { name: 'Your session has ended' });
+    const password = 'harbour-' + tag + '-pass';
+    const signInAgain = async () => {
+      // Typed, because the town and the helm take letters too.
+      await ended.getByLabel('Password').pressSequentially(password);
+      await expect(ended.getByLabel('Password')).toHaveValue(password);
+      await ended.getByRole('button', { name: 'Sign in', exact: true }).click();
+      await expect(ended).toHaveCount(0);
+    };
+    const endSession = async () => {
+      await page.context().clearCookies();
+      await expect.poll(async () => (await seaSession(page)).state, { timeout: 30_000 }).toBe('signed_out');
+      await expect(ended).toBeVisible();
+    };
+    await page.goto(LIGHT);
+    await test.step('the session ends while the captain walks in the town', async () => {
+      await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: WORLD_MS });
+      await expect(page.getByTestId('port-market')).toBeVisible({ timeout: WORLD_MS });
+      await endSession();
+      await signInAgain();
+      await liveOnSea(page);
+      await page.getByTestId('port-market').click();
+    });
+    const orders: string[] = [];
+    await page.route('**/api/v1/markets/gn-*', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      orders.push(route.request().postData()!);
+      // First the reply is lost, then the session has ended, then all is well.
+      const headers = await route.request().allHeaders();
+      if (orders.length === 2) {
+        await page.context().clearCookies();
+        delete headers.cookie;
+      }
+      const response = await route.fetch({ headers });
+      expect(response.status()).toBe(orders.length === 2 ? 401 : 200);
+      return orders.length === 1 ? route.abort() : route.fulfill({ response });
+    });
+    await market(page).getByTestId('market-grain').click();
+    await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
+    await market(page).getByRole('button', { name: 'Buy Grain' }).click();
+    await expect(market(page)).toContainText('Confirmation lost.');
+    const retry = market(page).getByRole('button', { name: 'Retry order' });
+    await retry.click();
+
+    await expect(ended).toBeVisible();
+    expect(orders, 'nothing is sent again without a session').toHaveLength(2);
+    await signInAgain();
+    await expect(market(page)).toContainText('Sign in again, then repeat the same order.');
+    await retry.click();
+    await expect(market(page).getByRole('status')).toContainText(/^Bought 5 /);
+    expect(orders).toEqual([orders[0], orders[0], orders[0]]);
+    const board = (await (await page.request.get('/api/v1/captain/inventory')).json()) as Board;
+    expect(board.hold).toEqual({ grain: 5 });
+    await expect(purseText(page)).toHaveText((board.purse / 100).toFixed(2));
+
+    await test.step('a poll finds the session ended, and the ship comes back after the sign-in', async () => {
+      await page.unroute('**/api/v1/markets/gn-*');
+      await liveOnSea(page);
+      // An order whose reply was lost waits meanwhile.
+      const sent: string[] = [];
+      await page.route('**/api/v1/markets/gn-*', async (route) => {
+        if (route.request().method() !== 'POST') return route.fallback();
+        sent.push(route.request().postData()!);
+        const response = await route.fetch();
+        expect(response.status()).toBe(200);
+        return sent.length === 1 ? route.abort() : route.fulfill({ response });
+      });
+      const buy = async (units: string) => {
+        await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill(units);
+        await market(page).getByRole('button', { name: 'Buy Grain' }).click();
+      };
+      await buy('3');
+      await expect(retry).toBeVisible();
+      const { epoch } = await seaSession(page);
+      await endSession();
+      // Longer than the lease (50 s), so orders under the old epoch are refused for good.
+      await page.waitForTimeout(55_000);
+      expect((await seaSession(page)).state, 'nothing joins without a session').toBe('signed_out');
+      // The first request for her berth gets no answer. The market stays, and its order waits for the second.
+      const calls: string[] = [];
+      await page.route('**/api/v1/movement/dock/*', (route) => (calls.push('dock'), route.abort()), { times: 1 });
+      page.on('response', (r) => {
+        if (r.request().method() === 'POST' && /movement\/dock|markets\/gn-/.test(r.url())) calls.push(r.url());
+      });
+      const lost = page.waitForEvent('requestfailed', (r) => r.url().includes('/movement/dock/'));
+      await signInAgain();
+      await lost;
+      await retry.click();
+      await liveOnSea(page);
+      expect((await seaSession(page)).epoch).toBe(epoch + 1);
+      // The receipt comes, not a second sale.
+      await expect(market(page).getByRole('status')).toContainText(/^Bought 3 /);
+      expect(sent[1]).toBe(sent[0]);
+      expect(calls.map((url) => /dock|markets/.exec(url)![0])).toEqual(['dock', 'dock', 'markets']);
+      // An order that was never given before goes out under the new lease.
+      await buy('2');
+      await expect(market(page).getByRole('status')).toContainText(/^Bought 2 /);
+      expect((JSON.parse(sent[2]!) as { epoch: number }).epoch).toBe(epoch + 1);
+      const after = (await (await page.request.get('/api/v1/captain/inventory')).json()) as Board;
+      expect(after.hold).toEqual({ grain: 10 });
+    });
+
+    /** Leaving behind the client's back ends the lease now, so she comes back under a new one. */
+    const endLease = async () => {
+      const { epoch } = await seaSession(page);
+      const left = await page.evaluate(
+        async (epoch) =>
+          (
+            await fetch('/api/v1/movement/leave', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ epoch }),
+            })
+          ).status,
+        epoch,
+      );
+      expect(left).toBe(200);
+    };
+    await test.step('the harbour refuses the berth, so the mooring ends', async () => {
+      await page.route('**/api/v1/movement/dock/*', (route) =>
+        route.fulfill({ status: 409, json: { error: { code: 'out_of_range', message: 'Too far from the quay.' } } }),
+      );
+      await endLease();
+      await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible({
+        timeout: WORLD_MS,
+      });
+      await expect(market(page)).toHaveCount(0);
+    });
+
+    await test.step('a course that never arrived stays on the chart, paused', async () => {
+      await page.route('**/api/v1/movement/voyage', (route) => route.abort());
+      await plotShortLeg(page);
+      const { legs } = await sailingState(page);
+      expect(legs.length).toBeGreaterThan(0);
+      await endLease();
+      const word = page.getByText('Course paused. Your last course did not reach the server.');
+      await expect(word.first()).toBeVisible({ timeout: WORLD_MS });
+      expect((await sailingState(page)).legs).toEqual(legs);
+    });
+    await page.context().close();
+  },
+);
 
 test('closed guest voyages show no guest button', async ({ page }) => {
   await guestPlay(page, false);
@@ -1347,6 +1493,7 @@ test(
         return rest!;
       }),
     );
+    const cut = errors.map((list) => list.length);
     for (const page of pages) await page.context().setOffline(true);
     await Promise.all(
       pages.map((page) =>
@@ -1383,6 +1530,7 @@ test(
         { timeout: 90_000 },
       ),
     );
+    const back = errors.map((list) => list.length);
     for (const page of pages) await page.context().setOffline(false);
     for (const [i, { epoch, plan }] of (await Promise.all(returned)).entries()) {
       expect(epoch).toBe(stopped[i]!.epoch + 1);
@@ -1429,7 +1577,14 @@ test(
     // Windows the game was still fetching when the network went open all the same.
     await captain.keyboard.press('l');
     await expect(captain.getByTestId('captain-log')).toBeVisible({ timeout: 30_000 });
-    const others = errors.map((list) => list.filter((text) => !text.includes('ERR_INTERNET_DISCONNECTED')));
+    // A ship whose model was on its way when the network went is loaded again later (remoteFleet.ts).
+    const others = errors.map((list, i) =>
+      list.filter(
+        (text, at) =>
+          !text.includes('ERR_INTERNET_DISCONNECTED') &&
+          !(at >= cut[i]! && at < back[i]! && text.startsWith('console.error: [multiplayer] could not load ')),
+      ),
+    );
     expect(others).toEqual([[], []]);
     await captain.context().close();
     await guest.context().close();

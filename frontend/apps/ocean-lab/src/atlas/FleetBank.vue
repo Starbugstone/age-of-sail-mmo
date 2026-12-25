@@ -19,10 +19,15 @@ const silver = (n: number) => (n / 100).toFixed(2) + ' silver';
 async function send(side?: TransferOrder['side']) {
   if (await transfer(props, side && { side, amountMinor: minor.value })) amount.value = '';
 }
+/** What the window said when it closed. An answer that came later is still to be read. */
+let said = '';
 function follow() {
-  if (!open.value) return dialog.value?.close();
+  if (!open.value) {
+    said = notice.value;
+    return dialog.value?.close();
+  }
   dialog.value?.showModal();
-  void refresh();
+  void refresh(notice.value !== said);
 }
 onMounted(follow);
 watch(open, follow, { flush: 'post' });

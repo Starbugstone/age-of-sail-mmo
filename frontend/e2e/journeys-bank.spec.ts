@@ -82,8 +82,13 @@ test('journeys-bank transfers silver between Venice and Genoa across a reload', 
   expect(deposits).toHaveLength(2);
   expect(deposits[1]).toBe(deposits[0]);
   // A Bank file that does not come leaves the town its controls, and the same button tries again.
-  let bankFile = false;
-  await other.route(/\/FleetBank[.-][^/]*$/, (route) => (bankFile ? route.continue() : route.abort()));
+  let bankFile: Promise<void> | false = false;
+  let bankComes = () => {};
+  await other.route(/\/FleetBank[.-][^/]*$/, async (route) => {
+    if (!bankFile) return route.abort();
+    await bankFile;
+    await route.continue();
+  });
   await other.goto(links[1]!);
   await other.getByRole('button', { name: 'Dock at Genoa' }).click({ timeout: 180000 });
   await expect(other.getByRole('region', { name: 'Genoa on foot' })).toBeAttached({ timeout: 90000 });
@@ -91,8 +96,19 @@ test('journeys-bank transfers silver between Venice and Genoa across a reload', 
   const again = other.getByRole('button', { name: 'Bank did not open. Try again.' });
   await expect(again).toBeVisible();
   await expect(other.getByTestId('port-board')).toBeVisible();
-  bankFile = true;
+  // The last choice counts: the notes opened while the file is on its way stay alone.
+  bankFile = new Promise<void>((resolve) => (bankComes = resolve));
   await again.click();
+  await expect(other.getByRole('button', { name: 'Opening bank…' })).toBeVisible();
+  await other.getByRole('button', { name: 'News & notes' }).click();
+  const notes = other.getByRole('dialog', { name: 'Market notes' });
+  const arrived = other.waitForResponse(/\/FleetBank[.-][^/]*$/);
+  bankComes();
+  await (await arrived).finished();
+  await other.waitForTimeout(1000);
+  await expect(other.getByRole('dialog')).toHaveCount(1);
+  await notes.getByRole('button', { name: 'Close notes' }).click();
+  await other.getByRole('button', { name: 'Bank', exact: true }).click();
   const ashore = other.getByRole('dialog', { name: 'Fleet bank' });
   await expect(ashore).toContainText('Bank 100.00 silver');
   await ashore.getByRole('button', { name: 'Close bank' }).click();

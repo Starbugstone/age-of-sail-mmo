@@ -655,6 +655,8 @@ export async function sail(
     /** Out of touch after joining: orders wait in the session until the server answers. */
     reconnecting = false,
     joined = !online,
+    /** The session had ended before the first join. */
+    barred = false,
     source = 'fallback',
     stale = false,
     forceSnap = false,
@@ -1275,6 +1277,9 @@ export async function sail(
             state === 'catching_up' ? 'catching_up' : !joined && state === 'reconnecting' ? 'retrying' : null,
           );
           if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
+          // Signed in again before the first join: the voyage starts after all.
+          else if (barred) ui.fail('');
+          barred = !joined && state === 'signed_out';
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
         onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
@@ -1339,10 +1344,42 @@ export async function sail(
           joined = true;
           forceSnap = true;
         },
-        onVoyage(report, from) {
+        onVoyage(reported, from, ordered) {
+          // An order given by hand without a course left nothing to take up again.
+          const report = ordered && !route ? null : reported;
           if (route && (paused || planner.propulsion === 'manual') && from !== 'join') return;
           if (from === 'join') away = multiplayer.awayNote(report);
           const ahead = report ? report.waypoints.slice(report.currentIndex) : [];
+          /** The order that waits has the captain's sails already (`onJoin`). */
+          const furl = () => {
+            if (ordered) return;
+            helm.sails = 'furled';
+            sim.setRowing(false);
+          };
+          const saving = voyage?.status === 'saving';
+          // The captain stopped her, and that order goes out now.
+          const stopping = from === 'join' && report?.status === 'sailing' && session?.voyageActive === false;
+          const kept =
+            from === 'join'
+              ? multiplayer.keptCourse(remainingStops(route), report, {
+                  known: voyage?.status === 'sailing',
+                  inHand: ordered || stopping,
+                })
+              : [];
+          if (stopping || (kept.length && report?.status !== 'sailing')) {
+            // Paused or under the captain's hand, as before. Resume must not go back to marks she has passed.
+            if (kept.length) route = plotCourse(sim.authoritative().pos, kept);
+            if (saving) {
+              paused = true;
+              course = null;
+              notify('Course paused. ' + multiplayer.courseLost);
+            }
+            if (saving || stopping) furl();
+            voyage = null;
+            republish();
+            return;
+          }
+          if (kept.length) message = multiplayer.courseLost;
           if (report?.status === 'sailing' && ahead.length) {
             // Several marks may have passed while rendering was suspended.
             if (!sameStops(remainingStops(route), ahead)) {
@@ -1355,13 +1392,11 @@ export async function sail(
             clearCourse();
             route = plotCourse(sim.authoritative().pos, ahead);
             paused = true;
-            helm.sails = 'furled';
-            sim.setRowing(false);
+            furl();
             notify('Voyage stopped short. Check the course before resuming.');
           } else if (report?.status === 'arrived' || report?.status === 'stopped') {
             clearCourse();
-            helm.sails = 'furled';
-            sim.setRowing(false);
+            furl();
             notify(report.status === 'arrived' ? 'At destination' : 'Voyage stopped short. Plot a new waypoint.');
           }
           voyage =
@@ -1377,7 +1412,8 @@ export async function sail(
         onError(error) {
           if (error.request !== 'voyage' || voyage?.status !== 'saving') return;
           if (error.status < 400 || error.status >= 500 || error.status === 429 || error.status === 408) return;
-          if (error.code === 'lease_expired' || error.code === 'not_joined') return;
+          // The command waits for the ship's new lease, or for the captain to sign in again.
+          if (error.status === 401 || error.code === 'lease_expired' || error.code === 'not_joined') return;
           // A refused replacement leaves the old voyage sailing. Give the local pilot control.
           handover();
           message = multiplayer.voyageRefusal(error);

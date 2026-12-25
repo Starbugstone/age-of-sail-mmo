@@ -8,7 +8,7 @@ import {
   type KrakenReport,
   type MovementPlan,
 } from '@aos/net-sync';
-import { newCommandId, OrderRefused, read } from '../marketRequest';
+import { newCommandId, OrderRefused, read, SignInNeeded } from '../marketRequest';
 
 const unavailable: Record<KrakenAction, string> = {
   fire: 'Guns held. No rounds spent.',
@@ -110,7 +110,7 @@ export function useKraken(
         refusalUntil = stampedMs.value + 4000;
         failure.value = error.refusal.code === 'order_unavailable' ? unavailable[action] : error.message;
       } else {
-        failure.value = 'No reply. Retry the same order safely.';
+        failure.value = error instanceof SignInNeeded ? error.message : 'No reply. Retry the same order safely.';
       }
     } finally {
       if (trajectory.value?.epoch === epoch) pending.value = undefined;
