@@ -720,7 +720,7 @@ export async function sail(
       return;
     }
     // With a course under the captain's own trim, the pilot takes her out and sails on.
-    if (!voyages && route && !paused && following === null) {
+    if (!online && route && !paused && following === null) {
       castOff = undefined;
       automatic();
       return;
@@ -745,7 +745,6 @@ export async function sail(
     if (!exit) return false;
     castOff = { ...pos };
     recovery = { ...exit, start: castOff, until: timeSec + 90 };
-    course = exit.heading;
     return true;
   }
   function escort(id: number) {
@@ -1419,7 +1418,7 @@ export async function sail(
           sails: helm.sails,
           rowing: sweepsOrdered(sim.authoritative().rowing),
           held,
-          ...(route && !paused && !recovery && following === null ? { stopAt: activeLeg(route).stop } : {}),
+          ...(route && !paused && following === null ? { stopAt: activeLeg(route).stop } : {}),
         }),
       })
     : null;
@@ -1541,8 +1540,7 @@ export async function sail(
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
           rowing: boolean | undefined;
-        // This page is the pilot of a solo voyage and of a guest. A captain's is the server.
-        const auto = !voyages && !recovery && route && !paused && planner.propulsion !== 'manual';
+        const auto = !online && !recovery && route && !paused && planner.propulsion !== 'manual';
         let blocked = false;
         if (recovery) {
           ({ rudder: input, rowing } = clearingOrder(before, recovery.heading));
@@ -1894,7 +1892,7 @@ export async function sail(
           canRecover:
             !recovery &&
             // The pilot rows her clear by himself.
-            !(!voyages && route && !paused && planner.propulsion !== 'manual') &&
+            !(!online && route && !paused && planner.propulsion !== 'manual') &&
             !anchored() &&
             m.speedMs < 0.8 &&
             world.signedDistance(m.pos.x, m.pos.z) > -movement.channelShoreM,
