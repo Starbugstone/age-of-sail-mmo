@@ -26,6 +26,7 @@ use Symfony\Component\Clock\Test\ClockSensitiveTrait;
  * it saw itself, pays once and decides which traits a captain carries.
  *
  * @phpstan-import-type Offer from TaskState
+ * @phpstan-import-type Task from TaskState
  */
 final class CallingTest extends WebCase
 {
@@ -288,18 +289,28 @@ final class CallingTest extends WebCase
         $this->audit();
     }
 
+    /**
+     * This paper with its errand done.
+     *
+     * @param Offer $offer
+     *
+     * @return Task
+     */
+    private static function turning(array $offer, ?int $end): array
+    {
+        return [...$offer, 'leg' => 2, 'count' => 0, 'crews' => [], 'end' => $end];
+    }
+
     public function testAnOldTabCannotTouchTheNextPaper(): void
     {
         $captain = $this->sailor();
         $paper = self::paper('rope-samples');
         $this->dock($paper['home']);
         $other = array_values(array_filter(static::getContainer()->get(Boards::class)->at($paper['home'], (int) static::getContainer()->get('clock')->now()->format('Uv')), static fn (array $o): bool => $o['key'] !== $paper['key']))[0];
-        /** @param Offer $offer */
-        $hand = fn (int $rev, array $offer, ?int $end) => $this->hold($captain, new TaskState($rev, [...$offer, 'leg' => 2, 'count' => 0, 'crews' => [], 'end' => $end]));
         $why = 'The commission in hand has changed. Look again.';
 
         // One tab still shows the first paper. The other gave it up and has done the errand of the next.
-        $hand(5, $other, null);
+        $this->hold($captain, new TaskState(5, self::turning($other, null)));
         $this->order('drop', ['offer' => $paper['key']], $why);
         $this->order('choose', ['offer' => $paper['key'], 'end' => 1], $why);
         $this->order('drop', ['offer' => ''], $why);
@@ -307,7 +318,7 @@ final class CallingTest extends WebCase
         self::assertSame([$other['key'], null], [$this->json()['calling']['task']['now']['key'], $this->json()['calling']['task']['now']['end']]);
 
         // Of one paper, the end this tab shows is the end it is paid for.
-        $hand(6, $paper, 0);
+        $this->hold($captain, new TaskState(6, self::turning($paper, 0)));
         $purse = $this->purse($captain);
         $this->order('finish', ['end' => 1], $why);
         self::assertSame($purse, $this->purse($captain));
