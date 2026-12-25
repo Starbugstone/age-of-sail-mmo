@@ -48,14 +48,17 @@ import { landmarks } from './town';
 import bank from '@shared/data/economy/bank.json';
 import { profile, commodities, soloInventory } from './markets';
 import { distance } from './geography';
-import { easedView, Glide } from './chartMotion';
+import { DISC_PX, easedView, Glide, goalPlace } from './chartMotion';
+import { cargoPlanKey } from './cargoPlan';
 import { sales, saleOf } from './chartSales';
-import { nextStep, type Step, type Bearings } from './captainLog/logGuide';
+import type { Bearings } from './captainLog/logGuide';
+import { useChartStep } from './captainLog/useStep';
 import type { Goal, LogState } from './captainLog/logRules';
 import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
 import CrisisMark from './crisis/CrisisMark.vue';
+import MarkTie from './MarkTie.vue';
 import CrisisCall from './crisis/CrisisCall.vue';
 import { crisisKey } from './crisis/useCrisis';
 import { arrivalHint, laneTag, loadArrivals, LANE_MARK, type ArrivalBoard } from './arrivals';
@@ -579,23 +582,17 @@ function findHunt(notice: HuntNotice) {
 /** The pointed-at place, drawn as a ring until the captain sails or looks elsewhere. */
 const spotMark = computed(() => (spot.value && !spot.value.sight && seen.value.w ? project(spot.value) : null));
 /** The next step of the goal in hand, when it has a place. */
-const step = shallowRef<Step>();
-watch(
-  [() => props.goal, () => props.log, reference],
-  () => {
-    step.value =
-      props.goal && props.log && props.ship
-        ? nextStep(props.goal, props.log, props.ship as ShipMark & Bearings)
-        : undefined;
-  },
-  { immediate: true },
-);
+const step = useChartStep(props, reference, inject(cargoPlanKey, null)?.plan);
 const goalMark = computed(() => {
   const place = step.value?.place;
   const { w, h } = seen.value;
   if (!place || !w || placing.value || !layers.value.goal) return;
-  const { x, y } = project(place.at);
-  return x < 0 || y < 0 || x > w || y > h ? undefined : { x, y };
+  const at = project(place.at);
+  if (at.x < 0 || at.y < 0 || at.x > w || at.y > h) return;
+  const mark = props.compact
+    ? goalPlace(at, props.ship && project(props.ship.pos), w, h)
+    : { ...at, aside: false, foot: h };
+  return { ...mark, at };
 });
 function showGoal() {
   const place = step.value?.place;
@@ -1116,6 +1113,8 @@ onBeforeUnmount(() => {
         :y="trouble.y"
         :w="seen.w"
         :h="seen.h"
+        :foot="compact ? 114 : 34"
+        :scale="compact ? 14 + (scale.percent / 100) * seen.w : 0"
         :now-ms="crisis.nowMs.value"
         @pick="select(trouble.place)"
       />
@@ -1248,9 +1247,19 @@ onBeforeUnmount(() => {
         @town="showTownPins"
         @zoom="zoomPins"
       />
+      <MarkTie
+        v-if="goalMark?.aside && goal"
+        class="goal-tie"
+        :x="goalMark.at.x"
+        :y="goalMark.at.y"
+        :left="goalMark.x"
+        :top="goalMark.y - DISC_PX"
+        :foot="goalMark.foot"
+      />
       <button
         v-if="goalMark && goal"
         class="goal-mark"
+        :class="{ aside: goalMark.aside }"
         :style="{ left: goalMark.x + 'px', top: goalMark.y + 'px' }"
         :aria-label="'Goal · ' + goal.title + ' · ' + step!.place!.name"
         :title="goal.title + ' · ' + step!.text"
@@ -1639,6 +1648,7 @@ onBeforeUnmount(() => {
       :online="online"
       :store="store"
       :ship="ship"
+      :passage="passage"
       :arrivals="arrivals"
       @cargo="$emit('cargo', $event)"
     >
@@ -2144,12 +2154,15 @@ button.goal-mark {
     0 0 0 2px #fff4ce,
     0 3px 6px #40221288;
 }
-button.goal-mark::after {
+button.goal-mark:not(.aside)::after {
   content: '';
   position: absolute;
   top: calc(100% + 3px);
   border: 5px solid transparent;
   border-top-color: #5f3d12;
+}
+.goal-tie {
+  --tie: #5f3d12;
 }
 .directory,
 .details,
@@ -2396,6 +2409,9 @@ small {
     flex-wrap: wrap;
     font-size: 0.88em;
     margin-bottom: 0.45em;
+  }
+  .details > .quiet {
+    flex: 1 1 100%;
   }
   .card-head,
   .card-actions {

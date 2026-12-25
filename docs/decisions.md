@@ -6,6 +6,19 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-24 — A first sale within the first hour
+
+A new captain's price book knew Venice, Piran, Pula and Rimini, and the best sale the market offered was more than four hours of real sailing away. The choices below are implementation choices.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Which prices a new captain has | The home port, three large ports as before, and the nearest town of rank 3 or better. | From Venice that is Chioggia, about a quarter of an hour off. The rule holds for every home port, online and solo. Existing books are unchanged. |
+| How the ledger opens | On **Short hops** until the first profit, then on **Best trip**. | The first suggestion is one a captain can finish. |
+| What a lead says | The sailing time beside the miles. | A choice between trips is a choice about time. |
+| Order of the first hints | The order of the log's opening goals. | Hint, goal and gold button ask for the same thing. |
+| A course the pilot cannot take from the quay (solo) | The crew rows her clear, then the pilot takes up the same course. | Setting the first course from Venice used to drop it at once with "Course blocked". A pilot who is still stuck near the same spot reports it as before. |
+| News of a far town in crisis | A ribbon only after the first profit, once for each stage: solo also over a reload, online until the page is left. The chart mark, the town's own quay and its market say it to everybody. | The first view is the ship and Venice. |
+
 ## 2026-12-23 — One town crisis for the whole sea
 
 The maintainer had met a "virus outbreak" that was only a story page, and asked for such missions to be server-wide, with an effect on the world. The old page is retired and a shared [town crisis](town-crises.md) takes its place. Captains who already chose something there keep their choice, ornament and log. Astra and Neon reviewed the design before it was built and the result at the end. The choices below are implementation choices, and every number is a tuning default.

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, shallowRef, watch } from 'vue';
-import { FirstVoyage, type Lesson } from './firstVoyage';
+import { UiIcon } from '@aos/ui';
+import { FirstVoyage, parts, type Lesson } from './firstVoyage';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
 
@@ -53,7 +54,13 @@ onBeforeUnmount(() => gestures.abort());
 
 <template>
   <p v-if="hint" :key="hint.lesson" class="voyage-hint" role="status" data-testid="voyage-hint">
-    <span>{{ hint.text }}</span>
+    <span
+      ><template v-for="(part, i) in parts(hint.text)" :key="i"
+        ><b v-if="part.icon" class="key"
+          ><UiIcon :name="part.icon" /><i class="sr">{{ part.text }}</i></b
+        ><template v-else>{{ part.text }}</template></template
+      ></span
+    >
     <button type="button" aria-label="Hide sailing hints" @click="dismiss">×</button>
   </p>
 </template>
@@ -74,6 +81,27 @@ onBeforeUnmount(() => gestures.abort());
   color: var(--m-text);
   font: 500 0.95em/1.3 var(--m-sans);
   pointer-events: none;
+}
+.key {
+  --icon: 19px;
+  position: relative;
+  display: inline-grid;
+  place-items: center;
+  width: 27px;
+  height: 25px;
+  margin: -4px 1px;
+  border: 1px solid var(--m-line);
+  border-radius: 6px;
+  background: var(--m-raised);
+  color: var(--m-title);
+  vertical-align: middle;
+}
+.sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 .voyage-hint button {
   flex: none;

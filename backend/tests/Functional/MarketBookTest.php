@@ -44,7 +44,7 @@ final class MarketBookTest extends WebCase
         self::assertSame($cutoff, $book->entries($id)[self::HOME]['observedAt']);
     }
 
-    public function testEveryHomeHasThreeSpacedSeaPorts(): void
+    public function testEveryHomeHasThreeSpacedSeaPortsAndTheTownNextDoor(): void
     {
         $book = static::getContainer()->get(MarketBook::class);
         $guard = static::getContainer()->get(MovementData::class)->coastGuard();
@@ -53,19 +53,30 @@ final class MarketBookTest extends WebCase
         self::assertCount(32, $homes);
         foreach ($homes as $home => $town) {
             $ports = $book->seeds($home);
-            self::assertCount(4, $ports);
             self::assertSame($home, $ports[0]);
-            foreach ($ports as $i => $port) {
+            $away = static fn (string $id): float => hypot($towns[$id]['pos']['x'] - $town['pos']['x'], $towns[$id]['pos']['z'] - $town['pos']['z']);
+            $nearest = \INF;
+            foreach ($towns as $id => $t) {
+                if ($t['rank'] <= 3 && $id !== $home) {
+                    $nearest = min($nearest, $away($id));
+                }
+            }
+            self::assertContains($nearest, array_map($away, $ports));
+            foreach ($ports as $port) {
+                self::assertNull($guard->check($towns[$port]['harbour']['x'], $towns[$port]['harbour']['z']), $towns[$port]['name']);
+            }
+            $large = array_slice($ports, 0, 4);
+            self::assertCount(4, $large);
+            foreach ($large as $i => $port) {
                 $t = $towns[$port];
                 self::assertLessThanOrEqual(2, $t['rank']);
-                self::assertNull($guard->check($t['harbour']['x'], $t['harbour']['z']), $t['name']);
-                foreach (array_slice($ports, 0, $i) as $other) {
+                foreach (array_slice($large, 0, $i) as $other) {
                     $p = $towns[$other]['pos'];
                     self::assertGreaterThanOrEqual(50000, hypot($p['x'] - $t['pos']['x'], $p['z'] - $t['pos']['z']));
                 }
             }
         }
-        self::assertSame(['Venice', 'Piran', 'Pula', 'Rimini'], array_map(static fn ($id) => $towns[$id]['name'], $book->seeds(self::HOME)));
+        self::assertSame(['Venice', 'Piran', 'Pula', 'Rimini', 'Chioggia'], array_map(static fn ($id) => $towns[$id]['name'], $book->seeds(self::HOME)));
     }
 
     public function testNewestWinsInEitherOrder(): void
@@ -92,7 +103,7 @@ final class MarketBookTest extends WebCase
         $paths = ['/api/v1/markets/'.self::HOME.'/leads', '/api/v1/markets/product/grain?ports='.self::HOME, '/api/v1/markets/product/grain/survey'];
         $this->client->request('GET', self::BOOK);
         $entries = $this->json()['entries'];
-        self::assertCount(4, $entries);
+        self::assertCount(5, $entries);
         self::assertSame('seeded', $entries[self::HOME]['source']);
         $this->client->request('GET', $paths[0]);
         $count = 0;
@@ -143,7 +154,7 @@ final class MarketBookTest extends WebCase
         $clock->sleep(60);
         $roster->commission($user, 'Second sailor', 'gn-3128760');
         $next = $book->entries($user->getId());
-        self::assertCount(8, $next);
+        self::assertCount(10, $next);
         self::assertSame($first[self::HOME], $next[self::HOME]);
         $admin = $this->user('Harbour inspector', true);
         $market = $container->get(\App\Market\PortMarket::class);

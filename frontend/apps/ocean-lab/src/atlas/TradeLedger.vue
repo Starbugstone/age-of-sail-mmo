@@ -147,8 +147,10 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
               }}<span v-if="pinned(r.best.port, r.id)" class="pinned" data-testid="lead-pinned"
                 ><PinIcon :icon="defaultGlyph" /></span
               >{{ r.bestName }}<span v-if="pinned(r.best.port, r.id)" class="sr"> (pinned on your chart)</span>
-              {{ r.best.profit !== null ? signed(r.best.profit) : 'pays ' + silver(r.best.proceeds) }} ·
-              {{ portRange(r.best.km * 1000) }}{{ aged(r.best) }}</span
+              {{ r.best.profit !== null ? signed(r.best.profit) : 'pays ' + silver(r.best.proceeds)
+              }}<template v-if="r.bestTime"> · {{ r.bestTime }}</template
+              ><span :class="{ far: r.bestTime }"> · {{ portRange(r.best.km * 1000) }}</span
+              >{{ aged(r.best) }}</span
             >
             <span v-else-if="status === 'loading'">Reading the survey…</span>
           </span>
@@ -207,8 +209,10 @@ const pinned = (port: string | undefined, good: string) => !!port && pins.value.
               >{{ r.lead.units.toLocaleString('en') }} →
               <span v-if="pinned(r.lead.port, r.id)" class="pinned" data-testid="lead-pinned"
                 ><PinIcon :icon="defaultGlyph" /></span
-              >{{ r.leadName }}<span v-if="pinned(r.lead.port, r.id)" class="sr"> (pinned on your chart)</span> ·
-              {{ portRange(r.lead.km * 1000) }}{{ aged(r.lead) }}</span
+              >{{ r.leadName }}<span v-if="pinned(r.lead.port, r.id)" class="sr"> (pinned on your chart)</span
+              ><template v-if="r.leadTime"> · {{ r.leadTime }}</template
+              ><span :class="{ far: r.leadTime }"> · {{ portRange(r.lead.km * 1000) }}</span
+              >{{ aged(r.lead) }}</span
             >
           </template>
           <span v-else-if="status === 'loading'" class="none">Reading the survey…</span>

@@ -1,4 +1,4 @@
-import { seedSpacingKm } from '@shared/data/economy/market-book.json';
+import { seedNeighbourRank, seedSpacingKm } from '@shared/data/economy/market-book.json';
 import tradeRules from '@shared/data/economy/coastal-markets.json';
 import { towns } from './directory';
 import type { MarketBook } from './marketBook';
@@ -29,15 +29,20 @@ function look(store: SoloStore, port: string, source: Source, observedAt: number
   return { observedAt, source, sourceRef, lines, stock };
 }
 
-/** Home and the nearest three large ports, well apart: the charts a new captain sails with. */
+/**
+ * The charts a new captain sails with: home, the town next door for a first cargo within the hour,
+ * and the nearest three large ports, well apart.
+ */
 export function startingPorts(from = home) {
   const start = byId.get(from)!;
   const km = (a: typeof start, b: typeof start) => Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z) / 1000;
+  const near = towns.filter((t) => t !== start).sort((a, b) => km(a, start) - km(b, start));
   const picked = [start];
-  for (const town of towns.filter((t) => t.rank <= 2).sort((a, b) => km(a, start) - km(b, start))) {
-    if (picked.length < 4 && picked.every((p) => km(p, town) >= seedSpacingKm)) picked.push(town);
+  for (const town of near) {
+    if (town.rank <= 2 && picked.length < 4 && picked.every((p) => km(p, town) >= seedSpacingKm)) picked.push(town);
   }
-  return picked.map((t) => t.id);
+  const neighbour = near.find((t) => t.rank <= seedNeighbourRank)!;
+  return [...new Set([...picked, neighbour])].map((t) => t.id);
 }
 
 function read(store: SoloStore, now: number): Pages {

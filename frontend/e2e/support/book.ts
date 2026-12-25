@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 
 /**
  * Write the prices of the ports nearest Venice, and any named ones, into the solo captain's market
- * book, as if they had just docked there. A new captain knows only four ports, too few to exercise
+ * book, as if they had just docked there. A new captain knows only five ports, too few to exercise
  * the finder. Uses the page's own modules, so it needs the dev server; reload the page afterwards.
  */
 export function seedMarketBook(page: Page, { nearest = 250, named = [] as string[] } = {}) {
