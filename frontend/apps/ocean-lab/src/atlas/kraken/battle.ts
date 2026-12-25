@@ -4,7 +4,7 @@ import tuning from '@shared/data/pve/kraken.json';
 import gunnery from '@shared/data/pve/gunnery.json';
 import { degrees, discharge, gunState, lay, magazine, type Ball, type Magazine, type Side } from '../gunnery/drill';
 import { pairs } from '../armament';
-import { finite, record as table } from '../soloRead';
+import { amount as whole, finite, record as table } from '../soloRead';
 import { StrikeAim } from './aim';
 import { CYCLE_SEC, IMPACT_SEC, PLUNGE_SEC, fromRig, lair, type Breach } from './choreography';
 import { flinch, jolt } from './poise';
@@ -143,20 +143,21 @@ const coming = (v: unknown) =>
 const heaviest = Math.max(...pairs.map((p) => p.gun.damage));
 const ball = (v: unknown) =>
   table(v) &&
-  [v.station, v.fired, v.arrives, v.damage].every(amount) &&
+  [v.fired, v.arrives, v.damage].every(amount) &&
   (v.damage as number) <= heaviest &&
+  whole(v.station) &&
   [v.heading, v.course, v.offset].every(finite) &&
   (v.side === 'port' || v.side === 'starboard');
 /** Whether a record from a save is whole. One bad number would spread through the fight, and could win it. */
 export function readable(saved: BattleRecord) {
-  const { guns, _salvo: salvo, landed } = saved;
+  const { guns, _salvo: salvo, landed, wave } = saved;
   const never = (v: unknown) => v === null || v === undefined || finite(v);
   const reload = (guns as Partial<Magazine>).reload;
   return (
-    ['tick', 'wave', 'hull', 'strength', 'repairs', 'repairUntil', 'braceUntil', 'braceReady'].every((k) =>
-      amount(saved[k]),
-    ) &&
-    [landed, saved.lastLoss, saved.cursor, saved.revision].every(amount) &&
+    ['hull', 'strength', 'repairUntil', 'braceUntil', 'braceReady', 'lastLoss'].every((k) => amount(saved[k])) &&
+    // Counts and places in a list. Half a round would never be reached, or be looked for between two others.
+    [saved.tick, wave, saved.repairs, landed, saved.cursor, saved.revision].every(whole) &&
+    (wave as number) >= 1 &&
     never(saved.lastHit) &&
     never(saved.lastBlow) &&
     coming(saved.course) &&
@@ -164,7 +165,7 @@ export function readable(saved: BattleRecord) {
     Array.isArray(salvo) &&
     salvo.every(ball) &&
     (landed as number) <= salvo.length &&
-    [guns.charges, guns.shot, guns.hits, guns.fired].every(amount) &&
+    [guns.charges, guns.shot, guns.hits, guns.fired].every(whole) &&
     table(reload) &&
     [reload.port, reload.starboard].every((side) => Array.isArray(side) && side.every(amount))
   );
@@ -227,13 +228,11 @@ export class Battle {
     const battle = new Battle(ship, undefined, hunt);
     for (const key of kept)
       if (saved[key] !== null && saved[key] !== undefined) Object.assign(battle, { [key]: saved[key] });
-    Object.assign(battle.guns, guns);
-    // A pair fitted since the hunt was saved is loaded.
-    const { reload, fitted } = battle.guns;
-    battle.guns.reload = {
-      port: fitted.map((_, i) => reload.port[i] ?? 0),
-      starboard: fitted.map((_, i) => reload.starboard[i] ?? 0),
-    };
+    const { charges, shot, hits, fired, reload } = guns;
+    // The guns are those aboard now. A pair fitted since the hunt was saved is loaded.
+    const left = (side: Side) => battle.guns.fitted.map((_, i) => reload[side][i] ?? 0);
+    Object.assign(battle.guns, { charges, shot, hits, fired });
+    battle.guns.reload = { port: left('port'), starboard: left('starboard') };
     return battle;
   }
   get time() {

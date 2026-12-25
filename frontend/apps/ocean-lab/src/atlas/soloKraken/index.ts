@@ -2,6 +2,7 @@ import type { ShipMotionState } from '@aos/contracts';
 import type { KrakenOrder, KrakenReport, KrakenWindow, MovementPlan } from '@aos/net-sync';
 import { insideHunt } from '../kraken/huntChart';
 import { openWaters } from '../kraken/schedule';
+import { savedRefits, type Refit } from '../shipyard';
 import type { SoloStore } from '../soloStore';
 import type { SoloHunt } from './hunt';
 import { readKraken, settleHunt, type KrakenSave, type SavedHunt } from './save';
@@ -24,7 +25,8 @@ export function kraken(now: number, rests: Readonly<Record<number, number>>) {
 
 export interface SoloSea {
   store: SoloStore;
-  refits(): readonly string[];
+  /** The refits aboard as a hunt begins or goes on. Another tab may have fitted some since the page opened. */
+  refitted(refits: readonly Refit[]): void;
   motion(): ShipMotionState;
   /** The chart and the helm. */
   report(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
@@ -81,11 +83,16 @@ export function soloKraken(sea: SoloSea) {
       end: 'open',
     };
   }
+  function refits() {
+    const aboard = savedRefits(store);
+    sea.refitted(aboard);
+    return aboard;
+  }
   /** Takes up a hunt from the save, or lets it go when he moved on meanwhile or it cannot be read. */
   function resume(now: number, last: SavedHunt, seen: KrakenSave) {
     const up = now < last.window.endsMs;
     if (up && !rulebook) return fetchRules();
-    const next = up ? rulebook!.SoloHunt.resume(store, last, sea.refits(), sea.motion()) : undefined;
+    const next = up ? rulebook!.SoloHunt.resume(store, last, refits(), sea.motion()) : undefined;
     take(next, seen, () => {
       settleHunt(store, last, 0, 0, now);
       if (up) sea.say('The hunt you left could not be read. The Kraken is still about.');
@@ -129,7 +136,7 @@ export function soloKraken(sea: SoloSea) {
     if (held?.window.startsMs === startsMs) return resume(now, held, seen);
     if (now + LAST_ENTRY_MS >= nearest.window.endsMs) return;
     const at = { kraken: nearest.id, window: nearest.window };
-    take(rulebook.SoloHunt.begin(store, at, sea.refits(), sea.motion(), now), seen);
+    take(rulebook.SoloHunt.begin(store, at, refits(), sea.motion(), now), seen);
   }
   function leave(now: number) {
     hunt = undefined;

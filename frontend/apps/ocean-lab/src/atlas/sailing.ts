@@ -460,7 +460,7 @@ export async function sail(
     soloHunts && encounter
       ? soloKraken({
           store,
-          refits: () => refits,
+          refitted: refit,
           motion: () => sim.authoritative(),
           report: (report, at, plan) => ui.kraken?.(report, at, plan),
           stage: (report, at) => encounter.sync(report, at),

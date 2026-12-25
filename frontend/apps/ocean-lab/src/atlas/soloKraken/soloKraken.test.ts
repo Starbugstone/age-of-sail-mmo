@@ -28,7 +28,7 @@ const [first, second] = openWaters(start) as [
 type Save = { purse: number; hold: Record<string, number>; cost: { hold: Record<string, number | null> } };
 const saved = (store: SoloStore) => JSON.parse(store.getItem(soloTradeKey)!) as Save;
 
-function voyage(store: SoloStore, at: { x: number; z: number }, now = start, refits = guns) {
+function voyage(store: SoloStore, at: { x: number; z: number }, now = start) {
   /** `meanwhile` is another tab, right after this one has read the save. */
   const world = { now, ashore: false, meanwhile: undefined as (() => void) | undefined };
   let ship: ShipMotionState = {
@@ -44,9 +44,10 @@ function voyage(store: SoloStore, at: { x: number; z: number }, now = start, ref
   const stage = vi.fn();
   const cargo = vi.fn();
   const say = vi.fn<(text: string) => void>();
+  const refitted = vi.fn<(refits: readonly string[]) => void>();
   const sea = soloKraken({
     store,
-    refits: () => refits,
+    refitted,
     motion: () => {
       const { meanwhile } = world;
       world.meanwhile = undefined;
@@ -82,7 +83,7 @@ function voyage(store: SoloStore, at: { x: number; z: number }, now = start, ref
     run(0.1);
     return battle()!;
   }
-  return { world, sea, told, stage, cargo, say, battle, tick, run, order, engage, ship: () => ship };
+  return { world, sea, told, stage, cargo, say, refitted, battle, tick, run, order, engage, ship: () => ship };
 }
 /** Beam on and out of reach of every blow, on the side of him that faces the middle of the ground. */
 function standOff(b: KrakenBattle | undefined) {
@@ -94,9 +95,14 @@ function standOff(b: KrakenBattle | undefined) {
 }
 const inReach = (b: KrakenBattle | undefined) => (b ? { pos: { x: b.pass.targetX, z: b.pass.targetZ } } : {});
 
-function laden(): SoloStore {
+const receipts = (items: readonly string[]) =>
+  items.map((item) => ({ item, commandId: 'fitted-before-' + item, port: 'venice', total: 1 }));
+/** What the yard writes for these guns, from any tab. */
+function fit(store: SoloStore, items: readonly string[]) {
+  store.setItem(soloTradeKey, JSON.stringify({ ...saved(store), shipyard: receipts(items) }));
+}
+function laden(fitted = guns): SoloStore {
   const store = memoryStore();
-  const shipyard = guns.map((item) => ({ item, commandId: 'fitted-before-' + item, port: 'venice', total: 1 }));
   store.setItem(
     soloTradeKey,
     JSON.stringify({
@@ -104,7 +110,7 @@ function laden(): SoloStore {
       hold: { powder: 9, shot: 8, wine: 3 },
       markets: {},
       cost: { hold: { powder: 900, shot: 400, wine: 60 }, entrepot: {} },
-      shipyard,
+      shipyard: receipts(fitted),
     }),
   );
   return store;
@@ -416,8 +422,43 @@ describe('the Kraken of a solo voyage', () => {
   });
 
   it('loads a pair of guns that was fitted since the hunt was saved', async () => {
-    const v = voyage(store, first, start, guns.slice(0, 1));
+    store = laden(guns.slice(0, 1));
+    const v = voyage(store, first);
     await v.engage();
+    fit(store, guns);
+    const back = voyage(store, v.ship().pos, v.world.now);
+    await back.engage();
+    while (!back.battle()?.canFire) back.tick(standOff);
+    expect(back.order('fire').salvo).toHaveLength(3);
+  });
+
+  it('knows the guns that another tab fitted, and leaves them unloaded once they have fired', async () => {
+    store = laden(guns.slice(0, 1));
+    const one = voyage(store, first);
+    await one.engage();
+    fit(store, guns);
+    const two = voyage(store, one.ship().pos, one.world.now);
+    await two.engage();
+    while (!two.battle()?.canFire) two.tick(standOff);
+    expect(two.order('fire').salvo).toHaveLength(3);
+    // Back and forth between the tabs, faster than a gun is loaded.
+    for (const tab of [one, two]) {
+      tab.world.now = two.world.now;
+      tab.sea.shown(tab.world.now);
+      tab.run(1.1);
+      expect(tab.sea.fighting).toBe(true);
+    }
+    expect(one.refitted).toHaveBeenLastCalledWith(guns);
+    const { port, starboard } = readKraken(store).hunt!.battle.guns.reload;
+    expect([port, starboard].map((side) => side.filter((until) => until > 0).length).sort()).toEqual([0, 3]);
+  });
+
+  it('fights with the guns aboard, whatever the saved fight says of them', async () => {
+    const v = voyage(store, first);
+    await v.engage();
+    const save = JSON.parse(store.getItem(soloTradeKey)!) as { kraken: { hunt: { battle: { guns: object } } } };
+    Object.assign(save.kraken.hunt.battle.guns, { fitted: [] });
+    store.setItem(soloTradeKey, JSON.stringify(save));
     const back = voyage(store, v.ship().pos, v.world.now);
     await back.engage();
     while (!back.battle()?.canFire) back.tick(standOff);
@@ -615,7 +656,7 @@ describe('the Kraken of a solo voyage', () => {
   });
 
   it('has guns to bring: an unarmed brig is told so', async () => {
-    const v = voyage(store, first, start, []);
+    const v = voyage(laden([]), first);
     const b = await v.engage();
     expect(b).toMatchObject({ ready: 0, reloadMs: -1, canFire: false });
   });

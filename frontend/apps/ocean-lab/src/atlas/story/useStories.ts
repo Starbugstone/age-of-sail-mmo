@@ -159,7 +159,8 @@ export function useStories(o: {
     const waits = rules
       .waiting(state, at)
       .filter((id) => id !== state.open?.id || at.docked || near! <= rules.storyRules.sea.hailM);
-    const first = rules.encounterById.get(waits[0] ?? '');
+    // A name from another release, or from a damaged save, hides none of the others.
+    const first = waits.map((id) => rules.encounterById.get(id)).find((known) => known);
     if (first) return { kind: 'meet', id: first.id, title: first.title, line: first.who };
     const { open: held } = state;
     const mark = held?.at === 'sea' && !at.docked && at.now <= held.until && rules.encounterById.get(held.id);

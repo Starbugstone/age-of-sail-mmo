@@ -28,6 +28,7 @@ const hunt = (row: unknown) =>
   amount(row.window.rewardSilver) &&
   finite(row.limitSec) &&
   amount(row.reserve) &&
+  (row.helm === undefined || amount(row.helm)) &&
   record(row.battle) &&
   record(row.battle.guns);
 
