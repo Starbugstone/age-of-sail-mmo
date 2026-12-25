@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, nextTick, shallowRef } from 'vue';
+import { effectScope, nextTick, ref, shallowRef } from 'vue';
 import { pointsOfInterest } from '../pointsOfInterest';
 import { nearestPort, ports } from '../geography';
 import { landFish, soloMarket } from '../markets';
@@ -295,6 +295,7 @@ describe('useCaptainLog', () => {
     return scope.run(() =>
       useCaptainLog({
         online,
+        live: ref(online),
         captain: 12,
         store,
         settings: store,
@@ -515,6 +516,7 @@ describe('useCaptainLog', () => {
       effectScope().run(() =>
         useCaptainLog({
           online,
+          live: ref(online),
           captain,
           store: memoryStore(),
           settings,

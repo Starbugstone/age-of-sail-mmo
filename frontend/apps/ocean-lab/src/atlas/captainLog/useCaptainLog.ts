@@ -6,6 +6,7 @@ import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import { savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
+import { useRereads } from '../useRereads';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
 import { entryRenown, has, type LogEntry, type LogState } from './logRules';
@@ -28,7 +29,6 @@ const sharedKey = 'maestrale.captain.log.goal.v1';
 const chosenKey = (captain: number | null) => 'maestrale.captain.log.goal.v2.' + (captain ?? 'solo');
 /** A sight the server did not confirm is offered again after this long. */
 const AGAIN_MS = 60_000;
-const RETRY_MS = 20_000;
 /** Reads in a row while the server's answer is older than what an action already told. */
 const CATCH_UP = 3;
 const LOOK_MS = 1000;
@@ -40,6 +40,8 @@ const LOOK_MS = 1000;
  */
 export function useCaptainLog(o: {
   online: boolean;
+  /** Whether the shared sea answers. */
+  live: Readonly<Ref<boolean>>;
   /** The online captain this tab sails, when it is known. */
   captain: number | null;
   store: SoloStore;
@@ -67,7 +69,6 @@ export function useCaptainLog(o: {
   let again = false;
   /** The newest version any answer has named. A read that began before it does not hold it. */
   let newest = known.version;
-  let readAt = 0;
   let lookedAt = 0;
 
   function tell(next: LogState, fresh: readonly LogEntry[]) {
@@ -88,10 +89,9 @@ export function useCaptainLog(o: {
   function fetchLog(): Promise<boolean> {
     if (!o.online) return Promise.resolve(true);
     again = !!reading;
-    return (reading ??= readLog().finally(() => (reading = undefined)));
+    return (reading ??= asked(readLog).finally(() => (reading = undefined)));
   }
   async function readLog() {
-    readAt = Date.now();
     try {
       let behind = 0;
       for (let more = true; more;) {
@@ -128,11 +128,10 @@ export function useCaptainLog(o: {
     else void fetchLog();
   }
 
+  const asked = useRereads({ ...o, known: () => loaded.value && !outdated(), ask: fetchLog });
   watch(o.ship, (ship) => {
     if (!ship?.ready || ship.utcMs - lookedAt < LOOK_MS) return;
     lookedAt = ship.utcMs;
-    const behind = !loaded.value || outdated();
-    if (behind && !reading && Date.now() - readAt > RETRY_MS) void fetchLog();
     if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;
     for (const deed of lookout(ship, berth, log.value, o.wanted())) {

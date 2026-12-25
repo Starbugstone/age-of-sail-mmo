@@ -178,7 +178,9 @@ const services = online && !guest;
 const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
 const saves = guest || capturing ? memoryStore() : browserStore();
 const mended = services ? { store: saves, told: '' } : mendSaves(saves);
-const purse = usePurse(services, mended.store);
+const ship = shallowRef<Reading>();
+const seaLive = ref(false);
+const purse = usePurse(services, mended.store, ship, seaLive);
 const { store } = purse;
 const notes = notesStore(services, store);
 /** Unknown until the server has shown the hold. */
@@ -226,7 +228,6 @@ function plotOffshore() {
   closeMenu();
   void game?.plot({ x: bank.x, z: bank.z });
 }
-const ship = shallowRef<Reading>();
 const kraken = useKraken((receipt) => game?.fired(receipt), online ? undefined : (order) => game?.huntOrder(order));
 const {
   krakenWindows,
@@ -268,7 +269,6 @@ const error = ref(''),
   hide = ref(capturing && ['0', 'false'].includes(params.get('hud') ?? ''));
 const inset = ref<HTMLCanvasElement>();
 const joinStatus = ref<'retrying' | 'catching_up' | null>(null);
-const seaLive = ref(false);
 function reload() {
   window.location.reload();
 }
@@ -405,6 +405,7 @@ const captainLog = useCaptainLog({
   ship,
   docked,
   story: () => stories.version(),
+  live: seaLive,
   wanted: () => callings.wanted(),
 });
 const callings = useCallings({
@@ -485,6 +486,7 @@ const wardroom = useCompany({
   logLoaded,
   tell: captainLog.tell,
   traits: callings.traits,
+  live: seaLive,
 });
 const { company } = wardroom;
 watch(company, (next) => game?.company(next));

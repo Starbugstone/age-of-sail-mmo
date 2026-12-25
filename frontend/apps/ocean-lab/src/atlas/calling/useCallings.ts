@@ -1,5 +1,4 @@
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
-import { onLostAnswer } from '../../apiRequest';
 import type { Moment } from '../captainLog/moments';
 import { readNews } from '../captainLog/serverLog';
 import type { Town } from '../chart';
@@ -12,6 +11,7 @@ import { twice } from '../later';
 import { savedElsewhere, type SoloStore } from '../soloStore';
 import { soloCallingKey } from '../company/traits';
 import { silver } from '../tradeDesk';
+import { useRereads } from '../useRereads';
 import { understood, wantedDeeds, workTitle } from './callingGuide';
 import {
   badgeOf,
@@ -39,9 +39,6 @@ export interface CallingNews {
 }
 /** What draws a board on this page. Online the server does. */
 export const loadBoards = () => Promise.all([import('./boards'), import('@shared/data/captain/callings/seaways.json')]);
-const RETRY_MS = 20_000;
-/** An order whose answer was lost is over on the server by then, whatever became of it. */
-const SETTLED_MS = 5_000;
 /** The paper this browser took off the tracker, so that a goal can stand there. */
 const asideKey = 'maestrale.captain.calling.aside.v1';
 const ranks = new Map(towns.map((t) => [t.id, t.rank]));
@@ -83,13 +80,9 @@ export function useCallings(o: {
   /** The papers of one port, and until when they hang there. */
   const board = shallowRef<{ readonly port: string; readonly offers: readonly Offer[] }>();
   let retry: { key: string; id: string } | undefined;
-  let reading: Promise<void> | undefined;
+  let reading: Promise<boolean> | undefined;
   /** Asked for while a read was under way: she may lie in another port by now. */
   let again = false;
-  let readAt = 0;
-  /** Since when something may have changed that this page never heard of. */
-  let doubt = 0;
-  let epoch: number | undefined;
   /** What the log will add when this paper is handed over: afterwards it has the patron. */
   let bonus = { offer: '', renown: 0 };
 
@@ -128,19 +121,19 @@ export function useCallings(o: {
     return offersAt(sea, (id) => ranks.get(id) ?? 0, null, at, now());
   }
   /** What the server or the solo save has now, with the papers of the port she lies in when it ends. */
-  function fetchCallings(): Promise<void> {
+  function fetchCallings(): Promise<boolean> {
     again = !!reading;
-    return (reading ??= readAll());
+    return (reading ??= asked(readAll).finally(() => (reading = undefined)));
   }
   async function readAll() {
+    let had: boolean;
     do {
       again = false;
-      await readOnce();
+      had = await readOnce();
     } while (again);
-    reading = undefined;
+    return had;
   }
   async function readOnce() {
-    readAt = Date.now();
     const at = port.value;
     try {
       if (o.online) {
@@ -149,12 +142,13 @@ export function useCallings(o: {
         );
         follow(calling ?? { record: emptyRecord, task: noTask });
         loaded.value = true;
-        if (readAt - doubt >= SETTLED_MS) doubt = 0;
         if (at) board.value = { port: at.id, offers: (calling?.board ?? []).filter(understood) };
       } else if (at) board.value = { port: at.id, offers: await solve(at) };
       unread.value = '';
+      return true;
     } catch (e) {
       unread.value = e instanceof Error ? e.message : 'The board is out of reach.';
+      return false;
     }
   }
   /** Answers whether it was done. */
@@ -228,16 +222,7 @@ export function useCallings(o: {
     return { kind: 'board', title: 'Work on the board', line: 'Captains wanted, silver paid', act: 'Read it' } as const;
   });
 
-  watch(o.ship, (ship) => {
-    if (!o.online || !o.live.value || !ship?.ready || reading) return;
-    // A reconnect: the answers of the old connection may never have arrived.
-    if (epoch && ship.epoch && ship.epoch !== epoch) doubt = Date.now();
-    epoch = ship.epoch ?? epoch;
-    if (loaded.value && !doubt) return;
-    const due = Math.max(doubt && doubt + SETTLED_MS, !loaded.value || unread.value ? readAt + RETRY_MS : 0);
-    if (Date.now() > due) void fetchCallings();
-  });
-  const stopDoubts = onLostAnswer(() => (doubt = Date.now()));
+  const asked = useRereads({ ...o, known: () => loaded.value, ask: fetchCallings });
   const stop = onCalling((store, saved) => {
     if (!o.online && store === o.store) follow(saved);
   });
@@ -249,7 +234,6 @@ export function useCallings(o: {
   else window.addEventListener('storage', saved);
   onScopeDispose(() => {
     stop();
-    stopDoubts();
     if (o.online) readNews('calling', undefined);
     else window.removeEventListener('storage', saved);
   });

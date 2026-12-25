@@ -65,7 +65,7 @@ The log row is always the **last** lock of a transaction, after the captain, shi
 ### Failures and rollback
 
 - An action that rolls back takes its log entry with it.
-- A lost answer is noticed by the version gap at the next change, or at the next opening. The page remembers the highest version any answer named, and reads again when a read under way comes back older.
+- After a lost answer or a reconnect the page reads the log once more ([the rule](commissions.md#failures-and-rollback)). A gap in the version numbers says the same. The page remembers the highest version any answer named, and reads again when a read under way comes back older.
 - A Kraken prize may be paid during another captain's poll. It is counted at once and shown to its owner at their next change or opening.
 - The migration adds one table. The previous release runs on the new schema, and receipts it writes are counted later. `down()` drops the table. That loses sights and hails. A later `up()` writes sales, catches and ports again from the receipts.
 
