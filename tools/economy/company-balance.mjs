@@ -18,11 +18,11 @@ const { cargoGoods, lineAt, quote, trade } = markets;
 const HOLD = markets.cargoCapacityKg;
 const NMI = 1852;
 const goods = new Map(cargoGoods.map((g) => [g.id, g]));
-const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Assumptions a player's habits decide, not the rules. */
-const PORT_S = 180; // selling, buying and casting off
-const NET_S = 390; // soak and cooldown
-const NETS = [3, 5, 6, 7, 9]; // crates, before the fisher lands the catch
+export const PORT_S = 180; // selling, buying and casting off
+export const NET_S = 390; // soak and cooldown
+export const NETS = [3, 5, 6, 7, 9]; // crates, before the fisher lands the catch
 const TOLL = { minor: 6_000, everyS: 10 * 3600 }; // one demand in ten hours under way
 const FINDS_PER_100_NMI = 1.5; // places and creatures close enough to log on an unplanned coast
 
@@ -60,7 +60,7 @@ const crewOf = (ids, fork) => {
 };
 
 /** One leg: what it takes and what the officers ask for it. Guns weigh, so the gunner's pair does too. */
-function leg(c, metres, cargoKg, guns) {
+export function leg(c, metres, cargoKg, guns) {
   const load =
     Math.max(0, cargoKg + rules.spaceKg(c) + guns * pairs[0].massKg) / HOLD;
   const seconds = sail(
@@ -76,7 +76,7 @@ function leg(c, metres, cargoKg, guns) {
     toll: demand * (1 - (guns ? toll / 100 : 0)),
   };
 }
-const mean = (rows) => {
+export const mean = (rows) => {
   const seconds = rows.reduce((s, r) => s + r.seconds, 0);
   const minor = rows.reduce((s, r) => s + r.minor, 0);
   const finds = rows.reduce((s, r) => s + (r.finds ?? 0), 0);
@@ -84,7 +84,7 @@ const mean = (rows) => {
 };
 
 /** A hold filled for one passage, dearest cargo by weight first, haggling included. */
-function filled(c, from, to, purse, guns, tick) {
+export function filled(c, from, to, purse, guns, tick) {
   const lots = [];
   for (const { id, unitMassKg } of cargoGoods) {
     if (!listed(from, id) || !listed(to, id)) continue;
@@ -120,7 +120,7 @@ const listed = (t, good) => {
   const { staples, makes, wants } = trade(t.id);
   return staples.includes(good) || makes.includes(good) || wants.includes(good);
 };
-const DAYS = [3, 13, 23, 33].map((day) =>
+export const DAYS = [3, 13, 23, 33].map((day) =>
   Math.floor(Date.UTC(2026, 11, 1 + day) / 1000 / 1800),
 );
 /**

@@ -79,7 +79,20 @@ A commission pays 1.20 silver and 0.17 for each kilometre from the board to the 
 | Best commission of the week | 20.0 |
 | Average commission | 9.0 |
 
-A commission is therefore worth taking on the way and never instead of trade. Its sale, catch or discovery still earns what it always did. The silver enters the economy from `patron:<id>`.
+**On top of a cargo.** A commission takes no room in the hold, and its sale, catch or discovery still earns what it always did. `node tools/economy/commission-cargo.mjs` sails the papers of eight trading ports on four days, with the prices, speeds and tolls of that trader and to both ends of each paper:
+
+| | Silver an hour |
+| --- | ---: |
+| The papers' passages with an empty hold, pay included | 6.5 |
+| The same passages with the best cargo and no pay | 5.4 |
+| Cargo and pay together | 17.7 |
+| The port's ordinary run | 40.8 |
+| Taking the best of the ordinary run and the papers' passages, no pay | 45.2 |
+| The same choice with the pay | 64.7 |
+
+So a paper taken blindly, or instead of trade, costs a trader money. One that lies on the way beats the ordinary run in three visits out of four. The last line is the most a trader can get: a fresh board and the day's prices known at every call. `commission-cargo.test.mjs` holds these limits.
+
+The silver enters the economy from `patron:<id>`.
 
 ## Online
 

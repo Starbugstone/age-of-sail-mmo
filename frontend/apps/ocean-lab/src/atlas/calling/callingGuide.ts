@@ -193,13 +193,13 @@ export const bring = (offer: Offer) =>
 export function growthOf(record: CallingRecord, id: CallingId) {
   const xp = record.xp[id] ?? 0;
   const level = levelOf(record, id);
-  const [from, next] = [levels[level - 1] ?? 0, levels[level]];
+  const next = levels[level];
   return {
     xp,
     level,
     title: titleOf(id, level),
     next,
     nextTitle: titleOf(id, level + 1),
-    share: next ? (xp - from) / (next - from) : 1,
+    share: next ? xp / next : 1,
   };
 }

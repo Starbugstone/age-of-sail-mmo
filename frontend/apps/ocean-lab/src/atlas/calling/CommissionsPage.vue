@@ -283,8 +283,8 @@ onMounted(async () => {
     <template v-if="papers.length">
       <h4 :class="{ first: !hand }">On the board in {{ port!.name }}</h4>
       <p v-if="novice && !hand" class="lead">
-        Somebody always needs something done. Take one paper, and it leads you there and pays at the end. There is no
-        deadline.
+        Somebody always needs something done. A paper leads you there and pays at the end. It takes no room in the hold,
+        so carry a cargo too. There is no deadline.
       </p>
       <ul class="board" data-testid="board">
         <li
