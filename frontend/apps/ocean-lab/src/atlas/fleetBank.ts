@@ -1,6 +1,6 @@
 import { ref, shallowRef } from 'vue';
 import { dock } from './harbour';
-import { newCommandId, OrderRefused, read } from './marketRequest';
+import { captainLost, newCommandId, OrderRefused, read } from './marketRequest';
 
 export interface Statement {
   serverTimeMs: number;
@@ -35,7 +35,9 @@ const decided = new Set([
   'bank_balance',
   'insufficient_balance',
 ]);
-const why = (e: unknown) => (e instanceof Error && !(e instanceof TypeError) ? ' ' + e.message : '');
+/** The server's words. A lost line or a timeout has only the browser's, which say nothing to a captain. */
+const why = (e: unknown) =>
+  e instanceof Error && !(e instanceof TypeError || e instanceof DOMException) ? ' ' + e.message : '';
 
 /**
  * The statement, and one transfer at a time. A transfer without an answer from the bank stays in this
@@ -57,25 +59,30 @@ export function fleetBank() {
     const { side, commandId, epoch: helm, amountMinor } = waiting;
     await read('bank/' + side, { commandId, epoch: helm, amountMinor });
   }
+  /** The balances shown may be of another account by now. */
+  function hide(e: unknown) {
+    if (e instanceof Error && e.message === captainLost) statement.value = undefined;
+  }
   async function consult() {
     try {
       statement.value = await read<Statement>('bank');
     } catch (e) {
+      hide(e);
       notice.value += why(e) || ' Refresh the statement.';
     }
   }
-  async function once<T>(act: () => Promise<T>) {
+  async function once<T>(act: () => Promise<T>, keep = false) {
     if (busy.value) return;
     busy.value = true;
-    notice.value = '';
+    if (!keep) notice.value = '';
     try {
       return await act();
     } finally {
       busy.value = false;
     }
   }
-  /** Reads the statement. A transfer that waits goes on waiting. */
-  const refresh = () => once(consult);
+  /** Reads the statement. A transfer that waits goes on waiting. `keep` leaves the last notice in place. */
+  const refresh = (keep = false) => once(consult, keep);
   /** Sends the transfer that waits, or else `order`, then reads the statement. True once it is confirmed. */
   const transfer = (quay: Quay, order?: TransferOrder) =>
     once(async () => {
@@ -88,9 +95,12 @@ export function fleetBank() {
         notice.value = 'Transfer confirmed.';
       } catch (e) {
         if (e instanceof OrderRefused && decided.has(e.refusal.code ?? '')) {
+          // Under a newer helm the bank's reason is about the old one, and says nothing about this berth.
+          const reason = pending.value?.epoch === quay.epoch ? why(e) : '';
           pending.value = undefined;
-          notice.value = e.message;
+          notice.value = 'The bank did not make this transfer.' + reason + ' You can order it again.';
         } else notice.value = (pending.value?.sent ? 'No confirmation.' : 'The transfer has not left.') + why(e);
+        hide(e);
         return false;
       }
       await consult();

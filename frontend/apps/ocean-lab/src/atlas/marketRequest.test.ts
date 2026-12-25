@@ -6,7 +6,15 @@ import { useCompany } from './company/useCompany';
 import { towns } from './directory';
 import { useDuel } from './duel/useDuel';
 import { neutral } from './factions';
-import { OrderRefused, read, requestMarket, requestSignal, requestTrade, SignInNeeded } from './marketRequest';
+import {
+  captainLost,
+  OrderRefused,
+  read,
+  requestMarket,
+  requestSignal,
+  requestTrade,
+  SignInNeeded,
+} from './marketRequest';
 import { useKraken } from './onlineKraken/useKraken';
 import { requestOutpost } from './outpostStores';
 import type { Reading } from './sailing';
@@ -68,7 +76,7 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
     expect(failure).toBeInstanceOf(SignInNeeded);
     expect(failure).not.toBeInstanceOf(OrderRefused);
     expect((failure as Error).message).toBe(
-      status === 401 ? 'Your session has ended. Sign in again, then repeat the same order.' : 'Who asks?',
+      status === 401 ? 'Your session has ended. Sign in again, then repeat the same order.' : captainLost,
     );
     expect(ended).toBe(status === 401 ? 1 : 0);
   });
@@ -145,7 +153,7 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
     const { order, told } = callers[name]!();
     await order();
     await order();
-    expect(told()).toContain(status === 401 ? 'Sign in again' : 'Who asks?');
+    expect(told()).toContain(status === 401 ? 'Sign in again' : 'Reload the game');
     expect(post, 'nothing is sent without the player').toHaveBeenCalledTimes(2);
     await order();
     const [first, ...repeats] = post.mock.calls.map(([body]) => body);

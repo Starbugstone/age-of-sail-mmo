@@ -32,6 +32,7 @@ import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
 import { appearance, dock, dockingAdvice } from './harbour';
+import { bankDoor } from './bankDoor';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
@@ -324,23 +325,7 @@ const docked = shallowRef<Town | Outpost>(),
 const outpost = computed(() => (docked.value && 'crew' in docked.value ? docked.value : undefined));
 const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? docked.value : undefined));
 const provisions = ref(false);
-/** Undefined until the bank is first opened. Its window then stays, with a transfer that has no confirmation yet. */
-const banking = ref<boolean>();
-const bankLabels = { ready: 'Bank', opening: 'Opening bank…', failed: 'Bank did not open. Try again.' };
-const bankDoor = ref<keyof typeof bankLabels>('ready');
-/** The window counts as open only once its file is here: until then the berth and the town keep their controls. */
-async function openBank() {
-  if (bankDoor.value === 'opening') return;
-  bankDoor.value = 'opening';
-  try {
-    await loadBank();
-    if (bankDoor.value !== 'opening') return;
-    bankDoor.value = 'ready';
-    banking.value = true;
-  } catch {
-    if (bankDoor.value === 'opening') bankDoor.value = 'failed';
-  }
-}
+const { open: banking, label: bankLabel, choose: openBank, pass: passBank, since: sinceBank } = bankDoor(loadBank);
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -629,6 +614,7 @@ async function leaveShore(chartAt?: Town) {
   else await veil.across(board);
   if (chartAt) compareCourse(chartAt.id);
 }
+watch([windowOpen, chart, menu], passBank);
 function undock() {
   const bill = docked.value && reckoning(docked.value.name, purseOnArrival, purse.minor.value);
   if (bill) banner.value?.announce(bill);
@@ -637,9 +623,10 @@ function undock() {
   story.value = undefined;
   provisions.value = false;
   if (banking.value) banking.value = false;
-  bankDoor.value = 'ready';
+  passBank();
   menu.value = false;
-  canvas.focus();
+  // A window that closes gives the focus back first.
+  void nextTick(() => canvas.focus());
 }
 /** What the narrow plaque under the toolbar says, when there is something to say. */
 const advice = computed(() => (ship.value && !docked.value ? quayAdvice(ship.value) : ''));
@@ -652,7 +639,8 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
   let bookChange: string | undefined;
   if (docking.value || !ship.value || !game) return;
   // The last choice at the berth counts, also over a Bank that is still loading.
-  bankDoor.value = 'ready';
+  passBank();
+  const bankChosen = sinceBank();
   if (chart.value) toggleChart();
   menu.value = false;
   dockError.value = '';
@@ -686,9 +674,8 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
   const moored = docked.value;
   const goAshore = () => {
     if (docked.value !== moored) return;
-    // The Bank was chosen after the Market while the town loaded, so the market stays closed.
-    const banked = banking.value || bankDoor.value === 'opening';
-    ashore.value = { town: place, preview, bookChange, market: market && !banked };
+    // The market stays closed when the Bank was chosen after it while the town loaded.
+    ashore.value = { town: place, preview, bookChange, market: market && !bankChosen() };
     game?.visit(online && docked.value?.id === place.id ? place.id : undefined);
     game?.walk(berth);
   };
@@ -1047,10 +1034,11 @@ onBeforeUnmount(() => {
       :muted="sound.muted"
       :utc-now="game.utcNow"
       :blocked="logOpen || !!story || crisisOpen || banking"
-      :bank-label="bankLabels[bankDoor]"
+      :bank-label="bankLabel"
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
       @shown="townShown?.()"
       @bank="openBank"
+      @window="passBank"
       @board="leaveShore()"
       @chart="leaveShore"
       @cargo="cargo"
@@ -1565,7 +1553,7 @@ onBeforeUnmount(() => {
             <template v-else-if="quayTown">
               <button class="gold" @click="land(quayTown, undefined, true)">Market</button>
               <button v-if="services && quayTown.rank === bank.portRank" aria-haspopup="dialog" @click="openBank">
-                {{ bankLabels[bankDoor] }}
+                {{ bankLabel }}
               </button>
               <button @click="land(quayTown)">Go ashore</button>
             </template>

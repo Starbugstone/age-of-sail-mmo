@@ -30,6 +30,8 @@ export type Refusal = {
  * market order keeps its command id, since an earlier attempt may have filled.
  */
 export class HarbourBusy extends Error {}
+/** Another account signed in from another tab, or the captain is gone. This page cannot get the captain back. */
+export const captainLost = 'This tab can no longer act for its captain. Reload the game.';
 /**
  * The server did not take this tab for the captain of an order: the session ended (401) or belongs to
  * another account (`captain_unknown`). It says so before it looks for an earlier receipt, so an attempt
@@ -93,11 +95,12 @@ async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fet
   });
   if (!ok) {
     const error = (body as { error?: Partial<Refusal> } | null)?.error;
-    const message = error?.message ?? 'Could not reach the harbour. Try again.';
+    const lost = error?.code === 'captain_unknown';
+    const message = lost ? captainLost : (error?.message ?? 'Could not reach the harbour. Try again.');
     if (status === 429 || status === 408) throw new HarbourBusy(message);
     if (order && status === 401)
       throw new SignInNeeded('Your session has ended. Sign in again, then repeat the same order.');
-    if (order && error?.code === 'captain_unknown') throw new SignInNeeded(message);
+    if (order && lost) throw new SignInNeeded(message);
     if (status < 500) throw new OrderRefused({ ...error, message });
     throw Error(message);
   }

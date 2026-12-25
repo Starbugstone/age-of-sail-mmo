@@ -63,6 +63,8 @@ const emit = defineEmits<{
   board: [];
   shown: [];
   bank: [];
+  /** A window of the town opened or closed. */
+  window: [];
   /** Leave for the helm with the chart open on this port. */
   chart: [Town];
   cargo: [number];
@@ -161,6 +163,7 @@ function service(id: PortService) {
   if (id === 'board') emit('board');
   else panel.value = id;
 }
+watch([panel, notesOpen, draft], () => emit('window'));
 const back = props.market ? 'Back aboard' : 'Back to town';
 function left() {
   panel.value = undefined;

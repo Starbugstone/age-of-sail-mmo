@@ -174,9 +174,9 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 ## Online build journeys
 
 The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
-`online` (27 tests in 5 files: `online.spec.ts` 23, `online-outposts.spec.ts`, `journeys-bank.spec.ts`,
+`online` (28 tests in 5 files: `online.spec.ts` 24, `online-outposts.spec.ts`, `journeys-bank.spec.ts`,
 `journeys-market-book.spec.ts` and `journeys-market-notes.spec.ts`). `run.sh` cannot run it and it is not in `all`.
-CI runs the eight tagged `@ci` in two halves: `E2E_ARGS="--grep @ci"`. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
+CI runs the nine tagged `@ci` in two halves: `E2E_ARGS="--grep @ci"`. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
 migrated), then with the same variables plus a free `LAB_PORT`:
 
 ```sh
@@ -185,7 +185,7 @@ make journeys-online > "$LOG" 2>&1              # or E2E_ARGS="-g 'two captains'
 ```
 
 `journeys-online` force-recreates this project's `ocean-lab` with `LAB_MODE=online` (Vite proxies
-`/api` and the account pages to php), migrates, clears the rate limiter, seeds 15 test accounts with money and ships (`backend/tests/online-fleets.php`, removed again at the end) and runs the suite in the
+`/api` and the account pages to php), migrates, clears the rate limiter, seeds 16 test accounts with money and ships (`backend/tests/online-fleets.php`, removed again at the end) and runs the suite in the
 e2e container, which reads confirmation emails from `MAILPIT_URL=http://mailpit:8025`. The lab
 stays in online mode afterwards: stop it with `$S/down.sh` and the same `COMPOSE_PROJECT_NAME`
 (keeps the database volume).
@@ -200,7 +200,8 @@ away ships at the same quay.
 Other single tests worth knowing: `-g 'failed join'` (a guest on a phone, the server down and back),
 `-g 'shares tribute'` (one captain's **Demand tribute** lowers the standing the other captain sees),
 `-g 'tab is hidden'` (the chart drops a finished leg), `-g 'cannot be hailed'` (a ship on an offline voyage),
-`-g 'pirate toll'` (60 silver paid from the purse) and `-g 'offered the new price'` (a guest's order meets a
+`-g 'pirate toll'` (60 silver paid from the purse), `-g 'a purchase without a reply'` (the reply is lost, the
+session ends, and after signing in the same order is paid once) and `-g 'offered the new price'` (a guest's order meets a
 changed price: the slip offers the new total, or says how many sacks can still be bought).
 
 A lost connection and a background tab, each with a captain and a guest in two browsers:
@@ -214,11 +215,11 @@ A lost connection and a background tab, each with a captain and a guest in two b
 `E2E_ARGS=journeys-bank` deposits, withdraws and retries lost replies once; `journeys-market-book`
 docks at Antalya, sails to Konyaaltı and expects both ports' prices in the Town directory as seen in port; `journeys-market-notes` hands a note between two captains.
 
-Failures seen when the suite runs slowly. Only the bank window is a bug in the game:
+Failures seen when the suite runs slowly. None is a bug in the game:
 
 - `online-outposts` expects Fort Sant'Andrea to take 12 sacks of grain. Its store (`outpost_stock`) stays in
   the database, so a second run 2½ hours after the first sold only 6. It passed on a fresh database volume.
-- `journeys-bank`, `journeys-market-notes` and the guest's solo market ended on "The town did not load. Check
+- `journeys-market-notes`, `journeys-bank` (it now gives the town a minute) and the guest's solo market ended on "The town did not load. Check
   the connection and try again." The game gives a town 6 s (`LONGEST_MS` in `useVeil.ts`), and the dev server
   sends it as many hundreds of separate modules, which two software-rendered pages did not finish in time.
   Bank and the guest's market passed when run again; market notes failed in every run that night, and on
@@ -226,9 +227,6 @@ Failures seen when the suite runs slowly. Only the bank window is a bug in the g
   has the same limit (`useLateChart.ts`): "The chart did not load…" stays for 10 s, then only the unopened
   helm is left. In the chart-pins test **Open chart** was clicked and no chart came; the next run passed. In
   both cases the same button tries again, but the specs press it once.
-- On 2026-12-25 `journeys-bank` failed for another reason, which is a bug in the game: it pressed **Bank** at the
-  quay while the town was still loading, and the bank window closed when the town opened. The deposit had gone
-  through. Until that is fixed, read the screenshot: a town without the bank window is this bug.
 - A retry (`--retries=1`) of a test that commissions a captain gets 422, because the account already has one.
   Judge the first attempt.
 
@@ -273,9 +271,7 @@ cd frontend && AOS_E2E_ONLINE=1 AOS_E2E_SUITES=journeys \
 Use the development lab with its API proxy. The static demo ignores `?mp=1` even if a proxy
 is present. The first test checks a return under way and after arrival. The second advances the fixture beyond
 six hours and expects two 202 responses followed by a 200 join at the current position.
-On 2026-12-25 the first passed and the second failed on its last line only: it expects the helm to read exactly
-"Sails offline", and the game writes " · Sails offline" after other words. Until the spec changes, that single
-failure is the test's, not the game's. Keep the fixture
+Both passed on 2026-12-25 (2.8 minutes together). Keep the fixture
 in open water for the straight course.
 
 **Pending:** a two-context `lab-eval` for two browsers, and a bound on `correctionM`.

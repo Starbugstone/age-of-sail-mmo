@@ -111,3 +111,38 @@ it('drops only a transfer that never left, and reads a fresh statement while one
   expect(transfers()).toHaveLength(1);
   expect(bank.pending.value).toMatchObject({ amountMinor: 100, sent: true });
 });
+
+it('says that a sent transfer was not made, without a reason that is about an older helm', async () => {
+  const bank = fleetBank();
+  answer = ({ path }) => (path === 'bank/deposit' ? lost() : undefined);
+  await bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
+  answer = ({ path }) => (path === 'bank/deposit' ? refused('helm_required') : undefined);
+  await bank.transfer({ epoch: 5 });
+  expect(bank.pending.value).toBeUndefined();
+  expect(bank.notice.value).toBe('The bank did not make this transfer. You can order it again.');
+  await bank.refresh(true);
+  expect(bank.notice.value, 'still to be read when the window opens again').toContain('did not make');
+  await bank.refresh();
+  expect(bank.notice.value).toBe('');
+});
+
+it('says nothing in the words of the browser when the line times out', async () => {
+  const bank = fleetBank();
+  answer = () => {
+    throw new DOMException('signal timed out', 'TimeoutError');
+  };
+  await bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
+  expect(bank.notice.value).toBe('No confirmation.');
+  await bank.refresh();
+  expect(bank.notice.value).toBe(' Refresh the statement.');
+});
+
+it.each(['bank/deposit', 'bank'])('hides the balances of a captain this tab has lost (%s)', async (asked) => {
+  const bank = fleetBank();
+  await bank.refresh();
+  expect(bank.statement.value).toEqual(statement);
+  answer = ({ path }) => (path === asked ? refused('captain_unknown') : undefined);
+  await bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
+  expect(bank.statement.value).toBeUndefined();
+  expect(bank.notice.value).toContain('Reload the game.');
+});
