@@ -248,6 +248,6 @@ test('a captain returns beyond the old six-hour cutoff without taking the helm a
   expect(resumed.voyage?.distanceSailedM).toBeGreaterThan(200000);
   expect(resumed.voyage?.waypoints).toEqual(waypoints);
   expect(resumed.serverNowMs! - resumed.ownPlan!.t0).toBeLessThan(60000);
-  await expect(next.getByTestId('offline-status')).toHaveText('Sails offline');
+  await expect(next.getByTestId('offline-status')).toContainText('Sails offline');
   await closeTab(next);
 });

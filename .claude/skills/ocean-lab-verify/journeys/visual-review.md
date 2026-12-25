@@ -15,6 +15,7 @@ and lays the pairs out for the maintainer. Show the result and get approval **be
 | `REVIEW_PRESETS=high` | Presets to render. Default `high,medium`, from the shot list. |
 | `REVIEW_FRESH=1` | Render again what an earlier run already rendered. |
 | `REVIEW_BEFORE_LABEL=<label>` | Take BEFORE from `lab-captures/review/<label>/` as it is and render nothing for the base. For a baseline copied from another checkout, or rendered at a commit whose SHA has since changed (a merge). The sheets show the commit recorded with those captures; the pairing rule still applies. |
+| `REVIEW_BASE_SUBNET=10.246.62.0/26` | Give the base lab this network when Docker answers "all predefined address pools have been fully subnetted". It must differ from your own lab's `LAB_SUBNET`. |
 | `REVIEW_KEEP_BASE=1` | Leave the base worktree and its lab up afterwards. |
 
 An unknown shot, subject or preset fails the run instead of rendering nothing.

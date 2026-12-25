@@ -2,7 +2,8 @@
 
 Refresh the [nine comparison sheets](concept-captures.md) together. Inspect
 `frontend/lab-captures/sheets/wild-shore.png` and `close-coastal-approach.png`.
-Low blends turquoise over 0.2–14 m of water. Medium and High shade the seabed down to 20 m.
+Low blends turquoise over 0.2–14 m of water. Medium and High shade the seabed until it fades
+into deep water, at 21 m over rock and at most 28 m over pale sand.
 The surf reaches 560 m on Low, 800 m on Medium and 1,000 m on High. Check `surf.ts`, `splash.ts` and
 `waterShader.ts` in `packages/ocean/src`; `unit.sh surf splash` covers the wave shape, the openness of
 the coast and the bursts. In the game, compare an open headland with a harbour in the same breeze.
