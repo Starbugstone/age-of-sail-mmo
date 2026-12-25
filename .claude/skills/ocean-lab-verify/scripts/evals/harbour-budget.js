@@ -5,6 +5,7 @@ const { Engine } = await import(moduleUrl);
 const scene = Engine.LastCreatedScene;
 const gl = scene.getEngine()._gl;
 const harbours = scene.meshes.filter(m => m.name.startsWith('harbour-'));
+if (!harbours.length) throw Error('No harbour mesh in this scene, so there is nothing to measure');
 const geometry = harbours.map(m => ({ name: m.name, triangles: m.getTotalIndices() / 3 }));
 let draws = 0, triangles = 0;
 const startFrame = scene.onBeforeRenderObservable.add(() => { draws = 0; triangles = 0; });
@@ -52,6 +53,8 @@ try {
       for (const mesh of harbours) mesh.isVisible = false;
       const hidden = await measureFrame();
       for (const mesh of harbours) mesh.isVisible = true;
+      if (site !== 'Open sea' && (!visible.parts.length || visible.draws <= hidden.draws))
+        throw Error(`${site}, ${quality}: the harbour was not drawn, so nothing was measured`);
       rows.push({site,quality,visible,hidden});
     }
   }

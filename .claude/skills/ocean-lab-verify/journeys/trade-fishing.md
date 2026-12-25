@@ -17,7 +17,7 @@ in `apps/ocean-lab/src/trade.test.ts`).
 
 | # | Action | Expected |
 | --- | --- | --- |
-| 1 | Paused, 11:00; Velastra berth at 4 kn and read the trade HUD; press B | No "Dock at Velastra" button; hint "Slow below 1 kn or anchor to dock at Velastra."; B opens no market while undocked |
+| 1 | Paused, 11:00; Velastra berth at 4 kn and read the trade HUD | No "Dock at Velastra" button; hint "Slow below 1 kn or anchor to dock at Velastra."; `inspect().economy.docked` null |
 | 2 | Berth at 0 kn; click "Dock at Velastra", choose Market and wait for the walk to finish, set olive oil quantity to 100 and click "Buy 100 olive oil for 180.00 silver"; Escape, E to reopen Market, Escape, then Board ship | `hud-docked` "Docked at Velastra · Merchants"; receipt "Bought 100 jars of olive oil for 180.00 silver at Velastra."; Escape returns focus to the port canvas; `wallet()` 12000 minor ("120.00 silver"); hold 6000 kg; `loadSource` "cargo", `loadFraction` 0.05; `hud-wallet` "Purse 120.00 silver" |
 | 3 | Click Undock; `trade` a sale; `dock('atlantis')` | `hud-docked` gone; `{ok: false, reason: "Dock at a settlement to trade."}`; the bad id throws (`settlementId`) |
 | 4 | Dock at Velastra, buy 100 oil and 50 wine; pose (1750, −1395) heading 90° at 6 kn, reefed; `step(1)` until within 10 m of Torre Grigia's charted anchorage (2028, −1395); furl and anchor until holding; click "Dock at Torre Grigia" and walk to the market; sell both | `economy.docked` null once out of Velastra's radius; not grounded; docked; sales of 26500 and 16000 minor; round-trip profit 13500 minor (135.00 silver); empty hold, load 0 |
