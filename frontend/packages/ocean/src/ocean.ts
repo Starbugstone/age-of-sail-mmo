@@ -130,6 +130,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'seaDeep',
         'seaLit',
         'seaGlow',
+        'surfGlass',
+        'roadstead',
         'whiteLight',
         'cloudShadow',
         'cloudEdge',
@@ -375,6 +377,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const place = createSeaTone(),
     tone = createSeaTone();
   const [deep, lit, glow, rainLight] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+  /** What shines through a breaking wave, and the clear green of a harbour. */
+  const glass = new Vector3(),
+    roads = new Vector3();
   function setSeaPlace(latDeg: number, lonDeg: number) {
     seaTone(latDeg, lonDeg, place);
   }
@@ -582,11 +587,17 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       seaUnderSky(place, optics.dusk, w.overcast, tone);
       // One reading of the cloud shadows a frame, anchored on the ship, for the sea and the land.
       const shadows = optics.cloudShadows;
+      const sunlit = 0.24 + 0.76 * optics.day;
       shadows.update(centre.x, centre.y, optics.sun, optics.day, w.overcast);
       material
         .setVector3('seaDeep', deep.fromArray(tone.deep))
         .setVector3('seaLit', lit.fromArray(tone.lit))
         .setVector3('seaGlow', glow.fromArray(tone.glow))
+        .setVector3('surfGlass', glow.scaleToRef(1.02 * sunlit * (1 - 0.45 * w.overcast), glass))
+        .setVector3(
+          'roadstead',
+          Vector3.LerpToRef(lit, glow, 0.45, roads).scaleInPlace(sunlit * (1 - 0.35 * w.overcast)),
+        )
         .setVector3('whiteLight', optics.white)
         .setVector4('cloudShadow', shadows.params)
         .setVector2('cloudEdge', shadows.edge)

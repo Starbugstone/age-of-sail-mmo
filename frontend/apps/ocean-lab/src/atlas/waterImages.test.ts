@@ -81,6 +81,11 @@ it('leaves out low walls and houses inland, but not a tower behind them', () => 
   expect(tops(found)).toEqual([40]);
 });
 
+it('leaves out a house behind the front row unless it stands clear above it', () => {
+  const row = [tower(4.5, 13.5, 8), tower(4.5, 31.5, 9), tower(4.5, 49.5, 30)];
+  expect(tops(waterImages(row, none, depthAt, () => 1, middle)).sort((a, b) => a - b)).toEqual([8, 30]);
+});
+
 it('turns a waterfront with its port', () => {
   const at = { x: 100, z: 22.5, headingRad: Math.PI / 2, y: 1.65 };
   const { feet, shapes } = waterImages([{ ...tower(0, 13.5, 8), at }], none, depthAt, () => 1, middle);

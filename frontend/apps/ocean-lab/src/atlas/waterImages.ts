@@ -63,6 +63,8 @@ interface Cell {
   tone: [number, number, number];
 }
 
+const keyOf = (x: number, z: number) => `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+
 function gather(cells: Map<string, Cell>, { walls, at }: Standing, center: Vec2) {
   const { positions: p, colors, normals } = walls;
   const c = Math.cos(at?.headingRad ?? 0),
@@ -83,7 +85,7 @@ function gather(cells: Map<string, Cell>, { walls, at }: Standing, center: Vec2)
       low += at.y;
       top += at.y;
     }
-    const key = `${Math.floor((x + center.x) / cell)},${Math.floor((z + center.z) / cell)}`;
+    const key = keyOf(x + center.x, z + center.z);
     let found = cells.get(key);
     if (!found) cells.set(key, (found = { x: 0, z: 0, low, top, area: 0, tone: [0, 0, 0] }));
     found.low = Math.min(found.low, low);
@@ -99,12 +101,24 @@ function gather(cells: Map<string, Cell>, { walls, at }: Standing, center: Vec2)
   }
 }
 
-/** Metres to the nearest water, looking eight ways, or Infinity. */
+/** The way to the nearest water, looking eight ways, and the metres to it. */
 function toWater(x: number, z: number, depthAt: DepthAt, reach: number) {
-  for (let far = 12; far <= reach; far *= 1.55)
-    for (let k = 0; k < 8; k++)
-      if (depthAt(x + far * Math.sin((k * Math.PI) / 4), z + far * Math.cos((k * Math.PI) / 4)) > 0.4) return far;
-  return Infinity;
+  for (let far = 12; far <= reach; far *= 1.55) {
+    let east = 0,
+      north = 0,
+      wet = false;
+    for (let k = 0; k < 8; k++) {
+      const e = Math.sin((k * Math.PI) / 4),
+        n = Math.cos((k * Math.PI) / 4);
+      if (depthAt(x + far * e, z + far * n) <= 0.4) continue;
+      wet = true;
+      east += e;
+      north += n;
+    }
+    const length = Math.hypot(east, north) || 1;
+    if (wet) return { far, east: east / length, north: north / length };
+  }
+  return undefined;
 }
 
 /**
@@ -128,7 +142,15 @@ export function waterImages(
     if (top - Math.max(0, low) < 2.5) continue;
     const at = { x: x / area, z: z / area };
     const reach = top - low > tallM ? inland : bank;
-    if (toWater(at.x, at.z, depthAt, reach) > reach) continue;
+    const way = toWater(at.x, at.z, depthAt, reach);
+    if (!way) continue;
+    // The front row hides the pictures of the houses behind it, and each strip saved is water not painted twice.
+    let hidden = false;
+    for (let far = cell; far <= way.far && !hidden; far += cell) {
+      const before = cells.get(keyOf(at.x + far * way.east + center.x, at.z + far * way.north + center.z));
+      hidden = !!before && before.top > 0.8 * top;
+    }
+    if (hidden) continue;
     strips.push({
       ...at,
       top,
@@ -140,7 +162,7 @@ export function waterImages(
   const lights: Strip[] = [];
   for (let i = 0; i < lamps.length; i += 4) {
     const [x, y, z, power] = lamps.slice(i, i + 4) as unknown as [number, number, number, number];
-    if (toWater(x, z, depthAt, inland) > inland) continue;
+    if (!toWater(x, z, depthAt, inland)) continue;
     const strength = power * (0.45 + 0.55 * calmAt(x, z));
     lights.push({ x, z, top: y, half: 1, strength, tone: [255, 172, 84, 255] });
   }

@@ -52,8 +52,8 @@ function strips({ center, images: { feet, shapes, tones } }: CoastTile) {
 
 it('reflects a port 1,500 m to the north and one 1,500 m to the south', () => {
   const [north, south] = [strips(fromSouth).size, strips(fromNorth).size];
-  expect(north).toBeGreaterThan(30);
-  expect(south).toBeGreaterThan(30);
+  expect(north).toBeGreaterThan(15);
+  expect(south).toBeGreaterThan(15);
 });
 
 it('lays the same strips on the chart when the tile moves', () => {

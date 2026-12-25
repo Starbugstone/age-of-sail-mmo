@@ -303,7 +303,7 @@ ${crestFoamGLSL}
 uniform vec3 whiteLight;
 uniform float amplitudeSum,surfPhase,openBreaking,seaFaces,visibility,airStrength,patchContrast,spumeStrength,rainAmount;
 uniform vec2 windPivot,windTo,patchOffset,shortDrift,chopDrift,laceDrift,seaLook;
-uniform vec3 seaDeep,seaLit,seaGlow;
+uniform vec3 seaDeep,seaLit,seaGlow,surfGlass,roadstead;
 uniform float rippleDrift;
 uniform vec3 cameraPosition;
 uniform vec4 wakeBounds,wakeActive;
@@ -682,7 +682,7 @@ ${bedLightGLSL}
   #endif
   #ifdef SURF
   // Roadsteads are clear and green under the eye, where the open sea is nearly black.
-  if(harbour>0.) deep=mix(deep,mix(seaLit,seaGlow,.45)*(.24+.76*day)*(1.-.35*overcast),.26*(harbour+paws)*smoothstep(3.,12.,depth));
+  if(harbour>0.) deep=mix(deep,roadstead,.26*(harbour+paws)*smoothstep(3.,12.,depth));
   #endif
   // Break up the band at the chart's depth contours with stationary
   // patches of darker sediment. Never feed optical depth into navigation.
@@ -695,19 +695,16 @@ ${bedLightGLSL}
   #ifdef SURF
 ${bedLiteGLSL}
   // Sunlight comes through the thin wall of a wave about to break.
-  vec3 glass=1.02*seaGlow*(.24+.76*day)*(1.-.45*overcast);
   #ifndef WATER_HIGH
   // Drowned air turns the whole breaking zone turquoise. High finds it in the charted bed.
-  deep=mix(deep,.8*glass,.55*surfWave.z);
+  deep=mix(deep,.8*surfGlass,.55*surfWave.z);
   // The last hand's breadth is a film over wet sand, so the water ends without an outline.
-  if(depth<2.6){
-    float film=clamp(1.-.45*(depth+.7*(chop.b-.5)),0.,1.);
-    film*=film;
-    deep=mix(deep,mix(vec3(.40,.38,.30),vec3(.24,.24,.19),ledge)*(.16+.84*day)*(1.-.4*overcast),.85*film);
-    fresnel*=1.-.6*film;
-  }
+  float film=clamp(1.-.45*(depth+.7*(chop.b-.5)),0.,1.);
+  film*=film;
+  deep*=1.-.40*film;
+  fresnel*=1.-.6*film;
   #endif
-  deep=mix(deep,glass*(1.+.9*day*sunVisible*smoothstep(-.2,.8,-dot(view,sunDir))),.80*rollFace);
+  deep=mix(deep,surfGlass*(1.+.9*day*sunVisible*smoothstep(-.2,.8,-dot(view,sunDir))),.80*rollFace);
   #endif
   float openWater=distant*smoothstep(4.,20.,depth)*reachesHere;
   // The gust shade below already darkens the bright air patches. In a breeze the travelling
@@ -751,19 +748,17 @@ ${bedLiteGLSL}
   // Break this light into slivers as the facet turns away from the eye.
   float rimTilt=-dot(facetSlope,view.xz);
   float sheen=nearWater*smoothstep(.05,.42,rimTilt)*(.56+.44*shoulder);
+  #ifdef SURF
+  // In the lee of the land the near side of every ripple does.
+  sheen=min(1.,sheen+1.6*harbour*max(0.,rimTilt));
+  #endif
   reflected=mix(reflected,hazeColor,sheen*.55);
   fresnel+=sheen*(1.-fresnel)*.34;
   #endif
-  #ifdef SURF
-  // The near side of each ripple in the lee of the land shows the bright low sky.
-  if(harbour>0.){
-    #ifdef WATER_LOW
-    float rimTilt=-dot(N.xz-waveN.xz,view.xz);
-    #endif
-    float lift=.55*harbour*max(0.,rimTilt);
-    reflected+=lift*hazeColor;
-    fresnel+=lift*(1.-fresnel);
-  }
+  #if defined(SURF) && defined(WATER_LOW)
+  float lift=.55*harbour*max(0.,-dot(N.xz-waveN.xz,view.xz));
+  reflected+=lift*hazeColor;
+  fresnel+=lift*(1.-fresnel);
   #endif
   #ifdef WORLD_MIRROR
 ${stillFragmentGLSL}
