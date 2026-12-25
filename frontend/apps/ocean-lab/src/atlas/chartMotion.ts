@@ -67,7 +67,7 @@ export class Glide {
 }
 
 /** From the point of the goal's mark up to the middle of its disc. */
-const DISC_PX = 27;
+export const DISC_PX = 27;
 /** The disc and the drawn ship side by side. */
 const SHIP_PX = 34;
 
@@ -76,14 +76,14 @@ export interface MarkPlace {
   y: number;
   /** The mark stands aside of its place. */
   aside: boolean;
-  /** Which way its tip points, in degrees clockwise from straight down. */
-  turn: number;
+  /** The upper edge of the controls that would cover the place. */
+  foot: number;
 }
 
 /**
  * On a phone the chart's buttons and plates stand along its lower edge, and the sheet is so low that
- * the goal's mark can meet the ship. The mark stays above the first and beside the second, and its tip
- * points to the true place. It gives way little by little, so it never jumps under a moving chart.
+ * the goal's mark can meet the ship. The mark stays above the first and beside the second, and is
+ * tied to its true place (MarkTie.vue). It gives way little by little, so it never jumps under a moving chart.
  */
 export function goalPlace(
   at: { x: number; y: number },
@@ -99,6 +99,6 @@ export function goalPlace(
     x = ship.x + (x < ship.x ? -1 : 1) * Math.sqrt(SHIP_PX ** 2 - down ** 2);
     y = Math.min(at.y, lowest(x));
   }
-  const turn = (Math.atan2(x - at.x, at.y - y + DISC_PX) * 180) / Math.PI;
-  return { x, y, aside: x !== at.x || y !== at.y, turn };
+  const foot = h - (at.x < 285 || at.x > w - 130 ? 102 : 50);
+  return { x, y, aside: x !== at.x || y !== at.y, foot };
 }

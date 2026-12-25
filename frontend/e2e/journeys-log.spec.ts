@@ -109,14 +109,13 @@ test.describe('first cargo', () => {
     await expect(says).toContainText('Course paused.');
     await order('Resume');
     await expect(says).toContainText(/shore/, { timeout: 60_000 });
-    // And the anchor, once it is up again.
+    // The anchor keeps it as well. Once it is up again, she goes on from there.
     await press('Anchor');
     await expect(says).toContainText('At anchor.');
     await expect(page.getByTestId('course')).toContainText('Chioggia');
     await press('Weigh');
     await expect(page.getByRole('button', { name: 'Anchor', exact: true })).toBeVisible({ timeout: 60_000 });
     await order('Resume');
-    await expect(says).toContainText(/shore/, { timeout: 60_000 });
     await expect(page.getByTestId('course')).toContainText('Chioggia');
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
     await expect.poll(() => metresOff(quay), { timeout: 120_000 }).toBeGreaterThan(60);

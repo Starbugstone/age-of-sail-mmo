@@ -48,7 +48,7 @@ import { landmarks } from './town';
 import bank from '@shared/data/economy/bank.json';
 import { profile, commodities, soloInventory } from './markets';
 import { distance } from './geography';
-import { easedView, Glide, goalPlace } from './chartMotion';
+import { DISC_PX, easedView, Glide, goalPlace } from './chartMotion';
 import { cargoPlanKey } from './cargoPlan';
 import { sales, saleOf } from './chartSales';
 import type { Bearings } from './captainLog/logGuide';
@@ -591,7 +591,7 @@ const goalMark = computed(() => {
   if (at.x < 0 || at.y < 0 || at.x > w || at.y > h) return;
   const mark = props.compact
     ? goalPlace(at, props.ship && project(props.ship.pos), w, h)
-    : { ...at, aside: false, turn: 0 };
+    : { ...at, aside: false, foot: h };
   return { ...mark, at };
 });
 function showGoal() {
@@ -1252,12 +1252,14 @@ onBeforeUnmount(() => {
         :x="goalMark.at.x"
         :y="goalMark.at.y"
         :left="goalMark.x"
-        :top="goalMark.y - 27"
+        :top="goalMark.y - DISC_PX"
+        :foot="goalMark.foot"
       />
       <button
         v-if="goalMark && goal"
         class="goal-mark"
-        :style="{ left: goalMark.x + 'px', top: goalMark.y + 'px', '--turn': goalMark.turn + 'deg' }"
+        :class="{ aside: goalMark.aside }"
+        :style="{ left: goalMark.x + 'px', top: goalMark.y + 'px' }"
         :aria-label="'Goal · ' + goal.title + ' · ' + step!.place!.name"
         :title="goal.title + ' · ' + step!.text"
         @click="showGoal"
@@ -2151,15 +2153,15 @@ button.goal-mark {
     0 0 0 2px #fff4ce,
     0 3px 6px #40221288;
 }
-button.goal-mark::after {
+button.goal-mark:not(.aside)::after {
   content: '';
   position: absolute;
+  top: calc(100% + 3px);
   border: 5px solid transparent;
   border-top-color: #5f3d12;
-  transform: rotate(var(--turn)) translateY(26px);
 }
 .goal-tie {
-  --tie: var(--m-gold);
+  --tie: #5f3d12;
 }
 .directory,
 .details,
