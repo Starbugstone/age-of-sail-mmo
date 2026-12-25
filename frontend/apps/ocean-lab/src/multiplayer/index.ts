@@ -137,7 +137,9 @@ export interface MultiplayerInspection {
   readonly guestVoyageEnded: GuestVoyageEnd | null;
   readonly voyage: VoyageReport | null;
   readonly voyageActive: boolean;
+  /** Drawn around `origin`, which moves with this page's own ship. */
   readonly remotes: RemoteShipInspection[];
+  readonly origin: Vec2;
 }
 
 export interface MultiplayerSession {
@@ -359,9 +361,12 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     steer: () => relay.steer(),
     setVoyage(waypoints, sails) {
       client.setVoyage(waypoints, sails);
+      // It replaces the helm's order, also when it ends before the next frame.
+      relay.reset();
     },
     cancelVoyage() {
       client.cancelVoyage();
+      relay.reset();
     },
     get voyageActive() {
       return client.voyageActive;
@@ -399,6 +404,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
         voyage: client.voyage,
         voyageActive: client.voyageActive,
         remotes: fleet.inspect(),
+        origin: { x: host.origin?.x ?? 0, z: host.origin?.z ?? 0 },
       };
     },
     dispose() {
