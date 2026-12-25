@@ -25,7 +25,7 @@ const hunt = (row: unknown) =>
   record(row.window) &&
   text(row.window.name) &&
   [row.window.x, row.window.z, row.window.startsMs, row.window.endsMs, row.window.radiusM].every(finite) &&
-  amount(row.window.rewardSilver) &&
+  [row.window.rewardSilver, row.window.maxParticipants, row.window.rewardPerExtraSilver].every(amount) &&
   finite(row.limitSec) &&
   amount(row.reserve) &&
   (row.helm === undefined || amount(row.helm)) &&

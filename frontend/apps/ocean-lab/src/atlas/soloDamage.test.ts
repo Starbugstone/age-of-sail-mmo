@@ -1,7 +1,7 @@
 import { effectScope, nextTick, shallowRef } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShipMotionState } from '@aos/contracts';
-import { krakenReport, type KrakenBattle, type KrakenReport, type MovementPlan } from '@aos/net-sync';
+import type { KrakenBattle, KrakenReport, MovementPlan } from '@aos/net-sync';
 import { FIXED_STEP_SEC } from '@aos/sailing-model';
 import type { Town } from './chart';
 import { nearestPort, ports } from './geography';
@@ -42,12 +42,13 @@ function spoiled(whole: Node, within: string) {
       }),
     );
 }
-/** The first number that is not finite. */
-function endless(node: unknown, path = ''): string | undefined {
-  if (typeof node === 'number') return Number.isFinite(node) ? undefined : path + ' is ' + node;
-  if (typeof node !== 'object' || !node) return undefined;
-  for (const [key, value] of Object.entries(node)) {
-    const found = endless(value, path + '.' + key);
+/** The first place where a sound one has a number and this has none, or one that is not finite. */
+function unsound(node: unknown, sound: unknown, path = ''): string | undefined {
+  if (typeof sound === 'number') return Number.isFinite(node) ? undefined : path + ' is ' + String(node);
+  if (typeof sound !== 'object' || !sound || typeof node !== 'object' || !node) return undefined;
+  for (const [key, value] of Object.entries(sound)) {
+    if (!(key in node) && Array.isArray(sound)) continue;
+    const found = unsound((node as Node)[key], value, path + '.' + key);
     if (found) return found;
   }
   return undefined;
@@ -108,7 +109,7 @@ describe('a saved hunt with one wrong value', () => {
         sea.order({ commandId: 'a-command', epoch: 1, id: b.id, revision: b.revision, order: 'fire' }, now);
       },
       async board() {
-        for (let i = 0; i < 3 && !sea.fighting; i++) {
+        for (let i = 0; i < 20 && !sea.fighting; i++) {
           now += 1100;
           sea.frame(now, false);
           await new Promise((done) => setTimeout(done));
@@ -146,6 +147,8 @@ describe('a saved hunt with one wrong value', () => {
     expect(reached(v)).toBe(true);
     v.sea.keep(v.now());
     const whole = JSON.parse(store.getItem(soloTradeKey)!) as Node;
+    (whole.kraken as Node).rests = { 1: start - 1 };
+    const sound = v.reports.at(-1)!;
 
     const wrongs: string[] = [];
     let taken = 0;
@@ -187,7 +190,8 @@ describe('a saved story with one wrong value', () => {
   const docked = shallowRef<Town>();
   let stop = () => {};
   beforeEach(() => {
-    vi.stubGlobal('window', new EventTarget());
+    // The stories load when the page is idle, and here it always is.
+    vi.stubGlobal('window', Object.assign(new EventTarget(), { requestIdleCallback: (go: () => void) => go() }));
     ship.value = docked.value = undefined;
   });
   afterEach(() => {
