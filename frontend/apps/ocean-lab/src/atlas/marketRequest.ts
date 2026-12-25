@@ -123,7 +123,7 @@ export async function read<T>(path: string, order?: Outgoing, signal?: AbortSign
   }
 }
 async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<T> {
-  if (order && !(await berthKept())) throw Error('The mooring ended. ' + unconfirmed);
+  if (order && helm.moored && !(await berthKept())) throw Error('The mooring ended. ' + unconfirmed);
   const { status, ok, body } = await apiRequest(path, {
     method: order ? 'POST' : 'GET',
     body: order,
