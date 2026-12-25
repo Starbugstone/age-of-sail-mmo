@@ -45,7 +45,7 @@ Wardrobe v2 adds a `female` boolean. Earlier outfits retain their original figur
 
 ### The first captain
 
-A signed-in player whose account has no captain is sent from the game to `/account/captains?first=1` to commission one before sailing. If the game cannot read the captain list, or a client joins the sea without one, the server gives the account a first captain at the chart spawn (Venice) under the account's display name, as before this feature. Accounts that existed before the feature keep their captain as their first and default captain.
+A signed-in player whose account has no captain is sent from the game to `/account/captains?first=1` to commission one before sailing. If a client joins the sea without a captain, the server gives the account a first captain at the chart spawn (Venice) under the account's display name, as before this feature. Accounts that existed before the feature keep their captain as their first and default captain.
 
 ## Tabs
 
@@ -55,13 +55,15 @@ Each game tab sails one captain. The game picks it when the world loads, from, i
 2. the captain this tab sailed before a reload (`sessionStorage` key `aos.online.tabCaptain.v1`, which is per tab);
 3. the account's default captain.
 
-Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. On same-origin requests, [the fetch wrapper](../frontend/apps/ocean-lab/src/account/captainPin.ts) sends `X-Maestrale-Captain: ID` for movement (`/api/v1/movement/…`), quay markets (`/api/v1/markets/…`), market notes (`/api/v1/market-notes`), the fleet bank (`/api/v1/bank…`), wardrobe (`/api/v1/captain/look`), inventory (`/api/v1/captain/inventory`), outposts (`/api/v1/outposts…`), the log (`/api/v1/captain/log`), stories (`/api/v1/captain/story/…`) and chart pins (`/api/v1/captain/pins…`).
+Only ids in the account's captain list (`GET /api/v1/captains`) count; anything else falls through to the next choice. On same-origin requests, [the fetch wrapper](../frontend/apps/ocean-lab/src/account/captainPin.ts) sends `X-Maestrale-Captain: ID` for movement (`/api/v1/movement/…`), quay markets (`/api/v1/markets/…`), the market book (`/api/v1/market-book`), market notes (`/api/v1/market-notes`), the fleet bank (`/api/v1/bank…`), wardrobe (`/api/v1/captain/look`), inventory (`/api/v1/captain/inventory`), outposts (`/api/v1/outposts…`), the log (`/api/v1/captain/log`), stories (`/api/v1/captain/story/…`) and chart pins (`/api/v1/captain/pins…`).
 
 On the server, `App\Http\CaptainPin` reads the header. It only chooses among the signed-in account's own captains: the session still decides the account, and an id that is malformed or not the account's is refused with `409 captain_unknown` before any lock or write. Without the header, a request acts on the default captain, as clients from before this feature do. Each captain has their own movement row, epoch and lease, and their own intent rate-limit bucket (`captain:ID`), so two tabs sailing two captains do not interfere. Each sees the other captain's ship on the shared sea like any other player's.
 
 Two tabs that name the **same** captain behave as before: the newer join takes the helm and the older tab gets `superseded` ("Another tab took the helm of this ship … Reload this tab"). Reloading a tab keeps its captain.
 
-**Make default** changes only the default: tabs already open keep the captain they sail. A tab that names no captain (the captain list could not be read when it loaded) follows the default, so after the default changes its next sync or intent gets `not_joined`; its automatic re-join (`resumeEpoch`) is refused with `superseded` instead of starting the new default's ship, and a fresh start joins the new default. The previous captain's lease ends at its own expiry, as when a tab closes; a voyage they were on sails on.
+The game does not start while the captain list cannot be read: it shows **Harbour closed** and tries again, so every tab names its captain. A guest tab sends `X-Maestrale-Captain: guest`. When somebody signs in from another tab of that browser, the old guest tab is refused with 403 `guest_signed_in`, ends its guest voyage and cannot steer the captain who signed in.
+
+**Make default** changes only the default: tabs already open keep the captain they sail. A client that names no captain follows the default, so after the default changes its next sync or intent gets `not_joined`; its automatic re-join (`resumeEpoch`) is refused with `superseded` instead of starting the new default's ship, and a fresh start joins the new default. The previous captain's lease ends at its own expiry, as when a tab closes; a voyage they were on sails on.
 
 Changing the default is audited (`account.captain_switched`) and listed in the account's recent activity. Only a captain of the signed-in account can be made the default (another id is 404); the form carries a CSRF token.
 

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { changes, lateness, outlook, promised, undecided } from './outlook';
-import { encounterById, encounters, storyRules } from './storyData';
-import { emptyStory, type Done, type StoryState } from './storyRules';
+import { changes, decided, deeds, gift, lateness, outlook, promised, undecided } from './outlook';
+import { coastSets, encounterById, encounters, storyRules } from './storyData';
+import { coastSights, emptyStory, type Done, type StoryState } from './storyRules';
 import { shortOf } from './words';
 
 const HOUR = 3_600_000;
@@ -52,6 +52,20 @@ describe('what a page says before a choice', () => {
       done: [did('lamps-court', 'silent'), did('fever-quay', 'surgeon')],
     });
     expect(outlook(pick('fever-quay', 'land'), full).gets).not.toContain('Fleet standing +6, towards Merchants');
+  });
+  it('counts the choices of the other captains towards the same limit, before a choice and in the log', () => {
+    const state = at({ done: [did('fever-quay', 'land')] });
+    const others = [[NOW - HOUR, 14]] as const;
+    expect(outlook(pick('fever-quay', 'land'), emptyStory(), others).gets).toContain(
+      'Fleet standing +1, towards Merchants',
+    );
+    expect(deeds(state, others)[0]!.came).toContain('Fleet standing +1, ');
+    expect(deeds(state, [[NOW + HOUR, 14]])[0]!.came).toContain('Fleet standing +6, ');
+    const same = [...others, [state.done[0]![3], -6]] as const;
+    expect(deeds(state, same)[0]!.came, 'the same millisecond: fewer points first').toContain('Fleet standing +6, ');
+    // What came on top of the limit is not kept for later.
+    const above = [...others, [NOW - 1, 14]] as const;
+    expect(outlook(pick('swimmer', 'hide'), emptyStory(), above).gets).toEqual(['Fleet standing −4, towards Pirates']);
   });
   it('hides nothing: every end that does something shows it beforehand', () => {
     for (const e of encounters)
@@ -112,6 +126,22 @@ describe('deciding nothing', () => {
 });
 
 describe('what a page says after a choice', () => {
+  it('bars the others once one is made, and leaves that one open for its answer', () => {
+    const state = at({ done: [did('fever-quay', 'land')] });
+    const label = pick('fever-quay', 'land').label;
+    const said = (choice: string, now: StoryState, asked?: string) =>
+      decided('fever-quay', pick('fever-quay', choice), now, asked);
+    for (const [now, when] of [
+      [state, 'known to be made'],
+      [emptyStory(), 'answer and refresh both lost'],
+    ] as const) {
+      expect(said('surgeon', now, 'land'), when).toBe(`You already chose “${label}”.`);
+      expect(said('land', now, 'land'), when).toBe('');
+    }
+    expect(said('land', state), 'made in another tab').toContain('You already chose this.');
+    expect(said('surgeon', state, 'surgeon'), 'asked here, but another tab chose first').toContain(label);
+    expect(said('surgeon', emptyStory())).toBe('');
+  });
   it('lists each change and where to see it', () => {
     const land = pick('fever-quay', 'surgeon');
     const list = changes({ silverMinor: 0, standing: 8, goods: { grain: -40 } }, land, land.ends[0]!, sfax);
@@ -123,12 +153,21 @@ describe('what a page says after a choice', () => {
     ]);
     for (const { where } of list) expect(where).not.toBe('');
   });
+  it('names the ornament of a choice, also when the page knew the choice before its answer', () => {
+    const made = at({ done: [did('buoy-pilot', 'lantern')] });
+    expect(gift('buoy-pilot', emptyStory(), made)).toBe('lantern-green');
+    expect(gift('buoy-pilot', made, made)).toBe('lantern-green');
+    expect(gift('swimmer', made, made)).toBeUndefined();
+    const [coast, sights] = Object.entries(coastSights)[0]!;
+    const seen = at({ finds: Object.fromEntries(sights.map((sight) => [sight, NOW])) });
+    expect(gift(sights[0]!, seen, seen), 'the last sight of a coast').toBe(coastSets[coast]!.ornament);
+  });
   it('explains a standing that did not move, and is empty when nothing changed', () => {
     const land = pick('fever-quay', 'land');
     const list = changes({ silverMinor: 0, standing: 0, goods: { grain: -40 } }, land, land.ends[0]!, sfax);
     expect(list[1]).toEqual({
       what: 'Fleet standing unchanged',
-      where: `All stories together move it by ${storyRules.standingCap} at most, and you are there.`,
+      where: `It stays between −100 and 100, and all stories together move it by ${storyRules.standingCap} at most.`,
     });
     const leave = pick('wreck-shallows', 'pass');
     expect(changes({ silverMinor: 0, standing: 0, goods: {} }, leave, leave.ends[0]!, sfax)).toEqual([]);

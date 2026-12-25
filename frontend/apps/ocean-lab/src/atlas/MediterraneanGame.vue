@@ -347,7 +347,7 @@ const stories = useStories({
   docked,
   busy: () => combatHud.value || !!demand.value || docking.value,
   water: (x, z, roomM) => !!game?.clearWater(x, z, roomM),
-  refetch: () => void captainLog.fetchLog(),
+  refetch: () => captainLog.fetchLog(),
   cargo,
   standing: (value) => reputation.sync(value),
 });

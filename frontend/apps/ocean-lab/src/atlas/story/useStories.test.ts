@@ -97,6 +97,11 @@ describe('the server’s stories', () => {
     expect(applyStory(next, page(5, { base: 4 }))).toBe(next);
     expect(applyStory(next, { version: 5 })).toBe(next);
   });
+  it('keep what the other captains did until an answer says it anew', () => {
+    const known = applyStory(undefined, page(4, { others: [[noon, 6]] }))!;
+    expect(applyStory(known, page(5, { base: 4 }))!.others).toEqual([[noon, 6]]);
+    expect(applyStory(known, { version: 4, others: [[noon, 14]] })).toEqual({ ...known, others: [[noon, 14]] });
+  });
   it('are read again when one went missing', () => {
     const known = applyStory(undefined, page(4))!;
     expect(applyStory(known, page(7, { base: 6 }))).toBeNull();
@@ -104,12 +109,31 @@ describe('the server’s stories', () => {
     expect(applyStory(known, { version: 9 })).toBeNull();
     expect(applyStory(known, page(9))!.version).toBe(9);
   });
+  it('stay as they are when an answer from before the last choice comes late', () => {
+    const known = applyStory(undefined, page(4, { others: [[noon, 6]] }))!;
+    expect(applyStory(known, { version: 3, others: [] }), 'nothing new').toBe(known);
+    expect(applyStory(known, page(3)), 'the whole story').toBe(known);
+    expect(applyStory(known, page(3, { base: 2 })), 'one change').toBe(known);
+  });
+  it('take what the other captains did from an answer that is late for this one', () => {
+    const known = applyStory(undefined, page(5, { others: [[noon, 6]] }))!;
+    const more = [
+      [noon, 6],
+      [noon + 1, 8],
+    ] as const;
+    expect(applyStory(known, page(4, { others: more }))).toEqual({ ...known, others: more });
+    for (const version of [4, 5, 6])
+      expect(
+        applyStory({ ...known, others: more }, page(version, { others: [[noon + 1, 8]] }))!.others,
+        'older, at version ' + version,
+      ).toBe(more);
+  });
 });
 
 describe('useStories', () => {
   const ship = shallowRef<Reading>();
   const docked = shallowRef<Town>();
-  const refetch = vi.fn();
+  const refetch = vi.fn<() => Promise<boolean>>();
   const standing = vi.fn();
   let stop = () => {};
   const mount = (online: boolean, store = memoryStore()) => {
@@ -139,7 +163,7 @@ describe('useStories', () => {
     vi.stubGlobal('window', new EventTarget());
     vi.stubGlobal('fetch', fetched);
     fetched.mockReset();
-    refetch.mockReset();
+    refetch.mockReset().mockResolvedValue(true);
     ship.value = docked.value = undefined;
   });
   afterEach(() => {
@@ -241,6 +265,7 @@ describe('useStories', () => {
 
     fetched.mockRejectedValueOnce(new Error('offline'));
     await expect(book.choose('swimmer', 'haul')).rejects.toThrow();
+    expect(book.version(), 'it may be settled, so the log asks for the stories again').toBe(-1);
     fetched.mockResolvedValueOnce(
       Response.json({
         receipt: { encounter: 'swimmer', choice: 'haul', end: 0, silverMinor: -50, change: 1, 'good:grain': -2 },
@@ -253,8 +278,51 @@ describe('useStories', () => {
     );
     expect(first!.commandId).toBe(second!.commandId);
     expect(book.state.value!.done).toHaveLength(1);
+    expect(book.version()).toBe(2);
     passNews({ story: { version: 9, base: 8, done: [], finds: {} } });
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(book.version()).toBe(-1);
+    expect(await book.renew()).toBe(true);
+    expect(refetch, 'a story opened reads what the other captains chose').toHaveBeenCalledTimes(2);
+    refetch.mockResolvedValueOnce(false);
+    expect(await book.renew(), 'the preview is not up to date').toBe(false);
+  });
+
+  it('repeats an order as it was after a rejoin, and gives it anew only when it never arrived', async () => {
+    const book = mount(true);
+    await at(reading(barcelona));
+    const receipt = { encounter: 'swimmer', choice: 'haul', end: 0, silverMinor: 0, change: 1 };
+    const gone = () => Response.json({ error: { code: 'superseded', message: 'Another tab.' } }, { status: 409 });
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    await expect(book.choose('swimmer', 'haul')).rejects.toThrow();
+    expect(book.unanswered('swimmer')).toBe('haul');
+    await at(reading(barcelona, { epoch: 8 }));
+    fetched.mockResolvedValueOnce(gone()).mockResolvedValueOnce(Response.json({ receipt }));
+    expect(await book.choose('swimmer', 'haul')).toMatchObject({ standing: 1 });
+    const sent = fetched.mock.calls.map(
+      ([, init]) => JSON.parse((init as RequestInit).body as string) as { commandId: string; epoch: number },
+    );
+    expect(book.unanswered('swimmer')).toBeUndefined();
+    expect(sent.map((o) => o.epoch)).toEqual([7, 7, 8]);
+    expect(sent[1]).toEqual(sent[0]);
+    expect(sent[2]!.commandId).not.toBe(sent[0]!.commandId);
+
+    // Another tab holds the ship: that is said, not tried again.
+    fetched.mockReset().mockResolvedValueOnce(gone());
+    await expect(book.choose('swimmer', 'haul')).rejects.toThrow('Another tab.');
+    expect(fetched).toHaveBeenCalledTimes(1);
+  });
+  it('still misses the newest change when one in between comes late', () => {
+    const book = mount(true);
+    const news = (version: number, base?: number) =>
+      passNews({ story: { version, ...(base !== undefined && { base }), done: [], finds: {} } });
+    news(1);
+    news(3, 2);
+    expect(book.version()).toBe(-1);
+    news(2, 1);
+    expect(book.version(), 'version 3 is still missing').toBe(-1);
+    news(3);
+    expect(book.version()).toBe(3);
+    expect(refetch).toHaveBeenCalledTimes(1);
   });
 });

@@ -241,7 +241,7 @@ describe('a saved story with one wrong value', () => {
             docked,
             busy: () => false,
             water: () => true,
-            refetch: () => {},
+            refetch: () => Promise.resolve(true),
             cargo: () => {},
             standing: () => {},
           }),

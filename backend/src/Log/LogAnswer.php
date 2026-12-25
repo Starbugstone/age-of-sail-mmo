@@ -15,8 +15,11 @@ use Symfony\Component\HttpKernel\Event\ResponseEvent;
  * Adds `log`, `story`, `company` and `crisis` to the answer of the action that changed the captain's log,
  * stories or officers or the state of a town in trouble, so the page never has to ask for them
  * (docs/api.md#captains-log, docs/api.md#stories, docs/api.md#town-crises).
+ *
+ * It runs before AnswerTag, whose digest must cover the finished answer: news added after it would
+ * be lost behind a 304.
  */
-#[AsEventListener]
+#[AsEventListener(priority: 10)]
 final class LogAnswer
 {
     public function __construct(private readonly Logbook $log, private readonly StoryStore $stories, private readonly CompanyNews $company, private readonly CrisisNews $crisis)

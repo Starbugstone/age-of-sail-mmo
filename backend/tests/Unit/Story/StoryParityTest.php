@@ -98,4 +98,17 @@ final class StoryParityTest extends TestCase
             }
         }
     }
+
+    public function testTwoCaptainsCountChoicesOfOneMillisecondAlike(): void
+    {
+        $rules = self::rules();
+        $one = new StoryState(done: [['fever-quay', 'land', 0, 3, 'gn-2467454']]);
+        $other = new StoryState(done: [
+            ['fever-quay', 'land', 0, 1, 'gn-2467454'],
+            ['lamps-court', 'silent', 0, 2, 'gn-3164603'],
+            ['house-again', 'list', 0, 3, 'gn-3164603'],
+        ]);
+        self::assertSame(14, $rules->standing($one, $other));
+        self::assertSame(14, $rules->standing($other, $one));
+    }
 }
