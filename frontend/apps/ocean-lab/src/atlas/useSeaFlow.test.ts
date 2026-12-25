@@ -387,6 +387,85 @@ describe('carrying on from one tap', () => {
       });
     });
 
+    it('forgets a dropped course once the one that replaced it was taken up after a reload', async () => {
+      sails(a, far);
+      sails(a, theirs);
+      expect(a.lost?.stops).toEqual(far);
+      const c = new CourseMemory(store);
+      sails(c, []);
+      expect(c.lost?.stops).toEqual(theirs);
+      sails(c, theirs);
+      sails(c, [], 0, { message: 'At destination' });
+      expect(await reloaded()).toEqual([]);
+    });
+
+    it('forgets an offer passed over for another course, also when that is under way at a reload', async () => {
+      sails(a, far);
+      const c = new CourseMemory(store);
+      sails(c, []);
+      sails(c, theirs);
+      const d = new CourseMemory(store);
+      sails(d, []);
+      sails(d, theirs);
+      sails(d, [], 0, { message: 'At destination' });
+      expect(await reloaded()).toEqual([]);
+    });
+
+    it('keeps a dropped course again when the tap that replaced it is cancelled', async () => {
+      const tap = [{ x: 300, z: 0 }];
+      for (const c of [a, new CourseMemory(store)]) {
+        // The second page has it from the store.
+        if (c === a) sails(c, far);
+        sails(c, []);
+        sails(c, tap);
+        expect(await reloaded()).toEqual(tap);
+        sails(c, []);
+        expect(await reloaded()).toEqual(far);
+      }
+    });
+
+    it('leaves nothing of a course taken up from a tab that was closed later', async () => {
+      const route = [{ x: 0, z: 4000 }, ...far];
+      sails(a, route);
+      sails(b, []);
+      sails(a, route, 300);
+      // The marks are plotted one by one.
+      sails(b, route.slice(0, 1), 300);
+      sails(b, route, 300);
+      expect(b.lost).toBeUndefined();
+      sails(b, [], 300, { message: 'At destination' });
+      expect(await reloaded(300)).toEqual([]);
+    });
+
+    it('offers what the other tab still has to sail, and nothing once that has ended', () => {
+      const route = [{ x: 0, z: 4000 }, ...far];
+      for (const end of [{ message: 'At destination' }, { legs: theirs, picks: theirs, target: theirs[0]! }]) {
+        sails(a, route);
+        const c = new CourseMemory(store);
+        sails(c, []);
+        expect(c.lost?.stops).toEqual(route);
+        sails(a, far, 0, { picks: route });
+        sails(c, []);
+        expect(c.lost?.stops).toEqual(far);
+        sails(a, [], 0, end);
+        sails(c, []);
+        expect(c.lost).toBeUndefined();
+      }
+    });
+
+    it('keeps an order given after the one it read had ended, when the clock went back', async () => {
+      now = 1_000_000;
+      sails(b, theirs);
+      now = 0;
+      sails(a, far);
+      const c = new CourseMemory(store);
+      sails(c, []);
+      sails(a, [], 0, { message: 'At destination' });
+      const mine = [{ x: -9000, z: 0 }];
+      sails(c, mine);
+      expect(await reloaded()).toEqual(mine);
+    });
+
     it('does not bring back a dropped course after a new start', async () => {
       sails(a, far);
       sails(a, []);

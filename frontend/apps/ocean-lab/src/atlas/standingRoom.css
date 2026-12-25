@@ -192,8 +192,11 @@
   .sailing.compact:has(.signals [aria-label='Pirate toll']) .quick-actions {
     visibility: hidden;
   }
-  .sailing.compact .signals:has([aria-label='Pirate toll']) {
-    max-height: calc(100% - var(--under-orders) - 8px);
+}
+@media (orientation: landscape) and (min-width: 730px) {
+  /* One or two of them stand in a row beside the plate, and the toll below it. */
+  .sailing.compact .helm-stack .quick-actions:not(:has(:nth-child(3))) {
+    visibility: visible;
   }
 }
 @media (orientation: landscape) and (min-width: 540px) {

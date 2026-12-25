@@ -155,7 +155,7 @@ test.describe('first cargo', () => {
 test.describe('a phone held sideways', () => {
   test.use({ viewport: { width: 740, height: 360 }, hasTouch: true });
 
-  test('the goal and a hail stand below every row of orders', async ({ page }) => {
+  test('the goal, a hail and a toll each have their room beside the orders', async ({ page }) => {
     test.setTimeout(4 * 60_000);
     // Off the quay of Venice, with room to row clear.
     const pos = { x: -233216, z: 827459 };
@@ -169,25 +169,87 @@ test.describe('a phone held sideways', () => {
     await lies(pos);
     const orders = page.locator('.quick-action');
     const goal = page.getByTestId('quest-tracker');
-    /** The orders whose box meets the goal's or the place of a hail, and the hail when that meets the goal. */
+    /**
+     * What lies over something else. No ship hails here and no pirate asks for a toll, so both are put up
+     * in the game's own place to be measured, and taken down again.
+     */
     const over = () =>
-      goal.evaluate((el) => {
-        const { left, right, top, bottom } = el.getBoundingClientRect();
-        const hail = document.querySelector('.signals')!.getBoundingClientRect();
-        const orders = [...document.querySelectorAll('.quick-action')]
-          .filter((order) => {
-            const box = order.getBoundingClientRect();
-            return (
-              box.bottom > hail.top || (box.left < right && box.right > left && box.top < bottom && box.bottom > top)
-            );
-          })
-          .map((order) => order.textContent.trim());
-        return hail.right > left ? [...orders, 'A hail'] : orders;
+      page.evaluate(() => {
+        const signals = document.querySelector('.signals')!;
+        const slot = document.querySelector('#quest-slot')!;
+        const scoped = signals.getAttributeNames().find((name) => name.startsWith('data-v-'))!;
+        const put = (tag: string, text: string, into: Element = signals) => {
+          const el = document.createElement(tag);
+          el.setAttribute(scoped, '');
+          el.textContent = text;
+          into.append(el);
+          return el;
+        };
+        const meet = (one: Element, other: Element) => {
+          const [a, b] = [one.getBoundingClientRect(), other.getBoundingClientRect()];
+          return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        };
+        /** Nothing hides it at its corners or in the middle. */
+        const whole = (el: Element) => {
+          const { left, top, width, height } = el.getBoundingClientRect();
+          return [0.1, 0.5, 0.9].every((x) =>
+            [0.1, 0.5, 0.9].every((y) => el.contains(document.elementFromPoint(left + width * x, top + height * y))),
+          );
+        };
+        const seen = (selector: string) =>
+          [...document.querySelectorAll(selector)].filter((el) => getComputedStyle(el).visibility === 'visible');
+        const found: string[] = [];
+        const check = (one: Element, other: Element | undefined, what: string) => {
+          if (other && meet(one, other)) found.push(`${one.textContent.trim() || one.ariaLabel} / ${what}`);
+        };
+        const putHail = () => {
+          const hail = put('button', 'Santa Maria is hailing you');
+          hail.className = 'plaque hail';
+          return hail;
+        };
+
+        const goal = document.querySelector('[data-testid=quest-tracker]')!;
+        const hail = putHail();
+        check(hail, goal, 'goal');
+        for (const order of seen('.quick-action')) {
+          check(order, goal, 'goal');
+          check(order, hail, 'hail');
+        }
+        hail.remove();
+
+        // The game takes the goal away while a pirate waits for an answer.
+        const kept = [...slot.childNodes];
+        slot.replaceChildren();
+        const toll = put('section', '');
+        toll.className = 'plaque hail toll';
+        toll.ariaLabel = 'Pirate toll';
+        put('strong', 'The Black Gull demands 124.50 silver', toll);
+        put('p', '43 s to pay or sail on. Refuse and they may give chase. Hull damage lasts until repaired.', toll);
+        const answers = [put('button', 'Pay toll', toll), put('button', 'Refuse toll', toll)];
+        for (const also of ['toll', 'toll and hail']) {
+          const beside = also === 'toll' ? undefined : putHail();
+          for (const answer of answers) if (!whole(answer)) found.push(`${answer.textContent} hidden, ${also}`);
+          for (const button of seen('.quick-action, .helm button')) check(button, signals, also);
+          beside?.remove();
+        }
+        toll.remove();
+        slot.replaceChildren(...kept);
+        return found;
       });
     const clearAtEveryWidth = async () => {
-      for (const width of [740, 700, 640, 892, 568]) {
-        await page.setViewportSize({ width, height: 360 });
-        await expect.poll(over, { message: `orders over the goal or a hail, ${width} px wide` }).toEqual([]);
+      for (const [width, height] of [
+        [740, 360],
+        [700, 360],
+        [640, 320],
+        [892, 360],
+        [568, 320],
+      ] as const) {
+        await page.setViewportSize({ width, height });
+        // Every size is looked at, also after one that fails.
+        await expect
+          .configure({ soft: true })
+          .poll(over, { message: `one over the other at ${width}x${height}`, timeout: 3000 })
+          .toEqual([]);
       }
     };
     await page.goto('/?quality=low');
@@ -207,11 +269,12 @@ test.describe('a phone held sideways', () => {
     await expect(goal).toBeVisible();
     await clearAtEveryWidth();
 
-    // In open water there are none, and a hail still leaves the goal alone.
+    // In open water, with no story due for now, there is nothing up there, and a hail still leaves the goal alone.
     await lies({ x: -200000, z: 800000 });
+    await save('maestrale.captain.story.v1', { seed: 1, state: { seaAt: Date.now() + 86_400_000 } });
     await page.reload();
     await expect(goal).toBeVisible({ timeout: 90_000 });
-    await expect(orders).toHaveCount(0);
+    await expect(page.getByTestId('quick-actions')).toHaveCount(0);
     await clearAtEveryWidth();
   });
 });
