@@ -234,6 +234,8 @@ interface Callbacks {
   hidden(): boolean;
   fail(message: string): void;
   joinStatus(status: 'retrying' | 'catching_up' | null): void;
+  /** Whether the shared sea answers now. */
+  seaLive?(live: boolean): void;
   /** "Names over ships" on the shared sea, or 'off' while the HUD is hidden. */
   nameplates(): NameplateFilter;
   /** A few words under the name of a fort, light or monastery, such as "short of grain". */
@@ -643,6 +645,8 @@ export async function sail(
     planner = new TackPlanner(bestUpwindAngle(hull));
   let ready = false,
     live = !online,
+    /** Out of touch after joining: orders wait in the session until the server answers. */
+    reconnecting = false,
     joined = !online,
     source = 'fallback',
     stale = false,
@@ -769,6 +773,8 @@ export async function sail(
     handover();
     helm.sails = 'furled';
     sim.setRowing(false);
+    // At once: a join that answers before the next frame would set the voyage's sails again.
+    session?.steer();
     notify('Course paused.');
   }
   function automatic() {
@@ -790,6 +796,7 @@ export async function sail(
     manual();
     if (value !== helm.sails) audio.handle('canvas', value === 'furled' ? 0.7 : 1);
     helm.sails = value;
+    session?.steer();
     answer();
   }
   function row() {
@@ -797,7 +804,12 @@ export async function sail(
     if (anchored()) return notify('Weigh anchor to row.');
     manual();
     sim.setRowing(!sweepsOrdered(sim.authoritative().rowing));
+    session?.steer();
     answer();
+  }
+  /** A hand on the rudder takes the ship from her course. She cannot turn while reconnecting, so the course stays. */
+  function turn() {
+    if (live) cancel();
   }
   /** Take the way off her: sails furled, oars in, no pilot. */
   function stop() {
@@ -805,6 +817,7 @@ export async function sail(
     helm.sails = 'furled';
     helm.buttonRudder = 0;
     sim.setRowing(false);
+    session?.steer();
   }
   const recentre = () => rig.recentre(sim.current().headingRad);
   let held = false,
@@ -1088,9 +1101,9 @@ export async function sail(
       if (action === 'recentre') recentre();
     },
     // A window over the sea keeps the keys: Escape closes it and never drops the course.
-    () => live && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
+    () => (live || reconnecting) && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
     sails,
-    cancel,
+    turn,
   );
   helm.sails = setup?.sails ?? 'furled';
   const feel = new HelmFeel();
@@ -1216,6 +1229,8 @@ export async function sail(
         },
         onState(state) {
           live = state === 'live';
+          reconnecting = joined && state === 'reconnecting';
+          ui.seaLive?.(live);
           if (state === 'catching_up') joined = false;
           ui.joinStatus(
             state === 'catching_up' ? 'catching_up' : !joined && state === 'reconnecting' ? 'retrying' : null,
@@ -2109,7 +2124,7 @@ export async function sail(
     leaveForSignOut: session?.leaveForSignOut,
     trim: (amount: number) => sails(adjacentSailPlan(helm.sails, amount)),
     steer(value: number) {
-      if (value) cancel();
+      if (value) turn();
       helm.buttonRudder = value;
     },
     dispose() {
