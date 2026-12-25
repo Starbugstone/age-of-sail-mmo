@@ -303,7 +303,9 @@ describe('wildlife system', () => {
       engine?.dispose();
       return poses;
     };
-    const [walking, later] = posesOf('walk', [3, 3.2]);
+    // A scene each, so the legs must follow the clock and not count frames.
+    const [walking] = posesOf('walk', [3]);
+    const [later] = posesOf('walk', [3.2]);
     expect(walking).toMatchObject({ stride: 1, graze: 0 });
     expect(posesOf('rest', [3])[0]).toMatchObject({ stride: 0, graze: 0 });
     // The legs keep time with the clock at a walk.
