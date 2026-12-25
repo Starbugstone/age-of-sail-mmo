@@ -54,16 +54,23 @@ test.describe('first cargo', () => {
     await page.goto('/?quality=low');
     const press = (name: string | RegExp) =>
       page.getByRole('button', { name, exact: true }).first().dispatchEvent('click', undefined, { timeout: 90_000 });
-    // Docking lays her alongside, too close to the quay for the pilot to turn her in this wind.
-    await press(/^Dock at Venice/);
-    await press(/^Board ship/);
-    await expect(page.getByRole('button', { name: 'Undock', exact: true })).toBeVisible({ timeout: 60_000 });
     const inspect = () =>
       page.evaluate(() => {
         type Lab = { __maestrale: { inspect(): { pos: { x: number; z: number }; legs: unknown[] } } };
         return (window as unknown as Lab).__maestrale.inspect();
       });
-    const quay = (await inspect()).pos;
+    const metresOff = async (from: { x: number; z: number }) => {
+      const { pos } = await inspect();
+      return Math.hypot(pos.x - from.x, pos.z - from.z);
+    };
+    // A first captain raises sail, runs straight up to Venice and lies right against the quay.
+    const quay = { x: -233225, z: 827466 };
+    await press('Raise sail');
+    await expect.poll(() => metresOff(quay), { timeout: 150_000, intervals: [250] }).toBeLessThan(40);
+    await press('Stop and dock');
+    await press(/^Board ship/);
+    await expect(page.getByRole('button', { name: 'Undock', exact: true })).toBeVisible({ timeout: 60_000 });
+    expect(await metresOff(quay)).toBeLessThan(8);
     await press('Market');
     const market = page.getByRole('region', { name: 'Local market' });
     const salt = market.getByTestId('market-salt');
@@ -82,19 +89,11 @@ test.describe('first cargo', () => {
       .getByTestId('captain-log')
       .getByRole('button', { name: /^Set course/ })
       .click();
-    // The course casts her off. In this wind the pilot cannot turn her at the quay, so she is rowed clear first.
+    // The course casts her off. The pilot cannot turn her against the quay, so she is rowed clear first.
     const bound = page.getByTestId('bound-for');
     await expect(page.getByTestId('pilot-says')).toContainText(/shore/, { timeout: 60_000 });
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
-    await expect
-      .poll(
-        async () => {
-          const { pos } = await inspect();
-          return Math.hypot(pos.x - quay.x, pos.z - quay.z);
-        },
-        { timeout: 120_000 },
-      )
-      .toBeGreaterThan(60);
+    await expect.poll(() => metresOff(quay), { timeout: 120_000 }).toBeGreaterThan(60);
     expect((await inspect()).legs.length).toBeGreaterThan(0);
 
     await page.reload();
