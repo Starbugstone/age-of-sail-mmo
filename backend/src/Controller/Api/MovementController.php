@@ -92,10 +92,10 @@ final class MovementController
         return $this->act($user, $request, function (Actor $actor) use ($body, $signals, $factions, $tolls, $orders): array|string {
             $reply = $this->movement->sync($actor, $body->epoch, $body->town, $contacts, $settlement, $body->look);
             $duelling = in_array($reply['duel']['phase'] ?? '', ['countdown', 'fighting'], true);
+            if (null !== $settlement && !$duelling) {
+                $orders->settle($settlement);
+            }
             if (null !== $actor->userId && !isset($reply['kraken']['pollMs']) && !$duelling) {
-                if (null !== $settlement) {
-                    $orders->settle($settlement);
-                }
                 $reply['standing'] = $signals->standing($actor->userId);
                 if (null !== $actor->captainId && $factions->hostile('Pirates', $reply['standing']['reputation'])) {
                     $reply['toll'] = $tolls->poll($actor->userId, $actor->captainId, $body->epoch, $contacts, $reply['serverTimeMs']);

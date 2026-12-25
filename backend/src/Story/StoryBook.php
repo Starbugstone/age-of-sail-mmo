@@ -46,6 +46,7 @@ final class StoryBook
             $row = $this->store->find($captainId) ?? throw new \LogicException('The stories were just opened.');
         }
         $this->store->tell($row, $version);
+        $this->store->tellOthers($this->rules->moves(...$this->store->others($captainId)));
     }
 
     /**
@@ -74,11 +75,14 @@ final class StoryBook
             [$ship, $pose, $at] = $this->pilot->storyPosition($captainId, $order['epoch']) ?? throw StoryRefusal::of('story_busy');
             $state = $this->market->commission($this->captains->loadLocked($captain, $captain['name'] ?? ''), $at);
             $row = $this->row($captainId);
+            $others = null === $standing ? [] : $this->store->others($captainId);
+            $before = $this->rules->standing($row['state'], ...$others);
             $told = $this->rules->choose($row['state'], $row['seed'], $this->offers->situation($ship, $pose, (int) $at->format('Uv')),
                 ['silverMinor' => $state->purseMinor, 'hold' => $state->hold, 'officers' => array_values(array_filter($state->company->crew, static fn (string $id): bool => Officers::aboard($state->company, $id)))], $order['encounter'], $order['choice']);
             $change = 0;
             if (null !== $standing) {
-                $reputation = max(-100, min(100, $standing['reputation'] + $told['standing']));
+                $moved = $this->rules->standing($row['state'], ...$others) - $before;
+                $reputation = max(-100, min(100, $standing['reputation'] + $moved));
                 $change = $reputation - $standing['reputation'];
                 if (0 !== $change) {
                     $this->captains->connection()->update('fleet_standing', ['reputation' => $reputation, 'signal_sequence' => $standing['sequence'] + 1], ['user_id' => $userId]);
@@ -95,6 +99,7 @@ final class StoryBook
             $effects = new Effects(purseDeltaMinor: $told['silverMinor'], cargoDeltas: $goods ? ['hold' => $goods] : [], receipt: $receipt, ledger: $ledger);
             $answer = $this->market->settleStory($state, $effects, $key, $at, StoryRules::mostGoods($choice));
             $this->store->save($captainId, $row, done: 1);
+            $this->store->tellOthers($this->rules->moves(...$others));
 
             return $answer;
         });

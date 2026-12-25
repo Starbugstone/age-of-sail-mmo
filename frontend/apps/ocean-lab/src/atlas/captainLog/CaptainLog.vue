@@ -256,7 +256,13 @@ onMounted(() => dialog.value?.showModal());
 
           <template v-else-if="tab === 'Stories' || tab === 'Ship'">
             <p v-if="!tale" class="note" role="status">Finding the page…</p>
-            <StoryPages v-else-if="tab === 'Stories'" :state="tale" :ship="ship" @course="sail" />
+            <StoryPages
+              v-else-if="tab === 'Stories'"
+              :state="tale"
+              :others="stories.others.value"
+              :ship="ship"
+              @course="sail"
+            />
             <ShipPage v-else :state="tale" :stories="stories" :online="online" />
           </template>
           <template v-else-if="tab === 'Discoveries'">

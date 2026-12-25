@@ -110,7 +110,7 @@ final class MetNorwayProvider implements WeatherProvider
      */
     public function cached(array $regions, int $nowMs): array
     {
-        $entries = $this->cache->load(self::NAME, array_map(self::keyFor(...), $regions));
+        $entries = $this->cache->load(self::NAME, array_map(static fn (WeatherRegion $region): string => self::keyFor($region), $regions));
         $out = [];
         foreach ($regions as $region) {
             $entry = $entries[self::keyFor($region)] ?? null;
@@ -140,7 +140,7 @@ final class MetNorwayProvider implements WeatherProvider
             throw new WeatherFetchIncomplete([], [self::NO_AGENT], true);
         }
 
-        $keys = array_values(array_unique(array_map(self::keyFor(...), $regions)));
+        $keys = array_values(array_unique(array_map(static fn (WeatherRegion $region): string => self::keyFor($region), $regions)));
         $cached = $this->cache->load(self::NAME, $keys);
         $nowMs = $this->nowMs();
         /** @var array<string, string> $bodies usable forecast per key */

@@ -1,14 +1,21 @@
-import type { KrakenBattle, KrakenOrder, KrakenReceipt, KrakenReport, MovementPlan } from '@aos/net-sync';
+import {
+  krakenReport,
+  type KrakenBattle,
+  type KrakenOrder,
+  type KrakenReceipt,
+  type KrakenReport,
+  type MovementPlan,
+} from '@aos/net-sync';
 import { wrapAngle, type ShipMotionState } from '@aos/contracts';
 import { VOYAGE_SCALE } from '@aos/sailing-model';
 import tuning from '@shared/data/pve/kraken.json';
 import rules from '@shared/data/pve/kraken-online.json';
 import { pairs } from '../armament';
-import { Battle, type Hunt } from '../kraken/battle';
+import { Battle, readable, type Hunt } from '../kraken/battle';
 import { breachDraw } from '../kraken/schedule';
 import { OrderRefused } from '../marketRequest';
 import type { SoloStore } from '../soloStore';
-import { ammunition, beginHunt, keepHunt, settleHunt, type SavedHunt } from './save';
+import { ammunition, keepHunt, settleHunt, takeHunt, type KrakenSave, type SavedHunt } from './save';
 
 const { choreography } = tuning;
 /** The pilot's guess ahead: the helm warns of a blow at most this long before it lands. */
@@ -24,6 +31,8 @@ export class SoloHunt {
   /** The last change written to the save. */
   private kept = 0;
   private settled = false;
+  /** Another tab has taken this hunt up, or finished it. */
+  lost = false;
   private wonMinor = 0;
   /** When the fight began on the UTC clock. A pause under a window moves it on. */
   private epochMs = -Infinity;
@@ -53,18 +62,28 @@ export class SoloHunt {
     now: number,
   ) {
     const limitSec = Math.min(rules.maxFightMs, at.window.endsMs - now) / 1000;
-    const saved = { ...at, limitSec, reserve: 0 } as SavedHunt;
-    const hunt = new SoloHunt(store, saved, refits, ship, false);
-    beginHunt(store, hunt.state());
-    return hunt;
+    return new SoloHunt(store, { ...at, limitSec, reserve: 0 } as SavedHunt, refits, ship, false);
   }
-  static resume(store: SoloStore, saved: SavedHunt, refits: readonly string[], ship: ShipMotionState) {
-    const hunt = new SoloHunt(store, saved, refits, ship, true);
-    const { hull, strength } = hunt.battle.snapshot();
-    const sound = (value: number, most: number) => value > 0 && value <= most;
-    if (!sound(hull, tuning.ship.hull) || !sound(strength, tuning.strength) || !(hunt.battle.time >= 0))
-      throw Error('Could not read the saved hunt.');
-    return hunt;
+  /** Undefined when the saved hunt cannot be read, or the helm would refuse what it reports. */
+  static resume(store: SoloStore, saved: SavedHunt, refits: readonly string[], ship: ShipMotionState, now: number) {
+    try {
+      if (!readable(saved.battle)) return undefined;
+      // The chart shows what a win pays, whatever the save says of it.
+      const window = { ...saved.window, rewardSilver: rules.rewardSilver };
+      const hunt = new SoloHunt(store, { ...saved, window }, refits, ship, true);
+      const { hull, strength } = hunt.battle.snapshot();
+      const sound = (value: number, most: number) => value > 0 && value <= most;
+      if (sound(hull, tuning.ship.hull) && sound(strength, tuning.strength) && krakenReport(hunt.report(now)))
+        return hunt;
+    } catch {
+      /* Written by another release, or damaged. */
+    }
+  }
+
+  /** Before the first step. Throws when the save cannot be written, or is no longer what the tab went by. */
+  take(seen: KrakenSave) {
+    this.saved = { ...this.saved, helm: crypto.getRandomValues(new Uint32Array(1))[0]! };
+    takeHunt(this.store, this.state(), seen);
   }
 
   get id() {
@@ -73,9 +92,9 @@ export class SoloHunt {
   get kraken() {
     return this.saved.kraken;
   }
-  /** Decided, paid and written down. */
+  /** Decided, paid and written down, or gone to another tab. */
   get over() {
-    return this.settled;
+    return this.settled || this.lost;
   }
   get fighting() {
     return !this.battle.outcome;
@@ -91,21 +110,20 @@ export class SoloHunt {
     return this.battle.outcome ? next : this.battle.step(before, next);
   }
   /** Writes down every blow, hit and repair as it happens, and the end of the hunt with its prize.
-   * Throws when the save cannot be written: call again until it is. Returns the silver won, once. */
+   * Throws when the save cannot be written: call again until it is. */
   keep(now: number, always = false) {
-    if (this.settled) return 0;
+    if (this.over) return;
     if (this.battle.outcome) {
-      const prize = this.battle.outcome === 'victory' ? this.saved.window.rewardSilver * 100 : 0;
-      if (settleHunt(this.store, this.saved, prize, now + rules.restMs)) this.wonMinor = prize;
-      this.settled = true;
-      return this.wonMinor;
+      const prize = this.battle.outcome === 'victory' ? rules.rewardSilver * 100 : 0;
+      this.settled = settleHunt(this.store, this.saved, prize, now + rules.restMs, now);
+      this.lost = !this.settled;
+      if (this.settled) this.wonMinor = prize;
+      return;
     }
     const { cursor } = this;
-    if (cursor === this.kept && !always) return 0;
-    // Another tab has finished this hunt.
-    if (!keepHunt(this.store, this.state())) this.settled = true;
+    if (cursor === this.kept && !always) return;
+    this.lost = !keepHunt(this.store, this.state());
     this.kept = cursor;
-    return 0;
   }
 
   private clock(now: number) {
@@ -193,7 +211,7 @@ export class SoloHunt {
 
   order({ commandId, id, revision, order }: KrakenOrder, now: number, ship: ShipMotionState): KrakenReceipt {
     const refuse = (code: string, message: string) => new OrderRefused({ code, message });
-    if (id !== this.id || this.battle.outcome) throw refuse('encounter_closed', 'This hunt is over.');
+    if (id !== this.id || this.battle.outcome || this.lost) throw refuse('encounter_closed', 'This hunt is over.');
     if (revision !== this.battle.snapshot().revision)
       throw refuse('encounter_stale', 'The fight moved on. Order again.');
     const before = this.state();
@@ -204,7 +222,8 @@ export class SoloHunt {
     const opened = spent > before.reserve ? 1 : 0;
     this.saved = { ...this.saved, reserve: before.reserve + opened * rules.roundsPerPair - spent };
     try {
-      if (!keepHunt(this.store, this.state(), opened)) throw refuse('encounter_closed', 'This hunt is over.');
+      this.lost = !keepHunt(this.store, this.state(), opened);
+      if (this.lost) throw refuse('encounter_closed', 'This hunt is over here. Another tab has the helm.');
     } catch (error) {
       // Nothing was written, so nothing was fired.
       this.battle = Battle.resume(before.battle, ship, this.rules);

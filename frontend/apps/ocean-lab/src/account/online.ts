@@ -140,23 +140,26 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
         // Sail this tab's captain; an account without one first commissions a captain (name and
         // home port) on the captains page (docs/captains.md#tabs).
         void api.captains().then((result) => {
-          const choice = captainChoice(result, user.displayName, urlCaptain, tabStorage.get());
+          // Without the list this tab could not name its captain, and would follow a changed default.
+          if (!result.ok) return session.harbourClosed();
+          const choice = captainChoice(result.value, user.displayName, urlCaptain, tabStorage.get());
           if (choice.kind === 'commission') {
             page.location.assign(choice.url);
             return;
           }
-          if (choice.captainId !== null) {
-            tabStorage.set(String(choice.captainId));
-            // Movement (net-sync transport) and quay-market requests read the global fetch when
-            // they are made: from here on they name this tab's captain.
-            page.fetch = captainFetch(page.fetch.bind(page), choice.captainId, page.location.origin);
-          }
+          tabStorage.set(String(choice.captainId));
+          // Movement (net-sync transport) and quay-market requests read the global fetch when
+          // they are made: from here on they name this tab's captain.
+          page.fetch = captainFetch(page.fetch.bind(page), choice.captainId, page.location.origin);
           start(world({ kind: 'captain', userId: user.id, captainId: choice.captainId, displayName: choice.name }));
         });
       }
       // A guest voyage: solo rules in this page only, nothing stored; the ship joins the shared sea
       // when the server gives it a guest identity.
-      if (phase === 'guest') void guestLabel(page).then((label) => start(world({ kind: 'guest', label })));
+      if (phase === 'guest') {
+        page.fetch = captainFetch(page.fetch.bind(page), 'guest', page.location.origin);
+        void guestLabel(page).then((label) => start(world({ kind: 'guest', label })));
+      }
     },
     { immediate: true },
   );

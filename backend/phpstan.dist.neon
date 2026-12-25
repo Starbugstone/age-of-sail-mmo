@@ -7,6 +7,16 @@ includes:
 rules:
     - App\Tests\PHPStan\CaptainRequestRule
 
+services:
+    -
+        class: App\Tests\PHPStan\MethodCallableRule
+        arguments: [PHPStan\Node\MethodCallableNode]
+        tags: [phpstan.rules.rule]
+    -
+        class: App\Tests\PHPStan\MethodCallableRule
+        arguments: [PHPStan\Node\StaticMethodCallableNode]
+        tags: [phpstan.rules.rule]
+
 parameters:
     level: 8
     paths:

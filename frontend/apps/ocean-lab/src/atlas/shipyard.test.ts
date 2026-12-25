@@ -98,6 +98,14 @@ describe('Mediterranean shipyards', () => {
     expect(soloShipyard(store)).toEqual(both);
   });
 
+  it('keeps the guns of a ship whose hold is too full, as when a damaged save lost its carpenter', () => {
+    const store = memoryStore();
+    const shipyard = [{ item: 'gun-4-1', commandId: 'fitted-before-01', port: venice.id, total: 1 }];
+    store.setItem(soloTradeKey, JSON.stringify({ purse: 5, hold: { grain: 9999 }, markets: {}, shipyard }));
+    expect(() => soloShipyard(store)).toThrow(/cargo/);
+    expect(savedRefits(store)).toEqual(['gun-4-1']);
+  });
+
   it('loads previous saves and leaves them intact on refusal or failed persistence', () => {
     const store = memoryStore();
     const original = JSON.stringify({ purse: 8499, hold: {}, markets: {}, extra: 'keep' });

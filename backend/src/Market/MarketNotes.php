@@ -40,7 +40,7 @@ final class MarketNotes
         $now = (int) $this->clock->now()->format('Uv');
         $rows = $this->db->fetchFirstColumn('SELECT note_offer FROM fleet_standing WHERE note_recipient = ? AND JSON_VALUE(note_offer, "$.expires") > ? ORDER BY user_id LIMIT 20', [$captain, $now]);
 
-        return array_map(self::decode(...), $rows);
+        return array_map(static fn (string $json): array => self::decode($json), $rows);
     }
 
     /** @return Offer */

@@ -447,8 +447,12 @@ const cargoCapacityKg = computed(() => availableKg(board.value ?? {}));
 const freeShown = tween(() => (board.value ? cargoCapacityKg.value - loadKg.value : undefined));
 
 const retry = shallowRef<Order>();
-/** The order a refusal re-quoted. */
-const offer = usePriceOffer({ good: () => selection.value?.id, open: () => canTrade.value, message });
+/** The order a refusal re-quoted. Only the Trade page has the slip that can accept it. */
+const offer = usePriceOffer({
+  good: () => selection.value?.id,
+  open: () => canTrade.value && tab.value === 'trade',
+  message,
+});
 const stamp = shallowRef<(LedgerPick & { text: string; key: number }) | null>(null);
 let stampTimer = 0;
 /** The total the board quoted for the order in flight, to show any price move on the receipt. */
@@ -476,21 +480,21 @@ function receiptText(order: Order, filled: number | undefined) {
   );
 }
 /**
- * After a fill: the row's stamp and the cue. The slip stays on the side the captain was working,
+ * After a fill: a short rest, then for a trade the row's stamp and the cue. The slip stays on the side the captain was working,
  * so the button under the pointer never turns from Buy into Sell. In one pane the sheet closes.
  */
 const resting = ref(false);
 let restTimer = 0;
 function filled(order: Order, before: Board | undefined, total: number | undefined) {
+  // The second press of a double click must not place another order.
+  resting.value = true;
+  window.clearTimeout(restTimer);
+  restTimer = window.setTimeout(() => (resting.value = false), 700);
   if (order.side !== 'buy' && order.side !== 'sell') return;
   const id = order.commodity;
   const paid = before ? costShare(before.cost?.hold[id] ?? null, before.hold[id] ?? 0, order.units) : null;
   const stillHeld = (board.value?.hold[id] ?? 0) > 0;
   const group = order.side === 'sell' && stillHeld ? 'held' : 'buy';
-  // The second press of a double click must not place another order.
-  resting.value = true;
-  window.clearTimeout(restTimer);
-  restTimer = window.setTimeout(() => (resting.value = false), 700);
   closeSheet();
   select({ id, group }, undefined, true);
   const text = fillStamp(
@@ -606,8 +610,8 @@ function order(commodity: string, side: Side, total: number | null, units: numbe
   const priced = side === 'buy' || side === 'sell';
   quoted = priced ? total : null;
   offer.ordered();
-  // The ledger may reorder before the answer: the slip stays on the good that was ordered.
-  pin();
+  // The ledger may reorder before the answer: the slip stays on the good that was bought or sold.
+  if (priced) pin();
   const limit = priced ? limitFields(total, side) : {};
   if (priced) primeTradeSound(soundSettings?.());
   void load({ commodity, side, units, epoch: props.ship?.epoch ?? 0, commandId, ...limit });
@@ -830,7 +834,7 @@ const quiet = computed(() => !!board.value && !retry.value && !offer.made.value 
         :cargo="board"
         storage
         :can-transfer="canTrade"
-        :pending="busy || !!retry"
+        :pending="busy || !!retry || resting"
         @transfer="(id, side, units) => order(id, side, 0, units)"
       />
     </div>

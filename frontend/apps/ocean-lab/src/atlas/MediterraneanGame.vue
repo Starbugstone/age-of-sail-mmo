@@ -60,6 +60,7 @@ import { useSound } from './useSound';
 import { tradeSoundKey } from './tradeSound';
 import { catchLabel } from './fishCatch';
 import { groundKindLabel } from './fishing';
+import { mendSaves } from './soloMend';
 import { browserStore, memoryStore } from './soloStore';
 import { captureShot, wantsCaptureShot } from './captureShot';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
@@ -121,8 +122,12 @@ const online = guest
 const services = online && !guest;
 // A review capture (dev server, solo) keeps everything in this page and leaves the real save alone.
 const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
-const purse = usePurse(services, guest || capturing ? memoryStore() : browserStore());
+const saves = guest || capturing ? memoryStore() : browserStore();
+const mended = services ? { store: saves, told: '' } : mendSaves(saves);
+const purse = usePurse(services, mended.store);
 const { store } = purse;
+/** What a damaged solo save lost, until the captain has read it. */
+const saveNote = ref(mended.told);
 // Shore reports are private chart annotations. Keep shared play out of the solo save.
 function journalStorage() {
   if (!services) return store;
@@ -342,7 +347,7 @@ const stories = useStories({
   docked,
   busy: () => combatHud.value || !!demand.value || docking.value,
   water: (x, z, roomM) => !!game?.clearWater(x, z, roomM),
-  refetch: () => void captainLog.fetchLog(),
+  refetch: () => captainLog.fetchLog(),
   cargo,
   standing: (value) => reputation.sync(value),
 });
@@ -978,11 +983,16 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
+  <div v-if="GuestBanner || saveNote" ref="strip" class="guest-strip">
+    <GuestBanner v-if="GuestBanner" />
+    <p v-else class="save-note" role="alert" data-testid="save-note">
+      <span>{{ saveNote }}</span> <button type="button" @click="saveNote = ''">Got it</button>
+    </p>
+  </div>
   <main
     class="sailing"
     :class="{ online, compact, expanded: menu, minimized, hunting: combatHud }"
-    :style="GuestBanner ? { '--strip': stripHeight + 'px' } : undefined"
+    :style="GuestBanner || saveNote ? { '--strip': stripHeight + 'px' } : undefined"
     aria-label="Mediterranean sailing"
   >
     <LoadingScreen v-if="error || !ship?.ready || joinStatus" :failed="!!error" :resumed="!!account">
@@ -1743,6 +1753,24 @@ onBeforeUnmount(() => {
   background: var(--m-panel);
   color: var(--m-text);
   font: 13px/1.35 var(--m-sans);
+}
+.save-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9em;
+  margin: 0;
+}
+.save-note button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 1em;
+  border: 1px solid var(--m-brass);
+  border-radius: 6px;
+  background: var(--m-raised);
+  color: var(--m-title);
+  font: inherit;
+  cursor: pointer;
 }
 .sailing {
   position: fixed;
