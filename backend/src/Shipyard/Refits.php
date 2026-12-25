@@ -71,13 +71,14 @@ final class Refits
     }
 
     /**
-     * How movement plans see a ship with this cargo.
+     * How movement plans see a ship with this cargo. One that carries more than she has room for, such as
+     * after a release that takes room away, sails as a full one: the page refuses a load above that.
      *
      * @return array{int,int} load in thousandths of the hull's capacity, and the flags of refits and officers
      */
     public function loadout(?CaptainState $captain, float $cargoKg, float $capacityKg): array
     {
-        $permille = (int) round(1000 * max(0, $cargoKg + $this->mass($captain)) / $capacityKg);
+        $permille = (int) round(1000 * min(1, max(0, $cargoKg + $this->mass($captain)) / $capacityKg));
 
         return [$permille, null === $captain ? 0 : self::of($captain) | $this->catalog->officers()->flags($captain->company, $permille)];
     }
