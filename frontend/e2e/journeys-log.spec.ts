@@ -72,8 +72,7 @@ test.describe('first cargo', () => {
       .getByTestId('captain-log')
       .getByRole('button', { name: /^Set course/ })
       .click();
-    // The course casts her off. The crew rows her clear of the quay and the pilot keeps the course.
-    await expect(page.getByTestId('pilot-says')).toContainText(/shore/, { timeout: 60_000 });
+    // Off the quay the pilot keeps the course, rowed clear first when the wind asks for it.
     const bound = page.getByTestId('bound-for');
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
 

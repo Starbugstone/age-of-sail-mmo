@@ -116,7 +116,7 @@ it('rows the brig clear of the Venice quay when the pilot cannot turn her there,
   };
   const pilot = () => new TackPlanner(bestUpwindAngle(hull));
   const [first, second] = plan.stops as [Vec2, Vec2];
-  expect(pilot().sailLeg(ship, first, cond, 0).unreachable).toBe(true);
+  expect(pilot().sailLeg(ship, first, cond, 0, false).unreachable).toBe(true);
   const { heading } = escapeCourse(sea, berth, ship.headingRad)!;
   let tick = 0;
   while (!roomToSail(sea, berth, ship.pos)) {
@@ -128,7 +128,7 @@ it('rows the brig clear of the Venice quay when the pilot cannot turn her there,
     const mate = pilot();
     for (;;) {
       const now = ++tick * FIXED_STEP_SEC;
-      const cmd = mate.sailLeg(ship, stop, cond, now);
+      const cmd = mate.sailLeg(ship, stop, cond, now, false);
       expect(now < 900 && !cmd.unreachable && !ship.grounded && !ship.scraping).toBe(true);
       if (cmd.arrived) break;
       ship = stepShip(ship, cmd, cond, FIXED_STEP_SEC);
