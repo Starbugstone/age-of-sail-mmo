@@ -83,7 +83,6 @@ test.describe('first cargo', () => {
 
     // The goal in hand knows whom the cargo was bought for, and one tap sets the course.
     await press('Captain’s log');
-    await page.locator('[data-goal="first-profit"] .goal').click();
     await expect(page.locator('[data-goal="first-profit"]')).toContainText('Sell the salt at Chioggia.');
     await page
       .getByTestId('captain-log')
