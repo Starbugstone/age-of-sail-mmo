@@ -73,7 +73,7 @@ for (const { name, use } of views)
           .click();
       else await page.keyboard.press('m');
       const atlas = page.getByRole('region', { name: 'Mediterranean atlas' });
-      await atlas.getByRole('button', { name: 'Goal · Sealed letters for Marghera · Marghera' }).click();
+      await atlas.getByRole('button', { name: 'Goal · Sealed letters for Marghera · Marghera' }).click(); // run-time name: 'Goal · ' + the paper + the port, in WorldAtlas.vue
       await atlas.getByText('More about this place').click();
       await atlas.getByRole('button', { name: 'Start solo here' }).click();
 
