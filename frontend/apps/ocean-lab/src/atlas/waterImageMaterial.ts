@@ -60,7 +60,8 @@ const vertexSource = `precision highp float;
     float grazing=1.-up/length(vec2(max(1.,range-.5*reach),up));
     float fresnel=.05+.95*grazing*grazing*grazing;
     float seen=exp(-pow(.55*air.z*range,2.))*(1.-smoothstep(1500.,2600.,range));
-    strength=shape.z*seen*mix(fresnel,.35+.65*fresnel,lamp)*mix(1.,air.y,lamp);
+    // By day the houses keep their colour but let the green shallows and the foam through.
+    strength=shape.z*seen*mix(fresnel*(.62+.38*air.y),(.35+.65*fresnel)*air.y,lamp);
     gl_Position=vec4(2.,2.,2.,1.);
     if(strength<.01) return;
     vec2 run=waterRun(position.xz,toEye,reach);
@@ -70,7 +71,7 @@ const vertexSource = `precision highp float;
     float width=mix(shape.y,max(.8,.0026*range)*(.55+1.5*at.y),lamp);
     vec2 p=foot.xz+toEye*along+vec2(toEye.y,-toEye.x)*corner.x*width*(1.-along/max(1.,range));
     water=p-place.xz;
-    tint=mix(tone.rgb*white*.58,tone.rgb,lamp);
+    tint=mix(tone.rgb*white*(.92-.34*air.y),tone.rgb,lamp);
     vec3 q=vec3(p.x,0.,p.y);
     // Over the ripples of a harbour, and no higher than the waterline of a boat.
     q+=(eye-q)*min(.035,.3/up);
