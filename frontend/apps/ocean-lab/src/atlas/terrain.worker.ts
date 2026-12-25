@@ -11,7 +11,7 @@ import { relief, loadGrid, shoreAround, surveyLand, surveyor, type Terrain } fro
 import { createSettlements } from './settlement';
 import type { Plan } from './town';
 import type { Trouble } from './crisis/crisisRules';
-import { quayM, townArt } from './townArt';
+import { townArt } from './townArt';
 import type { PackedMasonry } from '../port/masonry';
 import { buffers } from './transfer';
 import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
