@@ -1,79 +1,40 @@
 <script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue';
+import { fleetBank, type TransferOrder } from './fleetBank';
 import { useReportTime } from './reportTime';
-import { computed, ref } from 'vue';
-import { dock } from './harbour';
-import { newCommandId, OrderRefused, read } from './marketRequest';
 
-const props = defineProps<{ epoch: number | undefined; berth?: string; externalButton?: boolean }>();
-const emit = defineEmits<{ open: [boolean] }>();
-type Statement = {
-  serverTimeMs: number;
-  balanceMinor: number;
-  purseMinor: number;
-  withdrawFeeBp: number;
-  recent: { captain: string; delta: number; counterparty: string; created_at: string }[];
-};
-type Transfer = { side: 'deposit' | 'withdraw'; commandId: string; epoch: number; amountMinor: number };
+/** The game keeps this window for the whole voyage, so a transfer outlives the berth and the town it began in. */
+const props = defineProps<{ epoch: number | undefined; berth?: string }>();
+const open = defineModel<boolean>('open', { required: true });
 const dialog = ref<HTMLDialogElement>();
-const statement = ref<Statement>();
+const { statement, pending, busy, notice, refresh } = fleetBank();
 const { age } = useReportTime(() => statement.value?.serverTimeMs);
-const pending = ref<{ transfer: Transfer; berth?: string }>();
 const amount = ref('');
-const busy = ref(false);
-const notice = ref('');
 const minor = computed(() =>
   /^\d{1,11}(\.\d{1,2})?$/.test(amount.value) ? Math.round(Number(amount.value) * 100) : 0,
 );
 const fee = computed(() => Math.ceil((minor.value * (statement.value?.withdrawFeeBp ?? 0)) / 10000));
 const silver = (n: number) => (n / 100).toFixed(2) + ' silver';
 
-async function refresh(side?: Transfer['side']) {
-  if (busy.value) return;
-  if (side && props.epoch)
-    pending.value = {
-      transfer: { side, epoch: props.epoch, commandId: newCommandId(), amountMinor: minor.value },
-      berth: props.berth,
-    };
-  busy.value = true;
-  notice.value = '';
-  try {
-    if (pending.value) {
-      const { side, ...body } = pending.value.transfer;
-      // Once docked, retry only the transfer so a lost receipt can be recovered after the helm expires.
-      if (pending.value.berth) {
-        await dock(pending.value.berth, body.epoch);
-        pending.value.berth = undefined;
-      }
-      await read('bank/' + side, body);
-      pending.value = undefined;
-      amount.value = '';
-      notice.value = 'Transfer confirmed.';
-    }
-    statement.value = await read<Statement>('bank');
-  } catch (e) {
-    if (e instanceof OrderRefused) pending.value = undefined;
-    notice.value += pending.value
-      ? 'No confirmation. Retry the same transfer.'
-      : ' ' + (e instanceof Error ? e.message : 'Refresh the statement.');
-  } finally {
-    busy.value = false;
-  }
-}
-function open() {
+const order = (side: TransferOrder['side']) => refresh(props, { side, amountMinor: minor.value });
+watch(pending, (now, before) => {
+  if (before && !now) amount.value = '';
+});
+function follow() {
+  if (!open.value) return dialog.value?.close();
   dialog.value?.showModal();
-  emit('open', true);
-  if (!pending.value) void refresh();
+  if (!pending.value) void refresh(props);
 }
-defineExpose({ open });
+onMounted(follow);
+watch(open, follow, { flush: 'post' });
 </script>
 <template>
-  <button v-if="!externalButton" type="button" aria-haspopup="dialog" @click="open">Bank</button>
   <dialog
     ref="dialog"
     class="m-window"
     aria-label="Fleet bank"
     @cancel="busy && $event.preventDefault()"
-    @close="emit('open', false)"
+    @close="open = false"
   >
     <header>
       <h2>Fleet bank</h2>
@@ -110,13 +71,13 @@ defineExpose({ open });
           <button
             class="m-primary"
             :disabled="busy || !epoch || !minor || minor > statement.purseMinor"
-            @click="refresh('deposit')"
+            @click="order('deposit')"
           >
             Deposit
           </button>
           <button
             :disabled="busy || !epoch || !minor || minor + fee > statement.balanceMinor"
-            @click="refresh('withdraw')"
+            @click="order('withdraw')"
           >
             Withdraw
           </button>
@@ -141,7 +102,7 @@ defineExpose({ open });
           </li>
         </ol>
       </template>
-      <button :disabled="busy" @click="refresh()">{{ pending ? 'Retry transfer' : 'Refresh' }}</button>
+      <button :disabled="busy" @click="refresh(props)">{{ pending ? 'Retry transfer' : 'Refresh' }}</button>
     </div>
   </dialog>
 </template>

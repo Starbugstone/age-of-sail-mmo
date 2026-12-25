@@ -323,6 +323,8 @@ const docked = shallowRef<Town | Outpost>(),
 const outpost = computed(() => (docked.value && 'crew' in docked.value ? docked.value : undefined));
 const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? docked.value : undefined));
 const provisions = ref(false);
+/** Undefined until the bank is first opened. Its window then stays, with a transfer that has no confirmation yet. */
+const banking = ref<boolean>();
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -442,6 +444,7 @@ const windowOpen = computed(
     inventoryOpen.value ||
     bookOpen.value ||
     provisions.value ||
+    !!banking.value ||
     logOpen.value ||
     crisisOpen.value ||
     !!story.value,
@@ -617,6 +620,7 @@ function undock() {
   // Whoever waited on the quay stays there.
   story.value = undefined;
   provisions.value = false;
+  if (banking.value) banking.value = false;
   menu.value = false;
   canvas.focus();
 }
@@ -1021,9 +1025,10 @@ onBeforeUnmount(() => {
       :quality="game.quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
-      :blocked="logOpen || !!story || crisisOpen"
+      :blocked="logOpen || !!story || crisisOpen || banking"
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
       @shown="townShown?.()"
+      @bank="banking = true"
       @board="leaveShore()"
       @chart="leaveShore"
       @cargo="cargo"
@@ -1537,7 +1542,9 @@ onBeforeUnmount(() => {
             <button v-if="outpost" class="gold" @click="provisions = true">Provisions</button>
             <template v-else-if="quayTown">
               <button class="gold" @click="land(quayTown, undefined, true)">Market</button>
-              <FleetBank v-if="services && quayTown.rank === bank.portRank" :berth="quayTown.id" :epoch="ship.epoch" />
+              <button v-if="services && quayTown.rank === bank.portRank" aria-haspopup="dialog" @click="banking = true">
+                Bank
+              </button>
               <button @click="land(quayTown)">Go ashore</button>
             </template>
             <button @click="undock">Undock</button>
@@ -1616,6 +1623,12 @@ onBeforeUnmount(() => {
       @cargo="cargo"
     />
     <SeaBanner v-if="ship?.ready && !hide" ref="banner" :class="{ ashore: !!ashore }" />
+    <FleetBank
+      v-if="banking !== undefined"
+      v-model:open="banking"
+      :berth="ashore ? undefined : quayTown?.id"
+      :epoch="ship?.epoch"
+    />
     <CaptainLog
       v-if="logOpen && ship"
       :log="logged"
