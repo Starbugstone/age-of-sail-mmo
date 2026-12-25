@@ -105,6 +105,9 @@ describe('connection badge and flag', () => {
   it('names every state in text', () => {
     expect(connectionBadge('live').text).toBe('Live');
     expect(connectionBadge('reconnecting').text).toBe('Reconnecting…');
+    expect(connectionBadge('reconnecting', 'The shared sea is full of guests.', 'guest_capacity').text).toBe(
+      'The sea is full',
+    );
     expect(connectionBadge('superseded').text).toBe('Controlled in another tab');
     expect(connectionBadge('signed_out').text).toBe('Signed out');
     expect(connectionBadge('stopped', 'Unknown hull').detail).toBe('Unknown hull');

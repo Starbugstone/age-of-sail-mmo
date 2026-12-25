@@ -11,6 +11,7 @@ import {
   fillStamp,
   leadValue,
   noLeadNote,
+  offerEnded,
   pickLead,
   presets,
   priceMoveText,
@@ -219,5 +220,24 @@ describe('quay pill parts', () => {
       expect(short).not.toContain('·');
     }
     expect(pillParts('Moored')).toEqual(['Moored', '']);
+  });
+});
+
+describe('an open price offer', () => {
+  const buy = { to: 1500, order: { side: 'buy', units: 5 } };
+  it('stands while a reloaded board still quotes its price', () => {
+    expect(offerEnded({ total: 1500, most: 9 }, buy)).toBeNull();
+    // Away from the quay the board has no live prices to compare.
+    expect(offerEnded(null, buy)).toBeNull();
+  });
+  it('ends when the price moves again, either way', () => {
+    expect(offerEnded({ total: 1600, most: 9 }, buy)).toMatch(/^The price moved again\./);
+    expect(offerEnded({ total: 1400, most: 9 }, buy)).toMatch(/^The price moved again\./);
+    const sell = { to: 900, order: { side: 'sell', units: 5 } };
+    expect(offerEnded({ total: 850, most: 5 }, sell)).toMatch(/^The price moved again\./);
+  });
+  it('ends when the units no longer fit, and says how many do', () => {
+    expect(offerEnded({ total: null, most: 3 }, buy)).toContain('You can now buy 3 at most.');
+    expect(offerEnded({ total: 1500, most: 4 }, buy)).toContain('You can now buy 4 at most.');
   });
 });
