@@ -10,7 +10,7 @@ import { newCommandId, OrderRefused, read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import { learnPrices } from '../soloBook';
-import type { SoloStore } from '../soloStore';
+import { savedElsewhere, type SoloStore } from '../soloStore';
 import { silver } from '../useFactionSignals';
 import { berths, emptyCompany, level, letters, officerById, type Company, type OfficerId } from './companyRules';
 import { onCompany, readSoloCompany, soloCompanyKey, soloDocked, soloOrder, type CompanyOrder } from './soloCompany';
@@ -168,7 +168,7 @@ export function useCompany(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloCompanyKey) company.value = readSoloCompany(o.store);
+    if (savedElsewhere(e, soloCompanyKey)) company.value = readSoloCompany(o.store);
   };
   if (o.online) readNews('company', (next) => loaded.value && follow(next));
   else window.addEventListener('storage', saved);

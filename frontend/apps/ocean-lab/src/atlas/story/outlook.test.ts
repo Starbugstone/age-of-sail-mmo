@@ -100,6 +100,14 @@ describe('deciding nothing', () => {
     expect(undecided('swimmer', at({ open }), NOW)).toMatch(/^They stay here for 1 real hour.*costs you nothing\.$/);
     expect(undecided('lamps-1', emptyStory(), NOW)).toContain('5 parts');
   });
+  it('still opens a timed promise when a repaired save no longer knows the choice behind it', () => {
+    const missed = 'fever-late';
+    const state = at({
+      done: [['fever-flag', '', 0, NOW, sfax]],
+      threads: [{ id: 'fever-quay', port: sfax, place: null, from: NOW, until: NOW + 30 * HOUR, missed }],
+    });
+    expect(undecided('fever-quay', state, NOW)).toMatch(/^They wait here for /);
+  });
   it('says what a broken promise costs', () => {
     const then = pick('fever-flag', 'promise').ends[0]!.then!;
     expect(lateness(then)).toBe(
