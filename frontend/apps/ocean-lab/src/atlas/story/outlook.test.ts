@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changes, deeds, lateness, outlook, promised, undecided } from './outlook';
+import { changes, decided, deeds, lateness, outlook, promised, undecided } from './outlook';
 import { encounterById, encounters, storyRules } from './storyData';
 import { emptyStory, type Done, type StoryState } from './storyRules';
 import { shortOf } from './words';
@@ -118,6 +118,13 @@ describe('deciding nothing', () => {
 });
 
 describe('what a page says after a choice', () => {
+  it('bars the others once one is made, and leaves that one open for its answer', () => {
+    const state = at({ done: [did('fever-quay', 'land')] });
+    const label = pick('fever-quay', 'land').label;
+    expect(decided('fever-quay', pick('fever-quay', 'surgeon'), state)).toBe(`You already chose “${label}”.`);
+    expect(decided('fever-quay', pick('fever-quay', 'land'), state)).toBe('');
+    expect(decided('fever-quay', pick('fever-quay', 'surgeon'), emptyStory())).toBe('');
+  });
   it('lists each change and where to see it', () => {
     const land = pick('fever-quay', 'surgeon');
     const list = changes({ silverMinor: 0, standing: 8, goods: { grain: -40 } }, land, land.ends[0]!, sfax);

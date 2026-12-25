@@ -8,11 +8,11 @@ import LogSketch from '../captainLog/LogSketch.vue';
 import type { Manifest } from '../markets';
 import { ports } from '../geography';
 import { ornamentById, slots } from './dress';
-import { changes, lateness, outlook, undecided } from './outlook';
+import { changes, decided, lateness, outlook, undecided } from './outlook';
 import { sightAt, sightKind, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
 import { arcs, encounterById, type Choice } from './storyData';
-import { allowed, ornamentsOf } from './storyRules';
+import { allowed, met, ornamentsOf } from './storyRules';
 import type { Stories, Told } from './useStories';
 import { count as counted, hand, shortOf, whither } from './words';
 
@@ -70,8 +70,10 @@ const result = computed(() => {
 });
 /** Why a choice cannot be taken now, in words. */
 function bar(choice: Choice) {
-  if (!allowed(choice, props.stories.state.value!, serving(props.company)))
-    return choice.needs?.missing ?? hand(choice, props.company);
+  const state = props.stories.state.value!;
+  // The one that was made stays open: the server answers it again with what came of it, and takes nothing twice.
+  if (met(state, props.id)) return decided(props.id, choice, state);
+  if (!allowed(choice, state, serving(props.company))) return choice.needs?.missing ?? hand(choice, props.company);
   return purse.value ? shortOf(choice, { silverMinor: purse.value.purse, hold: purse.value.hold }) : '';
 }
 async function run(act: () => Promise<void>) {

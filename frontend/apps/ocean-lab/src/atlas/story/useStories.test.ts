@@ -115,6 +115,15 @@ describe('the server’s stories', () => {
     expect(applyStory(known, page(3)), 'the whole story').toBe(known);
     expect(applyStory(known, page(3, { base: 2 })), 'one change').toBe(known);
   });
+  it('take what the other captains did from an answer that is late for this one', () => {
+    const known = applyStory(undefined, page(5, { others: [[noon, 6]] }))!;
+    const more = [
+      [noon, 6],
+      [noon + 1, 8],
+    ] as const;
+    expect(applyStory(known, page(4, { others: more }))).toEqual({ ...known, others: more });
+    expect(applyStory({ ...known, others: more }, page(4, { others: [[noon, 6]] }))!.others, 'older').toBe(more);
+  });
 });
 
 describe('useStories', () => {

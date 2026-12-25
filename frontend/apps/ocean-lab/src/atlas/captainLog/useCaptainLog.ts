@@ -47,7 +47,7 @@ export function useCaptainLog(o: {
   settings: SoloStore;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
-  /** The version of the stories this page has: they are read with the log. */
+  /** The version of the stories this page has, -1 while it misses a change: they are read with the log. */
   story(): number;
 }) {
   let known: ServerLog = o.online && o.captain ? cachedLog(o.settings, o.captain) : unread;
@@ -77,8 +77,8 @@ export function useCaptainLog(o: {
     known = next;
     tell(next.log, fresh);
   }
-  /** An answer that something newer was asked for or told since. */
-  const outdated = () => again || known.version < newest;
+  /** An answer that something newer was asked for or told since, of the log or of the stories. */
+  const outdated = () => again || known.version < newest || o.story() < 0;
   /**
    * Reads what changed, and again when asked during a read. False when the newest could not be had: the
    * server was out of reach, or the last read allowed in a row was already old.
@@ -94,9 +94,12 @@ export function useCaptainLog(o: {
       let behind = 0;
       for (let more = true; more;) {
         again = false;
+        const had = known.version;
         const query = (known.version < 0 ? '' : 'version=' + known.version + '&') + 'story=' + o.story();
         const { story, ...page } = await read<LogNews & { story?: StoryNews }>('captain/log?' + query);
         passNews({ story });
+        // The server never goes back, except when its log was made anew: then the old number means nothing.
+        if (page.version < had) newest = page.version;
         const whole = readWhole(known, page);
         // What was written before this voyage is not news.
         keep(whole.known, loaded.value ? whole.fresh : []);
@@ -122,7 +125,7 @@ export function useCaptainLog(o: {
   watch(o.ship, (ship) => {
     if (!ship?.ready || ship.utcMs - lookedAt < LOOK_MS) return;
     lookedAt = ship.utcMs;
-    const behind = !loaded.value || outdated() || o.story() < 0;
+    const behind = !loaded.value || outdated();
     if (behind && !reading && Date.now() - readAt > RETRY_MS) void fetchLog();
     if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;

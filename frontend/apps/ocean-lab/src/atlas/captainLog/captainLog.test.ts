@@ -341,6 +341,19 @@ describe('useCaptainLog', () => {
     expect(fetched).toHaveBeenCalledTimes(3);
     expect(await book.fetchLog(), 'a later read is current again').toBe(true);
   });
+  it('reads again while the stories are behind, and does not call them current before', async () => {
+    let story = -1;
+    const book = mount(true, memoryStore(), () => story);
+    expect(await book.fetchLog(), 'behind after every read').toBe(false);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    fetched.mockImplementationOnce(() => Promise.resolve(Response.json(whole)));
+    fetched.mockImplementationOnce(() => {
+      story = 5;
+      return Promise.resolve(Response.json(whole));
+    });
+    expect(await book.fetchLog()).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(5);
+  });
   it('tries again later when the stories went missing and the read failed', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: noon });
     let story = 3;
@@ -356,6 +369,10 @@ describe('useCaptainLog', () => {
     await settled();
     expect(fetched).toHaveBeenCalledTimes(calls);
     vi.setSystemTime(noon + 25_000);
+    fetched.mockImplementationOnce(() => {
+      story = 4;
+      return Promise.resolve(Response.json(whole));
+    });
     ship.value = { ...offVenice, utcMs: noon + 25_000 };
     await settled();
     expect(fetched).toHaveBeenCalledTimes(calls + 1);
@@ -368,6 +385,16 @@ describe('useCaptainLog', () => {
     await settled();
     await settled();
     expect(fetched.mock.calls.length).toBeLessThanOrEqual(3);
+  });
+  it('takes the log of a server that began it anew as current', async () => {
+    const store = memoryStore();
+    answers.push({ ...whole, version: 40 });
+    expect(await mount(true, store).fetchLog()).toBe(true);
+    unmount();
+    fetched.mockClear();
+    answers.push({ ...whole, version: 2 });
+    expect(await mount(true, store).fetchLog()).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(1);
   });
   it('keeps one chosen goal for each captain, and starts from the choice made before that', () => {
     const settings = memoryStore();

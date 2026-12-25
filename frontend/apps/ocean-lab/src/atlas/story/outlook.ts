@@ -108,6 +108,12 @@ export function undecided(id: string, state: StoryState, now: number): string {
     ? `The story waits here for as long as you like. It has ${arc.steps} parts.`
     : 'They wait for as long as you like.';
 }
+/** What bars this choice when the captain already made one here, whose answer never reached the page. */
+export function decided(id: string, choice: Choice, state: StoryState): string {
+  const made = state.done.find((d) => d[0] === id)?.[1];
+  const taken = made !== undefined && encounterById.get(id)?.choices.find((c) => c.id === made);
+  return taken && made !== choice.id ? `You already chose “${taken.label}”.` : '';
+}
 /** The end of an earlier choice that led to this page. */
 export function promised(state: StoryState, id: string): Then | undefined {
   for (const [encounter, choice, end] of state.done) {
