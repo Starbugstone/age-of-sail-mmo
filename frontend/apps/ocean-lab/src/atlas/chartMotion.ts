@@ -95,7 +95,7 @@ export function goalPlace(
   h: number,
 ): MarkPlace {
   const lowest = (x: number) => h - 56 - 52 * Math.max(ramp(345, 285, x), ramp(w - 190, w - 130, x));
-  const level = (x: number) => Math.min(at.y, lowest(x));
+  const level = (x: number) => Math.max(Math.min(at.y, lowest(x)), DISC_PX + EDGE_PX);
   let x = clamp(at.x, EDGE_PX, w - EDGE_PX);
   if (ship) {
     // The mark rises beside the plates, so it is moved little by little until it is clear of the ship.

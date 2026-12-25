@@ -881,7 +881,9 @@ function key(e: KeyboardEvent) {
   }
   if (pressed(e, 'KeyE') && !chart.value && !settings.value && !hide.value && ship.value?.ready) {
     const action = quickActions.value.find((a) => !a.disabled);
-    if (!combatHud.value && (action || storyShown.value)) {
+    // While a pirate waits for an answer the buttons can be hidden (standingRoom.css).
+    const hidden = action && orders.value && getComputedStyle(orders.value).visibility === 'hidden';
+    if (!combatHud.value && !hidden && (action || storyShown.value)) {
       e.preventDefault();
       if (action) runQuickAction(action.kind);
       else openStory(storyCall.value!);
