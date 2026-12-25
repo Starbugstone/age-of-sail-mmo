@@ -142,12 +142,18 @@ describe('a board', () => {
     );
     expect(Math.max(...looks)).toBe(220);
     const farthest = (sight.placeM * Math.max(...looks)) / 100 + 475;
-    for (const port of boards)
+    for (const port of boards) {
+      const quay = {
+        x: (port.landing.x + port.approach.x) / 2,
+        z: (port.landing.z + port.approach.z) / 2,
+      };
       for (const span of spans)
         for (const [node] of seaways.from[port.id]?.[span.id] ?? []) {
           const place = pointsOfInterest.find((p) => p.id === seaways.nodes[node!]);
-          if (place) expect(distance(place.pos, port.approach), port.name + ' ' + place.name).toBeGreaterThan(farthest);
+          if (place)
+            expect(distance(place.pos, quay), port.name + ' ' + place.name).toBeGreaterThan(farthest);
         }
+    }
   });
 
   it('hangs three papers for three callings and three ways out in every port that has one', () => {

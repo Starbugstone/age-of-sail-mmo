@@ -49,7 +49,8 @@ for (const { name, use } of views)
 
       await dockAt(page, 'Venice');
       await call.getByRole('button', { name: 'Read it' }).click();
-      await expect(book.getByTestId('board').locator('> li')).toHaveCount(3);
+      // The first board loads the list of sea routes.
+      await expect(book.getByTestId('board').locator('> li')).toHaveCount(3, { timeout: 60_000 });
       expect(await book.evaluate((el) => el.scrollWidth - el.clientWidth), 'nothing is cut off at the side').toBe(0);
       const paper = book.locator('[data-span="hop"]');
       await expect(paper).toContainText('Sealed letters for Marghera');

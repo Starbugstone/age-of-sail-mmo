@@ -15,12 +15,20 @@ const shared = (path) => new URL("../../shared/data/" + path, import.meta.url);
 const json = (path) => JSON.parse(readFileSync(shared(path), "utf8"));
 const { boardRank, spans, near } = json("captain/callings/rules.json");
 const towns = json("world/mediterranean/atlas.json").towns;
-const ports = towns.map((t) => ({ id: t.id, rank: t.rank, at: t.approach }));
+const ports = towns.map((t) => ({
+  id: t.id,
+  rank: t.rank,
+  at: t.approach,
+  quay: {
+    x: (t.landing.x + t.approach.x) / 2,
+    z: (t.landing.z + t.approach.z) / 2,
+  },
+}));
 const places = json("world/mediterranean/points-of-interest.json").places.map(
   (p) => ({ id: p.id, rank: 0, at: p.approach, pos: p.pos }),
 );
 const nodes = [...ports, ...places];
-/** A ship moors this close to a port's approach (docs/movement-sync.md). */
+/** A ship moors this close to a quay. */
 const DOCK_M = 475;
 
 /** One process's share of the ports. Which other ports it holds changes nothing in a row. */
@@ -102,7 +110,7 @@ async function shard(number) {
           ),
           ...within(
             from,
-            places.filter((p) => distance(p.pos, from.at) > seenM),
+            places.filter((p) => distance(p.pos, from.quay) > seenM),
             km,
             2,
           ),

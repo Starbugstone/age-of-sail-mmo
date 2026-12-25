@@ -317,6 +317,7 @@ final class CallingTest extends WebCase
         $this->client->request('GET', self::API);
         self::assertSame([$other['key'], null], [$this->json()['calling']['task']['now']['key'], $this->json()['calling']['task']['now']['end']]);
 
+        $this->order('carry');
         // Nor may a tab whose helm another one has taken decide or drop the paper that is in hand.
         $this->db()->executeStatement('UPDATE movement_actor SET epoch = 2');
         foreach (['choose', 'drop'] as $action) {
