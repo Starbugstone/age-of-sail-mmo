@@ -26,7 +26,7 @@ const off = (to: Vec2) => Math.hypot(to.x - props.ship.pos.x, to.z - props.ship.
 const at = (t: Thread) => (t.place ? sightAt(t.place) : t.port ? harbours.get(t.port) : undefined);
 const promises = computed(() =>
   props.state.threads
-    .filter((t) => t.until === null || t.until > props.ship.utcMs || t.missed)
+    .filter((t) => t.until === null || t.until > props.ship.utcMs || encounterById.has(t.missed ?? ''))
     .map((thread) => ({ thread, task: promised(props.state, thread.id)?.task ?? '', at: at(thread) })),
 );
 function tale(arc: Arc) {
