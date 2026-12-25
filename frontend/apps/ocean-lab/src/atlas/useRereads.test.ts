@@ -68,7 +68,7 @@ afterEach(() => {
 describe('after an answer that was lost', () => {
   const offer = offersAt(sea, (id) => towns.find((t) => t.id === id)?.rank ?? 0, null, venice, noon)[0]!;
   const reads = () => ['captain/log', 'captain/calling', 'captain/company'].map(count);
-  async function joined() {
+  async function open() {
     const known = goals.find((g) => g.renown === 35)!;
     server.log = { version: 1, entries: [['goal', known.id, noon, null]], counters: {} };
     server.task = start(noTask, offer);
@@ -83,6 +83,10 @@ describe('after an answer that was lost', () => {
       const callings = useCallings({ ...at, settings: store, tell, firstWork });
       return { log, callings, crew: useCompany({ ...at, log, logLoaded, tell, traits: callings.traits }) };
     })!;
+    return page;
+  }
+  async function joined() {
+    const page = await open();
     await sail(60);
     expect(reads(), 'each is read once, and nothing is polled').toEqual([1, 1, 1]);
     return page;
@@ -118,6 +122,18 @@ describe('after an answer that was lost', () => {
     await sail(120, { epoch: 5 });
     expect(reads()).toEqual([2, 2, 2]);
   });
+  it('does not hold up a first read, and reads once more for the doubt', async () => {
+    server.up = false;
+    await open();
+    await sail(19);
+    expect(reads()).toEqual([1, 1, 1]);
+    await expect(read('movement/dock', order)).rejects.toThrow();
+    server.up = true;
+    await sail(3);
+    expect(reads(), 'twenty seconds after the first').toEqual([2, 2, 2]);
+    await sail(60);
+    expect(reads()).toEqual([3, 3, 3]);
+  });
   it('waits after a read that failed', async () => {
     await joined();
     await expect(read('movement/dock', order)).rejects.toThrow();
@@ -131,7 +147,7 @@ describe('after an answer that was lost', () => {
 });
 
 describe('the purse on the plate', () => {
-  it('is read again when its read failed, and is left alone otherwise', async () => {
+  async function plate() {
     vi.stubGlobal('document', new EventTarget());
     let purse!: ReturnType<typeof usePurse>;
     const page = () => {
@@ -148,22 +164,32 @@ describe('the purse on the plate', () => {
     app.mount({});
     close = () => app.unmount();
     await purse.check();
-    expect(purse.minor.value).toBe(500);
+    await sail(30);
+    expect([purse.minor.value, reads()]).toEqual([500, 1]);
+    return purse;
+  }
+  const reads = () => count('captain/inventory');
+
+  it('is read again when its read failed, and never while the shared sea is away', async () => {
+    const purse = await plate();
     // The answer to a hand-over is lost, and the one read that follows it too.
     server.up = false;
     server.purse = 900;
     await expect(read('captain/calling', order)).rejects.toThrow();
     await sail(3);
-    expect([purse.minor.value, purse.failed.value, count('captain/inventory')]).toEqual([500, true, 2]);
+    expect([purse.minor.value, purse.failed.value, reads()]).toEqual([500, true, 2]);
     live.value = false;
     await sail(60);
-    expect(count('captain/inventory'), 'not while the shared sea is away').toBe(2);
+    expect(reads()).toBe(2);
     live.value = server.up = true;
     await sail(60);
-    expect([purse.minor.value, purse.failed.value, count('captain/inventory')]).toEqual([900, false, 3]);
-    // A lost answer whose own read went well needs no other.
-    await expect(read('captain/calling', order)).rejects.toThrow();
+    expect([purse.minor.value, purse.failed.value, reads()]).toEqual([900, false, 3]);
+  });
+  it('is read once after a docking that paid wages and lost its answer', async () => {
+    const purse = await plate();
+    server.purse = 380;
+    await expect(read('movement/dock', order)).rejects.toThrow();
     await sail(60);
-    expect(count('captain/inventory')).toBe(4);
+    expect([purse.minor.value, reads()]).toEqual([380, 2]);
   });
 });

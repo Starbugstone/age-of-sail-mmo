@@ -57,8 +57,8 @@ export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
 /**
  * The current captain's purse and hold, for display only. Online they follow the replies that already
  * carry them, and are asked for once on joining, after an order whose reply has no purse, when
- * `refresh` is told of an event, and on returning to the tab. A read that failed is made again later
- * (useRereads.ts), and there is no other timer. Solo they are read from the save after each write.
+ * `refresh` is told of an event, and on returning to the tab. It is read again after
+ * a failed read and after a lost answer (useRereads.ts), and there is no other timer. Solo they are read from the save after each write.
  */
 export function createPurse(online: boolean, base: SoloStore, asked: ReturnType<typeof useRereads> = (read) => read()) {
   const minor = ref<number>();
@@ -140,8 +140,8 @@ export function usePurse(
   ship: Readonly<Ref<Reading | undefined>>,
   live: Readonly<Ref<boolean>>,
 ) {
-  // An answer that was lost is nothing to it: it asks for the purse then anyway.
-  const again = () => purse.failed.value && void purse.check();
+  // Also after a lost answer to a docking: it may have paid wages, and nothing else reads the purse then.
+  const again = () => void purse.check();
   const asked = useRereads({ online, live, ship, known: () => !purse.failed.value, ask: again });
   const purse = createPurse(online, base, asked);
   const returned = () => {

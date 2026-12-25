@@ -34,7 +34,9 @@ export function useRereads(o: {
       epoch = ship.epoch ?? epoch;
       const known = o.known();
       if (known && !doubt) return;
-      const due = Math.max(doubt && doubt + SETTLED_MS, !known || failed ? readAt + RETRY_MS : 0);
+      const retry = readAt + RETRY_MS;
+      // A doubt never holds up what is missing: a new captain's log is only made by its first read.
+      const due = known ? Math.max(doubt + SETTLED_MS, failed ? retry : 0) : retry;
       if (Date.now() > due) o.ask();
     });
     onScopeDispose(onLostAnswer(() => (doubt = Date.now())));
