@@ -450,8 +450,7 @@ const retry = shallowRef<Order>();
 const moved = shallowRef<{ order: Order; from: number; to: number } | null>(null);
 const slipMoved = computed(() => {
   const m = moved.value;
-  // Nothing to accept once trading here has closed.
-  if (!m || !canTrade.value || m.order.commodity !== selection.value?.id) return null;
+  if (!m || m.order.commodity !== selection.value?.id) return null;
   if (m.order.side !== 'buy' && m.order.side !== 'sell') return null;
   return { from: m.from, to: m.to, side: m.order.side, units: m.order.units };
 });
@@ -459,8 +458,11 @@ const stamp = shallowRef<(LedgerPick & { text: string; key: number }) | null>(nu
 let stampTimer = 0;
 /** The total the board quoted for the order in flight, to show any price move on the receipt. */
 let quoted: number | null = null;
+const PRICE_MOVED = 'The price moved before the order filled. Check the new total before you order.';
 /** Counts edits of the slip, so that a slow refusal offers no order the captain has changed meanwhile. */
 let edits = 0;
+/** `edits` when the order in flight was given. A retry sends that same order, so it keeps the count. */
+let asked = 0;
 function receiptText(order: Order, filled: number | undefined) {
   const verb = { buy: 'Bought', sell: 'Sold', store: 'Stored', withdraw: 'Withdrew' }[order.side];
   const item = goodsById.get(order.commodity)!;
@@ -546,7 +548,6 @@ async function load(order?: Order, automatic = false) {
   trading.value = !!order;
   if (!automatic) say('');
   const before = board.value;
-  const asked = edits;
   try {
     let receipt: Receipt | null | undefined;
     if (props.online) {
@@ -593,10 +594,10 @@ async function load(order?: Order, automatic = false) {
             : (now?.total ?? (e instanceof OrderRefused ? e.refusal.total : undefined) ?? undefined);
           if (!told && now && total !== quoted && now.most < order.units) message.value = tooMany(order.side, now.most);
           else if (priced && total !== undefined && quoted !== null && total !== quoted) {
-            if (edits === asked) moved.value = { order, from: quoted, to: total };
-            message.value =
-              'The price moved before the order filled. ' +
-              (moved.value ? 'Accept the new price or change the amount.' : 'Check the new total before you order.');
+            if (edits === asked && canTrade.value) moved.value = { order, from: quoted, to: total };
+            message.value = moved.value
+              ? 'The price moved before the order filled. Accept the new price or change the amount.'
+              : PRICE_MOVED;
           } else if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';
         } catch {
           // Keep the refusal on screen; the minute refresh reloads the board.
@@ -617,6 +618,7 @@ function order(commodity: string, side: Side, total: number | null, units: numbe
   const commandId = newCommandId();
   const priced = side === 'buy' || side === 'sell';
   quoted = priced ? total : null;
+  asked = edits;
   const limit = priced ? limitFields(total, side) : {};
   if (priced) primeTradeSound(soundSettings?.());
   void load({ commodity, side, units, epoch: props.ship?.epoch ?? 0, commandId, ...limit });
@@ -654,6 +656,12 @@ onBeforeUnmount(() => {
   sizes?.disconnect();
   listenForEscape(false);
   if (trading.value) emit('trading', false);
+});
+// Nothing to accept once trading here has closed, and no old offer when it opens again.
+watch(canTrade, (open) => {
+  if (open || !moved.value) return;
+  moved.value = null;
+  message.value = PRICE_MOVED;
 });
 watch(atQuay, (arrived) => {
   if (arrived && board.value?.quotes && !retry.value) void load();

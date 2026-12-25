@@ -1114,6 +1114,8 @@ const seaSession = (page: Page) =>
       badge: string;
       serverAt: { x: number; z: number } | null;
       correctionM: number | null;
+      origin: { x: number; z: number };
+      remotes: SeaRemote[];
     };
     return (window as unknown as { __aosMultiplayer: { inspect(): Inspect } }).__aosMultiplayer.inspect();
   });
@@ -1237,9 +1239,12 @@ test(
       await expect.poll(() => driftM(page), { timeout: 60_000 }).toBeLessThan(0.01);
     }
     const stopped = await Promise.all(pages.map(seaSession));
-    /** The other ship as this page draws it. */
-    const peer = async (page: Page) =>
-      (await remotes(page)).find((ship) => ship.actorId === actors[page === captain ? 1 : 0]);
+    /** The other ship as this page draws it, at its place in the world: the page draws around its own ship. */
+    const peer = async (page: Page) => {
+      const { origin, remotes: ships } = await seaSession(page);
+      const ship = ships.find((s) => s.actorId === actors[page === captain ? 1 : 0]);
+      return ship && { ...ship, x: ship.x + origin.x, z: ship.z + origin.z };
+    };
     // Where each page shows the other at rest, once word of the stop has reached it.
     const rests = await Promise.all(
       pages.map(async (page) => {
@@ -1329,7 +1334,10 @@ test(
           { timeout: 60_000 },
         )
         .toBeGreaterThan(10);
-    // The captain's own page draws her on the server's course again.
+    // The server moves the captain on that one order, and her own page draws her on its course again.
+    const { serverAt: from } = stopped[0]!;
+    const { serverAt: at } = await seaSession(captain);
+    expect(Math.hypot(at!.x - from!.x, at!.z - from!.z)).toBeGreaterThan(10);
     await expect
       .poll(async () => (await seaSession(captain)).correctionM ?? Infinity, { timeout: 60_000 })
       .toBeLessThan(7);
