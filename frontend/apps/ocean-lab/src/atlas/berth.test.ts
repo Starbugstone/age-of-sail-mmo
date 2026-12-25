@@ -118,7 +118,10 @@ it('does not wait for a sign-in once she has left', async () => {
     return refusal(401, 'unauthenticated');
   });
   const ended = vi.fn();
-  void renewBerth((ms) => dock('gn-1', 5, ms), () => there).then(ended);
+  void renewBerth(
+    (ms) => dock('gn-1', 5, ms),
+    () => there,
+  ).then(ended);
   await vi.runAllTimersAsync();
   expect(ended).toHaveBeenCalledWith(false);
 });
