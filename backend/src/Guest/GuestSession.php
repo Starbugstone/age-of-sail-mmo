@@ -18,6 +18,9 @@ final class GuestSession
 {
     public const ATTRIBUTE = 'aos_guest';
 
+    /** A guest whose connection drops finds the ship where she stopped for this long after her lease ends. */
+    public const RETURN_MS = 1_800_000;
+
     /** An administrator-removed guest ship stays as a tombstone this long before a purge. */
     public const REMOVED_KEEP_MS = 3_600_000;
 
@@ -62,8 +65,8 @@ final class GuestSession
             return [$existing, false];
         }
         $now = $this->now();
-        // Keeps the table small without cron: guest ships whose lease ended are gone for good.
-        $this->store->purgeGuests($now, $now - self::REMOVED_KEEP_MS);
+        // Keeps the table small without cron.
+        $this->store->purgeGuests($now - self::RETURN_MS, $now - self::REMOVED_KEEP_MS);
         if ($this->store->liveGuestCount($now) >= $this->maxConcurrentGuests) {
             throw new GuestRefused('guest_capacity', 'The shared sea is full of guests. Try again shortly, or sign in.', 503);
         }

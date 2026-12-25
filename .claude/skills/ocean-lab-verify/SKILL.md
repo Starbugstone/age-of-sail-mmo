@@ -395,7 +395,7 @@ For a fixed step and a state snapshot run
   as named; offline voyages in `journeys-offline.spec.ts` (skips unless
   `AOS_E2E_ONLINE=1`, so `run.sh journeys-full` reports it skipped); the online build in `online.spec.ts`,
   `journeys-bank`, `journeys-market-book`, `journeys-market-notes` and `online-outposts`
-  (Playwright project `online`, `make journeys-online` only: not in `run.sh`, `all` or CI).
+  (Playwright project `online`, `make journeys-online` only: not in `run.sh` or `all`; CI runs those tagged `@ci` in `online.yml`).
   Before adding a test, `grep -n "^test(" e2e/journeys*.spec.ts` and the capture spec: reuse a
   journey or capture that already exists rather than writing a second one.
 - Known app bugs are pinned with `test.fail(true, reason)`: the test passes while the bug exists and

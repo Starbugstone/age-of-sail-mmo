@@ -322,11 +322,11 @@ final class GuestSeaTest extends WebCase
         self::assertSame('guest_capacity', $this->errorCode());
         self::assertSame('30', $this->client->getResponse()->headers->get('Retry-After'));
 
-        // A guest whose lease ended frees its place (and its row is purged).
+        // A guest whose lease ended frees its place at once, and may still come back for a while.
         $this->db()->executeStatement("UPDATE movement_actor SET lease_until_ms = ? WHERE guest_key = 'g0'", [self::T0 - 1]);
         $this->postJson('/api/v1/auth/guest', []);
         self::assertResponseStatusCodeSame(201);
-        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM movement_actor WHERE guest_key = 'g0'"));
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM movement_actor WHERE guest_key = 'g0'"));
     }
 
     public function testAGuestJoinsSyncsAndLeavesAndEveryoneSeesTheGuestTag(): void
@@ -409,18 +409,43 @@ final class GuestSeaTest extends WebCase
     public function testTheCronPurgesExpiredGuestsAndEveryGuestWhileClosed(): void
     {
         $this->seedGuest('live', self::T0 + 30000);
-        $this->seedGuest('dead', self::T0 - 1);
+        $this->seedGuest('dropped', self::T0 - GuestSession::RETURN_MS + 1);
+        $this->seedGuest('dead', self::T0 - GuestSession::RETURN_MS);
         $captain = $this->user('Mary Read');
         $this->signIn($captain);
         $this->postJson('/api/v1/movement/join', self::JOIN);
 
         $this->console('app:cron:run');
-        self::assertSame(['live'], $this->db()->fetchFirstColumn('SELECT guest_key FROM movement_actor WHERE guest_key IS NOT NULL'));
+        self::assertEqualsCanonicalizing(['live', 'dropped'], $this->db()->fetchFirstColumn('SELECT guest_key FROM movement_actor WHERE guest_key IS NOT NULL'));
 
         $this->closeGuestPlay();
         $this->console('app:cron:run');
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE guest_key IS NOT NULL'));
         self::assertSame(1, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor WHERE user_id = ?', [$captain->getId()]), 'Captains are kept.');
+    }
+
+    public function testAGuestWhoLosesTheConnectionComesBackWhereTheShipStopped(): void
+    {
+        $guest = $this->startGuest();
+        $ship = $this->joinAs($guest);
+        $this->postJson('/api/v1/movement/intent', ['epoch' => $ship['epoch'], 'seq' => 1, 'headingDeg' => 15, 'sails' => 'full', 'rowing' => true]);
+        self::assertResponseIsSuccessful();
+        $plan = Plan::fromArray(self::arr($this->json()['plan']));
+        $this->clock->sleep(90);
+
+        // Meanwhile another guest arrives and the cron runs.
+        $this->startGuest();
+        $this->console('app:cron:run');
+
+        $this->as($guest);
+        $this->postJson('/api/v1/movement/join', self::JOIN + ['resumeEpoch' => $ship['epoch']]);
+        self::assertResponseIsSuccessful();
+        self::assertSame($ship['epoch'] + 1, $this->json()['epoch']);
+        $back = Plan::fromArray(self::arr($this->json()['plan']))->start;
+        $stopped = $plan->evaluate($plan->endMs);
+        self::assertGreaterThan(20, hypot($stopped->x - $plan->start->x, $stopped->z - $plan->start->z));
+        self::assertEqualsWithDelta($stopped->x, $back->x, 0.01);
+        self::assertEqualsWithDelta($stopped->z, $back->z, 0.01);
     }
 
     public function testAnIdleGuestExpiresLikeACaptainAndIsPurged(): void
@@ -433,7 +458,8 @@ final class GuestSeaTest extends WebCase
         self::assertResponseStatusCodeSame(409);
         self::assertSame('lease_expired', $this->errorCode());
 
-        // The next guest session start purges guest ships whose lease ended.
+        // Once nobody can come back to it, the next guest session start purges the ship.
+        $this->clock->sleep(GuestSession::RETURN_MS / 1000);
         $this->client->getCookieJar()->clear();
         $this->postJson('/api/v1/auth/guest', []);
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor'));
@@ -577,7 +603,7 @@ final class GuestSeaTest extends WebCase
         self::assertSame(WorldController::REMOVE_TOKEN, 'admin-world-remove-guest');
     }
 
-    public function testAJoinBeyondTheCapIsRefusedButARejoinIsNot(): void
+    public function testTheCapCountsAGuestWhoComesBackAfterTheLease(): void
     {
         $guest = $this->startGuest();
         $max = (int) static::getContainer()->getParameter('app.guest.max_concurrent');
@@ -589,6 +615,22 @@ final class GuestSeaTest extends WebCase
         self::assertResponseStatusCodeSame(503);
         self::assertSame('guest_capacity', $this->errorCode());
         self::assertSame($max, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM movement_actor'), 'The placeholder row was rolled back.');
+
+        $this->db()->executeStatement("DELETE FROM movement_actor WHERE guest_key = 'c0'");
+        $ship = $this->joinAs($guest);
+        $this->postJson('/api/v1/movement/join', self::JOIN);
+        self::assertResponseIsSuccessful();
+        self::assertSame($ship['epoch'] + 1, $this->json()['epoch'], 'A guest still at sea keeps the place.');
+        $this->clock->sleep(51);
+        $this->db()->executeStatement('UPDATE movement_actor SET lease_until_ms = ? WHERE CHAR_LENGTH(guest_key) < 5', [self::T0 + 90000]);
+        $this->seedGuest('newcomer', self::T0 + 90000);
+        $this->as($guest);
+        $rejoin = self::JOIN + ['resumeEpoch' => $ship['epoch'] + 1];
+        $this->postJson('/api/v1/movement/join', $rejoin);
+        self::assertSame('guest_capacity', $this->errorCode());
+        $this->db()->executeStatement("DELETE FROM movement_actor WHERE guest_key = 'newcomer'");
+        $this->postJson('/api/v1/movement/join', $rejoin);
+        self::assertResponseIsSuccessful();
     }
 
     /** Starts a guest session in a fresh cookie jar and returns its session cookie. */
