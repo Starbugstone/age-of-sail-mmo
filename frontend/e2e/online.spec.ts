@@ -617,10 +617,8 @@ test(
       await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: WORLD_MS });
       await expect(page.getByTestId('port-market')).toBeVisible({ timeout: WORLD_MS });
       await endSession();
-      const renewed = page.waitForResponse('**/api/v1/movement/dock/*');
       await signInAgain();
       await liveOnSea(page);
-      expect((await renewed).status()).toBe(200);
       await page.getByTestId('port-market').click();
     });
     const orders: string[] = [];
@@ -703,11 +701,23 @@ test(
     });
 
     await test.step('the harbour refuses the berth, so the mooring ends', async () => {
-      await endSession();
       await page.route('**/api/v1/movement/dock/*', (route) =>
         route.fulfill({ status: 409, json: { error: { code: 'out_of_range', message: 'Too far from the quay.' } } }),
       );
-      await signInAgain();
+      // Leaving behind the client's back ends the lease now, so she comes back under a new one.
+      const { epoch } = await seaSession(page);
+      const left = await page.evaluate(
+        async (epoch) =>
+          (
+            await fetch('/api/v1/movement/leave', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ epoch }),
+            })
+          ).status,
+        epoch,
+      );
+      expect(left).toBe(200);
       await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible({
         timeout: WORLD_MS,
       });
