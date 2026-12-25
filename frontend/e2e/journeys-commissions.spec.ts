@@ -6,7 +6,7 @@ import { expect, test } from './support/lab';
  * the chart, the errand in Marghera, the decision, the silver, a title and a trait, and a reload in between.
  */
 const views = [
-  { name: 'desktop', use: { viewport: { width: 1600, height: 900 } } },
+  { name: 'desktop', use: { viewport: { width: 1100, height: 720 } } },
   { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
 ];
 const key = 'maestrale.captain.calling.v1';
@@ -22,7 +22,7 @@ const silver = async (page: Page) =>
   Number((await page.getByTestId('hud-purse').first().textContent())!.replace(/[^\d.]/g, ''));
 
 for (const { name, use } of views)
-  test.describe(name, () => {
+  test.describe(name, { tag: name === 'desktop' ? '@ci' : [] }, () => {
     test.use(use);
 
     test('a first commission leads to Marghera, pays once and teaches a trait', async ({ page, consoleErrors }) => {
@@ -92,7 +92,8 @@ for (const { name, use } of views)
       await expect(tracker).toContainText('Sealed letters for Marghera');
 
       // A reload on the way, on a line that loses the words: the tracker says at once where to go.
-      const words = /callings\/tales\.json/;
+      // The dev server serves them by name, a build inside the terms of a paper.
+      const words = /callings\/tales\.json|\/callingTerms-/;
       let lost = 0;
       await page.route(words, (route) => (lost++, route.abort()));
       await open();

@@ -31,7 +31,7 @@ const requested = new Set(
     .map((s) => s.trim())
     .filter(Boolean),
 );
-// CI exercises the playable demo only. Both files already run in "all".
+// CI exercises the playable demo only. The files already run in "all". Of the journeys CI takes those tagged @ci.
 const ciOnly = requested.has('ci');
 if (ciOnly && requested.size > 1) throw new Error('Use AOS_E2E_SUITES=ci on its own.');
 const MINUTE = 60_000;
@@ -47,7 +47,14 @@ const suites: Project[] = [
   { name: 'capture', testMatch: 'capture.spec.ts', timeout: 20 * MINUTE },
   { name: 'soak', testMatch: 'soak.spec.ts', timeout: 60 * MINUTE },
 ];
-if (ciOnly) suites.push({ name: 'ci', testMatch: ['ocean-lab.spec.ts', 'journeys-shipyard.spec.ts'] });
+if (ciOnly)
+  suites.push({
+    name: 'ci',
+    testMatch: ['ocean-lab.spec.ts', 'journeys-shipyard.spec.ts', 'journeys-commissions.spec.ts'],
+    grep: /(ocean-lab|journeys-shipyard)\.spec\.ts|@ci/,
+    // One frame in software can take seconds, and a window opens or closes only with the next.
+    expect: { timeout: 20_000 },
+  });
 
 // Shared rendering and sailing tests still use a separate island fixture bundle.
 const fixtureDir = '../../lab-captures/fixture-build';
