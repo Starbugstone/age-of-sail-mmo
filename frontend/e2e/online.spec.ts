@@ -591,6 +591,52 @@ test('a guest is offered the new price when it moved before the order filled', {
   expect(await silver(purseText(page))).toBe(30000 - offered);
 });
 
+test(
+  'a purchase without a reply is paid once, also when the session ends before the retry',
+  { tag: '@ci' },
+  async ({ browser }) => {
+    test.setTimeout(420_000);
+    const tag = 'again' + process.env.FLEET_RUN;
+    const { page } = await signedInCaptain(browser, tag);
+    await page.goto(LIGHT);
+    await openVeniceMarket(page);
+    const orders: string[] = [];
+    await page.route('**/api/v1/markets/gn-*', async (route) => {
+      if (route.request().method() !== 'POST') return route.fallback();
+      orders.push(route.request().postData()!);
+      // First the reply is lost, then the session has ended, then all is well.
+      const headers = await route.request().allHeaders();
+      if (orders.length === 2) {
+        await page.context().clearCookies();
+        delete headers.cookie;
+      }
+      const response = await route.fetch({ headers });
+      expect(response.status()).toBe(orders.length === 2 ? 401 : 200);
+      return orders.length === 1 ? route.abort() : route.fulfill({ response });
+    });
+    await market(page).getByTestId('market-grain').click();
+    await market(page).getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
+    await market(page).getByRole('button', { name: 'Buy Grain' }).click();
+    await expect(market(page)).toContainText('Confirmation lost.');
+    const retry = market(page).getByRole('button', { name: 'Retry order' });
+    await retry.click();
+
+    const ended = page.getByRole('dialog', { name: 'Your session has ended' });
+    await ended.getByLabel('Password').fill('harbour-' + tag + '-pass');
+    expect(orders, 'nothing is sent again without a session').toHaveLength(2);
+    await ended.getByRole('button', { name: 'Sign in', exact: true }).click();
+    await expect(ended).toHaveCount(0);
+    await expect(market(page)).toContainText('Sign in again, then repeat the same order.');
+    await retry.click();
+    await expect(market(page).getByRole('status')).toContainText(/^Bought 5 /);
+    expect(orders).toEqual([orders[0], orders[0], orders[0]]);
+    const board = (await (await page.request.get('/api/v1/captain/inventory')).json()) as Board;
+    expect(board.hold).toEqual({ grain: 5 });
+    await expect(purseText(page)).toHaveText((board.purse / 100).toFixed(2));
+    await page.context().close();
+  },
+);
+
 test('closed guest voyages show no guest button', async ({ page }) => {
   await guestPlay(page, false);
   await page.goto(LIGHT);

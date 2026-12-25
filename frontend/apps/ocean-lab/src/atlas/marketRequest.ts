@@ -30,6 +30,12 @@ export type Refusal = {
  * market order keeps its command id, since an earlier attempt may have filled.
  */
 export class HarbourBusy extends Error {}
+/**
+ * The server did not take this tab for the captain of an order: the session ended (401) or belongs to
+ * another account (`captain_unknown`). It says so before it looks for an earlier receipt, so an attempt
+ * whose reply was lost may have filled. The order keeps its command id for the next try by hand.
+ */
+export class SignInNeeded extends Error {}
 /** The server answered and refused: sending the same request again would be refused again. */
 export class OrderRefused extends Error {
   constructor(readonly refusal: Refusal) {
@@ -89,6 +95,9 @@ async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fet
     const error = (body as { error?: Partial<Refusal> } | null)?.error;
     const message = error?.message ?? 'Could not reach the harbour. Try again.';
     if (status === 429 || status === 408) throw new HarbourBusy(message);
+    if (order && status === 401)
+      throw new SignInNeeded('Your session has ended. Sign in again, then repeat the same order.');
+    if (order && error?.code === 'captain_unknown') throw new SignInNeeded(message);
     if (status < 500) throw new OrderRefused({ ...error, message });
     throw Error(message);
   }

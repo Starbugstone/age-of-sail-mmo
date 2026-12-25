@@ -4,7 +4,7 @@ import { msToKnots } from '@aos/contracts';
 import { armamentKg, brigBattery, fittingProblem, gunCrew, gunPairs, pairs } from './armament';
 import { currentDraft, passageTarget, polarFactor } from '@aos/sailing-model';
 import type { HullCondition } from '@aos/net-sync';
-import { newCommandId, OrderRefused, requestTrade } from './marketRequest';
+import { newCommandId, OrderRefused, requestTrade, SignInNeeded } from './marketRequest';
 import HullRepairs from './HullRepairs.vue';
 import { repairLimit, repairOrder, verifyRepair, type RepairOrder } from './repairs';
 import {
@@ -108,11 +108,12 @@ async function load(order?: RefitOrder | RepairOrder) {
   } catch (e) {
     // A lost response can follow a committed purchase. Preserve the exact command until confirmed.
     retry.value = order && props.online && !(e instanceof OrderRefused) ? order : undefined;
-    error.value = retry.value
-      ? 'No confirmation. Retry this order to check it without paying twice.'
-      : e instanceof Error
-        ? e.message
-        : 'Could not reach the shipyard.';
+    error.value =
+      retry.value && !(e instanceof SignInNeeded)
+        ? 'No confirmation. Retry this order to check it without paying twice.'
+        : e instanceof Error
+          ? e.message
+          : 'Could not reach the shipyard.';
   } finally {
     busy.value = ordering.value = false;
   }

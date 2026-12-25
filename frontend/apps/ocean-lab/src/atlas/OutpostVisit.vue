@@ -15,7 +15,7 @@ import {
   quote,
   type Board,
 } from './markets';
-import { HarbourBusy, newCommandId, OrderRefused } from './marketRequest';
+import { HarbourBusy, newCommandId, OrderRefused, SignInNeeded } from './marketRequest';
 import { storeState, type Outpost } from './outposts';
 import { outpostBookKey, requestOutpost, soloOutpost, type ProvisionOrder } from './outpostStores';
 import { pointOfInterestLabels } from './pointsOfInterest';
@@ -179,7 +179,9 @@ async function load(order?: ProvisionOrder, automatic = false) {
     message.value = retry.value
       ? e instanceof HarbourBusy
         ? 'The harbour is busy. Wait a moment, then retry the same sale.'
-        : 'Confirmation lost. Retry the same sale to check it.'
+        : e instanceof SignInNeeded
+          ? e.message
+          : 'Confirmation lost. Retry the same sale to check it.'
       : e instanceof Error
         ? e.message
         : 'Could not reach the landing. Try again.';

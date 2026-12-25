@@ -8,7 +8,7 @@ import {
   type MovementPlan,
   type Volley,
 } from '@aos/net-sync';
-import { newCommandId, OrderRefused, read } from '../marketRequest';
+import { newCommandId, OrderRefused, read, SignInNeeded } from '../marketRequest';
 import { sight, type EscapeWind } from './helm';
 
 export type DuelAction = DuelOrder['order'];
@@ -144,7 +144,7 @@ export function useDuel(present: (report: Duel | undefined, at: number) => void)
         refusalUntil = stampedMs.value + 6000;
         failure.value = error.message;
       } else {
-        failure.value = 'No reply. Retry the same order safely.';
+        failure.value = error instanceof SignInNeeded ? error.message : 'No reply. Retry the same order safely.';
       }
     } finally {
       if (trajectory.value?.epoch === command.epoch) pending.value = undefined;
