@@ -1,0 +1,65 @@
+# The game against its real backend in a browser: accounts, guests, two ships in sight of each other,
+# leases and lost connections. It runs the same command as a developer (`make journeys-online`).
+# Deployment waits for ci.yml only, so a slow or failing journey here never holds a release back.
+name: Online journeys
+
+on:
+  pull_request:
+    branches: [develop, main]
+    paths:
+      - "backend/**"
+      - "shared/data/**"
+      - "frontend/packages/net-sync/**"
+      - "frontend/packages/game-api/**"
+      - "frontend/apps/ocean-lab/src/account/**"
+      - "frontend/apps/ocean-lab/src/multiplayer/**"
+      - "frontend/apps/ocean-lab/src/atlas/**"
+      - "frontend/packages/sailing-model/**"
+      - "frontend/package-lock.json"
+      - "frontend/apps/ocean-lab/src/port/**"
+      - "frontend/apps/ocean-lab/src/*.ts"
+      - "frontend/apps/ocean-lab/src/*.vue"
+      - "frontend/apps/ocean-lab/vite.config.ts"
+      - "frontend/e2e/online*.spec.ts"
+      - "frontend/e2e/support/**"
+      - "frontend/playwright.config.ts"
+      - "Makefile"
+      - ".docker/**"
+      - ".github/workflows/online.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: online-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  journeys:
+    name: Shared sea journeys (Playwright, Symfony, MariaDB)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - run: make init
+      - run: make build
+      - run: make install
+      # The PHP container is healthy only once the tables exist, and `make journeys-online` waits for that first.
+      - name: Create the tables
+        run: docker compose -f .docker/compose.yaml --env-file .docker/.env run --rm -u app php bin/console doctrine:migrations:migrate --no-interaction
+      # Its own limit, so that a journey that hangs fails this step and the log and traces below are kept.
+      - run: make journeys-online E2E_ARGS="--grep @ci --forbid-only"
+        timeout-minutes: 30
+      - name: Server log
+        if: failure()
+        run: docker compose -f .docker/compose.yaml --env-file .docker/.env --profile lab logs --tail 200 php ocean-lab
+      - name: Upload Playwright report and traces
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: online-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7

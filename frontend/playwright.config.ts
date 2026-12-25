@@ -15,7 +15,7 @@ import { defineConfig, type Project } from '@playwright/test';
 //   journeys  feature journeys (.claude/skills/ocean-lab-verify/journeys/)
 //   capture   concept-art framings and comparison sheets (slow)
 //   soak      long sail, frame stats and heap growth (slow)
-//   online    front door and sign-in against a real backend (`make journeys-online`; not in "all" or CI)
+//   online    front door and sign-in against a real backend (`make journeys-online`; not in "all"; those tagged @ci run in online.yml)
 //   kraken    isolated signed-in group hunt (tools/kraken/local.sh)
 //   duel      two signed-in helms, isolated local accounts (tools/duel/local.sh)
 //   review    renders the fixed before/after shots of e2e/review/shots.json (`make review`; not in "all" or CI)

@@ -206,6 +206,7 @@ const error = ref(''),
   hide = ref(capturing && ['0', 'false'].includes(params.get('hud') ?? ''));
 const inset = ref<HTMLCanvasElement>();
 const joinStatus = ref<'retrying' | 'catching_up' | null>(null);
+const seaLive = ref(false);
 function reload() {
   window.location.reload();
 }
@@ -965,6 +966,7 @@ onMounted(async () => {
         hidden: () => hide.value,
         fail: (text) => (error.value = text),
         joinStatus: (value) => (joinStatus.value = value),
+        seaLive: (value) => (seaLive.value = value),
         nameplates: () => (hide.value ? 'off' : nameplates.value),
         placeNote: outpostBook.caption,
       },
@@ -1281,7 +1283,8 @@ onBeforeUnmount(() => {
               <strong>{{ ship.seaBasin }}</strong>
               <small v-if="geo"
                 >{{ geo.lat.toFixed(3) }}° N · {{ Math.abs(geo.lon).toFixed(3) }}° {{ geo.lon < 0 ? 'W' : 'E' }} ·
-                {{ ship.phase }}<template v-if="online && !joinStatus"> · Shared sea, live</template></small
+                {{ ship.phase
+                }}<template v-if="online"> · Shared sea, {{ seaLive ? 'live' : 'not connected' }}</template></small
               >
               <details v-if="ship.sightings.length" class="sea-log" data-testid="sea-log">
                 <summary>Sea log · {{ ship.sightings.length }} species spotted</summary>

@@ -769,6 +769,16 @@ export function lotLimits(board: Board, line: Line, item: (typeof commodities)[n
   };
 }
 
+/** What this board makes of a purchase or a sale: its total, null when it cannot fill, and the most that fits. */
+export function orderNow(board: Board, { side, commodity, units }: Order) {
+  const line = boardLine(board, commodity);
+  if (!line || (side !== 'buy' && side !== 'sell')) return null;
+  return {
+    total: quote(line, board.stock[stockId(commodity)] ?? line.target, side, units),
+    most: Math.max(0, lotLimits(board, line, goodsById.get(commodity)!)[side]),
+  };
+}
+
 export function landFish(store: SoloStore, units: number, kind: GroundKind = 'reef') {
   const { id } = catches[kind];
   const save: Saved = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {

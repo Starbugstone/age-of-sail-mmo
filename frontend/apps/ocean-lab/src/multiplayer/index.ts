@@ -44,7 +44,8 @@ import {
   newId,
 } from '@aos/net-sync';
 import { connectionBadge, reconcilesOwner } from './connection';
-import { helmOrder, shouldSendOrder, type HelmOrder, type HelmReading } from './intent';
+import { helmRelay } from './helmRelay';
+import type { HelmOrder, HelmReading } from './intent';
 import { correctedState, correctionGapM, ownerPose, reachedStop, voyageHelm, type OwnerPoseLike } from './owner';
 import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
@@ -126,6 +127,8 @@ export interface MultiplayerInspection {
     /** Absolute world metres the plan starts from. */
     readonly start: { readonly x: number; readonly z: number };
   } | null;
+  /** Where the server's plan has the local ship now, absolute world metres. */
+  readonly serverAt: { readonly x: number; readonly z: number } | null;
   /** Distance from the local ship to its server pose at the last frame, metres. */
   readonly correctionM: number | null;
   readonly lastOrder: HelmOrder | null;
@@ -134,7 +137,9 @@ export interface MultiplayerInspection {
   readonly guestVoyageEnded: GuestVoyageEnd | null;
   readonly voyage: VoyageReport | null;
   readonly voyageActive: boolean;
+  /** Drawn around `origin`, which moves with this page's own ship. */
   readonly remotes: RemoteShipInspection[];
+  readonly origin: Vec2;
 }
 
 export interface MultiplayerSession {
@@ -143,6 +148,8 @@ export interface MultiplayerSession {
   reachedStop(mark: Vec2): OwnerPoseLike | null;
   /** `nameplates`: the "Names over ships" preference, or 'off' while the HUD is hidden. */
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
+  /** Hand over the helm's order now instead of at the next frame, which may come late or never in a hidden tab. */
+  steer(): void;
   /** Leave the ship sailing through these absolute waypoints, online or not. */
   setVoyage(waypoints: readonly Vec2[], sails: VoyageSails): void;
   cancelVoyage(): void;
@@ -175,7 +182,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const fleet = new RemoteFleet(host);
   const badge = new ConnectionBadgeView(host.canvas);
   let lastError: string | null = null;
-  let lastOrder: HelmOrder | null = null;
+  let lastCode: string | null = null;
+  const relay = helmRelay(client, host);
   let orderEpoch: number | null = null;
   let correctionM: number | null = null;
   let guestEnded: GuestVoyageEnd | null = null;
@@ -183,18 +191,19 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   const currentBadge = () =>
     guestEnded
       ? { text: 'Guest voyage ended', tone: 'off' as const, detail: guestEnded.message }
-      : connectionBadge(client.state, lastError);
+      : connectionBadge(client.state, lastError, lastCode);
   const showState = (): void => badge.show(currentBadge());
   const unsubscribe = [
     client.onWind((wind) => host.onWind?.(wind)),
     client.onState((next) => {
       host.onState?.(next);
-      if (next === 'live') lastError = null;
+      if (next === 'live') lastError = lastCode = null;
       if (next !== 'live' && next !== 'reconnecting') correctionM = null;
       showState();
     }),
     client.onError((error) => {
       lastError = error.message;
+      lastCode = error.code;
       if (error.status === 403 && GUEST_VOYAGE_ENDED.includes(error.code) && !guestEnded) {
         guestEnded = { code: error.code, message: error.message };
         host.onGuestVoyageEnded?.(guestEnded);
@@ -216,7 +225,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
           client.waitingOrder ?? undefined,
         );
         orderEpoch = plan.epoch;
-        lastOrder = null;
+        relay.reset();
       }
       if (joined) host.onDuel?.(joined.duel, joined.serverTimeMs, plan);
       host.onPlan?.(plan);
@@ -264,13 +273,9 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   showState();
   client.join(host.sceneId, host.hullId);
 
-  function steer(): void {
-    // A helm order would cancel the voyage: manual control goes through cancelVoyage first.
-    if (client.state !== 'live' || client.voyageActive || host.holdingCourse?.()) return;
-    const order = helmOrder(host.helm());
-    if (!shouldSendOrder(lastOrder, order)) return;
-    lastOrder = order;
-    client.steer(order);
+  function evaluated(plan: MovementPlan) {
+    const { x, z } = evaluatePlan(plan, client.serverNow());
+    return { x, z };
   }
 
   function reconcile(dtSec: number): void {
@@ -347,18 +352,22 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       !client.voyageActive && client.clock.isSynced ? reachedStop(client.ownPlan, mark, client.serverNow()) : null,
     serverNowMs: () => (client.clock.isSynced ? client.serverNow() : null),
     update(ctx, wind, lightsOn, nameplates) {
-      steer();
+      relay.steer();
       reconcile(ctx.dtSec);
       if (!client.clock.isSynced) return;
       const serverNow = client.serverNow();
       if (roster.sweep(serverNow).length) reconcileFleet();
       fleet.update(ctx, samples(serverNow), wind, lightsOn, nameplates, client.ownPlan?.actorId ?? null);
     },
+    steer: () => relay.steer(),
     setVoyage(waypoints, sails) {
       client.setVoyage(waypoints, sails);
+      // It replaces the helm's order, also when it ends before the next frame.
+      relay.reset();
     },
     cancelVoyage() {
       client.cancelVoyage();
+      relay.reset();
     },
     get voyageActive() {
       return client.voyageActive;
@@ -388,13 +397,15 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
               start: { x: plan.start.x, z: plan.start.z },
             }
           : null,
+        serverAt: plan ? evaluated(plan) : null,
         correctionM,
-        lastOrder,
+        lastOrder: relay.last,
         lastError,
         guestVoyageEnded: guestEnded,
         voyage: client.voyage,
         voyageActive: client.voyageActive,
         remotes: fleet.inspect(),
+        origin: { x: host.origin?.x ?? 0, z: host.origin?.z ?? 0 },
       };
     },
     dispose() {

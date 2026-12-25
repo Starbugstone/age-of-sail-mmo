@@ -1,74 +1,77 @@
 import { expect, test } from '@playwright/test';
 
 /** Commissions on the shared sea (docs/commissions.md#online): the server pays once, whatever becomes of its answers. */
-test('a captain hands an errand over in Venice, loses the reply, is paid once and takes the next paper', async ({
-  page,
-}) => {
-  test.setTimeout(8 * 60_000);
-  const tag = 'work' + process.env.FLEET_RUN;
-  const login = await page.request.post('/api/v1/auth/login', {
-    data: { email: 'gsea-' + tag + '@example.com', password: 'harbour-' + tag + '-pass' },
-  });
-  expect(login.ok()).toBe(true);
-  await page.setViewportSize({ width: 960, height: 700 });
-  const book = page.getByTestId('captain-log');
-  const call = page.getByTestId('work-call');
-  const tracker = page.getByTestId('quest-tracker');
-  const purse = page.getByTestId('hud-purse').first();
-  const ashore = async () => {
-    await page.getByTestId('quick-dock').filter({ hasText: 'Venice' }).click({ timeout: 240_000 });
-    // A town that loads slowly says so, and the same order tries again.
-    const again = page.getByRole('button', { name: 'Go ashore' });
-    await expect(async () => {
-      if ((await page.getByText('The town did not load').isVisible()) && (await again.isVisible())) await again.click();
-      await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 10_000 });
-    }).toPass({ timeout: 120_000 });
-  };
-  await page.goto('/?quality=low');
-  await expect(tracker).toContainText('Rope for Burano', { timeout: 240_000 });
-  await ashore();
-  await call.getByRole('button', { name: 'Decide' }).click();
-  await book.getByRole('button', { name: 'Carry the order back yourself' }).click();
-  const over = book.getByTestId('hand-over');
-  await expect(over).toBeVisible({ timeout: 30_000 });
-  const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
-  await expect(purse).toHaveText('300.00');
+test(
+  'a captain hands an errand over in Venice, loses the reply, is paid once and takes the next paper',
+  { tag: '@ci' },
+  async ({ page }) => {
+    test.setTimeout(8 * 60_000);
+    const tag = 'work' + process.env.FLEET_RUN;
+    const login = await page.request.post('/api/v1/auth/login', {
+      data: { email: 'gsea-' + tag + '@example.com', password: 'harbour-' + tag + '-pass' },
+    });
+    expect(login.ok()).toBe(true);
+    await page.setViewportSize({ width: 960, height: 700 });
+    const book = page.getByTestId('captain-log');
+    const call = page.getByTestId('work-call');
+    const tracker = page.getByTestId('quest-tracker');
+    const purse = page.getByTestId('hud-purse').first();
+    const ashore = async () => {
+      await page.getByTestId('quick-dock').filter({ hasText: 'Venice' }).click({ timeout: 240_000 });
+      // A town that loads slowly says so, and the same order tries again.
+      const again = page.getByRole('button', { name: 'Go ashore' });
+      await expect(async () => {
+        if ((await page.getByText('The town did not load').isVisible()) && (await again.isVisible()))
+          await again.click();
+        await expect(page.getByTestId('port-board')).toBeVisible({ timeout: 10_000 });
+      }).toPass({ timeout: 120_000 });
+    };
+    await page.goto('/?quality=low');
+    await expect(tracker).toContainText('Rope for Burano', { timeout: 240_000 });
+    await ashore();
+    await call.getByRole('button', { name: 'Decide' }).click();
+    await book.getByRole('button', { name: 'Carry the order back yourself' }).click();
+    const over = book.getByTestId('hand-over');
+    await expect(over).toBeVisible({ timeout: 30_000 });
+    const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
+    await expect(purse).toHaveText('300.00');
 
-  // The errand is handed over on the server and two answers are lost, in the log and then on the quay. The page's own
-  // look at what became of it is held back too, so that the captain asks the same order a third time.
-  let orders = 0;
-  await page.route(/\/api\/v1\/captain\/calling/, async (route) => {
-    const order = route.request().method() === 'POST';
-    if (order && ++orders === 3) await page.unrouteAll({ behavior: 'ignoreErrors' });
-    if (orders === 3) return route.continue();
-    if (order) await route.fetch();
-    await route.abort();
-  });
-  await over.click();
-  await expect(book.getByRole('alert')).toBeVisible({ timeout: 60_000 });
-  await page.keyboard.press('Escape');
-  await call.getByRole('button', { name: 'Hand it over' }).click();
-  await expect(call.getByRole('alert')).toBeVisible({ timeout: 60_000 });
-  await call.getByRole('button', { name: 'Try again' }).click();
-  await expect(purse).toHaveText((300 + pay).toFixed(2), { timeout: 60_000 });
-  expect(orders).toBe(3);
-  await expect(call).toContainText('A trait to choose');
-  await call.getByRole('button', { name: 'Choose' }).click();
-  await expect(book.locator('[data-calling="trader"]')).toContainText('Carrier');
-  await book.locator('[data-trait="tight-stowage"]').click();
-  await expect(book.locator('[data-trait="tight-stowage"]')).toHaveAttribute('aria-pressed', 'true');
+    // The errand is handed over on the server and two answers are lost, in the log and then on the quay. The page's own
+    // look at what became of it is held back too, so that the captain asks the same order a third time.
+    let orders = 0;
+    await page.route(/\/api\/v1\/captain\/calling/, async (route) => {
+      const order = route.request().method() === 'POST';
+      if (order && ++orders === 3) await page.unrouteAll({ behavior: 'ignoreErrors' });
+      if (orders === 3) return route.continue();
+      if (order) await route.fetch();
+      await route.abort();
+    });
+    await over.click();
+    await expect(book.getByRole('alert')).toBeVisible({ timeout: 60_000 });
+    await page.keyboard.press('Escape');
+    await call.getByRole('button', { name: 'Hand it over' }).click();
+    await expect(call.getByRole('alert')).toBeVisible({ timeout: 60_000 });
+    await call.getByRole('button', { name: 'Try again' }).click();
+    await expect(purse).toHaveText((300 + pay).toFixed(2), { timeout: 60_000 });
+    expect(orders).toBe(3);
+    await expect(call).toContainText('A trait to choose');
+    await call.getByRole('button', { name: 'Choose' }).click();
+    await expect(book.locator('[data-calling="trader"]')).toContainText('Carrier');
+    await book.locator('[data-trait="tight-stowage"]').click();
+    await expect(book.locator('[data-trait="tight-stowage"]')).toHaveAttribute('aria-pressed', 'true');
 
-  await book.locator('[data-take="hop"]').click();
-  const title = (await book.getByTestId('commission').getByRole('heading').first().textContent())!.trim();
-  await page.keyboard.press('Escape');
+    await book.locator('[data-take="hop"]').click();
+    const title = (await book.getByTestId('commission').getByRole('heading').first().textContent())!.trim();
+    await page.keyboard.press('Escape');
 
-  await page.reload();
-  await expect(tracker).toContainText(title, { timeout: 240_000 });
-  await expect(purse).toHaveText((300 + pay).toFixed(2));
-  const { calling } = (await (await page.request.get('/api/v1/captain/calling')).json()) as {
-    calling: { record: { badge: string; traits: string[] } };
-  };
-  expect(calling.record).toMatchObject({ badge: '1.1', traits: ['tight-stowage'] });
-  await ashore();
-  await expect(call).toHaveCount(0);
-});
+    await page.reload();
+    await expect(tracker).toContainText(title, { timeout: 240_000 });
+    await expect(purse).toHaveText((300 + pay).toFixed(2));
+    const { calling } = (await (await page.request.get('/api/v1/captain/calling')).json()) as {
+      calling: { record: { badge: string; traits: string[] } };
+    };
+    expect(calling.record).toMatchObject({ badge: '1.1', traits: ['tight-stowage'] });
+    await ashore();
+    await expect(call).toHaveCount(0);
+  },
+);

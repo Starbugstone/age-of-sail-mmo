@@ -125,9 +125,6 @@ final class MovementService
                 // names no captain and whose account changed its default (docs/captains.md#tabs).
                 // Never start it here.
                 throw MovementException::of('superseded');
-            } elseif ($actor->isGuest() && $this->store->liveGuestCount($now) >= $this->maxConcurrentGuests) {
-                // A soft cap: two first joins at once may both pass (no global lock).
-                throw MovementException::of('guest_capacity');
             }
             $voyage = null === $row || $actor->isGuest() ? null : $this->voyages->lockOnJoin($actorId);
             $duel = $this->duels->prepare($row, $now);
@@ -145,6 +142,10 @@ final class MovementService
                     // Another tab joined since: an automatic re-join must not take the ship back.
                     throw MovementException::of('superseded');
                 }
+            }
+            if ($actor->isGuest() && ($row['lease_until_ms'] ?? 0) <= $now && $this->store->liveGuestCount($now) >= $this->maxConcurrentGuests) {
+                // A soft cap: two joins at once may both pass (no global lock).
+                throw MovementException::of('guest_capacity');
             }
             $resume = null !== $row && $row['scene_id'] === $sceneId;
             $epoch = ($row['epoch'] ?? 0) + 1;

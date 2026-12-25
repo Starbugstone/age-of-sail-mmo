@@ -20,7 +20,7 @@ Every port of rank 1 to 3 has a board with three papers: a short hop, a crossing
 - **Kept when taken.** The paper is copied to the captain. It stays theirs after the board has changed.
 - **Done once.** A finished paper cannot be taken again while it hangs there.
 - **Reachable.** [`seaways.json`](../shared/data/captain/callings/seaways.json) lists the ports and places round each port with the kilometres the game's own pilot sails. `node tools/economy/commission-seaways.mjs` writes it again after a change of the coast, the atlas, the places of note or the lookout.
-- **Never in sight from the quay.** The sharpest lookout, a cartographer with Far Sight, logs a place from 5.5 km. Places within that and the 475 m of a mooring are left out of the port's list, so every paper needs a voyage.
+- **Never in sight from the quay.** The sharpest lookout, a cartographer with Far Sight, logs a place from 5.5 km. Places within that and the 475 m round a quay where a ship may lie are left out of the port's list, so every paper needs a voyage.
 - **Goods** are made in the port of the board and wanted in the other. Luxuries are left out, so a first purse can pay for them. The captain buys the cargo and keeps what it earns. Only the sale is checked. Goods of that kind bought elsewhere count too, even in the port that wants them: telling them apart would take a query at every sale. Such a sale costs the captain the difference between the two prices.
 - **Where a coast has nothing at that distance,** a longer passage takes the place, then a shorter one.
 - **The first hour.** A short hop is always a single errand. A test reads sixty windows of the board in Venice, where new captains start, and finds one under 30 km in each.
@@ -84,14 +84,22 @@ A commission pays 1.20 silver and 0.17 for each kilometre from the board to the 
 
 | | Silver an hour |
 | --- | ---: |
-| The papers' passages with an empty hold, pay included | 6.5 |
-| The same passages with the best cargo and no pay | 5.4 |
-| Cargo and pay together | 17.7 |
-| The port's ordinary run | 40.8 |
-| Taking the best of the ordinary run and the papers' passages, no pay | 45.2 |
-| The same choice with the pay | 64.7 |
+| A port's ordinary run | 40.8 |
+| All papers, empty hold, pay included | 5.7 |
+| The best paper of each board, empty hold, pay included | 11.8 |
+| All papers, the best cargo for their passages, no pay | 4.4 |
+| All papers, that cargo and the pay | 15.6 |
+| A career of papers: the best of each board, cargo and pay | 44.9 |
+| The best of the ordinary run and the papers' passages, no pay | 45.2 |
+| The same choice with the pay | 52.1 |
 
-So a paper taken blindly, or instead of trade, costs a trader money. One that lies on the way beats the ordinary run in three visits out of four. The last line is the most a trader can get: a fresh board and the day's prices known at every call. `commission-cargo.test.mjs` holds these limits.
+- **Papers alone are no living.** Even the best of every board earns well under half of an ordinary run.
+- **On the way, a paper is worth taking.** With the pay, a paper is the better choice in 59% of the visits, and the trader earns 15% more.
+- **The last four lines know too much.** That trader compares every price of the day at every call. The career of papers stays just below what the same trader earns without the pay.
+- **What is counted.** Every leg, a sight on the way home included, with three minutes in each port and the hauls of the nets. The goods that a sale asks for are bought first and take their room, and the room for a catch is kept free. What the catch sells for is left out.
+- **Assumption:** each hail takes two minutes, to come alongside and return to the course. Nobody has measured it.
+
+`commission-cargo.test.mjs` holds the limits: the pay adds at most a third to the best choice, and papers with an empty hold stay under half of the ordinary run.
 
 The silver enters the economy from `patron:<id>`.
 
@@ -99,7 +107,7 @@ The silver enters the economy from `patron:<id>`.
 
 The server draws the papers, moves the commission on and pays. The page sends an order and never a result. [API](api.md#commissions)
 
-- **Orders.** `take`, `finish` and `carry` need the ship moored at a quay. `choose` and `drop` can be given at sea.
+- **Orders.** `take`, `finish` and `carry` need the ship moored at a quay. `choose` and `drop` can be given at sea. All five need the helm: a tab that lost it to another is refused.
 - **Progress** happens inside the action that caused it, where the [log](captains-log.md#online) already reads the receipt or the lookout. `Logbook` hands each deed to `CallingRules::advance`.
 - **Answers** carry `calling` with the part that changed: `record`, `task` or both. The page keeps a part when its `rev` is higher.
 - **Reading.** The page reads once when the game opens and again when the commissions page opens. It reads once more after a lost answer or a reconnect. There is no polling.
@@ -107,18 +115,18 @@ The server draws the papers, moves the commission on and pays. The page sends an
 
 ### What an action costs
 
-Queries from Doctrine's debug log and bytes of the answer, on 24 December 2026. `COST=1` before `vendor/bin/phpunit --filter NoQuery` prints them again. "With" means a commission in hand. The test fails when an action that does not move the commission gains a query. One that does, such as a sale that counts, a docking or a look, costs one more: the update of the log row.
+Queries from Doctrine's debug log and bytes of the answer, on 25 December 2026. `COST=1` before `vendor/bin/phpunit --filter NoQuery` prints them again. "With" means a commission in hand. The test fails when an action that does not move the commission gains a query. One that does, such as a sale that counts, a docking or a look, costs one more: the update of the log row. Putting a trait aside reads the last business receipt, one query more.
 
 | Action | Without | With |
 | --- | --- | --- |
-| Poll | 13 queries, 1,936 bytes | 13 queries, 1,936 bytes |
-| Poll that asks the lookout | 15 queries, 1,936 bytes | 15 queries, 1,936 bytes |
+| Poll | 13 queries, 1,937 bytes | 13 queries, 1,937 bytes |
+| Poll that asks the lookout | 15 queries, 1,937 bytes | 15 queries, 1,937 bytes |
 | Docking in the same port | 7 queries, 61 bytes | 7 queries, 61 bytes |
 | Sale | 56 queries, 2,152 bytes | 57 queries, 2,420 bytes when it counts |
 | Opening the game | | 3 queries, 125 bytes |
 | Opening the board | | 3 queries, 667 bytes |
 | Taking a paper | | 16 queries, 496 bytes |
-| Choosing the end | | 14 queries, 497 bytes |
+| Choosing the end | | 15 queries, 497 bytes |
 | Handing it over | | 20 queries, 537 bytes |
 
 A roster entry grows by 16 bytes for a captain with a title.

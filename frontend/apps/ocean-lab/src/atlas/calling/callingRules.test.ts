@@ -150,8 +150,7 @@ describe('a board', () => {
       for (const span of spans)
         for (const [node] of seaways.from[port.id]?.[span.id] ?? []) {
           const place = pointsOfInterest.find((p) => p.id === seaways.nodes[node!]);
-          if (place)
-            expect(distance(place.pos, quay), port.name + ' ' + place.name).toBeGreaterThan(farthest);
+          if (place) expect(distance(place.pos, quay), port.name + ' ' + place.name).toBeGreaterThan(farthest);
         }
     }
   });
