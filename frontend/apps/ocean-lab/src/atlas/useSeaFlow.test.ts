@@ -1,7 +1,10 @@
-import { computed, nextTick, ref, shallowRef } from 'vue';
+import { computed, effectScope, nextTick, ref, shallowRef } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { editedPicks } from './course';
+import { CourseMemory, forgetCourse } from './courseMemory';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
+import { memoryStore, type SoloStore } from './soloStore';
 import { useSeaFlow } from './useSeaFlow';
 
 const bank = { id: 'b', name: 'Bank', method: 'anchor' } as unknown as Reading['activeGround'];
@@ -118,6 +121,194 @@ describe('carrying on from one tap', () => {
     ]);
     await report({ range: 4000, target: marks[0], legs: marks, picks: marks });
     expect(kinds()).toEqual([]);
+  });
+
+  /** A new page: the last one no longer writes to the store. */
+  let page = effectScope();
+  const load = (store: SoloStore) => {
+    page.stop();
+    page = effectScope();
+    flow = page.run(() =>
+      useSeaFlow({ ship, docked: computed(() => docked.value), docking, onChart, game: () => game, dock, store }),
+    )!;
+  };
+  const saved = 'maestrale.mediterranean.solo.course.v1';
+
+  it('offers the course again after a reload, and forgets it once it has ended', async () => {
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    load(store);
+    await report({ range: 4000 });
+    expect(kinds()).toEqual(['course']);
+    await flow.resume();
+    expect(game.plot).toHaveBeenLastCalledWith(far[0], false);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    await report({ range: 4000, message: 'At destination' });
+    load(store);
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('sails a dragged mark in its place after a reload', async () => {
+    const [a, b, c] = [
+      { x: 0, z: 4000 },
+      { x: 0, z: 9000 },
+      { x: 500, z: 4500 },
+    ] as const;
+    const store = memoryStore();
+    load(store);
+    const picks = editedPicks([a, b], [c, b], 0, true, [a, b]);
+    await report({ range: 4000, target: c, legs: [c, b], picks });
+    load(store);
+    await report({ range: 4000 });
+    await flow.resume();
+    expect(game.plot.mock.calls).toEqual([
+      [c, false],
+      [b, true],
+    ]);
+  });
+
+  it('does not go back to a mark already passed on a route that calls there twice', async () => {
+    const [a, b] = [
+      { x: 0, z: 4000 },
+      { x: 0, z: 9000 },
+    ] as const;
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000, target: a, legs: [a, b, a], picks: [a, b, a] });
+    await report({ range: 4000, target: b, legs: [b, a], picks: [a, b, a] });
+    load(store);
+    await report({ range: 4000 });
+    await flow.resume();
+    expect(game.plot.mock.calls).toEqual([
+      [b, false],
+      [a, true],
+    ]);
+  });
+
+  it('leaves the newer course of another tab in the store when its own offer ends', async () => {
+    const store = memoryStore();
+    const [a, b] = [new CourseMemory(store), new CourseMemory(store)];
+    const [mine, theirs] = [far, [{ x: 9000, z: 0 }]];
+    const at = (utcMs: number, legs: typeof far, z = 0) =>
+      reading({ utcMs, pos: { x: 0, z }, range: 4000, legs, picks: legs, target: legs[0] ?? null });
+    a.observe(at(0, mine), false);
+    a.observe(at(200, []), false);
+    expect(a.lost).toBeDefined();
+    b.observe(at(300, theirs), false);
+    // The first tab drifts on, and then its offer ends.
+    a.observe(at(400, [], 300), false);
+    a.observe(at(3_600_000, [], 300), false);
+    expect(a.lost).toBeUndefined();
+    load(store);
+    await report({ range: 4000 });
+    await flow.resume();
+    expect(game.plot.mock.calls).toEqual([[theirs[0], false]]);
+  });
+
+  it('keeps the newer course of another tab though the older tab sails on', async () => {
+    const store = memoryStore();
+    const [a, b] = [new CourseMemory(store), new CourseMemory(store)];
+    const theirs = [{ x: 9000, z: 0 }];
+    const sails = (tab: CourseMemory, legs: typeof far, z: number) =>
+      tab.observe(reading({ pos: { x: 0, z }, range: 4000, legs, picks: legs, target: legs[0]! }), false);
+    const held = () => (JSON.parse(store.getItem(saved) || 'null') as { stops: unknown } | null)?.stops;
+    sails(a, far, 0);
+    sails(b, theirs, 0);
+    for (const z of [300, 600, 900]) sails(a, far, z);
+    expect(held()).toEqual(theirs);
+    // Once that one has ended, the course still sailed is kept again. A new one always is.
+    forgetCourse(store);
+    sails(a, far, 1200);
+    expect(held()).toEqual(far);
+    sails(b, [{ x: 7000, z: 0 }], 0);
+    expect(held()).toEqual([{ x: 7000, z: 0 }]);
+  });
+
+  it('forgets a course to a fishing ground like any other once it has ended', async () => {
+    // The log's "Fish at ..." plots the bank itself, with its name and more.
+    const ground = { ...far[0]!, id: 'b', name: 'Bank', fish: ['sardine'] };
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000, target: ground, legs: [ground], picks: [ground] });
+    load(store);
+    await report({ range: 4000 });
+    expect(kinds()).toEqual(['course']);
+    await report({ range: 4000 }, 3_600_000);
+    expect(kinds()).toEqual([]);
+    load(store);
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('offers the course only where the ship left it', async () => {
+    const store = memoryStore();
+    const course = { range: 4000, target: far[0], legs: far, picks: far };
+    load(store);
+    await report(course);
+    for (let z = 100; z <= 2000; z += 100) await report({ ...course, pos: { x: 0, z } });
+    load(store);
+    await report({ range: 4000, pos: { x: 0, z: 2000 } });
+    expect(kinds()).toEqual(['course']);
+    load(store);
+    await report({ range: 4000, pos: { x: 60_000, z: 0 } });
+    expect(kinds()).toEqual([]);
+    load(store);
+    await report({ range: 4000, pos: { x: 0, z: 2000 } });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('forgets the course when another voyage begins', async () => {
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    forgetCourse(store);
+    load(store);
+    await report({ range: 4000 });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('forgets the course on a new start from the chart, also for the next page', async () => {
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    // The chart has closed again before the next reading shows her at the new port.
+    flow.forget();
+    await report({ range: 320, pos: { x: 300, z: 0 } });
+    expect(kinds()).not.toContain('course');
+    load(store);
+    await report({ range: 4000, pos: { x: 300, z: 0 } });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('starts without a course when any field of the saved one is wrong', async () => {
+    const good = { name: 'Chioggia', stops: far, at: { x: 0, z: 0 } };
+    const store = memoryStore();
+    const offered = async (save: string) => {
+      store.setItem(saved, save);
+      load(store);
+      await report({ range: 4000 });
+      return kinds();
+    };
+    expect(await offered(JSON.stringify(good))).toEqual(['course']);
+    for (const wrong of [
+      ...['', 5, null, undefined, {}].map((name) => ({ ...good, name })),
+      ...[null, 5, 'bad', {}, [], [null], [{}], [far[0], null], [{ x: 1 }], [{ x: '1', z: 2 }], [[1, 2]]].map(
+        (stops) => ({
+          ...good,
+          stops,
+        }),
+      ),
+      ...[undefined, null, 5, {}, { x: 0 }, { x: null, z: 0 }].map((at) => ({ ...good, at })),
+      null,
+      [],
+      'x',
+    ])
+      expect(await offered(JSON.stringify(wrong)), JSON.stringify(wrong)).toEqual([]);
+    expect(await offered('{"name":')).toEqual([]);
   });
 
   it('remembers a course replaced by a stray tap, for a while', async () => {

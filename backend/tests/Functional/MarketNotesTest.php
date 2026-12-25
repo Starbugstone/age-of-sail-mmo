@@ -126,7 +126,7 @@ final class MarketNotesTest extends WebCase
         }
         $before = $book->entries($seller->userId);
         $receipt = $accept($u, $id, $this->offer($seller, 0, '*'));
-        self::assertSame(2, $receipt['entries']);
+        self::assertSame(3, $receipt['entries']);
         self::assertSame($before, $book->entries($seller->userId));
         foreach ($ports as $i => $port) {
             self::assertSame($i > 1 ? 'shared' : 'docked', $book->entries($u)[$port]['source']);

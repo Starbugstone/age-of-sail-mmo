@@ -16,6 +16,9 @@ import { creatures, sketches } from './sketches';
 import { sketchOf } from './sketchOf';
 import { readSoloLog } from './soloLog';
 import { useCaptainLog } from './useCaptainLog';
+import { useCargoPlan } from '../cargoPlan';
+import { quayPoint } from '../tradeDesk';
+import { carries, createPurse } from '../usePurse';
 
 const venice = ports.find((p) => p.town.name === 'Venice')!;
 const noon = Date.parse('2026-06-21T12:00Z');
@@ -118,6 +121,90 @@ describe('the guide', () => {
     expect(hint({})).toContain('Raise sail');
     expect(hint({ sails: 'full', windFromRad: 0.3 })).toContain('dead ahead');
     expect(hint({ sails: 'full' })).toContain('drawing');
+  });
+  it('sends a laden ship to the buyer she was loaded for', () => {
+    const profit = goals.find((g) => g.id === 'first-profit')!;
+    const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
+    const plan = { good: 'salt', port: chioggia.id };
+    const laden = { ...offVenice, laden: true };
+    expect(nextStep(profit, emptyLog(), offVenice, plan).text).toContain('Buy');
+    expect(nextStep(profit, emptyLog(), laden).place).toBeUndefined();
+    const step = nextStep(profit, emptyLog(), laden, plan);
+    expect(step.text).toBe('Sell the salt at Chioggia.');
+    expect(step.place).toMatchObject({ name: 'Chioggia', at: chioggia.approach });
+    const there = nextStep(profit, emptyLog(), { ...laden, pos: chioggia.approach }, plan);
+    expect(there).toEqual({ text: 'Sell the salt here, in the market.' });
+    // "Here" is where the market itself opens: 475 m from the quay, not from the approach.
+    const { x, z } = quayPoint(chioggia);
+    const from = (m: number) => nextStep(profit, emptyLog(), { ...laden, pos: { x, z: z + m } }, plan).text;
+    const out = Math.sign(z - chioggia.approach.z) || 1;
+    expect([from(470 * out), from(480 * out), from(-470 * out), from(-480 * out)]).toEqual([
+      'Sell the salt here, in the market.',
+      'Sell the salt at Chioggia.',
+      'Sell the salt here, in the market.',
+      'Sell the salt at Chioggia.',
+    ]);
+  });
+  it('names the buyer to a captain who traded before ever sailing', () => {
+    const first = trackedGoal(emptyLog(), false, null)!;
+    expect(first.id).toBe('first-sail');
+    const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
+    const atQuay = { ...offVenice, pos: venice.town.approach, laden: true };
+    const step = nextStep(first, emptyLog(), atQuay, { good: 'salt', port: chioggia.id });
+    expect(step.text).toBe('Sell the salt at Chioggia.');
+    expect(step.place).toMatchObject({ name: 'Chioggia', at: chioggia.approach });
+    expect(nextStep(first, emptyLog(), atQuay).text).toBe('Raise sail, or choose a port on the chart.');
+  });
+  it('follows the real hold through trade, the entrepot and the nets, for every goal of trade', ({
+    onTestFinished,
+  }) => {
+    vi.stubGlobal('window', new EventTarget());
+    onTestFinished(() => void vi.unstubAllGlobals());
+    const purse = createPurse(false, memoryStore());
+    void purse.check();
+    const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
+    const { plan, load } = useCargoPlan(purse.store, purse.hold);
+    const order = (side: 'buy' | 'sell' | 'store' | 'withdraw', commodity: string, units: number) =>
+      soloMarket(
+        purse.store,
+        venice.town,
+        { commandId: side, epoch: 1, commodity, units, side, maxTotal: 1e6, minTotal: 1 },
+        noon,
+      );
+    const says = () => {
+      const ship = { ...offVenice, laden: carries(purse.hold.value) };
+      const texts = (['profitable', 'profitMinor', 'bestProfitMinor', 'goods'] as const).map(
+        (measure) =>
+          nextStep(
+            goals.find((g) => g.measure === measure)!,
+            emptyLog(),
+            ship,
+            plan.value,
+          ).text,
+      );
+      expect(new Set(texts).size).toBe(1);
+      return texts[0];
+    };
+    const deliver = 'Sell the salt at Chioggia.';
+    expect(says()).toContain('Buy a cargo');
+    // One sack is a cargo.
+    order('buy', 'salt', 1);
+    load('salt', chioggia.id);
+    expect(says()).toBe(deliver);
+    landFish(purse.store, 3);
+    expect(says()).toBe(deliver);
+    order('store', 'salt', 1);
+    expect(says()).toContain('Cargo aboard.');
+    order('withdraw', 'salt', 1);
+    expect(says()).toBe(deliver);
+    order('sell', 'salt', 1);
+    expect(says()).toContain('Cargo aboard.');
+  });
+  it('says nothing of a cargo before the hold is known', () => {
+    const profit = goals.find((g) => g.id === 'first-profit')!;
+    expect(nextStep(profit, emptyLog(), { ...offVenice, laden: undefined })).toEqual({
+      text: 'The market names the best buyer for each good.',
+    });
   });
   it('sets no course to the port the ship lies in', () => {
     const profit = goals.find((g) => g.id === 'first-profit')!;

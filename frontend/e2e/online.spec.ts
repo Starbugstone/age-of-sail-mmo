@@ -339,7 +339,9 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   // The choice never reaches the server, and the outage outlasts the lease. The mooring ends with it, so the
   // captain docks again and asks anew. Then the answer is lost, and the same choice brings the first receipt.
   const CHOICE = '**/api/v1/captain/story/choice';
-  allowed.push('/api/v1/captain/story/choice', '/api/v1/captain/log', '/api/v1/movement/sync');
+  // A story can bring silver or goods, so the game asks for the hold after a choice without an answer, too.
+  const cut = ['story/choice', 'log', 'inventory'].map((path) => '/api/v1/captain/' + path);
+  allowed.push(...cut, '/api/v1/movement/sync');
   const id = await story.locator('.choice:enabled').first().getAttribute('data-choice');
   const mine = story.locator(`.choice[data-choice="${id}"]`);
   const other = story.locator(`.choice:not([data-choice="${id}"])`).first();
@@ -375,6 +377,8 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await mine.click();
   const { receipt } = (await (await again).json()) as { receipt: Receipt };
   expect(receipt).toEqual(receipts[0]);
+  // From here on every call has to succeed again.
+  allowed.splice(1);
   await expect(story.getByTestId('story-changes')).toBeVisible();
   const { story: kept } = (await (await page.request.get('/api/v1/captain/log?story=-1')).json()) as {
     story: { done: string[][] };
