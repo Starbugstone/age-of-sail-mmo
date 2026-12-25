@@ -62,9 +62,9 @@ export function createCrisisNews(notes: SoloStore, current: () => { page?: Crisi
       return false;
     }
   }
-  return ({ id, stage }: CrisisStage): Required<Pick<Announcement, 'seen' | 'stale'>> | undefined => {
+  return ({ id, stage, untilMs }: CrisisStage): Required<Pick<Announcement, 'seen' | 'stale'>> | undefined => {
     const news = id + '/' + stage;
-    if (told(news)) return undefined;
+    if (told(news) || current().nowMs >= untilMs) return undefined;
     return {
       seen() {
         mine = news;

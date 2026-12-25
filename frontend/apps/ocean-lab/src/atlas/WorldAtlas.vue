@@ -1114,6 +1114,7 @@ onBeforeUnmount(() => {
         :w="seen.w"
         :h="seen.h"
         :foot="compact ? 114 : 34"
+        :scale="compact ? 14 + (scale.percent / 100) * seen.w : 0"
         :now-ms="crisis.nowMs.value"
         @pick="select(trouble.place)"
       />

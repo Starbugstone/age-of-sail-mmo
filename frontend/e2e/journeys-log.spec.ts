@@ -147,3 +147,56 @@ test.describe('first cargo', () => {
     await expect(page.getByTestId('course')).toContainText('Chioggia', { timeout: 60_000 });
   });
 });
+
+test.describe('a phone held sideways', () => {
+  test.use({ viewport: { width: 740, height: 360 }, hasTouch: true });
+
+  test('the goal stands below every row of orders', async ({ page }) => {
+    test.setTimeout(4 * 60_000);
+    // Off the quay of Venice, with room to row clear.
+    const pos = { x: -233216, z: 827459 };
+    const save = (key: string, value: unknown) =>
+      page.evaluate(([k, v]) => localStorage.setItem(k!, v!), [key, JSON.stringify(value)]);
+    await page.addInitScript(
+      (voyage) => {
+        localStorage.setItem('maestrale.mediterranean.solo.v1', voyage);
+      },
+      JSON.stringify({ pos, headingRad: 5.5 }),
+    );
+    const orders = page.locator('.quick-action');
+    const goal = page.getByTestId('quest-tracker');
+    /** The orders whose box meets the goal's. */
+    const over = () =>
+      goal.evaluate((el) => {
+        const { left, right, top, bottom } = el.getBoundingClientRect();
+        return [...document.querySelectorAll('.quick-action')]
+          .filter((order) => {
+            const box = order.getBoundingClientRect();
+            return box.left < right && box.right > left && box.top < bottom && box.bottom > top;
+          })
+          .map((order) => order.textContent.trim());
+      });
+    const clearAtEveryWidth = async () => {
+      for (const width of [740, 640, 892, 568]) {
+        await page.setViewportSize({ width, height: 360 });
+        await expect.poll(over, { message: `orders over the goal, ${width} px wide` }).toEqual([]);
+      }
+    };
+    await page.goto('/?quality=low');
+    await expect(orders).toHaveText([/^Dock at Venice/, 'Market', 'Row clear of shore'], { timeout: 90_000 });
+    await expect(goal).toBeVisible();
+    await clearAtEveryWidth();
+
+    // With the course she was left on there is one more.
+    await save('maestrale.mediterranean.solo.course.v1', {
+      name: 'Chioggia',
+      stops: [{ x: -239539, z: 803550 }],
+      at: pos,
+    });
+    await page.reload();
+    await expect(orders).toHaveCount(4, { timeout: 90_000 });
+    await expect(orders.last()).toHaveText('Back to course · Chioggia');
+    await expect(goal).toBeVisible();
+    await clearAtEveryWidth();
+  });
+});

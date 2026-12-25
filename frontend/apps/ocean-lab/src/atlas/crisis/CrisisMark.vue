@@ -4,7 +4,7 @@
  * the sheet it waits at the edge and points there.
  */
 import { computed } from 'vue';
-import { clamp } from '@aos/contracts';
+import { clamp, ramp } from '@aos/contracts';
 import MarkTie from '../MarkTie.vue';
 import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
@@ -19,15 +19,18 @@ const props = defineProps<{
   h: number;
   /** The chart's own controls along its lower edge. */
   foot: number;
+  /** How far the scale reaches in the upper left corner. */
+  scale: number;
   nowMs: number;
 }>();
 defineEmits<{ pick: [] }>();
 const place = computed(() => {
-  const { x, y, w, h, foot } = props;
+  const { x, y, w, h, foot, scale } = props;
   const lowest = Math.max(34, h - foot - 26);
   const away = x < 0 || y < 0 || x > w || y > h;
-  const left = clamp(x, 78, Math.max(78, w - 78));
   const top = clamp(away ? y : y - 40, 34, lowest);
+  const least = 78 + scale * ramp(90, 60, top);
+  const left = clamp(x, least, Math.max(least, w - 78));
   return { left, top, away, turn: (Math.atan2(y - top, x - left) * 180) / Math.PI };
 });
 const title = computed(

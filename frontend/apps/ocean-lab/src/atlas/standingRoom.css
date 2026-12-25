@@ -155,10 +155,10 @@
     transform: translateX(-50%);
   }
 }
-/* "Back to course" beside the orders of a quay takes a second row, so the goal stands below it. */
-@media (orientation: landscape) and (min-width: 620px) and (max-width: 1000px) {
-  .sailing.compact:has(.quick-action + .quick-action.course) .quest-slot {
-    top: calc(var(--standing-room) + 54px);
+/* `--orders`: the measured height of their rows and the gap below (MediterraneanGame.vue). The goal starts under the last. */
+@media (orientation: landscape) and (min-width: 540px) {
+  .sailing.compact .quest-slot {
+    top: max(var(--standing-room), var(--orders-top, 12px) + var(--orders, 0px));
   }
 }
 @media (orientation: landscape) and (min-width: 540px) {
@@ -183,8 +183,16 @@
   }
 }
 @media (orientation: landscape) and (min-width: 540px) and (max-width: 619px) {
+  .sailing.compact {
+    --orders-top: var(--standing-room);
+  }
   .sailing.compact .helm-stack .quick-actions {
-    top: var(--standing-room);
+    top: var(--orders-top);
+    /* The whole width beside the compass, so that the usual four take two rows. */
+    left: 84px;
+    right: 6px;
+    max-width: none;
+    transform: none;
   }
   .sailing.compact:has(.quick-actions) .signals {
     top: calc(var(--standing-room) + 54px);

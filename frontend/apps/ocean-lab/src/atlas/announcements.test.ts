@@ -74,6 +74,11 @@ describe('announcements', () => {
     expect(reloaded({ ...warning, stage: 'peak' })).toBeDefined();
   });
 
+  it('has no news of a stage that has run out, so the town is named as usual', () => {
+    const isNews = createCrisisNews(memoryStore(), () => ({ page: warning, nowMs: warning.untilMs }));
+    expect(isNews(warning)).toBeUndefined();
+  });
+
   it('tells the news again when the note of it is damaged', () => {
     for (const note of ['', '{"id":', 'null', '4', '4/', '[]']) {
       const store = memoryStore();

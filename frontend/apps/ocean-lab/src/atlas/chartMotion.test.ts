@@ -95,13 +95,42 @@ describe('the goal’s mark on a phone’s chart', () => {
     expect(mark.foot).toBeGreaterThan(y);
     expect(mark.foot).toBeLessThan(at.y);
   });
-  it('never jumps while the chart is dragged', () => {
+  it('keeps clear of the ship beside the plates too, and all of it on the sheet', () => {
+    for (let x = 0; x <= w; x += 2)
+      for (const [dx, dy] of [
+        [0, -27],
+        [12, -40],
+        [-12, -40],
+        [19, -79],
+        [-25, -60],
+      ] as const)
+        for (const y of [50, 100, 160]) {
+          const ship = { x: x + dx, y: y + dy };
+          const mark = goalPlace({ x, y }, ship, w, h);
+          const from = `at ${x}, ${y}, ship ${dx}, ${dy}`;
+          expect(Math.hypot(mark.x - ship.x, disc(mark).y - ship.y), from).toBeGreaterThanOrEqual(33.9);
+          expect(mark.x, from).toBeGreaterThanOrEqual(22);
+          expect(mark.x, from).toBeLessThanOrEqual(w - 22);
+        }
+  });
+  it('moves smoothly under a dragged chart, but for a hop past the ship', () => {
     const ship = { x: 19, y: -79 };
+    const hops: number[][] = [];
     for (const y of [70, 100, 166])
       for (let x = 0, last = goalPlace({ x, y }, { x: ship.x, y: y + ship.y }, w, h); x <= w; x++) {
         const next = goalPlace({ x, y }, { x: x + ship.x, y: y + ship.y }, w, h);
-        if (x > 1) expect(Math.hypot(next.x - last.x, next.y - last.y), `at ${x}, ${y}`).toBeLessThan(5);
+        const hop = Math.round(Math.hypot(next.x - last.x, next.y - last.y));
+        if (hop >= 5) hops.push([y, x, hop]);
+        // The arrow ends there.
+        expect(Math.abs(next.foot - last.foot), `foot at ${x}, ${y}`).toBeLessThan(5);
         last = next;
       }
+    // [y, x, px]. Clear of the ship and on the sheet come first: it passes to her other side at the
+    // edge, and slips past her where the plates begin.
+    expect(hops).toEqual([
+      [100, 37, 63],
+      [100, 308, 17],
+      [166, 569, 22],
+    ]);
   });
 });

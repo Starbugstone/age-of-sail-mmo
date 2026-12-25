@@ -97,6 +97,7 @@ import CrisisCall from './crisis/CrisisCall.vue';
 import { towns } from './directory';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
 import { coordinates, drawInset, type Town } from './chart';
+import { useHeight } from './useHeight';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
 import { idle, loadLater, twice } from './later';
@@ -163,6 +164,9 @@ const GuestBanner = guest && loadGuestBanner && defineAsyncComponent(loadGuestBa
 const strip = ref<HTMLElement>();
 const stripHeight = ref(0);
 let stripSize: ResizeObserver | undefined;
+/** The rows of orders wrap as their words need. On a phone held sideways the goal starts below them (standingRoom.css). */
+const orders = ref<HTMLElement>();
+const ordersHeight = useHeight(orders);
 const quality = ref(initialGraphics(params.get('quality')));
 const renderer = ref('');
 const recommendation = computed(() => recommendGraphics(renderer.value));
@@ -1045,7 +1049,10 @@ onBeforeUnmount(() => {
   <main
     class="sailing"
     :class="{ online, compact, expanded: menu, minimized, hunting: combatHud }"
-    :style="GuestBanner || saveNote ? { '--strip': stripHeight + 'px' } : undefined"
+    :style="{
+      '--strip': GuestBanner || saveNote ? stripHeight + 'px' : undefined,
+      '--orders': ordersHeight ? ordersHeight + 6 + 'px' : undefined,
+    }"
     aria-label="Mediterranean sailing"
   >
     <LoadingScreen v-if="error || !ship?.ready || joinStatus" :failed="!!error" :resumed="!!account">
@@ -1491,6 +1498,7 @@ onBeforeUnmount(() => {
         />
         <div
           v-if="(quickActions.length || storyShown || crisisShown) && !combatHud"
+          ref="orders"
           class="quick-actions"
           role="group"
           aria-label="Available actions"

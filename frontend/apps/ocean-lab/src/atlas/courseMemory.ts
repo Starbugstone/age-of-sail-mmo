@@ -97,6 +97,16 @@ export class CourseMemory {
     }
   }
 
+  /** Another tab of this voyage has set a course since. */
+  private givesWay(saved: SavedCourse): boolean {
+    try {
+      const now = this.store?.getItem(key);
+      return now !== JSON.stringify(saved) && (!!now || !this.last);
+    } catch {
+      return true;
+    }
+  }
+
   private keep(pos: Vec2): void {
     if (!this.store) return;
     const { saved } = this;
@@ -108,9 +118,15 @@ export class CourseMemory {
     }
     const { name, stops } = course;
     if (saved?.name === name && sameStops(saved.stops, stops) && distance(saved.at, pos) < PLACE_M) return;
-    // Another tab of this voyage may have set a newer course. One that is only offered here gives way to it.
-    if (!this.last && saved && !this.holds(saved)) return;
-    this.saved = { name, stops, at: { x: pos.x, z: pos.z } };
+    const at = { x: pos.x, z: pos.z };
+    // The course here gives way to a newer one of another tab, unless it is new itself.
+    const known = saved && (!this.last || distance(saved.stops.at(-1)!, stops.at(-1)!) <= 1);
+    if (known && this.givesWay(saved)) {
+      this.saved = { ...saved, at };
+      return;
+    }
+    // A stop can carry more than its place, such as a fishing ground's name.
+    this.saved = { name, stops: stops.map(({ x, z }) => ({ x, z })), at };
     try {
       this.store.setItem(key, JSON.stringify(this.saved));
     } catch {
