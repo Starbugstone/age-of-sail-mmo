@@ -122,6 +122,7 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
           log: shallowRef(emptyLog()),
           logLoaded: ref(true),
           tell: () => {},
+          traits: ref([]),
         }),
       );
       const hire = { action: 'hire', officer: 'supercargo', fork: 0, total: 2500 } as const;
