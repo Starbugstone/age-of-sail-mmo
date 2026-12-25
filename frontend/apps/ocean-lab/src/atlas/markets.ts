@@ -24,9 +24,10 @@ import {
   type RegionalEvents,
   type Shift,
 } from './regionalEvents';
-import type { SoloStore } from './soloStore';
+import { together, type SoloStore } from './soloStore';
+import { readTrade, soloTradeKey, writeTrade } from './soloTrade';
 import { dressBoard, helped, soloCrises, type Crises, type SoloPart } from './crisis/crisisRules';
-export { cargoCapacityKg };
+export { cargoCapacityKg, soloTradeKey };
 export type GoodClass = 'staple' | 'speciality' | 'luxury';
 export type Commodity = Pick<
   (typeof staples)[number],
@@ -412,13 +413,12 @@ export function nthUnit(line: Line, stock: number, side: 'buy' | 'sell', n: numb
 export function mass(hold: Quantities) {
   return cargoGoods.reduce((sum, c) => sum + c.unitMassKg * (hold[c.id] ?? 0), 0);
 }
-export const soloTradeKey = 'maestrale.solo.trade.v1';
 export type Manifest = Pick<Board, 'hold' | 'purse' | 'entrepot' | 'refits' | 'berthKg'> & {
   cost?: Pick<Costs, 'hold'> & Partial<Pick<Costs, 'entrepot'>>;
 };
 /** What takes room beside the cargo: guns, and the officers' gear. */
-function mounted(store: SoloStore, save?: Saved | null) {
-  const refits = save?.shipyard?.map((row) => row.item).filter((id) => id.startsWith('gun-'));
+function mounted(store: SoloStore, save: Saved) {
+  const refits = save.shipyard?.map((row) => row.item).filter((id) => id.startsWith('gun-'));
   const berthKg = spaceKg(readSoloCompany(store));
   return { ...(refits?.length && { refits }), ...(berthKg && { berthKg }) };
 }
@@ -430,19 +430,15 @@ export function soloTill(store: SoloStore): Till {
     purse,
     hold,
     freeKg: availableKg(inventory) - mass(hold),
-    pay(minor) {
-      const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
-      store.setItem(soloTradeKey, JSON.stringify({ hold, markets: {}, ...save, purse: purse - minor }));
-    },
   };
 }
 export function soloInventory(store: SoloStore): Manifest {
-  const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
+  const save = readTrade(store);
   return {
     ...mounted(store, save),
-    hold: save?.hold ?? {},
-    purse: save?.purse ?? rules.startingPurseMinor,
-    cost: { hold: save?.cost?.hold ?? {} },
+    hold: save.hold,
+    purse: save.purse,
+    cost: { hold: save.cost?.hold ?? {} },
   };
 }
 export function savedCargoKg(store: SoloStore) {
@@ -614,6 +610,7 @@ export function soloOffers(
   }
   return offers;
 }
+/** The board at this town, after `order` when there is one. The purse, the log and the officers move together. */
 export function soloMarket(
   store: SoloStore,
   town: Town,
@@ -621,12 +618,18 @@ export function soloMarket(
   now = Date.now(),
   events: RegionalEvents = soloEvents,
   crises: Crises = soloCrises,
+) {
+  return together(store, (draft) => marketAt(draft, town, order, now, events, crises));
+}
+function marketAt(
+  store: SoloStore,
+  town: Town,
+  order: Order | undefined,
+  now: number,
+  events: RegionalEvents,
+  crises: Crises,
 ): Board & { receipt?: Receipt } {
-  const save = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
-    purse: rules.startingPurseMinor,
-    hold: {},
-    markets: {},
-  };
+  const save = readTrade(store);
   const market = profile(town);
   const stock: Quantities = {};
   const lines: Record<string, Line> = {};
@@ -701,7 +704,7 @@ export function soloMarket(
         save.markets[town.id + '/' + k] = { units: stock[k]!, tick, merchant: merchant[k]! };
       if (side === 'sell') save.crisis = helped(crises, save.crisis, town.id, key, units, now);
     }
-    store.setItem(soloTradeKey, JSON.stringify(save));
+    writeTrade(store, save);
     const profit = paid === null ? null : total - paid;
     if (side === 'sell') noteDeed(store, { type: 'sale', good: id, profit }, now, town.id);
     if (!transfer) crewWorked(store, 'market', { side, total, profit: side === 'sell' ? profit : null }, town.rank);
@@ -737,7 +740,7 @@ function soloCosts(save: Saved): Costs {
 /** The solo captain's part in the last crisis they helped with. */
 export function soloPart(store: SoloStore): SoloPart | undefined {
   try {
-    return (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null)?.crisis;
+    return readTrade(store).crisis;
   } catch {
     return undefined;
   }
@@ -745,7 +748,7 @@ export function soloPart(store: SoloStore): SoloPart | undefined {
 /** Read the solo save's stock records, for the solo map index. */
 export function soloStocks(store: SoloStore): Saved['markets'] {
   try {
-    return (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null)?.markets ?? {};
+    return readTrade(store).markets;
   } catch {
     return {};
   }
@@ -776,19 +779,18 @@ export function orderNow(board: Board, { side, commodity, units }: Order) {
 }
 
 export function landFish(store: SoloStore, units: number, kind: GroundKind = 'reef') {
+  return together(store, (draft) => land(draft, units, kind));
+}
+function land(store: SoloStore, units: number, kind: GroundKind) {
   const { id } = catches[kind];
-  const save: Saved = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null) ?? {
-    purse: rules.startingPurseMinor,
-    hold: {},
-    markets: {},
-  };
+  const save = readTrade(store);
   const held = save.hold[id] ?? 0;
   save.hold[id] = held + units;
   save.cost ??= { hold: {}, entrepot: {} };
   save.cost.hold[id] = costAfter(save.cost.hold[id] ?? (held ? null : 0), held, units, 0);
   const kg = mass(save.hold);
   if (kg > availableKg(mounted(store, save))) throw Error('Insufficient cargo space.');
-  store.setItem(soloTradeKey, JSON.stringify(save));
+  writeTrade(store, save);
   noteDeed(store, { type: 'catch', units, ground: kind }, Date.now());
   crewWorked(store, 'fishing', { side: 'haul', units });
   return kg;

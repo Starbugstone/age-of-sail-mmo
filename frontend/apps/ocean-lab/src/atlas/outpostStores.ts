@@ -1,17 +1,7 @@
 import type { InjectionKey } from 'vue';
 import { computed, shallowRef } from 'vue';
 import tuning from '@shared/data/economy/coastal-markets.json';
-import {
-  goodsById,
-  costAfter,
-  costShare,
-  quote,
-  soloInventory,
-  soloTradeKey,
-  type Board,
-  type Receipt,
-  type Saved,
-} from './markets';
+import { goodsById, costAfter, costShare, quote, soloInventory, type Board, type Receipt, type Saved } from './markets';
 import { noteDeed } from './captainLog/soloLog';
 import { gunPairs } from './armament';
 import { haggleOffshore } from './company/companyRules';
@@ -19,10 +9,12 @@ import { crewWorked, readSoloCompany } from './company/soloCompany';
 import { read } from './marketRequest';
 import { eaten, leanStock, outpostLines, outposts, storeState, type Outpost, type OutpostState } from './outposts';
 import { since } from './marketBook';
-import type { SoloStore } from './soloStore';
+import { together, type SoloStore } from './soloStore';
+import { readTrade, writeTrade } from './soloTrade';
 
 /** Provisions for one outpost: an outpost only buys, so a sale carries the least it may earn. */
 export type ProvisionOrder = { commandId: string; commodity: string; units: number; epoch: number; minTotal: number };
+type Provisions = Pick<ProvisionOrder, 'commodity' | 'units' | 'minTotal'>;
 type Quantities = Record<string, number>;
 export type Sighting = { observedAt: number; stock: Quantities };
 
@@ -40,23 +32,26 @@ export function soloStores(outpost: Outpost, saved: Saved['outposts'], now: numb
 }
 
 /** Mirrors OutpostService::sell for a solo or guest voyage: one save holds purse, hold and stores. */
-export function soloOutpost(
+export function soloOutpost(store: SoloStore, outpost: Outpost, order?: Provisions, now = Date.now()) {
+  return together(store, (draft) => landingAt(draft, outpost, order, now));
+}
+function landingAt(
   store: SoloStore,
   outpost: Outpost,
-  order?: Pick<ProvisionOrder, 'commodity' | 'units' | 'minTotal'>,
-  now = Date.now(),
+  order: Provisions | undefined,
+  now: number,
 ): Board & { receipt?: Receipt } {
   const haggle = haggleOffshore(readSoloCompany(store), gunPairs(soloInventory(store).refits ?? []));
   let receipt: Receipt | undefined;
   if (order) {
     if (outpost.closed) throw Error(outpost.closed);
-    const save = JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null;
+    const save = readTrade(store);
     const { commodity: good, units, minTotal } = order;
     const name = goodsById.get(good)?.name.toLowerCase() ?? good;
     const line = outpostLines(outpost)[good];
     if (!line) throw Error(outpost.name + ' does not buy ' + name + '.');
-    const aboard = save?.hold[good] ?? 0;
-    if (!save || aboard < units)
+    const aboard = save.hold[good] ?? 0;
+    if (aboard < units)
       throw Error(aboard ? 'Only ' + aboard + ' of ' + name + ' aboard.' : 'There is no ' + name + ' aboard.');
     const stock = soloStores(outpost, save.outposts, now)[good]!;
     const total = quote({ ...line, haggle }, stock, 'sell', units);
@@ -75,13 +70,13 @@ export function soloOutpost(
     save.hold[good] = aboard - units;
     save.purse += total;
     (save.outposts ??= {})[outpost.id + '/' + good] = { units: stock + units, tick: tickOf(now) };
-    store.setItem(soloTradeKey, JSON.stringify(save));
+    writeTrade(store, save);
     const profit = paid === null ? null : total - paid;
     noteDeed(store, { type: 'outpost', id: outpost.id, good, profit }, now);
     crewWorked(store, 'outpost', { total, profit });
     receipt = { total };
   }
-  const saved = (JSON.parse(store.getItem(soloTradeKey) ?? 'null') as Saved | null)?.outposts;
+  const saved = readTrade(store).outposts;
   const { cost, ...held } = soloInventory(store);
   return {
     ...held,

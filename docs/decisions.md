@@ -898,3 +898,9 @@ The solo game and the public demo had no Kraken outside the practice scene. We g
 Online, a captain fights each Kraken once per stay. Alone, that rule would empty the sea for up to four hours after every hunt, so he returns after the ten-minute rest instead. A captain can therefore earn more from him than online, about 120 silver for each rest and fight. That silver stays in the browser and never enters the shared economy.
 
 A closed tab stops a solo hunt, where online it goes on. There is no server to carry it, and a captain who comes back to a sunk ship learns nothing. The fight is saved with the purse and hold in one record, because two records could disagree after a crash: a prize paid twice, or powder spent on a shot never fired. See the [solo rules](pve.md#solo-kraken-hunt).
+
+## 2026-12-24 · Solo deeds are saved through one journal
+
+A solo reward or payment wrote the purse first and the log, the officers or the story after it. A page closed between the two, or a full storage, paid a story twice, let one cast be hauled again and again, and charged a hiring without the officer. We could have moved everything into the trade save, as the Kraken hunt does, but that would have meant moving every existing save and would tie each new feature to one growing record. [One small journal](client.md#solo-saves) commits any set of keys together and leaves the records where they are. Its cost is a second copy of the changed records for a moment, so an action needs that much free storage or is refused.
+
+A damaged save used to be read as far as it went, which lost bought goods or handed out a new starting purse. It is now repaired once as the game opens, with a copy kept and the loss named. When only the purse cannot be read it becomes zero, because any other sum would be a guess that pays.

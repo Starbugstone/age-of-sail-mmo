@@ -2,29 +2,19 @@ import { availableKg } from '../armament';
 import { serving } from '../company/companyRules';
 import { readSoloCompany } from '../company/soloCompany';
 import { swayed, type Standing } from '../factions';
-import { costAfter, mass, soloInventory, soloTradeKey, type Saved } from '../markets';
-import type { SoloStore } from '../soloStore';
+import { costAfter, mass, soloInventory, type Saved } from '../markets';
+import { together, type SoloStore } from '../soloStore';
+import { readTrade, writeTrade } from '../soloTrade';
 import { encounterById } from './storyData';
+import { inspectStory, soloStoryKey, type SoloStory } from './storySave';
 import { choose, emptyStory, met, mostGoods, StoryRefusal, type Situation, type StoryState } from './storyRules';
 
-/** A solo or guest voyage's stories, beside its purse and its log. */
-export const soloStoryKey = 'maestrale.captain.story.v1';
-export interface SoloStory {
-  readonly seed: number;
-  readonly state: StoryState;
-  readonly dress: string;
-}
 export function readSoloStory(store: SoloStore): SoloStory {
-  let saved: Partial<SoloStory> | null = null;
-  try {
-    saved = JSON.parse(store.getItem(soloStoryKey) ?? 'null') as Partial<SoloStory> | null;
-  } catch {
-    /* Unreadable: begin again. */
-  }
+  const { save } = inspectStory(store.getItem(soloStoryKey));
   return {
-    seed: saved?.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!,
-    state: { ...emptyStory(), ...saved?.state },
-    dress: saved?.dress ?? '',
+    seed: save.seed ?? crypto.getRandomValues(new Uint32Array(1))[0]!,
+    state: { ...emptyStory(), ...save.state },
+    dress: save.dress ?? '',
   };
 }
 export const saveSoloStory = (store: SoloStore, story: SoloStory) => store.setItem(soloStoryKey, JSON.stringify(story));
@@ -51,7 +41,7 @@ export function soloChoose(store: SoloStore, story: SoloStory, at: Situation, en
   const most = mostGoods(choice);
   if (Object.keys(most).length && mass(hold) + mass(most) > availableKg(inventory)) throw new StoryRefusal('hold_full');
 
-  const save = JSON.parse(store.getItem(soloTradeKey) ?? '{"markets":{}}') as Saved & { standing?: Standing };
+  const save: Saved & { standing?: Standing } = readTrade(store);
   const costs = { ...cost?.hold };
   const after = { ...hold };
   for (const [id, units] of Object.entries(told.goods)) {
@@ -59,17 +49,11 @@ export function soloChoose(store: SoloStore, story: SoloStory, at: Situation, en
     after[id] = (hold[id] ?? 0) + units;
   }
   const standing = swayed(save.standing, told.standing);
-  store.setItem(
-    soloTradeKey,
-    JSON.stringify({
-      ...save,
-      purse: purse + told.silverMinor,
-      hold: after,
-      cost: { ...save.cost, hold: costs },
-      standing,
-    }),
-  );
   const next = { ...story, state: told.state };
-  saveSoloStory(store, next);
+  together(store, (draft) => {
+    const paid = { purse: purse + told.silverMinor, hold: after, standing };
+    writeTrade(draft, { ...save, ...paid, cost: { entrepot: {}, ...save.cost, hold: costs } });
+    saveSoloStory(draft, next);
+  });
   return { story: next, told, standing };
 }

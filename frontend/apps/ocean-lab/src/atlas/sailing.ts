@@ -463,12 +463,13 @@ export async function sail(
     soloHunts && encounter
       ? soloKraken({
           store,
-          refits: () => refits,
+          refitted: refit,
           motion: () => sim.authoritative(),
           report: (report, at, plan) => ui.kraken?.(report, at, plan),
           stage: (report, at) => encounter.sync(report, at),
           cargo: () => cargo(savedCargoKg(store)),
           place: savePlace,
+          say: notify,
         })
       : undefined;
   let grippedUntil = 0;
@@ -1453,7 +1454,14 @@ export async function sail(
     }
   }
   window.addEventListener('pagehide', save, { signal: listeners.signal });
-  document.addEventListener('visibilitychange', () => audio.rest(document.hidden), { signal: listeners.signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      audio.rest(document.hidden);
+      if (!document.hidden) solo?.shown(utcNow());
+    },
+    { signal: listeners.signal },
+  );
   window.addEventListener(
     'resize',
     () => {
