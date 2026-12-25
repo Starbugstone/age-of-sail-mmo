@@ -531,5 +531,11 @@ describe('useCaptainLog', () => {
     expect(as(true, 12).goal.value?.id).toBe('first-sail');
     expect(as(true, 13).goal.value?.id).toBe('first-hail');
     expect(as(false, null).goal.value?.id).toBe('first-hail');
+    settings.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    const full = as(true, 13);
+    full.choose('first-sail');
+    expect(full.goal.value?.id).toBe('first-sail');
   });
 });

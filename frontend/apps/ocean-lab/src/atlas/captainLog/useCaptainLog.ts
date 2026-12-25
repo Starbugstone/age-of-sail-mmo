@@ -4,7 +4,7 @@ import { nearestPort } from '../geography';
 import { read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
-import { savedElsewhere, type SoloStore } from '../soloStore';
+import { keepNote, savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
 import { useRereads } from '../useRereads';
 import { trackedGoal } from './logGuide';
@@ -45,7 +45,7 @@ export function useCaptainLog(o: {
   /** The online captain this tab sails, when it is known. */
   captain: number | null;
   store: SoloStore;
-  /** This browser's own storage, for the chosen goal and a copy of the server's log. */
+  /** Where this browser keeps the chosen goal and a copy of the server's log. A guest's goal ends with the page. */
   settings: SoloStore;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
@@ -182,7 +182,7 @@ export function useCaptainLog(o: {
     told: () => (news.value = news.value.slice(1)),
     choose(id: string) {
       chosen.value = id;
-      o.settings.setItem(goalKey, id);
+      keepNote(o.settings, goalKey, id);
     },
     hailed(ship: number) {
       const at = o.ship.value;

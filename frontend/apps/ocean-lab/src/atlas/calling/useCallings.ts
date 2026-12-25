@@ -8,7 +8,7 @@ import { newCommandId, OrderRefused, read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import { twice } from '../later';
-import { savedElsewhere, type SoloStore } from '../soloStore';
+import { keepNote, savedElsewhere, type SoloStore } from '../soloStore';
 import { soloCallingKey } from '../company/traits';
 import { silver } from '../tradeDesk';
 import { useRereads } from '../useRereads';
@@ -39,8 +39,6 @@ export interface CallingNews {
 }
 /** What draws a board on this page. Online the server does. */
 export const loadBoards = () => Promise.all([import('./boards'), import('@shared/data/captain/callings/seaways.json')]);
-/** The paper this browser took off the tracker, so that a goal can stand there. */
-const asideKey = 'maestrale.captain.calling.aside.v1';
 const ranks = new Map(towns.map((t) => [t.id, t.rank]));
 
 /**
@@ -52,8 +50,10 @@ export function useCallings(o: {
   online: boolean;
   /** Whether the shared sea answers. While it does not, nothing is read. */
   live: Readonly<Ref<boolean>>;
+  /** The online captain this tab sails, when it is known. */
+  captain: number | null;
   store: SoloStore;
-  /** This browser's own storage, for what the tracker shows. */
+  /** Where this browser keeps what the tracker shows. A guest's ends with the page. */
   settings: SoloStore;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
@@ -76,6 +76,8 @@ export function useCallings(o: {
   const refusal = ref('');
   const unread = ref('');
   const sending = ref(false);
+  /** The paper this captain took off the tracker, so that a goal can stand there. */
+  const asideKey = 'maestrale.captain.calling.aside.v1.' + (o.captain ?? 'solo');
   const aside = ref(o.settings.getItem(asideKey));
   /** The papers of one port, and until when they hang there. */
   const board = shallowRef<{ readonly port: string; readonly offers: readonly Offer[] }>();
@@ -273,7 +275,7 @@ export function useCallings(o: {
     tracked: computed(() => (task.value.now?.key === aside.value ? null : task.value.now)),
     track(shown: boolean) {
       aside.value = shown ? null : (task.value.now?.key ?? null);
-      o.settings.setItem(asideKey, aside.value ?? '');
+      keepNote(o.settings, asideKey, aside.value ?? '');
     },
   };
 }

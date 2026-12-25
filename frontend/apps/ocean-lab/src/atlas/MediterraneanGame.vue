@@ -397,11 +397,12 @@ function dress(next: CaptainLook) {
   look.value = next;
   game?.dress(next);
 }
+const captain = identity?.kind === 'captain' ? identity.captainId : null;
 const captainLog = useCaptainLog({
   online: services,
-  captain: identity?.kind === 'captain' ? identity.captainId : null,
+  captain,
   store,
-  settings: capturing ? memoryStore() : browserStore(),
+  settings: saves,
   ship,
   docked,
   story: () => stories.version(),
@@ -410,8 +411,9 @@ const captainLog = useCaptainLog({
 });
 const callings = useCallings({
   online: services,
+  captain,
   store,
-  settings: capturing ? memoryStore() : browserStore(),
+  settings: saves,
   ship,
   docked,
   tell: captainLog.tell,

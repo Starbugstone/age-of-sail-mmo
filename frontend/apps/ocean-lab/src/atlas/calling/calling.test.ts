@@ -231,14 +231,14 @@ describe('the page', () => {
     (store: SoloStore) =>
     (patron: string): number =>
       readSoloLog(store).entries.has('patron:' + patron) ? 0 : 5;
-  function open(online: boolean, store = memoryStore(), firstWork = patrons(store)) {
+  function open(online: boolean, store = memoryStore(), firstWork = patrons(store), captain: number | null = null) {
     const told: Moment[] = [];
     const ship = shallowRef<Reading | undefined>(reading());
     const docked = shallowRef<typeof venice | undefined>(venice);
     const live = shallowRef(online);
     const page = scope.run(() =>
       useCallings({
-        ...{ online, live, store, settings: store, ship, docked },
+        ...{ online, live, captain, store, settings: store, ship, docked },
         tell: (news) => told.push(...news),
         firstWork,
       }),
@@ -345,6 +345,26 @@ describe('the page', () => {
     await page.order({ action: 'drop', offer: page.board.value!.offers[0]!.key });
     await page.order({ action: 'take', offer: page.board.value!.offers[1]!.key });
     expect(page.tracked.value).not.toBeNull();
+  });
+
+  it('remembers what each captain put aside, and goes on when the browser is full', async () => {
+    const paper = board()[0]!;
+    answer = () => ({ calling: { record: emptyRecord, task: start(noTask, paper), board: [] } });
+    const store = memoryStore();
+    const as = async (captain: number) => {
+      const page = open(true, store, () => 0, captain);
+      await page.fetchCallings();
+      return page;
+    };
+    (await as(12)).track(false);
+    expect((await as(12)).tracked.value).toBeNull();
+    const other = await as(13);
+    expect(other.tracked.value?.key, 'the same paper in the hand of another captain').toBe(paper.key);
+    store.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    other.track(false);
+    expect(other.tracked.value).toBeNull();
   });
 
   it('solo, names the paper: an old tab cannot touch the next one', async () => {
@@ -769,10 +789,10 @@ describe('before the words are there', () => {
     expect(game.mendSaves(store)).toEqual({ store, told: '' });
     expect(writes, 'nothing to repair').toEqual([]);
     const told: Moment[] = [];
-    const at = { online: false, live: shallowRef(false), store, settings: memoryStore(), docked: shallowRef(venice) };
+    const at = { online: false, live: shallowRef(false), captain: null, store, docked: shallowRef(venice) };
     const page = scope.run(() =>
       game.useCallings({
-        ...{ ...at, ship: shallowRef(reading()), firstWork: () => 0 },
+        ...{ ...at, settings: memoryStore(), ship: shallowRef(reading()), firstWork: () => 0 },
         tell: (news) => told.push(...news),
       }),
     )!;

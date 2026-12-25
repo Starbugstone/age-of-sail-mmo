@@ -77,8 +77,8 @@ describe('after an answer that was lost', () => {
     close = () => scope.stop();
     const page = scope.run(() => {
       const store = memoryStore();
-      const at = { online: true, live, store, ship, docked: shallowRef(venice) };
-      const book = useCaptainLog({ ...at, captain: 12, settings: store, story: () => 3, wanted: () => [] });
+      const at = { online: true, live, captain: 12, store, ship, docked: shallowRef(venice) };
+      const book = useCaptainLog({ ...at, settings: store, story: () => 3, wanted: () => [] });
       const { tell, firstWork, log, loaded: logLoaded } = book;
       const callings = useCallings({ ...at, settings: store, tell, firstWork });
       return { log, callings, crew: useCompany({ ...at, log, logLoaded, tell, traits: callings.traits }) };
