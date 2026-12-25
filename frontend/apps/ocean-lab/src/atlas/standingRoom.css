@@ -157,10 +157,30 @@
     transform: translateX(-50%);
   }
 }
-/* `--orders`: the measured height of their rows and the gap below (MediterraneanGame.vue). The goal starts under the last. */
+/* `--orders`: the measured height of their rows and the gap below (MediterraneanGame.vue). The goal and a
+   ship's hail start under the last. */
 @media (orientation: landscape) and (min-width: 540px) {
+  .sailing.compact {
+    --under-orders: max(var(--standing-room), var(--orders-top, 12px) + var(--orders, 0px));
+  }
   .sailing.compact .quest-slot {
-    top: max(var(--standing-room), var(--orders-top, 12px) + var(--orders, 0px));
+    top: var(--under-orders);
+  }
+  .sailing.compact:has(.quick-actions) .signals {
+    top: var(--under-orders);
+    max-height: max(60px, 100% - var(--under-orders) - 94px);
+  }
+  /* Beside the goal, which is at most 300 px wide. */
+  .sailing.compact:has(.quick-actions):has(.quest-slot:not(:empty)) .signals {
+    left: 84px;
+    right: 312px;
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+    transform: none;
+  }
+  .sailing.compact .signals .hail {
+    max-width: 100%;
+    white-space: normal;
   }
 }
 @media (orientation: landscape) and (min-width: 540px) {
@@ -196,9 +216,6 @@
     max-width: none;
     justify-content: flex-start;
     transform: none;
-  }
-  .sailing.compact:has(.quick-actions) .signals {
-    top: calc(var(--standing-room) + 54px);
   }
 }
 

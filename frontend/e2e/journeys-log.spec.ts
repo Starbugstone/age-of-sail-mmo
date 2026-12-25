@@ -80,6 +80,10 @@ test.describe('first cargo', () => {
     await expect(market.getByTestId('cargo-salt')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
+    // Laden, she touches the bank there, but she is made fast.
+    await expect(page.getByRole('button', { name: 'Undock', exact: true })).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(page.locator('.course', { hasText: 'Aground' })).toHaveCount(0);
 
     // The goal in hand knows whom the cargo was bought for, and one tap sets the course.
     await press('Captain’s log');
@@ -151,7 +155,7 @@ test.describe('first cargo', () => {
 test.describe('a phone held sideways', () => {
   test.use({ viewport: { width: 740, height: 360 }, hasTouch: true });
 
-  test('the goal stands below every row of orders', async ({ page }) => {
+  test('the goal and a hail stand below every row of orders', async ({ page }) => {
     test.setTimeout(4 * 60_000);
     // Off the quay of Venice, with room to row clear.
     const pos = { x: -233216, z: 827459 };
@@ -165,21 +169,22 @@ test.describe('a phone held sideways', () => {
     );
     const orders = page.locator('.quick-action');
     const goal = page.getByTestId('quest-tracker');
-    /** The orders whose box meets the goal's. */
+    /** The orders whose box meets the goal's, or that reach below the place where a hail begins. */
     const over = () =>
       goal.evaluate((el) => {
         const { left, right, top, bottom } = el.getBoundingClientRect();
+        const hail = document.querySelector('.signals')!.getBoundingClientRect().top;
         return [...document.querySelectorAll('.quick-action')]
           .filter((order) => {
             const box = order.getBoundingClientRect();
-            return box.left < right && box.right > left && box.top < bottom && box.bottom > top;
+            return box.bottom > hail || (box.left < right && box.right > left && box.top < bottom && box.bottom > top);
           })
           .map((order) => order.textContent.trim());
       });
     const clearAtEveryWidth = async () => {
       for (const width of [740, 700, 640, 892, 568]) {
         await page.setViewportSize({ width, height: 360 });
-        await expect.poll(over, { message: `orders over the goal, ${width} px wide` }).toEqual([]);
+        await expect.poll(over, { message: `orders over the goal or a hail, ${width} px wide` }).toEqual([]);
       }
     };
     await page.goto('/?quality=low');

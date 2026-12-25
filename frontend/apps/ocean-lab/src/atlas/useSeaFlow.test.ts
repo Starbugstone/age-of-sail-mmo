@@ -1,4 +1,5 @@
 import { computed, effectScope, nextTick, ref, shallowRef } from 'vue';
+import type { Vec2 } from '@aos/contracts';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { editedPicks } from './course';
 import { CourseMemory, forgetCourse } from './courseMemory';
@@ -209,23 +210,91 @@ describe('carrying on from one tap', () => {
     expect(game.plot.mock.calls).toEqual([[theirs[0], false]]);
   });
 
-  it('keeps the newer course of another tab though the older tab sails on', async () => {
-    const store = memoryStore();
-    const [a, b] = [new CourseMemory(store), new CourseMemory(store)];
+  describe('with a second tab', () => {
     const theirs = [{ x: 9000, z: 0 }];
-    const sails = (tab: CourseMemory, legs: typeof far, z: number) =>
-      tab.observe(reading({ pos: { x: 0, z }, range: 4000, legs, picks: legs, target: legs[0]! }), false);
-    const held = () => (JSON.parse(store.getItem(saved) || 'null') as { stops: unknown } | null)?.stops;
-    sails(a, far, 0);
-    sails(b, theirs, 0);
-    for (const z of [300, 600, 900]) sails(a, far, z);
-    expect(held()).toEqual(theirs);
-    // Once that one has ended, the course still sailed is kept again. A new one always is.
-    forgetCourse(store);
-    sails(a, far, 1200);
-    expect(held()).toEqual(far);
-    sails(b, [{ x: 7000, z: 0 }], 0);
-    expect(held()).toEqual([{ x: 7000, z: 0 }]);
+    let store = memoryStore();
+    let [a, b] = [new CourseMemory(store), new CourseMemory(store)];
+    beforeEach(() => {
+      store = memoryStore();
+      [a, b] = [new CourseMemory(store), new CourseMemory(store)];
+    });
+    const sails = (tab: CourseMemory, legs: readonly Vec2[], z = 0, more: Partial<Reading> = {}) =>
+      tab.observe(
+        reading({ utcMs: (now += 200), pos: { x: 0, z }, range: 4000, legs, picks: legs, target: legs[0], ...more }),
+        false,
+      );
+    /** The course a page loaded now takes up, for a ship at `z`. */
+    async function reloaded(z = 0) {
+      load(store);
+      await report({ range: 4000, pos: { x: 0, z } });
+      game.plot.mockClear();
+      await flow.resume();
+      return game.plot.mock.calls.map(([stop]) => stop);
+    }
+
+    it('takes the newest order, though the older tab sails on', async () => {
+      sails(a, far);
+      sails(b, theirs);
+      for (const z of [300, 150, 400]) sails(a, far, z);
+      expect(await reloaded()).toEqual(theirs);
+    });
+
+    it('takes a course that the older tab dropped and took up again', async () => {
+      sails(a, far);
+      sails(b, theirs);
+      sails(a, []);
+      sails(a, a.lost!.stops.slice());
+      expect(await reloaded()).toEqual(far);
+    });
+
+    it('takes a course that the older tab edited, resumed or ordered again', async () => {
+      const [edited, again] = [[{ x: 500, z: 4000 }, ...far], [...far]];
+      sails(a, far);
+      sails(b, theirs);
+      sails(a, edited);
+      const kept = store.getItem(saved)!;
+      expect(await reloaded()).toEqual(edited);
+      store.setItem(saved, kept);
+      sails(b, [...theirs]);
+      expect(await reloaded()).toEqual(theirs);
+      store.setItem(saved, kept);
+      sails(b, theirs, 0, { picks: theirs, paused: true });
+      sails(b, theirs, 0, { picks: theirs });
+      expect(await reloaded()).toEqual(theirs);
+      sails(a, again);
+      expect(await reloaded()).toEqual(far);
+    });
+
+    it('is not blocked by the newer course of a tab that is gone', async () => {
+      sails(a, far);
+      sails(b, theirs);
+      for (const z of [300, 600, 900]) sails(a, far, z);
+      expect(await reloaded(900)).toEqual(far);
+    });
+
+    it('keeps its order over the older one when the clock goes back', async () => {
+      now = 1_000_000;
+      sails(a, far);
+      now = 0;
+      sails(b, theirs);
+      expect(await reloaded()).toEqual(theirs);
+    });
+
+    it('takes out only its own course when that has ended', async () => {
+      sails(a, far);
+      sails(b, theirs);
+      sails(b, [], 0, { message: 'At destination' });
+      sails(a, far, 300);
+      expect(await reloaded(300)).toEqual(far);
+    });
+
+    it('does not bring back a dropped course after a new start', async () => {
+      sails(a, far);
+      sails(a, []);
+      forgetCourse(store);
+      sails(a, [], 300);
+      expect(await reloaded(300)).toEqual([]);
+    });
   });
 
   it('forgets a course to a fishing ground like any other once it has ended', async () => {
