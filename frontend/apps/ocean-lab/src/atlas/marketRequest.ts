@@ -67,6 +67,18 @@ const oldHelm = new Set(['superseded', 'helm_required']);
 const neverMade =
   'This order did not reach the server before your ship came back. It was not made. You can give it again.';
 
+/** For an order that did not go out now. An earlier try of it may have filled, which the page cannot know. */
+export const unconfirmed = 'Your last order was not confirmed. Check your purse and hold.';
+/** Waits while a berth is renewed. False if the mooring ended, so that no order may go out. */
+export async function berthKept() {
+  let docked = true;
+  while (helm.moored) {
+    helm.waited = true;
+    docked = await helm.moored;
+  }
+  return docked;
+}
+
 /** Whether a refusal, of any request, says that this tab has lost its captain. */
 export const losesCaptain = (e: unknown) => e instanceof Error && 'code' in e && e.code === 'captain_unknown';
 
@@ -114,12 +126,7 @@ export async function read<T>(path: string, order?: Outgoing, signal?: AbortSign
   }
 }
 async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<T> {
-  let docked = true;
-  while (order && helm.moored) {
-    helm.waited = true;
-    docked = await helm.moored;
-  }
-  if (!docked) throw Error('The mooring ended. This order was not sent.');
+  if (order && !(await berthKept())) throw Error('The mooring ended. ' + unconfirmed);
   const { status, ok, body } = await apiRequest(path, {
     method: order ? 'POST' : 'GET',
     body: order,

@@ -1,6 +1,6 @@
 import { ref, shallowRef } from 'vue';
 import { dock } from './harbour';
-import { losesCaptain, newCommandId, OrderRefused, read } from './marketRequest';
+import { berthKept, losesCaptain, newCommandId, OrderRefused, read } from './marketRequest';
 
 export interface Statement {
   serverTimeMs: number;
@@ -54,6 +54,7 @@ export function fleetBank() {
       // The bank has not seen it, so it goes from where the captain is now, perhaps another port than before.
       const next = { ...waiting, epoch: epoch ?? waiting.epoch };
       if (berth) await dock(berth, next.epoch);
+      if (!(await berthKept())) throw Error('The mooring ended.');
       pending.value = waiting = { ...next, sent: true };
     }
     const { side, commandId, epoch: helm, amountMinor } = waiting;

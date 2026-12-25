@@ -32,7 +32,7 @@ import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
 import { appearance, dock, dockingAdvice } from './harbour';
-import { helm } from './marketRequest';
+import { helm, unconfirmed } from './marketRequest';
 import { bankDoor } from './bankDoor';
 import { renewBerth } from './berth';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
@@ -762,11 +762,10 @@ async function lieOff() {
     docking.value = false;
   }
 }
-function castOff(unsent = false) {
+function castOff(waited = false) {
   board();
   undock();
-  dockError.value =
-    'Mooring ended. ' + (unsent ? 'Your last order was not sent. ' : '') + 'Check your position and dock again.';
+  dockError.value = 'Mooring ended. ' + (waited ? unconfirmed + ' ' : '') + 'Check your position and dock again.';
 }
 /** The town and its windows stay open, with any order that waits for its answer. */
 async function keepBerth(place: Town | Outpost, epoch: number) {

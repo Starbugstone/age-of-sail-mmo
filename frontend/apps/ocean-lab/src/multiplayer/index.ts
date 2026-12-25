@@ -54,7 +54,7 @@ import { fetchTransport } from './transport';
 import { SESSION_ENDED, SIGNED_IN_AGAIN } from '../sessionEvents';
 
 export { multiplayerEnabled } from './flag';
-export { awayNote, voyageRefusal, voyageStops } from './voyage';
+export { awayNote, courseLost, tookCourse, voyageRefusal, voyageStops } from './voyage';
 export {
   loadNameplateFilter,
   NAMEPLATE_FILTER_LABELS,
@@ -96,8 +96,8 @@ export interface MultiplayerHost {
   /** `order`: after an automatic re-join, the helm order this tab gave last and is about to repeat. */
   onJoin?(plan: MovementPlan, current: TrajectoryPose, condition?: HullCondition, order?: HelmOrder): void;
   onState?(state: SyncState): void;
-  /** A voyage reported by a join, a sync or a voyage command; null when there is none. */
-  onVoyage?(voyage: VoyageReport | null, source: VoyageSource): void;
+  /** A voyage reported by a join, a sync or a voyage command; null when there is none. `ordered`: a helm order waits. */
+  onVoyage?(voyage: VoyageReport | null, source: VoyageSource, ordered: boolean): void;
   onError?(error: SyncError): void;
   readonly sceneId: string;
   readonly hullId: string;
@@ -215,7 +215,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       host.onError?.(error);
       showState();
     }),
-    client.onVoyage((voyage, source) => host.onVoyage?.(voyage, source)),
+    client.onVoyage((voyage, source) => host.onVoyage?.(voyage, source, client.waitingOrder !== null)),
     client.onOwnPlan((plan: MovementPlan, joined) => {
       // A new epoch starts a new intent sequence: give the helm's order again.
       if (plan.epoch !== orderEpoch) {

@@ -1,5 +1,6 @@
 import { HarbourRefusal } from './harbour';
 import { helm } from './marketRequest';
+import { SIGNED_IN_AGAIN } from '../sessionEvents';
 
 const LIMIT_MS = 30_000;
 const LONGEST_TRY_MS = 10_000;
@@ -19,15 +20,22 @@ const passing = (e: unknown) =>
  * then. `lies` says whether she still lies there under that lease. True once she is docked again.
  */
 export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, lies: () => boolean) {
+  const over = new AbortController();
   const renewal = (async () => {
     let end = Date.now() + LIMIT_MS;
     for (let pause = 1000; ; pause = Math.min(pause * 2, LONGEST_PAUSE_MS)) {
+      const signedIn = new Promise<void>((done) =>
+        window.addEventListener(SIGNED_IN_AGAIN, () => done(), { once: true, signal: over.signal }),
+      );
       try {
         await dock(Math.min(LONGEST_TRY_MS, end - Date.now()));
         return lies();
       } catch (e) {
         // Nobody can answer for her until the captain has signed in again.
-        if (e instanceof HarbourRefusal && e.status === 401) end = Date.now() + LIMIT_MS;
+        if (e instanceof HarbourRefusal && e.status === 401) {
+          await signedIn;
+          end = Date.now() + LIMIT_MS;
+        }
         if (!lies() || !passing(e) || Date.now() + pause >= end) return false;
       }
       await wait(pause);
@@ -39,6 +47,7 @@ export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, 
   try {
     return await renewal;
   } finally {
+    over.abort();
     if (helm.moored === renewal) helm.moored = undefined;
   }
 }

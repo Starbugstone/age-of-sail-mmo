@@ -191,7 +191,7 @@ class Harness {
   }
 
   /** The server answers a join it has already served: same epoch, current plan. */
-  async replayJoin(): Promise<void> {
+  async replayJoin(voyage?: VoyageReport): Promise<void> {
     expect(this.transport.open[0]?.kind).toBe('join');
     const now = this.serverTimeMs;
     await this.transport.respond(200, {
@@ -200,6 +200,7 @@ class Harness {
       leaseUntilMs: now + 35000,
       nextPollMs: pollMs,
       plan: this.plan(),
+      voyage,
     });
   }
 
@@ -957,6 +958,27 @@ describe('SyncClient: failures', () => {
       }
     });
 
+    it('leaves a course that was never sent to the join too', async () => {
+      for (const during of ['the poll', 'the join']) {
+        const h = new Harness(JOIN_ID);
+        await h.joined();
+        h.client.setVoyage(route.slice(0, 1));
+        await h.answerVoyage(sailing({ waypoints: route.slice(0, 1) }));
+        await h.timers.advance(pollMs);
+        expect(h.transport.last.kind).toBe('sync');
+        if (during === 'the poll') h.client.setVoyage(route);
+        await h.transport.respond(409, apiError('lease_expired'));
+        await h.timers.advance(pollMs);
+        if (during === 'the join') h.client.setVoyage(route);
+        // She has passed the only stop of the course that the server knows.
+        const arrived = sailing({ status: 'arrived', waypoints: route.slice(0, 1), currentIndex: 1 });
+        await h.answerJoin(pollMs, arrived);
+        expect(h.voyages.at(-1), during).toEqual({ voyage: arrived, source: 'join' });
+        await h.timers.advance(pollMs);
+        expect(h.transport.kinds.filter((kind) => kind === 'voyage')).toHaveLength(1);
+      }
+    });
+
     it.each(waits)('still stops her after %s, if she sails', async (_, wait) => {
       const h = new Harness(JOIN_ID);
       await h.joined();
@@ -977,17 +999,50 @@ describe('SyncClient: failures', () => {
       expect(h.transport.last).toMatchObject({ kind: 'intent', body: { epoch: 2, headingDeg: 90 } });
     });
 
-    it('does not stop a ship again that arrived meanwhile', async () => {
+    it.each(['arrived', 'stopped'] as const)('tells that she %s before the pause reached her', async (status) => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.setVoyage(route);
+      await h.answerVoyage(sailing());
+      // The helm pauses with a stop and furled sails.
+      h.client.cancelVoyage();
+      h.client.steer({ ...east, sails: 'furled' });
+      await waits[0]![1](h);
+      const ended = sailing({ status, currentIndex: status === 'arrived' ? 2 : 1 });
+      await h.answerJoin(pollMs, ended);
+      expect(h.voyages.at(-1)).toEqual({ voyage: ended, source: 'join' });
+      await h.timers.advance(pollMs);
+      expect(
+        h.transport.kinds.filter((kind) => kind === 'voyage'),
+        'needs no stop',
+      ).toHaveLength(2);
+    });
+
+    it('tells of the arrival also under the same epoch, while the stop waits', async () => {
       const h = new Harness(JOIN_ID);
       await h.joined();
       h.client.setVoyage(route);
       await h.answerVoyage(sailing());
       h.client.cancelVoyage();
-      await waits[0]![1](h);
+      await h.transport.respond(401, apiError('unauthenticated'));
+      h.client.resume();
       const arrived = sailing({ status: 'arrived', currentIndex: 2 });
-      await h.answerJoin(pollMs, arrived);
+      await h.replayJoin(arrived);
       expect(h.voyages.at(-1)).toEqual({ voyage: arrived, source: 'join' });
-      expect(h.transport.last.kind).toBe('join');
+    });
+
+    it('keeps a stop that is given before the captain has signed in', async () => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.setVoyage(route);
+      await h.answerVoyage(sailing());
+      await signedOut(h);
+      h.client.cancelVoyage();
+      expect(h.client.voyageActive).toBe(false);
+      expect(h.transport.last.kind).toBe('sync');
+      h.client.resume();
+      await h.answerJoin(pollMs, sailing());
+      expect(h.transport.last).toMatchObject({ kind: 'voyage', body: { epoch: 2, cancel: true } });
     });
 
     it('does not let a waiting helm order end the voyage that the server sailed', async () => {
@@ -1576,16 +1631,13 @@ describe('SyncClient: voyages', () => {
     expect(h.transport.kinds.filter((kind) => kind === 'intent')).toHaveLength(1);
   });
 
-  it('confirms only the latest course when edits overlap a refusal and a rejoin', async () => {
+  it('confirms only the latest course when an edit overlaps a refusal', async () => {
     const h = new Harness();
     await h.joined();
     h.client.setVoyage(route.slice(0, 1));
     h.client.setVoyage(route);
     await h.transport.respond(422, apiError('route_blocked'));
     expect(h.errors).toEqual([]);
-    await h.transport.respond(409, apiError('lease_expired'));
-    await h.timers.advance(pollMs);
-    await h.answerJoin(pollMs, sailing({ waypoints: route.slice(0, 1) }));
     expect(h.voyages).toEqual([{ voyage: null, source: 'join' }]);
     expect(h.transport.last.body.waypoints).toEqual(route);
     await h.answerVoyage(sailing());
@@ -1631,7 +1683,7 @@ describe('SyncClient: voyages', () => {
     expect(h.transport.kinds).toEqual(['join', 'voyage', 'sync']);
   });
 
-  it('re-joins on an expired lease and sends the route again under a new id, without old helm orders', async () => {
+  it('re-joins on an expired lease without sending the route or an old helm order again', async () => {
     const h = new Harness();
     await h.joined();
     h.client.steer(east);
@@ -1643,16 +1695,10 @@ describe('SyncClient: voyages', () => {
     await h.timers.advance(pollMs);
     expect(h.transport.last.kind).toBe('join');
     await h.answerJoin();
-    expect(h.transport.last.kind).toBe('voyage');
-    expect(h.transport.last.body).toEqual({
-      epoch: 2,
-      commandId: 'command-0000000002',
-      waypoints: route,
-      sails: 'full',
-    });
-    await h.answerVoyage(sailing());
+    expect(h.voyages.at(-1)).toEqual({ voyage: null, source: 'join' });
+    expect(h.client.voyageActive).toBe(false);
     await h.timers.advance(pollMs);
-    expect(h.transport.kinds.filter((kind) => kind === 'intent')).toHaveLength(1);
+    expect(h.transport.kinds).toEqual(['join', 'intent', 'voyage', 'join', 'sync']);
   });
 
   it('does not restore the helm order on a re-join while a voyage sails', async () => {
@@ -1743,7 +1789,8 @@ describe('SyncClient: voyages', () => {
       await h.timers.advance(pollMs);
       if (lose === 'lease') await h.answerJoin();
       if (h.transport.open[0]?.kind === 'sync') await h.answerSync();
-      await h.answerVoyage(sailing());
+      // Under a new lease the route itself is left to the join.
+      if (lose !== 'lease') await h.answerVoyage(sailing());
       await h.timers.advance(pollMs);
       await h.answerSync({ voyage: sailing() });
       await h.timers.advance(pollMs);
@@ -1752,6 +1799,7 @@ describe('SyncClient: voyages', () => {
         lose,
       ).toHaveLength(1);
       expect(h.client.voyageActive, lose).toBe(true);
+      expect(h.transport.kinds.includes('voyage'), lose).toBe(lose !== 'lease');
     }
   });
 

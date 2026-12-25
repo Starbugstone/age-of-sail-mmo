@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fleetBank } from './fleetBank';
+import { helm } from './marketRequest';
 
 type Body = { epoch: number; commandId?: string; amountMinor?: number };
 type Request = { path: string; body?: Body };
@@ -62,6 +63,22 @@ it('sends a transfer that never left from where the captain is now', async () =>
   await bank.transfer({ epoch: 6, berth: 'gn-2' });
   expect(sent.at(-3)).toEqual({ path: 'movement/dock/gn-2', body: { epoch: 6 } });
   expect(transfers().map(({ body }) => body)).toEqual([expect.objectContaining({ epoch: 6, amountMinor: 50 })]);
+});
+
+it('does not take a transfer for sent while the berth is renewed', async () => {
+  const bank = fleetBank();
+  let end = (_: boolean) => {};
+  helm.moored = new Promise((done) => (end = done));
+  const done = bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
+  await Promise.resolve();
+  helm.moored = undefined;
+  end(false);
+  expect(await done).toBe(false);
+  expect(transfers()).toEqual([]);
+  expect(bank.pending.value).toMatchObject({ sent: false });
+  expect(bank.notice.value).toBe('The transfer has not left. The mooring ended.');
+  bank.drop();
+  expect(bank.pending.value).toBeUndefined();
 });
 
 it('forgets a transfer that the bank refused, and sends one at a time', async () => {

@@ -2,12 +2,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { renewBerth } from './berth';
 import { dock, HarbourRefusal } from './harbour';
 import { helm, read } from './marketRequest';
+import { SESSION_ENDED, SIGNED_IN_AGAIN } from '../sessionEvents';
 
 const send = vi.fn<typeof fetch>();
 const refusal = (status: number, code: string) => Response.json({ error: { code, message: 'Not now.' } }, { status });
 const moored = () => Response.json({ port: 'gn-1', epoch: 5 });
 const paths = () => send.mock.calls.map(([url]) => url as string);
 const asked = vi.fn();
+const signInAgain = () => window.dispatchEvent(new Event(SIGNED_IN_AGAIN));
 /** The renewal, with every pause in it over at once. */
 async function renew(lies = () => true) {
   const renewed = renewBerth((ms) => {
@@ -51,6 +53,7 @@ it.each<[string, () => Response]>([
   ['a session that is being renewed', () => refusal(401, 'unauthenticated')],
   ['a lease that ended again', () => refusal(409, 'lease_expired')],
 ])('asks for the berth again after %s', async (_, fail) => {
+  window.addEventListener(SESSION_ENDED, () => setTimeout(signInAgain, 100));
   send
     .mockImplementationOnce(async () => fail())
     .mockImplementationOnce(async () => fail())
@@ -82,9 +85,17 @@ it('gives up after half a minute, also when each request takes its whole time', 
 });
 
 it('keeps her berth while the captain has yet to sign in again', async () => {
-  for (let i = 0; i < 20; i++) send.mockResolvedValueOnce(refusal(401, 'unauthenticated'));
-  send.mockResolvedValueOnce(moored());
-  await expect(renew()).resolves.toBe(true);
+  send.mockResolvedValueOnce(refusal(401, 'unauthenticated'));
+  const renewed = renewBerth(
+    (ms) => dock('gn-1', 5, ms),
+    () => true,
+  );
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  expect(send, 'asks nothing before that').toHaveBeenCalledTimes(1);
+  send.mockResolvedValueOnce(refusal(503, 'busy')).mockResolvedValueOnce(moored());
+  signInAgain();
+  await vi.runAllTimersAsync();
+  await expect(renewed).resolves.toBe(true);
 });
 
 it('stops asking once she has left, or has a newer lease', async () => {
@@ -113,6 +124,7 @@ it('holds an order from the quay until the berth is renewed', async () => {
   expect(helm.moored).toBeUndefined();
 });
 
+// An earlier try may have filled, so the words claim nothing about the order.
 it.each([
   ['the harbour refuses', () => refusal(409, 'out_of_range'), true],
   ['she left before the harbour answered', moored, false],
@@ -123,7 +135,9 @@ it.each([
     return answer();
   });
   const renewed = renew(() => there);
-  const order = expect(note(5)).rejects.toThrow('This order was not sent.');
+  const order = expect(note(5)).rejects.toThrow(
+    'The mooring ended. Your last order was not confirmed. Check your purse and hold.',
+  );
   expect(await renewed).toBe(false);
   await order;
   expect(helm.waited).toBe(true);
