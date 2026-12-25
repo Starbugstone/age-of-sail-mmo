@@ -51,13 +51,9 @@ test.describe('first cargo', () => {
 
   test('a first cargo names its buyer, and its course outlives a reload', async ({ page }) => {
     test.setTimeout(8 * 60_000);
-    // She lies at Venice's quay, as after a first docking.
+    // She lies at Venice's berth, too close to the quay for the pilot to turn her in this wind.
     const quay = { x: -233225, z: 827466 };
-    await page.addInitScript((pos) => {
-      const key = 'maestrale.mediterranean.solo.v1';
-      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ pos, headingRad: 5.4978 }));
-    }, quay);
-    await page.goto('/?quality=low');
+    await page.goto('/?quality=low&port=gn-3164603');
     const press = (name: string | RegExp) =>
       page.getByRole('button', { name, exact: true }).first().dispatchEvent('click', undefined, { timeout: 90_000 });
     await press(/^Market/);
