@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { createRenderer, defineComponent, h, nextTick, ref } from 'vue';
-import { lateWindow } from './lateWindow';
+import { lateSlip, lateWindow } from './lateWindow';
 
 /** What is on the page, without a browser. */
 function page() {
@@ -70,5 +70,25 @@ it.each(['arrives', 'fails'])('closes again when its file is late, and nothing h
   open.value = true;
   await vi.advanceTimersByTimeAsync(10_000);
   expect([open.value, shown('log')]).toEqual([true, true]);
+  vi.useRealTimers();
+});
+
+it('still tells the news of a slip that takes eight seconds, and drops it when the file fails twice', async () => {
+  vi.useFakeTimers();
+  const slip = (load: () => Promise<typeof log>) => {
+    const news = ref(['wages']);
+    const Slip = lateSlip(load, () => (news.value = []));
+    const { createApp, shown } = page();
+    const app = createApp(() => (news.value[0] ? h(Slip) : null));
+    app.config.errorHandler = () => undefined;
+    app.mount({});
+    return { news, shown };
+  };
+  const slow = slip(() => new Promise((resolve) => setTimeout(() => resolve(log), 8000)));
+  const gone = slip(() => Promise.reject(Error('offline')));
+  await vi.advanceTimersByTimeAsync(7000);
+  expect([slow.news.value, gone.news.value]).toEqual([['wages'], []]);
+  await vi.advanceTimersByTimeAsync(2000);
+  expect([slow.news.value, slow.shown('log')]).toEqual([['wages'], true]);
   vi.useRealTimers();
 });

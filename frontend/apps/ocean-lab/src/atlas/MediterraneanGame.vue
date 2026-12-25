@@ -105,14 +105,14 @@ import { useHeight } from './useHeight';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
 import { idle, loadLater, twice } from './later';
-import { lateWindow } from './lateWindow';
+import { lateSlip, lateWindow } from './lateWindow';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
 const WorkCall = defineAsyncComponent(() => twice(() => import('./calling/WorkCall.vue')));
-// The log keeps what a slip that cannot be shown would have told, and other news waits for the slips.
-const LogMoment = lateWindow(
+// Other news waits for the slips, so they go when they cannot be shown. A late one blocks no key and is still told.
+const LogMoment = lateSlip(
   () => import('./captainLog/LogMoment.vue'),
   () => (logNews.value = []),
 );
