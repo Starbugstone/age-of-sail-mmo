@@ -203,7 +203,7 @@ final class MovementService
                 'lease_renewed_ms' => $now,
                 'updated_at_ms' => $now,
             ];
-            $this->kraken->helm($fight, $next, $now, $this->resumeAfterKraken(...));
+            $this->kraken->helm($fight, $next, $now, fn (array $row, Pose $pose, int $now): Plan => $this->resumeAfterKraken($row, $pose, $now));
             $this->duels->track($duel, $next, $now);
             $this->store->save($next);
             $before = $voyage;
@@ -324,7 +324,7 @@ final class MovementService
                 $intent = Intent::hold($pose->h)->withSeq($ship['intent_seq']);
                 $plan = $this->issue($ship['id'], $ship['scene_id'], $epoch, $ship['revision'] + 1, $now, $stop, $intent, $this->loadoutOf($ship), $ship['lease_until_ms']);
                 $next = [...$ship, 'anchored' => $down, 'cast_ms' => null, 'revision' => $plan->rev, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'updated_at_ms' => $now];
-                $this->kraken->helm($fight, $next, $now, $this->resumeAfterKraken(...));
+                $this->kraken->helm($fight, $next, $now, fn (array $row, Pose $pose, int $now): Plan => $this->resumeAfterKraken($row, $pose, $now));
                 $this->store->save($next);
                 $this->keepAway($voyage, $next, $now, $voyage !== $before);
             }
@@ -540,7 +540,7 @@ final class MovementService
             $plan = $this->issue($row['id'], $row['scene_id'], $epoch, $row['revision'] + 1, $now, $pose, $intent, $this->loadoutOf($row), $lease, $actor->isGuest(), $duel);
             $castMs = $this->activeCast($row, $pose, 'furled' !== $intent->sails || $intent->rowing);
             $next = [...$row, 'cast_ms' => $castMs, 'revision' => $plan->rev, 'intent_seq' => $intent->seq, 'intent' => $intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'lease_until_ms' => $lease, 'lease_renewed_ms' => $now, 'updated_at_ms' => $now];
-            $this->kraken->helm($fight, $next, $now, $this->resumeAfterKraken(...));
+            $this->kraken->helm($fight, $next, $now, fn (array $row, Pose $pose, int $now): Plan => $this->resumeAfterKraken($row, $pose, $now));
             $this->duels->track($duel, $next, $now);
             $this->store->save($next);
             $this->keepAway($voyage, $next, $now, $voyage !== $before);
@@ -651,7 +651,7 @@ final class MovementService
             $plan = $row['plan'];
             $prize = null;
             // An outstanding invitation cannot shield a ship from the Kraken.
-            $kraken = $duel?->accepted() ? null : $this->kraken->poll($row, $now, $this->resumeAfterKraken(...), $prize);
+            $kraken = $duel?->accepted() ? null : $this->kraken->poll($row, $now, fn (array $row, Pose $pose, int $now): Plan => $this->resumeAfterKraken($row, $pose, $now), $prize);
             if ($now >= $originalLease) {
                 // Roll back any provisional heartbeat if the encounter lock
                 // advanced the request past its original lease.

@@ -339,7 +339,9 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   // The choice never reaches the server, and the outage outlasts the lease. The mooring ends with it, so the
   // captain docks again and asks anew. Then the answer is lost, and the same choice brings the first receipt.
   const CHOICE = '**/api/v1/captain/story/choice';
-  allowed.push('/api/v1/captain/story/choice', '/api/v1/captain/log', '/api/v1/movement/sync');
+  // A story can bring silver or goods, so the game asks for the hold after a choice without an answer, too.
+  const cut = ['story/choice', 'log', 'inventory'].map((path) => '/api/v1/captain/' + path);
+  allowed.push(...cut, '/api/v1/movement/sync');
   const id = await story.locator('.choice:enabled').first().getAttribute('data-choice');
   const mine = story.locator(`.choice[data-choice="${id}"]`);
   const other = story.locator(`.choice:not([data-choice="${id}"])`).first();
@@ -349,7 +351,8 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect(other).toBeDisabled();
   await expect(other).toContainText('You already chose');
   await outlastLease(page);
-  await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible();
+  // The page learns of the new lease with its next drawn frame, which a busy runner can delay.
+  await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible({ timeout: WORLD_MS });
   await expect(story).toHaveCount(0);
   await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: WORLD_MS });
   await page.getByTestId('port-board').click({ timeout: WORLD_MS });
@@ -374,6 +377,8 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await mine.click();
   const { receipt } = (await (await again).json()) as { receipt: Receipt };
   expect(receipt).toEqual(receipts[0]);
+  // From here on every call has to succeed again.
+  allowed.splice(1);
   await expect(story.getByTestId('story-changes')).toBeVisible();
   const { story: kept } = (await (await page.request.get('/api/v1/captain/log?story=-1')).json()) as {
     story: { done: string[][] };
@@ -939,7 +944,8 @@ async function sharedMerchants(a: Page, b: Page) {
           );
         }).length;
       },
-      { timeout: 60000, message: 'Same moving merchants at shared clock times' },
+      // One reading of two pages has taken 28 s on a busy runner.
+      { timeout: 150_000, message: 'Same moving merchants at shared clock times' },
     )
     .toBeGreaterThanOrEqual(2);
 }

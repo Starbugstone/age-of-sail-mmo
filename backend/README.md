@@ -21,7 +21,7 @@ make admin EMAIL=you@example.com NAME="Harbour Master"   # asks for a password
 
 `make simulate` sails test captains (`test-captain-NN@example.test`) for two minutes so the world view has something to show. It refuses to run outside `APP_ENV=dev`. `make cron` runs the housekeeping command once.
 
-Before pushing backend changes, run `make backend-check`: Composer validation, PHP-CS-Fixer, PHPStan level 8, the Symfony lints and PHPUnit. `make deploy-test` builds the committed `HEAD` with the [deployment controller](../docs/deployment.md) and checks the release.
+Before pushing backend changes, run `make backend-check`: Composer validation, PHP-CS-Fixer, PHPStan level 8, the Symfony lints, the [migration round trip](tests/migrations.sh) and PHPUnit. `make deploy-test` builds the committed `HEAD` with the [deployment controller](../docs/deployment.md) and checks the release.
 
 ## Layout
 

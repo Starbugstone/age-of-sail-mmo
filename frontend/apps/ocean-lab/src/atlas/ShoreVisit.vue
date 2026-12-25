@@ -8,7 +8,6 @@ import { portsNamed } from './placesNamed';
 import PortBulletin from './PortBulletin.vue';
 import { localBulletin, type PortBulletin as PortNews } from './portNews';
 import { phrase } from './dialogue';
-import FleetBank from './FleetBank.vue';
 import bank from '@shared/data/economy/bank.json';
 import { bulletin, foodNewsKey, shoreReports, type FoodReport } from './foodNews';
 import { computed, inject, ref, watchPostEffect, watch, onMounted } from 'vue';
@@ -53,6 +52,8 @@ const props = defineProps<{
   previewWeather?: EnvironmentState;
   /** Straight to the market from the helm of a docked ship; closing it returns aboard. */
   market?: boolean;
+  /** The word on the Bank button. */
+  bankLabel?: string;
   /** A book is open over the town. */
   blocked?: boolean;
   /** The stage of this town's crisis on arrival. The quay is drawn for it. */
@@ -61,6 +62,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   board: [];
   shown: [];
+  bank: [];
   /** Leave for the helm with the chart open on this port. */
   chart: [Town];
   cargo: [number];
@@ -77,8 +79,7 @@ const draft = ref<CaptainLook | null>(null),
   saving = ref(false),
   refusal = ref('');
 const hasBank = computed(() => props.online && !props.sharedGuest && !props.tour && props.town.rank === bank.portRank);
-const counter = ref<InstanceType<typeof FleetBank>>();
-const banking = ref(false);
+const notesOpen = ref(false);
 const notes = ref<InstanceType<typeof MarketNotes>>();
 const rumours = ref<string[]>([]);
 const panel = ref<PortService | undefined>(props.market ? 'market' : undefined),
@@ -103,7 +104,7 @@ function refreshLocal() {
 function receive(news: FoodReport[], now = props.utcNow()) {
   if (props.tour) return;
   reports.value = news;
-  const heard = banking.value || panel.value === 'tavern' ? news : news.filter((r) => r.source === 'harbour');
+  const heard = notesOpen.value || panel.value === 'tavern' ? news : news.filter((r) => r.source === 'harbour');
   journal?.update(heard, now, props.town.id);
 }
 onMounted(() => {
@@ -199,7 +200,7 @@ async function save() {
       :owner="town.country"
       :muted="muted"
       :position="position"
-      :blocked="!!panel || !!draft || banking || blocked"
+      :blocked="!!panel || !!draft || notesOpen || blocked"
       :reduced-motion="reduced"
       :preview="draft && preview"
       :look="draft ?? look"
@@ -229,7 +230,9 @@ async function save() {
         >
           News</button
         ><button v-if="online && !sharedGuest && !tour" @click="notes?.open()">News &amp; notes</button>
-        <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="counter?.open()">Bank</button></template
+        <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="emit('bank')">
+          {{ bankLabel }}
+        </button></template
       >
     </WalkablePort>
     <aside
@@ -256,9 +259,8 @@ async function save() {
       @rumours="rumours = $event"
       @bulletin="receiveLog"
       @reports="receive"
-      @open="banking = $event"
+      @open="notesOpen = $event"
     />
-    <FleetBank v-if="hasBank" ref="counter" external-button :epoch="ship.epoch" @open="banking = $event" />
     <CaptainEditor
       v-if="draft"
       v-model="draft"
@@ -285,6 +287,7 @@ async function save() {
         :town="town"
         :online="online"
         :ship="tour ? undefined : ship"
+        :passage="tour ? undefined : ship"
         :store="store"
         :show-on-chart="tour ? undefined : (place) => emit('chart', place)"
         @cargo="emit('cargo', $event)"

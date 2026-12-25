@@ -68,7 +68,9 @@ export class SoloHunt {
   static resume(store: SoloStore, saved: SavedHunt, refits: readonly string[], ship: ShipMotionState, now: number) {
     try {
       if (!readable(saved.battle)) return undefined;
-      const hunt = new SoloHunt(store, saved, refits, ship, true);
+      // The chart shows what a win pays, whatever the save says of it.
+      const window = { ...saved.window, rewardSilver: rules.rewardSilver };
+      const hunt = new SoloHunt(store, { ...saved, window }, refits, ship, true);
       const { hull, strength } = hunt.battle.snapshot();
       const sound = (value: number, most: number) => value > 0 && value <= most;
       if (sound(hull, tuning.ship.hull) && sound(strength, tuning.strength) && krakenReport(hunt.report(now)))

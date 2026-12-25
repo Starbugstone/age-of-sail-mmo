@@ -16,6 +16,7 @@ import { soloCallingKey, traitById } from '../company/traits';
 import { read } from '../marketRequest';
 import { fetchTransport } from '../../multiplayer/transport';
 import { memoryStore } from '../soloStore';
+import { quayPoint } from '../tradeDesk';
 import { keepCalling, noteBusiness, readSoloCalling } from './soloCalling';
 import { offersAt } from './boards';
 import { bring, idle, legText, nextLeg, outcome, say, terms, understood, wantedDeeds, workTitle } from './callingGuide';
@@ -90,15 +91,32 @@ describe('the next step', () => {
   it('leads to a place for every leg but a hail, and to the last port once the end is chosen', () => {
     for (const offer of month) {
       legsOf(offer).forEach((leg, i) => {
-        const step = nextLeg(task(offer, { leg: i }), emptyRecord, reading());
+        const step = nextLeg(task(offer, { leg: i }), emptyRecord, reading({ x: 0, z: 0 }));
         if (leg !== 'hail') expect(step.place, offer.work + ' ' + leg).toBeDefined();
         expect(step.text).not.toMatch(/undefined|[{}]/);
       });
       const all = legsOf(offer).length;
       expect(nextLeg(task(offer, { leg: all }), emptyRecord, reading()).place).toBeUndefined();
-      const step = nextLeg(task(offer, { leg: all, end: 1 }), emptyRecord, reading());
+      const step = nextLeg(task(offer, { leg: all, end: 1 }), emptyRecord, reading({ x: 0, z: 0 }));
       expect(step.place!.name).toBe(towns.find((t) => t.id === portOf(offer, 1))!.name);
     }
+  });
+  it('of a commission wins over the buyer the cargo was loaded for, which a goal of trade follows', () => {
+    const offer = paperOf('first-cargo');
+    const other = towns.find((t) => t.rank === 1 && ![offer.home, offer.there].includes(t.id))!;
+    const plan = { good: offer.good!, port: other.id };
+    const at = reading({ x: 0, z: 0 }, { laden: true });
+    const silver = goals.find((g) => g.measure === 'profitMinor')!;
+    expect(goalPursuit(silver, emptyLog()).step(at, plan).place?.name).toBe(other.name);
+    const work = workPursuit(task(offer), emptyRecord);
+    expect(work.step(at, plan)).toEqual(work.step(at));
+    expect(work.step(at, plan).place?.name).toBe(towns.find((t) => t.id === offer.there)!.name);
+  });
+  it('sets no course to the quay she lies off', () => {
+    const offer = paperOf('first-cargo');
+    const there = towns.find((t) => t.id === offer.there)!;
+    const step = (pos: Reading['pos']) => nextLeg(task(offer), emptyRecord, reading(pos));
+    expect(step(quayPoint(there))).toEqual({ text: step({ x: 0, z: 0 }).text });
   });
   it('asks the lookout again for a place the log already has', () => {
     const sight = month.find((o) => legsOf(o)[0] === 'sight')!;

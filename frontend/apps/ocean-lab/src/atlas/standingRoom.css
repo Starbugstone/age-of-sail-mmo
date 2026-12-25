@@ -95,6 +95,12 @@
     top: max(var(--standing-room) + 138px, var(--slip-end, 0px) + 8px);
   }
 }
+@media (max-width: 680px) {
+  /* In an open market it covers the heading, never the goods. */
+  .sailing.compact:has(.shore dialog[open]) .slip {
+    top: calc(var(--safe-top) + var(--standing-room));
+  }
+}
 
 /* At sea: notices stand under the first row, and a tall menu stops short of it. */
 .sailing .signals {
@@ -112,6 +118,12 @@
     max-width: calc(100vw - var(--beside) - 10px);
     margin-left: var(--beside);
   }
+  /* At sea the orders stand at the top, so it lies between the two thumb pods. */
+  .sailing.compact:not(:has(.shore, .berth, dialog[open], .atlas)) .slip {
+    inset: auto 0 calc(var(--safe-bottom, 0px) + 10px);
+    max-width: calc(100vw - 410px);
+    margin: 0 auto;
+  }
   /* Beside the compass: Menu holds the right corner. */
   .sailing.compact {
     --standing-left: calc(var(--safe-left) + 84px);
@@ -124,13 +136,17 @@
 }
 
 /* What the captain can do now stands between the plate and the round buttons, else a row lower. */
-@media (orientation: landscape) and (min-width: 620px) {
+@media (orientation: landscape) and (min-width: 730px) {
   .sailing.compact .helm-stack .quick-actions {
     left: calc(84px + 218px * var(--lab-ui-scale, 1));
     right: 126px;
     max-width: none;
+    /* A second row starts at the left too, clear of the goal on the right. */
+    justify-content: flex-start;
     transform: none;
   }
+}
+@media (orientation: landscape) and (min-width: 620px) {
   /* A story waits between the two halves of the helm. */
   .sailing.compact .helm-stack .quick-actions > .call {
     position: fixed;
@@ -139,6 +155,12 @@
     max-width: calc(var(--safe-width) - 420px);
     margin: 0;
     transform: translateX(-50%);
+  }
+}
+/* `--orders`: the measured height of their rows and the gap below (MediterraneanGame.vue). The goal starts under the last. */
+@media (orientation: landscape) and (min-width: 540px) {
+  .sailing.compact .quest-slot {
+    top: max(var(--standing-room), var(--orders-top, 12px) + var(--orders, 0px));
   }
 }
 @media (orientation: landscape) and (min-width: 540px) {
@@ -162,9 +184,18 @@
     bottom: calc(var(--safe-bottom) + 152px * var(--lab-ui-scale, 1));
   }
 }
-@media (orientation: landscape) and (min-width: 540px) and (max-width: 619px) {
+@media (orientation: landscape) and (min-width: 540px) and (max-width: 729px) {
+  .sailing.compact {
+    --orders-top: calc(var(--standing-room) + 4px);
+  }
   .sailing.compact .helm-stack .quick-actions {
-    top: var(--standing-room);
+    top: var(--orders-top);
+    /* The whole width beside the compass, so that the usual four take two rows. */
+    left: 84px;
+    right: 6px;
+    max-width: none;
+    justify-content: flex-start;
+    transform: none;
   }
   .sailing.compact:has(.quick-actions) .signals {
     top: calc(var(--standing-room) + 54px);

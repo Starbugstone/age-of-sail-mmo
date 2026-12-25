@@ -23,6 +23,7 @@ for (const quality of ['low','medium','high']) {
     for (const mesh of gear) mesh.isVisible = false;
     await c.nextFrames(2);
     const hidden = c.frameStats().window.drawCalls;
+    if (!net.drawCalls) throw Error(quality + ': no net was drawn, so nothing was measured');
     if (visible - hidden !== net.drawCalls) throw Error(JSON.stringify({quality, visible, hidden, net}));
     rows.push({quality, visible, hidden, netDraws: net.drawCalls, corks: net.floatCount, fish: net.fishCount});
   } finally {

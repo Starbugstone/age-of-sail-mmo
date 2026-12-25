@@ -1,15 +1,20 @@
 import { nextLeg, workTitle } from '../calling/callingGuide';
+import type { CargoPlan } from '../cargoPlan';
 import { legsOf, needed, turning, type CallingRecord, type Task } from '../calling/callingRules';
 import { nextStep, progress, type Bearings, type Step } from './logGuide';
 import { paths, type Goal, type LogState } from './logRules';
 
-/** What the captain is after now: a goal of the log or a commission in hand. The tracker and the chart show it. */
+/**
+ * What the captain is after now: a goal of the log or a commission in hand. The tracker and the chart
+ * show its one next step. A goal of trade follows the buyer the cargo aboard was loaded for. A
+ * commission names its own port, so there that buyer changes nothing.
+ */
 export interface Pursuit {
   readonly title: string;
   readonly kicker: string;
   /** How far it has come, from 0 to 1, when that can be measured. */
   readonly share?: number;
-  readonly step: (ship: Bearings) => Step;
+  readonly step: (ship: Bearings, plan?: CargoPlan) => Step;
 }
 
 export function goalPursuit(goal: Goal, log: LogState): Pursuit {
@@ -20,7 +25,7 @@ export function goalPursuit(goal: Goal, log: LogState): Pursuit {
     title: goal.title,
     kicker: paths.find((p) => p.id === goal.path)!.name + (counted ? ` · ${count(now)} of ${count(goal.target)}` : ''),
     ...(counted && { share: now / goal.target }),
-    step: (ship) => nextStep(goal, log, ship),
+    step: (ship, plan) => nextStep(goal, log, ship, plan),
   };
 }
 

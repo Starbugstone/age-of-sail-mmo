@@ -333,8 +333,7 @@ final class MarketRules
     public function advance(string $port, int $rank, string $id, int $units, int $from, int $to, ?\Closure $policy = null): int
     {
         $base = $this->calmLines($port, $rank)[$id] ?? throw new \LogicException('Not listed: '.$id);
-        $policy ??= self::unchanged(...);
-        $calm = $policy($base);
+        $calm = self::under($policy, $base);
         if ($to <= $from || 0 === $calm['flow']) {
             return $units;
         }
@@ -342,8 +341,8 @@ final class MarketRules
         $q = $this->events->settled($region, $from, $to);
         if (null !== $q) {
             [$lo, $hi] = $this->events->targetRange();
-            $low = $policy($this->shifted($base, ['target' => $lo, 'value' => 0]))['target'];
-            $high = $policy($this->shifted($base, ['target' => $hi, 'value' => 0]))['target'];
+            $low = self::under($policy, $this->shifted($base, ['target' => $lo, 'value' => 0]))['target'];
+            $high = self::under($policy, $this->shifted($base, ['target' => $hi, 'value' => 0]))['target'];
             $reach = max(abs($units - $calm['target']), $calm['target'] - $low, $high - $calm['target']);
             if ($reach <= $this->events->quietTicks() * $calm['flow']) {
                 [$units, $from] = [$calm['target'], $q];
@@ -351,21 +350,22 @@ final class MarketRules
         }
         $at = $from = max($from, $to - self::MAX_CATCHUP_TICKS);
         foreach ($this->events->changes($region, $id, $from, $to) as $next) {
-            $units = $this->recover($policy($this->shifted($base, $this->events->shift($region, $id, $at))), $units, $next - $at);
+            $units = $this->recover(self::under($policy, $this->shifted($base, $this->events->shift($region, $id, $at))), $units, $next - $at);
             $at = $next;
         }
 
-        return $this->recover($policy($this->shifted($base, $this->events->shift($region, $id, $at))), $units, $to - $at);
+        return $this->recover(self::under($policy, $this->shifted($base, $this->events->shift($region, $id, $at))), $units, $to - $at);
     }
 
     /**
-     * @param Line $line
+     * @param (\Closure(Line): Line)|null $policy
+     * @param Line                        $line
      *
      * @return Line
      */
-    private static function unchanged(array $line): array
+    private static function under(?\Closure $policy, array $line): array
     {
-        return $line;
+        return null === $policy ? $line : $policy($line);
     }
 
     /** Stock of a line no order or admin has touched: its calm target, advanced through the events. */

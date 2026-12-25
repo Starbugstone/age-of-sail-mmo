@@ -1,11 +1,13 @@
 import { isInNoGoSector, type Vec2 } from '@aos/contracts';
 import { distance, ports } from '../geography';
+import { planned, type CargoPlan } from '../cargoPlan';
 import { fishingGrounds, groundKindLabel, nearestBank } from '../fishing';
 import { outposts } from '../outposts';
 import { pointsOfInterest } from '../pointsOfInterest';
 import { portRange } from '../portSearch';
 import { regionOf } from '../regionalEvents';
 import type { Reading } from '../sailing';
+import { QUAY_RANGE_M } from '../tradeDesk';
 import { sunlight } from '../sun';
 import { landmarks } from '../town';
 import { goals, has, isGreatPort, measured, sight, type Goal, type LogState } from './logRules';
@@ -59,7 +61,7 @@ function nearest<T>(from: Vec2, all: readonly T[], at: (item: T) => Vec2, wanted
   return found && { item: found, range };
 }
 
-function toPort({ pos }: Bearings, verb: string, wanted: (id: string) => boolean, about = ''): Step {
+function toPort({ pos, sails }: Bearings, verb: string, wanted: (id: string) => boolean, about = ''): Step {
   const found = nearest(
     pos,
     ports,
@@ -68,6 +70,10 @@ function toPort({ pos }: Bearings, verb: string, wanted: (id: string) => boolean
   );
   if (!found) return { text: 'No such port is left on the chart.' };
   const { name, approach } = found.item.town;
+  if (found.range < QUAY_RANGE_M)
+    return {
+      text: 'You are off ' + name + '. ' + (sails === 'furled' ? 'Dock' : 'Furl the sails and dock') + ' here.',
+    };
   return { text: verb + ' ' + name + about + '.', place: { name, at: approach, range: found.range } };
 }
 
@@ -97,12 +103,27 @@ export function toCrew(
   };
 }
 
-export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
+/** Where the cargo aboard is bound, once the captain has loaded for a buyer. */
+function delivery(ship: Bearings, plan?: CargoPlan): Step | undefined {
+  const buyer = ship.laden ? planned(plan) : undefined;
+  if (!buyer) return undefined;
+  if (distance(buyer.quay, ship.pos) < QUAY_RANGE_M)
+    return { text: 'Sell the ' + buyer.good + ' here, in the market.' };
+  return {
+    text: 'Sell the ' + buyer.good + ' at ' + buyer.name + '.',
+    place: { name: buyer.name, at: buyer.at, range: distance(buyer.at, ship.pos) },
+  };
+}
+
+/** `plan`: the buyer the captain last loaded for. */
+export function nextStep(goal: Goal, log: LogState, ship: Bearings, plan?: CargoPlan): Step {
   switch (goal.measure) {
     case 'sailed':
-      if (ship.sails === 'furled') return { text: 'Raise sail at the helm, or tap the chart and let the pilot steer.' };
+      // A captain who traded before ever sailing has a place to sail to.
+      if (ship.sails === 'furled')
+        return delivery(ship, plan) ?? { text: 'Raise sail, or choose a port on the chart.' };
       if (isInNoGoSector(ship.headingRad, ship.windFromRad, ship.noGoHalfAngleRad))
-        return { text: 'The wind is dead ahead. Hold ‹ or › to turn until the sails fill.' };
+        return { text: 'The wind is dead ahead. Turn until the sails fill.' };
       return { text: 'The sails are drawing. Let her gather way.' };
     case 'ports':
       return toPort(ship, 'Drop sail near', (id) => !has(log, 'port', id), ', then dock');
@@ -182,9 +203,11 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings): Step {
     case 'bestProfitMinor':
     case 'goods': {
       const { town } = ship.nearby;
-      if (ship.laden) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
+      if (ship.laden === undefined) return { text: 'The market names the best buyer for each good.' };
+      if (ship.laden)
+        return delivery(ship, plan) ?? { text: 'Cargo aboard. The market book shows who pays best for it.' };
       return {
-        text: 'Buy what ' + town.name + ' makes cheaply and ask in the tavern where it sells.',
+        text: 'Buy a cargo at ' + town.name + '. The market names the best buyer for each good.',
         // At the berth there is no course to set: the market is one button away.
         place: ship.range > 500 ? { name: town.name, at: town.approach, range: ship.range } : undefined,
       };

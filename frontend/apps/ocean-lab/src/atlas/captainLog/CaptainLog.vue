@@ -3,7 +3,7 @@
  * The captain's log (docs/captains-log.md): goals by path, what was seen and where, and the honours
  * held. A book for reading at leisure. The tracker under the small chart carries the next step.
  */
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import type { Town } from '../chart';
 import CommissionsPage from '../calling/CommissionsPage.vue';
@@ -13,6 +13,7 @@ import { terms, type OfficerId } from '../company/companyRules';
 import type { useCompany } from '../company/useCompany';
 import { portRange } from '../portSearch';
 import { regionOf } from '../regionalEvents';
+import { cargoPlanKey } from '../cargoPlan';
 import LogInk from './LogInk.vue';
 import LogSketch from './LogSketch.vue';
 import PathPennant from './PathPennant.vue';
@@ -82,9 +83,10 @@ const chips = computed(() =>
     return { ...p, done: all.filter((g) => has(props.log, 'goal', g.id)).length, of: all.length };
   }),
 );
+const cargoPlan = inject(cargoPlanKey, null);
 const step = computed(() => {
   const goal = goalRows.value.find((r) => r.goal.id === open.value && !r.reached)?.goal;
-  return goal && nextStep(goal, props.log, props.ship);
+  return goal && nextStep(goal, props.log, props.ship, cargoPlan?.plan.value);
 });
 const latest = computed(() =>
   [...props.log.entries.values()]

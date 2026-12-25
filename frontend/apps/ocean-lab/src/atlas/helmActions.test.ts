@@ -40,12 +40,12 @@ describe('helmActions', () => {
     ]);
   });
 
-  it('offers a dropped course only when nothing here comes first', () => {
+  it('offers a dropped course after what can be done here', () => {
     const state = { docked: false, docking: false, lostCourse: 'Zadar' };
     expect(helmActions(reading({ range: 4000 }), state)).toEqual([
       { kind: 'course', label: 'Back to course · Zadar', disabled: false },
     ]);
-    expect(helmActions(reading(), state).map((a) => a.kind)).toEqual(['dock', 'market']);
+    expect(helmActions(reading(), state).map((a) => a.kind)).toEqual(['dock', 'market', 'course']);
   });
 
   it('returns no quick actions while already docked', () => {
@@ -113,8 +113,14 @@ describe('helmActions', () => {
       { kind: 'market', label: 'Market', disabled: false },
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
-    expect(helmActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
+    const stranded = reading({ range: 900, canRecover: true });
+    expect(helmActions(stranded, { docked: false, docking: false })).toEqual([
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
+    ]);
+    // Beside a course to take up too: the pilot may find no way back to it from here.
+    expect(helmActions(stranded, { docked: false, docking: false, lostCourse: 'Chioggia' })).toEqual([
+      { kind: 'recover', label: 'Row clear of shore', disabled: false },
+      { kind: 'course', label: 'Back to course · Chioggia', disabled: false },
     ]);
   });
 });

@@ -177,7 +177,7 @@ final class MarketLeads
             $out[$x['c']['port']] = $x['c'];
         }
         $out = array_values($out);
-        usort($out, self::tie(...));
+        usort($out, static fn (array $a, array $b): int => self::tie($a, $b));
 
         return $out;
     }
@@ -205,10 +205,10 @@ final class MarketLeads
             return [];
         }
         $top = $priced;
-        usort($top, self::byValue(...));
+        usort($top, static fn (array $a, array $b): int => self::byValue($a, $b));
         $top = \array_slice($top, 0, $this->limits['keep']);
         $rate = $priced;
-        usort($rate, self::byRate(...));
+        usort($rate, static fn (array $a, array $b): int => self::byRate($a, $b));
         $hop = $rate[0];
         foreach ($top as $b) {
             if ($b['port'] === $hop['port']) {

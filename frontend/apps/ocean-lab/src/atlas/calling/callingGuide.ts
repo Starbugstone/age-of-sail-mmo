@@ -4,7 +4,7 @@ import { goodsById } from '../markets';
 import { pointsOfInterest } from '../pointsOfInterest';
 import { portRange } from '../portSearch';
 import { landmarks } from '../town';
-import { silver } from '../tradeDesk';
+import { QUAY_RANGE_M, quayPoint, silver } from '../tradeDesk';
 import type { Trait } from '../company/traits';
 import { paths } from '../captainLog/logRules';
 import { toCrew, type Bearings, type Step } from '../captainLog/logGuide';
@@ -119,20 +119,23 @@ export function nextLeg(task: Task, record: CallingRecord, ship: Bearings): Step
     const { name, at } = spotOf(id);
     return { text, place: { name, at, range: distance(at, ship.pos) } };
   };
+  /** Off the quay there is no course left to set, as with a goal of the log. */
+  const toQuay = (id: string, text: string): Step =>
+    distance(quayPoint(towns.get(id)!), ship.pos) < QUAY_RANGE_M ? { text } : to(id, text);
   if (turning(task)) {
     if (task.end === null) return { text: 'All done. Now choose how it ends.' };
     const port = portOf(task, task.end);
-    return to(port, `Dock at ${townName(port)}. ${silver(payFor(task, task.end, record))} silver waits there.`);
+    return toQuay(port, `Dock at ${townName(port)}. ${silver(payFor(task, task.end, record))} silver waits there.`);
   }
   const leg = legsOf(task)[task.leg]!;
   const count = legCount(task, leg);
   const line = legText(task, leg) + (count ? '. ' + count[0]!.toUpperCase() + count.slice(1) : '') + '.';
   switch (leg) {
     case 'sell':
-      return to(task.there, line);
-    case 'near':
-      return to(task.near!, line);
     case 'call':
+      return toQuay(task.there, line);
+    case 'near':
+      return toQuay(task.near!, line);
     case 'sight':
       return to(task.there, line);
     case 'hail': {

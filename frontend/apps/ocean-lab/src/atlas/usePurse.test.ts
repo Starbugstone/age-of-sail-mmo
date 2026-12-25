@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { read, watchReplies } from './marketRequest';
 import { soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
-import { createPurse, purseIn } from './usePurse';
+import { fishingOrder } from './harbour';
+import { carries, createPurse, purseIn } from './usePurse';
 
 type Purse = ReturnType<typeof createPurse>;
 let answers: { path: string; reply: (body: unknown, status?: number) => void }[] = [];
@@ -78,6 +79,33 @@ it('asks once after orders whose reply has no purse, and not after a shot', asyn
   expect(waiting()).toEqual([]);
 });
 
+it('knows the hold from the same replies, and asks for it after a story’s goods', async () => {
+  void read('captain/inventory');
+  await answer('captain/inventory', { purse: 30000, hold: { salt: 4 } });
+  expect(purse.hold.value).toEqual({ salt: 4 });
+  void read('markets/gn-1', order);
+  await answer('markets/gn-1', { board: { purse: 31000, hold: { shot: 2 } } });
+  expect(purse.hold.value).toEqual({ shot: 2 });
+  void read('bank');
+  await answer('bank', { purseMinor: 14500, balanceMinor: 10000 });
+  expect(purse.hold.value).toEqual({ shot: 2 });
+  void fishingOrder('gn-1', 3, false);
+  await answer('markets/gn-1', { receipt: {}, board: { purse: 14500, hold: { 'fresh-fish': 4 } } });
+  expect(purse.hold.value).toEqual({ 'fresh-fish': 4 });
+  void read('captain/story/choice', order);
+  await answer('captain/story/choice', { receipt: { 'good:wine': 2 } });
+  await vi.advanceTimersByTimeAsync(1000);
+  await answer('captain/inventory', { purse: 14500, hold: { wine: 2 } });
+  expect(purse.hold.value).toEqual({ wine: 2 });
+});
+
+it('counts the smallest cargo, and nothing for an empty hold', () => {
+  expect(carries({ shot: 2 })).toBe(true);
+  expect(carries({ shot: 0 })).toBe(false);
+  expect(carries(undefined)).toBe(false);
+  expect(carries({ shot: 2 }, 'salt')).toBe(false);
+});
+
 it('never lets a page read before a trade undo it', async () => {
   void read('captain/inventory');
   void read('markets/gn-1', order);
@@ -107,6 +135,9 @@ it('reads a solo save after each write that can change it', () => {
   expect(solo.minor.value).toBe(30000);
   solo.store.setItem(soloTradeKey, JSON.stringify({ purse: 24500, hold: {}, markets: {} }));
   expect([solo.minor.value, base.getItem(soloTradeKey)]).toEqual([24500, solo.store.getItem(soloTradeKey)]);
+  // A guest's hold on the shared sea is in the page's own store too.
+  solo.store.setItem(soloTradeKey, JSON.stringify({ purse: 24500, hold: { shot: 2 }, markets: {} }));
+  expect(solo.hold.value).toEqual({ shot: 2 });
   solo.store.setItem(soloTradeKey, 'broken');
   expect([solo.minor.value, solo.failed.value]).toEqual([undefined, true]);
   expect(waiting()).toEqual([]);

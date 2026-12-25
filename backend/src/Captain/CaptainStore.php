@@ -223,7 +223,7 @@ final class CaptainStore
      */
     public function listForUser(int $userId): array
     {
-        return array_map(self::listed(...), $this->db->fetchAllAssociative(
+        return array_map(static fn (array $r): array => self::listed($r), $this->db->fetchAllAssociative(
             'SELECT c.id, COALESCE(c.name, u.display_name) AS captain_name, c.home_port, c.revision, c.purse_minor, c.active_hull, c.created_at, m.id AS actor_id, m.refits
              FROM captain c JOIN user_account u ON u.id = c.user_id LEFT JOIN movement_actor m ON m.captain_id = c.id
              WHERE c.user_id = ? ORDER BY c.id',

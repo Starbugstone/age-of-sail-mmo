@@ -16,11 +16,12 @@ export const finite = (value: unknown): value is number => Number.isFinite(value
 export const text = (value: unknown): value is string => typeof value === 'string';
 export const orNull = (fits: Fits) => (value: unknown) => value === null || fits(value, '');
 
-/** Null for a save that has not begun, undefined for one of which nothing can be read. */
+/** Null for a save that has not begun, undefined for one of which nothing can be read, such as the text `null`. */
 export function parse(saved: string | null): Record<string, unknown> | null | undefined {
+  if (saved === null) return null;
   try {
-    const value: unknown = JSON.parse(saved ?? 'null');
-    return value === null || record(value) ? value : undefined;
+    const value: unknown = JSON.parse(saved);
+    return record(value) ? value : undefined;
   } catch {
     return undefined;
   }

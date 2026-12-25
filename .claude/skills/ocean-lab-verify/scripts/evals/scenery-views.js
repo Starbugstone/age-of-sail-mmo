@@ -76,9 +76,11 @@ try {
     };
     restores.push(() => { plugin.bindForSubMesh = original; });
   }
+  if (!restores.length) throw Error("No 'Island skylight' material, so ridge-off would equal ridge-on");
   scene.resetCachedMaterial();
   scene.render(false);
   images['ridge-off'] = canvas.toDataURL('image/png').split(',')[1];
+  if (images['ridge-off'] === images['ridge-on']) throw Error('The ridge shadow changed no pixel');
 } finally {
   for (const restore of restores) restore();
   scene.resetCachedMaterial();

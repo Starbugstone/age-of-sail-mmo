@@ -1,4 +1,4 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import { requestInventory, watchReplies } from './marketRequest';
 import { soloInventory, soloTradeKey } from './markets';
 import { journalKey, savedElsewhere, type SoloStore } from './soloStore';
@@ -10,10 +10,13 @@ type Money = {
   purseMinor?: unknown;
   receipt?: { purseMinor?: unknown };
   balanceMinor?: unknown;
-  board?: { purse?: unknown } | null;
+  board?: { purse?: unknown; hold?: unknown } | null;
+  hold?: unknown;
 };
+/** Units aboard by good. */
+export type Hold = Readonly<Record<string, number>>;
 /** Orders that can move silver. The guns' own orders (kraken, duel) never do. */
-const paid = /^(markets\/|outposts\/|bank\/|captain\/(company|calling)|market-notes|movement\/factions)/;
+const paid = /^(markets\/|outposts\/|bank\/|captain\/(company|calling|story\/choice)|market-notes|movement\/factions)/;
 
 /** Orders whose answer has the purse only in the receipt, which a repeated order answers as it was. */
 const receipts = /^captain\/(company|calling)$/;
@@ -26,6 +29,16 @@ export function purseIn(path: string, reply: unknown) {
   if (path === 'captain/company' || path === 'captain/calling') return amount(body.receipt?.purseMinor);
   return /^(markets|outposts)\//.test(path) ? amount(body.board?.purse) : undefined;
 }
+
+/** The hold in the same replies, where they carry it. */
+export function holdIn(path: string, reply: unknown) {
+  const body = (reply && typeof reply === 'object' ? reply : {}) as Money;
+  const hold =
+    path === 'captain/inventory' ? body.hold : /^(markets|outposts)\//.test(path) ? body.board?.hold : undefined;
+  return hold && typeof hold === 'object' ? (hold as Hold) : undefined;
+}
+export const carries = (hold: Hold | undefined, good?: string) =>
+  !!hold && (good === undefined ? Object.values(hold).some((units) => units > 0) : (hold[good] ?? 0) > 0);
 
 /** Tells the plate when a solo rule writes the save that holds the purse. */
 export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
@@ -40,13 +53,14 @@ export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
 }
 
 /**
- * The current captain's purse, for display only. Online it follows the replies that already carry
- * it, and asks for the hold once on joining, after an order whose reply has no purse, when
- * `refresh` is told of an event, and on returning to the tab. There is no timer. Solo it reads the
- * save after each write.
+ * The current captain's purse and hold, for display only. Online they follow the replies that already
+ * carry them, and are asked for once on joining, after an order whose reply has no purse, when
+ * `refresh` is told of an event, and on returning to the tab. There is no timer. Solo they are read
+ * from the save after each write.
  */
 export function createPurse(online: boolean, base: SoloStore) {
   const minor = ref<number>();
+  const hold = shallowRef<Hold>();
   const bankMinor = ref<number>();
   const failed = ref(false);
   let sailing = 0; // paid orders without an answer yet
@@ -58,9 +72,11 @@ export function createPurse(online: boolean, base: SoloStore) {
 
   function solo() {
     try {
-      minor.value = amount(soloInventory(base).purse);
+      const saved = soloInventory(base);
+      minor.value = amount(saved.purse);
+      hold.value = saved.hold;
     } catch {
-      minor.value = undefined;
+      minor.value = hold.value = undefined;
     }
     failed.value = minor.value === undefined;
   }
@@ -93,6 +109,7 @@ export function createPurse(online: boolean, base: SoloStore) {
       const purse = old ? undefined : purseIn(path, body);
       if (purse !== undefined && (paying || (!sailing && begun === settled))) {
         minor.value = purse;
+        hold.value = holdIn(path, body) ?? hold.value;
         failed.value = false;
         if (path === 'bank') bankMinor.value = amount((body as Money).balanceMinor);
       } else if (paying || purse !== undefined) refresh();
@@ -102,6 +119,7 @@ export function createPurse(online: boolean, base: SoloStore) {
   const stale = () => Date.now() - checkedAt > 10_000;
   return {
     minor,
+    hold,
     bankMinor,
     failed,
     refresh,

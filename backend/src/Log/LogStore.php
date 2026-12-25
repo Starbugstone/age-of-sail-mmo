@@ -56,7 +56,7 @@ final class LogStore
 
         return new LogState(
             (int) $row['version'],
-            array_map(Json::int(...), Json::decode((string) $row['counters'])),
+            array_map(static fn (mixed $n): int => Json::int($n), Json::decode((string) $row['counters'])),
             $entries,
             array_map(static fn (mixed $h): array => ['ship' => Json::int(Json::arr($h)['ship']), 'at' => Json::int(Json::arr($h)['at'])], array_values(Json::decode((string) $row['hailed']))),
             (int) $row['receipt_cursor'],

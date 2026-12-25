@@ -29,10 +29,10 @@ const SHOWN_MS = {
 const slip = ref<HTMLElement>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
-/** Where the slip ends, so notices of the game stand under it (standingRoom.css). */
+/** Where a slip at the top ends, so notices of the game stand under it (standingRoom.css). */
 const root = document.documentElement.style;
 function makeRoom(el?: HTMLElement) {
-  if (el) root.setProperty('--slip-end', el.offsetTop + el.offsetHeight + 'px');
+  if (el && el.offsetTop < innerHeight / 2) root.setProperty('--slip-end', el.offsetTop + el.offsetHeight + 'px');
   else root.removeProperty('--slip-end');
 }
 
