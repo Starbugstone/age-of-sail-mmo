@@ -8,7 +8,7 @@ import { savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
-import type { LogEntry, LogState } from './logRules';
+import { entryRenown, has, type LogEntry, type LogState } from './logRules';
 import { moments, type Moment } from './moments';
 import {
   applyNews,
@@ -177,6 +177,9 @@ export function useCaptainLog(o: {
     },
     /** News from elsewhere waits its turn with the log's own. */
     tell: (more: readonly Moment[]) => (news.value = [...news.value, ...more]),
+    /** The renown for a first commission of this patron. */
+    firstWork: (id: string) =>
+      loaded.value && !has(log.value, 'patron', id) ? entryRenown({ kind: 'patron', id }) : 0,
     told: () => (news.value = news.value.slice(1)),
     choose(id: string) {
       chosen.value = id;

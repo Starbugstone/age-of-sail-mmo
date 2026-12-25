@@ -378,6 +378,7 @@ const callings = useCallings({
   ship,
   docked,
   tell: captainLog.tell,
+  firstWork: captainLog.firstWork,
 });
 const { quay, quayAtHelm, title: callingTitle, note: workNote } = callings;
 const stories = useStories({
@@ -1136,7 +1137,7 @@ onBeforeUnmount(() => {
             here
             @open="crisisOpen = true"
           />
-          <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
+          <StoryCall v-if="storyCall && docked && !(compact && logNews.length)" :call="storyCall" @open="openStory" />
           <WorkCall v-if="quay" :callings="callings" @open="openLog('Commissions')" />
         </div>
       </template>

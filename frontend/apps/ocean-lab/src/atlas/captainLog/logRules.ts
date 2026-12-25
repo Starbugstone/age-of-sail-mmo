@@ -39,7 +39,6 @@ export interface Goal {
   readonly id: string;
   readonly path: PathId;
   readonly title: string;
-  readonly story: string;
   readonly task: string;
   readonly measure: Measure;
   readonly target: number;

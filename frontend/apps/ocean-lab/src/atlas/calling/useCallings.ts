@@ -8,6 +8,7 @@ import { soloTill } from '../markets';
 import { newCommandId, OrderRefused, read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
+import { twice } from '../later';
 import { savedElsewhere, type SoloStore } from '../soloStore';
 import { soloCallingKey } from '../company/traits';
 import { silver } from '../tradeDesk';
@@ -22,14 +23,14 @@ import {
   readBadge,
   turning,
   unchosen,
+  workById,
   type CallingRecord,
   type Offer,
   type Task,
   type TaskState,
 } from './callingRules';
-import { callingMoments } from './callingMoments';
 import { onCalling, readSoloCalling } from './soloCalling';
-import { soloCallingOrder, type CallingOrder } from './soloOrders';
+import type { CallingOrder } from './soloOrders';
 
 /** `calling` in the answer to an action, or `GET /api/v1/captain/calling` (docs/api.md#commissions). */
 export interface CallingNews {
@@ -58,6 +59,8 @@ export function useCallings(o: {
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
   tell: (news: readonly Moment[]) => void;
+  /** The renown for a first commission of this patron, 0 when the log has them already. */
+  firstWork: (patron: string) => number;
 }) {
   const own = o.online ? { record: emptyRecord, task: noTask } : readSoloCalling(o.store);
   const record = shallowRef(own.record);
@@ -70,17 +73,23 @@ export function useCallings(o: {
   };
   hold(own.task);
   const loaded = ref(!o.online);
-  const failure = ref('');
+  /** Why the last order was not done. It stays until the next one, or until what it was about has changed. */
+  const refusal = ref('');
+  const unread = ref('');
   const sending = ref(false);
   const aside = ref(o.settings.getItem(asideKey));
   /** The papers of one port, and until when they hang there. */
   const board = shallowRef<{ readonly port: string; readonly offers: readonly Offer[] }>();
   let retry: { key: string; id: string } | undefined;
-  let reading = false;
+  let reading: Promise<void> | undefined;
+  /** Asked for while a read was under way: she may lie in another port by now. */
+  let again = false;
   let readAt = 0;
   /** Since when something may have changed that this page never heard of. */
   let doubt = 0;
   let epoch: number | undefined;
+  /** What the log will add when this paper is handed over: afterwards it has the patron. */
+  let bonus = { offer: '', renown: 0 };
 
   const port = computed(() => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value : undefined));
   const now = () => o.ship.value?.utcMs ?? Date.now();
@@ -90,16 +99,35 @@ export function useCallings(o: {
     // A slow answer must not undo what a later one said.
     if (next.record && next.record.rev > last.record.rev) record.value = next.record;
     if (next.task && next.task.rev > last.task.rev) hold(next.task);
-    if (loaded.value) o.tell(callingMoments(last, { record: record.value, task: task.value }));
+    const now = { record: record.value, task: task.value };
+    if (now.record === last.record && now.task === last.task) return;
+    refusal.value = '';
+    if (!loaded.value) return;
+    const renown = bonus.offer === last.task.now?.key ? bonus.renown : 0;
+    // The words of the slip come after the helm. The deed itself is saved already.
+    twice(() => import('./callingMoments')).then(
+      ({ callingMoments }) => o.tell(callingMoments(last, now, renown)),
+      () => undefined,
+    );
   }
+  const firstWork = (offer: Offer) => o.firstWork(workById.get(offer.work)!.patron);
   async function solve(at: Town): Promise<readonly Offer[]> {
     const [{ offersAt }, { default: sea }] = await loadBoards();
     return offersAt(sea, (id) => ranks.get(id) ?? 0, null, at, now());
   }
-  /** What the server or the solo save has now, with the papers of the port she lies in. */
-  async function fetchCallings() {
-    if (reading) return;
-    reading = true;
+  /** What the server or the solo save has now, with the papers of the port she lies in when it ends. */
+  function fetchCallings(): Promise<void> {
+    again = !!reading;
+    return (reading ??= readAll());
+  }
+  async function readAll() {
+    do {
+      again = false;
+      await readOnce();
+    } while (again);
+    reading = undefined;
+  }
+  async function readOnce() {
     readAt = Date.now();
     const at = port.value;
     try {
@@ -112,27 +140,32 @@ export function useCallings(o: {
         if (readAt - doubt >= SETTLED_MS) doubt = 0;
         if (at) board.value = { port: at.id, offers: (calling?.board ?? []).filter(understood) };
       } else if (at) board.value = { port: at.id, offers: await solve(at) };
-      failure.value = '';
+      unread.value = '';
     } catch (e) {
-      failure.value = e instanceof Error ? e.message : 'The board is out of reach.';
-    } finally {
-      reading = false;
+      unread.value = e instanceof Error ? e.message : 'The board is out of reach.';
     }
   }
   /** Answers whether it was done. */
   async function order(request: CallingOrder): Promise<boolean> {
     if (sending.value) return false;
-    failure.value = '';
+    refusal.value = '';
     sending.value = true;
+    const { now: hand, rev } = task.value;
+    if (request.action === 'finish' && hand && bonus.offer !== hand.key)
+      bonus = { offer: hand.key, renown: firstWork(hand) };
     try {
       if (o.online) {
-        const key = JSON.stringify(request);
-        // The same order after a lost answer is the same command: it is carried out once.
+        // The same order after a lost answer is the same command: it is carried out once. After any change
+        // of the commission it is a new one: the same paper may have been taken again.
+        const key = JSON.stringify([request, rev]);
         if (retry?.key !== key) retry = { key, id: newCommandId() };
         const epoch = o.ship.value?.epoch;
         if (!epoch) throw Error('Waiting for the shared sea.');
         await read('captain/calling', { ...request, commandId: retry.id, epoch });
       } else {
+        const { soloCallingOrder } = await twice(() => import('./soloOrders')).catch(() => {
+          throw Error('That could not be loaded. Check your connection and try again.');
+        });
         const papers = board.value?.port === port.value?.id ? board.value?.offers : undefined;
         soloCallingOrder(o.store, port.value?.id, papers ?? [], request, () => soloTill(o.store), now());
       }
@@ -143,7 +176,7 @@ export function useCallings(o: {
       if (refused) retry = undefined;
       // Another tab may have moved the commission on: show what is true now, and why this was refused.
       if (refused) await fetchCallings();
-      failure.value = e instanceof Error ? e.message : 'No answer. Try again.';
+      refusal.value = e instanceof Error ? e.message : 'No answer. Try again.';
       return false;
     } finally {
       sending.value = false;
@@ -185,7 +218,7 @@ export function useCallings(o: {
     if (epoch && ship.epoch && ship.epoch !== epoch) doubt = Date.now();
     epoch = ship.epoch ?? epoch;
     const due = loaded.value ? doubt && Math.max(doubt, readAt) + SETTLED_MS : readAt + RETRY_MS;
-    if (due && Date.now() > due) void fetchCallings();
+    if (due && !reading && Date.now() > due) void fetchCallings();
   });
   const stopDoubts = onLostAnswer(() => (doubt = Date.now()));
   const stop = onCalling((store, saved) => {
@@ -213,10 +246,11 @@ export function useCallings(o: {
     stranger,
     board,
     loaded,
-    failure,
+    failure: computed(() => refusal.value || unread.value),
     sending,
     fetchCallings,
     order,
+    firstWork,
     traits: computed(() => record.value.traits),
     /** What wants the captain on the commissions page, in a few words. */
     note: computed(() => {

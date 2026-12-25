@@ -25,7 +25,7 @@ for (const { name, use } of views)
   test.describe(name, () => {
     test.use(use);
 
-    test('a first commission leads to Marghera, pays once and teaches a trait', async ({ page }) => {
+    test('a first commission leads to Marghera, pays once and teaches a trait', async ({ page, consoleErrors }) => {
       test.setTimeout(8 * 60_000);
       await page.addInitScript(
         ({ ahead, key }) => {
@@ -60,12 +60,43 @@ for (const { name, use } of views)
       await expect(hand).toContainText('Dock at Marghera');
       await expect(hand).toBeFocused();
       await expect(book.locator('[data-take]').first()).toBeDisabled();
+      // "Give it up?" is about this paper. Another tab puts the next one in its place.
+      await hand.getByRole('button', { name: 'Give it up' }).click();
+      const yes = hand.getByRole('button', { name: 'Yes, give it up' });
+      await expect(yes).toBeVisible();
+      const otherTab = (paper: string) =>
+        page.evaluate(
+          ([key, paper]) => {
+            const saved = JSON.parse(localStorage.getItem(key!)!) as { task: { now: { key: string } } };
+            const was = saved.task.now.key;
+            saved.task.now.key = paper!;
+            localStorage.setItem(key!, JSON.stringify(saved));
+            dispatchEvent(new StorageEvent('storage', { key }));
+            return was;
+          },
+          [key, paper],
+        );
+      const own = await otherTab('another-paper');
+      await expect(yes).toHaveCount(0);
+      await expect(hand.getByRole('button', { name: 'Give it up' })).toBeVisible();
+      await otherTab(own);
+      await hand.getByRole('button', { name: 'Keep it' }).click();
       await page.keyboard.press('Escape');
       await expect(tracker).toContainText('Sealed letters for Marghera');
 
-      // A reload on the way, then the chart: the mark stands on Marghera.
+      // A reload on the way, on a line that loses the words: the tracker says at once where to go.
+      const words = /callings\/tales\.json/;
+      let lost = 0;
+      await page.route(words, (route) => (lost++, route.abort()));
       await open();
-      await expect(tracker).toContainText('Sealed letters for Marghera');
+      expect(await tracker.textContent()).toContain('Sealed letters for Marghera');
+      // The slips and the log each ask for them, and the browser reports both. Nothing else may go wrong.
+      const report = 'console.error: Failed to load resource: net::ERR_FAILED';
+      await expect.poll(() => consoleErrors, { timeout: 60_000 }).toEqual([report, report]);
+      expect(lost).toBe(2);
+      await page.unroute(words);
+      consoleErrors.length = 0;
+      // Then the chart: the mark stands on Marghera.
       if (name === 'phone')
         await page
           .getByRole('button', { name: /^Chart$/ })
@@ -83,6 +114,7 @@ for (const { name, use } of views)
       const sealed = book.locator('article').first();
       await expect(sealed).toContainText('Right here in Marghera');
       await expect(sealed).toContainText('Vidal becomes a friend, and pays 10% more');
+      await expect(sealed).toContainText('5 renown, for your first work with Vidal');
       await expect(book.locator('article').nth(1)).toContainText('Vidal is let down');
       await sealed.getByRole('button').click();
 
@@ -93,6 +125,7 @@ for (const { name, use } of views)
       await over.click();
       await expect.poll(() => silver(page)).toBeCloseTo(before + pay, 2);
       await expect(over).toHaveCount(0);
+      await expect(moment).toContainText('+5 renown');
       await expect(book.locator('[data-calling="merchants"]')).toContainText('Courier');
 
       const trait = book.locator('[data-trait="good-master"]');

@@ -4,6 +4,7 @@
  * held. A book for reading at leisure. The tracker under the small chart carries the next step.
  */
 import { computed, inject, onMounted, ref, watch } from 'vue';
+import goalStories from 'virtual:goal-stories';
 import type { Vec2 } from '@aos/contracts';
 import type { Town } from '../chart';
 import CommissionsPage from '../calling/CommissionsPage.vue';
@@ -259,7 +260,7 @@ onMounted(() => {
                   ><span :style="{ width: (now / g.target) * 100 + '%' }"></span
                 ></span>
                 <div v-if="open === g.id" class="story">
-                  <p>{{ g.story }}</p>
+                  <p>{{ goalStories[g.id] }}</p>
                   <template v-if="!reached">
                     <p v-if="step" class="step">{{ step.text }}</p>
                     <div class="acts">

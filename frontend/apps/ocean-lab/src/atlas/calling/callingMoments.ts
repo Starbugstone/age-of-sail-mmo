@@ -1,9 +1,8 @@
 import type { Moment } from '../captainLog/moments';
 import { silver } from '../tradeDesk';
-import { callingName, legText, titleOf } from './callingGuide';
+import { legText } from './callingGuide';
 import {
   callings,
-  endOf,
   legsOf,
   levelOf,
   openPairs,
@@ -13,13 +12,15 @@ import {
   type CallingRecord,
   type TaskState,
 } from './callingRules';
+import { callingName, titleOf } from './callingTerms';
+import { taleOf } from './tales';
 
 interface Known {
   readonly record: CallingRecord;
   readonly task: TaskState;
 }
-/** What to tell when a leg is done, a patron has paid or a calling has grown. */
-export function callingMoments(last: Known, next: Known): Moment[] {
+/** What to tell when a leg is done, a patron has paid or a calling has grown. `renown` is what the log adds to the payment. */
+export function callingMoments(last: Known, next: Known, renown: number): Moment[] {
   const news: Moment[] = [];
   const [before, after] = [last.task.now, next.task.now];
   if (before && after?.key === before.key && after.leg > before.leg)
@@ -35,9 +36,9 @@ export function callingMoments(last: Known, next: Known): Moment[] {
   if (before && before.end !== null && !after && next.task.rev === last.task.rev + 1)
     news.push({
       kind: 'paid',
-      title: endOf(before, before.end).done,
+      title: taleOf(before.work).ends[before.end]!.done,
       detail: 'Paid ' + silver(payFor(before, before.end, last.record)) + ' silver',
-      renown: 0,
+      renown,
       patron: workById.get(before.work)!.patron,
     });
   for (const { id } of earned) {

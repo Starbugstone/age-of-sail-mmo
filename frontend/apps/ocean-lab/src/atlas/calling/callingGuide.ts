@@ -2,36 +2,24 @@ import { groundKindLabel, nearestBank } from '../fishing';
 import { distance, ports } from '../geography';
 import { goodsById } from '../markets';
 import { pointsOfInterest } from '../pointsOfInterest';
-import { portRange } from '../portSearch';
 import { landmarks } from '../town';
 import { QUAY_RANGE_M, quayPoint, silver } from '../tradeDesk';
-import type { Trait } from '../company/traits';
-import { paths } from '../captainLog/logRules';
 import { toCrew, type Bearings, type Step } from '../captainLog/logGuide';
 import {
-  callings,
-  endOf,
   legsOf,
-  lengthKm,
-  levelOf,
-  levels,
   needed,
   payFor,
-  rates,
   portOf,
-  spanOf,
   spans,
   turning,
   workById,
-  patronById,
-  type CallingId,
   type CallingRecord,
   type LegKind,
   type Offer,
   type Task,
 } from './callingRules';
 
-/** What the page, the tracker and the chart say about a commission. Every figure comes from the rules. */
+/** What the tracker and the chart say about a commission, and the page with them. Every figure comes from the rules. */
 
 const towns = new Map(ports.map(({ town }) => [town.id, town]));
 const places = new Map(pointsOfInterest.map((p) => [p.id, p]));
@@ -45,12 +33,12 @@ function spotOf(id: string) {
 /** What stands there to be looked at. A great port's is its landmark. */
 const sightName = (id: string) => landmarks[id]?.name ?? places.get(id)?.name ?? townName(id);
 /**
- * Whether this page knows the work, its patron and every name on the paper, and the paper has all that
- * the work needs. A later release may bring others, and a solo save may be damaged.
+ * Whether this page knows the work and every name on the paper, and the paper has all that the work
+ * needs. A later release may bring others, and a solo save may be damaged.
  */
 export function understood({ work, span, home, there, near, good }: Offer) {
   const asked = workById.get(work);
-  if (!asked || !patronById.has(asked.patron) || !spans.some((s) => s.id === span)) return false;
+  if (!asked || !spans.some((s) => s.id === span)) return false;
   const { legs, ends } = asked;
   return (
     towns.has(home) &&
@@ -75,19 +63,6 @@ export function say(text: string, offer: Offer) {
 }
 
 export const workTitle = (offer: Offer) => say(workById.get(offer.work)!.title, offer);
-
-export const callingName = (id: CallingId) => paths.find((p) => p.id === id)!.name;
-const titlesOf = (id: CallingId) => callings.find((c) => c.id === id)!.titles;
-export const titleOf = (id: CallingId, level: number) => titlesOf(id)[level - 1];
-
-/** Kilometres an hour a ship makes on an ordinary day, for a rough time (docs/commissions.md#the-silver). */
-const ordinaryKmh = 45;
-/** The passage to a place, as a captain would guess it. */
-export function passage(km: number) {
-  const minutes = Math.max(5, 5 * Math.round((km / ordinaryKmh) * 12));
-  const hours = Math.round(minutes / 30) / 2;
-  return portRange(km * 1000) + ', about ' + (minutes < 90 ? minutes + ' min' : hours + ' h');
-}
 
 /** One leg as a line to tick off. */
 export function legText(offer: Offer, leg: LegKind): string {
@@ -158,77 +133,4 @@ export function wantedDeeds(task: Task | null): readonly string[] {
   if (leg === 'call') return ['port:' + task!.there];
   if (leg === 'near') return ['port:' + task!.near];
   return leg === 'sight' ? ['place:' + task!.there, 'landmark:' + task!.there] : [];
-}
-
-/** What choosing this end does, line by line, worked out from the rules. */
-export interface Outcome {
-  readonly pay: string;
-  /** Where the silver is, and how far that is from the last leg. */
-  readonly where: string;
-  readonly lines: readonly { readonly good: boolean; readonly text: string }[];
-}
-export function outcome(offer: Offer, end: 0 | 1, record: CallingRecord): Outcome {
-  const work = workById.get(offer.work)!;
-  const { to, friend, crosses, calling = work.calling } = endOf(offer, end);
-  const port = townName(portOf(offer, end));
-  const last = work.legs.includes('near') ? 'near' : 'there';
-  const away = to === last ? 0 : last === 'near' || to === 'near' ? offer.nearKm : offer.km;
-  const lines = [{ good: true, text: `${spanOf(offer.span).xp} experience as ${callingName(calling).toLowerCase()}` }];
-  const regard = (id: string) => record.regard[id] ?? 0;
-  const first = (id: string) => patronById.get(id)!.name.replace(/ .*/, '');
-  const share = rates.regardPercent + '%';
-  if (friend)
-    lines.push({
-      good: true,
-      text: first(friend) + (regard(friend) > 0 ? ' stays your friend' : ` becomes a friend, and pays ${share} more`),
-    });
-  if (crosses)
-    lines.push({
-      good: false,
-      text: first(crosses) + (regard(crosses) < 0 ? ' stays cross with you' : ` is let down, and pays ${share} less`),
-    });
-  return {
-    pay: silver(payFor(offer, end, record)),
-    where: away ? port + ', ' + passage(away) : 'Right here in ' + port,
-    lines,
-  };
-}
-
-/** What a paper on the board promises: both ends, the way there and what it teaches. */
-export function terms(offer: Offer, record: CallingRecord) {
-  const pays = [payFor(offer, 0, record), payFor(offer, 1, record)] as const;
-  const [low, high] = [Math.min(...pays), Math.max(...pays)];
-  return {
-    pay: low === high ? silver(low) : silver(low) + ' to ' + silver(high),
-    way: passage(offer.km),
-    km: Math.min(lengthKm(offer, 0), lengthKm(offer, 1)),
-    xp: spanOf(offer.span).xp,
-  };
-}
-/** What a captain must bring that the board's port has: said before the paper is taken. */
-export const bring = (offer: Offer) =>
-  offer.good ? `Buy ${needed(offer, 'sell')} ${goodName(offer.good)} here first. What they earn is yours.` : '';
-
-/** How far a calling has come: the title held, the next one, and the way there. */
-export function growthOf(record: CallingRecord, id: CallingId) {
-  const xp = record.xp[id] ?? 0;
-  const level = levelOf(record, id);
-  const next = levels[level];
-  return {
-    xp,
-    level,
-    title: titleOf(id, level),
-    next,
-    nextTitle: titleOf(id, level + 1),
-    share: next ? xp / next : 1,
-  };
-}
-
-/** Why a trait does nothing on this voyage. */
-export function idle({ shared, effects }: Trait, voyage: { readonly solo: boolean; readonly sharedGuest: boolean }) {
-  if (shared && voyage.solo) return 'Only of use on the shared sea.';
-  // A guest's own lookout works on this page. The hull is sailed by the server, which does not know their traits.
-  return voyage.sharedGuest && (effects.closeHauled || effects.gather || effects.turn)
-    ? 'No help to a guest: the shared sea sails your ship itself.'
-    : '';
 }

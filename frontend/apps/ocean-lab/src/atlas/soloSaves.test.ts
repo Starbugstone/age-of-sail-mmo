@@ -371,7 +371,7 @@ it('shows a deed of another tab whose journal is not finished', () => {
     const at = { online: false, store, ship: shallowRef(), docked: shallowRef() };
     const { log } = useCaptainLog({ ...at, captain: null, settings: store, story: () => -1, wanted: () => [] });
     const tell = () => undefined;
-    const { task, traits } = useCallings({ ...at, settings: store, tell });
+    const { task, traits } = useCallings({ ...at, settings: store, tell, firstWork: () => 0 });
     return { log, task, company: useCompany({ ...at, log, logLoaded: ref(true), traits, tell }).company };
   })!;
   const before = company.value.owed;

@@ -1,274 +1,257 @@
 {
   "version": 1,
-  "note": "The people who pin work to a board, and what they ask (docs/commissions.md#writing-one). Never remove a work: a captain may have it in hand. {home} is the port with the board, {there} where it leads, {near} a port close to that, {good} what to sell.",
-  "patrons": [
-    { "id": "oriana", "name": "Oriana Bassano", "post": "Wine and oil merchant", "friend": "There you are. I kept the best errand under my hat.", "crossed": "I count my fingers after shaking your hand. Sit down." },
-    { "id": "kostas", "name": "Kostas Vlahos", "post": "Ship chandler", "friend": "For you, the good rope and the good chair.", "crossed": "You again. The dog remembers you too." },
-    { "id": "safiye", "name": "Safiye Tunalı", "post": "Cloth merchant", "friend": "My brother asks after you. My brother asks after nobody.", "crossed": "Tell me the price twice this time. I will write both down." },
-    { "id": "ottoline", "name": "Ottoline Varga", "post": "Maker of coast charts", "friend": "I named a rock after you. It is a small rock, but honest.", "crossed": "I found my own chart in a shop window. Curious, no?" },
-    { "id": "idris", "name": "Idris Benjelloun", "post": "Astronomer", "friend": "Two good clocks in the world, and one good captain.", "crossed": "The stars do not lie to me. It is restful." },
-    { "id": "lazare", "name": "Lazare Fabre", "post": "Student of old stones", "friend": "You left everything where it stood. Do you know how rare that is?", "crossed": "Three columns stood there in May. In June, two." },
-    { "id": "rosaria", "name": "Rosaria Canepa", "post": "Runs a fish hall", "friend": "Come in, mind the eels. For you there is always soup.", "crossed": "I smell a liar through forty crates of mackerel." },
-    { "id": "dimos", "name": "Dimos Kalafatis", "post": "Net maker", "friend": "My knots hold, your word holds. That is a trade.", "crossed": "I tied your name into a net. Then I cut it out." },
-    { "id": "yamina", "name": "Yamina Ben Salah", "post": "Smokes and salts fish", "friend": "My aunt says you may come for supper. She means it as a threat.", "crossed": "That recipe was ninety years old. You sold it before lunch." },
-    { "id": "vidal", "name": "Vidal Montaner", "post": "Clerk of the Exchange", "friend": "Your seals arrive whole. I have told people. Quietly.", "crossed": "This wax is warm, captain. Shall we both pretend it is not?" },
-    { "id": "teodora", "name": "Teodora Gradić", "post": "Insures ships", "friend": "You tell me bad news on time. It is worth more than good news late.", "crossed": "I have a drawer for people like you. It is nearly full." },
-    { "id": "aziz", "name": "Aziz Haddad", "post": "Captain of a harbour guard", "friend": "My men stand up when you come in. I never told them to.", "crossed": "I let you dock, captain. Think of it as patience." },
-    { "id": "marta", "name": "One-Glove Marta", "post": "Buys without asking", "friend": "You ask nothing beautifully.", "crossed": "Somebody talked. I have a glove left over for somebody." },
-    { "id": "silvestro", "name": "Silvestro Nero", "post": "Pirate, retired twice", "friend": "Sit, sit. I will tell you the one about the bishop again.", "crossed": "In my day we marooned people. Now one writes a letter." },
-    { "id": "nuri", "name": "Nuri the Lamp", "post": "Moves small things at night", "friend": "I leave a light in the window for you. It is a small window.", "crossed": "Funny. Every time you count something, soldiers come." }
-  ],
+  "note": "What each work asks of a captain and what its two ends do (docs/commissions.md#writing-one). Its words are in tales.json. Never remove a work: a captain may have it in hand.",
   "works": [
     {
-      "id": "first-cargo", "calling": "trader", "patron": "oriana", "there": "port",
+      "id": "first-cargo",
+      "calling": "trader",
+      "patron": "oriana",
+      "there": "port",
       "title": "New customers in {there}",
-      "ask": "Sell {good} in {there} and note who buys.",
-      "brief": "Oriana wants regular buyers there. She pays you for the names. What the cargo earns is yours.",
       "legs": ["sell"],
-      "turn": "You have a list of buyers in your pocket. A trader from {near} offers more for it than Oriana does.",
       "ends": [
-        { "to": "there", "name": "Give the list to Oriana’s clerk", "stake": "She gets her customers, and remembers who found them.", "pay": 90, "friend": "oriana", "done": "The clerk reads the list twice and starts to smile. By evening Oriana knows every name." },
-        { "to": "near", "name": "Sell the list in {near}", "stake": "The other trader gets there first. Oriana will hear of it.", "pay": 125, "crosses": "oriana", "done": "The trader pays in new coin and is gone before the ink dries." }
+        { "to": "there", "pay": 90, "friend": "oriana" },
+        { "to": "near", "pay": 125, "crosses": "oriana" }
       ]
     },
     {
-      "id": "rope-samples", "calling": "trader", "patron": "kostas", "there": "port",
+      "id": "rope-samples",
+      "calling": "trader",
+      "patron": "kostas",
+      "there": "port",
       "title": "Rope for {there}",
-      "ask": "Show his rope to the boatyard in {there}.",
-      "brief": "Kostas is sure they are buying bad rope there. He has sent you with a short piece of the good kind.",
       "legs": ["call"],
-      "turn": "The yard pulled, chewed and burnt the sample, and wants the rest. The order needs to reach Kostas.",
       "ends": [
-        { "to": "home", "name": "Carry the order back yourself", "stake": "Kostas hears it from you, and does not forget who sailed back.", "pay": 100, "friend": "kostas", "done": "Kostas reads the order aloud to the whole shop, then to the dog." },
-        { "to": "there", "name": "Leave it with the post", "stake": "You are free at once. A letter makes no friends.", "pay": 90, "done": "The post boat takes the order on Thursday. You are already paid." }
+        { "to": "home", "pay": 100, "friend": "kostas" },
+        { "to": "there", "pay": 90 }
       ]
     },
     {
-      "id": "two-prices", "calling": "trader", "patron": "safiye", "there": "port",
+      "id": "two-prices",
+      "calling": "trader",
+      "patron": "safiye",
+      "there": "port",
       "title": "What does {good} really fetch?",
-      "ask": "Sell {good} in {there}, then tell her brother in {near}.",
-      "brief": "Safiye and her brother set their prices together. They want to know what buyers pay today.",
       "legs": ["sell", "near"],
-      "turn": "Her brother hopes the price is high, and pays for good news. You know what it really was.",
       "ends": [
-        { "to": "near", "name": "Tell him the true price", "stake": "He sighs and pays. The exchange hears that you can be believed.", "pay": 90, "calling": "merchants", "friend": "safiye", "done": "He writes it down, sighs and pours you coffee. The next bale is priced to sell." },
-        { "to": "near", "name": "Tell him what he hopes to hear", "stake": "He pays more today. Safiye finds out what it cost.", "pay": 120, "crosses": "safiye", "done": "He is delighted, and orders forty bales too many." }
+        { "to": "near", "pay": 90, "calling": "merchants", "friend": "safiye" },
+        { "to": "near", "pay": 120, "crosses": "safiye" }
       ]
     },
     {
-      "id": "late-bill", "calling": "trader", "patron": "kostas", "there": "port",
+      "id": "late-bill",
+      "calling": "trader",
+      "patron": "kostas",
+      "there": "port",
       "title": "An unpaid bill in {there}",
-      "ask": "Go to {there} and ask for what a net shed owes him.",
-      "brief": "Kostas has written four letters about it. He says a captain at the door is harder to put in a drawer.",
       "legs": ["call"],
-      "turn": "The shed belongs to a widow with three boats laid up. She has the money. It is all she has.",
       "ends": [
-        { "to": "home", "name": "Bring the money to Kostas", "stake": "He gets what he is owed. She sells a boat.", "pay": 105, "friend": "kostas", "done": "Kostas counts it, grunts, and gives you the good chair." },
-        { "to": "there", "name": "Give her until spring", "stake": "Kostas is cross. The quay talks of it as a kindness.", "pay": 80, "calling": "merchants", "crosses": "kostas", "done": "She signs a paper for spring. On the quay, people start saying good morning." }
+        { "to": "home", "pay": 105, "friend": "kostas" },
+        { "to": "there", "pay": 80, "calling": "merchants", "crosses": "kostas" }
       ]
     },
     {
-      "id": "coast-drawing", "calling": "explorer", "patron": "ottoline", "there": "sight",
+      "id": "coast-drawing",
+      "calling": "explorer",
+      "patron": "ottoline",
+      "there": "sight",
       "title": "Draw {there}",
-      "ask": "Pass close to {there} and draw it from the sea.",
-      "brief": "Ottoline’s chart shows it from the land side. Sailors rarely arrive from there.",
       "legs": ["sight"],
-      "turn": "It is a good drawing. The harbour office in {near} would pay well for a copy before Ottoline prints it.",
       "ends": [
-        { "to": "home", "name": "Bring Ottoline the only drawing", "stake": "Her chart is the first to have it. She will be glad of you.", "pay": 100, "friend": "ottoline", "done": "She pins it to the wall and says nothing for some time. It is the good kind of silence." },
-        { "to": "near", "name": "Sell a copy in {near}", "stake": "The office prints it first. Ottoline sees it in a window.", "pay": 125, "crosses": "ottoline", "done": "The office prints it that night, with somebody else’s name in the corner." }
+        { "to": "home", "pay": 100, "friend": "ottoline" },
+        { "to": "near", "pay": 125, "crosses": "ottoline" }
       ]
     },
     {
-      "id": "two-clocks", "calling": "explorer", "patron": "idris", "there": "port",
+      "id": "two-clocks",
+      "calling": "explorer",
+      "patron": "idris",
+      "there": "port",
       "title": "What time is it in {there}?",
-      "ask": "Take his clock to {there} and read the noon sun.",
-      "brief": "Idris compares noon in two towns to learn how far apart they are. He needs a steady ship.",
       "legs": ["call"],
-      "turn": "The reading is clean, better than any before it. A printer here would put your name on it tonight.",
       "ends": [
-        { "to": "home", "name": "Take the reading to Idris", "stake": "He finishes his table, and thanks you in it.", "pay": 95, "friend": "idris", "done": "Idris checks it three times and then, very quietly, dances." },
-        { "to": "there", "name": "Print it under your own name", "stake": "You are paid here and now. Idris will read it too.", "pay": 130, "crosses": "idris", "done": "It looks very fine in print. One letter of your name is wrong." }
+        { "to": "home", "pay": 95, "friend": "idris" },
+        { "to": "there", "pay": 130, "crosses": "idris" }
       ]
     },
     {
-      "id": "standing-stones", "calling": "explorer", "patron": "lazare", "there": "sight",
+      "id": "standing-stones",
+      "calling": "explorer",
+      "patron": "lazare",
+      "there": "sight",
       "title": "What still stands at {there}?",
-      "ask": "Sail close to {there} and count what is left.",
-      "brief": "People carry old stones away to build with. Lazare writes down what was there, so that somebody knows.",
       "legs": ["sight"],
-      "turn": "There is a carved stone lying loose near the water. You are the only one who knows.",
       "ends": [
-        { "to": "near", "name": "Ask the priest in {near} to guard it", "stake": "The stone stays where it belongs. Lazare hears who saved it.", "pay": 90, "friend": "lazare", "done": "The priest sends two men and a very large lock." },
-        { "to": "home", "name": "Tell a stone dealer in {home}", "stake": "It goes to a rich garden. Lazare finds a hole.", "pay": 125, "calling": "pirate", "crosses": "lazare", "done": "The dealer asks how heavy it is, and nothing else." }
+        { "to": "near", "pay": 90, "friend": "lazare" },
+        { "to": "home", "pay": 125, "calling": "pirate", "crosses": "lazare" }
       ]
     },
     {
-      "id": "shoal-talk", "calling": "explorer", "patron": "ottoline", "there": "port",
+      "id": "shoal-talk",
+      "calling": "explorer",
+      "patron": "ottoline",
+      "there": "port",
       "title": "The rock nobody marked",
-      "ask": "Ask ships about a hidden rock, then call at {there}.",
-      "brief": "Two keels were scratched this year on something no chart shows. Crews at sea may know where it is.",
       "legs": ["hail", "call"],
-      "turn": "The crews agree, and a fisher in {there} took you over it. You could tell Ottoline, or everybody.",
       "ends": [
-        { "to": "home", "name": "Bring it to Ottoline", "stake": "Her new chart sells well, and she knows why.", "pay": 105, "friend": "ottoline", "done": "She draws a small black cross and then, beside it, your initials." },
-        { "to": "there", "name": "Paint it on the harbour wall", "stake": "Every ship learns it today. There is little silver in that.", "pay": 80, "calling": "merchants", "friend": "aziz", "done": "The harbour guard lends you a ladder and white paint. By noon there is a queue to read it." }
+        { "to": "home", "pay": 105, "friend": "ottoline" },
+        { "to": "there", "pay": 80, "calling": "merchants", "friend": "aziz" }
       ]
     },
     {
-      "id": "still-fish", "calling": "fisher", "patron": "rosaria", "there": "port",
+      "id": "still-fish",
+      "calling": "fisher",
+      "patron": "rosaria",
+      "there": "port",
       "title": "Are there still fish?",
-      "ask": "Set your nets, then tell her people in {there} what came up.",
-      "brief": "Rosaria’s boats come home empty, and she wants to know why. Whatever you catch stays yours.",
       "legs": ["catch", "call"],
-      "turn": "The fish are there. A rival hall in {near} would like to know that before Rosaria does.",
       "ends": [
-        { "to": "there", "name": "Tell Rosaria’s people", "stake": "Her boats go out tomorrow, and she knows whom to thank.", "pay": 90, "friend": "rosaria", "done": "Somebody runs to the boats. Somebody else brings soup." },
-        { "to": "near", "name": "Tell the hall in {near}", "stake": "They fill their nets first. Rosaria counts boats, and wonders.", "pay": 125, "crosses": "rosaria", "done": "Eleven boats leave within the hour, and nobody says where to." }
+        { "to": "there", "pay": 90, "friend": "rosaria" },
+        { "to": "near", "pay": 125, "crosses": "rosaria" }
       ]
     },
     {
-      "id": "new-net", "calling": "fisher", "patron": "dimos", "there": "port",
+      "id": "new-net",
+      "calling": "fisher",
+      "patron": "dimos",
+      "there": "port",
       "title": "A net that lets the small ones go",
-      "ask": "Fish with his new net, then show it in {there}.",
-      "brief": "The holes are wider, so young fish swim out. Dimos says it works. Nobody on the quay believes him.",
       "legs": ["catch", "call"],
-      "turn": "It works. The fishers of {there} want to copy the knot now, for nothing.",
       "ends": [
-        { "to": "home", "name": "Bring the net back to Dimos", "stake": "He sells them himself, and says you were the first to try.", "pay": 105, "friend": "dimos", "done": "Dimos holds it to the light and counts what is not there: small fish." },
-        { "to": "there", "name": "Teach them the knot today", "stake": "More young fish grow up. Dimos sells fewer nets.", "pay": 80, "calling": "merchants", "crosses": "dimos", "done": "By evening forty people are tying it, and one of them is six years old." }
+        { "to": "home", "pay": 105, "friend": "dimos" },
+        { "to": "there", "pay": 80, "calling": "merchants", "crosses": "dimos" }
       ]
     },
     {
-      "id": "aunts-recipe", "calling": "fisher", "patron": "yamina", "there": "port",
+      "id": "aunts-recipe",
+      "calling": "fisher",
+      "patron": "yamina",
+      "there": "port",
       "title": "Her aunt’s recipe",
-      "ask": "Fetch a smoking recipe from her aunt in {there}.",
-      "brief": "The family has fought about it for years. The aunt will only give it to a stranger.",
       "legs": ["call"],
-      "turn": "It is a folded paper that smells of thyme and smoke. A cook in {near} offers silver just to read it.",
       "ends": [
-        { "to": "home", "name": "Bring it to Yamina unread", "stake": "The family has its recipe back, and Yamina a friend.", "pay": 95, "friend": "yamina", "done": "Yamina reads it, laughs, and cries a little. It was the thyme." },
-        { "to": "near", "name": "Let the cook copy it", "stake": "He pays well. Soon every tavern smokes fish her way.", "pay": 130, "crosses": "yamina", "done": "He copies it in six lines and pays before the ink is dry." }
+        { "to": "home", "pay": 95, "friend": "yamina" },
+        { "to": "near", "pay": 130, "crosses": "yamina" }
       ]
     },
     {
-      "id": "ask-the-boats", "calling": "fisher", "patron": "rosaria", "there": "port",
+      "id": "ask-the-boats",
+      "calling": "fisher",
+      "patron": "rosaria",
+      "there": "port",
       "title": "Ask the boats",
-      "ask": "Ask ships what they catch, then call at {there}.",
-      "brief": "Fishers never tell Rosaria the truth, because she buys from them. They might tell you.",
       "legs": ["hail", "call"],
-      "turn": "They told you: Rosaria pays them too little, so they sell the best fish elsewhere.",
       "ends": [
-        { "to": "home", "name": "Tell Rosaria to her face", "stake": "She shouts, and then she thinks. She likes people who do that.", "pay": 105, "friend": "rosaria", "done": "She shouts for some time. The next morning her prices go up." },
-        { "to": "there", "name": "Help them ask together", "stake": "The boats name one price from now on. Rosaria is furious.", "pay": 90, "calling": "merchants", "friend": "dimos", "crosses": "rosaria", "done": "Thirty skippers put their mark on one page. Dimos holds the lamp." }
+        { "to": "home", "pay": 105, "friend": "rosaria" },
+        { "to": "there", "pay": 90, "calling": "merchants", "friend": "dimos", "crosses": "rosaria" }
       ]
     },
     {
-      "id": "sealed-letters", "calling": "merchants", "patron": "vidal", "there": "port",
+      "id": "sealed-letters",
+      "calling": "merchants",
+      "patron": "vidal",
+      "there": "port",
       "title": "Sealed letters for {there}",
-      "ask": "Carry a sealed packet to {there}.",
-      "brief": "The Exchange sends its letters with captains, because pirates read the post. Vidal counts the seals.",
       "legs": ["call"],
-      "turn": "Before you hand it over, a polite man offers silver to read it first in {near}. He can redo the wax.",
       "ends": [
-        { "to": "there", "name": "Hand it over sealed", "stake": "Nobody ever knows how close it was. Vidal guesses.", "pay": 90, "friend": "vidal", "done": "The clerk counts five seals and finds five. He bows, a little." },
-        { "to": "near", "name": "Let him read it in {near}", "stake": "He pays well. Wax never looks quite the same twice.", "pay": 130, "calling": "pirate", "crosses": "vidal", "done": "He reads fast and moves his lips. The new seal is nearly perfect." }
+        { "to": "there", "pay": 90, "friend": "vidal" },
+        { "to": "near", "pay": 130, "calling": "pirate", "crosses": "vidal" }
       ]
     },
     {
-      "id": "reef-watch", "calling": "merchants", "patron": "teodora", "there": "sight",
+      "id": "reef-watch",
+      "calling": "merchants",
+      "patron": "teodora",
+      "there": "sight",
       "title": "Is the water safe off {there}?",
-      "ask": "Sail close to {there} and look at the channel.",
-      "brief": "Teodora insures ships that pass there. Three have asked her for money since the autumn.",
       "legs": ["sight"],
-      "turn": "A sunken wreck lies in the channel, just under the surface. Ships will leave {near} at dawn.",
       "ends": [
-        { "to": "near", "name": "Warn the ships in {near} first", "stake": "Nobody sails into it. The harbour guard owes you one.", "pay": 90, "friend": "aziz", "done": "Nine captains read your note and go back to bed." },
-        { "to": "home", "name": "Tell Teodora first, as agreed", "stake": "She stops the ships she insures, and trusts you for it.", "pay": 105, "friend": "teodora", "done": "She writes six letters without sitting down, then pays you to the coin." }
+        { "to": "near", "pay": 90, "friend": "aziz" },
+        { "to": "home", "pay": 105, "friend": "teodora" }
       ]
     },
     {
-      "id": "eyes-on-the-road", "calling": "merchants", "patron": "aziz", "there": "port",
+      "id": "eyes-on-the-road",
+      "calling": "merchants",
+      "patron": "aziz",
+      "there": "port",
       "title": "Who sails past {there}?",
-      "ask": "Hail ships on the way, then report in {there}.",
-      "brief": "Aziz has six men and one good telescope. He wants to know which ships are really out there.",
       "legs": ["hail", "call"],
-      "turn": "Your list shows which merchants sail without guns. Pirates near {near} would pay for that page.",
       "ends": [
-        { "to": "there", "name": "Give the guard the whole list", "stake": "The guard rows out to meet those ships. Aziz is grateful.", "pay": 90, "friend": "aziz", "done": "Aziz reads it standing up, and sends the boat out before he has finished." },
-        { "to": "near", "name": "Sell that page in {near}", "stake": "Pirates learn who cannot fight back. Aziz learns who told them.", "pay": 130, "calling": "pirate", "crosses": "aziz", "done": "The buyer folds the page very small and wishes you calm seas." }
+        { "to": "there", "pay": 90, "friend": "aziz" },
+        { "to": "near", "pay": 130, "calling": "pirate", "crosses": "aziz" }
       ]
     },
     {
-      "id": "sunk-ship", "calling": "merchants", "patron": "teodora", "there": "port",
+      "id": "sunk-ship",
+      "calling": "merchants",
+      "patron": "teodora",
+      "there": "port",
       "title": "The ship that sank twice",
-      "ask": "Go to {there} and look for a ship that is said to have sunk.",
-      "brief": "Her owner wants money from Teodora for a lost ship. A sailor swears he saw her last week, painted green.",
       "legs": ["call"],
-      "turn": "There she is, very green, with the old name showing through. Her owner sees you looking.",
       "ends": [
-        { "to": "home", "name": "Tell Teodora what you saw", "stake": "The owner gets nothing, and Teodora keeps your name in mind.", "pay": 105, "friend": "teodora", "done": "“Green,” she says. “They never pick a good green.”" },
-        { "to": "there", "name": "Take his silver and see nothing", "stake": "He pays you now. Teodora pays him, and wonders.", "pay": 130, "calling": "pirate", "crosses": "teodora", "done": "He pays, thanks you, and leaves green fingerprints on the purse." }
+        { "to": "home", "pay": 105, "friend": "teodora" },
+        { "to": "there", "pay": 130, "calling": "pirate", "crosses": "teodora" }
       ]
     },
     {
-      "id": "no-questions", "calling": "pirate", "patron": "marta", "there": "port",
+      "id": "no-questions",
+      "calling": "pirate",
+      "patron": "marta",
+      "there": "port",
       "title": "A parcel for {there}",
-      "ask": "Take a small parcel to {there}. Do not ask.",
-      "brief": "It is the size of a loaf and it ticks. Marta says that is normal, and that it is not a clock.",
       "legs": ["call"],
-      "turn": "A man in {there} is waiting for it. The harbour guard in {near} would also like to meet it.",
       "ends": [
-        { "to": "there", "name": "Deliver it and say nothing", "stake": "Marta likes a captain who is not curious.", "pay": 90, "friend": "marta", "done": "He opens it: a mechanical bird. It bows. He weeps. You ask nothing." },
-        { "to": "near", "name": "Hand it to the guard", "stake": "The guard pays a reward. Marta pays attention.", "pay": 115, "calling": "merchants", "friend": "aziz", "crosses": "marta", "done": "Three guards open it behind a wall. It is a mechanical bird. They keep it." }
+        { "to": "there", "pay": 90, "friend": "marta" },
+        { "to": "near", "pay": 115, "calling": "merchants", "friend": "aziz", "crosses": "marta" }
       ]
     },
     {
-      "id": "lost-sword", "calling": "pirate", "patron": "silvestro", "there": "port",
+      "id": "lost-sword",
+      "calling": "pirate",
+      "patron": "silvestro",
+      "there": "port",
       "title": "The sword he lost at cards",
-      "ask": "Get his old sword back from a baker in {there}.",
-      "brief": "Silvestro lost it to a pair of sevens. The baker cuts dough with it and has agreed to talk.",
       "legs": ["call"],
-      "turn": "The baker lets it go for a song, which you had to sing. A collector in {near} knows what it is worth.",
       "ends": [
-        { "to": "home", "name": "Bring it to Silvestro", "stake": "An old pirate gets his youth back, and tells everybody.", "pay": 100, "friend": "silvestro", "done": "He swings it once, breaks a lamp, and is entirely happy." },
-        { "to": "near", "name": "Sell it to the collector", "stake": "It hangs in a glass case. Silvestro hears of the case.", "pay": 130, "crosses": "silvestro", "done": "The collector pays at once and asks about the flour." }
+        { "to": "home", "pay": 100, "friend": "silvestro" },
+        { "to": "near", "pay": 130, "crosses": "silvestro" }
       ]
     },
     {
-      "id": "count-the-guns", "calling": "pirate", "patron": "nuri", "there": "sight",
+      "id": "count-the-guns",
+      "calling": "pirate",
+      "patron": "nuri",
+      "there": "sight",
       "title": "Who keeps watch at {there}?",
-      "ask": "Sail past {there} slowly and count the lamps.",
-      "brief": "Nuri likes to know where people are awake. He says it is so as not to disturb them.",
       "legs": ["sight"],
-      "turn": "You counted. You also understood what he plans to land there on the next dark night.",
       "ends": [
-        { "to": "home", "name": "Tell Nuri the number", "stake": "His boats slip in unseen, and he owes you a favour.", "pay": 110, "friend": "nuri", "done": "Nuri says the number back to himself like a prayer, and blows out the light." },
-        { "to": "near", "name": "Tell the garrison in {near}", "stake": "They light twice as many lamps. Nuri notices.", "pay": 90, "calling": "merchants", "friend": "aziz", "crosses": "nuri", "done": "That night the whole shore is lit like a wedding." }
+        { "to": "home", "pay": 110, "friend": "nuri" },
+        { "to": "near", "pay": 90, "calling": "merchants", "friend": "aziz", "crosses": "nuri" }
       ]
     },
     {
-      "id": "look-at-me", "calling": "pirate", "patron": "marta", "there": "port",
+      "id": "look-at-me",
+      "calling": "pirate",
+      "patron": "marta",
+      "there": "port",
       "title": "Be seen in {there}",
-      "ask": "Sell {good} in {there}, slowly and loudly.",
-      "brief": "While the whole market watches you, nobody will watch Marta’s boat. What you earn on the cargo is yours.",
       "legs": ["sell"],
-      "turn": "It worked. Now the harbour master is asking the crowd about a boat, and looking at you.",
       "ends": [
-        { "to": "there", "name": "Buy him a drink and talk", "stake": "He forgets the boat. Marta hears how well you talk.", "pay": 90, "friend": "marta", "done": "After the third glass he shows you pictures of his mule." },
-        { "to": "near", "name": "Tell the Exchange in {near}", "stake": "They catch the next boat. Marta loses one, and a friend.", "pay": 110, "calling": "merchants", "friend": "vidal", "crosses": "marta", "done": "Vidal’s cousin writes it all down and asks how to spell “loudly”." }
+        { "to": "there", "pay": 90, "friend": "marta" },
+        { "to": "near", "pay": 110, "calling": "merchants", "friend": "vidal", "crosses": "marta" }
       ]
     },
     {
-      "id": "old-shipmates", "calling": "pirate", "patron": "silvestro", "there": "port",
+      "id": "old-shipmates",
+      "calling": "pirate",
+      "patron": "silvestro",
+      "there": "port",
       "title": "His old crew",
-      "ask": "Ask ships for his old crew, then look in {there}.",
-      "brief": "Silvestro wants one last supper with them. He says supper. Some of them owe him money.",
       "legs": ["hail", "call"],
-      "turn": "You found four of them in {there}, old and honest now. They beg you to say you did not.",
       "ends": [
-        { "to": "home", "name": "Give Silvestro the names", "stake": "He sends invitations. They will not enjoy them.", "pay": 110, "friend": "silvestro", "done": "He reads the names with great tenderness and sharpens a pencil." },
-        { "to": "there", "name": "Say you found nobody", "stake": "Four old men sleep well. Silvestro does not believe you.", "pay": 80, "calling": "merchants", "crosses": "silvestro", "done": "They pay you from one hat. The hat is also a gift." }
+        { "to": "home", "pay": 110, "friend": "silvestro" },
+        { "to": "there", "pay": 80, "calling": "merchants", "crosses": "silvestro" }
       ]
     }
   ]

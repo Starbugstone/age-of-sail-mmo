@@ -1,28 +1,26 @@
 import data from '@shared/data/captain/callings/callings.json';
 import rules from '@shared/data/captain/callings/rules.json';
-import { patrons as people, works as asked } from '@shared/data/captain/callings/works.json';
+import { works as asked } from '@shared/data/captain/callings/works.json';
 import type { Deed, PathId } from '../captainLog/logRules';
 import { traitById, type Trait } from '../company/traits';
 
 /**
  * Commissions and callings (docs/commissions.md): when a leg is done, what finishing
  * pays and which traits a captain may carry. Mirrors backend/src/Calling/CallingRules.php; both pin
- * shared/data/captain/callings/parity.json. The papers on a board are drawn in boards.ts.
+ * shared/data/captain/callings/parity.json. The papers on a board are drawn in boards.ts. These rules are
+ * in the first download, so a deed counts from the first moment. The words of a work come later (tales.ts).
  */
 export type CallingId = Exclude<PathId, 'chapter'>;
 export type SpanId = 'hop' | 'crossing' | 'voyage';
 export type LegKind = 'sell' | 'call' | 'near' | 'sight' | 'catch' | 'hail';
 export interface End {
   readonly to: 'home' | 'there' | 'near';
-  readonly name: string;
-  readonly stake: string;
   /** Percent of the usual pay. */
   readonly pay: number;
   readonly friend?: string;
   readonly crosses?: string;
   /** The experience counts for this calling instead. */
   readonly calling?: CallingId;
-  readonly done: string;
 }
 export interface Work {
   readonly id: string;
@@ -31,10 +29,7 @@ export interface Work {
   /** Whether it leads to a port, or to a sight: a place of note or a great port's landmark. */
   readonly there: 'port' | 'sight';
   readonly title: string;
-  readonly ask: string;
-  readonly brief: string;
   readonly legs: readonly LegKind[];
-  readonly turn: string;
   readonly ends: readonly End[];
 }
 export interface Calling {
@@ -83,10 +78,7 @@ export interface CallingRecord {
 
 export const callings = data.callings as readonly Calling[];
 export const works = asked as readonly Work[];
-export const patrons = people;
-export type Patron = (typeof patrons)[number];
 export const workById = new Map(works.map((w) => [w.id, w]));
-export const patronById = new Map(patrons.map((p) => [p.id, p]));
 export const { boardRank, windowTicks, pay: rates } = rules;
 export const spans = rules.spans as readonly ((typeof rules.spans)[number] & { id: SpanId })[];
 export const mostCarried = data.carried;

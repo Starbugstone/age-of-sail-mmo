@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, shallowRef, type EffectScope } from 'vue';
 import sea from '@shared/data/captain/callings/seaways.json';
 import { emptyLog } from '../captainLog/logRules';
@@ -6,7 +6,7 @@ import { goalPursuit, workPursuit } from '../captainLog/pursuit';
 import type { Moment } from '../captainLog/moments';
 import { passNews } from '../captainLog/serverLog';
 import { goals } from '../captainLog/logRules';
-import { noteDeed } from '../captainLog/soloLog';
+import { noteDeed, readSoloLog, soloLogKey } from '../captainLog/soloLog';
 import { towns } from '../directory';
 import { nearestPort } from '../geography';
 import { soloTill } from '../markets';
@@ -15,11 +15,11 @@ import { readSoloCompany } from '../company/soloCompany';
 import { soloCallingKey, traitById } from '../company/traits';
 import { read } from '../marketRequest';
 import { fetchTransport } from '../../multiplayer/transport';
-import { memoryStore } from '../soloStore';
+import { journalKey, memoryStore } from '../soloStore';
 import { quayPoint } from '../tradeDesk';
 import { keepCalling, noteBusiness, readSoloCalling } from './soloCalling';
 import { offersAt } from './boards';
-import { bring, idle, legText, nextLeg, outcome, say, terms, understood, wantedDeeds, workTitle } from './callingGuide';
+import { legText, nextLeg, say, understood, wantedDeeds, workTitle } from './callingGuide';
 import {
   emptyRecord,
   legsOf,
@@ -35,7 +35,9 @@ import {
   type Task,
   type TaskState,
 } from './callingRules';
+import { bring, idle, outcome, terms } from './callingTerms';
 import type { CallingOrder } from './soloOrders';
+import { taleOf } from './tales';
 import { useCallings } from './useCallings';
 
 const noon = Date.parse('2026-12-24T12:00Z');
@@ -56,10 +58,11 @@ describe('what a paper says', () => {
     expect(new Set(month.map((o) => o.work)).size, 'every work was drawn').toBe(works.length);
     for (const offer of month) {
       expect(understood(offer), offer.work).toBe(true);
-      const work = workById.get(offer.work)!;
+      const tale = taleOf(offer.work);
       const words = [
-        ...[work.title, work.ask, work.brief, work.turn, ...work.ends.flatMap((e) => [e.name, e.stake, e.done])].map(
-          (text) => say(text, offer),
+        workTitle(offer),
+        ...[tale.ask, tale.brief, tale.turn, ...tale.ends.flatMap((e) => [e.name, e.stake, e.done])].map((text) =>
+          say(text, offer),
         ),
         ...legsOf(offer).map((leg) => legText(offer, leg)),
         bring(offer),
@@ -84,6 +87,11 @@ describe('what a paper says', () => {
     const friend: CallingRecord = { ...emptyRecord, regard: { oriana: 1 } };
     expect(terms(offer, friend).pay).not.toBe(terms(offer, emptyRecord).pay);
     expect(outcome(offer, 0, friend).lines.at(-1)!.text).toBe('Oriana stays your friend');
+    for (const end of [0, 1] as const)
+      expect(outcome(offer, end, emptyRecord, 5).lines).toContainEqual({
+        good: true,
+        text: '5 renown, for your first work with Oriana',
+      });
   });
 });
 
@@ -224,7 +232,11 @@ describe('the page', () => {
     const ship = shallowRef<Reading | undefined>(reading());
     const docked = shallowRef<typeof venice | undefined>(venice);
     const page = scope.run(() =>
-      useCallings({ online, store, settings: store, ship, docked, tell: (news) => told.push(...news) }),
+      useCallings({
+        ...{ online, store, settings: store, ship, docked },
+        tell: (news) => told.push(...news),
+        firstWork: (patron) => (readSoloLog(store).entries.has('patron:' + patron) ? 0 : 5),
+      }),
     )!;
     return { ...page, told, ship, docked, store };
   }
@@ -255,7 +267,7 @@ describe('the page', () => {
       if (leg === 'hail') noteDeed(store, { type: 'hail', ship: 2 } as never, noon, offer.there);
     }
     expect(turning(page.task.value.now!)).toBe(true);
-    expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' });
+    await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' }));
     expect(page.quay.value?.kind).toBe('decide');
     expect(page.note.value).toBe('A decision to make');
 
@@ -271,7 +283,7 @@ describe('the page', () => {
     expect(await page.order(finish)).toBe(true);
     expect(await page.order(finish), 'once').toBe(false);
     expect(soloTill(store).purse - before).toBe(payFor(offer, 0, emptyRecord));
-    expect(page.told.map((m) => m.kind)).toContain('paid');
+    await vi.waitFor(() => expect(page.told).toContainEqual(expect.objectContaining({ kind: 'paid', renown: 5 })));
     expect(page.task.value.now).toBeNull();
     expect(page.quayAtHelm.value, 'the board calls loudly only once').toBeUndefined();
     page.docked.value = venice;
@@ -400,7 +412,7 @@ describe('the page', () => {
       answer = () => ({ calling: { record: emptyRecord, task: { rev: 2, now: hand }, board: offers } });
       await sail(page, 6000);
       expect(page.quay.value?.kind).toBe('decide');
-      expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' });
+      await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' }));
       await sail(page, 60_000);
       expect(reads()).toBe(3);
     });
@@ -445,7 +457,7 @@ describe('the page', () => {
       page.ship.value = reading();
       await vi.waitFor(() => expect(page.task.value.now?.key).toBe(offer.key));
       passNews({ calling: { record, task: { rev, now: null } } });
-      expect(page.told.map((m) => m.kind)).toEqual(paid ? ['paid', 'level'] : ['level']);
+      await vi.waitFor(() => expect(page.told.map((m) => m.kind)).toEqual(paid ? ['paid', 'level'] : ['level']));
     }
   });
 
@@ -495,6 +507,75 @@ describe('the page', () => {
     expect(sent).toHaveLength(3);
   });
 
+  /** Answers the reads by hand, in the order they were asked. */
+  function slowReads(order: () => unknown) {
+    const waiting: { url: string; answer: (reply: unknown) => void }[] = [];
+    vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
+      if (init?.body) return Promise.resolve(order());
+      return new Promise((resolve) => waiting.push({ url, answer: (reply) => resolve(Response.json(reply)) }));
+    });
+    return waiting;
+  }
+  const none = { calling: { record: emptyRecord, task: noTask, board: [] } };
+
+  it('online, reads the board of the port she docks at while an older read is under way', async () => {
+    const offers = board();
+    const reads = slowReads(() => new TypeError('offline'));
+    const page = open(true);
+    page.docked.value = undefined;
+    page.ship.value = reading(venice.approach, { utcMs: noon + 1000 });
+    await vi.waitFor(() => expect(reads.map((r) => r.url)).toEqual([expect.not.stringContaining('port=')]));
+    page.docked.value = venice;
+    const opened = page.fetchCallings();
+    reads[0]!.answer(none);
+    await vi.waitFor(() => expect(reads).toHaveLength(2));
+    expect(reads[1]!.url).toContain('port=' + venice.id);
+    reads[1]!.answer({ calling: { ...none.calling, board: offers } });
+    await opened;
+    expect(page.board.value).toEqual({ port: venice.id, offers });
+  });
+
+  it.each([
+    [
+      'refused',
+      () => Response.json({ error: { code: 'calling_refused', message: 'Not here.' } }, { status: 409 }),
+      'Not here.',
+    ],
+    ['lost', () => Promise.reject(new TypeError('offline')), 'offline'],
+  ])('online, keeps the reason of an order that was %s over an older read', async (_, reply, why) => {
+    const reads = slowReads(reply);
+    const page = open(true);
+    page.ship.value = reading(venice.approach, { utcMs: noon + 1000 });
+    await vi.waitFor(() => expect(reads).toHaveLength(1));
+    const order = page.order({ action: 'drop', offer: 'a' });
+    // The older read ends after the refusal.
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    reads[0]!.answer(none);
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    reads[1]?.answer(none);
+    expect(await order).toBe(false);
+    expect(page.failure.value).toContain(why);
+  });
+
+  it('online, gives the same paper taken a second time another number', async () => {
+    const offer = board()[0]!;
+    answer = () => ({ calling: { record: emptyRecord, task: { rev: 1, now: task(offer) }, board: [] } });
+    const page = open(true);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    answer = () => new TypeError('offline');
+    const drop = { action: 'drop', offer: offer.key } as const;
+    await page.order(drop);
+    // It was given up all the same, and another tab took it again.
+    passNews({ calling: { task: { rev: 3, now: task(offer) } } });
+    answer = () => ({ receipt: {}, calling: { task: { rev: 4, now: null } } });
+    expect(await page.order(drop)).toBe(true);
+    const [lost, next] = requests.filter((r) => r.body).map((r) => r.body!.commandId);
+    expect(next).toBeDefined();
+    expect(next).not.toBe(lost);
+  });
+
   it('online, sends a lost order again under the same number, and shows the truth after a refusal', async () => {
     const offers = board();
     const empty = { record: emptyRecord, task: noTask };
@@ -525,5 +606,115 @@ describe('the page', () => {
     expect(page.failure.value).not.toBe('');
     passNews({ calling: { task: taken } });
     expect(page.task.value.now, 'an older answer that arrives late').toBeNull();
+  });
+});
+
+describe('before the words are there', () => {
+  let online = false;
+  let tries = 0;
+  const words = async <T>(whole: () => Promise<T>) => {
+    if (online) return whole();
+    throw Error('offline ' + ++tries);
+  };
+  /** The modules of the start as a page that cannot load the rest has them: one that needs the words fails here. */
+  let game: Awaited<ReturnType<typeof load>>;
+  async function load() {
+    vi.resetModules();
+    vi.doMock('./tales', (whole) => words(whole));
+    vi.doMock('./callingMoments', (whole) => words(whole));
+    return {
+      ...(await import('../soloMend')),
+      ...(await import('./useCallings')),
+      ...(await import('../captainLog/pursuit')),
+      ...(await import('../captainLog/soloLog')),
+      ...(await import('./soloCalling')),
+    };
+  }
+  beforeAll(async () => void (game = await load()));
+  afterAll(() => {
+    vi.doUnmock('./tales');
+    vi.doUnmock('./callingMoments');
+    vi.resetModules();
+  });
+  let scope: EffectScope;
+  beforeEach(() => {
+    scope = effectScope();
+    vi.stubGlobal('window', new EventTarget());
+  });
+  afterEach(() => {
+    scope.stop();
+    vi.unstubAllGlobals();
+  });
+  /** A page that opens with this paper in hand, and every write to its saves. */
+  function reload(offer: Offer) {
+    const disk = memoryStore();
+    disk.setItem(soloCallingKey, JSON.stringify({ record: emptyRecord, task: { rev: 1, now: task(offer) } }));
+    const writes: [string, string][] = [];
+    const store = { ...disk, setItem: (...row: [string, string]) => (writes.push(row), disk.setItem(...row)) };
+    expect(game.mendSaves(store)).toEqual({ store, told: '' });
+    expect(writes, 'nothing to repair').toEqual([]);
+    const told: Moment[] = [];
+    const at = { online: false, store, settings: memoryStore(), docked: shallowRef(venice) };
+    const page = scope.run(() =>
+      game.useCallings({
+        ...{ ...at, ship: shallowRef(reading()), firstWork: () => 0 },
+        tell: (news) => told.push(...news),
+      }),
+    )!;
+    return { store, page, told, writes };
+  }
+  const deedsFor = (offer: Offer) =>
+    ({
+      sell: [{ type: 'sale', units: 99, good: offer.good! }],
+      call: [{ type: 'port', id: offer.there }],
+      near: [{ type: 'port', id: offer.near! }],
+      sight: [{ type: 'place', id: offer.there }],
+      catch: [{ type: 'catch', units: 99 }],
+      hail: [1, 2, 3].map((ship) => ({ type: 'hail', ship })),
+    })[legsOf(offer)[0]!] as never[];
+
+  it('the tracker leads on at once, and a deed moves every work on in one save', () => {
+    for (const { id } of works) {
+      const offer = paperOf(id);
+      const { store, page, writes } = reload(offer);
+      const goal = game.workPursuit(page.tracked.value!, page.record.value);
+      expect([page.stranger.value, goal.title]).toEqual([null, workTitle(offer)]);
+      expect(goal.step(reading({ x: 0, z: 0 })).text, id).not.toMatch(/undefined|[{}]/);
+      for (const deed of deedsFor(offer)) {
+        writes.length = 0;
+        game.noteDeed(store, deed, noon, offer.there);
+        // One record is one write. Of two, the journal holds both before either stands in its own place.
+        const [[key, value], ...after] = writes as [[string, string], ...[string, string][]];
+        expect(
+          writes.map(([k]) => k),
+          id,
+        ).toContain(soloCallingKey);
+        if (key === journalKey)
+          expect(Object.keys(JSON.parse(value) as object), id).toEqual(
+            expect.arrayContaining([soloLogKey, soloCallingKey]),
+          );
+        else expect(after, id).toEqual([]);
+        if (page.task.value.now!.leg) break;
+      }
+      expect(readSoloCalling(store).task.now, id).toMatchObject({ key: offer.key, leg: 1 });
+      expect(page.tracked.value, id).toMatchObject({ key: offer.key, leg: 1 });
+      scope.stop();
+      scope = effectScope();
+    }
+  });
+
+  it('a slip is asked for twice, and the next one is told once the words can be had', async () => {
+    const offer = month.find((o) => legsOf(o).length === 2)!;
+    const { store, page, told } = reload(offer);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    tries = 0;
+    for (const deed of deedsFor(offer)) game.noteDeed(store, deed, noon, offer.there);
+    expect(page.task.value.now!.leg).toBe(1);
+    await vi.waitFor(() => expect(tries).toBeGreaterThanOrEqual(2), 5000);
+    expect(told).toEqual([]);
+    online = true;
+    const saved = game.readSoloCalling(store);
+    game.keepCalling(store, { ...saved, record: { ...emptyRecord, rev: 1, xp: { trader: 2 } } });
+    await vi.waitFor(() => expect(told.map((m) => m.title)).toEqual(['Carrier']), 5000);
   });
 });

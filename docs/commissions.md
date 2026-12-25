@@ -27,17 +27,18 @@ Every port of rank 1 to 3 has a board with three papers: a short hop, a crossing
 
 ## Writing one
 
-[`works.json`](../shared/data/captain/callings/works.json) holds fifteen patrons and twenty-one works, all written by hand. `{there}`, `{near}`, `{home}` and `{good}` become names.
+There are fifteen patrons and twenty-one works, all written by hand. [`works.json`](../shared/data/captain/callings/works.json) holds what the rules need and the title. [`tales.json`](../shared/data/captain/callings/tales.json) holds the patrons and the words of each work under its id, which [the page loads later](#when-the-words-load). `{there}`, `{near}`, `{home}` and `{good}` become names.
 
 | Field | Says |
 | --- | --- |
+| `title` | On the board, the tracker and the chart |
 | `ask` | On the board: what to do, in one line |
 | `brief` | Once taken: why, and who keeps what |
 | `legs` | One or two of `sell`, `call`, `near`, `sight`, `catch`, `hail` |
 | `turn` | What the captain finds out before the end |
-| `ends` | Two ends: the port (`to`), the name, what is at stake, the pay in percent, a `friend`, someone it `crosses`, and another `calling` if the experience goes there |
+| `ends` | Two ends. In `works.json`: the port (`to`), the pay in percent, a `friend`, someone it `crosses`, and another `calling` if the experience goes there. In `tales.json`, in the same order: the `name`, what is at `stake` and what happened once it is `done` |
 
-As [on a story page](stories.md#what-a-page-says), costs and gains are worked out from the rules and never written into a text. Before choosing, a captain reads for each end the silver, the port with its distance, the experience, who becomes a friend and who is let down. A patron who is a friend pays 10% more next time and one who was crossed 10% less. Neither closes a door: every patron still offers work.
+As [on a story page](stories.md#what-a-page-says), costs and gains are worked out from the rules and never written into a text. Before choosing, a captain reads for each end the silver, the port with its distance, the experience, who becomes a friend and who is let down. The first commission for a patron also brings [5 renown](captains-log.md), which stands there and on the slip of the payment. A patron who is a friend pays 10% more next time and one who was crossed 10% less. Neither closes a door: every patron still offers work.
 
 The rules are written twice: [`callingRules.ts`](../frontend/apps/ocean-lab/src/atlas/calling/callingRules.ts) with [`boards.ts`](../frontend/apps/ocean-lab/src/atlas/calling/boards.ts), and [`CallingRules.php`](../backend/src/Calling/CallingRules.php) with [`Boards.php`](../backend/src/Calling/Boards.php). `parity.json` beside the data pins both. After a change run this in `frontend`, then PHPUnit:
 
@@ -144,7 +145,7 @@ Every order leaves an `action_receipt` of kind `calling`. A payment has one ledg
 
 ### Failures and rollback
 
-- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect. An ended session (401) or `captain_unknown` keeps the id too, because the server says so before it looks for a receipt. The page asks the captain to sign in and repeat the order. Only a refusal of the order itself ends it. An order from the quay waits while a berth is renewed.
+- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect. An ended session (401) or `captain_unknown` keeps the id too, because the server says so before it looks for a receipt. The page asks the captain to sign in and repeat the order. Only a refusal of the order itself ends it, or a change of the commission: the same order for a paper taken a second time is a new one. An order from the quay waits while a berth is renewed.
 - **A lost answer to anything else,** such as a sale, a docking or a poll, takes its news with it. `onLostAnswer` in [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) tells the page of every order without an answer, with one that cannot be read, or with a server error. Five seconds later, when the order is over either way, the page reads the callings again. It tries every five seconds until one read succeeds. A new epoch does the same.
 - **Two captains of one account** have a commission each. Every request names the [tab's captain](captains.md#tabs).
 - **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand, or that the commission has changed.
@@ -153,6 +154,7 @@ Every order leaves an `action_receipt` of kind `calling`. A payment has one ledg
 - **Solo, one deed is one save.** The pay, the experience, the friend made and the log of a hand-over are saved together or not at all, and so are a sale and the step it finishes ([solo saves](client.md#solo-saves)). A page that closes halfway can neither lose the pay nor get it twice.
 - **A damaged solo save** is repaired as the game opens, and the captain is told what was lost. Damage to the paper in hand costs that paper alone. So does something missing that its work needs. The market and the page read the traits with the same reader.
 - `Version20261224100000` adds the two nullable columns. The previous release runs on that schema and reads neither. `down()` drops them: experience, traits, regard and the commission in hand are lost, and silver and receipts stay. The previous release's audit reports `calling` receipts until the new code returns.
+- **A hold filled with a trait's room** is too full for a release without traits: 122,000 kg in a brig with Tight Stowage. Loading stops there, and the captain empties it with one large sale. The commit "Sail an overloaded ship as a full one" lets her sail to that sale. Keep it when the commissions are reverted: without it the server sends a load above 1000 permille, which every page refuses at each poll.
 - **After `down()`, wait twelve hours before `up()`.** Finished papers are forgotten with the columns. One that still hangs on its board could be done and paid a second time, and the audit would report it. After twelve hours every board has new papers.
 
 ## Solo and guests
@@ -160,6 +162,14 @@ Every order leaves an `action_receipt` of kind `calling`. A payment has one ledg
 Everything is the key `maestrale.captain.calling.v1` beside the purse, hold and log, in the same store. `noteDeed` hands each deed to the same rules. A guest's callings end with the page.
 
 ## On screen
+
+### When the words load
+
+The rules, the titles and everything that the tracker, the chart and the quay say are in the [first download](client.md#loading), about 1 kB. The rest comes in idle time after the helm: the page with the patrons and the words of the works, the slips, the solo orders and, with the first board, the sea routes.
+
+- **After a reload** the tracker shows the commission and its next step as soon as it appears. It never shows a goal first. Online it waits for the first answer of the server, as before.
+- **A deed in the first seconds** counts like any other, in the same save. Repairing a save needs no words either, so no paper is dropped for want of them.
+- **A file that fails** is asked for once more, and again at the next need. Until then a slip stays untold. The commission, the pay and the log do not wait for it.
 
 - **The page** ([`CommissionsPage.vue`](../frontend/apps/ocean-lab/src/atlas/calling/CommissionsPage.vue)) is a tab of the captain's log. It shows the paper in hand, the board of this port, and the five callings with their traits. The log opens here while a commission is on the tracker or a choice waits.
 - **On the quay** a slip offers the next useful thing: hand the errand over, decide, choose a trait, or read the board. At the helm the board calls only to a captain who has never finished a commission.

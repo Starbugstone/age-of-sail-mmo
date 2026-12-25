@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import sea from '@shared/data/captain/callings/seaways.json';
+import { works as told } from '@shared/data/captain/callings/tales.json';
 import { goalById, sight, type Deed } from '../captainLog/logRules';
 import { emptyCompany, haggleAt, handsOf, placesPercent } from '../company/companyRules';
 import { traitById, traits } from '../company/traits';
@@ -28,8 +29,6 @@ import {
   needed,
   noTask,
   openPairs,
-  patronById,
-  patrons,
   payFor,
   portOf,
   rates,
@@ -46,6 +45,7 @@ import {
   type Offer,
   type TaskState,
 } from './callingRules';
+import { patronById, patrons, taleOf } from './tales';
 
 const T0 = Date.UTC(2026, 11, 24, 9);
 const WINDOW = 12 * 3_600_000;
@@ -72,13 +72,16 @@ describe('the papers', () => {
     text.replaceAll(/\{(there|near|home)\}/g, 'Thessaloniki').replaceAll('{good}', 'raw cotton');
   it('say who asks what in few plain words, and leave every figure to the rules', () => {
     expect(new Set(works.map((w) => w.id)).size).toBe(works.length);
+    expect(Object.keys(told), 'each work has its words').toEqual(works.map((w) => w.id));
     for (const w of works) {
+      const tale = taleOf(w.id);
+      expect(tale.ends, w.id).toHaveLength(w.ends.length);
       const limits: [string, number][] = [
         [w.title, 48],
-        [w.ask, 120],
-        [w.brief, 150],
-        [w.turn, 150],
-        ...w.ends.flatMap((e): [string, number][] => [
+        [tale.ask, 120],
+        [tale.brief, 150],
+        [tale.turn, 150],
+        ...tale.ends.flatMap((e): [string, number][] => [
           [e.name, 48],
           [e.stake, 90],
           [e.done, 120],

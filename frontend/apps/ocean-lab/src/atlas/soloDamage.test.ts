@@ -11,8 +11,9 @@ import {
 } from '@aos/net-sync';
 import { FIXED_STEP_SEC } from '@aos/sailing-model';
 import type { Town } from './chart';
-import { nextLeg, terms, workTitle } from './calling/callingGuide';
+import { nextLeg, workTitle } from './calling/callingGuide';
 import { legsOf, rates, workById, type Task } from './calling/callingRules';
+import { terms } from './calling/callingTerms';
 import { readSoloCalling } from './calling/soloCalling';
 import { useCallings } from './calling/useCallings';
 import { soloCallingKey } from './company/traits';
@@ -486,7 +487,7 @@ describe('saved callings with one wrong value', () => {
         const page = scope.run(() =>
           useCallings({
             online: false,
-            ...{ store, settings: store, tell: () => undefined },
+            ...{ store, settings: store, tell: () => undefined, firstWork: () => 0 },
             ...{ ship: shallowRef(ship), docked: shallowRef(venice) },
           }),
         )!;

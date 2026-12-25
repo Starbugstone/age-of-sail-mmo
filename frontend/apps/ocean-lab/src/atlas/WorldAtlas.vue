@@ -11,6 +11,7 @@ import {
   watch,
   defineAsyncComponent,
 } from 'vue';
+import blurbs from 'virtual:place-blurbs';
 import { type EnvironmentState, type Vec2, msToKnots, clamp } from '@aos/contracts';
 import type { KrakenWindow } from '@aos/net-sync';
 import { UiIcon } from '@aos/ui';
@@ -1371,7 +1372,7 @@ onBeforeUnmount(() => {
           @open="crisis.open()"
         />
         <small v-if="spot?.note">{{ spot.note }}</small>
-        <small v-if="sight">{{ sight.blurb }}</small>
+        <small v-if="sight">{{ blurbs[sight.id] }}</small>
         <template v-if="sightOutpost">
           <small v-if="sightOutpost.closed" data-testid="outpost-news">{{ sightOutpost.closed }}</small>
           <small v-else data-testid="outpost-news" class="outpost-news">

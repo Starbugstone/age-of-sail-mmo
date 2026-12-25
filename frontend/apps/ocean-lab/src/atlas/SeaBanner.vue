@@ -58,7 +58,7 @@ onBeforeUnmount(stop);
 @media (max-height: 480px) and (orientation: landscape) {
   .sea-banner.ashore {
     top: max(54px, var(--slip-end, 0px) + 8px);
-    left: 38%;
+    left: 40%;
     width: min(26rem, 48%);
   }
 }

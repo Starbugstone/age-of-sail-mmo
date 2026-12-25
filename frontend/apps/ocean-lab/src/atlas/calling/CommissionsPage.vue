@@ -3,7 +3,7 @@
  * Commissions, a page of the captain's log (docs/commissions.md): the errand in hand, the papers on
  * this port's board, and what the captain has become in each calling.
  */
-import { computed, nextTick, onMounted, ref, useId, useTemplateRef } from 'vue';
+import { computed, nextTick, onMounted, ref, useId, useTemplateRef, watch } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import PathPennant from '../captainLog/PathPennant.vue';
 import { paths } from '../captainLog/logRules';
@@ -15,20 +15,7 @@ import { portRange } from '../portSearch';
 import type { Bearings } from '../captainLog/logGuide';
 import { silver } from '../tradeDesk';
 import PatronFace from './PatronFace.vue';
-import {
-  bring,
-  callingName,
-  growthOf,
-  idle,
-  legCount,
-  legText,
-  nextLeg,
-  outcome,
-  say,
-  terms,
-  townName,
-  workTitle,
-} from './callingGuide';
+import { legCount, legText, nextLeg, say, townName, workTitle } from './callingGuide';
 import {
   boardRank,
   callings as all,
@@ -36,7 +23,6 @@ import {
   levelOf,
   mayCarry,
   mostCarried,
-  patronById,
   payFor,
   portOf,
   spanOf,
@@ -45,7 +31,9 @@ import {
   workById,
   type Offer,
 } from './callingRules';
+import { bring, callingName, growthOf, idle, outcome, terms } from './callingTerms';
 import type { CallingOrder } from './soloOrders';
+import { patronById, taleOf } from './tales';
 import type { Callings } from './useCallings';
 
 const props = defineProps<{
@@ -62,7 +50,7 @@ const { record, task, stranger, board, loaded, failure, sending } = props.callin
 
 const hand = computed(() => task.value.now);
 const busy = computed(() => !!(hand.value ?? stranger.value));
-const work = computed(() => hand.value && workById.get(hand.value.work)!);
+const tale = computed(() => hand.value && taleOf(hand.value.work));
 const legs = computed(() =>
   hand.value
     ? legsOf(hand.value).map((leg, i) => ({
@@ -91,8 +79,8 @@ const ends = computed(() =>
   hand.value
     ? ([0, 1] as const).map((end) => ({
         end,
-        ...work.value!.ends[end]!,
-        ...outcome(hand.value!, end, record.value),
+        ...tale.value!.ends[end]!,
+        ...outcome(hand.value!, end, record.value, props.callings.firstWork(hand.value!)),
       }))
     : [],
 );
@@ -110,7 +98,8 @@ const papers = computed(() =>
         .filter((offer) => offer.key !== hand.value?.key)
         .map((offer) => ({
           offer,
-          work: workById.get(offer.work)!,
+          ask: taleOf(offer.work).ask,
+          calling: workById.get(offer.work)!.calling,
           patron: patronOf(offer),
           greeting: greeting(offer),
           terms: terms(offer, record.value),
@@ -162,14 +151,15 @@ function after(id: string, pair: readonly { id: string }[]) {
   return held.includes(id) ? held.filter((t) => t !== id) : [...held.filter((t) => !pair.some((p) => p.id === t)), id];
 }
 
-const leaving = ref(false);
+/** The paper that may be given up. Another tab may put the next one in its place before the captain answers. */
+const leaving = ref<string>();
 const alert = useTemplateRef<HTMLElement>('alert');
 const top = useTemplateRef<HTMLElement>('top');
 const grown = useTemplateRef<HTMLElement>('grown');
 const uid = useId();
 /** The button that gave the order is gone after it: the keyboard goes on from the paper in hand, or from the callings. */
 async function order(request: CallingOrder) {
-  leaving.value = false;
+  leaving.value = undefined;
   if (!(await props.callings.order(request))) {
     await nextTick();
     alert.value?.scrollIntoView({ block: 'nearest' });
@@ -181,6 +171,10 @@ async function order(request: CallingOrder) {
   next?.focus({ preventScroll: true });
   if (top.value || choosing.value) next?.scrollIntoView({ block: 'start' });
 }
+watch(
+  () => props.port?.id,
+  (id) => id && props.callings.fetchCallings(),
+);
 onMounted(async () => {
   await props.callings.fetchCallings();
   await nextTick();
@@ -195,7 +189,7 @@ onMounted(async () => {
   <p v-if="!loaded" class="note" role="status">Asking on the quay…</p>
   <template v-else>
     <section
-      v-if="hand && work && step"
+      v-if="hand && tale && step"
       ref="top"
       class="sheet hand"
       tabindex="-1"
@@ -204,14 +198,14 @@ onMounted(async () => {
       :data-work="hand.work"
     >
       <div class="head">
-        <PatronFace :id="work.patron" class="face" />
+        <PatronFace :id="patronOf(hand).id" class="face" />
         <div>
           <p class="kicker">In hand · {{ spanOf(hand.span).name }}</p>
           <h3>{{ workTitle(hand) }}</h3>
           <small>{{ patronOf(hand).name }} · {{ patronOf(hand).post }}</small>
         </div>
       </div>
-      <p v-if="!deciding" class="tale">{{ say(work.brief, hand) }}</p>
+      <p v-if="!deciding" class="tale">{{ say(tale.brief, hand) }}</p>
       <ol class="legs">
         <li v-for="(leg, i) in legs" :key="i" :class="{ done: leg.done }" :aria-current="leg.now ? 'step' : undefined">
           <span class="tick" aria-hidden="true"
@@ -229,7 +223,7 @@ onMounted(async () => {
       </ol>
 
       <div v-if="deciding" class="turn" role="group" :aria-labelledby="uid + 'turn'">
-        <p :id="uid + 'turn'" class="tale">{{ say(work.turn, hand) }}</p>
+        <p :id="uid + 'turn'" class="tale">{{ say(tale.turn, hand) }}</p>
         <small>There is no hurry, and no way back once you have chosen.</small>
         <div class="ends">
           <article v-for="e in ends" :key="e.end">
@@ -271,14 +265,14 @@ onMounted(async () => {
           Set course · {{ step.place.name }}, {{ portRange(step.place.range) }}
         </button>
         <button v-if="!callings.tracked.value" type="button" @click="callings.track(true)">Show on the tracker</button>
-        <template v-if="leaving">
+        <template v-if="leaving === hand.key">
           <span>It costs no silver. What is done so far is lost.</span>
           <button type="button" :disabled="sending" @click="order({ action: 'drop', offer: hand.key })">
             Yes, give it up
           </button>
-          <button type="button" @click="leaving = false">Keep it</button>
+          <button type="button" @click="leaving = undefined">Keep it</button>
         </template>
-        <button v-else type="button" class="quiet" @click="leaving = true">Give it up</button>
+        <button v-else type="button" class="quiet" @click="leaving = hand.key">Give it up</button>
       </div>
     </section>
 
@@ -319,13 +313,13 @@ onMounted(async () => {
             </div>
           </div>
           <p v-if="p.greeting" class="tale">“{{ p.greeting }}”</p>
-          <p>{{ say(p.work.ask, p.offer) }}</p>
+          <p>{{ say(p.ask, p.offer) }}</p>
           <p v-if="p.offer.good" class="bring">{{ bring(p.offer) }}</p>
           <div v-if="!p.taken" class="worth">
             <span
               ><b>{{ p.terms.pay }}</b> silver</span
             >
-            <small>+{{ p.terms.xp }} experience as {{ callingName(p.work.calling).toLowerCase() }}</small>
+            <small>+{{ p.terms.xp }} experience as {{ callingName(p.calling).toLowerCase() }}</small>
           </div>
           <p v-if="p.taken" class="mark">Done. Well sailed.</p>
           <button
