@@ -31,10 +31,11 @@ export COMPOSE_PROJECT_NAME
 DC=(docker compose -f .docker/compose.yaml --env-file .docker/.env)
 
 # Stops the script unless Docker runs on this machine and Compose made each given container from this very
-# checkout (a worktree inside this one is another checkout). For scripts that change or remove what is in the
-# project: COMPOSE_PROJECT_NAME, DOCKER_HOST and the Docker context can come from the shell and point elsewhere.
+# checkout (a worktree inside this one is another checkout) with only this checkout's files mounted. For
+# scripts that change or remove what is in the project: COMPOSE_PROJECT_NAME, DOCKER_HOST and the Docker
+# context can come from the shell and point elsewhere.
 require_own_project() {
-  local host id from
+  local host id from mounts to source
   host=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
   case "$host" in
     unix://* | npipe://*) ;;
@@ -44,9 +45,20 @@ require_own_project() {
     from=$(docker inspect --format '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' "$id")
     if [ "$from" != "$ROOT/.docker" ]; then
       echo "refusing: container $(docker inspect --format '{{.Name}}' "$id") of project $COMPOSE_PROJECT_NAME comes from ${from:-an unknown place}, not from $ROOT/.docker" >&2
-      echo "unset COMPOSE_PROJECT_NAME or run ${0##*/} from that checkout" >&2
+      echo "unset COMPOSE_PROJECT_NAME or run ${0##*/} from that checkout, by the same path" >&2
       exit 1
     fi
+    # `docker compose run -v` can put another checkout's files in a container with this checkout's label.
+    mounts=$(docker inspect --format '{{range .Mounts}}{{if eq .Type "bind"}}{{println .Destination .Source}}{{end}}{{end}}' "$id")
+    while read -r to source; do
+      case "$to $source" in
+        ' ' | "/app $ROOT") continue ;;
+        '/app '*) ;;
+        *" $ROOT"/*) continue ;;
+      esac
+      echo "refusing: container $(docker inspect --format '{{.Name}}' "$id") of project $COMPOSE_PROJECT_NAME mounts $source, not this checkout, at $to" >&2
+      exit 1
+    done <<<"$mounts"
   done
 }
 

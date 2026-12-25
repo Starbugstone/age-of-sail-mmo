@@ -142,7 +142,9 @@ try {
     await office.goto('/admin');
     const pages = office.getByRole('navigation', { name: 'Admin' }).getByRole('listitem').getByRole('link');
     const links = await pages.evaluateAll((all) => all.map((a) => [a.textContent, a.getAttribute('href')]));
-    if (links.length !== 8) throw Error(`${links.length} admin pages, expected 8: ${JSON.stringify(links)}`);
+    const wanted = ['Overview', 'World view', 'NPC fleet', 'Town markets', 'Weather', 'Players', 'Logs', 'Settings'];
+    const found = links.map(([name]) => name.trim());
+    if (found.join() !== wanted.join()) throw Error(`admin pages ${found.join(', ')}; expected ${wanted.join(', ')}`);
     for (const [name, href] of links) {
       const answer = await office.goto(href);
       if (answer.status() !== 200) throw Error(`${name} answered ${answer.status()}`);

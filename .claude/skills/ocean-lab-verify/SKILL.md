@@ -57,7 +57,7 @@ For manual island testing use the [fixture preview](journeys/profile-real-hardwa
 | One-off check | `$S/lab-eval.sh '<query>' '<js>'` | Opens the lab at `/?<query>`, runs `<js>` as an async body with `s` = `__aosLab`, `c` = `control`, prints the JSON it returns; fails on an exception or console error. Ready bodies are in `scripts/evals/`; the recipes name them, and `handling.js`, `harbour-*.js`, `scenery-views.js` and `scenery-flyover.js` replay tables in docs/ship-physics.md and docs/provenance/world.md. `SHOT=name` saves `lab-captures/eval/name.png`; `VIEWPORT=WxH`; `REDUCED_MOTION=1`; `DPR=2`; `TABS=<1..4>` runs it in that many tabs of one browser, `RELOAD=1` then reloads each; `GAME=1` keeps the Mediterranean entry (`s` = `window.__maestrale`, no `c`, no `FRAMES`); `FRAMES=<n>` writes stepped frames for `media.sh`. Saved bodies in `scripts/evals/` (`"$(cat $S/evals/bow-ride.js)"`). No test runner, so it can run beside a suite. |
 | Clip | `$S/media.sh <name> <frames> '<query, paused=1>' ['<setup js>']` | Deterministic frames (one `step(1/30)` and one render each; byte-identical between runs) encoded by the host's ffmpeg as H.264 to `lab-captures/media/<name>.mp4`. Interrupted (SIGTERM, SIGINT, SIGHUP) or failed part-way, it removes its own runner, encodes what it has to `<name>-partial.mp4` and exits non-zero; finish with the same command and `RESUME=1` (renders only the missing frames) or `media.sh <name> --encode` (encodes the frames already written). |
 | Unit tests | `$S/unit.sh [file filters]` | Vitest in the node container, e.g. `unit.sh tackPlanner gusts`; `--tags-filter='!slow'` leaves the slowest out. The pre-push gate stays `make check`. |
-| Stop | `$S/down.sh [--dry-run\|--runs]` | Removes only this project's containers and network, selected by its exact Compose project label; refuses if they mount another checkout. `--runs` removes only this project's one-off e2e runs (a stuck Playwright run) and keeps the lab. |
+| Stop | `$S/down.sh [--dry-run\|--runs]` | Removes only this project's containers and network, selected by its exact Compose project label; refuses if one of them was started from another checkout or mounts its files, or if Docker is not on this machine. `--runs` removes only this project's one-off e2e runs (a stuck Playwright run) and keeps the lab. |
 
 **Parallel worktrees.** `env.sh` gives each checkout its own Compose project and port: the main
 checkout is `aos` on 5174; a worktree is `aos-<dir name>` on a free, non-reserved port in
@@ -89,8 +89,8 @@ starting labs.
 
 **Clean up only your own project.** Several agents run labs on this machine at once. Stop and
 remove things with `$S/down.sh` (or `down.sh --runs`) from your own checkout, which selects by the
-exact `com.docker.compose.project` label of this worktree and refuses a project whose containers
-mount another checkout. **Never remove containers or kill processes by a name or command-line
+exact `com.docker.compose.project` label of this worktree and refuses a project with a container that
+was started from another checkout (Compose's working-directory label) or mounts its files. **Never remove containers or kill processes by a name or command-line
 pattern shared across worktrees** (`docker rm -f $(docker ps -q --filter name=e2e-run)`,
 `pkill -f 'run.sh journeys'`, `pkill -f playwright`): every worktree's runner is called
 `…-e2e-run-…` and runs the same commands (one such `docker rm -f` killed other worktrees' runs). To stop one of your own processes, use its PID (`ps -o pid,args` and check
