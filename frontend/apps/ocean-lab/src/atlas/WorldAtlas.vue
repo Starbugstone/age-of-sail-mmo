@@ -51,7 +51,8 @@ import { distance } from './geography';
 import { easedView, Glide } from './chartMotion';
 import { cargoPlanKey } from './cargoPlan';
 import { sales, saleOf } from './chartSales';
-import { nextStep, type Step, type Bearings } from './captainLog/logGuide';
+import type { Bearings } from './captainLog/logGuide';
+import { useChartStep } from './captainLog/useStep';
 import type { Goal, LogState } from './captainLog/logRules';
 import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
@@ -580,18 +581,7 @@ function findHunt(notice: HuntNotice) {
 /** The pointed-at place, drawn as a ring until the captain sails or looks elsewhere. */
 const spotMark = computed(() => (spot.value && !spot.value.sight && seen.value.w ? project(spot.value) : null));
 /** The next step of the goal in hand, when it has a place. */
-const cargoPlan = inject(cargoPlanKey, null);
-const step = shallowRef<Step>();
-watch(
-  [() => props.goal, () => props.log, reference],
-  () => {
-    step.value =
-      props.goal && props.log && props.ship
-        ? nextStep(props.goal, props.log, props.ship as ShipMark & Bearings, cargoPlan?.plan.value)
-        : undefined;
-  },
-  { immediate: true },
-);
+const step = useChartStep(props, reference, inject(cargoPlanKey, null)?.plan);
 const goalMark = computed(() => {
   const place = step.value?.place;
   const { w, h } = seen.value;

@@ -198,6 +198,19 @@ describe('carrying on from one tap', () => {
     expect(kinds()).toEqual([]);
   });
 
+  it('forgets the course on a new start from the chart, also for the next page', async () => {
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    // The chart has closed again before the next reading shows her at the new port.
+    flow.forget();
+    await report({ range: 320, pos: { x: 300, z: 0 } });
+    expect(kinds()).not.toContain('course');
+    load(store);
+    await report({ range: 4000, pos: { x: 300, z: 0 } });
+    expect(kinds()).toEqual([]);
+  });
+
   it('starts without a course when any field of the saved one is wrong', async () => {
     const good = { name: 'Chioggia', stops: far, at: { x: 0, z: 0 } };
     const store = memoryStore();
@@ -210,10 +223,12 @@ describe('carrying on from one tap', () => {
     expect(await offered(JSON.stringify(good))).toEqual(['course']);
     for (const wrong of [
       ...['', 5, null, undefined, {}].map((name) => ({ ...good, name })),
-      ...[null, 5, 'x', {}, [], [null], [far[0], null], [{ x: 1 }], [{ x: '1', z: 2 }], [[1, 2]]].map((stops) => ({
-        ...good,
-        stops,
-      })),
+      ...[null, 5, 'bad', {}, [], [null], [{}], [far[0], null], [{ x: 1 }], [{ x: '1', z: 2 }], [[1, 2]]].map(
+        (stops) => ({
+          ...good,
+          stops,
+        }),
+      ),
       ...[undefined, null, 5, {}, { x: 0 }, { x: null, z: 0 }].map((at) => ({ ...good, at })),
       null,
       [],

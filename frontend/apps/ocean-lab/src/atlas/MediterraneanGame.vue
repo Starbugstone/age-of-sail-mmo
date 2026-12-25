@@ -330,6 +330,11 @@ const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? doc
 const provisions = ref(false);
 const captainId = identity?.kind === 'captain' ? identity.captainId : null;
 provide(cargoPlanKey, useCargoPlan(store, captainId, purse.hold));
+// Readings rest under the chart, but its market still trades.
+watch(purse.hold, (hold) => {
+  const laden = carries(hold);
+  if (ship.value && ship.value.laden !== laden) ship.value = { ...ship.value, laden };
+});
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -573,8 +578,9 @@ const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
 const crisisIsNews = createCrisisNews(store, captainId);
-/** Under the chart or a window, news of a town in trouble waits. */
-const seaCovered = () => chart.value || !!document.querySelector('dialog[open]');
+/** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window or a fight. */
+const seaCovered = () =>
+  chart.value || windowOpen.value || combatHud.value || showDuel.value || !!document.querySelector('dialog[open]');
 /** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
 function announceTown(port: string, usual?: Announcement) {
   if (!banner.value) return;
@@ -772,6 +778,7 @@ function depart(id: string) {
   if (online || !game) return;
   undock();
   game.depart(id);
+  flow.forget();
   toggleChart();
 }
 const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 3400, rotationRad: 0 });

@@ -69,6 +69,11 @@ export function useSeaFlow(sea: {
     void carryOn(now);
   });
 
+  function forget() {
+    memory.forget();
+    lost.value = undefined;
+  }
+
   async function resume() {
     const game = sea.game();
     const stops: readonly Vec2[] = lost.value?.stops ?? [];
@@ -85,5 +90,5 @@ export function useSeaFlow(sea: {
         })
       : [],
   );
-  return { actions, give, resume };
+  return { actions, give, resume, forget };
 }

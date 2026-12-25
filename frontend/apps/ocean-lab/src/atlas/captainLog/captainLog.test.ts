@@ -16,7 +16,9 @@ import { creatures, sketches } from './sketches';
 import { sketchOf } from './sketchOf';
 import { readSoloLog } from './soloLog';
 import { useCaptainLog } from './useCaptainLog';
+import { useCargoPlan } from '../cargoPlan';
 import { quayPoint } from '../tradeDesk';
+import { carries, createPurse } from '../usePurse';
 
 const venice = ports.find((p) => p.town.name === 'Venice')!;
 const noon = Date.parse('2026-06-21T12:00Z');
@@ -142,6 +144,47 @@ describe('the guide', () => {
       'Sell the salt here, in the market.',
       'Sell the salt at Chioggia.',
     ]);
+  });
+  it('follows the real hold through trade, the entrepot and the nets, for every goal of trade', () => {
+    const purse = createPurse(false, memoryStore());
+    void purse.check();
+    const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
+    const { plan, load } = useCargoPlan(purse.store, null, purse.hold);
+    const order = (side: 'buy' | 'sell' | 'store' | 'withdraw', commodity: string, units: number) =>
+      soloMarket(
+        purse.store,
+        venice.town,
+        { commandId: side, epoch: 1, commodity, units, side, maxTotal: 1e6, minTotal: 1 },
+        noon,
+      );
+    const says = () => {
+      const ship = { ...offVenice, laden: carries(purse.hold.value) };
+      const texts = (['profitable', 'profitMinor', 'bestProfitMinor', 'goods'] as const).map(
+        (measure) =>
+          nextStep(
+            goals.find((g) => g.measure === measure)!,
+            emptyLog(),
+            ship,
+            plan.value,
+          ).text,
+      );
+      expect(new Set(texts).size).toBe(1);
+      return texts[0];
+    };
+    const deliver = 'Sell the salt at Chioggia.';
+    expect(says()).toContain('Buy a cargo');
+    // One sack is a cargo.
+    order('buy', 'salt', 1);
+    load('salt', chioggia.id);
+    expect(says()).toBe(deliver);
+    landFish(purse.store, 3);
+    expect(says()).toBe(deliver);
+    order('store', 'salt', 1);
+    expect(says()).toContain('Cargo aboard.');
+    order('withdraw', 'salt', 1);
+    expect(says()).toBe(deliver);
+    order('sell', 'salt', 1);
+    expect(says()).toContain('Cargo aboard.');
   });
   it('sets no course to the port the ship lies in', () => {
     const profit = goals.find((g) => g.id === 'first-profit')!;

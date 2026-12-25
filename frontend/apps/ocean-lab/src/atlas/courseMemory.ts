@@ -67,6 +67,13 @@ export class CourseMemory {
     this.keep(ship.pos);
   }
 
+  /** She starts again at another port: neither this course nor a dropped one is hers. */
+  forget(): void {
+    this.last = this.lost = undefined;
+    this.saved = null;
+    if (this.store) forgetCourse(this.store);
+  }
+
   /** The course the page was left on, once. */
   private recall({ pos, utcMs }: Reading): void {
     if (!this.store || this.saved !== undefined) return;

@@ -83,7 +83,7 @@ export function createRibbons(show: (news: Announcement | undefined) => void, co
     timer = news || waiting.length ? setTimeout(next, news ? shownMs(news) : 1000) : undefined;
   }
   return {
-    announce(news: Announcement) {
+    announce: (news: Announcement) => {
       const older = news.kind === 'crisis' ? waiting.findIndex((n) => n.kind === 'crisis') : -1;
       if (older >= 0) waiting[older] = news;
       // For the same reason it is never the one left out.

@@ -718,6 +718,12 @@ export async function sail(
       notify('Weigh anchor before rowing clear.');
       return;
     }
+    // With a course under the captain's own trim, the pilot takes her out and sails on.
+    if (!online && route && !paused && following === null) {
+      castOff = undefined;
+      automatic();
+      return;
+    }
     const exit = escapeCourse(world, state.pos, state.headingRad);
     cancel();
     helm.sails = 'furled';

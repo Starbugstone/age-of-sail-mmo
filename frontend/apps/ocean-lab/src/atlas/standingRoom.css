@@ -155,6 +155,12 @@
     transform: translateX(-50%);
   }
 }
+/* "Back to course" beside the orders of a quay takes a second row, so the goal stands below it. */
+@media (orientation: landscape) and (min-width: 620px) and (max-width: 1000px) {
+  .sailing.compact:has(.quick-action + .quick-action.course) .quest-slot {
+    top: calc(var(--standing-room) + 54px);
+  }
+}
 @media (orientation: landscape) and (min-width: 540px) {
   /* At the quay the port's orders hold that place, so it waits just above them. */
   .sailing.compact .helm-stack:has(.berth) .quick-actions {

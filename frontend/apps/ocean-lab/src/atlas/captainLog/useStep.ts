@@ -3,6 +3,24 @@ import type { CargoPlan } from '../cargoPlan';
 import { nextStep, type Bearings, type Step } from './logGuide';
 import type { Goal, LogState } from './logRules';
 
+/** The step the chart marks. It follows the ship by her `place`, which moves in coarse steps there. */
+export function useChartStep(
+  now: { readonly goal?: Goal; readonly log?: LogState; readonly ship?: Partial<Bearings> },
+  place: Readonly<Ref<unknown>>,
+  plan?: Readonly<Ref<CargoPlan | undefined>>,
+) {
+  const step = shallowRef<Step>();
+  watch(
+    [() => now.goal, () => now.log, place, () => plan?.value, () => now.ship?.laden],
+    () => {
+      const { goal, log, ship } = now;
+      step.value = goal && log && ship ? nextStep(goal, log, ship as Bearings, plan?.value) : undefined;
+    },
+    { immediate: true },
+  );
+  return step;
+}
+
 /**
  * The next step of the goal in hand, written once a second: bearings arrive five times a second and
  * the words change far less often. A new goal, deed, buyer or cargo is written at once.
