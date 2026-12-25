@@ -12,6 +12,10 @@ export APP_ENV=test
 name=$(bin/console doctrine:database:drop --no-ansi | sed -n 's/^Would drop the database \(.*\) for connection named .*/\1/p')
 case $name in
 	?*_test"${TEST_TOKEN:-}") ;;
+	'')
+		echo 'migrations.sh: the console did not name the database. Nothing was dropped.' >&2
+		exit 1
+		;;
 	*)
 		echo "migrations.sh: '$name' is not a test database. Nothing was dropped." >&2
 		exit 1
@@ -20,6 +24,11 @@ esac
 
 bin/console doctrine:database:drop --force --if-exists
 bin/console doctrine:database:create
+# A path in DATABASE_URL names the database to drop, but the migrations connect to its dbname.
+if ! bin/console dbal:run-sql --no-ansi 'SELECT DATABASE()' | grep -qx " *$name *"; then
+	echo "migrations.sh: the migrations would not run on '$name'. No migration was run." >&2
+	exit 1
+fi
 bin/console doctrine:migrations:migrate --no-interaction
 bin/console doctrine:migrations:migrate first --no-interaction
 bin/console doctrine:migrations:migrate --no-interaction
