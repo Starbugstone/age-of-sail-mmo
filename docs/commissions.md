@@ -138,18 +138,19 @@ A roster entry grows by 16 bytes for a captain with a title.
 | `captain.calling` | JSON or null: experience, traits, the patrons' regard, finished papers still on a board |
 | `captain_log.work` | JSON or null: the commission in hand |
 
-Both rows were already read and locked by the actions that move them. Orders lock in the [usual order](../backend/README.md#lock-order). They take the log row before the insert of their own receipt. That is safe, because whoever holds a log row waits for nothing else.
+Both rows were already read and locked by the actions that move them. Orders lock in the [usual order](../backend/README.md#lock-order). They take the log row before the insert of their own receipt. That is safe, because whoever holds a log row waits for nothing else. The last business receipt is a locking read too: an order without a captain header reads the default captain first, and a plain read after that would miss a trade committed while the order waited.
 
 Every order leaves an `action_receipt` of kind `calling`. A payment has one ledger line. The [ledger audit](../backend/README.md#ledger-invariants) wants exactly one for each `finish` and none for the other orders.
 
 ### Failures and rollback
 
 - **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect.
-- **A lost answer to anything else,** such as a sale, a docking or a poll, takes its news with it. `onLostAnswer` in [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) tells the page of every order without an answer or with a server error. Five seconds later, when the order is over either way, the page reads the callings again. It tries every five seconds until one read succeeds. A new epoch does the same.
+- **A lost answer to anything else,** such as a sale, a docking or a poll, takes its news with it. `onLostAnswer` in [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) tells the page of every order without an answer, with one that cannot be read, or with a server error. Five seconds later, when the order is over either way, the page reads the callings again. It tries every five seconds until one read succeeds. A new epoch does the same.
+- **Two captains of one account** have a commission each. Every request names the [tab's captain](captains.md#tabs).
 - **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand, or that the commission has changed.
 - **Offline.** Nothing runs out. A voyage that arrives while the captain is away counts when they dock.
 - **A work that a release does not know** can still be given up. That happens in an old tab, or after a later release removed one. The page says that it cannot read the paper. Papers of such works are left off its board.
-- **A damaged solo save** is read part by part. What does not make sense is left out and the rest stays.
+- **A damaged solo save** is read part by part. What does not make sense is left out and the rest stays. A paper that lacks something its work needs can only be given up. The market and the page read the traits with the same reader.
 - `Version20261224100000` adds the two nullable columns. The previous release runs on that schema and reads neither. `down()` drops them: experience, traits, regard and the commission in hand are lost, and silver and receipts stay. The previous release's audit reports `calling` receipts until the new code returns.
 - **After `down()`, wait twelve hours before `up()`.** Finished papers are forgotten with the columns. One that still hangs on its board could be done and paid a second time, and the audit would report it. After twelve hours every board has new papers.
 

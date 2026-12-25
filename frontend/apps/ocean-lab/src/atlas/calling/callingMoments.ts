@@ -31,7 +31,8 @@ export function callingMoments(last: Known, next: Known): Moment[] {
     });
   const earned = callings.filter((c) => (next.record.xp[c.id] ?? 0) > (last.record.xp[c.id] ?? 0));
   if (!earned.length) return news;
-  if (before && before.end !== null && !after)
+  // Handing over is the only change left to a paper whose end is chosen, except giving it up, which teaches nothing.
+  if (before && before.end !== null && !after && next.task.rev === last.task.rev + 1)
     news.push({
       kind: 'paid',
       title: endOf(before, before.end).done,

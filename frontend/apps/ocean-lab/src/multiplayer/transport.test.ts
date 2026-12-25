@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { onLostAnswer } from '../apiRequest';
 import { fetchTransport } from './transport';
 
 describe('fetch transport', () => {
@@ -27,6 +28,20 @@ describe('fetch transport', () => {
       status: 502,
       body: null,
     });
+  });
+
+  it.each([
+    ['', 200, 1],
+    ['{"plan":', 200, 1],
+    ['{"plan":{}}', 200, 0],
+    [null, 204, 0],
+    ['{"error":{}}', 409, 0],
+  ] as const)('says that the answer %j with status %i was lost, or not', async (text, status, times) => {
+    const lost = vi.fn();
+    const stop = onLostAnswer(lost);
+    await fetchTransport(async () => new Response(text, { status })).post('/api/v1/movement/sync', {});
+    stop();
+    expect(lost).toHaveBeenCalledTimes(times);
   });
 
   it('rejects when no answer arrives in time', async () => {

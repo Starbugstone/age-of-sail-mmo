@@ -1,5 +1,4 @@
 import data from '@shared/data/captain/callings/callings.json';
-import type { SoloStore } from '../soloStore';
 import type { Skill } from './companyRules';
 
 /** Small habits a captain earns in a calling (docs/commissions.md#traits). They add to what officers do. */
@@ -22,11 +21,3 @@ export const knownTraits = (saved: unknown) =>
 
 /** A solo or guest voyage's callings and commission, beside its officers (calling/soloCalling.ts). */
 export const soloCallingKey = 'maestrale.captain.calling.v1';
-export function soloTraits(store: SoloStore): readonly string[] {
-  try {
-    const saved = JSON.parse(store.getItem(soloCallingKey) ?? 'null') as { record?: { traits?: unknown } } | null;
-    return knownTraits(saved?.record?.traits);
-  } catch {
-    return [];
-  }
-}

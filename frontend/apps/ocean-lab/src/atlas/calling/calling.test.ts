@@ -11,13 +11,14 @@ import { towns } from '../directory';
 import { nearestPort } from '../geography';
 import { soloTill } from '../markets';
 import type { Reading } from '../sailing';
-import { soloTraits, soloCallingKey, traitById } from '../company/traits';
+import { readSoloCompany } from '../company/soloCompany';
+import { soloCallingKey, traitById } from '../company/traits';
 import { read } from '../marketRequest';
 import { fetchTransport } from '../../multiplayer/transport';
 import { memoryStore } from '../soloStore';
 import { keepCalling, noteBusiness, readSoloCalling } from './soloCalling';
 import { offersAt } from './boards';
-import { bring, idle, legText, nextLeg, outcome, say, terms, wantedDeeds, workTitle } from './callingGuide';
+import { bring, idle, legText, nextLeg, outcome, say, terms, understood, wantedDeeds, workTitle } from './callingGuide';
 import {
   emptyRecord,
   legsOf,
@@ -53,6 +54,7 @@ describe('what a paper says', () => {
   it('names real places and goods in every work, and leaves no blank', () => {
     expect(new Set(month.map((o) => o.work)).size, 'every work was drawn').toBe(works.length);
     for (const offer of month) {
+      expect(understood(offer), offer.work).toBe(true);
       const work = workById.get(offer.work)!;
       const words = [
         ...[work.title, work.ask, work.brief, work.turn, ...work.ends.flatMap((e) => [e.name, e.stake, e.done])].map(
@@ -149,7 +151,7 @@ describe('a solo save', () => {
     for (const traits of [{}, 'tight-stowage', 7, null, [null, 3, 'atlantis']]) {
       const store = saved({ ...good, record: { ...record, traits } });
       expect(readSoloCalling(store)).toEqual({ ...good, record: { ...record, traits: [] } });
-      expect(soloTraits(store)).toEqual([]);
+      expect(readSoloCompany(store).traits).toEqual([]);
     }
     const broken = { rev: 'x', xp: { trader: 9, atlantis: 3, fisher: -1 }, traits: 1, regard: [2], taken: { a: 'b' } };
     expect(readSoloCalling(saved({ ...good, record: broken }))).toEqual({
@@ -163,6 +165,16 @@ describe('a solo save', () => {
       ).toEqual({ ...good, task: { rev: 3, now: null } });
     for (const all of ['{', '[]', '3', 'null', '{"record":3,"task":[]}'])
       expect(readSoloCalling(saved(all))).toEqual({ record: emptyRecord, task: noTask });
+  });
+  it.each([
+    ['both of a pair', ['keen-buyer', 'fair-measure']],
+    ['one not earned', ['tight-stowage', 'far-sight']],
+    ['two that go together', ['tight-stowage', 'fair-measure']],
+  ])('gives the market and the page the same traits: %s', (_, traits) => {
+    const store = saved({ record: { rev: 1, xp: { trader: 24 }, traits } });
+    const carried = readSoloCalling(store).record.traits;
+    expect(carried).toEqual(traits.includes('tight-stowage') && traits.includes('fair-measure') ? traits : []);
+    expect(readSoloCompany(store).traits).toEqual(carried);
   });
 });
 
@@ -247,6 +259,45 @@ describe('the page', () => {
     await page.order({ action: 'take', offer: offer.key });
     expect(page.failure.value, 'a paper that was paid').toBe('That paper is no longer on the board.');
   });
+
+  it.each(works.map((w) => [w.id]))(
+    'solo, opens on any damage to a paper of %s, and lets it be given up',
+    async (work) => {
+      const whole = task(paperOf(work));
+      const last = legsOf(whole).length;
+      const wrong = [undefined, null, true, -1, 1.5, 7, '', 'atlantis', venice.id, 'grain', [], [null], {}];
+      for (const field of Object.keys(whole))
+        for (const value of wrong)
+          for (const now of [
+            whole,
+            { ...whole, leg: last },
+            { ...whole, leg: last, end: 0 },
+            { ...whole, leg: last, end: 1 },
+          ]) {
+            const store = memoryStore();
+            store.setItem(soloCallingKey, JSON.stringify({ task: { rev: 3, now: { ...now, [field]: value } } }));
+            const page = open(false, store);
+            const hand = page.task.value.now;
+            const say = () => {
+              void [page.quay.value, page.note.value, page.wanted()];
+              if (!hand) return;
+              void [workTitle(hand), terms(hand, emptyRecord), bring(hand), nextLeg(hand, emptyRecord, reading())];
+              void [
+                outcome(hand, 0, emptyRecord),
+                outcome(hand, 1, emptyRecord),
+                legsOf(hand).map((l) => legText(hand, l)),
+              ];
+            };
+            const what = `${field}: ${JSON.stringify(value)}, leg ${now.leg}, end ${now.end}`;
+            expect(say, what).not.toThrow();
+            const held = hand ?? page.stranger.value;
+            if (held) expect(await page.order({ action: 'drop', offer: held.key }), what).toBe(true);
+            expect(readSoloCalling(store).task.now, what).toBeNull();
+            scope.stop();
+            scope = effectScope();
+          }
+    },
+  );
 
   it('lets a goal take the tracker until the next commission', async () => {
     const page = open(false);
@@ -357,6 +408,25 @@ describe('the page', () => {
     expect(page.task.value.now).toBeNull();
     expect(page.failure.value).not.toBe('');
     expect(page.told).toEqual([]);
+  });
+
+  it('tells of the payment of the paper that was finished, not of one given up for another', async () => {
+    const offer = board()[0]!;
+    const calling = workById.get(offer.work)!.ends[0]!.calling ?? workById.get(offer.work)!.calling;
+    const over: TaskState = { rev: 5, now: task(offer, { leg: legsOf(offer).length, end: 0 }) };
+    const record = { ...emptyRecord, rev: 1, xp: { [calling]: 2 } };
+    for (const [rev, paid] of [
+      [6, true],
+      // Given up, then the next one taken, sailed, decided and handed over from another tab.
+      [10, false],
+    ] as const) {
+      answer = () => ({ calling: { record: emptyRecord, task: over, board: [] } });
+      const page = open(true);
+      page.ship.value = reading();
+      await vi.waitFor(() => expect(page.task.value.now?.key).toBe(offer.key));
+      passNews({ calling: { record, task: { rev, now: null } } });
+      expect(page.told.map((m) => m.kind)).toEqual(paid ? ['paid', 'level'] : ['level']);
+    }
   });
 
   it('online, keeps the news that comes before the first read', async () => {

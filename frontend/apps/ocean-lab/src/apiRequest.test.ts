@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { apiRequest, forgetAnswers } from './apiRequest';
+import { apiRequest, forgetAnswers, onLostAnswer } from './apiRequest';
 
 const body = (serverTimeMs: number, purse = 5) =>
   JSON.stringify({ serverTimeMs, board: { observedAt: serverTimeMs, purse } });
@@ -71,4 +71,22 @@ it('sends orders as JSON, never as a cached read, and reads a broken body as nul
   expect(send.mock.calls[0]![0]).toBe('/api/v1/captain/pins/ab');
   expect(send.mock.calls[0]![1]).toMatchObject({ method: 'DELETE', body: '{}', cache: 'no-store' });
   expect(headers(0)['Content-Type']).toBe('application/json');
+});
+
+it.each([
+  ['no body', 200, '', 1],
+  ['half a body', 200, '{"receipt":', 1],
+  ['a server error', 503, '{"error":{}}', 1],
+  ['a receipt', 200, '{"receipt":{}}', 0],
+  ['a refusal', 409, '{"error":{}}', 0],
+  ['nothing to say', 204, null, 0],
+] as const)('counts an order answered with %s as lost or not', async (_, status, text, times) => {
+  const lost = vi.fn();
+  const stop = onLostAnswer(lost);
+  send.mockImplementation(async () => new Response(text, { status }));
+  await apiRequest('captain/calling');
+  expect(lost, 'a read changes nothing').not.toHaveBeenCalled();
+  await apiRequest('captain/calling', { method: 'POST' });
+  stop();
+  expect(lost).toHaveBeenCalledTimes(times);
 });

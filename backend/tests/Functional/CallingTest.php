@@ -8,6 +8,7 @@ use App\Calling\Boards;
 use App\Calling\CallingRecord;
 use App\Calling\CallingRules;
 use App\Calling\TaskState;
+use App\Captain\CaptainRoster;
 use App\Economy\LedgerAudit;
 use App\Log\LogRules;
 use App\Log\LogStore;
@@ -76,7 +77,8 @@ final class CallingTest extends WebCase
         self::fail('No board has '.$work.'.');
     }
 
-    private function dock(string $port, int $epoch = 1): void
+    /** @param array<string,string> $pin the header that names the tab's captain */
+    private function dock(string $port, int $epoch = 1, array $pin = []): void
     {
         $town = static::getContainer()->get(WorldMap::class)->settlement($port) ?? self::fail($port);
         $berth = MovementService::harbourSpawn($town['harbour'], $town['quay']);
@@ -85,7 +87,7 @@ final class CallingTest extends WebCase
             "UPDATE movement_actor SET town_walk = NULL, lease_until_ms = ?, plan_end_ms = ?, plan = JSON_SET(plan, '$.t0', CAST(? AS SIGNED), '$.start.x', CAST(? AS DOUBLE), '$.start.z', CAST(? AS DOUBLE), '$.legs', JSON_ARRAY())",
             [$now + 60000, $now + 60000, $now, $berth->x, $berth->z],
         );
-        $this->postJson('/api/v1/movement/dock/'.$port, ['epoch' => $epoch]);
+        $this->postJson('/api/v1/movement/dock/'.$port, ['epoch' => $epoch], $pin);
         self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
     }
 
@@ -513,6 +515,35 @@ final class CallingTest extends WebCase
         $this->postJson('/api/v1/auth/guest', []);
         $this->client->request('GET', self::API);
         self::assertResponseStatusCodeSame(401, 'A guest keeps commissions on the page.');
+    }
+
+    public function testEachTabOrdersForTheCaptainItSails(): void
+    {
+        $user = $this->user('Fleet');
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $lead = $roster->commission($user, 'Lead ship', self::VENICE);
+        $this->depositFixture($user, $lead);
+        $second = $roster->commission($user, 'Second ship', self::VENICE);
+        $this->client->loginUser($user);
+        $paper = static::getContainer()->get(Boards::class)->at(self::VENICE, (int) static::getContainer()->get('clock')->now()->format('Uv'))[0];
+        $send = function (int $captain, string $action) use ($paper): void {
+            $this->postJson(self::API, ['commandId' => 'calling-'.$action.'-order', 'epoch' => 1, 'action' => $action, 'offer' => $paper['key']], ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $captain]);
+            self::assertResponseIsSuccessful((string) $this->client->getResponse()->getContent());
+        };
+        // Both take the same paper under the same epoch: only the header tells the captains apart.
+        foreach ([$lead, $second] as $captain) {
+            $pin = ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $captain];
+            $this->postJson('/api/v1/movement/join', self::JOIN, $pin);
+            $this->dock(self::VENICE, pin: $pin);
+            $send($captain, 'take');
+        }
+        $send($lead, 'drop');
+        foreach ([[$lead, null], [$second, $paper['key']]] as [$captain, $held]) {
+            $this->client->request('GET', self::API, server: ['HTTP_X_MAESTRALE_CAPTAIN' => (string) $captain]);
+            self::assertSame($held, $this->json()['calling']['task']['now']['key'] ?? null);
+        }
+        $this->client->request('GET', self::API);
+        self::assertSame($paper['key'], $this->json()['calling']['task']['now']['key'], 'Without the header it is the default captain.');
     }
 
     #[SkipDatabaseRollback]

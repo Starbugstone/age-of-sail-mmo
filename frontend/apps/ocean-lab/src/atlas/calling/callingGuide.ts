@@ -44,12 +44,21 @@ function spotOf(id: string) {
 }
 /** What stands there to be looked at. A great port's is its landmark. */
 const sightName = (id: string) => landmarks[id]?.name ?? places.get(id)?.name ?? townName(id);
-/** Whether this page knows the work, its patron and every name on the paper. A later release may bring others. */
-export const understood = ({ work, span, home, there, near, good }: Offer) =>
-  patronById.has(workById.get(work)?.patron ?? '') &&
-  spans.some((s) => s.id === span) &&
-  [home, there, near ?? home].every((id) => towns.has(id) || places.has(id)) &&
-  (good === null || goodsById.has(good));
+/**
+ * Whether this page knows the work, its patron and every name on the paper, and the paper has all that
+ * the work needs. A later release may bring others, and a solo save may be damaged.
+ */
+export function understood({ work, span, home, there, near, good }: Offer) {
+  const asked = workById.get(work);
+  if (!asked || !patronById.has(asked.patron) || !spans.some((s) => s.id === span)) return false;
+  const { legs, ends } = asked;
+  return (
+    towns.has(home) &&
+    (towns.has(there) || (asked.there === 'sight' && places.has(there))) &&
+    (near === null ? !legs.includes('near') && ends.every((e) => e.to !== 'near') : towns.has(near)) &&
+    (good === null ? !legs.includes('sell') : goodsById.has(good))
+  );
+}
 export const goodName = (id: string | null) => (id ? (goodsById.get(id)?.name ?? id).toLowerCase() : '');
 
 /** A patron's words with this paper's names in them. */

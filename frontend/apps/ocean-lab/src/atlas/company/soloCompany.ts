@@ -20,18 +20,18 @@ import {
   type Deed,
   type OfficerId,
 } from './companyRules';
-import { noteBusiness } from '../calling/soloCalling';
-import { soloTraits } from './traits';
+import { noteBusiness, readSoloCalling } from '../calling/soloCalling';
 
 /** A solo or guest voyage's officers, beside its purse, hold and log. */
 export const soloCompanyKey = 'maestrale.captain.company.v1';
 
 export function readSoloCompany(store: SoloStore): Company {
+  const { traits } = readSoloCalling(store).record;
   try {
     const saved = JSON.parse(store.getItem(soloCompanyKey) ?? 'null') as Company | null;
-    return { ...emptyCompany, ...saved, traits: soloTraits(store) };
+    return { ...emptyCompany, ...saved, traits };
   } catch {
-    return { ...emptyCompany, traits: soloTraits(store) };
+    return { ...emptyCompany, traits };
   }
 }
 const readers = new Set<(store: SoloStore, company: Company) => void>();

@@ -3,7 +3,7 @@
  * both), and a bound on every request so a stalled server cannot hold the one request in flight.
  */
 import type { SyncTransport, TransportResponse } from '@aos/net-sync';
-import { answerLost } from '../apiRequest';
+import { answerLost, saysNothing } from '../apiRequest';
 
 export const REQUEST_TIMEOUT_MS = 10_000;
 
@@ -29,7 +29,7 @@ export function fetchTransport(fetchImpl: typeof fetch = fetch, timeoutMs = REQU
         } catch {
           parsed = null;
         }
-        if (response.status >= 500) answerLost();
+        if (saysNothing(response.status, parsed)) answerLost();
         return { status: response.status, body: parsed };
       } catch (e) {
         answerLost();
