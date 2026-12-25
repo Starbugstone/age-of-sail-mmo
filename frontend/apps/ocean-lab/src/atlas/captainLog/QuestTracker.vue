@@ -8,7 +8,15 @@ import { portRange } from '../portSearch';
 import { nextStep, progress, type Bearings, type Step } from './logGuide';
 import { paths, type Goal, type LogState } from './logRules';
 
-const props = defineProps<{ goal: Goal; log: LogState; ship: Bearings; compact?: boolean; ashore?: boolean }>();
+const props = defineProps<{
+  goal: Goal;
+  log: LogState;
+  ship: Bearings;
+  /** Where her course ends now. */
+  bound?: string;
+  compact?: boolean;
+  ashore?: boolean;
+}>();
 const emit = defineEmits<{ open: []; course: [to: Vec2] }>();
 const plan = inject(cargoPlanKey, null)?.plan;
 const step = shallowRef<Step>(nextStep(props.goal, props.log, props.ship, plan?.value));
@@ -28,9 +36,11 @@ watch(
 const done = computed(() => progress(props.log, props.goal).now);
 const path = computed(() => paths.find((p) => p.id === props.goal.path)!.name);
 const count = (value: number) => (props.goal.measure.endsWith('Minor') ? Math.floor(value / 100) : value);
-/** One tap does the next useful thing: a course when there is somewhere to go, else the log. */
+const place = computed(() => (props.ashore ? undefined : step.value.place));
+const offer = computed(() => (place.value?.name === props.bound ? undefined : place.value));
+/** One tap does the next useful thing: a course when there is somewhere new to go, else the log. */
 function act() {
-  if (step.value.place && !props.ashore) emit('course', step.value.place.at);
+  if (offer.value) emit('course', offer.value.at);
   else emit('open');
 }
 </script>
@@ -49,12 +59,12 @@ function act() {
     <button
       type="button"
       class="next"
-      :aria-label="goal.title + '. ' + step.text + (step.place && !ashore ? ' Set course.' : '')"
+      :aria-label="goal.title + '. ' + step.text + (offer ? ' Set course.' : '')"
       @click="act"
     >
       <strong>{{ goal.title }}</strong>
       <span class="say">{{ step.text }}</span>
-      <span v-if="step.place && !ashore" class="away"><UiIcon name="chart" />{{ portRange(step.place.range) }}</span>
+      <span v-if="place" class="away"><UiIcon v-if="offer" name="chart" />{{ portRange(place.range) }}</span>
     </button>
   </section>
   <section v-else class="card" aria-label="Current goal" data-testid="quest-tracker">
@@ -69,9 +79,7 @@ function act() {
       ><span :style="{ width: (done / goal.target) * 100 + '%' }"></span
     ></span>
     <p>{{ step.text }}</p>
-    <button v-if="step.place" type="button" class="sail" @click="act">
-      Set course · {{ portRange(step.place.range) }}
-    </button>
+    <button v-if="offer" type="button" class="sail" @click="act">Set course · {{ portRange(offer.range) }}</button>
   </section>
 </template>
 

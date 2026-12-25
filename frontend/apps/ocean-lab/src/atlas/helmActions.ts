@@ -13,8 +13,8 @@ export interface HelmAction {
 
 /**
  * What the captain can do right now, as the gold buttons above the helm on every screen: docking,
- * casting or hauling, stopping to do either, rowing clear of shore, taking up a dropped course. Work under way (mooring, nets soaking) stays there too,
- * so feedback is always in the same place.
+ * casting or hauling, stopping to do either, rowing clear of shore or taking up a dropped course.
+ * Work under way (mooring, nets soaking) stays there too, so feedback is always in the same place.
  */
 export function helmActions(
   ship: Reading,
@@ -60,7 +60,8 @@ export function helmActions(
     const lying = ship.speed < 1 && ship.activeGround?.method === 'anchor';
     actions.push({ kind: 'net', label: lying ? 'Anchor and fish' : 'Stop and fish', disabled: false });
   }
-  if (ship.canRecover) {
+  // Taking up the course rows her clear by itself.
+  if (ship.canRecover && !state.lostCourse) {
     actions.push({
       kind: 'recover',
       label: 'Row clear of shore',

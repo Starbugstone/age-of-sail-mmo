@@ -63,6 +63,9 @@ test.describe('first cargo', () => {
     await expect(market.getByTestId('cargo-salt')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
+    await press('Dock at Venice');
+    await press(/^Board ship/);
+    await expect(page.getByRole('button', { name: 'Undock', exact: true })).toBeVisible({ timeout: 60_000 });
 
     // The goal in hand knows whom the cargo was bought for, and one tap sets the course.
     await press('Captain’s log');
@@ -72,9 +75,20 @@ test.describe('first cargo', () => {
       .getByTestId('captain-log')
       .getByRole('button', { name: /^Set course/ })
       .click();
-    // Off the quay the pilot keeps the course, rowed clear first when the wind asks for it.
+    // The course casts her off. In this wind the pilot cannot turn her at the quay, so she is rowed clear first.
     const bound = page.getByTestId('bound-for');
+    await expect(page.getByTestId('pilot-says')).toContainText(/shore/, { timeout: 60_000 });
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
+    const lies = () =>
+      page.evaluate(() => {
+        type Lab = { __maestrale: { inspect(): { pos: { x: number; z: number }; legs: unknown[] } } };
+        return (window as unknown as Lab).__maestrale.inspect();
+      });
+    const quay = { x: -233225, z: 827466 };
+    await expect
+      .poll(async () => Math.hypot((await lies()).pos.x - quay.x, (await lies()).pos.z - quay.z), { timeout: 120_000 })
+      .toBeGreaterThan(60);
+    expect((await lies()).legs.length).toBeGreaterThan(0);
 
     await page.reload();
     await press('Back to course · Chioggia');

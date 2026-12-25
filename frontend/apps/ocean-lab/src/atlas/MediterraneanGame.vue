@@ -579,11 +579,11 @@ function announceTown(port: string, usual?: Announcement) {
   const news = troubled ? crisisRibbon(page, crisisTown.value.name, !services) : usual;
   if (news) banner.value.announce(news);
 }
-// Every captain who has made a first profit hears of a new stage once, wherever they sail.
+// Every captain who has made a first profit hears of a new stage once, wherever they sail, after the log's own slips.
 watch(
   () =>
     [
-      ship.value?.ready && !joinStatus.value && !!banner.value && hasTraded.value,
+      ship.value?.ready && !joinStatus.value && !!banner.value && hasTraded.value && !logNews.value.length,
       crisisPage.value?.id,
       crisisPage.value?.stage,
     ] as const,
@@ -1244,6 +1244,7 @@ onBeforeUnmount(() => {
             :goal="quest"
             :log="logged"
             :ship="ship"
+            :bound="bound?.name"
             :compact="compact"
             @open="openLog()"
             @course="plot"

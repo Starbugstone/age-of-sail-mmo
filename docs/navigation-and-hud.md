@@ -53,7 +53,7 @@ In the quay market, **Show … on the chart** leaves for the chart with that por
 
 In solo play **Dock** appears as soon as the pilot has furled, slowed below 1 kn and come within 40 m of her last mark, and docking ends the course. Online it waits until the server has ended the voyage. A waypoint or active route planned at the berth takes effect on **Undock**. Without an order the ship stays furled. See the [departure test](gameplay-demo.md#planning-before-undocking).
 
-A quay can leave the pilot no room to turn her. In solo play he then has her rowed clear first, says so, and takes up the same course once she is more than 48 m from shore. If she is still stuck within 500 m of that spot, he furls and reports the course as blocked. Online, the server's pilot turns her with the sweeps before he sets sail. On a phone the helm shows what the pilot says, or else the destination and the sailing time.
+A quay can leave the pilot no room to turn her. In solo play he then has her rowed clear first, says so, and takes up the same course once she is more than 48 m from shore. If she is still stuck within 500 m of that spot, he furls and reports the course as blocked. Online, the server's pilot turns her with the sweeps before he sets sail. **Back to course** does the same, so it takes the place of **Row clear of shore** while it is offered. On a phone the helm shows what the pilot says, or else the destination and the sailing time.
 
 ## Compass and charts
 

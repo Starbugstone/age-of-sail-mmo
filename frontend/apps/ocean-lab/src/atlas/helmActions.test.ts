@@ -113,8 +113,13 @@ describe('helmActions', () => {
       { kind: 'market', label: 'Market', disabled: false },
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
-    expect(helmActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
+    const stranded = reading({ range: 900, canRecover: true });
+    expect(helmActions(stranded, { docked: false, docking: false })).toEqual([
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
+    ]);
+    // The pilot rows her clear himself when she takes up a course.
+    expect(helmActions(stranded, { docked: false, docking: false, lostCourse: 'Chioggia' })).toEqual([
+      { kind: 'course', label: 'Back to course · Chioggia', disabled: false },
     ]);
   });
 });
