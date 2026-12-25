@@ -6,12 +6,11 @@ import { captainChoice } from './captainChoice';
 import { CAPTAIN_PARAM, CAPTAIN_PIN_KEY, captainFetch } from './captainPin';
 import { forgetCaptains, type CacheStorage } from './forgetCaptains';
 import { startGuestVoyage } from './guestSea';
+import { SESSION_ENDED, SIGNED_IN_AGAIN } from '../sessionEvents';
 import { DOOR_PARAM, createSession, type DoorView, type Session } from './session';
 
 /** A slow background check while signed in; returning to the tab checks sooner (throttled). */
 export const SESSION_POLL_MS = 5 * 60_000;
-/** A request outside `@aos/game-api` (the quay market) that got 401 dispatches this on `window`. */
-export const UNAUTHORIZED_EVENT = 'aos:unauthorized';
 
 function browserStorage(page: Window): CacheStorage | null {
   try {
@@ -27,7 +26,7 @@ function watchSession(session: Session, page: Window): void {
     if (page.document.visibilityState === 'visible') check();
   });
   page.setInterval(check, SESSION_POLL_MS);
-  page.addEventListener(UNAUTHORIZED_EVENT, () => session.markExpired());
+  page.addEventListener(SESSION_ENDED, () => void session.doubtSession());
 }
 
 /**
@@ -105,6 +104,7 @@ export function startOnline(start: StartWorld, page: Window = window): Session {
       forgetCaptains(storage);
       page.location.reload();
     },
+    signedInAgain: () => page.dispatchEvent(new Event(SIGNED_IN_AGAIN)),
     now: () => page.performance.now(),
     schedule,
     initialView,

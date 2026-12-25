@@ -5,6 +5,8 @@
  * Reads are kept in this tab's memory with their ETag, so an unchanged answer costs an empty 304
  * (docs/api.md#unchanged-answers). Nothing goes to the browser's disk cache.
  */
+import { SESSION_ENDED } from './sessionEvents';
+
 // The demo bundle carries no API path (pages.yml checks it): Vite folds this test.
 const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
 const KEPT = 24;
@@ -67,7 +69,7 @@ async function exchange(path: string, options: ApiOptions): Promise<Raw> {
   }
   if (response.status === 401) {
     forgetAnswers();
-    window.dispatchEvent(new Event('aos:unauthorized'));
+    window.dispatchEvent(new Event(SESSION_ENDED));
   }
   const text = await response.text();
   if (method === 'GET') {

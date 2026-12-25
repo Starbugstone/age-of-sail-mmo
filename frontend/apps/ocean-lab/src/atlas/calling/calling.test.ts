@@ -210,6 +210,7 @@ describe('the page', () => {
       requests.push({ url, body });
       const reply = answer(body);
       if (reply instanceof Error) throw reply;
+      if (reply instanceof Response) return reply;
       const status = reply instanceof Object && 'code' in reply ? 409 : 200;
       return new Response(JSON.stringify(reply), { status, headers: { 'Content-Type': 'application/json' } });
     });
@@ -473,6 +474,25 @@ describe('the page', () => {
     expect([page.task.value.now, page.stranger.value?.key, page.quay.value]).toEqual([null, 'later', undefined]);
     expect(await page.order({ action: 'drop', offer: 'later' })).toBe(true);
     expect([page.stranger.value, page.quay.value?.kind]).toEqual([null, 'board']);
+  });
+
+  it.each<[string, number, CallingOrder]>([
+    ['unauthenticated', 401, { action: 'take', offer: 'a' }],
+    ['captain_unknown', 409, { action: 'finish', offer: 'a', end: 1 }],
+    ['unauthenticated', 401, { action: 'drop', offer: 'a' }],
+    ['captain_unknown', 409, { action: 'choose', offer: 'a', end: 0 }],
+    ['unauthenticated', 401, { action: 'carry', traits: ['good-master'] }],
+  ])('online, keeps the number of a lost order over %s (%i)', async (code, status, request) => {
+    answer = () => ({ calling: { record: emptyRecord, task: noTask, board: [] } });
+    const page = open(true);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    const answers = [new TypeError('offline'), Response.json({ error: { code } }, { status }), { receipt: {} }];
+    answer = (body) => (body ? answers.shift() : { calling: null });
+    for (const done of [false, false, true]) expect(await page.order(request)).toBe(done);
+    const sent = requests.flatMap((r) => r.body ?? []);
+    expect(sent).toEqual([sent[0], sent[0], sent[0]]);
+    expect(sent).toHaveLength(3);
   });
 
   it('online, sends a lost order again under the same number, and shows the truth after a refusal', async () => {

@@ -80,6 +80,32 @@ describe('useToll', () => {
     }
   });
 
+  it('gives an answer that was refused anew, under the epoch of now', async () => {
+    const refused = () => Response.json({ error: { code: 'superseded', message: 'Too late.' } }, { status: 409 });
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValueOnce(new TypeError('offline'))
+      .mockImplementationOnce(async () => refused())
+      .mockImplementation(async () => Response.json({ purseMinor: 1000 }));
+    try {
+      const toll = useToll();
+      const demand = { status: 'open', name: 'Gull', targetId: -101, issuedMs: 10000, deadlineMs: 55000 };
+      toll.sync({ ...demand, amountMinor: 500 });
+      await toll.answer('pay', 1);
+      await toll.answer('pay', 2);
+      await toll.answer('pay', 2);
+      const [lost, asked, anew] = fetchSpy.mock.calls.map(
+        ([, request]) => JSON.parse(request?.body as string) as { commandId: string; epoch: number },
+      );
+      expect(asked).toEqual(lost);
+      expect(anew!.epoch).toBe(2);
+      expect(anew!.commandId).not.toBe(lost!.commandId);
+      expect(toll.demand.value).toBeUndefined();
+    } finally {
+      fetchSpy.mockRestore();
+    }
+  });
+
   it('keeps simultaneous patrols distinct while the first answer is in flight', async () => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ purseMinor: 1000 }));
     try {

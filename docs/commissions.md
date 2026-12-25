@@ -144,7 +144,7 @@ Every order leaves an `action_receipt` of kind `calling`. A payment has one ledg
 
 ### Failures and rollback
 
-- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect.
+- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect. An ended session (401) or `captain_unknown` keeps the id too, because the server says so before it looks for a receipt. The page asks the captain to sign in and repeat the order. Only a refusal of the order itself ends it. An order from the quay waits while a berth is renewed.
 - **A lost answer to anything else,** such as a sale, a docking or a poll, takes its news with it. `onLostAnswer` in [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) tells the page of every order without an answer, with one that cannot be read, or with a server error. Five seconds later, when the order is over either way, the page reads the callings again. It tries every five seconds until one read succeeds. A new epoch does the same.
 - **Two captains of one account** have a commission each. Every request names the [tab's captain](captains.md#tabs).
 - **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand, or that the commission has changed.

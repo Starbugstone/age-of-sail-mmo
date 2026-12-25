@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fleetBank } from './fleetBank';
+import { helm } from './marketRequest';
 
 type Body = { epoch: number; commandId?: string; amountMinor?: number };
 type Request = { path: string; body?: Body };
@@ -64,6 +65,22 @@ it('sends a transfer that never left from where the captain is now', async () =>
   expect(transfers().map(({ body }) => body)).toEqual([expect.objectContaining({ epoch: 6, amountMinor: 50 })]);
 });
 
+it('does not take a transfer for sent while the berth is renewed', async () => {
+  const bank = fleetBank();
+  let end = (_: boolean) => {};
+  helm.moored = new Promise((done) => (end = done));
+  const done = bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
+  await Promise.resolve();
+  helm.moored = undefined;
+  end(false);
+  expect(await done).toBe(false);
+  expect(transfers()).toEqual([]);
+  expect(bank.pending.value).toMatchObject({ sent: false });
+  expect(bank.notice.value).toBe('The transfer has not left. The mooring ended.');
+  bank.drop();
+  expect(bank.pending.value).toBeUndefined();
+});
+
 it('forgets a transfer that the bank refused, and sends one at a time', async () => {
   const bank = fleetBank();
   answer = ({ path }) => (path === 'bank/deposit' ? refused('dock_required') : undefined);
@@ -111,3 +128,41 @@ it('drops only a transfer that never left, and reads a fresh statement while one
   expect(transfers()).toHaveLength(1);
   expect(bank.pending.value).toMatchObject({ amountMinor: 100, sent: true });
 });
+
+it('says that a sent transfer was not made, without a reason that is about an older helm', async () => {
+  const bank = fleetBank();
+  answer = ({ path }) => (path === 'bank/deposit' ? lost() : undefined);
+  await bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
+  answer = ({ path }) => (path === 'bank/deposit' ? refused('helm_required') : undefined);
+  await bank.transfer({ epoch: 5 });
+  expect(bank.pending.value).toBeUndefined();
+  expect(bank.notice.value).toBe('The bank did not make this transfer. You can order it again.');
+  await bank.refresh(true);
+  expect(bank.notice.value, 'still to be read when the window opens again').toContain('did not make');
+  await bank.refresh();
+  expect(bank.notice.value).toBe('');
+});
+
+it('says nothing in the words of the browser when the line times out', async () => {
+  const bank = fleetBank();
+  answer = () => {
+    throw new DOMException('signal timed out', 'TimeoutError');
+  };
+  await bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
+  expect(bank.notice.value).toBe('No confirmation.');
+  await bank.refresh();
+  expect(bank.notice.value).toBe(' Refresh the statement.');
+});
+
+it.each(['movement/dock/gn-1', 'bank/deposit', 'bank'])(
+  'hides the balances of a captain this tab has lost (%s)',
+  async (asked) => {
+    const bank = fleetBank();
+    await bank.refresh();
+    expect(bank.statement.value).toEqual(statement);
+    answer = ({ path }) => (path === asked ? refused('captain_unknown') : undefined);
+    await bank.transfer({ epoch: 4, berth: 'gn-1' }, { side: 'deposit', amountMinor: 100 });
+    expect(bank.statement.value).toBeUndefined();
+    expect(bank.notice.value).toContain('Reload the game.');
+  },
+);

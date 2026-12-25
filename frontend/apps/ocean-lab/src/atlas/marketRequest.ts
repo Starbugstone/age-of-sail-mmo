@@ -31,12 +31,54 @@ export type Refusal = {
  * market order keeps its command id, since an earlier attempt may have filled.
  */
 export class HarbourBusy extends Error {}
+/** Another account signed in from another tab, or the captain is gone. This page cannot get the captain back. */
+export const captainLost = 'This tab can no longer act for its captain. Reload the game.';
+/**
+ * The server did not take this tab for the captain of an order: the session ended (401) or belongs to
+ * another account (`captain_unknown`). It says so before it looks for an earlier receipt, so an attempt
+ * whose reply was lost may have filled. The order keeps its command id for the next try by hand.
+ */
+export class SignInNeeded extends Error {
+  constructor(
+    message: string,
+    readonly code: 'unauthenticated' | 'captain_unknown',
+  ) {
+    super(message);
+  }
+}
 /** The server answered and refused: sending the same request again would be refused again. */
 export class OrderRefused extends Error {
   constructor(readonly refusal: Refusal) {
     super(refusal.message);
   }
+  get code() {
+    return this.refusal.code;
+  }
 }
+/**
+ * The ship as the game has her now. While a berth kept across a new lease is renewed, `moored` tells whether
+ * she is docked in the end, and `waited` whether an order waits for that.
+ */
+export const helm: { epoch?: number; moored?: Promise<boolean>; waited?: boolean } = {};
+/**
+ * Refusals of an epoch that has ended. The server looks for the receipt first, so the order was not made.
+ * The Kraken and the duel check the epoch first, but they drop a waiting order together with its epoch.
+ */
+const oldHelm = new Set(['superseded', 'helm_required']);
+const neverMade =
+  'This order did not reach the server before your ship came back. It was not made. You can give it again.';
+
+/** For an order that did not go out now. An earlier try of it may have filled, which the page cannot know. */
+export const unconfirmed = 'Your last order was not confirmed. Check your purse and hold.';
+/** Waits while a berth is renewed. False if the mooring ended, so that no order may go out. */
+export async function berthKept() {
+  if (!helm.moored) return true;
+  helm.waited = true;
+  return helm.moored;
+}
+
+/** Whether a refusal, of any request, says that this tab has lost its captain. */
+export const losesCaptain = (e: unknown) => e instanceof Error && 'code' in e && e.code === 'captain_unknown';
 
 /**
  * Told of every request made here, then of its reply (nothing when it failed), so the purse on the
@@ -82,6 +124,7 @@ export async function read<T>(path: string, order?: Outgoing, signal?: AbortSign
   }
 }
 async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<T> {
+  if (order && helm.moored && !(await berthKept())) throw Error('The mooring ended. ' + unconfirmed);
   const { status, ok, body } = await apiRequest(path, {
     method: order ? 'POST' : 'GET',
     body: order,
@@ -90,8 +133,15 @@ async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fet
   });
   if (!ok) {
     const error = (body as { error?: Partial<Refusal> } | null)?.error;
-    const message = error?.message ?? 'Could not reach the harbour. Try again.';
+    const lost = error?.code === 'captain_unknown';
+    const ended =
+      order && 'epoch' in order && helm.epoch && order.epoch !== helm.epoch && oldHelm.has(error?.code ?? '');
+    const said = error?.message ?? 'Could not reach the harbour. Try again.';
+    const message = lost ? captainLost : ended ? neverMade : said;
     if (status === 429 || status === 408) throw new HarbourBusy(message);
+    if (order && status === 401)
+      throw new SignInNeeded('Your session has ended. Sign in again, then repeat the same order.', 'unauthenticated');
+    if (order && lost) throw new SignInNeeded(message, 'captain_unknown');
     if (status < 500) throw new OrderRefused({ ...error, message });
     throw Error(message);
   }

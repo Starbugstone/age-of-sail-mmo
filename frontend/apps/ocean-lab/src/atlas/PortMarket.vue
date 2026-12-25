@@ -47,6 +47,7 @@ import {
   requestLeads,
   requestMarket,
   requestTrade,
+  SignInNeeded,
 } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 import { eventNote, soloTownEvents } from './eventNotes';
@@ -586,7 +587,9 @@ async function load(order?: Order, automatic = false) {
       message.value =
         e instanceof HarbourBusy
           ? 'The harbour is busy. Wait a moment, then retry the same order.'
-          : 'Confirmation lost. Retry the same order to check it.';
+          : e instanceof SignInNeeded
+            ? e.message
+            : 'Confirmation lost. Retry the same order to check it.';
     else {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.

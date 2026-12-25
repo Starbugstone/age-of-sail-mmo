@@ -44,7 +44,8 @@ export function useCompany(o: {
   const failure = ref('');
   const sending = ref(false);
   const speech = createSpeech();
-  let retry: { key: string; id: string } | undefined;
+  /** The order without an answer yet. It goes out again exactly as it was sent, epoch included. */
+  let retry: { key: string; sent: CompanyOrder & { commandId: string; epoch: number } } | undefined;
   let reading = false;
   let readAt = 0;
   let lookedAt = 0;
@@ -114,10 +115,12 @@ export function useCompany(o: {
       if (o.online) {
         const key = JSON.stringify(request);
         again = retry?.key === key;
-        if (retry?.key !== key) retry = { key, id: newCommandId() };
-        const epoch = o.ship.value?.epoch;
-        if (!epoch) throw Error('Waiting for the shared sea.');
-        const reply = await read<{ company?: Company }>('captain/company', { ...request, commandId: retry.id, epoch });
+        if (retry?.key !== key) {
+          const epoch = o.ship.value?.epoch;
+          if (!epoch) throw Error('Waiting for the shared sea.');
+          retry = { key, sent: { ...request, commandId: newCommandId(), epoch } };
+        }
+        const reply = await read<{ company?: Company }>('captain/company', retry.sent);
         // The answer to an order the server already had is its receipt alone. Without the crew, ask again later.
         if (!reply.company && !(await fetchCompany())) loaded.value = false;
       } else soloOrder(o.store, port, request, () => soloTill(o.store));

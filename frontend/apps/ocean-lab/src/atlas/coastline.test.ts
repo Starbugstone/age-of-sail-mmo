@@ -1,10 +1,14 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Effect } from '@babylonjs/core/Materials/effect';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
-import type { OceanSystem } from '@aos/contracts';
 import { createCoastline } from './coastline';
 import { side } from './coastalMesh';
 import type { CoastTile, TerrainRequest } from './terrain.worker';
+import { soundBed, waterImages } from './waterImages';
 
 vi.mock('./coastalMaterial', () => ({
   coastalMaterials: () => ({
@@ -50,23 +54,32 @@ function tile(center: { x: number; z: number }) {
     },
     life: quad(),
     farTowns: [],
+    images: {
+      ...waterImages(
+        new Float32Array([0, 4, 6, 1]),
+        () => 8,
+        () => 1,
+      ),
+      ...soundBed(() => 8),
+    },
   } as unknown as CoastTile;
 }
 
 vi.stubGlobal('document', { baseURI: 'http://localhost/' });
 
-it('builds the next stretch of coast over several frames and shows it whole', () => {
+// Far from any port, so that only tiles are asked for.
+const start = { x: 900_000, z: -350_000 };
+function sail() {
   const scene = new Scene(new NullEngine());
   const asked: TerrainRequest[] = [];
   const worker = { postMessage: (r: TerrainRequest) => asked.push(r), terminate: vi.fn() } as unknown as Worker;
   const setShore = vi.fn();
+  const ocean = { setShore, activeQuality: 'medium' };
   const lighting = { lampLevel: 0, environment: {}, optics: { day: 1 } } as never;
-  // Far from any port, so that only tiles are asked for.
-  const start = { x: 900_000, z: -350_000 };
   const coast = createCoastline(
     scene,
     worker,
-    { setShore } as unknown as OceanSystem,
+    ocean as never,
     { ...start },
     (text) => {
       throw new Error(text);
@@ -79,6 +92,78 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
     if (!('center' in request)) throw new Error('Expected a tile request');
     worker.onmessage!({ data: tile(request.center) } as MessageEvent);
   };
+  return { scene, setShore, ocean, coast, answer };
+}
+
+it('shows the reflections while the water drawn is not that of High', () => {
+  const { scene, ocean, coast, answer } = sail();
+  const strips = () => scene.meshes.filter((mesh) => mesh.name === 'Images on the water');
+  const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
+  ocean.activeQuality = 'high';
+  coast.setQuality('high');
+  coast.update(start);
+  answer();
+  frame();
+  expect(strips()).toHaveLength(0);
+  // The preset is asked for first. Its water comes once the program is ready.
+  coast.setQuality('medium');
+  frame();
+  expect(strips().map((mesh) => mesh.isEnabled())).toEqual([false]);
+  ocean.activeQuality = 'medium';
+  frame();
+  expect(strips()).toHaveLength(1);
+  expect(strips()[0]!.getTotalVertices()).toBe(4);
+  expect(strips()[0]!.isEnabled()).toBe(true);
+  ocean.activeQuality = 'high';
+  frame();
+  expect(strips()[0]!.isEnabled()).toBe(false);
+  coast.dispose();
+  expect(strips()).toHaveLength(0);
+});
+
+it('still draws the lights after the next tile arrives, with the ripples where they were', () => {
+  const { scene, coast, answer } = sail();
+  scene.activeCamera = new FreeCamera('eye', new Vector3(0, 26, 0), scene);
+  const read = { chart: 0, place: 0 };
+  vi.spyOn(Effect.prototype, 'setVector2').mockImplementation(function (this: Effect, name, { x }) {
+    if (name === 'chart') read.chart = x;
+    return this;
+  });
+  vi.spyOn(Effect.prototype, 'setVector3').mockImplementation(function (this: Effect, name, { x }) {
+    if (name === 'place') read.place = x;
+    return this;
+  });
+  /** One frame of the whole scene: how often it drew the lights, and where their ripples begin to count, lap by lap. */
+  const frame = () => {
+    let drawn = 0;
+    const strips = scene.meshes.filter((mesh) => mesh.name === 'Images on the water') as Mesh[];
+    const watch = strips.map((mesh) => mesh.onAfterRenderObservable.add(() => void drawn++));
+    // The null engine never reports a raw texture as uploaded.
+    for (const texture of scene.textures) texture.getInternalTexture()!.isReady = true;
+    scene.render();
+    for (const w of watch) w?.remove();
+    return { drawn, place: read.place, from: (((read.place - read.chart) % 2048) + 2048) % 2048 };
+  };
+  coast.update(start);
+  answer();
+  scene.render();
+  const first = frame();
+  expect(first.drawn).toBe(1);
+  const next = { x: start.x + 600, z: start.z };
+  coast.update(next);
+  answer();
+  for (let i = 0; i < 20; i++) coast.update(next);
+  scene.render();
+  const second = frame();
+  expect(second.drawn).toBe(1);
+  expect(second.place - first.place).toBe(512);
+  expect(second.from).toBeCloseTo(first.from, 6);
+  coast.dispose();
+  vi.restoreAllMocks();
+});
+
+it('builds the next stretch of coast over several frames and shows it whole', () => {
+  const { scene, setShore, coast, answer } = sail();
   const shown = () => scene.meshes.filter((mesh) => mesh.name === 'Mediterranean coast' && mesh.isEnabled());
 
   expect(coast.update(start)).toBe(false);
