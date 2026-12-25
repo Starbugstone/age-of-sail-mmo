@@ -54,7 +54,8 @@ export function soloKraken(sea: SoloSea) {
   let lookedAt = -Infinity;
   let toldAt = -Infinity;
   let failedAt = -Infinity;
-  let told = '';
+  /** The Kraken that the chart was last told of. Undefined while the helm still shows a fight. */
+  let told: string | undefined = '';
   let cursor = 0;
   let rev = 0;
 
@@ -142,7 +143,7 @@ export function soloKraken(sea: SoloSea) {
   function leave(now: number) {
     hunt = undefined;
     cursor = 0;
-    told = '';
+    told = undefined;
     lookedAt = now;
   }
   function follow(now: number, fight: SoloHunt) {

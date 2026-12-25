@@ -158,6 +158,8 @@ export function readable(saved: BattleRecord) {
     // Counts and places in a list. Half a round would never be reached, or be looked for between two others.
     [saved.tick, wave, saved.repairs, landed, saved.cursor, saved.revision].every(whole) &&
     (wave as number) >= 1 &&
+    // The kit is spent when the repair is done.
+    (!saved.repairUntil || (saved.repairs as number) > 0) &&
     never(saved.lastHit) &&
     never(saved.lastBlow) &&
     coming(saved.course) &&

@@ -601,6 +601,21 @@ describe('the Kraken of a solo voyage', () => {
     expect(saved(store).purse).toBe(17000);
   });
 
+  it('clears the helm of a tab that slept until the hunt was over and no Kraken was up', async () => {
+    store.setItem(soloTradeKey, JSON.stringify({ ...saved(store), kraken: { rests: { 1: second.endsMs } } }));
+    const one = voyage(store, first);
+    await one.engage();
+    const two = voyage(store, first, one.world.now);
+    await two.engage();
+    win(two);
+    expect(saved(store).purse).toBe(17000);
+    one.world.now = two.world.now;
+    one.sea.shown(one.world.now);
+    one.run(1.1);
+    expect(one.sea.fighting).toBe(false);
+    expect(one.told.at(-1)!.report).toBeUndefined();
+  });
+
   it('goes on in a second tab that sails into it, with the hull and the powder as they stand', async () => {
     const other = voyage(store, { x: first.x + 5000, z: first.z });
     other.run(3);
