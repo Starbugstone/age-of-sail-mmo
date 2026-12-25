@@ -216,7 +216,8 @@ export const surfFragmentGLSL = `
  */
 export const surfFragmentLiteGLSL = `
   float rollWhite=0.,rollShade=0.,rollFace=0.;
-  if(surfWave.w>0.){
+  // Sheltered water has no breakers to look for.
+  if(surfWave.y>.05){
     float crest=surfCrest(${g(surf.offshorePerDepth)}*seabedDepth,surfWave.x),n=floor(crest);
     float roll=crest-n,torn=roll+.22*(chop.b-.5)+.16*(longRipple.r-.5);
     // A crest breaks along some stretches and runs in green between them.
@@ -224,12 +225,14 @@ export const surfFragmentLiteGLSL = `
     float rollLip=smoothstep(.10,.20,torn),reach=rollLip*(1.-smoothstep(.36,1.04,torn));
     // The tumbling front closes into solid white. The trail behind it tears into lace.
     float bore=rollLip*(1.-smoothstep(.36,.56,torn));
-    // The sheet on the sand: thick at its running edge, thin where it drains.
-    float sheet=seabedDepth+surfacePos.y+.30*(longRipple.b-.5);
-    float swash=surfWave.w*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.14,.70,sheet));
-    // Traces too thin to see are dropped, so their pixels skip the foam web.
-    rollWhite=(1.-smoothstep(.72,1.,dist/surfState.z))
-             *max(0.,body*(1.5*reach*reach*(.7+.6*chop.b)+.8*bore)+swash*(.75+.6*chop.b)-.05);
+    rollWhite=body*(1.5*reach*reach*(.7+.6*chop.b)+.8*bore);
     rollShade=body*bore*(1.-smoothstep(.16,.40,torn));
     rollFace=min(1.,3.*surfWave.y)*(1.-surfWave.z)*smoothstep(.12,.23,roll)*(1.-smoothstep(.27,.33,roll))*max(0.,1.-.045*seabedDepth);
-  }`;
+  }
+  if(seabedDepth<1.8){
+    // The sheet on the sand: thick at its running edge, thin where it drains.
+    float sheet=seabedDepth+surfacePos.y+.30*(longRipple.b-.5);
+    rollWhite+=surfWave.w*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.14,.70,sheet))*(.75+.6*chop.b);
+  }
+  // Traces too thin to see are dropped, so their pixels skip the foam web.
+  rollWhite=(1.-smoothstep(.72,1.,dist/surfState.z))*max(0.,rollWhite-.05);`;

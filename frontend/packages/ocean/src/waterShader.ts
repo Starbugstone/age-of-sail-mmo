@@ -699,7 +699,8 @@ ${bedLiteGLSL}
   // Drowned air turns the whole breaking zone turquoise. High finds it in the charted bed.
   deep=mix(deep,.8*glass,.55*surfWave.z);
   // The last hand's breadth is a film over wet sand, so the water ends without an outline.
-  float film=exp2(-1.7*max(0.,depth+.7*(chop.b-.5)));
+  float film=clamp(1.-.45*(depth+.7*(chop.b-.5)),0.,1.);
+  film*=film;
   deep=mix(deep,mix(vec3(.40,.38,.30),vec3(.24,.24,.19),ledge)*(.16+.84*day)*(1.-.4*overcast),.85*film);
   #endif
   deep=mix(deep,glass*(1.+.9*day*sunVisible*smoothstep(-.2,.8,-dot(view,sunDir))),.80*rollFace);
