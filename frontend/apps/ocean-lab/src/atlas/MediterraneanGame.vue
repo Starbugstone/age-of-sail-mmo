@@ -762,15 +762,16 @@ async function lieOff() {
     docking.value = false;
   }
 }
-function castOff() {
+function castOff(unsent = false) {
   board();
   undock();
-  dockError.value = 'Mooring ended. Check your position and dock again.';
+  dockError.value =
+    'Mooring ended. ' + (unsent ? 'Your last order was not sent. ' : '') + 'Check your position and dock again.';
 }
 /** The town and its windows stay open, with any order that waits for its answer. */
 async function keepBerth(place: Town | Outpost, epoch: number) {
   const lies = () => docked.value === place && ship.value?.epoch === epoch;
-  if (!(await renewBerth(() => dock(place.id, epoch), lies)) && lies()) castOff();
+  if (!(await renewBerth((ms) => dock(place.id, epoch, ms), lies)) && lies()) castOff(helm.waited);
 }
 watch(ship, (now, old) => {
   helm.epoch = now?.epoch;

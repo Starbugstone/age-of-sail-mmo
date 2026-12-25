@@ -54,9 +54,15 @@ export class OrderRefused extends Error {
     return this.refusal.code;
   }
 }
-/** The ship as the game has her now. `moored` settles once a berth kept across a new lease is renewed. */
-export const helm: { epoch?: number; moored?: Promise<unknown> } = {};
-/** Refusals of an epoch that has ended. The server looks for the receipt first, so the order was not made. */
+/**
+ * The ship as the game has her now. While a berth kept across a new lease is renewed, `moored` tells whether
+ * she is docked in the end, and `waited` whether an order waits for that.
+ */
+export const helm: { epoch?: number; moored?: Promise<boolean>; waited?: boolean } = {};
+/**
+ * Refusals of an epoch that has ended. The server looks for the receipt first, so the order was not made.
+ * The Kraken and the duel check the epoch first, but they drop a waiting order together with its epoch.
+ */
 const oldHelm = new Set(['superseded', 'helm_required']);
 const neverMade =
   'This order did not reach the server before your ship came back. It was not made. You can give it again.';
@@ -108,7 +114,12 @@ export async function read<T>(path: string, order?: Outgoing, signal?: AbortSign
   }
 }
 async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<T> {
-  while (order && helm.moored) await helm.moored;
+  let docked = true;
+  while (order && helm.moored) {
+    helm.waited = true;
+    docked = await helm.moored;
+  }
+  if (!docked) throw Error('The mooring ended. This order was not sent.');
   const { status, ok, body } = await apiRequest(path, {
     method: order ? 'POST' : 'GET',
     body: order,

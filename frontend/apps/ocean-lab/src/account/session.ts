@@ -248,7 +248,8 @@ export function createSession(deps: SessionDeps) {
     asking = true;
     const started = generation;
     const result = await deps.api.session().finally(() => (asking = false));
-    if (started !== generation || state.phase !== 'signed-in' || !state.user) return;
+    // A sign-in that began meanwhile says who plays on, perhaps on another account.
+    if (started !== generation || state.phase !== 'signed-in' || !state.user || (state.expired && state.busy)) return;
     const user = result.ok ? result.value.user : null;
     if (!user) return markExpired();
     if (user.id !== state.user.id) return accountChanged();

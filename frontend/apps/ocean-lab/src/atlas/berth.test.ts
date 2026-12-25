@@ -7,17 +7,28 @@ const send = vi.fn<typeof fetch>();
 const refusal = (status: number, code: string) => Response.json({ error: { code, message: 'Not now.' } }, { status });
 const moored = () => Response.json({ port: 'gn-1', epoch: 5 });
 const paths = () => send.mock.calls.map(([url]) => url as string);
-const pause = vi.fn(async (_ms: number) => {});
-const renew = (lies = () => true) => renewBerth(() => dock('gn-1', 5), lies, pause);
+const asked = vi.fn();
+/** The renewal, with every pause in it over at once. */
+async function renew(lies = () => true) {
+  const renewed = renewBerth((ms) => {
+    asked(ms);
+    return dock('gn-1', 5, ms);
+  }, lies);
+  await vi.runAllTimersAsync();
+  return renewed;
+}
+const note = (epoch: number) => read('market-notes', { commandId: 'c-1', epoch, seller: 2, offerId: 'o-1' });
 
 beforeEach(() => {
+  vi.useFakeTimers();
   vi.stubGlobal('window', new EventTarget());
   vi.stubGlobal('fetch', send);
 });
 afterEach(() => {
   send.mockReset();
-  pause.mockClear();
-  helm.epoch = helm.moored = undefined;
+  asked.mockClear();
+  helm.epoch = helm.moored = helm.waited = undefined;
+  vi.useRealTimers();
   vi.unstubAllGlobals();
 });
 
@@ -53,9 +64,27 @@ it('ends the mooring at a real refusal, or when the harbour never answers', asyn
   await expect(renew()).resolves.toBe(false);
   expect(send).toHaveBeenCalledTimes(1);
   send.mockReset().mockRejectedValue(new TypeError('offline'));
+  const start = Date.now();
   await expect(renew()).resolves.toBe(false);
   expect(send).toHaveBeenCalledTimes(6);
-  expect(pause.mock.calls.reduce((sum, [ms]) => sum + ms, 0)).toBe(30_000);
+  expect(Date.now() - start).toBeLessThanOrEqual(30_000);
+});
+
+it('gives up after half a minute, also when each request takes its whole time', async () => {
+  send.mockImplementation(async () => {
+    await new Promise((done) => setTimeout(done, asked.mock.lastCall![0] as number));
+    throw new DOMException('timed out', 'TimeoutError');
+  });
+  const start = Date.now();
+  await expect(renew()).resolves.toBe(false);
+  expect(Date.now() - start).toBeLessThanOrEqual(30_000);
+  expect(asked.mock.calls.length).toBeGreaterThan(2);
+});
+
+it('keeps her berth while the captain has yet to sign in again', async () => {
+  for (let i = 0; i < 20; i++) send.mockResolvedValueOnce(refusal(401, 'unauthenticated'));
+  send.mockResolvedValueOnce(moored());
+  await expect(renew()).resolves.toBe(true);
 });
 
 it('stops asking once she has left, or has a newer lease', async () => {
@@ -64,7 +93,7 @@ it('stops asking once she has left, or has a newer lease', async () => {
     there = false;
     throw new TypeError('offline');
   });
-  expect(await renew(() => there), 'the mooring is no longer its business').toBe(true);
+  expect(await renew(() => there)).toBe(false);
   expect(send).toHaveBeenCalledTimes(1);
 });
 
@@ -74,7 +103,7 @@ it('holds an order from the quay until the berth is renewed', async () => {
     .mockImplementationOnce(() => new Promise((done) => (answer = done)))
     .mockImplementation(async () => Response.json({ ok: 1 }));
   const renewed = renew();
-  const order = read('market-notes', { commandId: 'c-1', epoch: 5, seller: 2, offerId: 'o-1' });
+  const order = note(5);
   await read('market-notes');
   expect(paths(), 'a read does not wait').toEqual(['/api/v1/movement/dock/gn-1', '/api/v1/market-notes']);
   answer(moored());
@@ -84,15 +113,31 @@ it('holds an order from the quay until the berth is renewed', async () => {
   expect(helm.moored).toBeUndefined();
 });
 
+it.each([
+  ['the harbour refuses', () => refusal(409, 'out_of_range'), true],
+  ['she left before the harbour answered', moored, false],
+])('does not send the waiting order when %s', async (_, answer, stays) => {
+  let there = true;
+  send.mockImplementationOnce(async () => {
+    there = stays;
+    return answer();
+  });
+  const renewed = renew(() => there);
+  const order = expect(note(5)).rejects.toThrow('This order was not sent.');
+  expect(await renewed).toBe(false);
+  await order;
+  expect(helm.waited).toBe(true);
+  expect(paths()).toEqual(['/api/v1/movement/dock/gn-1']);
+});
+
 it.each(['superseded', 'helm_required'])('says that an order of an older helm was not made (%s)', async (code) => {
   send.mockImplementation(async () => refusal(409, code));
   helm.epoch = 5;
-  const order = (epoch: number) => read('market-notes', { commandId: 'c-1', epoch, seller: 2, offerId: 'o-1' });
-  await expect(order(4)).rejects.toMatchObject({
+  await expect(note(4)).rejects.toMatchObject({
     code,
     message: expect.stringContaining('It was not made.') as string,
   });
-  await expect(order(5)).rejects.toMatchObject({ code, message: 'Not now.' });
+  await expect(note(5)).rejects.toMatchObject({ code, message: 'Not now.' });
 });
 
 it('keeps the status and the words of the harbour', async () => {

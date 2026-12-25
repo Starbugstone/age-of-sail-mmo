@@ -362,6 +362,26 @@ describe('in game', () => {
     expect(signedInAgain).toHaveBeenCalledOnce();
   });
 
+  it('lets a sign-in on another account finish while the server still answers about the first', async () => {
+    const late = deferred<ApiResult<SessionAnswer>>();
+    const entered = deferred<ApiResult<Account>>();
+    const { session, expire, restart, signedInAgain } = await signedIn({
+      session: once().mockResolvedValueOnce(as(null)).mockReturnValueOnce(late.promise),
+      login: vi.fn(() => entered.promise),
+    });
+    expire();
+    await settled();
+    const checking = session.checkSession();
+    const signing = session.signIn({ email: bea.email, password: 'secret' });
+    late.resolve(as(ada));
+    await checking;
+    expect(session.state.expired).toBe(true);
+    entered.resolve(ok(bea));
+    await signing;
+    expect(restart).toHaveBeenCalledOnce();
+    expect(signedInAgain).not.toHaveBeenCalled();
+  });
+
   it('starts anew when a 401 comes from the sign-in of another account in another tab', async () => {
     const { expire, restart, signedInAgain } = await signedIn({
       session: vi.fn(async () => as(bea)).mockResolvedValueOnce(as(ada)),

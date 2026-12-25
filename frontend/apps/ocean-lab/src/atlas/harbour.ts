@@ -51,14 +51,12 @@ export class HarbourRefusal extends Error {
     super(message);
   }
 }
-async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown) {
-  const { status, ok, body } = await apiRequest(path, { method, body: data, timeoutMs: 20_000 }).catch(
-    (error: unknown) => {
-      if (error instanceof DOMException && error.name === 'TimeoutError')
-        throw Error('No response from the harbour. Try again.');
-      throw error;
-    },
-  );
+async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown, timeoutMs = 20_000) {
+  const { status, ok, body } = await apiRequest(path, { method, body: data, timeoutMs }).catch((error: unknown) => {
+    if (error instanceof DOMException && error.name === 'TimeoutError')
+      throw Error('No response from the harbour. Try again.');
+    throw error;
+  });
   const reply = (body ?? {}) as Reply;
   if (!ok || !body) {
     const { code, message = 'Service unavailable. Try again.' } = reply.error ?? {};
@@ -67,8 +65,8 @@ async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown
   passNews(reply);
   return reply;
 }
-export async function dock(port: string, epoch: number) {
-  const result = await call('movement/dock/' + port, 'POST', { epoch });
+export async function dock(port: string, epoch: number, timeoutMs?: number) {
+  const result = await call('movement/dock/' + port, 'POST', { epoch }, timeoutMs);
   if (result.port !== port || result.epoch !== epoch) throw Error('The helm changed. Try docking again.');
   return result.bookChange;
 }

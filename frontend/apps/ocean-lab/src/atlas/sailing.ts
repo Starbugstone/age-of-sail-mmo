@@ -1348,6 +1348,12 @@ export async function sail(
           if (route && (paused || planner.propulsion === 'manual') && from !== 'join') return;
           if (from === 'join') away = multiplayer.awayNote(report);
           const ahead = report ? report.waypoints.slice(report.currentIndex) : [];
+          if (from === 'join' && report?.status === 'sailing' && session?.voyageActive === false) {
+            // The captain stopped her, and that order goes out now. Resume must not go back to marks she has passed.
+            if (route && ahead.length) route = plotCourse(sim.authoritative().pos, ahead);
+            republish();
+            return;
+          }
           if (report?.status === 'sailing' && ahead.length) {
             // Several marks may have passed while rendering was suspended.
             if (!sameStops(remainingStops(route), ahead)) {
