@@ -7,6 +7,7 @@ import type { Moment } from '../captainLog/moments';
 import { passNews } from '../captainLog/serverLog';
 import { goals } from '../captainLog/logRules';
 import { noteDeed, readSoloLog, soloLogKey } from '../captainLog/soloLog';
+import { useCaptainLog } from '../captainLog/useCaptainLog';
 import { towns } from '../directory';
 import { nearestPort } from '../geography';
 import { soloTill } from '../markets';
@@ -335,6 +336,36 @@ describe('the page', () => {
           }
     },
   );
+
+  it('solo, counts the port she already lies in when a last hail leads to it', async () => {
+    const paper = paperOf('shoal-talk');
+    const there = towns.find((t) => t.id === paper.there)!;
+    const store = memoryStore();
+    noteDeed(store, { type: 'port', id: there.id }, noon, there.id);
+    keepCalling(store, { record: emptyRecord, task: { rev: 1, now: task(paper) } });
+    const page = open(false, store);
+    page.docked.value = there;
+    const { ship, docked, live, wanted } = page;
+    scope.run(() =>
+      useCaptainLog({
+        online: false,
+        live,
+        captain: null,
+        store,
+        settings: store,
+        ship,
+        docked,
+        story: () => -1,
+        wanted,
+      }),
+    );
+    for (let crew = 1; page.task.value.now!.leg === 0; crew++)
+      noteDeed(store, { type: 'hail', ship: crew }, noon, there.id);
+    expect(page.wanted()).toEqual(['port:' + there.id]);
+    ship.value = reading(quayPoint(there), { utcMs: noon + 2000, sightings: [], speed: 0 });
+    await nextTick();
+    expect(page.task.value.now!.leg).toBe(2);
+  });
 
   it('lets a goal take the tracker until the next commission', async () => {
     const page = open(false);

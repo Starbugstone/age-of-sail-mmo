@@ -221,6 +221,17 @@ final class CallingTest extends WebCase
         $this->audit();
     }
 
+    /** The last crew may answer a hail while she already lies where the paper goes next. */
+    public function testAPortSheAlreadyLiesInCountsWhenTheErrandComesToIt(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('shoal-talk');
+        $this->dock($paper['there']);
+        $this->hold($captain, new TaskState(5, [...$paper, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => null]));
+        $this->postJson('/api/v1/movement/sync', ['epoch' => 1, 'have' => '', 'look' => true]);
+        self::assertSame(2, $this->json()['calling']['task']['now']['leg'] ?? null, (string) $this->client->getResponse()->getContent());
+    }
+
     public function testNothingIsLostByGivingUpOrStayingAway(): void
     {
         $captain = $this->sailor();
