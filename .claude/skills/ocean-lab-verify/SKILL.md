@@ -401,6 +401,8 @@ For a fixed step and a state snapshot run
   (Playwright project `online`, `make journeys-online` only: not in `run.sh` or `all`; CI runs those tagged `@ci` in `online.yml`).
   Before adding a test, `grep -n "^test(" e2e/journeys*.spec.ts` and the capture spec: reuse a
   journey or capture that already exists rather than writing a second one.
+  After renaming a control or writing a journey, run `npm --prefix frontend run check:journey-names` (seconds, no browser):
+  it names each button, label or test id in `e2e` that the game writes nowhere.
 - Known app bugs are pinned with `test.fail(true, reason)`: the test passes while the bug exists and
   fails once it is fixed, telling the fixer to remove the marker.
 
