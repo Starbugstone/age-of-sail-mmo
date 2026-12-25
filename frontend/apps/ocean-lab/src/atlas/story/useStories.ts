@@ -60,14 +60,16 @@ export function useStories(o: {
   busy(): boolean;
   /** Whether a point is clear sea, for solo offers. */
   water(x: number, z: number, roomM: number): boolean;
-  /** The log carries the stories, so a missed change reads both again. */
-  refetch(): void;
+  /** The log carries the stories, so a missed change reads both again. False when that failed. */
+  refetch(): Promise<boolean>;
   cargo(kg: number): void;
   standing(value: unknown): void;
 }) {
   const engine = shallowRef<typeof Engine>();
   const known = shallowRef<ServerStory>();
   let stale = false;
+  /** The newest version any answer has named. One in between, come late, does not make the page current. */
+  let newest = -1;
   let heardAt = -Infinity;
   let askedAt = -Infinity;
   let asking = false;
@@ -90,7 +92,7 @@ export function useStories(o: {
     return situation(o.ship.value);
   }
   const keepSolo = (story: { seed: number; state: ServerStory['state']; dress: string }) => {
-    known.value = { version: 0, state: story.state, dress: story.dress };
+    known.value = { version: 0, state: story.state, dress: story.dress, others: [] };
   };
   async function open() {
     const loaded = await import('./engine');
@@ -104,13 +106,14 @@ export function useStories(o: {
     thank();
   }
   function heard(news: StoryNews) {
+    newest = Math.max(newest, news.version);
     const next = applyStory(known.value, news);
     if (next) {
       known.value = next;
-      stale = false;
+      stale = next.version < newest;
     } else if (!stale) {
       stale = true;
-      o.refetch();
+      void o.refetch();
     }
   }
 
@@ -179,8 +182,9 @@ export function useStories(o: {
     return greeting ? { kind: 'greeting', id: at.docked, title: '', line: greeting.words, tone: greeting.tone } : null;
   });
 
-  /** An order keeps its number until the server has answered it, so a lost answer cannot spend twice. */
-  let order: { commandId: string; encounter: string; choice: string } | undefined;
+  /** An order stays the same, with its number and epoch, until the server has answered it, so a lost answer cannot spend twice. */
+  const order = shallowRef<{ commandId: string; epoch: number; encounter: string; choice: string }>();
+  const unanswered = (encounter: string) => (order.value?.encounter === encounter ? order.value.choice : undefined);
   async function choose(encounter: string, choice: string): Promise<Told> {
     if (!o.online) {
       const { soloChoose, readSoloStory } = engine.value!;
@@ -191,17 +195,24 @@ export function useStories(o: {
       const end = story.state.done.at(-1)![2];
       return { encounter, choice, end, silverMinor: told.silverMinor, standing: told.standing, goods: told.goods };
     }
-    if (order?.encounter !== encounter || order.choice !== choice)
-      order = { commandId: newCommandId(), encounter, choice };
+    if (unanswered(encounter) !== choice)
+      order.value = { commandId: newCommandId(), epoch: epoch(), encounter, choice };
+    const sent = order.value!;
     try {
-      const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', { ...order, epoch: epoch() });
-      order = undefined;
+      const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', { ...sent });
+      order.value = undefined;
       const goods = Object.fromEntries(
         Object.entries(receipt).flatMap(([key, units]) => (key.startsWith('good:') ? [[key.slice(5), units]] : [])),
       ) as Record<string, number>;
       return { encounter, choice, end: receipt.end, silverMinor: receipt.silverMinor, standing: receipt.change, goods };
     } catch (e) {
-      if (e instanceof OrderRefused) order = undefined;
+      if (e instanceof OrderRefused) {
+        order.value = undefined;
+        // It never arrived before the ship came back under a new epoch: nothing was taken, so it goes out anew.
+        if (e.refusal.code === 'superseded' && sent.epoch !== epoch()) return choose(encounter, choice);
+      }
+      // The server may have settled it all the same, so the log reads the stories again until it is told.
+      else stale = true;
       throw e;
     }
   }
@@ -254,15 +265,20 @@ export function useStories(o: {
   }
   return {
     state: computed(() => known.value?.state),
+    others: computed(() => known.value?.others ?? []),
     dress: computed(() => known.value?.dress ?? ''),
     worn: computed((): Dress => engine.value?.dressOf(known.value?.dress) ?? {}),
     now: () => clock.value?.now ?? Date.now(),
     call,
     choose,
+    /** The choice that was sent here and has no answer yet: it can be asked for again. */
+    unanswered,
     look,
     wear,
     thank,
     means,
+    /** Online, reads what the fleet's other captains chose meanwhile, for the preview of a choice. False when that failed. */
+    renew: async () => !o.online || (await o.refetch()),
     version: () => (stale ? -1 : (known.value?.version ?? -1)),
     /** Whether the next poll should ask the server what waits at sea. */
     asks() {

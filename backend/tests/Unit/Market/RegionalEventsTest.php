@@ -156,11 +156,26 @@ final class RegionalEventsTest extends TestCase
         return [...$l, 'flow' => 0];
     }
 
-    private static function stepwise(MarketRules $rules, string $port, int $rank, string $id, int $units, int $from, int $to, ?\Closure $policy = null): int
+    /**
+     * The line in force during a half hour, read from the rules once. The walks below overlap.
+     *
+     * @return \Closure(int): Line
+     */
+    private static function line(MarketRules $rules, string $port, int $rank, string $id): \Closure
+    {
+        $known = [];
+
+        return static function (int $k) use (&$known, $rules, $port, $rank, $id): array {
+            return $known[$k] ??= $rules->lines($port, $rank, $k)[$id];
+        };
+    }
+
+    /** @param \Closure(int): Line $line */
+    private static function stepwise(MarketRules $rules, \Closure $line, int $units, int $from, int $to, ?\Closure $policy = null): int
     {
         $policy ??= static fn (array $line): array => $line;
         for ($k = $from; $k < $to; ++$k) {
-            $units = $rules->recover($policy($rules->lines($port, $rank, $k)[$id]), $units, 1);
+            $units = $rules->recover($policy($line($k)), $units, 1);
         }
 
         return $units;
@@ -178,13 +193,14 @@ final class RegionalEventsTest extends TestCase
                 continue;
             }
             $line = $rules->calmLines($port, $town['rank'])[$e['commodity']];
+            $lineAt = self::line($rules, $port, $town['rank'], $e['commodity']);
             /** @var list<(\Closure(Line): Line)|null> $policies */
             $policies = [null, static fn (array $l): array => [...$l, 'value' => 999], static fn (array $l): array => [...$l, 'target' => 50, 'flow' => 3], static fn (array $l): array => [...$l, 'flow' => 1]];
             foreach ([0, intdiv($line['target'], 3), $line['target'], 2 * $line['target']] as $units) {
                 foreach ([[$e['start'] - 30, $e['start'] + 5], [$e['start'] + 3, $e['end'] + 4], [$e['start'] - 100, $e['end'] + 60], [$e['end'] - 7, $e['end'] + 1], [$e['start'], $e['start']]] as [$from, $to]) {
                     foreach ($policies as $policy) {
                         self::assertSame(
-                            self::stepwise($rules, $port, $town['rank'], $e['commodity'], $units, $from, $to, $policy),
+                            self::stepwise($rules, $lineAt, $units, $from, $to, $policy),
                             $rules->advance($port, $town['rank'], $e['commodity'], $units, $from, $to, $policy),
                             $e['key'].' '.$units.' '.$from.'..'.$to,
                         );
@@ -201,10 +217,11 @@ final class RegionalEventsTest extends TestCase
         $rules = new MarketRules(self::dir());
         [$port, $rank, $good] = self::SICILY_GRAIN;
         $line = $rules->calmLines($port, $rank)[$good];
+        $lineAt = self::line($rules, $port, $rank, $good);
         foreach ([0, 7, $line['target'], 2 * $line['target']] as $units) {
             foreach (range(self::DAY, self::DAY + 48 * 40, 97) as $to) {
                 // Any start within bounds has settled by the quiet run, so a 30-day walk is the whole truth.
-                $walked = self::stepwise($rules, $port, $rank, $good, $units, $to - 1440, $to);
+                $walked = self::stepwise($rules, $lineAt, $units, $to - 1440, $to);
                 self::assertSame($walked, $rules->advance($port, $rank, $good, $units, 0, $to), (string) $to);
                 self::assertSame($walked, $rules->rest($port, $rank, $good, $to), 'An untouched line is the same line, never traded.');
             }
@@ -212,7 +229,7 @@ final class RegionalEventsTest extends TestCase
         // A recovery rate too slow to settle walks at most MAX_CATCHUP_TICKS back.
         $slow = self::slow(...);
         self::assertSame(
-            self::stepwise($rules, $port, $rank, $good, 3, self::DAY - MarketRules::MAX_CATCHUP_TICKS, self::DAY, $slow),
+            self::stepwise($rules, $lineAt, 3, self::DAY - MarketRules::MAX_CATCHUP_TICKS, self::DAY, $slow),
             $rules->advance($port, $rank, $good, 3, 0, self::DAY, $slow),
         );
         $stopped = self::stopped(...);

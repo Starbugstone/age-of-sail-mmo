@@ -123,6 +123,61 @@ final class KrakenTest extends WebCase
         self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
     }
 
+    public function testAWinnerWhoComesBackAfterTheHuntIsOverIsStillPaid(): void
+    {
+        $this->join('Winner');
+        $this->poll();
+        $this->db()->executeStatement("UPDATE encounter SET state = JSON_SET(state, '$.strength', 4)");
+        $this->clock->sleep(5);
+        $this->postJson(self::API.'kraken', $this->command());
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(3);
+        $this->db()->transactional(function (): void {
+            $store = self::getContainer()->get(EncounterStore::class);
+            $fight = $store->lock($this->window['startsMs']);
+            self::assertNotNull($fight);
+            $fight->advance(self::getContainer()->get(Schedule::class), (int) $this->clock->now()->format('Uv'));
+            $store->save($fight);
+        });
+        self::assertSame(1, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM encounter_settlement WHERE paid_ms IS NULL'));
+
+        $this->clock->sleep(self::getContainer()->get(Schedule::class)->rules['periodMs'] / 1000 + 300);
+        $this->postJson(self::API.'join', self::JOIN);
+        $epoch = $this->json()['epoch'];
+        $this->poll($epoch);
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM encounter_settlement WHERE paid_ms IS NULL'));
+        $this->poll($epoch);
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'kraken_prize'"));
+        self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
+    public function testAWinnerWhoComesBackIntoTheNextHuntIsPaidBeforeIt(): void
+    {
+        $this->join('Winner');
+        $this->poll();
+        $this->db()->executeStatement("UPDATE encounter SET state = JSON_SET(state, '$.strength', 4)");
+        $this->clock->sleep(5);
+        $this->postJson(self::API.'kraken', $this->command());
+        self::assertResponseIsSuccessful();
+        $this->clock->sleep(3);
+        $schedule = self::getContainer()->get(Schedule::class);
+        $this->db()->transactional(function () use ($schedule): void {
+            $store = self::getContainer()->get(EncounterStore::class);
+            $fight = $store->lock($this->window['startsMs']);
+            self::assertNotNull($fight);
+            $fight->advance($schedule, (int) $this->clock->now()->format('Uv'));
+            $store->save($fight);
+        });
+        // Two periods later the Kraken is back in the same waters.
+        $this->clock->sleep(2 * $schedule->rules['periodMs'] / 1000);
+        $this->postJson(self::API.'join', self::JOIN);
+        $sync = $this->poll($this->json()['epoch']);
+        self::assertSame('', $sync['kraken']['battle']['result'], 'The first poll is already in the new hunt.');
+        self::assertSame(1000, $sync['nextPollMs']);
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'kraken_prize'"));
+        self::assertSame([], self::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
     public function testAuthenticatedOrderPaysForOneBundleUnderRetryAndReload(): void
     {
         $this->join('Gunners');

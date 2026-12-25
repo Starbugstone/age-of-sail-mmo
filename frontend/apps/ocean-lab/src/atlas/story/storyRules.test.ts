@@ -354,6 +354,23 @@ describe('a choice', () => {
     expect(knows(s)).toContain('tunny-fed');
   });
 
+  it('counts choices of one millisecond alike for every captain of the fleet', () => {
+    const land = { done: [['fever-quay', 'land', 0, 3, venice] as const] };
+    const list = { done: [['house-again', 'list', 0, 3, venice] as const] };
+    expect(
+      standingOf(land, [
+        [1, 14],
+        [3, -6],
+      ]),
+    ).toBe(14);
+    expect(
+      standingOf(list, [
+        [1, 14],
+        [3, 6],
+      ]),
+    ).toBe(14);
+  });
+
   it('opens the court of Genoa only to a captain who carries the policy', () => {
     const page = (policy: boolean): StoryState => ({
       ...emptyStory(),
