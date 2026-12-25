@@ -11,7 +11,7 @@ review gates: docs/wildlife.md.
 **Run:** `$S/unit.sh wildlife motion schedule notices rates` (Vitest: `apps/ocean-lab/src/wildlife.test.ts`,
 `packages/wildlife/src/*.test.ts` and, since the renderer merged, every file under
 `packages/wildlife-view/`; the filters also pick up `apps/ocean-lab/src/atlas/medWildlife.test.ts` and
-`contactMotion.test.ts`: 20 files, 203 tests passed and 1 skipped on 2026-12-15 @ 0d66b20),
+`contactMotion.test.ts`: 25 files, 237 tests passed and 1 skipped on 2026-12-25 @ 23f9f9d9),
 `$S/unit.sh --npm test:wildlife-tools` (Node's test runner over `tools/wildlife/*.test.mjs`: habitat
 bake, gust parity; part of `npm run check`), then the live checks below with `$S/lab-eval.sh`.
 PHP parity (`php tools/wildlife/check-parity.php`, 64-bit PHP) needs a PHP the lab containers do
