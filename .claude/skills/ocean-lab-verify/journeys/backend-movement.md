@@ -156,7 +156,8 @@ SwiftShader as a performance threshold. One browser context shares one
 cookie, so `TABS=2` is one captain in two tabs (the older tab gets `superseded`), not two captains.
 
 Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/index.ts`:
-`state`, `badge`, `epoch`, `serverNowMs`, `ownPlan`, `correctionM`, `lastOrder`, `lastError`,
+`state`, `badge`, `epoch`, `serverNowMs`, `ownPlan`, `serverAt` (the server's place for this ship, world metres),
+`correctionM`, `lastOrder`, `lastError`, `origin` (add it to a remote's `x` and `z` for world metres),
 `remotes[]` with `actorId`, `kind` ("captain" or "guest"), `name`, `hullId`, `x`, `z`,
 `headingDeg`, `speedMs`, `opacity`, `visible`, `label` (spoken form, "Guest 4821 (guest)") and
 `away`, and `nameplate` (`{text, tag, away, opacity}` or null when none is drawn), plus `guestVoyageEnded`). It is not part of `control.inspect()`. Units: `unit.sh multiplayer net-sync`.
@@ -164,9 +165,9 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 ## Online build journeys
 
 The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
-`online` (23 tests in 5 files: `online.spec.ts` 19, `online-outposts.spec.ts`, `journeys-bank.spec.ts`,
-`journeys-market-book.spec.ts` and `journeys-market-notes.spec.ts`). `run.sh` cannot run it and it is not in `all`
-or CI. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
+`online` (27 tests in 5 files: `online.spec.ts` 23, `online-outposts.spec.ts`, `journeys-bank.spec.ts`,
+`journeys-market-book.spec.ts` and `journeys-market-notes.spec.ts`). `run.sh` cannot run it and it is not in `all`.
+CI runs the seven tagged `@ci`: `E2E_ARGS="--grep @ci"`. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
 migrated), then with the same variables plus a free `LAB_PORT`:
 
 ```sh
@@ -188,13 +189,22 @@ away ships at the same quay.
 
 Other single tests worth knowing: `-g 'failed join'` (a guest on a phone, the server down and back),
 `-g 'shares tribute'` (one captain's **Demand tribute** lowers the standing the other captain sees),
-`-g 'tab is hidden'` (the chart drops a finished leg), `-g 'cannot be hailed'` (a ship on an offline voyage) and
-`-g 'pirate toll'` (60 silver paid from the purse).
+`-g 'tab is hidden'` (the chart drops a finished leg), `-g 'cannot be hailed'` (a ship on an offline voyage),
+`-g 'pirate toll'` (60 silver paid from the purse) and `-g 'offered the new price'` (a guest's order meets a
+changed price: the slip offers the new total, or says how many sacks can still be bought).
+
+A lost connection and a background tab, each with a captain and a guest in two browsers:
+
+- `-g 'left in the background'` (2 tests, two minutes hidden each, 3 to 4 minutes a test): the other browser keeps seeing the ship
+  at sea with `away` false, and the epoch does not change.
+- `-g 'after a lost connection'` (almost 7 minutes): both go offline for 55 s, past the 50 s lease. Each joins again with the next
+  epoch within 1 m of where the server had it, and an oar order given while offline takes effect without a
+  second key. A guest's ship waits 30 minutes after its lease ends.
 
 `E2E_ARGS=journeys-bank` deposits, withdraws and retries lost replies once; `journeys-market-book`
 docks at Antalya, sails to Konyaaltı and expects both ports' prices in the trade desk as seen in port; `journeys-market-notes` hands a note between two captains.
 
-Failures seen on 2026-12-24 that are not bugs in the game:
+Failures seen when the suite runs slowly. Only the bank window is a bug in the game:
 
 - `online-outposts` expects Fort Sant'Andrea to take 12 sacks of grain. Its store (`outpost_stock`) stays in
   the database, so a second run 2½ hours after the first sold only 6. It passed on a fresh database volume.
@@ -205,18 +215,22 @@ Failures seen on 2026-12-24 that are not bugs in the game:
   has the same limit (`useLateChart.ts`): "The chart did not load…" stays for 10 s, then only the unopened
   helm is left. In the chart-pins test **Open chart** was clicked and no chart came; the next run passed. In
   both cases the same button tries again, but the specs press it once.
+- On 2026-12-25 `journeys-bank` failed for another reason, which is a bug in the game: it pressed **Bank** at the
+  quay while the town was still loading, and the bank window closed when the town opened. The deposit had gone
+  through. Until that is fixed, read the screenshot: a town without the bank window is this bug.
 - A retry (`--retries=1`) of a test that commissions a captain gets 422, because the account already has one.
   Judge the first attempt.
 
 On repeated direct runs a 429 from
-`POST /api/v1/auth/guest` can mean the local IP has used its hourly guest allocation.
+`POST /api/v1/auth/guest` can mean the local IP has used its hourly guest allocation (50 in the local stack, 10 in production).
 `make journeys-online` clears the limiter for the test stack before running.
 
 ## Guests and nameplates
 
 A guest voyage starts with `POST /api/v1/auth/guest` and an empty JSON body (`{}`); the answer is
 201 `{"guest":{"label":"Guest 4821"}}` (200 for a session that already holds one), 403
-`guest_play_closed` while the switch at `/admin/settings` is off, 503 `guest_capacity` at the cap.
+`guest_play_closed` while the switch at `/admin/settings` is off, 503 `guest_capacity` at the cap (a guest
+coming back after the lease ended can meet it too: badge "The sea is full").
 The guest then uses the same movement routes as a captain. The online build joins on its own for a
 signed-in captain or a guest (every online-mode page shares the sea; there is no opt-out
 parameter); the lab keeps `?mp=1`.
