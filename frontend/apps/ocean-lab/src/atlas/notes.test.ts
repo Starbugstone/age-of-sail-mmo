@@ -1,4 +1,4 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCrisisNews, createRibbons } from './announcements';
 import { nextStep } from './captainLog/logGuide';
 import { emptyLog, goals } from './captainLog/logRules';
@@ -34,6 +34,10 @@ function browserWithNothing() {
 const hold = { purse: 29000, hold: { salt: 15 } };
 const answer = (body: unknown) => vi.stubGlobal('fetch', () => Promise.resolve(Response.json(body)));
 
+beforeEach(() => {
+  vi.stubGlobal('window', new EventTarget());
+  vi.stubGlobal('document', { hidden: false });
+});
 afterEach(() => {
   watchReplies(undefined);
   vi.unstubAllGlobals();
@@ -75,4 +79,25 @@ it('keeps both notes of a solo voyage over a reload', () => {
   void purse.check();
   expect(useCargoPlan(notes, purse.hold).plan.value).toEqual({ good: 'salt', port: chioggia.id });
   expect(createCrisisNews(notes)(crisis)).toBeUndefined();
+});
+
+it('follows the buyer that another tab of the same solo voyage loaded for', () => {
+  const { store } = browserWithNothing();
+  store.setItem('maestrale.solo.trade.v1', JSON.stringify({ ...hold, markets: {} }));
+  const purse = createPurse(false, store);
+  void purse.check();
+  const [mine, theirs] = [useCargoPlan(store, purse.hold), useCargoPlan(store, purse.hold)];
+  const venice = towns.find((t) => t.name === 'Venice')!;
+  mine.load('salt', chioggia.id);
+  const saved = (key: string) => window.dispatchEvent(Object.assign(new Event('storage'), { key, newValue: 'x' }));
+  for (const [key, port] of [
+    ['maestrale.solo.cargo-plan.v1', venice.id],
+    ['maestrale.solo.trade.v1', chioggia.id],
+  ] as const) {
+    theirs.load('salt', port);
+    saved('something.else');
+    expect(mine.plan.value?.port).not.toBe(port);
+    saved(key);
+    expect(mine.plan.value?.port).toBe(port);
+  }
 });

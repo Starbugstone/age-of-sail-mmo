@@ -793,6 +793,8 @@ export async function sail(
       return;
     }
     paused = true;
+    // As after a sail or oar order: on resuming, the crew may row her clear again from here.
+    if (recovery) castOff = undefined;
     recovery = undefined;
     course = null;
     handover();

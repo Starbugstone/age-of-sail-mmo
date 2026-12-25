@@ -48,7 +48,7 @@ import { landmarks } from './town';
 import bank from '@shared/data/economy/bank.json';
 import { profile, commodities, soloInventory } from './markets';
 import { distance } from './geography';
-import { easedView, Glide } from './chartMotion';
+import { clearOfButtons, easedView, Glide } from './chartMotion';
 import { cargoPlanKey } from './cargoPlan';
 import { sales, saleOf } from './chartSales';
 import type { Bearings } from './captainLog/logGuide';
@@ -586,8 +586,9 @@ const goalMark = computed(() => {
   const place = step.value?.place;
   const { w, h } = seen.value;
   if (!place || !w || placing.value || !layers.value.goal) return;
-  const { x, y } = project(place.at);
-  return x < 0 || y < 0 || x > w || y > h ? undefined : { x, y };
+  const at = project(place.at);
+  if (at.x < 0 || at.y < 0 || at.x > w || at.y > h) return;
+  return props.compact ? clearOfButtons(at, w, h) : at;
 });
 function showGoal() {
   const place = step.value?.place;

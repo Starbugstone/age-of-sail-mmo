@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { vectorToHeading, type Vec2 } from '@aos/contracts';
 import { courseMarks } from '../worldWaypoint';
-import { activeLeg, editedPicks, isChosen, nextLeg, plotCourse, remainingStops, sameStops } from './course';
+import { activeLeg, editedPicks, isChosen, nextLeg, picksAhead, plotCourse, remainingStops, sameStops } from './course';
 
 const ship = { x: 1200, z: -800 };
 
@@ -115,5 +115,19 @@ describe('the marks of an edited course', () => {
   });
   it('keep the end of a course read back from the server', () => {
     expect(editedPicks([a, bend, b], [moved, bend, b], 0, true, [])).toEqual([moved, b]);
+  });
+});
+
+describe('the marks still ahead', () => {
+  const [a, b, c, bend] = [10, 20, 30, 15].map((x) => ({ x: x * 100, z: 0 })) as [Vec2, Vec2, Vec2, Vec2];
+  it('leave out a call already made on a route that passes the place twice', () => {
+    expect(picksAhead([a, b, a], [a, b, a])).toEqual([a, b, a]);
+    expect(picksAhead([a, b, a], [b, a])).toEqual([b, a]);
+    expect(picksAhead([a, b, a], [a])).toEqual([a]);
+    expect(picksAhead([a, b, a, c], [bend, a, c])).toEqual([a, c]);
+  });
+  it('leave out the pilot’s own bends', () => {
+    expect(picksAhead([a, b], [a, bend, b])).toEqual([a, b]);
+    expect(picksAhead([a, b], [bend, b])).toEqual([b]);
   });
 });

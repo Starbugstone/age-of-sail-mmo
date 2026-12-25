@@ -171,6 +171,24 @@ describe('carrying on from one tap', () => {
     ]);
   });
 
+  it('does not go back to a mark already passed on a route that calls there twice', async () => {
+    const [a, b] = [
+      { x: 0, z: 4000 },
+      { x: 0, z: 9000 },
+    ] as const;
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000, target: a, legs: [a, b, a], picks: [a, b, a] });
+    await report({ range: 4000, target: b, legs: [b, a], picks: [a, b, a] });
+    load(store);
+    await report({ range: 4000 });
+    await flow.resume();
+    expect(game.plot.mock.calls).toEqual([
+      [b, false],
+      [a, true],
+    ]);
+  });
+
   it('offers the course only where the ship left it', async () => {
     const store = memoryStore();
     const course = { range: 4000, target: far[0], legs: far, picks: far };

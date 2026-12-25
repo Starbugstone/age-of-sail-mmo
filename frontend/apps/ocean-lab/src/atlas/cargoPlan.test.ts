@@ -1,5 +1,5 @@
 import { shallowRef } from 'vue';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { planned, useCargoPlan } from './cargoPlan';
 import { towns } from './directory';
 import { memoryStore } from './soloStore';
@@ -7,6 +7,9 @@ import type { Hold } from './usePurse';
 
 const salt = shallowRef<Hold | undefined>({ salt: 4 });
 const chioggia = towns.find((t) => t.name === 'Chioggia')!;
+
+beforeEach(() => void vi.stubGlobal('window', new EventTarget()));
+afterEach(() => void vi.unstubAllGlobals());
 
 describe('the buyer a cargo was loaded for', () => {
   it('is kept for the next visit', () => {
@@ -46,6 +49,7 @@ describe('the buyer a cargo was loaded for', () => {
       ...wrong.map((port) => JSON.stringify({ good: 'salt', port })),
     ];
     for (const note of notes) {
+      vi.stubGlobal('window', new EventTarget());
       const store = memoryStore();
       store.setItem('maestrale.solo.cargo-plan.v1', note);
       const plans = useCargoPlan(store, salt);

@@ -103,6 +103,13 @@ test.describe('first cargo', () => {
     expect((await inspect()).legs.length).toBeGreaterThan(0);
     await press('Row clear of shore');
     await expect(says).toContainText(/shore/, { timeout: 60_000 });
+    // A pause keeps it too, and on resuming she is rowed clear once more.
+    const order = (name: string) => page.locator('.course button', { hasText: name }).dispatchEvent('click');
+    await order('Pause');
+    await expect(says).toContainText('Course paused.');
+    await order('Resume');
+    await expect(says).toContainText(/shore/, { timeout: 60_000 });
+    await expect(page.getByTestId('course')).toContainText('Chioggia');
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
     await expect.poll(() => metresOff(quay), { timeout: 120_000 }).toBeGreaterThan(60);
     expect((await inspect()).legs.length).toBeGreaterThan(0);
@@ -110,5 +117,26 @@ test.describe('first cargo', () => {
     await page.reload();
     await press('Back to course · Chioggia');
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
+  });
+
+  test('a captain who trades before ever sailing is led to the buyer', async ({ page }) => {
+    test.setTimeout(4 * 60_000);
+    await page.goto('/?quality=low');
+    const press = (name: string | RegExp) =>
+      page.getByRole('button', { name, exact: true }).first().dispatchEvent('click', undefined, { timeout: 90_000 });
+    // The market opens over the ship at her quay, and leaving it returns to the helm.
+    await press('Market');
+    const market = page.getByRole('region', { name: 'Local market' });
+    const salt = market.getByTestId('market-salt');
+    await expect(salt).toContainText(/→ Chioggia · \d+ min/, { timeout: 60_000 });
+    await salt.click();
+    await press('Buy Salt');
+    await expect(market.getByTestId('cargo-salt')).toBeVisible();
+    await press('Back aboard');
+    const goal = page.getByTestId('quest-tracker');
+    await expect(goal).toContainText('Slip the Moorings', { timeout: 60_000 });
+    await expect(goal).toContainText('Sell the salt at Chioggia.');
+    await goal.getByRole('button', { name: /Set course\.$/ }).click();
+    await expect(page.getByTestId('course')).toContainText('Chioggia', { timeout: 60_000 });
   });
 });

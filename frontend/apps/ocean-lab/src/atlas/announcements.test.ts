@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
 import {
   createCrisisNews,
@@ -15,6 +15,8 @@ import mottos from './townMottos.json';
 const venice = { id: 'gn-3164603', name: 'Venice' };
 
 describe('announcements', () => {
+  beforeEach(() => void vi.stubGlobal('document', { hidden: false }));
+  afterEach(() => void vi.unstubAllGlobals());
   it('names only towns of the atlas', () => {
     const towns = new Set(atlas.towns.map((t) => t.id));
     expect(Object.keys(mottos).filter((id) => !towns.has(id))).toEqual([]);
@@ -92,6 +94,22 @@ describe('announcements', () => {
     expect(createCrisisNews(store)({ id: 4, stage: 'warning' })).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
+  });
+
+  it('keeps that news while the page is in the background', ({ onTestFinished }) => {
+    vi.useFakeTimers();
+    onTestFinished(() => void vi.useRealTimers());
+    const page = { hidden: true };
+    vi.stubGlobal('document', page);
+    const show = vi.fn();
+    const seen = vi.fn();
+    createRibbons(show, () => false).announce({ kind: 'crisis', title: 'Toulon', detail: '', seen });
+    vi.advanceTimersByTime(60_000);
+    expect(seen).not.toHaveBeenCalled();
+    page.hidden = false;
+    vi.advanceTimersByTime(1000);
+    expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Toulon' }));
+    expect(seen).toHaveBeenCalledOnce();
   });
 
   it('reckons a call in port with a sign and a word', () => {

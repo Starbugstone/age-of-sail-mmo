@@ -64,3 +64,12 @@ export class Glide {
     this.moves = [];
   }
 }
+
+/**
+ * On a phone the chart's buttons and plates stand along its lower edge. A mark whose place lies under
+ * them stays above them, straight over the place.
+ */
+export function clearOfButtons({ x, y }: { x: number; y: number }, w: number, h: number) {
+  const underPlate = x < 285 || x > w - 130;
+  return { x, y: Math.min(y, h - (underPlate ? 108 : 56)) };
+}

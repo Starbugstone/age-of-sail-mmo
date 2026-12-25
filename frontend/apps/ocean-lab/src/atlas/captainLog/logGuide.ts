@@ -97,11 +97,25 @@ function toCrew({ contacts }: Bearings, faction: 'Merchants' | 'Pirates' | null,
   };
 }
 
+/** Where the cargo aboard is bound, once the captain has loaded for a buyer. */
+function delivery(ship: Bearings, plan?: CargoPlan): Step | undefined {
+  const buyer = ship.laden ? planned(plan) : undefined;
+  if (!buyer) return undefined;
+  if (distance(buyer.quay, ship.pos) < QUAY_RANGE_M)
+    return { text: 'Sell the ' + buyer.good + ' here, in the market.' };
+  return {
+    text: 'Sell the ' + buyer.good + ' at ' + buyer.name + '.',
+    place: { name: buyer.name, at: buyer.at, range: distance(buyer.at, ship.pos) },
+  };
+}
+
 /** `plan`: the buyer the captain last loaded for. */
 export function nextStep(goal: Goal, log: LogState, ship: Bearings, plan?: CargoPlan): Step {
   switch (goal.measure) {
     case 'sailed':
-      if (ship.sails === 'furled') return { text: 'Raise sail, or choose a port on the chart.' };
+      // A captain who traded before ever sailing has a place to sail to.
+      if (ship.sails === 'furled')
+        return delivery(ship, plan) ?? { text: 'Raise sail, or choose a port on the chart.' };
       if (isInNoGoSector(ship.headingRad, ship.windFromRad, ship.noGoHalfAngleRad))
         return { text: 'The wind is dead ahead. Turn until the sails fill.' };
       return { text: 'The sails are drawing. Let her gather way.' };
@@ -184,17 +198,8 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings, plan?: Cargo
     case 'goods': {
       const { town } = ship.nearby;
       if (ship.laden === undefined) return { text: 'The market names the best buyer for each good.' };
-      if (ship.laden) {
-        const buyer = planned(plan);
-        if (!buyer) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
-        const range = distance(buyer.at, ship.pos);
-        if (distance(buyer.quay, ship.pos) < QUAY_RANGE_M)
-          return { text: 'Sell the ' + buyer.good + ' here, in the market.' };
-        return {
-          text: 'Sell the ' + buyer.good + ' at ' + buyer.name + '.',
-          place: { name: buyer.name, at: buyer.at, range },
-        };
-      }
+      if (ship.laden)
+        return delivery(ship, plan) ?? { text: 'Cargo aboard. The market book shows who pays best for it.' };
       return {
         text: 'Buy a cargo at ' + town.name + '. The market names the best buyer for each good.',
         // At the berth there is no course to set: the market is one button away.

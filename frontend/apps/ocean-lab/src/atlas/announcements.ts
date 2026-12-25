@@ -71,12 +71,12 @@ export function createCrisisNews(notes: SoloStore) {
 const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200, crisis: 8000 };
 export const shownMs = (news: Announcement) => SHOWN_MS[news.kind];
 
-/** One ribbon at a time. A town in trouble is told once for each stage, so it waits while a window covers the sea. */
+/** One ribbon at a time. A town in trouble is told once for each stage, so it waits while a window covers the sea or the page is in the background. */
 export function createRibbons(show: (news: Announcement | undefined) => void, covered: () => boolean) {
   const waiting: Announcement[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   function next() {
-    const at = waiting.findIndex((news) => news.kind !== 'crisis' || !covered());
+    const at = waiting.findIndex((news) => news.kind !== 'crisis' || !(covered() || document.hidden));
     const [news] = at < 0 ? [] : waiting.splice(at, 1);
     show(news);
     news?.seen?.();

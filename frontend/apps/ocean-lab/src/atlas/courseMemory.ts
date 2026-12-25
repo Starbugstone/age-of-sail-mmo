@@ -1,6 +1,6 @@
 import type { Vec2 } from '@aos/contracts';
 import { boundFor, remainingM } from './bound';
-import { sameStops } from './course';
+import { picksAhead, sameStops } from './course';
 import { distance } from './geography';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
@@ -120,9 +120,8 @@ export class CourseMemory {
     }
     if (!end || ship.following !== null) return;
     if (this.lost && distance(end, this.lost.stops.at(-1)!) <= 1) this.lost = undefined;
-    const stops = ship.picks?.length ? ship.picks : ship.legs;
-    // The marks still ahead: a pick already passed must not send her back.
-    const ahead = stops.filter((stop) => ship.legs.some((leg) => distance(leg, stop) < 1));
+    // A pick already passed must not send her back.
+    const ahead = picksAhead(ship.picks?.length ? ship.picks : ship.legs, ship.legs);
     this.last = { name: boundFor(ship)?.name ?? 'open water', stops: ahead.length ? ahead : [end] };
   }
 }

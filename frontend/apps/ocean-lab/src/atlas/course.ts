@@ -51,3 +51,16 @@ export function editedPicks(
   chosen.splice(index, 1, ...(placed ? [true] : []));
   return after.filter((_, i) => chosen[i]);
 }
+
+/**
+ * The captain's marks still ahead. Both lists run to the same end, so they are matched from there: on
+ * a route that calls at one place twice, the call already made is behind her.
+ */
+export function picksAhead(picks: readonly Vec2[], legs: readonly Vec2[]): Vec2[] {
+  const left = [...legs];
+  const met = (p: Vec2) => {
+    for (let leg = left.pop(); leg; leg = left.pop()) if (Math.hypot(p.x - leg.x, p.z - leg.z) < 1) return true;
+    return false;
+  };
+  return [...picks].reverse().filter(met).reverse();
+}

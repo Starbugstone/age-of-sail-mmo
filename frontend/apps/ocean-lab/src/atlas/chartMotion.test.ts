@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { easedView, Glide } from './chartMotion';
+import { clearOfButtons, easedView, Glide } from './chartMotion';
 
 const from = { center: { x: 1000, z: -4000 }, spanM: 80000, rotationRad: 0 };
 
@@ -67,5 +67,18 @@ describe('a glide', () => {
     const { length } = moved;
     vi.advanceTimersByTime(500);
     expect(moved).toHaveLength(length);
+  });
+});
+
+describe('a mark on a phone’s chart', () => {
+  // The chart of a phone held sideways, 740 by 360: buttons from 225 px of the window down, the plates above them.
+  const [w, h] = [728, 168];
+  it('stands on its place while that is in the open', () => {
+    expect(clearOfButtons({ x: 348, y: 60 }, w, h)).toEqual({ x: 348, y: 60 });
+  });
+  it('stays above the buttons, and above the plates at the sides', () => {
+    expect(clearOfButtons({ x: 348, y: 160 }, w, h)).toEqual({ x: 348, y: 112 });
+    expect(clearOfButtons({ x: 100, y: 160 }, w, h)).toEqual({ x: 100, y: 60 });
+    expect(clearOfButtons({ x: 700, y: 100 }, w, h)).toEqual({ x: 700, y: 60 });
   });
 });

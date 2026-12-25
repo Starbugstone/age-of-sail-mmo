@@ -145,7 +145,21 @@ describe('the guide', () => {
       'Sell the salt at Chioggia.',
     ]);
   });
-  it('follows the real hold through trade, the entrepot and the nets, for every goal of trade', () => {
+  it('names the buyer to a captain who traded before ever sailing', () => {
+    const first = trackedGoal(emptyLog(), false, null)!;
+    expect(first.id).toBe('first-sail');
+    const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
+    const atQuay = { ...offVenice, pos: venice.town.approach, laden: true };
+    const step = nextStep(first, emptyLog(), atQuay, { good: 'salt', port: chioggia.id });
+    expect(step.text).toBe('Sell the salt at Chioggia.');
+    expect(step.place).toMatchObject({ name: 'Chioggia', at: chioggia.approach });
+    expect(nextStep(first, emptyLog(), atQuay).text).toBe('Raise sail, or choose a port on the chart.');
+  });
+  it('follows the real hold through trade, the entrepot and the nets, for every goal of trade', ({
+    onTestFinished,
+  }) => {
+    vi.stubGlobal('window', new EventTarget());
+    onTestFinished(() => void vi.unstubAllGlobals());
     const purse = createPurse(false, memoryStore());
     void purse.check();
     const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
