@@ -36,8 +36,14 @@ final class SharedDataTest extends TestCase
         $files = glob($this->dir.'/cache/*.php') ?: [];
         self::assertCount(1, $files);
         self::assertSame($plain, SharedData::json($source), 'Read back.');
+        $compiled = (string) file_get_contents($files[0]);
         file_put_contents($files[0], '<?php return 1;');
+        if (\function_exists('opcache_invalidate')) {
+            // tests/parallel.sh runs with OPcache, which would answer with the form it holds.
+            opcache_invalidate($files[0], true);
+        }
         self::assertSame($plain, SharedData::json($source), 'A damaged file is built again.');
+        self::assertStringEqualsFile($files[0], $compiled, 'The damaged file is replaced.');
         file_put_contents($source, '{"wind":[]}');
         clearstatcache();
         self::assertSame(['wind' => []], SharedData::json($source), 'A changed source is never served old.');

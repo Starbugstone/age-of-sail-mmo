@@ -21,4 +21,7 @@ for pid in $pids; do
 	wait "$pid" || { echo 'A worker database could not be created or migrated.' >&2; exit 1; }
 done
 
-exec vendor/bin/paratest --processes="$workers" "$@"
+# With OPcache, App\Tests\TestKernel reads the compiled game data instead of decoding JSON at every request.
+# The file protection would keep out what a worker compiles itself: all of it, on a first run such as CI's.
+exec vendor/bin/paratest --processes="$workers" \
+	--passthru-php="'-d' 'opcache.enable_cli=1' '-d' 'opcache.file_update_protection=0'" "$@"
