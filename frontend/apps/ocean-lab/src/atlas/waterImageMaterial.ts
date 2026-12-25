@@ -57,18 +57,20 @@ const vertexSource = `precision highp float;
     // Ripples lean both ways and draw a light out into a long path; a wall only frays.
     float top=mix(shape.x*1.5,shape.x+.12*range,lamp);
     float reach=range*top/(up+top);
+    float grazing=1.-up/length(vec2(max(1.,range-.5*reach),up));
+    float fresnel=.05+.95*grazing*grazing*grazing;
+    float seen=exp(-pow(.55*air.z*range,2.))*(1.-smoothstep(1500.,2600.,range));
+    strength=shape.z*seen*mix(fresnel,.35+.65*fresnel,lamp)*mix(1.,air.y,lamp);
+    gl_Position=vec4(2.,2.,2.,1.);
+    if(strength<.01) return;
     vec2 run=waterRun(position.xz,toEye,reach);
+    if(run.x<0.) return;
     float along=mix(run.x,run.y,corner.y);
     at=vec2(corner.x,along/reach);
     float width=mix(shape.y,max(.8,.0026*range)*(.55+1.5*at.y),lamp);
     vec2 p=foot.xz+toEye*along+vec2(toEye.y,-toEye.x)*corner.x*width*(1.-along/max(1.,range));
     water=p-place.xz;
-    float grazing=1.-up/length(vec2(max(1.,range-.5*reach),up));
-    float fresnel=.05+.95*grazing*grazing*grazing;
-    float seen=exp(-pow(.55*air.z*range,2.))*(1.-smoothstep(1500.,2600.,range));
-    strength=shape.z*seen*mix(fresnel,.35+.65*fresnel,lamp)*mix(1.,air.y,lamp);
     tint=mix(tone.rgb*white*.58,tone.rgb,lamp);
-    if(run.x<0. || strength<.01){ gl_Position=vec4(2.,2.,2.,1.); return; }
     vec3 q=vec3(p.x,0.,p.y);
     // Over the ripples of a harbour, and no higher than the waterline of a boat.
     q+=(eye-q)*min(.035,.3/up);
