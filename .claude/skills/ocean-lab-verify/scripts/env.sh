@@ -30,6 +30,32 @@ export COMPOSE_PROJECT_NAME
 
 DC=(docker compose -f .docker/compose.yaml --env-file .docker/.env)
 
+# Stops the script unless Docker runs on this machine and each given container mounts this checkout.
+# For scripts that change or remove what is in the project: COMPOSE_PROJECT_NAME, DOCKER_HOST and the Docker
+# context can come from the shell and point at another stack.
+require_own_project() {
+  local host id mounts source ours
+  host=$(docker context inspect --format '{{.Endpoints.docker.Host}}')
+  case "$host" in
+    unix://* | npipe://*) ;;
+    *) echo "refusing: Docker points at $host, not at this machine (DOCKER_HOST, DOCKER_CONTEXT or docker context use)" >&2; exit 1 ;;
+  esac
+  for id in "$@"; do
+    mounts=$(docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$id")
+    [ -z "$mounts" ] && continue
+    ours=""
+    while IFS= read -r source; do
+      case "$source" in "$ROOT" | "$ROOT"/*) ours=1 ;; esac
+    done <<<"$mounts"
+    if [ -z "$ours" ]; then
+      echo "refusing: container $(docker inspect --format '{{.Name}}' "$id") of project $COMPOSE_PROJECT_NAME mounts another checkout:" >&2
+      echo "$mounts" | sed 's/^/  /' >&2
+      echo "unset COMPOSE_PROJECT_NAME or run ${0##*/} from that checkout" >&2
+      exit 1
+    fi
+  done
+}
+
 port_in_use() {
   local p=$1
   if docker ps --format '{{.Ports}}' | tr ',' '\n' | grep -Eq "[:.]$p->"; then return 0; fi

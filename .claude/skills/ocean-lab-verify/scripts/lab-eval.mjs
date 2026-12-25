@@ -26,10 +26,15 @@ let status = 0;
 const tabs = Number(process.env.TABS || 1);
 const ready = (page) =>
   page.waitForFunction(
-    (game) => game
-      // A capture shot with hud=0 has no speed on the page: its hook is there once the sea is ready.
-          ? window.__maestrale && (window.__maestrale.capture || document.querySelector('[data-testid="hud-speed"]')) != null
-      : window.__aosLab?.ready || window.__aosLab?.error,
+    (game) => {
+      if (!game) return window.__aosLab?.ready || window.__aosLab?.error;
+      // The hook is there before the first draw, so the loading screen must have gone too.
+      if (!window.__maestrale || document.querySelector('.loading')) return false;
+      // Only a capture shot with hud=0 has no speed on the page.
+      const hud = new URLSearchParams(location.search).get('hud');
+      if (window.__maestrale.capture && ['0', 'false'].includes(hud)) return true;
+      return document.querySelector('[data-testid="hud-speed"]') !== null;
+    },
     game,
     { timeout: tabs > 1 ? 600_000 : 120_000 },
   );

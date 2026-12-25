@@ -212,7 +212,7 @@ A lost connection and a background tab, each with a captain and a guest in two b
   second key. A guest's ship waits 30 minutes after its lease ends.
 
 `E2E_ARGS=journeys-bank` deposits, withdraws and retries lost replies once; `journeys-market-book`
-docks at Antalya, sails to Konyaaltı and expects both ports' prices in the trade desk as seen in port; `journeys-market-notes` hands a note between two captains.
+docks at Antalya, sails to Konyaaltı and expects both ports' prices in the Town directory as seen in port; `journeys-market-notes` hands a note between two captains.
 
 Failures seen when the suite runs slowly. Only the bank window is a bug in the game:
 

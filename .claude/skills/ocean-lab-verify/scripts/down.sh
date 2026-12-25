@@ -16,20 +16,8 @@ filters=(--filter "$label")
 [ "$mode" != --runs ] || filters+=(--filter "label=com.docker.compose.oneoff=True")
 ids=$(docker ps -a -q "${filters[@]}")
 
-for id in $ids; do
-  mounts=$(docker inspect --format '{{range .Mounts}}{{println .Source}}{{end}}' "$id")
-  [ -z "$mounts" ] && continue
-  ours=""
-  while IFS= read -r source; do
-    case "$source" in "$ROOT" | "$ROOT"/*) ours=1 ;; esac
-  done <<<"$mounts"
-  if [ -z "$ours" ]; then
-    echo "refusing: container $(docker inspect --format '{{.Name}}' "$id") of project $COMPOSE_PROJECT_NAME mounts another checkout:" >&2
-    echo "$mounts" | sed 's/^/  /' >&2
-    echo "unset COMPOSE_PROJECT_NAME or run down.sh from that checkout" >&2
-    exit 1
-  fi
-done
+# shellcheck disable=SC2086 # ids are whitespace-separated container ids
+require_own_project $ids
 
 if [ "$mode" = --runs ]; then
   if [ -z "$ids" ]; then echo "no one-off runs in project $COMPOSE_PROJECT_NAME"; exit 0; fi

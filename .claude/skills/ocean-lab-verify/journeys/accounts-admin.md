@@ -5,9 +5,13 @@ The front door, registration, commissioning, guests and the game's own sign-in a
 [backend and movement](backend-movement.md#admin-world-view). This page covers the rest of the server-rendered
 pages: `/account`, the forgotten password and `/admin`.
 
-**Run:** `$S/web-tour.sh` against [your own stack](backend-movement.md#own-stack-with-port-overrides) (started and
-migrated as there; no lab). It creates one administrator and one player with random names, drives both in a headless browser, prints
-one line per check and deletes both accounts at the end. `SHOT=1` saves a picture of each step in
+**Run:** `$S/web-tour.sh` against [your own stack](backend-movement.md#own-stack-with-port-overrides) (started
+and migrated as there; no lab). The browser comes from the npm packages: on a fresh worktree run `docker compose
+-f .docker/compose.yaml --env-file .docker/.env run --rm --no-deps game npm ci` once with the same project name.
+The script stops before it changes anything when they are missing, when the containers belong to another
+checkout or when Docker points at another machine. It creates one administrator and one player with random
+names, drives both in a headless browser, prints one line per check and deletes both accounts at the end, also
+after Ctrl-C. An account that could not be deleted is an error. `SHOT=1` saves a picture of each step in
 `lab-captures/web-tour/`.
 
 | Check | Expected |

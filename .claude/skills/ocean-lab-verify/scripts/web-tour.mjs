@@ -23,6 +23,8 @@ const newDevice = async () => {
   page.on('pageerror', (e) => errors.push(e.message));
   return page;
 };
+// Playwright's time-out messages quote what was typed, and the reset link signs in.
+const safe = (text) => text.replaceAll(first, '<password>').replace(/token=[^\s"&]+/g, 'token=<token>');
 let step = 0;
 let current;
 async function check(what, page, body) {
@@ -198,7 +200,7 @@ try {
   if (errors.length) throw Error(`page errors: ${errors.join('; ')}`);
   console.log(`web tour: ${step} checks passed`);
 } catch (e) {
-  console.error(`FAIL ${current}: ${e instanceof Error ? e.message : e}`);
+  console.error(safe(`FAIL ${current}: ${e instanceof Error ? e.message : e}`));
   status = 1;
 } finally {
   await browser.close();
