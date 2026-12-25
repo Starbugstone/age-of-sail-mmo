@@ -74,13 +74,12 @@ describe('a damaged save', () => {
   it.each([
     ['the hunt', { kraken: { rests: { 1: 7.5 }, hunt: {} } }, { kraken: { rests: { 1: 7.5 } } }],
     ['the hunt', { kraken: { hunt: { ...hunt, window: 3 } } }, { kraken: {} }],
-    ['the hunt', { kraken: { rests: { 0: 'x' }, hunt } }, { kraken: { rests: {}, hunt } }],
+    ['when the Kraken returns', { kraken: { rests: { 0: 'x' }, hunt } }, { kraken: { rests: {}, hunt } }],
     [
       'standing',
       { standing: { sequence: 4, reputation: -30, appliedAtMs: 'x', paid: 1, recent: [] } },
       { standing: { sequence: 4, reputation: -30, appliedAtMs: 0, paid: 1, recent: [] } },
     ],
-    ['refits', { shipyard: [gun('gun-4-1'), { item: 'sweeps' }, gun('gun-4-2')] }, {}],
     ['cargo aboard', { hold: { wine: 3, ambrosia: 2 } }, { hold: { wine: 3 } }],
     [
       'news',
@@ -96,7 +95,26 @@ describe('a damaged save', () => {
       !('hunt' in ((kept as { kraken: object }).kraken ?? {}))
     )
       expect(readTrade(store)).not.toHaveProperty('kraken.hunt');
-    if (name === 'refits') expect(savedRefits(store)).toEqual(['gun-4-1', 'gun-4-2']);
+  });
+
+  it.each([
+    [
+      [{ item: 'gun-6-1' }, gun('gun-4-2'), gun('sweeps'), gun('gun-6-3')],
+      ['gun-4-1', 'sweeps', 'gun-6-2'],
+    ],
+    [
+      [gun('gun-4-1'), 7, gun('gun-6-3')],
+      ['gun-4-1', 'gun-6-2'],
+    ],
+    [
+      [gun('gun-4-1'), gun('gun-6-2'), { item: 'canvas' }],
+      ['gun-4-1', 'gun-6-2'],
+    ],
+  ])('loses only the damaged refit of %j', (shipyard, kept) => {
+    const { store, told } = mend(soloTradeKey, JSON.stringify({ ...trade, shipyard }));
+    expect(savedRefits(store)).toEqual(kept);
+    expect(told).toContain('refits');
+    expect(mendSaves(store).told).toBe('');
   });
 
   it('keeps the other officers, their wages and what they learnt', () => {

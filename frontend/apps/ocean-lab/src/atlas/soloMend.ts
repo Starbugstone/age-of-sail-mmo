@@ -49,6 +49,12 @@ export function mendSaves(store: SoloStore): { store: SoloStore; told: string } 
     together(store, (draft) => mended.forEach((value, key) => draft.setItem(key, value)));
     return { store, told: `${damage} The rest is as you left it. A copy of the damaged save stays in this browser.` };
   } catch {
+    if (torn)
+      try {
+        store.setItem(journalKey, journal!);
+      } catch {
+        /* It never moved. */
+      }
     mended.set(journalKey, '');
     return {
       store: pageOnly(store, mended),

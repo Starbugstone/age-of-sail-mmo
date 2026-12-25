@@ -29,7 +29,8 @@ type Save = { purse: number; hold: Record<string, number>; cost: { hold: Record<
 const saved = (store: SoloStore) => JSON.parse(store.getItem(soloTradeKey)!) as Save;
 
 function voyage(store: SoloStore, at: { x: number; z: number }, now = start, refits = guns) {
-  const world = { now, ashore: false };
+  /** `meanwhile` is another tab, right after this one has read the save. */
+  const world = { now, ashore: false, meanwhile: undefined as (() => void) | undefined };
   let ship: ShipMotionState = {
     pos: at,
     headingRad: 0,
@@ -46,7 +47,12 @@ function voyage(store: SoloStore, at: { x: number; z: number }, now = start, ref
   const sea = soloKraken({
     store,
     refits: () => refits,
-    motion: () => ship,
+    motion: () => {
+      const { meanwhile } = world;
+      world.meanwhile = undefined;
+      meanwhile?.();
+      return ship;
+    },
     report: (report, at, plan) => told.push({ report, at, plan }),
     stage,
     cargo,
@@ -357,6 +363,104 @@ describe('the Kraken of a solo voyage', () => {
     const back = voyage(store, first, v.world.now);
     expect(await back.engage()).toMatchObject({ hull: 100, strength: 182 });
     expect(back.say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('could not be read'));
+  });
+
+  /** A hunt in its second pass, saved with a broadside in the air. */
+  async function salvo() {
+    const v = voyage(store, first);
+    await v.engage();
+    while (v.battle()!.wave < 2 || !v.battle()?.canFire) v.tick(standOff);
+    v.order('fire');
+    return v;
+  }
+  it('takes up a saved fight only when every number in it can be read', async () => {
+    const v = await salvo();
+    const { SoloHunt } = await import('./hunt');
+    const taken = (change?: (battle: Record<string, unknown>) => void) => {
+      const saved = structuredClone(readKraken(store).hunt!);
+      change?.(saved.battle);
+      return SoloHunt.resume(store, saved, guns, v.ship());
+    };
+    expect(taken()).toBeDefined();
+    const missed: string[] = [];
+    const visit = (node: object, path: string[]) => {
+      for (const [key, value] of Object.entries(node) as [string, unknown][]) {
+        const at = [...path, key];
+        if (typeof value === 'object' && value) visit(value, at);
+        if (typeof value !== 'number') continue;
+        for (const bad of [null, 'x']) {
+          // Both are written as null until the first hit and the first blow.
+          if (bad === null && ['lastHit', 'lastBlow'].includes(key)) continue;
+          const change = (battle: Record<string, unknown>) => {
+            const parent = path.reduce((o, k) => o[k] as Record<string, unknown>, battle);
+            parent[key] = bad;
+          };
+          if (taken(change)) missed.push(at.join('.') + ' = ' + bad);
+        }
+      }
+    };
+    visit(readKraken(store).hunt!.battle, []);
+    expect(missed).toEqual([]);
+  });
+
+  it.each(['x', null])('pays nothing for a saved shot whose damage is %s', async (damage) => {
+    const v = await salvo();
+    const save = JSON.parse(store.getItem(soloTradeKey)!) as { kraken: { hunt: { battle: { _salvo: object[] } } } };
+    Object.assign(save.kraken.hunt.battle._salvo[1]!, { damage });
+    store.setItem(soloTradeKey, JSON.stringify(save));
+    const back = voyage(store, v.ship().pos, v.world.now);
+    await back.engage();
+    back.run(10, standOff);
+    expect(saved(store).purse).toBe(5000);
+    expect(back.battle()).toMatchObject({ strength: 182, result: '' });
+  });
+
+  it('loads a pair of guns that was fitted since the hunt was saved', async () => {
+    const v = voyage(store, first, start, guns.slice(0, 1));
+    await v.engage();
+    const back = voyage(store, v.ship().pos, v.world.now);
+    await back.engage();
+    while (!back.battle()?.canFire) back.tick(standOff);
+    expect(back.order('fire').salvo).toHaveLength(3);
+  });
+
+  it('does not bring back a hunt that another tab was paid for in the same moment', async () => {
+    const other = voyage(store, { x: first.x + 1500, z: first.z });
+    // Close enough to fetch the rules.
+    for (let i = 0; i < 5; i++) {
+      other.run(1.1);
+      await new Promise((done) => setTimeout(done));
+    }
+    const v = voyage(store, first);
+    await v.engage();
+    other.world.now = v.world.now;
+    other.world.meanwhile = () => void win(v);
+    other.run(1.1, () => ({ pos: { x: first.x, z: first.z } }));
+    expect(other.world.meanwhile, 'the other tab won in between').toBeUndefined();
+    expect(saved(store).purse).toBe(17000);
+    expect(readKraken(store).hunt).toBeUndefined();
+    expect(other.sea.fighting).toBe(false);
+  });
+
+  it('may be taken back until the window ends, though none begins in the last 20 seconds', async () => {
+    const one = voyage(store, first, first.endsMs - 60_000);
+    await one.engage();
+    const two = voyage(store, first, one.world.now);
+    await two.engage();
+    one.run(30, standOff);
+    expect(one.sea.fighting).toBe(false);
+    one.world.now = first.endsMs - 10_000;
+    one.sea.shown(one.world.now);
+    one.run(1.1, standOff);
+    expect(one.sea.fighting).toBe(true);
+
+    store = laden();
+    const late = voyage(store, first, first.endsMs - 15_000);
+    for (let i = 0; i < 5; i++) {
+      late.run(1.1);
+      await new Promise((done) => setTimeout(done));
+    }
+    expect(late.sea.fighting).toBe(false);
   });
 
   it('pays a prize that waited for room, also after the clock was set back', async () => {

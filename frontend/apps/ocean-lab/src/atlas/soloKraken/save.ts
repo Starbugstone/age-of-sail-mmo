@@ -51,9 +51,11 @@ export function ammunition(store: SoloStore) {
   const { hold } = glance(store);
   return Math.min(hold.powder ?? 0, hold.shot ?? 0);
 }
-/** Puts this tab at the helm of the hunt: a new one, or one that another tab or an earlier page began. */
-export function takeHunt(store: SoloStore, hunt: SavedHunt) {
+/** Puts this tab at the helm of the hunt: a new one, or one that another tab or an earlier page began.
+ * Throws when the hunt or the rests are no longer as this tab saw them, because another tab may just have been paid. */
+export function takeHunt(store: SoloStore, hunt: SavedHunt, seen: KrakenSave) {
   const save = open(store);
+  if (JSON.stringify(save.kraken ?? {}) !== JSON.stringify(seen)) throw Error('Another tab has moved the hunt on.');
   writeTrade(store, { ...save, kraken: { ...save.kraken, hunt } } as Voyage);
 }
 /** The fight as it stands, with the sets that a broadside just opened. False when it is no longer this tab's. */

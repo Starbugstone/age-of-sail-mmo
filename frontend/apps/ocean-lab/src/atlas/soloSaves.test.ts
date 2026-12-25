@@ -31,7 +31,8 @@ function storage(items: Record<string, string>) {
     room: Infinity,
     /** Characters it holds in all. */
     quota: Infinity,
-    /** Runs once, after the next write: another tab, in the middle of this one's deed. */
+    /** Runs once, after this many more writes: another tab, in the middle of this one's deed. */
+    after: 1,
     meanwhile: undefined as (() => void) | undefined,
     shots,
     getItem: (key: string) => kept.get(key) ?? null,
@@ -41,9 +42,10 @@ function storage(items: Record<string, string>) {
       if (disk.room-- <= 0 || size > disk.quota) throw new DOMException('Full', 'QuotaExceededError');
       kept.set(key, value);
       shots.push(Object.fromEntries(kept));
+      if (!disk.meanwhile || --disk.after) return;
       const { meanwhile } = disk;
       disk.meanwhile = undefined;
-      meanwhile?.();
+      meanwhile();
     },
     items: () => Object.fromEntries(kept),
   };
@@ -265,9 +267,14 @@ it('saves the place and later deeds while storage is too full to finish a journa
   expect([back.purse, back.hold['fresh-fish'], back.counters.fishUnits]).toEqual([4000, 7, 7]);
 });
 
-it('does not write an older deed over a newer one that another tab saved meanwhile', () => {
+it.each([
+  ['its journal', 1],
+  ['the first of its records', 2],
+  ['the second', 3],
+])('writes nothing older over what another tab saved after %s', (_, after) => {
   const { disk, store } = open(saves(5000, {}, crew('fisher')));
   const other = browserStore();
+  disk.after = after;
   disk.meanwhile = () => landFish(other, 2);
   landFish(store, 7);
   const { hold, counters } = progress(browserStore());
@@ -335,4 +342,21 @@ it('shows a deed of another tab whose journal is not finished', () => {
   expect(company.value).toEqual(readSoloCompany(store));
   expect(company.value.owed).toBeGreaterThan(before);
   scope.stop();
+});
+
+it('puts a broken journal back when there is no room for the rest of the repair', () => {
+  const items = {
+    [soloTradeKey]: JSON.stringify({ purse: 5000, hold: { wine: -1 }, markets: {} }),
+    [journal]: '{"a":',
+  };
+  const { disk, store } = open(items);
+  // Its copy and its removal fit, and then nothing until it goes back.
+  let writes = 0;
+  const write = disk.setItem;
+  disk.setItem = (key, value) => {
+    if (++writes === 3) throw new DOMException('Full', 'QuotaExceededError');
+    write(key, value);
+  };
+  expect(mendSaves(store).told).toContain('stays as it was');
+  expect(disk.items()).toMatchObject(items);
 });

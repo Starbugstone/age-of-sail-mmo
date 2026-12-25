@@ -22,7 +22,7 @@ export const prices = {
 } as Record<Refit, number>;
 const available = [...fittings, ...pairs.map((p) => p.id)];
 export type Shipyard = { purse: number; cargoKg: number; refits: Refit[]; condition?: HullCondition };
-type Receipt = { commandId: string; port: string; item: Refit; total: number };
+export type Receipt = { commandId: string; port: string; item: Refit; total: number };
 export type RefitOrder = ReturnType<typeof refitOrder>;
 
 export function refitOrder(commandId: string, epoch: number, item: Refit) {

@@ -4,11 +4,11 @@ import { VOYAGE_SCALE } from '@aos/sailing-model';
 import tuning from '@shared/data/pve/kraken.json';
 import rules from '@shared/data/pve/kraken-online.json';
 import { pairs } from '../armament';
-import { Battle, type Hunt } from '../kraken/battle';
+import { Battle, readable, type Hunt } from '../kraken/battle';
 import { breachDraw } from '../kraken/schedule';
 import { OrderRefused } from '../marketRequest';
 import type { SoloStore } from '../soloStore';
-import { ammunition, keepHunt, settleHunt, takeHunt, type SavedHunt } from './save';
+import { ammunition, keepHunt, settleHunt, takeHunt, type KrakenSave, type SavedHunt } from './save';
 
 const { choreography } = tuning;
 /** The pilot's guess ahead: the helm warns of a blow at most this long before it lands. */
@@ -60,10 +60,9 @@ export class SoloHunt {
   /** Undefined when the saved hunt cannot be read. */
   static resume(store: SoloStore, saved: SavedHunt, refits: readonly string[], ship: ShipMotionState) {
     try {
+      if (!readable(saved.battle)) return undefined;
       const hunt = new SoloHunt(store, saved, refits, ship, true);
       const { hull, strength } = hunt.battle.snapshot();
-      // One step of a copy: a record that would fail in the middle of the fight fails here.
-      Battle.resume(structuredClone(saved.battle), ship, hunt.rules).step(ship, ship);
       const sound = (value: number, most: number) => value > 0 && value <= most;
       if (sound(hull, tuning.ship.hull) && sound(strength, tuning.strength) && hunt.battle.time >= 0) return hunt;
     } catch {
@@ -71,10 +70,10 @@ export class SoloHunt {
     }
   }
 
-  /** Before the first step. Throws when the save cannot be written. */
-  take() {
+  /** Before the first step. Throws when the save cannot be written, or is no longer what the tab went by. */
+  take(seen: KrakenSave) {
     this.saved = { ...this.saved, helm: crypto.getRandomValues(new Uint32Array(1))[0]! };
-    takeHunt(this.store, this.state());
+    takeHunt(this.store, this.state(), seen);
   }
 
   get id() {

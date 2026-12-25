@@ -1,9 +1,9 @@
 import { startingPurseMinor } from '@shared/data/economy/coastal-markets.json';
 import { haunts } from '@shared/data/pve/kraken-online.json';
-import { fittingProblem } from './armament';
+import { fittingProblem, gunPairs, pairs } from './armament';
 import { mendStanding } from './factions';
 import { goodsById, type Saved } from './markets';
-import { receipt } from './shipyard';
+import { receipt, type Receipt, type Refit } from './shipyard';
 import { amount, finite, parse, record, sift, text, type Found } from './soloRead';
 import type { SoloStore } from './soloStore';
 
@@ -37,7 +37,7 @@ export function inspect(saved: string | null): Found<Saved> {
   const whole = parse(saved);
   if (!whole) return { save: fresh, lost: whole === null ? [] : ['everything'] };
 
-  const { save, lost, one, rows, list } = sift({ hold: null, markets: null, ...whole });
+  const { save, lost, one, rows } = sift({ hold: null, markets: null, ...whole });
   const goods = (value: unknown, id: string) => known(id) && amount(value);
   const cost = (value: unknown, id: string) => known(id) && (value === null || (finite(value) && value >= 0));
   // No purse is no silver: a new one would pay whoever damages the save.
@@ -57,16 +57,22 @@ export function inspect(saved: string | null): Found<Saved> {
     save.cost = costs.save;
     for (const name of costs.lost) lost.add(name);
   }
-  const fitted: string[] = [];
-  list(
-    'shipyard',
-    (row) => {
-      const fits = receipt(row) && !fitted.includes(row.item) && !fittingProblem(fitted, 0, row.item);
-      if (fits) fitted.push(row.item);
-      return fits;
-    },
-    'refits',
-  );
+  if ('shipyard' in save) {
+    const all: unknown[] = Array.isArray(save.shipyard) ? save.shipyard : [null];
+    const seen = new Set<Refit>();
+    const kept: Receipt[] = [];
+    for (const row of all) {
+      if (!receipt(row) || seen.has(row.item)) continue;
+      seen.add(row.item);
+      const fitted = kept.map((r) => r.item);
+      // Pairs stand at stations 1, 2, 3 and so on. When one is lost, those behind it move up.
+      const pair = pairs.find((p) => p.id === row.item);
+      const item = pair ? pairs.find((p) => p.gun === pair.gun && p.station === gunPairs(fitted) + 1)?.id : row.item;
+      if (item && !fittingProblem(fitted, 0, item)) kept.push(item === row.item ? row : { ...row, item });
+    }
+    if (kept.length < all.length || kept.some((row, i) => row !== all[i])) lost.add('refits');
+    save.shipyard = kept;
+  }
   if ('standing' in save) {
     const standing = mendStanding(save.standing);
     if (standing.lost) lost.add('standing');
@@ -86,7 +92,7 @@ export function inspect(saved: string | null): Found<Saved> {
   }
   if ('kraken' in save) {
     const kraken = sift(record(save.kraken) ? { ...save.kraken } : { hunt: null });
-    kraken.rows('rests', finite, 'the hunt');
+    kraken.rows('rests', finite, 'when the Kraken returns');
     kraken.one('hunt', hunt, 'the hunt');
     save.kraken = kraken.save;
     for (const name of kraken.lost) lost.add(name);

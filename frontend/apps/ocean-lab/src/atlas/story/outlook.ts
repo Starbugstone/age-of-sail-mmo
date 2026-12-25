@@ -99,7 +99,11 @@ export function undecided(id: string, state: StoryState, now: number): string {
       ? `They stay here for ${span(open.until - now)}, unless you sail far away. After that they are gone. It costs you nothing.`
       : `They stay at this quay for ${span(open.until - now)}, unless you dock at another town. After that they are gone. It costs you nothing.`;
   const thread = state.threads.find((t) => t.id === id);
-  if (thread?.until) return `They wait here for ${span(thread.until - now)}. ${lateness(promised(state, id)!)}`;
+  if (thread?.until) {
+    // A repaired save may no longer know which choice made the promise.
+    const then = promised(state, id);
+    return `They wait here for ${span(thread.until - now)}. ${then ? lateness(then) : ''}`;
+  }
   if (state.threads.some((t) => t.missed === id)) return 'This waits for you at every quay.';
   const arc = arcs.find((a) => a.start === id);
   return arc
