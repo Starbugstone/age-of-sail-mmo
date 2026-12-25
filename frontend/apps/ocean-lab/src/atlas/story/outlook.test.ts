@@ -131,6 +131,7 @@ describe('what a page says after a choice', () => {
       expect(said('land', now, 'land'), when).toBe('');
     }
     expect(said('land', state), 'made in another tab').toContain('You already chose this.');
+    expect(said('surgeon', state, 'surgeon'), 'asked here, but another tab chose first').toContain(label);
     expect(said('surgeon', emptyStory())).toBe('');
   });
   it('lists each change and where to see it', () => {

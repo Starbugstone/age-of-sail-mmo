@@ -285,6 +285,7 @@ final class StoryTest extends WebCase
             self::assertSame('invalid_order', $this->errorCode());
         }
         $this->postJson(self::CHOICE, ['commandId' => 'story-command-0006', 'epoch' => 9, 'encounter' => 'lamps-4', 'choice' => 'court']);
+        self::assertResponseStatusCodeSame(409);
         self::assertSame('not_joined', $this->errorCode());
 
         // The ship came back under a new epoch. A repeated order still hears what came of it, and one that never

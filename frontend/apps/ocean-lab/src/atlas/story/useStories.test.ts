@@ -255,6 +255,7 @@ describe('useStories', () => {
 
     fetched.mockRejectedValueOnce(new Error('offline'));
     await expect(book.choose('swimmer', 'haul')).rejects.toThrow();
+    expect(book.version(), 'it may be settled, so the log asks for the stories again').toBe(-1);
     fetched.mockResolvedValueOnce(
       Response.json({
         receipt: { encounter: 'swimmer', choice: 'haul', end: 0, silverMinor: -50, change: 1, 'good:grain': -2 },
@@ -267,6 +268,7 @@ describe('useStories', () => {
     );
     expect(first!.commandId).toBe(second!.commandId);
     expect(book.state.value!.done).toHaveLength(1);
+    expect(book.version()).toBe(2);
     passNews({ story: { version: 9, base: 8, done: [], finds: {} } });
     expect(refetch).toHaveBeenCalledTimes(1);
     expect(book.version()).toBe(-1);

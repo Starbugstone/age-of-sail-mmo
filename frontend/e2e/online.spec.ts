@@ -339,7 +339,7 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   // The choice never reaches the server, and the outage outlasts the lease. The mooring ends with it, so the
   // captain docks again and asks anew. Then the answer is lost, and the same choice brings the first receipt.
   const CHOICE = '**/api/v1/captain/story/choice';
-  allowed.push('/api/v1/captain/story/choice', '/api/v1/movement/sync');
+  allowed.push('/api/v1/captain/story/choice', '/api/v1/captain/log', '/api/v1/movement/sync');
   const id = await story.locator('.choice:enabled').first().getAttribute('data-choice');
   const mine = story.locator(`.choice[data-choice="${id}"]`);
   const other = story.locator(`.choice:not([data-choice="${id}"])`).first();

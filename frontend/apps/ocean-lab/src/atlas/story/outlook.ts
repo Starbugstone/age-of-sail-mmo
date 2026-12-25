@@ -125,7 +125,7 @@ export function undecided(id: string, state: StoryState, now: number): string {
 export function decided(id: string, choice: Choice, state: StoryState, asked?: string): string {
   const made = state.done.find((d) => d[0] === id)?.[1] ?? asked;
   const taken = made !== undefined && encounterById.get(id)?.choices.find((c) => c.id === made);
-  if (!taken || asked === choice.id) return '';
+  if (!taken || (asked === choice.id && made === asked)) return '';
   return made === choice.id
     ? 'You already chose this. Your log tells what came of it.'
     : `You already chose “${taken.label}”.`;

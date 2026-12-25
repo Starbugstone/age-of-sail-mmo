@@ -100,7 +100,7 @@ A choice is one transaction. It locks fleet standing first when the choice can m
 - A refusal or a lost connection changes nothing. The page keeps its order number until it has an answer.
 - Two tabs that choose at once queue on the captain row. The second finds the encounter gone.
 - A hold that could not take the largest possible end refuses the choice before the draw, so a refusal never tells the end.
-- A lost answer shows as a version gap. The page reads log and stories again.
+- A lost answer shows as a version gap. The page reads log and stories again. After a choice without an answer it does so every 20 seconds until it is told.
 - The migration adds one table. The previous release runs on it, but its ledger audit does not know `story` receipts and would report them. `down()` drops choices, sights and ornaments. Silver, goods and standing stay, with their receipts. After a later `up()` a captain starts the stories again, and the audit reports a story that pays a second time.
 
 ## On the ship

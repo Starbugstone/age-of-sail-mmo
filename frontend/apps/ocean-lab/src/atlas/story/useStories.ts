@@ -211,6 +211,8 @@ export function useStories(o: {
         // It never arrived before the ship came back under a new epoch: nothing was taken, so it goes out anew.
         if (e.refusal.code === 'superseded' && sent.epoch !== epoch()) return choose(encounter, choice);
       }
+      // The server may have settled it all the same, so the log reads the stories again until it is told.
+      else stale = true;
       throw e;
     }
   }
