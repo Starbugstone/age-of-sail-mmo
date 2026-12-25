@@ -58,7 +58,6 @@ final class ShipContact
                     return $path;
                 }
             }
-            // Avoid first-class callable $other->evaluate(...) on PHP 8.3: php/php-src#26124.
             $other = static fn (int $t): Pose => $other->evaluate($t);
         }
         $radius = ($hull->capsuleLengthM + $target->capsuleLengthM) / 2;

@@ -116,13 +116,7 @@ jobs:
       - run: bin/console cache:warmup && vendor/bin/phpstan analyse --no-progress --memory-limit=1G
       - run: bin/console lint:container && bin/console lint:yaml config && bin/console lint:twig templates
       - name: Migrations apply, roll back and apply again
-        env:
-          APP_ENV: test
-        run: |
-          bin/console doctrine:migrations:migrate --no-interaction
-          bin/console doctrine:migrations:migrate first --no-interaction
-          bin/console doctrine:migrations:migrate --no-interaction
-          bin/console doctrine:schema:validate
+        run: tests/migrations.sh
       # Four workers, each with its own database (aos_test1 to aos_test4).
       - run: tests/parallel.sh
 
