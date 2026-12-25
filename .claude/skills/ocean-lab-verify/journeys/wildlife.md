@@ -337,7 +337,7 @@ always gives the same. Open each with
 | --- | --- |
 | `2026-07-01T13:00:00Z`, 6 kn | `wreckage` at (−188445, 788250), 300 m ahead; `mist` 0, `sparkle` 0 |
 | `2026-07-01T22:30:00Z`, 6 kn, with `&speedKn=6&sails=full` | `sparkle` 1; other wreckage at (−189285, 788010) |
-| `2026-07-01T05:15:00Z`, 6 kn | `mist` 1 |
+| `2026-07-01T05:15:00Z`, 6 kn | `mist` 1. To see it, open the same shot with `heading=80&zoom=0.3&quality=medium&hud=0`: a pale bank lies on the water to the right of the ship, 700 m off |
 | `2026-07-01T05:15:00Z`, 20 kn | `mist` 0: the wind clears it |
 
 `$S/unit.sh seaFinds` covers the rules.
