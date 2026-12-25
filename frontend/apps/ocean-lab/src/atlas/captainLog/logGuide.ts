@@ -187,8 +187,12 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings, plan?: Cargo
         const buyer = planned(plan);
         if (!buyer) return { text: 'Cargo aboard. The market book shows who pays best for it.' };
         const range = distance(buyer.at, ship.pos);
-        if (range < 500) return { text: 'Sell the ' + buyer.good + ' here, in the market.' };
-        return { text: 'Sell the ' + buyer.good + ' at ' + buyer.name + '.', place: { ...buyer, range } };
+        if (distance(buyer.quay, ship.pos) < QUAY_RANGE_M)
+          return { text: 'Sell the ' + buyer.good + ' here, in the market.' };
+        return {
+          text: 'Sell the ' + buyer.good + ' at ' + buyer.name + '.',
+          place: { name: buyer.name, at: buyer.at, range },
+        };
       }
       return {
         text: 'Buy a cargo at ' + town.name + '. The market names the best buyer for each good.',

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { vectorToHeading } from '@aos/contracts';
+import { vectorToHeading, type Vec2 } from '@aos/contracts';
 import { courseMarks } from '../worldWaypoint';
-import { activeLeg, isChosen, nextLeg, plotCourse, remainingStops, sameStops } from './course';
+import { activeLeg, editedPicks, isChosen, nextLeg, plotCourse, remainingStops, sameStops } from './course';
 
 const ship = { x: 1200, z: -800 };
 
@@ -91,5 +91,29 @@ describe('in-world course arrows', () => {
 
   it('draw nothing when the ship is already at the mark', () => {
     expect(courseMarks(ship, { x: ship.x + 10, z: ship.z }, 1.8, water).marks).toEqual([]);
+  });
+});
+
+describe('the marks of an edited course', () => {
+  const [a, b, c, bend, moved] = [10, 20, 30, 15, 12].map((x) => ({ x: x * 100, z: 0 })) as [
+    Vec2,
+    Vec2,
+    Vec2,
+    Vec2,
+    Vec2,
+  ];
+  it('stay in the order she sails them when one is dragged', () => {
+    expect(editedPicks([a, b], [moved, b], 0, true, [a, b])).toEqual([moved, b]);
+    expect(editedPicks([a, b, c], [a, moved, c], 1, true, [a, b, c])).toEqual([a, moved, c]);
+  });
+  it('gain a bend of the pilot’s that the captain moves, and leave the others out', () => {
+    expect(editedPicks([a, bend, b], [a, moved, b], 1, true, [a, b])).toEqual([a, moved, b]);
+    expect(editedPicks([a, bend, b], [moved, bend, b], 0, true, [a, b])).toEqual([moved, b]);
+  });
+  it('lose a mark that is taken out, and only that one', () => {
+    expect(editedPicks([a, b, a, c], [b, a, c], 0, false, [a, b, a, c])).toEqual([b, a, c]);
+  });
+  it('keep the end of a course read back from the server', () => {
+    expect(editedPicks([a, bend, b], [moved, bend, b], 0, true, [])).toEqual([moved, b]);
   });
 });

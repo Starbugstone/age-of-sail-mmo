@@ -90,7 +90,19 @@ test.describe('first cargo', () => {
       .click();
     // The course casts her off. The pilot cannot turn her against the quay, so she is rowed clear first.
     const bound = page.getByTestId('bound-for');
-    await expect(page.getByTestId('pilot-says')).toContainText(/shore/, { timeout: 60_000 });
+    const says = page.getByTestId('pilot-says');
+    await expect(says).toContainText(/shore/, { timeout: 60_000 });
+    // One press stops the oars and leaves her course. With the trim handed back she is rowed clear again.
+    const oars = page.getByRole('button', { name: 'Oars', exact: true });
+    await expect(oars).toHaveAttribute('aria-pressed', 'true', { timeout: 60_000 });
+    await press('Oars');
+    await expect(oars).toHaveAttribute('aria-pressed', 'false');
+    await expect(bound).toContainText('Bound for Chioggia');
+    await page.waitForTimeout(4000);
+    await expect(oars).toHaveAttribute('aria-pressed', 'false');
+    expect((await inspect()).legs.length).toBeGreaterThan(0);
+    await page.locator('button', { hasText: 'Auto sails' }).dispatchEvent('click');
+    await expect(says).toContainText(/shore/, { timeout: 60_000 });
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
     await expect.poll(() => metresOff(quay), { timeout: 120_000 }).toBeGreaterThan(60);
     expect((await inspect()).legs.length).toBeGreaterThan(0);

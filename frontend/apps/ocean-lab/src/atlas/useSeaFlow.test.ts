@@ -1,8 +1,10 @@
-import { computed, nextTick, ref, shallowRef } from 'vue';
+import { computed, effectScope, nextTick, ref, shallowRef } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { editedPicks } from './course';
+import { forgetCourse } from './courseMemory';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
-import { memoryStore } from './soloStore';
+import { memoryStore, type SoloStore } from './soloStore';
 import { useSeaFlow } from './useSeaFlow';
 
 const bank = { id: 'b', name: 'Bank', method: 'anchor' } as unknown as Reading['activeGround'];
@@ -121,48 +123,104 @@ describe('carrying on from one tap', () => {
     expect(kinds()).toEqual([]);
   });
 
+  /** A new page: the last one no longer writes to the store. */
+  let page = effectScope();
+  const load = (store: SoloStore) => {
+    page.stop();
+    page = effectScope();
+    flow = page.run(() =>
+      useSeaFlow({ ship, docked: computed(() => docked.value), docking, onChart, game: () => game, dock, store }),
+    )!;
+  };
+  const saved = 'maestrale.mediterranean.solo.course.v1';
+
   it('offers the course again after a reload, and forgets it once it has ended', async () => {
     const store = memoryStore();
-    const load = () =>
-      (flow = useSeaFlow({
-        ship,
-        docked: computed(() => docked.value),
-        docking,
-        onChart,
-        game: () => game,
-        dock,
-        store,
-      }));
-    load();
+    load(store);
     await report({ range: 4000 });
     expect(kinds()).toEqual([]);
     await report({ range: 4000, target: far[0], legs: far, picks: far });
-    load();
+    load(store);
     await report({ range: 4000 });
     expect(kinds()).toEqual(['course']);
     await flow.resume();
     expect(game.plot).toHaveBeenLastCalledWith(far[0], false);
     await report({ range: 4000, target: far[0], legs: far, picks: far });
     await report({ range: 4000, message: 'At destination' });
-    load();
+    load(store);
     await report({ range: 4000 });
     expect(kinds()).toEqual([]);
   });
 
-  it('starts without a course when the saved one cannot be read', async () => {
+  it('sails a dragged mark in its place after a reload', async () => {
+    const [a, b, c] = [
+      { x: 0, z: 4000 },
+      { x: 0, z: 9000 },
+      { x: 500, z: 4500 },
+    ] as const;
     const store = memoryStore();
-    store.setItem('maestrale.mediterranean.solo.course.v1', '{"name":');
-    flow = useSeaFlow({
-      ship,
-      docked: computed(() => false),
-      docking,
-      onChart,
-      game: () => game,
-      dock,
-      store,
-    });
+    load(store);
+    const picks = editedPicks([a, b], [c, b], 0, true, [a, b]);
+    await report({ range: 4000, target: c, legs: [c, b], picks });
+    load(store);
+    await report({ range: 4000 });
+    await flow.resume();
+    expect(game.plot.mock.calls).toEqual([
+      [c, false],
+      [b, true],
+    ]);
+  });
+
+  it('offers the course only where the ship left it', async () => {
+    const store = memoryStore();
+    const course = { range: 4000, target: far[0], legs: far, picks: far };
+    load(store);
+    await report(course);
+    for (let z = 100; z <= 2000; z += 100) await report({ ...course, pos: { x: 0, z } });
+    load(store);
+    await report({ range: 4000, pos: { x: 0, z: 2000 } });
+    expect(kinds()).toEqual(['course']);
+    load(store);
+    await report({ range: 4000, pos: { x: 60_000, z: 0 } });
+    expect(kinds()).toEqual([]);
+    load(store);
+    await report({ range: 4000, pos: { x: 0, z: 2000 } });
+    expect(kinds()).toEqual([]);
+  });
+
+  it('forgets the course when another voyage begins', async () => {
+    const store = memoryStore();
+    load(store);
+    await report({ range: 4000, target: far[0], legs: far, picks: far });
+    forgetCourse(store);
+    load(store);
     await report({ range: 4000 });
     expect(kinds()).toEqual([]);
+  });
+
+  it('starts without a course when any field of the saved one is wrong', async () => {
+    const good = { name: 'Chioggia', stops: far, at: { x: 0, z: 0 } };
+    const store = memoryStore();
+    const offered = async (save: string) => {
+      store.setItem(saved, save);
+      load(store);
+      await report({ range: 4000 });
+      return kinds();
+    };
+    expect(await offered(JSON.stringify(good))).toEqual(['course']);
+    for (const wrong of [
+      ...['', 5, null, undefined, {}].map((name) => ({ ...good, name })),
+      ...[null, 5, 'x', {}, [], [null], [far[0], null], [{ x: 1 }], [{ x: '1', z: 2 }], [[1, 2]]].map((stops) => ({
+        ...good,
+        stops,
+      })),
+      ...[undefined, null, 5, {}, { x: 0 }, { x: null, z: 0 }].map((at) => ({ ...good, at })),
+      null,
+      [],
+      'x',
+    ])
+      expect(await offered(JSON.stringify(wrong)), JSON.stringify(wrong)).toEqual([]);
+    expect(await offered('{"name":')).toEqual([]);
   });
 
   it('remembers a course replaced by a stray tap, for a while', async () => {

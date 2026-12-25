@@ -10,6 +10,8 @@ export interface Announcement {
   detail: string;
   /** Of a town in trouble. */
   stage?: Stage;
+  /** Called when it comes up where the captain can read it. */
+  seen?: () => void;
 }
 
 /** A town is announced on entering its waters, then again only after the ship has really left them. */
@@ -40,26 +42,55 @@ export function createDiscoveries() {
   };
 }
 
-const TOLD_KEY = 'maestrale.crisis-told.v1';
-
-/** Whether a stage of a town crisis is news to this captain. Each is told once, also after a reload. */
-export function createCrisisNews(store: SoloStore) {
+/**
+ * Whether a stage of a town crisis is news to this captain (null: the solo voyage). Each is told
+ * once, also after a reload: the answer is what to call when the captain has seen it.
+ */
+export function createCrisisNews(store: SoloStore, captain: number | null) {
+  const key = 'maestrale.crisis-told.v1.' + (captain ?? 'solo');
   let told = '';
   try {
-    told = store.getItem(TOLD_KEY) ?? '';
+    told = store.getItem(key) ?? '';
   } catch {
     /* Blocked storage: told again after a reload. */
   }
-  return ({ id, stage }: Pick<CrisisPage, 'id' | 'stage'>): boolean => {
+  return ({ id, stage }: Pick<CrisisPage, 'id' | 'stage'>): (() => void) | undefined => {
     const news = id + '/' + stage;
-    if (news === told) return false;
-    told = news;
-    try {
-      store.setItem(TOLD_KEY, news);
-    } catch {
-      /* Private browsing. */
-    }
-    return true;
+    if (news === told) return undefined;
+    return () => {
+      told = news;
+      try {
+        store.setItem(key, news);
+      } catch {
+        /* Private browsing. */
+      }
+    };
+  };
+}
+
+const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200, crisis: 8000 };
+export const shownMs = (news: Announcement) => SHOWN_MS[news.kind];
+
+/** One ribbon at a time. A town in trouble is told once for each stage, so it waits while a window covers the sea. */
+export function createRibbons(show: (news: Announcement | undefined) => void, covered: () => boolean) {
+  const waiting: Announcement[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  function next() {
+    const at = waiting.findIndex((news) => news.kind !== 'crisis' || !covered());
+    const [news] = at < 0 ? [] : waiting.splice(at, 1);
+    show(news);
+    news?.seen?.();
+    timer = news || waiting.length ? setTimeout(next, news ? shownMs(news) : 1000) : undefined;
+  }
+  return {
+    announce(news: Announcement) {
+      const older = news.kind === 'crisis' ? waiting.findIndex((n) => n.kind === 'crisis') : -1;
+      if (older >= 0) waiting[older] = news;
+      // For the same reason it is never the one left out.
+      else if (waiting.length < 3 || news.kind === 'crisis') waiting.push(news);
+      if (!timer) next();
+    },
+    stop: () => clearTimeout(timer),
   };
 }
 

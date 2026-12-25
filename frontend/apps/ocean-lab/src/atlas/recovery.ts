@@ -1,4 +1,4 @@
-import { angleDelta, type ShipMotionState, type Vec2 } from '@aos/contracts';
+import { angleDelta, sweepsOrdered, type ShipMotionState, type Vec2 } from '@aos/contracts';
 import movement from '@shared/data/sailing/movement.json';
 import limits from '@shared/data/sailing/navigation.json';
 import { distance, inChart, type Coast } from './geography';
@@ -37,4 +37,12 @@ export function clearingOrder(ship: Pick<ShipMotionState, 'headingRad'>, heading
 /** Rowed far enough off the quay for the pilot to turn her. */
 export function roomToSail(world: Pick<Coast, 'signedDistance'>, start: Vec2, pos: Vec2) {
   return distance(start, pos) > 20 && world.signedDistance(pos.x, pos.z) < -48;
+}
+
+/**
+ * What the captain's own sail or oar order finds. While the crew rows her clear they are at the oars
+ * even as she turns on the spot, so one press of Row stops them. The course stays, under manual trim.
+ */
+export function handOrder(ship: Pick<ShipMotionState, 'rowing'>, clearing: boolean, onCourse: boolean) {
+  return { row: !clearing && !sweepsOrdered(ship.rowing), endsCourse: clearing && !onCourse };
 }

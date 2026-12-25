@@ -2,37 +2,27 @@
 /** News over the sea: one ribbon at a time, gone by itself, never in the way of a tap. */
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { UiIcon } from '@aos/ui';
-import type { Announcement } from './announcements';
+import { createRibbons, shownMs, type Announcement } from './announcements';
 import CrisisSign from './crisis/CrisisSign.vue';
 
-const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200, crisis: 8000 };
+const props = defineProps<{ covered: () => boolean }>();
 const marks = { port: 'anchor', discovery: 'laurel', silver: 'coins' } as const;
 const now = shallowRef<Announcement>();
 const turn = ref(0);
-const waiting: Announcement[] = [];
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-function next() {
-  now.value = waiting.shift();
-  if (!now.value) {
-    timer = undefined;
-    return;
-  }
-  turn.value++;
-  timer = setTimeout(next, SHOWN_MS[now.value.kind]);
-}
-function announce(news: Announcement) {
-  // A town in trouble is told once for each stage, so it is never the one left out.
-  if (waiting.length < 3 || news.kind === 'crisis') waiting.push(news);
-  if (!timer) next();
-}
+const { announce, stop } = createRibbons(
+  (news) => {
+    now.value = news;
+    turn.value++;
+  },
+  () => props.covered(),
+);
 defineExpose({ announce });
-onBeforeUnmount(() => clearTimeout(timer));
+onBeforeUnmount(stop);
 </script>
 
 <template>
   <div class="sea-banner" role="status" data-testid="sea-banner">
-    <div v-if="now" :key="turn" class="ribbon" :class="now.kind" :style="{ '--shown': SHOWN_MS[now.kind] + 'ms' }">
+    <div v-if="now" :key="turn" class="ribbon" :class="now.kind" :style="{ '--shown': shownMs(now) + 'ms' }">
       <CrisisSign v-if="now.stage" :stage="now.stage" class="trouble" />
       <UiIcon v-else-if="now.kind !== 'crisis'" :name="marks[now.kind]" />
       <p class="m-rule">

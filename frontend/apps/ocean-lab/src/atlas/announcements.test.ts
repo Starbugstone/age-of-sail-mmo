@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import atlas from '@shared/data/world/mediterranean/atlas.json';
-import { createCrisisNews, createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
+import {
+  createCrisisNews,
+  createDiscoveries,
+  createLandfall,
+  createRibbons,
+  portAnnouncement,
+  reckoning,
+} from './announcements';
 import { crewWatch } from './crewWatch';
 import { memoryStore } from './soloStore';
 import mottos from './townMottos.json';
@@ -42,12 +49,48 @@ describe('announcements', () => {
 
   it('tells each stage of a town crisis once, also after the page is loaded again', () => {
     const store = memoryStore();
-    const isNews = createCrisisNews(store);
-    expect(isNews({ id: 4, stage: 'warning' })).toBe(true);
-    expect(isNews({ id: 4, stage: 'warning' })).toBe(false);
-    const reloaded = createCrisisNews(store);
-    expect(reloaded({ id: 4, stage: 'warning' })).toBe(false);
-    expect(reloaded({ id: 4, stage: 'peak' })).toBe(true);
+    const isNews = createCrisisNews(store, null);
+    isNews({ id: 4, stage: 'warning' })!();
+    expect(isNews({ id: 4, stage: 'warning' })).toBeUndefined();
+    const reloaded = createCrisisNews(store, null);
+    expect(reloaded({ id: 4, stage: 'warning' })).toBeUndefined();
+    expect(reloaded({ id: 4, stage: 'peak' })).toBeDefined();
+  });
+
+  it('tells every captain of a browser of the same town', () => {
+    const store = memoryStore();
+    createCrisisNews(store, 7)({ id: 4, stage: 'warning' })!();
+    expect(createCrisisNews(store, 7)({ id: 4, stage: 'warning' })).toBeUndefined();
+    expect(createCrisisNews(store, 8)({ id: 4, stage: 'warning' })).toBeDefined();
+  });
+
+  it('keeps news of a town in trouble until the sea can be seen, and counts it as told only then', () => {
+    vi.useFakeTimers();
+    const store = memoryStore();
+    const shown: (string | undefined)[] = [];
+    let covered = true;
+    const ribbons = createRibbons(
+      (news) => shown.push(news?.title),
+      () => covered,
+    );
+    const crisis = () => ({
+      kind: 'crisis' as const,
+      title: 'Toulon',
+      detail: '',
+      seen: createCrisisNews(store, null)({ id: 4, stage: 'warning' })!,
+    });
+    ribbons.announce(crisis());
+    ribbons.announce(crisis());
+    ribbons.announce({ kind: 'silver', title: '+1 silver', detail: '' });
+    vi.advanceTimersByTime(60_000);
+    expect(shown.filter(Boolean)).toEqual(['+1 silver']);
+    expect(createCrisisNews(store, null)({ id: 4, stage: 'warning' })).toBeDefined();
+    covered = false;
+    vi.advanceTimersByTime(60_000);
+    expect(shown.filter(Boolean)).toEqual(['+1 silver', 'Toulon']);
+    expect(createCrisisNews(store, null)({ id: 4, stage: 'warning' })).toBeUndefined();
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 
   it('reckons a call in port with a sign and a word', () => {

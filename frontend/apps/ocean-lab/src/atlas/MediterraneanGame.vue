@@ -27,7 +27,7 @@ import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
 import { useFactionStanding } from './useFactionSignals';
 import FleetStanding from './FleetStanding.vue';
-import { usePurse } from './usePurse';
+import { carries, usePurse } from './usePurse';
 import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
@@ -328,7 +328,8 @@ const docked = shallowRef<Town | Outpost>(),
 const outpost = computed(() => (docked.value && 'crew' in docked.value ? docked.value : undefined));
 const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? docked.value : undefined));
 const provisions = ref(false);
-provide(cargoPlanKey, useCargoPlan(store, identity?.kind === 'captain' ? identity.captainId : null));
+const captainId = identity?.kind === 'captain' ? identity.captainId : null;
+provide(cargoPlanKey, useCargoPlan(store, captainId, purse.hold));
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -339,7 +340,7 @@ function dress(next: CaptainLook) {
 }
 const captainLog = useCaptainLog({
   online: services,
-  captain: identity?.kind === 'captain' ? identity.captainId : null,
+  captain: captainId,
   store,
   settings: capturing ? memoryStore() : browserStore(),
   ship,
@@ -571,13 +572,15 @@ const chosen = computed(() =>
 const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
-const crisisIsNews = createCrisisNews(store);
+const crisisIsNews = createCrisisNews(store, captainId);
+/** Under the chart or a window, news of a town in trouble waits. */
+const seaCovered = () => chart.value || !!document.querySelector('dialog[open]');
 /** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
 function announceTown(port: string, usual?: Announcement) {
   if (!banner.value) return;
   const page = crisisPage.value;
-  const troubled = page?.port === port && crisisTown.value && crisisIsNews(page);
-  const news = troubled ? crisisRibbon(page, crisisTown.value.name, !services) : usual;
+  const seen = page?.port === port && crisisTown.value && crisisIsNews(page);
+  const news = seen ? { ...crisisRibbon(page, crisisTown.value.name, !services), seen } : usual;
   if (news) banner.value.announce(news);
 }
 // Every captain who has made a first profit hears of a new stage once, wherever they sail, after the log's own slips.
@@ -947,6 +950,7 @@ onMounted(async () => {
         storyMark: () => (storyCall.value?.kind === 'sail' ? storyCall.value : undefined),
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
+        laden: () => carries(purse.hold.value),
         course: (legs, message, picks) => {
           // Solo physics and regular HUD reports pause under the atlas.
           if (ship.value) ship.value = { ...ship.value, legs, picks, target: legs[0] ?? null, message };
@@ -1633,7 +1637,7 @@ onBeforeUnmount(() => {
       @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="cargo"
     />
-    <SeaBanner v-if="ship?.ready && !hide" ref="banner" :class="{ ashore: !!ashore }" />
+    <SeaBanner v-if="ship?.ready && !hide" ref="banner" :covered="seaCovered" :class="{ ashore: !!ashore }" />
     <CaptainLog
       v-if="logOpen && ship"
       :log="logged"

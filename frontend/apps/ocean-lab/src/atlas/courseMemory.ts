@@ -1,5 +1,6 @@
 import type { Vec2 } from '@aos/contracts';
 import { boundFor, remainingM } from './bound';
+import { sameStops } from './course';
 import { distance } from './geography';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
@@ -11,6 +12,8 @@ export interface LostCourse {
 }
 
 type Course = Pick<LostCourse, 'name' | 'stops'>;
+/** `at`: where the ship was. The course belongs to that voyage alone. */
+type SavedCourse = Course & { at: Vec2 };
 
 const key = 'maestrale.mediterranean.solo.course.v1';
 const REMEMBER_MS = 45_000;
@@ -18,6 +21,31 @@ const REMEMBER_MS = 45_000;
 const REMEMBER_RELOAD_MS = 600_000;
 /** A mark a few ship's lengths off is quicker to tap again than to recall. */
 const WORTH_KEEPING_M = 1500;
+/** Her place is written again after this much way, and a course is hers within twice that. */
+const PLACE_M = 250;
+
+const text = (value: unknown): value is string => typeof value === 'string' && value !== '';
+function point(value: unknown): Vec2 | undefined {
+  const { x, z } = (value ?? {}) as Partial<Vec2>;
+  return Number.isFinite(x) && Number.isFinite(z) ? { x: x!, z: z! } : undefined;
+}
+/** The save, when every field of it can be sailed by. */
+function readCourse(saved: string): SavedCourse | undefined {
+  const { name, stops, at } = (JSON.parse(saved || 'null') ?? {}) as Record<keyof SavedCourse, unknown>;
+  const place = point(at);
+  const marks = Array.isArray(stops) ? stops.map(point) : [];
+  if (!text(name) || !place || !marks.length || !marks.every((p) => p !== undefined)) return undefined;
+  return { name, stops: marks, at: place };
+}
+
+/** Another voyage begins: the course of the last one is not hers. */
+export function forgetCourse(store: SoloStore) {
+  try {
+    store.setItem(key, '');
+  } catch {
+    /* Blocked storage holds no course. */
+  }
+}
 
 /**
  * A touch of the helm or a stray tap on the water ends a voyage that took a chart to plot. Keep it
@@ -28,37 +56,45 @@ const WORTH_KEEPING_M = 1500;
 export class CourseMemory {
   lost: LostCourse | undefined;
   private last: Course | undefined;
-  private saved: string | undefined;
+  /** What the store holds, once it has been read. */
+  private saved: SavedCourse | null | undefined;
 
   constructor(private readonly store?: SoloStore) {}
 
   observe(ship: Reading, onChart: boolean): void {
-    this.recall(ship.utcMs);
+    this.recall(ship);
     this.follow(ship, onChart);
-    this.keep();
+    this.keep(ship.pos);
   }
 
   /** The course the page was left on, once. */
-  private recall(utcMs: number): void {
+  private recall({ pos, utcMs }: Reading): void {
     if (!this.store || this.saved !== undefined) return;
-    this.saved = '';
+    this.saved = null;
     try {
-      this.saved = this.store.getItem(key) ?? '';
-      const course = JSON.parse(this.saved || 'null') as Course | null;
-      if (course?.name && course.stops.length) this.lost = { ...course, untilMs: utcMs + REMEMBER_RELOAD_MS };
+      const course = readCourse(this.store.getItem(key) ?? '');
+      if (!course || distance(course.at, pos) > 2 * PLACE_M) return forgetCourse(this.store);
+      this.saved = course;
+      this.lost = { name: course.name, stops: course.stops, untilMs: utcMs + REMEMBER_RELOAD_MS };
     } catch {
       /* Unreadable or blocked storage: she drifts as before. */
     }
   }
 
-  private keep(): void {
-    const { last, lost } = this;
-    const course = last ?? (lost && { name: lost.name, stops: lost.stops });
-    const text = course ? JSON.stringify(course) : '';
-    if (!this.store || text === this.saved) return;
-    this.saved = text;
+  private keep(pos: Vec2): void {
+    if (!this.store) return;
+    const { saved } = this;
+    const course = this.last ?? this.lost;
+    if (!course) {
+      if (saved) forgetCourse(this.store);
+      this.saved = null;
+      return;
+    }
+    const { name, stops } = course;
+    if (saved?.name === name && sameStops(saved.stops, stops) && distance(saved.at, pos) < PLACE_M) return;
+    this.saved = { name, stops, at: { x: pos.x, z: pos.z } };
     try {
-      this.store.setItem(key, text);
+      this.store.setItem(key, JSON.stringify(this.saved));
     } catch {
       /* Private browsing. */
     }

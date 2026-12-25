@@ -16,6 +16,7 @@ import { creatures, sketches } from './sketches';
 import { sketchOf } from './sketchOf';
 import { readSoloLog } from './soloLog';
 import { useCaptainLog } from './useCaptainLog';
+import { quayPoint } from '../tradeDesk';
 
 const venice = ports.find((p) => p.town.name === 'Venice')!;
 const noon = Date.parse('2026-06-21T12:00Z');
@@ -131,6 +132,16 @@ describe('the guide', () => {
     expect(step.place).toMatchObject({ name: 'Chioggia', at: chioggia.approach });
     const there = nextStep(profit, emptyLog(), { ...laden, pos: chioggia.approach }, plan);
     expect(there).toEqual({ text: 'Sell the salt here, in the market.' });
+    // "Here" is where the market itself opens: 475 m from the quay, not from the approach.
+    const { x, z } = quayPoint(chioggia);
+    const from = (m: number) => nextStep(profit, emptyLog(), { ...laden, pos: { x, z: z + m } }, plan).text;
+    const out = Math.sign(z - chioggia.approach.z) || 1;
+    expect([from(470 * out), from(480 * out), from(-470 * out), from(-480 * out)]).toEqual([
+      'Sell the salt here, in the market.',
+      'Sell the salt at Chioggia.',
+      'Sell the salt here, in the market.',
+      'Sell the salt at Chioggia.',
+    ]);
   });
   it('sets no course to the port the ship lies in', () => {
     const profit = goals.find((g) => g.id === 'first-profit')!;
