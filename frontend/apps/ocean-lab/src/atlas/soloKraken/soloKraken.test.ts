@@ -448,9 +448,9 @@ describe('the Kraken of a solo voyage', () => {
       tab.run(1.1);
       expect(tab.sea.fighting).toBe(true);
     }
-    expect(one.refitted).toHaveBeenLastCalledWith(guns);
     const { port, starboard } = readKraken(store).hunt!.battle.guns.reload;
     expect([port, starboard].map((side) => side.filter((until) => until > 0).length).sort()).toEqual([0, 3]);
+    expect(one.refitted).toHaveBeenLastCalledWith(guns);
   });
 
   it('fights with the guns aboard, whatever the saved fight says of them', async () => {
@@ -461,8 +461,8 @@ describe('the Kraken of a solo voyage', () => {
     store.setItem(soloTradeKey, JSON.stringify(save));
     const back = voyage(store, v.ship().pos, v.world.now);
     await back.engage();
-    while (!back.battle()?.canFire) back.tick(standOff);
-    expect(back.order('fire').salvo).toHaveLength(3);
+    back.run(0.3, standOff);
+    expect(back.battle()).toMatchObject({ id: first.startsMs, ready: 3 });
   });
 
   it('does not bring back a hunt that another tab was paid for in the same moment', async () => {

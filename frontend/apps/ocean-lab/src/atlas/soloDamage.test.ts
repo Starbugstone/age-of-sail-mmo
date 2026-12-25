@@ -164,12 +164,14 @@ describe('a saved hunt with one wrong value', () => {
         // A hunt that was refused gives way to a new one, which needs no minute.
         run(back, same ? 60 : 3, place);
         const won = back.reports.find(({ report }) => report?.battle?.result === 'victory')?.report?.battle;
-        if (readTrade(mended).purse !== 5000 && !(won && won.lastHitMs >= v.now() - 5000))
+        if (readTrade(mended).purse !== 5000 && !(won && won.lastHitMs >= v.now()))
           wrongs.push(what + ': won without a hit');
         if (back.said.length > 1) wrongs.push(what + ': said ' + back.said.length + ' times that it cannot be read');
         for (const { report, plan } of back.reports) {
+          const like = sound.report!;
           const bad =
-            endless(report) ?? endless(plan) ?? (report && !krakenReport(report) ? 'the helm refuses it' : '');
+            unsound(plan, sound.plan) ??
+            (report && (unsound(report.window, like.window) ?? unsound(report.battle, like.battle)));
           if (!bad) continue;
           wrongs.push(what + ': ' + bad);
           break;
@@ -256,7 +258,7 @@ describe('a saved story with one wrong value', () => {
           for (const thread of now.threads)
             if (/undefined|NaN/.test(whither(thread, noon) + undecided(thread.id, now, noon)))
               wrongs.push(what + ': has no words');
-          const bad = endless(now);
+          const bad = unsound(now, state);
           if (bad) wrongs.push(what + ': ' + bad);
         }
       } catch (e) {
