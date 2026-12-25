@@ -318,6 +318,8 @@ describe('wildlife system', () => {
     expect(grazing.every((g) => g.stride === 0)).toBe(true);
     expect(grazing.filter((g) => g.graze === 1).length).toBeGreaterThan(50);
     expect(Math.min(...grazing.map((g) => g.graze))).toBe(0);
+    // It follows the clock, not the time since the animal came into view.
+    expect(posesOf('graze', [10])[0]!.graze).toBe(0);
   });
 
   it('sets a shag upright on a rock with its wings out, and level on the water with them folded', () => {
