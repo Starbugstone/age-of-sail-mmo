@@ -6,13 +6,12 @@ Record new frame-time figures with the browser, GPU, resolution and preset, as t
 
 ## Harbour water, surf and horizon on 25 December 2026
 
-Production demo builds of `develop` at `150dcbdf` and of the branch at `f296542a`. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. Both builds are open in one browser and take turns of 2.3 seconds with the other frozen: 24 turns each for the two Medium rows by day, 14 for the others. No timer result was disjoint, and the load average was under 5 before and after every row. The change is the median of the differences between neighbouring turns, with the smallest and largest in brackets.
+Production demo builds of `develop` at `150dcbdf` and of the branch, at `f296542a` for the first table and at `241616e3` for the second. Headless Edge on the Windows workstation, i7-10750H, DPR 1, ANGLE Direct3D 11. Intel is the UHD 0x9BC4, RTX the GeForce RTX 2060. In the first table both builds are open in one browser and take turns of 2.3 seconds with the other frozen: 24 turns each for the two Medium rows by day, 14 for the others. No timer result was disjoint, and the load average was under 5 before and after every row, here and in the second table. The change is the median of the differences between neighbouring turns, with the smallest and largest in brackets.
 
 | GPU and preset | View | develop p50 / p95, ms | branch p50 / p95, ms | Change in p50, ms |
 | --- | --- | ---: | ---: | ---: |
 | Intel, Medium, 1920 × 1080 | Sail | 31.09 / 34.23 | 31.27 / 34.85 | +0.10 (−0.6 to +0.8, one turn +26.9) |
 | Intel, Medium, 1920 × 1080 | Venice | 28.90 / 31.80 | 28.45 / 31.27 | −0.44 (−1.8 to +0.7) |
-| Intel, Medium, 1920 × 1080 | Venice at night | 35.62 / 37.91 | 34.59 / 37.86 | −1.11 (−2.3 to +1.0) |
 | Intel, Low, 1280 × 720 | Sail | 11.41 / 13.86 | 11.19 / 13.72 | −0.26 (−1.0 to +0.6) |
 | Intel, Low, 1280 × 720 | Venice | 11.21 / 13.86 | 11.47 / 13.93 | +0.28 (−0.7 to +1.3, one turn −34.0) |
 | Intel, Low, 1280 × 720 | Venice at night | 13.11 / 15.33 | 13.11 / 15.56 | +0.01 (−1.1 to +1.0) |
@@ -20,13 +19,24 @@ Production demo builds of `develop` at `150dcbdf` and of the branch at `f296542a
 | RTX, High, 1920 × 1080 | Venice | 2.88 / 3.82 | 2.89 / 6.66 | +0.08 (−0.6 to +1.2) |
 | RTX, High, 1920 × 1080 | Venice at night | 3.19 / 6.47 | 3.23 / 5.80 | +0.06 (−0.6 to +0.3) |
 
+The median moves by less than 0.3 ms, or falls. The p95 of High in Venice went from 3.82 to 6.66 ms. That card changes its clock during a run, and the night row moves the other way, so this does not settle whether slow frames became more common.
+
+Medium at night and the surf in front of a headland were measured with eight pairs of fresh pages, four turns of 1.5 seconds each. The change is the median over the pairs.
+
+| GPU and preset | View | develop p50 / p95, ms | branch p50 / p95, ms | Change in p50, ms |
+| --- | --- | ---: | ---: | ---: |
+| Intel, Medium, 1920 × 1080 | Headland in surf | 35.63 / 42.28 | 35.86 / 45.20 | +0.20 (−0.21 to +1.20) |
+| Intel, Medium, 1920 × 1080 | Venice at night | 31.58 / 33.46 | 30.49 / 32.35 | −1.12 (−1.22 to −0.85) |
+
+An earlier night run had six builds in rotation on one set of pages. It read −1.11 ms with turns from −2.3 to +1.0, and a second copy of develop read +0.23 ms, so by itself it only showed no slowdown. With fresh pages all eight pairs agree. Low and High were not timed again after `f296542a`.
+
 Medium started 2.6 ms behind and gave three things up for this:
 
 - Painted houses on the water, about 2 ms. Only the lamps stayed.
 - The long ripple in the edges of the surf, 0.7 ms.
 - The search for breakers in sheltered water, and the strength of the long faces, which is now one number a frame.
 
-**Small terms, large steps.** On this Intel chip the cost of the water does not follow the count of its operations. Two additions cost 0.7 ms, and leaving out the film over wet sand makes the night 2 ms slower. To find such steps, one page can draw every frame with a variant of the shader picked at random, so that a disturbance falls on all of them alike. Use that to compare variants, never as the final figure: with three programs in one page, the night in Venice read 2.6 ms slower in seven loads out of seven, while a page with one program, as in the game, is 1.1 ms faster.
+**Small terms, large steps.** On this Intel chip the cost of the water does not follow the count of its operations. Two additions cost 0.7 ms, and leaving out the film over wet sand makes the night 2 ms slower. To find such steps, one page can draw every frame with a variant of the shader picked at random, so that a disturbance falls on all of them alike. Use that to compare variants, never as the final figure. With three variants in one page the night in Venice read 2.6 ms slower in seven loads out of seven, and with nine it read 1.05 ms faster. Why they differ is not known.
 
 ## The whole of 23 December 2026
 
