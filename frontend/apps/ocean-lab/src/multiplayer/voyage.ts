@@ -11,12 +11,16 @@ export function voyageStops(stops: readonly Vec2[]): Vec2[] {
   return stops.map(({ x, z }) => ({ x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 }));
 }
 
-/** Added to what a join reports, when the captain's last course is not the one it knows. */
+/** Said when a join shows that the server does not have the course this page gave last. */
 export const courseLost = 'Your last course did not reach the server.';
 
-/** Whether this voyage is `course`, of which she may have sailed a part. */
-export const tookCourse = (course: readonly Vec2[], { waypoints, currentIndex }: VoyageReport) =>
-  sameStops(course, waypoints) || sameStops(course, waypoints.slice(currentIndex));
+/** What is left of `course` after the marks that she has passed on this voyage. */
+export function unsailed(course: readonly Vec2[], { waypoints, currentIndex }: VoyageReport): readonly Vec2[] {
+  let passed = 0;
+  for (const mark of waypoints.slice(0, currentIndex))
+    if (passed < course.length && sameStops([course[passed]!], [mark])) passed += 1;
+  return course.slice(passed);
+}
 
 /** "2 h 05 min", "12 min", "under a minute". */
 export function sailingTime(seconds: number): string {

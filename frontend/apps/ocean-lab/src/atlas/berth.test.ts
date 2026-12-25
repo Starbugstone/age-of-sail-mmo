@@ -6,7 +6,7 @@ import { SESSION_ENDED, SIGNED_IN_AGAIN } from '../sessionEvents';
 
 const send = vi.fn<typeof fetch>();
 const refusal = (status: number, code: string) => Response.json({ error: { code, message: 'Not now.' } }, { status });
-const moored = () => Response.json({ port: 'gn-1', epoch: 5 });
+const moored = (epoch = 5) => Response.json({ port: 'gn-1', epoch });
 const paths = () => send.mock.calls.map(([url]) => url as string);
 const asked = vi.fn();
 const signInAgain = () => window.dispatchEvent(new Event(SIGNED_IN_AGAIN));
@@ -125,9 +125,34 @@ it('holds an order from the quay until the berth is renewed', async () => {
 });
 
 // An earlier try may have filled, so the words claim nothing about the order.
+it.each([true, false])('lets a waiting order go by the newest renewal (kept: %s)', async (kept) => {
+  let lease = 2;
+  send.mockRejectedValueOnce(new TypeError('offline'));
+  const first = renewBerth(
+    (ms) => dock('gn-1', 2, ms),
+    () => lease === 2,
+  );
+  const order = note(3).then(
+    () => true,
+    () => false,
+  );
+  await vi.advanceTimersByTimeAsync(500);
+  // She comes back under another lease while the first renewal pauses.
+  lease = 3;
+  send.mockResolvedValueOnce(kept ? moored(3) : refusal(409, 'out_of_range')).mockResolvedValue(moored(3));
+  const second = renewBerth(
+    (ms) => dock('gn-1', 3, ms),
+    () => true,
+  );
+  await vi.runAllTimersAsync();
+  expect(await Promise.all([first, second, order])).toEqual([kept, kept, kept]);
+  expect(helm.waited).toBe(true);
+  expect(paths().filter((path) => path.endsWith('market-notes'))).toHaveLength(kept ? 1 : 0);
+});
+
 it.each([
   ['the harbour refuses', () => refusal(409, 'out_of_range'), true],
-  ['she left before the harbour answered', moored, false],
+  ['she left before the harbour answered', () => moored(), false],
 ])('does not send the waiting order when %s', async (_, answer, stays) => {
   let there = true;
   send.mockImplementationOnce(async () => {

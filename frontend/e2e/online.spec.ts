@@ -700,11 +700,8 @@ test(
       expect(after.hold).toEqual({ grain: 10 });
     });
 
-    await test.step('the harbour refuses the berth, so the mooring ends', async () => {
-      await page.route('**/api/v1/movement/dock/*', (route) =>
-        route.fulfill({ status: 409, json: { error: { code: 'out_of_range', message: 'Too far from the quay.' } } }),
-      );
-      // Leaving behind the client's back ends the lease now, so she comes back under a new one.
+    /** Leaving behind the client's back ends the lease now, so she comes back under a new one. */
+    const endLease = async () => {
       const { epoch } = await seaSession(page);
       const left = await page.evaluate(
         async (epoch) =>
@@ -718,10 +715,27 @@ test(
         epoch,
       );
       expect(left).toBe(200);
+    };
+    await test.step('the harbour refuses the berth, so the mooring ends', async () => {
+      await page.route('**/api/v1/movement/dock/*', (route) =>
+        route.fulfill({ status: 409, json: { error: { code: 'out_of_range', message: 'Too far from the quay.' } } }),
+      );
+      await endLease();
       await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible({
         timeout: WORLD_MS,
       });
       await expect(market(page)).toHaveCount(0);
+    });
+
+    await test.step('a course that never arrived stays on the chart, paused', async () => {
+      await page.route('**/api/v1/movement/voyage', (route) => route.abort());
+      await plotShortLeg(page);
+      const { legs } = await sailingState(page);
+      expect(legs.length).toBeGreaterThan(0);
+      await endLease();
+      const word = page.getByText('Course paused. Your last course did not reach the server.');
+      await expect(word.first()).toBeVisible({ timeout: WORLD_MS });
+      expect((await sailingState(page)).legs).toEqual(legs);
     });
     await page.context().close();
   },

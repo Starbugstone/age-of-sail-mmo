@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TUNING, type VoyageReport } from '@aos/net-sync';
-import { awayNote, sailingTime, tookCourse, voyageRefusal, voyageStops } from './voyage';
+import { awayNote, sailingTime, unsailed, voyageRefusal, voyageStops } from './voyage';
 
 const report = (patch: Partial<VoyageReport>): VoyageReport => ({
   status: 'sailing',
@@ -14,18 +14,21 @@ const report = (patch: Partial<VoyageReport>): VoyageReport => ({
 });
 
 describe('voyage words', () => {
-  it('knows whether the server took the last course', () => {
+  it('takes the marks she has passed off a course, and no others', () => {
     const [a, b, c] = [
       { x: 1, z: 2 },
       { x: 300, z: 4 },
       { x: 5, z: 600 },
     ];
     const old = report({ waypoints: [a, b], currentIndex: 1 });
-    expect(tookCourse([a, b], old), 'and passed a mark').toBe(true);
-    expect(tookCourse([b], old), 'paused after that mark, then resumed').toBe(true);
-    expect(tookCourse([a, b, c], old), 'a stop was added').toBe(false);
-    expect(tookCourse([a, b, c], { ...old, status: 'arrived', currentIndex: 2 })).toBe(false);
-    expect(tookCourse([a, b], { ...old, status: 'arrived', currentIndex: 2 })).toBe(true);
+    const arrived = report({ status: 'arrived', waypoints: [a, b], currentIndex: 2 });
+    expect(unsailed([a, b], old)).toEqual([b]);
+    expect(unsailed([b], old), 'paused after that mark').toEqual([b]);
+    expect(unsailed([a, b, c], old), 'a stop was added').toEqual([b, c]);
+    expect(unsailed([a, b, a], old), 'back to where she came by').toEqual([b, a]);
+    expect(unsailed([a, b], arrived)).toEqual([]);
+    expect(unsailed([a, b, c], arrived)).toEqual([c]);
+    expect(unsailed([c], arrived), 'an older voyage').toEqual([c]);
   });
 
   it('says how long is left', () => {

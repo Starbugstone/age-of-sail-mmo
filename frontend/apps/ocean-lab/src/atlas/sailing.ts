@@ -1350,51 +1350,49 @@ export async function sail(
           if (route && (paused || planner.propulsion === 'manual') && from !== 'join') return;
           if (from === 'join') away = multiplayer.awayNote(report);
           const ahead = report ? report.waypoints.slice(report.currentIndex) : [];
-          // A paused course is in the captain's hands, unless the report puts other marks in its place.
-          const lost =
-            from === 'join' &&
-            !!route &&
-            (voyage?.status === 'saving' || (paused && !!report && report.status !== 'cancelled')) &&
-            !(report && multiplayer.tookCourse(remainingStops(route), report));
-          const tell = (text: string) => notify(lost ? `${text} ${multiplayer.courseLost}`.trim() : text);
           /** The order that waits has the captain's sails already (`onJoin`). */
           const furl = () => {
             if (ordered) return;
             helm.sails = 'furled';
             sim.setRowing(false);
           };
-          if (from === 'join' && report?.status === 'sailing' && session?.voyageActive === false) {
-            // The captain stopped her, and that order goes out now. Resume must not go back to marks she has passed.
-            if (route && ahead.length) route = plotCourse(sim.authoritative().pos, ahead);
-            furl();
-            if (lost) tell(message);
+          const saving = voyage?.status === 'saving';
+          const left = report ? multiplayer.unsailed(remainingStops(route), report) : remainingStops(route);
+          const lost = from === 'join' && (saving || paused) && left.length > 0 && !sameStops(left, ahead);
+          // The captain stopped her, and that order goes out now.
+          const stopping = from === 'join' && report?.status === 'sailing' && session?.voyageActive === false;
+          if (stopping || (lost && report?.status !== 'sailing')) {
+            // The course stays the captain's own. Resume must not go back to marks she has passed.
+            if (left.length) route = plotCourse(sim.authoritative().pos, left);
+            if (saving) {
+              paused = true;
+              course = null;
+              notify('Course paused. ' + multiplayer.courseLost);
+            }
+            if (saving || stopping) furl();
+            voyage = null;
             republish();
             return;
           }
+          if (lost) message = multiplayer.courseLost;
           if (report?.status === 'sailing' && ahead.length) {
             // Several marks may have passed while rendering was suspended.
             if (!sameStops(remainingStops(route), ahead)) {
               planner = new TackPlanner(bestUpwindAngle(hull));
               course = null;
               route = plotCourse(sim.authoritative().pos, ahead);
-              tell(message);
+              notify(message);
             }
           } else if (report?.status === 'stopped' && ahead.length) {
             clearCourse();
             route = plotCourse(sim.authoritative().pos, ahead);
             paused = true;
             furl();
-            tell('Voyage stopped short. Check the course before resuming.');
+            notify('Voyage stopped short. Check the course before resuming.');
           } else if (report?.status === 'arrived' || report?.status === 'stopped') {
             clearCourse();
             furl();
-            tell(report.status === 'arrived' ? 'At destination' : 'Voyage stopped short. Plot a new waypoint.');
-          } else if (lost) {
-            // The captain may have been away since.
-            paused = true;
-            course = null;
-            furl();
-            tell('Course paused.');
+            notify(report.status === 'arrived' ? 'At destination' : 'Voyage stopped short. Plot a new waypoint.');
           }
           voyage =
             report && report.status !== 'cancelled'

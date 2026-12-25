@@ -5,6 +5,7 @@ import { SIGNED_IN_AGAIN } from '../sessionEvents';
 const LIMIT_MS = 30_000;
 const LONGEST_TRY_MS = 10_000;
 const LONGEST_PAUSE_MS = 8000;
+let newest: Promise<boolean> | undefined;
 const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 /** The harbour did not decide: no answer, too busy, or the lease and the session are being renewed. */
 const passing = (e: unknown) =>
@@ -17,18 +18,19 @@ const passing = (e: unknown) =>
 /**
  * The ship came back under a new lease and still lies at her berth, but the server has forgotten that she
  * is docked. Orders from the quay wait for this (`helm.moored`), because the server would refuse them until
- * then. `lies` says whether she still lies there under that lease. True once she is docked again.
+ * then. `lies` says whether she still lies there under that lease. True once she is docked again. A renewal
+ * that a newer lease has overtaken ends as the newest one does, for the orders that wait for it.
  */
 export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, lies: () => boolean) {
   const over = new AbortController();
-  const renewal = (async () => {
+  const tries = async () => {
     let end = Date.now() + LIMIT_MS;
     for (let pause = 1000; ; pause = Math.min(pause * 2, LONGEST_PAUSE_MS)) {
       const signedIn = new Promise<void>((done) =>
         window.addEventListener(SIGNED_IN_AGAIN, () => done(), { once: true, signal: over.signal }),
       );
       try {
-        await dock(Math.min(LONGEST_TRY_MS, end - Date.now()));
+        await dock(Math.max(1, Math.min(LONGEST_TRY_MS, end - Date.now())));
         return lies();
       } catch (e) {
         // Nobody can answer for her until the captain has signed in again.
@@ -41,9 +43,10 @@ export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, 
       await wait(pause);
       if (!lies()) return false;
     }
-  })();
-  helm.moored = renewal;
-  helm.waited = false;
+  };
+  if (!helm.moored) helm.waited = false;
+  const renewal: Promise<boolean> = tries().then((kept) => (newest === renewal ? kept : newest!));
+  helm.moored = newest = renewal;
   try {
     return await renewal;
   } finally {

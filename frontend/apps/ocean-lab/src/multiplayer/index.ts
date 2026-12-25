@@ -54,7 +54,7 @@ import { fetchTransport } from './transport';
 import { SESSION_ENDED, SIGNED_IN_AGAIN } from '../sessionEvents';
 
 export { multiplayerEnabled } from './flag';
-export { awayNote, courseLost, tookCourse, voyageRefusal, voyageStops } from './voyage';
+export { awayNote, courseLost, unsailed, voyageRefusal, voyageStops } from './voyage';
 export {
   loadNameplateFilter,
   NAMEPLATE_FILTER_LABELS,

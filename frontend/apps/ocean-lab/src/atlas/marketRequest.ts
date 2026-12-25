@@ -71,12 +71,9 @@ const neverMade =
 export const unconfirmed = 'Your last order was not confirmed. Check your purse and hold.';
 /** Waits while a berth is renewed. False if the mooring ended, so that no order may go out. */
 export async function berthKept() {
-  let docked = true;
-  while (helm.moored) {
-    helm.waited = true;
-    docked = await helm.moored;
-  }
-  return docked;
+  if (!helm.moored) return true;
+  helm.waited = true;
+  return helm.moored;
 }
 
 /** Whether a refusal, of any request, says that this tab has lost its captain. */
