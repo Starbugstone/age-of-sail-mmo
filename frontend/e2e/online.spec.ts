@@ -119,7 +119,7 @@ test('online build opens the front door before the world loads', async ({ page }
 });
 
 // Signing in before confirming is a 403, which the browser logs. It is the only console error allowed.
-test('register, confirm, sign in, buy at the Venice quay, reload, refit and inspect the captain', async ({ page }) => {
+test('register, confirm, sign in, trade, reload, refit, inspect the captain, decide a story @ci', async ({ page }) => {
   const errors = consoleErrors(page, ['/api/v1/auth/login']);
   test.setTimeout(900_000);
   const tag = Date.now().toString(36).slice(-6);
