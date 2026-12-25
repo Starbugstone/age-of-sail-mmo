@@ -121,7 +121,7 @@ Every order leaves an `action_receipt` of kind `calling`. A payment has one ledg
 
 ### Failures and rollback
 
-- **A lost answer.** The page sends the same command id again and gets the first receipt. After a reconnect the server refuses the old command. The page then reads the truth and shows the errand as paid.
+- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. After a reconnect the server refuses the old command. The page then reads the truth and shows the errand as paid.
 - **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand.
 - **Offline.** Nothing runs out. A voyage that arrives while the captain is away counts when they dock.
 - **A work that a later release removes** can still be given up.

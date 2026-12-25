@@ -174,7 +174,7 @@ final class CallingTest extends WebCase
 
         $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', $this->orders), 'epoch' => 1, 'action' => 'finish']);
         self::assertSame($paid['receipt'], $this->json()['receipt'], 'A lost reply is answered again.');
-        self::assertArrayNotHasKey('calling', $this->json());
+        self::assertSame($paid['calling'], $this->json()['calling'], 'With what is true now.');
         $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', $this->orders), 'epoch' => 1, 'action' => 'drop']);
         self::assertSame('idempotency_conflict', $this->errorCode());
         self::assertSame($purse + $paid['receipt']['total'], $this->purse($captain));
@@ -267,9 +267,10 @@ final class CallingTest extends WebCase
         $purse = $this->purse($captain);
         $finish = ['commandId' => 'calling-lost-reply', 'epoch' => 3, 'action' => 'finish'];
         $this->postJson(self::API, $finish);
-        $total = $this->json()['receipt']['total'];
+        ['receipt' => ['total' => $total], 'calling' => $told] = $this->json();
         $this->postJson(self::API, $finish);
         self::assertSame($total, $this->json()['receipt']['total'], 'The reply was lost and is answered again.');
+        self::assertSame($told, $this->json()['calling'], 'And the page hears that the commission is over.');
         $rejoin(4);
         $this->dock($paper['there'], 4);
         // The page asks again after it reconnected, on the same quay and with its new epoch.

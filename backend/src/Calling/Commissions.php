@@ -60,13 +60,22 @@ final class Commissions
         $db = $this->captains->connection();
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         try {
-            return $db->transactional(function () use ($userId, $captainId, $key, $order): array {
+            $again = false;
+            $receipt = $db->transactional(function () use ($userId, $captainId, $key, $order, &$again): array {
                 $visit = \in_array($order['action'], self::ASHORE, true)
                     ? $this->market->ashore($userId, $captainId, $key, $order['epoch'])
                     : $this->market->aboard($userId, $captainId, $key);
+                $again = isset($visit['receipt']);
 
                 return $visit['receipt'] ?? $this->decide($visit['state'], $visit['port'] ?? '', $visit['now'], $key, $order);
             });
+            // The first answer was lost, and with it what the order changed. Read after the commit, so that it is never an older state.
+            $captain = $again ? $captainId ?? $this->captains->activeId($userId) : null;
+            foreach (null === $captain ? [] : $this->logs->callingOf($captain) as $current) {
+                $this->news->tell($current);
+            }
+
+            return $receipt;
         } catch (RetryableException) {
             throw new MarketRefusal('busy', 'The board is busy. Try again.', 503);
         }
