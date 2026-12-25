@@ -11,7 +11,7 @@ review gates: docs/wildlife.md.
 **Run:** `$S/unit.sh wildlife motion schedule notices rates` (Vitest: `apps/ocean-lab/src/wildlife.test.ts`,
 `packages/wildlife/src/*.test.ts` and, since the renderer merged, every file under
 `packages/wildlife-view/`; the filters also pick up `apps/ocean-lab/src/atlas/medWildlife.test.ts` and
-`contactMotion.test.ts`: 20 files, 203 tests passed and 1 skipped on 2026-12-15 @ 0d66b20),
+`contactMotion.test.ts`: 25 files, 237 tests passed and 1 skipped on 2026-12-25 @ 23f9f9d9),
 `$S/unit.sh --npm test:wildlife-tools` (Node's test runner over `tools/wildlife/*.test.mjs`: habitat
 bake, gust parity; part of `npm run check`), then the live checks below with `$S/lab-eval.sh`.
 PHP parity (`php tools/wildlife/check-parity.php`, 64-bit PHP) needs a PHP the lab containers do
@@ -26,11 +26,14 @@ drawCalls, boils, groundFish}` plus the renderer's untyped extras (`bursts`, `po
 count, track}`. The query is centred on the player ship (≤ 3 km, scaled by species sighting radius
 and visibility) and refreshed at 2 Hz of lab time or after 25 m of travel.
 
+**Pin the fishing grounds** with `fishing=fixture`. Without it they move with the real UTC day, and the reef fish that
+fill the animal caps below are there on some days only.
+
 **Hold the ship still** (`sails=furled`, no speed) when comparing times: with the default reefed
 sails a `step(600)` sails the brig hundreds of metres, the query centre moves and the event lists
 differ for that reason alone.
 
-Base query `Q='wildlife=on&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled'`:
+Base query `Q='wildlife=on&fishing=fixture&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled'`:
 
 | # | Action | Expected (steps 1–3 re-measured 2026-12-23) |
 | --- | --- | --- |
@@ -59,7 +62,7 @@ harness (`docs/provenance/wildlife-rates.json`); motion poses on the shared wave
 
 ## Four journeys for the merged schedule and motion (2026-12-08, wildlife code as on 5558233)
 
-Scene: `W='wildlife=on&season=summer&hour=10&t=39600&x=780&z=-290&sea=breeze&paused=1&quality=low'`.
+Scene: `W='wildlife=on&fishing=fixture&season=summer&hour=10&t=39600&x=780&z=-290&sea=breeze&paused=1&quality=low'`.
 Use Low here: two SwiftShader tabs at Medium did not finish loading within 180 s at load
 average 40.
 
@@ -87,7 +90,7 @@ the drawn dolphins are not compared across tabs (a gap, not a check).
 **B. Weather interruption.** Hold the ship still (`sails=furled`):
 
 ```sh
-Q='wildlife=on&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled&quality=low'
+Q='wildlife=on&fishing=fixture&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled&quality=low'
 $S/lab-eval.sh "$Q&t=39614" '
 const row = (l) => [l, c.pose().simTimeSec, c.inspect().wildlife.events.map((e) =>
   [e.speciesId, e.startUtcSec, e.endUtcSec, e.leavesAtUtcSec ?? null])];
@@ -323,3 +326,18 @@ In play the game has no `step` or `setPose` (only `?shot=1` steps): a bout needs
 that a helm sighting of a striped dolphin, a blue shark and a sperm whale has a drawn animal near it;
 `journeys-trolling` trails a net past feeding tuna.
 Unit: `$S/unit.sh medWildlife`.
+
+## Things to come upon
+
+Wreckage, mist and a lit wake (docs/wildlife.md §9.12) follow from the clock and the chart, so a fixed instant
+always gives the same. Open each with
+`GAME=1 SHOT=<name> $S/lab-eval.sh 'shot=1&pos=-188745,788250&heading=90&quality=low&utc=<UTC>&windKn=<kn>' 'await s.capture.step(5); await s.capture.settled(); return s.inspect().finds'`:
+
+| UTC, wind | `finds` |
+| --- | --- |
+| `2026-07-01T13:00:00Z`, 6 kn | `wreckage` at (−188445, 788250), 300 m ahead; `mist` 0, `sparkle` 0 |
+| `2026-07-01T22:30:00Z`, 6 kn, with `&speedKn=6&sails=full` | `sparkle` 1; other wreckage at (−189285, 788010) |
+| `2026-07-01T05:15:00Z`, 6 kn | `mist` 1. To see it, open the same shot with `heading=80&zoom=0.3&quality=medium&hud=0`: a pale bank lies on the water to the right of the ship, 700 m off |
+| `2026-07-01T05:15:00Z`, 20 kn | `mist` 0: the wind clears it |
+
+`$S/unit.sh seaFinds` covers the rules.

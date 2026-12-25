@@ -26,9 +26,16 @@ let status = 0;
 const tabs = Number(process.env.TABS || 1);
 const ready = (page) =>
   page.waitForFunction(
-    (game) => game
-      ? window.__maestrale && document.querySelector('[data-testid="hud-speed"]') !== null
-      : window.__aosLab?.ready || window.__aosLab?.error,
+    (game) => {
+      if (!game) return window.__aosLab?.ready || window.__aosLab?.error;
+      // The hook is there before the first draw, so the loading screen must have gone too.
+      if (!window.__maestrale || document.querySelector('.loading, .practice .curtain')) return false;
+      // Two views have no speed on the page: the practice range, and a capture shot with hud=0.
+      if (document.querySelector('.practice')) return true;
+      const hud = new URLSearchParams(location.search).get('hud');
+      if (window.__maestrale.capture && ['0', 'false'].includes(hud)) return true;
+      return document.querySelector('[data-testid="hud-speed"]') !== null;
+    },
     game,
     { timeout: tabs > 1 ? 600_000 : 120_000 },
   );

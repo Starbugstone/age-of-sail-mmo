@@ -1,7 +1,8 @@
 // lab-eval body (journeys/wildlife.md, sample limits): for each preset, setQuality, read the live
 // schedule's event keys and inspect().wildlife counters, then feed those live events to the real
 // motion layer at that preset for 90 frames with a counting wave sampler. Throws if the motion
-// layer samples more than it reports. inspect() also carries the live renderer's own counts.
+// layer samples more than it reports, or if a preset had no animals to measure. inspect() also
+// carries the live renderer's own counts.
 const { createWildlifeMotion } = await import('/@fs/app/frontend/packages/wildlife-view/src/motion/index.ts');
 await c.nextFrames(2);
 const out = {};
@@ -27,6 +28,7 @@ for (const q of ['low', 'medium', 'high']) {
     if (calls !== m.samplesUsed) throw Error('uncounted samples');
     if (m.samplesUsed > m.sampleBudget) throw Error(`${q}: ${m.samplesUsed} samples over ${m.sampleBudget}`);
   }
+  if (!w.events.length || worst === 0) throw Error(`${q}: nothing to measure (${w.events.length} events, ${worst} samples); open a scene with wildlife`);
   out[q] = {
     keys: w.events.map((e) => e.key),
     inspect: [w.samplesUsed, w.sampleBudget, w.animals, w.drawCalls],
