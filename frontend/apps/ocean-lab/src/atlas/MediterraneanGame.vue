@@ -379,6 +379,7 @@ const callings = useCallings({
   docked,
   tell: captainLog.tell,
   firstWork: captainLog.firstWork,
+  live: seaLive,
 });
 const { quay, quayAtHelm, title: callingTitle, note: workNote } = callings;
 const stories = useStories({

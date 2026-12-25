@@ -487,6 +487,7 @@ describe('saved callings with one wrong value', () => {
         const page = scope.run(() =>
           useCallings({
             online: false,
+            live: shallowRef(false),
             ...{ store, settings: store, tell: () => undefined, firstWork: () => 0 },
             ...{ ship: shallowRef(ship), docked: shallowRef(venice) },
           }),

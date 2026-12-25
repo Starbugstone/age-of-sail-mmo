@@ -53,6 +53,8 @@ const ranks = new Map(towns.map((t) => [t.id, t.rank]));
  */
 export function useCallings(o: {
   online: boolean;
+  /** Whether the shared sea answers. While it does not, nothing is read. */
+  live: Readonly<Ref<boolean>>;
   store: SoloStore;
   /** This browser's own storage, for what the tracker shows. */
   settings: SoloStore;
@@ -213,12 +215,13 @@ export function useCallings(o: {
   });
 
   watch(o.ship, (ship) => {
-    if (!o.online || !ship?.ready) return;
+    if (!o.online || !o.live.value || !ship?.ready || reading) return;
     // A reconnect: the answers of the old connection may never have arrived.
     if (epoch && ship.epoch && ship.epoch !== epoch) doubt = Date.now();
     epoch = ship.epoch ?? epoch;
-    const due = loaded.value ? doubt && Math.max(doubt, readAt) + SETTLED_MS : readAt + RETRY_MS;
-    if (due && !reading && Date.now() > due) void fetchCallings();
+    if (loaded.value && !doubt) return;
+    const due = Math.max(doubt && doubt + SETTLED_MS, !loaded.value || unread.value ? readAt + RETRY_MS : 0);
+    if (Date.now() > due) void fetchCallings();
   });
   const stopDoubts = onLostAnswer(() => (doubt = Date.now()));
   const stop = onCalling((store, saved) => {

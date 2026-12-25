@@ -231,14 +231,15 @@ describe('the page', () => {
     const told: Moment[] = [];
     const ship = shallowRef<Reading | undefined>(reading());
     const docked = shallowRef<typeof venice | undefined>(venice);
+    const live = shallowRef(online);
     const page = scope.run(() =>
       useCallings({
-        ...{ online, store, settings: store, ship, docked },
+        ...{ online, live, store, settings: store, ship, docked },
         tell: (news) => told.push(...news),
         firstWork: (patron) => (readSoloLog(store).entries.has('patron:' + patron) ? 0 : 5),
       }),
     )!;
-    return { ...page, told, ship, docked, store };
+    return { ...page, told, ship, docked, live, store };
   }
 
   it('solo, carries one commission from the board to the silver, and survives a reload on the way', async () => {
@@ -411,10 +412,40 @@ describe('the page', () => {
       expect(reads()).toBe(2);
       answer = () => ({ calling: { record: emptyRecord, task: { rev: 2, now: hand }, board: offers } });
       await sail(page, 6000);
+      expect(reads(), 'a read that failed waits longer').toBe(2);
+      await sail(page, 15_000);
       expect(page.quay.value?.kind).toBe('decide');
       await vi.waitFor(() => expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' }));
       await sail(page, 60_000);
       expect(reads()).toBe(3);
+    });
+    it('asks nothing while the shared sea is away, then once', async () => {
+      const page = await joined();
+      answer = () => new TypeError('offline');
+      const [order, poll] = deeds;
+      await expect(order![1]()).rejects.toThrow();
+      page.live.value = false;
+      for (let s = 0; s < 60; s++) {
+        if (s % 8 === 0) await expect(poll![1]()).rejects.toThrow();
+        await sail(page, 1000);
+      }
+      expect(reads()).toBe(1);
+      page.live.value = true;
+      answer = () => ({ calling: { record: emptyRecord, task: { rev: 2, now: hand }, board: offers } });
+      await sail(page, 200);
+      for (let s = 0; s < 60; s++) await sail(page, 1000);
+      expect(reads()).toBe(2);
+      expect(page.quay.value?.kind).toBe('decide');
+    });
+    it('does not ask for the first time while the shared sea is away', async () => {
+      const page = open(true);
+      page.live.value = false;
+      for (let s = 0; s < 60; s++) await sail(page, 1000);
+      expect(reads()).toBe(0);
+      answer = () => ({ calling: null });
+      page.live.value = true;
+      for (let s = 0; s < 60; s++) await sail(page, 1000);
+      expect(reads()).toBe(1);
     });
     it('reads again after a reconnect', async () => {
       const page = await joined();
@@ -654,7 +685,7 @@ describe('before the words are there', () => {
     expect(game.mendSaves(store)).toEqual({ store, told: '' });
     expect(writes, 'nothing to repair').toEqual([]);
     const told: Moment[] = [];
-    const at = { online: false, store, settings: memoryStore(), docked: shallowRef(venice) };
+    const at = { online: false, live: shallowRef(false), store, settings: memoryStore(), docked: shallowRef(venice) };
     const page = scope.run(() =>
       game.useCallings({
         ...{ ...at, ship: shallowRef(reading()), firstWork: () => 0 },
