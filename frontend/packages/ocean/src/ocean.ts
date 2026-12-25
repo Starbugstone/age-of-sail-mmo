@@ -48,7 +48,7 @@ import { burstSites, createBowSplash, createShoreBursts } from './splash';
 import { surf, surfHeight, surfReachM } from './surf';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
-import { seaLook } from './seaLook';
+import { faceStrength, seaLook } from './seaLook';
 import { createSeaTone, seaTone, seaUnderSky } from './seaTone';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createShipLight } from './shipLight';
@@ -123,6 +123,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'patchContrast',
         'spumeStrength',
         'seaLook',
+        'seaFaces',
         'farSwellK',
         'farSwellA',
         'farSwellGroup',
@@ -599,6 +600,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setVector2('laceDrift', wind.laceUV)
         .setFloat('patchContrast', wind.contrast)
         .setVector2('seaLook', look)
+        .setFloat('seaFaces', faceStrength(eye.y))
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector4('wakeBounds', wakes.bounds)
         .setVector4('wakeActive', wakes.activeBounds)

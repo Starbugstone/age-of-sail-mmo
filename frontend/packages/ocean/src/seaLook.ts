@@ -20,6 +20,9 @@ export function seaLook(day: number, overcast: number, breaking: number): { bree
   };
 }
 
+/** From high above, the eye meets every long face at nearly the same angle. Drawn at full strength they are corrugations. */
+export const faceStrength = (eyeHeightM: number) => 1 - 0.75 * ramp(60, 420, eyeHeightM);
+
 /** Fraction of the far sea replaced by the horizon's air at `distanceM` in full clear daylight. */
 export function seaVeil(distanceM: number): number {
   let veil = 0;

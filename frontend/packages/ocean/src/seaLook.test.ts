@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { EnvironmentState, SeaStateId } from '@aos/contracts';
 import look from '@shared/data/ocean/sea-look.json';
 import { preset } from '../tests/preset';
-import { seaLook, seaRoom, seaRoomGLSL, seaVeil, seaVeilGLSL, rimVeil, skylineVeil, skylineVeilGLSL } from './seaLook';
+import {
+  faceStrength,
+  seaLook,
+  seaRoom,
+  seaRoomGLSL,
+  seaVeil,
+  seaVeilGLSL,
+  rimVeil,
+  skylineVeil,
+  skylineVeilGLSL,
+} from './seaLook';
 import { waveGLSL } from './waves';
 import { waterFragment, waterVertex } from './waterShader';
 import { MarineClimate } from './weather';
@@ -32,6 +42,12 @@ describe('daytime look of the sea', () => {
     expect(seaLook(1, storm.overcast, storm.breaking).clearAir).toBeCloseTo(look.clearAir.closed, 12);
     // At night the breeze's own look goes, but the air still stands between the eye and the far sea.
     expect(seaLook(0, breeze.overcast, breeze.breaking)).toEqual({ breeze: 0, clearAir: look.clearAir.night });
+  });
+
+  it('softens the long faces only for an eye high above the ship', () => {
+    expect(faceStrength(50)).toBe(1);
+    expect(faceStrength(200)).toBeLessThan(0.9);
+    expect(faceStrength(2000)).toBeCloseTo(0.25, 12);
   });
 
   it('stays within 0 to 1 and changes smoothly through weather and twilight', () => {
