@@ -2,6 +2,7 @@ import { coastalAir, coastalMaterials } from './coastalMaterial';
 import { paintFacades, setFacadeQuality, type TownLight } from './facadeMaterial';
 import { scatter } from './coastalScatter';
 import { townLife } from './townLifeMaterial';
+import { waterImageMaterial } from './waterImageMaterial';
 import type { CoastForm, CoastTile, TerrainRequest, TownModel } from './terrain.worker';
 import { limewash, packedMesh } from '../port/artMesh';
 import type { PackedMasonry } from '../port/masonry';
@@ -34,7 +35,7 @@ export function terrainWorker(fail: (message: string) => void) {
 export function createCoastline(
   scene: Scene,
   worker: Worker,
-  ocean: OceanSystem,
+  ocean: OceanSystem & { readonly activeQuality: QualityPreset },
   origin: Vec2,
   fail: (message: string) => void,
   lighting: EnvironmentSystem & { readonly lampLevel: number },
@@ -69,6 +70,7 @@ export function createCoastline(
   };
   const dress = (paint: StandardMaterial) => paintFacades(scene, paint, lamplight, quality);
   const life = townLife(scene, lighting, tide);
+  const layLights = waterImageMaterial(scene, lighting, tide);
   dress(plaster);
   coastalAir(plaster);
   const amber = new StandardMaterial('Distant lamplight', scene);
@@ -100,7 +102,7 @@ export function createCoastline(
     return seen[0] !== seen[1];
   }
   /** Stand the buildings of a tile on its land. Returns the ones the water mirrors. */
-  function* settle(land: Mesh, { town, life: finds, farTowns: distant, center }: CoastTile) {
+  function* settle(land: Mesh, { town, life: finds, farTowns: distant, images, center }: CoastTile) {
     const mirrored: Mesh[] = [];
     const lit: Mesh[] = [];
     const add = (name: string, data: PackedMasonry, windows = false) => {
@@ -123,6 +125,8 @@ export function createCoastline(
     yield;
     const glows = town.glows.anchors.length ? life.glows(town.glows, land) : undefined;
     yield;
+    const laid = images.feet.length ? layLights(images, land, center) : undefined;
+    yield;
     const density = (q: QualityPreset) => {
       figures?.setQuality(q);
       glows?.setQuality(q);
@@ -143,6 +147,7 @@ export function createCoastline(
     yield;
     const dusk = scene.onBeforeRenderObservable.add(() => {
       const level = lighting.lampLevel;
+      laid?.follow(ocean.activeQuality, quality);
       for (const mesh of lit) mesh.visibility = level > 0.02 ? 1 : 0;
       amber.emissiveColor.set(level, level * 0.68, level * 0.33);
       if (figures) fillLight(figures.paint, lighting);
