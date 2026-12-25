@@ -16,7 +16,7 @@ const { announce, stop } = createRibbons(
   },
   () => props.covered(),
 );
-defineExpose({ announce });
+defineExpose({ announce, now });
 onBeforeUnmount(stop);
 </script>
 

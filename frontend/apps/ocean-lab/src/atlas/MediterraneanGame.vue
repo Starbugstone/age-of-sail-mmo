@@ -623,6 +623,9 @@ const chosen = computed(() =>
   selectedShip.value === null ? undefined : ship.value?.contacts.find((c) => c.id === selectedShip.value),
 );
 const banner = ref<InstanceType<typeof SeaBanner>>();
+const sideways = matchMedia('(max-height: 480px) and (orientation: landscape)');
+/** A phone held sideways has no room for a ribbon and the log's slip at once: the slip waits. */
+const ribbonAlone = computed(() => !!banner.value?.now && sideways.matches);
 const landfall = createLandfall();
 const discovery = createDiscoveries();
 const crisisIsNews = createCrisisNews(notes, () => ({ page: crisisPage.value, nowMs: clock() }));
@@ -1772,7 +1775,7 @@ onBeforeUnmount(() => {
       @close="crisisOpen = false"
       @course="crisisChart"
     />
-    <LogMoment v-if="logNews[0] && !combatHud && !hide" :moment="logNews[0]" @told="captainLog.told" />
+    <LogMoment v-if="logNews[0] && !combatHud && !hide && !ribbonAlone" :moment="logNews[0]" @told="captainLog.told" />
     <FleetStanding
       v-if="ship && !hide"
       :score="reputation.standing.value?.reputation"
