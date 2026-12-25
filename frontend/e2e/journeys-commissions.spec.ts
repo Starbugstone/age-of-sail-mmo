@@ -127,7 +127,7 @@ test.describe('a phone held sideways', () => {
     const tracker = page.getByTestId('quest-tracker');
     await expect(tracker).toBeVisible({ timeout: 240_000 });
     await page.evaluate((key) => {
-      const goals = ['under-way', 'first-landfall', 'first-profit'];
+      const goals = ['first-sail', 'first-dock', 'first-profit'];
       const entries = goals.map((id) => ({ kind: 'goal', id, at: Date.now(), near: null }));
       localStorage.setItem('maestrale.captain.log.v1', JSON.stringify({ counters: {}, hailed: [], entries }));
       const ports = { home: 'gn-3164603', there: 'gn-3171286', near: 'gn-3175980', km: 22, nearKm: 71 };
