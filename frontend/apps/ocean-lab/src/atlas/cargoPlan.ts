@@ -32,13 +32,14 @@ export function planned(plan: CargoPlan | undefined) {
  */
 export function useCargoPlan(notes: SoloStore, hold: Readonly<Ref<Hold | undefined>>): CargoPlans {
   const key = 'maestrale.solo.cargo-plan.v1';
-  let saved: CargoPlan | undefined;
+  let saved: CargoPlan | null = null;
   try {
-    saved = (JSON.parse(notes.getItem(key) ?? 'null') as CargoPlan | null) ?? undefined;
+    saved = JSON.parse(notes.getItem(key) ?? 'null') as CargoPlan | null;
   } catch {
     /* Unreadable or blocked storage: no plan. */
   }
-  const chosen = shallowRef(saved);
+  // A damaged note names no port or good, and counts as none.
+  const chosen = shallowRef(saved && planned(saved) ? saved : undefined);
   return {
     plan: computed(() => (chosen.value && carries(hold.value, chosen.value.good) ? chosen.value : undefined)),
     load(good, port) {

@@ -35,8 +35,23 @@ describe('the buyer a cargo was loaded for', () => {
   it('is no plan when the save names no port or good of this chart', () => {
     expect(planned({ good: 'salt', port: 'atlantis' })).toBeUndefined();
     expect(planned({ good: 'moonlight', port: chioggia.id })).toBeUndefined();
-    const store = memoryStore();
-    store.setItem('maestrale.solo.cargo-plan.v1', '{"good":');
-    expect(useCargoPlan(store, salt).plan.value).toBeUndefined();
+  });
+  it('is no plan when any part of the note is damaged', () => {
+    const wrong = [null, 0, 'x', [], {}, undefined];
+    const notes = [
+      '',
+      '{"good":',
+      ...wrong.map((note) => JSON.stringify(note) ?? 'undefined'),
+      ...wrong.map((good) => JSON.stringify({ good, port: chioggia.id })),
+      ...wrong.map((port) => JSON.stringify({ good: 'salt', port })),
+    ];
+    for (const note of notes) {
+      const store = memoryStore();
+      store.setItem('maestrale.solo.cargo-plan.v1', note);
+      const plans = useCargoPlan(store, salt);
+      expect(plans.plan.value, note).toBeUndefined();
+      plans.load('salt', chioggia.id);
+      expect(plans.plan.value?.port).toBe(chioggia.id);
+    }
   });
 });

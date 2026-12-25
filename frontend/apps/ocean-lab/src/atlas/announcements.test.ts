@@ -57,6 +57,14 @@ describe('announcements', () => {
     expect(reloaded({ id: 4, stage: 'peak' })).toBeDefined();
   });
 
+  it('tells the news again when the note of it is damaged', () => {
+    for (const note of ['', '{"id":', 'null', '4', '4/', '[]']) {
+      const store = memoryStore();
+      store.setItem('maestrale.solo.crisis-told.v1', note);
+      expect(createCrisisNews(store)({ id: 4, stage: 'warning' }), note).toBeDefined();
+    }
+  });
+
   it('keeps news of a town in trouble until the sea can be seen, and counts it as told only then', () => {
     vi.useFakeTimers();
     const store = memoryStore();
