@@ -23,6 +23,15 @@ curl -s http://127.0.0.1:$API_PORT/api/health            # {"status":"ok"}
 make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, the migration round trip, PHPUnit in four workers (the CI gate)
 ```
 
+For some PHPUnit classes only, with the same project name and ports (plain `vendor/bin/phpunit` in this container
+runs in the dev environment, where every functional test ends in an error about `framework.test`):
+
+```sh
+DC="docker compose -f .docker/compose.yaml --env-file .docker/.env"
+$DC exec -T db sh /docker-entrypoint-initdb.d/01-test-db.sh      # lets the tests create their own databases
+$DC exec -T -u app php sh tests/parallel.sh --filter 'AdminTest|CaptainsTest'
+```
+
 Accounts without a prompt: `app:user:create` reads `AOS_PASSWORD` from the environment
 (`make admin` asks for it interactively):
 
@@ -211,7 +220,8 @@ Failures seen when the suite runs slowly. Only the bank window is a bug in the g
 - `journeys-bank`, `journeys-market-notes` and the guest's solo market ended on "The town did not load. Check
   the connection and try again." The game gives a town 6 s (`LONGEST_MS` in `useVeil.ts`), and the dev server
   sends it as many hundreds of separate modules, which two software-rendered pages did not finish in time.
-  Bank and the guest's market passed when run again; market notes failed in every run that night. The chart
+  Bank and the guest's market passed when run again; market notes failed in every run that night, and on
+  2026-12-25 with the first page on the graphics card: its second browser always draws in software. The chart
   has the same limit (`useLateChart.ts`): "The chart did not load…" stays for 10 s, then only the unopened
   helm is left. In the chart-pins test **Open chart** was clicked and no chart came; the next run passed. In
   both cases the same button tries again, but the specs press it once.
