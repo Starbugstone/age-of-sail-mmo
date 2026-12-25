@@ -46,6 +46,8 @@ let replies: ReplyWatch | undefined;
 export function watchReplies(next: ReplyWatch | undefined) {
   replies = next;
 }
+/** For an order sent by another module whose reply moves the purse or the hold. */
+export const watched: ReplyWatch = (path, order) => replies?.(path, order) ?? (() => undefined);
 
 export type NoteOrder = { commandId: string; epoch: number } & (
   { recipient: string; port: string; priceMinor: number } | { seller: number; offerId: string }
@@ -67,14 +69,14 @@ type Outgoing =
   | { dress: Dress };
 
 export async function read<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch) {
-  const settled = replies?.(path, !!order);
+  const settled = watched(path, !!order);
   try {
     const reply = await send<T>(path, order, signal, fetchImpl);
-    settled?.(reply);
+    settled(reply);
     if (order) passNews(reply);
     return reply;
   } catch (e) {
-    settled?.();
+    settled();
     throw e;
   }
 }

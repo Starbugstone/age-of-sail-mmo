@@ -3,6 +3,7 @@ import { apiRequest } from '../apiRequest';
 import { distance } from './geography';
 import type { Board } from './markets';
 import { readLook, type CaptainLook } from '../port/appearance';
+import { watched } from './marketRequest';
 import { passNews } from './captainLog/serverLog';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
@@ -76,13 +77,20 @@ export async function orderAnchor(down: boolean, epoch: number) {
   return reply.serverTimeMs;
 }
 export async function fishingOrder(port: string, epoch: number, cast: boolean) {
-  const { receipt, board } = await call('markets/' + port, 'POST', {
+  const path = 'markets/' + port;
+  const settled = watched(path, true);
+  const reply = await call(path, 'POST', {
     epoch,
     commandId: newId(),
     side: cast ? 'cast' : 'haul',
     commodity: 'fresh-fish',
     units: 1,
+  }).catch((error: unknown) => {
+    settled();
+    throw error;
   });
+  settled(reply);
+  const { receipt, board } = reply;
   if (!receipt || !board) throw Error('Check the nets and try again.');
   return { receipt, board };
 }

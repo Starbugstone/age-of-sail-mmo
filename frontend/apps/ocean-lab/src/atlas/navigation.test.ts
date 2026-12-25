@@ -8,6 +8,7 @@ import { it, expect } from 'vitest';
 import samples from '@shared/data/economy/challenge-waters.test.json';
 import { allowsChallenge } from './encounters';
 import { Coast, distance, ports, spawn } from './geography';
+import { clearingOrder, escapeCourse, roomToSail } from './recovery';
 import { Fairways, clearance, clearDeparture, editCourse, shallow, timeout, unreachable } from './navigation';
 const unpack = (path: string) => {
   const raw = gunzipSync(readFileSync(new URL(path, import.meta.url)));
@@ -98,6 +99,43 @@ it.each([
   },
   30000,
 );
+it('rows the brig clear of the Venice quay when the pilot cannot turn her there, then sails her course', () => {
+  const berth = { x: -233225, z: 827466 };
+  const plan = lanes.plan(sea, berth, port('Chioggia'));
+  if ('error' in plan) throw new Error(plan.error);
+  const hull = HULLS['hero-merchant']!;
+  const cond = { world: sea, hull, loadFraction: 0.01, wind: { fromRad: 0.91, speedMs: 6.5 } };
+  let ship: ShipMotionState = {
+    pos: berth,
+    headingRad: 5.4978,
+    speedMs: 0,
+    yawRateRadS: 0,
+    sailFill: 0,
+    sails: 'furled',
+    grounded: false,
+  };
+  const pilot = () => new TackPlanner(bestUpwindAngle(hull));
+  const [first, second] = plan.stops as [Vec2, Vec2];
+  expect(pilot().sailLeg(ship, first, cond, 0, false).unreachable).toBe(true);
+  const { heading } = escapeCourse(sea, berth, ship.headingRad)!;
+  let tick = 0;
+  while (!roomToSail(sea, berth, ship.pos)) {
+    expect(++tick * FIXED_STEP_SEC).toBeLessThan(90);
+    const order = clearingOrder(ship, heading);
+    ship = stepShip(ship, { ...order, sails: 'furled' }, { ...cond, backOars: !order.rowing }, FIXED_STEP_SEC);
+  }
+  for (const stop of [first, second]) {
+    const mate = pilot();
+    for (;;) {
+      const now = ++tick * FIXED_STEP_SEC;
+      const cmd = mate.sailLeg(ship, stop, cond, now, false);
+      expect(now < 900 && !cmd.unreachable && !ship.grounded && !ship.scraping).toBe(true);
+      if (cmd.arrived) break;
+      ship = stepShip(ship, cmd, cond, FIXED_STEP_SEC);
+    }
+  }
+}, 30000);
+
 it('refuses a course when the moving brig cannot turn clear of the Sète breakwater', () => {
   const pos = { x: -991053.206, z: 601098.969 };
   const stop = { x: -991014, z: 601007 };

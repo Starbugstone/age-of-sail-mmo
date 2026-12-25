@@ -1,3 +1,4 @@
+import { clamp, ramp } from '@aos/contracts';
 import type { ChartView } from '@aos/ui';
 
 /**
@@ -63,4 +64,46 @@ export class Glide {
     this.frame = 0;
     this.moves = [];
   }
+}
+
+/** From the point of the goal's mark up to the middle of its disc. */
+export const DISC_PX = 27;
+/** The disc and the drawn ship side by side. */
+const SHIP_PX = 34;
+/** Half the disc, so that all of it stays on the sheet. */
+const EDGE_PX = 22;
+
+export interface MarkPlace {
+  x: number;
+  y: number;
+  /** The mark stands aside of its place. */
+  aside: boolean;
+  /** The upper edge of the controls that would cover the place. */
+  foot: number;
+}
+
+/**
+ * On a phone the chart's buttons and plates stand along its lower edge, and the sheet is so low that
+ * the goal's mark can meet the ship. The mark stays above the first and beside the second, and is
+ * tied to its true place (MarkTie.vue). It gives way little by little under a moving chart, and only
+ * hops where nothing else keeps it off the ship: at the edge of the sheet and where the plates begin.
+ */
+export function goalPlace(
+  at: { x: number; y: number },
+  ship: { x: number; y: number } | undefined,
+  w: number,
+  h: number,
+): MarkPlace {
+  const lowest = (x: number) => h - 56 - 52 * Math.max(ramp(345, 285, x), ramp(w - 190, w - 130, x));
+  const level = (x: number) => Math.min(at.y, lowest(x));
+  let x = clamp(at.x, EDGE_PX, w - EDGE_PX);
+  if (ship) {
+    // The mark rises beside the plates, so it is moved little by little until it is clear of the ship.
+    let side = x < ship.x ? -0.5 : 0.5;
+    const end = ship.x + side * 2 * SHIP_PX;
+    if (end < EDGE_PX || end > w - EDGE_PX) side = -side;
+    while (Math.hypot(x - ship.x, level(x) - DISC_PX - ship.y) < SHIP_PX) x += side;
+  }
+  const y = level(x);
+  return { x, y, aside: x !== at.x || y !== at.y, foot: lowest(at.x) + 6 };
 }

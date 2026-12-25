@@ -1,8 +1,12 @@
+import type { IconName } from '@aos/ui';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
 
-/** What a new captain learns on a first voyage, in this order. Never a quest: only the next useful thing. */
-export const LESSONS = ['trade', 'course', 'sail', 'steer', 'look', 'arrive'] as const;
+/**
+ * What a new captain learns on a first voyage, in this order. Never a quest: only the next useful
+ * thing, in step with the first goals of the log (sail, dock, sell), so both ask for the same.
+ */
+export const LESSONS = ['sail', 'steer', 'look', 'trade', 'course', 'arrive'] as const;
 export type Lesson = (typeof LESSONS)[number];
 
 export interface VoyageFacts {
@@ -26,31 +30,44 @@ function applies(lesson: Lesson, { ship, docked }: VoyageFacts): boolean {
     case 'look':
       return !docked && sailing;
     case 'trade':
-      return !ship.laden && (docked || (resting && ship.range < 475));
+      return docked && !ship.laden;
     case 'course':
-      return ship.laden && !ship.target;
+      return !!ship.laden && !ship.target;
     case 'arrive':
       return !docked && !!ship.target && ship.legs.length < 2 && ship.range < 2500;
   }
 }
 
+/** `[icon name]` stands for the button that wears it: `parts` gives both the picture and the words. */
 const words: Record<Lesson, [keys: string, touch: string]> = {
   sail: [
     'Press W to set sail, or M to choose a port on the chart.',
-    'Tap + to set sail, or open the chart to choose a port.',
+    'Tap [moreSail] to set sail, or open the chart to choose a port.',
   ],
-  steer: ['Hold A or D to turn the ship.', 'Hold ‹ or › to turn the ship.'],
+  steer: ['Hold A or D to turn the ship.', 'Hold [port] or [starboard] to turn the ship.'],
   look: ['Drag to look around. Scroll to come closer or stand off.', 'Drag to look around. Pinch to come closer.'],
   trade: [
     'Begin with a cargo: open the Market, buy what this port makes and sell it where it is wanted.',
     'Begin with a cargo: tap Market, buy what this port makes and sell it where it is wanted.',
   ],
   course: [
-    'You have a cargo. Press M, pick a port that wants it, then Set course.',
-    'You have a cargo. Open the chart, pick a port that wants it, then Set course.',
+    'Your cargo is aboard. Set a course for its buyer from the goal or the chart (M), and she casts off.',
+    'Your cargo is aboard. Set a course for its buyer from the goal or the chart, and she casts off.',
   ],
   arrive: ['Port ahead. Dock when the gold button appears.', 'Port ahead. Dock when the gold button appears.'],
 };
+
+const buttons: Partial<Record<IconName, string>> = {
+  moreSail: 'Raise sail',
+  port: 'Steer port',
+  starboard: 'Steer starboard',
+};
+/** A hint as words and pictures of buttons, each picture with the button's own name. */
+export const parts = (text: string) =>
+  text.split(/\[(\w+)\]/).map((part, i) => {
+    const icon = i % 2 ? (part as IconName) : undefined;
+    return { icon, text: icon ? buttons[icon]! : part };
+  });
 
 export class FirstVoyage {
   private readonly done: Set<Lesson>;

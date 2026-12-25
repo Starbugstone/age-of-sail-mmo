@@ -23,6 +23,7 @@ final class MarketBook
 
     private readonly int $retentionMs;
     private readonly int $spacingMetres;
+    private readonly int $neighbourRank;
     private readonly int $urgentPercent;
 
     public function __construct(
@@ -38,6 +39,7 @@ final class MarketBook
         $this->retentionMs = 86_400_000 * (int) $config['stockChangeRetentionDays'];
         $this->urgentPercent = SharedData::json($sharedDataDir.'/economy/rumours.json')['food']['urgentPercent'];
         $this->spacingMetres = 1000 * (int) $config['seedSpacingKm'];
+        $this->neighbourRank = (int) $config['seedNeighbourRank'];
     }
 
     /** One indexed batch per cron run. */
@@ -49,20 +51,28 @@ final class MarketBook
         );
     }
 
-    /** @return list<string> */
+    /**
+     * Home, the nearest three large ports well apart, and the town next door for a first cargo
+     * within the hour (startingPorts() in soloBook.ts).
+     *
+     * @return list<string>
+     */
     public function seeds(string $home): array
     {
         $ports = array_column($this->world->region()['settlements'], null, 'id');
         $distance = static fn (string $a, string $b): float => hypot($ports[$a]['pos']['x'] - $ports[$b]['pos']['x'], $ports[$a]['pos']['z'] - $ports[$b]['pos']['z']);
         $near = [];
         foreach ($ports as $id => $town) {
-            if ($town['rank'] <= 2) {
+            if ($id !== $home && $town['rank'] <= $this->neighbourRank) {
                 $near[$id] = $distance($home, $id);
             }
         }
         asort($near);
         $picked = [$home];
-        foreach ($near as $id => $km) {
+        foreach (array_keys($near) as $id) {
+            if ($ports[$id]['rank'] > 2) {
+                continue;
+            }
             foreach ($picked as $other) {
                 if ($distance($id, $other) < $this->spacingMetres) {
                     continue 2;
@@ -74,7 +84,7 @@ final class MarketBook
             }
         }
 
-        return $picked;
+        return array_values(array_unique([...$picked, (string) array_key_first($near)]));
     }
 
     public function arrival(int $account, Pose $pose, int $at): void

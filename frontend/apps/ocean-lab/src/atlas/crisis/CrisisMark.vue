@@ -4,7 +4,8 @@
  * the sheet it waits at the edge and points there.
  */
 import { computed } from 'vue';
-import { clamp } from '@aos/contracts';
+import { clamp, ramp } from '@aos/contracts';
+import MarkTie from '../MarkTie.vue';
 import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
 import { stageName, timeLeft } from './crisisWords';
@@ -16,14 +17,22 @@ const props = defineProps<{
   y: number;
   w: number;
   h: number;
+  /** The chart's own controls along its lower edge. */
+  foot: number;
+  /** How far the scale reaches in the upper left corner. */
+  scale: number;
   nowMs: number;
 }>();
 defineEmits<{ pick: [] }>();
+/** Half the widest sign, "Hunger after fever" with its arrow. */
+const HALF_PX = 92;
 const place = computed(() => {
-  const { x, y, w, h } = props;
+  const { x, y, w, h, foot, scale } = props;
+  const lowest = Math.max(34, h - foot - 26);
   const away = x < 0 || y < 0 || x > w || y > h;
-  const left = clamp(x, 78, Math.max(78, w - 78));
-  const top = away ? clamp(y, 34, Math.max(34, h - 60)) : clamp(y - 40, 34, Math.max(34, h - 60));
+  const top = clamp(away ? y : y - 40, 34, lowest);
+  const least = HALF_PX + scale * ramp(90, 60, top);
+  const left = clamp(x, least, Math.max(least, w - HALF_PX));
   return { left, top, away, turn: (Math.atan2(y - top, x - left) * 180) / Math.PI };
 });
 const title = computed(
@@ -32,10 +41,7 @@ const title = computed(
 </script>
 
 <template>
-  <svg v-if="!place.away" class="tie" aria-hidden="true">
-    <line :x1="x" :y1="y" :x2="place.left" :y2="place.top" />
-    <circle :cx="x" :cy="y" r="5" />
-  </svg>
+  <MarkTie v-if="!place.away" class="tie" :x="x" :y="y" :left="place.left" :top="place.top" />
   <button
     type="button"
     class="crisis-mark"
@@ -56,21 +62,7 @@ const title = computed(
 
 <style scoped>
 .tie {
-  position: absolute;
-  inset: 0;
   z-index: 2;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.tie line {
-  stroke: #21130b;
-  stroke-width: 2;
-}
-.tie circle {
-  fill: #c8321f;
-  stroke: #fff1bc;
-  stroke-width: 2;
 }
 .chart button.crisis-mark {
   position: absolute;

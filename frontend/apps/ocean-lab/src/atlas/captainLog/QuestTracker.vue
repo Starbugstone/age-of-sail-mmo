@@ -1,34 +1,33 @@
 <script setup lang="ts">
 /** The goal in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
-import { computed, shallowRef, watch } from 'vue';
+import { computed, inject } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { UiIcon } from '@aos/ui';
+import { cargoPlanKey } from '../cargoPlan';
 import { portRange } from '../portSearch';
-import { nextStep, progress, type Bearings, type Step } from './logGuide';
+import { progress, type Bearings } from './logGuide';
 import { paths, type Goal, type LogState } from './logRules';
+import { useStep } from './useStep';
 
-const props = defineProps<{ goal: Goal; log: LogState; ship: Bearings; compact?: boolean; ashore?: boolean }>();
+const props = defineProps<{
+  goal: Goal;
+  log: LogState;
+  ship: Bearings;
+  /** Where her course ends now. */
+  bound?: string;
+  compact?: boolean;
+  ashore?: boolean;
+}>();
 const emit = defineEmits<{ open: []; course: [to: Vec2] }>();
-const step = shallowRef<Step>(nextStep(props.goal, props.log, props.ship));
-let writtenAt = props.ship.utcMs;
-const write = () => {
-  writtenAt = props.ship.utcMs;
-  step.value = nextStep(props.goal, props.log, props.ship);
-};
-watch(() => [props.goal, props.log], write);
-// Bearings arrive five times a second. The words change far less often.
-watch(
-  () => props.ship,
-  (ship) => {
-    if (ship.utcMs - writtenAt >= 1000) write();
-  },
-);
+const step = useStep(props, inject(cargoPlanKey, null)?.plan);
 const done = computed(() => progress(props.log, props.goal).now);
 const path = computed(() => paths.find((p) => p.id === props.goal.path)!.name);
 const count = (value: number) => (props.goal.measure.endsWith('Minor') ? Math.floor(value / 100) : value);
-/** One tap does the next useful thing: a course when there is somewhere to go, else the log. */
+const place = computed(() => (props.ashore ? undefined : step.value.place));
+const offer = computed(() => (place.value?.name === props.bound ? undefined : place.value));
+/** One tap does the next useful thing: a course when there is somewhere new to go, else the log. */
 function act() {
-  if (step.value.place && !props.ashore) emit('course', step.value.place.at);
+  if (offer.value) emit('course', offer.value.at);
   else emit('open');
 }
 </script>
@@ -47,14 +46,12 @@ function act() {
     <button
       type="button"
       class="next"
-      :aria-label="goal.title + '. ' + step.text + (step.place && !ashore ? ' Set course.' : '')"
+      :aria-label="goal.title + '. ' + step.text + (offer ? ' Set course.' : '')"
       @click="act"
     >
       <strong>{{ goal.title }}</strong>
-      <span
-        ><template v-if="step.place && !ashore">{{ step.place.name }} · {{ portRange(step.place.range) }}</template
-        ><template v-else>{{ step.text }}</template></span
-      >
+      <span class="say">{{ step.text }}</span>
+      <span v-if="place" class="away"><UiIcon v-if="offer" name="chart" />{{ portRange(place.range) }}</span>
     </button>
   </section>
   <section v-else class="card" aria-label="Current goal" data-testid="quest-tracker">
@@ -69,9 +66,7 @@ function act() {
       ><span :style="{ width: (done / goal.target) * 100 + '%' }"></span
     ></span>
     <p>{{ step.text }}</p>
-    <button v-if="step.place" type="button" class="sail" @click="act">
-      Set course · {{ portRange(step.place.range) }}
-    </button>
+    <button v-if="offer" type="button" class="sail" @click="act">Set course · {{ portRange(offer.range) }}</button>
   </section>
 </template>
 
@@ -83,6 +78,8 @@ section {
   background: var(--m-panel, #102633e8);
   box-shadow: var(--m-frame, 0 0 0 1px #d5b275b3, 0 2px 12px #0f172540);
   color: var(--m-text, #f8ecd3);
+  /* Not tabular: that widens the commas of the serif face. */
+  font-variant-numeric: lining-nums;
   pointer-events: auto;
 }
 button {
@@ -183,23 +180,42 @@ p {
 }
 .next {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0 9px;
   min-width: 0;
   min-height: 44px;
   align-content: center;
-  padding: 2px 16px 2px 10px;
+  padding: 4px 16px 4px 10px;
   text-align: left;
 }
-.next :is(strong, span) {
+.next > :is(strong, .say) {
+  grid-column: 1;
+}
+.next strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.say {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.2;
+}
+.away {
+  --icon: 20px;
+  grid-area: 1 / 2 / 3 / 3;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  color: var(--bright);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+}
 .ashore {
   max-width: min(27rem, 100%);
-}
-@media (min-width: 681px) {
-  .ashore .next span {
-    white-space: normal;
-  }
 }
 </style>
