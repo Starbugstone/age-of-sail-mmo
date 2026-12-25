@@ -26,11 +26,14 @@ drawCalls, boils, groundFish}` plus the renderer's untyped extras (`bursts`, `po
 count, track}`. The query is centred on the player ship (≤ 3 km, scaled by species sighting radius
 and visibility) and refreshed at 2 Hz of lab time or after 25 m of travel.
 
+**Pin the fishing grounds** with `fishing=fixture`. Without it they move with the real UTC day, and the reef fish that
+fill the animal caps below are there on some days only.
+
 **Hold the ship still** (`sails=furled`, no speed) when comparing times: with the default reefed
 sails a `step(600)` sails the brig hundreds of metres, the query centre moves and the event lists
 differ for that reason alone.
 
-Base query `Q='wildlife=on&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled'`:
+Base query `Q='wildlife=on&fishing=fixture&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled'`:
 
 | # | Action | Expected (steps 1–3 re-measured 2026-12-23) |
 | --- | --- | --- |
@@ -59,7 +62,7 @@ harness (`docs/provenance/wildlife-rates.json`); motion poses on the shared wave
 
 ## Four journeys for the merged schedule and motion (2026-12-08, wildlife code as on 5558233)
 
-Scene: `W='wildlife=on&season=summer&hour=10&t=39600&x=780&z=-290&sea=breeze&paused=1&quality=low'`.
+Scene: `W='wildlife=on&fishing=fixture&season=summer&hour=10&t=39600&x=780&z=-290&sea=breeze&paused=1&quality=low'`.
 Use Low here: two SwiftShader tabs at Medium did not finish loading within 180 s at load
 average 40.
 
@@ -87,7 +90,7 @@ the drawn dolphins are not compared across tabs (a gap, not a check).
 **B. Weather interruption.** Hold the ship still (`sails=furled`):
 
 ```sh
-Q='wildlife=on&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled&quality=low'
+Q='wildlife=on&fishing=fixture&season=summer&hour=10&x=780&z=-290&sea=breeze&paused=1&sails=furled&quality=low'
 $S/lab-eval.sh "$Q&t=39614" '
 const row = (l) => [l, c.pose().simTimeSec, c.inspect().wildlife.events.map((e) =>
   [e.speciesId, e.startUtcSec, e.endUtcSec, e.leavesAtUtcSec ?? null])];
