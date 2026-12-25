@@ -139,7 +139,7 @@ A roster entry grows by 16 bytes for a captain with a title.
 | `captain.calling` | JSON or null: experience, traits, the patrons' regard, finished papers still on a board |
 | `captain_log.work` | JSON or null: the commission in hand |
 
-Both rows were already read and locked by the actions that move them. Orders lock in the [usual order](../backend/README.md#lock-order). They take the log row before the insert of their own receipt. That is safe, because whoever holds a log row waits for nothing else. The last business receipt is a locking read too: an order without a captain header reads the default captain first, and a plain read after that would miss a trade committed while the order waited.
+Both rows were already read and locked by the actions that move them. Orders lock in the [usual order](../backend/README.md#lock-order). They take the log row before the insert of their own receipt. A sale to a [town in crisis](town-crises.md#storage-and-locks) is the only transaction that locks more rows after a log: the fleet's part in the crisis, then the captain's stories. It holds the captain and the ship first, and so does every order here, so the two never wait for each other. The last business receipt is a locking read too: an order without a captain header reads the default captain first, and a plain read after that would miss a trade committed while the order waited.
 
 Every order leaves an `action_receipt` of kind `calling`. A payment has one ledger line. The [ledger audit](../backend/README.md#ledger-invariants) wants exactly one for each `finish` and none for the other orders.
 
