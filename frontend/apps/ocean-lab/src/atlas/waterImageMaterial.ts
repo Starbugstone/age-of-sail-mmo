@@ -17,8 +17,8 @@ import { bed, seenM, type Bed, type WaterImages } from './waterImages';
 
 /** Metres after which the noise repeats. Tiles move in quarters of it, so the ripples stay where they are on the chart. */
 const lapM = 2048;
-/** Metres between two soundings on the way of a light. */
-const paceM = 12;
+/** Metres between two soundings on the way of a light. A mole that covers one post of `bed` reads as 7 m of land. */
+const paceM = 6;
 
 /** Metres of water at an offset from the middle of the tile. */
 const seaGLSL = `uniform sampler2D bed;

@@ -40,12 +40,26 @@ it('shows a strip from the first water on its way to the next land', () => {
   expect(run((z) => (z > 0 ? -3 : 8), 240)[1]).toBe(240);
   // A low lamp well behind the quay has no picture on the water at all.
   expect(run(mole, 30)[0]).toBeLessThan(0);
-  // A lighthouse 1,500 m off throws its light 1,440 m. A narrow mole ends it wherever it lies on that way.
-  for (let off = 40; off < 1380; off += 7) {
-    const end = run((z) => (z > 0 || (z < -off && z > -off - 12.5) ? -3 : 8), 1440)[1];
-    expect(end - 40).toBeGreaterThan(off - 0.1);
-    expect(end - 40).toBeLessThan(off + 12.6);
-  }
+  // A lighthouse 1,500 m off throws its light 1,440 m. A mole ends it wherever it lies on that way,
+  // also as the coarse soundings of the tile show it.
+  const { nearM, farM, side, perM } = bed;
+  for (const [from, to, wide] of [
+    [40, 1000, 12],
+    [1060, 1380, 26],
+  ] as const)
+    for (let off = from; off < to; off += 23) {
+      const { posts } = soundBed((_, z) => (z > 0 || (z < -off && z > -off - wide) ? -3 : 8));
+      const seaAt = (z: number) => {
+        const near = Math.abs(z) < nearM,
+          at = (z / (2 * (near ? nearM : farM)) + 0.5) * (side - 1),
+          j = Math.floor(at);
+        const post = (row: number) => posts[2 * row * side + Number(!near)]!;
+        return (post(j) + (post(j + 1) - post(j)) * (at - j) - 128) / perM;
+      };
+      const end = run(seaAt, 1440)[1] - 40;
+      expect(end).toBeGreaterThan(off - 24);
+      expect(end).toBeLessThan(off + wide + 24);
+    }
 });
 
 /** The shore runs along z = 0, with the sea at negative z. */
