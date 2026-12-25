@@ -51,12 +51,20 @@ test.describe('first cargo', () => {
 
   test('a first cargo names its buyer, and its course outlives a reload', async ({ page }) => {
     test.setTimeout(8 * 60_000);
-    // She lies at Venice's berth, too close to the quay for the pilot to turn her in this wind.
-    const quay = { x: -233225, z: 827466 };
-    await page.goto('/?quality=low&port=gn-3164603');
+    await page.goto('/?quality=low');
     const press = (name: string | RegExp) =>
       page.getByRole('button', { name, exact: true }).first().dispatchEvent('click', undefined, { timeout: 90_000 });
-    await press(/^Market/);
+    // Docking lays her alongside, too close to the quay for the pilot to turn her in this wind.
+    await press(/^Dock at Venice/);
+    await press(/^Board ship/);
+    await expect(page.getByRole('button', { name: 'Undock', exact: true })).toBeVisible({ timeout: 60_000 });
+    const inspect = () =>
+      page.evaluate(() => {
+        type Lab = { __maestrale: { inspect(): { pos: { x: number; z: number }; legs: unknown[] } } };
+        return (window as unknown as Lab).__maestrale.inspect();
+      });
+    const quay = (await inspect()).pos;
+    await press('Market');
     const market = page.getByRole('region', { name: 'Local market' });
     const salt = market.getByTestId('market-salt');
     await expect(salt).toContainText(/→ Chioggia · \d+ min/, { timeout: 60_000 });
@@ -78,15 +86,16 @@ test.describe('first cargo', () => {
     const bound = page.getByTestId('bound-for');
     await expect(page.getByTestId('pilot-says')).toContainText(/shore/, { timeout: 60_000 });
     await expect(bound).toContainText('Bound for Chioggia', { timeout: 120_000 });
-    const lies = () =>
-      page.evaluate(() => {
-        type Lab = { __maestrale: { inspect(): { pos: { x: number; z: number }; legs: unknown[] } } };
-        return (window as unknown as Lab).__maestrale.inspect();
-      });
     await expect
-      .poll(async () => Math.hypot((await lies()).pos.x - quay.x, (await lies()).pos.z - quay.z), { timeout: 120_000 })
+      .poll(
+        async () => {
+          const { pos } = await inspect();
+          return Math.hypot(pos.x - quay.x, pos.z - quay.z);
+        },
+        { timeout: 120_000 },
+      )
       .toBeGreaterThan(60);
-    expect((await lies()).legs.length).toBeGreaterThan(0);
+    expect((await inspect()).legs.length).toBeGreaterThan(0);
 
     await page.reload();
     await press('Back to course · Chioggia');
