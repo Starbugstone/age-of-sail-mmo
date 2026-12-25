@@ -1,13 +1,20 @@
 import { effectScope, nextTick, shallowRef } from 'vue';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShipMotionState } from '@aos/contracts';
-import { isKrakenReceipt, krakenReport, type KrakenBattle, type KrakenReport, type MovementPlan } from '@aos/net-sync';
+import {
+  isKrakenReceipt,
+  krakenReport,
+  type KrakenAction,
+  type KrakenBattle,
+  type KrakenReport,
+  type MovementPlan,
+} from '@aos/net-sync';
 import { FIXED_STEP_SEC } from '@aos/sailing-model';
 import type { Town } from './chart';
 import { nearestPort, ports } from './geography';
 import { openWaters } from './kraken/schedule';
 import { foods } from './foodStores';
-import { orderNow, posted, soloMarket, type Board } from './markets';
+import { orderNow, posted, soloMarket, type Board, type Receipt } from './markets';
 import { soloOutpost } from './outpostStores';
 import { outpostLines, outposts } from './outposts';
 import type { Reading } from './sailing';
@@ -36,9 +43,9 @@ function* places(node: Node, path: readonly string[] = []): Generator<readonly s
 }
 /** The sound save first: what it cannot do proves nothing about the damaged ones after it. */
 const untouched = 'nothing';
-function spoiled(whole: Node, within: string) {
+function spoiled(whole: Node, ...within: string[]) {
   const damaged = [...places(whole)]
-    .filter(([part]) => part === within)
+    .filter(([part]) => within.includes(part!))
     .flatMap((path) =>
       wrong.map((value) => {
         const save = structuredClone(whole);
@@ -112,12 +119,11 @@ describe('a saved hunt with one wrong value', () => {
         ship = sea.step(ship, { ...ship, ...(b && place(b)) });
         if (drawn) sea.frame(clock(), false);
       },
-      fire() {
+      order(action: KrakenAction) {
         const b = battle();
-        if (!b?.canFire || !sea.fighting) return;
-        const order = { commandId: 'a-command', epoch: 1, id: b.id, revision: b.revision, order: 'fire' } as const;
-        if (!isKrakenReceipt(sea.order(order, clock())))
-          throw Error('the helm refuses the receipt of a paid broadside');
+        if (!sea.fighting || !(action === 'fire' ? b?.canFire : b?.canRepair)) return;
+        const order = { commandId: 'a-command', epoch: 1, id: b!.id, revision: b!.revision, order: action };
+        if (!isKrakenReceipt(sea.order(order, clock()))) throw Error('the helm refuses the receipt of a paid order');
       },
       async board() {
         for (let i = 0; i < 20 && !sea.fighting; i++) {
@@ -134,7 +140,7 @@ describe('a saved hunt with one wrong value', () => {
       // what the last frame showed, so never between two of them.
       const drawn = i % 6 === 0;
       v.tick(place, drawn);
-      if (drawn) v.fire();
+      if (drawn) v.order('fire');
     }
   };
   type Broadside = { _salvo: { damage: number }[]; landed: number };
@@ -155,39 +161,55 @@ describe('a saved hunt with one wrong value', () => {
     place: Place;
     /** How long the fight goes on after the save. */
     seconds: number;
-    /** Before that moment the guns fire only now. */
-    fires(b: KrakenBattle, now: number): boolean;
+    /** Before that moment the captain gives only this order, and only now. */
+    order: KrakenAction;
+    when?(b: KrakenBattle, now: number): boolean;
     reached(b: KrakenBattle, inTheAir: number): boolean;
+    /** What the sound save comes to. */
+    goesOn(last: KrakenBattle, before: KrakenBattle): boolean;
   }
   const moments: Moment[] = [
     {
       what: 'a broadside that just broke his grip',
       place: standOff,
       seconds: 40,
-      fires: ({ pass }, now) => pass.kind === 'grab' && now >= pass.warnMs && now < pass.impactMs - 2000,
+      order: 'fire',
+      when: ({ pass }, now) => pass.kind === 'grab' && now >= pass.warnMs && now < pass.impactMs - 2000,
       reached: ({ pass }, inTheAir) => pass.brokenMs > 0 && inTheAir > 0,
+      goesOn: (last, before) => last.fired > before.fired,
     },
     {
       what: 'his arm across her deck',
       place: inReach,
       seconds: 60,
-      fires: () => false,
+      order: 'fire',
+      when: () => false,
       reached: ({ gripMs }) => gripMs > 0,
+      goesOn: (last, before) => last.hull < before.hull,
+    },
+    {
+      what: 'a repair under way',
+      place: (b) => (b.wave < 2 || b.hull < 100 ? standOff(b) : inReach(b)),
+      seconds: 10,
+      order: 'repair',
+      reached: ({ repairMs }) => repairMs > 0,
+      goesOn: (last, before) => last.hull > before.hull && last.kits === before.kits - 1,
     },
     {
       what: 'the winning broadside in the air',
       place: standOff,
       seconds: 5,
-      fires: () => true,
+      order: 'fire',
       reached: ({ strength }, inTheAir) => inTheAir >= strength,
+      goesOn: (last) => last.result === 'victory',
     },
   ];
   const prize = 12000;
 
   it.each(moments)(
     'is repaired or refused, or goes on: $what',
-    { timeout: 120_000 },
-    async ({ place, seconds, fires, reached }) => {
+    { timeout: 120_000, tags: 'slow' },
+    async ({ place, seconds, order, when, reached, goesOn }) => {
       const { v, store } = await hunted();
       const due = () => {
         const { _salvo: salvo, landed } = readKraken(store).hunt!.battle as unknown as Broadside;
@@ -198,7 +220,7 @@ describe('a saved hunt with one wrong value', () => {
       };
       for (let i = 0; i < 30 * 700 && v.sea.fighting && !due(); i++) {
         v.tick(place);
-        if (v.sea.fighting && fires(v.battle()!, v.now())) v.fire();
+        if (v.sea.fighting && (!when || when(v.battle()!, v.now()))) v.order(order);
       }
       expect(v.sea.fighting && due()).toBe(true);
       v.sea.keep(v.now());
@@ -231,14 +253,18 @@ describe('a saved hunt with one wrong value', () => {
           const earned = readTrade(mended).purse - 5000;
           if (earned !== (won && won.lastHitMs >= v.now() ? prize : 0)) wrongs.push(what + ': paid ' + earned);
           if (what === untouched) {
-            const { fired, hull } = back.reports.flatMap(({ report }) => report?.battle ?? []).at(-1)!;
-            const before = sound.report!.battle!;
-            const on = seconds < 40 ? earned === prize : place === standOff ? fired > before.fired : hull < before.hull;
-            expect(on, 'the fight goes on').toBe(true);
+            const last = back.reports.flatMap(({ report }) => report?.battle ?? []).at(-1)!;
+            expect(goesOn(last, sound.report!.battle!), 'the fight goes on').toBe(true);
           }
           if (back.said.length > 1) wrongs.push(what + ': said ' + back.said.length + ' times that it cannot be read');
           for (const { report, plan } of back.reports) {
-            const bad = report && !krakenReport(report) ? 'the helm refuses a report' : unsound(plan, sound.plan);
+            const promised = 100 * (report?.window.rewardSilver ?? prize / 100);
+            const bad =
+              report && !krakenReport(report)
+                ? 'the helm refuses a report'
+                : promised !== prize
+                  ? 'the chart promises ' + promised
+                  : unsound(plan, sound.plan);
             if (!bad) continue;
             wrongs.push(what + ': ' + bad);
             break;
@@ -266,7 +292,7 @@ describe('the stocks of a voyage with one wrong value', () => {
       soloMarket(from, town, { commodity, side: 'sell', units: 1, epoch: 0, commandId: 'a', minTotal: 0 }, at);
     const provision = (from: SoloStore, at = now) => {
       const commodity = Object.keys(outpostLines(post))[0]!;
-      soloOutpost(from, post, { commodity, units: 1, minTotal: 0 }, at);
+      return soloOutpost(from, post, { commodity, units: 1, minTotal: 0 }, at);
     };
     const { lines } = soloMarket(store, town, undefined, now);
     const good = Object.keys(lines!).find((id) => !foods.includes(id))!;
@@ -276,7 +302,7 @@ describe('the stocks of a voyage with one wrong value', () => {
     provision(store);
     const whole = JSON.parse(store.getItem(soloTradeKey)!) as Node;
     const wrongs: string[] = [];
-    for (const { what, text } of [...spoiled(whole, 'markets'), ...spoiled(whole, 'outposts')]) {
+    for (const { what, text } of spoiled(whole, 'markets', 'outposts')) {
       try {
         const damaged = memoryStore();
         damaged.setItem(soloTradeKey, text);
@@ -286,14 +312,26 @@ describe('the stocks of a voyage with one wrong value', () => {
         const quotes = Object.keys(board.lines!).map((id) => posted(board, id));
         const provisions = soloOutpost(mended, post, undefined, later);
         quotes.push(...Object.keys(provisions.lines!).map((id) => posted(provisions, id)));
-        const bad = quotes.find((q) => ![q?.buy, q?.sell].every(Number.isSafeInteger));
+        const natural = (n?: number) => Number.isSafeInteger(n) && n! >= 0;
+        const bad = quotes.find((q) => !natural(q?.buy) || !natural(q?.sell));
         if (bad) wrongs.push(what + ': a price of ' + JSON.stringify(bad));
         // A store may now be full, which is a plain refusal.
-        const room = (on: Board, commodity: string) =>
-          orderNow(on, { commodity, side: 'sell', units: 1, epoch: 0, commandId: 'a' })?.total !== null;
-        if (room(board, good)) sell(mended, good, later);
-        if (room(provisions, Object.keys(provisions.lines!)[0]!)) provision(mended, later);
-        readTrade(mended);
+        const offer = (on: Board, commodity: string) =>
+          orderNow(on, { commodity, side: 'sell', units: 1, epoch: 0, commandId: 'a' })!.total;
+        const sale = (on: Board, commodity: string, act: () => { receipt?: Receipt }) => {
+          if (offer(on, commodity) === null) return;
+          const paid = act().receipt?.total ?? NaN;
+          // Nobody pays more than for the first unit in an empty store.
+          const most = offer({ ...on, stock: { ...on.stock, [commodity]: 0 } }, commodity)!;
+          if (!natural(paid) || paid > most) wrongs.push(what + ': paid ' + paid + ', and ' + most + ' is the most');
+        };
+        sale(board, good, () => sell(mended, good, later));
+        sale(provisions, Object.keys(provisions.lines!)[0]!, () => provision(mended, later));
+        const { markets, outposts: stores } = readTrade(mended);
+        const kept = [board.stock, provisions.stock].flatMap((stock) => Object.values(stock));
+        kept.push(...Object.values({ ...markets, ...stores }).map((row) => row.units));
+        const short = kept.find((n) => !natural(n));
+        if (short !== undefined) wrongs.push(what + ': a stock of ' + short);
       } catch (e) {
         wrongs.push(what + ': ' + String(e));
       }
