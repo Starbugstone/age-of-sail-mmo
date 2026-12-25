@@ -32,9 +32,11 @@ const seaGLSL = `uniform sampler2D bed;
 /** Metres from the foot to the first water on the way to the eye, or less than zero, and to the end of that water.
  * Soundings are taken at most `paceM` apart over the first 1,500 m, and closer near a low lamp. */
 export const waterRunGLSL = `vec2 waterRun(vec2 foot,vec2 toEye,float reach){
+    // A lamp right below the eye throws no light towards it.
+    if(!(reach>0.)) return vec2(-1.,0.);
     float from=-1., to=reach;
     float pace=max(min(reach/24.,${paceM}.),reach/${Math.ceil(1500 / paceM)}.);
-    int steps=int(reach/pace+.5);
+    int steps=min(int(reach/pace+.5),${Math.ceil(1500 / paceM)});
     for(int i=0;i<steps;i++){
       float d=pace*(float(i)+.5);
       float sea=seaAt(vec2(foot.x+toEye.x*d,foot.y+toEye.y*d));
@@ -179,6 +181,7 @@ export function waterImageMaterial(scene: Scene, light: { readonly lampLevel: nu
       follow(drawn: QualityPreset, asked: QualityPreset) {
         if (!mesh && (drawn !== 'high' || asked !== 'high')) {
           mesh = build(images, land, center);
+          // Asked of the whole mesh, this also keeps the program when the next tile has no lamps.
           mesh.material!.isReady(mesh);
         }
         mesh?.setEnabled(drawn !== 'high');

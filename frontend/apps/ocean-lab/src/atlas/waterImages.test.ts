@@ -15,7 +15,7 @@ it('shows a strip from the first water on its way to the next land', () => {
   const body = waterRunGLSL
     .slice(waterRunGLSL.indexOf('{') + 1, waterRunGLSL.lastIndexOf('}'))
     .replaceAll('float(', 'Number(')
-    .replaceAll('=int(', '=Math.trunc(')
+    .replaceAll('min(int(', 'min(Math.trunc(')
     .replace(/\b(float|int) /g, 'let ');
   type Metres = [number, number];
   const vec2 = (...v: Metres) => v;
