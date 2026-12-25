@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { changes, decided, deeds, gift, lateness, outlook, promised, undecided } from './outlook';
-import { encounterById, encounters, storyRules } from './storyData';
-import { emptyStory, type Done, type StoryState } from './storyRules';
+import { coastSets, encounterById, encounters, storyRules } from './storyData';
+import { coastSights, emptyStory, type Done, type StoryState } from './storyRules';
 import { shortOf } from './words';
 
 const HOUR = 3_600_000;
@@ -121,12 +121,17 @@ describe('what a page says after a choice', () => {
   it('bars the others once one is made, and leaves that one open for its answer', () => {
     const state = at({ done: [did('fever-quay', 'land')] });
     const label = pick('fever-quay', 'land').label;
-    const said = (choice: string, now: StoryState, open: boolean) =>
-      decided('fever-quay', pick('fever-quay', choice), now, open);
-    expect(said('surgeon', state, true)).toBe(`You already chose “${label}”.`);
-    expect(said('land', state, true)).toBe('');
-    expect(said('land', state, false), 'made in another tab').toContain('You already chose this.');
-    expect(said('surgeon', emptyStory(), false)).toBe('');
+    const said = (choice: string, now: StoryState, asked?: string) =>
+      decided('fever-quay', pick('fever-quay', choice), now, asked);
+    for (const [now, when] of [
+      [state, 'known to be made'],
+      [emptyStory(), 'answer and refresh both lost'],
+    ] as const) {
+      expect(said('surgeon', now, 'land'), when).toBe(`You already chose “${label}”.`);
+      expect(said('land', now, 'land'), when).toBe('');
+    }
+    expect(said('land', state), 'made in another tab').toContain('You already chose this.');
+    expect(said('surgeon', emptyStory())).toBe('');
   });
   it('lists each change and where to see it', () => {
     const land = pick('fever-quay', 'surgeon');
@@ -144,6 +149,9 @@ describe('what a page says after a choice', () => {
     expect(gift('buoy-pilot', emptyStory(), made)).toBe('lantern-green');
     expect(gift('buoy-pilot', made, made)).toBe('lantern-green');
     expect(gift('swimmer', made, made)).toBeUndefined();
+    const [coast, sights] = Object.entries(coastSights)[0]!;
+    const seen = at({ finds: Object.fromEntries(sights.map((sight) => [sight, NOW])) });
+    expect(gift(sights[0]!, seen, seen), 'the last sight of a coast').toBe(coastSets[coast]!.ornament);
   });
   it('explains a standing that did not move, and is empty when nothing changed', () => {
     const land = pick('fever-quay', 'land');

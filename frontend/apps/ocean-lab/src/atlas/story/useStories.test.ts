@@ -280,20 +280,25 @@ describe('useStories', () => {
     const book = mount(true);
     await at(reading(barcelona));
     const receipt = { encounter: 'swimmer', choice: 'haul', end: 0, silverMinor: 0, change: 1 };
-    const refused = Response.json({ error: { code: 'story_busy', message: 'Not now.' } }, { status: 409 });
+    const gone = () => Response.json({ error: { code: 'superseded', message: 'Another tab.' } }, { status: 409 });
     fetched.mockRejectedValueOnce(new Error('offline'));
     await expect(book.choose('swimmer', 'haul')).rejects.toThrow();
-    expect(book.unanswered('swimmer', 'haul')).toBe(true);
+    expect(book.unanswered('swimmer')).toBe('haul');
     await at(reading(barcelona, { epoch: 8 }));
-    fetched.mockResolvedValueOnce(refused).mockResolvedValueOnce(Response.json({ receipt }));
+    fetched.mockResolvedValueOnce(gone()).mockResolvedValueOnce(Response.json({ receipt }));
     expect(await book.choose('swimmer', 'haul')).toMatchObject({ standing: 1 });
     const sent = fetched.mock.calls.map(
       ([, init]) => JSON.parse((init as RequestInit).body as string) as { commandId: string; epoch: number },
     );
-    expect(book.unanswered('swimmer', 'haul')).toBe(false);
+    expect(book.unanswered('swimmer')).toBeUndefined();
     expect(sent.map((o) => o.epoch)).toEqual([7, 7, 8]);
     expect(sent[1]).toEqual(sent[0]);
     expect(sent[2]!.commandId).not.toBe(sent[0]!.commandId);
+
+    // Another tab holds the ship: that is said, not tried again.
+    fetched.mockReset().mockResolvedValueOnce(gone());
+    await expect(book.choose('swimmer', 'haul')).rejects.toThrow('Another tab.');
+    expect(fetched).toHaveBeenCalledTimes(1);
   });
   it('still misses the newest change when one in between comes late', () => {
     const book = mount(true);

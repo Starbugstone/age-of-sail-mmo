@@ -118,20 +118,22 @@ export function undecided(id: string, state: StoryState, now: number): string {
     : 'They wait for as long as you like.';
 }
 /**
- * What bars this choice when the captain already made one here. `open` when that very order still waits for its
- * answer on this page: the server then says again what came of it, and takes nothing twice.
+ * What bars this choice when the captain already made one here. `asked` is a choice that still waits for its
+ * answer on this page. It stays open: the server says again what came of it, and takes nothing twice. The others
+ * are barred also while the page cannot know whether it arrived, since a second order would lose its answer.
  */
-export function decided(id: string, choice: Choice, state: StoryState, open: boolean): string {
-  const made = state.done.find((d) => d[0] === id)?.[1];
+export function decided(id: string, choice: Choice, state: StoryState, asked?: string): string {
+  const made = state.done.find((d) => d[0] === id)?.[1] ?? asked;
   const taken = made !== undefined && encounterById.get(id)?.choices.find((c) => c.id === made);
-  if (!taken || (open && made === choice.id)) return '';
+  if (!taken || asked === choice.id) return '';
   return made === choice.id
     ? 'You already chose this. Your log tells what came of it.'
     : `You already chose “${taken.label}”.`;
 }
-/** The ornament this page brought. A choice whose answer was lost can be in `before` already. */
+/** The ornament this page brought. A choice or a sight whose answer was lost can be in `before` already. */
 export function gift(id: string, before: StoryState, after: StoryState) {
-  const had = ornamentsOf({ ...before, done: before.done.filter((d) => d[0] !== id) });
+  const finds = Object.fromEntries(Object.entries(before.finds).filter(([sight]) => sight !== id));
+  const had = ornamentsOf({ ...before, finds, done: before.done.filter((d) => d[0] !== id) });
   return [...ornamentsOf(after)].find((ornament) => !had.has(ornament));
 }
 /** The end of an earlier choice that led to this page. */

@@ -12,7 +12,7 @@ import { changes, decided, gift, lateness, outlook, undecided } from './outlook'
 import { sightAt, sightKind, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
 import { arcs, encounterById, type Choice } from './storyData';
-import { allowed, met } from './storyRules';
+import { allowed, met, type StoryState } from './storyRules';
 import type { Stories, Told } from './useStories';
 import { count as counted, hand, shortOf, whither } from './words';
 
@@ -22,7 +22,8 @@ const dialog = ref<HTMLDialogElement>();
 const purse = shallowRef<Manifest>();
 const told = shallowRef<Told>();
 const seen = ref(false);
-const given = ref<string>();
+/** The stories as they were before this page earned anything. */
+const before = shallowRef<StoryState>();
 const pending = ref(false);
 const failure = ref('');
 
@@ -34,7 +35,12 @@ const end = computed(() => {
   return t && encounter!.choices.find((c) => c.id === t.choice)!.ends[t.end];
 });
 const chosen = computed(() => encounter?.choices.find((c) => c.id === told.value?.choice));
-const ornament = computed(() => ornamentById.get(given.value ?? ''));
+/** Follows the stories: a change this page had missed can bring the ornament after the answer. */
+const ornament = computed(() => {
+  const state = props.stories.state.value;
+  const earned = before.value && state && (told.value || seen.value) && gift(props.id, before.value, state);
+  return ornamentById.get(earned || '');
+});
 const next = computed(() => {
   const id = end.value?.then?.id;
   return id ? props.stories.state.value?.threads.find((t) => t.id === id) : undefined;
@@ -76,7 +82,8 @@ const result = computed(() => {
 /** Why a choice cannot be taken now, in words. */
 function bar(choice: Choice) {
   const state = props.stories.state.value!;
-  if (met(state, props.id)) return decided(props.id, choice, state, props.stories.unanswered(props.id, choice.id));
+  const asked = props.stories.unanswered(props.id);
+  if (met(state, props.id) || (asked && !pending.value)) return decided(props.id, choice, state, asked);
   if (!allowed(choice, state, serving(props.company))) return choice.needs?.missing ?? hand(choice, props.company);
   return purse.value ? shortOf(choice, { silverMinor: purse.value.purse, hold: purse.value.hold }) : '';
 }
@@ -92,27 +99,21 @@ async function run(act: () => Promise<void>) {
   }
 }
 const count = () => props.stories.means().then((m) => void (purse.value = m));
-/** Runs what earns, and notes an ornament that was not there before. */
-async function earn(act: () => Promise<void>) {
-  const before = props.stories.state.value!;
-  await act();
-  given.value = gift(props.id, before, props.stories.state.value!);
-}
 const take = (choice: Choice) =>
   run(async () => {
-    await earn(async () => void (told.value = await props.stories.choose(props.id, choice.id)));
+    before.value = props.stories.state.value;
+    told.value = await props.stories.choose(props.id, choice.id);
     await nextTick();
     dialog.value?.scrollTo({ top: 0 });
     dialog.value?.querySelector<HTMLElement>('h3')?.focus({ preventScroll: true });
     void count().catch(() => undefined);
   });
 const look = () =>
-  run(() =>
-    earn(async () => {
-      await props.stories.look(props.id);
-      seen.value = true;
-    }),
-  );
+  run(async () => {
+    before.value = props.stories.state.value;
+    await props.stories.look(props.id);
+    seen.value = true;
+  });
 function sail(to: Vec2) {
   emit('course', to);
   dialog.value?.close();

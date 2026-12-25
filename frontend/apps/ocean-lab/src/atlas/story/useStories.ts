@@ -184,8 +184,7 @@ export function useStories(o: {
 
   /** An order stays the same, with its number and epoch, until the server has answered it, so a lost answer cannot spend twice. */
   const order = shallowRef<{ commandId: string; epoch: number; encounter: string; choice: string }>();
-  const unanswered = (encounter: string, choice: string) =>
-    order.value?.encounter === encounter && order.value.choice === choice;
+  const unanswered = (encounter: string) => (order.value?.encounter === encounter ? order.value.choice : undefined);
   async function choose(encounter: string, choice: string): Promise<Told> {
     if (!o.online) {
       const { soloChoose, readSoloStory } = engine.value!;
@@ -196,7 +195,8 @@ export function useStories(o: {
       const end = story.state.done.at(-1)![2];
       return { encounter, choice, end, silverMinor: told.silverMinor, standing: told.standing, goods: told.goods };
     }
-    if (!unanswered(encounter, choice)) order.value = { commandId: newCommandId(), epoch: epoch(), encounter, choice };
+    if (unanswered(encounter) !== choice)
+      order.value = { commandId: newCommandId(), epoch: epoch(), encounter, choice };
     const sent = order.value!;
     try {
       const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', { ...sent });
@@ -209,7 +209,7 @@ export function useStories(o: {
       if (e instanceof OrderRefused) {
         order.value = undefined;
         // It never arrived before the ship came back under a new epoch: nothing was taken, so it goes out anew.
-        if (e.refusal.code === 'story_busy' && sent.epoch !== epoch()) return choose(encounter, choice);
+        if (e.refusal.code === 'superseded' && sent.epoch !== epoch()) return choose(encounter, choice);
       }
       throw e;
     }
@@ -269,7 +269,7 @@ export function useStories(o: {
     now: () => clock.value?.now ?? Date.now(),
     call,
     choose,
-    /** Whether this choice was sent and its answer has not come: it can be asked for again. */
+    /** The choice that was sent here and has no answer yet: it can be asked for again. */
     unanswered,
     look,
     wear,

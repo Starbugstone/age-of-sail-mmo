@@ -118,9 +118,21 @@ test('online build opens the front door before the world loads', async ({ page }
   expect(errors).toEqual([]);
 });
 
-// Signing in before confirming is a 403, which the browser logs. It is the only console error allowed.
+/** The connection stays away longer than the lease (50 s), so the ship comes back under a new epoch. */
+async function outlastLease(page: Page) {
+  const { epoch } = await seaSession(page);
+  await page.context().setOffline(true);
+  await expect.poll(async () => (await seaSession(page)).state, { timeout: 30_000 }).toBe('reconnecting');
+  await page.waitForTimeout(55_000);
+  await page.context().setOffline(false);
+  await expect.poll(async () => (await seaSession(page)).epoch, { timeout: 60_000 }).toBe(epoch + 1);
+  await liveOnSea(page);
+}
+
+// Signing in before confirming is a 403, which the browser logs. It is the only console error allowed before the outages.
 test('register, confirm, sign in, trade, reload, refit, inspect the captain, decide a story @ci', async ({ page }) => {
-  const errors = consoleErrors(page, ['/api/v1/auth/login']);
+  const allowed = ['/api/v1/auth/login'];
+  const errors = consoleErrors(page, allowed);
   test.setTimeout(900_000);
   const tag = Date.now().toString(36).slice(-6);
   const email = `pcli-${tag}@example.com`;
@@ -323,9 +335,36 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect(choices.first()).toBeEnabled({ timeout: 30_000 });
   await expect(story.getByRole('alert')).toHaveCount(0);
   await liveOnSea(page);
-  const decided = page.waitForResponse('**/api/v1/captain/story/choice');
-  await story.locator('.choice:enabled').first().click();
-  const { receipt } = (await (await decided).json()) as { receipt: { encounter: string; choice: string } };
+
+  // First the choice never reaches the server, then its answer is lost, each time with an outage longer than the lease.
+  const CHOICE = '**/api/v1/captain/story/choice';
+  allowed.push('/api/v1/captain/story/choice', '/api/v1/movement/sync');
+  const id = await story.locator('.choice:enabled').first().getAttribute('data-choice');
+  const mine = story.locator(`.choice[data-choice="${id}"]`);
+  const other = story.locator(`.choice:not([data-choice="${id}"])`).first();
+  await page.route(CHOICE, (route) => route.abort(), { times: 1 });
+  await mine.click();
+  await expect(story.getByRole('alert')).toBeVisible();
+  await expect(other).toBeDisabled();
+  await expect(other).toContainText('You already chose');
+  await outlastLease(page);
+  type Receipt = { encounter: string; choice: string };
+  const receipts: Receipt[] = [];
+  await page.route(CHOICE, async (route) => {
+    const answer = await route.fetch();
+    if (!answer.ok()) return route.fulfill({ response: answer });
+    receipts.push(((await answer.json()) as { receipt: Receipt }).receipt);
+    return route.abort();
+  });
+  await mine.click();
+  await expect.poll(() => receipts.length, { timeout: 30_000 }).toBe(1);
+  await expect(story.getByRole('alert')).toBeVisible();
+  await page.unroute(CHOICE);
+  await outlastLease(page);
+  const again = page.waitForResponse(CHOICE);
+  await mine.click();
+  const { receipt } = (await (await again).json()) as { receipt: Receipt };
+  expect(receipt).toEqual(receipts[0]);
   await expect(story.getByTestId('story-changes')).toBeVisible();
   const { story: kept } = (await (await page.request.get('/api/v1/captain/log?story=-1')).json()) as {
     story: { done: string[][] };
