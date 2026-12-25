@@ -69,8 +69,11 @@ export const forgetCourse = (store: SoloStore) => writeCourses(store, []);
  * The store has one entry for each order, not for each tab. The page that sails an order writes its
  * entry, and takes it out once the order has ended, was given up or gave way to a new one. Plotting,
  * editing, resuming and taking up again are new orders. A dropped course has its entry only while no
- * other is under way. A page that loads only reads, and offers the newest order given for a ship where
- * it finds her, for as long as that entry stands.
+ * other is under way.
+ *
+ * A page writes only the orders it gave itself. One that loads reads the newest order given for a ship
+ * where it finds her, and shows it for as long as that entry stands. The first order given here ends
+ * that offer for good.
  */
 export class CourseMemory {
   lost: (LostCourse & Course) | undefined;
@@ -78,7 +81,7 @@ export class CourseMemory {
   /** The marks of the captain in the last reading. A new list is a new order, also for the same place. */
   private picks: Reading['picks'];
   private paused = false;
-  /** The entry offered since the page was loaded, until this page takes it out. Another tab may still sail that order. */
+  /** The entry this page was loaded with, until it gives an order of its own. Another tab may still sail that one. */
   private read: SavedCourse | null | undefined;
   /** The orders this page had in the store at the last reading. */
   private held: number[] = [];
@@ -115,7 +118,7 @@ export class CourseMemory {
     const { store, last, held, read } = this;
     if (!store || !(last || this.lost || held.length)) return;
     const before = readCourses(store);
-    if (read && this.lost?.orderedMs === read.orderedMs) {
+    if (read && this.lost) {
       // Another tab may have passed a mark since, or have no more use for it.
       const entry = before.find(({ orderedMs }) => orderedMs === read.orderedMs);
       this.lost = entry && { ...this.lost, name: entry.name, stops: entry.stops };
@@ -128,11 +131,10 @@ export class CourseMemory {
     const after = before.filter(
       (entry) => entry.orderedMs === mine?.orderedMs || !held.includes(entry.orderedMs) || elsewhere(entry),
     );
-    if (last && !after.some(({ orderedMs }) => orderedMs === read?.orderedMs)) this.read = null;
     const i = after.findIndex(({ orderedMs }) => orderedMs === mine?.orderedMs);
     const entry = after[i];
-    // Not one that was only read, nor a dropped one that a new start has taken out.
-    if (mine && mine.orderedMs !== this.read?.orderedMs && (entry || last || !held.includes(mine.orderedMs))) {
+    // Not a dropped one that a new start has taken out.
+    if (mine && !read && (entry || last || !held.includes(mine.orderedMs))) {
       const { name, stops, orderedMs } = mine;
       // A stop can carry more than its place, such as a fishing ground's name.
       const places = stops.map(({ x, z }) => ({ x, z }));
@@ -170,11 +172,7 @@ export class CourseMemory {
     this.picks = ship.picks;
     this.paused = ship.paused;
     if (!end || ship.following !== null) return;
-    let taken: number | undefined;
-    if (this.lost && distance(end, this.lost.stops.at(-1)!) <= 1) {
-      taken = this.lost.orderedMs;
-      this.lost = undefined;
-    }
+    if (this.lost && (this.read || distance(end, this.lost.stops.at(-1)!) <= 1)) this.lost = undefined;
     // A pick already passed must not send her back.
     const ahead = picksAhead(ship.picks?.length ? ship.picks : ship.legs, ship.legs);
     this.last = {
@@ -182,9 +180,6 @@ export class CourseMemory {
       stops: ahead.length ? ahead : [end],
       orderedMs: ordered ? this.orderNow(ship.utcMs) : last!.orderedMs,
     };
-    if (taken === undefined) return;
-    // The new order stands in place of the one taken up, whoever wrote that.
-    this.held.push(taken);
-    if (this.read?.orderedMs === taken) this.read = null;
+    this.read = null;
   }
 }

@@ -193,12 +193,6 @@
     visibility: hidden;
   }
 }
-@media (orientation: landscape) and (min-width: 730px) {
-  /* One or two of them stand in a row beside the plate, and the toll below it. */
-  .sailing.compact .helm-stack .quick-actions:not(:has(:nth-child(3))) {
-    visibility: visible;
-  }
-}
 @media (orientation: landscape) and (min-width: 540px) {
   /* At the quay the port's orders hold that place, so it waits just above them. */
   .sailing.compact .helm-stack:has(.berth) .quick-actions {

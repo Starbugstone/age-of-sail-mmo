@@ -331,6 +331,8 @@ describe('carrying on from one tap', () => {
         sails(b, theirs);
         opened();
         sails(b, [], 0, { message: 'At destination' });
+        // The tab that still sails hers writes it again, though she lies where she lay.
+        sails(a, far);
         expect(await reloaded()).toEqual(far);
         // Even one that was taken out is written at the next reading.
         forgetCourse(store);
@@ -413,15 +415,49 @@ describe('carrying on from one tap', () => {
 
     it('keeps a dropped course again when the tap that replaced it is cancelled', async () => {
       const tap = [{ x: 300, z: 0 }];
-      for (const c of [a, new CourseMemory(store)]) {
-        // The second page has it from the store.
-        if (c === a) sails(c, far);
+      sails(a, far);
+      sails(a, tap);
+      expect(await reloaded()).toEqual(tap);
+      sails(a, []);
+      expect(await reloaded()).toEqual(far);
+    });
+
+    it('ends an offer it has read with the first order given here', async () => {
+      sails(a, far);
+      const c = new CourseMemory(store);
+      sails(c, []);
+      expect(c.lost?.stops).toEqual(far);
+      sails(c, theirs);
+      expect(c.lost).toBeUndefined();
+      // She arrives while the offer would still have stood.
+      sails(c, [], 0, { message: 'At destination' });
+      sails(c, []);
+      expect(c.lost).toBeUndefined();
+      expect(await reloaded()).toEqual([]);
+    });
+
+    it('leaves the order of a tab that sails on to that tab, after a short tap here', async () => {
+      const [route, tap] = [[{ x: 0, z: 4000 }, ...far], [{ x: 300, z: 0 }]];
+      sails(a, route);
+      const c = new CourseMemory(store);
+      sails(c, []);
+      sails(c, tap);
+      // The other tab passes a mark meanwhile.
+      sails(a, far, 0, { picks: route });
+      sails(c, []);
+      expect(c.lost).toBeUndefined();
+      expect(await reloaded()).toEqual(far);
+      // Neither writes over the other from then on.
+      const write = vi.spyOn(store, 'setItem');
+      for (let i = 0; i < 5; i++) {
+        sails(a, far, 0, { picks: route });
         sails(c, []);
-        sails(c, tap);
-        expect(await reloaded()).toEqual(tap);
-        sails(c, []);
-        expect(await reloaded()).toEqual(far);
       }
+      expect(write).not.toHaveBeenCalled();
+      sails(a, [], 0, { message: 'At destination' });
+      sails(c, []);
+      expect(c.lost).toBeUndefined();
+      expect(await reloaded()).toEqual([]);
     });
 
     it('leaves nothing of a course taken up from a tab that was closed later', async () => {

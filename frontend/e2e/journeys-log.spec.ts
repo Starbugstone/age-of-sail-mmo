@@ -232,6 +232,17 @@ test.describe('a phone held sideways', () => {
           for (const button of seen('.quick-action, .helm button')) check(button, signals, also);
           beside?.remove();
         }
+        // Two orders alone, with long names, need a second row as well.
+        const group = document.querySelector('.quick-actions');
+        const all = [...(group?.childNodes ?? [])];
+        const two = ['Stop and fish', 'Back to course · Chioggia'].map((name) => {
+          const order = document.querySelector('.quick-action')?.cloneNode(true) as Element | undefined;
+          order?.querySelector('span')?.replaceChildren(name);
+          return order ?? '';
+        });
+        group?.replaceChildren(...two);
+        for (const order of seen('.quick-action')) check(order, signals, 'toll beside two');
+        group?.replaceChildren(...all);
         toll.remove();
         slot.replaceChildren(...kept);
         return found;
