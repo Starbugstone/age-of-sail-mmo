@@ -1479,6 +1479,7 @@ test(
         return rest!;
       }),
     );
+    const cut = errors.map((list) => list.length);
     for (const page of pages) await page.context().setOffline(true);
     await Promise.all(
       pages.map((page) =>
@@ -1515,6 +1516,7 @@ test(
         { timeout: 90_000 },
       ),
     );
+    const back = errors.map((list) => list.length);
     for (const page of pages) await page.context().setOffline(false);
     for (const [i, { epoch, plan }] of (await Promise.all(returned)).entries()) {
       expect(epoch).toBe(stopped[i]!.epoch + 1);
@@ -1561,7 +1563,14 @@ test(
     // Windows the game was still fetching when the network went open all the same.
     await captain.keyboard.press('l');
     await expect(captain.getByTestId('captain-log')).toBeVisible({ timeout: 30_000 });
-    const others = errors.map((list) => list.filter((text) => !text.includes('ERR_INTERNET_DISCONNECTED')));
+    // A ship whose model was on its way when the network went is loaded again later (remoteFleet.ts).
+    const others = errors.map((list, i) =>
+      list.filter(
+        (text, at) =>
+          !text.includes('ERR_INTERNET_DISCONNECTED') &&
+          !(at >= cut[i]! && at < back[i]! && text.startsWith('console.error: [multiplayer] could not load ')),
+      ),
+    );
     expect(others).toEqual([[], []]);
     await captain.context().close();
     await guest.context().close();

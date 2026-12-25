@@ -153,10 +153,15 @@ interface RemoteShip {
   readonly baseTag: string;
   away: boolean;
   disposed: boolean;
+  /** After a failed load: the pause before the next try, and its timer. */
+  pauseMs: number;
+  retry?: ReturnType<typeof setTimeout>;
 }
 
 /** A remote ship under way below this water speed is drawn with furled sails. */
 const SAILING_SPEED_MS = 0.3;
+const FIRST_PAUSE_MS = 2000;
+const LONGEST_PAUSE_MS = 30_000;
 
 export class RemoteFleet {
   private readonly ships = new Map<number, RemoteShip>();
@@ -407,8 +412,15 @@ export class RemoteFleet {
       kind: 'captain',
       away: false,
       disposed: false,
+      pauseMs: 0,
     };
     this.ships.set(actorId, ship);
+    this.load(ship, npc);
+  }
+
+  /** Puts her model in the queue. After a failure she waits outside it, so the others go on. */
+  private load(ship: RemoteShip, npc: ReturnType<typeof company> | undefined): void {
+    const { actorId, hullId } = ship;
     const hull = HULLS[hullId];
     if (!hull) return;
     const build = () =>
@@ -423,16 +435,16 @@ export class RemoteFleet {
       });
     this.build(async () => {
       if (ship.disposed) return;
+      let visual: ShipVisual | undefined;
       try {
-        const visual = await build();
+        visual = await build();
         // The captain left, or changed hull, while the model loaded.
         if (ship.disposed) {
           visual.dispose();
           return;
         }
         visual.root.setEnabled(false);
-        ship.visual = visual;
-        if (pirate) ship.colours = createPirateFlag(visual);
+        if (npc?.faction === 'Pirates') ship.colours = createPirateFlag(visual);
         ship.buoyancy = createBuoyancy(visual.spec, this.opts.sampler, hull, this.opts.world);
         ship.unregisterWake = this.opts.ocean.addWakeSource({
           get pose() {
@@ -445,8 +457,14 @@ export class RemoteFleet {
           lengthM: visual.spec.lengthM,
           beamM: visual.spec.beamM,
         });
+        ship.visual = visual;
       } catch (err) {
-        console.error(`[multiplayer] could not load ${hullId} for captain ${actorId}`, err);
+        visual?.dispose();
+        if (!ship.pauseMs) console.error(`[multiplayer] could not load ${hullId} for captain ${actorId}`, err);
+        if (ship.disposed) return;
+        // The network may be gone for a moment, and she stays listed for as long as she is near.
+        ship.pauseMs = Math.min(ship.pauseMs * 2 || FIRST_PAUSE_MS, LONGEST_PAUSE_MS);
+        ship.retry = setTimeout(() => this.load(ship, npc), ship.pauseMs);
       }
     });
   }
@@ -455,6 +473,7 @@ export class RemoteFleet {
     const ship = this.ships.get(actorId);
     if (!ship) return;
     ship.disposed = true;
+    clearTimeout(ship.retry);
     ship.unregisterWake();
     ship.colours?.dispose();
     ship.visual?.dispose();
