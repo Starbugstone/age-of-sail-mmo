@@ -343,6 +343,22 @@ describe('the page', () => {
     });
   });
 
+  it('online, does not call an errand paid that another tab gave up', async () => {
+    const offer = board()[0]!;
+    const over: TaskState = { rev: 5, now: task(offer, { leg: legsOf(offer).length, end: 0 }) };
+    answer = (body) =>
+      body
+        ? { code: 'calling_refused', message: 'No commission in hand.' }
+        : { calling: { record: emptyRecord, task: requests.length < 2 ? over : { rev: 6, now: null }, board: [] } };
+    const page = open(true);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.task.value.now?.key).toBe(offer.key));
+    expect(await page.order({ action: 'finish', offer: offer.key, end: 0 })).toBe(false);
+    expect(page.task.value.now).toBeNull();
+    expect(page.failure.value).not.toBe('');
+    expect(page.told).toEqual([]);
+  });
+
   it('online, keeps the news that comes before the first read', async () => {
     const offer = board()[0]!;
     const [taken, given] = [start(noTask, offer), { rev: 2, now: null }];

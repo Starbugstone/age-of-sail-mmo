@@ -179,7 +179,7 @@ async function order(request: CallingOrder) {
   await nextTick();
   const next = top.value ?? grown.value;
   next?.focus({ preventScroll: true });
-  if (top.value || choosing.value) next?.scrollIntoView({ block: top.value ? 'nearest' : 'start' });
+  if (top.value || choosing.value) next?.scrollIntoView({ block: 'start' });
 }
 onMounted(async () => {
   await props.callings.fetchCallings();
@@ -591,6 +591,11 @@ ol {
   background: none;
   color: var(--soft);
 }
+.acts > button,
+.away button,
+.trait {
+  min-height: 44px;
+}
 button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -711,11 +716,6 @@ button:disabled {
   }
   .hand h3 {
     font-size: 1.35em;
-  }
-  .acts > button,
-  .away button,
-  .trait {
-    min-height: 44px;
   }
   .acts > .gold {
     flex: 1 1 100%;

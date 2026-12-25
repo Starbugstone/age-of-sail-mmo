@@ -317,6 +317,14 @@ final class CallingTest extends WebCase
         $this->client->request('GET', self::API);
         self::assertSame([$other['key'], null], [$this->json()['calling']['task']['now']['key'], $this->json()['calling']['task']['now']['end']]);
 
+        // Nor may a tab whose helm another one has taken decide or drop the paper that is in hand.
+        $this->db()->executeStatement('UPDATE movement_actor SET epoch = 2');
+        foreach (['choose', 'drop'] as $action) {
+            $this->postJson(self::API, ['commandId' => 'calling-lost-helm-'.$action, 'epoch' => 1, 'action' => $action, 'offer' => $other['key'], 'end' => 1]);
+            self::assertSame('helm_required', $this->errorCode());
+        }
+        $this->db()->executeStatement('UPDATE movement_actor SET epoch = 1');
+
         // Of one paper, the end this tab shows is the end it is paid for.
         $this->hold($captain, new TaskState(6, self::turning($paper, 0)));
         $purse = $this->purse($captain);

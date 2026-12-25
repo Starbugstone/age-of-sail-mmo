@@ -25,7 +25,7 @@ use Psr\Clock\ClockInterface;
 final class Commissions
 {
     public const ACTIONS = ['take', 'choose', 'finish', 'drop', 'carry'];
-    /** Orders that are given on a quay. The others need no ship. */
+    /** Orders that are given on a quay. The others can be given at sea. */
     private const ASHORE = ['take', 'finish', 'carry'];
 
     public function __construct(
@@ -65,7 +65,7 @@ final class Commissions
             $receipt = $db->transactional(function () use ($userId, $captainId, $key, $order, &$again): array {
                 $visit = \in_array($order['action'], self::ASHORE, true)
                     ? $this->market->ashore($userId, $captainId, $key, $order['epoch'])
-                    : $this->market->aboard($userId, $captainId, $key);
+                    : $this->market->aboard($userId, $captainId, $key, $order['epoch']);
                 $again = isset($visit['receipt']);
 
                 return $visit['receipt'] ?? $this->decide($visit['state'], $visit['port'] ?? '', $visit['now'], $key, $order);

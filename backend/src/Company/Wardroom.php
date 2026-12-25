@@ -99,7 +99,7 @@ final class Wardroom
             // A captain may have letters without officers: remember where the last ones were read.
             $letters = $company->port !== $port && $this->officers->lettersDue($company) > 0;
             if ($met !== $company->met || $letters) {
-                $next = $company->with(['met' => $met, 'port' => $letters ? $port : $company->port]);
+                $next = $company->with(['met' => $met, ...($letters ? ['port' => $port, 'paid' => 0] : [])]);
                 $this->captains->keepCompany($captain['id'], $next);
                 $this->news->tell($next);
                 $this->readLetters($captain['user_id'], $letters ? $next : new CompanyState(), $port, $company->port, $at);

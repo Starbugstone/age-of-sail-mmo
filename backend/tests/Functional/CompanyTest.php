@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Tests\Functional;
 
+use App\Calling\CallingRecord;
 use App\Company\CompanyState;
 use App\Company\Officers;
 use App\Company\Wardroom;
@@ -184,6 +185,19 @@ final class CompanyTest extends WebCase
         $this->dock(self::CHIOGGIA);
         self::assertSame($purse - $paid, $this->purse($captain));
         $this->assertBooksBalance();
+    }
+
+    public function testLettersAloneBringNoWages(): void
+    {
+        $captain = $this->sailor('Marco');
+        $this->dock(self::VENICE);
+        $this->rewrite($captain, ['paid' => 4000, 'port' => self::VENICE]);
+        $this->db()->update('captain', ['calling' => json_encode(new CallingRecord(1, ['trader' => 9], ['penfriends']), \JSON_THROW_ON_ERROR)], ['id' => $captain]);
+        $purse = $this->purse($captain);
+        $this->dock(self::CHIOGGIA);
+        self::assertSame(self::CHIOGGIA, $this->company($captain)->port);
+        self::assertSame(0, $this->company($captain)->paid, 'The last payday is not this one.');
+        self::assertSame($purse, $this->purse($captain));
     }
 
     public function testAnEmptyPurseStopsTheWorkUntilTheDebtIsPaid(): void

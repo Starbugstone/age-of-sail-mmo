@@ -577,11 +577,11 @@ final class MarketService
             return $known;
         }
         [$captain, $name] = [$known['captain'], $known['name']];
-        $ship = $this->movement->lock($captain['id']);
-        $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
+        $ship = $this->helm($captain['id'], $epoch);
+        $voyage = $this->voyages->lock($ship['id']);
         $now = $this->clock->now()->setTimezone(new \DateTimeZone('UTC'));
         $ms = (int) $now->format('Uv');
-        if (null === $ship || $ship['epoch'] !== $epoch || $ship['lease_until_ms'] <= $ms || $ship['scene_id'] !== $this->data->seaSceneId() || null !== $ship['removed_at_ms'] || VoyageStore::SAILING === ($voyage['status'] ?? null)) {
+        if (VoyageStore::SAILING === ($voyage['status'] ?? null)) {
             throw new MarketRefusal('helm_required', 'Rejoin the ship and end any voyage.');
         }
         $port = $ship['town_walk']['port'] ?? null;
@@ -593,16 +593,36 @@ final class MarketService
     }
 
     /**
-     * Opens a command that needs no ship, inside the caller's transaction: locks the captain and the
-     * inventory, and answers the earlier receipt of a repeated command instead.
+     * Opens a command that can be given at sea, inside the caller's transaction: locks the captain, the
+     * ship and the inventory, and answers the earlier receipt of a repeated command instead.
      *
      * @return array{receipt:array<string,mixed>}|array{state:CaptainState,now:\DateTimeImmutable}
      */
-    public function aboard(int $user, ?int $captainId, CommandKey $key): array
+    public function aboard(int $user, ?int $captainId, CommandKey $key, int $epoch): array
     {
         $known = $this->recognise($user, $captainId, $key);
 
-        return isset($known['receipt']) ? $known : ['state' => $this->captains->loadLocked($known['captain'], $known['name']), 'now' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))];
+        if (isset($known['receipt'])) {
+            return $known;
+        }
+        $this->helm($known['captain']['id'], $epoch);
+
+        return ['state' => $this->captains->loadLocked($known['captain'], $known['name']), 'now' => $this->clock->now()->setTimezone(new \DateTimeZone('UTC'))];
+    }
+
+    /**
+     * Locks the ship for the tab that has her helm. Another tab that joined since has a newer epoch.
+     *
+     * @return MovementRow
+     */
+    private function helm(int $captainId, int $epoch): array
+    {
+        $ship = $this->movement->lock($captainId);
+        if (null === $ship || $ship['epoch'] !== $epoch || $ship['lease_until_ms'] <= (int) $this->clock->now()->format('Uv') || $ship['scene_id'] !== $this->data->seaSceneId() || null !== $ship['removed_at_ms']) {
+            throw new MarketRefusal('helm_required', 'Rejoin the ship first.');
+        }
+
+        return $ship;
     }
 
     /** @return array{receipt:array<string,mixed>}|array{captain:CaptainRow,name:string} */

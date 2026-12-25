@@ -65,7 +65,7 @@ export function soloDocked(store: SoloStore, port: string, metresFrom: (port: st
     const met = metAt(company, port);
     const letters = lettersDue(company) > 0;
     if (met.length > company.met.length || (letters && company.port !== port))
-      keep(store, { ...company, met, port: letters ? port : company.port, rev: company.rev + 1 });
+      keep(store, { ...company, met, ...(letters && { port, paid: 0 }), rev: company.rev + 1 });
     return;
   }
   if (company.port === port && !company.unpaid) return;
