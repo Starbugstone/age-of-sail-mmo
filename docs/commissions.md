@@ -95,7 +95,7 @@ A commission pays 1.20 silver and 0.17 for each kilometre from the board to the 
 
 - **Papers alone are no living.** Even the best of every board earns well under half of an ordinary run.
 - **On the way, a paper is worth taking.** With the pay, a paper is the better choice in 59% of the visits, and the trader earns 15% more.
-- **The last four lines know too much.** That trader compares every price of the day at every call. The career of papers stays just below what the same trader earns without the pay.
+- **The last three lines know too much.** That trader compares every price of the day at every call. The career of papers stays just below what the same trader earns without the pay.
 - **What is counted.** Every leg, a sight on the way home included, with three minutes in each port and the hauls of the nets. The goods that a sale asks for are bought first and take their room, and the room for a catch is kept free. What the catch sells for is left out.
 - **Assumption:** each hail takes two minutes, to come alongside and return to the course. Nobody has measured it.
 

@@ -184,7 +184,7 @@ async function order(request: CallingOrder) {
 onMounted(async () => {
   await props.callings.fetchCallings();
   await nextTick();
-  if (!hand.value && choosing.value) grown.value?.scrollIntoView({ block: 'start' });
+  if (!busy.value && choosing.value) grown.value?.scrollIntoView({ block: 'start' });
 });
 </script>
 
