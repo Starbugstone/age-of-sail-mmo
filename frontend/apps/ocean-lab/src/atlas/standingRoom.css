@@ -136,7 +136,7 @@
 }
 
 /* What the captain can do now stands between the plate and the round buttons, else a row lower. */
-@media (orientation: landscape) and (min-width: 620px) {
+@media (orientation: landscape) and (min-width: 730px) {
   .sailing.compact .helm-stack .quick-actions {
     left: calc(84px + 218px * var(--lab-ui-scale, 1));
     right: 126px;
@@ -145,6 +145,8 @@
     justify-content: flex-start;
     transform: none;
   }
+}
+@media (orientation: landscape) and (min-width: 620px) {
   /* A story waits between the two halves of the helm. */
   .sailing.compact .helm-stack .quick-actions > .call {
     position: fixed;
@@ -182,9 +184,9 @@
     bottom: calc(var(--safe-bottom) + 152px * var(--lab-ui-scale, 1));
   }
 }
-@media (orientation: landscape) and (min-width: 540px) and (max-width: 619px) {
+@media (orientation: landscape) and (min-width: 540px) and (max-width: 729px) {
   .sailing.compact {
-    --orders-top: var(--standing-room);
+    --orders-top: calc(var(--standing-room) + 4px);
   }
   .sailing.compact .helm-stack .quick-actions {
     top: var(--orders-top);
@@ -192,6 +194,7 @@
     left: 84px;
     right: 6px;
     max-width: none;
+    justify-content: flex-start;
     transform: none;
   }
   .sailing.compact:has(.quick-actions) .signals {

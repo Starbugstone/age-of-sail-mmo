@@ -177,7 +177,7 @@ test.describe('a phone held sideways', () => {
           .map((order) => order.textContent.trim());
       });
     const clearAtEveryWidth = async () => {
-      for (const width of [740, 640, 892, 568]) {
+      for (const width of [740, 700, 640, 892, 568]) {
         await page.setViewportSize({ width, height: 360 });
         await expect.poll(over, { message: `orders over the goal, ${width} px wide` }).toEqual([]);
       }

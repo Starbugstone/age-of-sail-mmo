@@ -24,13 +24,15 @@ const props = defineProps<{
   nowMs: number;
 }>();
 defineEmits<{ pick: [] }>();
+/** Half the widest sign, "Hunger after fever" with its arrow. */
+const HALF_PX = 92;
 const place = computed(() => {
   const { x, y, w, h, foot, scale } = props;
   const lowest = Math.max(34, h - foot - 26);
   const away = x < 0 || y < 0 || x > w || y > h;
   const top = clamp(away ? y : y - 40, 34, lowest);
-  const least = 78 + scale * ramp(90, 60, top);
-  const left = clamp(x, least, Math.max(least, w - 78));
+  const least = HALF_PX + scale * ramp(90, 60, top);
+  const left = clamp(x, least, Math.max(least, w - HALF_PX));
   return { left, top, away, turn: (Math.atan2(y - top, x - left) * 180) / Math.PI };
 });
 const title = computed(
