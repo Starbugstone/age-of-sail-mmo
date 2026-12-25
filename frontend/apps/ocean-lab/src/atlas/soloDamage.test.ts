@@ -1,7 +1,7 @@
 import { effectScope, nextTick, shallowRef } from 'vue';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShipMotionState } from '@aos/contracts';
-import { isKrakenReceipt, type KrakenBattle, type KrakenReport, type MovementPlan } from '@aos/net-sync';
+import { isKrakenReceipt, krakenReport, type KrakenBattle, type KrakenReport, type MovementPlan } from '@aos/net-sync';
 import { FIXED_STEP_SEC } from '@aos/sailing-model';
 import type { Town } from './chart';
 import { nearestPort, ports } from './geography';
@@ -225,8 +225,8 @@ describe('a saved hunt with one wrong value', () => {
           await back.board();
           const same = readKraken(mended).hunt?.window.startsMs === first.startsMs && !back.said.length;
           if (same) taken++;
-          // A hunt that was refused gives way to a new one, which needs no minute.
-          run(back, same ? seconds : 3, place);
+          // A hunt that was refused gives way to a new one, and shots in the air land within a second.
+          run(back, !same ? 3 : what.includes('_salvo.') ? 5 : seconds, place);
           const won = back.reports.find(({ report }) => report?.battle?.result === 'victory')?.report?.battle;
           const earned = readTrade(mended).purse - 5000;
           if (earned !== (won && won.lastHitMs >= v.now() ? prize : 0)) wrongs.push(what + ': paid ' + earned);
@@ -238,10 +238,7 @@ describe('a saved hunt with one wrong value', () => {
           }
           if (back.said.length > 1) wrongs.push(what + ': said ' + back.said.length + ' times that it cannot be read');
           for (const { report, plan } of back.reports) {
-            const like = sound.report!;
-            const bad =
-              unsound(plan, sound.plan) ??
-              (report && (unsound(report.window, like.window) ?? unsound(report.battle, like.battle)));
+            const bad = report && !krakenReport(report) ? 'the helm refuses a report' : unsound(plan, sound.plan);
             if (!bad) continue;
             wrongs.push(what + ': ' + bad);
             break;

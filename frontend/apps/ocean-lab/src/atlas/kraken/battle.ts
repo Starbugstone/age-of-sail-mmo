@@ -143,9 +143,9 @@ const coming = (v: unknown) =>
 const heaviest = Math.max(...pairs.map((p) => p.gun.damage));
 const ball = (v: unknown) =>
   table(v) &&
-  [v.fired, v.arrives, v.damage].every(amount) &&
+  [v.fired, v.arrives].every(amount) &&
+  [v.station, v.damage].every(whole) &&
   (v.damage as number) <= heaviest &&
-  whole(v.station) &&
   [v.heading, v.course, v.offset].every(finite) &&
   (v.side === 'port' || v.side === 'starboard');
 /** Whether a record from a save is whole. One bad number would spread through the fight, and could win it. */
