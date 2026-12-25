@@ -68,6 +68,8 @@ export function useStories(o: {
   const engine = shallowRef<typeof Engine>();
   const known = shallowRef<ServerStory>();
   let stale = false;
+  /** The newest version any answer has named. One in between, come late, does not make the page current. */
+  let newest = -1;
   let heardAt = -Infinity;
   let askedAt = -Infinity;
   let asking = false;
@@ -104,10 +106,11 @@ export function useStories(o: {
     thank();
   }
   function heard(news: StoryNews) {
+    newest = Math.max(newest, news.version);
     const next = applyStory(known.value, news);
     if (next) {
       known.value = next;
-      stale = false;
+      stale = next.version < newest;
     } else if (!stale) {
       stale = true;
       void o.refetch();

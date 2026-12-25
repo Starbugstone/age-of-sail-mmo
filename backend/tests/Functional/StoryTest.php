@@ -194,6 +194,21 @@ final class StoryTest extends WebCase
         self::assertSame(1, (int) $this->db()->fetchOne('SELECT reputation FROM fleet_standing'));
     }
 
+    public function testAPageThatHoldsTheLogStillHearsWhatAnotherCaptainChose(): void
+    {
+        $captain = $this->sailor();
+        $path = '/api/v1/captain/log?version='.$this->json()['version'].'&story='.$this->json()['story']['version'];
+        $this->client->request('GET', $path);
+        self::assertResponseIsSuccessful();
+        $held = ['HTTP_IF_NONE_MATCH' => (string) $this->client->getResponse()->getEtag()];
+        $this->client->request('GET', $path, server: $held);
+        self::assertResponseStatusCodeSame(304);
+        $this->sister($captain, [['fever-quay', 'land', 0, 1, self::SFAX]]);
+        $this->client->request('GET', $path, server: $held);
+        self::assertResponseStatusCodeSame(200);
+        self::assertSame([[1, 6]], $this->json()['story']['others']);
+    }
+
     public function testAFleetAtTheLimitStillPaysForABadChoice(): void
     {
         $captain = $this->sailor();

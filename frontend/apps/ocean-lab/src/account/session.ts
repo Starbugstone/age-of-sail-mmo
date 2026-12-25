@@ -121,6 +121,10 @@ export function createSession(deps: SessionDeps) {
       enter(next.user);
     } else if (next.screen === 'front-door') {
       failures = 0;
+      // The session may have ended between two attempts: nobody is signed in now, so nobody is asked to again.
+      resetSound();
+      state.user = null;
+      state.expired = false;
       state.guestPlay = next.guestPlay;
       state.phase = 'signed-out';
     } else {

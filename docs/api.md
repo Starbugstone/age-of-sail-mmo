@@ -291,7 +291,7 @@ Any docking, market or outpost order that changed the company carries the same `
 
 ### Unchanged answers
 
-Every successful JSON `GET` under `/api/` carries an `ETag`, a digest of the finished answer with the server time left out, and `X-Server-Time` when the answer has a `serverTimeMs`. A request with that tag in `If-None-Match` gets an empty 304 when the answer is still the same. The tag is compared after the session, captain and rate checks, so it saves transfer and never opens a read. A `-gzip` or `-br` suffix added by Apache's compression is accepted.
+Every successful JSON `GET` under `/api/` carries an `ETag`, a digest of the finished answer (the added `log`, `story`, `company` and `crisis` included) with the server time left out, and `X-Server-Time` when the answer has a `serverTimeMs`. A request with that tag in `If-None-Match` gets an empty 304 when the answer is still the same. The tag is compared after the session, captain and rate checks, so it saves transfer and never opens a read. A `-gzip` or `-br` suffix added by Apache's compression is accepted.
 
 Answers remain `no-store`. [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) keeps the last 24 in the tab's memory, forgets them on a 401, and puts the time of a 304 in place of the old one wherever it appears. All JSON calls of the game outside the movement sync and the account pages go through that file. Two views that read the same path at once share one request, but not across an order.
 

@@ -77,7 +77,12 @@ export function useCaptainLog(o: {
     known = next;
     tell(next.log, fresh);
   }
-  /** Reads what changed, and once more when asked during a read. False when the server could not be reached. */
+  /** An answer that something newer was asked for or told since. */
+  const outdated = () => again || known.version < newest;
+  /**
+   * Reads what changed, and again when asked during a read. False when the newest could not be had: the
+   * server was out of reach, or the last read allowed in a row was already old.
+   */
   function fetchLog(): Promise<boolean> {
     if (!o.online) return Promise.resolve(true);
     again = !!reading;
@@ -96,10 +101,10 @@ export function useCaptainLog(o: {
         // What was written before this voyage is not news.
         keep(whole.known, loaded.value ? whole.fresh : []);
         loaded.value ||= !page.more;
-        more = !!page.more || ((again || known.version < newest) && ++behind < CATCH_UP);
+        more = !!page.more || (outdated() && ++behind < CATCH_UP);
       }
       failure.value = '';
-      return true;
+      return !outdated();
     } catch (e) {
       failure.value = e instanceof Error ? e.message : 'The log is out of reach.';
       return false;
@@ -117,7 +122,7 @@ export function useCaptainLog(o: {
   watch(o.ship, (ship) => {
     if (!ship?.ready || ship.utcMs - lookedAt < LOOK_MS) return;
     lookedAt = ship.utcMs;
-    const behind = !loaded.value || known.version < newest || o.story() < 0;
+    const behind = !loaded.value || outdated() || o.story() < 0;
     if (behind && !reading && Date.now() - readAt > RETRY_MS) void fetchLog();
     if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;

@@ -327,6 +327,20 @@ describe('useCaptainLog', () => {
     fetched.mockRejectedValueOnce(new Error('offline'));
     expect(await book.fetchLog()).toBe(false);
   });
+  it('does not call the last read it allows itself current when asked again during it', async () => {
+    const book = mount(true);
+    let last: Promise<boolean> | undefined;
+    // Each of the three reads is asked for again while it is under way.
+    for (let i = 0; i < 3; i++)
+      fetched.mockImplementationOnce(() => {
+        queueMicrotask(() => void (last = book.fetchLog()));
+        return Promise.resolve(Response.json(whole));
+      });
+    expect(await book.fetchLog()).toBe(false);
+    expect(await last).toBe(false);
+    expect(fetched).toHaveBeenCalledTimes(3);
+    expect(await book.fetchLog(), 'a later read is current again').toBe(true);
+  });
   it('tries again later when the stories went missing and the read failed', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: noon });
     let story = 3;

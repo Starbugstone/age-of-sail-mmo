@@ -262,4 +262,18 @@ describe('useStories', () => {
     refetch.mockResolvedValueOnce(false);
     expect(await book.renew(), 'the preview is not up to date').toBe(false);
   });
+
+  it('still misses the newest change when one in between comes late', () => {
+    const book = mount(true);
+    const news = (version: number, base?: number) =>
+      passNews({ story: { version, ...(base !== undefined && { base }), done: [], finds: {} } });
+    news(1);
+    news(3, 2);
+    expect(book.version()).toBe(-1);
+    news(2, 1);
+    expect(book.version(), 'version 3 is still missing').toBe(-1);
+    news(3);
+    expect(book.version()).toBe(3);
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
 });
