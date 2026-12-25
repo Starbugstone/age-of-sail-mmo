@@ -15,18 +15,25 @@ export function voyageStops(stops: readonly Vec2[]): Vec2[] {
 export const courseLost = 'Your last course did not reach the server.';
 
 /**
- * What is left of the page's `course` when the server does not have it, without the marks that she has passed
- * on the voyage it reports. Empty when that voyage is this course.
+ * The marks that the page keeps of its own `course` when a join reports `report`, without those she has passed.
+ * Empty when that voyage takes its place. `known`: the page knows her to sail this course, so the join only
+ * tells how far she has come. `inHand`: an order waits that ends the voyage, so what is left of it is the captain's.
  */
-export function ownCourse(course: readonly Vec2[], report: VoyageReport | null): readonly Vec2[] {
-  if (!report) return course;
-  const ahead = report.waypoints.slice(report.currentIndex);
-  if (sameStops(course, ahead)) return [];
-  let passed = 0;
-  for (const mark of report.waypoints.slice(0, report.currentIndex))
-    if (passed < course.length && sameStops([course[passed]!], [mark])) passed += 1;
-  const left = course.slice(passed);
-  return sameStops(left, ahead) ? [] : left;
+export function keptCourse(
+  course: readonly Vec2[],
+  report: VoyageReport | null,
+  { known, inHand }: { known: boolean; inHand: boolean },
+): readonly Vec2[] {
+  if (!course.length) return [];
+  const ahead = report?.waypoints.slice(report.currentIndex) ?? [];
+  if (!known && !sameStops(course, ahead)) {
+    let passed = 0;
+    for (const mark of report?.waypoints.slice(0, report.currentIndex) ?? [])
+      if (passed < course.length && sameStops([course[passed]!], [mark])) passed += 1;
+    const left = course.slice(passed);
+    if (left.length && !sameStops(left, ahead)) return left;
+  }
+  return inHand ? ahead : [];
 }
 
 /** "2 h 05 min", "12 min", "under a minute". */

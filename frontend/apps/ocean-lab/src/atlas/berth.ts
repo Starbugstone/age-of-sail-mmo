@@ -36,7 +36,7 @@ export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, 
       } catch (e) {
         // Nobody can answer for her until the captain has signed in again.
         if (e instanceof HarbourRefusal && e.status === 401) {
-          if (guest) return false;
+          if (guest || !lies()) return false;
           await signedIn;
           end = Date.now() + LIMIT_MS;
         }

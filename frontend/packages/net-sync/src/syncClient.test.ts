@@ -979,6 +979,21 @@ describe('SyncClient: failures', () => {
       }
     });
 
+    it('does not tell again of an arrival that is older than the course that waited', async () => {
+      for (const rev of [1, 2]) {
+        const h = new Harness(JOIN_ID);
+        await h.joined();
+        h.client.setVoyage(route);
+        await h.answerVoyage(sailing({ status: 'arrived', currentIndex: 2 }));
+        h.client.setVoyage(route.slice(0, 1));
+        await waits[0]![1](h);
+        const arrived = sailing({ status: 'arrived', currentIndex: rev === 1 ? 2 : 1, rev });
+        await h.answerJoin(pollMs, arrived);
+        // Another voyage has arrived in the second case: the server had taken the course.
+        expect(h.voyages.at(-1)).toEqual({ voyage: rev === 1 ? null : arrived, source: 'join' });
+      }
+    });
+
     it.each(waits)('still stops her after %s, if she sails', async (_, wait) => {
       const h = new Harness(JOIN_ID);
       await h.joined();
@@ -1018,28 +1033,28 @@ describe('SyncClient: failures', () => {
       ).toHaveLength(2);
     });
 
-    it.each(['sailing', 'arrived'] as const)(
-      'tells that she is %s on a course resumed after a pause',
-      async (status) => {
-        const h = new Harness(JOIN_ID);
-        await h.joined();
-        h.client.setVoyage(route);
-        await h.answerVoyage(sailing());
-        h.client.cancelVoyage();
-        await h.answerVoyage({ ...sailing(), status: 'cancelled', waypoints: [] });
-        // Resumed, which the server takes without the page hearing of it, and paused again.
-        h.client.setVoyage(route);
-        await h.transport.drop();
-        h.client.cancelVoyage();
-        h.client.steer({ ...east, sails: 'furled' });
-        await h.timers.advance(pollMs);
-        await h.transport.respond(409, apiError('lease_expired'));
-        await h.timers.advance(pollMs);
-        const now = sailing({ status, currentIndex: status === 'arrived' ? 2 : 1 });
-        await h.answerJoin(pollMs, now);
-        expect(h.voyages.at(-1)).toEqual({ voyage: now, source: 'join' });
-      },
-    );
+    it.each([
+      ['sailing', 'cancelled'],
+      ['arrived', 'cancelled'],
+      ['sailing', 'arrived'],
+      ['arrived', 'stopped'],
+    ] as const)('tells that she is %s on a course given after one that %s', async (status, first) => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.setVoyage(route);
+      await h.answerVoyage(sailing({ status: first }));
+      // The server takes the next course without the page hearing of it, and then the helm pauses.
+      h.client.setVoyage(route);
+      await h.transport.drop();
+      h.client.cancelVoyage();
+      h.client.steer({ ...east, sails: 'furled' });
+      await h.timers.advance(pollMs);
+      await h.transport.respond(409, apiError('lease_expired'));
+      await h.timers.advance(pollMs);
+      const now = sailing({ status, rev: 2, currentIndex: status === 'arrived' ? 2 : 1 });
+      await h.answerJoin(pollMs, now);
+      expect(h.voyages.at(-1)).toEqual({ voyage: now, source: 'join' });
+    });
 
     it('tells of the arrival also under the same epoch, while the stop waits', async () => {
       const h = new Harness(JOIN_ID);

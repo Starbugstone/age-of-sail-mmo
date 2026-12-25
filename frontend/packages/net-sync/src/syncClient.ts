@@ -826,6 +826,7 @@ export class SyncClient {
     // An unanswered intent belonged to the old epoch. Its order is sent again as a new intent.
     this.pendingOrder ??= this.retryIntent?.order ?? null;
     this.retryIntent = null;
+    const waited = this.pendingVoyage;
     if (lastEpoch !== null && joined.epoch !== lastEpoch) this.settleOrders(report);
     this.setPollInterval(joined.nextPollMs);
     this.pollBaseMs = this.deps.now();
@@ -834,11 +835,14 @@ export class SyncClient {
     this.plan = joined.plan;
     this.planListeners.emit(joined.plan, joined);
     if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
-    // A helm order that waits was given after any voyage and ends it: its report is already old. That she
-    // had arrived or stopped short before that order is news, unless this tab knew it.
+    // A helm order that waits was given after any voyage and ends it, so she no longer sails that one. An end
+    // that this tab knew is older than such an order, and than a course that waited.
     const known = this.voyageReport;
-    const news = report !== null && (known === null || known.status === 'sailing' || known.status === 'cancelled');
-    this.voyageReport = this.pendingOrder === null || (news && report.status !== 'sailing') ? report : null;
+    const news = report !== null && (report.rev !== known?.rev || known.status === 'sailing');
+    const ordered = this.pendingOrder !== null;
+    const replaced = ordered || (waited !== null && waited.order !== 'cancel' && this.pendingVoyage === null);
+    const old = report?.status === 'sailing' ? ordered : replaced && !news;
+    this.voyageReport = old ? null : report;
     // A rejoin can report an older course while the latest edit still needs to be retried.
     if (this.pendingVoyage === null) this.voyageListeners.emit(this.voyageReport, 'join');
     // The captain's stop is on its way, but the marks she passed meanwhile are behind her.
