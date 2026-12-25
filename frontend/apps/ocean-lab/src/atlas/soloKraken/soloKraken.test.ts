@@ -297,7 +297,8 @@ describe('the Kraken of a solo voyage', () => {
   it('shows no defeat in a tab that has lost the hunt just before the blow that would sink her', async () => {
     const one = voyage(store, first);
     await one.engage();
-    const doomed = ({ hull, pass }: KrakenBattle) => hull <= pass.damage && one.world.now > pass.impactMs - 1500;
+    const doomed = ({ hull, pass }: KrakenBattle) =>
+      !pass.resolved && hull <= pass.damage && one.world.now > pass.impactMs - 1500;
     while (!doomed(one.battle()!)) one.tick(inReach);
     const { hull } = one.battle()!;
     expect(hull).toBeGreaterThan(0);

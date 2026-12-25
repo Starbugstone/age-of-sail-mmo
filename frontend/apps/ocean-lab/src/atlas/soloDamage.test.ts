@@ -1,5 +1,5 @@
 import { effectScope, nextTick, shallowRef } from 'vue';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShipMotionState } from '@aos/contracts';
 import { isKrakenReceipt, type KrakenBattle, type KrakenReport, type MovementPlan } from '@aos/net-sync';
 import { FIXED_STEP_SEC } from '@aos/sailing-model';
@@ -137,6 +137,9 @@ describe('a saved hunt with one wrong value', () => {
       if (drawn) v.fire();
     }
   };
+  type Broadside = { _salvo: { damage: number }[]; landed: number };
+  // The first load of the rules takes longer than the looks that wait for them.
+  beforeAll(() => import('./soloKraken/hunt'));
   async function hunted() {
     const store = memoryStore();
     const shipyard = guns.map((item) => ({ item, commandId: 'fitted-before-' + item, port: 'venice', total: 1 }));
@@ -147,30 +150,63 @@ describe('a saved hunt with one wrong value', () => {
     expect(v.sea.fighting).toBe(true);
     return { v, store };
   }
-  /** When the fight is saved, and how many seconds it goes on after that. */
-  const moments: [string, Place, seconds: number, (b: KrakenBattle) => boolean][] = [
-    ['a broadside that just broke his grip', standOff, 60, (b) => b.pass.brokenMs > 0 && b.hits < b.fired],
-    ['his arm across her deck', inReach, 60, (b) => b.gripMs > 0],
-    ['the winning broadside in the air', standOff, 5, (b) => b.strength <= 14 && b.hits + 3 === b.fired],
+  interface Moment {
+    what: string;
+    place: Place;
+    /** How long the fight goes on after the save. */
+    seconds: number;
+    /** Before that moment the guns fire only now. */
+    fires(b: KrakenBattle, now: number): boolean;
+    reached(b: KrakenBattle, inTheAir: number): boolean;
+  }
+  const moments: Moment[] = [
+    {
+      what: 'a broadside that just broke his grip',
+      place: standOff,
+      seconds: 40,
+      fires: ({ pass }, now) => pass.kind === 'grab' && now >= pass.warnMs && now < pass.impactMs - 2000,
+      reached: ({ pass }, inTheAir) => pass.brokenMs > 0 && inTheAir > 0,
+    },
+    {
+      what: 'his arm across her deck',
+      place: inReach,
+      seconds: 60,
+      fires: () => false,
+      reached: ({ gripMs }) => gripMs > 0,
+    },
+    {
+      what: 'the winning broadside in the air',
+      place: standOff,
+      seconds: 5,
+      fires: () => true,
+      reached: ({ strength }, inTheAir) => inTheAir >= strength,
+    },
   ];
   const prize = 12000;
 
   it.each(moments)(
-    'is repaired or refused, or goes on: %s',
+    'is repaired or refused, or goes on: $what',
     { timeout: 120_000 },
-    async (_, place, seconds, reached) => {
+    async ({ place, seconds, fires, reached }) => {
       const { v, store } = await hunted();
-      for (let i = 0; i < 30 * 700 && !reached(v.battle()!); i++) {
+      const due = () => {
+        const { _salvo: salvo, landed } = readKraken(store).hunt!.battle as unknown as Broadside;
+        return reached(
+          v.battle()!,
+          salvo.slice(landed).reduce((sum, shot) => sum + shot.damage, 0),
+        );
+      };
+      for (let i = 0; i < 30 * 700 && v.sea.fighting && !due(); i++) {
         v.tick(place);
-        if (place === standOff) v.fire();
+        if (v.sea.fighting && fires(v.battle()!, v.now())) v.fire();
       }
-      expect(reached(v.battle()!)).toBe(true);
+      expect(v.sea.fighting && due()).toBe(true);
       v.sea.keep(v.now());
       const whole = JSON.parse(store.getItem(soloTradeKey)!) as Node;
       (whole.kraken as Node).rests = { 1: start - 1 };
       const { battle } = readKraken(store).hunt!;
       expect(battle.previous).toBeDefined();
-      if (seconds === 60 && place === standOff) expect(battle.course).toHaveProperty('releasedAt');
+      if (seconds === 40) expect(battle.course).toHaveProperty('releasedAt');
       const sound = v.reports.at(-1)!;
 
       const wrongs: string[] = [];
@@ -197,7 +233,7 @@ describe('a saved hunt with one wrong value', () => {
           if (what === untouched) {
             const { fired, hull } = back.reports.flatMap(({ report }) => report?.battle ?? []).at(-1)!;
             const before = sound.report!.battle!;
-            const on = seconds < 60 ? earned === prize : place === standOff ? fired > before.fired : hull < before.hull;
+            const on = seconds < 40 ? earned === prize : place === standOff ? fired > before.fired : hull < before.hull;
             expect(on, 'the fight goes on').toBe(true);
           }
           if (back.said.length > 1) wrongs.push(what + ': said ' + back.said.length + ' times that it cannot be read');
@@ -227,7 +263,7 @@ describe('the stocks of a voyage with one wrong value', () => {
     const town = ports.find((p) => p.town.name === 'Venice')!.town;
     const post = outposts.find((o) => !o.closed)!;
     const store = memoryStore();
-    const hold = Object.fromEntries([...Object.keys(outpostLines(post)), 'grain'].map((id) => [id, 2]));
+    const hold = Object.fromEntries([...Object.keys(outpostLines(post)), 'grain'].map((id) => [id, 4]));
     store.setItem(soloTradeKey, JSON.stringify({ purse: 1e6, hold, markets: {} }));
     const sell = (from: SoloStore, commodity: string, at = now) =>
       soloMarket(from, town, { commodity, side: 'sell', units: 1, epoch: 0, commandId: 'a', minTotal: 0 }, at);
