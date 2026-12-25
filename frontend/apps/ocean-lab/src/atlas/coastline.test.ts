@@ -1,4 +1,7 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
+import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
 import { createCoastline } from './coastline';
@@ -114,6 +117,42 @@ it('shows the reflections while the water drawn is not that of High', () => {
   expect(strips()[0]!.isEnabled()).toBe(false);
   coast.dispose();
   expect(strips()).toHaveLength(0);
+});
+
+it('leaves the ripples in a reflection where they are when the next tile arrives', () => {
+  const { scene, coast, answer } = sail();
+  const read = { chart: vi.fn(), place: vi.fn() };
+  vi.spyOn(ShaderMaterial.prototype, 'setVector2').mockImplementation(function (this: ShaderMaterial, name, { x }) {
+    if (name === 'chart') read.chart(x);
+    return this;
+  });
+  vi.spyOn(ShaderMaterial.prototype, 'setVector3').mockImplementation(function (this: ShaderMaterial, name, { x }) {
+    if (name === 'place') read.place(x);
+    return this;
+  });
+  scene.activeCamera = { globalPosition: Vector3.Zero() } as never;
+  /** Where the ripples begin to count, in metres east of the ship's first position. They repeat every 2,048 m. */
+  const ripples = () => {
+    const strips = scene.meshes.filter((mesh) => mesh.name === 'Images on the water' && mesh.isEnabled()) as Mesh[];
+    strips.at(-1)!.onBeforeBindObservable.notifyObservers(strips.at(-1)!);
+    const [[chart], [place]] = [read.chart.mock.lastCall!, read.place.mock.lastCall!] as [[number], [number]];
+    return { place, from: (((place - chart) % 2048) + 2048) % 2048 };
+  };
+  const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
+  coast.update(start);
+  answer();
+  frame();
+  const first = ripples();
+  const next = { x: start.x + 600, z: start.z };
+  coast.update(next);
+  answer();
+  for (let i = 0; i < 20; i++) coast.update(next);
+  frame();
+  const second = ripples();
+  expect(second.place - first.place).toBe(512);
+  expect(second.from).toBeCloseTo(first.from, 6);
+  coast.dispose();
+  vi.restoreAllMocks();
 });
 
 it('builds the next stretch of coast over several frames and shows it whole', () => {
