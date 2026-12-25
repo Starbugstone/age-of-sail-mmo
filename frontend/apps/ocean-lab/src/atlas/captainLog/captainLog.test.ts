@@ -359,6 +359,18 @@ describe('useCaptainLog', () => {
     await settled();
     expect(fetched).toHaveBeenLastCalledWith('/api/v1/captain/log?version=5&story=3', expect.anything());
   });
+  it('goes on without its copy when the browser is full', async () => {
+    const store = memoryStore();
+    store.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    const book = mount(true, store);
+    ship.value = offVenice;
+    await settled();
+    expect([book.loaded.value, book.failure.value]).toEqual([true, '']);
+    passNews({ log: { version: 5, entries: [['goal', 'first-hail', noon, null]], counters: { hails: 1 } } });
+    expect(book.news.value.map((m) => m.title)).toEqual(['Speak Her']);
+  });
   it('asks for a look at a new sight and never writes it itself', async () => {
     const book = mount(true);
     ship.value = offVenice;

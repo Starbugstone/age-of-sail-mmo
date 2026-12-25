@@ -1,6 +1,6 @@
 import type { CallingNews } from '../calling/useCallings';
 import type { Company } from '../company/companyRules';
-import type { SoloStore } from '../soloStore';
+import { keepNote, type SoloStore } from '../soloStore';
 import type { CrisisNews } from '../crisis/crisisRules';
 import type { StoryNews } from '../story/serverStory';
 import { emptyLog, entryKey, type Counters, type EntryKind, type LogEntry, type LogState } from './logRules';
@@ -59,7 +59,7 @@ export function cachedLog(store: SoloStore, captain: number): ServerLog {
 }
 export function cacheLog(store: SoloStore, captain: number, { version, log }: ServerLog) {
   const entries = [...log.entries.values()].map((e): Row => [e.kind, e.id, e.at, e.near]);
-  store.setItem(cacheKey(captain), JSON.stringify({ version, entries, counters: log.counters } satisfies LogNews));
+  keepNote(store, cacheKey(captain), JSON.stringify({ version, entries, counters: log.counters } satisfies LogNews));
 }
 
 /** What an answer may carry beside its own business, and who on this page reads it. */
@@ -74,13 +74,21 @@ const readers: { [K in keyof Carried]?: ((news: Carried[K]) => void) | undefined
 export function readNews<K extends keyof Carried>(part: K, next: (typeof readers)[K]) {
   readers[part] = next;
 }
-/** Every answer of the game's server passes here: an action that changed the log, the stories, the officers, a commission or the town crisis says how. */
+/**
+ * Every answer of the game's server passes here: an action that changed the log, the stories, the officers,
+ * a commission or the town crisis says how. The order was carried out, so a reader that fails is a fault of
+ * this page alone: it is written to the console, and neither the order nor the other readers hear of it.
+ */
 export function passNews(reply: unknown) {
   if (!reply || typeof reply !== 'object') return;
-  const { log, story, company, calling, crisis } = reply as Partial<Carried>;
-  if (log) readers.log?.(log);
-  if (story) readers.story?.(story);
-  if (company) readers.company?.(company);
-  if (calling) readers.calling?.(calling);
-  if (crisis) readers.crisis?.(crisis);
+  const carried = reply as Partial<Carried>;
+  const pass = <K extends keyof Carried>(part: K) => {
+    const news = carried[part];
+    try {
+      if (news) readers[part]?.(news);
+    } catch (e) {
+      console.error(e);
+    }
+  };
+  (['log', 'story', 'company', 'calling', 'crisis'] as const).forEach(pass);
 }
