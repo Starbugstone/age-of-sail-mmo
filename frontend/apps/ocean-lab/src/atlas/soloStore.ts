@@ -65,6 +65,8 @@ function journaled(base: SoloStore): SoloStore {
     },
   };
 }
+/** Whether another tab has just saved this record, in its own key or in a journal. */
+export const savedElsewhere = (e: StorageEvent, key: string) => e.key === key || (e.key === journalKey && !!e.newValue);
 /** Reads through to `base` and keeps every change in this page. */
 export function pageOnly(base: SoloStore, changes = new Map<string, string>()): SoloStore {
   return {

@@ -79,7 +79,8 @@ export function readShipyard(board: unknown, online = false): Shipyard {
 
 export function savedRefits(store: SoloStore): Refit[] {
   try {
-    return soloShipyard(store).refits;
+    // Not through the yard: it refuses a hold that is too full, and the guns are aboard all the same.
+    return (readTrade(store).shipyard ?? []).map((row) => row.item as Refit);
   } catch {
     // Keep sailing available if storage is blocked. Opening the yard reports the error.
     return [];

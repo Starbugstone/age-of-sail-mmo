@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { effectScope, ref, shallowRef } from 'vue';
 import { readSoloLog, soloLogKey } from './captainLog/soloLog';
 import { emptyCompany, hire, officerById, type Company } from './company/companyRules';
 import { readSoloCompany, soloCompanyKey, soloDocked, soloOrder } from './company/soloCompany';
@@ -14,6 +15,8 @@ import { browserStore, type SoloStore } from './soloStore';
 import { readSoloStory, saveSoloStory, soloChoose } from './story/soloStory';
 import { emptyStory } from './story/storyRules';
 import { trafficSample, type Contact } from './traffic';
+import { useCaptainLog } from './captainLog/useCaptainLog';
+import { useCompany } from './company/useCompany';
 import { createPurse } from './usePurse';
 
 const now = Date.UTC(2026, 11, 13, 12);
@@ -310,4 +313,26 @@ it.each(['{}', '[]'])('leaves damaged saves alone when there is no room to repai
   expect(soloTill(mended.store).purse).toBe(5000);
   expect(disk.items()).toEqual(items);
   expect(mended.told).toContain('nothing you do now is saved');
+});
+
+it('shows a deed of another tab whose journal is not finished', () => {
+  const { disk, store } = open(saves(5000, { grain: 9 }, crew('supercargo')));
+  const page = Object.assign(new EventTarget(), { localStorage: disk });
+  vi.stubGlobal('window', page);
+  const scope = effectScope();
+  const { log, company } = scope.run(() => {
+    const at = { online: false, store, ship: shallowRef(), docked: shallowRef() };
+    const { log } = useCaptainLog({ ...at, captain: null, settings: store, story: () => -1 });
+    return { log, company: useCompany({ ...at, log, logLoaded: ref(true), tell: () => undefined }).company };
+  })!;
+  const before = company.value.owed;
+  disk.room = 1;
+  sale(browserStore());
+  expect(company.value.owed, 'not told yet').toBe(before);
+  const newValue = disk.items()[journal];
+  page.dispatchEvent(Object.assign(new Event('storage'), { key: journal, newValue }));
+  expect(log.value.counters.profitable).toBe(1);
+  expect(company.value).toEqual(readSoloCompany(store));
+  expect(company.value.owed).toBeGreaterThan(before);
+  scope.stop();
 });

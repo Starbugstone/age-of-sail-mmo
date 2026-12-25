@@ -4,7 +4,7 @@ import { nearestPort } from '../geography';
 import { read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
-import { journalKey, type SoloStore } from '../soloStore';
+import { savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
@@ -130,7 +130,7 @@ export function useCaptainLog(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloLogKey || (e.key === journalKey && e.newValue)) log.value = readSoloLog(o.store);
+    if (savedElsewhere(e, soloLogKey)) log.value = readSoloLog(o.store);
   };
   if (o.online) readNews('log', answered);
   else window.addEventListener('storage', saved);
