@@ -20,7 +20,7 @@ docker compose -f .docker/compose.yaml --env-file .docker/.env exec -T -u app ph
 # On an empty volume, migrate before waiting for a healthy PHP service.
 make migrate       # /api/health answers 503 until the user_account table exists; then the container turns healthy
 curl -s http://127.0.0.1:$API_PORT/api/health            # {"status":"ok"}
-make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, PHPUnit in four workers (the CI gate)
+make backend-check # composer validate, php-cs-fixer, PHPStan, Symfony lints, the migration round trip, PHPUnit in four workers (the CI gate)
 ```
 
 Accounts without a prompt: `app:user:create` reads `AOS_PASSWORD` from the environment
@@ -144,13 +144,14 @@ await new Promise((r) => setTimeout(r, 8000));
 const x = m();
 if (!x?.ownPlan || x.state !== "live" || x.lastError) throw Error("No live plan");
 return { state: x.state, badge: x.badge, epoch: x.epoch, ownPlan: x.ownPlan,
-  correctionM: x.correctionM, lastError: x.lastError, remotes: x.remotes.map((r) => r.name) };'
+  correctionM: x.correctionM, lastError: x.lastError, remotes: x.remotes.map((r) => ({ name: r.name, away: r.away })) };'
 ```
 
 Expect `state` "live", an `ownPlan` with epoch, revision and end reason, and no error.
 Read the scene ID from the join response. On a compact display open the Sailing menu
-to see the live `mp-status` badge. To inspect remote names, start the load command above on the same
-stack and overlap it with this check. Do not treat correction distance measured on
+to see the live `mp-status` badge. A name in `remotes` alone does not prove another ship sailing: captains of an earlier trial stay listed as
+[away ships](../../../../docs/movement-sync.md#away-ships). To prove live ones, start the load command above on the same
+stack, run the check while it lasts, and expect the load captains with `away` false. Do not treat correction distance measured on
 SwiftShader as a performance threshold. One browser context shares one
 cookie, so `TABS=2` is one captain in two tabs (the older tab gets `superseded`), not two captains.
 
@@ -238,14 +239,17 @@ note) and after arrival (pose within 40 m of the waypoint, note, Dismiss). It sk
 
 ```sh
 AOS_API_URL=http://php $S/lab-up.sh --recreate   # COMPOSE_PROJECT_NAME and LAB_PORT exported as above
+(cd frontend && npx playwright install --only-shell chromium)   # once per Playwright version: this test runs on the host
 cd frontend && AOS_E2E_ONLINE=1 AOS_E2E_SUITES=journeys \
   LAB_URL=http://127.0.0.1:$LAB_PORT npx playwright test e2e/journeys-offline.spec.ts
 ```
 
 Use the development lab with its API proxy. The static demo ignores `?mp=1` even if a proxy
-is present. At 49e24bf both journeys passed in 2.3 minutes on a local Chromium run. The first
-checks a return under way and after arrival. The second advances the fixture beyond six hours
-and expects two 202 responses followed by a 200 join at the current position. Keep the fixture
+is present. The first test checks a return under way and after arrival. The second advances the fixture beyond
+six hours and expects two 202 responses followed by a 200 join at the current position.
+On 2026-12-25 the first passed and the second failed on its last line only: it expects the helm to read exactly
+"Sails offline", and the game writes " · Sails offline" after other words. Until the spec changes, that single
+failure is the test's, not the game's. Keep the fixture
 in open water for the straight course.
 
 **Pending:** a two-context `lab-eval` for two browsers, and a bound on `correctionM`.
