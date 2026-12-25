@@ -31,7 +31,7 @@ use Symfony\Component\Lock\LockFactory;
  * Bounded housekeeping for a host cron entry (every 5 minutes suggested). Each step is an
  * indexed DELETE or a single INSERT; a lock skips the run if the previous one is still going.
  * Expired presence never needs this to be correct: every read filters on the lease. Guest ships
- * whose lease ended (all of them while guest play is closed) are deleted: guests keep nothing.
+ * nobody can come back to (all of them while guest play is closed) are deleted: guests keep nothing.
  * The weather refresh runs at most every five minutes and is bounded by its own time budget.
  * The market index and the trade-lead destinations are built once per half-hour tick from one
  * survey (one read of port_stock) and cached.
@@ -84,7 +84,7 @@ final class CronCommand
                 'tokens' => $this->tokens->deleteExpired($now),
                 'weather' => $this->weatherStore->deleteBefore(PresenceService::ms($now) - $this->weatherRetentionDays * 86_400_000),
                 'guests' => $this->movement->purgeGuests(
-                    $this->guestPlay->guestPlayEnabled() ? PresenceService::ms($now) : null,
+                    $this->guestPlay->guestPlayEnabled() ? PresenceService::ms($now) - GuestSession::RETURN_MS : null,
                     PresenceService::ms($now) - GuestSession::REMOVED_KEEP_MS,
                 ),
                 'encounters' => $this->kraken->cleanup(PresenceService::ms($now)),
