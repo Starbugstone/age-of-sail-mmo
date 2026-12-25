@@ -11,6 +11,7 @@ import {
   watch,
   defineAsyncComponent,
 } from 'vue';
+import blurbs from 'virtual:place-blurbs';
 import { type EnvironmentState, type Vec2, msToKnots, clamp } from '@aos/contracts';
 import type { KrakenWindow } from '@aos/net-sync';
 import { UiIcon } from '@aos/ui';
@@ -52,8 +53,8 @@ import { DISC_PX, easedView, Glide, goalPlace } from './chartMotion';
 import { cargoPlanKey } from './cargoPlan';
 import { sales, saleOf } from './chartSales';
 import type { Bearings } from './captainLog/logGuide';
+import type { Pursuit } from './captainLog/pursuit';
 import { useChartStep } from './captainLog/useStep';
-import type { Goal, LogState } from './captainLog/logRules';
 import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
@@ -125,9 +126,8 @@ const props = withDefaults(
     offlineStatus?: string;
     /** Town id to open on, for showing a town from the market book. */
     focus?: string;
-    /** The goal in hand and the log it is measured by. */
-    goal?: Goal;
-    log?: LogState;
+    /** The goal or commission in hand. */
+    goal?: Pursuit;
   }>(),
   {
     compact: false,
@@ -144,7 +144,6 @@ const props = withDefaults(
     offlineStatus: '',
     focus: undefined,
     goal: undefined,
-    log: undefined,
   },
 );
 const knowledge = shallowRef<MarketBook>();
@@ -1373,7 +1372,7 @@ onBeforeUnmount(() => {
           @open="crisis.open()"
         />
         <small v-if="spot?.note">{{ spot.note }}</small>
-        <small v-if="sight">{{ sight.blurb }}</small>
+        <small v-if="sight">{{ blurbs[sight.id] }}</small>
         <template v-if="sightOutpost">
           <small v-if="sightOutpost.closed" data-testid="outpost-news">{{ sightOutpost.closed }}</small>
           <small v-else data-testid="outpost-news" class="outpost-news">

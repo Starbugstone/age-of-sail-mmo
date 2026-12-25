@@ -8,7 +8,7 @@ import { savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
-import type { LogEntry, LogState } from './logRules';
+import { entryRenown, has, type LogEntry, type LogState } from './logRules';
 import { moments, type Moment } from './moments';
 import {
   applyNews,
@@ -49,6 +49,8 @@ export function useCaptainLog(o: {
   docked: Ref<Town | Outpost | undefined>;
   /** The version of the stories this page has, -1 while it misses a change: they are read with the log. */
   story(): number;
+  /** What a commission in hand waits for, though it may be in the log already. */
+  wanted(): readonly string[];
 }) {
   let known: ServerLog = o.online && o.captain ? cachedLog(o.settings, o.captain) : unread;
   const log = shallowRef<LogState>(o.online ? known.log : readSoloLog(o.store));
@@ -133,7 +135,7 @@ export function useCaptainLog(o: {
     if (behind && !reading && Date.now() - readAt > RETRY_MS) void fetchLog();
     if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;
-    for (const deed of lookout(ship, berth, log.value)) {
+    for (const deed of lookout(ship, berth, log.value, o.wanted())) {
       if (!o.online) {
         noteDeed(o.store, deed, ship.utcMs, ship.nearby.town.id);
         continue;
@@ -175,6 +177,9 @@ export function useCaptainLog(o: {
     },
     /** News from elsewhere waits its turn with the log's own. */
     tell: (more: readonly Moment[]) => (news.value = [...news.value, ...more]),
+    /** The renown for a first commission of this patron. */
+    firstWork: (id: string) =>
+      loaded.value && !has(log.value, 'patron', id) ? entryRenown({ kind: 'patron', id }) : 0,
     told: () => (news.value = news.value.slice(1)),
     choose(id: string) {
       chosen.value = id;

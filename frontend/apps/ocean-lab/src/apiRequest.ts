@@ -25,6 +25,21 @@ const held = new Map<string, { tag: string; text: string; at: string | null }>()
 /** Reads without an answer yet: two views opening together make one request. */
 const reading = new Map<string, Promise<Raw>>();
 
+const lost = new Set<() => void>();
+/**
+ * Told when an order got no answer, none that can be read, or only that the server failed: it may have
+ * been carried out all the same, and what its answer would have said is gone. Answers with the way to
+ * stop listening.
+ */
+export function onLostAnswer(reader: () => void) {
+  lost.add(reader);
+  return () => void lost.delete(reader);
+}
+export const answerLost = () => lost.forEach((reader) => reader());
+/** Whether an order's answer leaves open what became of it. A 204 is empty on purpose. */
+export const saysNothing = (status: number, body: unknown) =>
+  status >= 500 || (status >= 200 && status < 300 && status !== 204 && body === null);
+
 export function forgetAnswers() {
   held.clear();
   reading.clear();
@@ -86,12 +101,17 @@ export async function apiRequest(path: string, options: ApiOptions = {}): Promis
       reading.set(path, sent);
     }
   }
-  const { status, ok, text } = await raw;
+  const order = (options.method ?? 'GET') !== 'GET';
+  const { status, ok, text } = await raw.catch((e: unknown) => {
+    if (order) answerLost();
+    throw e;
+  });
   let body: unknown = null;
   try {
     body = JSON.parse(text);
   } catch {
     // An empty or broken answer.
   }
+  if (order && saysNothing(status, body)) answerLost();
   return { status, ok, body };
 }

@@ -18,11 +18,11 @@ const { cargoGoods, lineAt, quote, trade } = markets;
 const HOLD = markets.cargoCapacityKg;
 const NMI = 1852;
 const goods = new Map(cargoGoods.map((g) => [g.id, g]));
-const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+export const away = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 /** Assumptions a player's habits decide, not the rules. */
-const PORT_S = 180; // selling, buying and casting off
-const NET_S = 390; // soak and cooldown
-const NETS = [3, 5, 6, 7, 9]; // crates, before the fisher lands the catch
+export const PORT_S = 180; // selling, buying and casting off
+export const NET_S = 390; // soak and cooldown
+export const NETS = [3, 5, 6, 7, 9]; // crates, before the fisher lands the catch
 const TOLL = { minor: 6_000, everyS: 10 * 3600 }; // one demand in ten hours under way
 const FINDS_PER_100_NMI = 1.5; // places and creatures close enough to log on an unplanned coast
 
@@ -60,7 +60,7 @@ const crewOf = (ids, fork) => {
 };
 
 /** One leg: what it takes and what the officers ask for it. Guns weigh, so the gunner's pair does too. */
-function leg(c, metres, cargoKg, guns) {
+export function leg(c, metres, cargoKg, guns) {
   const load =
     Math.max(0, cargoKg + rules.spaceKg(c) + guns * pairs[0].massKg) / HOLD;
   const seconds = sail(
@@ -76,35 +76,51 @@ function leg(c, metres, cargoKg, guns) {
     toll: demand * (1 - (guns ? toll / 100 : 0)),
   };
 }
-const mean = (rows) => {
+export const mean = (rows) => {
   const seconds = rows.reduce((s, r) => s + r.seconds, 0);
   const minor = rows.reduce((s, r) => s + r.minor, 0);
   const finds = rows.reduce((s, r) => s + (r.finds ?? 0), 0);
   return { perHour: (minor * 36) / seconds, finds: (finds * 3600) / seconds };
 };
 
-/** A hold filled for one passage, dearest cargo by weight first, haggling included. */
-function filled(c, from, to, purse, guns, tick) {
+/**
+ * A hold filled for one passage, dearest cargo by weight first, haggling included. `aboard` is what has to
+ * be there whatever it earns: units of one good to sell at the end, and room kept for a catch.
+ */
+export function filled(c, from, to, purse, guns, tick, aboard = {}) {
   const lots = [];
+  const all = { profit: 0, total: 0, kg: 0 };
+  let room =
+    HOLD - rules.spaceKg(c) - guns * pairs[0].massKg - (aboard.kg ?? 0);
+  let silver = purse;
   for (const { id, unitMassKg } of cargoGoods) {
     if (!listed(from, id) || !listed(to, id)) continue;
     const [a, b] = [from, to].map((t) => ({
       ...lineAt(t, id, tick),
       haggle: rules.haggleAt(c, guns, t.rank),
     }));
+    const must = id === aboard.good ? aboard.units : 0;
+    const asked = { cost: 0, total: 0 };
+    if (must) {
+      asked.cost = quote(a, a.target, "buy", must);
+      asked.total = quote(b, b.target, "sell", must);
+      room -= must * unitMassKg;
+      silver -= asked.cost;
+      all.kg += must * unitMassKg;
+      all.profit += asked.total - asked.cost;
+      all.total += asked.total;
+    }
     let best = { units: 0, profit: 0, cost: 0, total: 0 };
-    for (let units = 1; units <= Math.min(a.target, b.target); units++) {
-      const cost = quote(a, a.target, "buy", units);
-      const total = quote(b, b.target, "sell", units);
-      if (cost === null || total === null) break;
+    for (let units = must + 1; units <= Math.min(a.target, b.target); units++) {
+      const buy = quote(a, a.target, "buy", units);
+      const sell = quote(b, b.target, "sell", units);
+      if (buy === null || sell === null) break;
+      const [cost, total] = [buy - asked.cost, sell - asked.total];
       if (total - cost > best.profit)
-        best = { units, profit: total - cost, cost, total };
+        best = { units: units - must, profit: total - cost, cost, total };
     }
     if (best.units) lots.push({ ...best, kg: best.units * unitMassKg });
   }
-  let room = HOLD - rules.spaceKg(c) - guns * pairs[0].massKg;
-  let silver = purse;
-  const all = { profit: 0, total: 0, kg: 0 };
   for (const l of lots.toSorted((x, y) => y.profit / y.kg - x.profit / x.kg)) {
     const part = Math.min(1, room / l.kg, silver / l.cost);
     if (part <= 0) break;
@@ -120,7 +136,7 @@ const listed = (t, good) => {
   const { staples, makes, wants } = trade(t.id);
   return staples.includes(good) || makes.includes(good) || wants.includes(good);
 };
-const DAYS = [3, 13, 23, 33].map((day) =>
+export const DAYS = [3, 13, 23, 33].map((day) =>
   Math.floor(Date.UTC(2026, 11, 1 + day) / 1000 / 1800),
 );
 /**

@@ -1,9 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { effectScope, ref, shallowRef } from 'vue';
-import { readSoloLog, soloLogKey } from './captainLog/soloLog';
+import { emptyRecord, legsOf, needed, payFor, workById, type Task } from './calling/callingRules';
+import { readSoloCalling } from './calling/soloCalling';
+import { soloCallingOrder } from './calling/soloOrders';
+import { useCallings } from './calling/useCallings';
+import { noteDeed, readSoloLog, soloLogKey } from './captainLog/soloLog';
 import { emptyCompany, hire, officerById, type Company } from './company/companyRules';
 import { readSoloCompany, soloCompanyKey, soloDocked, soloOrder } from './company/soloCompany';
+import { soloCallingKey } from './company/traits';
 import { findTowns, towns } from './directory';
 import { localStanding, soloSignal } from './factions';
 import { landFish, quote, soloInventory, soloMarket, soloTill, soloTradeKey, type Order, type Saved } from './markets';
@@ -61,7 +66,8 @@ function progress(store: SoloStore) {
   const { purse, hold } = soloInventory(store);
   const { counters, entries } = readSoloLog(store);
   const { state } = readSoloStory(store);
-  return { purse, hold, counters, entries: [...entries.keys()], company: readSoloCompany(store), state };
+  const calling = readSoloCalling(store);
+  return { purse, hold, counters, entries: [...entries.keys()], company: readSoloCompany(store), state, calling };
 }
 const saves = (purse: number, hold: Record<string, number>, company: Company = emptyCompany) => ({
   [soloTradeKey]: JSON.stringify({ purse, hold, markets: {}, cost: { hold, entrepot: {} } }),
@@ -82,6 +88,18 @@ const tale = {
     dress: '',
   }),
 };
+const offer = { key: 'a-paper', span: 'hop', km: 20, nearKm: 30, until: now + 9e6 } as const;
+const ports = { home: venice.id, there: chioggia.id, near: chioggia.id };
+const errand: Task = { ...offer, ...ports, work: 'rope-samples', good: null, leg: 0, count: 0, crews: [], end: null };
+/** All done, and the end that is paid in Venice is chosen. */
+const home = workById.get('rope-samples')!.ends.findIndex((e) => e.to === 'home') as 0 | 1;
+const over: Task = { ...errand, leg: legsOf(errand).length, end: home };
+/** Five crates of grain short of the end. */
+const cargo: Task = { ...errand, work: 'first-cargo', there: venice.id, good: 'grain' };
+const waiting: Task = { ...cargo, count: needed(cargo, 'sell') - 5 };
+const holding = (now: Task) => ({ [soloCallingKey]: JSON.stringify({ record: emptyRecord, task: { rev: 4, now } }) });
+const handOver = (s: SoloStore) =>
+  soloCallingOrder(s, venice.id, [], { action: 'finish', offer: over.key, end: home }, till(s), now);
 const quay = { ...venice.approach, headingRad: 0, docked: venice.id, night: false, now };
 const crew = (id: Parameters<typeof hire>[1]) => hire(emptyCompany, id, venice.id, 0);
 const till = (store: SoloStore) => () => soloTill(store);
@@ -111,6 +129,13 @@ const deeds: [string, Record<string, string>, (store: SoloStore) => unknown][] =
   ],
   ['a haul', saves(5000, {}, crew('fisher')), (s) => landFish(s, 7)],
   ['a sale', saves(5000, { grain: 9 }, crew('supercargo')), sale],
+  ['a sale that a patron waits for', { ...saves(5000, { grain: 9 }, crew('supercargo')), ...holding(waiting) }, sale],
+  [
+    'a docking that a patron waits for',
+    { ...saves(5000, {}), ...holding(errand), [soloLogKey]: '{"counters":{},"entries":[],"hailed":[]}' },
+    (s) => noteDeed(s, { type: 'port', id: chioggia.id }, now, chioggia.id),
+  ],
+  ['a commission handed over', { ...saves(5000, {}), ...holding(over) }, handOver],
   ['provisions', saves(5000, { grain: 9 }, crew('surgeon')), provisions],
   ['a signal', saves(5000, {}, crew('gunner')), signal],
   [
@@ -179,6 +204,21 @@ describe.each(deeds)('%s', (_, items, act) => {
   });
 });
 
+it('pays for a commission once, whenever the page closes', () => {
+  const { disk, store } = open({ ...saves(5000, {}), ...holding(over) });
+  const pay = handOver(store);
+  expect(pay).toBe(payFor(over, home, emptyRecord));
+  expect(disk.shots.length).toBeGreaterThan(3);
+  for (const shot of disk.shots) {
+    const back = open(shot);
+    expect(() => handOver(back.store)).toThrow('No commission in hand.');
+    const { purse, calling, entries } = progress(open(back.disk.items()).store);
+    expect(purse).toBe(5000 + pay);
+    expect([calling.task.now, Object.keys(calling.record.taken)]).toEqual([null, [over.key]]);
+    expect(entries).toContain('patron:' + workById.get(over.work)!.patron);
+  }
+});
+
 it('lets the next order through after a page closed in the middle of a haul', () => {
   const { disk, store } = open(saves(5000, {}, crew('fisher')));
   landFish(store, 7);
@@ -200,7 +240,7 @@ it('opens a voyage that the release before the journal played and saved, and cha
   const { purse, hold, entrepot, cost } = saved<Saved>(soloTradeKey);
   expect(soloMarket(store, venice, undefined, now)).toMatchObject({ purse, hold, entrepot, cost });
   expect(savedRefits(store)).toEqual(['sweeps']);
-  expect(readSoloCompany(store)).toEqual(saved(soloCompanyKey));
+  expect(readSoloCompany(store)).toEqual({ ...saved<Company>(soloCompanyKey), traits: [] });
   expect([...readSoloLog(store).entries.values()]).toEqual(saved<{ entries: unknown[] }>(soloLogKey).entries);
   expect(readSoloStory(store)).toEqual(saved('maestrale.captain.story.v1'));
   expect(disk.items()).toEqual(items);
@@ -323,14 +363,16 @@ it.each(['{}', '[]'])('leaves damaged saves alone when there is no room to repai
 });
 
 it('shows a deed of another tab whose journal is not finished', () => {
-  const { disk, store } = open(saves(5000, { grain: 9 }, crew('supercargo')));
+  const { disk, store } = open({ ...saves(5000, { grain: 9 }, crew('supercargo')), ...holding(waiting) });
   const page = Object.assign(new EventTarget(), { localStorage: disk });
   vi.stubGlobal('window', page);
   const scope = effectScope();
-  const { log, company } = scope.run(() => {
+  const { log, company, task } = scope.run(() => {
     const at = { online: false, store, ship: shallowRef(), docked: shallowRef() };
-    const { log } = useCaptainLog({ ...at, captain: null, settings: store, story: () => -1 });
-    return { log, company: useCompany({ ...at, log, logLoaded: ref(true), tell: () => undefined }).company };
+    const { log } = useCaptainLog({ ...at, captain: null, settings: store, story: () => -1, wanted: () => [] });
+    const tell = () => undefined;
+    const { task, traits } = useCallings({ ...at, settings: store, tell, firstWork: () => 0, live: ref(false) });
+    return { log, task, company: useCompany({ ...at, log, logLoaded: ref(true), traits, tell }).company };
   })!;
   const before = company.value.owed;
   disk.room = 1;
@@ -339,6 +381,7 @@ it('shows a deed of another tab whose journal is not finished', () => {
   const newValue = disk.items()[journal];
   page.dispatchEvent(Object.assign(new Event('storage'), { key: journal, newValue }));
   expect(log.value.counters.profitable).toBe(1);
+  expect(task.value.now?.leg).toBe(1);
   expect(company.value).toEqual(readSoloCompany(store));
   expect(company.value.owed).toBeGreaterThan(before);
   scope.stop();

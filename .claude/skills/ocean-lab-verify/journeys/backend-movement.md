@@ -174,9 +174,9 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 ## Online build journeys
 
 The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
-`online` (28 tests in 5 files: `online.spec.ts` 24, `online-outposts.spec.ts`, `journeys-bank.spec.ts`,
+`online` (29 tests in 6 files: `online.spec.ts` 24, `online-outposts.spec.ts`, `online-commissions.spec.ts`, `journeys-bank.spec.ts`,
 `journeys-market-book.spec.ts` and `journeys-market-notes.spec.ts`). `run.sh` cannot run it and it is not in `all`.
-CI runs the nine tagged `@ci` in two halves: `E2E_ARGS="--grep @ci"`. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
+CI runs the ten tagged `@ci` in two halves: `E2E_ARGS="--grep @ci"`. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
 migrated), then with the same variables plus a free `LAB_PORT`:
 
 ```sh

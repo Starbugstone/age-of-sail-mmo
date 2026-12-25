@@ -2,6 +2,8 @@
 
 declare(strict_types=1);
 
+use App\Calling\CallingRecord;
+use App\Calling\TaskState;
 use App\Captain\CaptainStore;
 use App\Economy\CommandKey;
 use App\Economy\Effects;
@@ -10,6 +12,7 @@ use App\Economy\ItemGrant;
 use App\Economy\Ledger;
 use App\Economy\LedgerLine;
 use App\Kernel;
+use App\Log\LogStore;
 use App\Market\MarketService;
 use App\Movement\Actor;
 use App\Movement\Intent;
@@ -31,7 +34,7 @@ $run = $argv[1];
 if (!preg_match('/^[a-f0-9]{10}$/D', $run)) {
     throw new InvalidArgumentException('Invalid journey id.');
 }
-foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume', 'fort', 'again'] as $case) {
+foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'flag', 'toll', 'away', 'watch', 'hidden', 'resume', 'fort', 'again', 'work'] as $case) {
     $tag = $case.$run;
     $email = 'gsea-'.$tag.'@example.com';
     if ('clear' === $argv[2]) {
@@ -43,19 +46,19 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
     $db->insert('fleet_bank', ['user_id' => $userId, 'balance_minor' => 'bank' === $case ? $second : 150000]);
     // Raider 136459 circles the offshore toll fixture. Offline journeys start in the Ionian Sea.
     // The provisions journey lies off Fort Sant'Andrea with grain aboard.
-    if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume', 'fort'], true)) {
+    if (in_array($case, ['toll', 'away', 'watch', 'hidden', 'resume', 'fort', 'work'], true)) {
         $captains = new CaptainStore($db);
         $captains->seed($userId, MarketService::LOOK, MarketService::HULL, new DateTimeImmutable('now', new DateTimeZone('UTC')));
         $captainId = (int) $captains->activeId($userId);
         $actor = Actor::captain($userId, $captainId);
-        if ('fort' === $case) {
+        if (in_array($case, ['fort', 'work'], true)) {
             $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
-            $state = $captains->loadLocked($captains->lockForUser($userId) ?? throw new LogicException('No test captain.'), 'Fort');
+            $state = $captains->loadLocked($captains->lockForUser($userId) ?? throw new LogicException('No test captain.'), 'Journey');
             foreach ([
                 'create' => new Effects(purseDeltaMinor: 30000, itemsAdded: [new ItemGrant(MarketService::HULL, 0)], receipt: ['startingPurseMinor' => 30000], ledger: [LedgerLine::silver(30000, 'grant:start')]),
-                'market' => new Effects(purseDeltaMinor: -2400, cargoDeltas: ['hold' => ['grain' => 12]], receipt: ['settlementId' => 'gn-3164603', 'commodity' => 'grain', 'side' => 'buy', 'total' => 2400, 'units' => 12], ledger: [
+                ...('work' === $case ? [] : ['market' => new Effects(purseDeltaMinor: -2400, cargoDeltas: ['hold' => ['grain' => 12]], receipt: ['settlementId' => 'gn-3164603', 'commodity' => 'grain', 'side' => 'buy', 'total' => 2400, 'units' => 12], ledger: [
                     LedgerLine::silver(-2400, 'market:gn-3164603'), new LedgerLine('hold', 'grain', 12, 'market:gn-3164603'),
-                ]),
+                ])]),
             ] as $kind => $effects) {
                 $next = $effects->applyTo($state);
                 $captains->write($state, $next, $effects, $now);
@@ -63,7 +66,20 @@ foreach (['giver', 'reader', 'book', 'info', 'sound', 'tabs', 'pins', 'bank', 'f
                 (new Ledger($db))->append($state, $receipt, $effects->ledger, $now);
                 $state = $next;
             }
-            $captains->setCost($captainId, 'hold', 'grain', 2400);
+            if ('fort' === $case) {
+                $captains->setCost($captainId, 'hold', 'grain', 2400);
+            }
+        }
+        // The commissions journey starts off Venice, back from an errand with one thing left to decide.
+        if ('work' === $case) {
+            $db->update('captain', ['calling' => json_encode(new CallingRecord(1, ['trader' => 1]), \JSON_THROW_ON_ERROR)], ['id' => $captainId]);
+            $logs = new LogStore($db);
+            $logs->open($captainId);
+            $logs->saveTask($captainId, new TaskState(3, [
+                'key' => 'gn-3164603/1/hop', 'work' => 'rope-samples', 'span' => 'hop', 'home' => 'gn-3164603', 'there' => 'gn-3181402', 'near' => null,
+                'good' => null, 'km' => 12, 'nearKm' => 0, 'until' => 1, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => null,
+            ]));
+            continue;
         }
         $store = new MovementStore($db);
         $store->withLockedRow($actor, static function (?array $row, int $id) use ($store, $userId, $case): void {

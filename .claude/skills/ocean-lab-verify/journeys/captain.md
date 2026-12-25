@@ -1,12 +1,16 @@
-# Journey: the captain's log, officers, stories, ornaments and town crises
+# Journey: the captain's log, commissions, officers, stories, ornaments and town crises
 
 Rules and data: [captain's log](../../../../docs/captains-log.md), [ship's company](../../../../docs/ships-company.md),
 [stories](../../../../docs/stories.md). One window (test id `captain-log`) holds all four: **L** opens it,
-**P** opens it on the Wardroom. Its tabs include Goals, Discoveries, Honours, Wardroom, Stories and Ship.
+**P** opens it on the Wardroom. Its tabs include Goals, Commissions, Discoveries, Honours, Wardroom, Stories and Ship.
 
 **Run:**
 
 - `$S/run.sh journeys journeys-log` (2 tests, desktop and phone): the first goal on screen, the book, a goal reached.
+- `$S/run.sh journeys journeys-commissions` (3 tests: a first commission on desktop and phone, and crisis news beside it on a phone held sideways): a paper from the board in Venice, its mark on the
+  chart, the decision in Marghera, the silver, a title and a trait, each after a reload. The page's clock is set to a day
+  whose short hop carries letters to Marghera, and **Start solo here** saves the sail.
+  [Commissions](../../../../docs/commissions.md)
 - `GAME=1 RELOAD=1 SHOT=captain-company $S/lab-eval.sh 'quality=low' "$(cat $S/evals/captain-company.js)"`:
   a story, an officer and an ornament. Only the story has a journey, and that one needs the [online build](backend-movement.md#online-build-journeys):
   `make journeys-online E2E_ARGS="-g 'register, confirm'"`.

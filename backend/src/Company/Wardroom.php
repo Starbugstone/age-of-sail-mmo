@@ -96,10 +96,13 @@ final class Wardroom
         $company = $captain['company'];
         if ([] === $company->crew && 0 === $company->owed) {
             $met = $this->officers->metAt($company, $port);
-            if ($met !== $company->met) {
-                $company = $company->with(['met' => $met]);
-                $this->captains->keepCompany($captain['id'], $company);
-                $this->news->tell($company);
+            // A captain may have letters without officers: remember where the last ones were read.
+            $letters = $company->port !== $port && $this->officers->lettersDue($company) > 0;
+            if ($met !== $company->met || $letters) {
+                $next = $company->with(['met' => $met, ...($letters ? ['port' => $port, 'paid' => 0] : [])]);
+                $this->captains->keepCompany($captain['id'], $next);
+                $this->news->tell($next);
+                $this->readLetters($captain['user_id'], $letters ? $next : new CompanyState(), $port, $company->port, $at);
             }
 
             return;
@@ -113,9 +116,7 @@ final class Wardroom
         $state = $this->captains->loadLocked($captain, $captain['name'] ?? '');
         $food = [] !== array_intersect_key(array_flip($this->officers->terms['foods']), $state->hold);
         [$paid, $total] = $this->officers->payday($company, $port, $metres, \count($this->logs->find($captain['id'])->entries ?? []), $food, $state->purseMinor);
-        foreach ($this->officers->letters($paid, $port, $company->port, $ports, $at) as $neighbour) {
-            $this->book->observe($captain['user_id'], $neighbour, $at, 'letter');
-        }
+        $this->readLetters($captain['user_id'], $paid, $port, $company->port, $at);
         $now = \DateTimeImmutable::createFromFormat('U.v', \sprintf('%d.%03d', intdiv($at, 1000), $at % 1000), new \DateTimeZone('UTC'));
         $this->market->settleCompany($state, new Effects(
             purseDeltaMinor: -$total,
@@ -146,6 +147,13 @@ final class Wardroom
         $rank = $this->world->settlements()[$port]['rank'];
         $hired = $this->officers->hire($company, $order['officer'], $port, $rank, null === $log ? 0 : $this->log->renown($log), \count($log->entries ?? []));
 
-        return [$hired, $this->officers->all[$order['officer']]['signMinor']];
+        return [$hired, $this->officers->signFee($company, $order['officer'])];
+    }
+
+    private function readLetters(int $userId, CompanyState $company, string $port, ?string $from, int $at): void
+    {
+        foreach ($this->officers->letters($company, $port, $from, $this->world->settlements(), $at) as $neighbour) {
+            $this->book->observe($userId, $neighbour, $at, 'letter');
+        }
     }
 }

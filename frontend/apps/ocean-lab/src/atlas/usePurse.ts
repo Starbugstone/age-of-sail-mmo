@@ -16,14 +16,17 @@ type Money = {
 /** Units aboard by good. */
 export type Hold = Readonly<Record<string, number>>;
 /** Orders that can move silver. The guns' own orders (kraken, duel) never do. */
-const paid = /^(markets\/|outposts\/|bank\/|captain\/(company|story\/choice)|market-notes|movement\/factions)/;
+const paid = /^(markets\/|outposts\/|bank\/|captain\/(company|calling|story\/choice)|market-notes|movement\/factions)/;
+
+/** Orders whose answer has the purse only in the receipt, which a repeated order answers as it was. */
+const receipts = /^captain\/(company|calling)$/;
 
 /** The purse in a reply the game asked for anyway: a market or outpost board, the hold, the bank or a toll. */
 export function purseIn(path: string, reply: unknown) {
   const body = (reply && typeof reply === 'object' ? reply : {}) as Money;
   if (path === 'captain/inventory') return amount(body.purse);
   if (path === 'bank' || path === 'movement/factions/toll') return amount(body.purseMinor);
-  if (path === 'captain/company') return amount(body.receipt?.purseMinor);
+  if (path === 'captain/company' || path === 'captain/calling') return amount(body.receipt?.purseMinor);
   return /^(markets|outposts)\//.test(path) ? amount(body.board?.purse) : undefined;
 }
 
@@ -62,6 +65,8 @@ export function createPurse(online: boolean, base: SoloStore) {
   const failed = ref(false);
   let sailing = 0; // paid orders without an answer yet
   let settled = 0; // paid orders begun or answered: a page read across one may be older than it
+  /** Orders without an answer: the next one there may be an old receipt, with the purse of its day. */
+  const unanswered = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let checkedAt = 0;
 
@@ -99,7 +104,9 @@ export function createPurse(online: boolean, base: SoloStore) {
         --sailing;
         ++settled;
       }
-      const purse = purseIn(path, body);
+      const old = paying && body !== undefined && unanswered.delete(path);
+      if (paying && body === undefined && receipts.test(path)) unanswered.add(path);
+      const purse = old ? undefined : purseIn(path, body);
       if (purse !== undefined && (paying || (!sailing && begun === settled))) {
         minor.value = purse;
         hold.value = holdIn(path, body) ?? hold.value;

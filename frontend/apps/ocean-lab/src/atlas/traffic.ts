@@ -5,6 +5,7 @@ import { VISIBLE_RANGE_M } from '../multiplayer/rosterView';
 import data from '@shared/data/world/mediterranean/shipping.json';
 import type { MerchantPlan } from '@aos/net-sync';
 import { distance, type Coast } from './geography';
+import { readBadge } from './calling/callingRules';
 
 export type Contact = Vec2 & {
   patrol?: RemoteSample['patrol'];
@@ -21,6 +22,8 @@ export type Contact = Vec2 & {
   id: number;
   name: string;
   kind: 'NPC' | 'Guest' | 'Captain';
+  /** What a calling has made of her captain. */
+  title?: string | undefined;
   hullId: string;
   offlineVoyage?: boolean;
   away: boolean;
@@ -49,6 +52,7 @@ export function nearbyContacts(
       id: c.actorId,
       name: c.name.replace(/^NPC · /, ''),
       kind: c.kind === 'npc' ? 'NPC' : c.kind === 'guest' ? 'Guest' : 'Captain',
+      title: readBadge(c.calling)?.title,
       hullId: c.hullId,
       speed: msToKnots(c.moving ? c.v : 0),
       offlineVoyage: c.offlineVoyage ?? false,

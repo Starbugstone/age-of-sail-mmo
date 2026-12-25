@@ -1,5 +1,7 @@
+import { inspectCalling } from './calling/soloCalling';
 import { inspectLog, soloLogKey } from './captainLog/soloLog';
 import { inspectCompany, soloCompanyKey } from './company/soloCompany';
+import { soloCallingKey } from './company/traits';
 import type { Found } from './soloRead';
 import { journalKey, pageOnly, readJournal, together, type SoloStore } from './soloStore';
 import { inspect, soloTradeKey } from './soloTrade';
@@ -10,6 +12,7 @@ const books: readonly [key: string, inspect: (saved: string | null) => Found<unk
   [soloTradeKey, inspect],
   [soloLogKey, inspectLog],
   [soloCompanyKey, inspectCompany],
+  [soloCallingKey, inspectCalling],
   [soloStoryKey, inspectStory],
 ];
 

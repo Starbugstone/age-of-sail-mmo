@@ -293,7 +293,16 @@ describe('useCaptainLog', () => {
     const scope = effectScope();
     unmount = () => scope.stop();
     return scope.run(() =>
-      useCaptainLog({ online, captain: 12, store, settings: store, ship, docked: shallowRef(), story }),
+      useCaptainLog({
+        online,
+        captain: 12,
+        store,
+        settings: store,
+        ship,
+        docked: shallowRef(),
+        story,
+        wanted: () => [],
+      }),
     )!;
   };
   const answers: LogNews[] = [];
@@ -492,7 +501,16 @@ describe('useCaptainLog', () => {
     settings.setItem('maestrale.captain.log.goal.v1', 'first-hail');
     const as = (online: boolean, captain: number | null) =>
       effectScope().run(() =>
-        useCaptainLog({ online, captain, store: memoryStore(), settings, ship, docked: shallowRef(), story: () => -1 }),
+        useCaptainLog({
+          online,
+          captain,
+          store: memoryStore(),
+          settings,
+          ship,
+          docked: shallowRef(),
+          story: () => -1,
+          wanted: () => [],
+        }),
       )!;
     expect(as(true, 12).goal.value?.id).toBe('first-hail');
     as(true, 12).choose('first-sail');

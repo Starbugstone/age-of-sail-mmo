@@ -7,9 +7,25 @@ import { twice } from '../later';
 import type { Moment } from './moments';
 
 const OfficerFace = defineAsyncComponent(() => twice(() => import('../company/OfficerFace.vue')));
+const PatronFace = defineAsyncComponent(() => twice(() => import('../calling/PatronFace.vue')));
+const kickers: Partial<Record<Moment['kind'], string>> = {
+  goal: 'Goal reached',
+  title: 'You are now',
+  level: 'A new title',
+  leg: 'Commission',
+};
 const props = defineProps<{ moment: Moment }>();
 const emit = defineEmits<{ told: [] }>();
-const SHOWN_MS = { goal: 5600, title: 6500, found: 4200, officer: 7500, wages: 4200 };
+const SHOWN_MS = {
+  goal: 5600,
+  title: 6500,
+  found: 4200,
+  officer: 7500,
+  wages: 4200,
+  leg: 5200,
+  paid: 8000,
+  level: 7500,
+};
 const slip = ref<HTMLElement>();
 let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -42,10 +58,11 @@ onBeforeUnmount(() => {
     <LogInk />
     <button :key="moment.kind + moment.title" type="button" aria-label="Dismiss" class="paper" @click="emit('told')">
       <span v-if="moment.face" class="face"><OfficerFace :id="moment.face" /></span>
+      <span v-else-if="moment.patron" class="face"><PatronFace :id="moment.patron" /></span>
       <LogSketch v-else-if="moment.sketch" :name="moment.sketch" class="picture" />
       <span v-else class="seal" aria-hidden="true">
         <svg viewBox="0 0 24 24">
-          <path v-if="moment.kind === 'goal'" d="m6 12.500 4 4L18.500 8" />
+          <path v-if="moment.kind === 'goal' || moment.kind === 'leg'" d="m6 12.500 4 4L18.500 8" />
           <path v-else-if="moment.kind === 'wages'" d="M12 5.500a6.500 6.500 0 1 0 .1 0M9.500 12h5M12 9.500v5" />
           <path
             v-else
@@ -54,11 +71,9 @@ onBeforeUnmount(() => {
         </svg>
       </span>
       <span class="words">
-        <small>{{
-          moment.kind === 'title' ? 'You are now' : moment.kind === 'goal' ? 'Goal reached' : moment.detail
-        }}</small>
+        <small>{{ kickers[moment.kind] ?? moment.detail }}</small>
         <strong>{{ moment.title }}</strong>
-        <span v-if="moment.kind === 'title'">{{ moment.detail }}</span>
+        <span v-if="['title', 'level', 'leg'].includes(moment.kind)">{{ moment.detail }}</span>
       </span>
       <b v-if="moment.renown">+{{ moment.renown }} <small>renown</small></b>
     </button>
@@ -103,7 +118,7 @@ strong {
   color: #5f2413;
   font: 600 22px/1.2 var(--m-serif, Georgia, serif);
 }
-.title strong {
+:is(.title, .level) strong {
   font-size: 27px;
 }
 .found strong {
@@ -124,7 +139,7 @@ b {
 b small {
   display: block;
 }
-.officer strong {
+:is(.officer, .paid) strong {
   font: italic 18px/1.35 var(--m-serif, Georgia, serif);
 }
 .face {
@@ -149,7 +164,7 @@ b small {
     0 2px 5px #0007;
   animation: stamp 0.35s 0.3s cubic-bezier(0.3, 1.6, 0.6, 1) both;
 }
-.title .seal {
+:is(.title, .level) .seal {
   background: radial-gradient(circle at 36% 30%, #ffe9b4, #d49d48 58%, #97692b);
   box-shadow:
     inset 0 0 0 5px #97692b59,
@@ -163,7 +178,7 @@ b small {
   stroke-linecap: round;
   stroke-linejoin: round;
 }
-.title .seal svg {
+:is(.title, .level) .seal svg {
   fill: #5f2413;
   stroke: #5f2413;
 }

@@ -1,5 +1,6 @@
+import { workMoved } from '../calling/soloCalling';
 import { finite, orNull, parse, record as table, sift, text, type Found } from '../soloRead';
-import { onceSaved, type SoloStore } from '../soloStore';
+import { onceSaved, together, type SoloStore } from '../soloStore';
 import { entryKey, record, type Deed, type LogEntry, type LogState } from './logRules';
 
 /** A solo or guest voyage's log, beside its purse and hold. */
@@ -29,8 +30,14 @@ export function onDeed(reader: (store: SoloStore, log: LogState, fresh: LogEntry
   return () => void readers.delete(reader);
 }
 
-/** What a solo rule just did, for the log. Online the server reads its own receipts instead. */
+/** What a solo rule just did, for the log and the commission in hand. Online the server reads its own receipts instead. */
 export function noteDeed(store: SoloStore, deed: Deed, at: number, near: string | null = null) {
+  together(store, (draft) => {
+    workMoved(draft, deed, near);
+    write(draft, deed, at, near);
+  });
+}
+function write(store: SoloStore, deed: Deed, at: number, near: string | null) {
   const log = readSoloLog(store);
   const counted = JSON.stringify([log.counters, log.hailed]);
   const fresh = record(log, deed, at, near);

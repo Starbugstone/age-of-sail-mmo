@@ -3,9 +3,12 @@
  * The captain's log (docs/captains-log.md): goals by path, what was seen and where, and the honours
  * held. A book for reading at leisure. The tracker under the small chart carries the next step.
  */
-import { computed, inject, onMounted, ref } from 'vue';
+import { computed, inject, onMounted, ref, watch } from 'vue';
+import goalStories from 'virtual:goal-stories';
 import type { Vec2 } from '@aos/contracts';
 import type { Town } from '../chart';
+import CommissionsPage from '../calling/CommissionsPage.vue';
+import type { Callings } from '../calling/useCallings';
 import WardroomPage from '../company/WardroomPage.vue';
 import { terms, type OfficerId } from '../company/companyRules';
 import type { useCompany } from '../company/useCompany';
@@ -48,6 +51,7 @@ const props = defineProps<{
   failure?: string;
   stories: Stories;
   wardroom: ReturnType<typeof useCompany>;
+  callings: Callings;
   /** The town she lies in. */
   port?: Town;
   sharedGuest: boolean;
@@ -58,7 +62,7 @@ const props = defineProps<{
 const emit = defineEmits<{ close: []; choose: [goal: string]; course: [to: Vec2]; retry: []; order: [CompanyOrder] }>();
 
 const dialog = ref<HTMLDialogElement>();
-const tabs: readonly LogPage[] = ['Goals', 'Stories', 'Discoveries', 'Honours', 'Wardroom', 'Ship'];
+const tabs: readonly LogPage[] = ['Goals', 'Commissions', 'Stories', 'Discoveries', 'Honours', 'Wardroom', 'Ship'];
 const tab = ref<LogPage>(props.page ?? 'Goals');
 const { company, loaded: crewLoaded, failure: crewFailure, sending } = props.wardroom;
 const tale = props.stories.state;
@@ -121,7 +125,14 @@ function walk(by: number) {
   tab.value = tabs[(tabs.indexOf(tab.value) + by + tabs.length) % tabs.length]!;
   dialog.value?.querySelector<HTMLElement>('#log-tab-' + tab.value)?.focus();
 }
-onMounted(() => dialog.value?.showModal());
+/** On a phone the row of tabs is wider than the page. */
+const showTab = () =>
+  dialog.value?.querySelector('#log-tab-' + tab.value)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+watch(tab, showTab, { flush: 'post' });
+onMounted(() => {
+  dialog.value?.showModal();
+  showTab();
+});
 </script>
 
 <template>
@@ -184,14 +195,23 @@ onMounted(() => dialog.value?.showModal());
             @keydown.right.prevent="walk(1)"
             @keydown.left.prevent="walk(-1)"
           >
-            {{ t }}
+            {{ t
+            }}<span
+              v-if="t === 'Commissions' && callings.note.value"
+              class="flag"
+              role="img"
+              :aria-label="callings.note.value"
+              >!</span
+            >
           </button>
         </div>
         <div id="log-page" role="tabpanel" :aria-labelledby="'log-tab-' + tab" class="leaf">
           <p v-if="failure && !loaded" role="alert" class="note">
             {{ failure }} <button type="button" @click="emit('retry')">Try again</button>
           </p>
-          <p v-else-if="!loaded && tab !== 'Wardroom'" class="note" role="status">Opening the log…</p>
+          <p v-else-if="!loaded && !['Wardroom', 'Commissions'].includes(tab)" class="note" role="status">
+            Opening the log…
+          </p>
 
           <template v-if="tab === 'Goals'">
             <div class="chips" role="group" aria-label="Paths">
@@ -240,14 +260,14 @@ onMounted(() => dialog.value?.showModal());
                   ><span :style="{ width: (now / g.target) * 100 + '%' }"></span
                 ></span>
                 <div v-if="open === g.id" class="story">
-                  <p>{{ g.story }}</p>
+                  <p>{{ goalStories[g.id] }}</p>
                   <template v-if="!reached">
                     <p v-if="step" class="step">{{ step.text }}</p>
                     <div class="acts">
                       <button v-if="step?.place" type="button" class="gold" @click="sail(step.place.at)">
                         Set course · {{ portRange(step.place.range) }}
                       </button>
-                      <span v-if="goal?.id === g.id" class="followed">On the tracker</span>
+                      <span v-if="goal?.id === g.id && !callings.tracked.value" class="followed">On the tracker</span>
                       <button v-else type="button" @click="emit('choose', g.id)">Follow this goal</button>
                     </div>
                   </template>
@@ -256,6 +276,15 @@ onMounted(() => dialog.value?.showModal());
             </ul>
           </template>
 
+          <CommissionsPage
+            v-else-if="tab === 'Commissions'"
+            :callings="callings"
+            :ship="ship"
+            :port="port"
+            :solo="!online"
+            :shared-guest="sharedGuest"
+            @course="sail"
+          />
           <template v-else-if="tab === 'Stories' || tab === 'Ship'">
             <p v-if="!tale" class="note" role="status">Finding the page…</p>
             <StoryPages

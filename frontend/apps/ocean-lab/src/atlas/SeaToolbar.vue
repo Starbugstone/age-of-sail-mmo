@@ -7,6 +7,8 @@ defineProps<{
   pirates: number;
   shipsLabel: string;
   officers: string;
+  /** What waits in the log. */
+  work: string;
 }>();
 defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: []; officers: [] }>();
 </script>
@@ -48,7 +50,9 @@ defineEmits<{ menu: []; cargo: []; ships: []; book: []; log: []; officers: [] }>
       icon="log"
       label="Log"
       hotkey="L"
-      aria-label="Captain’s log"
+      :alarm="work ? '!' : undefined"
+      :aria-label="'Captain’s log' + (work && ' · ' + work)"
+      :title="work || 'Captain’s log'"
       aria-haspopup="dialog"
       @click="$emit('log')"
     />

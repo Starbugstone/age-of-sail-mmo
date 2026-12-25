@@ -1,17 +1,16 @@
 <script setup lang="ts">
-/** The goal in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
+/** The goal or commission in hand and its next step: under the small chart, or one line over the sea on a phone and on the quay. */
 import { computed, inject } from 'vue';
 import type { Vec2 } from '@aos/contracts';
 import { UiIcon } from '@aos/ui';
 import { cargoPlanKey } from '../cargoPlan';
 import { portRange } from '../portSearch';
-import { progress, type Bearings } from './logGuide';
-import { paths, type Goal, type LogState } from './logRules';
+import type { Bearings } from './logGuide';
+import type { Pursuit } from './pursuit';
 import { useStep } from './useStep';
 
 const props = defineProps<{
-  goal: Goal;
-  log: LogState;
+  pursuit: Pursuit;
   ship: Bearings;
   /** Where her course ends now. */
   bound?: string;
@@ -20,9 +19,6 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ open: []; course: [to: Vec2] }>();
 const step = useStep(props, inject(cargoPlanKey, null)?.plan);
-const done = computed(() => progress(props.log, props.goal).now);
-const path = computed(() => paths.find((p) => p.id === props.goal.path)!.name);
-const count = (value: number) => (props.goal.measure.endsWith('Minor') ? Math.floor(value / 100) : value);
 const place = computed(() => (props.ashore ? undefined : step.value.place));
 const offer = computed(() => (place.value?.name === props.bound ? undefined : place.value));
 /** One tap does the next useful thing: a course when there is somewhere new to go, else the log. */
@@ -46,24 +42,22 @@ function act() {
     <button
       type="button"
       class="next"
-      :aria-label="goal.title + '. ' + step.text + (offer ? ' Set course.' : '')"
+      :aria-label="pursuit.title + '. ' + step.text + (offer ? ' Set course.' : '')"
       @click="act"
     >
-      <strong>{{ goal.title }}</strong>
+      <strong>{{ pursuit.title }}</strong>
       <span class="say">{{ step.text }}</span>
       <span v-if="place" class="away"><UiIcon v-if="offer" name="chart" />{{ portRange(place.range) }}</span>
     </button>
   </section>
   <section v-else class="card" aria-label="Current goal" data-testid="quest-tracker">
     <button type="button" class="title" aria-haspopup="dialog" aria-keyshortcuts="L" @click="emit('open')">
-      <small
-        >{{ path }}<template v-if="goal.target > 1"> · {{ count(done) }} of {{ count(goal.target) }}</template></small
-      >
+      <small>{{ pursuit.kicker }}</small>
       <kbd class="m-key" aria-hidden="true">L</kbd>
-      <strong>{{ goal.title }}</strong>
+      <strong>{{ pursuit.title }}</strong>
     </button>
-    <span v-if="goal.target > 1" class="bar" aria-hidden="true"
-      ><span :style="{ width: (done / goal.target) * 100 + '%' }"></span
+    <span v-if="pursuit.share !== undefined" class="bar" aria-hidden="true"
+      ><span :style="{ width: pursuit.share * 100 + '%' }"></span
     ></span>
     <p>{{ step.text }}</p>
     <button v-if="offer" type="button" class="sail" @click="act">Set course · {{ portRange(offer.range) }}</button>

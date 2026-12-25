@@ -25,6 +25,8 @@ import { ashore, closedBerths, due, growth, idle, nearestTavern, type Watch } fr
 import { faces } from './faces';
 import { readSoloCompany, soloCompanyKey, soloDocked, soloOrder } from './soloCompany';
 import { createSpeech, remark } from './speech';
+import { soloCallingKey } from './traits';
+import { emptyRecord } from '../calling/callingRules';
 import { useCompany } from './useCompany';
 
 const townOf = (id: string) => towns.find((t) => t.id === id)!;
@@ -245,7 +247,16 @@ describe('the page', () => {
     const docked = shallowRef<typeof venice | undefined>(venice);
     const log = shallowRef<LogState>(readSoloLog(store));
     const page = scope.run(() =>
-      useCompany({ online, store, ship, docked, log, logLoaded: ref(true), tell: (news) => told.push(...news) }),
+      useCompany({
+        online,
+        store,
+        ship,
+        docked,
+        log,
+        logLoaded: ref(true),
+        tell: (news) => told.push(...news),
+        traits: ref([]),
+      }),
     )!;
     return { ...page, told, ship, docked, log, store };
   }
@@ -262,6 +273,19 @@ describe('the page', () => {
     arrived(chioggia, noon);
     expect(told.map((m) => m.kind)).toEqual(['officer', 'officer', 'officer', 'wages']);
     expect(requests).toEqual([]);
+  });
+
+  it('solo, tells of no wages where only letters wait', async () => {
+    const store = memoryStore();
+    store.setItem(
+      soloCallingKey,
+      JSON.stringify({ record: { ...emptyRecord, xp: { trader: 9 }, traits: ['penfriends'] } }),
+    );
+    store.setItem(soloCompanyKey, JSON.stringify({ ...emptyCompany, rev: 3, port: venice.id, paid: 4000 }));
+    const { arrived, company, told } = open(false, store);
+    arrived(chioggia, noon);
+    expect(company.value.port).toBe(chioggia.id);
+    expect(told.filter((m) => m.kind === 'wages')).toEqual([]);
   });
 
   it('online, reads once, asks with the same order number until answered, and follows the news', async () => {

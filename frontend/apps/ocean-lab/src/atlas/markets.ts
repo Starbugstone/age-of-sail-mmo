@@ -9,6 +9,7 @@ import portGoods from '@shared/data/economy/port-goods.json';
 import { availableKg, gunPairs } from './armament';
 import { noteDeed } from './captainLog/soloLog';
 import { haggleAt, haggled, spaceKg, type Haggle } from './company/companyRules';
+import { noteBusiness } from './calling/soloCalling';
 import { crewWorked, readSoloCompany, type Till } from './company/soloCompany';
 import { cargoCapacityKg } from '@shared/data/ships/hero-merchant.json';
 import { catches, catchBonus, offshoreCargo, stockId } from './fishCatch';
@@ -706,8 +707,11 @@ function marketAt(
     }
     writeTrade(store, save);
     const profit = paid === null ? null : total - paid;
-    if (side === 'sell') noteDeed(store, { type: 'sale', good: id, profit }, now, town.id);
-    if (!transfer) crewWorked(store, 'market', { side, total, profit: side === 'sell' ? profit : null }, town.rank);
+    if (side === 'sell') noteDeed(store, { type: 'sale', good: id, profit, units }, now, town.id);
+    if (!transfer) {
+      crewWorked(store, 'market', { side, total, profit: side === 'sell' ? profit : null }, town.rank);
+      noteBusiness(store, town.id);
+    }
   }
   // A delivery can end a shortage and reveal the underlying regional event again.
   regionalCause(lines, regionOf(town.id), tick, events);

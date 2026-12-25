@@ -201,6 +201,13 @@ final class CaptainQuery
             'commission' => 'Commissioned captain',
             'wages' => \sprintf('Paid the officers at %s', $port($str('settlementId'))),
             'company' => $this->companyOrder($str('action'), $str('officer')),
+            'calling' => match ($str('action')) {
+                'take' => 'Took a commission at '.$port($str('settlementId')),
+                'choose' => 'Decided about a commission',
+                'finish' => 'Finished a commission at '.$port($str('settlementId')),
+                'drop' => 'Gave up a commission',
+                default => 'Changed traits',
+            },
             'repair' => \sprintf('Repaired hull from %d to %d at %s', (int) $str('hullBefore'), (int) $str('hullAfter'), $port($str('settlementId'))),
             'kraken_ammo' => 'Opened a powder keg and a crate of round shot for the Kraken hunt',
             'duel_ammo' => isset($r['npc']) ? 'Opened a powder keg and a crate of round shot against an NPC crew' : 'Opened a powder keg and a crate of round shot for a practice duel',

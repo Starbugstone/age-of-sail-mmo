@@ -19,14 +19,6 @@ export interface PointOfInterest {
   readonly pos: Vec2;
   /** Water near it where a course can end, at least 300 m from any shore. */
   readonly approach: Vec2;
-  /** One or two short factual sentences. */
-  readonly blurb: string;
-  /** How well the position and the drawn building match the real place. */
-  readonly accuracy: string;
-  readonly source: string;
-  /** The real position, in degrees. */
-  readonly lat: number;
-  readonly lon: number;
   /** Which building of its kind is drawn. `landmark` is already drawn by its town. */
   readonly form?: string;
   /** Height of a tower or half-width of a fort in metres, or a count, by kind. */
@@ -37,6 +29,7 @@ export interface PointOfInterest {
   readonly lampM?: number;
 }
 
+/** The file also holds what the start leaves out: blurbs, sources and real positions (docs/client.md#loading). */
 export const pointsOfInterest = data.places as readonly PointOfInterest[];
 
 /** Plain words for a list or a tooltip. */

@@ -16,7 +16,7 @@ const { announce, stop } = createRibbons(
   },
   () => props.covered(),
 );
-defineExpose({ announce });
+defineExpose({ announce, now });
 onBeforeUnmount(stop);
 </script>
 
@@ -58,7 +58,7 @@ onBeforeUnmount(stop);
 @media (max-height: 480px) and (orientation: landscape) {
   .sea-banner.ashore {
     top: max(54px, var(--slip-end, 0px) + 8px);
-    left: 38%;
+    left: 40%;
     width: min(26rem, 48%);
   }
 }
@@ -100,6 +100,31 @@ onBeforeUnmount(stop);
 .ribbon.crisis span {
   text-wrap: balance;
   font-style: normal;
+}
+/* The same phone at sea: below the goal, which stands under the last row of orders (standingRoom.css). */
+@media (max-height: 480px) and (min-width: 540px) and (orientation: landscape) {
+  .sea-banner:not(.ashore) {
+    top: max(180px, var(--under-orders) + 52px);
+  }
+}
+/* Its sign stands beside the words, so that the news ends above the goal ashore. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .ribbon.crisis {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    column-gap: 10px;
+    padding: 8px 8% 10px;
+  }
+  .ribbon.crisis .trouble {
+    grid-row: 1 / 3;
+  }
+  .ribbon.crisis strong {
+    font-size: 22px;
+  }
+  .ribbon.crisis span {
+    font-size: 15px;
+  }
 }
 @keyframes ribbon {
   0% {

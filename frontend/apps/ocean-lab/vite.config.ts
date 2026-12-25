@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import vue from '@vitejs/plugin-vue';
-import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
+import { defineConfig, normalizePath, type Plugin, type ProxyOptions } from 'vite';
 
 // Vite copies public/ unchanged. Fingerprint the models and their external atlases at startup.
 const assets = new URL('./public/assets/', import.meta.url);
@@ -135,6 +135,48 @@ const shoreSites: Plugin = {
   },
 };
 
+/**
+ * Texts that only a later part shows, each as a module of its own: the text by the id of its row.
+ * The game reads none of the `unused` fields.
+ */
+const laterTexts: Record<string, { file: string; rows: string; field: string; unused?: string[] }> = {
+  'virtual:place-blurbs': {
+    file: 'world/mediterranean/points-of-interest.json',
+    rows: 'places',
+    field: 'blurb',
+    unused: ['accuracy', 'source', 'lat', 'lon'],
+  },
+  'virtual:goal-stories': { file: 'captain/log.json', rows: 'goals', field: 'story' },
+};
+const sharedData = normalizePath(fileURLToPath(new URL('../../../shared/data/', import.meta.url)));
+type Row = { id: string } & Record<string, unknown>;
+/** Takes those texts out of the shared data, with the notes and sources that are for whoever edits it. */
+const lightData: Plugin = {
+  name: 'light-data',
+  enforce: 'pre',
+  resolveId: (id) => (id in laterTexts ? '\0' + id : undefined),
+  load(id) {
+    const text = laterTexts[id.slice(1)];
+    if (!text) return;
+    this.addWatchFile(sharedData + text.file);
+    const rows = (JSON.parse(readFileSync(sharedData + text.file, 'utf8')) as Record<string, Row[]>)[text.rows]!;
+    return `export default ${JSON.stringify(Object.fromEntries(rows.map((row) => [row.id, row[text.field]])))};`;
+  },
+  transform(code, id) {
+    if (!id.startsWith(sharedData) || !id.endsWith('.json')) return;
+    const { note, about, ...data } = JSON.parse(code) as Record<string, unknown>;
+    const file = id.slice(sharedData.length);
+    const texts = Object.values(laterTexts).filter((text) => text.file === file);
+    // The rest stays as it is: some files are plain lists.
+    if (note === undefined && about === undefined && !texts.length) return;
+    for (const { rows, field, unused = [] } of texts)
+      data[rows] = (data[rows] as Row[]).map((row) =>
+        Object.fromEntries(Object.entries(row).filter(([key]) => key !== field && !unused.includes(key))),
+      );
+    return { code: JSON.stringify(data), map: null };
+  },
+};
+
 /** Models shrink to about a third. `unpack` in @aos/contracts opens them. */
 function packModels(): Plugin {
   let folder = '';
@@ -200,6 +242,7 @@ export default defineConfig(({ command, isPreview, mode }) => {
     plugins: [
       vue(),
       shoreSites,
+      lightData,
       mode !== 'fixtures' && [preloadGame, packModels()],
       mode === 'demo' && demoWithoutServer,
       mode === 'fixtures' && {

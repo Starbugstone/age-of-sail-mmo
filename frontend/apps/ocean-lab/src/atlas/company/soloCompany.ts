@@ -7,12 +7,14 @@ import {
   emptyCompany,
   hire,
   hireProblem,
+  lettersDue,
   mayChoose,
   metAt,
   officerById,
   payday,
   release,
   settle,
+  signFee,
   spaceKg,
   specialise,
   terms,
@@ -21,6 +23,7 @@ import {
   type Deed,
   type OfficerId,
 } from './companyRules';
+import { noteBusiness, readSoloCalling } from '../calling/soloCalling';
 
 /** A solo or guest voyage's officers, beside its purse, hold and log. */
 export const soloCompanyKey = 'maestrale.captain.company.v1';
@@ -46,8 +49,8 @@ export function inspectCompany(saved: string | null): Found<Partial<Company>> {
   return { save, lost: [...lost] };
 }
 export function readSoloCompany(store: SoloStore): Company {
-  const saved = store.getItem(soloCompanyKey);
-  return saved ? { ...emptyCompany, ...inspectCompany(saved).save } : emptyCompany;
+  const { traits } = readSoloCalling(store).record;
+  return { ...emptyCompany, ...inspectCompany(store.getItem(soloCompanyKey)).save, traits };
 }
 const readers = new Set<(store: SoloStore, company: Company) => void>();
 /** Told of every change saved here. Answers with the way to stop listening. */
@@ -56,7 +59,8 @@ export function onCompany(reader: (store: SoloStore, company: Company) => void) 
   return () => void readers.delete(reader);
 }
 function keep(store: SoloStore, company: Company) {
-  store.setItem(soloCompanyKey, JSON.stringify(company));
+  // The traits are kept with the callings (calling/soloCalling.ts).
+  store.setItem(soloCompanyKey, JSON.stringify({ ...company, traits: undefined }));
   onceSaved(store, (saved) => readers.forEach((reader) => reader(saved, company)));
 }
 /** What a solo rule just did, for the officers. Online the server reads its own receipts instead. */
@@ -72,12 +76,14 @@ export interface Till {
   /** Room left in the hold. */
   readonly freeKg: number;
 }
-/** Mirrors Wardroom::docked: whoever waits here is found, and the officers are paid. */
+/** Mirrors Wardroom::docked: whoever waits here is found, letters are read, and the officers are paid. */
 export function soloDocked(store: SoloStore, port: string, metresFrom: (port: string) => number, till: () => Till) {
   const company = readSoloCompany(store);
   if (!company.crew.length && !company.owed) {
     const met = metAt(company, port);
-    if (met.length > company.met.length) keep(store, { ...company, met, rev: company.rev + 1 });
+    const letters = lettersDue(company) > 0;
+    if (met.length > company.met.length || (letters && company.port !== port))
+      keep(store, { ...company, met, ...(letters && { port, paid: 0 }), rev: company.rev + 1 });
     return;
   }
   if (company.port === port && !company.unpaid) return;
@@ -111,6 +117,7 @@ export function soloOrder(
     together(store, (draft) => {
       if (minor) pay(draft, minor);
       keep(draft, next);
+      noteBusiness(draft, port.id);
     });
   };
   /** An officer brings gear, and the carpenter's extra room goes ashore with him. */
@@ -131,5 +138,5 @@ export function soloOrder(
   const log = readSoloLog(store);
   const problem = hireProblem(company, id, port.id, port.rank, renown(log));
   if (problem) throw Error(problem);
-  muster(hire(company, id, port.id, log.entries.size), officerById.get(id)!.signMinor);
+  muster(hire(company, id, port.id, log.entries.size), signFee(company, id));
 }

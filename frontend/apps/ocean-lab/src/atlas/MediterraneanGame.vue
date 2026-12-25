@@ -89,6 +89,8 @@ import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
 import QuestTracker from './captainLog/QuestTracker.vue';
+import { goalPursuit, workPursuit } from './captainLog/pursuit';
+import { loadBoards, useCallings } from './calling/useCallings';
 import type { LogPage } from './captainLog/logPages';
 import { has } from './captainLog/logRules';
 import { firstTradeKey } from './tradeDesk';
@@ -104,15 +106,33 @@ import { useHeight } from './useHeight';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
 import { idle, loadLater, twice } from './later';
+import { lateWindow } from './lateWindow';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
-const LogMoment = defineAsyncComponent(() => twice(() => import('./captainLog/LogMoment.vue')));
+const WorkCall = defineAsyncComponent(() => twice(() => import('./calling/WorkCall.vue')));
+// The log keeps what a slip that cannot be shown would have told, and other news waits for the slips.
+const LogMoment = lateWindow(
+  () => import('./captainLog/LogMoment.vue'),
+  () => (logNews.value = []),
+);
 const CrisisWindow = defineAsyncComponent(() => twice(() => import('./crisis/CrisisWindow.vue')));
-const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
-const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
+const StoryScene = lateWindow(
+  () => import('./story/StoryScene.vue'),
+  () => {
+    story.value = undefined;
+    lateChart.failed('story');
+  },
+);
+const CaptainLog = lateWindow(
+  () => import('./captainLog/CaptainLog.vue'),
+  () => {
+    logOpen.value = false;
+    lateChart.failed('log');
+  },
+);
 import {
   NAMEPLATE_FILTERS,
   NAMEPLATE_FILTER_LABELS,
@@ -366,7 +386,19 @@ const captainLog = useCaptainLog({
   ship,
   docked,
   story: () => stories.version(),
+  wanted: () => callings.wanted(),
 });
+const callings = useCallings({
+  online: services,
+  store,
+  settings: capturing ? memoryStore() : browserStore(),
+  ship,
+  docked,
+  tell: captainLog.tell,
+  firstWork: captainLog.firstWork,
+  live: seaLive,
+});
+const { quay, quayAtHelm, title: callingTitle, note: workNote } = callings;
 const stories = useStories({
   online: services,
   store,
@@ -433,9 +465,15 @@ const wardroom = useCompany({
   log: logged,
   logLoaded,
   tell: captainLog.tell,
+  traits: callings.traits,
 });
 const { company } = wardroom;
 watch(company, (next) => game?.company(next));
+/** What the tracker and the chart lead to: the commission in hand, else the goal followed. */
+const pursuit = computed(() => {
+  if (callings.tracked.value) return workPursuit(callings.tracked.value, callings.record.value);
+  return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value) : undefined;
+});
 /** What wants the captain in the wardroom. */
 const officersNote = computed(() => {
   const { unpaid, crew } = company.value;
@@ -446,7 +484,7 @@ const logOpen = ref(false);
 const logPage = ref<LogPage>();
 const meeting = ref<OfficerId>();
 function openLog(page?: LogPage, officer?: OfficerId) {
-  logPage.value = page;
+  logPage.value = page ?? (callings.tracked.value || workNote.value ? 'Commissions' : undefined);
   meeting.value = officer;
   game?.steer(0);
   if (menu.value) closeMenu();
@@ -497,7 +535,9 @@ watch(
       .then(() => import('./chartDraw'))
       .then(({ prepareChart }) => prepareChart(ship.value?.pos))
       .catch(() => undefined)
-      .then(() => loadLater()),
+      .then(() => loadLater())
+      .then(() => (services ? undefined : loadBoards()))
+      .catch(() => undefined),
   { once: true },
 );
 // Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.
@@ -565,6 +605,7 @@ const crisisShown = computed(
     callsShown.value &&
     (!!docked.value || !(storyCall.value && ['meet', 'sail'].includes(storyCall.value.kind))),
 );
+const workShown = computed(() => !!quayAtHelm.value && callsShown.value && !crisisShown.value && !storyShown.value);
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock' || kind === 'market') {
     if (town.value) void land(town.value, undefined, kind === 'market');
@@ -588,12 +629,20 @@ const chosen = computed(() =>
   selectedShip.value === null ? undefined : ship.value?.contacts.find((c) => c.id === selectedShip.value),
 );
 const banner = ref<InstanceType<typeof SeaBanner>>();
+const sideways = matchMedia('(max-height: 480px) and (orientation: landscape)');
+/** A phone held sideways has no room for a ribbon and the log's slip at once: the slip waits. */
+const ribbonAlone = computed(() => !!banner.value?.now && sideways.matches);
 const landfall = createLandfall();
 const discovery = createDiscoveries();
 const crisisIsNews = createCrisisNews(notes, () => ({ page: crisisPage.value, nowMs: clock() }));
-/** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window or a fight. */
+/** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window, a fight or the log's own slip. */
 const seaCovered = () =>
-  chart.value || windowOpen.value || combatHud.value || showDuel.value || !!document.querySelector('dialog[open]');
+  chart.value ||
+  windowOpen.value ||
+  combatHud.value ||
+  showDuel.value ||
+  !!logNews.value.length ||
+  !!document.querySelector('dialog[open]');
 /** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
 function announceTown(port: string, usual?: Announcement) {
   if (!banner.value) return;
@@ -878,10 +927,11 @@ function key(e: KeyboardEvent) {
     const action = quickActions.value.find((a) => !a.disabled);
     // While a pirate waits for an answer the buttons can be hidden (standingRoom.css).
     const hidden = action && orders.value && getComputedStyle(orders.value).visibility === 'hidden';
-    if (!combatHud.value && !hidden && (action || storyShown.value)) {
+    if (!combatHud.value && !hidden && (action || storyShown.value || workShown.value)) {
       e.preventDefault();
       if (action) runQuickAction(action.kind);
-      else openStory(storyCall.value!);
+      else if (storyShown.value) openStory(storyCall.value!);
+      else openLog('Commissions');
       return;
     }
   }
@@ -1094,7 +1144,7 @@ onBeforeUnmount(() => {
       @mute="changeSound({ muted: !sound.muted })"
     >
       <template #goal>
-        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog()" />
+        <QuestTracker v-if="pursuit" :pursuit="pursuit" :ship="ship" ashore @open="openLog()" />
         <div class="notices">
           <CrisisCall
             v-if="crisisPage && crisisHere && crisisTown"
@@ -1105,7 +1155,8 @@ onBeforeUnmount(() => {
             here
             @open="crisisOpen = true"
           />
-          <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
+          <StoryCall v-if="storyCall && docked && !(compact && logNews.length)" :call="storyCall" @open="openStory" />
+          <WorkCall v-if="quay" :callings="callings" @open="openLog('Commissions')" />
         </div>
       </template>
       <template #table>
@@ -1188,6 +1239,7 @@ onBeforeUnmount(() => {
           v-if="expanded"
           :look="look"
           :name="captainName"
+          :title="callingTitle"
           :sea="ship.seaBasin"
           :hull="ship.condition?.hull ?? maxHull"
           :load="ship.loadFraction"
@@ -1201,6 +1253,7 @@ onBeforeUnmount(() => {
           :pirates="pirates"
           :ships-label="shipsLabel"
           :officers="officersNote"
+          :work="workNote"
           @menu="instruments?.openSettings()"
           @cargo="openInventory"
           @ships="selectShip(null)"
@@ -1217,6 +1270,9 @@ onBeforeUnmount(() => {
             >
             <button aria-haspopup="dialog" data-testid="open-book" @click="openBook">Market book</button>
             <button aria-haspopup="dialog" @click="openLog()">Captain’s log</button>
+            <button aria-haspopup="dialog" @click="openLog('Commissions')">
+              Commissions<template v-if="workNote"> · {{ workNote }}</template>
+            </button>
             <button aria-haspopup="dialog" @click="openLog('Wardroom')">
               Officers<template v-if="officersNote"> · {{ officersNote }}</template>
             </button>
@@ -1293,9 +1349,8 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="!compact || !menu" id="quest-slot" class="quest-slot">
           <QuestTracker
-            v-if="quest && logLoaded && !minimized && !combatHud && !showDuel && !demand"
-            :goal="quest"
-            :log="logged"
+            v-if="pursuit && !minimized && !combatHud && !showDuel && !demand"
+            :pursuit="pursuit"
             :ship="ship"
             :bound="bound?.name"
             :compact="compact"
@@ -1495,7 +1550,7 @@ onBeforeUnmount(() => {
           @dismiss="kraken.dismiss"
         />
         <div
-          v-if="(quickActions.length || storyShown || crisisShown) && !combatHud"
+          v-if="(quickActions.length || storyShown || crisisShown || workShown) && !combatHud"
           ref="orders"
           class="quick-actions"
           role="group"
@@ -1513,6 +1568,7 @@ onBeforeUnmount(() => {
             @open="crisisOpen = true"
           />
           <StoryCall v-else-if="storyCall && storyShown" :call="storyCall" @open="openStory" />
+          <WorkCall v-else-if="workShown" :callings="callings" @open="openLog('Commissions')" />
           <button
             v-for="action in quickActions"
             :key="action.kind"
@@ -1678,8 +1734,7 @@ onBeforeUnmount(() => {
       :store="store"
       :utc-now="game?.utcNow"
       :focus="chartFocus"
-      :goal="logLoaded ? quest : undefined"
-      :log="logged"
+      :goal="pursuit"
       @close="toggleChart()"
       @ashore="land"
       @depart="depart"
@@ -1705,13 +1760,14 @@ onBeforeUnmount(() => {
       :failure="logFailure"
       :stories="stories"
       :wardroom="wardroom"
+      :callings="callings"
       :port="quayTown"
       :shared-guest="guest && online"
       :page="logPage"
       :meeting="meeting"
       @order="wardroom.order"
       @close="logOpen = false"
-      @choose="captainLog.choose"
+      @choose="(callings.track(false), captainLog.choose($event))"
       @course="sailFor"
       @retry="captainLog.fetchLog"
     />
@@ -1736,7 +1792,7 @@ onBeforeUnmount(() => {
       @close="crisisOpen = false"
       @course="crisisChart"
     />
-    <LogMoment v-if="logNews[0] && !combatHud && !hide" :moment="logNews[0]" @told="captainLog.told" />
+    <LogMoment v-if="logNews[0] && !combatHud && !hide && !ribbonAlone" :moment="logNews[0]" @told="captainLog.told" />
     <FleetStanding
       v-if="ship && !hide"
       :score="reputation.standing.value?.reputation"

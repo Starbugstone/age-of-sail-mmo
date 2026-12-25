@@ -14,6 +14,7 @@ use App\World\SharedData;
  * @phpstan-type Effect array<string,int|bool>
  * @phpstan-type Haggle array{buy?:int,sell?:int}
  * @phpstan-type Officer array{id:string,name:string,taverns:list<string>,signMinor:int,wageMinor:int,effects:Effect,grows:string,levels:array{int,int},forks:list<array{id:string,effects:Effect}>}
+ * @phpstan-type Trait array{id:string,effects:array<string,int>,bit?:int}
  * @phpstan-type Terms array{berthRanks:list<string>,maxPaydayNmi:int,settledWagePercent:int,greatPortRank:int,smallPortRank:int,dealMinor:int,letterPorts:int,letterHours:int,foods:list<string>,officers:list<Officer>}
  */
 final class Officers
@@ -29,11 +30,15 @@ final class Officers
     /** Officers whose work movement plans feel, three bits each: aboard, first speciality, second. */
     private const AT_SEA = ['pilot', 'boatswain', 'naturalist', 'cartographer'];
     private const METRES_PER_100_NMI = 185_200;
+    /** The captain's own traits that work at sea have one bit each, from here on. */
+    private const FIRST_TRAIT = 23;
 
     /** @var Terms */
     public readonly array $terms;
     /** @var array<string,Officer> */
     public readonly array $all;
+    /** @var array<string,Trait> */
+    private readonly array $traits;
 
     public function __construct(private readonly string $sharedDataDir)
     {
@@ -41,6 +46,9 @@ final class Officers
         $terms = SharedData::json($sharedDataDir.'/captain/officers.json');
         $this->terms = $terms;
         $this->all = array_column($terms['officers'], null, 'id');
+        /** @var array{traits:list<Trait>} $callings */
+        $callings = SharedData::json($sharedDataDir.'/captain/callings/callings.json');
+        $this->traits = array_column($callings['traits'], null, 'id');
     }
 
     /** Aboard and paid: whether other rules, such as a story's options, may count on this officer. */
@@ -83,16 +91,38 @@ final class Officers
         return [...$officer['effects'], ...(null === $fork ? [] : $officer['forks'][$fork]['effects'])];
     }
 
-    /** Hold taken by the officers' gear, in kg. Negative when the carpenter found room. It is theirs, paid or not. */
-    public function spaceKg(CompanyState $company): int
+    /** What the captain's own traits add to an effect (docs/commissions.md#traits). They need no pay. */
+    private function own(CompanyState $company, string $effect): int
     {
-        return array_sum(array_map(fn (string $id): int => (int) ($this->skill($id, $company->forks[$id] ?? null)['spaceKg'] ?? 0), $company->crew));
+        return array_sum(array_map(fn (string $id): int => $this->traits[$id]['effects'][$effect] ?? 0, $company->traits));
     }
 
-    /** The bits movement plans carry for the officers at work under this load. */
+    /** The same for traits whose bits a movement plan carries. */
+    private function carried(int $flags, string $effect): int
+    {
+        $sum = 0;
+        foreach ($this->traits as $trait) {
+            if (isset($trait['bit']) && 0 !== ($flags & (1 << (self::FIRST_TRAIT + $trait['bit'])))) {
+                $sum += $trait['effects'][$effect] ?? 0;
+            }
+        }
+
+        return $sum;
+    }
+
+    /** Hold taken by the officers' gear, in kg. Negative when somebody found room. It is theirs, paid or not. */
+    public function spaceKg(CompanyState $company): int
+    {
+        return $this->own($company, 'spaceKg') + array_sum(array_map(fn (string $id): int => (int) ($this->skill($id, $company->forks[$id] ?? null)['spaceKg'] ?? 0), $company->crew));
+    }
+
+    /** The bits movement plans carry for the officers at work under this load and the captain's own traits. */
     public function flags(CompanyState $company, int $loadPermille): int
     {
         $flags = 0;
+        foreach ($company->traits as $id) {
+            $flags |= isset($this->traits[$id]['bit']) ? 1 << (self::FIRST_TRAIT + $this->traits[$id]['bit']) : 0;
+        }
         foreach (self::AT_SEA as $i => $id) {
             $skill = $this->effects($company, $id);
             if (null !== $skill && $loadPermille <= ($skill['maxLoad'] ?? 1000)) {
@@ -122,20 +152,38 @@ final class Officers
         return 'pilot' === $id && 0 !== ($flags & self::ASLEEP) && true === $skill['daylight'] ? null : $skill;
     }
 
-    /** How far the cartographer logs places, in percent of the usual distance. */
+    /**
+     * What the pilot, the boatswain and the captain add to her movement, in percent.
+     *
+     * @return array{gather:int,turn:int,edge:int}
+     */
+    public function seamanship(int $flags): array
+    {
+        $boatswain = $this->atSea($flags, 'boatswain');
+
+        return [
+            'gather' => (int) ($boatswain['gather'] ?? 0) + $this->carried($flags, 'gather'),
+            'turn' => (int) ($boatswain['turn'] ?? 0) + $this->carried($flags, 'turn'),
+            'edge' => (int) ($this->atSea($flags, 'pilot')['closeHauled'] ?? 0) + $this->carried($flags, 'closeHauled'),
+        ];
+    }
+
+    /** How far places are logged, in percent of the usual distance. */
     public function placesPercent(int $flags, bool $dark): int
     {
         $skill = $this->atSea($flags, 'cartographer');
 
-        return 100 + (null === $skill || ($dark && true === $skill['byDay']) ? 0 : (int) $skill['places']);
+        $eyes = $this->carried($flags, 'places') + ($dark ? $this->carried($flags, 'nightPlaces') : 0);
+
+        return 100 + $eyes + (null === $skill || ($dark && true === $skill['byDay']) ? 0 : (int) $skill['places']);
     }
 
-    /** How far the naturalist knows a creature, in percent of the usual distance. */
+    /** How far a creature is known, in percent of the usual distance. */
     public function creaturesPercent(int $flags, float $knots): int
     {
         $skill = $this->atSea($flags, 'naturalist');
 
-        return 100 + (null === $skill || $knots > (int) $skill['maxKn'] ? 0 : (int) $skill['creatures']);
+        return 100 + $this->carried($flags, 'creatures') + (null === $skill || $knots > (int) $skill['maxKn'] ? 0 : (int) $skill['creatures']);
     }
 
     /** The officers' bits as the page reads them. */
@@ -151,22 +199,22 @@ final class Officers
     }
 
     /**
-     * What the smuggler and the chaplain take off or add in towns below the great and regional ports.
+     * What the smuggler, the chaplain and the captain take off or add in towns below the great and regional ports.
      *
      * @return Haggle
      */
     public function haggleAt(CompanyState $company, int $gunPairs, int $portRank): array
     {
         return $portRank < $this->terms['smallPortRank'] ? [] : array_filter([
-            'buy' => (int) ($this->effects($company, 'smuggler')['smallBuy'] ?? 0),
-            'sell' => (int) ($this->armed($company, 'chaplain', $gunPairs)['smallSell'] ?? 0),
+            'buy' => (int) ($this->effects($company, 'smuggler')['smallBuy'] ?? 0) + $this->own($company, 'smallBuy'),
+            'sell' => (int) ($this->armed($company, 'chaplain', $gunPairs)['smallSell'] ?? 0) + $this->own($company, 'smallSell'),
         ]);
     }
 
-    /** @return Haggle what the surgeon adds at an outpost */
+    /** @return Haggle what an outpost pays on top */
     public function haggleOffshore(CompanyState $company, int $gunPairs): array
     {
-        return array_filter(['sell' => (int) ($this->armed($company, 'surgeon', $gunPairs)['outpost'] ?? 0)]);
+        return array_filter(['sell' => (int) ($this->armed($company, 'surgeon', $gunPairs)['outpost'] ?? 0) + $this->own($company, 'outpost')]);
     }
 
     /** @param Haggle $haggle */
@@ -177,20 +225,20 @@ final class Officers
 
     public function toll(CompanyState $company, int $gunPairs, int $amount): int
     {
-        return $amount - intdiv($amount * (int) ($this->armed($company, 'gunner', $gunPairs)['toll'] ?? 0), 100);
+        return $amount - intdiv($amount * ((int) ($this->armed($company, 'gunner', $gunPairs)['toll'] ?? 0) + $this->own($company, 'toll')), 100);
     }
 
     public function repairPrice(CompanyState $company, int $price): int
     {
-        return $price - intdiv($price * (int) ($this->effects($company, 'carpenter')['repairs'] ?? 0), 100);
+        return $price - intdiv($price * ((int) ($this->effects($company, 'carpenter')['repairs'] ?? 0) + $this->own($company, 'repairs')), 100);
     }
 
-    /** Crates in the net, with the fishing master's own. */
+    /** Crates in the net, with the fishing master's own and the captain's. */
     public function haul(CompanyState $company, int $units): int
     {
-        $per = (int) ($this->effects($company, 'fisher')['cratesPer'] ?? 0);
+        $more = static fn (int $per): int => $per > 0 ? intdiv($units, $per) : 0;
 
-        return $per > 0 ? $units + intdiv($units, $per) : $units;
+        return $units + $more((int) ($this->effects($company, 'fisher')['cratesPer'] ?? 0)) + $more($this->own($company, 'cratesPer'));
     }
 
     /** @return Effect|null an officer who minds how many pairs of guns are mounted */
@@ -278,9 +326,10 @@ final class Officers
         $sum = 0;
         $galley = $this->effects($company, 'cook');
         $fed = null !== $galley && ($food || true !== $galley['food']) ? (int) $galley['galley'] : 0;
+        $table = $this->own($company, 'galley');
         foreach ($company->crew as $id) {
-            $rate = $this->wage($company, $id);
-            $sum += intdiv(('cook' === $id ? $rate : intdiv($rate * (100 - $fed), 100)) * $metres, self::METRES_PER_100_NMI);
+            $rate = intdiv($this->wage($company, $id) * (100 - $table - ('cook' === $id ? 0 : $fed)), 100);
+            $sum += intdiv($rate * $metres, self::METRES_PER_100_NMI);
         }
 
         return $sum;
@@ -294,8 +343,20 @@ final class Officers
         return 1 === $this->level($company, $id) ? $rate : intdiv($rate * $this->terms['settledWagePercent'], 100);
     }
 
+    /** What an officer asks before coming aboard. */
+    public function signFee(CompanyState $company, string $id): int
+    {
+        return intdiv($this->all[$id]['signMinor'] * (100 - $this->own($company, 'signing')), 100);
+    }
+
+    /** How many letters wait in every new port. */
+    public function lettersDue(CompanyState $company): int
+    {
+        return (int) ($this->effects($company, 'supercargo')['letters'] ?? 0) + $this->own($company, 'letters');
+    }
+
     /**
-     * The large ports whose prices reach the supercargo here: a few neighbours, taken in turn, but
+     * The large ports whose prices reach the ship here: a few neighbours, taken in turn, but
      * not the one the ship comes from.
      *
      * @param array<string,array{rank:int,pos:array{x:float|int,z:float|int},...}> $ports
@@ -304,7 +365,7 @@ final class Officers
      */
     public function letters(CompanyState $company, string $port, ?string $from, array $ports, int $now): array
     {
-        $count = (int) ($this->effects($company, 'supercargo')['letters'] ?? 0);
+        $count = $this->lettersDue($company);
         if (0 === $count) {
             return [];
         }

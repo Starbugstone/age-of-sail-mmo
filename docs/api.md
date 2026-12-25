@@ -77,10 +77,11 @@ Authentication is a session cookie (`AOSSESSID`, `HttpOnly`, `SameSite=Lax`) sha
 | POST | `/api/v1/captain/story/finds` | `{epoch, sight}` → 200 `{}` |
 | POST | `/api/v1/captain/story/dress` | `{dress: {slot: ornament}}` → 200 `{}` |
 | GET, POST | `/api/v1/captain/company` | [Ship's company](#ships-company): the officers, and orders about them |
+| GET, POST | `/api/v1/captain/calling` | [Commissions](#commissions): the paper in hand, callings and traits, and orders about them |
 | GET | `/api/v1/arrivals` | [Expected arrivals](#expected-arrivals) per port: `{serverTimeMs, fromMs, untilMs, nextMs, windowMs, levels, ports: {port: {level, npcTraders}}}` |
 | GET | `/api/v1/markets/history/{commodity}?port=gn-3164603` | [Price history](#price-history) of one good at one port, or its map average without `port` |
 | POST | `/api/v1/presence/sync` | See [interim presence reports](#interim-presence-reports) |
-| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?, gunPairs?, wear?, dress?}` |
+| POST | `/api/v1/movement/{join,intent,sync,leave}` | [Server-approved movement](movement-sync.md#api) for captains and guests. Roster entries: `{actorId, kind: "captain"\|"guest", name, hullId, plan, away?, hailing?, gunPairs?, wear?, dress?, calling?}` |
 | POST | `/api/v1/movement/anchor/{down,up}` | `{epoch}` → `{anchored, serverTimeMs}` for captains and guests. Dropping can return `too_deep` or `too_fast`. |
 | POST | `/api/v1/movement/dock/{port}` | `{epoch}` → `{port, epoch}` after a live quay check. A sailing voyage or an unsafe approach gives `not_at_quay`. `{port}` may also be an [outpost](#outposts): the ship then lies off where she stopped, and the refusals are `not_lying_off` and `outpost_closed`. |
 | POST | `/api/v1/movement/hail/{target}` | `{epoch}` → `{untilMs}` for a live actor within 1,500 m. Only the recipient sees `hailing: true` for 12 seconds. Negative targets request [NPC news](#market-notes-and-news). |
@@ -254,7 +255,7 @@ Transactions, lock order, ledger invariants and failure cases: [backend README](
 
 `GET /api/v1/captain/log` answers the tab captain's [log](captains-log.md). Send `version` when you kept a copy. Registered captains only. It honours the captain pin.
 
-- `entries` are rows `[kind, id, atMs, nearestPort|null]`. `kind` is `goal`, `port`, `landmark`, `place`, `species`, `outpost`, `good` or `ground`.
+- `entries` are rows `[kind, id, atMs, nearestPort|null]`. `kind` is `goal`, `port`, `landmark`, `place`, `species`, `outpost`, `good`, `ground` or `patron`.
 - `counters` are running totals by measure. Money is in soldi.
 - `more: true` means older receipts remain to be counted. Ask again with the new version.
 - Errors: 401 `unauthenticated`, 409 `no_captain` and `captain_unknown`, 429, 503 `busy`.
@@ -288,6 +289,16 @@ The rules are in [town crises](town-crises.md). Registered captains only. There 
 - **Errors**: 401 `unauthenticated`, 403 `captain_unknown`; 409 `company_refused` with the reason in words, `price_changed` (with `total`), `insufficient_balance`, `helm_required`, `dock_required`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`; 429 and 503 `busy`.
 
 Any docking, market or outpost order that changed the company carries the same `company` object. Keep it when its `rev` is higher than yours. Market and outpost boards add `berthKg`, the hold the officers' gear takes (negative when the carpenter found room), and `haggle: {buy?, sell?}`, the percentages officers take off or add to this captain's own totals here. Both are absent when zero. `sea.hands` in movement answers holds the [officers at work](ships-company.md#at-sea) as bits, and is absent when there are none.
+
+### Commissions
+
+`/api/v1/captain/calling` holds the tab captain's [commission and callings](commissions.md). Registered captains only. It honours the captain pin and shares the market's rate limit.
+
+- **`GET ?port=`** answers `{calling: {record, task, board}}`, or null before the first captain. `record` is `{rev, xp, traits, regard, taken, badge}`. `task` is `{rev, now}`, where `now` is the commission in hand or null. `board` lists the papers of `port`, and is empty without one.
+- **`POST {commandId, epoch, action, offer, end, traits}`** takes no other field. `action` is `take` (with `offer`, a key from the board), `choose` or `finish` (with `offer`, the key of the paper in hand, and `end`, 0 or 1), `drop` (with that `offer`) or `carry` (with `traits`, the whole list to carry). `calling_refused` answers an order whose `offer` or `end` is no longer the one in hand. The answer is `{receipt, calling}`. The receipt is `{settlementId, action, purseMinor, offer?, work?, end?, patron?, total?, traits?, kind: "calling", commandId, appliedAtMs, revisionAfter}` and the same `commandId` returns it again, under a newer `epoch` too.
+- **Errors**: 401 `unauthenticated`, 403 `captain_unknown`; 409 `calling_refused` with the reason in words, `helm_required`, `dock_required`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`; 429 and 503 `busy`.
+
+Any docking, market, fishing, hail or `look` answer that moved the commission carries `calling` with the parts that changed. Keep a part when its `rev` is higher than yours. After an order without an answer, read this endpoint again: what moved is not repeated.
 
 ### Unchanged answers
 

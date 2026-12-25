@@ -125,22 +125,28 @@ function oracleSeconds(bearing: number, seed: number, hull: typeof base.hull): n
   throw new Error('oracle missed waypoint');
 }
 
-const officers = workedHull(
-  hull,
-  handsOf(
-    {
-      ...emptyCompany,
-      crew: ['pilot', 'boatswain'],
-      xp: { pilot: 1200, boatswain: 1200 },
-      forks: { pilot: 0, boatswain: 0 },
-    },
-    500,
-  ),
-);
+const crewed = (...traits: string[]) =>
+  workedHull(
+    hull,
+    handsOf(
+      {
+        ...emptyCompany,
+        crew: ['pilot', 'boatswain'],
+        xp: { pilot: 1200, boatswain: 1200 },
+        forks: { pilot: 0, boatswain: 0 },
+        traits,
+      },
+      500,
+    ),
+  );
+const officers = crewed();
+const master = crewed('wind-reader', 'cut-and-run');
 it.each([
   [0, 'nobody aboard', hull],
   [120, 'nobody aboard', hull],
   [0, 'the best pilot and boatswain', officers],
+  [0, 'both and a captain who reads the wind', master],
+  [0, 'both and a captain with light canvas', crewed('light-canvas', 'cut-and-run')],
 ])(
   'limits the attentive VMG advantage on a %i degree route with %s',
   (degrees, _, hull) => {
@@ -154,12 +160,19 @@ it.each([
   30_000,
 );
 
-it('gains no more than a few percent from the best pilot and boatswain', () => {
-  const gain = (bearing: number) => 1 - passage(bearing, 19, length, officers).now / passage(bearing, 19).now;
-  expect(gain(0)).toBeGreaterThan(0.03);
-  expect(gain(0)).toBeLessThan(0.09);
-  expect(Math.abs(gain((2 * Math.PI) / 3))).toBeLessThan(0.02);
-}, 30_000);
+it.each([
+  ['the best pilot and boatswain', officers, 0.09],
+  ['both and a captain who reads the wind', master, 0.1],
+])(
+  'gains no more than a few percent from %s',
+  (_, crew, most) => {
+    const gain = (bearing: number) => 1 - passage(bearing, 19, length, crew).now / passage(bearing, 19).now;
+    expect(gain(0)).toBeGreaterThan(0.03);
+    expect(gain(0)).toBeLessThan(most);
+    expect(Math.abs(gain((2 * Math.PI) / 3))).toBeLessThan(0.02);
+  },
+  30_000,
+);
 
 it('tacks before the dwell when its turning footprint approaches a shoal', () => {
   const world: WorldQuery = { bounds, elevationAt: (x) => (x > 86 ? -1 : -40) };

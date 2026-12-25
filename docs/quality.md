@@ -35,7 +35,7 @@ From `frontend/` with Node 24:
 
 ## Local verification
 
-Run **`make check` once before pushing** (or `npm run check`). Reuse a pass on the same code. CI runs the same gate, then the sailing replay, build and browser tests. A successful push build on `develop` or `main` triggers [deployment](deployment.md#release-flow).
+Run **`make check` once before pushing** (or `npm run check`). It does not build: after adding code or data that the start loads, also run the build and the download budget above. Reuse a pass on the same code. CI runs the same gate, then the sailing replay, build and browser tests. A successful push build on `develop` or `main` triggers [deployment](deployment.md#release-flow).
 
 - While you work, run the test files you touch, or `npm run test:fast`. Tag a Vitest test `slow` (`it(name, { tags: 'slow' }, …)`) when it takes over a second on the CI runner. The full gate and CI still run it.
 - For the backend, `vendor/bin/phpunit tests/Unit` in the PHP container is the fast part. `make backend-check` and CI run every test through [`backend/tests/parallel.sh`](../backend/tests/parallel.sh): four ParaTest workers, each with its own database (`aos_test1` to `aos_test4`) and lock folder. A test that passes alone and fails there shares something else between workers, such as a file with a fixed name. It turns on OPcache, and [`TestKernel`](../backend/tests/TestKernel.php) then reads the compiled game data as production does. Each run builds that data again, so a change to the PHP that builds it is always seen. Without OPcache, a plain `vendor/bin/phpunit` decodes the JSON at each request: put `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0` in front for a slow functional test.

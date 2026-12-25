@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Log;
 
+use App\Calling\CallingRecord;
+use App\Calling\TaskState;
 use App\Movement\Json;
 use Doctrine\DBAL\Connection;
 
@@ -15,7 +17,7 @@ use Doctrine\DBAL\Connection;
  */
 final class LogStore
 {
-    private const COLUMNS = 'SELECT version, receipt_cursor, counters, hailed, entries FROM captain_log WHERE captain_id = ?';
+    private const COLUMNS = 'SELECT version, receipt_cursor, counters, hailed, entries, work FROM captain_log WHERE captain_id = ?';
 
     public function __construct(private readonly Connection $db)
     {
@@ -58,7 +60,37 @@ final class LogStore
             $entries,
             array_map(static fn (mixed $h): array => ['ship' => Json::int(Json::arr($h)['ship']), 'at' => Json::int(Json::arr($h)['at'])], array_values(Json::decode((string) $row['hailed']))),
             (int) $row['receipt_cursor'],
+            self::task($row['work']),
         );
+    }
+
+    /** @return array{record:CallingRecord,task:TaskState} a captain's callings and the commission in hand, in one read */
+    public function callingOf(int $captainId): array
+    {
+        $row = $this->db->fetchAssociative('SELECT c.calling, l.work FROM captain c LEFT JOIN captain_log l ON l.captain_id = c.id WHERE c.id = ?', [$captainId]) ?: ['calling' => null, 'work' => null];
+
+        return ['record' => CallingRecord::read(null === $row['calling'] ? null : (string) $row['calling']), 'task' => self::task($row['work'])];
+    }
+
+    /** The commission in hand, with the log's row locked. The caller holds the captain's lock, so a first log can be opened. */
+    public function lockTask(int $captainId): TaskState
+    {
+        $work = $this->db->fetchOne('SELECT work FROM captain_log WHERE captain_id = ? FOR UPDATE', [$captainId]);
+        if (false === $work) {
+            $this->open($captainId);
+        }
+
+        return self::task($work ?: null);
+    }
+
+    public function saveTask(int $captainId, TaskState $task): void
+    {
+        $this->db->update('captain_log', ['work' => json_encode($task, \JSON_THROW_ON_ERROR)], ['captain_id' => $captainId]);
+    }
+
+    private static function task(mixed $work): TaskState
+    {
+        return TaskState::read(\is_string($work) ? $work : null);
     }
 
     /**

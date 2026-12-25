@@ -10,9 +10,7 @@ defineEmits<{ open: []; follow: []; stop: []; clear: [] }>();
 const trade = computed(() =>
   props.contact.passage
     ? props.contact.passage.faction + ' · ' + props.contact.passage.role
-    : props.contact.away
-      ? 'Captain · Away'
-      : 'Captain',
+    : (props.contact.title ?? 'Captain') + (props.contact.away ? ' · Away' : ''),
 );
 </script>
 

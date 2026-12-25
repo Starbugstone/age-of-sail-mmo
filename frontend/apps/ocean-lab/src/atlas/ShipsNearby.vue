@@ -245,7 +245,7 @@ async function greet() {
             <strong>{{ c.name }}</strong>
             <span class="range">{{ Math.round(c.range) }} m</span>
             <small
-              >{{ c.kind
+              >{{ c.title ?? c.kind
               }}<template v-if="c.patrol"> · {{ c.patrol === 'ally' ? 'Defending you' : 'In pursuit' }}</template
               ><template v-else-if="c.passage"> · {{ c.passage.faction }} · {{ c.passage.role }}</template
               ><template v-if="challenges.has(c.id)"> · Challenging {{ challenges.get(c.id) }}</template
@@ -266,7 +266,7 @@ async function greet() {
         <h3 ref="heading" tabindex="-1">{{ target.name }}</h3>
         <p>
           <strong v-if="target.passage">{{ target.passage.faction }} · {{ target.passage.role }} · </strong
-          >{{ hull(target.hullId) }}
+          ><strong v-if="target.title">{{ target.title }} · </strong>{{ hull(target.hullId) }}
         </p>
         <p v-if="challenges.has(target.id)">Armed · Challenging {{ challenges.get(target.id) }}</p>
         <p v-if="target.passage && flag && !ally">Hostile · Refuses trade information</p>

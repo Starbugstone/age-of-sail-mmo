@@ -11,6 +11,12 @@ import {
 } from '@aos/net-sync';
 import { FIXED_STEP_SEC } from '@aos/sailing-model';
 import type { Town } from './chart';
+import { nextLeg, workTitle } from './calling/callingGuide';
+import { legsOf, rates, workById, type Task } from './calling/callingRules';
+import { terms } from './calling/callingTerms';
+import { readSoloCalling } from './calling/soloCalling';
+import { useCallings } from './calling/useCallings';
+import { soloCallingKey } from './company/traits';
 import { nearestPort, ports } from './geography';
 import { openWaters } from './kraken/schedule';
 import { foods } from './foodStores';
@@ -421,6 +427,88 @@ describe('a saved story with one wrong value', () => {
         wrongs.push(what + ': ' + String(e));
       }
       stop();
+      if (what === untouched) expect(wrongs).toEqual([]);
+    }
+    expect(wrongs).toEqual([]);
+  });
+});
+
+describe('saved callings with one wrong value', () => {
+  const noon = Date.UTC(2027, 5, 12, 12);
+  const [venice, chioggia] = ['Venice', 'Chioggia'].map((name) => ports.find((p) => p.town.name === name)!.town);
+  const record = {
+    rev: 3,
+    xp: { trader: 24, explorer: 2 },
+    traits: ['tight-stowage', 'fair-measure', 'far-sight'],
+    regard: { kostas: 1 },
+    taken: { 'an-older-paper': noon + 9e6 },
+  };
+  const paper: Omit<Task, 'work' | 'leg' | 'end' | 'good'> = {
+    key: 'a-paper',
+    span: 'hop',
+    ...{ home: venice!.id, there: chioggia!.id, near: chioggia!.id },
+    ...{ km: 20, nearKm: 30, until: noon + 9e6, count: 0, crews: [-7] },
+  };
+  const home = (work: string) => workById.get(work)!.ends.findIndex((e) => e.to === 'home') as 0 | 1;
+  const papers: Task[] = [
+    { ...paper, work: 'rope-samples', good: null, leg: 0, end: null },
+    { ...paper, work: 'rope-samples', good: null, leg: 1, end: home('rope-samples') },
+    { ...paper, work: 'first-cargo', good: 'grain', leg: 0, end: null },
+  ];
+  beforeEach(() => vi.stubGlobal('window', new EventTarget()));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each(papers)('cost only what was damaged: $work after $leg legs', async (now) => {
+    expect(now.leg).toBeLessThanOrEqual(legsOf(now).length);
+    const sound = { record, task: { rev: 5, now }, business: chioggia!.id };
+    const wrongs: string[] = [];
+    for (const { what, text } of spoiled({ sound }, 'sound')) {
+      const scope = effectScope();
+      try {
+        const damaged = memoryStore();
+        damaged.setItem(soloTradeKey, JSON.stringify({ purse: 5000, hold: { wine: 3 }, markets: {} }));
+        damaged.setItem(soloCallingKey, JSON.stringify((JSON.parse(text) as { sound?: unknown }).sound ?? null));
+        const { store, told } = mendSaves(damaged);
+        if (mendSaves(store).told) wrongs.push(what + ': is still damaged');
+        const left = readSoloCalling(store);
+        const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+        if (what.startsWith('sound.task.') && !(same(left.record, record) && left.business === sound.business))
+          wrongs.push(what + ': costs more than the paper');
+        if (/^sound\.(record|business)/.test(what) && !same(left.task, sound.task))
+          wrongs.push(what + ': costs the paper');
+        if (what.startsWith('sound.task.now.') && !left.task.now && !told.includes(': the commission in hand.'))
+          wrongs.push(what + ': says ' + told);
+
+        // The cargo needs a good to sell and a second port. The samples need neither.
+        const lacks = now.good && /\.(near|good) = null$/.test(what);
+        if (lacks && left.task.now) wrongs.push(what + ': keeps a paper that its work cannot use');
+
+        const ship = { pos: venice!.approach, utcMs: noon, nearby: nearestPort(venice!.approach) } as Reading;
+        const page = scope.run(() =>
+          useCallings({
+            online: false,
+            live: shallowRef(false),
+            ...{ store, settings: store, tell: () => undefined, firstWork: () => 0 },
+            ...{ ship: shallowRef(ship), docked: shallowRef(venice) },
+          }),
+        )!;
+        const hand = page.task.value.now;
+        const words: unknown[] = [page.quay.value, page.note.value, page.title.value, page.wanted()];
+        if (hand) words.push(workTitle(hand), terms(hand, page.record.value), nextLeg(hand, page.record.value, ship));
+        if (/undefined|NaN/.test(JSON.stringify(words))) wrongs.push(what + ': has no words');
+
+        const finish = { action: 'finish', offer: now.key, end: home(now.work) } as const;
+        const paid = await page.order(finish);
+        const earned = readTrade(store).purse - 5000;
+        if (paid ? earned <= 0 || earned > rates.capMinor || earned % 1 : earned)
+          wrongs.push(what + ': paid ' + earned);
+        if (paid && now.end === null) wrongs.push(what + ': pays for work that was not done');
+        if ((await page.order(finish)) || readTrade(store).purse !== 5000 + earned) wrongs.push(what + ': pays twice');
+        if (what === untouched) expect(paid).toBe(now.end !== null);
+      } catch (e) {
+        wrongs.push(what + ': ' + String(e));
+      }
+      scope.stop();
       if (what === untouched) expect(wrongs).toEqual([]);
     }
     expect(wrongs).toEqual([]);

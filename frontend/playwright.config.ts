@@ -71,6 +71,7 @@ const online: Project = {
     'journeys-market-book.spec.ts',
     'journeys-market-notes.spec.ts',
     'online-outposts.spec.ts',
+    'online-commissions.spec.ts',
   ],
   timeout: 3 * MINUTE,
 };

@@ -93,7 +93,7 @@ In the game, the conditions panel shows the captain's name, **Account**, **Admin
 
 ### Solo saves
 
-A solo voyage is a few JSON records in the browser: the trade save (`maestrale.solo.trade.v1`: purse, hold, storage, stocks, refits, standing and the Kraken hunt), the log, the officers and the stories. A guest has the same records in page memory.
+A solo voyage is a few JSON records in the browser: the trade save (`maestrale.solo.trade.v1`: purse, hold, storage, stocks, refits, standing and the Kraken hunt), the log, the officers, the callings with the commission in hand, and the stories. A guest has the same records in page memory.
 
 **One deed, one save.** A rule that changes more than one record runs inside `together(store, act)` in [`soloStore.ts`](../frontend/apps/ocean-lab/src/atlas/soloStore.ts). `act` reads and writes a draft. When it is done, all its changes go into one journal entry (`maestrale.solo.journal.v1`), then to their own keys, and then the journal is emptied. A single changed key is written directly.
 
@@ -106,7 +106,7 @@ A solo voyage is a few JSON records in the browser: the trade save (`maestrale.s
 
 Listeners such as the log's news are told with `onceSaved`, after the save and never before it. New solo progress uses the same two functions: write to the draft, never to the outer store.
 
-**Damaged saves.** Each record has one check that both its reader and the repair use: `inspect` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)), `inspectLog`, `inspectCompany` and `inspectStory`. It answers with what can be read and names what cannot. Only a key that is absent is a voyage that has not begun: a record that holds the text `null` is damaged. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens, writes the readable part back, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. After that `readTrade` refuses a damaged trade save, so no rule writes over one. Add a new record and its check to the list in `mendSaves`. `soloDamage.test.ts` puts wrong values at every place of a saved hunt, of the stocks and of the stories: a new field there needs a check that refuses what its rules cannot use. Saves from earlier releases load unchanged.
+**Damaged saves.** Each record has one check that both its reader and the repair use: `inspect` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)), `inspectLog`, `inspectCompany`, `inspectCalling` and `inspectStory`. It answers with what can be read and names what cannot. Only a key that is absent is a voyage that has not begun: a record that holds the text `null` is damaged. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens, writes the readable part back, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. After that `readTrade` refuses a damaged trade save, so no rule writes over one. Add a new record and its check to the list in `mendSaves`. `soloDamage.test.ts` puts wrong values at every place of a saved hunt, of the stocks, of the callings and of the stories: a new field there needs a check that refuses what its rules cannot use. Saves from earlier releases load unchanged.
 
 A damaged row costs that row alone: one good, one pair of guns, one log entry, one officer, one promise. The pairs behind a lost one move up a station. These go further:
 
@@ -118,6 +118,9 @@ A damaged row costs that row alone: one good, one pair of guns, one log entry, o
 | The list of finished stories, in a story record that can otherwise be read | None of them stays finished, so they can be told and paid again. The rest of the record stays |
 | The name of one finished story | That story can be told and paid again. When only its choice, end, time or port is unreadable it stays finished |
 | The wages owed | No debt |
+| Any part of the commission in hand, or something its work needs | No commission. The experience, traits and friends stay, and the board has other papers |
+| The experience that a carried trait needs | The other traits. This one can be taken up again once it is earned |
+| The papers already paid | A paper that still hangs can be taken and paid again |
 | The hunt, or any one number of its fight | No hunt. The rests stay, and the Kraken can be hunted again. The fight itself is checked near his ring, when its rules load. A hunt refused only there is cleared without a copy |
 | The journal | The last deed that it held, unless its records were already written |
 
@@ -210,11 +213,12 @@ The page shows a plain loading note from `index.html` itself, then the helm, the
 - **Images decode off the main thread** where the browser honours the options that keep data in the alpha channel intact ([`assetLoading.ts`](../frontend/apps/ocean-lab/src/assetLoading.ts)). Every ship uses one decoded copy of each ship texture.
 - **Other ships are built one after another**, nearest first. A new coast tile is built hidden, a step a frame, and replaces the old one when complete.
 - **A worker draws the chart's coast.** The coast around the ship is drawn once in idle time, and the last picture stands in while a new one is drawn ([chart drawing](chart-performance.md)).
-- **The start holds only the small chart.** Whatever `chart.ts` imports is in the first download, so code for the opened chart belongs in `chartDraw.ts` or the files it imports. The start imports `towns` from `atlas.json` by name, never the whole file: its 953 empty landings come with the opened chart, as `virtual:shore-sites` from `vite.config.ts`. A chart whose files fail, or take longer than six seconds, leaves a note over the sea, and the same button or key tries again ([`useLateChart.ts`](../frontend/apps/ocean-lab/src/atlas/useLateChart.ts)).
+- **The start holds only the small chart.** Whatever `chart.ts` imports is in the first download, so code for the opened chart belongs in `chartDraw.ts` or the files it imports. The start imports `towns` from `atlas.json` by name, never the whole file: its 953 empty landings come with the opened chart, as `virtual:shore-sites` from `vite.config.ts`. The [commissions](commissions.md#when-the-words-load) are split the same way: their rules start with the game and their words come later. A chart whose files fail, or take longer than six seconds, leaves a note over the sea, and the same button or key tries again ([`useLateChart.ts`](../frontend/apps/ocean-lab/src/atlas/useLateChart.ts)).
 - **Docking builds the quay behind its panels.** A worker lays the masonry ([`quay.worker.ts`](../frontend/apps/ocean-lab/src/port/quay.worker.ts)) and the townspeople are tailored in 8 ms slices ([`slices.ts`](../frontend/apps/ocean-lab/src/port/slices.ts)). The scene's shaders are requested the same way before its first picture. When a release has removed the worker's file, the page lays the masonry itself.
 - **The sound's noise loops** are made in idle time, because the first key press starts the sound.
 - **The host** compresses scripts and styles and lets browsers keep `build/` files and `?v=` addresses for a year ([`.htaccess`](../backend/public/.htaccess)). `index.html` is always checked again.
-- **The budget**: CI runs `node tools/repo/check-download.mjs frontend/apps/ocean-lab/dist` after the build and fails when the files named by `index.html` outgrow it.
+- **Data for reading comes later.** `light-data` in `vite.config.ts` takes the `note` and `about` of every shared data file out of the bundle, and the sources of the places of note. Their blurbs and the stories of the goals are `virtual:place-blurbs` and `virtual:goal-stories`, which only the chart and the log import.
+- **The budget**: CI runs `node tools/repo/check-download.mjs frontend/apps/ocean-lab/dist` after the build and fails when the files named by `index.html` outgrow it. `npm run check` does not build, so run both after adding code or data to the start.
 
 ## Frame pacing
 

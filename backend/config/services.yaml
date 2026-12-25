@@ -53,6 +53,14 @@ services:
             $environment: '%kernel.environment%'
             $marketEvents: '%env(bool:MARKET_EVENTS)%'
 
+    # The papers on a port's board are drawn from that seed too (docs/commissions.md).
+    App\Calling\Boards:
+        factory: [null, 'fromEnv']
+        arguments:
+            $marketEventSeed: '%env(MARKET_EVENT_SEED)%'
+            $environment: '%kernel.environment%'
+            $marketEvents: '%env(bool:MARKET_EVENTS)%'
+
     app.session_pdo:
         class: PDO
         factory: ['@doctrine.dbal.default_connection', 'getNativeConnection']

@@ -33,7 +33,7 @@ Lacquered wood, brass and ink on aged paper, on every screen. [`theme.css`](../f
 
 At 1180 CSS pixels and below the action bar stands in two columns, and a short window puts the goal beside the small chart. At 960 and below the compass moves up under the captain.
 
-A slip from the log gives its lower edge as `--slip-end`. The harbour master's notice, the banner and the chosen ship stand below that edge while it shows. At sea on a phone held sideways the slip lies between the thumb pods instead, because the gold orders stand at the top. A new notice at the top of the screen should do the same. On a phone in town the slip hangs below the town's buttons, and in landscape beside the standing plate, so the silver stays in view. The docking news is folded behind **News** there, or behind **News & notes** for a signed-in captain.
+A slip from the log gives its lower edge as `--slip-end`. The harbour master's notice, the banner and the chosen ship stand below that edge while it shows. On a phone held sideways there is no room for both, so the slip waits until the banner is gone. At sea on a phone held sideways the slip lies between the thumb pods instead, because the gold orders stand at the top. A new notice at the top of the screen should do the same. On a phone in town a story's slip waits until the log's slip is gone. There the log's slip hangs below the town's buttons, and in landscape beside the standing plate, so the silver stays in view. The docking news is folded behind **News** there, or behind **News & notes** for a signed-in captain.
 
 ## Orders in one tap
 
@@ -166,7 +166,7 @@ Weather and places fade over about 12 seconds, the ship's own sounds over 2. The
 
 The rules above describe the island fixture. The Mediterranean game follows the same layout principles with its own components in `frontend/apps/ocean-lab/src/atlas`.
 
-- `SeaToolbar.vue` holds **Cargo** (I), **Ships** (N), **Market book** (B), **Log** (L), **Officers** (P) and **Menu**. The officers' button carries `!` when [wages are owed or a speciality waits](ships-company.md#on-screen). `HelmKeys.vue` lists every key in the menu.
+- `SeaToolbar.vue` holds **Cargo** (I), **Ships** (N), **Market book** (B), **Log** (L), **Officers** (P) and **Menu**. The officers' button carries `!` when [wages are owed or a speciality waits](ships-company.md#on-screen), and the log's when [a decision or a trait waits](commissions.md#on-screen). `HelmKeys.vue` lists every key in the menu.
 - `helmActions.ts` decides which orders are possible now. They appear as gold buttons on desktop and phone. When a quay is close and docking is refused, `quayAdvice` says what to change. An [outpost](economy.md#outpost-provisions) in reach adds its own dock button after the town's, and gets the same advice when no town is near.
 - The chart's side panel reads from top to bottom: the course (`CourseCard.vue`), the place chosen, then the ports or the pins.
 - The sheet itself is [an engraving from our own data](chart-performance.md#how-the-engraving-is-made). The names of ports try four places round their dot and never cover each other or a sea's name. Great ports have a small picture where there is room.

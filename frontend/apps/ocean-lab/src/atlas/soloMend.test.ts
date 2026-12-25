@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { readSoloLog, soloLogKey } from './captainLog/soloLog';
+import { readSoloCalling } from './calling/soloCalling';
+import { emptyRecord } from './calling/callingRules';
 import { emptyLog } from './captainLog/logRules';
 import { readSoloCompany, soloCompanyKey } from './company/soloCompany';
+import { soloCallingKey } from './company/traits';
 import { soloInventory, soloTradeKey } from './markets';
 import { mendSaves } from './soloMend';
 import { memoryStore } from './soloStore';
@@ -58,14 +61,15 @@ describe('a damaged save', () => {
   });
 
   it.each(['{"entries":', 'null'])('sets a record that holds only %s aside before it begins again', (text) => {
-    for (const key of [soloTradeKey, soloLogKey, soloCompanyKey, soloStoryKey]) {
+    for (const key of [soloTradeKey, soloLogKey, soloCompanyKey, soloStoryKey, soloCallingKey]) {
       const { store, told, copy } = mend(key, text);
       expect(copy).toBe(text);
-      expect(told).toMatch(/everything|log|officers|stories/);
+      expect(told).toMatch(/everything|log|officers|stories|callings/);
       expect(mendSaves(store).told, 'once').toBe('');
       expect(soloInventory(store)).toEqual(soloInventory(memoryStore()));
       expect(readSoloLog(store)).toEqual(emptyLog());
       expect(readSoloCompany(store).crew).toEqual([]);
+      expect(readSoloCalling(store).record).toEqual(emptyRecord);
     }
   });
 
@@ -135,7 +139,7 @@ describe('a damaged save', () => {
     };
     const { store } = mend(soloCompanyKey, JSON.stringify(book));
     const kept = { crew: ['cook', 'gunner'], met: ['cook'], xp: { cook: 4 }, forks: { cook: 1 } };
-    expect(readSoloCompany(store)).toEqual({ ...book, ...kept });
+    expect(readSoloCompany(store)).toEqual({ ...book, ...kept, traits: [] });
     const debt = mend(soloCompanyKey, JSON.stringify({ ...book, crew: ['cook'], owed: -700 }));
     expect(debt.told).toContain('the wages you owe');
     expect(readSoloCompany(debt.store)).toMatchObject({ crew: ['cook'], owed: 0, unpaid: false });
@@ -193,6 +197,7 @@ it('writes nothing for a sound voyage, a new one or one from an older release', 
     { [soloTradeKey]: '{"purse":1,"hold":{"wine":0},"markets":{},"cost":{"hold":{"wine":null}}}' },
     { [soloCompanyKey]: '{"rev":3,"crew":["cook"],"xp":{"cook":1}}', [soloStoryKey]: '{"seed":4}' },
     { [soloLogKey]: '{"counters":{},"entries":[],"hailed":[]}' },
+    { [soloCallingKey]: '{"record":{"rev":1,"xp":{"trader":2},"traits":["penfriends"]},"task":{"rev":3,"now":null}}' },
   ]) {
     const kept = Object.entries(items);
     const store = {

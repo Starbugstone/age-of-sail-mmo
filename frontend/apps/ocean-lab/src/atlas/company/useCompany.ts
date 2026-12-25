@@ -36,6 +36,8 @@ export function useCompany(o: {
   log: Ref<LogState>;
   logLoaded: Ref<boolean>;
   tell: (news: readonly Moment[]) => void;
+  /** What the captain has learnt in a calling works beside them (calling/useCallings.ts). */
+  traits: Ref<readonly string[]>;
 }) {
   const company = shallowRef<Company>(o.online ? emptyCompany : readSoloCompany(o.store));
   const loaded = ref(!o.online);
@@ -181,5 +183,14 @@ export function useCompany(o: {
     else window.removeEventListener('storage', saved);
   });
 
-  return { company, loaded, failure, sending, berths: places, arrived, order, fetchCompany };
+  return {
+    company: computed<Company>(() => ({ ...company.value, traits: o.traits.value })),
+    loaded,
+    failure,
+    sending,
+    berths: places,
+    arrived,
+    order,
+    fetchCompany,
+  };
 }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Shipyard;
 
+use App\Calling\CallingRecord;
 use App\Captain\CaptainState;
 use App\Company\CompanyState;
 use App\Company\Officers;
@@ -49,13 +50,13 @@ final class Repairs
     }
 
     /**
-     * What others see of a hull: how worn she looks and what her captain's stories put on her
-     * (docs/stories.md#on-the-ship). One read after proximity filtering and the roster cap. Only
+     * What others see of a ship: how worn her hull looks, what her captain's stories put on her
+     * (docs/stories.md#on-the-ship) and the captain's calling (docs/commissions.md#what-others-see). One read after proximity filtering and the roster cap. Only
      * return an exterior band, and omit an actor who changed ships between the public plan and this read.
      *
      * @param array<int,string> $hulls actor id to visible hull id
      *
-     * @return array<int,array{wear?:'scarred'|'battered',dress?:string}>
+     * @return array<int,array{wear?:'scarred'|'battered',dress?:string,calling?:string}>
      */
     public function exterior(array $hulls): array
     {
@@ -64,18 +65,20 @@ final class Repairs
         }
         $visible = [];
         foreach ($this->db->iterateAssociative(
-            "SELECT m.id, m.hull_id, i.hull_damage >= ? AS battered, s.dress
+            "SELECT m.id, m.hull_id, i.hull_damage >= ? AS battered, s.dress, NULLIF(JSON_VALUE(c.calling, '$.badge'), '') AS badge
              FROM movement_actor m
+             LEFT JOIN captain c ON c.id = m.captain_id
              LEFT JOIN captain_ship_item i ON i.captain_id = m.captain_id AND i.item_id = m.hull_id AND i.hull_damage >= ?
              LEFT JOIN captain_story s ON s.captain_id = m.captain_id AND s.dress <> ''
-             WHERE m.id IN (?) AND m.guest_key IS NULL AND (i.item_id IS NOT NULL OR s.captain_id IS NOT NULL)",
+             WHERE m.id IN (?) AND m.guest_key IS NULL AND (i.item_id IS NOT NULL OR s.captain_id IS NOT NULL OR c.calling IS NOT NULL)",
             [$this->maximum - $this->battered, $this->maximum - $this->scarred, array_keys($hulls)],
             [ParameterType::INTEGER, ParameterType::INTEGER, ArrayParameterType::INTEGER],
         ) as $ship) {
             $actor = (int) $ship['id'];
             if ($hulls[$actor] === $ship['hull_id']) {
                 $visible[$actor] = (null === $ship['battered'] ? [] : ['wear' => $ship['battered'] ? 'battered' : 'scarred'])
-                    + (null === $ship['dress'] ? [] : ['dress' => (string) $ship['dress']]);
+                    + (null === $ship['dress'] ? [] : ['dress' => (string) $ship['dress']])
+                    + (null === $ship['badge'] ? [] : ['calling' => (string) $ship['badge']]);
             }
         }
 
@@ -91,7 +94,7 @@ final class Repairs
     public function condition(?int $captain, string $hullId, bool $locked = false): array
     {
         $item = null === $captain ? null : $this->db->fetchAssociative(
-            'SELECT i.hull_damage, i.condition_revision, c.company FROM captain c
+            'SELECT i.hull_damage, i.condition_revision, c.company, c.calling FROM captain c
              LEFT JOIN captain_ship_item i ON i.captain_id = c.id AND i.item_id = ? WHERE c.id = ?'.($locked ? ' FOR UPDATE' : ''),
             [$hullId, $captain],
         );
@@ -99,7 +102,7 @@ final class Repairs
         return [
             'hullId' => $hullId, 'hull' => $this->maximum - (int) ($item['hull_damage'] ?? 0),
             'revision' => (int) ($item['condition_revision'] ?? 0),
-            'pricePerPointMinor' => $this->officers->repairPrice(CompanyState::read($item['company'] ?? null), $this->price),
+            'pricePerPointMinor' => $this->officers->repairPrice(CompanyState::read($item['company'] ?? null, CallingRecord::read($item['calling'] ?? null)->traits), $this->price),
         ];
     }
 
