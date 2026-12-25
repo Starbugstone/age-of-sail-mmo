@@ -336,7 +336,8 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect(story.getByRole('alert')).toHaveCount(0);
   await liveOnSea(page);
 
-  // First the choice never reaches the server, then its answer is lost, each time with an outage longer than the lease.
+  // The choice never reaches the server, and the outage outlasts the lease. The mooring ends with it, so the
+  // captain docks again and asks anew. Then the answer is lost, and the same choice brings the first receipt.
   const CHOICE = '**/api/v1/captain/story/choice';
   allowed.push('/api/v1/captain/story/choice', '/api/v1/movement/sync');
   const id = await story.locator('.choice:enabled').first().getAttribute('data-choice');
@@ -348,6 +349,15 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect(other).toBeDisabled();
   await expect(other).toContainText('You already chose');
   await outlastLease(page);
+  await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible();
+  await expect(story).toHaveCount(0);
+  await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: WORLD_MS });
+  await page.getByTestId('port-board').click({ timeout: WORLD_MS });
+  await expect(page.getByRole('button', { name: 'Undock' })).toBeVisible({ timeout: WORLD_MS });
+  await openStory();
+  await expect(mine).toBeEnabled({ timeout: 30_000 });
+  await expect(other).toBeDisabled();
+  await expect(other).toContainText('You already chose');
   type Receipt = { encounter: string; choice: string };
   const receipts: Receipt[] = [];
   await page.route(CHOICE, async (route) => {
@@ -360,7 +370,6 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect.poll(() => receipts.length, { timeout: 30_000 }).toBe(1);
   await expect(story.getByRole('alert')).toBeVisible();
   await page.unroute(CHOICE);
-  await outlastLease(page);
   const again = page.waitForResponse(CHOICE);
   await mine.click();
   const { receipt } = (await (await again).json()) as { receipt: Receipt };
