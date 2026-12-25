@@ -218,6 +218,7 @@ describe('the page', () => {
       requests.push({ url, body });
       const reply = answer(url, body);
       if (reply instanceof Error) throw reply;
+      if (reply instanceof Response) return reply;
       return new Response(JSON.stringify(reply), { headers: { 'Content-Type': 'application/json' } });
     });
   });
@@ -276,7 +277,9 @@ describe('the page', () => {
     const request = { action: 'hire', officer: 'supercargo', fork: 0, total: 2500 } as const;
     await order(request);
     expect(failure.value).not.toBe('');
-    answer = () => ({ receipt: { purseMinor: 7 }, company: { ...hire(saved, 'supercargo', venice.id, 0) } });
+    // The first order went through and only its answer was lost: the server repeats the receipt alone.
+    answer = (_url, body) =>
+      body ? { receipt: { purseMinor: 7 } } : { company: { ...hire(saved, 'supercargo', venice.id, 0) } };
     await order(request);
     const [lost, again] = requests.filter((r) => r.body);
     expect(again!.body).toEqual(lost!.body);
@@ -289,7 +292,40 @@ describe('the page', () => {
     passNews({ company: { ...company.value, rev: 9, unpaid: true, owed: 10 } });
     await nextTick();
     expect(company.value.unpaid).toBe(true);
-    expect(requests.filter((r) => !r.body)).toHaveLength(1);
+    expect(requests.filter((r) => !r.body)).toHaveLength(2);
+  });
+
+  it('online, asks for the crew again when a repeated order leaves it unknown', async () => {
+    const saved: Company = { ...crewOf('cook'), rev: 5, met: ['cook', 'supercargo'] };
+    answer = () => ({ company: saved });
+    const { ship, company, loaded, order, failure } = open(true);
+    ship.value = reading({ utcMs: noon + 5000 });
+    await vi.waitFor(() => expect(loaded.value).toBe(true));
+    const request = { action: 'hire', officer: 'supercargo', fork: 0, total: 2500 } as const;
+    const aboard = { company: hire(saved, 'supercargo', venice.id, 0) };
+
+    answer = () => new TypeError('offline');
+    await order(request);
+    answer = (_url, body) => (body ? { receipt: { purseMinor: 7 } } : new TypeError('offline'));
+    await order(request);
+    expect(failure.value).not.toBe('');
+    expect(loaded.value, 'the page reads the crew again by itself').toBe(false);
+
+    // After a new voyage began the same order is refused, although the first try went through.
+    answer = () => new TypeError('offline');
+    await order(request);
+    const used = { error: { code: 'idempotency_conflict', message: 'Used.' } };
+    answer = (_url, body) => (body ? new Response(JSON.stringify(used), { status: 409 }) : aboard);
+    await order(request);
+    expect(company.value.crew).toEqual(['cook', 'supercargo']);
+    expect(failure.value).toBe('Used.');
+
+    // The same, and the crew cannot be read either.
+    answer = () => new TypeError('offline');
+    await order(request);
+    answer = (_url, body) => (body ? new Response(JSON.stringify(used), { status: 409 }) : new TypeError('offline'));
+    await order(request);
+    expect(loaded.value, 'after a refusal too').toBe(false);
   });
 
   it('reads the purse in the wardroom’s own answer', () => {

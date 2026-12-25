@@ -117,6 +117,31 @@ describe('session boot', () => {
   });
 });
 
+describe('a server that answers the session but not the captain list', () => {
+  it('closes the harbour, waits longer each time and reads the session again', async () => {
+    const { session, scheduled } = setup({ session: vi.fn(async () => as(ada)) });
+    await session.boot();
+    session.harbourClosed();
+    expect(session.state.phase).toBe('closed');
+    scheduled[0]?.task();
+    await vi.waitFor(() => expect(session.state.phase).toBe('signed-in'));
+    session.harbourClosed();
+    expect(scheduled.map((s) => s.ms)).toEqual([2000, 4000]);
+  });
+  it('forgets the captain whose session ended meanwhile, so a guest voyage is not asked to sign in', async () => {
+    const answers = [as(ada), as(null, true)];
+    const { session, expire, scheduled } = setup({ session: vi.fn(async () => answers.shift() ?? down) });
+    await session.boot();
+    // The captain list is refused with 401, then the harbour closes.
+    expire();
+    session.harbourClosed();
+    scheduled[0]?.task();
+    await vi.waitFor(() => expect(session.state.phase).toBe('signed-out'));
+    session.sailAsGuest();
+    expect(session.state).toMatchObject({ phase: 'guest', expired: false, user: null });
+  });
+});
+
 describe('guest play', () => {
   it('opens a guest voyage only when the server allows guests', async () => {
     const { session, api } = setup({ session: vi.fn(async () => as(null, true)) });

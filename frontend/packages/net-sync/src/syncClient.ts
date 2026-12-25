@@ -93,7 +93,7 @@ export interface SyncClientOptions {
  * Final answers for a guest's ship (docs/movement-sync.md#guests): the client stops and the game
  * ends the guest voyage with the server's message.
  */
-export const GUEST_VOYAGE_ENDED: readonly string[] = ['guest_play_closed', 'guest_removed'];
+export const GUEST_VOYAGE_ENDED: readonly string[] = ['guest_play_closed', 'guest_removed', 'guest_signed_in'];
 
 export type SyncState =
   'idle' | 'joining' | 'catching_up' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
@@ -714,7 +714,7 @@ export class SyncClient {
     } else if (status === 409 && (error.code === 'lease_expired' || error.code === 'not_joined')) {
       this.rejoin(request, error);
     } else if (status === 403 && GUEST_VOYAGE_ENDED.includes(error.code)) {
-      // Guest play closed, or a harbour master removed this guest ship: retrying cannot help.
+      // Guest play closed, a harbour master removed this guest ship, or the guest signed in: retrying cannot help.
       this.stop('stopped', error);
     } else if (
       request.kind === 'voyage' &&
@@ -810,7 +810,8 @@ export class SyncClient {
     this.plan = joined.plan;
     this.planListeners.emit(joined.plan, joined);
     if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
-    this.voyageReport = joined.voyage ?? null;
+    // A helm order that waits was given after any voyage and ends it: its report is already old.
+    this.voyageReport = this.pendingOrder === null ? (joined.voyage ?? null) : null;
     // A rejoin can report an older course while the latest edit still needs to be retried.
     if (this.pendingVoyage === null) this.voyageListeners.emit(this.voyageReport, 'join');
   }
@@ -832,7 +833,7 @@ export class SyncClient {
     this.markReachable();
     this.acceptOwnPlan(answer.plan);
     if (answer.plan.wind !== undefined) this.acceptWind(answer.plan.wind);
-    const sent = request.intent;
+    const sent = this.unanswered(request);
     const storedSeq = answer.plan.intent?.seq;
     if (answer.outcome === 'stale' && sent !== null && storedSeq !== undefined && storedSeq > sent.seq) {
       // The server counts further than this client does. Catch up and give the order again.
@@ -857,8 +858,9 @@ export class SyncClient {
     this.acceptWind(answer.wind);
     this.rosterListeners.emit(answer.roster, this.serverNow(), answer);
     const voyage = answer.voyage ?? null;
-    // A command in flight answers for itself; a cancelled voyage stays reported until replaced.
-    if (this.pendingVoyage !== null || (voyage === null && this.voyageReport?.status === 'cancelled')) return;
+    // A command or helm order still to be sent ends the voyage reported here; a cancelled one stays reported until replaced.
+    if (this.pendingVoyage !== null || this.pendingOrder !== null || this.retryIntent !== null) return;
+    if (voyage === null && this.voyageReport?.status === 'cancelled') return;
     if (JSON.stringify(voyage) === JSON.stringify(this.voyageReport)) return;
     this.voyageReport = voyage;
     this.voyageListeners.emit(voyage, 'sync');
@@ -902,12 +904,20 @@ export class SyncClient {
   }
 
   /**
+   * The helm order of a request without a good answer, to be given again. Voyage commands are sent
+   * before helm orders, so one that waits now came later: the captain has replaced this order.
+   */
+  private unanswered(request: Request): SentIntent | null {
+    return this.pendingVoyage === null ? request.intent : null;
+  }
+
+  /**
    * No usable answer: wait `pollMs · 2^n`, capped, then try the most urgent request again. While
    * the lease is still live the wait never runs past its end, so an outage shorter than the
    * lease does not cost the session.
    */
   private fail(request: Request, error: SyncError): void {
-    if (request.intent !== null) this.retryIntent = request.intent;
+    this.retryIntent = this.unanswered(request) ?? this.retryIntent;
     // Whatever went wrong with a poll, the next one asks for a complete answer.
     if (request.kind === 'sync') this.parts.reset();
     let delay = Math.min(this.tuning.pollMs * 2 ** this.failures, this.maxBackoffMs);
@@ -941,7 +951,7 @@ export class SyncClient {
   private rejoin(request: Request, error: SyncError): void {
     // The helm's last order must survive the new epoch, which starts with furled sails. Not
     // while a voyage sails: the server resumes it, and an order would cancel it.
-    if (!this.voyageActive) this.pendingOrder ??= request.intent?.order ?? this.lastOrder;
+    if (!this.voyageActive) this.pendingOrder ??= this.unanswered(request)?.order ?? this.lastOrder;
     this.retryIntent = null;
     this.lastOrder = null;
     this.needJoin = true;

@@ -869,18 +869,21 @@ describe('SyncClient: failures', () => {
     expect(h.timers.pending).toBe(0);
   });
 
-  it.each(['guest_play_closed', 'guest_removed'])('stops for good when a sync answers 403 %s', async (code) => {
-    const h = new Harness();
-    await h.joined();
-    await h.timers.advance(pollMs);
-    await h.transport.respond(403, apiError(code));
-    expect(h.client.state).toBe('stopped');
-    expect(h.errors.at(-1)).toMatchObject({ status: 403, code });
-    h.client.steer(east);
-    await h.timers.advance(600_000);
-    expect(h.transport.kinds).toEqual(['join', 'sync']);
-    expect(h.timers.pending).toBe(0);
-  });
+  it.each(['guest_play_closed', 'guest_removed', 'guest_signed_in'])(
+    'stops for good when a sync answers 403 %s',
+    async (code) => {
+      const h = new Harness();
+      await h.joined();
+      await h.timers.advance(pollMs);
+      await h.transport.respond(403, apiError(code));
+      expect(h.client.state).toBe('stopped');
+      expect(h.errors.at(-1)).toMatchObject({ status: 403, code });
+      h.client.steer(east);
+      await h.timers.advance(600_000);
+      expect(h.transport.kinds).toEqual(['join', 'sync']);
+      expect(h.timers.pending).toBe(0);
+    },
+  );
 
   it('stops for good when an intent answers 403 guest_play_closed', async () => {
     const h = new Harness();
@@ -1524,6 +1527,54 @@ describe('SyncClient: voyages', () => {
     await h.timers.advance(intentMinIntervalMs);
     expect(h.transport.kinds).toEqual(['join', 'intent', 'intent']);
     expect(h.client.voyageActive).toBe(false);
+  });
+
+  it('does not send a lost helm order again after the route that replaced it', async () => {
+    for (const lose of ['no answer', 'stale', 'lease'] as const) {
+      const h = new Harness();
+      await h.joined();
+      h.client.steer(west);
+      h.client.setVoyage(route);
+      expect(h.transport.last.kind).toBe('intent');
+      if (lose === 'no answer') await h.transport.drop();
+      else if (lose === 'lease') await h.transport.respond(409, apiError('lease_expired'));
+      else {
+        const plan = { ...h.plan(), intent: { seq: 9, headingDeg: 0, sails: 'full', rowing: false } };
+        const now = h.serverTimeMs;
+        await h.transport.respond(200, { outcome: 'stale', serverTimeMs: now, leaseUntilMs: now + 35000, plan });
+      }
+      await h.timers.advance(pollMs);
+      if (lose === 'lease') await h.answerJoin();
+      if (h.transport.open[0]?.kind === 'sync') await h.answerSync();
+      await h.answerVoyage(sailing());
+      await h.timers.advance(pollMs);
+      await h.answerSync({ voyage: sailing() });
+      await h.timers.advance(pollMs);
+      expect(
+        h.transport.kinds.filter((kind) => kind === 'intent'),
+        lose,
+      ).toHaveLength(1);
+      expect(h.client.voyageActive, lose).toBe(true);
+    }
+  });
+
+  it('keeps a helm order given after a voyage stopped, whatever the server still reports', async () => {
+    const stopped = sailing({ status: 'stopped', remainingSeconds: null });
+    const h = new Harness('voyage-tab-1234');
+    h.client.join(SCENE, HULL);
+    await h.answerJoin(pollMs, stopped);
+    h.client.steer(west);
+    await h.transport.drop();
+    await h.timers.advance(pollMs);
+    // The overdue poll goes first and still knows the old voyage, now with an arrival.
+    await h.answerSync({ voyage: sailing({ status: 'arrived' }) });
+    expect(h.voyages).toEqual([{ voyage: stopped, source: 'join' }]);
+    await h.transport.respond(409, apiError('lease_expired'));
+    await h.timers.advance(pollMs);
+    await h.answerJoin(pollMs, stopped);
+    expect(h.voyages.at(-1)).toEqual({ voyage: null, source: 'join' });
+    await h.timers.advance(intentMinIntervalMs);
+    expect(h.transport.last).toMatchObject({ kind: 'intent', body: { epoch: 2, rowing: true, sails: 'furled' } });
   });
 
   it('rejects a route the server would refuse on its shape, and ignores routes when not joined', () => {
