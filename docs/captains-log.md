@@ -58,7 +58,7 @@ Queries counted from the MariaDB query log, bytes read from a captain's first vo
 
 `captain_log` has one row per captain: `version`, `receipt_cursor`, and compact JSON for counters, entries and the last 20 crews hailed. A log with every sight and goal and 100 ports is under 15 KB. It is deleted with its captain.
 
-The log row is the **last** lock of a transaction, after the captain, ship, cargo and stock rows. Only a sale to a town in crisis [locks more after it](../backend/README.md#lock-order). Creating the row locks the captain first, in a statement of its own. A hook that finds no row skips it: the receipts are counted when the log is first opened. Hails and sights before that are not.
+The log row is the **last** lock of a transaction, after the captain, ship, cargo and stock rows. Only a sale to a town in crisis and a friendly hail with news [lock more after it](../backend/README.md#lock-order). Creating the row locks the captain first, in a statement of its own. A hook that finds no row skips it: the receipts are counted when the log is first opened. Hails and sights before that are not.
 
 `receipt_cursor` is the last receipt counted. Opening the log counts every later one, 200 at a time (`more: true` asks for the next batch). A deed made in play first counts the receipts still waiting before it. With a whole batch waiting it leaves them to the next opening, so none is skipped. Captains from before this release therefore start with the sales, catches and ports their receipts prove.
 

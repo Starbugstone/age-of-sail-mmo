@@ -18,8 +18,8 @@ use Psr\Clock\ClockInterface;
 /**
  * Orders about commissions and traits (docs/commissions.md). Lock order: captain, movement actor,
  * voyage, ship items and cargo, then the captain's log row, which holds the commission in hand, then
- * the receipt. Only a sale to a town in crisis locks more rows after a log, and it holds the
- * captain first, as every order here does (backend/README.md#lock-order).
+ * the receipt. A sale to a town in crisis and a friendly hail lock more rows after a log. Both hold
+ * the ship first, as every order here does (backend/README.md#lock-order).
  *
  * @phpstan-type Order array{action:string,offer:string,end:int,traits:list<string>,epoch:int}
  */

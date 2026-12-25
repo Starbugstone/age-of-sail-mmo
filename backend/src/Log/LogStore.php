@@ -11,8 +11,8 @@ use Doctrine\DBAL\Connection;
 
 /**
  * DBAL access to captain_log. Its row is the only lock a log takes, and the last one of its transaction.
- * Only a sale to a town in crisis locks more after it: the fleet's part in the crisis, then the
- * captain's stories (backend/README.md#lock-order).
+ * Only two lock more after it: a sale to a town in crisis (the fleet's part, then the captain's
+ * stories) and a friendly hail (the market book), see backend/README.md#lock-order.
  *
  * @phpstan-import-type Entry from LogState
  */
