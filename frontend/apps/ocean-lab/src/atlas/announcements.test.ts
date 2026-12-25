@@ -14,6 +14,21 @@ import mottos from './townMottos.json';
 
 const venice = { id: 'gn-3164603', name: 'Venice' };
 
+const warning = { id: 4, stage: 'warning', untilMs: 10 } as const;
+const crisisNews = (store: SoloStore) => createCrisisNews(store, () => ({ page: warning, nowMs: 0 }));
+/** A tab with news of a town in trouble that waits under a window. */
+function waiting(store: SoloStore) {
+  const moment = { covered: true, page: warning as Parameters<ReturnType<typeof crisisNews>>[0] | undefined, nowMs: 0 };
+  const shown: (string | undefined)[] = [];
+  const ribbons = createRibbons(
+    (news) => shown.push(news?.title),
+    () => moment.covered,
+  );
+  const news = createCrisisNews(store, () => moment)(warning)!;
+  ribbons.announce({ kind: 'crisis', title: 'Toulon', detail: '', ...news });
+  return { ribbons, shown, moment };
+}
+
 describe('announcements', () => {
   beforeEach(() => void vi.stubGlobal('document', { hidden: false }));
   afterEach(() => void vi.unstubAllGlobals());
@@ -51,19 +66,19 @@ describe('announcements', () => {
 
   it('tells each stage of a town crisis once, also after the page is loaded again', () => {
     const store = memoryStore();
-    const isNews = createCrisisNews(store);
-    isNews({ id: 4, stage: 'warning' })!();
-    expect(isNews({ id: 4, stage: 'warning' })).toBeUndefined();
-    const reloaded = createCrisisNews(store);
-    expect(reloaded({ id: 4, stage: 'warning' })).toBeUndefined();
-    expect(reloaded({ id: 4, stage: 'peak' })).toBeDefined();
+    const isNews = crisisNews(store);
+    isNews(warning)!.seen();
+    expect(isNews(warning)).toBeUndefined();
+    const reloaded = crisisNews(store);
+    expect(reloaded(warning)).toBeUndefined();
+    expect(reloaded({ ...warning, stage: 'peak' })).toBeDefined();
   });
 
   it('tells the news again when the note of it is damaged', () => {
     for (const note of ['', '{"id":', 'null', '4', '4/', '[]']) {
       const store = memoryStore();
       store.setItem('maestrale.solo.crisis-told.v1', note);
-      expect(createCrisisNews(store)({ id: 4, stage: 'warning' }), note).toBeDefined();
+      expect(crisisNews(store)(warning), note).toBeDefined();
     }
   });
 
@@ -80,18 +95,18 @@ describe('announcements', () => {
       kind: 'crisis' as const,
       title: 'Toulon',
       detail: '',
-      seen: createCrisisNews(store)({ id: 4, stage: 'warning' })!,
+      ...crisisNews(store)(warning)!,
     });
     ribbons.announce(crisis());
     ribbons.announce(crisis());
     ribbons.announce({ kind: 'silver', title: '+1 silver', detail: '' });
     vi.advanceTimersByTime(60_000);
     expect(shown.filter(Boolean)).toEqual(['+1 silver']);
-    expect(createCrisisNews(store)({ id: 4, stage: 'warning' })).toBeDefined();
+    expect(crisisNews(store)(warning)).toBeDefined();
     covered = false;
     vi.advanceTimersByTime(60_000);
     expect(shown.filter(Boolean)).toEqual(['+1 silver', 'Toulon']);
-    expect(createCrisisNews(store)({ id: 4, stage: 'warning' })).toBeUndefined();
+    expect(crisisNews(store)(warning)).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
   });
@@ -110,6 +125,38 @@ describe('announcements', () => {
     vi.advanceTimersByTime(1000);
     expect(show).toHaveBeenLastCalledWith(expect.objectContaining({ title: 'Toulon' }));
     expect(seen).toHaveBeenCalledOnce();
+  });
+
+  it('drops news that waited until the crisis was over, or moved on', () => {
+    vi.useFakeTimers();
+    for (const [page, nowMs, told] of [
+      [warning, 5, ['Toulon']],
+      [warning, 10, []],
+      [{ ...warning, stage: 'peak' }, 5, []],
+      [{ ...warning, id: 5 }, 5, []],
+      [undefined, 5, []],
+    ] as const) {
+      const { ribbons, shown, moment } = waiting(memoryStore());
+      Object.assign(moment, { covered: false, page, nowMs });
+      vi.advanceTimersByTime(20_000);
+      expect(shown.filter(Boolean)).toEqual(told);
+      ribbons.stop();
+    }
+    vi.useRealTimers();
+  });
+
+  it('does not repeat what another tab told while it waited', () => {
+    vi.useFakeTimers();
+    const store = memoryStore();
+    const [mine, theirs] = [waiting(store), waiting(store)];
+    theirs.moment.covered = false;
+    vi.advanceTimersByTime(20_000);
+    mine.moment.covered = false;
+    vi.advanceTimersByTime(20_000);
+    expect(theirs.shown.filter(Boolean)).toEqual(['Toulon']);
+    expect(mine.shown.filter(Boolean)).toEqual([]);
+    expect(vi.getTimerCount()).toBe(0);
+    vi.useRealTimers();
   });
 
   it('reckons a call in port with a sign and a word', () => {

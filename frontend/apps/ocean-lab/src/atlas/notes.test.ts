@@ -11,7 +11,8 @@ import { carries, createPurse } from './usePurse';
 
 const chioggia = towns.find((t) => t.name === 'Chioggia')!;
 const profit = goals.find((g) => g.id === 'first-profit')!;
-const crisis = { id: 4, stage: 'warning' } as const;
+const crisis = { id: 4, stage: 'warning', untilMs: 1 } as const;
+const crisisNews = (notes: SoloStore) => createCrisisNews(notes, () => ({ page: crisis, nowMs: 0 }));
 
 /** A page of the game, over the storage of its browser. */
 function page(signedIn: boolean, browser: SoloStore) {
@@ -19,7 +20,7 @@ function page(signedIn: boolean, browser: SoloStore) {
   watchReplies(signedIn ? purse.reply : undefined);
   const notes = notesStore(signedIn, purse.store);
   const { plan, load } = useCargoPlan(notes, purse.hold);
-  const isNews = createCrisisNews(notes);
+  const isNews = crisisNews(notes);
   return {
     load,
     isNews,
@@ -54,8 +55,7 @@ it('keeps nothing of a signed-in captain in the browser, and still names the buy
   expect(now.says()).toBe('Sell the salt at Chioggia.');
 
   const shown = vi.fn();
-  const seen = now.isNews(crisis)!;
-  createRibbons(shown, () => false).announce({ kind: 'crisis', title: 'Toulon', detail: '', seen });
+  createRibbons(shown, () => false).announce({ kind: 'crisis', title: 'Toulon', detail: '', ...now.isNews(crisis)! });
   expect(shown).toHaveBeenCalledOnce();
   expect(now.isNews(crisis)).toBeUndefined();
   expect([...kept.keys()]).toEqual([]);
@@ -73,12 +73,12 @@ it('keeps both notes of a solo voyage over a reload', () => {
   store.setItem('maestrale.solo.trade.v1', JSON.stringify({ ...hold, markets: {} }));
   const now = page(false, store);
   now.load('salt', chioggia.id);
-  now.isNews(crisis)!();
+  now.isNews(crisis)!.seen();
   const notes = notesStore(false, store);
   const purse = createPurse(false, store);
   void purse.check();
   expect(useCargoPlan(notes, purse.hold).plan.value).toEqual({ good: 'salt', port: chioggia.id });
-  expect(createCrisisNews(notes)(crisis)).toBeUndefined();
+  expect(crisisNews(notes)(crisis)).toBeUndefined();
 });
 
 it('follows the buyer that another tab of the same solo voyage loaded for', () => {

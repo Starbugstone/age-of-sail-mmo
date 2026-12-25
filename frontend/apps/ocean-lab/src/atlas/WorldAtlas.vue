@@ -48,7 +48,7 @@ import { landmarks } from './town';
 import bank from '@shared/data/economy/bank.json';
 import { profile, commodities, soloInventory } from './markets';
 import { distance } from './geography';
-import { clearOfButtons, easedView, Glide } from './chartMotion';
+import { easedView, Glide, goalPlace } from './chartMotion';
 import { cargoPlanKey } from './cargoPlan';
 import { sales, saleOf } from './chartSales';
 import type { Bearings } from './captainLog/logGuide';
@@ -58,6 +58,7 @@ import { normal } from './directory';
 import { matchingPorts, portRange, portsByDistance, products } from './portSearch';
 import PortMarket from './PortMarket.vue';
 import CrisisMark from './crisis/CrisisMark.vue';
+import MarkTie from './MarkTie.vue';
 import CrisisCall from './crisis/CrisisCall.vue';
 import { crisisKey } from './crisis/useCrisis';
 import { arrivalHint, laneTag, loadArrivals, LANE_MARK, type ArrivalBoard } from './arrivals';
@@ -588,7 +589,10 @@ const goalMark = computed(() => {
   if (!place || !w || placing.value || !layers.value.goal) return;
   const at = project(place.at);
   if (at.x < 0 || at.y < 0 || at.x > w || at.y > h) return;
-  return props.compact ? clearOfButtons(at, w, h) : at;
+  const mark = props.compact
+    ? goalPlace(at, props.ship && project(props.ship.pos), w, h)
+    : { ...at, aside: false, turn: 0 };
+  return { ...mark, at };
 });
 function showGoal() {
   const place = step.value?.place;
@@ -1242,10 +1246,18 @@ onBeforeUnmount(() => {
         @town="showTownPins"
         @zoom="zoomPins"
       />
+      <MarkTie
+        v-if="goalMark?.aside && goal"
+        class="goal-tie"
+        :x="goalMark.at.x"
+        :y="goalMark.at.y"
+        :left="goalMark.x"
+        :top="goalMark.y - 27"
+      />
       <button
         v-if="goalMark && goal"
         class="goal-mark"
-        :style="{ left: goalMark.x + 'px', top: goalMark.y + 'px' }"
+        :style="{ left: goalMark.x + 'px', top: goalMark.y + 'px', '--turn': goalMark.turn + 'deg' }"
         :aria-label="'Goal · ' + goal.title + ' · ' + step!.place!.name"
         :title="goal.title + ' · ' + step!.text"
         @click="showGoal"
@@ -2142,9 +2154,12 @@ button.goal-mark {
 button.goal-mark::after {
   content: '';
   position: absolute;
-  top: calc(100% + 3px);
   border: 5px solid transparent;
   border-top-color: #5f3d12;
+  transform: rotate(var(--turn)) translateY(26px);
+}
+.goal-tie {
+  --tie: var(--m-gold);
 }
 .directory,
 .details,

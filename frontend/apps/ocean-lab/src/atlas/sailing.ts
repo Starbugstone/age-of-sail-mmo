@@ -720,7 +720,7 @@ export async function sail(
       return;
     }
     // With a course under the captain's own trim, the pilot takes her out and sails on.
-    if (!online && route && !paused && following === null) {
+    if (!voyages && route && !paused && following === null) {
       castOff = undefined;
       automatic();
       return;
@@ -745,6 +745,7 @@ export async function sail(
     if (!exit) return false;
     castOff = { ...pos };
     recovery = { ...exit, start: castOff, until: timeSec + 90 };
+    course = exit.heading;
     return true;
   }
   function escort(id: number) {
@@ -868,10 +869,12 @@ export async function sail(
     readyAt: number | null = null;
   const weighing = () => sim.authoritative().anchor?.phase === 'weighing';
   const anchored = () => (online ? held : !!sim.authoritative().anchor);
+  /** Under way without a course of her own. The pilot's row clear has one, and the anchor only pauses it. */
+  const offCourse = () => following !== null || (!!recovery && !route);
   function setHeld(down: boolean) {
     held = down;
     if (down) {
-      if (following !== null || recovery) cancel();
+      if (offCourse()) cancel();
       if (route && !paused) pause();
       helm.sails = 'furled';
       sim.setRowing(false);
@@ -894,7 +897,7 @@ export async function sail(
     if (!live || busy || weighing()) return;
     const state = sim.authoritative(),
       down = !anchored();
-    if (down && (following !== null || recovery)) cancel();
+    if (down && offCourse()) cancel();
     // At a breach the helm offers Heave to in this slot. Let the hull lose
     // speed under its own momentum without attempting to anchor in the hunt.
     if (down && (inBattle() || msToKnots(state.speedMs) >= 1)) {
@@ -919,7 +922,7 @@ export async function sail(
         if (result.refusedDepthM !== undefined)
           return notify('Too deep. Anchor near shore or on a charted shallow bank (≤ 40 m).');
         if (down) {
-          if (following !== null || recovery) cancel();
+          if (offCourse()) cancel();
           if (route && !paused) pause();
           helm.sails = 'furled';
           const g = groundAt(sim.authoritative().pos, utcNow());
@@ -1416,7 +1419,7 @@ export async function sail(
           sails: helm.sails,
           rowing: sweepsOrdered(sim.authoritative().rowing),
           held,
-          ...(route && !paused && following === null ? { stopAt: activeLeg(route).stop } : {}),
+          ...(route && !paused && !recovery && following === null ? { stopAt: activeLeg(route).stop } : {}),
         }),
       })
     : null;
@@ -1538,7 +1541,8 @@ export async function sail(
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
           rowing: boolean | undefined;
-        const auto = !online && !recovery && route && !paused && planner.propulsion !== 'manual';
+        // This page is the pilot of a solo voyage and of a guest. A captain's is the server.
+        const auto = !voyages && !recovery && route && !paused && planner.propulsion !== 'manual';
         let blocked = false;
         if (recovery) {
           ({ rudder: input, rowing } = clearingOrder(before, recovery.heading));
@@ -1890,7 +1894,7 @@ export async function sail(
           canRecover:
             !recovery &&
             // The pilot rows her clear by himself.
-            !(!online && route && !paused && planner.propulsion !== 'manual') &&
+            !(!voyages && route && !paused && planner.propulsion !== 'manual') &&
             !anchored() &&
             m.speedMs < 0.8 &&
             world.signedDistance(m.pos.x, m.pos.z) > -movement.channelShoreM,

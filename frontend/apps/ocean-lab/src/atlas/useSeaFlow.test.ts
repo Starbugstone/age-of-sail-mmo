@@ -1,7 +1,7 @@
 import { computed, effectScope, nextTick, ref, shallowRef } from 'vue';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { editedPicks } from './course';
-import { forgetCourse } from './courseMemory';
+import { CourseMemory, forgetCourse } from './courseMemory';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
 import { memoryStore, type SoloStore } from './soloStore';
@@ -187,6 +187,26 @@ describe('carrying on from one tap', () => {
       [b, false],
       [a, true],
     ]);
+  });
+
+  it('leaves the newer course of another tab in the store when its own offer ends', async () => {
+    const store = memoryStore();
+    const [a, b] = [new CourseMemory(store), new CourseMemory(store)];
+    const [mine, theirs] = [far, [{ x: 9000, z: 0 }]];
+    const at = (utcMs: number, legs: typeof far, z = 0) =>
+      reading({ utcMs, pos: { x: 0, z }, range: 4000, legs, picks: legs, target: legs[0] ?? null });
+    a.observe(at(0, mine), false);
+    a.observe(at(200, []), false);
+    expect(a.lost).toBeDefined();
+    b.observe(at(300, theirs), false);
+    // The first tab drifts on, and then its offer ends.
+    a.observe(at(400, [], 300), false);
+    a.observe(at(3_600_000, [], 300), false);
+    expect(a.lost).toBeUndefined();
+    load(store);
+    await report({ range: 4000 });
+    await flow.resume();
+    expect(game.plot.mock.calls).toEqual([[theirs[0], false]]);
   });
 
   it('offers the course only where the ship left it', async () => {

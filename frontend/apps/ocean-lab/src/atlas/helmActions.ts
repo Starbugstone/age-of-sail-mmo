@@ -60,8 +60,8 @@ export function helmActions(
     const lying = ship.speed < 1 && ship.activeGround?.method === 'anchor';
     actions.push({ kind: 'net', label: lying ? 'Anchor and fish' : 'Stop and fish', disabled: false });
   }
-  // Taking up the course rows her clear by itself.
-  if (ship.canRecover && !state.lostCourse) {
+  // Also beside a dropped course: near the shore the pilot may find no way back to it.
+  if (ship.canRecover) {
     actions.push({
       kind: 'recover',
       label: 'Row clear of shore',

@@ -5,6 +5,7 @@
  */
 import { computed } from 'vue';
 import { clamp } from '@aos/contracts';
+import MarkTie from '../MarkTie.vue';
 import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
 import { stageName, timeLeft } from './crisisWords';
@@ -35,10 +36,7 @@ const title = computed(
 </script>
 
 <template>
-  <svg v-if="!place.away" class="tie" aria-hidden="true">
-    <line :x1="x" :y1="y" :x2="place.left" :y2="place.top" />
-    <circle :cx="x" :cy="y" r="5" />
-  </svg>
+  <MarkTie v-if="!place.away" class="tie" :x="x" :y="y" :left="place.left" :top="place.top" />
   <button
     type="button"
     class="crisis-mark"
@@ -59,21 +57,7 @@ const title = computed(
 
 <style scoped>
 .tie {
-  position: absolute;
-  inset: 0;
   z-index: 2;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-}
-.tie line {
-  stroke: #21130b;
-  stroke-width: 2;
-}
-.tie circle {
-  fill: #c8321f;
-  stroke: #fff1bc;
-  stroke-width: 2;
 }
 .chart button.crisis-mark {
   position: absolute;

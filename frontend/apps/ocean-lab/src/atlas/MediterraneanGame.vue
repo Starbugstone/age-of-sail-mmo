@@ -369,11 +369,8 @@ const stories = useStories({
   cargo,
   standing: (value) => reputation.sync(value),
 });
-const crisis = useCrisis({
-  online: services,
-  store,
-  now: () => (online && game ? game.utcNow() : Date.now()),
-});
+const clock = () => (online && game ? game.utcNow() : Date.now());
+const crisis = useCrisis({ online: services, store, now: clock });
 const { page: crisisPage, nowMs: crisisNow } = crisis;
 const crisisOpen = ref(false);
 // The board belongs to one crisis: it closes with it, and so frees the helm.
@@ -583,7 +580,7 @@ const chosen = computed(() =>
 const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
-const crisisIsNews = createCrisisNews(notes);
+const crisisIsNews = createCrisisNews(notes, () => ({ page: crisisPage.value, nowMs: clock() }));
 /** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window or a fight. */
 const seaCovered = () =>
   chart.value || windowOpen.value || combatHud.value || showDuel.value || !!document.querySelector('dialog[open]');
@@ -591,8 +588,8 @@ const seaCovered = () =>
 function announceTown(port: string, usual?: Announcement) {
   if (!banner.value) return;
   const page = crisisPage.value;
-  const seen = page?.port === port && crisisTown.value && crisisIsNews(page);
-  const news = seen ? { ...crisisRibbon(page, crisisTown.value.name, !services), seen } : usual;
+  const first = page?.port === port && crisisTown.value && crisisIsNews(page);
+  const news = first ? { ...crisisRibbon(page, crisisTown.value.name, !services), ...first } : usual;
   if (news) banner.value.announce(news);
 }
 // Every captain who has made a first profit hears of a new stage once, wherever they sail, after the log's own slips.

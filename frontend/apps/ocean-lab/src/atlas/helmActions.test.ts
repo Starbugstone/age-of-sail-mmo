@@ -117,8 +117,9 @@ describe('helmActions', () => {
     expect(helmActions(stranded, { docked: false, docking: false })).toEqual([
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
-    // The pilot rows her clear himself when she takes up a course.
+    // Beside a course to take up too: the pilot may find no way back to it from here.
     expect(helmActions(stranded, { docked: false, docking: false, lostCourse: 'Chioggia' })).toEqual([
+      { kind: 'recover', label: 'Row clear of shore', disabled: false },
       { kind: 'course', label: 'Back to course · Chioggia', disabled: false },
     ]);
   });

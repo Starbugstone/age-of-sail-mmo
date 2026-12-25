@@ -67,6 +67,7 @@ const online: Project = {
   name: 'online',
   testMatch: [
     'online.spec.ts',
+    'online-guest.spec.ts',
     'journeys-bank.spec.ts',
     'journeys-market-book.spec.ts',
     'journeys-market-notes.spec.ts',

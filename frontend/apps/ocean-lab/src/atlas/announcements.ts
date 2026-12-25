@@ -12,6 +12,8 @@ export interface Announcement {
   stage?: Stage;
   /** Called when it comes up where the captain can read it. */
   seen?: () => void;
+  /** Whether it is no longer news, asked for as long as it waits. */
+  stale?: () => boolean;
 }
 
 /** A town is announced on entering its waters, then again only after the ship has really left them. */
@@ -42,28 +44,40 @@ export function createDiscoveries() {
   };
 }
 
+type CrisisStage = Pick<CrisisPage, 'id' | 'stage' | 'untilMs'>;
+
 /**
  * Whether a stage of a town crisis is news to this captain. Each is told once, for as long as the
- * `notes` last (soloStore.ts): the answer is what to call when the captain has seen it.
+ * `notes` last (soloStore.ts), and by one tab alone. The answer goes with the ribbon: what to call when
+ * the captain has seen it, and whether it is out of date, against the crisis of the moment.
  */
-export function createCrisisNews(notes: SoloStore) {
+export function createCrisisNews(notes: SoloStore, current: () => { page?: CrisisStage | undefined; nowMs: number }) {
   const key = 'maestrale.solo.crisis-told.v1';
-  let told = '';
-  try {
-    told = notes.getItem(key) ?? '';
-  } catch {
-    /* Blocked storage: told again after a reload. */
+  let mine = '';
+  function told(news: string) {
+    try {
+      return news === mine || news === notes.getItem(key);
+    } catch {
+      /* Blocked storage: told again after a reload. */
+      return false;
+    }
   }
-  return ({ id, stage }: Pick<CrisisPage, 'id' | 'stage'>): (() => void) | undefined => {
+  return ({ id, stage }: CrisisStage): Required<Pick<Announcement, 'seen' | 'stale'>> | undefined => {
     const news = id + '/' + stage;
-    if (news === told) return undefined;
-    return () => {
-      told = news;
-      try {
-        notes.setItem(key, news);
-      } catch {
-        /* Private browsing. */
-      }
+    if (told(news)) return undefined;
+    return {
+      seen() {
+        mine = news;
+        try {
+          notes.setItem(key, news);
+        } catch {
+          /* Private browsing. */
+        }
+      },
+      stale() {
+        const { page, nowMs } = current();
+        return told(news) || page?.id !== id || page.stage !== stage || nowMs >= page.untilMs;
+      },
     };
   };
 }
@@ -73,9 +87,10 @@ export const shownMs = (news: Announcement) => SHOWN_MS[news.kind];
 
 /** One ribbon at a time. A town in trouble is told once for each stage, so it waits while a window covers the sea or the page is in the background. */
 export function createRibbons(show: (news: Announcement | undefined) => void, covered: () => boolean) {
-  const waiting: Announcement[] = [];
+  let waiting: Announcement[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   function next() {
+    waiting = waiting.filter((news) => !news.stale?.());
     const at = waiting.findIndex((news) => news.kind !== 'crisis' || !(covered() || document.hidden));
     const [news] = at < 0 ? [] : waiting.splice(at, 1);
     show(news);

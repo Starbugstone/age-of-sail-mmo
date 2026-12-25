@@ -88,17 +88,28 @@ export class CourseMemory {
     }
   }
 
+  /** The store still holds what this page wrote or read. */
+  private holds(saved: SavedCourse): boolean {
+    try {
+      return this.store?.getItem(key) === JSON.stringify(saved);
+    } catch {
+      return false;
+    }
+  }
+
   private keep(pos: Vec2): void {
     if (!this.store) return;
     const { saved } = this;
     const course = this.last ?? this.lost;
     if (!course) {
-      if (saved) forgetCourse(this.store);
+      if (saved && this.holds(saved)) forgetCourse(this.store);
       this.saved = null;
       return;
     }
     const { name, stops } = course;
     if (saved?.name === name && sameStops(saved.stops, stops) && distance(saved.at, pos) < PLACE_M) return;
+    // Another tab of this voyage may have set a newer course. One that is only offered here gives way to it.
+    if (!this.last && saved && !this.holds(saved)) return;
     this.saved = { name, stops, at: { x: pos.x, z: pos.z } };
     try {
       this.store.setItem(key, JSON.stringify(this.saved));
