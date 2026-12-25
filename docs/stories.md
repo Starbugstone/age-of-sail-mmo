@@ -57,7 +57,7 @@ One set of pure rules is written twice: [`storyRules.ts`](../frontend/apps/ocean
 - **At sea** the seal lies 700 to 1,000 m ahead in open water. The page opens it within 450 m. The server accepts within 690 m, which leaves room for drift. It is lost after two hours or 9 km.
 - **Promises** wait in the captain's threads. A few expire, and then somebody has something to say about it at the next quay.
 - **Sights** need a ship at rest within 1,500 m of a landmark or 2,500 m of a place of note, or docked there.
-- **Standing** from all stories together stays within ±15 per fleet.
+- **Standing** from all stories together stays within ±15 per fleet. The choices of all its captains, in the order they were made, count towards the one limit. The server tells a page when the other captains' choices moved it (`others`), so the preview and the log say what a choice really moves. A page asks again when a story opens, and the choices wait for the answer. When none comes, the page says that standing may move by less than shown. If the answer to a choice was lost and the story is opened again, the other choices are barred, and the one that was made stays open on that page: the server answers it again with what came of it, and takes nothing twice. On any other page it is barred too, and the log tells what came of it. The preview and the log leave out the other limit, the fleet's whole standing between −100 and 100, so near it a choice moves less than they say. What the page shows after the choice is what the server settled. The log works out older choices under today's rule, so one made when each captain had their own limit can show less than it moved then. Choices of the same millisecond count from the fewest points to the most.
 
 ### The silver budget
 
@@ -81,10 +81,10 @@ Queries counted from the MariaDB query log on 23 December 2026. Bytes are JSON b
 | --- | --- | --- |
 | Ordinary poll, trade, fishing, repair | 0 added. The roster's existing query reads the ornaments of the ships in it. | 0, and up to 25 for each ship that wears something |
 | Docking, or a poll with `look` | 1 locking read added, and 1 update when the offer changed | 0, or about 240 with an offer |
-| A choice | 9 or 10 locking reads, 4 to 7 writes | about 420 with its receipt |
+| A choice | 10 or 11 locking reads, 1 read of the other captains when it can move the standing, 4 to 7 writes | about 420 with its receipt |
 | Looking at a sight | 5 reads, 1 update | about 180 |
 | Changing an ornament | 3 reads, 1 update | about 150 |
-| Opening the game | 1 read, with the log | 23 when unchanged, 5.7 KB with every story and sight done |
+| Opening the game | 2 reads, with the log | 23 when unchanged, 5.7 KB with every story and sight done |
 | A captain's first opening | 1 insert and 1 read more | |
 
 There is no polling. At sea the page sets `look` on a poll it already sends, once an offer is due and at most every three minutes.
@@ -100,7 +100,7 @@ A choice is one transaction. It locks fleet standing first when the choice can m
 - A refusal or a lost connection changes nothing. The page keeps its order number until it has an answer.
 - Two tabs that choose at once queue on the captain row. The second finds the encounter gone.
 - A hold that could not take the largest possible end refuses the choice before the draw, so a refusal never tells the end.
-- A lost answer shows as a version gap. The page reads log and stories again.
+- A lost answer shows as a version gap. The page reads log and stories again. After a choice without an answer it does so every 20 seconds until it is told.
 - The migration adds one table. The previous release runs on it, but its ledger audit does not know `story` receipts and would report them. `down()` drops choices, sights and ornaments. Silver, goods and standing stay, with their receipts. After a later `up()` a captain starts the stories again, and the audit reports a story that pays a second time.
 
 ## On the ship

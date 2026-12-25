@@ -396,7 +396,7 @@ final class MarketService
 
             return $result['receipt'];
         }
-        $costs = $this->captains->costs($state->id);
+        $costs = $this->captains->costs($state->id, lock: true);
         if ($fishing) {
             $rules = $this->data->fishing();
             $cast = $ship['cast_ms'];
@@ -689,7 +689,7 @@ final class MarketService
      */
     private function spendAtSea(CaptainState $state, Effects $effects, CommandKey $key, string $kind, \DateTimeImmutable $now, ?array $duel = null): array
     {
-        $costs = $this->captains->costs($state->id);
+        $costs = $this->captains->costs($state->id, lock: true);
         $result = $this->apply($state, $effects, $key, $kind, $now, $duel);
         if ($effects->cargoDeltas) {
             $this->updateLoad($result['state'], $now);
