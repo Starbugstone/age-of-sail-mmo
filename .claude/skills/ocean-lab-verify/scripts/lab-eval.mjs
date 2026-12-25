@@ -29,8 +29,9 @@ const ready = (page) =>
     (game) => {
       if (!game) return window.__aosLab?.ready || window.__aosLab?.error;
       // The hook is there before the first draw, so the loading screen must have gone too.
-      if (!window.__maestrale || document.querySelector('.loading')) return false;
-      // Only a capture shot with hud=0 has no speed on the page.
+      if (!window.__maestrale || document.querySelector('.loading, .practice .curtain')) return false;
+      // Two views have no speed on the page: the practice range, and a capture shot with hud=0.
+      if (document.querySelector('.practice')) return true;
       const hud = new URLSearchParams(location.search).get('hud');
       if (window.__maestrale.capture && ['0', 'false'].includes(hud)) return true;
       return document.querySelector('[data-testid="hud-speed"]') !== null;

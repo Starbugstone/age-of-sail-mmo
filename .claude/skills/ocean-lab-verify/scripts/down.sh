@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Stop and remove only THIS checkout's Compose project (containers and network). Volumes are kept.
 # Selection is by the exact Compose project label, never by a container-name pattern: worktrees
-# share name fragments such as "e2e-run" and "ocean-lab". Refuses a project whose containers mount
+# share name fragments such as "e2e-run" and "ocean-lab". Refuses a project whose containers come from
 # another checkout (an inherited COMPOSE_PROJECT_NAME pointing at someone else's lab).
 # Usage: down.sh [--dry-run]   stop the whole project
 #        down.sh --runs        stop only this project's one-off e2e runs (a stuck or orphaned

@@ -8,11 +8,12 @@
 #
 # Usage: web-tour.sh          SHOT=1 also saves frontend/lab-captures/web-tour/<step>.png
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
-# shellcheck disable=SC2046 # container ids
-require_own_project $(docker ps -a -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+ids=$(docker ps -a -q --filter "label=com.docker.compose.project=$COMPOSE_PROJECT_NAME")
+# shellcheck disable=SC2086 # ids are whitespace-separated container ids
+require_own_project $ids
 [ -n "$("${DC[@]}" ps -q --status running php 2>/dev/null)" ] || { echo "no php container in project $COMPOSE_PROJECT_NAME: see journeys/backend-movement.md, Own stack" >&2; exit 2; }
-if node_modules_stale; then
-  echo "frontend/node_modules is missing or older than package-lock.json: see journeys/accounts-admin.md" >&2
+if [ ! -f frontend/node_modules/playwright/package.json ] || node_modules_stale; then
+  echo "Playwright is missing from frontend/node_modules, or the packages are older than package-lock.json: see journeys/accounts-admin.md" >&2
   exit 2
 fi
 
@@ -20,9 +21,14 @@ run=$(openssl rand -hex 4)
 AOS_PASSWORD=tour-$(openssl rand -hex 8)
 export AOS_PASSWORD TOUR_RUN=$run TOUR_PASSWORD=$AOS_PASSWORD
 runner="$COMPOSE_PROJECT_NAME-web-tour-$run"
+answer=$(mktemp)
 child=""
 made=()
-php() { "${DC[@]}" exec -T -u app php php bin/console "$@"; }
+unsure=""
+stop=""
+creating=""
+# setsid keeps Ctrl-C, a closed terminal and `timeout` from the commands that must finish.
+php() { setsid -w "${DC[@]}" exec -T -u app php php bin/console "$@"; }
 
 # shellcheck disable=SC2317 # the trap calls it
 clean_up() {
@@ -32,34 +38,41 @@ clean_up() {
   if [ -n "$child" ]; then
     # Until the client has gone, it can still create the container that was just removed.
     kill "$child" 2>/dev/null || true
-    while kill -0 "$child" 2>/dev/null; do docker rm -f "$runner" >/dev/null 2>&1 || true; sleep 0.5; done
-    docker rm -f "$runner" >/dev/null 2>&1 || true
+    while kill -0 "$child" 2>/dev/null; do setsid -w docker rm -f "$runner" >/dev/null 2>&1 || true; sleep 0.5; done
+    setsid -w docker rm -f "$runner" >/dev/null 2>&1 || true
   fi
+  # Without an answer, the command may still be running in the container.
+  [ -z "$unsure" ] || sleep 5
   for email in "${made[@]}"; do
     if ! php dbal:run-sql -q "DELETE FROM user_account WHERE email = '$email'" >/dev/null 2>&1; then
       echo "FAIL could not delete $email from project $COMPOSE_PROJECT_NAME" >&2
       [ "$status" -ne 0 ] || status=1
     fi
   done
+  rm -f "$answer"
   exit "$status"
 }
 trap clean_up EXIT
-creating=""
-stop=""
+# shellcheck disable=SC2317 # the traps call it
 on_signal() { if [ -n "$creating" ]; then stop=$1; else exit "$1"; fi; }
 trap 'on_signal 129' HUP
 trap 'on_signal 130' INT
 trap 'on_signal 143' TERM
 
-# A signal waits for the answer (setsid keeps Ctrl-C from the command), so an account that was made is on
-# the list. The command refuses an address that exists, so the list holds only accounts of this run.
+# The address is on the list before the command starts, so an account whose answer is lost is deleted too. It
+# comes off only when the command says that the account was there before this run. A signal waits for the answer.
 create() {
-  local answer
+  local pid code=0
   creating=1
-  if answer=$(setsid -w "${DC[@]}" exec -T -u app -e AOS_PASSWORD php php bin/console app:user:create "$@" 2>&1); then
-    made+=("$1")
-  else
-    echo "FAIL could not create $1: $answer" >&2
+  made+=("$1")
+  # Not through php(): a signal to the whole group would end that subshell and leave the command alone.
+  setsid "${DC[@]}" exec -T -u app -e AOS_PASSWORD php php bin/console app:user:create "$@" >"$answer" 2>&1 &
+  pid=$!
+  wait "$pid" || code=$?
+  while kill -0 "$pid" 2>/dev/null; do code=0; wait "$pid" || code=$?; done
+  if [ "$code" -ne 0 ]; then
+    if grep -q 'already exists' "$answer"; then unset 'made[-1]'; else unsure=1; fi
+    echo "FAIL could not create $1: $(cat "$answer")" >&2
     stop=${stop:-1}
   fi
   creating=""

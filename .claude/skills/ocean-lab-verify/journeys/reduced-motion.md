@@ -24,10 +24,14 @@ Step 7's control, run once with each value of `reducedMotion`:
 
 ```sh
 $S/lab-eval.sh 'paused=1&quality=medium&zoom=1&events=fixture&reducedMotion=0' '
-const seen = [];
-for (let i = 0; i < 8; i++) { c.step(0.25); await c.nextFrames(1); seen.push(c.inspect().traffic.map((t) => t.cloth.FlagWave)); }
-if (!seen[0].length) throw Error("no traffic in view, so there is nothing to compare");
-return seen[0].map((_, k) => Math.max(...seen.map((r) => r[k])) - Math.min(...seen.map((r) => r[k])));'
+const seen = {};
+for (let i = 0; i < 8; i++) {
+  c.step(0.25); await c.nextFrames(1);
+  for (const t of c.inspect().traffic) if (t.visible) (seen[t.id] ??= []).push(t.cloth.FlagWave);
+}
+const swing = Object.entries(seen).filter(([, v]) => v.length === 8).map(([id, v]) => [id, Math.max(...v) - Math.min(...v)]);
+if (!swing.length || swing.some(([, d]) => !Number.isFinite(d))) throw Error("no visible vessel with a moving flag to compare");
+return Object.fromEntries(swing);'
 ```
 
 Run `$S/run.sh journeys -g 'wind lines'` to check that Help re-enables the wind trails
