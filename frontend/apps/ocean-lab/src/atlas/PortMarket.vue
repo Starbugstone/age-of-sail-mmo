@@ -52,6 +52,7 @@ import { eventNote, soloTownEvents } from './eventNotes';
 import type { ArrivalBoard } from './arrivals';
 import { towns } from './directory';
 import { useTradeLeads } from './tradeLeads';
+import { usePriceOffer } from './priceOffer';
 import { playTradeCue, primeTradeSound, tradeSoundKey } from './tradeSound';
 import {
   deskLayout,
@@ -366,9 +367,9 @@ function select(pick: LedgerPick, port?: string, fresh = false) {
   picked.value = pick;
   if (same) return;
   slipKey.value++;
-  edits += 1;
+  offer.edited();
   chosenPort.value = port;
-  moved.value = null;
+  offer.end();
 }
 /** The slip's and the ledger's exposed handles, for moving focus between them. */
 const slip = ref<{ focus(): void }>();
@@ -446,23 +447,12 @@ const cargoCapacityKg = computed(() => availableKg(board.value ?? {}));
 const freeShown = tween(() => (board.value ? cargoCapacityKg.value - loadKg.value : undefined));
 
 const retry = shallowRef<Order>();
-/** The order a refusal re-quoted: Accept resends its units at the new total. */
-const moved = shallowRef<{ order: Order; from: number; to: number } | null>(null);
-const slipMoved = computed(() => {
-  const m = moved.value;
-  if (!m || m.order.commodity !== selection.value?.id) return null;
-  if (m.order.side !== 'buy' && m.order.side !== 'sell') return null;
-  return { from: m.from, to: m.to, side: m.order.side, units: m.order.units };
-});
+/** The order a refusal re-quoted. */
+const offer = usePriceOffer({ good: () => selection.value?.id, open: () => canTrade.value, message });
 const stamp = shallowRef<(LedgerPick & { text: string; key: number }) | null>(null);
 let stampTimer = 0;
 /** The total the board quoted for the order in flight, to show any price move on the receipt. */
 let quoted: number | null = null;
-const PRICE_MOVED = 'The price moved before the order filled. Check the new total before you order.';
-/** Counts edits of the slip, so that a slow refusal offers no order the captain has changed meanwhile. */
-let edits = 0;
-/** `edits` when the order in flight was given. A retry sends that same order, so it keeps the count. */
-let asked = 0;
 function receiptText(order: Order, filled: number | undefined) {
   const verb = { buy: 'Bought', sell: 'Sold', store: 'Stored', withdraw: 'Withdrew' }[order.side];
   const item = goodsById.get(order.commodity)!;
@@ -560,18 +550,18 @@ async function load(order?: Order, automatic = false) {
     emit('cargo', mass(board.value.hold));
     if (order) {
       say(receiptText(order, receipt?.total));
-      moved.value = null;
+      offer.end();
       filled(order, before, receipt?.total);
-    } else if (moved.value) {
-      const ended = offerEnded(orderNow(board.value, moved.value.order), moved.value);
+    } else if (offer.made.value) {
+      const ended = offerEnded(orderNow(board.value, offer.made.value.order), offer.made.value);
       if (ended) {
         message.value = ended;
-        moved.value = null;
+        offer.end();
       }
     }
   } catch (e) {
     lasting.value = true;
-    if (order) moved.value = null;
+    if (order) offer.end();
     if (e instanceof OrderRefused) retry.value = undefined;
     if (retry.value)
       message.value =
@@ -593,12 +583,9 @@ async function load(order?: Order, automatic = false) {
             ? undefined
             : (now?.total ?? (e instanceof OrderRefused ? e.refusal.total : undefined) ?? undefined);
           if (!told && now && total !== quoted && now.most < order.units) message.value = tooMany(order.side, now.most);
-          else if (priced && total !== undefined && quoted !== null && total !== quoted) {
-            if (edits === asked && canTrade.value) moved.value = { order, from: quoted, to: total };
-            message.value = moved.value
-              ? 'The price moved before the order filled. Accept the new price or change the amount.'
-              : PRICE_MOVED;
-          } else if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';
+          else if (priced && total !== undefined && quoted !== null && total !== quoted)
+            offer.make(order, quoted, total);
+          else if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';
         } catch {
           // Keep the refusal on screen; the minute refresh reloads the board.
         }
@@ -610,7 +597,7 @@ async function load(order?: Order, automatic = false) {
   }
 }
 function touched() {
-  edits += 1;
+  offer.edited();
   pin();
 }
 function order(commodity: string, side: Side, total: number | null, units: number) {
@@ -618,13 +605,15 @@ function order(commodity: string, side: Side, total: number | null, units: numbe
   const commandId = newCommandId();
   const priced = side === 'buy' || side === 'sell';
   quoted = priced ? total : null;
-  asked = edits;
+  offer.ordered();
+  // The ledger may reorder before the answer: the slip stays on the good that was ordered.
+  pin();
   const limit = priced ? limitFields(total, side) : {};
   if (priced) primeTradeSound(soundSettings?.());
   void load({ commodity, side, units, epoch: props.ship?.epoch ?? 0, commandId, ...limit });
 }
 function accept() {
-  const m = moved.value;
+  const m = offer.made.value;
   if (!m) return;
   order(m.order.commodity, m.order.side, m.to, m.order.units);
 }
@@ -657,12 +646,6 @@ onBeforeUnmount(() => {
   listenForEscape(false);
   if (trading.value) emit('trading', false);
 });
-// Nothing to accept once trading here has closed, and no old offer when it opens again.
-watch(canTrade, (open) => {
-  if (open || !moved.value) return;
-  moved.value = null;
-  message.value = PRICE_MOVED;
-});
 watch(atQuay, (arrived) => {
   if (arrived && board.value?.quotes && !retry.value) void load();
 });
@@ -690,7 +673,7 @@ const unknown = computed(() => !!board.value && !atQuay.value && !board.value.so
 const topRumour = computed(() => rumours.value[0]);
 const pill = computed(() => pillParts(quay.value.pill));
 /** Nothing on the receipt needs reading: only the standing hint, or a receipt already seen. */
-const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!message.value || faded.value));
+const quiet = computed(() => !!board.value && !retry.value && !offer.made.value && (!message.value || faded.value));
 </script>
 <template>
   <section
@@ -801,12 +784,12 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             :show-on-chart="showOnChart"
             :busy="busy"
             :pending="!!retry || resting"
-            :moved="slipMoved"
+            :moved="offer.shown.value"
             :sheet="sheetOpen"
             :compact="layout.compact"
             @order="(side, units, total) => order(selectedGood!.id, side, total, units)"
             @accept="accept"
-            @change="moved = null"
+            @change="offer.end()"
             @find="findPorts(selectedGood!.id)"
             @close="closeSheet"
             @touch="touched"
