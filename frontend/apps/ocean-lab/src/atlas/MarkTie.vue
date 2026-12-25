@@ -13,8 +13,8 @@ const props = defineProps<{
 const end = computed(() => {
   const { x, y, left, top, foot = Infinity } = props;
   if (y <= foot || top >= foot) return { x, y };
-  const turn = (Math.atan2(y - top, x - left) * 180) / Math.PI;
-  return { x: left + ((x - left) * (foot - top)) / (y - top), y: foot, turn };
+  // Right above the place, so it keeps still when the mark gives way to a ship.
+  return { x, y: foot, turn: (Math.atan2(foot - top, x - left) * 180) / Math.PI };
 });
 </script>
 

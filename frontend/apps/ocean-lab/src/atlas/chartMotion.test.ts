@@ -104,12 +104,13 @@ describe('the goal’s mark on a phone’s chart', () => {
         [19, -79],
         [-25, -60],
       ] as const)
-        for (const y of [50, 100, 160]) {
+        for (const y of [0, 8, 50, 100, 160]) {
           const ship = { x: x + dx, y: y + dy };
           const mark = goalPlace({ x, y }, ship, w, h);
           const from = `at ${x}, ${y}, ship ${dx}, ${dy}`;
           expect(Math.hypot(mark.x - ship.x, disc(mark).y - ship.y), from).toBeGreaterThanOrEqual(33.9);
           expect(mark.x, from).toBeGreaterThanOrEqual(22);
+          expect(disc(mark).y, from).toBeGreaterThanOrEqual(22);
           expect(mark.x, from).toBeLessThanOrEqual(w - 22);
         }
   });

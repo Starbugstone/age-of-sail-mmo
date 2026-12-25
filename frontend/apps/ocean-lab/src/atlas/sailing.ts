@@ -1955,7 +1955,11 @@ export async function sail(
           target: target(),
           legs: remainingStops(route),
           picks,
-          message: timeSec < contactUntil ? 'Hull contact. Turn clear.' : message || (m.grounded ? 'Aground' : ''),
+          // Laden at her berth she touches the bank below the quay. That matters once the captain is at the helm.
+          message:
+            timeSec < contactUntil
+              ? 'Hull contact. Turn clear.'
+              : message || (m.grounded && ui.atHelm() ? 'Aground' : ''),
           ready: ready && terrainReady,
           nearby,
           range: distance(m.pos, nearby),
