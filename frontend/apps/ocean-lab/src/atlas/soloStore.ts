@@ -35,6 +35,15 @@ export function browserStore(): SoloStore {
  */
 export const notesStore = (signedIn: boolean, voyage: SoloStore): SoloStore => (signedIn ? memoryStore() : voyage);
 
+/** For what the page can do without: a full store only forgets it. */
+export function keepNote(store: SoloStore, key: string, value: string) {
+  try {
+    store.setItem(key, value);
+  } catch {
+    // It holds as long as the page.
+  }
+}
+
 /** Changes to several keys that belong together, kept here until each has reached its own key. */
 export const journalKey = 'maestrale.solo.journal.v1';
 /** Undefined when it cannot be read. */

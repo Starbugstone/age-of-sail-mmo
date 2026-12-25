@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, nextTick, shallowRef } from 'vue';
+import { effectScope, nextTick, ref, shallowRef } from 'vue';
 import { pointsOfInterest } from '../pointsOfInterest';
 import { nearestPort, ports } from '../geography';
 import { landFish, soloMarket } from '../markets';
@@ -295,6 +295,7 @@ describe('useCaptainLog', () => {
     return scope.run(() =>
       useCaptainLog({
         online,
+        live: ref(online),
         captain: 12,
         store,
         settings: store,
@@ -358,6 +359,18 @@ describe('useCaptainLog', () => {
     ship.value = { ...offVenice, utcMs: noon + 10000 };
     await settled();
     expect(fetched).toHaveBeenLastCalledWith('/api/v1/captain/log?version=5&story=3', expect.anything());
+  });
+  it('goes on without its copy when the browser is full', async () => {
+    const store = memoryStore();
+    store.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    const book = mount(true, store);
+    ship.value = offVenice;
+    await settled();
+    expect([book.loaded.value, book.failure.value]).toEqual([true, '']);
+    passNews({ log: { version: 5, entries: [['goal', 'first-hail', noon, null]], counters: { hails: 1 } } });
+    expect(book.news.value.map((m) => m.title)).toEqual(['Speak Her']);
   });
   it('asks for a look at a new sight and never writes it itself', async () => {
     const book = mount(true);
@@ -503,6 +516,7 @@ describe('useCaptainLog', () => {
       effectScope().run(() =>
         useCaptainLog({
           online,
+          live: ref(online),
           captain,
           store: memoryStore(),
           settings,
@@ -517,5 +531,11 @@ describe('useCaptainLog', () => {
     expect(as(true, 12).goal.value?.id).toBe('first-sail');
     expect(as(true, 13).goal.value?.id).toBe('first-hail');
     expect(as(false, null).goal.value?.id).toBe('first-hail');
+    settings.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    const full = as(true, 13);
+    full.choose('first-sail');
+    expect(full.goal.value?.id).toBe('first-sail');
   });
 });

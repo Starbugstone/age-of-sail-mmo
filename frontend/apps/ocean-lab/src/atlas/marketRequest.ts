@@ -113,15 +113,13 @@ type Outgoing =
 
 export async function read<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch) {
   const settled = watched(path, !!order);
-  try {
-    const reply = await send<T>(path, order, signal, fetchImpl);
-    settled(reply);
-    if (order) passNews(reply);
-    return reply;
-  } catch (e) {
+  const reply = await send<T>(path, order, signal, fetchImpl).catch((e: unknown) => {
     settled();
     throw e;
-  }
+  });
+  settled(reply);
+  if (order) passNews(reply);
+  return reply;
 }
 async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fetchImpl?: typeof fetch): Promise<T> {
   if (order && helm.moored && !(await berthKept())) throw Error('The mooring ended. ' + unconfirmed);

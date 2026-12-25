@@ -59,3 +59,16 @@ it('takes the note away once it has been read', async () => {
   expect(chart.notice.value).toBe('');
   vi.useRealTimers();
 });
+
+it('leaves the second note as long as the first', async () => {
+  vi.useFakeTimers();
+  const chart = useLateChart(vi.fn(), vi.fn());
+  chart.failed('log');
+  await vi.advanceTimersByTimeAsync(8000);
+  chart.failed('log');
+  await vi.advanceTimersByTimeAsync(8000);
+  expect(chart.notice.value).toMatch(/log did not load/);
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(chart.notice.value).toBe('');
+  vi.useRealTimers();
+});

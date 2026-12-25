@@ -10,8 +10,9 @@ use App\Movement\Json;
 use Doctrine\DBAL\Connection;
 
 /**
- * DBAL access to captain_log. Its row is the only lock a log takes and always the last one of its
- * transaction (docs/captains-log.md#storage-and-locks).
+ * DBAL access to captain_log. Its row is the only lock a log takes, and the last one of its transaction.
+ * Only two lock more after it: a sale to a town in crisis (the fleet's part, then the captain's
+ * stories) and a friendly hail (the market book), see backend/README.md#lock-order.
  *
  * @phpstan-import-type Entry from LogState
  */

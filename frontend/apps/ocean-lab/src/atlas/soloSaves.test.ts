@@ -99,7 +99,15 @@ const cargo: Task = { ...errand, work: 'first-cargo', there: venice.id, good: 'g
 const waiting: Task = { ...cargo, count: needed(cargo, 'sell') - 5 };
 const holding = (now: Task) => ({ [soloCallingKey]: JSON.stringify({ record: emptyRecord, task: { rev: 4, now } }) });
 const handOver = (s: SoloStore) =>
-  soloCallingOrder(s, venice.id, [], { action: 'finish', offer: over.key, end: home }, till(s), now);
+  soloCallingOrder(
+    s,
+    venice.id,
+    [],
+    { action: 'finish', offer: over.key, end: home },
+    readSoloCalling(s).task.rev,
+    till(s),
+    now,
+  );
 const quay = { ...venice.approach, headingRad: 0, docked: venice.id, night: false, now };
 const crew = (id: Parameters<typeof hire>[1]) => hire(emptyCompany, id, venice.id, 0);
 const till = (store: SoloStore) => () => soloTill(store);
@@ -368,10 +376,10 @@ it('shows a deed of another tab whose journal is not finished', () => {
   vi.stubGlobal('window', page);
   const scope = effectScope();
   const { log, company, task } = scope.run(() => {
-    const at = { online: false, store, ship: shallowRef(), docked: shallowRef() };
-    const { log } = useCaptainLog({ ...at, captain: null, settings: store, story: () => -1, wanted: () => [] });
+    const at = { online: false, live: ref(false), captain: null, store, ship: shallowRef(), docked: shallowRef() };
+    const { log } = useCaptainLog({ ...at, settings: store, story: () => -1, wanted: () => [] });
     const tell = () => undefined;
-    const { task, traits } = useCallings({ ...at, settings: store, tell, firstWork: () => 0, live: ref(false) });
+    const { task, traits } = useCallings({ ...at, settings: store, tell, firstWork: () => 0 });
     return { log, task, company: useCompany({ ...at, log, logLoaded: ref(true), traits, tell }).company };
   })!;
   const before = company.value.owed;

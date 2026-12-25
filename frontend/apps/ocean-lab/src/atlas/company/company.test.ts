@@ -249,6 +249,7 @@ describe('the page', () => {
     const page = scope.run(() =>
       useCompany({
         online,
+        live: ref(online),
         store,
         ship,
         docked,

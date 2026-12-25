@@ -59,7 +59,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      # Both checks exercise the production demo with local saves.
+      # These checks exercise the production demo with local saves.
       - run: npm run build:demo
       # Playwright starts `vite preview` on the built lab (E2E_SERVE_BUILD, see playwright.config.ts).
       - run: npx playwright test --max-failures=1 --output=lab-captures/ci

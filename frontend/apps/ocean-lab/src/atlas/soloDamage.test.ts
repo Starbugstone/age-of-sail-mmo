@@ -488,6 +488,7 @@ describe('saved callings with one wrong value', () => {
           useCallings({
             online: false,
             live: shallowRef(false),
+            captain: null,
             ...{ store, settings: store, tell: () => undefined, firstWork: () => 0 },
             ...{ ship: shallowRef(ship), docked: shallowRef(venice) },
           }),

@@ -116,6 +116,7 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
       const company = inScope(() =>
         useCompany({
           online: true,
+          live: ref(true),
           store: memoryStore(),
           ship,
           docked: shallowRef(venice),

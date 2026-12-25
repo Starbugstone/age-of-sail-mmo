@@ -7,6 +7,7 @@ import type { Moment } from '../captainLog/moments';
 import { passNews } from '../captainLog/serverLog';
 import { goals } from '../captainLog/logRules';
 import { noteDeed, readSoloLog, soloLogKey } from '../captainLog/soloLog';
+import { useCaptainLog } from '../captainLog/useCaptainLog';
 import { towns } from '../directory';
 import { nearestPort } from '../geography';
 import { soloTill } from '../markets';
@@ -231,14 +232,14 @@ describe('the page', () => {
     (store: SoloStore) =>
     (patron: string): number =>
       readSoloLog(store).entries.has('patron:' + patron) ? 0 : 5;
-  function open(online: boolean, store = memoryStore(), firstWork = patrons(store)) {
+  function open(online: boolean, store = memoryStore(), firstWork = patrons(store), captain: number | null = null) {
     const told: Moment[] = [];
     const ship = shallowRef<Reading | undefined>(reading());
     const docked = shallowRef<typeof venice | undefined>(venice);
     const live = shallowRef(online);
     const page = scope.run(() =>
       useCallings({
-        ...{ online, live, store, settings: store, ship, docked },
+        ...{ online, live, captain, store, settings: store, ship, docked },
         tell: (news) => told.push(...news),
         firstWork,
       }),
@@ -336,6 +337,36 @@ describe('the page', () => {
     },
   );
 
+  it('solo, counts the port she already lies in when a last hail leads to it', async () => {
+    const paper = paperOf('shoal-talk');
+    const there = towns.find((t) => t.id === paper.there)!;
+    const store = memoryStore();
+    noteDeed(store, { type: 'port', id: there.id }, noon, there.id);
+    keepCalling(store, { record: emptyRecord, task: { rev: 1, now: task(paper) } });
+    const page = open(false, store);
+    page.docked.value = there;
+    const { ship, docked, live, wanted } = page;
+    scope.run(() =>
+      useCaptainLog({
+        online: false,
+        live,
+        captain: null,
+        store,
+        settings: store,
+        ship,
+        docked,
+        story: () => -1,
+        wanted,
+      }),
+    );
+    for (let crew = 1; page.task.value.now!.leg === 0; crew++)
+      noteDeed(store, { type: 'hail', ship: crew }, noon, there.id);
+    expect(page.wanted()).toEqual(['port:' + there.id]);
+    ship.value = reading(quayPoint(there), { utcMs: noon + 2000, sightings: [], speed: 0 });
+    await nextTick();
+    expect(page.task.value.now!.leg).toBe(2);
+  });
+
   it('lets a goal take the tracker until the next commission', async () => {
     const page = open(false);
     await page.fetchCallings();
@@ -345,6 +376,26 @@ describe('the page', () => {
     await page.order({ action: 'drop', offer: page.board.value!.offers[0]!.key });
     await page.order({ action: 'take', offer: page.board.value!.offers[1]!.key });
     expect(page.tracked.value).not.toBeNull();
+  });
+
+  it('remembers what each captain put aside, and goes on when the browser is full', async () => {
+    const paper = board()[0]!;
+    answer = () => ({ calling: { record: emptyRecord, task: start(noTask, paper), board: [] } });
+    const store = memoryStore();
+    const as = async (captain: number) => {
+      const page = open(true, store, () => 0, captain);
+      await page.fetchCallings();
+      return page;
+    };
+    (await as(12)).track(false);
+    expect((await as(12)).tracked.value).toBeNull();
+    const other = await as(13);
+    expect(other.tracked.value?.key, 'the same paper in the hand of another captain').toBe(paper.key);
+    store.setItem = () => {
+      throw new DOMException('full', 'QuotaExceededError');
+    };
+    other.track(false);
+    expect(other.tracked.value).toBeNull();
   });
 
   it('solo, names the paper: an old tab cannot touch the next one', async () => {
@@ -362,10 +413,12 @@ describe('the page', () => {
     expect(await page.order({ action: 'drop', offer: second!.key })).toBe(true);
   });
 
-  it.each<[CallingOrder['action'], (offer: Offer) => CallingOrder, Partial<Record<'record' | 'task', number>>]>([
-    ['drop', (offer) => ({ action: 'drop', offer: offer.key }), { task: 4 }],
-    ['carry', () => ({ action: 'carry', traits: ['tight-stowage'] }), { record: 2 }],
-  ])('solo, a %s undoes nothing that another tab saved while its rules were loading', async (_, order, revs) => {
+  it.each<[CallingOrder['action'], (offer: Offer) => CallingOrder, Partial<Record<'record' | 'task', number>>, string]>(
+    [
+      ['drop', (offer) => ({ action: 'drop', offer: offer.key }), { task: 4 }, 'The commission in hand has'],
+      ['carry', () => ({ action: 'carry', traits: ['tight-stowage'] }), { record: 2 }, 'Your traits have'],
+    ],
+  )('solo, a %s undoes nothing that another tab saved while its rules were loading', async (_, order, revs, what) => {
     const page = open(false);
     const offer = board()[0]!;
     const record = { ...emptyRecord, rev: 1, xp: { trader: 24 } };
@@ -378,8 +431,11 @@ describe('the page', () => {
     });
     page.store.setItem(soloCallingKey, theirs);
     expect(await ordered).toBe(false);
-    expect(page.failure.value).toBe('The commission in hand has changed. Look again.');
+    expect(page.failure.value).toBe(what + ' changed. Look again.');
     expect(page.store.getItem(soloCallingKey)).toBe(theirs);
+    // The page never heard of it from the browser. It shows it now, and the next press is about that.
+    expect({ record: page.record.value, task: page.task.value }).toEqual(JSON.parse(theirs));
+    expect(await page.order(order(offer))).toBe(true);
   });
 
   it('forgets why an order was refused in another port, and when the page opens again', async () => {
@@ -764,10 +820,10 @@ describe('before the words are there', () => {
     expect(game.mendSaves(store)).toEqual({ store, told: '' });
     expect(writes, 'nothing to repair').toEqual([]);
     const told: Moment[] = [];
-    const at = { online: false, live: shallowRef(false), store, settings: memoryStore(), docked: shallowRef(venice) };
+    const at = { online: false, live: shallowRef(false), captain: null, store, docked: shallowRef(venice) };
     const page = scope.run(() =>
       game.useCallings({
-        ...{ ...at, ship: shallowRef(reading()), firstWork: () => 0 },
+        ...{ ...at, settings: memoryStore(), ship: shallowRef(reading()), firstWork: () => 0 },
         tell: (news) => told.push(...news),
       }),
     )!;

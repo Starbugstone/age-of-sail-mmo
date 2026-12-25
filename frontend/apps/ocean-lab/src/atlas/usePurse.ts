@@ -1,7 +1,9 @@
-import { onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, type Ref } from 'vue';
 import { requestInventory, watchReplies } from './marketRequest';
 import { soloInventory, soloTradeKey } from './markets';
+import type { Reading } from './sailing';
 import { journalKey, savedElsewhere, type SoloStore } from './soloStore';
+import { useRereads } from './useRereads';
 
 const amount = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1e12 ? value : undefined;
@@ -55,10 +57,10 @@ export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
 /**
  * The current captain's purse and hold, for display only. Online they follow the replies that already
  * carry them, and are asked for once on joining, after an order whose reply has no purse, when
- * `refresh` is told of an event, and on returning to the tab. There is no timer. Solo they are read
- * from the save after each write.
+ * `refresh` is told of an event, and on returning to the tab. It is read again after
+ * a failed read and after a lost answer (useRereads.ts), and there is no other timer. Solo they are read from the save after each write.
  */
-export function createPurse(online: boolean, base: SoloStore) {
+export function createPurse(online: boolean, base: SoloStore, asked: ReturnType<typeof useRereads> = (read) => read()) {
   const minor = ref<number>();
   const hold = shallowRef<Hold>();
   const bankMinor = ref<number>();
@@ -84,11 +86,12 @@ export function createPurse(online: boolean, base: SoloStore) {
     if (!online) return solo();
     checkedAt = Date.now();
     failed.value = false;
-    try {
-      await requestInventory();
-    } catch {
-      failed.value = true;
-    }
+    failed.value = !(await asked(() =>
+      requestInventory().then(
+        () => true,
+        () => false,
+      ),
+    ));
   }
   /** Several events at once make one request. */
   function refresh(delayMs = 400) {
@@ -131,8 +134,16 @@ export function createPurse(online: boolean, base: SoloStore) {
   };
 }
 
-export function usePurse(online: boolean, base: SoloStore) {
-  const purse = createPurse(online, base);
+export function usePurse(
+  online: boolean,
+  base: SoloStore,
+  ship: Readonly<Ref<Reading | undefined>>,
+  live: Readonly<Ref<boolean>>,
+) {
+  // Also after a lost answer to a docking: it may have paid wages, and nothing else reads the purse then.
+  const again = () => void purse.check();
+  const asked = useRereads({ online, live, ship, known: () => !purse.failed.value, ask: again });
+  const purse = createPurse(online, base, asked);
   const returned = () => {
     if (!document.hidden && purse.stale()) purse.refresh(0);
   };

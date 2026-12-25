@@ -2,6 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { read, watchReplies } from './marketRequest';
 import { soloTradeKey } from './markets';
 import { memoryStore } from './soloStore';
+import { readNews } from './captainLog/serverLog';
 import { fishingOrder } from './harbour';
 import { carries, createPurse, purseIn } from './usePurse';
 
@@ -97,6 +98,39 @@ it('knows the hold from the same replies, and asks for it after a story’s good
   await vi.advanceTimersByTimeAsync(1000);
   await answer('captain/inventory', { purse: 14500, hold: { wine: 2 } });
   expect(purse.hold.value).toEqual({ wine: 2 });
+});
+
+it('takes an order as carried out though the page fails on its news', async () => {
+  const told = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const company = vi.fn();
+  readNews('log', () => {
+    throw Error('full');
+  });
+  readNews('company', company);
+  const orders = [
+    () => read('markets/gn-1', order),
+    () => fishingOrder('gn-1', 3, false),
+    () => read('captain/company', order),
+  ];
+  for (const [i, give] of orders.entries()) {
+    const done = give();
+    const path = i < 2 ? 'markets/gn-1' : 'captain/company';
+    const news = { log: { version: 2 }, company: { rev: i } };
+    await answer(path, { receipt: { purseMinor: 500 + i }, board: { purse: 500 + i, hold: {} }, ...news });
+    await expect(done).resolves.toHaveProperty('receipt');
+    expect(company).toHaveBeenLastCalledWith({ rev: i });
+    expect(purse.minor.value).toBe(500 + i);
+  }
+  expect(told).toHaveBeenCalledTimes(3);
+  // Every order was settled once: a later page is trusted, and nothing asks again and again.
+  void read('captain/inventory');
+  await answer('captain/inventory', { purse: 900 });
+  expect(purse.minor.value).toBe(900);
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(waiting()).toEqual([]);
+  readNews('log', undefined);
+  readNews('company', undefined);
+  told.mockRestore();
 });
 
 it('counts the smallest cargo, and nothing for an empty hold', () => {

@@ -96,7 +96,7 @@ Silver goes to `sink:company`, with a permanent receipt of kind `company` or `wa
 ### Failures and rollback
 
 - A docking or order that rolls back takes the wages, the finding and the experience with it.
-- After a lost answer the page repeats the same command. After a lost docking answer the next change brings the whole company, or the next opening does.
+- After a lost answer the page repeats the same command. After any other lost answer, such as a docking's, it reads the company once more ([the rule](commissions.md#failures-and-rollback)).
 - Two tabs cannot sign on two officers for one berth: both lock the captain first.
 - `Version20261223140000` adds the column and widens the two `refits` columns. The previous release runs on that schema. It ignores the column and the new bits, and dropping them costs nobody silver. `down()` strips the bits, restores the column type and drops `company`: officers and their experience are lost, and the silver paid stays in the ledger.
 

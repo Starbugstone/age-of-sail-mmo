@@ -6,7 +6,7 @@ import { expect, test } from './support/lab';
  * the chart, the errand in Marghera, the decision, the silver, a title and a trait, and a reload in between.
  */
 const views = [
-  { name: 'desktop', use: { viewport: { width: 1600, height: 900 } } },
+  { name: 'desktop', use: { viewport: { width: 1100, height: 720 } } },
   { name: 'phone', use: { viewport: { width: 390, height: 844 }, hasTouch: true } },
 ];
 const key = 'maestrale.captain.calling.v1';
@@ -22,7 +22,7 @@ const silver = async (page: Page) =>
   Number((await page.getByTestId('hud-purse').first().textContent())!.replace(/[^\d.]/g, ''));
 
 for (const { name, use } of views)
-  test.describe(name, () => {
+  test.describe(name, { tag: name === 'desktop' ? '@ci' : [] }, () => {
     test.use(use);
 
     test('a first commission leads to Marghera, pays once and teaches a trait', async ({ page, consoleErrors }) => {
@@ -64,12 +64,13 @@ for (const { name, use } of views)
       await hand.getByRole('button', { name: 'Give it up' }).click();
       const yes = hand.getByRole('button', { name: 'Yes, give it up' });
       await expect(yes).toBeVisible();
-      const otherTab = (paper: string) =>
+      const otherTab = (paper?: string) =>
         page.evaluate(
           ([key, paper]) => {
-            const saved = JSON.parse(localStorage.getItem(key!)!) as { task: { now: { key: string } } };
+            const saved = JSON.parse(localStorage.getItem(key!)!) as { task: { rev: number; now: { key: string } } };
             const was = saved.task.now.key;
-            saved.task.now.key = paper!;
+            saved.task.rev++;
+            saved.task.now.key = paper ?? was;
             localStorage.setItem(key!, JSON.stringify(saved));
             dispatchEvent(new StorageEvent('storage', { key }));
             return was;
@@ -82,12 +83,17 @@ for (const { name, use } of views)
       await otherTab(own);
       await expect(yes, 'the question was about the paper before').toHaveCount(0);
       await hand.getByRole('button', { name: 'Give it up' }).click();
+      await expect(yes).toBeVisible();
+      await otherTab();
+      await expect(yes, 'the other tab moved the same paper on').toHaveCount(0);
+      await hand.getByRole('button', { name: 'Give it up' }).click();
       await hand.getByRole('button', { name: 'Keep it' }).click();
       await page.keyboard.press('Escape');
       await expect(tracker).toContainText('Sealed letters for Marghera');
 
       // A reload on the way, on a line that loses the words: the tracker says at once where to go.
-      const words = /callings\/tales\.json/;
+      // The dev server serves them by name, a build inside the terms of a paper.
+      const words = /callings\/tales\.json|\/callingTerms-/;
       let lost = 0;
       await page.route(words, (route) => (lost++, route.abort()));
       await open();
