@@ -626,9 +626,14 @@ const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
 const crisisIsNews = createCrisisNews(notes, () => ({ page: crisisPage.value, nowMs: clock() }));
-/** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window or a fight. */
+/** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window, a fight or the log's own slip. */
 const seaCovered = () =>
-  chart.value || windowOpen.value || combatHud.value || showDuel.value || !!document.querySelector('dialog[open]');
+  chart.value ||
+  windowOpen.value ||
+  combatHud.value ||
+  showDuel.value ||
+  !!logNews.value.length ||
+  !!document.querySelector('dialog[open]');
 /** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
 function announceTown(port: string, usual?: Announcement) {
   if (!banner.value) return;

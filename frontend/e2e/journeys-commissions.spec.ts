@@ -110,3 +110,50 @@ for (const { name, use } of views)
       expect(await silver(page)).toBeCloseTo(before + pay, 2);
     });
   });
+
+test.describe('a phone held sideways', () => {
+  test.use({ viewport: { width: 667, height: 375 }, hasTouch: true });
+
+  test('news of a town in trouble leaves the commission readable, at sea and ashore', async ({ page }) => {
+    test.setTimeout(5 * 60_000);
+    /** Fever in Alicante, on its worst day. */
+    const outbreak = Date.parse('2026-06-21T13:30:00Z');
+    await page.addInitScript((ahead) => {
+      const now = Date.now.bind(Date);
+      Date.now = () => now() + ahead;
+    }, outbreak - Date.now());
+    const told = 'maestrale.solo.crisis-told.v1';
+    await page.goto('/?quality=low');
+    const tracker = page.getByTestId('quest-tracker');
+    await expect(tracker).toBeVisible({ timeout: 240_000 });
+    await page.evaluate((key) => {
+      const goals = ['under-way', 'first-landfall', 'first-profit'];
+      const entries = goals.map((id) => ({ kind: 'goal', id, at: Date.now(), near: null }));
+      localStorage.setItem('maestrale.captain.log.v1', JSON.stringify({ counters: {}, hailed: [], entries }));
+      const ports = { home: 'gn-3164603', there: 'gn-3171286', near: 'gn-3175980', km: 22, nearKm: 71 };
+      const offer = { key: 'a', work: 'lost-sword', span: 'hop', good: null, until: Date.now() + 1e7, ...ports };
+      const now = { ...offer, leg: 0, count: 0, crews: [], end: null };
+      localStorage.setItem(key, JSON.stringify({ record: { rev: 1 }, task: { rev: 1, now } }));
+    }, key);
+    const ribbon = page.getByTestId('sea-banner').locator('.ribbon.crisis');
+    const clear = async (where: string) => {
+      await expect(ribbon).toContainText('fever outbreak', { timeout: 120_000 });
+      await expect(tracker).toContainText('The sword he lost at cards');
+      const [news, goal] = [await ribbon.boundingBox(), await tracker.boundingBox()];
+      const apart = news!.y >= goal!.y + goal!.height || news!.y + news!.height <= goal!.y;
+      expect(apart, where + ': ' + JSON.stringify({ news, goal })).toBe(true);
+    };
+    for (const width of [667, 740]) {
+      await page.setViewportSize({ width, height: 375 });
+      await page.evaluate((k) => localStorage.removeItem(k), told);
+      await page.reload();
+      await clear('at sea, ' + width + ' px wide');
+    }
+    // Told at sea, so nothing is said until the page forgets it, on the way in.
+    await page.reload();
+    await expect(tracker).toBeVisible({ timeout: 120_000 });
+    await page.evaluate((k) => localStorage.removeItem(k), told);
+    await dockAt(page, 'Venice');
+    await clear('ashore');
+  });
+});

@@ -101,6 +101,31 @@ onBeforeUnmount(stop);
   text-wrap: balance;
   font-style: normal;
 }
+/* The same phone at sea: below the goal, which stands under the last row of orders (standingRoom.css). */
+@media (max-height: 480px) and (min-width: 540px) and (orientation: landscape) {
+  .sea-banner:not(.ashore) {
+    top: max(180px, var(--orders-top, 12px) + var(--orders, 0px) + 52px);
+  }
+}
+/* Its sign stands beside the words, so that the news ends above the goal ashore. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .ribbon.crisis {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    column-gap: 10px;
+    padding: 8px 8% 10px;
+  }
+  .ribbon.crisis .trouble {
+    grid-row: 1 / 3;
+  }
+  .ribbon.crisis strong {
+    font-size: 22px;
+  }
+  .ribbon.crisis span {
+    font-size: 15px;
+  }
+}
 @keyframes ribbon {
   0% {
     opacity: 0;
