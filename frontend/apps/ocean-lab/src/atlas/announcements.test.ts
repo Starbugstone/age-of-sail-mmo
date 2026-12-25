@@ -9,7 +9,7 @@ import {
   reckoning,
 } from './announcements';
 import { crewWatch } from './crewWatch';
-import { memoryStore } from './soloStore';
+import { memoryStore, type SoloStore } from './soloStore';
 import mottos from './townMottos.json';
 
 const venice = { id: 'gn-3164603', name: 'Venice' };
