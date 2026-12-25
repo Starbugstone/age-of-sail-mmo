@@ -349,7 +349,8 @@ test('register, confirm, sign in, trade, reload, refit, inspect the captain, dec
   await expect(other).toBeDisabled();
   await expect(other).toContainText('You already chose');
   await outlastLease(page);
-  await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible();
+  // The page learns of the new lease with its next drawn frame, which a busy runner can delay.
+  await expect(page.getByText('Mooring ended. Check your position and dock again.')).toBeVisible({ timeout: WORLD_MS });
   await expect(story).toHaveCount(0);
   await page.getByRole('button', { name: 'Dock at Venice' }).click({ timeout: WORLD_MS });
   await page.getByTestId('port-board').click({ timeout: WORLD_MS });
@@ -939,7 +940,8 @@ async function sharedMerchants(a: Page, b: Page) {
           );
         }).length;
       },
-      { timeout: 60000, message: 'Same moving merchants at shared clock times' },
+      // One reading of two pages has taken 28 s on a busy runner.
+      { timeout: 150_000, message: 'Same moving merchants at shared clock times' },
     )
     .toBeGreaterThanOrEqual(2);
 }

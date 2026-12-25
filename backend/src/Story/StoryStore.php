@@ -49,7 +49,7 @@ final class StoryStore implements ResetInterface
         return [
             'version' => (int) $row['version'], 'seed' => (int) $row['seed'], 'dress' => (string) $row['dress'],
             'state' => new StoryState($progress['count'] ?? 0, $progress['open'] ?? null, $progress['threads'] ?? [], $done,
-                array_map(Json::int(...), Json::decode((string) $row['finds'])), $progress['seaAt'] ?? 0, $progress['quayAt'] ?? 0),
+                array_map(static fn (mixed $n): int => Json::int($n), Json::decode((string) $row['finds'])), $progress['seaAt'] ?? 0, $progress['quayAt'] ?? 0),
         ];
     }
 

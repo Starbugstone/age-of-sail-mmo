@@ -41,7 +41,6 @@ final class CommandKey
             ksort($value, \SORT_STRING);
         }
 
-        // Avoid first-class callable self::canonical(...) on PHP 8.3: php/php-src#26124.
         return array_map(static fn (mixed $item): mixed => self::canonical($item), $value);
     }
 }
