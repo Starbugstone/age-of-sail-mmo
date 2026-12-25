@@ -16,6 +16,7 @@ import {
   type Board,
 } from './markets';
 import { HarbourBusy, newCommandId, OrderRefused, SignInNeeded } from './marketRequest';
+import { usePriceOffer } from './priceOffer';
 import { storeState, type Outpost } from './outposts';
 import { outpostBookKey, requestOutpost, soloOutpost, type ProvisionOrder } from './outpostStores';
 import { pointOfInterestLabels } from './pointsOfInterest';
@@ -95,7 +96,8 @@ const selected = computed(
   () => rows.value.find((r) => r.id === picked.value) ?? rows.value.find(sellable) ?? rows.value[0],
 );
 const text = ref<string | number | null>(null);
-const moved = shallowRef<{ from: number; to: number; units: number } | null>(null);
+const offer = usePriceOffer({ good: () => selected.value?.id, open: () => true, message });
+const moved = offer.shown;
 function pick(id: string) {
   if (selected.value?.id === id) return;
   picked.value = id;
@@ -103,7 +105,8 @@ function pick(id: string) {
 }
 function edited(to: string | number | null) {
   text.value = to;
-  moved.value = null;
+  offer.edited();
+  offer.end();
 }
 const cost = computed(() => (selected.value && board.value?.cost?.hold[selected.value.id]) ?? null);
 const max = computed(() => {
@@ -202,7 +205,7 @@ async function requote(order: ProvisionOrder, reason: unknown) {
   if (!(reason instanceof OrderRefused) || reason.refusal.code !== 'price_changed') return;
   const line = board.value?.lines?.[order.commodity];
   const to = line && quote(line, board.value!.stock[order.commodity] ?? 0, 'sell', order.units);
-  if (to && to !== quoted) moved.value = { from: quoted, to, units: order.units };
+  if (to && to !== quoted) offer.make({ ...order, side: 'sell' }, quoted, to);
 }
 function sold(order: ProvisionOrder, before: Board | undefined, total = 0) {
   const { commodity: id, units } = order;
@@ -236,7 +239,8 @@ function sell(total: number, units: number) {
   const r = selected.value;
   if (!r || busy.value || retry.value || resting.value) return;
   quoted = total;
-  moved.value = null;
+  offer.end();
+  offer.ordered();
   primeTradeSound(sound?.());
   void load({
     commandId: newCommandId(),
@@ -376,7 +380,7 @@ const status = computed(
                   <button type="button" class="accept" :disabled="busy" @click="sell(moved.to, moved.units)">
                     Accept {{ silver(moved.to) }}
                   </button>
-                  <button type="button" @click="moved = null">Change amount</button>
+                  <button type="button" @click="offer.end()">Change amount</button>
                 </div>
               </div>
               <QuantityPicker

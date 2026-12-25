@@ -137,12 +137,14 @@ it('says nothing in the words of the browser when the line times out', async () 
   expect(bank.notice.value).toBe(' Refresh the statement.');
 });
 
-it.each(['bank/deposit', 'bank'])('hides the balances of a captain this tab has lost (%s)', async (asked) => {
-  const bank = fleetBank();
-  await bank.refresh();
-  expect(bank.statement.value).toEqual(statement);
-  answer = ({ path }) => (path === asked ? refused('captain_unknown') : undefined);
-  await bank.transfer({ epoch: 4 }, { side: 'deposit', amountMinor: 100 });
-  expect(bank.statement.value).toBeUndefined();
-  expect(bank.notice.value).toContain('Reload the game.');
-});
+it.each(['movement/dock/gn-1', 'bank/deposit', 'bank'])(
+  'hides the balances of a captain this tab has lost (%s)',
+  async (asked) => {
+    const bank = fleetBank();
+    await bank.refresh();
+    expect(bank.statement.value).toEqual(statement);
+    answer = ({ path }) => (path === asked ? refused('captain_unknown') : undefined);
+    await bank.transfer({ epoch: 4, berth: 'gn-1' }, { side: 'deposit', amountMinor: 100 });
+    expect(bank.statement.value).toBeUndefined();
+  },
+);

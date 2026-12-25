@@ -1,6 +1,6 @@
 import { ref, shallowRef } from 'vue';
 import { dock } from './harbour';
-import { captainLost, newCommandId, OrderRefused, read } from './marketRequest';
+import { losesCaptain, newCommandId, OrderRefused, read } from './marketRequest';
 
 export interface Statement {
   serverTimeMs: number;
@@ -61,7 +61,7 @@ export function fleetBank() {
   }
   /** The balances shown may be of another account by now. */
   function hide(e: unknown) {
-    if (e instanceof Error && e.message === captainLost) statement.value = undefined;
+    if (losesCaptain(e)) statement.value = undefined;
   }
   async function consult() {
     try {

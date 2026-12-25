@@ -11,7 +11,8 @@ import { computed, onMounted, ref } from 'vue';
 import { noteMaxPriceMinor } from '@shared/data/economy/market-book.json';
 import { towns } from './directory';
 import { sourceText, type MarketBook } from './marketBook';
-import { read, newCommandId, OrderRefused, type NoteOrder } from './marketRequest';
+import { keptOrder } from './keptOrder';
+import { read, newCommandId, type NoteOrder } from './marketRequest';
 
 type Offer = { offerId: string; seller: number; name: string; priceMinor: number; ports: Record<string, number> };
 const props = defineProps<{
@@ -39,7 +40,7 @@ const reports = ref<FoodReport[]>([]);
 const log = ref<PortNews | null>(null);
 const busy = ref(false);
 const notice = ref('');
-const pending = ref<NoteOrder>();
+const { pending, give } = keptOrder<NoteOrder>();
 const townName = (id: string) => towns.find((t) => t.id === id)?.name ?? id;
 /** What docking here wrote in the market book. The full book opens from the helm. */
 const learned = computed(() =>
@@ -56,9 +57,7 @@ async function refresh(order?: NoteOrder) {
   notice.value = '';
   try {
     if (order) {
-      pending.value = order;
-      const result = await read<{ entries?: number }>('market-notes', order);
-      pending.value = undefined;
+      const result = await give(order, (note) => read<{ entries?: number }>('market-notes', note));
       notice.value = result.entries
         ? 'Updated entries · ' + result.entries
         : 'Offer sent. Ask the other captain to refresh.';
@@ -95,7 +94,6 @@ async function refresh(order?: NoteOrder) {
       issued.value = updated.serverTimeMs;
     }
   } catch (error) {
-    if (error instanceof OrderRefused) pending.value = undefined;
     notice.value = error instanceof Error ? error.message : 'Try again.';
   } finally {
     busy.value = false;

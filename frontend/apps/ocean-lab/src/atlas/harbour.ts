@@ -27,7 +27,7 @@ export function dockingAdvice(ship: Reading, range = ship.range, place = 'the qu
 }
 
 type Reply = {
-  error?: { message: string };
+  error?: { code?: string; message?: string };
   look?: CaptainLook | null;
   captain?: { look: CaptainLook } | null;
   anchored?: boolean;
@@ -40,6 +40,15 @@ type Reply = {
   epoch?: number;
   port?: string;
 };
+/** The harbour's words, and its code for a caller that acts on the reason. */
+class HarbourRefusal extends Error {
+  constructor(
+    message: string,
+    readonly code?: string,
+  ) {
+    super(message);
+  }
+}
 async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown) {
   const { ok, body } = await apiRequest(path, { method, body: data, timeoutMs: 20_000 }).catch((error: unknown) => {
     if (error instanceof DOMException && error.name === 'TimeoutError')
@@ -47,7 +56,8 @@ async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown
     throw error;
   });
   const reply = (body ?? {}) as Reply;
-  if (!ok || !body) throw Error(reply.error?.message ?? 'Service unavailable. Try again.');
+  if (!ok || !body)
+    throw new HarbourRefusal(reply.error?.message ?? 'Service unavailable. Try again.', reply.error?.code);
   passNews(reply);
   return reply;
 }

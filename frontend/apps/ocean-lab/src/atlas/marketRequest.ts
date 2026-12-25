@@ -37,13 +37,25 @@ export const captainLost = 'This tab can no longer act for its captain. Reload t
  * another account (`captain_unknown`). It says so before it looks for an earlier receipt, so an attempt
  * whose reply was lost may have filled. The order keeps its command id for the next try by hand.
  */
-export class SignInNeeded extends Error {}
+export class SignInNeeded extends Error {
+  constructor(
+    message: string,
+    readonly code: 'unauthenticated' | 'captain_unknown',
+  ) {
+    super(message);
+  }
+}
 /** The server answered and refused: sending the same request again would be refused again. */
 export class OrderRefused extends Error {
   constructor(readonly refusal: Refusal) {
     super(refusal.message);
   }
+  get code() {
+    return this.refusal.code;
+  }
 }
+/** Whether a refusal, of any request, says that this tab has lost its captain. */
+export const losesCaptain = (e: unknown) => e instanceof Error && 'code' in e && e.code === 'captain_unknown';
 
 /**
  * Told of every request made here, then of its reply (nothing when it failed), so the purse on the
@@ -99,8 +111,8 @@ async function send<T>(path: string, order?: Outgoing, signal?: AbortSignal, fet
     const message = lost ? captainLost : (error?.message ?? 'Could not reach the harbour. Try again.');
     if (status === 429 || status === 408) throw new HarbourBusy(message);
     if (order && status === 401)
-      throw new SignInNeeded('Your session has ended. Sign in again, then repeat the same order.');
-    if (order && lost) throw new SignInNeeded(message);
+      throw new SignInNeeded('Your session has ended. Sign in again, then repeat the same order.', 'unauthenticated');
+    if (order && lost) throw new SignInNeeded(message, 'captain_unknown');
     if (status < 500) throw new OrderRefused({ ...error, message });
     throw Error(message);
   }

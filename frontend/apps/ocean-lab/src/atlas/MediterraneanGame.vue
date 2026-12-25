@@ -614,7 +614,6 @@ async function leaveShore(chartAt?: Town) {
   else await veil.across(board);
   if (chartAt) compareCourse(chartAt.id);
 }
-watch([windowOpen, chart, menu], passBank);
 function undock() {
   const bill = docked.value && reckoning(docked.value.name, purseOnArrival, purse.minor.value);
   if (bill) banner.value?.announce(bill);
@@ -638,8 +637,6 @@ const seaNotes = computed(() => {
 async function land(place: Town, preview?: EnvironmentState, market = false) {
   let bookChange: string | undefined;
   if (docking.value || !ship.value || !game) return;
-  // The last choice at the berth counts, also over a Bank that is still loading.
-  passBank();
   const bankChosen = sinceBank();
   if (chart.value) toggleChart();
   menu.value = false;
@@ -1051,7 +1048,6 @@ onBeforeUnmount(() => {
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
       @shown="townShown?.()"
       @bank="openBank"
-      @window="passBank"
       @board="leaveShore()"
       @chart="leaveShore"
       @cargo="cargo"
