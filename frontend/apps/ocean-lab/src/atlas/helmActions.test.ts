@@ -198,12 +198,13 @@ describe('the slip above the helm', () => {
     expect(helmSlip({ ...at, work: true })).toBe('work');
     expect(helmSlip(at)).toBeUndefined();
   });
-  it('puts a town in need first, but at sea behind somebody who asks', () => {
+  it('puts a town in need first, but at sea behind a story', () => {
     const near = { ...at, crisis: true, work: true };
     for (const story of ['meet', 'sail', 'sight', 'greeting', undefined] as const)
       expect(helmSlip({ ...near, story }), story).toBe('crisis');
-    expect(helmSlip({ ...near, docked: false, story: 'meet' })).toBe('story');
-    expect(helmSlip({ ...near, docked: false, story: 'sail' })).toBe('story');
-    expect(helmSlip({ ...near, docked: false, story: 'sight' })).toBe('crisis');
+    // Within nine kilometres of the town its slip never goes, so behind it a sighting could not be opened at all.
+    for (const story of ['meet', 'sail', 'sight'] as const)
+      expect(helmSlip({ ...near, docked: false, story }), story).toBe('story');
+    expect(helmSlip({ ...near, docked: false })).toBe('crisis');
   });
 });

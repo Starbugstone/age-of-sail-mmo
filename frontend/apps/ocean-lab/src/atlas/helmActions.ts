@@ -75,13 +75,15 @@ export function helmActions(
 }
 
 /**
- * The one paper slip above the helm, which is also what E opens. At sea somebody who asks the captain
- * a question comes before a town in need. What a quay merely says hides nothing there is to do.
+ * The one paper slip above the helm, which is also what E opens. At sea a story comes before a town in
+ * need: it is soon out of reach, and the town's slip stays for nine kilometres. What a quay merely says
+ * hides nothing there is to do.
  */
 export function helmSlip(o: { crisis: boolean; docked: boolean; story?: Call['kind']; work: boolean }) {
-  if (o.crisis && (o.docked || (o.story !== 'meet' && o.story !== 'sail'))) return 'crisis';
-  if (o.story && o.story !== 'greeting') return 'story';
-  return o.work ? 'work' : o.story;
+  const asks = o.story && o.story !== 'greeting';
+  if (o.crisis && (o.docked || !asks)) return 'crisis';
+  if (asks) return 'story';
+  return o.work ? 'work' : o.story && 'greeting';
 }
 
 /**
