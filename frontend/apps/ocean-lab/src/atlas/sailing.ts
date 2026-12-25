@@ -146,7 +146,7 @@ import type { Practice } from './gunnery/practice';
 
 export interface Reading extends Passage {
   /** Cargo aboard, beside guns and the officers' gear. */
-  laden: boolean;
+  laden: boolean | undefined;
   condition?: HullCondition;
   /** Observed sky over the ship; absent while the sky follows the sea state. */
   sky?: SkyObservation;
@@ -214,8 +214,8 @@ interface Callbacks {
   crisis?(): string | undefined;
   /** The town in trouble, as the coast draws it. */
   trouble?(): Trouble | undefined;
-  /** Whether there is any cargo in the captain's hold. */
-  laden?(): boolean;
+  /** Whether there is any cargo in the captain's hold, once that is known. */
+  laden?(): boolean | undefined;
   /** Without it a solo voyage meets no Kraken. */
   kraken?(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   krakenPlan?(plan: MovementPlan): void;
@@ -1888,7 +1888,7 @@ export async function sail(
           seaState,
           sky: environment.environment.sky,
           loadFraction,
-          laden: ui.laden?.() ?? false,
+          laden: ui.laden?.(),
           refits,
           hands,
           condition,

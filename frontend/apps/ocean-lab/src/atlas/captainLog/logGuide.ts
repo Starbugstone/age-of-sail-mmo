@@ -183,6 +183,7 @@ export function nextStep(goal: Goal, log: LogState, ship: Bearings, plan?: Cargo
     case 'bestProfitMinor':
     case 'goods': {
       const { town } = ship.nearby;
+      if (ship.laden === undefined) return { text: 'The market names the best buyer for each good.' };
       if (ship.laden) {
         const buyer = planned(plan);
         if (!buyer) return { text: 'Cargo aboard. The market book shows who pays best for it.' };

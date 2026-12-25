@@ -60,7 +60,7 @@ import { useSound } from './useSound';
 import { tradeSoundKey } from './tradeSound';
 import { catchLabel } from './fishCatch';
 import { groundKindLabel } from './fishing';
-import { browserStore, memoryStore } from './soloStore';
+import { browserStore, memoryStore, notesStore } from './soloStore';
 import { captureShot, wantsCaptureShot } from './captureShot';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
 import SailingInstruments from './SailingInstruments.vue';
@@ -133,6 +133,9 @@ const services = online && !guest;
 const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
 const purse = usePurse(services, guest || capturing ? memoryStore() : browserStore());
 const { store } = purse;
+const notes = notesStore(services, store);
+/** Unknown until the server has shown the hold. */
+const laden = () => purse.hold.value && carries(purse.hold.value);
 // Shore reports are private chart annotations. Keep shared play out of the solo save.
 function journalStorage() {
   if (!services) return store;
@@ -328,12 +331,10 @@ const docked = shallowRef<Town | Outpost>(),
 const outpost = computed(() => (docked.value && 'crew' in docked.value ? docked.value : undefined));
 const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? docked.value : undefined));
 const provisions = ref(false);
-const captainId = identity?.kind === 'captain' ? identity.captainId : null;
-provide(cargoPlanKey, useCargoPlan(store, captainId, purse.hold));
+provide(cargoPlanKey, useCargoPlan(notes, purse.hold));
 // Readings rest under the chart, but its market still trades.
-watch(purse.hold, (hold) => {
-  const laden = carries(hold);
-  if (ship.value && ship.value.laden !== laden) ship.value = { ...ship.value, laden };
+watch(purse.hold, () => {
+  if (ship.value && ship.value.laden !== laden()) ship.value = { ...ship.value, laden: laden() };
 });
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
@@ -345,7 +346,7 @@ function dress(next: CaptainLook) {
 }
 const captainLog = useCaptainLog({
   online: services,
-  captain: captainId,
+  captain: identity?.kind === 'captain' ? identity.captainId : null,
   store,
   settings: capturing ? memoryStore() : browserStore(),
   ship,
@@ -577,7 +578,7 @@ const chosen = computed(() =>
 const banner = ref<InstanceType<typeof SeaBanner>>();
 const landfall = createLandfall();
 const discovery = createDiscoveries();
-const crisisIsNews = createCrisisNews(store, captainId);
+const crisisIsNews = createCrisisNews(notes);
 /** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window or a fight. */
 const seaCovered = () =>
   chart.value || windowOpen.value || combatHud.value || showDuel.value || !!document.querySelector('dialog[open]');
@@ -957,7 +958,7 @@ onMounted(async () => {
         storyMark: () => (storyCall.value?.kind === 'sail' ? storyCall.value : undefined),
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
-        laden: () => carries(purse.hold.value),
+        laden,
         course: (legs, message, picks) => {
           // Solo physics and regular HUD reports pause under the atlas.
           if (ship.value) ship.value = { ...ship.value, legs, picks, target: legs[0] ?? null, message };

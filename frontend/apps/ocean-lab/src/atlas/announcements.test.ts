@@ -49,19 +49,12 @@ describe('announcements', () => {
 
   it('tells each stage of a town crisis once, also after the page is loaded again', () => {
     const store = memoryStore();
-    const isNews = createCrisisNews(store, null);
+    const isNews = createCrisisNews(store);
     isNews({ id: 4, stage: 'warning' })!();
     expect(isNews({ id: 4, stage: 'warning' })).toBeUndefined();
-    const reloaded = createCrisisNews(store, null);
+    const reloaded = createCrisisNews(store);
     expect(reloaded({ id: 4, stage: 'warning' })).toBeUndefined();
     expect(reloaded({ id: 4, stage: 'peak' })).toBeDefined();
-  });
-
-  it('tells every captain of a browser of the same town', () => {
-    const store = memoryStore();
-    createCrisisNews(store, 7)({ id: 4, stage: 'warning' })!();
-    expect(createCrisisNews(store, 7)({ id: 4, stage: 'warning' })).toBeUndefined();
-    expect(createCrisisNews(store, 8)({ id: 4, stage: 'warning' })).toBeDefined();
   });
 
   it('keeps news of a town in trouble until the sea can be seen, and counts it as told only then', () => {
@@ -77,18 +70,18 @@ describe('announcements', () => {
       kind: 'crisis' as const,
       title: 'Toulon',
       detail: '',
-      seen: createCrisisNews(store, null)({ id: 4, stage: 'warning' })!,
+      seen: createCrisisNews(store)({ id: 4, stage: 'warning' })!,
     });
     ribbons.announce(crisis());
     ribbons.announce(crisis());
     ribbons.announce({ kind: 'silver', title: '+1 silver', detail: '' });
     vi.advanceTimersByTime(60_000);
     expect(shown.filter(Boolean)).toEqual(['+1 silver']);
-    expect(createCrisisNews(store, null)({ id: 4, stage: 'warning' })).toBeDefined();
+    expect(createCrisisNews(store)({ id: 4, stage: 'warning' })).toBeDefined();
     covered = false;
     vi.advanceTimersByTime(60_000);
     expect(shown.filter(Boolean)).toEqual(['+1 silver', 'Toulon']);
-    expect(createCrisisNews(store, null)({ id: 4, stage: 'warning' })).toBeUndefined();
+    expect(createCrisisNews(store)({ id: 4, stage: 'warning' })).toBeUndefined();
     expect(vi.getTimerCount()).toBe(0);
     vi.useRealTimers();
   });

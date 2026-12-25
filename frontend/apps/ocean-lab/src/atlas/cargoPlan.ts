@@ -26,19 +26,15 @@ export function planned(plan: CargoPlan | undefined) {
 }
 
 /**
- * The captain's own choice of buyer, kept in this browser for the log's next step. No rule reads it:
- * the cargo sells anywhere. `captain` keeps the plans of one fleet apart. The plan holds only while
+ * The captain's own choice of buyer, kept in the `notes` (soloStore.ts) for the log's next step. No
+ * rule reads it: the cargo sells anywhere. The plan holds only while
  * some of that good is in the `hold`: sold, stored or lost, there is nothing left to deliver.
  */
-export function useCargoPlan(
-  store: SoloStore,
-  captain: number | null,
-  hold: Readonly<Ref<Hold | undefined>>,
-): CargoPlans {
-  const key = 'maestrale.captain.cargo-plan.v1.' + (captain ?? 'solo');
+export function useCargoPlan(notes: SoloStore, hold: Readonly<Ref<Hold | undefined>>): CargoPlans {
+  const key = 'maestrale.solo.cargo-plan.v1';
   let saved: CargoPlan | undefined;
   try {
-    saved = (JSON.parse(store.getItem(key) ?? 'null') as CargoPlan | null) ?? undefined;
+    saved = (JSON.parse(notes.getItem(key) ?? 'null') as CargoPlan | null) ?? undefined;
   } catch {
     /* Unreadable or blocked storage: no plan. */
   }
@@ -48,7 +44,7 @@ export function useCargoPlan(
     load(good, port) {
       chosen.value = port ? { good, port } : undefined;
       try {
-        store.setItem(key, JSON.stringify(chosen.value ?? null));
+        notes.setItem(key, JSON.stringify(chosen.value ?? null));
       } catch {
         /* Private browsing: the plan lasts for the page. */
       }

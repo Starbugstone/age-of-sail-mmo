@@ -1,0 +1,78 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { createCrisisNews, createRibbons } from './announcements';
+import { nextStep } from './captainLog/logGuide';
+import { emptyLog, goals } from './captainLog/logRules';
+import { useCargoPlan } from './cargoPlan';
+import { towns } from './directory';
+import { read, watchReplies } from './marketRequest';
+import { reading } from './readingFixture';
+import { notesStore, type SoloStore } from './soloStore';
+import { carries, createPurse } from './usePurse';
+
+const chioggia = towns.find((t) => t.name === 'Chioggia')!;
+const profit = goals.find((g) => g.id === 'first-profit')!;
+const crisis = { id: 4, stage: 'warning' } as const;
+
+/** A page of the game, over the storage of its browser. */
+function page(signedIn: boolean, browser: SoloStore) {
+  const purse = createPurse(signedIn, browser);
+  watchReplies(signedIn ? purse.reply : undefined);
+  const notes = notesStore(signedIn, purse.store);
+  const { plan, load } = useCargoPlan(notes, purse.hold);
+  const isNews = createCrisisNews(notes);
+  return {
+    load,
+    isNews,
+    says: () => nextStep(profit, emptyLog(), reading({ laden: carries(purse.hold.value) }), plan.value).text,
+  };
+}
+function browserWithNothing() {
+  const kept = new Map<string, string>();
+  const store: SoloStore = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => void kept.set(k, v) };
+  return { kept, store };
+}
+const hold = { purse: 29000, hold: { salt: 15 } };
+const answer = (body: unknown) => vi.stubGlobal('fetch', () => Promise.resolve(Response.json(body)));
+
+afterEach(() => {
+  watchReplies(undefined);
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+it('keeps nothing of a signed-in captain in the browser, and still names the buyer while the page lasts', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  const { kept, store } = browserWithNothing();
+  const now = page(true, store);
+  answer({ board: hold });
+  await read('markets/gn-1', { commandId: 'a', epoch: 1, amountMinor: 100 });
+  now.load('salt', chioggia.id);
+  expect(now.says()).toBe('Sell the salt at Chioggia.');
+
+  const shown = vi.fn();
+  const seen = now.isNews(crisis)!;
+  createRibbons(shown, () => false).announce({ kind: 'crisis', title: 'Toulon', detail: '', seen });
+  expect(shown).toHaveBeenCalledOnce();
+  expect(now.isNews(crisis)).toBeUndefined();
+  expect([...kept.keys()]).toEqual([]);
+
+  // After a reload the hold is known again, the buyer is not, and the news may be told once more.
+  const next = page(true, store);
+  answer(hold);
+  await read('captain/inventory');
+  expect(next.says()).toBe('Cargo aboard. The market book shows who pays best for it.');
+  expect(next.isNews(crisis)).toBeDefined();
+});
+
+it('keeps both notes of a solo voyage over a reload', () => {
+  const { store } = browserWithNothing();
+  store.setItem('maestrale.solo.trade.v1', JSON.stringify({ ...hold, markets: {} }));
+  const now = page(false, store);
+  now.load('salt', chioggia.id);
+  now.isNews(crisis)!();
+  const notes = notesStore(false, store);
+  const purse = createPurse(false, store);
+  void purse.check();
+  expect(useCargoPlan(notes, purse.hold).plan.value).toEqual({ good: 'salt', port: chioggia.id });
+  expect(createCrisisNews(notes)(crisis)).toBeUndefined();
+});

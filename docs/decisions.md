@@ -17,7 +17,7 @@ A new captain's price book knew Venice, Piran, Pula and Rimini, and the best sal
 | What a lead says | The sailing time beside the miles. | A choice between trips is a choice about time. |
 | Order of the first hints | The order of the log's opening goals. | Hint, goal and gold button ask for the same thing. |
 | A course the pilot cannot take from the quay (solo) | The crew rows her clear, then the pilot takes up the same course. | Setting the first course from Venice used to drop it at once with "Course blocked". A pilot who is still stuck near the same spot reports it as before. |
-| News of a far town in crisis | A ribbon only after the first profit, once for each stage, also over a reload. The chart mark, the town's own quay and its market say it to everybody. | The first view is the ship and Venice. |
+| News of a far town in crisis | A ribbon only after the first profit, once for each stage: solo also over a reload, online until the page is left. The chart mark, the town's own quay and its market say it to everybody. | The first view is the ship and Venice. |
 
 ## 2026-12-23 — One town crisis for the whole sea
 

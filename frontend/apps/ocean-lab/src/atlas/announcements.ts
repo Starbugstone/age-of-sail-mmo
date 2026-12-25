@@ -43,14 +43,14 @@ export function createDiscoveries() {
 }
 
 /**
- * Whether a stage of a town crisis is news to this captain (null: the solo voyage). Each is told
- * once, also after a reload: the answer is what to call when the captain has seen it.
+ * Whether a stage of a town crisis is news to this captain. Each is told once, for as long as the
+ * `notes` last (soloStore.ts): the answer is what to call when the captain has seen it.
  */
-export function createCrisisNews(store: SoloStore, captain: number | null) {
-  const key = 'maestrale.crisis-told.v1.' + (captain ?? 'solo');
+export function createCrisisNews(notes: SoloStore) {
+  const key = 'maestrale.solo.crisis-told.v1';
   let told = '';
   try {
-    told = store.getItem(key) ?? '';
+    told = notes.getItem(key) ?? '';
   } catch {
     /* Blocked storage: told again after a reload. */
   }
@@ -60,7 +60,7 @@ export function createCrisisNews(store: SoloStore, captain: number | null) {
     return () => {
       told = news;
       try {
-        store.setItem(key, news);
+        notes.setItem(key, news);
       } catch {
         /* Private browsing. */
       }

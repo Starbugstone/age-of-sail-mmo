@@ -149,7 +149,7 @@ describe('the guide', () => {
     const purse = createPurse(false, memoryStore());
     void purse.check();
     const chioggia = ports.find((p) => p.town.name === 'Chioggia')!.town;
-    const { plan, load } = useCargoPlan(purse.store, null, purse.hold);
+    const { plan, load } = useCargoPlan(purse.store, purse.hold);
     const order = (side: 'buy' | 'sell' | 'store' | 'withdraw', commodity: string, units: number) =>
       soloMarket(
         purse.store,
@@ -185,6 +185,12 @@ describe('the guide', () => {
     expect(says()).toBe(deliver);
     order('sell', 'salt', 1);
     expect(says()).toContain('Cargo aboard.');
+  });
+  it('says nothing of a cargo before the hold is known', () => {
+    const profit = goals.find((g) => g.id === 'first-profit')!;
+    expect(nextStep(profit, emptyLog(), { ...offVenice, laden: undefined })).toEqual({
+      text: 'The market names the best buyer for each good.',
+    });
   });
   it('sets no course to the port the ship lies in', () => {
     const profit = goals.find((g) => g.id === 'first-profit')!;
