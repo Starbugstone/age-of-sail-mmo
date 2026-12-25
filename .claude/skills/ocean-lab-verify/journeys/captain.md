@@ -8,7 +8,8 @@ Rules and data: [captain's log](../../../../docs/captains-log.md), [ship's compa
 
 - `$S/run.sh journeys journeys-log` (2 tests, desktop and phone): the first goal on screen, the book, a goal reached.
 - `GAME=1 RELOAD=1 SHOT=captain-company $S/lab-eval.sh 'quality=low' "$(cat $S/evals/captain-company.js)"`:
-  a story, an officer and an ornament. No journey covers these three.
+  a story, an officer and an ornament. Only the story has a journey, and that one needs the [online build](backend-movement.md#online-build-journeys):
+  `make journeys-online E2E_ARGS="-g 'register, confirm'"`.
 - `GAME=1 SHOT=town-crisis $S/lab-eval.sh 'quality=low' "$(cat $S/evals/town-crisis.js)"`: [a town in trouble](#a-town-in-trouble).
   No journey covers it.
 - `$S/unit.sh logRules captainLog companyRules company.test storyRules useStories outlook turnOut`
@@ -42,6 +43,10 @@ seed 7. After the reload it plays the solo game through its own buttons:
 Solo saves: `maestrale.captain.log.v1`, `maestrale.captain.company.v1`, `maestrale.captain.story.v1`,
 and the tracked goal in `maestrale.captain.log.goal.v2.solo` (`….v2.<captain id>` online; the old `v1` key is only read). Online the server decides; the page keeps only
 a copy of the log it last read, in `maestrale.captain.log.server.v1.<id>`.
+
+Online, a story's choices stay disabled until the latest standing arrives. If it does not, the window says that standing "may
+move by less than shown here" and opens them. When the answer to a choice is lost, the other choices read "You already
+chose…" and pressing the same one again brings the first receipt. The online journey checks both.
 
 To look at ornaments on a hull, add `dress=2.3.1.3.2.7` to a [`?shot=1`](visual-review.md) address.
 By eye: the officers' portraits, the story drawings and the carvings at close zoom.

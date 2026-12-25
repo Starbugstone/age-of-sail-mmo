@@ -176,7 +176,7 @@ Hooks: `window.__aosMultiplayer.inspect()` (`apps/ocean-lab/src/multiplayer/inde
 The real online game (front door, accounts, guests, shared quay markets) is the Playwright project
 `online` (27 tests in 5 files: `online.spec.ts` 23, `online-outposts.spec.ts`, `journeys-bank.spec.ts`,
 `journeys-market-book.spec.ts` and `journeys-market-notes.spec.ts`). `run.sh` cannot run it and it is not in `all`.
-CI runs the seven tagged `@ci`: `E2E_ARGS="--grep @ci"`. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
+CI runs the eight tagged `@ci` in two halves: `E2E_ARGS="--grep @ci"`. Prepare the stack as in [own stack](#own-stack-with-port-overrides) (vendor installed,
 migrated), then with the same variables plus a free `LAB_PORT`:
 
 ```sh
@@ -190,7 +190,8 @@ e2e container, which reads confirmation emails from `MAILPIT_URL=http://mailpit:
 stays in online mode afterwards: stop it with `$S/down.sh` and the same `COMPOSE_PROJECT_NAME`
 (keeps the database volume).
 
-The signed-in Venice purchase covers product search, the hold and a refit. Use
+The signed-in journey (`-g 'register, confirm'`) covers product search, the hold, a refit and [a story whose answer
+is lost](captain.md#a-story-an-officer-and-an-ornament). Use
 `E2E_ARGS="-g 'inspect either captain'"` for read-only captain details from the account and
 a shared berth, or `E2E_ARGS="-g 'sound preferences'"` for a new session and a second captain.
 The nameplate journey should let the guest hail and follow the live captain even with
@@ -240,7 +241,8 @@ On repeated direct runs a 429 from
 A guest voyage starts with `POST /api/v1/auth/guest` and an empty JSON body (`{}`); the answer is
 201 `{"guest":{"label":"Guest 4821"}}` (200 for a session that already holds one), 403
 `guest_play_closed` while the switch at `/admin/settings` is off, 503 `guest_capacity` at the cap (a guest
-coming back after the lease ended can meet it too: badge "The sea is full").
+coming back after the lease ended can meet it too: badge "The sea is full"). A guest tab left open while
+somebody signs in from another tab of that browser gets 403 `guest_signed_in` and its voyage ends.
 The guest then uses the same movement routes as a captain. The online build joins on its own for a
 signed-in captain or a guest (every online-mode page shares the sea; there is no opt-out
 parameter); the lab keeps `?mp=1`.
