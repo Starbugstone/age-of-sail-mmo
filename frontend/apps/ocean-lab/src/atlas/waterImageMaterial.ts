@@ -34,9 +34,9 @@ const seaGLSL = `uniform sampler2D bed;
 export const waterRunGLSL = `vec2 waterRun(vec2 foot,vec2 toEye,float reach){
     float from=-1., to=reach;
     float pace=max(min(reach/24.,${paceM}.),reach/${Math.ceil(1500 / paceM)}.);
-    for(int i=0;i<${Math.ceil(1500 / paceM)};i++){
+    int steps=int(reach/pace+.5);
+    for(int i=0;i<steps;i++){
       float d=pace*(float(i)+.5);
-      if(d>reach) break;
       float sea=seaAt(vec2(foot.x+toEye.x*d,foot.y+toEye.y*d));
       if(from<0.){ if(sea>.1) from=d-.5*pace; }
       else if(sea<0.){ to=d; break; }
@@ -105,8 +105,8 @@ const fragmentSource = `precision highp float;
     float body=(1.-smoothstep(.35,1.,across))*(1.-smoothstep(.35,1.,t+.55*(wide-.5)));
     float dash=smoothstep(.30,.58,.6*fine+.4*wide);
     float light=body*mix(1.,dash*1.5,.45+.5*t)*(1.-.8*t)*strength*wet;
-    // It covers some of the blue below, or gold over blue turns grey.
-    gl_FragColor=vec4(vec3(1.5,.93,.40)*light,min(1.,.8*light));
+    // It covers the blue below, or gold over blue turns grey.
+    gl_FragColor=vec4(vec3(2.3,1.05,.26)*light,min(1.,2.4*light));
   }`;
 
 export function waterImageMaterial(scene: Scene, light: { readonly lampLevel: number }, tide: Tide) {
