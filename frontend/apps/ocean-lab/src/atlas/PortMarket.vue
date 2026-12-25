@@ -461,8 +461,12 @@ const cargoCapacityKg = computed(() => availableKg(board.value ?? {}));
 const freeShown = tween(() => (board.value ? cargoCapacityKg.value - loadKg.value : undefined));
 
 const retry = shallowRef<Order>();
-/** The order a refusal re-quoted. */
-const offer = usePriceOffer({ good: () => selection.value?.id, open: () => canTrade.value, message });
+/** The order a refusal re-quoted. Only the Trade page has the slip that can accept it. */
+const offer = usePriceOffer({
+  good: () => selection.value?.id,
+  open: () => canTrade.value && tab.value === 'trade',
+  message,
+});
 const stamp = shallowRef<(LedgerPick & { text: string; key: number }) | null>(null);
 let stampTimer = 0;
 /** The total the board quoted for the order in flight, to show any price move on the receipt. */
@@ -625,8 +629,8 @@ function order(commodity: string, side: Side, total: number | null, units: numbe
   const priced = side === 'buy' || side === 'sell';
   quoted = priced ? total : null;
   offer.ordered();
-  // The ledger may reorder before the answer: the slip stays on the good that was ordered.
-  pin();
+  // The ledger may reorder before the answer: the slip stays on the good that was bought or sold.
+  if (priced) pin();
   const limit = priced ? limitFields(total, side) : {};
   if (priced) primeTradeSound(soundSettings?.());
   void load({ commodity, side, units, epoch: props.ship?.epoch ?? 0, commandId, ...limit });

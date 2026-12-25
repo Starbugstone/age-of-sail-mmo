@@ -37,9 +37,14 @@ concurrency:
 
 jobs:
   journeys:
-    name: Shared sea journeys (Playwright, Symfony, MariaDB)
+    # Half of the journeys each, with a server of its own: one after the other they come close to the limit below.
+    name: Shared sea journeys ${{ matrix.part }} of 2 (Playwright, Symfony, MariaDB)
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
     steps:
       - uses: actions/checkout@v7
       - run: make init
@@ -49,7 +54,7 @@ jobs:
       - name: Create the tables
         run: docker compose -f .docker/compose.yaml --env-file .docker/.env run --rm -u app php bin/console doctrine:migrations:migrate --no-interaction
       # Its own limit, so that a journey that hangs fails this step and the log and traces below are kept.
-      - run: make journeys-online E2E_ARGS="--grep @ci --forbid-only"
+      - run: make journeys-online E2E_ARGS="--grep @ci --forbid-only --fully-parallel --shard=${{ matrix.part }}/2"
         timeout-minutes: 30
       - name: Server log
         if: failure()
@@ -58,7 +63,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: online-report
+          name: online-report-${{ matrix.part }}
           path: |
             frontend/playwright-report/
             frontend/test-results/

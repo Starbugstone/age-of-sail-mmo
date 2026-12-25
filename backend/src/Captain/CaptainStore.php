@@ -441,15 +441,15 @@ final class CaptainStore
     }
 
     /**
-     * What each store's cargo cost in soldi (captain_cargo.cost_minor), null where no cost was recorded. Inside a
-     * market transaction the rows are already locked by loadLocked(); a view reads without locks.
+     * What each store's cargo cost in soldi (captain_cargo.cost_minor), null where no cost was recorded. An order
+     * passes $lock: it may have waited for another one, and a plain read would still show the costs from before the wait.
      *
      * @return array{hold: array<string, int|null>, entrepot: array<string, int|null>}
      */
-    public function costs(int $captainId): array
+    public function costs(int $captainId, bool $lock = false): array
     {
         $costs = ['hold' => [], 'entrepot' => []];
-        foreach ($this->db->fetchAllAssociative('SELECT store, commodity_id, cost_minor FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id', [$captainId]) as $row) {
+        foreach ($this->db->fetchAllAssociative('SELECT store, commodity_id, cost_minor FROM captain_cargo WHERE captain_id = ? ORDER BY store, commodity_id'.($lock ? ' FOR UPDATE' : ''), [$captainId]) as $row) {
             $costs['entrepot' === (string) $row['store'] ? 'entrepot' : 'hold'][(string) $row['commodity_id']] = null === $row['cost_minor'] ? null : (int) $row['cost_minor'];
         }
 

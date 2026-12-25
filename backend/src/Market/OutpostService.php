@@ -165,7 +165,7 @@ final class OutpostService
             throw new MarketRefusal('price_changed', 'The price moved beyond your limit. Check the new quote.', extra: ['units' => $units, 'total' => $total, 'minTotal' => $this->rules->limit($total, false)]);
         }
         $counterparty = 'outpost:'.$outpost['id'];
-        $cost = CostBasis::share($this->captains->costs($state->id)['hold'][$good] ?? null, $aboard, $units);
+        $cost = CostBasis::share($this->captains->costs($state->id, lock: true)['hold'][$good] ?? null, $aboard, $units);
         $effects = new Effects(
             purseDeltaMinor: $total,
             cargoDeltas: ['hold' => [$good => -$units]],
