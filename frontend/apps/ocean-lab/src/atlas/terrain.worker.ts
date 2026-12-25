@@ -15,7 +15,7 @@ import { quayM, townArt } from './townArt';
 import type { PackedMasonry } from '../port/masonry';
 import { buffers } from './transfer';
 import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
-import { waterImages, type WaterImages } from './waterImages';
+import { soundBed, waterImages, type Bed, type WaterImages } from './waterImages';
 
 /** The land around the captain and everything built on it, in one message. */
 export interface CoastTile extends Terrain {
@@ -25,7 +25,7 @@ export interface CoastTile extends Terrain {
   /** Ruins, huts, jetties, goats and driftwood (coastalLife.ts). */
   life: PackedMasonry;
   farTowns: FarTown[];
-  images: WaterImages;
+  images: WaterImages & Bed;
 }
 
 /** Normals, gullies and woods out to the horizon (coastalForm.ts). Follows its tile, which can
@@ -128,12 +128,18 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
     const { x, z, headingRad } = ports.find((p) => p.town.id === id)!;
     return { walls, at: { x: x - center.x, z: z - center.z, headingRad, y: quayM } };
   });
-  const images = waterImages(
-    [...standing, ...waterfronts],
-    town.lamps,
-    (x, z) => -nearElevation(tile.heights, (x + radius) / step, (z + radius) / step),
-    (x, z) => calmAt(x + radius, z + radius),
-  );
+  // The strips of a far port lie outside the inner square, so ask the whole mesh.
+  const depthAt = (x: number, z: number) => -surface(x, z);
+  const images = {
+    ...waterImages(
+      [...standing, ...waterfronts],
+      town.lamps,
+      depthAt,
+      (x, z) => calmAt(x + radius, z + radius),
+      center,
+    ),
+    ...soundBed(depthAt),
+  };
   const message: CoastTile = {
     ...tile,
     town,

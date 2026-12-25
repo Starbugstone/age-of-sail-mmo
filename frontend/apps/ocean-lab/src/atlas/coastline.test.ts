@@ -1,10 +1,10 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { Scene } from '@babylonjs/core/scene';
 import { expect, it, vi } from 'vitest';
-import type { OceanSystem } from '@aos/contracts';
 import { createCoastline } from './coastline';
 import { side } from './coastalMesh';
 import type { CoastTile, TerrainRequest } from './terrain.worker';
+import { soundBed, waterImages } from './waterImages';
 
 vi.mock('./coastalMaterial', () => ({
   coastalMaterials: () => ({
@@ -50,24 +50,34 @@ function tile(center: { x: number; z: number }) {
     },
     life: quad(),
     farTowns: [],
-    images: { feet: new Float32Array(0) },
+    images: {
+      ...waterImages(
+        [],
+        new Float32Array([0, 4, 6, 1]),
+        () => 8,
+        () => 1,
+        center,
+      ),
+      ...soundBed(() => 8),
+    },
   } as unknown as CoastTile;
 }
 
 vi.stubGlobal('document', { baseURI: 'http://localhost/' });
 
-it('builds the next stretch of coast over several frames and shows it whole', () => {
+// Far from any port, so that only tiles are asked for.
+const start = { x: 900_000, z: -350_000 };
+function sail() {
   const scene = new Scene(new NullEngine());
   const asked: TerrainRequest[] = [];
   const worker = { postMessage: (r: TerrainRequest) => asked.push(r), terminate: vi.fn() } as unknown as Worker;
   const setShore = vi.fn();
+  const ocean = { setShore, activeQuality: 'medium' };
   const lighting = { lampLevel: 0, environment: {}, optics: { day: 1 } } as never;
-  // Far from any port, so that only tiles are asked for.
-  const start = { x: 900_000, z: -350_000 };
   const coast = createCoastline(
     scene,
     worker,
-    { setShore } as unknown as OceanSystem,
+    ocean as never,
     { ...start },
     (text) => {
       throw new Error(text);
@@ -80,6 +90,36 @@ it('builds the next stretch of coast over several frames and shows it whole', ()
     if (!('center' in request)) throw new Error('Expected a tile request');
     worker.onmessage!({ data: tile(request.center) } as MessageEvent);
   };
+  return { scene, setShore, ocean, coast, answer };
+}
+
+it('shows the reflections while the water drawn is not that of High', () => {
+  const { scene, ocean, coast, answer } = sail();
+  const strips = () => scene.meshes.filter((mesh) => mesh.name === 'Images on the water');
+  const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
+  ocean.activeQuality = 'high';
+  coast.update(start);
+  answer();
+  frame();
+  expect(strips()).toHaveLength(0);
+  // The preset is asked for first. Its water comes once the program is ready.
+  coast.setQuality('medium');
+  frame();
+  expect(strips()).toHaveLength(0);
+  ocean.activeQuality = 'medium';
+  frame();
+  expect(strips()).toHaveLength(1);
+  expect(strips()[0]!.getTotalVertices()).toBe(4);
+  expect(strips()[0]!.isEnabled()).toBe(true);
+  ocean.activeQuality = 'high';
+  frame();
+  expect(strips()[0]!.isEnabled()).toBe(false);
+  coast.dispose();
+  expect(strips()).toHaveLength(0);
+});
+
+it('builds the next stretch of coast over several frames and shows it whole', () => {
+  const { scene, setShore, coast, answer } = sail();
   const shown = () => scene.meshes.filter((mesh) => mesh.name === 'Mediterranean coast' && mesh.isEnabled());
 
   expect(coast.update(start)).toBe(false);

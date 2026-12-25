@@ -35,7 +35,7 @@ export function terrainWorker(fail: (message: string) => void) {
 export function createCoastline(
   scene: Scene,
   worker: Worker,
-  ocean: OceanSystem,
+  ocean: OceanSystem & { readonly activeQuality: QualityPreset },
   origin: Vec2,
   fail: (message: string) => void,
   lighting: EnvironmentSystem & { readonly lampLevel: number; readonly whiteLight: Vector3 },
@@ -125,10 +125,9 @@ export function createCoastline(
     yield;
     const glows = town.glows.anchors.length ? life.glows(town.glows, land) : undefined;
     yield;
-    const laid = images.feet.length ? water.lay(images, land) : undefined;
+    const laid = images.feet.length ? water.lay(images, land, center) : undefined;
     yield;
     const density = (q: QualityPreset) => {
-      laid?.setQuality(q);
       figures?.setQuality(q);
       glows?.setQuality(q);
       for (const { mesh, quads } of batches) {
@@ -148,6 +147,7 @@ export function createCoastline(
     yield;
     const dusk = scene.onBeforeRenderObservable.add(() => {
       const level = lighting.lampLevel;
+      laid?.follow(ocean.activeQuality);
       for (const mesh of lit) mesh.visibility = level > 0.02 ? 1 : 0;
       amber.emissiveColor.set(level, level * 0.68, level * 0.33);
       if (figures) fillLight(figures.paint, lighting);

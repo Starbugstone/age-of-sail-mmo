@@ -23,6 +23,29 @@ export interface Standing {
   at?: Vec2 & { headingRad: number; y: number };
 }
 
+type DepthAt = (x: number, z: number) => number;
+
+/** Where the sea is, twice over: close to the middle of the tile, then coarser and out to every port whose strips show. */
+export interface Bed {
+  /** Two bytes a post, `near` then `far`. 128 is the waterline and each metre of depth counts 32. */
+  posts: Uint8Array;
+}
+/** Posts along one side, and half the width of each square in metres. */
+export const bed = { side: 257, nearM: 1024, farM: 3072, perM: 32 };
+
+export function soundBed(depthAt: DepthAt): Bed {
+  const { side, nearM, farM, perM } = bed;
+  const posts = new Uint8Array(side * side * 2);
+  for (let j = 0; j < side; j++)
+    for (let i = 0; i < side; i++)
+      for (const [k, half] of [nearM, farM].entries()) {
+        const at = (n: number) => ((2 * n) / (side - 1) - 1) * half;
+        const depth = 128 + perM * depthAt(at(i), at(j));
+        posts[2 * (j * side + i) + k] = Math.min(255, Math.max(0, Math.round(depth)));
+      }
+  return { posts };
+}
+
 /** Metres across one strip, and how far from the water its foot may be. Tall things show from further. */
 const cell = 9,
   bank = 55,
@@ -40,7 +63,7 @@ interface Cell {
   tone: [number, number, number];
 }
 
-function gather(cells: Map<string, Cell>, { walls, at }: Standing) {
+function gather(cells: Map<string, Cell>, { walls, at }: Standing, center: Vec2) {
   const { positions: p, colors, normals } = walls;
   const c = Math.cos(at?.headingRad ?? 0),
     s = Math.sin(at?.headingRad ?? 0);
@@ -60,13 +83,13 @@ function gather(cells: Map<string, Cell>, { walls, at }: Standing) {
       low += at.y;
       top += at.y;
     }
-    const key = `${Math.floor(x / cell)},${Math.floor(z / cell)}`;
+    const key = `${Math.floor((x + center.x) / cell)},${Math.floor((z + center.z) / cell)}`;
     let found = cells.get(key);
     if (!found) cells.set(key, (found = { x: 0, z: 0, low, top, area: 0, tone: [0, 0, 0] }));
     found.low = Math.min(found.low, low);
     found.top = Math.max(found.top, top);
     // Roofs and paving are hardly seen from below: the walls give the colour.
-    const upright = Math.abs(normals[v * 3 + 1]!) < 50;
+    const upright = Math.abs(normals[v * 4 + 1]!) < 50;
     const width = Math.hypot(p[v * 3]! - p[v * 3 + 6]!, p[v * 3 + 2]! - p[v * 3 + 8]!);
     const area = (upright ? 1 : 0.08) * width * Math.max(0.2, top - low) + 1e-3;
     found.area += area;
@@ -77,7 +100,7 @@ function gather(cells: Map<string, Cell>, { walls, at }: Standing) {
 }
 
 /** Metres to the nearest water, looking eight ways, or Infinity. */
-function toWater(x: number, z: number, depthAt: (x: number, z: number) => number, reach: number) {
+function toWater(x: number, z: number, depthAt: DepthAt, reach: number) {
   for (let far = 12; far <= reach; far *= 1.55)
     for (let k = 0; k < 8; k++)
       if (depthAt(x + far * Math.sin((k * Math.PI) / 4), z + far * Math.cos((k * Math.PI) / 4)) > 0.4) return far;
@@ -85,6 +108,7 @@ function toWater(x: number, z: number, depthAt: (x: number, z: number) => number
 }
 
 /**
+ * @param center the middle of the tile on the chart. Strips are sorted and numbered by their place there, so a new tile lays the same ones.
  * @param lamps x, height, z and power of each, one after the other
  * @param depthAt metres of water, negative on land
  * @param calmAt 1 in a sheltered harbour, 0 on an open coast
@@ -92,11 +116,12 @@ function toWater(x: number, z: number, depthAt: (x: number, z: number) => number
 export function waterImages(
   standing: readonly Standing[],
   lamps: Float32Array,
-  depthAt: (x: number, z: number) => number,
+  depthAt: DepthAt,
   calmAt: (x: number, z: number) => number,
+  center: Vec2,
 ): WaterImages {
   const cells = new Map<string, Cell>();
-  for (const batch of standing) gather(cells, batch);
+  for (const batch of standing) gather(cells, batch, center);
   type Strip = { x: number; z: number; top: number; half: number; strength: number; tone: number[] };
   const strips: Strip[] = [];
   for (const { x, z, low, top, area, tone } of cells.values()) {
@@ -133,7 +158,7 @@ export function waterImages(
     corners: new Int8Array(count * 8),
   };
   for (const [i, { x, z, top, half, strength, tone }] of all.entries()) {
-    const own = (Math.abs(x * 0.731 + z * 1.173) * 0.37) % 1;
+    const own = Math.abs(Math.floor((x + center.x) / cell) * 0.731 + Math.floor((z + center.z) / cell) * 1.173) % 1;
     for (let k = 0; k < 4; k++) {
       const v = 4 * i + k;
       out.feet.set([x, 0, z], v * 3);

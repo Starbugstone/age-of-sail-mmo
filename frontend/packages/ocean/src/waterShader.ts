@@ -587,9 +587,11 @@ ${surfFragmentGLSL}
   float rippleStrength=(.15+.93*smoothstep(.04,1.02,breeze))*(1.-.30*breezeLook)+(.25+.55*breezeLook)*gustMask;
   #ifdef SURF
   // No swell reaches a harbour, yet every breath of air still darkens it in cat's paws with a sheen between them.
-  float harbour=1.-smoothstep(.12,.80,haven.y);
-  float paws=harbour*smoothstep(.30,.62,.55*field.b+.45*longRipple.b+.12*(chop.b-.5));
-  rippleStrength+=.08*harbour+.60*paws;
+  float harbour=1.-smoothstep(.12,.80,haven.y), paws=0.;
+  if(harbour>0.){
+    paws=harbour*smoothstep(.30,.62,.55*field.b+.45*longRipple.b+.12*(chop.b-.5));
+    rippleStrength+=.08*harbour+.60*paws;
+  }
   #endif
   #ifdef WATER_LOW
   // Low omits the short gravity-wave lookup. Recover facet contrast from
@@ -680,7 +682,7 @@ ${bedLightGLSL}
   #endif
   #ifdef SURF
   // Roadsteads are clear and green under the eye, where the open sea is nearly black.
-  deep=mix(deep,mix(seaLit,seaGlow,.45)*(.24+.76*day)*(1.-.35*overcast),.26*(harbour+paws)*smoothstep(3.,12.,depth));
+  if(harbour>0.) deep=mix(deep,mix(seaLit,seaGlow,.45)*(.24+.76*day)*(1.-.35*overcast),.26*(harbour+paws)*smoothstep(3.,12.,depth));
   #endif
   // Break up the band at the chart's depth contours with stationary
   // patches of darker sediment. Never feed optical depth into navigation.
@@ -754,12 +756,14 @@ ${bedLiteGLSL}
   #endif
   #ifdef SURF
   // The near side of each ripple in the lee of the land shows the bright low sky.
-  #ifdef WATER_LOW
-  float rimTilt=-dot(N.xz-waveN.xz,view.xz);
-  #endif
-  float lift=.55*harbour*max(0.,rimTilt);
-  reflected+=lift*hazeColor;
-  fresnel+=lift*(1.-fresnel);
+  if(harbour>0.){
+    #ifdef WATER_LOW
+    float rimTilt=-dot(N.xz-waveN.xz,view.xz);
+    #endif
+    float lift=.55*harbour*max(0.,rimTilt);
+    reflected+=lift*hazeColor;
+    fresnel+=lift*(1.-fresnel);
+  }
   #endif
   #ifdef WORLD_MIRROR
 ${stillFragmentGLSL}
