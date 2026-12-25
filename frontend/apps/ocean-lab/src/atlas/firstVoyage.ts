@@ -32,7 +32,7 @@ function applies(lesson: Lesson, { ship, docked }: VoyageFacts): boolean {
     case 'trade':
       return docked && !ship.laden;
     case 'course':
-      return ship.laden && !ship.target;
+      return !!ship.laden && !ship.target;
     case 'arrive':
       return !docked && !!ship.target && ship.legs.length < 2 && ship.range < 2500;
   }
