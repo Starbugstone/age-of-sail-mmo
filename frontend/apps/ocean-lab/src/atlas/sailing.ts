@@ -772,6 +772,8 @@ export async function sail(
     handover();
     helm.sails = 'furled';
     sim.setRowing(false);
+    // At once: a join that answers before the next frame would set the voyage's sails again.
+    session?.steer();
     notify('Course paused.');
   }
   function automatic() {
