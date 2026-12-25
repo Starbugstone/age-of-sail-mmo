@@ -48,7 +48,8 @@ const ShoreVisit = defineAsyncComponent(loadShore);
 const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const loadAtlas = () => twice(() => import('./WorldAtlas.vue'));
 const WorldAtlas = defineAsyncComponent(loadAtlas);
-const FleetBank = defineAsyncComponent(() => twice(() => import('./FleetBank.vue')));
+const loadBank = () => twice(() => import('./FleetBank.vue'));
+const FleetBank = defineAsyncComponent(loadBank);
 const SeaInventory = defineAsyncComponent(() => twice(() => import('./SeaInventory.vue')));
 const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
 import { arrivalTimes, duration } from './arrival';
@@ -325,6 +326,21 @@ const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? doc
 const provisions = ref(false);
 /** Undefined until the bank is first opened. Its window then stays, with a transfer that has no confirmation yet. */
 const banking = ref<boolean>();
+const bankLabels = { ready: 'Bank', opening: 'Opening bank…', failed: 'Bank did not open. Try again.' };
+const bankDoor = ref<keyof typeof bankLabels>('ready');
+/** The window counts as open only once its file is here: until then the berth and the town keep their controls. */
+async function openBank() {
+  if (bankDoor.value === 'opening') return;
+  bankDoor.value = 'opening';
+  try {
+    await loadBank();
+    if (bankDoor.value !== 'opening') return;
+    bankDoor.value = 'ready';
+    banking.value = true;
+  } catch {
+    if (bankDoor.value === 'opening') bankDoor.value = 'failed';
+  }
+}
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -621,6 +637,7 @@ function undock() {
   story.value = undefined;
   provisions.value = false;
   if (banking.value) banking.value = false;
+  bankDoor.value = 'ready';
   menu.value = false;
   canvas.focus();
 }
@@ -634,6 +651,8 @@ const seaNotes = computed(() => {
 async function land(place: Town, preview?: EnvironmentState, market = false) {
   let bookChange: string | undefined;
   if (docking.value || !ship.value || !game) return;
+  // The last choice at the berth counts, also over a Bank that is still loading.
+  bankDoor.value = 'ready';
   if (chart.value) toggleChart();
   menu.value = false;
   dockError.value = '';
@@ -667,7 +686,9 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
   const moored = docked.value;
   const goAshore = () => {
     if (docked.value !== moored) return;
-    ashore.value = { town: place, preview, bookChange, market };
+    // The Bank was chosen after the Market while the town loaded, so the market stays closed.
+    const banked = banking.value || bankDoor.value === 'opening';
+    ashore.value = { town: place, preview, bookChange, market: market && !banked };
     game?.visit(online && docked.value?.id === place.id ? place.id : undefined);
     game?.walk(berth);
   };
@@ -1026,9 +1047,10 @@ onBeforeUnmount(() => {
       :muted="sound.muted"
       :utc-now="game.utcNow"
       :blocked="logOpen || !!story || crisisOpen || banking"
+      :bank-label="bankLabels[bankDoor]"
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
       @shown="townShown?.()"
-      @bank="banking = true"
+      @bank="openBank"
       @board="leaveShore()"
       @chart="leaveShore"
       @cargo="cargo"
@@ -1542,8 +1564,8 @@ onBeforeUnmount(() => {
             <button v-if="outpost" class="gold" @click="provisions = true">Provisions</button>
             <template v-else-if="quayTown">
               <button class="gold" @click="land(quayTown, undefined, true)">Market</button>
-              <button v-if="services && quayTown.rank === bank.portRank" aria-haspopup="dialog" @click="banking = true">
-                Bank
+              <button v-if="services && quayTown.rank === bank.portRank" aria-haspopup="dialog" @click="openBank">
+                {{ bankLabels[bankDoor] }}
               </button>
               <button @click="land(quayTown)">Go ashore</button>
             </template>

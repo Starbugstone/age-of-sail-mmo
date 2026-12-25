@@ -7,7 +7,7 @@ import { useReportTime } from './reportTime';
 const props = defineProps<{ epoch: number | undefined; berth?: string }>();
 const open = defineModel<boolean>('open', { required: true });
 const dialog = ref<HTMLDialogElement>();
-const { statement, pending, busy, notice, refresh } = fleetBank();
+const { statement, pending, busy, notice, refresh, transfer, drop } = fleetBank();
 const { age } = useReportTime(() => statement.value?.serverTimeMs);
 const amount = ref('');
 const minor = computed(() =>
@@ -16,14 +16,13 @@ const minor = computed(() =>
 const fee = computed(() => Math.ceil((minor.value * (statement.value?.withdrawFeeBp ?? 0)) / 10000));
 const silver = (n: number) => (n / 100).toFixed(2) + ' silver';
 
-const order = (side: TransferOrder['side']) => refresh(props, { side, amountMinor: minor.value });
-watch(pending, (now, before) => {
-  if (before && !now) amount.value = '';
-});
+async function send(side?: TransferOrder['side']) {
+  if (await transfer(props, side && { side, amountMinor: minor.value })) amount.value = '';
+}
 function follow() {
   if (!open.value) return dialog.value?.close();
   dialog.value?.showModal();
-  if (!pending.value) void refresh(props);
+  void refresh();
 }
 onMounted(follow);
 watch(open, follow, { flush: 'post' });
@@ -42,6 +41,24 @@ watch(open, follow, { flush: 'post' });
     </header>
     <div class="m-paper m-sheet sheet">
       <p role="status">{{ busy ? 'Checking the ledger…' : notice }}</p>
+      <div v-if="pending" class="waiting">
+        <p>
+          <strong
+            >{{ pending.side === 'deposit' ? 'Deposit' : 'Withdrawal' }} of {{ silver(pending.amountMinor) }}</strong
+          >
+          {{
+            pending.sent
+              ? 'has no answer from the bank yet. A retry repeats the same transfer, so it counts once.'
+              : 'has not left. A retry sends it from this port.'
+          }}
+        </p>
+        <div class="orders">
+          <button class="m-primary" :disabled="busy || (!pending.sent && !epoch)" @click="send()">
+            Retry transfer
+          </button>
+          <button v-if="!pending.sent" :disabled="busy" @click="drop">Drop transfer</button>
+        </div>
+      </div>
       <template v-if="statement">
         <dl class="accounts">
           <div>
@@ -71,13 +88,13 @@ watch(open, follow, { flush: 'post' });
           <button
             class="m-primary"
             :disabled="busy || !epoch || !minor || minor > statement.purseMinor"
-            @click="order('deposit')"
+            @click="send('deposit')"
           >
             Deposit
           </button>
           <button
             :disabled="busy || !epoch || !minor || minor + fee > statement.balanceMinor"
-            @click="order('withdraw')"
+            @click="send('withdraw')"
           >
             Withdraw
           </button>
@@ -102,7 +119,7 @@ watch(open, follow, { flush: 'post' });
           </li>
         </ol>
       </template>
-      <button :disabled="busy" @click="refresh(props)">{{ pending ? 'Retry transfer' : 'Refresh' }}</button>
+      <button :disabled="busy" @click="refresh()">Refresh</button>
     </div>
   </dialog>
 </template>
@@ -112,6 +129,16 @@ watch(open, follow, { flush: 'post' });
   gap: 0.7em;
 }
 .sheet > * {
+  margin: 0;
+}
+.waiting {
+  display: grid;
+  gap: 0.6em;
+  padding: 0.55em 0.8em;
+  border: 1px solid var(--m-line);
+  border-radius: 4px;
+}
+.waiting p {
   margin: 0;
 }
 .accounts {

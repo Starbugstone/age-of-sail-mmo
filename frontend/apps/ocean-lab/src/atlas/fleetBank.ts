@@ -20,8 +20,26 @@ export interface Quay {
 }
 
 /**
- * The statement, and one transfer at a time. A transfer without a confirmation stays in this page's
- * memory and is sent again as it was, so that the server answers it once (docs/economy.md#fleet-bank).
+ * What the bank itself answers: after it has looked for the receipt of this transfer, or to amounts that it
+ * never takes (MarketService::bank). Any other refusal, such as a session that ended, says nothing about a
+ * transfer that was sent before.
+ */
+const decided = new Set([
+  'invalid_order',
+  'invalid_amount',
+  'idempotency_conflict',
+  'helm_required',
+  'dock_required',
+  'port_unknown',
+  'no_bank',
+  'bank_balance',
+  'insufficient_balance',
+]);
+const why = (e: unknown) => (e instanceof Error && !(e instanceof TypeError) ? ' ' + e.message : '');
+
+/**
+ * The statement, and one transfer at a time. A transfer without an answer from the bank stays in this
+ * page's memory and is sent again as it was, so that it counts once (docs/economy.md#fleet-bank).
  */
 export function fleetBank() {
   const statement = shallowRef<Statement>();
@@ -29,37 +47,60 @@ export function fleetBank() {
   const busy = ref(false);
   const notice = ref('');
 
-  async function transfer({ epoch, berth }: Quay) {
-    if (!pending.value) return;
-    if (!pending.value.sent) {
+  async function send(waiting: NonNullable<typeof pending.value>, { epoch, berth }: Quay) {
+    if (!waiting.sent) {
       // The bank has not seen it, so it goes from where the captain is now, perhaps another port than before.
-      const next = { ...pending.value, epoch: epoch ?? pending.value.epoch };
+      const next = { ...waiting, epoch: epoch ?? waiting.epoch };
       if (berth) await dock(berth, next.epoch);
-      pending.value = { ...next, sent: true };
+      pending.value = waiting = { ...next, sent: true };
     }
-    const { side, commandId, epoch: helm, amountMinor } = pending.value;
+    const { side, commandId, epoch: helm, amountMinor } = waiting;
     await read('bank/' + side, { commandId, epoch: helm, amountMinor });
-    pending.value = undefined;
-    notice.value = 'Transfer confirmed.';
   }
-  /** Sends `order`, or the transfer that still waits for its confirmation, and reads the statement. */
-  async function refresh(quay: Quay, order?: TransferOrder) {
+  async function consult() {
+    try {
+      statement.value = await read<Statement>('bank');
+    } catch (e) {
+      notice.value += why(e) || ' Refresh the statement.';
+    }
+  }
+  async function once<T>(act: () => Promise<T>) {
     if (busy.value) return;
-    if (order && quay.epoch && !pending.value)
-      pending.value = { ...order, commandId: newCommandId(), epoch: quay.epoch, sent: false };
     busy.value = true;
     notice.value = '';
     try {
-      await transfer(quay);
-      statement.value = await read<Statement>('bank');
-    } catch (e) {
-      if (e instanceof OrderRefused) pending.value = undefined;
-      notice.value += pending.value
-        ? 'No confirmation. Retry the same transfer.'
-        : ' ' + (e instanceof Error ? e.message : 'Refresh the statement.');
+      return await act();
     } finally {
       busy.value = false;
     }
   }
-  return { statement, pending, busy, notice, refresh };
+  /** Reads the statement. A transfer that waits goes on waiting. */
+  const refresh = () => once(consult);
+  /** Sends the transfer that waits, or else `order`, then reads the statement. True once it is confirmed. */
+  const transfer = (quay: Quay, order?: TransferOrder) =>
+    once(async () => {
+      if (order && quay.epoch && !pending.value)
+        pending.value = { ...order, commandId: newCommandId(), epoch: quay.epoch, sent: false };
+      if (!pending.value) return false;
+      try {
+        await send(pending.value, quay);
+        pending.value = undefined;
+        notice.value = 'Transfer confirmed.';
+      } catch (e) {
+        if (e instanceof OrderRefused && decided.has(e.refusal.code ?? '')) {
+          pending.value = undefined;
+          notice.value = e.message;
+        } else notice.value = (pending.value?.sent ? 'No confirmation.' : 'The transfer has not left.') + why(e);
+        return false;
+      }
+      await consult();
+      return true;
+    });
+  /** Only while the bank cannot have it. */
+  function drop() {
+    if (busy.value || pending.value?.sent) return;
+    pending.value = undefined;
+    notice.value = '';
+  }
+  return { statement, pending, busy, notice, refresh, transfer, drop };
 }

@@ -52,6 +52,8 @@ const props = defineProps<{
   previewWeather?: EnvironmentState;
   /** Straight to the market from the helm of a docked ship; closing it returns aboard. */
   market?: boolean;
+  /** The word on the Bank button. */
+  bankLabel?: string;
   /** A book is open over the town. */
   blocked?: boolean;
   /** The stage of this town's crisis on arrival. The quay is drawn for it. */
@@ -228,7 +230,9 @@ async function save() {
         >
           News</button
         ><button v-if="online && !sharedGuest && !tour" @click="notes?.open()">News &amp; notes</button>
-        <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="emit('bank')">Bank</button></template
+        <button v-if="hasBank" type="button" aria-haspopup="dialog" @click="emit('bank')">
+          {{ bankLabel }}
+        </button></template
       >
     </WalkablePort>
     <aside
