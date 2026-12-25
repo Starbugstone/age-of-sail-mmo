@@ -21,6 +21,7 @@ import {
   mass,
   limitFields,
   lotLimits,
+  orderNow,
   paidEach,
   posted,
   profile,
@@ -51,11 +52,13 @@ import { eventNote, soloTownEvents } from './eventNotes';
 import type { ArrivalBoard } from './arrivals';
 import { towns } from './directory';
 import { useTradeLeads } from './tradeLeads';
+import { usePriceOffer } from './priceOffer';
 import { playTradeCue, primeTradeSound, tradeSoundKey } from './tradeSound';
 import {
   deskLayout,
   fillStamp,
   noLeadNote,
+  offerEnded,
   pickLead,
   pillParts,
   quayStatus,
@@ -64,6 +67,7 @@ import {
   silver,
   stockText,
   tonnes,
+  tooMany,
   versusAverage,
   type BuyRow,
   type HeldRow,
@@ -363,8 +367,9 @@ function select(pick: LedgerPick, port?: string, fresh = false) {
   picked.value = pick;
   if (same) return;
   slipKey.value++;
+  offer.edited();
   chosenPort.value = port;
-  moved.value = null;
+  offer.end();
 }
 /** The slip's and the ledger's exposed handles, for moving focus between them. */
 const slip = ref<{ focus(): void }>();
@@ -442,13 +447,11 @@ const cargoCapacityKg = computed(() => availableKg(board.value ?? {}));
 const freeShown = tween(() => (board.value ? cargoCapacityKg.value - loadKg.value : undefined));
 
 const retry = shallowRef<Order>();
-/** The order a refusal re-quoted: Accept resends its units at the new total. */
-const moved = shallowRef<{ order: Order; from: number; to: number } | null>(null);
-const slipMoved = computed(() => {
-  const m = moved.value;
-  if (!m || m.order.commodity !== selection.value?.id) return null;
-  if (m.order.side !== 'buy' && m.order.side !== 'sell') return null;
-  return { from: m.from, to: m.to, side: m.order.side, units: m.order.units };
+/** The order a refusal re-quoted. Only the Trade page has the slip that can accept it. */
+const offer = usePriceOffer({
+  good: () => selection.value?.id,
+  open: () => canTrade.value && tab.value === 'trade',
+  message,
 });
 const stamp = shallowRef<(LedgerPick & { text: string; key: number }) | null>(null);
 let stampTimer = 0;
@@ -505,6 +508,34 @@ function filled(order: Order, before: Board | undefined, total: number | undefin
   stampTimer = window.setTimeout(() => (stamp.value = null), 1800);
   playTradeCue(order.side === 'buy' ? 'crate' : 'coin', soundSettings?.());
 }
+/** The browser's own market: a solo captain's, or a guest's at the time and with the news of the shared sea. */
+async function soloBoard(order?: Order): Promise<{ board: Board; receipt: Receipt | undefined }> {
+  const session = props.sharedGuest ? await read<MarketBook>('market-book') : undefined;
+  const now = session?.serverTimeMs ?? Date.now();
+  const run = () => soloMarket(props.store, props.town, order, now);
+  const next = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
+  if (!session && atQuay.value) learnPrices(props.store, props.town.id, 'docked', now);
+  const { book: data, markets } = session
+    ? { book: session, markets: guestMarkets(session, props.store) }
+    : soloBook(props.store, now);
+  const seen = data.entries[props.town.id];
+  const shown: Board = {
+    ...next,
+    known: markets,
+    ...(atQuay.value
+      ? { source: 'docked', observedAt: now, serverTimeMs: now }
+      : {
+          lines: undefined,
+          stock: {},
+          quotes: seen?.goods ?? {},
+          source: seen?.source,
+          sourceRef: seen?.sourceRef ?? null,
+          observedAt: seen?.observedAt,
+          serverTimeMs: now,
+        }),
+  };
+  return { board: shown, receipt: next.receipt };
+}
 async function load(order?: Order, automatic = false) {
   if (busy.value) return;
   busy.value = true;
@@ -518,40 +549,23 @@ async function load(order?: Order, automatic = false) {
       ({ board: board.value, receipt } = await requestTrade(props.town.id, order));
       retry.value = undefined;
     } else {
-      const session = props.sharedGuest ? await read<MarketBook>('market-book') : undefined;
-      const now = session?.serverTimeMs ?? Date.now();
-      const run = () => soloMarket(props.store, props.town, order, now);
-      const next = navigator.locks ? await navigator.locks.request('maestrale.solo.trade', run) : run();
-      ({ receipt } = next);
-      if (!session && atQuay.value) learnPrices(props.store, props.town.id, 'docked', now);
-      const { book: data, markets } = session
-        ? { book: session, markets: guestMarkets(session, props.store) }
-        : soloBook(props.store, now);
-      const seen = data.entries[props.town.id];
-      board.value = {
-        ...next,
-        known: markets,
-        ...(atQuay.value
-          ? { source: 'docked', observedAt: now, serverTimeMs: now }
-          : {
-              lines: undefined,
-              stock: {},
-              quotes: seen?.goods ?? {},
-              source: seen?.source,
-              sourceRef: seen?.sourceRef ?? null,
-              observedAt: seen?.observedAt,
-              serverTimeMs: now,
-            }),
-      };
+      ({ board: board.value, receipt } = await soloBoard(order));
     }
     emit('cargo', mass(board.value.hold));
     if (order) {
       say(receiptText(order, receipt?.total));
-      moved.value = null;
+      offer.end();
       filled(order, before, receipt?.total);
+    } else if (offer.made.value) {
+      const ended = offerEnded(orderNow(board.value, offer.made.value.order), offer.made.value);
+      if (ended) {
+        message.value = ended;
+        offer.end();
+      }
     }
   } catch (e) {
     lasting.value = true;
+    if (order) offer.end();
     if (e instanceof OrderRefused) retry.value = undefined;
     if (retry.value)
       message.value =
@@ -561,30 +575,21 @@ async function load(order?: Order, automatic = false) {
     else {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
-      if (
-        order &&
-        !props.sharedGuest &&
-        (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)
-      ) {
+      if (order && (e instanceof OrderRefused ? e.refusal.code === 'price_changed' : !props.online)) {
         try {
-          board.value = props.online ? await requestMarket(props.town.id) : soloMarket(props.store, props.town);
+          board.value = props.online ? await requestMarket(props.town.id) : (await soloBoard()).board;
           const priced = order.side === 'buy' || order.side === 'sell';
-          const line = boardLine(board.value, order.commodity);
-          const total =
-            e instanceof OrderRefused
-              ? e.refusal.total
-              : priced && line
-                ? (quote(
-                    line,
-                    board.value.stock[stockId(order.commodity)] ?? line.target,
-                    order.side as 'buy' | 'sell',
-                    order.units,
-                  ) ?? undefined)
-                : undefined;
-          if (priced && total !== undefined && quoted !== null && total !== quoted) {
-            moved.value = { order, from: quoted, to: total };
-            message.value = 'The price moved before the order filled. Accept the new price or change the amount.';
-          } else if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';
+          const now = orderNow(board.value, order);
+          // Without a total the server has said itself how many it can fill, and why.
+          const told = e instanceof OrderRefused && e.refusal.total === undefined;
+          // The board just read is newer than the refusal, and the bill beside the offer uses it.
+          const total = told
+            ? undefined
+            : (now?.total ?? (e instanceof OrderRefused ? e.refusal.total : undefined) ?? undefined);
+          if (!told && now && total !== quoted && now.most < order.units) message.value = tooMany(order.side, now.most);
+          else if (priced && total !== undefined && quoted !== null && total !== quoted)
+            offer.make(order, quoted, total);
+          else if (total !== undefined) message.value += ' Now ' + silver(total) + ' silver for ' + order.units + '.';
         } catch {
           // Keep the refusal on screen; the minute refresh reloads the board.
         }
@@ -595,17 +600,24 @@ async function load(order?: Order, automatic = false) {
     trading.value = false;
   }
 }
+function touched() {
+  offer.edited();
+  pin();
+}
 function order(commodity: string, side: Side, total: number | null, units: number) {
   if (total === null || !canTrade.value || retry.value) return;
   const commandId = newCommandId();
   const priced = side === 'buy' || side === 'sell';
   quoted = priced ? total : null;
+  offer.ordered();
+  // The ledger may reorder before the answer: the slip stays on the good that was bought or sold.
+  if (priced) pin();
   const limit = priced ? limitFields(total, side) : {};
   if (priced) primeTradeSound(soundSettings?.());
   void load({ commodity, side, units, epoch: props.ship?.epoch ?? 0, commandId, ...limit });
 }
 function accept() {
-  const m = moved.value;
+  const m = offer.made.value;
   if (!m) return;
   order(m.order.commodity, m.order.side, m.to, m.order.units);
 }
@@ -665,7 +677,7 @@ const unknown = computed(() => !!board.value && !atQuay.value && !board.value.so
 const topRumour = computed(() => rumours.value[0]);
 const pill = computed(() => pillParts(quay.value.pill));
 /** Nothing on the receipt needs reading: only the standing hint, or a receipt already seen. */
-const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!message.value || faded.value));
+const quiet = computed(() => !!board.value && !retry.value && !offer.made.value && (!message.value || faded.value));
 </script>
 <template>
   <section
@@ -776,15 +788,15 @@ const quiet = computed(() => !!board.value && !retry.value && !moved.value && (!
             :show-on-chart="showOnChart"
             :busy="busy"
             :pending="!!retry || resting"
-            :moved="slipMoved"
+            :moved="offer.shown.value"
             :sheet="sheetOpen"
             :compact="layout.compact"
             @order="(side, units, total) => order(selectedGood!.id, side, total, units)"
             @accept="accept"
-            @change="moved = null"
+            @change="offer.end()"
             @find="findPorts(selectedGood!.id)"
             @close="closeSheet"
-            @touch="pin"
+            @touch="touched"
             @notice="pinPressed"
           />
           <div v-else-if="unknown" class="empty unknown">

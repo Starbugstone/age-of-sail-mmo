@@ -16,7 +16,7 @@ use Symfony\Contracts\Service\ResetInterface;
  * @phpstan-import-type Thread from StoryState
  * @phpstan-import-type Done from StoryState
  *
- * @phpstan-type Page array{version:int,base?:int,open?:Offer|null,threads?:list<Thread>,seaAt?:int,quayAt?:int,dress?:string,done?:list<Done>,finds?:object}
+ * @phpstan-type Page array{version:int,base?:int,open?:Offer|null,threads?:list<Thread>,seaAt?:int,quayAt?:int,dress?:string,done?:list<Done>,finds?:object,others?:list<array{int,int}>}
  * @phpstan-type Row array{version:int,seed:int,dress:string,state:StoryState}
  */
 final class StoryStore implements ResetInterface
@@ -51,6 +51,23 @@ final class StoryStore implements ResetInterface
             'state' => new StoryState($progress['count'] ?? 0, $progress['open'] ?? null, $progress['threads'] ?? [], $done,
                 array_map(static fn (mixed $n): int => Json::int($n), Json::decode((string) $row['finds'])), $progress['seaAt'] ?? 0, $progress['quayAt'] ?? 0),
         ];
+    }
+
+    /**
+     * The stories of the other captains of this captain's account. An order reads them under the lock on the fleet standing.
+     *
+     * @return list<StoryState>
+     */
+    public function others(int $captainId): array
+    {
+        $states = [];
+        foreach ($this->db->fetchFirstColumn('SELECT s.done FROM captain_story s JOIN captain c ON c.id = s.captain_id WHERE c.user_id = (SELECT user_id FROM captain WHERE id = ?) AND c.id <> ?', [$captainId, $captainId]) as $json) {
+            /** @var list<Done> $done */
+            $done = Json::decode((string) $json);
+            $states[] = new StoryState(done: $done);
+        }
+
+        return $states;
     }
 
     /**
@@ -97,6 +114,18 @@ final class StoryStore implements ResetInterface
         $s = $row['state'];
 
         return ['version' => $row['version'], 'open' => $s->open, 'threads' => $s->threads, 'seaAt' => $s->seaAt, 'quayAt' => $s->quayAt, 'dress' => $row['dress'], 'done' => $s->done, 'finds' => (object) $s->finds];
+    }
+
+    /**
+     * How the stories of the fleet's other captains weigh on its standing, so that a page can say what a choice still moves.
+     *
+     * @param list<array{int,int}> $moves UTC ms and points
+     */
+    public function tellOthers(array $moves): void
+    {
+        if (null !== $this->news && [] !== $moves) {
+            $this->news['others'] = $moves;
+        }
     }
 
     /** @return Page|null */

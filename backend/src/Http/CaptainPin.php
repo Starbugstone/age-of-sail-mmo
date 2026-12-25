@@ -6,6 +6,7 @@ namespace App\Http;
 
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainStore;
+use App\Movement\MovementException;
 use Symfony\Component\HttpFoundation\Request;
 
 /**
@@ -17,6 +18,8 @@ use Symfony\Component\HttpFoundation\Request;
 final class CaptainPin
 {
     public const HEADER = 'X-Maestrale-Captain';
+    /** What a guest tab sends in the header. */
+    private const GUEST = 'guest';
 
     public function __construct(private readonly CaptainStore $store)
     {
@@ -25,13 +28,17 @@ final class CaptainPin
     /**
      * The pinned captain's id, or null when the request names none.
      *
-     * @throws CaptainRefusal captain_unknown when the header names no captain of this account
+     * @throws CaptainRefusal    captain_unknown when the header names no captain of this account
+     * @throws MovementException guest_signed_in when a guest tab is still open after a sign-in from another tab
      */
     public function fromRequest(Request $request, int $userId): ?int
     {
         $value = $request->headers->get(self::HEADER);
         if (null === $value || '' === $value) {
             return null;
+        }
+        if (self::GUEST === $value) {
+            throw MovementException::of('guest_signed_in');
         }
         if (1 !== preg_match('/^[1-9][0-9]{0,9}$/D', $value) || !$this->store->owns((int) $value, $userId)) {
             throw new CaptainRefusal('captain_unknown', 'This tab sails a captain the account does not have. Reload the game.');

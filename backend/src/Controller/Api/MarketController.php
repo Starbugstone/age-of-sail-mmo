@@ -46,6 +46,10 @@ final class MarketController
             return ApiError::response('guest_play_closed', 'Guest play is closed.', 403);
         }
         $id = $user?->getId();
+        if (null !== $id) {
+            // All captains share the book, but a guest tab must not read it.
+            $this->pin->fromRequest($request, $id);
+        }
         if (!$this->limiter->create(null === $id ? 'guest:'.$request->getSession()->getId() : 'user:'.$id)->consume()->isAccepted()) {
             return ApiError::response('busy', 'Please wait before refreshing.', 429);
         }

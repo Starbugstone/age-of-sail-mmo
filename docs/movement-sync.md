@@ -127,7 +127,8 @@ All JSON, for signed-in captains and for [guest sessions](#guests), with the exi
 | `validation_failed` | 422 | Bad body (heading outside 0–360, unknown sail setting, negative seq, a waypoint without finite `x` and `z`, more than `voyageMaxWaypoints` waypoints) |
 | `guest_play_closed` | 403 | Guests only: an administrator closed guest play. The guest's ship is deleted first. Final: the client stops and ends the guest voyage. |
 | `guest_removed` | 403 | Guests only: an administrator removed this guest ship. Final, as above. |
-| `guest_capacity` | 503 | Guests only, on a first join: `app.guest.max_concurrent` guest ships already sail. `Retry-After: 30`. |
+| `guest_signed_in` | 403 | A guest tab is still open after a sign-in from another tab of that browser ([tabs](captains.md#tabs)). Final, as above. |
+| `guest_capacity` | 503 | Guests only, on a first join or one after the lease ended: `app.guest.max_concurrent` guest ships already sail. `Retry-After: 30`. |
 | `registered_only` | 403 | A guest sent a voyage command (set or cancel). Not final: the guest keeps sailing with intents. |
 | `offline_encounter`, `offline_pursued`, `offline_hostile`, `offline_cooldown` | 409 | [Offline departure refused](piracy.md#offline-departure) on voyage set or leave. |
 | `route_blocked` | 422 | A voyage leg crosses land or passes closer than `voyageShoreMarginM` to the shore. The error carries `leg`, the index of the first refused leg (0 runs from the ship to the first waypoint). |
@@ -194,7 +195,7 @@ Join, intent, sync and leave each lock the caller's row through its unique `capt
 
 Every call checks, in this order: the row exists (`not_joined`), the epoch is current (`superseded`), the lease is live (`lease_expired`), then the intent sequence (`stale`). `leave` writes an empty plan stopped at the current pose with `rev + 1` and ends the lease, so later calls of that epoch answer `lease_expired`.
 
-**Outage tolerance.** The lease is renewed by every reissue (every 18 to 24 s) or by the heartbeat (at most `leaseHeartbeatMs` + `quietPollMs` = 26 s apart). With `leaseMs` 50 s a visible tab therefore survives at least 24 s of failed requests before the lease expires, 27 s with a ship nearby. A hidden tab polling every `hiddenPollMs` renews at most 30 s apart and survives at least 20 s. The client's error backoff must stay under those figures.
+**Outage tolerance.** The lease is renewed by every reissue (every 18 to 24 s) or by the heartbeat (at most `leaseHeartbeatMs` + `quietPollMs` = 26 s apart). With `leaseMs` 50 s a visible tab therefore survives at least 24 s of failed requests before the lease expires, 27 s with a ship nearby. A hidden tab polling every `hiddenPollMs` renews at most 30 s apart and survives at least 20 s. Chrome runs *chained* timers in a long-hidden page only once a minute, longer than the lease. The client starts each poll timer from a network reply, which is not chained, so keep it that way: measured in stock Chrome, a ship hidden for 435 s kept its lease while a chained control timer waited 60 s. The client's error backoff must stay under those figures.
 
 | Case | Behaviour |
 | --- | --- |
@@ -229,18 +230,18 @@ The maintainer decided on 2026-12-13 that anonymous visitors may play the online
 - **Guest limits.** A guest cannot interrupt a registered captain’s plan. A guest approaching another vessel can lose way under the same [contact rules](#ship-contact) as a captain.
 - **Lower rate limits**, keyed by the guest key: intents 6, then 3 per second (captains 8, then 4); sync, join and leave 8, then 4 per 10 s (captains 10, then 5). A well-behaved client sends at most 2.5 intents a second and one sync every 3 s.
 - **Temporary ship and book.** Any catalogue hull, always an empty hold (`load_permille` 0); no captain, cargo, purse or loadout. Guests read the session book and call no persistent economy endpoint. Logout clears the book.
-- **Bounded numbers.** The session cap above, plus a soft cap on first joins (two first joins at once may both pass: there is no global lock).
+- **Bounded numbers.** The session cap above, plus a soft cap on joins without a live lease (two at once may both pass: there is no global lock).
 
 **Removal.** A guest ship is deleted:
 
 - on `leave`;
-- after its lease ends (the existing idle expiry, `leaseMs`): rosters stop listing it at once, the next guest session start purges up to 500 such rows and `app:cron:run` purges the rest;
-- within one sync once guest play closes: rosters leave guests out from the next sync, and the guest's own next call deletes its row and answers 403 `guest_play_closed`; the cron then deletes every remaining guest row;
+- after its lease ends (the existing idle expiry, `leaseMs`): rosters stop listing it and it leaves the guest cap at once. The row stays for at least 30 minutes (`GuestSession::RETURN_MS`), so a guest whose connection dropped comes back where the ship stopped, if the guest cap has room. After that every new guest session and every `app:cron:run` purges up to 500 such rows;
+- within one sync once guest play closes: rosters leave guests out from the next sync, and the guest's own next call deletes its row and answers 403 `guest_play_closed`; each cron run then deletes up to 500 of the remaining guest rows;
 - when its guest signs in or out.
 
 An administrator can also remove one guest ship from the world view (CSRF-checked form, audited as `admin.remove_guest_ship`). The ship stops, its lease ends and its row stays as a tombstone (`removed_at_ms`) for an hour, so that guest session's next call answers 403 `guest_removed` and an automatic re-join cannot bring it back. It is not a ban: a new guest session can sail again.
 
-**Client.** `SyncClient` stops on 403 `guest_play_closed` or `guest_removed` from any request. The ocean lab shows "Guest voyage ended" with the server's message and calls the host's `onGuestVoyageEnded`, which sets `state.sharedSea.guestVoyageEnded` for the guest client to end the voyage.
+**Client.** `SyncClient` stops on 403 `guest_play_closed`, `guest_removed` or `guest_signed_in` from any request. The ocean lab shows "Guest voyage ended" with the server's message and calls the host's `onGuestVoyageEnded`, which sets `state.sharedSea.guestVoyageEnded` for the guest client to end the voyage.
 
 ## Nameplates
 
@@ -383,6 +384,8 @@ Migration `Version20261213213000` only adds `movement_voyage`, one row per capta
 | Lease expired before the command arrived | `lease_expired`; the client joins again and resends the route under a new `commandId`, because ids are bound to the epoch. The route then starts from the pose at the new join. |
 | Tab closes during a voyage | `leave` ends the lease and keeps the voyage. If refused or disconnected, the last safety decision determines whether the voyage continues at lease expiry. |
 | Captain returns | Join evaluates the voyage from the stored checkpoint at the moment the captain left and at now, stores the new checkpoint and reports `distanceSailedM` once ("While you were away"). The client takes the plan as the new session's. |
+| Helm order given while reconnecting | `SyncClient` keeps the latest one and sends it once the server answers, also after a new join. The keys and the buttons at the helm both work meanwhile. Sails, oars and Stop hand the order over at once, without waiting for a frame. It ends any voyage the new join still reports. Anchoring waits for the connection, and the ship does not turn before it is back: a turn key ends no voyage meanwhile, and one held by a ship at rest leaves a turn order for the return. |
+| Route set while a helm order has no answer yet | The route is the newer order: the lost helm order is not sent again, which would end the voyage |
 | Re-join while a voyage sails | The client does not resend its last helm order, which would cancel the voyage |
 | Two tabs | The newer join supersedes the older as before; the voyage belongs to the captain, not the tab |
 | Weather published while away | Steps already past keep the wind they read; later steps read the new one |
