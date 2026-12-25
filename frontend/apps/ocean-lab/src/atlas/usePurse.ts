@@ -87,8 +87,8 @@ export function createPurse(online: boolean, base: SoloStore) {
         --sailing;
         ++settled;
       }
-      const old = body !== undefined && unanswered.delete(path);
-      if (body === undefined && receipts.test(path)) unanswered.add(path);
+      const old = paying && body !== undefined && unanswered.delete(path);
+      if (paying && body === undefined && receipts.test(path)) unanswered.add(path);
       const purse = old ? undefined : purseIn(path, body);
       if (purse !== undefined && (paying || (!sailing && begun === settled))) {
         minor.value = purse;

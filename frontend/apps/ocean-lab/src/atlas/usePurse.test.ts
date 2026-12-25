@@ -115,6 +115,8 @@ it('reads a solo save after each write that can change it', () => {
 it.each(['captain/calling', 'captain/company'])('trusts no old receipt of %s after a lost answer', async (path) => {
   void read(path, order).catch(() => undefined);
   await answer(path, {}, 502);
+  void read(path);
+  await answer(path, { calling: null });
   void read(path, order);
   await answer(path, { receipt: { purseMinor: 30100 } });
   expect(purse.minor.value).toBeUndefined();
