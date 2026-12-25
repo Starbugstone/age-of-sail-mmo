@@ -11,8 +11,11 @@ import type { SoloStore } from './soloStore';
 export const soloTradeKey = 'maestrale.solo.trade.v1';
 
 const known = (id: string) => goodsById.has(id);
+/** Every release has kept whole units and ticks, and prices are worked out in whole numbers alone. */
 const stall = (row: unknown) =>
-  record(row) && finite(row.units) && finite(row.tick) && (row.merchant === undefined || finite(row.merchant));
+  record(row) &&
+  [row.units, row.tick].every(Number.isSafeInteger) &&
+  (row.merchant === undefined || Number.isSafeInteger(row.merchant));
 const news = (row: unknown) => record(row) && text(row.good) && finite(row.observedAt);
 const part = (row: unknown) =>
   record(row) && amount(row.cycle) && finite(row.units) && (row.met === undefined || finite(row.met));

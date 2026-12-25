@@ -106,7 +106,7 @@ A solo voyage is a few JSON records in the browser: the trade save (`maestrale.s
 
 Listeners such as the log's news are told with `onceSaved`, after the save and never before it. New solo progress uses the same two functions: write to the draft, never to the outer store.
 
-**Damaged saves.** Each record has one check that both its reader and the repair use: `inspect` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)), `inspectLog`, `inspectCompany` and `inspectStory`. It answers with what can be read and names what cannot. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens, writes the readable part back, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. After that `readTrade` refuses a damaged trade save, so no rule writes over one. Add a new record and its check to the list in `mendSaves`. `soloDamage.test.ts` puts wrong values at every place of a saved hunt and of the stories: a new field there needs a check that refuses what its rules cannot use. Saves from earlier releases load unchanged.
+**Damaged saves.** Each record has one check that both its reader and the repair use: `inspect` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)), `inspectLog`, `inspectCompany` and `inspectStory`. It answers with what can be read and names what cannot. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens, writes the readable part back, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. After that `readTrade` refuses a damaged trade save, so no rule writes over one. Add a new record and its check to the list in `mendSaves`. `soloDamage.test.ts` puts wrong values at every place of a saved hunt, of the stocks and of the stories: a new field there needs a check that refuses what its rules cannot use. Saves from earlier releases load unchanged.
 
 A damaged row costs that row alone: one good, one pair of guns, one log entry, one officer, one promise. The pairs behind a lost one move up a station. These go further:
 
@@ -118,7 +118,7 @@ A damaged row costs that row alone: one good, one pair of guns, one log entry, o
 | The list of finished stories, in a story record that can otherwise be read | None of them stays finished, so they can be told and paid again. The rest of the record stays |
 | The name of one finished story | That story can be told and paid again. When only its choice, end, time or port is unreadable it stays finished |
 | The wages owed | No debt |
-| The hunt, or any one number of its fight | No hunt. The rests stay, and the Kraken can be hunted again |
+| The hunt, or any one number of its fight | No hunt. The rests stay, and the Kraken can be hunted again. The fight itself is checked near his ring, when its rules load. A hunt refused only there is cleared without a copy |
 | The journal | The last deed that it held, unless its records were already written |
 
 When there is no room for the repair, the voyage goes on in the page alone, the band says that nothing is saved, and the browser's records stay as they were.

@@ -1,4 +1,11 @@
-import type { KrakenBattle, KrakenOrder, KrakenReceipt, KrakenReport, MovementPlan } from '@aos/net-sync';
+import {
+  krakenReport,
+  type KrakenBattle,
+  type KrakenOrder,
+  type KrakenReceipt,
+  type KrakenReport,
+  type MovementPlan,
+} from '@aos/net-sync';
 import { wrapAngle, type ShipMotionState } from '@aos/contracts';
 import { VOYAGE_SCALE } from '@aos/sailing-model';
 import tuning from '@shared/data/pve/kraken.json';
@@ -57,14 +64,15 @@ export class SoloHunt {
     const limitSec = Math.min(rules.maxFightMs, at.window.endsMs - now) / 1000;
     return new SoloHunt(store, { ...at, limitSec, reserve: 0 } as SavedHunt, refits, ship, false);
   }
-  /** Undefined when the saved hunt cannot be read. */
-  static resume(store: SoloStore, saved: SavedHunt, refits: readonly string[], ship: ShipMotionState) {
+  /** Undefined when the saved hunt cannot be read, or the helm would refuse what it reports. */
+  static resume(store: SoloStore, saved: SavedHunt, refits: readonly string[], ship: ShipMotionState, now: number) {
     try {
       if (!readable(saved.battle)) return undefined;
       const hunt = new SoloHunt(store, saved, refits, ship, true);
       const { hull, strength } = hunt.battle.snapshot();
       const sound = (value: number, most: number) => value > 0 && value <= most;
-      if (sound(hull, tuning.ship.hull) && sound(strength, tuning.strength) && hunt.battle.time >= 0) return hunt;
+      if (sound(hull, tuning.ship.hull) && sound(strength, tuning.strength) && krakenReport(hunt.report(now)))
+        return hunt;
     } catch {
       /* Written by another release, or damaged. */
     }
@@ -104,7 +112,7 @@ export class SoloHunt {
   keep(now: number, always = false) {
     if (this.over) return;
     if (this.battle.outcome) {
-      const prize = this.battle.outcome === 'victory' ? this.saved.window.rewardSilver * 100 : 0;
+      const prize = this.battle.outcome === 'victory' ? rules.rewardSilver * 100 : 0;
       this.settled = settleHunt(this.store, this.saved, prize, now + rules.restMs, now);
       this.lost = !this.settled;
       if (this.settled) this.wonMinor = prize;

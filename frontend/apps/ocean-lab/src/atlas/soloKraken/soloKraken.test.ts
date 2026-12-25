@@ -168,6 +168,7 @@ describe('the Kraken of a solo voyage', () => {
     const v = voyage(store, first);
     await v.engage();
     while (!v.battle()?.canFire) v.tick(standOff);
+    v.cargo.mockClear();
     const write = vi.spyOn(store, 'setItem');
     const receipt = v.order('fire');
     expect(isKrakenReceipt(receipt)).toBe(true);
@@ -293,6 +294,24 @@ describe('the Kraken of a solo voyage', () => {
     expect(saved(store).purse).toBe(17000);
   });
 
+  it('shows no defeat in a tab that has lost the hunt just before the blow that would sink her', async () => {
+    const one = voyage(store, first);
+    await one.engage();
+    const doomed = ({ hull, pass }: KrakenBattle) => hull <= pass.damage && one.world.now > pass.impactMs - 1500;
+    while (!doomed(one.battle()!)) one.tick(inReach);
+    const { hull } = one.battle()!;
+    expect(hull).toBeGreaterThan(0);
+    const two = voyage(store, one.ship().pos, one.world.now);
+    await two.engage();
+    // Nothing was saved since the warning, so the first tab learns of it with the blow.
+    while (one.sea.fighting) one.tick(inReach);
+    one.run(3, inReach);
+    expect(one.told.every(({ report }) => !report?.battle?.result && report?.battle?.status !== 'sunk')).toBe(true);
+    expect(one.stage.mock.calls.every(([report]) => !(report as KrakenReport | undefined)?.battle?.result)).toBe(true);
+    expect(one.say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('Another tab has taken over'));
+    expect(two.battle()).toMatchObject({ hull, status: 'fighting' });
+  });
+
   /** One tab fights, a second takes the hunt over, and the first has noticed. */
   async function handedOver() {
     const one = voyage(store, first);
@@ -403,7 +422,7 @@ describe('the Kraken of a solo voyage', () => {
     const taken = (change?: (battle: Record<string, unknown>) => void) => {
       const saved = structuredClone(readKraken(store).hunt!);
       change?.(saved.battle);
-      return SoloHunt.resume(store, saved, guns, v.ship());
+      return SoloHunt.resume(store, saved, guns, v.ship(), v.world.now);
     };
     expect(taken()).toBeDefined();
     const missed: string[] = [];
@@ -469,6 +488,9 @@ describe('the Kraken of a solo voyage', () => {
     const { port, starboard } = readKraken(store).hunt!.battle.guns.reload;
     expect([port, starboard].map((side) => side.filter((until) => until > 0).length).sort()).toEqual([0, 3]);
     expect(one.refitted).toHaveBeenLastCalledWith(guns);
+    expect(one.cargo.mock.invocationCallOrder.at(-1), 'and then their weight').toBeGreaterThan(
+      one.refitted.mock.invocationCallOrder.at(-1)!,
+    );
   });
 
   it('fights with the guns aboard, whatever the saved fight says of them', async () => {

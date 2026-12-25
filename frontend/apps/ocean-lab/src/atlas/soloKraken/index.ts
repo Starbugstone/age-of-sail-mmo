@@ -32,7 +32,7 @@ export interface SoloSea {
   report(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   /** The scene. During a hunt it follows every frame. */
   stage(report: KrakenReport | undefined, at: number): void;
-  /** The hold changed. */
+  /** What the ship carries changed: the hold, or the guns. */
   cargo(): void;
   /** The ship's place is saved with the hunt, so a reload finds her where she fought. */
   place(): void;
@@ -86,13 +86,14 @@ export function soloKraken(sea: SoloSea) {
   function refits() {
     const aboard = savedRefits(store);
     sea.refitted(aboard);
+    sea.cargo();
     return aboard;
   }
   /** Takes up a hunt from the save, or lets it go when he moved on meanwhile or it cannot be read. */
   function resume(now: number, last: SavedHunt, seen: KrakenSave) {
     const up = now < last.window.endsMs;
     if (up && !rulebook) return fetchRules();
-    const next = up ? rulebook!.SoloHunt.resume(store, last, refits(), sea.motion()) : undefined;
+    const next = up ? rulebook!.SoloHunt.resume(store, last, refits(), sea.motion(), now) : undefined;
     take(next, seen, () => {
       settleHunt(store, last, 0, 0, now);
       if (up) sea.say('The hunt you left could not be read. The Kraken is still about.');
@@ -155,12 +156,15 @@ export function soloKraken(sea: SoloSea) {
     }
     // Storage is full. No prize is shown before it is saved.
     if (!fight.fighting && !fight.over) return;
-    const report = fight.report(now);
-    sea.stage(report, now);
-    if (fight.cursor !== cursor || now - toldAt >= REPORT_MS || now < toldAt) {
-      cursor = fight.cursor;
-      toldAt = now;
-      sea.report(report, now, { ...fight.plan(now, sea.motion()), rev: ++rev });
+    // A fight that another tab took over goes on there, whatever became of it here.
+    if (!fight.lost) {
+      const report = fight.report(now);
+      sea.stage(report, now);
+      if (fight.cursor !== cursor || now - toldAt >= REPORT_MS || now < toldAt) {
+        cursor = fight.cursor;
+        toldAt = now;
+        sea.report(report, now, { ...fight.plan(now, sea.motion()), rev: ++rev });
+      }
     }
     if (!fight.over) return;
     leave(now);

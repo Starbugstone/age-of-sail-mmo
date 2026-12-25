@@ -1,11 +1,15 @@
 import { effectScope, nextTick, shallowRef } from 'vue';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ShipMotionState } from '@aos/contracts';
-import type { KrakenBattle, KrakenReport, MovementPlan } from '@aos/net-sync';
+import { isKrakenReceipt, type KrakenBattle, type KrakenReport, type MovementPlan } from '@aos/net-sync';
 import { FIXED_STEP_SEC } from '@aos/sailing-model';
 import type { Town } from './chart';
 import { nearestPort, ports } from './geography';
 import { openWaters } from './kraken/schedule';
+import { foods } from './foodStores';
+import { orderNow, posted, soloMarket, type Board } from './markets';
+import { soloOutpost } from './outpostStores';
+import { outpostLines, outposts } from './outposts';
 import type { Reading } from './sailing';
 import { soloKraken } from './soloKraken';
 import { readKraken } from './soloKraken/save';
@@ -21,7 +25,7 @@ import { useStories } from './story/useStories';
 import { whither } from './story/words';
 
 /** One wrong value at one place of a save, for every place and value. Undefined is a part that is missing. */
-const wrong = [null, 0.5, -1, 1e9, 'x', {}, [], undefined];
+const wrong = [null, 0, 0.5, 99.5, 100.25, -1, 1e12, 'x', {}, [], undefined];
 type Node = Record<string, unknown>;
 function* places(node: Node, path: readonly string[] = []): Generator<readonly string[]> {
   for (const [key, value] of Object.entries(node)) {
@@ -71,6 +75,8 @@ describe('a saved hunt with one wrong value', () => {
   const inReach: Place = ({ pass }) => ({ pos: { x: pass.targetX, z: pass.targetZ } });
 
   function sail(store: SoloStore, now: number, pos: { x: number; z: number }) {
+    // The clock of a solo voyage is Date.now(), which knows no halves.
+    const clock = () => Math.round(now);
     let ship: ShipMotionState = {
       pos,
       headingRad: 0,
@@ -98,23 +104,25 @@ describe('a saved hunt with one wrong value', () => {
       reports,
       said,
       battle,
-      now: () => now,
+      now: clock,
       ship: () => ship,
       tick(place: Place, drawn = true) {
         now += FIXED_STEP_SEC * 1000;
         const b = battle();
         ship = sea.step(ship, { ...ship, ...(b && place(b)) });
-        if (drawn) sea.frame(now, false);
+        if (drawn) sea.frame(clock(), false);
       },
       fire() {
         const b = battle();
         if (!b?.canFire || !sea.fighting) return;
-        sea.order({ commandId: 'a-command', epoch: 1, id: b.id, revision: b.revision, order: 'fire' }, now);
+        const order = { commandId: 'a-command', epoch: 1, id: b.id, revision: b.revision, order: 'fire' } as const;
+        if (!isKrakenReceipt(sea.order(order, clock())))
+          throw Error('the helm refuses the receipt of a paid broadside');
       },
       async board() {
         for (let i = 0; i < 20 && !sea.fighting; i++) {
           now += 1100;
-          sea.frame(now, false);
+          sea.frame(clock(), false);
           await new Promise((done) => setTimeout(done));
         }
       },
@@ -122,9 +130,9 @@ describe('a saved hunt with one wrong value', () => {
   }
   const run = (v: ReturnType<typeof sail>, seconds: number, place: Place) => {
     for (let i = 0; i < seconds / FIXED_STEP_SEC; i++) {
-      // A frame for every fourth step, as on a slow machine, to keep this test short. The captain orders by
+      // A frame for every sixth step, as on a slow machine, to keep this test short. The captain orders by
       // what the last frame showed, so never between two of them.
-      const drawn = i % 4 === 0;
+      const drawn = i % 6 === 0;
       v.tick(place, drawn);
       if (drawn) v.fire();
     }
@@ -139,61 +147,126 @@ describe('a saved hunt with one wrong value', () => {
     expect(v.sea.fighting).toBe(true);
     return { v, store };
   }
-  const moments: [string, Place, (v: ReturnType<typeof sail>) => boolean][] = [
-    ['a broadside in the air', standOff, (v) => v.battle()!.fired > 3 && v.battle()!.hits === 3],
-    ['his arm across her deck', inReach, (v) => v.battle()!.gripMs > 0],
+  /** When the fight is saved, and how many seconds it goes on after that. */
+  const moments: [string, Place, seconds: number, (b: KrakenBattle) => boolean][] = [
+    ['a broadside that just broke his grip', standOff, 60, (b) => b.pass.brokenMs > 0 && b.hits < b.fired],
+    ['his arm across her deck', inReach, 60, (b) => b.gripMs > 0],
+    ['the winning broadside in the air', standOff, 5, (b) => b.strength <= 14 && b.hits + 3 === b.fired],
   ];
+  const prize = 12000;
 
-  it.each(moments)('is repaired or refused, or goes on: %s', { timeout: 120_000 }, async (_, place, reached) => {
-    const { v, store } = await hunted();
-    for (let i = 0; i < 30 * 300 && !reached(v); i++) {
-      v.tick(place);
-      if (place === standOff) v.fire();
-    }
-    expect(reached(v)).toBe(true);
-    v.sea.keep(v.now());
+  it.each(moments)(
+    'is repaired or refused, or goes on: %s',
+    { timeout: 120_000 },
+    async (_, place, seconds, reached) => {
+      const { v, store } = await hunted();
+      for (let i = 0; i < 30 * 700 && !reached(v.battle()!); i++) {
+        v.tick(place);
+        if (place === standOff) v.fire();
+      }
+      expect(reached(v.battle()!)).toBe(true);
+      v.sea.keep(v.now());
+      const whole = JSON.parse(store.getItem(soloTradeKey)!) as Node;
+      (whole.kraken as Node).rests = { 1: start - 1 };
+      const { battle } = readKraken(store).hunt!;
+      expect(battle.previous).toBeDefined();
+      if (seconds === 60 && place === standOff) expect(battle.course).toHaveProperty('releasedAt');
+      const sound = v.reports.at(-1)!;
+
+      const wrongs: string[] = [];
+      let taken = 0;
+      const tried = new Set<string>();
+      for (const { what, text } of spoiled(whole, 'kraken')) {
+        try {
+          const damaged = memoryStore();
+          damaged.setItem(soloTradeKey, text);
+          const { store: mended } = mendSaves(damaged);
+          // Many repairs come to the same save, and it would only do the same again.
+          const left = mended.getItem(soloTradeKey)!;
+          if (tried.has(left)) continue;
+          tried.add(left);
+          const back = sail(mended, v.now(), v.ship().pos);
+          await back.board();
+          const same = readKraken(mended).hunt?.window.startsMs === first.startsMs && !back.said.length;
+          if (same) taken++;
+          // A hunt that was refused gives way to a new one, which needs no minute.
+          run(back, same ? seconds : 3, place);
+          const won = back.reports.find(({ report }) => report?.battle?.result === 'victory')?.report?.battle;
+          const earned = readTrade(mended).purse - 5000;
+          if (earned !== (won && won.lastHitMs >= v.now() ? prize : 0)) wrongs.push(what + ': paid ' + earned);
+          if (what === untouched) {
+            const { fired, hull } = back.reports.flatMap(({ report }) => report?.battle ?? []).at(-1)!;
+            const before = sound.report!.battle!;
+            const on = seconds < 60 ? earned === prize : place === standOff ? fired > before.fired : hull < before.hull;
+            expect(on, 'the fight goes on').toBe(true);
+          }
+          if (back.said.length > 1) wrongs.push(what + ': said ' + back.said.length + ' times that it cannot be read');
+          for (const { report, plan } of back.reports) {
+            const like = sound.report!;
+            const bad =
+              unsound(plan, sound.plan) ??
+              (report && (unsound(report.window, like.window) ?? unsound(report.battle, like.battle)));
+            if (!bad) continue;
+            wrongs.push(what + ': ' + bad);
+            break;
+          }
+        } catch (e) {
+          wrongs.push(what + ': ' + String(e));
+        }
+        if (what === untouched) expect({ wrongs, taken }).toEqual({ wrongs: [], taken: 1 });
+      }
+      expect(wrongs).toEqual([]);
+      expect(taken, 'some values are only unusual').toBeGreaterThan(5);
+    },
+  );
+});
+
+describe('the stocks of a voyage with one wrong value', () => {
+  it('open every market, and take an order', { timeout: 120_000 }, () => {
+    const now = Date.UTC(2026, 11, 23, 14, 5);
+    const town = ports.find((p) => p.town.name === 'Venice')!.town;
+    const post = outposts.find((o) => !o.closed)!;
+    const store = memoryStore();
+    const hold = Object.fromEntries([...Object.keys(outpostLines(post)), 'grain'].map((id) => [id, 2]));
+    store.setItem(soloTradeKey, JSON.stringify({ purse: 1e6, hold, markets: {} }));
+    const sell = (from: SoloStore, commodity: string, at = now) =>
+      soloMarket(from, town, { commodity, side: 'sell', units: 1, epoch: 0, commandId: 'a', minTotal: 0 }, at);
+    const provision = (from: SoloStore, at = now) => {
+      const commodity = Object.keys(outpostLines(post))[0]!;
+      soloOutpost(from, post, { commodity, units: 1, minTotal: 0 }, at);
+    };
+    const { lines } = soloMarket(store, town, undefined, now);
+    const good = Object.keys(lines!).find((id) => !foods.includes(id))!;
+    const buy = { commodity: good, side: 'buy', units: 2, epoch: 0, commandId: 'a', maxTotal: 1e6 } as const;
+    soloMarket(store, town, buy, now);
+    sell(store, 'grain');
+    provision(store);
     const whole = JSON.parse(store.getItem(soloTradeKey)!) as Node;
-    (whole.kraken as Node).rests = { 1: start - 1 };
-    const sound = v.reports.at(-1)!;
-
     const wrongs: string[] = [];
-    let taken = 0;
-    for (const { what, text } of spoiled(whole, 'kraken')) {
+    for (const { what, text } of [...spoiled(whole, 'markets'), ...spoiled(whole, 'outposts')]) {
       try {
         const damaged = memoryStore();
         damaged.setItem(soloTradeKey, text);
         const { store: mended } = mendSaves(damaged);
-        const back = sail(mended, v.now(), v.ship().pos);
-        await back.board();
-        const same = readKraken(mended).hunt?.window.startsMs === first.startsMs && !back.said.length;
-        if (same) taken++;
-        // A hunt that was refused gives way to a new one, which needs no minute.
-        run(back, same ? 60 : 3, place);
-        const won = back.reports.find(({ report }) => report?.battle?.result === 'victory')?.report?.battle;
-        if (readTrade(mended).purse !== 5000 && !(won && won.lastHitMs >= v.now()))
-          wrongs.push(what + ': won without a hit');
-        if (what === untouched) {
-          const { fired, hull } = back.reports.flatMap(({ report }) => report?.battle ?? []).at(-1)!;
-          const before = sound.report!.battle!;
-          expect(place === standOff ? fired > before.fired : hull < before.hull, 'the minute goes on').toBe(true);
-        }
-        if (back.said.length > 1) wrongs.push(what + ': said ' + back.said.length + ' times that it cannot be read');
-        for (const { report, plan } of back.reports) {
-          const like = sound.report!;
-          const bad =
-            unsound(plan, sound.plan) ??
-            (report && (unsound(report.window, like.window) ?? unsound(report.battle, like.battle)));
-          if (!bad) continue;
-          wrongs.push(what + ': ' + bad);
-          break;
-        }
+        const later = now + 7_200_000;
+        const board = soloMarket(mended, town, undefined, later);
+        const quotes = Object.keys(board.lines!).map((id) => posted(board, id));
+        const provisions = soloOutpost(mended, post, undefined, later);
+        quotes.push(...Object.keys(provisions.lines!).map((id) => posted(provisions, id)));
+        const bad = quotes.find((q) => ![q?.buy, q?.sell].every(Number.isSafeInteger));
+        if (bad) wrongs.push(what + ': a price of ' + JSON.stringify(bad));
+        // A store may now be full, which is a plain refusal.
+        const room = (on: Board, commodity: string) =>
+          orderNow(on, { commodity, side: 'sell', units: 1, epoch: 0, commandId: 'a' })?.total !== null;
+        if (room(board, good)) sell(mended, good, later);
+        if (room(provisions, Object.keys(provisions.lines!)[0]!)) provision(mended, later);
+        readTrade(mended);
       } catch (e) {
         wrongs.push(what + ': ' + String(e));
       }
-      if (what === untouched) expect({ wrongs, taken }).toEqual({ wrongs: [], taken: 1 });
+      if (what === untouched) expect(wrongs).toEqual([]);
     }
     expect(wrongs).toEqual([]);
-    expect(taken, 'some values are only unusual').toBeGreaterThan(5);
   });
 });
 
