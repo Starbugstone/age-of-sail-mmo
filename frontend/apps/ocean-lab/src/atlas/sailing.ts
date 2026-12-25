@@ -1368,6 +1368,13 @@ export async function sail(
             helm.sails = 'furled';
             sim.setRowing(false);
             notify(report.status === 'arrived' ? 'At destination' : 'Voyage stopped short. Plot a new waypoint.');
+          } else if (from === 'join' && route && voyage?.status === 'saving') {
+            // The session ended before the server had the course, and the captain may have been away since.
+            paused = true;
+            course = null;
+            helm.sails = 'furled';
+            sim.setRowing(false);
+            notify('Course paused. It did not reach the server.');
           }
           voyage =
             report && report.status !== 'cancelled'

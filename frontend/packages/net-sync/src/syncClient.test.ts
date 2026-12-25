@@ -911,16 +911,98 @@ describe('SyncClient: failures', () => {
       expect(h.transport.last).toMatchObject({ kind: 'intent', body: { epoch: 2, headingDeg: 90 } });
     });
 
-    it('sends the voyage that the ended session refused under the new epoch', async () => {
+    it('asks for the voyage that the ended session refused, then orders it under the new epoch', async () => {
       const h = new Harness(JOIN_ID);
       await h.joined();
-      h.client.setVoyage([{ x: 10, z: 20 }]);
+      h.client.setVoyage(route);
       const first = h.transport.last.body;
       await h.transport.respond(401, apiError('unauthenticated'));
       h.client.resume();
       await h.answerJoin();
-      expect(h.transport.last).toMatchObject({ kind: 'voyage', body: { epoch: 2, waypoints: [{ x: 10, z: 20 }] } });
+      expect(h.transport.last).toMatchObject({ kind: 'voyage', body: first });
+      await h.transport.respond(409, apiError('superseded'));
+      expect(h.client.state, 'the refusal is about the old epoch').toBe('live');
+      expect(h.transport.last).toMatchObject({ kind: 'voyage', body: { epoch: 2, waypoints: route } });
       expect(h.transport.last.body.commandId).not.toBe(first.commandId);
+      await h.answerVoyage(sailing());
+      expect(h.voyages.at(-1)).toEqual({ voyage: sailing(), source: 'command' });
+      expect(h.errors.map((error) => error.code)).toEqual(['unauthenticated']);
+    });
+
+    it.each(['the session ended', 'the lease ended'])(
+      'does not sail a voyage again whose answer was lost before %s',
+      async (why) => {
+        const h = new Harness(JOIN_ID);
+        await h.joined();
+        h.client.setVoyage(route);
+        const { body: first } = h.transport.last;
+        await h.transport.drop();
+        await h.timers.advance(pollMs);
+        expect(h.transport.last.kind).toBe('sync');
+        if (why === 'the session ended') {
+          await h.transport.respond(401, apiError('unauthenticated'));
+          await h.timers.advance(pollMs);
+          h.client.resume();
+        } else {
+          await h.transport.respond(409, apiError('lease_expired'));
+          await h.timers.advance(pollMs);
+        }
+        // The server has the voyage: she passed the first stop meanwhile.
+        const past = sailing({ currentIndex: 1, distanceSailedM: 640.5 });
+        await h.answerJoin(pollMs, past);
+        expect(h.transport.last).toMatchObject({ kind: 'voyage', body: first });
+        const { leaseUntilMs } = h.client;
+        // The answer it stored for that command, from before the re-join.
+        await h.transport.respond(200, {
+          serverTimeMs: T0,
+          leaseUntilMs: T0 + 35000,
+          plan: h.plan(7, 1),
+          voyage: sailing(),
+        });
+        // The first entry is the report of the first join.
+        expect(h.voyages.slice(1)).toEqual([{ voyage: past, source: 'join' }]);
+        expect(h.client.voyage).toEqual(past);
+        expect(h.client.leaseUntilMs).toBe(leaseUntilMs);
+        expect(h.plans.at(-1)!.epoch).toBe(2);
+        expect(Math.abs(h.client.serverNow() - h.serverTimeMs)).toBeLessThan(1000);
+        await h.timers.advance(pollMs);
+        await h.answerSync({ voyage: past });
+        await h.timers.advance(pollMs);
+        expect(h.transport.kinds.filter((kind) => kind === 'voyage')).toHaveLength(2);
+      },
+    );
+
+    it.each([
+      ['a course', (h: Harness) => h.client.setVoyage([{ x: 10, z: 20 }])],
+      ['a helm order', (h: Harness) => h.client.steer(east)],
+    ])('after the lease, %s from before does not end the voyage that the server sailed', async (_, order) => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.setVoyage(route);
+      await h.answerVoyage(sailing());
+      order(h);
+      await h.transport.respond(401, apiError('unauthenticated'));
+      await h.timers.advance(3_600_000);
+      h.client.resume();
+      const past = sailing({ currentIndex: 1, distanceSailedM: 9000 });
+      await h.answerJoin(pollMs, past);
+      expect(h.voyages.at(-1)).toEqual({ voyage: past, source: 'join' });
+      const sent = h.transport.calls.length;
+      await h.timers.advance(pollMs);
+      await h.answerSync({ voyage: past });
+      expect(h.transport.kinds.slice(sent)).toEqual(['sync']);
+    });
+
+    it('stops for another tab that took the helm while the old command was asked for', async () => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.setVoyage(route);
+      await h.transport.respond(401, apiError('unauthenticated'));
+      h.client.resume();
+      await h.answerJoin();
+      await h.transport.respond(409, apiError('superseded'));
+      await h.transport.respond(409, apiError('superseded'));
+      expect(h.client.state).toBe('superseded');
     });
 
     it('leaves the ship to another tab that has the helm by now', async () => {

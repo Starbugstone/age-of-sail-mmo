@@ -3,7 +3,7 @@ import { apiRequest } from '../apiRequest';
 import { distance } from './geography';
 import type { Board } from './markets';
 import { readLook, type CaptainLook } from '../port/appearance';
-import { watched } from './marketRequest';
+import { captainLost, watched } from './marketRequest';
 import { passNews } from './captainLog/serverLog';
 import type { SoloStore } from './soloStore';
 import type { Reading } from './sailing';
@@ -42,23 +42,28 @@ type Reply = {
   port?: string;
 };
 /** The harbour's words, and its code for a caller that acts on the reason. */
-class HarbourRefusal extends Error {
+export class HarbourRefusal extends Error {
   constructor(
     message: string,
+    readonly status: number,
     readonly code?: string,
   ) {
     super(message);
   }
 }
 async function call(path: string, method: 'GET' | 'POST' | 'PUT', data?: unknown) {
-  const { ok, body } = await apiRequest(path, { method, body: data, timeoutMs: 20_000 }).catch((error: unknown) => {
-    if (error instanceof DOMException && error.name === 'TimeoutError')
-      throw Error('No response from the harbour. Try again.');
-    throw error;
-  });
+  const { status, ok, body } = await apiRequest(path, { method, body: data, timeoutMs: 20_000 }).catch(
+    (error: unknown) => {
+      if (error instanceof DOMException && error.name === 'TimeoutError')
+        throw Error('No response from the harbour. Try again.');
+      throw error;
+    },
+  );
   const reply = (body ?? {}) as Reply;
-  if (!ok || !body)
-    throw new HarbourRefusal(reply.error?.message ?? 'Service unavailable. Try again.', reply.error?.code);
+  if (!ok || !body) {
+    const { code, message = 'Service unavailable. Try again.' } = reply.error ?? {};
+    throw new HarbourRefusal(code === 'captain_unknown' ? captainLost : message, status, code);
+  }
   passNews(reply);
   return reply;
 }

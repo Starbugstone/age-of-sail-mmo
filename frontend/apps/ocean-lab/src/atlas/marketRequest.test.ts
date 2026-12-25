@@ -19,6 +19,7 @@ import { useKraken } from './onlineKraken/useKraken';
 import { requestOutpost } from './outpostStores';
 import type { Reading } from './sailing';
 import { memoryStore } from './soloStore';
+import { useToll } from './useToll';
 import { useStories } from './story/useStories';
 import type { Contact } from './traffic';
 import { useFactionSignals, useFactionStanding } from './useFactionSignals';
@@ -82,7 +83,7 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
   });
 
   /** The callers that work without a component: the player gives the same order each time. */
-  const callers: Record<string, () => { order: () => Promise<unknown>; told: () => string }> = {
+  const callers: Record<string, () => { order: () => Promise<unknown>; told: () => string; rejoin?: () => void }> = {
     duel() {
       const duel = useDuel(() => {});
       duel.plan({ epoch: 4, rev: 1, actorId: 29 } as MovementPlan);
@@ -108,7 +109,7 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
         ),
       );
       signals.review.value = signals.offers.value[0]!.action;
-      return { order: signals.send, told: () => signals.notice.value };
+      return { order: signals.send, told: () => signals.notice.value, rejoin: () => void (ship.epoch = 5) };
     },
     company() {
       const ship = shallowRef({ ready: true, epoch: 4 } as Reading);
@@ -124,14 +125,16 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
         }),
       );
       const hire = { action: 'hire', officer: 'supercargo', fork: 0, total: 2500 } as const;
-      return { order: () => company.order(hire), told: () => company.failure.value };
+      const rejoin = () => void (ship.value = { ...ship.value, epoch: 5 });
+      return { order: () => company.order(hire), told: () => company.failure.value, rejoin };
     },
     story() {
+      const ship = shallowRef({ epoch: 4 } as Reading);
       const stories = inScope(() =>
         useStories({
           online: true,
           store: memoryStore(),
-          ship: shallowRef({ epoch: 4 } as Reading),
+          ship,
           docked: shallowRef(),
           busy: () => false,
           water: () => true,
@@ -142,7 +145,13 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
       );
       let told = '';
       const order = () => stories.choose('swimmer', 'haul').catch((e: Error) => (told = e.message));
-      return { order, told: () => told };
+      return { order, told: () => told, rejoin: () => void (ship.value = { ...ship.value, epoch: 5 }) };
+    },
+    toll() {
+      const toll = useToll();
+      toll.sync({ status: 'open', targetId: -1, name: 'Gull', issuedMs: 1, deadlineMs: 9, amountMinor: 5 });
+      let epoch = 4;
+      return { order: () => toll.answer('pay', epoch), told: () => toll.failure.value, rejoin: () => void (epoch = 5) };
     },
   };
   it.each(Object.keys(callers))('%s: the same order goes out after the captain is back', async (name) => {
@@ -150,11 +159,13 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
       throw new TypeError('offline');
     };
     post.mockImplementationOnce(lost).mockReturnValueOnce(refused(status, code)).mockImplementation(lost);
-    const { order, told } = callers[name]!();
+    const { order, told, rejoin } = callers[name]!();
     await order();
     await order();
     expect(told()).toContain(status === 401 ? 'Sign in again' : 'Reload the game');
     expect(post, 'nothing is sent without the player').toHaveBeenCalledTimes(2);
+    // The ship is back under a new lease. The server knows the order by its number and its old epoch together.
+    rejoin?.();
     await order();
     const [first, ...repeats] = post.mock.calls.map(([body]) => body);
     expect(first!.commandId).toBeTypeOf('string');

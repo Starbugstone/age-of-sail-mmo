@@ -32,7 +32,9 @@ import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
 import { appearance, dock, dockingAdvice } from './harbour';
+import { helm } from './marketRequest';
 import { bankDoor } from './bankDoor';
+import { renewBerth } from './berth';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
@@ -648,6 +650,7 @@ function undock() {
   const bill = docked.value && reckoning(docked.value.name, purseOnArrival, purse.minor.value);
   if (bill) banner.value?.announce(bill);
   docked.value = undefined;
+  helm.moored = undefined;
   // Whoever waited on the quay stays there.
   story.value = undefined;
   provisions.value = false;
@@ -764,24 +767,19 @@ function castOff() {
   undock();
   dockError.value = 'Mooring ended. Check your position and dock again.';
 }
-/**
- * The ship came back under a new lease, after a lost connection or a new sign-in, and still lies at her
- * berth. The town and its windows stay open, with any order that waits for its answer.
- */
-async function renewBerth(place: Town | Outpost, epoch: number) {
-  try {
-    await dock(place.id, epoch);
-  } catch {
-    if (docked.value === place && ship.value?.epoch === epoch) castOff();
-  }
+/** The town and its windows stay open, with any order that waits for its answer. */
+async function keepBerth(place: Town | Outpost, epoch: number) {
+  const lies = () => docked.value === place && ship.value?.epoch === epoch;
+  if (!(await renewBerth(() => dock(place.id, epoch), lies)) && lies()) castOff();
 }
 watch(ship, (now, old) => {
+  helm.epoch = now?.epoch;
   if (!docked.value || !now) return;
   const adrift = outpost.value
     ? outpostRange(outpost.value, now.pos) >= outpostRangeM
     : now.range >= 475 || now.nearby.town.id !== docked.value.id;
   if (adrift || now.speed >= 1 || now.sails !== 'furled' || now.rowing) castOff();
-  else if (now.epoch && now.epoch !== old?.epoch) void renewBerth(docked.value, now.epoch);
+  else if (now.epoch && now.epoch !== old?.epoch) void keepBerth(docked.value, now.epoch);
 });
 const atlas = ref<{ back(): boolean }>();
 const lateChart = useLateChart(loadAtlas, () => {
@@ -1083,6 +1081,7 @@ onBeforeUnmount(() => {
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
       @shown="townShown?.()"
       @bank="openBank"
+      @choose="passBank"
       @board="leaveShore()"
       @chart="leaveShore"
       @cargo="cargo"

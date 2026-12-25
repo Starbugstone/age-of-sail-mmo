@@ -26,7 +26,7 @@ function watchSession(session: Session, page: Window): void {
     if (page.document.visibilityState === 'visible') check();
   });
   page.setInterval(check, SESSION_POLL_MS);
-  page.addEventListener(SESSION_ENDED, () => session.markExpired());
+  page.addEventListener(SESSION_ENDED, () => void session.doubtSession());
 }
 
 /**

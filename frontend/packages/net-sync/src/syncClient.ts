@@ -95,6 +95,9 @@ export interface SyncClientOptions {
  */
 export const GUEST_VOYAGE_ENDED: readonly string[] = ['guest_play_closed', 'guest_removed', 'guest_signed_in'];
 
+/** The epoch of a request no longer holds the helm. The server looks for an earlier voyage command first. */
+const LOST_HELM: readonly string[] = ['superseded', 'lease_expired', 'not_joined'];
+
 export type SyncState =
   'idle' | 'joining' | 'catching_up' | 'live' | 'reconnecting' | 'superseded' | 'signed_out' | 'stopped';
 
@@ -141,11 +144,13 @@ interface Request {
 }
 
 /**
- * A voyage set or cancel. Its commandId is reused for every retry within one epoch, so the
- * server applies it once; a re-join gives it a new one, as the server binds ids to the epoch.
+ * A voyage set or cancel. Every retry sends the same commandId and epoch, also after a re-join: the
+ * server looks for the command before it checks the epoch, so one whose answer was lost is not sailed
+ * twice. Only a server that says it does not have it gets it as a new command (`renewVoyage`).
  */
 interface VoyageCommand {
   commandId: string;
+  /** The epoch it was first sent under. */
   epoch: number | null;
   order: { waypoints: VoyageWaypoint[]; sails: VoyageSails } | 'cancel';
 }
@@ -442,11 +447,17 @@ export class SyncClient {
   /**
    * The same account signed in again. A client that stopped as `signed_out` takes its ship back as
    * after a lost lease: it names the epoch it held, so another tab that has the helm by now keeps it,
-   * and the orders the server never took are sent under the epoch it gets.
+   * and the orders the server never took are sent under the epoch it gets. Once the lease has ended the
+   * server has sailed her alone, so an order from before no longer replaces a voyage: the join reports
+   * where she is, and the captain orders again.
    */
   resume(): void {
     this.signIns += 1;
     if (this.currentState !== 'signed_out') return;
+    if (this.leaseUntil !== null && this.serverNow() >= this.leaseUntil) {
+      this.pendingVoyage = null;
+      if (this.voyageReport?.status === 'sailing') this.pendingOrder = null;
+    }
     this.failures = 0;
     this.retryAtMs = Number.NEGATIVE_INFINITY;
     this.setState(this.currentEpoch === null ? 'joining' : 'reconnecting');
@@ -596,17 +607,26 @@ export class SyncClient {
     this.send('intent', { epoch, seq: intent.seq, ...intent.order }, intent);
   }
 
-  private sendVoyage(epoch: number, command: VoyageCommand): void {
-    if (command.epoch !== epoch) {
-      // The server binds a commandId to its epoch: a command carried over a re-join is new.
-      if (command.epoch !== null) command.commandId = this.commandId();
-      command.epoch = epoch;
-    }
+  private sendVoyage(current: number, command: VoyageCommand): void {
+    const epoch = (command.epoch ??= current);
+    const { commandId, order } = command;
     const body: VoyageRequest =
-      command.order === 'cancel'
-        ? { epoch, commandId: command.commandId, cancel: true }
-        : { epoch, commandId: command.commandId, waypoints: command.order.waypoints, sails: command.order.sails };
+      order === 'cancel'
+        ? { epoch, commandId, cancel: true }
+        : { epoch, commandId, waypoints: order.waypoints, sails: order.sails };
     this.send('voyage', body, null, command);
+  }
+
+  /** The server does not have this command: order it anew under the epoch of the next send. */
+  private renewVoyage(command: VoyageCommand | null): void {
+    if (command === null || command !== this.pendingVoyage) return;
+    command.commandId = this.commandId();
+    command.epoch = null;
+  }
+
+  /** A voyage command sent again after a re-join, under the epoch it had before. */
+  private isOldCommand(request: Request): boolean {
+    return request.voyage !== null && request.voyage.epoch !== this.currentEpoch;
   }
 
   private send(
@@ -728,9 +748,14 @@ export class SyncClient {
     const error = this.describe(request.kind, response);
     if (status === 401 && request.signIns === this.signIns) {
       this.awaitSignIn(request, error);
+    } else if (status === 409 && LOST_HELM.includes(error.code) && this.isOldCommand(request)) {
+      // It never arrived, and the epoch it names has ended since.
+      this.markReachable();
+      this.renewVoyage(request.voyage);
     } else if (status === 409 && error.code === 'superseded') {
       this.stop('superseded', error);
-    } else if (status === 409 && (error.code === 'lease_expired' || error.code === 'not_joined')) {
+    } else if (status === 409 && LOST_HELM.includes(error.code)) {
+      this.renewVoyage(request.voyage);
       this.rejoin(request, error);
     } else if (status === 401) {
       // Sent before the player signed in again.
@@ -784,6 +809,13 @@ export class SyncClient {
       this.onIntentAnswer(request, answer);
     } else if (request.kind === 'voyage') {
       const answer = parseVoyageResponse(body);
+      if (this.isOldCommand(request)) {
+        // The answer from before the re-join. What became of the voyage since is in the join and the polls.
+        if (this.pendingVoyage === request.voyage) this.pendingVoyage = null;
+        this.markReachable();
+        if (this.pendingVoyage === null) this.voyageListeners.emit(this.voyageReport, 'join');
+        return;
+      }
       this.feedClock(request, answer.serverTimeMs);
       this.onVoyageAnswer(request, answer);
     } else {

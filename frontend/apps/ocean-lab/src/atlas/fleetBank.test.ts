@@ -146,5 +146,6 @@ it.each(['movement/dock/gn-1', 'bank/deposit', 'bank'])(
     answer = ({ path }) => (path === asked ? refused('captain_unknown') : undefined);
     await bank.transfer({ epoch: 4, berth: 'gn-1' }, { side: 'deposit', amountMinor: 100 });
     expect(bank.statement.value).toBeUndefined();
+    expect(bank.notice.value).toContain('Reload the game.');
   },
 );

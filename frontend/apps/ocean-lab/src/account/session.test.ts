@@ -13,6 +13,8 @@ const ada: Account = {
 };
 const bea: Account = { ...ada, id: 8, email: 'bea@example.test', displayName: 'Bea Conti' };
 
+/** Lets the answers of the fake API arrive. */
+const settled = () => new Promise((done) => setTimeout(done));
 const ok = <T>(value: T): ApiResult<T> => ({ ok: true, value });
 /** A session answer: the user (or none) and the admin's guest-play switch. */
 const as = (user: Account | null, guestPlay = false): ApiResult<SessionAnswer> => ok({ user, guestPlay });
@@ -131,7 +133,7 @@ describe('a server that answers the session but not the captain list', () => {
     expect(scheduled.map((s) => s.ms)).toEqual([2000, 4000]);
   });
   it('forgets the captain whose session ended meanwhile, so a guest voyage is not asked to sign in', async () => {
-    const answers = [as(ada), as(null, true)];
+    const answers = [as(ada), as(null, true), as(null, true)];
     const { session, expire, scheduled } = setup({ session: vi.fn(async () => answers.shift() ?? down) });
     await session.boot();
     // The captain list is refused with 401, then the harbour closes.
@@ -185,12 +187,12 @@ describe('guest play', () => {
     const guest = setup({ session: vi.fn(async () => as(null, true)) });
     await guest.session.boot();
     guest.session.sailAsGuest();
-    guest.session.markExpired();
+    await guest.session.doubtSession();
     expect(guest.session.state.expired).toBe(false);
 
-    const captain = setup({ session: vi.fn(async () => as(ada)) });
+    const captain = setup({ session: vi.fn(async () => as(null)).mockResolvedValueOnce(as(ada)) });
     await captain.session.boot();
-    captain.session.markExpired();
+    await captain.session.doubtSession();
     expect(captain.session.state.expired).toBe(true);
   });
 
@@ -291,10 +293,14 @@ describe('in game', () => {
     expect(restart).not.toHaveBeenCalled();
   });
 
+  /** Signed in once; every later look finds nobody signed in. */
+  const once = () => vi.fn(async () => as(null)).mockResolvedValueOnce(as(ada));
+
   it('asks to sign in again over the scene when the session expires, keeping the game', async () => {
-    const { session, expire, restart, signedInAgain } = await signedIn();
+    const { session, expire, restart, signedInAgain } = await signedIn({ session: once() });
     expect(signedInAgain).not.toHaveBeenCalled();
     expire();
+    await settled();
     expect(session.state.expired).toBe(true);
     expect(session.state.phase).toBe('signed-in');
     await session.signIn({ email: ada.email, password: 'secret' });
@@ -304,10 +310,65 @@ describe('in game', () => {
   });
 
   it('restarts when another captain signs in after expiry', async () => {
-    const { session, expire, restart, signedInAgain } = await signedIn({ login: vi.fn(async () => ok(bea)) });
+    const { session, expire, restart, signedInAgain } = await signedIn({
+      session: once(),
+      login: vi.fn(async () => ok(bea)),
+    });
     expire();
+    await settled();
     await session.signIn({ email: bea.email, password: 'secret' });
     expect(restart).toHaveBeenCalledTimes(1);
+    expect(signedInAgain).not.toHaveBeenCalled();
+  });
+
+  it('goes on when a 401 is about a session that a sign-in here or in another tab replaced', async () => {
+    const { session, api, expire, signedInAgain } = await signedIn();
+    expire();
+    expire();
+    await settled();
+    expect(session.state.expired).toBe(false);
+    expect(api.session, 'asked once for both').toHaveBeenCalledTimes(2);
+    expect(signedInAgain, 'the ship takes her helm back').toHaveBeenCalledOnce();
+  });
+
+  it('asks to sign in when the server cannot say, or keeps refusing a session that it knows', async () => {
+    const silent = await signedIn({
+      session: vi.fn(async () => down as ApiResult<SessionAnswer>).mockResolvedValueOnce(as(ada)),
+    });
+    silent.expire();
+    await settled();
+    expect(silent.session.state.expired).toBe(true);
+
+    const { session, expire, signedInAgain } = await signedIn();
+    for (let refusal = 0; refusal < 4; refusal++) {
+      expire();
+      await settled();
+    }
+    expect(signedInAgain).toHaveBeenCalledTimes(3);
+    expect(session.state.expired).toBe(true);
+  });
+
+  it('closes the dialog when the captain signed in again in another tab', async () => {
+    let user: Account | null = ada;
+    const { session, expire, signedInAgain } = await signedIn({ session: vi.fn(async () => as(user)) });
+    user = null;
+    expire();
+    await settled();
+    await session.checkSession();
+    expect(session.state.expired).toBe(true);
+    user = ada;
+    await session.checkSession();
+    expect(session.state.expired).toBe(false);
+    expect(signedInAgain).toHaveBeenCalledOnce();
+  });
+
+  it('starts anew when a 401 comes from the sign-in of another account in another tab', async () => {
+    const { expire, restart, signedInAgain } = await signedIn({
+      session: vi.fn(async () => as(bea)).mockResolvedValueOnce(as(ada)),
+    });
+    expire();
+    await settled();
+    expect(restart).toHaveBeenCalledOnce();
     expect(signedInAgain).not.toHaveBeenCalled();
   });
 

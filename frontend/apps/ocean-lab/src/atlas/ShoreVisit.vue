@@ -63,6 +63,8 @@ const emit = defineEmits<{
   board: [];
   shown: [];
   bank: [];
+  /** A stall or the ship was clicked in the picture of the town. */
+  choose: [];
   /** Leave for the helm with the chart open on this port. */
   chart: [Town];
   cargo: [number];
@@ -214,6 +216,7 @@ async function save() {
       @return-aboard="emit('board')"
       @move="move"
       @service="service"
+      @choose="emit('choose')"
       @customise="draft = { ...look }"
       @cancel-edit="closeEditor"
     >
