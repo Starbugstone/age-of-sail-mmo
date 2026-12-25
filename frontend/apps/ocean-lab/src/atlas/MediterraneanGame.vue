@@ -106,16 +106,33 @@ import { useHeight } from './useHeight';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
 import { idle, loadLater, twice } from './later';
+import { lateWindow } from './lateWindow';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
 const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
 const WorkCall = defineAsyncComponent(() => twice(() => import('./calling/WorkCall.vue')));
-const LogMoment = defineAsyncComponent(() => twice(() => import('./captainLog/LogMoment.vue')));
+// The log keeps what a slip that cannot be shown would have told, and other news waits for the slips.
+const LogMoment = lateWindow(
+  () => import('./captainLog/LogMoment.vue'),
+  () => (logNews.value = []),
+);
 const CrisisWindow = defineAsyncComponent(() => twice(() => import('./crisis/CrisisWindow.vue')));
-const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
-const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
+const StoryScene = lateWindow(
+  () => import('./story/StoryScene.vue'),
+  () => {
+    story.value = undefined;
+    lateChart.failed('story');
+  },
+);
+const CaptainLog = lateWindow(
+  () => import('./captainLog/CaptainLog.vue'),
+  () => {
+    logOpen.value = false;
+    lateChart.failed('log');
+  },
+);
 import {
   NAMEPLATE_FILTERS,
   NAMEPLATE_FILTER_LABELS,

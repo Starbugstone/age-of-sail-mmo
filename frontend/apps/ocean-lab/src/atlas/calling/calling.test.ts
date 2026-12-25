@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { effectScope, shallowRef, type EffectScope } from 'vue';
+import { effectScope, nextTick, shallowRef, type EffectScope } from 'vue';
 import sea from '@shared/data/captain/callings/seaways.json';
 import { emptyLog } from '../captainLog/logRules';
 import { goalPursuit, workPursuit } from '../captainLog/pursuit';
@@ -15,7 +15,7 @@ import { readSoloCompany } from '../company/soloCompany';
 import { soloCallingKey, traitById } from '../company/traits';
 import { read } from '../marketRequest';
 import { fetchTransport } from '../../multiplayer/transport';
-import { journalKey, memoryStore } from '../soloStore';
+import { journalKey, memoryStore, type SoloStore } from '../soloStore';
 import { quayPoint } from '../tradeDesk';
 import { keepCalling, noteBusiness, readSoloCalling } from './soloCalling';
 import { offersAt } from './boards';
@@ -227,7 +227,11 @@ describe('the page', () => {
     scope.stop();
     vi.unstubAllGlobals();
   });
-  function open(online: boolean, store = memoryStore()) {
+  const patrons =
+    (store: SoloStore) =>
+    (patron: string): number =>
+      readSoloLog(store).entries.has('patron:' + patron) ? 0 : 5;
+  function open(online: boolean, store = memoryStore(), firstWork = patrons(store)) {
     const told: Moment[] = [];
     const ship = shallowRef<Reading | undefined>(reading());
     const docked = shallowRef<typeof venice | undefined>(venice);
@@ -236,7 +240,7 @@ describe('the page', () => {
       useCallings({
         ...{ online, live, store, settings: store, ship, docked },
         tell: (news) => told.push(...news),
-        firstWork: (patron) => (readSoloLog(store).entries.has('patron:' + patron) ? 0 : 5),
+        firstWork,
       }),
     )!;
     return { ...page, told, ship, docked, live, store };
@@ -356,6 +360,42 @@ describe('the page', () => {
     expect(await page.order({ action: 'finish', offer: second!.key, end: 1 })).toBe(false);
     expect(page.task.value.now?.key).toBe(second!.key);
     expect(await page.order({ action: 'drop', offer: second!.key })).toBe(true);
+  });
+
+  it.each<[CallingOrder['action'], (offer: Offer) => CallingOrder, Partial<Record<'record' | 'task', number>>]>([
+    ['drop', (offer) => ({ action: 'drop', offer: offer.key }), { task: 4 }],
+    ['carry', () => ({ action: 'carry', traits: ['tight-stowage'] }), { record: 2 }],
+  ])('solo, a %s undoes nothing that another tab saved while its rules were loading', async (_, order, revs) => {
+    const page = open(false);
+    const offer = board()[0]!;
+    const record = { ...emptyRecord, rev: 1, xp: { trader: 24 } };
+    keepCalling(page.store, { record, task: { rev: 1, now: task(offer) } });
+    const ordered = page.order(order(offer));
+    // Given up there, taken again and sailed on: the same paper.
+    const theirs = JSON.stringify({
+      record: { ...record, rev: revs.record ?? 1 },
+      task: { rev: revs.task ?? 1, now: task(offer, { leg: 1 }) },
+    });
+    page.store.setItem(soloCallingKey, theirs);
+    expect(await ordered).toBe(false);
+    expect(page.failure.value).toBe('The commission in hand has changed. Look again.');
+    expect(page.store.getItem(soloCallingKey)).toBe(theirs);
+  });
+
+  it('forgets why an order was refused in another port, and when the page opens again', async () => {
+    const page = open(false);
+    for (const leave of [
+      async () => void (page.docked.value = towns.find((t) => t.rank === 1 && t !== venice)!),
+      () => page.look(),
+    ]) {
+      expect(await page.order({ action: 'drop', offer: 'a' })).toBe(false);
+      expect(page.failure.value).toBe('No commission in hand.');
+      await page.fetchCallings();
+      expect(page.failure.value, 'a read is no other look').toBe('No commission in hand.');
+      await leave();
+      await nextTick();
+      expect(page.failure.value).toBe('');
+    }
   });
 
   it('solo, lets no trait be put aside where the captain has done business', async () => {
@@ -605,6 +645,45 @@ describe('the page', () => {
     const [lost, next] = requests.filter((r) => r.body).map((r) => r.body!.commandId);
     expect(next).toBeDefined();
     expect(next).not.toBe(lost);
+  });
+
+  it('online, gives the same traits asked for after another change another number', async () => {
+    const record = { ...emptyRecord, rev: 1, xp: { trader: 24 } };
+    answer = () => ({ calling: { record, task: noTask, board: [] } });
+    const page = open(true);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    answer = () => new TypeError('offline');
+    const carry = { action: 'carry', traits: ['tight-stowage'] } as const;
+    await page.order(carry);
+    await page.order(carry);
+    // It was carried all the same, and another tab put it aside.
+    passNews({ calling: { record: { ...record, rev: 3 } } });
+    await page.order(carry);
+    const [lost, again, next] = requests.filter((r) => r.body).map((r) => r.body!.commandId);
+    expect(again).toBe(lost);
+    expect(next).not.toBe(lost);
+  });
+
+  it.each<[string, number, unknown[], number[]]>([
+    ['keeps it when the answer was lost and the log has it by then', 5, [new TypeError('offline')], [5, 0]],
+    ['works it out again after a refusal', 0, [{ code: 'calling_refused', message: 'Not here.' }], [5, 0]],
+    ['asks a log that loads after the order', 5, [], [0, 5]],
+  ])('online, the renown of a first commission: %s', async (_, renown, before, promised) => {
+    const offer = board()[0]!;
+    const hand = task(offer, { leg: legsOf(offer).length, end: 0 });
+    const own = { record: emptyRecord, task: { rev: 1, now: hand } };
+    answer = () => ({ calling: { ...own, board: [] } });
+    const page = open(true, memoryStore(), () => (promised.length > 1 ? promised.shift()! : promised[0]!));
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    const paid = { record: { ...emptyRecord, rev: 1, xp: { trader: 1 } }, task: { rev: 2, now: null } };
+    const replies = [...before, { receipt: {}, calling: paid }];
+    answer = (body) => (body ? replies.shift() : { calling: { ...own, board: [] } });
+    const finish = { action: 'finish', offer: offer.key, end: 0 } as const;
+    for (const _ of before) expect(await page.order(finish)).toBe(false);
+    expect(await page.order(finish)).toBe(true);
+    await vi.waitFor(() => expect(page.told).toContainEqual(expect.objectContaining({ kind: 'paid', renown })));
   });
 
   it('online, sends a lost order again under the same number, and shows the truth after a refusal', async () => {

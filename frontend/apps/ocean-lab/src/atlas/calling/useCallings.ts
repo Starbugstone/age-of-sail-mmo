@@ -75,7 +75,7 @@ export function useCallings(o: {
   };
   hold(own.task);
   const loaded = ref(!o.online);
-  /** Why the last order was not done. It stays until the next one, or until what it was about has changed. */
+  /** Why the last order was not done, until the next one, another port or another look at the page. */
   const refusal = ref('');
   const unread = ref('');
   const sending = ref(false);
@@ -95,6 +95,8 @@ export function useCallings(o: {
 
   const port = computed(() => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value : undefined));
   const now = () => o.ship.value?.utcMs ?? Date.now();
+  const forget = () => (refusal.value = '');
+  watch(() => port.value?.id, forget);
 
   function follow(next: CallingNews) {
     const last = { record: record.value, task: task.value };
@@ -103,9 +105,11 @@ export function useCallings(o: {
     if (next.task && next.task.rev > last.task.rev) hold(next.task);
     const now = { record: record.value, task: task.value };
     if (now.record === last.record && now.task === last.task) return;
-    refusal.value = '';
+    forget();
     if (!loaded.value) return;
-    const renown = bonus.offer === last.task.now?.key ? bonus.renown : 0;
+    const hand = last.task.now;
+    // The log may have loaded only after the order was given.
+    const renown = hand && bonus.offer === hand.key ? bonus.renown || firstWork(hand) : 0;
     // The words of the slip come after the helm. The deed itself is saved already.
     twice(() => import('./callingMoments')).then(
       ({ callingMoments }) => o.tell(callingMoments(last, now, renown)),
@@ -150,16 +154,21 @@ export function useCallings(o: {
   /** Answers whether it was done. */
   async function order(request: CallingOrder): Promise<boolean> {
     if (sending.value) return false;
-    refusal.value = '';
+    forget();
     sending.value = true;
-    const { now: hand, rev } = task.value;
-    if (request.action === 'finish' && hand && bonus.offer !== hand.key)
+    const { now: hand } = task.value;
+    /** What the order is about: the traits, or the commission. */
+    const revOf = (at: { record: CallingRecord; task: TaskState }) =>
+      (request.action === 'carry' ? at.record : at.task).rev;
+    const rev = revOf({ record: record.value, task: task.value });
+    // The same order after a lost answer is the same command: it is carried out once. After any change of
+    // what it is about it is a new one: the same paper may have been taken again.
+    const key = JSON.stringify([request, rev]);
+    // The log may have the patron from the order that lost its answer.
+    if (request.action === 'finish' && hand && !(retry?.key === key && bonus.renown))
       bonus = { offer: hand.key, renown: firstWork(hand) };
     try {
       if (o.online) {
-        // The same order after a lost answer is the same command: it is carried out once. After any change
-        // of the commission it is a new one: the same paper may have been taken again.
-        const key = JSON.stringify([request, rev]);
         if (retry?.key !== key) retry = { key, id: newCommandId() };
         const epoch = o.ship.value?.epoch;
         if (!epoch) throw Error('Waiting for the shared sea.');
@@ -168,6 +177,8 @@ export function useCallings(o: {
         const { soloCallingOrder } = await twice(() => import('./soloOrders')).catch(() => {
           throw Error('That could not be loaded. Check your connection and try again.');
         });
+        // Another tab may have moved it on while that loaded.
+        if (revOf(readSoloCalling(o.store)) !== rev) throw Error('The commission in hand has changed. Look again.');
         const papers = board.value?.port === port.value?.id ? board.value?.offers : undefined;
         soloCallingOrder(o.store, port.value?.id, papers ?? [], request, () => soloTill(o.store), now());
       }
@@ -252,6 +263,11 @@ export function useCallings(o: {
     failure: computed(() => refusal.value || unread.value),
     sending,
     fetchCallings,
+    /** The page opens: an old reason may no longer be true. */
+    look() {
+      forget();
+      return fetchCallings();
+    },
     order,
     firstWork,
     traits: computed(() => record.value.traits),

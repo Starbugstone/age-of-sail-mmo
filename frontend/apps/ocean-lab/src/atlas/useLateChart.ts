@@ -1,7 +1,6 @@
 import { ref } from 'vue';
 import { inTime } from './useVeil';
 
-const failed = 'The chart did not load. Check the connection and open it again.';
 const READ_MS = 10_000;
 
 /**
@@ -12,6 +11,14 @@ export function useLateChart(load: () => Promise<unknown>, open: () => void, lim
   const notice = ref('');
   let here = false,
     asking = false;
+  /** Says for a while that a part did not load: the chart, or a window that borrows its note. */
+  function failed(part: string) {
+    const text = `The ${part} did not load. Check the connection and open it again.`;
+    notice.value = text;
+    setTimeout(() => {
+      if (notice.value === text) notice.value = '';
+    }, READ_MS);
+  }
   /** Whether the chart can open now. If not, it is fetched, and opens when it comes. */
   function ready() {
     if (here || asking) return here;
@@ -24,15 +31,10 @@ export function useLateChart(load: () => Promise<unknown>, open: () => void, lim
           notice.value = '';
           open();
         },
-        () => {
-          notice.value = failed;
-          setTimeout(() => {
-            if (!asking) notice.value = '';
-          }, READ_MS);
-        },
+        () => failed('chart'),
       )
       .finally(() => (asking = false));
     return false;
   }
-  return { notice, ready };
+  return { notice, ready, failed };
 }

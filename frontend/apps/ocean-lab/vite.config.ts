@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gzipSync } from 'node:zlib';
 import vue from '@vitejs/plugin-vue';
-import { defineConfig, type Plugin, type ProxyOptions } from 'vite';
+import { defineConfig, normalizePath, type Plugin, type ProxyOptions } from 'vite';
 
 // Vite copies public/ unchanged. Fingerprint the models and their external atlases at startup.
 const assets = new URL('./public/assets/', import.meta.url);
@@ -148,7 +148,7 @@ const laterTexts: Record<string, { file: string; rows: string; field: string; un
   },
   'virtual:goal-stories': { file: 'captain/log.json', rows: 'goals', field: 'story' },
 };
-const sharedData = fileURLToPath(new URL('../../../shared/data/', import.meta.url));
+const sharedData = normalizePath(fileURLToPath(new URL('../../../shared/data/', import.meta.url)));
 type Row = { id: string } & Record<string, unknown>;
 /** Takes those texts out of the shared data, with the notes and sources that are for whoever edits it. */
 const lightData: Plugin = {
@@ -158,6 +158,7 @@ const lightData: Plugin = {
   load(id) {
     const text = laterTexts[id.slice(1)];
     if (!text) return;
+    this.addWatchFile(sharedData + text.file);
     const rows = (JSON.parse(readFileSync(sharedData + text.file, 'utf8')) as Record<string, Row[]>)[text.rows]!;
     return `export default ${JSON.stringify(Object.fromEntries(rows.map((row) => [row.id, row[text.field]])))};`;
   },

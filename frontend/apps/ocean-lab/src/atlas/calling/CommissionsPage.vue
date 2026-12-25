@@ -153,6 +153,10 @@ function after(id: string, pair: readonly { id: string }[]) {
 
 /** The paper that may be given up. Another tab may put the next one in its place before the captain answers. */
 const leaving = ref<string>();
+watch(
+  () => hand.value?.key,
+  () => (leaving.value = undefined),
+);
 const alert = useTemplateRef<HTMLElement>('alert');
 const top = useTemplateRef<HTMLElement>('top');
 const grown = useTemplateRef<HTMLElement>('grown');
@@ -176,7 +180,7 @@ watch(
   (id) => id && props.callings.fetchCallings(),
 );
 onMounted(async () => {
-  await props.callings.fetchCallings();
+  await props.callings.look();
   await nextTick();
   if (!busy.value && choosing.value) grown.value?.scrollIntoView({ block: 'start' });
 });

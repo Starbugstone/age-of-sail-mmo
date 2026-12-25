@@ -80,6 +80,8 @@ for (const { name, use } of views)
       await expect(yes).toHaveCount(0);
       await expect(hand.getByRole('button', { name: 'Give it up' })).toBeVisible();
       await otherTab(own);
+      await expect(yes, 'the question was about the paper before').toHaveCount(0);
+      await hand.getByRole('button', { name: 'Give it up' }).click();
       await hand.getByRole('button', { name: 'Keep it' }).click();
       await page.keyboard.press('Escape');
       await expect(tracker).toContainText('Sealed letters for Marghera');
@@ -94,7 +96,18 @@ for (const { name, use } of views)
       const report = 'console.error: Failed to load resource: net::ERR_FAILED';
       await expect.poll(() => consoleErrors, { timeout: 60_000 }).toEqual([report, report]);
       expect(lost).toBe(2);
+      // The log cannot open without them. It says so and leaves the helm free, and the next press opens it.
+      consoleErrors.length = 0;
+      const note = page.getByText('The log did not load. Check the connection and open it again.');
+      const log = tracker.locator('button[aria-haspopup="dialog"]').first();
+      await log.click();
+      await expect(note).toBeVisible();
       await page.unroute(words);
+      await log.click();
+      await expect(book.getByTestId('commission')).toContainText('Sealed letters for Marghera');
+      await page.keyboard.press('Escape');
+      await expect(book).toHaveCount(0);
+      for (const error of consoleErrors) expect(error).toMatch(/ERR_FAILED|dynamically imported module/);
       consoleErrors.length = 0;
       // Then the chart: the mark stands on Marghera.
       if (name === 'phone')
