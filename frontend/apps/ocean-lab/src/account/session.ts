@@ -38,6 +38,8 @@ export interface SessionDeps {
   readonly api: GameApi;
   /** A fresh start for another captain (or none): the page reloads into the front door. */
   readonly restart: () => void;
+  /** The same account signed in again over the scene. The page goes on, so the ship can too. */
+  readonly signedInAgain: () => void;
   readonly now: () => number;
   /** Runs `task` after `ms`; returns the cancel function. */
   readonly schedule: (task: () => void, ms: number) => () => void;
@@ -162,11 +164,13 @@ export function createSession(deps: SessionDeps) {
       deps.api.login({ email: credentials.email.trim(), password: credentials.password }),
     );
     if (!user) return;
-    if (state.expired && state.user && state.user.id !== user.id) {
+    const again = state.expired;
+    if (again && state.user && state.user.id !== user.id) {
       accountChanged();
       return;
     }
     enter(user);
+    if (again) deps.signedInAgain();
   }
 
   async function register(registration: Registration): Promise<void> {

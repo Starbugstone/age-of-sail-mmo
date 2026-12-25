@@ -63,11 +63,13 @@ function fakeApi(overrides: Partial<GameApi> = {}) {
 function setup(overrides: Partial<GameApi> = {}) {
   const { api, expire } = fakeApi(overrides);
   const restart = vi.fn();
+  const signedInAgain = vi.fn();
   const scheduled: { task: () => void; ms: number; cancelled: boolean }[] = [];
   let clock = 0;
   const session = createSession({
     api,
     restart,
+    signedInAgain,
     now: () => clock,
     schedule: (task, ms) => {
       const entry = { task, ms, cancelled: false };
@@ -75,7 +77,7 @@ function setup(overrides: Partial<GameApi> = {}) {
       return () => (entry.cancelled = true);
     },
   });
-  return { session, api, restart, expire, scheduled, advance: (ms: number) => (clock += ms) };
+  return { session, api, restart, signedInAgain, expire, scheduled, advance: (ms: number) => (clock += ms) };
 }
 
 const down: ApiResult<never> = { ok: false, error: { kind: 'network' } };
@@ -197,6 +199,7 @@ describe('guest play', () => {
     const session = createSession({
       api,
       restart: vi.fn(),
+      signedInAgain: vi.fn(),
       now: () => 0,
       schedule: () => () => {},
       initialView: 'register',
@@ -289,20 +292,23 @@ describe('in game', () => {
   });
 
   it('asks to sign in again over the scene when the session expires, keeping the game', async () => {
-    const { session, expire, restart } = await signedIn();
+    const { session, expire, restart, signedInAgain } = await signedIn();
+    expect(signedInAgain).not.toHaveBeenCalled();
     expire();
     expect(session.state.expired).toBe(true);
     expect(session.state.phase).toBe('signed-in');
     await session.signIn({ email: ada.email, password: 'secret' });
     expect(session.state.expired).toBe(false);
     expect(restart).not.toHaveBeenCalled();
+    expect(signedInAgain).toHaveBeenCalledOnce();
   });
 
   it('restarts when another captain signs in after expiry', async () => {
-    const { session, expire, restart } = await signedIn({ login: vi.fn(async () => ok(bea)) });
+    const { session, expire, restart, signedInAgain } = await signedIn({ login: vi.fn(async () => ok(bea)) });
     expire();
     await session.signIn({ email: bea.email, password: 'secret' });
     expect(restart).toHaveBeenCalledTimes(1);
+    expect(signedInAgain).not.toHaveBeenCalled();
   });
 
   it('ignores 401 events before sign-in', async () => {

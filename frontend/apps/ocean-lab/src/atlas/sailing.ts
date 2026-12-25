@@ -648,6 +648,8 @@ export async function sail(
     /** Out of touch after joining: orders wait in the session until the server answers. */
     reconnecting = false,
     joined = !online,
+    /** The session had ended before the first join. */
+    barred = false,
     source = 'fallback',
     stale = false,
     forceSnap = false,
@@ -1236,6 +1238,9 @@ export async function sail(
             state === 'catching_up' ? 'catching_up' : !joined && state === 'reconnecting' ? 'retrying' : null,
           );
           if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
+          // Signed in again before the first join: the voyage starts after all.
+          else if (barred) ui.fail('');
+          barred = !joined && state === 'signed_out';
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
         onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
@@ -1338,7 +1343,8 @@ export async function sail(
         onError(error) {
           if (error.request !== 'voyage' || voyage?.status !== 'saving') return;
           if (error.status < 400 || error.status >= 500 || error.status === 429 || error.status === 408) return;
-          if (error.code === 'lease_expired' || error.code === 'not_joined') return;
+          // The command waits for the ship's new lease, or for the captain to sign in again.
+          if (error.status === 401 || error.code === 'lease_expired' || error.code === 'not_joined') return;
           // A refused replacement leaves the old voyage sailing. Give the local pilot control.
           handover();
           message = multiplayer.voyageRefusal(error);

@@ -27,6 +27,7 @@ async function setup() {
   const session = createSession({
     api: createGameApi({ pageUrl: 'https://game.test/', fetch }),
     restart: vi.fn(),
+    signedInAgain: vi.fn(),
     now: () => 0,
     schedule: () => vi.fn(),
   });

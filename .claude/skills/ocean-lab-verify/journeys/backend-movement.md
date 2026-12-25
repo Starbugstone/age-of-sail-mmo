@@ -201,7 +201,7 @@ Other single tests worth knowing: `-g 'failed join'` (a guest on a phone, the se
 `-g 'shares tribute'` (one captain's **Demand tribute** lowers the standing the other captain sees),
 `-g 'tab is hidden'` (the chart drops a finished leg), `-g 'cannot be hailed'` (a ship on an offline voyage),
 `-g 'pirate toll'` (60 silver paid from the purse), `-g 'a purchase without a reply'` (the reply is lost, the
-session ends, and after signing in the same order is paid once) and `-g 'offered the new price'` (a guest's order meets a
+session ends, after signing in the same order is paid once, and the ship is live again without a reload) and `-g 'offered the new price'` (a guest's order meets a
 changed price: the slip offers the new total, or says how many sacks can still be bought).
 
 A lost connection and a background tab, each with a captain and a guest in two browsers:

@@ -732,16 +732,29 @@ async function lieOff() {
     docking.value = false;
   }
 }
+function castOff() {
+  board();
+  undock();
+  dockError.value = 'Mooring ended. Check your position and dock again.';
+}
+/**
+ * The ship came back under a new lease, after a lost connection or a new sign-in, and still lies at her
+ * berth. The town and its windows stay open, with any order that waits for its answer.
+ */
+async function renewBerth(place: Town | Outpost, epoch: number) {
+  try {
+    await dock(place.id, epoch);
+  } catch {
+    if (docked.value === place && ship.value?.epoch === epoch) castOff();
+  }
+}
 watch(ship, (now, old) => {
   if (!docked.value || !now) return;
   const adrift = outpost.value
     ? outpostRange(outpost.value, now.pos) >= outpostRangeM
     : now.range >= 475 || now.nearby.town.id !== docked.value.id;
-  if (now.epoch !== old?.epoch || adrift || now.speed >= 1 || now.sails !== 'furled' || now.rowing) {
-    board();
-    undock();
-    dockError.value = 'Mooring ended. Check your position and dock again.';
-  }
+  if (adrift || now.speed >= 1 || now.sails !== 'furled' || now.rowing) castOff();
+  else if (now.epoch && now.epoch !== old?.epoch) void renewBerth(docked.value, now.epoch);
 });
 const atlas = ref<{ back(): boolean }>();
 const lateChart = useLateChart(loadAtlas, () => {

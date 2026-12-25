@@ -51,6 +51,7 @@ import type { NameplateFilter } from './nameplates';
 import { RemoteFleet, type RemoteSample, type RemoteShipInspection } from './remoteFleet';
 import { ConnectionBadgeView } from './badge';
 import { fetchTransport } from './transport';
+import { SESSION_ENDED, SIGNED_IN_AGAIN } from '../sessionEvents';
 
 export { multiplayerEnabled } from './flag';
 export { awayNote, voyageRefusal, voyageStops } from './voyage';
@@ -197,6 +198,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
     client.onWind((wind) => host.onWind?.(wind)),
     client.onState((next) => {
       host.onState?.(next);
+      if (next === 'signed_out') window.dispatchEvent(new Event(SESSION_ENDED));
       if (next === 'live') lastError = lastCode = null;
       if (next !== 'live' && next !== 'reconnecting') correctionM = null;
       showState();
@@ -253,6 +255,8 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
 
   const onVisibility = (): void => client.setHidden(document.hidden);
   const onWake = (): void => client.wake();
+  // Never sent for a guest, nor for another account: that one reloads the page.
+  const onSignedInAgain = (): void => client.resume();
   let leftWithPage = false;
   const onPageHide = (): void => {
     leftWithPage = client.isActive();
@@ -267,6 +271,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
   // Chrome freezes a tab left in the background and thaws it with this event.
   document.addEventListener('resume', onWake);
   window.addEventListener('online', onWake);
+  window.addEventListener(SIGNED_IN_AGAIN, onSignedInAgain);
   window.addEventListener('pagehide', onPageHide);
   window.addEventListener('pageshow', onPageShow);
   client.setHidden(document.hidden);
@@ -413,6 +418,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       document.removeEventListener('visibilitychange', onVisibility);
       document.removeEventListener('resume', onWake);
       window.removeEventListener('online', onWake);
+      window.removeEventListener(SIGNED_IN_AGAIN, onSignedInAgain);
       window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
       void client.leave();

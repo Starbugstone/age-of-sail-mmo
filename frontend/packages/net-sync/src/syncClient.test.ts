@@ -15,6 +15,7 @@ import { DEFAULT_TUNING } from './tuning';
 const { pollMs, hiddenPollMs, intentMinIntervalMs } = DEFAULT_TUNING;
 const SCENE = 'sea:lab-region';
 const HULL = 'lateen-coaster';
+const JOIN_ID = 'tab-3f9c2a17-77e0';
 
 /** Let every settled promise run its handlers. */
 async function flush(): Promise<void> {
@@ -857,7 +858,7 @@ describe('SyncClient: failures', () => {
     expect(h.errors.at(-1)).toMatchObject({ status: 409, code: 'superseded' });
   });
 
-  it('stops for good when signed out', async () => {
+  it('stays silent when signed out, until the player signs in again', async () => {
     const h = new Harness();
     await h.joined();
     await h.timers.advance(pollMs);
@@ -867,6 +868,112 @@ describe('SyncClient: failures', () => {
     await h.timers.advance(600_000);
     expect(h.transport.kinds).toEqual(['join', 'sync']);
     expect(h.timers.pending).toBe(0);
+  });
+
+  describe('after signing in again', () => {
+    /** Joined, with a poll that says the session has ended. */
+    async function signedOut(h: Harness) {
+      await h.timers.advance(pollMs);
+      while (h.transport.last.kind !== 'sync') await h.timers.advance(pollMs);
+      await h.transport.respond(401, apiError('unauthenticated'));
+      expect(h.client.state).toBe('signed_out');
+    }
+
+    it('takes the ship back by naming the epoch it held, and gives the helm order again', async () => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.steer(east);
+      await h.answerIntent();
+      await signedOut(h);
+      await h.timers.advance(3_600_000);
+      h.client.resume();
+      expect(h.client.state).toBe('reconnecting');
+      expect(h.transport.last).toMatchObject({
+        kind: 'join',
+        body: { sceneId: SCENE, joinId: JOIN_ID, resumeEpoch: 1 },
+      });
+      await h.answerJoin();
+      expect(h.client.state).toBe('live');
+      expect(h.client.epoch).toBe(2);
+      await h.timers.advance(intentMinIntervalMs);
+      expect(h.transport.last).toMatchObject({ kind: 'intent', body: { epoch: 2, seq: 1, headingDeg: 90 } });
+    });
+
+    it('gives the helm order that the ended session refused', async () => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.steer(east);
+      await h.transport.respond(401, apiError('unauthenticated'));
+      expect(h.client.state).toBe('signed_out');
+      h.client.resume();
+      await h.answerJoin();
+      await h.timers.advance(intentMinIntervalMs);
+      expect(h.transport.last).toMatchObject({ kind: 'intent', body: { epoch: 2, headingDeg: 90 } });
+    });
+
+    it('sends the voyage that the ended session refused under the new epoch', async () => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      h.client.setVoyage([{ x: 10, z: 20 }]);
+      const first = h.transport.last.body;
+      await h.transport.respond(401, apiError('unauthenticated'));
+      h.client.resume();
+      await h.answerJoin();
+      expect(h.transport.last).toMatchObject({ kind: 'voyage', body: { epoch: 2, waypoints: [{ x: 10, z: 20 }] } });
+      expect(h.transport.last.body.commandId).not.toBe(first.commandId);
+    });
+
+    it('leaves the ship to another tab that has the helm by now', async () => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      await signedOut(h);
+      h.client.resume();
+      await h.transport.respond(409, apiError('superseded'));
+      expect(h.client.state).toBe('superseded');
+      h.client.resume();
+      await h.timers.advance(600_000);
+      expect(h.transport.kinds).toEqual(['join', 'sync', 'join']);
+    });
+
+    it('starts the voyage when the session ended before the first join', async () => {
+      const h = new Harness(JOIN_ID);
+      h.client.join(SCENE, HULL);
+      await h.transport.respond(401, apiError('unauthenticated'));
+      h.client.resume();
+      expect(h.client.state).toBe('joining');
+      expect(h.transport.last.body).not.toHaveProperty('resumeEpoch');
+      await h.answerJoin();
+      expect(h.client.state).toBe('live');
+    });
+
+    it('is not signed out again by a late 401 from before', async () => {
+      const h = new Harness(JOIN_ID);
+      await h.joined();
+      await h.timers.advance(pollMs);
+      h.client.resume();
+      await h.transport.respond(401, apiError('unauthenticated'));
+      expect(h.states).not.toContain('signed_out');
+      await h.timers.advance(1000);
+      expect(h.transport.last.kind).toBe('join');
+      await h.answerJoin();
+      expect(h.client.state).toBe('live');
+      // A session that ends after that is a new one.
+      await signedOut(h);
+    });
+
+    it.each(['stopped', 'idle'])('does nothing for a client that is %s', async (state) => {
+      const h = new Harness(JOIN_ID);
+      if (state === 'stopped') {
+        await h.joined();
+        void h.client.leave();
+        await h.transport.respond(200, { serverTimeMs: T0 });
+      }
+      const sent = h.transport.calls.length;
+      h.client.resume();
+      await h.timers.advance(600_000);
+      expect(h.client.state).toBe(state);
+      expect(h.transport.calls).toHaveLength(sent);
+    });
   });
 
   it.each(['guest_play_closed', 'guest_removed', 'guest_signed_in'])(
@@ -1051,8 +1158,6 @@ describe('SyncClient: failures', () => {
 });
 
 describe('SyncClient: join identity', () => {
-  const JOIN_ID = 'tab-3f9c2a17-77e0';
-
   it('sends the same joinId on every join and no resumeEpoch on a join the player asked for', async () => {
     const h = new Harness(JOIN_ID);
     h.client.join(SCENE, HULL);
