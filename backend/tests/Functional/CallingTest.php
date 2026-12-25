@@ -294,11 +294,12 @@ final class CallingTest extends WebCase
         $paper = self::paper('rope-samples');
         $this->dock($paper['home']);
         $other = array_values(array_filter(static::getContainer()->get(Boards::class)->at($paper['home'], (int) static::getContainer()->get('clock')->now()->format('Uv')), static fn (array $o): bool => $o['key'] !== $paper['key']))[0];
-        $turning = static fn (array $offer, ?int $end): array => [...$offer, 'leg' => 2, 'count' => 0, 'crews' => [], 'end' => $end];
+        /** @param Offer $offer */
+        $hand = fn (int $rev, array $offer, ?int $end) => $this->hold($captain, new TaskState($rev, [...$offer, 'leg' => 2, 'count' => 0, 'crews' => [], 'end' => $end]));
         $why = 'The commission in hand has changed. Look again.';
 
         // One tab still shows the first paper. The other gave it up and has done the errand of the next.
-        $this->hold($captain, new TaskState(5, $turning($other, null)));
+        $hand(5, $other, null);
         $this->order('drop', ['offer' => $paper['key']], $why);
         $this->order('choose', ['offer' => $paper['key'], 'end' => 1], $why);
         $this->order('drop', ['offer' => ''], $why);
@@ -306,7 +307,7 @@ final class CallingTest extends WebCase
         self::assertSame([$other['key'], null], [$this->json()['calling']['task']['now']['key'], $this->json()['calling']['task']['now']['end']]);
 
         // Of one paper, the end this tab shows is the end it is paid for.
-        $this->hold($captain, new TaskState(6, $turning($paper, 0)));
+        $hand(6, $paper, 0);
         $purse = $this->purse($captain);
         $this->order('finish', ['end' => 1], $why);
         self::assertSame($purse, $this->purse($captain));
