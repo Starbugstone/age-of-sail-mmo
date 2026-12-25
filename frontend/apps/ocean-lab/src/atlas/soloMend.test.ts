@@ -69,7 +69,8 @@ describe('a damaged save', () => {
 
   const trade = { purse: 5000, hold: { wine: 3 }, markets: {} };
   const gun = (item: string) => ({ item, commandId: 'fitted', port: 'gn-1', total: 1 });
-  const window = { name: 'Ring', x: 0, z: 0, startsMs: 1.5, endsMs: 9, radiusM: 720, rewardSilver: 120 };
+  const prize = { rewardSilver: 120, rewardPerExtraSilver: 0, maxParticipants: 1 };
+  const window = { name: 'Ring', x: 0, z: 0, startsMs: 1.5, endsMs: 9, radiusM: 720, ...prize };
   const hunt = { kraken: 0, window, limitSec: 720, reserve: 0, battle: { guns: {} } };
   it.each([
     ['the hunt', { kraken: { rests: { 1: 7.5 }, hunt: {} } }, { kraken: { rests: { 1: 7.5 } } }],

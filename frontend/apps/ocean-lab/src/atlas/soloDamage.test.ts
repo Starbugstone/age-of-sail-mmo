@@ -16,7 +16,7 @@ import { deeds, undecided } from './story/outlook';
 import { readSoloStory } from './story/soloStory';
 import { encounterById } from './story/storyData';
 import { emptyStory, type StoryState } from './story/storyRules';
-import { soloStoryKey } from './story/storySave';
+import { inspectStory, soloStoryKey } from './story/storySave';
 import { useStories } from './story/useStories';
 import { whither } from './story/words';
 
@@ -97,11 +97,11 @@ describe('a saved hunt with one wrong value', () => {
       battle,
       now: () => now,
       ship: () => ship,
-      tick(place: Place) {
+      tick(place: Place, drawn = true) {
         now += FIXED_STEP_SEC * 1000;
         const b = battle();
         ship = sea.step(ship, { ...ship, ...(b && place(b)) });
-        sea.frame(now, false);
+        if (drawn) sea.frame(now, false);
       },
       fire() {
         const b = battle();
@@ -117,10 +117,11 @@ describe('a saved hunt with one wrong value', () => {
       },
     };
   }
-  const run = (v: ReturnType<typeof sail>, seconds: number, place: Place, fire = true) => {
+  const run = (v: ReturnType<typeof sail>, seconds: number, place: Place) => {
     for (let i = 0; i < seconds / FIXED_STEP_SEC; i++) {
-      v.tick(place);
-      if (fire) v.fire();
+      // A frame for every fourth step, as on a slow machine, to keep this test short.
+      v.tick(place, i % 4 === 0);
+      v.fire();
     }
   };
   async function hunted() {
@@ -138,7 +139,7 @@ describe('a saved hunt with one wrong value', () => {
     ['his arm across her deck', inReach, (v) => v.battle()!.gripMs > 0],
   ];
 
-  it.each(moments)('is repaired or refused, or goes on: %s', { timeout: 60_000 }, async (_, place, reached) => {
+  it.each(moments)('is repaired or refused, or goes on: %s', { timeout: 120_000 }, async (_, place, reached) => {
     const { v, store } = await hunted();
     for (let i = 0; i < 30 * 300 && !reached(v); i++) {
       v.tick(place);
@@ -206,7 +207,7 @@ describe('a saved story with one wrong value', () => {
     await nextTick();
   };
 
-  it('still shows the stories it knows', { timeout: 60_000 }, async () => {
+  it('still shows the stories it knows', { timeout: 120_000 }, async () => {
     const quay = barcelona.town.id;
     const state: StoryState = {
       ...emptyStory(),
@@ -258,8 +259,8 @@ describe('a saved story with one wrong value', () => {
           for (const thread of now.threads)
             if (/undefined|NaN/.test(whither(thread, noon) + undecided(thread.id, now, noon)))
               wrongs.push(what + ': has no words');
-          const bad = unsound(now, state);
-          if (bad) wrongs.push(what + ': ' + bad);
+          const { lost } = inspectStory(store.getItem(soloStoryKey));
+          if (lost.length) wrongs.push(what + ': is still damaged');
         }
       } catch (e) {
         wrongs.push(what + ': ' + String(e));

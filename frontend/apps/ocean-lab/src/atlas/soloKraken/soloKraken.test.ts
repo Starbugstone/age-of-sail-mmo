@@ -15,6 +15,7 @@ import { openWaters } from '../kraken/schedule';
 import { soloTradeKey } from '../markets';
 import { helmReading, outcome } from '../onlineKraken/helm';
 import { useKraken } from '../onlineKraken/useKraken';
+import { mendSaves } from '../soloMend';
 import { memoryStore, type SoloStore } from '../soloStore';
 import { soloKraken } from './index';
 import { readKraken } from './save';
@@ -369,6 +370,23 @@ describe('the Kraken of a solo voyage', () => {
     const back = voyage(store, first, v.world.now);
     expect(await back.engage()).toMatchObject({ hull: 100, strength: 182 });
     expect(back.say).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('could not be read'));
+  });
+
+  it('clears an unreadable hunt also when the tab that had it cannot be read', async () => {
+    const v = voyage(store, first);
+    await v.engage();
+    const save = JSON.parse(store.getItem(soloTradeKey)!) as { kraken: { hunt: { battle: object } } };
+    Object.assign(save.kraken.hunt, { helm: {} });
+    Object.assign(save.kraken.hunt.battle, { course: {} });
+    store.setItem(soloTradeKey, JSON.stringify(save));
+    const back = voyage(mendSaves(store).store, first, v.world.now);
+    await import('./hunt');
+    for (let i = 0; i < 10; i++) {
+      back.run(1.1);
+      await new Promise((done) => setTimeout(done));
+    }
+    expect(back.sea.fighting).toBe(true);
+    expect(back.say.mock.calls.length).toBeLessThan(2);
   });
 
   /** A hunt in its second pass, saved with a broadside in the air. */
