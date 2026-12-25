@@ -83,7 +83,7 @@ for (const { name, use } of views)
       await expect(sealed).toContainText('Right here in Marghera');
       await expect(sealed).toContainText('Vidal becomes a friend, and pays 10% more');
       await expect(book.locator('article').nth(1)).toContainText('Vidal is let down');
-      await sealed.getByRole('button', { name: 'Choose this' }).click();
+      await sealed.getByRole('button').click();
 
       const over = book.getByTestId('hand-over');
       const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));

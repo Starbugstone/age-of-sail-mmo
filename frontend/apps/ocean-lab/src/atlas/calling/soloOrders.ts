@@ -20,8 +20,9 @@ import { keepCalling, readSoloCalling } from './soloCalling';
 /** What a captain asks: online and solo alike. */
 export type CallingOrder =
   | { readonly action: 'take'; readonly offer: string }
-  | { readonly action: 'choose'; readonly end: 0 | 1 }
-  | { readonly action: 'finish' | 'drop' }
+  /** These name the paper this page shows: another tab may hold the next one by now. */
+  | { readonly action: 'choose' | 'finish'; readonly offer: string; readonly end: 0 | 1 }
+  | { readonly action: 'drop'; readonly offer: string }
   | { readonly action: 'carry'; readonly traits: readonly string[] };
 
 /** Mirrors App\Calling\Commissions::order. Throws with what to tell the captain. Answers with the pay. */
@@ -51,6 +52,8 @@ export function soloCallingOrder(
   if (order.action === 'carry') {
     ashore();
     if (!mayCarry(record, order.traits)) throw Error('Those traits cannot be carried together.');
+    if (saved.business === port && record.traits.some((id) => !order.traits.includes(id)))
+      throw Error('You have done business here. Put a trait aside in another port, before you trade there.');
     const company = readSoloCompany(store);
     if (spaceKg({ ...company, traits: order.traits }) - spaceKg(company) > till().freeKg)
       throw Error('Insufficient cargo space.');
@@ -59,20 +62,27 @@ export function soloCallingOrder(
   }
   const { now } = task;
   if (!now) throw Error('No commission in hand.');
+  if (now.key !== order.offer || (order.action === 'finish' && now.end !== null && now.end !== order.end))
+    throw Error('The commission in hand has changed. Look again.');
   if (order.action === 'drop') {
     keepCalling(store, { ...saved, task: drop(task) });
     return 0;
   }
+  const known = workById.has(now.work);
   if (order.action === 'choose') {
-    if (!turning(now) || now.end !== null) throw Error('There is nothing to decide now.');
+    if (!known || !turning(now) || now.end !== null) throw Error('There is nothing to decide now.');
     keepCalling(store, { ...saved, task: { rev: task.rev + 1, now: { ...now, end: order.end } } });
     return 0;
   }
-  if (now.end === null || !turning(now)) throw Error('There is still something to do first.');
+  if (now.end === null || !known || !turning(now)) throw Error('There is still something to do first.');
   if (ashore() !== portOf(now, now.end)) throw Error('This is not where it is expected.');
   const pay = payFor(now, now.end, record);
   till().pay(-pay);
-  keepCalling(store, { record: finished(record, now, now.end, utcMs), task: { ...noTask, rev: task.rev + 1 } });
+  keepCalling(store, {
+    ...saved,
+    record: finished(record, now, now.end, utcMs),
+    task: { ...noTask, rev: task.rev + 1 },
+  });
   noteDeed(store, { type: 'patron', id: workById.get(now.work)!.patron }, utcMs, port);
   return pay;
 }

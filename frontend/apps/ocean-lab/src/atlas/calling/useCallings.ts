@@ -1,4 +1,5 @@
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
+import { onLostAnswer } from '../../apiRequest';
 import type { Moment } from '../captainLog/moments';
 import { readNews } from '../captainLog/serverLog';
 import type { Town } from '../chart';
@@ -10,7 +11,7 @@ import type { Reading } from '../sailing';
 import type { SoloStore } from '../soloStore';
 import { soloCallingKey } from '../company/traits';
 import { silver } from '../tradeDesk';
-import { wantedDeeds, workTitle } from './callingGuide';
+import { understood, wantedDeeds, workTitle } from './callingGuide';
 import {
   badgeOf,
   boardRank,
@@ -21,9 +22,9 @@ import {
   readBadge,
   turning,
   unchosen,
-  workById,
   type CallingRecord,
   type Offer,
+  type Task,
   type TaskState,
 } from './callingRules';
 import { callingMoments } from './callingMoments';
@@ -38,6 +39,8 @@ export interface CallingNews {
 /** What draws a board on this page. Online the server does. */
 export const loadBoards = () => Promise.all([import('./boards'), import('@shared/data/captain/callings/seaways.json')]);
 const RETRY_MS = 20_000;
+/** An order whose answer was lost is over on the server by then, whatever became of it. */
+const SETTLED_MS = 5_000;
 /** The paper this browser took off the tracker, so that a goal can stand there. */
 const asideKey = 'maestrale.captain.calling.aside.v1';
 const ranks = new Map(towns.map((t) => [t.id, t.rank]));
@@ -58,7 +61,14 @@ export function useCallings(o: {
 }) {
   const own = o.online ? { record: emptyRecord, task: noTask } : readSoloCalling(o.store);
   const record = shallowRef(own.record);
-  const task = shallowRef(own.task);
+  const task = shallowRef(noTask);
+  /** The paper in hand when this page is too old to know its work. It can only be given up here. */
+  const stranger = shallowRef<Task | null>(null);
+  const hold = (next: TaskState) => {
+    stranger.value = next.now && !understood(next.now) ? next.now : null;
+    task.value = stranger.value ? { ...next, now: null } : next;
+  };
+  hold(own.task);
   const loaded = ref(!o.online);
   const failure = ref('');
   const sending = ref(false);
@@ -68,6 +78,9 @@ export function useCallings(o: {
   let retry: { key: string; id: string } | undefined;
   let reading = false;
   let readAt = 0;
+  /** Since when something may have changed that this page never heard of. */
+  let doubt = 0;
+  let epoch: number | undefined;
 
   const port = computed(() => (o.docked.value && !('crew' in o.docked.value) ? o.docked.value : undefined));
   const now = () => o.ship.value?.utcMs ?? Date.now();
@@ -75,10 +88,8 @@ export function useCallings(o: {
   function follow(next: CallingNews) {
     const last = { record: record.value, task: task.value };
     // A slow answer must not undo what a later one said.
-    if (next.record && (!loaded.value || next.record.rev > last.record.rev)) record.value = next.record;
-    if (next.task && (!loaded.value || next.task.rev > last.task.rev))
-      // A work this page is too old to know is left alone until it reloads.
-      task.value = next.task.now && !workById.has(next.task.now.work) ? { ...next.task, now: null } : next.task;
+    if (next.record && next.record.rev > last.record.rev) record.value = next.record;
+    if (next.task && next.task.rev > last.task.rev) hold(next.task);
     if (loaded.value) o.tell(callingMoments(last, { record: record.value, task: task.value }));
   }
   async function solve(at: Town): Promise<readonly Offer[]> {
@@ -98,7 +109,8 @@ export function useCallings(o: {
         );
         follow(calling ?? { record: emptyRecord, task: noTask });
         loaded.value = true;
-        if (at) board.value = { port: at.id, offers: calling?.board ?? [] };
+        if (readAt - doubt >= SETTLED_MS) doubt = 0;
+        if (at) board.value = { port: at.id, offers: (calling?.board ?? []).filter(understood) };
       } else if (at) board.value = { port: at.id, offers: await solve(at) };
       failure.value = '';
     } catch (e) {
@@ -112,7 +124,6 @@ export function useCallings(o: {
     if (sending.value) return false;
     failure.value = '';
     sending.value = true;
-    const hand = task.value.now;
     try {
       if (o.online) {
         const key = JSON.stringify(request);
@@ -132,8 +143,6 @@ export function useCallings(o: {
       if (refused) retry = undefined;
       // Another tab may have moved the commission on: show what is true now, and why this was refused.
       if (refused) await fetchCallings();
-      // Its answer was lost and she reconnected since: the patron has paid.
-      if (refused && request.action === 'finish' && hand && !task.value.now) return true;
       failure.value = e instanceof Error ? e.message : 'No answer. Try again.';
       return false;
     } finally {
@@ -151,7 +160,13 @@ export function useCallings(o: {
         return { kind: 'decide', title: 'Choose how it ends', line: workTitle(hand), act: 'Decide' } as const;
       const pay = silver(payFor(hand, hand.end, record.value)) + ' silver';
       if (portOf(hand, hand.end) === at.id)
-        return { kind: 'over', title: workTitle(hand), line: pay + ' waits here', act: 'Hand it over' } as const;
+        return {
+          kind: 'over',
+          title: workTitle(hand),
+          line: pay + ' waits here',
+          act: 'Hand it over',
+          order: { action: 'finish', offer: hand.key, end: hand.end },
+        } as const;
     }
     if (unchosen(record.value).length)
       return {
@@ -160,24 +175,34 @@ export function useCallings(o: {
         line: 'Your calling has taught you something',
         act: 'Choose',
       } as const;
-    if (hand || at.rank > boardRank) return;
+    if (hand || stranger.value || at.rank > boardRank) return;
     return { kind: 'board', title: 'Work on the board', line: 'Captains wanted, silver paid', act: 'Read it' } as const;
   });
 
   watch(o.ship, (ship) => {
-    if (ship?.ready && !loaded.value && Date.now() - readAt > RETRY_MS) void fetchCallings();
+    if (!o.online || !ship?.ready) return;
+    // A reconnect: the answers of the old connection may never have arrived.
+    if (epoch && ship.epoch && ship.epoch !== epoch) doubt = Date.now();
+    epoch = ship.epoch ?? epoch;
+    const due = loaded.value ? doubt && Math.max(doubt, readAt) + SETTLED_MS : readAt + RETRY_MS;
+    if (due && Date.now() > due) void fetchCallings();
   });
+  const stopDoubts = onLostAnswer(() => (doubt = Date.now()));
   const stop = onCalling((store, saved) => {
     if (!o.online && store === o.store) follow(saved);
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloCallingKey) ({ record: record.value, task: task.value } = readSoloCalling(o.store));
+    if (e.key !== soloCallingKey) return;
+    const now = readSoloCalling(o.store);
+    record.value = now.record;
+    hold(now.task);
   };
-  if (o.online) readNews('calling', (news) => loaded.value && follow(news));
+  if (o.online) readNews('calling', follow);
   else window.addEventListener('storage', saved);
   onScopeDispose(() => {
     stop();
+    stopDoubts();
     if (o.online) readNews('calling', undefined);
     else window.removeEventListener('storage', saved);
   });
@@ -185,6 +210,7 @@ export function useCallings(o: {
   return {
     record,
     task,
+    stranger,
     board,
     loaded,
     failure,

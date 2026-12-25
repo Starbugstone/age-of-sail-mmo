@@ -43,6 +43,20 @@ final class CallingParityTest extends TestCase
         self::assertSame([], (new Boards($dir, $this->rules, $market, $world))->at('atlantis', 0));
     }
 
+    /** Whoever searches for the seed behind the boards must not find the one that tells coming market events. */
+    public function testTheBoardsDoNotUseTheSeedOfTheMarketEvents(): void
+    {
+        $dir = MovementFixtures::sharedDataDir();
+        $world = new WorldMap($dir, new ArrayAdapter());
+        $market = new MarketRules($dir);
+        ['port' => $port, 'at' => $at] = $this->fixture['drawn'][0];
+        $keys = static fn (Boards $boards): array => array_map(static fn (int $window): array => $boards->at($port, $at + $window * 43_200_000), range(0, 5));
+        $live = $keys(Boards::fromEnv($dir, $this->rules, $market, $world, '4242', 'prod', true));
+        self::assertNotEquals($live, $keys(new Boards($dir, $this->rules, $market, $world, 4242)));
+        self::assertEquals($live, $keys(Boards::fromEnv($dir, $this->rules, $market, $world, '4242', 'prod', true)));
+        self::assertNotEquals($live, $keys(Boards::fromEnv($dir, $this->rules, $market, $world, '4243', 'prod', true)));
+    }
+
     public function testTheSameDeedsMoveAndPayTheSame(): void
     {
         $record = new CallingRecord();

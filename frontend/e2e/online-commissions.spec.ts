@@ -28,25 +28,32 @@ test('a captain hands an errand over in Venice, loses the reply, is paid once an
   await expect(tracker).toContainText('Rope for Burano', { timeout: 240_000 });
   await ashore();
   await call.getByRole('button', { name: 'Decide' }).click();
-  await book.locator('article').first().getByRole('button', { name: 'Choose this' }).click();
+  await book.getByRole('button', { name: 'Carry the order back yourself' }).click();
   const over = book.getByTestId('hand-over');
   await expect(over).toBeVisible({ timeout: 30_000 });
   const pay = Number((await over.textContent())!.replace(/[^\d.]/g, ''));
   await expect(purse).toHaveText('300.00');
 
-  // The errand is handed over on the server and its answer is lost: the same order is asked again.
-  let lost = 0;
-  await page.route('**/api/v1/captain/calling', async (route) => {
-    if (route.request().method() !== 'POST' || lost++) return route.fallback();
-    await route.fetch();
+  // The errand is handed over on the server and two answers are lost, in the log and then on the quay. The page's own
+  // look at what became of it is held back too, so that the captain asks the same order a third time.
+  let orders = 0;
+  await page.route(/\/api\/v1\/captain\/calling/, async (route) => {
+    const order = route.request().method() === 'POST';
+    if (order && ++orders === 3) await page.unrouteAll({ behavior: 'ignoreErrors' });
+    if (orders === 3) return route.continue();
+    if (order) await route.fetch();
     await route.abort();
   });
   await over.click();
   await expect(book.getByRole('alert')).toBeVisible({ timeout: 60_000 });
-  await over.click();
-  await expect(over).toHaveCount(0, { timeout: 60_000 });
-  await expect(purse).toHaveText((300 + pay).toFixed(2));
-  expect(lost).toBe(2);
+  await page.keyboard.press('Escape');
+  await call.getByRole('button', { name: 'Hand it over' }).click();
+  await expect(call.getByRole('alert')).toBeVisible({ timeout: 60_000 });
+  await call.getByRole('button', { name: 'Try again' }).click();
+  await expect(purse).toHaveText((300 + pay).toFixed(2), { timeout: 60_000 });
+  expect(orders).toBe(3);
+  await expect(call).toContainText('A trait to choose');
+  await call.getByRole('button', { name: 'Choose' }).click();
   await expect(book.locator('[data-calling="trader"]')).toContainText('Carrier');
   await book.locator('[data-trait="tight-stowage"]').click();
   await expect(book.locator('[data-trait="tight-stowage"]')).toHaveAttribute('aria-pressed', 'true');

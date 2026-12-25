@@ -15,6 +15,9 @@ type Money = {
 /** Orders that can move silver. The guns' own orders (kraken, duel) never do. */
 const paid = /^(markets\/|outposts\/|bank\/|captain\/(company|calling)|market-notes|movement\/factions)/;
 
+/** Orders whose answer has the purse only in the receipt, which a repeated order answers as it was. */
+const receipts = /^captain\/(company|calling)$/;
+
 /** The purse in a reply the game asked for anyway: a market or outpost board, the hold, the bank or a toll. */
 export function purseIn(path: string, reply: unknown) {
   const body = (reply && typeof reply === 'object' ? reply : {}) as Money;
@@ -47,6 +50,8 @@ export function createPurse(online: boolean, base: SoloStore) {
   const failed = ref(false);
   let sailing = 0; // paid orders without an answer yet
   let settled = 0; // paid orders begun or answered: a page read across one may be older than it
+  /** Orders without an answer: the next one there may be an old receipt, with the purse of its day. */
+  const unanswered = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let checkedAt = 0;
 
@@ -82,7 +87,9 @@ export function createPurse(online: boolean, base: SoloStore) {
         --sailing;
         ++settled;
       }
-      const purse = purseIn(path, body);
+      const old = body !== undefined && unanswered.delete(path);
+      if (body === undefined && receipts.test(path)) unanswered.add(path);
+      const purse = old ? undefined : purseIn(path, body);
       if (purse !== undefined && (paying || (!sailing && begun === settled))) {
         minor.value = purse;
         failed.value = false;

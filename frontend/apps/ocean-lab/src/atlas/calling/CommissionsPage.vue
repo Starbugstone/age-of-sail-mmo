@@ -19,6 +19,7 @@ import {
   bring,
   callingName,
   growthOf,
+  idle,
   legCount,
   legText,
   nextLeg,
@@ -57,9 +58,10 @@ const props = defineProps<{
   sharedGuest: boolean;
 }>();
 const emit = defineEmits<{ course: [Vec2] }>();
-const { record, task, board, loaded, failure, sending } = props.callings;
+const { record, task, stranger, board, loaded, failure, sending } = props.callings;
 
 const hand = computed(() => task.value.now);
+const busy = computed(() => !!(hand.value ?? stranger.value));
 const work = computed(() => hand.value && workById.get(hand.value.work)!);
 const legs = computed(() =>
   hand.value
@@ -148,19 +150,12 @@ const growth = computed(() => {
         at: c.titles[i]!,
         traits: pair.map((id) => {
           const trait = traitById.get(id)!;
-          return { ...trait, idle: idle(trait), held: record.value.traits.includes(id) };
+          return { ...trait, idle: idle(trait, props), held: record.value.traits.includes(id) };
         }),
       })),
     }))
     .sort((a, b) => Number(b.choosing) - Number(a.choosing) || b.xp - a.xp);
 });
-/** Why a trait does nothing on this voyage. */
-function idle(trait: { shared?: true; bit?: number }) {
-  if (trait.shared && props.solo) return 'Only of use on the shared sea.';
-  return trait.bit !== undefined && props.sharedGuest
-    ? 'No help to a guest: the shared sea sails your ship itself.'
-    : '';
-}
 /** The traits carried after a tap on this one: put aside, or taken in the place of the other of its pair. */
 function after(id: string, pair: readonly { id: string }[]) {
   const held = record.value.traits;
@@ -168,13 +163,18 @@ function after(id: string, pair: readonly { id: string }[]) {
 }
 
 const leaving = ref(false);
+const alert = useTemplateRef<HTMLElement>('alert');
 const top = useTemplateRef<HTMLElement>('top');
 const grown = useTemplateRef<HTMLElement>('grown');
 const uid = useId();
 /** The button that gave the order is gone after it: the keyboard goes on from the paper in hand, or from the callings. */
 async function order(request: CallingOrder) {
   leaving.value = false;
-  if (!(await props.callings.order(request))) return;
+  if (!(await props.callings.order(request))) {
+    await nextTick();
+    alert.value?.scrollIntoView({ block: 'nearest' });
+    return;
+  }
   if (request.action === 'carry') return;
   await nextTick();
   const next = top.value ?? grown.value;
@@ -189,7 +189,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <p v-if="failure" role="alert" class="note bad">
+  <p v-if="failure" ref="alert" role="alert" class="note bad">
     {{ failure }} <button v-if="!loaded" type="button" @click="callings.fetchCallings">Try again</button>
   </p>
   <p v-if="!loaded" class="note" role="status">Asking on the quay…</p>
@@ -230,6 +230,7 @@ onMounted(async () => {
 
       <div v-if="deciding" class="turn" role="group" :aria-labelledby="uid + 'turn'">
         <p :id="uid + 'turn'" class="tale">{{ say(work.turn, hand) }}</p>
+        <small>There is no hurry, and no way back once you have chosen.</small>
         <div class="ends">
           <article v-for="e in ends" :key="e.end">
             <h4>{{ say(e.name, hand) }}</h4>
@@ -245,13 +246,12 @@ onMounted(async () => {
               class="gold"
               :disabled="sending"
               :data-end="e.end"
-              @click="order({ action: 'choose', end: e.end })"
+              @click="order({ action: 'choose', offer: hand.key, end: e.end })"
             >
-              Choose this
+              {{ say(e.name, hand) }}
             </button>
           </article>
         </div>
-        <small>There is no hurry, and no way back once you have chosen.</small>
       </div>
       <p v-else-if="last?.here" class="step">They are waiting for you here.</p>
       <p v-else-if="hint" class="step">{{ hint }}</p>
@@ -263,7 +263,7 @@ onMounted(async () => {
           class="gold"
           data-testid="hand-over"
           :disabled="sending"
-          @click="order({ action: 'finish' })"
+          @click="order({ action: 'finish', offer: hand.key, end: hand.end! })"
         >
           Hand it over · {{ last.pay }} silver
         </button>
@@ -273,10 +273,22 @@ onMounted(async () => {
         <button v-if="!callings.tracked.value" type="button" @click="callings.track(true)">Show on the tracker</button>
         <template v-if="leaving">
           <span>It costs no silver. What is done so far is lost.</span>
-          <button type="button" :disabled="sending" @click="order({ action: 'drop' })">Yes, give it up</button>
+          <button type="button" :disabled="sending" @click="order({ action: 'drop', offer: hand.key })">
+            Yes, give it up
+          </button>
           <button type="button" @click="leaving = false">Keep it</button>
         </template>
         <button v-else type="button" class="quiet" @click="leaving = true">Give it up</button>
+      </div>
+    </section>
+
+    <section v-if="stranger" class="sheet hand" aria-label="Commission in hand" data-testid="stranger">
+      <h3>A paper this page cannot read</h3>
+      <p>The game has changed since you took it. Reload the page to go on with it, or give it up.</p>
+      <div class="acts">
+        <button type="button" :disabled="sending" @click="order({ action: 'drop', offer: stranger.key })">
+          Give it up
+        </button>
       </div>
     </section>
 
@@ -319,13 +331,13 @@ onMounted(async () => {
           <button
             v-else
             type="button"
-            :class="{ gold: !hand }"
-            :disabled="!!hand || sending"
+            :class="{ gold: !busy }"
+            :disabled="busy || sending"
             :aria-label="'Take this: ' + workTitle(p.offer)"
             :data-take="p.offer.span"
             @click="order({ action: 'take', offer: p.offer.key })"
           >
-            {{ hand ? 'One at a time' : 'Take this' }}
+            {{ busy ? 'One at a time' : 'Take this' }}
           </button>
         </li>
       </ul>
@@ -352,7 +364,7 @@ onMounted(async () => {
       Commissions teach a calling. A calling teaches traits, and a captain carries {{ mostCarried }} at most:
       <b>{{ record.traits.length }} of {{ mostCarried }} carried.</b>
       <template v-if="record.traits.length || choosing">
-        {{ port ? ' Change them here on the quay as often as you like.' : ' Change them in any port.' }}</template
+        Take up a new one on any quay. To put one aside, do it before you trade there.</template
       >
     </p>
     <ul class="callings">

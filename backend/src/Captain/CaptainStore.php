@@ -314,6 +314,14 @@ final class CaptainStore
         return false === $row ? null : ['name' => (string) $row['display_name'], 'suspended' => null !== $row['suspended_at']];
     }
 
+    /** Where this captain last bought, sold, hired or repaired. Read from the newest receipt backwards. */
+    public function lastBusinessPort(int $captainId): ?string
+    {
+        $port = $this->db->fetchOne("SELECT JSON_VALUE(response, '$.settlementId') FROM action_receipt WHERE captain_id = ? AND command IN ('market', 'company', 'repair') ORDER BY id DESC LIMIT 1", [$captainId]);
+
+        return \is_string($port) ? $port : null;
+    }
+
     /** @return ReceiptRow|null */
     public function findReceipt(int $captainId, string $commandId): ?array
     {

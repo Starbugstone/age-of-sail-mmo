@@ -17,15 +17,33 @@ const { boardRank, spans, near } = json("captain/callings/rules.json");
 const towns = json("world/mediterranean/atlas.json").towns;
 const ports = towns.map((t) => ({ id: t.id, rank: t.rank, at: t.approach }));
 const places = json("world/mediterranean/points-of-interest.json").places.map(
-  (p) => ({ id: p.id, rank: 0, at: p.approach }),
+  (p) => ({ id: p.id, rank: 0, at: p.approach, pos: p.pos }),
 );
 const nodes = [...ports, ...places];
+/** A ship moors this close to a port's approach (docs/movement-sync.md). */
+const DOCK_M = 475;
 
 /** One process's share of the ports. Which other ports it holds changes nothing in a row. */
 async function shard(number) {
   const src = "/apps/ocean-lab/src/atlas/";
   const { Coast, distance } = await loadSchedule(src + "geography.ts");
   const { Fairways } = await loadSchedule(src + "navigation.ts");
+  const { emptyCompany, handsOf, placesPercent } = await loadSchedule(
+    src + "company/companyRules.ts",
+  );
+  // The furthest a place can be logged, with the best officer and traits. What can be seen from the quay is no voyage.
+  const sharpest = [0, 1].flatMap((fork) => {
+    const crew = {
+      crew: ["cartographer"],
+      forks: { cartographer: fork },
+      traits: ["far-sight", "night-eyes"],
+    };
+    const hands = handsOf({ ...emptyCompany, ...crew }, 0);
+    return [placesPercent(hands, false), placesPercent(hands, true)];
+  });
+  const seenM =
+    (json("captain/log.json").sight.placeM * Math.max(...sharpest)) / 100 +
+    DOCK_M;
   const { scheduleHash } = await loadSchedule(
     "/packages/contracts/src/index.ts",
   );
@@ -82,7 +100,12 @@ async function shard(number) {
             km,
             4,
           ),
-          ...within(from, places, km, 2),
+          ...within(
+            from,
+            places.filter((p) => distance(p.pos, from.at) > seenM),
+            km,
+            2,
+          ),
         ];
     rows[from.id] = row;
   });
@@ -90,7 +113,9 @@ async function shard(number) {
 }
 
 if (process.argv[2]) {
-  process.stdout.write(JSON.stringify(await shard(Number(process.argv[2]) - 1)));
+  process.stdout.write(
+    JSON.stringify(await shard(Number(process.argv[2]) - 1)),
+  );
 } else {
   const run = promisify(execFile);
   const parts = await Promise.all(
@@ -103,7 +128,9 @@ if (process.argv[2]) {
   const rows = Object.assign({}, ...parts.map((p) => JSON.parse(p.stdout)));
   const boards = nodes.filter((n) => n.rank && n.rank <= boardRank);
   const offered = new Set(
-    boards.flatMap((b) => spans.flatMap((s) => rows[b.id][s.id].map(([id]) => id))),
+    boards.flatMap((b) =>
+      spans.flatMap((s) => rows[b.id][s.id].map(([id]) => id)),
+    ),
   );
   const kept = nodes.filter((n) => boards.includes(n) || offered.has(n.id));
   const named = new Set([
@@ -115,7 +142,9 @@ if (process.argv[2]) {
   const line = ({ id }) =>
     `    ${JSON.stringify(id)}: ` +
     JSON.stringify(rows[id], (_, v) =>
-      Array.isArray(v) && typeof v[0] === "string" ? [number.get(v[0]), v[1]] : v,
+      Array.isArray(v) && typeof v[0] === "string"
+        ? [number.get(v[0]), v[1]]
+        : v,
     );
   writeFileSync(
     shared("captain/callings/seaways.json"),

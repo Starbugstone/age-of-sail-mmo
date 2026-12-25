@@ -31,6 +31,10 @@ final class Version20261224100000 extends AbstractMigration
      * until her load next changes. Its ledger audit does not know `calling` receipts and reports them.
      * Dropping the columns loses experience, traits, the patrons' regard and the commission in hand. Silver
      * stays, with its receipts, and so do the patrons written in the log.
+     *
+     * Wait twelve hours after down() before up(), one window of the boards. The list of finished papers is
+     * among what is lost, so a paper that still hangs could be done and paid again, and the ledger audit
+     * would report it (docs/commissions.md#failures-and-rollback).
      */
     public function down(Schema $schema): void
     {

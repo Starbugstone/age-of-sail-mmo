@@ -2,8 +2,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import sea from '@shared/data/captain/callings/seaways.json';
-import { goalById, type Deed } from '../captainLog/logRules';
-import { emptyCompany, haggleAt } from '../company/companyRules';
+import { goalById, sight, type Deed } from '../captainLog/logRules';
+import { emptyCompany, haggleAt, handsOf, placesPercent } from '../company/companyRules';
 import { traitById, traits } from '../company/traits';
 import { towns } from '../directory';
 import { distance } from '../geography';
@@ -107,6 +107,8 @@ describe('the papers', () => {
       const gains = (e: typeof a) => (e.friend ? 1 : 0) - (e.crosses ? 1 : 0);
       expect(more.pay > less.pay || gains(a) !== gains(b), w.id).toBe(true);
       const way = { there: 0, near: 1, home: 2 };
+      // Silver never stands against a friend alone: the other end lies elsewhere or teaches another calling.
+      expect(a.to !== b.to || a.calling !== b.calling, w.id).toBe(true);
       expect(gains(more) <= gains(less) || way[more.to] > way[less.to], w.id).toBe(true);
       for (const e of w.ends) {
         expect(e.pay, w.id).toBeGreaterThanOrEqual(70);
@@ -131,6 +133,23 @@ describe('the papers', () => {
 });
 
 describe('a board', () => {
+  it('never asks for a place that the sharpest lookout sees from the quay it hangs on', () => {
+    const looks = [0, 1].flatMap((fork) =>
+      [false, true].map((dark) => {
+        const crew = { crew: ['cartographer'] as const, forks: { cartographer: fork } as const };
+        return placesPercent(handsOf({ ...emptyCompany, ...crew, traits: ['far-sight', 'night-eyes'] }, 0), dark);
+      }),
+    );
+    expect(Math.max(...looks)).toBe(220);
+    const farthest = (sight.placeM * Math.max(...looks)) / 100 + 475;
+    for (const port of boards)
+      for (const span of spans)
+        for (const [node] of seaways.from[port.id]?.[span.id] ?? []) {
+          const place = pointsOfInterest.find((p) => p.id === seaways.nodes[node!]);
+          if (place) expect(distance(place.pos, port.approach), port.name + ' ' + place.name).toBeGreaterThan(farthest);
+        }
+  });
+
   it('hangs three papers for three callings and three ways out in every port that has one', () => {
     let full = 0;
     for (const row of week) {

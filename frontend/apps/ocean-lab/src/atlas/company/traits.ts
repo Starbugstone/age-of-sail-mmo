@@ -16,12 +16,16 @@ export interface Trait {
 export const traits = data.traits as readonly Trait[];
 export const traitById = new Map(traits.map((t) => [t.id, t]));
 
+/** What of a saved list can be carried on this page. */
+export const knownTraits = (saved: unknown) =>
+  Array.isArray(saved) ? [...new Set<unknown>(saved)].filter((id) => traitById.has(id as string)).map(String) : [];
+
 /** A solo or guest voyage's callings and commission, beside its officers (calling/soloCalling.ts). */
 export const soloCallingKey = 'maestrale.captain.calling.v1';
 export function soloTraits(store: SoloStore): readonly string[] {
   try {
-    const saved = JSON.parse(store.getItem(soloCallingKey) ?? 'null') as { record?: { traits?: string[] } } | null;
-    return saved?.record?.traits ?? [];
+    const saved = JSON.parse(store.getItem(soloCallingKey) ?? 'null') as { record?: { traits?: unknown } } | null;
+    return knownTraits(saved?.record?.traits);
   } catch {
     return [];
   }

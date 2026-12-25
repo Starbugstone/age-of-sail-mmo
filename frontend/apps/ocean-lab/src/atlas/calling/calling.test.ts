@@ -11,9 +11,13 @@ import { towns } from '../directory';
 import { nearestPort } from '../geography';
 import { soloTill } from '../markets';
 import type { Reading } from '../sailing';
+import { soloTraits, soloCallingKey, traitById } from '../company/traits';
+import { read } from '../marketRequest';
+import { fetchTransport } from '../../multiplayer/transport';
 import { memoryStore } from '../soloStore';
+import { keepCalling, noteBusiness, readSoloCalling } from './soloCalling';
 import { offersAt } from './boards';
-import { bring, legText, nextLeg, outcome, say, terms, wantedDeeds, workTitle } from './callingGuide';
+import { bring, idle, legText, nextLeg, outcome, say, terms, wantedDeeds, workTitle } from './callingGuide';
 import {
   emptyRecord,
   legsOf,
@@ -112,6 +116,56 @@ describe('the next step', () => {
   });
 });
 
+it('sends a captain to a ship they have not hailed yet', () => {
+  const hail = task(
+    month.find((o) => legsOf(o)[0] === 'hail')!,
+    { count: 1, crews: [7] },
+  );
+  const crew = (id: number, name: string, range: number) => ({ id, name, range }) as Reading['contacts'][number];
+  const [met, other] = [crew(7, 'Red Egret', 300), crew(8, 'Sant Elm', 900)];
+  const step = (contacts: Reading['contacts']) =>
+    nextLeg(hail, emptyRecord, reading(venice.approach, { contacts })).text;
+  expect(step([met, other])).toContain('Sant Elm');
+  expect(step([met])).toContain('No other ship in sight');
+});
+it('says where a trait does nothing: a guest has a lookout, and the server sails the hull', () => {
+  const guest = { solo: false, sharedGuest: true };
+  expect(['far-sight', 'whale-lore', 'night-eyes'].map((id) => idle(traitById.get(id)!, guest))).toEqual(['', '', '']);
+  for (const id of ['wind-reader', 'light-canvas', 'cut-and-run'])
+    expect(idle(traitById.get(id)!, guest)).toMatch(/^No help to a guest/);
+});
+
+describe('a solo save', () => {
+  const saved = (value: unknown) => {
+    const store = memoryStore();
+    store.setItem(soloCallingKey, typeof value === 'string' ? value : JSON.stringify(value));
+    return store;
+  };
+  it('opens whatever is broken in it, and keeps the rest', () => {
+    const now = task(paperOf('rope-samples'));
+    const record = { rev: 4, xp: { trader: 9 }, traits: ['tight-stowage'], regard: { kostas: 1 }, taken: { a: 5 } };
+    const good = { record, task: { rev: 3, now }, business: venice.id };
+    expect(readSoloCalling(saved(good))).toEqual(good);
+    for (const traits of [{}, 'tight-stowage', 7, null, [null, 3, 'atlantis']]) {
+      const store = saved({ ...good, record: { ...record, traits } });
+      expect(readSoloCalling(store)).toEqual({ ...good, record: { ...record, traits: [] } });
+      expect(soloTraits(store)).toEqual([]);
+    }
+    const broken = { rev: 'x', xp: { trader: 9, atlantis: 3, fisher: -1 }, traits: 1, regard: [2], taken: { a: 'b' } };
+    expect(readSoloCalling(saved({ ...good, record: broken }))).toEqual({
+      ...good,
+      record: { ...emptyRecord, xp: { trader: 9 } },
+    });
+    for (const bad of [{ crews: 3 }, { leg: '1' }, { end: 2 }, { there: null }, { span: 'moon' }, { km: null }])
+      expect(
+        readSoloCalling(saved({ ...good, task: { rev: 3, now: { ...now, ...bad } } })),
+        JSON.stringify(bad),
+      ).toEqual({ ...good, task: { rev: 3, now: null } });
+    for (const all of ['{', '[]', '3', 'null', '{"record":3,"task":[]}'])
+      expect(readSoloCalling(saved(all))).toEqual({ record: emptyRecord, task: noTask });
+  });
+});
+
 describe('the page', () => {
   let scope: EffectScope;
   const requests: { url: string; body?: Record<string, unknown> }[] = [];
@@ -152,7 +206,7 @@ describe('the page', () => {
     expect(await page.order({ action: 'take', offer: offer.key })).toBe(true);
     expect(page.task.value.now?.key).toBe(offer.key);
     expect(page.tracked.value?.key).toBe(offer.key);
-    expect(await page.order({ action: 'choose', end: 0 }), 'before the errand is done').toBe(false);
+    expect(await page.order({ action: 'choose', offer: offer.key, end: 0 }), 'before the errand is done').toBe(false);
     expect(page.failure.value).not.toBe('');
 
     page = open(false, store);
@@ -174,15 +228,16 @@ describe('the page', () => {
     expect(page.note.value).toBe('A decision to make');
 
     page = open(false, store);
-    await page.order({ action: 'choose', end: 0 });
+    await page.order({ action: 'choose', offer: offer.key, end: 0 });
+    const finish = { action: 'finish', offer: offer.key, end: 0 } as const;
     const last = towns.find((t) => t.id === portOf(offer, 0))!;
     page.docked.value = towns.find((t) => t !== last && t.rank <= 3)!;
-    expect(await page.order({ action: 'finish' }), 'in another port').toBe(false);
+    expect(await page.order(finish), 'in another port').toBe(false);
     page.docked.value = last;
     expect(page.quay.value?.kind).toBe('over');
     const before = soloTill(store).purse;
-    expect(await page.order({ action: 'finish' })).toBe(true);
-    expect(await page.order({ action: 'finish' }), 'once').toBe(false);
+    expect(await page.order(finish)).toBe(true);
+    expect(await page.order(finish), 'once').toBe(false);
     expect(soloTill(store).purse - before).toBe(payFor(offer, 0, emptyRecord));
     expect(page.told.map((m) => m.kind)).toContain('paid');
     expect(page.task.value.now).toBeNull();
@@ -199,9 +254,120 @@ describe('the page', () => {
     await page.order({ action: 'take', offer: page.board.value!.offers[0]!.key });
     page.track(false);
     expect(page.tracked.value).toBeNull();
-    await page.order({ action: 'drop' });
+    await page.order({ action: 'drop', offer: page.board.value!.offers[0]!.key });
     await page.order({ action: 'take', offer: page.board.value!.offers[1]!.key });
     expect(page.tracked.value).not.toBeNull();
+  });
+
+  it('solo, names the paper: an old tab cannot touch the next one', async () => {
+    const page = open(false);
+    await page.fetchCallings();
+    const [first, second] = page.board.value!.offers;
+    await page.order({ action: 'take', offer: second!.key });
+    expect(await page.order({ action: 'drop', offer: first!.key })).toBe(false);
+    expect(page.failure.value).toBe('The commission in hand has changed. Look again.');
+    const all = legsOf(second!).length;
+    keepCalling(page.store, { record: emptyRecord, task: { rev: 9, now: task(second!, { leg: all, end: 0 }) } });
+    page.docked.value = towns.find((t) => t.id === portOf(second!, 0))!;
+    expect(await page.order({ action: 'finish', offer: second!.key, end: 1 })).toBe(false);
+    expect(page.task.value.now?.key).toBe(second!.key);
+    expect(await page.order({ action: 'drop', offer: second!.key })).toBe(true);
+  });
+
+  it('solo, lets no trait be put aside where the captain has done business', async () => {
+    const page = open(false);
+    const record = {
+      ...emptyRecord,
+      rev: 1,
+      xp: { trader: 24, explorer: 24 },
+      traits: ['tight-stowage', 'keen-buyer'],
+    };
+    keepCalling(page.store, { record, task: noTask });
+    const carry = (...traits: string[]) => page.order({ action: 'carry', traits });
+    expect(await carry('tight-stowage', 'fair-measure')).toBe(true);
+    noteBusiness(page.store, venice.id);
+    expect(await carry('tight-stowage', 'keen-buyer')).toBe(false);
+    expect(page.failure.value).toContain('You have done business here.');
+    expect(await carry('tight-stowage', 'fair-measure', 'wind-reader'), 'one more').toBe(true);
+    page.docked.value = towns.find((t) => t.rank === 1 && t !== venice)!;
+    expect(await carry('tight-stowage', 'keen-buyer', 'wind-reader'), 'in another port').toBe(true);
+  });
+
+  describe('online, when an answer is lost', () => {
+    const offers = board();
+    const hand = task(offers[0]!, { leg: legsOf(offers[0]!).length });
+    beforeEach(() => vi.useFakeTimers({ now: noon }));
+    afterEach(() => vi.useRealTimers());
+    /** The ship reports herself again after this long. */
+    const sail = async (page: ReturnType<typeof open>, ms: number, more: Partial<Reading> = {}) => {
+      await vi.advanceTimersByTimeAsync(ms);
+      page.ship.value = reading(venice.approach, more);
+      await vi.advanceTimersByTimeAsync(0);
+    };
+    const reads = () => requests.filter((r) => !r.body).length;
+    async function joined() {
+      answer = () => ({ calling: { record: emptyRecord, task: start(noTask, offers[0]!), board: offers } });
+      const page = open(true);
+      await sail(page, 1000);
+      expect(page.loaded.value).toBe(true);
+      await sail(page, 60_000);
+      expect(reads(), 'nothing is polled').toBe(1);
+      return page;
+    }
+    const deeds: [string, () => Promise<unknown>][] = [
+      ['a sale', () => read('markets/' + venice.id, { commandId: 'a', epoch: 4, amountMinor: 1 })],
+      ['a poll', () => fetchTransport().post('/api/v1/movement/sync', {})],
+    ];
+    it.each(deeds)('of %s, reads again until it knows what became of the commission', async (_, deed) => {
+      const page = await joined();
+      answer = () => new TypeError('offline');
+      await expect(deed()).rejects.toThrow('offline');
+      await sail(page, 1000);
+      expect(reads(), 'the server may still be at work').toBe(1);
+      await sail(page, 6000);
+      expect(reads()).toBe(2);
+      answer = () => ({ calling: { record: emptyRecord, task: { rev: 2, now: hand }, board: offers } });
+      await sail(page, 6000);
+      expect(page.quay.value?.kind).toBe('decide');
+      expect(page.told.at(-1)).toMatchObject({ kind: 'leg', detail: 'Now choose how it ends' });
+      await sail(page, 60_000);
+      expect(reads()).toBe(3);
+    });
+    it('reads again after a reconnect', async () => {
+      const page = await joined();
+      await sail(page, 1000, { epoch: 5 });
+      await sail(page, 6000, { epoch: 5 });
+      expect(reads()).toBe(2);
+      await sail(page, 60_000, { epoch: 5 });
+      expect(reads()).toBe(2);
+    });
+  });
+
+  it('online, keeps the news that comes before the first read', async () => {
+    const offer = board()[0]!;
+    const [taken, given] = [start(noTask, offer), { rev: 2, now: null }];
+    answer = () => ({ calling: { record: emptyRecord, task: taken, board: [] } });
+    const page = open(true);
+    passNews({ calling: { task: given } });
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    expect(page.task.value).toEqual(given);
+  });
+
+  it('online, offers no paper it cannot read, and lets the one in hand be given up', async () => {
+    const offers = board();
+    const later = { ...offers[0]!, key: 'later', work: 'from-a-later-release' };
+    answer = (body) =>
+      body
+        ? { receipt: {}, calling: { task: { rev: 6, now: null } } }
+        : { calling: { record: emptyRecord, task: { rev: 5, now: task(later) }, board: [later, ...offers] } };
+    const page = open(true);
+    page.ship.value = reading();
+    await vi.waitFor(() => expect(page.loaded.value).toBe(true));
+    expect(page.board.value!.offers).toEqual(offers);
+    expect([page.task.value.now, page.stranger.value?.key, page.quay.value]).toEqual([null, 'later', undefined]);
+    expect(await page.order({ action: 'drop', offer: 'later' })).toBe(true);
+    expect([page.stranger.value, page.quay.value?.kind]).toEqual([null, 'board']);
   });
 
   it('online, sends a lost order again under the same number, and shows the truth after a refusal', async () => {
@@ -229,7 +395,7 @@ describe('the page', () => {
       body
         ? { code: 'conflict', message: 'There is nothing to decide now.' }
         : { calling: { record: emptyRecord, task: { rev: 2, now: null }, board: offers } };
-    expect(await page.order({ action: 'choose', end: 1 })).toBe(false);
+    expect(await page.order({ action: 'choose', offer: offers[0]!.key, end: 1 })).toBe(false);
     expect(page.task.value).toEqual({ rev: 2, now: null });
     expect(page.failure.value).not.toBe('');
     passNews({ calling: { task: taken } });

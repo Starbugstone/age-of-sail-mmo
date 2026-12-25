@@ -10,7 +10,7 @@ use Symfony\Component\Clock\MockClock;
 
 require __DIR__.'/bootstrap.php';
 
-[$script, $user, $captain, $time, $command, $file] = $argv;
+[$script, $user, $captain, $time, $command, $offer, $file] = $argv;
 Clock::set(new MockClock($time));
 $kernel = new Kernel('test', true);
 $kernel->boot();
@@ -23,7 +23,7 @@ if (!$barrier || !flock($barrier, LOCK_SH)) {
     throw new LogicException('Missing local race barrier.');
 }
 try {
-    $receipt = $commissions->order((int) $user, (int) $captain, $command, ['action' => 'finish', 'offer' => '', 'end' => 0, 'traits' => [], 'epoch' => 1]);
+    $receipt = $commissions->order((int) $user, (int) $captain, $command, ['action' => 'finish', 'offer' => $offer, 'end' => 0, 'traits' => [], 'epoch' => 1]);
     echo 'paid '.$receipt['total'];
 } catch (MarketRefusal $e) {
     echo $e->reason;

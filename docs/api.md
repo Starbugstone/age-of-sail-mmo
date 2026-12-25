@@ -295,10 +295,10 @@ Any docking, market or outpost order that changed the company carries the same `
 `/api/v1/captain/calling` holds the tab captain's [commission and callings](commissions.md). Registered captains only. It honours the captain pin and shares the market's rate limit.
 
 - **`GET ?port=`** answers `{calling: {record, task, board}}`, or null before the first captain. `record` is `{rev, xp, traits, regard, taken, badge}`. `task` is `{rev, now}`, where `now` is the commission in hand or null. `board` lists the papers of `port`, and is empty without one.
-- **`POST {commandId, epoch, action, offer, end, traits}`** takes no other field. `action` is `take` (with `offer`, a key from the board), `choose` (with `end`, 0 or 1), `finish`, `drop` or `carry` (with `traits`, the whole list to carry). The answer is `{receipt, calling}`. The receipt is `{settlementId, action, purseMinor, offer?, work?, end?, patron?, total?, traits?, kind: "calling", commandId, appliedAtMs, revisionAfter}` and the same `commandId` returns it again.
+- **`POST {commandId, epoch, action, offer, end, traits}`** takes no other field. `action` is `take` (with `offer`, a key from the board), `choose` or `finish` (with `offer`, the key of the paper in hand, and `end`, 0 or 1), `drop` (with that `offer`) or `carry` (with `traits`, the whole list to carry). `calling_refused` answers an order whose `offer` or `end` is no longer the one in hand. The answer is `{receipt, calling}`. The receipt is `{settlementId, action, purseMinor, offer?, work?, end?, patron?, total?, traits?, kind: "calling", commandId, appliedAtMs, revisionAfter}` and the same `commandId` returns it again, under a newer `epoch` too.
 - **Errors**: 401 `unauthenticated`, 403 `captain_unknown`; 409 `calling_refused` with the reason in words, `helm_required`, `dock_required`, `hold_full`, `idempotency_conflict`; 422 `invalid_order`; 429 and 503 `busy`.
 
-Any docking, market, fishing, hail or `look` answer that moved the commission carries `calling` with the parts that changed. Keep a part when its `rev` is higher than yours.
+Any docking, market, fishing, hail or `look` answer that moved the commission carries `calling` with the parts that changed. Keep a part when its `rev` is higher than yours. After an order without an answer, read this endpoint again: what moved is not repeated.
 
 ### Unchanged answers
 

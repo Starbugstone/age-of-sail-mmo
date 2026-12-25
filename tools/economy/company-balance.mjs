@@ -83,28 +83,44 @@ export const mean = (rows) => {
   return { perHour: (minor * 36) / seconds, finds: (finds * 3600) / seconds };
 };
 
-/** A hold filled for one passage, dearest cargo by weight first, haggling included. */
-export function filled(c, from, to, purse, guns, tick) {
+/**
+ * A hold filled for one passage, dearest cargo by weight first, haggling included. `aboard` is what has to
+ * be there whatever it earns: units of one good to sell at the end, and room kept for a catch.
+ */
+export function filled(c, from, to, purse, guns, tick, aboard = {}) {
   const lots = [];
+  const all = { profit: 0, total: 0, kg: 0 };
+  let room =
+    HOLD - rules.spaceKg(c) - guns * pairs[0].massKg - (aboard.kg ?? 0);
+  let silver = purse;
   for (const { id, unitMassKg } of cargoGoods) {
     if (!listed(from, id) || !listed(to, id)) continue;
     const [a, b] = [from, to].map((t) => ({
       ...lineAt(t, id, tick),
       haggle: rules.haggleAt(c, guns, t.rank),
     }));
+    const must = id === aboard.good ? aboard.units : 0;
+    const asked = { cost: 0, total: 0 };
+    if (must) {
+      asked.cost = quote(a, a.target, "buy", must);
+      asked.total = quote(b, b.target, "sell", must);
+      room -= must * unitMassKg;
+      silver -= asked.cost;
+      all.kg += must * unitMassKg;
+      all.profit += asked.total - asked.cost;
+      all.total += asked.total;
+    }
     let best = { units: 0, profit: 0, cost: 0, total: 0 };
-    for (let units = 1; units <= Math.min(a.target, b.target); units++) {
-      const cost = quote(a, a.target, "buy", units);
-      const total = quote(b, b.target, "sell", units);
-      if (cost === null || total === null) break;
+    for (let units = must + 1; units <= Math.min(a.target, b.target); units++) {
+      const buy = quote(a, a.target, "buy", units);
+      const sell = quote(b, b.target, "sell", units);
+      if (buy === null || sell === null) break;
+      const [cost, total] = [buy - asked.cost, sell - asked.total];
       if (total - cost > best.profit)
-        best = { units, profit: total - cost, cost, total };
+        best = { units: units - must, profit: total - cost, cost, total };
     }
     if (best.units) lots.push({ ...best, kg: best.units * unitMassKg });
   }
-  let room = HOLD - rules.spaceKg(c) - guns * pairs[0].massKg;
-  let silver = purse;
-  const all = { profit: 0, total: 0, kg: 0 };
   for (const l of lots.toSorted((x, y) => y.profit / y.kg - x.profit / x.kg)) {
     const part = Math.min(1, room / l.kg, silver / l.cost);
     if (part <= 0) break;

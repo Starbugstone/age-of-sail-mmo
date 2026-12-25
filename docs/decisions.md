@@ -16,8 +16,8 @@ The maintainer asked for more depth in the role-playing side: voyages a captain 
 | Where offers come from | A function of seed, port and a twelve-hour window. A table of offers was the alternative. | Nothing to reroll, clean up or poll. |
 | Time | No deadline, no daily task, no penalty for giving up. | A captain who stays away loses nothing. |
 | The decision | Before the last port, between two ends that differ in silver, place and people. | It is made with the ship and the cargo at stake, not in a menu at the start. |
-| Pay | Under half of what trading earns in the best case. | Commissions give a direction. Trade stays the living. |
-| Traits | Pairs, three carried at most, changed free on a quay, through the officers' effect engine. | Captains of one rank differ, and nobody regrets a choice for good. |
+| Pay | On top of a cargo. Papers alone, even the best of every board, earn well under half of an ordinary run. | Commissions give a direction. Trade stays the living. |
+| Traits | Pairs, three carried at most, changed free on a quay, through the officers' effect engine. One is put aside before doing business in a port, not after. | Captains of one rank differ, nobody regrets a choice for good, and no visit has both traits of a pair. |
 | Commission in hand | In the captain's log row, which every such action already locks. | No new lock and no new table. |
 | The first hour | A short hop is one errand, and Venice always has one. | A new captain finishes one early. |
 

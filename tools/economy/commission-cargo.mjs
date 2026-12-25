@@ -23,6 +23,7 @@ const calling = await load("calling/callingRules.ts");
 const { emptyCompany } = await load("company/companyRules.ts");
 const { pointsOfInterest } = await load("pointsOfInterest.ts");
 const { towns } = await load("directory.ts");
+const { goodsById } = await load("markets.ts");
 const sea = JSON.parse(
   readFileSync(
     new URL("../../shared/data/captain/callings/seaways.json", import.meta.url),
@@ -37,17 +38,36 @@ const spot = (id) =>
   town.get(id)?.pos ?? place.get(id).pos ?? place.get(id).approach;
 const crates = NETS.reduce((a, b) => a + b, 0) / NETS.length;
 
-/** From one market to the next, by way of the places between them, with the best cargo the purse buys. */
-function passage(from, to, metres, tick, cargo) {
-  const { profit, kg } = cargo
-    ? filled(emptyCompany, from, to, PURSE, 0, tick)
-    : { profit: 0, kg: 0 };
-  const { seconds, toll } = leg(emptyCompany, metres, kg, 0);
+/** Coming alongside a passing ship and back on course. */
+const HAIL_S = 120;
+const massOf = (good) => goodsById.get(good).unitMassKg;
+
+/** From one market to the next, by way of the places between them. With `trade`, the purse buys the best cargo. */
+function passage(from, to, metres, tick, trade, aboard = {}) {
+  const { profit, kg } =
+    trade || aboard.good
+      ? filled(emptyCompany, from, to, trade ? PURSE : 0, 0, tick, aboard)
+      : { profit: 0, kg: 0 };
+  const { seconds, toll } = leg(emptyCompany, metres, kg + (aboard.kg ?? 0), 0);
   return { seconds: seconds + PORT_S, minor: profit - toll };
 }
-/** A paper sailed to one of its ends, without its pay. The catch is not counted, only the time it takes. */
-function sailed(offer, end, tick, cargo) {
+/** What a paper that ends in a sale puts aboard, and between which markets. */
+export function goods(offer) {
+  const units = calling.needed(offer, "sell");
+  return {
+    from: town.get(offer.home),
+    to: town.get(offer.there),
+    aboard: { good: offer.good, units },
+    kg: units * massOf(offer.good),
+  };
+}
+/**
+ * A paper sailed to one of its ends, without its pay. The goods it asks for are bought first and the room
+ * for its catch is kept. What the catch sells for is not counted.
+ */
+function sailed(offer, end, tick, trade) {
   const legs = calling.legsOf(offer);
+  const needs = (l) => (legs.includes(l) ? calling.needed(offer, l) : 0);
   const stops = legs
     .flatMap((l) =>
       l === "catch" || l === "hail"
@@ -56,17 +76,22 @@ function sailed(offer, end, tick, cargo) {
     )
     .concat(calling.portOf(offer, end));
   const all = {
-    seconds: legs.includes("catch")
-      ? Math.ceil(calling.needed(offer, "catch") / crates) * NET_S
-      : 0,
+    seconds:
+      Math.ceil(needs("catch") / crates) * NET_S + needs("hail") * HAIL_S,
     minor: 0,
   };
+  const kg = needs("catch") * massOf("fresh-fish");
   let [market, here, metres] = [offer.home, offer.home, 0];
   for (const next of stops) {
+    if (next === here) continue;
     metres += away(spot(here), spot(next));
     here = next;
-    if (!town.has(next) || next === market) continue;
-    const p = passage(town.get(market), town.get(next), metres, tick, cargo);
+    if (!town.has(next)) continue;
+    const sold = offer.good && next === offer.there ? goods(offer).aboard : {};
+    const p = passage(town.get(market), town.get(next), metres, tick, trade, {
+      kg,
+      ...sold,
+    });
     all.seconds += p.seconds;
     all.minor += p.minor;
     [market, metres] = [next, 0];
@@ -109,6 +134,9 @@ const visits = homes.flatMap(({ port, run }) =>
         );
         const paid = (r) => ({ ...r, minor: r.minor + minor });
         return {
+          offer: o,
+          sight: calling.legsOf(o).includes("sight"),
+          homeward: calling.portOf(o, end) === o.home,
           span: o.span,
           bare: paid(bare),
           cargo: laden,
@@ -120,13 +148,17 @@ const visits = homes.flatMap(({ port, run }) =>
   }),
 );
 const best = (rows) => rows.reduce((a, b) => (rate(b) > rate(a) ? b : a));
-const papers = visits.flatMap((v) => v.papers);
+export const papers = visits.flatMap((v) => v.papers);
 const picked = visits.map((v) => best([v.run, ...v.papers.map((p) => p.both)]));
 export const worth = {
   ordinary: mean(visits.map((v) => v.run)).perHour,
   bare: mean(papers.map((p) => p.bare)).perHour,
   cargo: mean(papers.map((p) => p.cargo)).perHour,
   both: mean(papers.map((p) => p.both)).perHour,
+  /** The best paper of the board at every call, with nothing else aboard. */
+  alone: mean(visits.map((v) => best(v.papers.map((p) => p.bare)))).perHour,
+  /** A career of papers: the best of the board at every call, with a cargo, and no ordinary run. */
+  career: mean(visits.map((v) => best(v.papers.map((p) => p.both)))).perHour,
   /** The trader who takes a paper only where it beats the ordinary run, and how often that is. */
   choosing: mean(picked).perHour,
   /** The same choice without the pay: what those passages are worth as trade alone. */

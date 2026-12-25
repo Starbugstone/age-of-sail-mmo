@@ -16,11 +16,12 @@ Every port of rank 1 to 3 has a board with three papers: a short hop, a crossing
 | Crossing | 63 to 195 | rank 3 | 2 | 2 |
 | Long voyage | 200 to 460 | rank 2 | 2 | 4 |
 
-- **Drawn, not stored.** The papers are a function of the server's economy seed, the port and a window of twelve hours. A reload, a retry or a second tab reads the same three. Solo and guest pages use a public seed. Each port changes its papers at its own hour.
+- **Drawn, not stored.** The papers are a function of a seed, the port and a window of twelve hours. The server's seed is a SHA-256 hash of the private seed of the market events, so whoever works it out from the boards learns nothing about coming events. A reload, a retry or a second tab reads the same three. Solo and guest pages use a public seed. Each port changes its papers at its own hour.
 - **Kept when taken.** The paper is copied to the captain. It stays theirs after the board has changed.
 - **Done once.** A finished paper cannot be taken again while it hangs there.
-- **Reachable.** [`seaways.json`](../shared/data/captain/callings/seaways.json) lists the ports and places round each port with the kilometres the game's own pilot sails. `node tools/economy/commission-seaways.mjs` writes it again after a change of the coast, the atlas or the places of note.
-- **Goods** are made in the port of the board and wanted in the other. Luxuries are left out, so a first purse can pay for them. The captain buys the cargo and keeps what it earns.
+- **Reachable.** [`seaways.json`](../shared/data/captain/callings/seaways.json) lists the ports and places round each port with the kilometres the game's own pilot sails. `node tools/economy/commission-seaways.mjs` writes it again after a change of the coast, the atlas, the places of note or the lookout.
+- **Never in sight from the quay.** The sharpest lookout, a cartographer with Far Sight, logs a place from 5.5 km. Places within that and the 475 m of a mooring are left out of the port's list, so every paper needs a voyage.
+- **Goods** are made in the port of the board and wanted in the other. Luxuries are left out, so a first purse can pay for them. The captain buys the cargo and keeps what it earns. Only the sale is checked. Goods of that kind bought elsewhere count too, even in the port that wants them: telling them apart would take a query at every sale. Such a sale costs the captain the difference between the two prices.
 - **Where a coast has nothing at that distance,** a longer passage takes the place, then a shorter one.
 - **The first hour.** A short hop is always a single errand. A test reads sixty windows of the board in Venice, where new captains start, and finds one under 30 km in each.
 
@@ -57,10 +58,10 @@ The five callings are the five paths of the log. Experience of 2, 8 and 24 gives
 | Pirate | Runner, Freebooter, Night Captain | Cut and Run or Known Face | False Bulkhead or Night Eyes |
 
 - **Three at most,** of the ten pairs. Two captains of one rank therefore differ.
-- **Changed on any quay,** for nothing, as often as the captain likes.
+- **Changed on any quay,** for nothing. A trait is put aside before the captain does business in a port, not after: nobody buys with one of a pair and sells with the other. Business is a trade, a repair or any order about officers, and the last port where it happened counts until there is another. A new trait can be taken up at any time.
 - **One effect engine.** A trait has the same `effects` as an officer, and the officers' rules add both. Unpaid officers stop working and traits do not.
 - **At sea,** six traits change the hull or the lookout. They travel with the ship as bits 23 to 28 of `refits`, above the [officers' bits](ships-company.md#at-sea).
-- **Where a trait does nothing,** the page says so. Tolls and repairs exist only on the shared sea. The server does not know a guest's traits, so those felt at sea do nothing there.
+- **Where a trait does nothing,** the page says so. Tolls and repairs exist only on the shared sea. The server sails a guest's ship and does not know their traits, so those of the hull do nothing there. Those of the lookout work.
 
 Limits held by tests, with officers and traits together:
 
@@ -101,11 +102,12 @@ The server draws the papers, moves the commission on and pays. The page sends an
 - **Orders.** `take`, `finish` and `carry` need the ship moored at a quay. `choose` and `drop` can be given at sea.
 - **Progress** happens inside the action that caused it, where the [log](captains-log.md#online) already reads the receipt or the lookout. `Logbook` hands each deed to `CallingRules::advance`.
 - **Answers** carry `calling` with the part that changed: `record`, `task` or both. The page keeps a part when its `rev` is higher.
-- **Reading.** The page reads once when the game opens and again when the commissions page opens. There is no polling.
+- **Reading.** The page reads once when the game opens and again when the commissions page opens. It reads once more after a lost answer or a reconnect. There is no polling.
+- **An order names its paper,** and `finish` also its end. Another tab may have given the paper up and taken the next one. The server then refuses and the page shows what is in hand now.
 
 ### What an action costs
 
-Queries from Doctrine's debug log and bytes of the answer, on 24 December 2026. `COST=1` before `vendor/bin/phpunit --filter NoQuery` prints them again. "With" means a commission in hand. The test fails when a poll or a docking gains a query.
+Queries from Doctrine's debug log and bytes of the answer, on 24 December 2026. `COST=1` before `vendor/bin/phpunit --filter NoQuery` prints them again. "With" means a commission in hand. The test fails when an action that does not move the commission gains a query. One that does, such as a sale that counts, a docking or a look, costs one more: the update of the log row.
 
 | Action | Without | With |
 | --- | --- | --- |
@@ -130,15 +132,18 @@ A roster entry grows by 16 bytes for a captain with a title.
 
 Both rows were already read and locked by the actions that move them. Orders lock in the [usual order](../backend/README.md#lock-order). They take the log row before the insert of their own receipt. That is safe, because whoever holds a log row waits for nothing else.
 
-Every order leaves an `action_receipt` of kind `calling`. A payment has one ledger line. The [ledger audit](../backend/README.md#ledger-invariants) knows both.
+Every order leaves an `action_receipt` of kind `calling`. A payment has one ledger line. The [ledger audit](../backend/README.md#ledger-invariants) wants exactly one for each `finish` and none for the other orders.
 
 ### Failures and rollback
 
-- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. After a reconnect the server refuses the old command. The page then reads the truth and shows the errand as paid.
-- **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand.
+- **A lost answer.** The page sends the same command id again and gets the first receipt, with the callings and the commission as they are now. They are read after the commit: one more query, on a repeat only. The epoch is not part of the command, so this also works after a reconnect.
+- **A lost answer to anything else,** such as a sale, a docking or a poll, takes its news with it. `onLostAnswer` in [`apiRequest.ts`](../frontend/apps/ocean-lab/src/apiRequest.ts) tells the page of every order without an answer or with a server error. Five seconds later, when the order is over either way, the page reads the callings again. It tries every five seconds until one read succeeds. A new epoch does the same.
+- **Two tabs.** Both lock the captain first. One is paid and the other is told that nothing is in hand, or that the commission has changed.
 - **Offline.** Nothing runs out. A voyage that arrives while the captain is away counts when they dock.
-- **A work that a later release removes** can still be given up.
+- **A work that a release does not know** can still be given up. That happens in an old tab, or after a later release removed one. The page says that it cannot read the paper. Papers of such works are left off its board.
+- **A damaged solo save** is read part by part. What does not make sense is left out and the rest stays.
 - `Version20261224100000` adds the two nullable columns. The previous release runs on that schema and reads neither. `down()` drops them: experience, traits, regard and the commission in hand are lost, and silver and receipts stay. The previous release's audit reports `calling` receipts until the new code returns.
+- **After `down()`, wait twelve hours before `up()`.** Finished papers are forgotten with the columns. One that still hangs on its board could be done and paid a second time, and the audit would report it. After twelve hours every board has new papers.
 
 ## Solo and guests
 

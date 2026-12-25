@@ -23,15 +23,20 @@ final class Boards
     private readonly string $seed;
 
     /** A null seed is the public one: solo play, dev and test. */
-    public function __construct(private readonly string $sharedDataDir, private readonly CallingRules $rules, private readonly MarketRules $market, private readonly WorldMap $world, ?int $seed = null)
+    public function __construct(private readonly string $sharedDataDir, private readonly CallingRules $rules, private readonly MarketRules $market, private readonly WorldMap $world, string|int|null $seed = null)
     {
         $this->seed = 'work/'.($seed ?? 'public');
     }
 
-    /** The container's factory: boards share the private seed of the regional market events. */
+    /**
+     * The container's factory. Anyone can read the boards and search for the seed that draws them, so it is a
+     * hash of the private seed of the market events, which it does not give away.
+     */
     public static function fromEnv(string $sharedDataDir, CallingRules $rules, MarketRules $market, WorldMap $world, string $marketEventSeed, string $environment, bool $marketEvents): self
     {
-        return new self($sharedDataDir, $rules, $market, $world, MarketRules::eventSeed($marketEventSeed, $environment, $marketEvents));
+        $seed = MarketRules::eventSeed($marketEventSeed, $environment, $marketEvents);
+
+        return new self($sharedDataDir, $rules, $market, $world, null === $seed ? null : hash('sha256', 'boards/'.$seed));
     }
 
     /** @return list<Offer> */

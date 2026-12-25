@@ -95,7 +95,10 @@ final class CallingTest extends WebCase
      */
     private function order(string $action, array $edit = [], ?string $refused = null): array
     {
-        $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', ++$this->orders), 'epoch' => 1, 'action' => $action, ...$edit]);
+        // The page names the paper it shows, and the end it was told to hand over.
+        $hand = static::getContainer()->get(LogStore::class)->callingOf((int) $this->db()->fetchOne('SELECT MAX(captain_id) FROM captain_log'))['task']->now;
+        $shown = \in_array($action, ['choose', 'finish', 'drop'], true) ? ['offer' => $hand['key'] ?? '', 'end' => $hand['end'] ?? 0] : [];
+        $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', ++$this->orders), 'epoch' => 1, 'action' => $action, ...$shown, ...$edit]);
         $answer = $this->json();
         self::assertSame($refused, $answer['error']['message'] ?? null, (string) $this->client->getResponse()->getContent());
 
@@ -172,7 +175,7 @@ final class CallingTest extends WebCase
         self::assertSame(['trader'], array_keys($paid['calling']['record']['xp']));
         self::assertContains('patron', array_column($paid['log']['entries'], 0));
 
-        $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', $this->orders), 'epoch' => 1, 'action' => 'finish']);
+        $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', $this->orders), 'epoch' => 1, 'action' => 'finish', 'offer' => $key]);
         self::assertSame($paid['receipt'], $this->json()['receipt'], 'A lost reply is answered again.');
         self::assertSame($paid['calling'], $this->json()['calling'], 'With what is true now.');
         $this->postJson(self::API, ['commandId' => \sprintf('calling-order-%04d', $this->orders), 'epoch' => 1, 'action' => 'drop']);
@@ -261,11 +264,11 @@ final class CallingTest extends WebCase
         $this->client->request('GET', self::API);
         self::assertSame(1, $this->json()['calling']['task']['now']['end'], 'The choice stands after a reload.');
         $this->dock($paper['there'], 3);
-        $this->postJson(self::API, ['commandId' => 'calling-old-tab-01', 'epoch' => 2, 'action' => 'finish']);
+        $this->postJson(self::API, ['commandId' => 'calling-old-tab-01', 'epoch' => 2, 'action' => 'finish', 'offer' => $paper['key'], 'end' => 1]);
         self::assertResponseStatusCodeSame(409, 'The tab from before the reload.');
 
         $purse = $this->purse($captain);
-        $finish = ['commandId' => 'calling-lost-reply', 'epoch' => 3, 'action' => 'finish'];
+        $finish = ['commandId' => 'calling-lost-reply', 'epoch' => 3, 'action' => 'finish', 'offer' => $paper['key'], 'end' => 1];
         $this->postJson(self::API, $finish);
         ['receipt' => ['total' => $total], 'calling' => $told] = $this->json();
         $this->postJson(self::API, $finish);
@@ -274,12 +277,87 @@ final class CallingTest extends WebCase
         $rejoin(4);
         $this->dock($paper['there'], 4);
         // The page asks again after it reconnected, on the same quay and with its new epoch.
-        foreach ([$finish, ['epoch' => 4] + $finish, ['epoch' => 4, 'commandId' => 'calling-new-command'] + $finish] as $late) {
+        foreach ([$finish, ['epoch' => 4] + $finish] as $late) {
             $this->postJson(self::API, $late);
+            self::assertSame($total, $this->json()['receipt']['total'] ?? null, 'The same order, whatever her epoch is now.');
         }
+        $this->postJson(self::API, ['epoch' => 4, 'commandId' => 'calling-new-command'] + $finish);
+        self::assertSame('calling_refused', $this->errorCode());
         self::assertSame($purse + $total, $this->purse($captain));
         self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM ledger_entry WHERE captain_id = ? AND counterparty LIKE 'patron:%'", [$captain]));
         $this->audit();
+    }
+
+    public function testAnOldTabCannotTouchTheNextPaper(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('rope-samples');
+        $this->dock($paper['home']);
+        $other = array_values(array_filter(static::getContainer()->get(Boards::class)->at($paper['home'], (int) static::getContainer()->get('clock')->now()->format('Uv')), static fn (array $o): bool => $o['key'] !== $paper['key']))[0];
+        $turning = static fn (array $offer, ?int $end): array => [...$offer, 'leg' => 2, 'count' => 0, 'crews' => [], 'end' => $end];
+        $why = 'The commission in hand has changed. Look again.';
+
+        // One tab still shows the first paper. The other gave it up and has done the errand of the next.
+        $this->hold($captain, new TaskState(5, $turning($other, null)));
+        $this->order('drop', ['offer' => $paper['key']], $why);
+        $this->order('choose', ['offer' => $paper['key'], 'end' => 1], $why);
+        $this->order('drop', ['offer' => ''], $why);
+        $this->client->request('GET', self::API);
+        self::assertSame([$other['key'], null], [$this->json()['calling']['task']['now']['key'], $this->json()['calling']['task']['now']['end']]);
+
+        // Of one paper, the end this tab shows is the end it is paid for.
+        $this->hold($captain, new TaskState(6, $turning($paper, 0)));
+        $purse = $this->purse($captain);
+        $this->order('finish', ['end' => 1], $why);
+        self::assertSame($purse, $this->purse($captain));
+        $this->order('finish');
+        self::assertGreaterThan($purse, $this->purse($captain));
+        $this->audit();
+    }
+
+    public function testBothTraitsOfAPairNeverWorkInOneVisit(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('first-cargo');
+        ['home' => $home, 'there' => $there, 'good' => $good] = $paper;
+        $this->experience($captain, ['trader' => 24, 'explorer' => 24]);
+        $this->dock($home);
+        $this->order('carry', ['traits' => ['tight-stowage', 'keen-buyer']]);
+        $this->order('carry', ['traits' => ['tight-stowage', 'fair-measure']]);
+        $this->order('carry', ['traits' => ['tight-stowage', 'keen-buyer']]);
+        $this->trade($home, $good ?? self::fail(), 2, 'buy');
+        $stay = 'You have done business here. Put a trait aside in another port, before you trade there.';
+        $this->order('carry', ['traits' => ['tight-stowage', 'fair-measure']], $stay);
+        $this->order('carry', ['traits' => ['tight-stowage']], $stay);
+        $this->dock($home);
+        $this->order('carry', ['traits' => ['tight-stowage', 'fair-measure']], $stay);
+        $this->order('carry', ['traits' => ['tight-stowage', 'keen-buyer', 'wind-reader']]);
+        $this->dock($there);
+        $this->order('carry', ['traits' => ['tight-stowage', 'fair-measure', 'wind-reader']]);
+        $this->trade($there, $good, 1, 'sell');
+        $this->order('carry', ['traits' => ['tight-stowage', 'keen-buyer', 'wind-reader']], $stay);
+    }
+
+    public function testTheAuditWantsOnePaymentForEachCommissionAndNoneForTheRest(): void
+    {
+        $captain = $this->sailor();
+        $paper = self::paper('rope-samples');
+        $this->dock($paper['home']);
+        $this->hold($captain, new TaskState(1, [...$paper, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => 0]));
+        $this->order('finish');
+        $this->order('carry');
+        $this->audit();
+        $complaints = static fn (): array => array_filter(static::getContainer()->get(LedgerAudit::class)->checkAll(), static fn (string $p): bool => str_contains($p, 'too many or too few payments'));
+        $line = $this->db()->fetchAssociative("SELECT * FROM ledger_entry WHERE counterparty LIKE 'patron:%'") ?: self::fail();
+        unset($line['id']);
+        $this->db()->insert('ledger_entry', $line);
+        self::assertCount(1, $complaints(), 'Paid twice by one receipt.');
+        $this->db()->executeStatement("DELETE FROM ledger_entry WHERE counterparty LIKE 'patron:%'");
+        self::assertCount(1, $complaints(), 'Never paid.');
+        $this->db()->insert('ledger_entry', $line);
+        self::assertCount(0, $complaints());
+        $this->db()->executeStatement("UPDATE ledger_entry SET receipt_id = (SELECT MAX(id) FROM action_receipt) WHERE counterparty LIKE 'patron:%'");
+        self::assertCount(2, $complaints(), 'Paid for a change of traits.');
     }
 
     public function testAFullHoldStandsInNobodysWay(): void
@@ -425,7 +503,7 @@ final class CallingTest extends WebCase
             $this->dock($paper['home']);
             $this->hold($captain, new TaskState(1, [...$paper, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => 0]));
             $user = (string) $this->db()->fetchOne('SELECT user_id FROM captain WHERE id = ?', [$captain]);
-            $answers = ParallelWorkers::run('calling-worker.php', array_map(static fn (int $tab): array => [$user, (string) $captain, self::NOON, 'calling-parallel-000'.$tab], range(1, 3)));
+            $answers = ParallelWorkers::run('calling-worker.php', array_map(static fn (int $tab): array => [$user, (string) $captain, self::NOON, 'calling-parallel-000'.$tab, $paper['key']], range(1, 3)));
             sort($answers);
             self::assertSame(['calling_refused', 'calling_refused'], \array_slice($answers, 0, 2));
             self::assertSame('paid '.($this->purse($captain) - 30000), $answers[2]);
@@ -455,6 +533,27 @@ final class CallingTest extends WebCase
             self::assertSame($before, $db->fetchAssociative('SELECT purse_minor, company FROM captain WHERE id = ?', [$captain]));
             $this->client->request('GET', self::API);
             self::assertSame(0, $this->json()['calling']['record']['rev'], 'A captain from before starts at once.');
+
+            // Why the migration asks for a wait of twelve hours: a finished paper is forgotten while it still hangs.
+            $paper = self::paper('rope-samples');
+            $this->dock($paper['home']);
+            $done = [...$paper, 'leg' => 1, 'count' => 0, 'crews' => [], 'end' => 0];
+            $this->hold($captain, new TaskState(1, $done));
+            $this->order('finish');
+            $gone = 'That paper is no longer on the board.';
+            $this->order('take', ['offer' => $paper['key']], $gone);
+            $run('down');
+            $run('up');
+            $this->order('take', ['offer' => $paper['key']]);
+            $this->hold($captain, new TaskState(9, $done));
+            $this->order('finish');
+            self::assertNotSame([], array_filter(static::getContainer()->get(LedgerAudit::class)->checkAll(), static fn (string $p): bool => str_contains($p, 'was paid for a commission twice')));
+            $run('down');
+            $run('up');
+            // Twelve hours later every board has new papers.
+            $next = array_column(static::getContainer()->get(Boards::class)->at($paper['home'], $paper['until']), 'key');
+            self::assertNotContains($paper['key'], $next);
+            self::assertLessThanOrEqual(12 * 3_600_000, $paper['until'] - (int) static::getContainer()->get('clock')->now()->format('Uv'));
         } finally {
             if (!isset($db->createSchemaManager()->listTableColumns('captain')['calling'])) {
                 $run('up');

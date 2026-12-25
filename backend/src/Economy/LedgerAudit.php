@@ -327,6 +327,13 @@ final class LedgerAudit
         ) as $id) {
             $problems[] = 'invariant 5: captain '.$id.' was paid for a commission twice or above the cap';
         }
+        foreach ($this->db->fetchFirstColumn(
+            "SELECT r.id FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'calling'
+             GROUP BY r.id, r.response HAVING COUNT(l.id) <> IF(JSON_VALUE(r.response, '$.action') = 'finish', 1, 0)", [$from, $to],
+        ) as $id) {
+            $problems[] = 'invariant 5: commission order '.$id.' has too many or too few payments';
+        }
 
         // Use the accepted quote, so later changes to the yard rate cannot invalidate old receipts.
         foreach ($this->db->iterateAssociative(

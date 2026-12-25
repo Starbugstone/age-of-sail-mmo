@@ -79,11 +79,16 @@ function darkIn({ pos, utcMs }: Bearings) {
 }
 
 /** The nearest crew to speak to, and whether she is in range. */
-export function toCrew({ contacts }: Bearings, faction: 'Merchants' | 'Pirates' | null, act: string): Step {
-  const crews = contacts.filter((c) => !faction || c.passage?.faction === faction);
+export function toCrew(
+  { contacts }: Bearings,
+  faction: 'Merchants' | 'Pirates' | null,
+  act: string,
+  met: readonly number[] = [],
+): Step {
+  const crews = contacts.filter((c) => (!faction || c.passage?.faction === faction) && !met.includes(c.id));
   const crew = crews.reduce<(typeof crews)[number] | undefined>((a, b) => (a && a.range <= b.range ? a : b), undefined);
   const who = faction === 'Pirates' ? 'pirate' : faction ? 'merchant' : 'ship';
-  if (!crew) return { text: 'No ' + who + ' in sight. The coast lanes are busiest.' };
+  if (!crew) return { text: 'No ' + (met.length ? 'other ' : '') + who + ' in sight. The coast lanes are busiest.' };
   return {
     text:
       crew.range > 1500

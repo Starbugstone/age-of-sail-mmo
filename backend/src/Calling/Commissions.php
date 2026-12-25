@@ -56,7 +56,8 @@ final class Commissions
      */
     public function order(int $userId, ?int $captainId, string $commandId, array $order): array
     {
-        $key = CommandKey::of($commandId, 'calling', $order);
+        // Asked again after a reconnect, the same order has another epoch and is still the same.
+        $key = CommandKey::of($commandId, 'calling', array_diff_key($order, ['epoch' => 0]));
         $db = $this->captains->connection();
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
         try {
@@ -93,6 +94,10 @@ final class Commissions
             if (!$this->rules->mayCarry($state->calling, $order['traits'])) {
                 throw self::refused('Those traits cannot be carried together.');
             }
+            // Otherwise both traits of a pair would work in one visit: buy with one, then sell with the other.
+            if ([] !== array_diff($state->calling->traits, $order['traits']) && $port === $this->captains->lastBusinessPort($state->id)) {
+                throw self::refused('You have done business here. Put a trait aside in another port, before you trade there.');
+            }
             $record = CallingRules::carry($state->calling, $order['traits']);
             $this->news->tell($record);
 
@@ -112,6 +117,10 @@ final class Commissions
             $effects = new Effects(receipt: [...$receipt, 'offer' => $offer['key'], 'work' => $offer['work']]);
         } else {
             $hand = $task->now ?? throw self::refused('No commission in hand.');
+            // Another tab may have given this paper up and taken the next one, or chosen another end.
+            if ($hand['key'] !== $order['offer'] || ('finish' === $order['action'] && null !== $hand['end'] && $hand['end'] !== $order['end'])) {
+                throw self::refused('The commission in hand has changed. Look again.');
+            }
             $receipt += ['offer' => $hand['key'], 'work' => $hand['work']];
             // A work a later release took away can still be given up.
             $turning = isset($this->rules->works[$hand['work']]) && $this->rules->turning($hand);

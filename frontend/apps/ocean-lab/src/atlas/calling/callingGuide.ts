@@ -5,6 +5,7 @@ import { pointsOfInterest } from '../pointsOfInterest';
 import { portRange } from '../portSearch';
 import { landmarks } from '../town';
 import { silver } from '../tradeDesk';
+import type { Trait } from '../company/traits';
 import { paths } from '../captainLog/logRules';
 import { toCrew, type Bearings, type Step } from '../captainLog/logGuide';
 import {
@@ -19,6 +20,7 @@ import {
   rates,
   portOf,
   spanOf,
+  spans,
   turning,
   workById,
   patronById,
@@ -42,6 +44,12 @@ function spotOf(id: string) {
 }
 /** What stands there to be looked at. A great port's is its landmark. */
 const sightName = (id: string) => landmarks[id]?.name ?? places.get(id)?.name ?? townName(id);
+/** Whether this page knows the work, its patron and every name on the paper. A later release may bring others. */
+export const understood = ({ work, span, home, there, near, good }: Offer) =>
+  patronById.has(workById.get(work)?.patron ?? '') &&
+  spans.some((s) => s.id === span) &&
+  [home, there, near ?? home].every((id) => towns.has(id) || places.has(id)) &&
+  (good === null || goodsById.has(good));
 export const goodName = (id: string | null) => (id ? (goodsById.get(id)?.name ?? id).toLowerCase() : '');
 
 /** A patron's words with this paper's names in them. */
@@ -119,7 +127,7 @@ export function nextLeg(task: Task, record: CallingRecord, ship: Bearings): Step
     case 'sight':
       return to(task.there, line);
     case 'hail': {
-      const crew = toCrew(ship, null, 'to hail her');
+      const crew = toCrew(ship, null, 'to hail her', task.crews);
       return { ...crew, text: (count || legText(task, leg)) + '. ' + crew.text };
     }
     case 'catch': {
@@ -202,4 +210,13 @@ export function growthOf(record: CallingRecord, id: CallingId) {
     nextTitle: titleOf(id, level + 1),
     share: next ? xp / next : 1,
   };
+}
+
+/** Why a trait does nothing on this voyage. */
+export function idle({ shared, effects }: Trait, voyage: { readonly solo: boolean; readonly sharedGuest: boolean }) {
+  if (shared && voyage.solo) return 'Only of use on the shared sea.';
+  // A guest's own lookout works on this page. The hull is sailed by the server, which does not know their traits.
+  return voyage.sharedGuest && (effects.closeHauled || effects.gather || effects.turn)
+    ? 'No help to a guest: the shared sea sails your ship itself.'
+    : '';
 }

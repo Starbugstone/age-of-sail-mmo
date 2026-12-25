@@ -51,7 +51,7 @@
       "legs": ["sell", "near"],
       "turn": "Her brother hopes the price is high, and pays for good news. You know what it really was.",
       "ends": [
-        { "to": "near", "name": "Tell him the true price", "stake": "He sighs and pays. Safiye hears that you can be believed.", "pay": 90, "friend": "safiye", "done": "He writes it down, sighs and pours you coffee. The next bale is priced to sell." },
+        { "to": "near", "name": "Tell him the true price", "stake": "He sighs and pays. The exchange hears that you can be believed.", "pay": 90, "calling": "merchants", "friend": "safiye", "done": "He writes it down, sighs and pours you coffee. The next bale is priced to sell." },
         { "to": "near", "name": "Tell him what he hopes to hear", "stake": "He pays more today. Safiye finds out what it cost.", "pay": 120, "crosses": "safiye", "done": "He is delighted, and orders forty bales too many." }
       ]
     },

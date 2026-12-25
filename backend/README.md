@@ -239,7 +239,7 @@ Every transaction that locks more than one row takes them in this order, so two 
 
 ## Migrations and rollback
 
-`Version20261224100000.php` adds the nullable `captain.calling` and `captain_log.work` for [commissions](../docs/commissions.md#failures-and-rollback). It is additive, and the previous release runs on it. Running it down drops both: experience, traits and the commission in hand are lost, silver paid stays in the ledger. The previous release's `app:economy:audit` reports `calling` receipts until the new code returns.
+`Version20261224100000.php` adds the nullable `captain.calling` and `captain_log.work` for [commissions](../docs/commissions.md#failures-and-rollback). It is additive, and the previous release runs on it. Running it down drops both, and running it up again must wait twelve hours: experience, traits and the commission in hand are lost, silver paid stays in the ledger. The previous release's `app:economy:audit` reports `calling` receipts until the new code returns.
 
 `Version20261223140000.php` adds the nullable `captain.company` and widens `refits` in `movement_actor` and `movement_voyage` for the [officers at work](../docs/ships-company.md#failures-and-rollback). It is additive, and the previous release runs on it. Running it down strips the officers' bits and drops the column: officers and their experience are lost, silver paid stays in the ledger. The previous release's `app:economy:audit` reports `company` and `wages` receipts until the new code returns.
 

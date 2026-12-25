@@ -20,6 +20,7 @@ import {
   type Deed,
   type OfficerId,
 } from './companyRules';
+import { noteBusiness } from '../calling/soloCalling';
 import { soloTraits } from './traits';
 
 /** A solo or guest voyage's officers, beside its purse, hold and log. */
@@ -95,16 +96,20 @@ export function soloOrder(
     if (purse < minor) throw Error('Not enough silver aboard.');
     pay(minor);
   };
+  const done = (next: Company) => {
+    keep(store, next);
+    noteBusiness(store, port.id);
+  };
   /** An officer brings gear, and the carpenter's extra room goes ashore with him. */
   const muster = (next: Company, minor = 0) => {
     if (spaceKg(next) - spaceKg(company) > freeKg) throw Error('Insufficient cargo space.');
     spend(minor);
-    keep(store, next);
+    done(next);
   };
   if (action === 'pay') {
     if (!company.owed) throw Error('Nothing is owed.');
     spend(company.owed);
-    return keep(store, settle(company));
+    return done(settle(company));
   }
   if (!id || (action !== 'hire' && !company.crew.includes(id))) throw Error('That officer is not aboard.');
   if (action === 'release') return muster(release(company, id));

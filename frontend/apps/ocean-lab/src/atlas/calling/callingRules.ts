@@ -112,7 +112,7 @@ export const turning = (task: Task) => task.leg >= legsOf(task).length;
 /** What a verified deed moves in the commission in hand. The same state when it moves nothing. */
 export function advance(state: TaskState, deed: Deed, port: string | null): TaskState {
   const task = state.now;
-  if (!task || turning(task)) return state;
+  if (!task || !workById.has(task.work) || turning(task)) return state;
   const leg = legsOf(task)[task.leg]!;
   let { count, crews } = task;
   const reached = (id: string | null) => 'id' in deed && deed.id === id;
