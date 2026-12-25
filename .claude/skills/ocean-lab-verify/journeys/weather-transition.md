@@ -32,6 +32,7 @@ VIEWPORT=640x360 $S/lab-eval.sh 'paused=1&quality=medium&sea=calm&hour=12&hud=0&
 ```
 
 All 455 frames must draw the water once, using one water program and zero new water program links.
+Allow ten minutes on SwiftShader (601 s on 2026-12-24); the result is printed only at the end.
 
 ## Weather cycle
 
