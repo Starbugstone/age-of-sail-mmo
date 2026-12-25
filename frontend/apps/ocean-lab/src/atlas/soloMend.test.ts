@@ -57,11 +57,13 @@ describe('a damaged save', () => {
     expect([1, 2].map((n) => store.getItem(soloTradeKey + '.damaged-' + n))).toEqual(['{"purse":70', '[]']);
   });
 
-  it('sets an unreadable log, crew or story aside before it begins again', () => {
-    for (const key of [soloLogKey, soloCompanyKey, soloStoryKey]) {
-      const { store, told, copy } = mend(key, '{"entries":');
-      expect(copy).toBe('{"entries":');
-      expect(told).toMatch(/log|officers|stories/);
+  it.each(['{"entries":', 'null'])('sets a record that holds only %s aside before it begins again', (text) => {
+    for (const key of [soloTradeKey, soloLogKey, soloCompanyKey, soloStoryKey]) {
+      const { store, told, copy } = mend(key, text);
+      expect(copy).toBe(text);
+      expect(told).toMatch(/everything|log|officers|stories/);
+      expect(mendSaves(store).told, 'once').toBe('');
+      expect(soloInventory(store)).toEqual(soloInventory(memoryStore()));
       expect(readSoloLog(store)).toEqual(emptyLog());
       expect(readSoloCompany(store).crew).toEqual([]);
     }
