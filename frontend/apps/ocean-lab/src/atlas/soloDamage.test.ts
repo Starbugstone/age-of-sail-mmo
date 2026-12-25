@@ -30,8 +30,10 @@ function* places(node: Node, path: readonly string[] = []): Generator<readonly s
     if (typeof value === 'object' && value) yield* places(value as Node, at);
   }
 }
+/** The sound save first: what it cannot do proves nothing about the damaged ones after it. */
+const untouched = 'nothing';
 function spoiled(whole: Node, within: string) {
-  return [...places(whole)]
+  const damaged = [...places(whole)]
     .filter(([part]) => part === within)
     .flatMap((path) =>
       wrong.map((value) => {
@@ -41,6 +43,7 @@ function spoiled(whole: Node, within: string) {
         return { what: path.join('.') + ' = ' + (JSON.stringify(value) ?? 'missing'), text: JSON.stringify(save) };
       }),
     );
+  return [{ what: untouched, text: JSON.stringify(whole) }, ...damaged];
 }
 /** The first place where a sound one has a number and this has none, or one that is not finite. */
 function unsound(node: unknown, sound: unknown, path = ''): string | undefined {
@@ -119,9 +122,11 @@ describe('a saved hunt with one wrong value', () => {
   }
   const run = (v: ReturnType<typeof sail>, seconds: number, place: Place) => {
     for (let i = 0; i < seconds / FIXED_STEP_SEC; i++) {
-      // A frame for every fourth step, as on a slow machine, to keep this test short.
-      v.tick(place, i % 4 === 0);
-      v.fire();
+      // A frame for every fourth step, as on a slow machine, to keep this test short. The captain orders by
+      // what the last frame showed, so never between two of them.
+      const drawn = i % 4 === 0;
+      v.tick(place, drawn);
+      if (drawn) v.fire();
     }
   };
   async function hunted() {
@@ -167,6 +172,11 @@ describe('a saved hunt with one wrong value', () => {
         const won = back.reports.find(({ report }) => report?.battle?.result === 'victory')?.report?.battle;
         if (readTrade(mended).purse !== 5000 && !(won && won.lastHitMs >= v.now()))
           wrongs.push(what + ': won without a hit');
+        if (what === untouched) {
+          const { fired, hull } = back.reports.flatMap(({ report }) => report?.battle ?? []).at(-1)!;
+          const before = sound.report!.battle!;
+          expect(place === standOff ? fired > before.fired : hull < before.hull, 'the minute goes on').toBe(true);
+        }
         if (back.said.length > 1) wrongs.push(what + ': said ' + back.said.length + ' times that it cannot be read');
         for (const { report, plan } of back.reports) {
           const like = sound.report!;
@@ -180,6 +190,7 @@ describe('a saved hunt with one wrong value', () => {
       } catch (e) {
         wrongs.push(what + ': ' + String(e));
       }
+      if (what === untouched) expect({ wrongs, taken }).toEqual({ wrongs: [], taken: 1 });
     }
     expect(wrongs).toEqual([]);
     expect(taken, 'some values are only unusual').toBeGreaterThan(5);
@@ -266,6 +277,7 @@ describe('a saved story with one wrong value', () => {
         wrongs.push(what + ': ' + String(e));
       }
       stop();
+      if (what === untouched) expect(wrongs).toEqual([]);
     }
     expect(wrongs).toEqual([]);
   });
