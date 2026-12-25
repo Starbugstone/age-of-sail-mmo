@@ -51,9 +51,15 @@ test.describe('first cargo', () => {
 
   test('a first cargo names its buyer, and its course outlives a reload', async ({ page }) => {
     test.setTimeout(8 * 60_000);
+    // She lies at Venice's quay, as after a first docking.
+    const quay = { x: -233225, z: 827466 };
+    await page.addInitScript((pos) => {
+      const key = 'maestrale.mediterranean.solo.v1';
+      if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ pos, headingRad: 5.4978 }));
+    }, quay);
     await page.goto('/?quality=low');
     const press = (name: string | RegExp) =>
-      page.getByRole('button', { name, exact: true }).first().dispatchEvent('click', undefined, { timeout: 240_000 });
+      page.getByRole('button', { name, exact: true }).first().dispatchEvent('click', undefined, { timeout: 90_000 });
     await press(/^Market/);
     const market = page.getByRole('region', { name: 'Local market' });
     const salt = market.getByTestId('market-salt');
@@ -63,9 +69,6 @@ test.describe('first cargo', () => {
     await expect(market.getByTestId('cargo-salt')).toBeVisible();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
-    await press('Dock at Venice');
-    await press(/^Board ship/);
-    await expect(page.getByRole('button', { name: 'Undock', exact: true })).toBeVisible({ timeout: 60_000 });
 
     // The goal in hand knows whom the cargo was bought for, and one tap sets the course.
     await press('Captain’s log');
@@ -84,7 +87,6 @@ test.describe('first cargo', () => {
         type Lab = { __maestrale: { inspect(): { pos: { x: number; z: number }; legs: unknown[] } } };
         return (window as unknown as Lab).__maestrale.inspect();
       });
-    const quay = { x: -233225, z: 827466 };
     await expect
       .poll(async () => Math.hypot((await lies()).pos.x - quay.x, (await lies()).pos.z - quay.z), { timeout: 120_000 })
       .toBeGreaterThan(60);
