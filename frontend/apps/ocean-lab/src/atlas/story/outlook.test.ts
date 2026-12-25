@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changes, decided, deeds, lateness, outlook, promised, undecided } from './outlook';
+import { changes, decided, deeds, gift, lateness, outlook, promised, undecided } from './outlook';
 import { encounterById, encounters, storyRules } from './storyData';
 import { emptyStory, type Done, type StoryState } from './storyRules';
 import { shortOf } from './words';
@@ -121,9 +121,12 @@ describe('what a page says after a choice', () => {
   it('bars the others once one is made, and leaves that one open for its answer', () => {
     const state = at({ done: [did('fever-quay', 'land')] });
     const label = pick('fever-quay', 'land').label;
-    expect(decided('fever-quay', pick('fever-quay', 'surgeon'), state)).toBe(`You already chose “${label}”.`);
-    expect(decided('fever-quay', pick('fever-quay', 'land'), state)).toBe('');
-    expect(decided('fever-quay', pick('fever-quay', 'surgeon'), emptyStory())).toBe('');
+    const said = (choice: string, now: StoryState, open: boolean) =>
+      decided('fever-quay', pick('fever-quay', choice), now, open);
+    expect(said('surgeon', state, true)).toBe(`You already chose “${label}”.`);
+    expect(said('land', state, true)).toBe('');
+    expect(said('land', state, false), 'made in another tab').toContain('You already chose this.');
+    expect(said('surgeon', emptyStory(), false)).toBe('');
   });
   it('lists each change and where to see it', () => {
     const land = pick('fever-quay', 'surgeon');
@@ -135,6 +138,12 @@ describe('what a page says after a choice', () => {
       'No other story for 6 real hours',
     ]);
     for (const { where } of list) expect(where).not.toBe('');
+  });
+  it('names the ornament of a choice, also when the page knew the choice before its answer', () => {
+    const made = at({ done: [did('buoy-pilot', 'lantern')] });
+    expect(gift('buoy-pilot', emptyStory(), made)).toBe('lantern-green');
+    expect(gift('buoy-pilot', made, made)).toBe('lantern-green');
+    expect(gift('swimmer', made, made)).toBeUndefined();
   });
   it('explains a standing that did not move, and is empty when nothing changed', () => {
     const land = pick('fever-quay', 'land');

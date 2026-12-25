@@ -122,7 +122,11 @@ describe('the server’s stories', () => {
       [noon + 1, 8],
     ] as const;
     expect(applyStory(known, page(4, { others: more }))).toEqual({ ...known, others: more });
-    expect(applyStory({ ...known, others: more }, page(4, { others: [[noon, 6]] }))!.others, 'older').toBe(more);
+    for (const version of [4, 5, 6])
+      expect(
+        applyStory({ ...known, others: more }, page(version, { others: [[noon + 1, 8]] }))!.others,
+        'older, at version ' + version,
+      ).toBe(more);
   });
 });
 
@@ -272,6 +276,25 @@ describe('useStories', () => {
     expect(await book.renew(), 'the preview is not up to date').toBe(false);
   });
 
+  it('repeats an order as it was after a rejoin, and gives it anew only when it never arrived', async () => {
+    const book = mount(true);
+    await at(reading(barcelona));
+    const receipt = { encounter: 'swimmer', choice: 'haul', end: 0, silverMinor: 0, change: 1 };
+    const refused = Response.json({ error: { code: 'story_busy', message: 'Not now.' } }, { status: 409 });
+    fetched.mockRejectedValueOnce(new Error('offline'));
+    await expect(book.choose('swimmer', 'haul')).rejects.toThrow();
+    expect(book.unanswered('swimmer', 'haul')).toBe(true);
+    await at(reading(barcelona, { epoch: 8 }));
+    fetched.mockResolvedValueOnce(refused).mockResolvedValueOnce(Response.json({ receipt }));
+    expect(await book.choose('swimmer', 'haul')).toMatchObject({ standing: 1 });
+    const sent = fetched.mock.calls.map(
+      ([, init]) => JSON.parse((init as RequestInit).body as string) as { commandId: string; epoch: number },
+    );
+    expect(book.unanswered('swimmer', 'haul')).toBe(false);
+    expect(sent.map((o) => o.epoch)).toEqual([7, 7, 8]);
+    expect(sent[1]).toEqual(sent[0]);
+    expect(sent[2]!.commandId).not.toBe(sent[0]!.commandId);
+  });
   it('still misses the newest change when one in between comes late', () => {
     const book = mount(true);
     const news = (version: number, base?: number) =>

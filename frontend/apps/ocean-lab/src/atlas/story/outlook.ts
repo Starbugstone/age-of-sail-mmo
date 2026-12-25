@@ -2,7 +2,16 @@ import { portName } from '../captainLog/moments';
 import { ornamentById } from './dress';
 import { sightName } from './sights';
 import { arcs, encounterById, storyRules as rules, type Choice, type End, type Then } from './storyData';
-import { emptyStory, endOf, standingAfter, standingOf, weight, type Moves, type StoryState } from './storyRules';
+import {
+  emptyStory,
+  endOf,
+  ornamentsOf,
+  standingAfter,
+  standingOf,
+  weight,
+  type Moves,
+  type StoryState,
+} from './storyRules';
 import { coins, lots, price, signed, span, standing } from './words';
 
 /**
@@ -108,11 +117,22 @@ export function undecided(id: string, state: StoryState, now: number): string {
     ? `The story waits here for as long as you like. It has ${arc.steps} parts.`
     : 'They wait for as long as you like.';
 }
-/** What bars this choice when the captain already made one here, whose answer never reached the page. */
-export function decided(id: string, choice: Choice, state: StoryState): string {
+/**
+ * What bars this choice when the captain already made one here. `open` when that very order still waits for its
+ * answer on this page: the server then says again what came of it, and takes nothing twice.
+ */
+export function decided(id: string, choice: Choice, state: StoryState, open: boolean): string {
   const made = state.done.find((d) => d[0] === id)?.[1];
   const taken = made !== undefined && encounterById.get(id)?.choices.find((c) => c.id === made);
-  return taken && made !== choice.id ? `You already chose “${taken.label}”.` : '';
+  if (!taken || (open && made === choice.id)) return '';
+  return made === choice.id
+    ? 'You already chose this. Your log tells what came of it.'
+    : `You already chose “${taken.label}”.`;
+}
+/** The ornament this page brought. A choice whose answer was lost can be in `before` already. */
+export function gift(id: string, before: StoryState, after: StoryState) {
+  const had = ornamentsOf({ ...before, done: before.done.filter((d) => d[0] !== id) });
+  return [...ornamentsOf(after)].find((ornament) => !had.has(ornament));
 }
 /** The end of an earlier choice that led to this page. */
 export function promised(state: StoryState, id: string): Then | undefined {

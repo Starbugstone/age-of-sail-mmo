@@ -182,8 +182,10 @@ export function useStories(o: {
     return greeting ? { kind: 'greeting', id: at.docked, title: '', line: greeting.words, tone: greeting.tone } : null;
   });
 
-  /** An order keeps its number until the server has answered it, so a lost answer cannot spend twice. */
-  let order: { commandId: string; encounter: string; choice: string } | undefined;
+  /** An order stays the same, with its number and epoch, until the server has answered it, so a lost answer cannot spend twice. */
+  const order = shallowRef<{ commandId: string; epoch: number; encounter: string; choice: string }>();
+  const unanswered = (encounter: string, choice: string) =>
+    order.value?.encounter === encounter && order.value.choice === choice;
   async function choose(encounter: string, choice: string): Promise<Told> {
     if (!o.online) {
       const { soloChoose, readSoloStory } = engine.value!;
@@ -194,17 +196,21 @@ export function useStories(o: {
       const end = story.state.done.at(-1)![2];
       return { encounter, choice, end, silverMinor: told.silverMinor, standing: told.standing, goods: told.goods };
     }
-    if (order?.encounter !== encounter || order.choice !== choice)
-      order = { commandId: newCommandId(), encounter, choice };
+    if (!unanswered(encounter, choice)) order.value = { commandId: newCommandId(), epoch: epoch(), encounter, choice };
+    const sent = order.value!;
     try {
-      const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', { ...order, epoch: epoch() });
-      order = undefined;
+      const { receipt } = await read<{ receipt: StoryReceipt }>('captain/story/choice', { ...sent });
+      order.value = undefined;
       const goods = Object.fromEntries(
         Object.entries(receipt).flatMap(([key, units]) => (key.startsWith('good:') ? [[key.slice(5), units]] : [])),
       ) as Record<string, number>;
       return { encounter, choice, end: receipt.end, silverMinor: receipt.silverMinor, standing: receipt.change, goods };
     } catch (e) {
-      if (e instanceof OrderRefused) order = undefined;
+      if (e instanceof OrderRefused) {
+        order.value = undefined;
+        // It never arrived before the ship came back under a new epoch: nothing was taken, so it goes out anew.
+        if (e.refusal.code === 'story_busy' && sent.epoch !== epoch()) return choose(encounter, choice);
+      }
       throw e;
     }
   }
@@ -263,6 +269,8 @@ export function useStories(o: {
     now: () => clock.value?.now ?? Date.now(),
     call,
     choose,
+    /** Whether this choice was sent and its answer has not come: it can be asked for again. */
+    unanswered,
     look,
     wear,
     thank,

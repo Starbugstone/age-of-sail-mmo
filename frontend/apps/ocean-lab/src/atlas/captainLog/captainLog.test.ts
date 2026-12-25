@@ -392,9 +392,13 @@ describe('useCaptainLog', () => {
     expect(await mount(true, store).fetchLog()).toBe(true);
     unmount();
     fetched.mockClear();
-    answers.push({ ...whole, version: 2 });
-    expect(await mount(true, store).fetchLog()).toBe(true);
-    expect(fetched).toHaveBeenCalledTimes(1);
+    // An action writes version 3 while the first read still brings version 2.
+    answers.push({ ...whole, version: 2 }, { ...whole, version: 3 });
+    const read = mount(true, store).fetchLog();
+    passNews({ log: { version: 3, entries: [], counters: {} } });
+    expect(await read).toBe(true);
+    expect(fetched).toHaveBeenCalledTimes(2);
+    expect(cachedLog(store, 12).version).toBe(3);
   });
   it('keeps one chosen goal for each captain, and starts from the choice made before that', () => {
     const settings = memoryStore();

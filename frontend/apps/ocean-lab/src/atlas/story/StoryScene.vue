@@ -8,11 +8,11 @@ import LogSketch from '../captainLog/LogSketch.vue';
 import type { Manifest } from '../markets';
 import { ports } from '../geography';
 import { ornamentById, slots } from './dress';
-import { changes, decided, lateness, outlook, undecided } from './outlook';
+import { changes, decided, gift, lateness, outlook, undecided } from './outlook';
 import { sightAt, sightKind, sightName, sightOf, sightSketch } from './sights';
 import StoryArt from './StoryArt.vue';
 import { arcs, encounterById, type Choice } from './storyData';
-import { allowed, met, ornamentsOf } from './storyRules';
+import { allowed, met } from './storyRules';
 import type { Stories, Told } from './useStories';
 import { count as counted, hand, shortOf, whither } from './words';
 
@@ -59,9 +59,14 @@ const options = computed(() => {
 const alike = computed(
   () => new Set(options.value.map((o) => JSON.stringify([o.pays, o.gets, o.next, o.falls, o.quietH]))).size === 1,
 );
+/** Whether there is nothing left to decide here. */
+const settled = computed(() => {
+  const state = props.stories.state.value;
+  return !encounter || !!told.value || (!!state && met(state, encounter.id));
+});
 const wait = computed(() => {
   const state = props.stories.state.value;
-  return encounter && state && !told.value ? undecided(encounter.id, state, props.stories.now()) : '';
+  return encounter && state && !settled.value ? undecided(encounter.id, state, props.stories.now()) : '';
 });
 const result = computed(() => {
   const t = told.value;
@@ -71,8 +76,7 @@ const result = computed(() => {
 /** Why a choice cannot be taken now, in words. */
 function bar(choice: Choice) {
   const state = props.stories.state.value!;
-  // The one that was made stays open: the server answers it again with what came of it, and takes nothing twice.
-  if (met(state, props.id)) return decided(props.id, choice, state);
+  if (met(state, props.id)) return decided(props.id, choice, state, props.stories.unanswered(props.id, choice.id));
   if (!allowed(choice, state, serving(props.company))) return choice.needs?.missing ?? hand(choice, props.company);
   return purse.value ? shortOf(choice, { silverMinor: purse.value.purse, hold: purse.value.hold }) : '';
 }
@@ -90,9 +94,9 @@ async function run(act: () => Promise<void>) {
 const count = () => props.stories.means().then((m) => void (purse.value = m));
 /** Runs what earns, and notes an ornament that was not there before. */
 async function earn(act: () => Promise<void>) {
-  const before = ornamentsOf(props.stories.state.value!);
+  const before = props.stories.state.value!;
   await act();
-  given.value = [...ornamentsOf(props.stories.state.value!)].find((id) => !before.has(id));
+  given.value = gift(props.id, before, props.stories.state.value!);
 }
 const take = (choice: Choice) =>
   run(async () => {
@@ -142,7 +146,7 @@ onMounted(() => {
     @keydown.stop
   >
     <LogInk />
-    <button type="button" class="shut" @click="dialog?.close()">{{ told || sight ? 'Close' : 'Decide later' }}</button>
+    <button type="button" class="shut" @click="dialog?.close()">{{ settled ? 'Close' : 'Decide later' }}</button>
     <figure>
       <StoryArt v-if="encounter" :name="encounter.art" />
       <LogSketch v-else :name="sightSketch(id)" />

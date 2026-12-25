@@ -98,8 +98,12 @@ export function useCaptainLog(o: {
         const query = (known.version < 0 ? '' : 'version=' + known.version + '&') + 'story=' + o.story();
         const { story, ...page } = await read<LogNews & { story?: StoryNews }>('captain/log?' + query);
         passNews({ story });
-        // The server never goes back, except when its log was made anew: then the old number means nothing.
-        if (page.version < had) newest = page.version;
+        // The server never goes back, except when its log was made anew. The old number means nothing then,
+        // and one told meanwhile may belong to the new log, so this reads once more.
+        if (page.version < had) {
+          newest = page.version;
+          again = true;
+        }
         const whole = readWhole(known, page);
         // What was written before this voyage is not news.
         keep(whole.known, loaded.value ? whole.fresh : []);
