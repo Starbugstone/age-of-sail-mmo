@@ -19,9 +19,10 @@ const passing = (e: unknown) =>
  * The ship came back under a new lease and still lies at her berth, but the server has forgotten that she
  * is docked. Orders from the quay wait for this (`helm.moored`), because the server would refuse them until
  * then. `lies` says whether she still lies there under that lease. True once she is docked again. A renewal
- * that a newer lease has overtaken ends as the newest one does, for the orders that wait for it.
+ * that a newer lease has overtaken ends as the newest one does, for the orders that wait for it. A guest
+ * cannot sign in again, so a 401 ends it.
  */
-export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, lies: () => boolean) {
+export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, lies: () => boolean, guest = false) {
   const over = new AbortController();
   const tries = async () => {
     let end = Date.now() + LIMIT_MS;
@@ -35,6 +36,7 @@ export async function renewBerth(dock: (timeoutMs: number) => Promise<unknown>, 
       } catch (e) {
         // Nobody can answer for her until the captain has signed in again.
         if (e instanceof HarbourRefusal && e.status === 401) {
+          if (guest) return false;
           await signedIn;
           end = Date.now() + LIMIT_MS;
         }

@@ -98,6 +98,19 @@ it('keeps her berth while the captain has yet to sign in again', async () => {
   await expect(renewed).resolves.toBe(true);
 });
 
+it('ends the mooring of a guest whose session is gone', async () => {
+  send.mockResolvedValueOnce(refusal(401, 'unauthenticated'));
+  const ended = vi.fn();
+  void renewBerth(
+    (ms) => dock('gn-1', 5, ms),
+    () => true,
+    true,
+  ).then(ended);
+  await vi.runAllTimersAsync();
+  expect(ended).toHaveBeenCalledWith(false);
+  expect(helm.moored).toBeUndefined();
+});
+
 it('stops asking once she has left, or has a newer lease', async () => {
   let there = true;
   send.mockImplementation(async () => {

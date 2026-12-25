@@ -1018,6 +1018,29 @@ describe('SyncClient: failures', () => {
       ).toHaveLength(2);
     });
 
+    it.each(['sailing', 'arrived'] as const)(
+      'tells that she is %s on a course resumed after a pause',
+      async (status) => {
+        const h = new Harness(JOIN_ID);
+        await h.joined();
+        h.client.setVoyage(route);
+        await h.answerVoyage(sailing());
+        h.client.cancelVoyage();
+        await h.answerVoyage({ ...sailing(), status: 'cancelled', waypoints: [] });
+        // Resumed, which the server takes without the page hearing of it, and paused again.
+        h.client.setVoyage(route);
+        await h.transport.drop();
+        h.client.cancelVoyage();
+        h.client.steer({ ...east, sails: 'furled' });
+        await h.timers.advance(pollMs);
+        await h.transport.respond(409, apiError('lease_expired'));
+        await h.timers.advance(pollMs);
+        const now = sailing({ status, currentIndex: status === 'arrived' ? 2 : 1 });
+        await h.answerJoin(pollMs, now);
+        expect(h.voyages.at(-1)).toEqual({ voyage: now, source: 'join' });
+      },
+    );
+
     it('tells of the arrival also under the same epoch, while the stop waits', async () => {
       const h = new Harness(JOIN_ID);
       await h.joined();

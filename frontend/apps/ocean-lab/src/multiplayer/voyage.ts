@@ -14,12 +14,19 @@ export function voyageStops(stops: readonly Vec2[]): Vec2[] {
 /** Said when a join shows that the server does not have the course this page gave last. */
 export const courseLost = 'Your last course did not reach the server.';
 
-/** What is left of `course` after the marks that she has passed on this voyage. */
-export function unsailed(course: readonly Vec2[], { waypoints, currentIndex }: VoyageReport): readonly Vec2[] {
+/**
+ * What is left of the page's `course` when the server does not have it, without the marks that she has passed
+ * on the voyage it reports. Empty when that voyage is this course.
+ */
+export function ownCourse(course: readonly Vec2[], report: VoyageReport | null): readonly Vec2[] {
+  if (!report) return course;
+  const ahead = report.waypoints.slice(report.currentIndex);
+  if (sameStops(course, ahead)) return [];
   let passed = 0;
-  for (const mark of waypoints.slice(0, currentIndex))
+  for (const mark of report.waypoints.slice(0, report.currentIndex))
     if (passed < course.length && sameStops([course[passed]!], [mark])) passed += 1;
-  return course.slice(passed);
+  const left = course.slice(passed);
+  return sameStops(left, ahead) ? [] : left;
 }
 
 /** "2 h 05 min", "12 min", "under a minute". */

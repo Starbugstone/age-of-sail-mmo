@@ -1357,13 +1357,15 @@ export async function sail(
             sim.setRowing(false);
           };
           const saving = voyage?.status === 'saving';
-          const left = report ? multiplayer.unsailed(remainingStops(route), report) : remainingStops(route);
-          const lost = from === 'join' && (saving || paused) && left.length > 0 && !sameStops(left, ahead);
+          // While the page knows her to sail this course, a join only tells how far she has come.
+          const own =
+            from === 'join' && voyage?.status !== 'sailing' ? multiplayer.ownCourse(remainingStops(route), report) : [];
           // The captain stopped her, and that order goes out now.
           const stopping = from === 'join' && report?.status === 'sailing' && session?.voyageActive === false;
-          if (stopping || (lost && report?.status !== 'sailing')) {
+          if (stopping || (own.length && report?.status !== 'sailing')) {
             // The course stays the captain's own. Resume must not go back to marks she has passed.
-            if (left.length) route = plotCourse(sim.authoritative().pos, left);
+            const left = own.length ? own : ahead;
+            if (route && left.length) route = plotCourse(sim.authoritative().pos, left);
             if (saving) {
               paused = true;
               course = null;
@@ -1374,7 +1376,7 @@ export async function sail(
             republish();
             return;
           }
-          if (lost) message = multiplayer.courseLost;
+          if (own.length) message = multiplayer.courseLost;
           if (report?.status === 'sailing' && ahead.length) {
             // Several marks may have passed while rendering was suspended.
             if (!sameStops(remainingStops(route), ahead)) {

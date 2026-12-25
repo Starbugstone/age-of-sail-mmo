@@ -770,7 +770,7 @@ function castOff(waited = false) {
 /** The town and its windows stay open, with any order that waits for its answer. */
 async function keepBerth(place: Town | Outpost, epoch: number) {
   const lies = () => docked.value === place && ship.value?.epoch === epoch;
-  if (!(await renewBerth((ms) => dock(place.id, epoch, ms), lies)) && lies()) castOff(helm.waited);
+  if (!(await renewBerth((ms) => dock(place.id, epoch, ms), lies, guest)) && lies()) castOff(helm.waited);
 }
 watch(ship, (now, old) => {
   helm.epoch = now?.epoch;

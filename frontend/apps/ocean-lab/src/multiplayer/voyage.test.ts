@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_TUNING, type VoyageReport } from '@aos/net-sync';
-import { awayNote, sailingTime, unsailed, voyageRefusal, voyageStops } from './voyage';
+import { awayNote, ownCourse, sailingTime, voyageRefusal, voyageStops } from './voyage';
 
 const report = (patch: Partial<VoyageReport>): VoyageReport => ({
   status: 'sailing',
@@ -14,21 +14,26 @@ const report = (patch: Partial<VoyageReport>): VoyageReport => ({
 });
 
 describe('voyage words', () => {
-  it('takes the marks she has passed off a course, and no others', () => {
+  it('keeps the marks of a course that the server does not have, except those she has passed', () => {
     const [a, b, c] = [
       { x: 1, z: 2 },
       { x: 300, z: 4 },
       { x: 5, z: 600 },
     ];
-    const old = report({ waypoints: [a, b], currentIndex: 1 });
+    const under = report({ waypoints: [a, b], currentIndex: 1 });
     const arrived = report({ status: 'arrived', waypoints: [a, b], currentIndex: 2 });
-    expect(unsailed([a, b], old)).toEqual([b]);
-    expect(unsailed([b], old), 'paused after that mark').toEqual([b]);
-    expect(unsailed([a, b, c], old), 'a stop was added').toEqual([b, c]);
-    expect(unsailed([a, b, a], old), 'back to where she came by').toEqual([b, a]);
-    expect(unsailed([a, b], arrived)).toEqual([]);
-    expect(unsailed([a, b, c], arrived)).toEqual([c]);
-    expect(unsailed([c], arrived), 'an older voyage').toEqual([c]);
+    // The same course: the voyage says what is left of it.
+    expect(ownCourse([a, b], under)).toEqual([]);
+    expect(ownCourse([b], under), 'paused after a mark').toEqual([]);
+    expect(ownCourse([a, b], arrived), 'an ordinary arrival').toEqual([]);
+    const twice = report({ waypoints: [a, b, a, c], currentIndex: 2 });
+    expect(ownCourse([a, c], twice), 'a mark that she passes twice').toEqual([]);
+    // Another course.
+    expect(ownCourse([a, b, c], under), 'a stop was added').toEqual([b, c]);
+    expect(ownCourse([a, b, a], under), 'back to where she came by').toEqual([b, a]);
+    expect(ownCourse([a, b, c], arrived)).toEqual([c]);
+    expect(ownCourse([c], arrived), 'an older voyage').toEqual([c]);
+    expect(ownCourse([a, b], null)).toEqual([a, b]);
   });
 
   it('says how long is left', () => {

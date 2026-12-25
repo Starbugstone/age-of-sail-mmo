@@ -837,7 +837,7 @@ export class SyncClient {
     // A helm order that waits was given after any voyage and ends it: its report is already old. That she
     // had arrived or stopped short before that order is news, unless this tab knew it.
     const known = this.voyageReport;
-    const news = report !== null && (known === null || known.status === 'sailing');
+    const news = report !== null && (known === null || known.status === 'sailing' || known.status === 'cancelled');
     this.voyageReport = this.pendingOrder === null || (news && report.status !== 'sailing') ? report : null;
     // A rejoin can report an older course while the latest edit still needs to be retried.
     if (this.pendingVoyage === null) this.voyageListeners.emit(this.voyageReport, 'join');
