@@ -30,12 +30,13 @@ async function tile(north: number) {
   await worker.onmessage({ data: { center: { x: snap(port.x), z: snap(port.z) + north }, base: '' } });
   return worker.postMessage.mock.calls[0]![0] as CoastTile;
 }
-let fromSouth: CoastTile, fromNorth: CoastTile, nearer: CoastTile;
+let fromSouth: CoastTile, fromNorth: CoastTile, nearer: CoastTile, farther: CoastTile;
 beforeAll(async () => {
   await import('./terrain.worker');
   fromSouth = await tile(-1536);
   fromNorth = await tile(1536);
   nearer = await tile(-1024);
+  farther = await tile(-3072);
 }, 60_000);
 
 /** The strength of each lamp near the port, by its place on the chart. */
@@ -56,6 +57,9 @@ it('lays the light of a lighthouse on the water 1,500 m to the north and 1,500 m
 
 it('keeps that light where it was, and as strong, when the tile moves', () => {
   for (const [place, strength] of paths(fromNorth)) expect(paths(nearer).get(place)).toBeCloseTo(strength, 5);
+  // Also from a tile whose own middle is far from any harbour.
+  const [lantern, strength] = [...paths(farther)][0]!;
+  expect(paths(nearer).get(lantern)).toBeCloseTo(strength, 5);
   // The lamps of the quay join it once the port is near.
   expect(paths(nearer).size).toBeGreaterThan(8);
 });

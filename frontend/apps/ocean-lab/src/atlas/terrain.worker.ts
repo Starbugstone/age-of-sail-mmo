@@ -15,7 +15,7 @@ import { townArt } from './townArt';
 import type { PackedMasonry } from '../port/masonry';
 import { buffers } from './transfer';
 import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
-import { soundBed, waterImages, type Bed, type WaterImages } from './waterImages';
+import { seenM, soundBed, waterImages, type Bed, type WaterImages } from './waterImages';
 
 /** The land around the captain and everything built on it, in one message. */
 export interface CoastTile extends Terrain {
@@ -109,7 +109,7 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
   const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
   const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
   const berths = ports
-    .filter((p) => distance(p, center) < radius * Math.SQRT2 + roads.openM)
+    .filter((p) => distance(p, center) < radius * Math.SQRT2 + roads.openM + seenM)
     .map((p) => ({ x: p.x - center.x + radius, z: p.z - center.z + radius }));
   const calmAt = (x: number, z: number) =>
     berths.reduce((calmest, p) => Math.max(calmest, harbourCalm(Math.hypot(x - p.x, z - p.z))), 0);

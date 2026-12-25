@@ -35,6 +35,9 @@ export function soundBed(depthAt: DepthAt): Bed {
   return { posts };
 }
 
+/** Metres from the eye at which a light has faded from the water. */
+export const seenM = 2600;
+
 /** Metres from the water at which a lamp still shows on it, and the strongest lamps drawn. */
 const inland = 170,
   most = 160;

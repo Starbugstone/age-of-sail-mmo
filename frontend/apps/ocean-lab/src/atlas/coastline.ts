@@ -38,7 +38,7 @@ export function createCoastline(
   ocean: OceanSystem & { readonly activeQuality: QualityPreset },
   origin: Vec2,
   fail: (message: string) => void,
-  lighting: EnvironmentSystem & { readonly lampLevel: number; readonly whiteLight: Vector3 },
+  lighting: EnvironmentSystem & { readonly lampLevel: number },
   quality: QualityPreset,
   /** The town in trouble, whose quay is drawn anew when its stage turns. The same object while nothing changed. */
   trouble: () => Trouble | undefined = () => undefined,
@@ -70,7 +70,7 @@ export function createCoastline(
   };
   const dress = (paint: StandardMaterial) => paintFacades(scene, paint, lamplight, quality);
   const life = townLife(scene, lighting, tide);
-  const water = waterImageMaterial(scene, lighting, tide);
+  const layLights = waterImageMaterial(scene, lighting, tide);
   dress(plaster);
   coastalAir(plaster);
   const amber = new StandardMaterial('Distant lamplight', scene);
@@ -125,7 +125,7 @@ export function createCoastline(
     yield;
     const glows = town.glows.anchors.length ? life.glows(town.glows, land) : undefined;
     yield;
-    const laid = images.feet.length ? water.lay(images, land, center) : undefined;
+    const laid = images.feet.length ? layLights(images, land, center) : undefined;
     yield;
     const density = (q: QualityPreset) => {
       figures?.setQuality(q);
@@ -147,7 +147,7 @@ export function createCoastline(
     yield;
     const dusk = scene.onBeforeRenderObservable.add(() => {
       const level = lighting.lampLevel;
-      laid?.follow(ocean.activeQuality);
+      laid?.follow(ocean.activeQuality, quality);
       for (const mesh of lit) mesh.visibility = level > 0.02 ? 1 : 0;
       amber.emissiveColor.set(level, level * 0.68, level * 0.33);
       if (figures) fillLight(figures.paint, lighting);
@@ -333,7 +333,6 @@ export function createCoastline(
       materials.dispose();
       plaster.dispose(false, true);
       life.dispose();
-      water.dispose();
       amber.dispose();
       tile?.texture.dispose();
     },

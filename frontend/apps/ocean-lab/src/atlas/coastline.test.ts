@@ -1,5 +1,6 @@
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
-import { ShaderMaterial } from '@babylonjs/core/Materials/shaderMaterial';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Effect } from '@babylonjs/core/Materials/effect';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { Scene } from '@babylonjs/core/scene';
@@ -99,6 +100,7 @@ it('shows the reflections while the water drawn is not that of High', () => {
   const strips = () => scene.meshes.filter((mesh) => mesh.name === 'Images on the water');
   const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
   ocean.activeQuality = 'high';
+  coast.setQuality('high');
   coast.update(start);
   answer();
   frame();
@@ -106,7 +108,7 @@ it('shows the reflections while the water drawn is not that of High', () => {
   // The preset is asked for first. Its water comes once the program is ready.
   coast.setQuality('medium');
   frame();
-  expect(strips()).toHaveLength(0);
+  expect(strips().map((mesh) => mesh.isEnabled())).toEqual([false]);
   ocean.activeQuality = 'medium';
   frame();
   expect(strips()).toHaveLength(1);
@@ -119,36 +121,41 @@ it('shows the reflections while the water drawn is not that of High', () => {
   expect(strips()).toHaveLength(0);
 });
 
-it('leaves the ripples in a reflection where they are when the next tile arrives', () => {
+it('still draws the lights after the next tile arrives, with the ripples where they were', () => {
   const { scene, coast, answer } = sail();
-  const read = { chart: vi.fn(), place: vi.fn() };
-  vi.spyOn(ShaderMaterial.prototype, 'setVector2').mockImplementation(function (this: ShaderMaterial, name, { x }) {
-    if (name === 'chart') read.chart(x);
+  scene.activeCamera = new FreeCamera('eye', new Vector3(0, 26, 0), scene);
+  const read = { chart: 0, place: 0 };
+  vi.spyOn(Effect.prototype, 'setVector2').mockImplementation(function (this: Effect, name, { x }) {
+    if (name === 'chart') read.chart = x;
     return this;
   });
-  vi.spyOn(ShaderMaterial.prototype, 'setVector3').mockImplementation(function (this: ShaderMaterial, name, { x }) {
-    if (name === 'place') read.place(x);
+  vi.spyOn(Effect.prototype, 'setVector3').mockImplementation(function (this: Effect, name, { x }) {
+    if (name === 'place') read.place = x;
     return this;
   });
-  scene.activeCamera = { globalPosition: Vector3.Zero() } as never;
-  /** Where the ripples begin to count, in metres east of the ship's first position. They repeat every 2,048 m. */
-  const ripples = () => {
-    const strips = scene.meshes.filter((mesh) => mesh.name === 'Images on the water' && mesh.isEnabled()) as Mesh[];
-    strips.at(-1)!.onBeforeBindObservable.notifyObservers(strips.at(-1)!);
-    const [[chart], [place]] = [read.chart.mock.lastCall!, read.place.mock.lastCall!] as [[number], [number]];
-    return { place, from: (((place - chart) % 2048) + 2048) % 2048 };
+  /** One frame of the whole scene: how often it drew the lights, and where their ripples begin to count, lap by lap. */
+  const frame = () => {
+    let drawn = 0;
+    const strips = scene.meshes.filter((mesh) => mesh.name === 'Images on the water') as Mesh[];
+    const watch = strips.map((mesh) => mesh.onAfterRenderObservable.add(() => void drawn++));
+    // The null engine never reports a raw texture as uploaded.
+    for (const texture of scene.textures) texture.getInternalTexture()!.isReady = true;
+    scene.render();
+    for (const w of watch) w?.remove();
+    return { drawn, place: read.place, from: (((read.place - read.chart) % 2048) + 2048) % 2048 };
   };
-  const frame = () => scene.onBeforeRenderObservable.notifyObservers(scene);
   coast.update(start);
   answer();
-  frame();
-  const first = ripples();
+  scene.render();
+  const first = frame();
+  expect(first.drawn).toBe(1);
   const next = { x: start.x + 600, z: start.z };
   coast.update(next);
   answer();
   for (let i = 0; i < 20; i++) coast.update(next);
-  frame();
-  const second = ripples();
+  scene.render();
+  const second = frame();
+  expect(second.drawn).toBe(1);
   expect(second.place - first.place).toBe(512);
   expect(second.from).toBeCloseTo(first.from, 6);
   coast.dispose();

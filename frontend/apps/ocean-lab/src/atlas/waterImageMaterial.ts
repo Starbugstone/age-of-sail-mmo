@@ -9,7 +9,7 @@ import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { Scene } from '@babylonjs/core/scene';
 import type { QualityPreset, Vec2 } from '@aos/contracts';
 import { quadIndices, type Tide } from './townLifeMaterial';
-import { bed, type Bed, type WaterImages } from './waterImages';
+import { bed, seenM, type Bed, type WaterImages } from './waterImages';
 
 /** Lays the light of each lamp of `waterImages.ts` on the water where a mirror would show it: from its foot
  * towards the eye, as long as its height asks for at this distance. Ripples tear it into dashes.
@@ -17,6 +17,8 @@ import { bed, type Bed, type WaterImages } from './waterImages';
 
 /** Metres after which the noise repeats. Tiles move in quarters of it, so the ripples stay where they are on the chart. */
 const lapM = 2048;
+/** Metres between two soundings on the way of a light. */
+const paceM = 12;
 
 /** Metres of water at an offset from the middle of the tile. */
 const seaGLSL = `uniform sampler2D bed;
@@ -27,13 +29,16 @@ const seaGLSL = `uniform sampler2D bed;
     return (near?post.x:post.y)/${bed.perM}.;
   }`;
 
-/** Metres from the foot to the first water on the way to the eye, or less than zero, and to the end of that water. */
+/** Metres from the foot to the first water on the way to the eye, or less than zero, and to the end of that water.
+ * Soundings are taken at most `paceM` apart over the first 1,500 m, and closer near a low lamp. */
 export const waterRunGLSL = `vec2 waterRun(vec2 foot,vec2 toEye,float reach){
     float from=-1., to=reach;
-    for(int i=0;i<24;i++){
-      float d=reach*(float(i)+.5)/24.;
+    float pace=max(min(reach/24.,${paceM}.),reach/${Math.ceil(1500 / paceM)}.);
+    for(int i=0;i<${Math.ceil(1500 / paceM)};i++){
+      float d=pace*(float(i)+.5);
+      if(d>reach) break;
       float sea=seaAt(vec2(foot.x+toEye.x*d,foot.y+toEye.y*d));
-      if(from<0.){ if(sea>.1) from=reach*float(i)/24.; }
+      if(from<0.){ if(sea>.1) from=d-.5*pace; }
       else if(sea<0.){ to=d; break; }
     }
     return vec2(from,to);
@@ -41,7 +46,7 @@ export const waterRunGLSL = `vec2 waterRun(vec2 foot,vec2 toEye,float reach){
 
 const vertexSource = `precision highp float;
   attribute vec3 position; attribute vec2 shape,corner;
-  uniform mat4 viewProjection; uniform vec3 place,eye;
+  uniform mat4 viewProjection; uniform vec3 place,eye; uniform vec2 chart;
   // time, lamps and fog
   uniform vec4 air;
   varying vec2 at; varying vec2 water; varying float strength;
@@ -55,10 +60,14 @@ const vertexSource = `precision highp float;
     // Ripples lean both ways and draw a light out into a long path.
     float top=shape.x+.12*range;
     float reach=range*top/(up+top);
+    // No two lamps burn alike. Counted from the chart, so each keeps its own light from one tile to the next.
+    vec2 post=(position.xz+chart)*${(2 * Math.PI) / lapM};
+    float flame=.5+.5*sin(233.*post.x+391.*post.y);
+    reach*=.6+.4*flame;
     float grazing=1.-up/length(vec2(max(1.,range-.5*reach),up));
     float fresnel=.05+.95*grazing*grazing*grazing;
-    float seen=exp(-pow(.55*air.z*range,2.))*(1.-smoothstep(1500.,2600.,range));
-    strength=shape.y*seen*(.35+.65*fresnel)*air.y;
+    float seen=exp(-pow(.55*air.z*range,2.))*(1.-smoothstep(1500.,${seenM}.,range));
+    strength=shape.y*seen*(.35+.65*fresnel)*air.y*(.7+.5*flame);
     gl_Position=vec4(2.,2.,2.,1.);
     if(strength<.01) return;
     vec2 run=waterRun(position.xz,toEye,reach);
@@ -95,25 +104,30 @@ const fragmentSource = `precision highp float;
     float t=at.y, across=abs(at.x+(1.1*(wide-.5)+.9*(fine-.5))*(.25+t)*.55);
     float body=(1.-smoothstep(.35,1.,across))*(1.-smoothstep(.35,1.,t+.55*(wide-.5)));
     float dash=smoothstep(.30,.58,.6*fine+.4*wide);
-    float light=body*mix(1.,dash*1.5,.45+.5*t)*(1.-.45*t);
-    gl_FragColor=vec4(vec3(1.,.675,.33)*light*strength*wet*1.5,0.);
+    float light=body*mix(1.,dash*1.5,.45+.5*t)*(1.-.8*t)*strength*wet;
+    // It covers some of the blue below, or gold over blue turns grey.
+    gl_FragColor=vec4(vec3(1.5,.93,.40)*light,min(1.,.8*light));
   }`;
 
 export function waterImageMaterial(scene: Scene, light: { readonly lampLevel: number }, tide: Tide) {
-  const paint = new ShaderMaterial(
-    'Images on the water',
-    scene,
-    { vertexSource, fragmentSource },
-    {
-      attributes: ['position', 'shape', 'corner'],
-      uniforms: ['viewProjection', 'place', 'eye', 'air', 'chart'],
-      samplers: ['bed'],
-      needAlphaBlending: true,
-    },
-  );
-  paint.backFaceCulling = false;
-  paint.disableDepthWrite = true;
-  paint.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+  /** One for each tile: Babylon draws nothing with a material that still holds the soundings of a tile that is gone. */
+  function material() {
+    const paint = new ShaderMaterial(
+      'Images on the water',
+      scene,
+      { vertexSource, fragmentSource },
+      {
+        attributes: ['position', 'shape', 'corner'],
+        uniforms: ['viewProjection', 'place', 'eye', 'air', 'chart'],
+        samplers: ['bed'],
+        needAlphaBlending: true,
+      },
+    );
+    paint.backFaceCulling = false;
+    paint.disableDepthWrite = true;
+    paint.alphaMode = Constants.ALPHA_PREMULTIPLIED;
+    return paint;
+  }
   const air = new Vector4();
   const engine = scene.getEngine();
 
@@ -127,7 +141,6 @@ export function waterImageMaterial(scene: Scene, light: { readonly lampLevel: nu
       new VertexBuffer(engine, corners, 'corner', false, false, 2, false, 0, 2, BYTE, false, true, 1, true),
     );
     mesh.setIndices(quadIndices(count));
-    mesh.material = paint;
     mesh.parent = land;
     mesh.isPickable = false;
     mesh.alwaysSelectAsActiveMesh = true;
@@ -145,12 +158,13 @@ export function waterImageMaterial(scene: Scene, light: { readonly lampLevel: nu
       Texture.BILINEAR_SAMPLINGMODE,
     );
     sounded.wrapU = sounded.wrapV = Texture.CLAMP_ADDRESSMODE;
-    mesh.onDisposeObservable.addOnce(() => sounded.dispose());
     const lap = (n: number) => ((n % lapM) + lapM) % lapM;
-    const chart = new Vector2(lap(center.x), lap(center.z));
+    const paint = material();
+    paint.setTexture('bed', sounded);
+    paint.setVector2('chart', new Vector2(lap(center.x), lap(center.z)));
+    mesh.material = paint;
+    mesh.onDisposeObservable.addOnce(() => paint.dispose(false, true));
     mesh.onBeforeBindObservable.add(() => {
-      paint.setTexture('bed', sounded);
-      paint.setVector2('chart', chart);
       paint.setVector3('place', land.position);
       paint.setVector3('eye', scene.activeCamera!.globalPosition);
       paint.setVector4('air', air.set(tide.timeSec, light.lampLevel, scene.fogDensity, 0));
@@ -160,12 +174,16 @@ export function waterImageMaterial(scene: Scene, light: { readonly lampLevel: nu
   function lay(images: WaterImages & Bed, land: TransformNode, center: Vec2) {
     let mesh: Mesh | undefined;
     return {
-      /** Steps aside in the very frame in which the water of High brings its mirror. */
-      follow(drawn: QualityPreset) {
-        if (drawn !== 'high') mesh ??= build(images, land, center);
+      /** Steps aside in the very frame in which the water of High brings its mirror.
+       * On the way back its program is asked for with that of the water, `asked`. */
+      follow(drawn: QualityPreset, asked: QualityPreset) {
+        if (!mesh && (drawn !== 'high' || asked !== 'high')) {
+          mesh = build(images, land, center);
+          mesh.material!.isReady(mesh);
+        }
         mesh?.setEnabled(drawn !== 'high');
       },
     };
   }
-  return { lay, dispose: () => paint.dispose() };
+  return lay;
 }
