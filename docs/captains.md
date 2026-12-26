@@ -84,7 +84,7 @@ An administrator can reset a player's progress: the player's page in `/admin/use
 
 | Deleted | Kept |
 | --- | --- |
-| Every captain, the first one included, with ship, voyage, fights, purse, hold, entrepôt, officers, chart pins, log, stories, receipts and ledger | Email, password, display name, administrator role, suspension |
+| Every captain, the first one included, with ship, voyage, fights, purse, hold, entrepôt, officers, callings, commissions, chart pins, log, stories, receipts and ledger | Email, password, display name, administrator role, suspension |
 | The fleet's bank, standing, market book, market note offers, outpost sightings and part in a town crisis | The account's captain limit, sound settings and the choice to hide its name in market moves |
 | The captains' lines in the market moves feed | The audit log |
 
