@@ -271,6 +271,14 @@ describe('response parsers', () => {
     expect(() => parseSyncResponse(body({ away: null }))).toThrow(ProtocolError);
   });
 
+  it('reads the calling others see and drops anything else in its place', () => {
+    const body = { serverTimeMs: T0, leaseUntilMs: T0 + 35000, nextPollMs: 3000, plan: makePlan(), wind };
+    for (const calling of ['3.2', undefined, '3.2.1', 'pirate', 32]) {
+      const { roster } = parseSyncResponse({ ...body, roster: [{ ...makeEntry(2), calling }] });
+      expect(roster[0]?.calling).toBe(calling === '3.2' ? calling : undefined);
+    }
+  });
+
   it('reads each roster ship as a captain or a guest with its label', () => {
     const guest = { ...makeEntry(9), kind: 'guest', name: 'Guest 4821' };
     const body = {

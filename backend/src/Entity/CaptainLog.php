@@ -35,6 +35,10 @@ class CaptainLog
     #[ORM\Column(type: Types::JSON)]
     private array $entries = [];
 
+    /** @var array<string, mixed>|null the commission in hand (App\Calling\TaskState, docs/commissions.md) */
+    #[ORM\Column(type: Types::JSON, nullable: true)]
+    private ?array $work = null;
+
     private function __construct(Captain $captain)
     {
         $this->captain = $captain;

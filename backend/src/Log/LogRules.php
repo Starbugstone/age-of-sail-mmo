@@ -112,6 +112,9 @@ final class LogRules
                     $write('species', $id);
                 }
                 break;
+            case 'patron':
+                $write('patron', $id);
+                break;
             case 'outpost':
                 $write('outpost', $id);
                 // no break: provisions landed are goods sold
@@ -176,8 +179,8 @@ final class LogRules
         }
 
         return \count(match ($measure) {
-            'greatPorts' => array_filter($ids, $this->isGreatPort(...)),
-            'regions' => array_unique(array_filter(array_map($this->regions->region(...), $ids))),
+            'greatPorts' => array_filter($ids, fn (string $id): bool => $this->isGreatPort($id)),
+            'regions' => array_unique(array_filter(array_map(fn (string $id): ?string => $this->regions->region($id), $ids))),
             default => $ids,
         });
     }

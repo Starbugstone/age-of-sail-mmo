@@ -11,7 +11,7 @@ import {
   type SignalOrder,
   type Standing,
 } from './factions';
-import { newCommandId, OrderRefused, requestSignal } from './marketRequest';
+import { newCommandId, OrderRefused, requestSignal, SignInNeeded } from './marketRequest';
 import type { Reading } from './sailing';
 import type { SoloStore } from './soloStore';
 import type { Contact } from './traffic';
@@ -118,7 +118,8 @@ export function useFactionSignals(
     } catch (e) {
       if (props.online && !(e instanceof OrderRefused)) {
         retry.value = order;
-        notice.value = 'No confirmation. Retry this signal to check the original order.';
+        notice.value =
+          e instanceof SignInNeeded ? e.message : 'No confirmation. Retry this signal to check the original order.';
       } else {
         retry.value = undefined;
         notice.value = e instanceof Error ? e.message : 'Signal refused.';

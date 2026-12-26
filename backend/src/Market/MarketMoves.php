@@ -187,7 +187,7 @@ final class MarketMoves
         $rows = $this->cache->get('market_moves_'.intdiv($now, self::CACHE_SECONDS), function (ItemInterface $item): array {
             $item->expiresAfter(2 * self::CACHE_SECONDS);
 
-            return array_map($this->row(...), $this->db->fetchAllAssociative('SELECT '.self::COLUMNS.' ORDER BY m.id DESC LIMIT '.self::FEED_LIMIT));
+            return array_map(fn (array $r): array => $this->row($r), $this->db->fetchAllAssociative('SELECT '.self::COLUMNS.' ORDER BY m.id DESC LIMIT '.self::FEED_LIMIT));
         });
         $since = 1000 * ($now - 3600 * self::FEED_HOURS);
 
@@ -259,7 +259,7 @@ final class MarketMoves
             [ArrayParameterType::STRING],
         );
 
-        return ['entries' => array_map($this->row(...), \array_slice($rows, 0, self::AWAY_LIMIT)), 'more' => \count($rows) > self::AWAY_LIMIT];
+        return ['entries' => array_map(fn (array $r): array => $this->row($r), \array_slice($rows, 0, self::AWAY_LIMIT)), 'more' => \count($rows) > self::AWAY_LIMIT];
     }
 
     /**

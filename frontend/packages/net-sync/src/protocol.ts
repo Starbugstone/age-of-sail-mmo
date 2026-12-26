@@ -123,6 +123,8 @@ export interface RosterEntry {
   gunPairs?: number;
   /** What her captain hung on her: one code per slot (docs/stories.md#on-the-ship). */
   dress?: string;
+  /** Her captain's calling and level, "3.2" (docs/commissions.md#what-others-see). */
+  calling?: string;
   town?: TownPose;
   /** The movement actor id. Not an account id. */
   actorId: number;
@@ -425,6 +427,7 @@ export function parseRosterEntry(value: unknown, path = 'roster[]'): RosterEntry
     ...(pairs === undefined ? {} : { gunPairs: pairs }),
     ...(o.kind === 'captain' && (o.wear === 'scarred' || o.wear === 'battered') ? { wear: o.wear } : {}),
     ...(typeof o.dress === 'string' && /^\d{1,3}(\.\d{1,3}){5}$/.test(o.dress) ? { dress: o.dress } : {}),
+    ...(typeof o.calling === 'string' && /^\d\.\d$/.test(o.calling) ? { calling: o.calling } : {}),
     name,
     hullId: string(o, 'hullId', path),
     plan: parsePlan(o.plan, `${path}.plan`),

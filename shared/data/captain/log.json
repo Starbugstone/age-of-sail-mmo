@@ -15,7 +15,8 @@
     "landmark": 3,
     "place": 4,
     "species": 6,
-    "outpost": 3
+    "outpost": 3,
+    "patron": 5
   },
   "ranks": [
     {

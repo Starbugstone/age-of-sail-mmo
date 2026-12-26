@@ -15,8 +15,9 @@ const signIn = () => props.session.signIn({ email: email.value, password: passwo
 </script>
 
 <template>
-  <!-- Escape must not dismiss it: the game cannot reach the server until the captain signs in again. -->
-  <dialog ref="dialog" class="door door-card expired" aria-labelledby="expired-title" @cancel.prevent>
+  <!-- Escape must not dismiss it: the game cannot reach the server until the captain signs in again.
+       The town and the helm listen for keys on the window, and would take the letters of the password. -->
+  <dialog ref="dialog" class="door door-card expired" aria-labelledby="expired-title" @cancel.prevent @keydown.stop>
     <h2 id="expired-title">Your session has ended</h2>
     <p>Sign in again to keep sailing. Your ship stays where it is.</p>
     <div v-if="s.feedback" class="door-alert" role="alert">{{ s.feedback.message }}</div>

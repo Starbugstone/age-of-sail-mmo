@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { helmActions, quayAdvice } from './helmActions';
+import { helmActions, helmSlip, quayAdvice } from './helmActions';
 import { outpostById } from './outposts';
 import { reading } from './readingFixture';
 import type { Reading } from './sailing';
@@ -40,12 +40,12 @@ describe('helmActions', () => {
     ]);
   });
 
-  it('offers a dropped course only when nothing here comes first', () => {
+  it('offers a dropped course after what can be done here', () => {
     const state = { docked: false, docking: false, lostCourse: 'Zadar' };
     expect(helmActions(reading({ range: 4000 }), state)).toEqual([
       { kind: 'course', label: 'Back to course · Zadar', disabled: false },
     ]);
-    expect(helmActions(reading(), state).map((a) => a.kind)).toEqual(['dock', 'market']);
+    expect(helmActions(reading(), state).map((a) => a.kind)).toEqual(['dock', 'market', 'course']);
   });
 
   it('returns no quick actions while already docked', () => {
@@ -113,8 +113,14 @@ describe('helmActions', () => {
       { kind: 'market', label: 'Market', disabled: false },
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
     ]);
-    expect(helmActions(reading({ range: 900, canRecover: true }), { docked: false, docking: false })).toEqual([
+    const stranded = reading({ range: 900, canRecover: true });
+    expect(helmActions(stranded, { docked: false, docking: false })).toEqual([
       { kind: 'recover', label: 'Row clear of shore', disabled: false },
+    ]);
+    // Beside a course to take up too: the pilot may find no way back to it from here.
+    expect(helmActions(stranded, { docked: false, docking: false, lostCourse: 'Chioggia' })).toEqual([
+      { kind: 'recover', label: 'Row clear of shore', disabled: false },
+      { kind: 'course', label: 'Back to course · Chioggia', disabled: false },
     ]);
   });
 });
@@ -179,5 +185,26 @@ describe('advice on docking', () => {
     expect(off({ speed: 4, headingRad: Math.PI })).toBe('');
     expect(off({ target: { x: 1, z: 1 } })).toBe('');
     expect(off({ range: 1300 })).toBe('');
+  });
+});
+
+describe('the slip above the helm', () => {
+  const at = { crisis: false, docked: true, work: false };
+  it('lets work on the quay be seen past a greeting, and not past a story', () => {
+    expect(helmSlip({ ...at, story: 'greeting', work: true })).toBe('work');
+    expect(helmSlip({ ...at, story: 'greeting' })).toBe('greeting');
+    expect(helmSlip({ ...at, story: 'meet', work: true })).toBe('story');
+    expect(helmSlip({ ...at, story: 'sight', work: true })).toBe('story');
+    expect(helmSlip({ ...at, work: true })).toBe('work');
+    expect(helmSlip(at)).toBeUndefined();
+  });
+  it('puts a town in need first, but at sea behind a story', () => {
+    const near = { ...at, crisis: true, work: true };
+    for (const story of ['meet', 'sail', 'sight', 'greeting', undefined] as const)
+      expect(helmSlip({ ...near, story }), story).toBe('crisis');
+    // Within nine kilometres of the town its slip never goes, so behind it a sighting could not be opened at all.
+    for (const story of ['meet', 'sail', 'sight'] as const)
+      expect(helmSlip({ ...near, docked: false, story }), story).toBe('story');
+    expect(helmSlip({ ...near, docked: false })).toBe('crisis');
   });
 });

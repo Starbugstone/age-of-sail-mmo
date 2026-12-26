@@ -2,37 +2,27 @@
 /** News over the sea: one ribbon at a time, gone by itself, never in the way of a tap. */
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import { UiIcon } from '@aos/ui';
-import type { Announcement } from './announcements';
+import { createRibbons, shownMs, type Announcement } from './announcements';
 import CrisisSign from './crisis/CrisisSign.vue';
 
-const SHOWN_MS = { port: 4600, discovery: 5200, silver: 4200, crisis: 8000 };
+const props = defineProps<{ covered: () => boolean }>();
 const marks = { port: 'anchor', discovery: 'laurel', silver: 'coins' } as const;
 const now = shallowRef<Announcement>();
 const turn = ref(0);
-const waiting: Announcement[] = [];
-let timer: ReturnType<typeof setTimeout> | undefined;
-
-function next() {
-  now.value = waiting.shift();
-  if (!now.value) {
-    timer = undefined;
-    return;
-  }
-  turn.value++;
-  timer = setTimeout(next, SHOWN_MS[now.value.kind]);
-}
-function announce(news: Announcement) {
-  // A town in trouble is told once for each stage, so it is never the one left out.
-  if (waiting.length < 3 || news.kind === 'crisis') waiting.push(news);
-  if (!timer) next();
-}
-defineExpose({ announce });
-onBeforeUnmount(() => clearTimeout(timer));
+const { announce, stop } = createRibbons(
+  (news) => {
+    now.value = news;
+    turn.value++;
+  },
+  () => props.covered(),
+);
+defineExpose({ announce, now });
+onBeforeUnmount(stop);
 </script>
 
 <template>
   <div class="sea-banner" role="status" data-testid="sea-banner">
-    <div v-if="now" :key="turn" class="ribbon" :class="now.kind" :style="{ '--shown': SHOWN_MS[now.kind] + 'ms' }">
+    <div v-if="now" :key="turn" class="ribbon" :class="now.kind" :style="{ '--shown': shownMs(now) + 'ms' }">
       <CrisisSign v-if="now.stage" :stage="now.stage" class="trouble" />
       <UiIcon v-else-if="now.kind !== 'crisis'" :name="marks[now.kind]" />
       <p class="m-rule">
@@ -67,8 +57,8 @@ onBeforeUnmount(() => clearTimeout(timer));
 /* A phone held sideways has notices across its lower half: between the town's name and the buttons. */
 @media (max-height: 480px) and (orientation: landscape) {
   .sea-banner.ashore {
-    top: 54px;
-    left: 38%;
+    top: max(54px, var(--slip-end, 0px) + 8px);
+    left: 40%;
     width: min(26rem, 48%);
   }
 }
@@ -110,6 +100,31 @@ onBeforeUnmount(() => clearTimeout(timer));
 .ribbon.crisis span {
   text-wrap: balance;
   font-style: normal;
+}
+/* The same phone at sea: below the goal, which stands under the last row of orders (standingRoom.css). */
+@media (max-height: 480px) and (min-width: 540px) and (orientation: landscape) {
+  .sea-banner:not(.ashore) {
+    top: max(180px, var(--under-orders) + 52px);
+  }
+}
+/* Its sign stands beside the words, so that the news ends above the goal ashore. */
+@media (max-height: 480px) and (orientation: landscape) {
+  .ribbon.crisis {
+    grid-template-columns: auto auto;
+    justify-content: center;
+    align-items: center;
+    column-gap: 10px;
+    padding: 8px 8% 10px;
+  }
+  .ribbon.crisis .trouble {
+    grid-row: 1 / 3;
+  }
+  .ribbon.crisis strong {
+    font-size: 22px;
+  }
+  .ribbon.crisis span {
+    font-size: 15px;
+  }
 }
 @keyframes ribbon {
   0% {

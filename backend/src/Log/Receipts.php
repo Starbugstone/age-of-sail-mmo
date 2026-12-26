@@ -25,7 +25,7 @@ final class Receipts
             case 'market':
                 $deeds[] = ['type' => 'port', 'id' => $port];
                 if ('sell' === self::text($receipt, 'side')) {
-                    $deeds[] = ['type' => 'sale', 'good' => self::text($receipt, 'commodity'), 'profit' => self::profit($receipt)];
+                    $deeds[] = ['type' => 'sale', 'good' => self::text($receipt, 'commodity'), 'profit' => self::profit($receipt), 'units' => self::number($receipt, 'units')];
                 }
                 break;
             case 'transfer':
@@ -43,6 +43,11 @@ final class Receipts
                 break;
             case 'signal':
                 $deeds[] = ['type' => 'signal', 'action' => self::text($receipt, 'action'), 'reputation' => self::number($receipt, 'reputation'), 'silver' => self::number($receipt, 'silverMinor')];
+                break;
+            case 'calling':
+                if ('finish' === self::text($receipt, 'action')) {
+                    $deeds[] = ['type' => 'patron', 'id' => self::text($receipt, 'patron')];
+                }
                 break;
             case 'kraken_prize':
                 $deeds[] = ['type' => 'kraken'];

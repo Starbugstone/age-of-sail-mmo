@@ -4,11 +4,12 @@ import { nearestPort } from '../geography';
 import { read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
-import type { SoloStore } from '../soloStore';
+import { keepNote, savedElsewhere, type SoloStore } from '../soloStore';
 import type { StoryNews } from '../story/serverStory';
+import { useRereads } from '../useRereads';
 import { trackedGoal } from './logGuide';
 import { deedKey, lookout } from './lookout';
-import type { LogEntry, LogState } from './logRules';
+import { entryRenown, has, type LogEntry, type LogState } from './logRules';
 import { moments, type Moment } from './moments';
 import {
   applyNews,
@@ -28,7 +29,6 @@ const sharedKey = 'maestrale.captain.log.goal.v1';
 const chosenKey = (captain: number | null) => 'maestrale.captain.log.goal.v2.' + (captain ?? 'solo');
 /** A sight the server did not confirm is offered again after this long. */
 const AGAIN_MS = 60_000;
-const RETRY_MS = 20_000;
 /** Reads in a row while the server's answer is older than what an action already told. */
 const CATCH_UP = 3;
 const LOOK_MS = 1000;
@@ -40,15 +40,19 @@ const LOOK_MS = 1000;
  */
 export function useCaptainLog(o: {
   online: boolean;
+  /** Whether the shared sea answers. */
+  live: Readonly<Ref<boolean>>;
   /** The online captain this tab sails, when it is known. */
   captain: number | null;
   store: SoloStore;
-  /** This browser's own storage, for the chosen goal and a copy of the server's log. */
+  /** Where this browser keeps the chosen goal and a copy of the server's log. A guest's goal ends with the page. */
   settings: SoloStore;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
   /** The version of the stories this page has, -1 while it misses a change: they are read with the log. */
   story(): number;
+  /** What a commission in hand waits for, though it may be in the log already. */
+  wanted(): readonly string[];
 }) {
   let known: ServerLog = o.online && o.captain ? cachedLog(o.settings, o.captain) : unread;
   const log = shallowRef<LogState>(o.online ? known.log : readSoloLog(o.store));
@@ -65,7 +69,6 @@ export function useCaptainLog(o: {
   let again = false;
   /** The newest version any answer has named. A read that began before it does not hold it. */
   let newest = known.version;
-  let readAt = 0;
   let lookedAt = 0;
 
   function tell(next: LogState, fresh: readonly LogEntry[]) {
@@ -86,10 +89,9 @@ export function useCaptainLog(o: {
   function fetchLog(): Promise<boolean> {
     if (!o.online) return Promise.resolve(true);
     again = !!reading;
-    return (reading ??= readLog().finally(() => (reading = undefined)));
+    return (reading ??= asked(readLog).finally(() => (reading = undefined)));
   }
   async function readLog() {
-    readAt = Date.now();
     try {
       let behind = 0;
       for (let more = true; more;) {
@@ -126,14 +128,13 @@ export function useCaptainLog(o: {
     else void fetchLog();
   }
 
+  const asked = useRereads({ ...o, known: () => loaded.value && !outdated(), ask: fetchLog });
   watch(o.ship, (ship) => {
     if (!ship?.ready || ship.utcMs - lookedAt < LOOK_MS) return;
     lookedAt = ship.utcMs;
-    const behind = !loaded.value || outdated();
-    if (behind && !reading && Date.now() - readAt > RETRY_MS) void fetchLog();
     if (!loaded.value) return;
     const berth = o.docked.value && !('crew' in o.docked.value) ? o.docked.value.id : null;
-    for (const deed of lookout(ship, berth, log.value)) {
+    for (const deed of lookout(ship, berth, log.value, o.wanted())) {
       if (!o.online) {
         noteDeed(o.store, deed, ship.utcMs, ship.nearby.town.id);
         continue;
@@ -150,7 +151,7 @@ export function useCaptainLog(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloLogKey) log.value = readSoloLog(o.store);
+    if (savedElsewhere(e, soloLogKey)) log.value = readSoloLog(o.store);
   };
   if (o.online) readNews('log', answered);
   else window.addEventListener('storage', saved);
@@ -175,10 +176,13 @@ export function useCaptainLog(o: {
     },
     /** News from elsewhere waits its turn with the log's own. */
     tell: (more: readonly Moment[]) => (news.value = [...news.value, ...more]),
+    /** The renown for a first commission of this patron. */
+    firstWork: (id: string) =>
+      loaded.value && !has(log.value, 'patron', id) ? entryRenown({ kind: 'patron', id }) : 0,
     told: () => (news.value = news.value.slice(1)),
     choose(id: string) {
       chosen.value = id;
-      o.settings.setItem(goalKey, id);
+      keepNote(o.settings, goalKey, id);
     },
     hailed(ship: number) {
       const at = o.ship.value;

@@ -6,15 +6,14 @@ import { memoryStore, type SoloStore } from './soloStore';
 
 const at = Date.parse('2026-06-21T12:10:00Z');
 const hour = 3_600_000;
-const venice = towns.find((t) => t.name === 'Venice')!;
 const split = towns.find((t) => t.name === 'Split')!;
 
 describe('solo market book', () => {
-  it('starts with home and three large ports, well apart', () => {
+  it('starts with home, three large ports well apart and the town next door', () => {
     const { book } = soloBook(memoryStore(), at);
     expect(Object.keys(book.entries).sort()).toEqual(startingPorts().sort());
-    expect(startingPorts()).toHaveLength(4);
-    expect(startingPorts()[0]).toBe(venice.id);
+    const names = startingPorts().map((id) => towns.find((t) => t.id === id)!.name);
+    expect(names).toEqual(['Venice', 'Piran', 'Pula', 'Rimini', 'Chioggia']);
     expect(Object.values(book.entries).every((e) => e.source === 'seeded' && e.observedAt === at)).toBe(true);
     expect(book.entries[split.id]).toBeUndefined();
   });

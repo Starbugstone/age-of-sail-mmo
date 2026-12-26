@@ -27,6 +27,7 @@ async function setup() {
   const session = createSession({
     api: createGameApi({ pageUrl: 'https://game.test/', fetch }),
     restart: vi.fn(),
+    signedInAgain: vi.fn(),
     now: () => 0,
     schedule: () => vi.fn(),
   });
@@ -58,12 +59,14 @@ describe('sailing and town sound', () => {
     expect(game.audio.setBusVolume).toHaveBeenCalledWith('ambient', 0);
     expect(game.audio.setBusVolume).toHaveBeenCalledWith('effects', 0.81);
     expect(fetch).toHaveBeenCalledOnce();
-    session.markExpired();
+    fetch.mockResolvedValueOnce(Response.json({ authenticated: false }));
+    await session.doubtSession();
+    expect(session.state.expired).toBe(true);
     await session.signIn({ email: user.email, password: 'secret' });
     await nextTick();
     expect(game.audio.setVolume).toHaveBeenLastCalledWith(0.09);
     expect(game.audio.setMuted).toHaveBeenLastCalledWith(false);
-    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 
   it('previews slider input locally and sends only the committed change, then preserves levels on town mute', async () => {

@@ -24,4 +24,7 @@ Each of these happened at least twice. When a mistake comes back, stop it with s
 | `smooth()` and `ramp()` from `@aos/contracts`, never a local copy | ESLint `aos/shared-easing` |
 | API controllers ask `CaptainPin` for the captain and leave refusals to `ApiExceptionListener` | PHPStan `CaptainRequestRule` |
 | A test that replays an old migration also replays the later ones | PHPUnit `SchemaGuard` names the test class |
+| A browser journey looks only for buttons, labels and test ids that the game writes | `npm run check:journey-names` names the line |
+| No `self::method(...)` or `$this->method(...)` in `backend/src`: it can crash PHP 8.3 | PHPStan `MethodCallableRule` |
+| Entities and migrations describe the same schema, and every migration rolls back | `backend/tests/migrations.sh`, in `make backend-check` and CI |
 | Tables in Markdown keep their layout | The root `.prettierrc.json`: Prettier leaves Markdown outside `frontend/` alone |

@@ -1059,6 +1059,12 @@
 }
 
 /* Phone-sized either way: 44 px targets, and a slip that scrolls between its heading and its order button. */
+/* Where the columns are tight the sailing time stands alone: the slip and the chart give the miles. */
+@container market (max-width: 60em) {
+  .trade-desk .lead .far {
+    display: none;
+  }
+}
 @container market (max-width: 36em) or (max-height: 26em) {
   .trade-desk :is(.tabs button, .sort button, .sides button, .presets button, .secondary button, .moved button) {
     min-height: 44px;

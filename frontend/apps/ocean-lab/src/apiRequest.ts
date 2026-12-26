@@ -5,6 +5,8 @@
  * Reads are kept in this tab's memory with their ETag, so an unchanged answer costs an empty 304
  * (docs/api.md#unchanged-answers). Nothing goes to the browser's disk cache.
  */
+import { SESSION_ENDED } from './sessionEvents';
+
 // The demo bundle carries no API path (pages.yml checks it): Vite folds this test.
 const api = import.meta.env.MODE === 'demo' ? '' : '/api/v1/';
 const KEPT = 24;
@@ -22,6 +24,21 @@ type Raw = { status: number; ok: boolean; text: string };
 const held = new Map<string, { tag: string; text: string; at: string | null }>();
 /** Reads without an answer yet: two views opening together make one request. */
 const reading = new Map<string, Promise<Raw>>();
+
+const lost = new Set<() => void>();
+/**
+ * Told when an order got no answer, none that can be read, or only that the server failed: it may have
+ * been carried out all the same, and what its answer would have said is gone. Answers with the way to
+ * stop listening.
+ */
+export function onLostAnswer(reader: () => void) {
+  lost.add(reader);
+  return () => void lost.delete(reader);
+}
+export const answerLost = () => lost.forEach((reader) => reader());
+/** Whether an order's answer leaves open what became of it. A 204 is empty on purpose. */
+export const saysNothing = (status: number, body: unknown) =>
+  status >= 500 || (status >= 200 && status < 300 && status !== 204 && body === null);
 
 export function forgetAnswers() {
   held.clear();
@@ -52,7 +69,7 @@ async function exchange(path: string, options: ApiOptions): Promise<Raw> {
   }
   if (response.status === 401) {
     forgetAnswers();
-    window.dispatchEvent(new Event('aos:unauthorized'));
+    window.dispatchEvent(new Event(SESSION_ENDED));
   }
   const text = await response.text();
   if (method === 'GET') {
@@ -84,12 +101,17 @@ export async function apiRequest(path: string, options: ApiOptions = {}): Promis
       reading.set(path, sent);
     }
   }
-  const { status, ok, text } = await raw;
+  const order = (options.method ?? 'GET') !== 'GET';
+  const { status, ok, text } = await raw.catch((e: unknown) => {
+    if (order) answerLost();
+    throw e;
+  });
   let body: unknown = null;
   try {
     body = JSON.parse(text);
   } catch {
     // An empty or broken answer.
   }
+  if (order && saysNothing(status, body)) answerLost();
   return { status, ok, body };
 }

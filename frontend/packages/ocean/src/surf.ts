@@ -55,7 +55,11 @@ export function surfSection(crest: number, chartX: number, chartZ: number) {
   const x = 2 * Math.PI * chartX,
     z = 2 * Math.PI * chartZ,
     n = (crest * 2 * Math.PI) / crestCycle;
-  const section = 0.56 + 0.31 * Math.sin(25 * n + 3 * x + 4 * z) + 0.27 * Math.sin(11 * n - 5 * x + 7 * z + 2.1);
+  const section =
+    0.5 +
+    0.28 * Math.sin(25 * n + 3 * x + 4 * z) +
+    0.25 * Math.sin(11 * n - 5 * x + 7 * z + 2.1) +
+    0.27 * Math.sin(18 * n + 13 * x - 9 * z + 0.8);
   return Math.min(1, Math.max(0, section));
 }
 
@@ -89,7 +93,7 @@ float surfCrest(float offshore,float bend){
 float surfSection(float crest,vec2 chart){
   vec2 a=chart*6.2831853;
   float n=crest*${g((2 * Math.PI) / crestCycle)};
-  return clamp(.56+.31*sin(25.*n+3.*a.x+4.*a.y)+.27*sin(11.*n-5.*a.x+7.*a.y+2.1),0.,1.);
+  return clamp(.50+.28*sin(25.*n+3.*a.x+4.*a.y)+.25*sin(11.*n-5.*a.x+7.*a.y+2.1)+.27*sin(18.*n+13.*a.x-9.*a.y+.8),0.,1.);
 }
 float surfShape(float f){
   float back=1.-max(0.,(f-${g(crestAt)})*${g(1 / (1 - crestAt))});
@@ -122,7 +126,8 @@ export const surfVertexGLSL = `
     // An onshore wind heaps the breakers up. An offshore wind holds them back.
     float height=surfState.y*surfOpen((p-shoreBounds.xy)*shoreBounds.zw)*mix(.70,1.10,smoothstep(-.7,.5,-dot(seaward,windTo)));
     float bend=surfBend(chart);
-    surfWave=vec4(bend,height,0.,smoothstep(0.,.35,height));
+    // Water laps at the calmest cove.
+    surfWave=vec4(bend,height,0.,.4+.6*smoothstep(0.,.35,height));
     float crest=surfCrest(offshore,bend);
     float n=floor(crest);
     float section=surfSection(n,chart);
@@ -131,7 +136,8 @@ export const surfVertexGLSL = `
     float fine=1.-smoothstep(.22,.55,spacing*surfPace(offshore));
     float rise=fine*power.x*(surfShape(crest-n)-.28);
     #ifndef WATER_HIGH
-    surfWave.z=power.y*smoothstep(.05,.38,height*section);
+    // The tallest breakers begin farther out than this block reaches, so their white eases in.
+    surfWave.z=power.y*smoothstep(.05,.38,height)*(1.-smoothstep(23.,28.5,seabedDepth));
     float slope=surfSlope(crest-n);
     normal=normalize(normal-vec3(seaward.x,0.,seaward.y)*(fine*power.x*slope*surfPace(offshore)*step(0.,offshore)));
     #endif
@@ -180,7 +186,7 @@ export const surfFragmentGLSL = `
       float broke=power.y,foot=${g(crestAt)}-.17*broke;
       float reach=smoothstep(foot-.03-blur,foot+.02,torn);
       float bore=reach*(1.-smoothstep(.34+.05*broke,.42+.13*broke+blur,torn));
-      float body=smoothstep(.10,.42,section)*smoothstep(.05,.38,height);
+      float body=smoothstep(.24,.66,section+.4*(field.b-.5))*smoothstep(.05,.38,height);
       float rollFoam=broke*body*mix(.30,bore,sharp);
       // A thin feather blows off the crest just before it goes.
       rollFoam+=(1.-broke)*sharp*.55*smoothstep(.30,.75,height*section)*(1.-smoothstep(20.+34.*height,30.+44.*height,offshore))
@@ -193,8 +199,8 @@ export const surfFragmentGLSL = `
       float film=max(.02,.25*run);
       float sheet=bed+surfacePos.y;
       float rush=smoothstep(.10,.30,f)*(1.-smoothstep(.34,.95,f));
-      float rollEdge=smoothstep(0.,.35,height)*smoothstep(-.20-film,-.02,sheet)*(1.-smoothstep(.07+.10*rush,.24+.34*rush+film,sheet))
-              *(.42+.75*rush)*min(1.,.35+1.1*surfState.y);
+      float rollEdge=(.4+.6*smoothstep(0.,.35,height))*smoothstep(-.20-film,-.02,sheet)*(1.-smoothstep(.07+.10*rush,.24+.34*rush+film,sheet))
+              *(.60+.75*rush)*min(1.,.35+1.1*surfState.y);
       // One density of white water, torn by the same foam map as the rest of the sea.
       float scraps=smoothstep(.30,.72,chop.b);
       rollWhite=reachFade*(rollFoam*(1.05+.55*chop.b)+rollTrail*(.10+.52*scraps)+rollEdge*(.55+.55*chop.b));
@@ -210,15 +216,25 @@ export const surfFragmentGLSL = `
  * Integrated graphics pay for each term here over the whole view (docs/rendering-measurements.md).
  */
 export const surfFragmentLiteGLSL = `
-  float roll=fract(surfCrest(${g(surf.offshorePerDepth)}*seabedDepth,surfWave.x)),torn=roll+.22*(chop.b-.5);
-  float rollLip=smoothstep(.10,.20,torn),reach=rollLip*(1.-smoothstep(.36,1.04,torn));
-  // The tumbling front closes into solid white. The trail behind it tears into lace.
-  float bore=rollLip*(1.-smoothstep(.36,.56,torn));
-  // The sheet on the sand: thick at its running edge, thin where it drains.
-  float sheet=seabedDepth+surfacePos.y;
-  float swash=surfWave.w*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.10,.40,sheet));
+  float rollWhite=0.,rollShade=0.,rollFace=0.;
+  // Sheltered water has no breakers to look for.
+  if(surfWave.y>.05){
+    float crest=surfCrest(${g(surf.offshorePerDepth)}*seabedDepth,surfWave.x),n=floor(crest);
+    float roll=crest-n,torn=roll+.22*(chop.b-.5);
+    // A crest breaks along some stretches and runs in green between them.
+    float body=0.;
+    if(surfWave.z>0.) body=surfWave.z*smoothstep(.24,.66,surfSection(n,(p-shoreBounds.xy)*${g(1 / latticeM)})+.4*(field.b-.5));
+    float rollLip=smoothstep(.10,.20,torn),reach=rollLip*(1.-smoothstep(.36,1.04,torn));
+    // The tumbling front closes into solid white. The trail behind it tears into lace.
+    float bore=rollLip*(1.-smoothstep(.36,.56,torn));
+    rollWhite=body*(1.5*reach*reach*(.7+.6*chop.b)+.8*bore);
+    rollShade=body*bore*(1.-smoothstep(.16,.40,torn));
+    rollFace=min(1.,3.*(surfWave.y-.05))*(1.-surfWave.z)*smoothstep(.12,.23,roll)*(1.-smoothstep(.27,.33,roll))*max(0.,1.-.045*seabedDepth);
+  }
+  if(seabedDepth<1.8){
+    // The sheet on the sand: thick at its running edge, thin where it drains.
+    float sheet=seabedDepth+surfacePos.y;
+    rollWhite+=surfWave.w*smoothstep(-.24,-.02,sheet)*(1.-smoothstep(.14,.70,sheet))*(.75+.6*chop.b);
+  }
   // Traces too thin to see are dropped, so their pixels skip the foam web.
-  float rollWhite=(1.-smoothstep(.72,1.,dist/surfState.z))
-                  *max(0.,surfWave.z*(1.5*reach*reach*(.7+.6*chop.b)+.8*bore)+swash*(.5+.5*chop.b)-.05);
-  float rollShade=surfWave.z*bore*(1.-smoothstep(.16,.40,torn));
-  float rollFace=surfWave.w*(1.-surfWave.z)*smoothstep(.12,.23,roll)*(1.-smoothstep(.27,.33,roll))*max(0.,1.-.045*seabedDepth);`;
+  rollWhite=(1.-smoothstep(.72,1.,dist/surfState.z))*max(0.,rollWhite-.05);`;

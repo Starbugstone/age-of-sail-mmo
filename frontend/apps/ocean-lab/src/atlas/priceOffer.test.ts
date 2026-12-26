@@ -48,6 +48,18 @@ describe('the offer after a moved price', () => {
     expect(offer.shown.value).not.toBeNull();
   });
 
+  it('is not made for a kept sale of one good while the slip shows another, nor after a return to it', () => {
+    const { good, offer, message } = setup();
+    // The sale of salt has no answer yet. The captain looks at wine, then sends the salt again.
+    good.value = 'wine';
+    offer.edited();
+    offer.make({ ...order, side: 'sell' }, 1500, 1400);
+    expect(offer.shown.value).toBeNull();
+    expect(message.value).toBe(CHECK_TOTAL);
+    good.value = 'salt';
+    expect(offer.shown.value).toBeNull();
+  });
+
   it.each([
     ['trading closes', (s: ReturnType<typeof setup>) => (s.open.value = false)],
     ['the slip turns to another good', (s: ReturnType<typeof setup>) => (s.good.value = 'grain')],

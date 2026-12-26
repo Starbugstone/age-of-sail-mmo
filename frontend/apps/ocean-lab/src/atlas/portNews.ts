@@ -3,8 +3,9 @@ import shipping from '@shared/data/world/mediterranean/shipping.json';
 import type { Town } from './chart';
 import { towns } from './directory';
 import { phaseMs, registerName, timetable } from './fleet';
-import { commodities, profile, soloTradeKey } from './markets';
+import { commodities, profile } from './markets';
 import type { SoloStore } from './soloStore';
+import { readTrade } from './soloTrade';
 
 export type ExpectedCargo = {
   ship: string;
@@ -61,8 +62,7 @@ export function localBulletin(home: Town, store: SoloStore, now: number): PortBu
   const arrivals = [...next.values()].sort((a, b) => a.dueAt - b.dueAt).slice(0, traffic.deliveries);
   const relief: Relief[] = [];
   try {
-    const save = JSON.parse(store.getItem(soloTradeKey) ?? '{}') as { relief?: Record<string, Omit<Relief, 'port'>> };
-    for (const [port, entry] of Object.entries(save.relief ?? {})) {
+    for (const [port, entry] of Object.entries(readTrade(store).relief ?? {})) {
       const t = byId.get(port);
       if (
         !t ||

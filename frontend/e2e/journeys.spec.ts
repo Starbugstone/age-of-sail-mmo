@@ -94,7 +94,7 @@ test('boot: URL parameters set a deterministic start and bad values only warn', 
   expect(cam.reducedMotion).toBe(true);
   expect(s.paramWarnings.join('\n')).toMatch(/unknown parameter "zoomz"/);
   expect(warnings.some((w) => w.includes('zoomz'))).toBe(true);
-  await expect(page.getByRole('status').filter({ hasText: 'URL: unknown parameter "zoomz"' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'URL: unknown parameter "zoomz"' })).toBeVisible(); // run-time name: LabHud puts the parser's warning after "URL: "
 
   // Paused: rendered frames do not advance the simulation.
   await lab(page, 'nextFrames', 10);

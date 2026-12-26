@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "note": "Where commissions lead and what they pay (docs/commissions.md). Silver is in soldi (100 a silver coin). Kilometres are sailed, not straight. A span asks for no more legs than it says, so a short hop is one errand. After a change of the kilometres or ranks run tools/economy/commission-seaways.mjs.",
+  "boardRank": 3,
+  "windowTicks": 24,
+  "near": { "km": [6, 95] },
+  "spans": [
+    { "id": "hop", "name": "Short hop", "km": [6, 62], "rank": 4, "legs": 1, "xp": 1, "units": { "sell": 6, "catch": 8, "hail": 2 } },
+    { "id": "crossing", "name": "Crossing", "km": [63, 195], "rank": 3, "legs": 2, "xp": 2, "units": { "sell": 10, "catch": 12, "hail": 3 } },
+    { "id": "voyage", "name": "Long voyage", "km": [200, 460], "rank": 2, "legs": 2, "xp": 4, "units": { "sell": 14, "catch": 16, "hail": 3 } }
+  ],
+  "pay": { "baseMinor": 120, "perKmMinor": 17, "capMinor": 12000, "regardPercent": 10 }
+}

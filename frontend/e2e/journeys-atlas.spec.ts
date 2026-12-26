@@ -117,16 +117,15 @@ test('visit the visible town, plot an approach and start another solo voyage', a
   // The ledger ranks what to buy here by its best buyer. Its row opens the slip on that buyer at the
   // Best quantity, so the slip's profit per trip is the row's.
   const top = market.getByRole('listbox', { name: 'Buy here' }).getByRole('option').first();
-  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,.]+ nm/, { timeout: 30000 });
+  // A captain who has never sold at a profit starts on the short hops, with a sale well within the hour.
+  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → Chioggia · \d+ min · [\d,.]+ nm/, { timeout: 30000 });
   const lead = (await top.locator('.lead b').textContent())!.trim();
   await top.click();
   const slip = market.getByRole('complementary', { name: 'Order slip' });
   await expect(slip.locator('dd.big')).toHaveText(lead);
-  const hops = market.getByRole('button', { name: 'Short hops' });
-  await hops.click();
-  await expect(hops).toHaveAttribute('aria-pressed', 'true');
-  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d,.]+ nm/);
+  await expect(market.getByRole('button', { name: 'Short hops' })).toHaveAttribute('aria-pressed', 'true');
   await market.getByRole('button', { name: 'Best trip' }).click();
+  await expect(top).toContainText(/[+−]\d+\.\d\d\s*[\d,]+ → .+ · [\d½]+ h · [\d,.]+ nm/);
   await market.getByTestId('market-grain').click();
   await market.getByRole('spinbutton', { name: 'Quantity of Grain' }).fill('5');
   // Each sack moves the stock curve, so use the quoted order total to check the receipt and average.

@@ -40,6 +40,8 @@ const emit = defineEmits<{
   returnAboard: [];
   move: [position: Vec2, heading: number];
   service: [service: PortService];
+  /** A place was clicked in the picture. She walks there, or its window opens. */
+  choose: [];
   customise: [];
   cancelEdit: [];
   /** The first picture of the town is drawn. */
@@ -159,7 +161,10 @@ function pick(event: PointerEvent) {
   if (!click || props.blocked || editing.value) return;
   const point = camera?.pick(event.offsetX, event.offsetY);
   const stop = point && nearbyStop(point, streets);
-  if (stop) return visit(stop);
+  if (stop) {
+    emit('choose');
+    return visit(stop);
+  }
   if (point) walk.walkTo(point);
   else cancel();
   target.value = undefined;

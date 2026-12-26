@@ -171,7 +171,7 @@ final class StoryRules
     public function ornaments(StoryState $s): array
     {
         $owned = array_fill_keys(array_keys(array_filter($this->ornaments, static fn (array $o): bool => $o['free'] ?? false)), true);
-        foreach (array_filter(array_map($this->told(...), $s->done)) as [, $end]) {
+        foreach (array_filter(array_map(fn (array $done): ?array => $this->told($done), $s->done)) as [, $end]) {
             if (isset($end['ornament'])) {
                 $owned[$end['ornament']] = true;
             }

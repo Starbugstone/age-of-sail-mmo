@@ -63,6 +63,17 @@
   pointer-events: none;
   z-index: 2;
 }
+.compact .bound-for {
+  margin: 0;
+  overflow: hidden;
+  text-align: center;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13.5px;
+}
+.compact .bound-for strong {
+  color: var(--m-title);
+}
 .compact .helm {
   position: static;
   bottom: auto;
@@ -277,6 +288,14 @@
   .compact .helm:not(:has(.berth)) .readings > span:last-child {
     grid-column: 5 / 8;
     justify-content: center;
+  }
+  .compact .helm:not(:has(.berth)) .bound-for {
+    grid-area: 2 / 4;
+    place-self: end center;
+    max-width: calc(100% - 24px);
+    padding: 5px 14px;
+    border-radius: 16px;
+    background: var(--m-panel);
   }
   .compact .orders {
     grid-area: 2 / 1 / 3 / -1;

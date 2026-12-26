@@ -50,6 +50,8 @@ The pilot and the boatswain change the hull the ship sails: the polar near the w
 
 The pilot, the helm and the server's plans use the same hull, so an officer helps an offline voyage as much as a hand on the wheel. The test in `tackPlanner.test.ts` holds the best pilot and boatswain to the [3% limit](decisions.md) on attentive helming (0.9% measured). Together they make a 3 km beat to windward 8.6% shorter in time and a broad reach 1%.
 
+A captain's own [traits](commissions.md#traits) use the same effects and are added to the officers'. Six of them travel in bits 23 to 28.
+
 ### Is this officer aboard?
 
 Other systems ask with one function on each side. It is true when the officer is in the crew and paid.
@@ -94,13 +96,13 @@ Silver goes to `sink:company`, with a permanent receipt of kind `company` or `wa
 ### Failures and rollback
 
 - A docking or order that rolls back takes the wages, the finding and the experience with it.
-- After a lost answer the page repeats the same command. After a lost docking answer the next change brings the whole company, or the next opening does.
+- After a lost answer the page repeats the same command. After any other lost answer, such as a docking's, it reads the company once more ([the rule](commissions.md#failures-and-rollback)).
 - Two tabs cannot sign on two officers for one berth: both lock the captain first.
 - `Version20261223140000` adds the column and widens the two `refits` columns. The previous release runs on that schema. It ignores the column and the new bits, and dropping them costs nobody silver. `down()` strips the bits, restores the column type and drops `company`: officers and their experience are lost, and the silver paid stays in the ledger.
 
 ## Solo and guests
 
-The company is the key `maestrale.captain.company.v1` beside the purse, hold and log, in the same store. The solo market, fishing, outpost, toll and docking rules call [`soloCompany.ts`](../frontend/apps/ocean-lab/src/atlas/company/soloCompany.ts) after they save. A guest's company ends with the page.
+The company is the key `maestrale.captain.company.v1` beside the purse, hold and log, in the same store. The solo market, fishing, outpost, toll and docking rules call [`soloCompany.ts`](../frontend/apps/ocean-lab/src/atlas/company/soloCompany.ts) inside [the same save](client.md#solo-saves), so silver never moves without the officers knowing, nor the other way round. A guest's company ends with the page.
 
 ## On screen
 

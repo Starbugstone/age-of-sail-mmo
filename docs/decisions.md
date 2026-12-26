@@ -6,6 +6,34 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-24 — Commissions and callings
+
+The maintainer asked for more depth in the role-playing side: voyages a captain is sent on, and growth that belongs to the captain. The choices below are implementation choices, and every number is a tuning default. [Rules, cost and balance](commissions.md)
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| What a commission is made of | Only things the server already sees: docking, selling, fishing, sighting, hailing. | No claim to check and no new query in a poll. |
+| Where offers come from | A function of seed, port and a twelve-hour window. A table of offers was the alternative. | Nothing to reroll, clean up or poll. |
+| Time | No deadline, no daily task, no penalty for giving up. | A captain who stays away loses nothing. |
+| The decision | Before the last port, between two ends that differ in silver, place and people. | It is made with the ship and the cargo at stake, not in a menu at the start. |
+| Pay | On top of a cargo. Papers alone, even the best of every board, earn well under half of an ordinary run. | Commissions give a direction. Trade stays the living. |
+| Traits | Pairs, three carried at most, changed free on a quay, through the officers' effect engine. One is put aside before doing business in a port, not after. | Captains of one rank differ, nobody regrets a choice for good, and no visit has both traits of a pair. |
+| Commission in hand | In the captain's log row, which every such action already locks. | No new lock and no new table. |
+| The first hour | A short hop is one errand, and Venice always has one. | A new captain finishes one early. |
+
+## 2026-12-24 — A first sale within the first hour
+
+A new captain's price book knew Venice, Piran, Pula and Rimini, and the best sale the market offered was more than four hours of real sailing away. The choices below are implementation choices.
+
+| Question | Choice | Consequence |
+| --- | --- | --- |
+| Which prices a new captain has | The home port, three large ports as before, and the nearest town of rank 3 or better. | From Venice that is Chioggia, about a quarter of an hour off. The rule holds for every home port, online and solo. Existing books are unchanged. |
+| How the ledger opens | On **Short hops** until the first profit, then on **Best trip**. | The first suggestion is one a captain can finish. |
+| What a lead says | The sailing time beside the miles. | A choice between trips is a choice about time. |
+| Order of the first hints | The order of the log's opening goals. | Hint, goal and gold button ask for the same thing. |
+| A course the pilot cannot take from the quay (solo) | The crew rows her clear, then the pilot takes up the same course. | Setting the first course from Venice used to drop it at once with "Course blocked". A pilot who is still stuck near the same spot reports it as before. |
+| News of a far town in crisis | A ribbon only after the first profit, once for each stage: solo also over a reload, online until the page is left. The chart mark, the town's own quay and its market say it to everybody. | The first view is the ship and Venice. |
+
 ## 2026-12-23 — One town crisis for the whole sea
 
 The maintainer had met a "virus outbreak" that was only a story page, and asked for such missions to be server-wide, with an effect on the world. The old page is retired and a shared [town crisis](town-crises.md) takes its place. Captains who already chose something there keep their choice, ornament and log. Astra and Neon reviewed the design before it was built and the result at the end. The choices below are implementation choices, and every number is a tuning default.
@@ -885,3 +913,9 @@ The solo game and the public demo had no Kraken outside the practice scene. We g
 Online, a captain fights each Kraken once per stay. Alone, that rule would empty the sea for up to four hours after every hunt, so he returns after the ten-minute rest instead. A captain can therefore earn more from him than online, about 120 silver for each rest and fight. That silver stays in the browser and never enters the shared economy.
 
 A closed tab stops a solo hunt, where online it goes on. There is no server to carry it, and a captain who comes back to a sunk ship learns nothing. The fight is saved with the purse and hold in one record, because two records could disagree after a crash: a prize paid twice, or powder spent on a shot never fired. See the [solo rules](pve.md#solo-kraken-hunt).
+
+## 2026-12-24 · Solo deeds are saved through one journal
+
+A solo reward or payment wrote the purse first and the log, the officers or the story after it. A page closed between the two, or a full storage, paid a story twice, let one cast be hauled again and again, and charged a hiring without the officer. We could have moved everything into the trade save, as the Kraken hunt does, but that would have meant moving every existing save and would tie each new feature to one growing record. [One small journal](client.md#solo-saves) commits any set of keys together and leaves the records where they are. Its cost is a second copy of the changed records for a moment, so an action needs that much free storage or is refused.
+
+A damaged save used to be read as far as it went, which lost bought goods or handed out a new starting purse. It is now repaired once as the game opens, with a copy kept and the loss named. When only the purse cannot be read it becomes zero, because any other sum would be a guess that pays.

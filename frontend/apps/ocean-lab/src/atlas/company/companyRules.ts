@@ -1,6 +1,7 @@
 import data from '@shared/data/captain/officers.json';
 import { distance } from '../geography';
 import { measured, ranks, type LogState, type Measure } from '../captainLog/logRules';
+import { traitById, traits } from './traits';
 
 /**
  * The ship's company (docs/ships-company.md): who can sign on, what each officer does and asks.
@@ -48,6 +49,8 @@ export interface Skill {
   readonly places?: number;
   readonly byDay?: boolean;
   readonly smallSell?: number;
+  readonly nightPlaces?: number;
+  readonly signing?: number;
 }
 export interface Officer {
   readonly id: OfficerId;
@@ -82,6 +85,8 @@ export interface Company {
   readonly finds: number;
   /** Silver paid at the last payday, in soldi. */
   readonly paid: number;
+  /** The captain's own, kept with their callings (docs/commissions.md#traits). They need no pay. */
+  readonly traits: readonly string[];
 }
 export interface Deed {
   readonly side?: string;
@@ -109,6 +114,7 @@ export const emptyCompany: Company = {
   port: null,
   finds: 0,
   paid: 0,
+  traits: [],
 };
 const change = (company: Company, next: Partial<Company>): Company => ({ ...company, ...next, rev: company.rev + 1 });
 const percent = (amount: number, share = 0) => Math.floor((amount * share) / 100);
@@ -140,23 +146,40 @@ function armed(company: Company, id: OfficerId, gunPairs: number) {
   return s && gunPairs >= (s.minPairs ?? 0) && gunPairs <= (s.maxPairs ?? 99) ? s : undefined;
 }
 
-/** Hold taken by the officers' gear, in kg. Negative when the carpenter found room. It is theirs, paid or not. */
+/** An effect that is a number, as the captain's own traits add to it. */
+type Amount = { [K in keyof Skill]-?: Skill[K] extends number | undefined ? K : never }[keyof Skill];
+const own = (company: Company, effect: Amount) =>
+  company.traits.reduce((sum, id) => sum + (traitById.get(id)?.effects[effect] ?? 0), 0);
+
+/** Hold taken by the officers' gear, in kg. Negative when somebody found room. It is theirs, paid or not. */
 export const spaceKg = (company: Company) =>
-  company.crew.reduce((sum, id) => sum + (skillOf(id, company.forks[id]).spaceKg ?? 0), 0);
+  company.crew.reduce((sum, id) => sum + (skillOf(id, company.forks[id]).spaceKg ?? 0), own(company, 'spaceKg'));
 
 /** Officers whose work the ship's movement feels, three bits each: aboard, first speciality, second. */
 const atSea = ['pilot', 'boatswain', 'naturalist', 'cartographer'] as const;
 /** The pilot stays below since the ship made sail in the dark. */
 export const asleep = 1 << 12;
-/** The naturalist and the cartographer: nothing they do moves the ship. */
-export const lookoutHands = 0o7700;
+/** Traits that work at sea have one bit each, from here on. */
+const firstTrait = 13;
+const seaTraits = traits.flatMap(({ effects, bit }) =>
+  bit === undefined ? [] : [{ effects, bit: 1 << (firstTrait + bit) }],
+);
+const carried = (hands: number, effect: Amount) =>
+  seaTraits.reduce((sum, t) => sum + (hands & t.bit ? (t.effects[effect] ?? 0) : 0), 0);
+/** The naturalist, the cartographer and the traits like them: nothing they do moves the ship. */
+export const lookoutHands = seaTraits
+  .filter(({ effects: e }) => e.places || e.nightPlaces || e.creatures)
+  .reduce((hands, t) => hands | t.bit, 0o7700);
 /** The pilot's edge holds from the wind to this angle off it. */
 const closeDeg = 65;
 export const darkBelowDeg = -6;
 
-/** The officers at work under this load, as `hands` in the server's answers has them. */
+/** The officers at work under this load and the captain's own traits, as `hands` in the server's answers has them. */
 export function handsOf(company: Company, loadPermille: number) {
-  let hands = 0;
+  let hands = company.traits.reduce((bits, id) => {
+    const bit = traitById.get(id)?.bit;
+    return bit === undefined ? bits : bits | (1 << (firstTrait + bit));
+  }, 0);
   atSea.forEach((id, i) => {
     const s = skill(company, id);
     if (!s || loadPermille > (s.maxLoad ?? 1000)) return;
@@ -174,17 +197,18 @@ export function atWork(hands: number, id: (typeof atSea)[number]): Skill | undef
 }
 /** Making sail from rest decides whether the pilot takes the watch. */
 export const makeSail = (hands: number, dark: boolean) => (dark ? hands | asleep : hands & ~asleep);
-/** How far the cartographer logs places, in percent of the usual distance. */
+/** How far places are logged, in percent of the usual distance. */
 export function placesPercent(hands: number, dark: boolean) {
   const s = atWork(hands, 'cartographer');
-  return 100 + (!s || (dark && s.byDay) ? 0 : s.places!);
+  const eyes = carried(hands, 'places') + (dark ? carried(hands, 'nightPlaces') : 0);
+  return 100 + eyes + (!s || (dark && s.byDay) ? 0 : s.places!);
 }
-/** How far the naturalist knows a creature, in percent of the usual distance. */
+/** How far a creature is known, in percent of the usual distance. */
 export function creaturesPercent(hands: number, knots: number) {
   const s = atWork(hands, 'naturalist');
-  return 100 + (!s || knots > s.maxKn! ? 0 : s.creatures!);
+  return 100 + carried(hands, 'creatures') + (!s || knots > s.maxKn! ? 0 : s.creatures!);
 }
-/** The hull as the pilot and the boatswain sail it. */
+/** The hull as the pilot, the boatswain and the captain sail it. */
 export function workedHull<
   H extends {
     readonly accelTimeSec: number;
@@ -193,43 +217,45 @@ export function workedHull<
   },
 >(hull: H, hands: number): H {
   const boatswain = atWork(hands, 'boatswain');
-  const pilot = atWork(hands, 'pilot');
-  if (!boatswain && !pilot) return hull;
+  const gather = (boatswain?.gather ?? 0) + carried(hands, 'gather');
+  const turn = (boatswain?.turn ?? 0) + carried(hands, 'turn');
+  const edge = (atWork(hands, 'pilot')?.closeHauled ?? 0) + carried(hands, 'closeHauled');
+  if (!gather && !turn && !edge) return hull;
   return {
     ...hull,
-    accelTimeSec: (hull.accelTimeSec * (100 - (boatswain?.gather ?? 0))) / 100,
-    maxYawRateRadS: (hull.maxYawRateRadS * (100 + (boatswain?.turn ?? 0))) / 100,
+    accelTimeSec: (hull.accelTimeSec * (100 - gather)) / 100,
+    maxYawRateRadS: (hull.maxYawRateRadS * (100 + turn)) / 100,
     polar: {
       ...hull.polar,
       speedFactor: hull.polar.speedFactor.map((factor, i) =>
-        pilot && hull.polar.twaDeg[i]! <= closeDeg ? (factor * (100 + pilot.closeHauled!)) / 100 : factor,
+        edge && hull.polar.twaDeg[i]! <= closeDeg ? (factor * (100 + edge)) / 100 : factor,
       ),
     },
   };
 }
 
-/** What the smuggler and the chaplain take off or add at this port, in percent. */
+/** What the smuggler, the chaplain and the captain take off or add at this port, in percent. */
 export interface Haggle {
   readonly buy?: number;
   readonly sell?: number;
 }
 export function haggleAt(company: Company, gunPairs: number, portRank: number): Haggle | undefined {
   if (portRank < terms.smallPortRank) return;
-  const buy = skill(company, 'smuggler')?.smallBuy;
-  const sell = armed(company, 'chaplain', gunPairs)?.smallSell;
+  const buy = (skill(company, 'smuggler')?.smallBuy ?? 0) + own(company, 'smallBuy');
+  const sell = (armed(company, 'chaplain', gunPairs)?.smallSell ?? 0) + own(company, 'smallSell');
   return buy || sell ? { ...(buy && { buy }), ...(sell && { sell }) } : undefined;
 }
 export const haggled = (total: number, side: 'buy' | 'sell', haggle?: Haggle) =>
   side === 'buy' ? total - percent(total, haggle?.buy) : total + percent(total, haggle?.sell);
-/** What the surgeon adds at an outpost. */
+/** What an outpost pays on top. */
 export function haggleOffshore(company: Company, gunPairs: number): Haggle | undefined {
-  const sell = armed(company, 'surgeon', gunPairs)?.outpost;
+  const sell = (armed(company, 'surgeon', gunPairs)?.outpost ?? 0) + own(company, 'outpost');
   return sell ? { sell } : undefined;
 }
-/** Crates in the net, with the fishing master's own. */
+/** Crates in the net, with the fishing master's own and the captain's. */
 export function haul(company: Company, units: number) {
-  const per = skill(company, 'fisher')?.cratesPer;
-  return per ? units + Math.floor(units / per) : units;
+  const more = (per?: number) => (per ? Math.floor(units / per) : 0);
+  return units + more(skill(company, 'fisher')?.cratesPer) + more(own(company, 'cratesPer'));
 }
 
 function learn(company: Company, learnt: Partial<Record<Grows, number>>): Company['xp'] {
@@ -276,8 +302,9 @@ export const wage = (company: Company, id: OfficerId) => {
 export function wages(company: Company, metres: number, food: boolean) {
   const galley = skill(company, 'cook');
   const fed = galley && (food || !galley.food) ? galley.galley! : 0;
+  const table = own(company, 'galley');
   return company.crew.reduce((sum, id) => {
-    const rate = id === 'cook' ? wage(company, id) : percent(wage(company, id), 100 - fed);
+    const rate = percent(wage(company, id), 100 - table - (id === 'cook' ? 0 : fed));
     return sum + Math.floor((rate * metres) / metresPer100Nmi);
   }, 0);
 }
@@ -310,8 +337,9 @@ export function payday(
   const next = { port, met: metAt(company, port), finds, xp, owed: owed - paid, unpaid: owed > paid, paid };
   return { company: change(company, next), paid };
 }
+export const lettersDue = (company: Company) => (skill(company, 'supercargo')?.letters ?? 0) + own(company, 'letters');
 /**
- * The large ports whose prices reach the supercargo here: a few neighbours, taken in turn, but not
+ * The large ports whose prices reach the ship here: a few neighbours, taken in turn, but not
  * the one the ship comes from.
  */
 export function letters(
@@ -321,15 +349,18 @@ export function letters(
   ports: readonly Port[],
   now: number,
 ): string[] {
-  const count = skill(company, 'supercargo')?.letters ?? 0;
   const near = ports
     .filter((p) => p.rank < terms.smallPortRank && p.id !== here.id && p.id !== from)
     .map((p) => ({ id: p.id, away: distance(p.pos, here.pos) }))
     .sort((a, b) => a.away - b.away)
     .slice(0, terms.letterPorts);
   const turn = Math.floor(now / 3_600_000 / terms.letterHours);
-  return Array.from({ length: count }, (_, i) => near[(turn + i) % near.length]!.id);
+  return Array.from({ length: lettersDue(company) }, (_, i) => near[(turn + i) % near.length]!.id);
 }
+
+/** What an officer asks before coming aboard. */
+export const signFee = (company: Company, id: OfficerId) =>
+  percent(officerById.get(id)!.signMinor, 100 - own(company, 'signing'));
 
 /** Why this officer cannot sign on here, or an empty string. */
 export function hireProblem(company: Company, id: OfficerId, port: string, portRank: number, renown: number) {

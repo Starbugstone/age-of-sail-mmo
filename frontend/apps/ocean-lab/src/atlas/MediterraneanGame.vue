@@ -14,6 +14,7 @@ import {
   watchEffect,
   watch,
   provide,
+  type Component,
 } from 'vue';
 import type { EnvironmentState, QualityPreset, Vec2 } from '@aos/contracts';
 import type { RosterEntry } from '@aos/net-sync';
@@ -27,15 +28,18 @@ import { loadCaptainMenu, loadGuestBanner } from '../mode';
 import ShipsNearby from './ShipsNearby.vue';
 import { useFactionStanding } from './useFactionSignals';
 import FleetStanding from './FleetStanding.vue';
-import { usePurse } from './usePurse';
+import { carries, usePurse } from './usePurse';
 import { allowsChallenge, challengeTarget } from './encounters';
 import { playerFaction } from './factions';
 import { isFormControl, isTradeShortcut, pressed } from '../input';
 import { appearance, dock, dockingAdvice } from './harbour';
+import { helm, unconfirmed } from './marketRequest';
+import { bankDoor } from './bankDoor';
+import { renewBerth } from './berth';
 import { outpostNear, outpostRange, outpostRangeM, type Outpost } from './outposts';
 import { createOutpostBook, outpostBookKey } from './outpostStores';
 import { portRange as range } from './portSearch';
-import { quayAdvice, type HelmActionKind } from './helmActions';
+import { helmSlip, quayAdvice, type HelmActionKind } from './helmActions';
 import { useSeaFlow } from './useSeaFlow';
 import { inTime, useVeil } from './useVeil';
 import VoyageHint from './VoyageHint.vue';
@@ -45,11 +49,10 @@ import { starterLook, type CaptainLook } from '../port/appearance';
 import { berth } from '../port/paths';
 const loadShore = () => twice(() => import('./ShoreVisit.vue'));
 const ShoreVisit = defineAsyncComponent(loadShore);
-const OutpostVisit = defineAsyncComponent(() => import('./OutpostVisit.vue'));
 const loadAtlas = () => twice(() => import('./WorldAtlas.vue'));
 const WorldAtlas = defineAsyncComponent(loadAtlas);
-const FleetBank = defineAsyncComponent(() => twice(() => import('./FleetBank.vue')));
-const SeaInventory = defineAsyncComponent(() => twice(() => import('./SeaInventory.vue')));
+const loadBank = () => twice(() => import('./FleetBank.vue'));
+const FleetBank = defineAsyncComponent(loadBank);
 const TavernTable = defineAsyncComponent(() => twice(() => import('./company/TavernTable.vue')));
 import { arrivalTimes, duration } from './arrival';
 import { fittingNames } from './shipyard';
@@ -60,7 +63,8 @@ import { useSound } from './useSound';
 import { tradeSoundKey } from './tradeSound';
 import { catchLabel } from './fishCatch';
 import { groundKindLabel } from './fishing';
-import { browserStore, memoryStore } from './soloStore';
+import { mendSaves } from './soloMend';
+import { browserStore, memoryStore, notesStore } from './soloStore';
 import { captureShot, wantsCaptureShot } from './captureShot';
 import { initialGraphics, recommendGraphics, saveGraphics, type GraphicsChoice } from './graphics';
 import SailingInstruments from './SailingInstruments.vue';
@@ -71,13 +75,25 @@ import CaptainPlate from './CaptainPlate.vue';
 import LoadingScreen from './LoadingScreen.vue';
 import SeaBanner from './SeaBanner.vue';
 import TargetFrame from './TargetFrame.vue';
-import { type Announcement, createDiscoveries, createLandfall, portAnnouncement, reckoning } from './announcements';
+import {
+  type Announcement,
+  createCrisisNews,
+  createDiscoveries,
+  createLandfall,
+  portAnnouncement,
+  reckoning,
+} from './announcements';
 import { crewWatch } from './crewWatch';
 import TownPin from './TownPin.vue';
 import { useCaptainLog } from './captainLog/useCaptainLog';
 import { useStories, type Call } from './story/useStories';
 import QuestTracker from './captainLog/QuestTracker.vue';
+import { goalPursuit, workPursuit } from './captainLog/pursuit';
+import { loadBoards, useCallings } from './calling/useCallings';
 import type { LogPage } from './captainLog/logPages';
+import { has } from './captainLog/logRules';
+import { firstTradeKey } from './tradeDesk';
+import { cargoPlanKey, useCargoPlan } from './cargoPlan';
 import { useCompany } from './company/useCompany';
 import { crisisKey, useCrisis } from './crisis/useCrisis';
 import { crisisRibbon } from './crisis/crisisWords';
@@ -85,18 +101,57 @@ import CrisisCall from './crisis/CrisisCall.vue';
 import { towns } from './directory';
 import { mayChoose, spaceKg, type OfficerId } from './company/companyRules';
 import { coordinates, drawInset, type Town } from './chart';
+import { useHeight } from './useHeight';
 import { useLateChart } from './useLateChart';
 import { distance } from './geography';
 import { idle, loadLater, twice } from './later';
+import { lateSlip, lateWindow } from './lateWindow';
 import { headingDeg } from '../multiplayer/intent';
 import { landmarks } from './town';
 import { onlinePinBook, pinBookKey, soloPinBook } from './chartPins';
-const MarketBookDialog = defineAsyncComponent(() => import('./MarketBookDialog.vue'));
 const StoryCall = defineAsyncComponent(() => twice(() => import('./story/StoryCall.vue')));
-const LogMoment = defineAsyncComponent(() => twice(() => import('./captainLog/LogMoment.vue')));
-const CrisisWindow = defineAsyncComponent(() => twice(() => import('./crisis/CrisisWindow.vue')));
-const StoryScene = defineAsyncComponent(() => import('./story/StoryScene.vue'));
-const CaptainLog = defineAsyncComponent(() => import('./captainLog/CaptainLog.vue'));
+const WorkCall = defineAsyncComponent(() => twice(() => import('./calling/WorkCall.vue')));
+// Other news waits for the slips, so they go when they cannot be shown. A late one blocks no key and is still told.
+const LogMoment = lateSlip(
+  () => import('./captainLog/LogMoment.vue'),
+  () => (logNews.value = []),
+);
+/** A window that says so when it cannot open. */
+const helmWindow = <T extends Component>(part: string, load: () => Promise<{ default: T }>, close: () => void) =>
+  lateWindow(load, () => {
+    close();
+    lateChart.failed(part);
+  });
+const StoryScene = helmWindow(
+  'story',
+  () => import('./story/StoryScene.vue'),
+  () => (story.value = undefined),
+);
+const CaptainLog = helmWindow(
+  'log',
+  () => import('./captainLog/CaptainLog.vue'),
+  () => (logOpen.value = false),
+);
+const SeaInventory = helmWindow(
+  'cargo list',
+  () => import('./SeaInventory.vue'),
+  () => (inventoryOpen.value = false),
+);
+const MarketBookDialog = helmWindow(
+  'market book',
+  () => import('./MarketBookDialog.vue'),
+  () => (bookOpen.value = false),
+);
+const CrisisWindow = helmWindow(
+  'news of that town',
+  () => import('./crisis/CrisisWindow.vue'),
+  () => (crisisOpen.value = false),
+);
+const OutpostVisit = helmWindow(
+  'provisions list',
+  () => import('./OutpostVisit.vue'),
+  () => (provisions.value = false),
+);
 import {
   NAMEPLATE_FILTERS,
   NAMEPLATE_FILTER_LABELS,
@@ -121,8 +176,17 @@ const online = guest
 const services = online && !guest;
 // A review capture (dev server, solo) keeps everything in this page and leaves the real save alone.
 const capturing = import.meta.env.DEV && wantsCaptureShot(params, online);
-const purse = usePurse(services, guest || capturing ? memoryStore() : browserStore());
+const saves = guest || capturing ? memoryStore() : browserStore();
+const mended = services ? { store: saves, told: '' } : mendSaves(saves);
+const ship = shallowRef<Reading>();
+const seaLive = ref(false);
+const purse = usePurse(services, mended.store, ship, seaLive);
 const { store } = purse;
+const notes = notesStore(services, store);
+/** Unknown until the server has shown the hold. */
+const laden = () => purse.hold.value && carries(purse.hold.value);
+/** What a damaged solo save lost, until the captain has read it. */
+const saveNote = ref(mended.told);
 // Shore reports are private chart annotations. Keep shared play out of the solo save.
 function journalStorage() {
   if (!services) return store;
@@ -144,6 +208,9 @@ const GuestBanner = guest && loadGuestBanner && defineAsyncComponent(loadGuestBa
 const strip = ref<HTMLElement>();
 const stripHeight = ref(0);
 let stripSize: ResizeObserver | undefined;
+/** The rows of orders wrap as their words need. On a phone held sideways the goal starts below them (standingRoom.css). */
+const orders = ref<HTMLElement>();
+const ordersHeight = useHeight(orders);
 const quality = ref(initialGraphics(params.get('quality')));
 const renderer = ref('');
 const recommendation = computed(() => recommendGraphics(renderer.value));
@@ -161,7 +228,6 @@ function plotOffshore() {
   closeMenu();
   void game?.plot({ x: bank.x, z: bank.z });
 }
-const ship = shallowRef<Reading>();
 const kraken = useKraken((receipt) => game?.fired(receipt), online ? undefined : (order) => game?.huntOrder(order));
 const {
   krakenWindows,
@@ -203,7 +269,6 @@ const error = ref(''),
   hide = ref(capturing && ['0', 'false'].includes(params.get('hud') ?? ''));
 const inset = ref<HTMLCanvasElement>();
 const joinStatus = ref<'retrying' | 'catching_up' | null>(null);
-const seaLive = ref(false);
 function reload() {
   window.location.reload();
 }
@@ -318,6 +383,12 @@ const docked = shallowRef<Town | Outpost>(),
 const outpost = computed(() => (docked.value && 'crew' in docked.value ? docked.value : undefined));
 const quayTown = computed(() => (docked.value && !('crew' in docked.value) ? docked.value : undefined));
 const provisions = ref(false);
+const { open: banking, label: bankLabel, choose: openBank, pass: passBank, since: sinceBank } = bankDoor(loadBank);
+provide(cargoPlanKey, useCargoPlan(notes, purse.hold));
+// Readings rest under the chart, but its market still trades.
+watch(purse.hold, () => {
+  if (ship.value && ship.value.laden !== laden()) ship.value = { ...ship.value, laden: laden() };
+});
 const outpostBook = createOutpostBook(services, store);
 provide(outpostBookKey, outpostBook);
 const visitors = shallowRef<RosterEntry[]>([]);
@@ -326,15 +397,30 @@ function dress(next: CaptainLook) {
   look.value = next;
   game?.dress(next);
 }
+const captain = identity?.kind === 'captain' ? identity.captainId : null;
 const captainLog = useCaptainLog({
   online: services,
-  captain: identity?.kind === 'captain' ? identity.captainId : null,
+  captain,
   store,
-  settings: capturing ? memoryStore() : browserStore(),
+  settings: saves,
   ship,
   docked,
   story: () => stories.version(),
+  live: seaLive,
+  wanted: () => callings.wanted(),
 });
+const callings = useCallings({
+  online: services,
+  captain,
+  store,
+  settings: saves,
+  ship,
+  docked,
+  tell: captainLog.tell,
+  firstWork: captainLog.firstWork,
+  live: seaLive,
+});
+const { quay, quayAtHelm, title: callingTitle, note: workNote } = callings;
 const stories = useStories({
   online: services,
   store,
@@ -346,11 +432,8 @@ const stories = useStories({
   cargo,
   standing: (value) => reputation.sync(value),
 });
-const crisis = useCrisis({
-  online: services,
-  store,
-  now: () => (online && game ? game.utcNow() : Date.now()),
-});
+const clock = () => (online && game ? game.utcNow() : Date.now());
+const crisis = useCrisis({ online: services, store, now: clock });
 const { page: crisisPage, nowMs: crisisNow } = crisis;
 const crisisOpen = ref(false);
 // The board belongs to one crisis: it closes with it, and so frees the helm.
@@ -391,6 +474,11 @@ function openStory({ kind, id, at }: Call) {
 }
 watch(shipDressed, (code) => game?.turnOut(code));
 const { log: logged, goal: quest, news: logNews, loaded: logLoaded, failure: logFailure } = captainLog;
+const hasTraded = computed(() => has(logged.value, 'goal', 'first-profit'));
+provide(
+  firstTradeKey,
+  computed(() => logLoaded.value && !hasTraded.value),
+);
 const wardroom = useCompany({
   online: services,
   store,
@@ -399,9 +487,16 @@ const wardroom = useCompany({
   log: logged,
   logLoaded,
   tell: captainLog.tell,
+  traits: callings.traits,
+  live: seaLive,
 });
 const { company } = wardroom;
 watch(company, (next) => game?.company(next));
+/** What the tracker and the chart lead to: the commission in hand, else the goal followed. */
+const pursuit = computed(() => {
+  if (callings.tracked.value) return workPursuit(callings.tracked.value, callings.record.value);
+  return quest.value && logLoaded.value ? goalPursuit(quest.value, logged.value) : undefined;
+});
 /** What wants the captain in the wardroom. */
 const officersNote = computed(() => {
   const { unpaid, crew } = company.value;
@@ -412,7 +507,7 @@ const logOpen = ref(false);
 const logPage = ref<LogPage>();
 const meeting = ref<OfficerId>();
 function openLog(page?: LogPage, officer?: OfficerId) {
-  logPage.value = page;
+  logPage.value = page ?? (callings.tracked.value || workNote.value ? 'Commissions' : undefined);
   meeting.value = officer;
   game?.steer(0);
   if (menu.value) closeMenu();
@@ -437,6 +532,7 @@ const windowOpen = computed(
     inventoryOpen.value ||
     bookOpen.value ||
     provisions.value ||
+    !!banking.value ||
     logOpen.value ||
     crisisOpen.value ||
     !!story.value,
@@ -462,7 +558,9 @@ watch(
       .then(() => import('./chartDraw'))
       .then(({ prepareChart }) => prepareChart(ship.value?.pos))
       .catch(() => undefined)
-      .then(() => loadLater()),
+      .then(() => loadLater())
+      .then(() => (services ? undefined : loadBoards()))
+      .catch(() => undefined),
   { once: true },
 );
 // Silver that moves without a reply saying so: a toll taken at sea, a prize, a visit's news.
@@ -497,6 +595,7 @@ const flow = useSeaFlow({
   dock: async () => {
     if (town.value) await land(town.value);
   },
+  store: online ? undefined : store,
 });
 const quickActions = computed(() => (menu.value ? [] : flow.actions.value));
 const actionIcons: Record<HelmActionKind, IconName> = {
@@ -521,14 +620,21 @@ const callsShown = computed(
     !docking.value &&
     ship.value?.message !== 'Aground',
 );
-const storyShown = computed(() => !!storyCall.value && callsShown.value);
-/** One paper slip at a time at sea: somebody who asks the captain a question comes first. In the town both stand. */
-const crisisShown = computed(
+const slip = computed(
   () =>
-    crisisHere.value &&
     callsShown.value &&
-    (!!docked.value || !(storyCall.value && ['meet', 'sail'].includes(storyCall.value.kind))),
+    helmSlip({
+      crisis: crisisHere.value,
+      docked: !!docked.value,
+      story: storyCall.value?.kind,
+      work: !!quayAtHelm.value,
+    }),
 );
+const slipOpens = {
+  crisis: () => (crisisOpen.value = true),
+  story: () => openStory(storyCall.value!),
+  work: () => openLog('Commissions'),
+};
 function runQuickAction(kind: HelmActionKind) {
   if (kind === 'dock' || kind === 'market') {
     if (town.value) void land(town.value, undefined, kind === 'market');
@@ -552,23 +658,36 @@ const chosen = computed(() =>
   selectedShip.value === null ? undefined : ship.value?.contacts.find((c) => c.id === selectedShip.value),
 );
 const banner = ref<InstanceType<typeof SeaBanner>>();
+const sideways = matchMedia('(max-height: 480px) and (orientation: landscape)');
+/** A phone held sideways has no room for a ribbon and the log's slip at once: the slip waits. */
+const ribbonAlone = computed(() => !!banner.value?.now && sideways.matches);
 const landfall = createLandfall();
 const discovery = createDiscoveries();
-let crisisTold = '';
+const crisisIsNews = createCrisisNews(notes, () => ({ page: crisisPage.value, nowMs: clock() }));
+/** News of a town in trouble waits for a clear view: nobody reads it under the chart, a window, a fight or the log's own slip. */
+const seaCovered = () =>
+  chart.value ||
+  windowOpen.value ||
+  combatHud.value ||
+  showDuel.value ||
+  !!logNews.value.length ||
+  !!document.querySelector('dialog[open]');
 /** A town in trouble is announced with that, once for each stage. Otherwise with the usual news. */
 function announceTown(port: string, usual?: Announcement) {
   if (!banner.value) return;
   const page = crisisPage.value;
-  const stage = page && page.id + '/' + page.stage;
-  const troubled = page?.port === port && crisisTown.value && crisisTold !== stage;
-  if (troubled) crisisTold = stage!;
-  const news = troubled ? crisisRibbon(page, crisisTown.value.name, !services) : usual;
+  const first = page?.port === port && crisisTown.value && crisisIsNews(page);
+  const news = first ? { ...crisisRibbon(page, crisisTown.value.name, !services), ...first } : usual;
   if (news) banner.value.announce(news);
 }
-// Every captain hears of a new stage once, wherever they sail.
+// Every captain who has made a first profit hears of a new stage once, wherever they sail, after the log's own slips.
 watch(
   () =>
-    [ship.value?.ready && !joinStatus.value && !!banner.value, crisisPage.value?.id, crisisPage.value?.stage] as const,
+    [
+      ship.value?.ready && !joinStatus.value && !!banner.value && hasTraded.value && !logNews.value.length,
+      crisisPage.value?.id,
+      crisisPage.value?.stage,
+    ] as const,
   ([ready]) => {
     if (ready && crisisPage.value) announceTown(crisisPage.value.port);
   },
@@ -609,11 +728,15 @@ function undock() {
   const bill = docked.value && reckoning(docked.value.name, purseOnArrival, purse.minor.value);
   if (bill) banner.value?.announce(bill);
   docked.value = undefined;
+  helm.moored = undefined;
   // Whoever waited on the quay stays there.
   story.value = undefined;
   provisions.value = false;
+  if (banking.value) banking.value = false;
+  passBank();
   menu.value = false;
-  canvas.focus();
+  // A window that closes gives the focus back first.
+  void nextTick(() => canvas.focus());
 }
 /** What the narrow plaque under the toolbar says, when there is something to say. */
 const advice = computed(() => (ship.value && !docked.value ? quayAdvice(ship.value) : ''));
@@ -625,6 +748,7 @@ const seaNotes = computed(() => {
 async function land(place: Town, preview?: EnvironmentState, market = false) {
   let bookChange: string | undefined;
   if (docking.value || !ship.value || !game) return;
+  const bankChosen = sinceBank();
   if (chart.value) toggleChart();
   menu.value = false;
   dockError.value = '';
@@ -658,7 +782,8 @@ async function land(place: Town, preview?: EnvironmentState, market = false) {
   const moored = docked.value;
   const goAshore = () => {
     if (docked.value !== moored) return;
-    ashore.value = { town: place, preview, bookChange, market };
+    // The market stays closed when the Bank was chosen after it while the town loaded.
+    ashore.value = { town: place, preview, bookChange, market: market && !bankChosen() };
     game?.visit(online && docked.value?.id === place.id ? place.id : undefined);
     game?.walk(berth);
   };
@@ -715,16 +840,24 @@ async function lieOff() {
     docking.value = false;
   }
 }
+function castOff(waited = false) {
+  board();
+  undock();
+  dockError.value = 'Mooring ended. ' + (waited ? unconfirmed + ' ' : '') + 'Check your position and dock again.';
+}
+/** The town and its windows stay open, with any order that waits for its answer. */
+async function keepBerth(place: Town | Outpost, epoch: number) {
+  const lies = () => docked.value === place && ship.value?.epoch === epoch;
+  if (!(await renewBerth((ms) => dock(place.id, epoch, ms), lies, guest)) && lies()) castOff(helm.waited);
+}
 watch(ship, (now, old) => {
+  helm.epoch = now?.epoch;
   if (!docked.value || !now) return;
   const adrift = outpost.value
     ? outpostRange(outpost.value, now.pos) >= outpostRangeM
     : now.range >= 475 || now.nearby.town.id !== docked.value.id;
-  if (now.epoch !== old?.epoch || adrift || now.speed >= 1 || now.sails !== 'furled' || now.rowing) {
-    board();
-    undock();
-    dockError.value = 'Mooring ended. Check your position and dock again.';
-  }
+  if (adrift || now.speed >= 1 || now.sails !== 'furled' || now.rowing) castOff();
+  else if (now.epoch && now.epoch !== old?.epoch) void keepBerth(docked.value, now.epoch);
 });
 const atlas = ref<{ back(): boolean }>();
 const lateChart = useLateChart(loadAtlas, () => {
@@ -750,6 +883,7 @@ function depart(id: string) {
   if (online || !game) return;
   undock();
   game.depart(id);
+  flow.forget();
   toggleChart();
 }
 const insetView = computed(() => ship.value && { center: ship.value.pos, spanM: 3400, rotationRad: 0 });
@@ -820,10 +954,13 @@ function key(e: KeyboardEvent) {
   }
   if (pressed(e, 'KeyE') && !chart.value && !settings.value && !hide.value && ship.value?.ready) {
     const action = quickActions.value.find((a) => !a.disabled);
-    if (!combatHud.value && (action || storyShown.value)) {
+    // While a pirate waits for an answer the buttons can be hidden (standingRoom.css).
+    const hidden = action && orders.value && getComputedStyle(orders.value).visibility === 'hidden';
+    const unfold = slip.value && slip.value !== 'greeting' && slipOpens[slip.value];
+    if (!combatHud.value && !hidden && (action || unfold)) {
       e.preventDefault();
       if (action) runQuickAction(action.kind);
-      else openStory(storyCall.value!);
+      else if (unfold) unfold();
       return;
     }
   }
@@ -928,6 +1065,7 @@ onMounted(async () => {
         storyMark: () => (storyCall.value?.kind === 'sail' ? storyCall.value : undefined),
         visitors: (players) => (visitors.value = players),
         report: (r) => (ship.value = r),
+        laden,
         course: (legs, message, picks) => {
           // Solo physics and regular HUD reports pause under the atlas.
           if (ship.value) ship.value = { ...ship.value, legs, picks, target: legs[0] ?? null, message };
@@ -978,11 +1116,19 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div v-if="GuestBanner" ref="strip" class="guest-strip"><GuestBanner /></div>
+  <div v-if="GuestBanner || saveNote" ref="strip" class="guest-strip">
+    <GuestBanner v-if="GuestBanner" />
+    <p v-else class="save-note" role="alert" data-testid="save-note">
+      <span>{{ saveNote }}</span> <button type="button" @click="saveNote = ''">Got it</button>
+    </p>
+  </div>
   <main
     class="sailing"
     :class="{ online, compact, expanded: menu, minimized, hunting: combatHud }"
-    :style="GuestBanner ? { '--strip': stripHeight + 'px' } : undefined"
+    :style="{
+      '--strip': GuestBanner || saveNote ? stripHeight + 'px' : undefined,
+      '--orders': ordersHeight ? ordersHeight + 6 + 'px' : undefined,
+    }"
     aria-label="Mediterranean sailing"
   >
     <LoadingScreen v-if="error || !ship?.ready || joinStatus" :failed="!!error" :resumed="!!account">
@@ -1011,9 +1157,12 @@ onBeforeUnmount(() => {
       :quality="game.quality"
       :muted="sound.muted"
       :utc-now="game.utcNow"
-      :blocked="logOpen || !!story || crisisOpen"
+      :blocked="logOpen || !!story || crisisOpen || banking"
+      :bank-label="bankLabel"
       :trouble="crisisPage?.port === ashore.town.id ? crisisPage.stage : undefined"
       @shown="townShown?.()"
+      @bank="openBank"
+      @choose="passBank"
       @board="leaveShore()"
       @chart="leaveShore"
       @cargo="cargo"
@@ -1024,7 +1173,7 @@ onBeforeUnmount(() => {
       @mute="changeSound({ muted: !sound.muted })"
     >
       <template #goal>
-        <QuestTracker v-if="quest && logLoaded" :goal="quest" :log="logged" :ship="ship" ashore @open="openLog()" />
+        <QuestTracker v-if="pursuit" :pursuit="pursuit" :ship="ship" ashore @open="openLog()" />
         <div class="notices">
           <CrisisCall
             v-if="crisisPage && crisisHere && crisisTown"
@@ -1035,7 +1184,8 @@ onBeforeUnmount(() => {
             here
             @open="crisisOpen = true"
           />
-          <StoryCall v-if="storyCall && docked" :call="storyCall" @open="openStory" />
+          <StoryCall v-if="storyCall && docked && !(compact && logNews.length)" :call="storyCall" @open="openStory" />
+          <WorkCall v-if="quay" :callings="callings" @open="openLog('Commissions')" />
         </div>
       </template>
       <template #table>
@@ -1118,6 +1268,7 @@ onBeforeUnmount(() => {
           v-if="expanded"
           :look="look"
           :name="captainName"
+          :title="callingTitle"
           :sea="ship.seaBasin"
           :hull="ship.condition?.hull ?? maxHull"
           :load="ship.loadFraction"
@@ -1131,6 +1282,7 @@ onBeforeUnmount(() => {
           :pirates="pirates"
           :ships-label="shipsLabel"
           :officers="officersNote"
+          :work="workNote"
           @menu="instruments?.openSettings()"
           @cargo="openInventory"
           @ships="selectShip(null)"
@@ -1147,6 +1299,9 @@ onBeforeUnmount(() => {
             >
             <button aria-haspopup="dialog" data-testid="open-book" @click="openBook">Market book</button>
             <button aria-haspopup="dialog" @click="openLog()">Captain’s log</button>
+            <button aria-haspopup="dialog" @click="openLog('Commissions')">
+              Commissions<template v-if="workNote"> · {{ workNote }}</template>
+            </button>
             <button aria-haspopup="dialog" @click="openLog('Wardroom')">
               Officers<template v-if="officersNote"> · {{ officersNote }}</template>
             </button>
@@ -1223,10 +1378,10 @@ onBeforeUnmount(() => {
         </div>
         <div v-if="!compact || !menu" id="quest-slot" class="quest-slot">
           <QuestTracker
-            v-if="quest && logLoaded && !minimized && !combatHud && !showDuel && !demand"
-            :goal="quest"
-            :log="logged"
+            v-if="pursuit && !minimized && !combatHud && !showDuel && !demand"
+            :pursuit="pursuit"
             :ship="ship"
+            :bound="bound?.name"
             :compact="compact"
             @open="openLog()"
             @course="plot"
@@ -1424,7 +1579,8 @@ onBeforeUnmount(() => {
           @dismiss="kraken.dismiss"
         />
         <div
-          v-if="(quickActions.length || storyShown || crisisShown) && !combatHud"
+          v-if="(quickActions.length || slip) && !combatHud"
+          ref="orders"
           class="quick-actions"
           role="group"
           aria-label="Available actions"
@@ -1432,15 +1588,16 @@ onBeforeUnmount(() => {
           data-testid="quick-actions"
         >
           <CrisisCall
-            v-if="crisisPage && crisisShown && crisisTown"
+            v-if="slip === 'crisis' && crisisPage && crisisTown"
             class="call"
             :page="crisisPage"
             :town="crisisTown.name"
             :solo="!services"
             :now-ms="crisisNow"
-            @open="crisisOpen = true"
+            @open="slipOpens.crisis"
           />
-          <StoryCall v-else-if="storyCall && storyShown" :call="storyCall" @open="openStory" />
+          <WorkCall v-else-if="slip === 'work'" :callings="callings" @open="slipOpens.work" />
+          <StoryCall v-else-if="slip && storyCall" :call="storyCall" @open="openStory" />
           <button
             v-for="action in quickActions"
             :key="action.kind"
@@ -1503,6 +1660,14 @@ onBeforeUnmount(() => {
               <button @click="game?.cancel()">Cancel</button>
             </div>
           </Teleport>
+          <!-- A phone keeps the course's own controls in its menu. The helm says what the pilot does. -->
+          <p v-if="compact && !docked && ship.message" class="bound-for" role="status" data-testid="pilot-says">
+            {{ ship.message }}
+          </p>
+          <p v-else-if="compact && bound" class="bound-for" data-testid="bound-for">
+            {{ ship.paused ? 'Paused, bound for' : ship.following === null ? 'Bound for' : 'Following' }}
+            <strong>{{ bound.name }}</strong> · {{ bound.total || remaining }}
+          </p>
           <div class="readings">
             <span data-testid="hud-speed">{{ ship.speed.toFixed(1) }} kn</span>
             <strong>{{ String(Math.round(headingDeg(ship.headingRad)) % 360).padStart(3, '0') }}°</strong>
@@ -1527,7 +1692,9 @@ onBeforeUnmount(() => {
             <button v-if="outpost" class="gold" @click="provisions = true">Provisions</button>
             <template v-else-if="quayTown">
               <button class="gold" @click="land(quayTown, undefined, true)">Market</button>
-              <FleetBank v-if="services && quayTown.rank === bank.portRank" :berth="quayTown.id" :epoch="ship.epoch" />
+              <button v-if="services && quayTown.rank === bank.portRank" aria-haspopup="dialog" @click="openBank">
+                {{ bankLabel }}
+              </button>
               <button @click="land(quayTown)">Go ashore</button>
             </template>
             <button @click="undock">Undock</button>
@@ -1596,8 +1763,7 @@ onBeforeUnmount(() => {
       :store="store"
       :utc-now="game?.utcNow"
       :focus="chartFocus"
-      :goal="logLoaded ? quest : undefined"
-      :log="logged"
+      :goal="pursuit"
       @close="toggleChart()"
       @ashore="land"
       @depart="depart"
@@ -1605,7 +1771,13 @@ onBeforeUnmount(() => {
       @edit="(i, original, p) => game?.edit(i, original, p)"
       @cargo="cargo"
     />
-    <SeaBanner v-if="ship?.ready && !hide" ref="banner" :class="{ ashore: !!ashore }" />
+    <SeaBanner v-if="ship?.ready && !hide" ref="banner" :covered="seaCovered" :class="{ ashore: !!ashore }" />
+    <FleetBank
+      v-if="banking !== undefined"
+      v-model:open="banking"
+      :berth="ashore ? undefined : quayTown?.id"
+      :epoch="ship?.epoch"
+    />
     <CaptainLog
       v-if="logOpen && ship"
       :log="logged"
@@ -1617,13 +1789,14 @@ onBeforeUnmount(() => {
       :failure="logFailure"
       :stories="stories"
       :wardroom="wardroom"
+      :callings="callings"
       :port="quayTown"
       :shared-guest="guest && online"
       :page="logPage"
       :meeting="meeting"
       @order="wardroom.order"
       @close="logOpen = false"
-      @choose="captainLog.choose"
+      @choose="(callings.track(false), captainLog.choose($event))"
       @course="sailFor"
       @retry="captainLog.fetchLog"
     />
@@ -1648,7 +1821,7 @@ onBeforeUnmount(() => {
       @close="crisisOpen = false"
       @course="crisisChart"
     />
-    <LogMoment v-if="logNews[0] && !combatHud && !hide" :moment="logNews[0]" @told="captainLog.told" />
+    <LogMoment v-if="logNews[0] && !combatHud && !hide && !ribbonAlone" :moment="logNews[0]" @told="captainLog.told" />
     <FleetStanding
       v-if="ship && !hide"
       :score="reputation.standing.value?.reputation"
@@ -1743,6 +1916,24 @@ onBeforeUnmount(() => {
   background: var(--m-panel);
   color: var(--m-text);
   font: 13px/1.35 var(--m-sans);
+}
+.save-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9em;
+  margin: 0;
+}
+.save-note button {
+  flex: none;
+  min-height: 44px;
+  padding: 0 1em;
+  border: 1px solid var(--m-brass);
+  border-radius: 6px;
+  background: var(--m-raised);
+  color: var(--m-title);
+  font: inherit;
+  cursor: pointer;
 }
 .sailing {
   position: fixed;

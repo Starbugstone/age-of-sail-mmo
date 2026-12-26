@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "note": "A captain's callings (docs/commissions.md). Experience comes from finished commissions. Traits use the officers' own effects (officers.json) and add to them. A trait with a bit is carried in the ship's movement plan: never reuse one.",
+  "carried": 3,
+  "levels": [2, 8, 24],
+  "callings": [
+    { "id": "trader", "titles": ["Carrier", "Factor", "Grand Factor"], "traits": [["tight-stowage", "penfriends"], ["keen-buyer", "fair-measure"]] },
+    { "id": "explorer", "titles": ["Scout", "Surveyor", "Master Surveyor"], "traits": [["far-sight", "whale-lore"], ["wind-reader", "light-canvas"]] },
+    { "id": "fisher", "titles": ["Net Hand", "Shoal Master", "Elder of the Shoals"], "traits": [["full-nets", "ships-table"], ["dry-salt", "tarred-hands"]] },
+    { "id": "merchants", "titles": ["Courier", "Envoy", "Envoy of the Exchange"], "traits": [["garrisons-friend", "good-master"], ["safe-conduct", "harbour-letters"]] },
+    { "id": "pirate", "titles": ["Runner", "Freebooter", "Night Captain"], "traits": [["cut-and-run", "known-face"], ["false-bulkhead", "night-eyes"]] }
+  ],
+  "traits": [
+    { "id": "tight-stowage", "name": "Tight Stowage", "text": "Room for 2,000 kg more in the hold.", "effects": { "spaceKg": -2000 } },
+    { "id": "penfriends", "name": "Penfriends", "text": "A letter with one large port's prices waits in every new port.", "effects": { "letters": 1 } },
+    { "id": "keen-buyer", "name": "Keen Buyer", "text": "Buys 1% cheaper in small towns and villages.", "effects": { "smallBuy": 1 } },
+    { "id": "fair-measure", "name": "Fair Measure", "text": "Sells for 1% more in small towns and villages.", "effects": { "smallSell": 1 } },
+    { "id": "far-sight", "name": "Far Sight", "text": "Logs landmarks and places from 20% further off.", "effects": { "places": 20 }, "bit": 2 },
+    { "id": "whale-lore", "name": "Whale Lore", "text": "Knows a creature from 30% further off, at any speed.", "effects": { "creatures": 30 }, "bit": 3 },
+    { "id": "wind-reader", "name": "Wind Reader", "text": "Sails 1% faster close to the wind.", "effects": { "closeHauled": 1 }, "bit": 0 },
+    { "id": "light-canvas", "name": "Light Canvas", "text": "Gathers way 6% sooner.", "effects": { "gather": 6 }, "bit": 1 },
+    { "id": "full-nets", "name": "Heavy Nets", "text": "One more crate for every 7 in the net.", "effects": { "cratesPer": 7 } },
+    { "id": "ships-table", "name": "Ship's Table", "text": "Officers ask 10% less in wages.", "effects": { "galley": 10 } },
+    { "id": "dry-salt", "name": "Dry Salt", "text": "Room for 2,000 kg more in the hold.", "effects": { "spaceKg": -2000 } },
+    { "id": "tarred-hands", "name": "Tarred Hands", "text": "Repairs cost 10% less.", "effects": { "repairs": 10 }, "shared": true },
+    { "id": "garrisons-friend", "name": "Garrison's Friend", "text": "Outposts pay 2% more.", "effects": { "outpost": 2 } },
+    { "id": "good-master", "name": "Good Master", "text": "Officers sign on for 25% less.", "effects": { "signing": 25 } },
+    { "id": "safe-conduct", "name": "Safe Conduct", "text": "Tolls at sea are 10% lower.", "effects": { "toll": 10 }, "shared": true },
+    { "id": "harbour-letters", "name": "Harbour Letters", "text": "A letter with one large port's prices waits in every new port.", "effects": { "letters": 1 } },
+    { "id": "cut-and-run", "name": "Cut and Run", "text": "Gathers way 4% sooner and turns 4% faster.", "effects": { "gather": 4, "turn": 4 }, "bit": 4 },
+    { "id": "known-face", "name": "Known Face", "text": "Tolls at sea are 10% lower.", "effects": { "toll": 10 }, "shared": true },
+    { "id": "false-bulkhead", "name": "False Bulkhead", "text": "Room for 2,000 kg more in the hold.", "effects": { "spaceKg": -2000 } },
+    { "id": "night-eyes", "name": "Night Eyes", "text": "Logs landmarks and places from 30% further off after dark.", "effects": { "nightPlaces": 30 }, "bit": 5 }
+  ]
+}

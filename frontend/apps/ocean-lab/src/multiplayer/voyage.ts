@@ -4,10 +4,36 @@
  */
 import type { Vec2 } from '@aos/contracts';
 import type { SyncError, VoyageReport } from '@aos/net-sync';
+import { sameStops } from '../atlas/course';
 
 /** Match the server's millimetre precision so a full chart course fits in the JSON request. */
 export function voyageStops(stops: readonly Vec2[]): Vec2[] {
   return stops.map(({ x, z }) => ({ x: Math.round(x * 1000) / 1000, z: Math.round(z * 1000) / 1000 }));
+}
+
+/** Said when a join shows that the server does not have the course this page gave last. */
+export const courseLost = 'Your last course did not reach the server.';
+
+/**
+ * The marks that the page keeps of its own `course` when a join reports `report`, without those she has passed.
+ * Empty when that voyage takes its place. `known`: the page knows her to sail this course, so the join only
+ * tells how far she has come. `inHand`: an order waits that ends the voyage, so what is left of it is the captain's.
+ */
+export function keptCourse(
+  course: readonly Vec2[],
+  report: VoyageReport | null,
+  { known, inHand }: { known: boolean; inHand: boolean },
+): readonly Vec2[] {
+  if (!course.length) return [];
+  const ahead = report?.waypoints.slice(report.currentIndex) ?? [];
+  if (!known && !sameStops(course, ahead)) {
+    let passed = 0;
+    for (const mark of report?.waypoints.slice(0, report.currentIndex) ?? [])
+      if (passed < course.length && sameStops([course[passed]!], [mark])) passed += 1;
+    const left = course.slice(passed);
+    if (left.length && !sameStops(left, ahead)) return left;
+  }
+  return inHand ? ahead : [];
 }
 
 /** "2 h 05 min", "12 min", "under a minute". */

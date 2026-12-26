@@ -3,6 +3,7 @@ import type { Vec2 } from '@aos/contracts';
 import { CourseMemory, type LostCourse } from './courseMemory';
 import { helmActions } from './helmActions';
 import type { Reading, sail } from './sailing';
+import type { SoloStore } from './soloStore';
 import { orderStep, type StandingOrder } from './standingOrder';
 
 type Sea = Pick<Awaited<ReturnType<typeof sail>>, 'stop' | 'anchor' | 'fish' | 'plot'>;
@@ -19,11 +20,13 @@ export function useSeaFlow(sea: {
   onChart: Readonly<Ref<boolean>>;
   game(): Sea | undefined;
   dock(): Promise<void>;
+  /** Where a solo voyage keeps its course. On the shared sea the server does. */
+  store?: SoloStore | undefined;
 }) {
   const { ship, docked, docking } = sea;
   const order = shallowRef<StandingOrder>();
   const lost = shallowRef<LostCourse>();
-  const memory = new CourseMemory();
+  const memory = new CourseMemory(sea.store);
   let givenMs = 0,
     acting = false,
     anchoring = false;
@@ -66,6 +69,11 @@ export function useSeaFlow(sea: {
     void carryOn(now);
   });
 
+  function forget() {
+    memory.forget();
+    lost.value = undefined;
+  }
+
   async function resume() {
     const game = sea.game();
     const stops: readonly Vec2[] = lost.value?.stops ?? [];
@@ -82,5 +90,5 @@ export function useSeaFlow(sea: {
         })
       : [],
   );
-  return { actions, give, resume };
+  return { actions, give, resume, forget };
 }

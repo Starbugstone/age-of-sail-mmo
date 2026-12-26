@@ -276,6 +276,9 @@ final class LedgerAudit
                      OR (l.account = 'hold' AND JSON_VALUE(r.response,'$.action') = 'cargo')))
                OR (r.command IN ('company', 'wages') AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta < 0
                    AND l.counterparty = 'sink:company' AND -l.delta = JSON_VALUE(r.response, '$.total'))
+               OR (r.command = 'calling' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0
+                   AND JSON_VALUE(r.response, '$.action') = 'finish' AND l.delta = JSON_VALUE(r.response, '$.total')
+                   AND l.counterparty = COALESCE(CONCAT('patron:', JSON_VALUE(r.response, '$.patron')), ''))
                OR (r.command = 'signal' AND r.captain_id = l.captain_id AND l.account = 'purse' AND l.asset = 'silver' AND l.delta > 0
                    AND l.counterparty = COALESCE(CONCAT('signal:', JSON_VALUE(r.response, '$.action')), ''))
                OR (r.command = 'story' AND r.captain_id = l.captain_id AND l.counterparty = COALESCE(CONCAT('story:', JSON_VALUE(r.response, '$.encounter')), '')
@@ -283,7 +286,7 @@ final class LedgerAudit
                      OR (l.account = 'hold' AND l.delta = JSON_VALUE(r.response, CONCAT('$.\"good:', l.asset, '\"')))))
                OR (r.command='fishing' AND r.captain_id=l.captain_id AND l.account='hold' AND l.asset IN (?)
                    AND l.asset=COALESCE(JSON_VALUE(r.response,'$.commodity'), 'fresh-fish')
-                   AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 10 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
+                   AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 11 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
                OR (r.command = 'transfer' AND l.account IN ('hold', 'entrepot') AND l.counterparty IN ('hold', 'entrepot') AND l.account <> l.counterparty)
                OR (r.command = 'outpost' AND r.captain_id = l.captain_id AND l.counterparty = COALESCE(CONCAT('outpost:', JSON_VALUE(r.response, '$.outpostId')), '')
                    AND ((l.account = 'purse' AND l.delta = JSON_VALUE(r.response, '$.total') AND l.delta >= JSON_VALUE(r.response, '$.minTotal'))
@@ -313,6 +316,23 @@ final class LedgerAudit
             [$from, $to, Json::int(Json::arr($budget)['silverMinor'])],
         ) as $id) {
             $problems[] = 'invariant 5: captain '.$id.' was paid for a story twice or beyond the budget';
+        }
+
+        // A paper is paid once per captain, and never above the cap (docs/commissions.md#the-silver).
+        $cap = Json::int(Json::arr(SharedData::json($this->sharedDataDir.'/captain/callings/rules.json')['pay'])['capMinor']);
+        foreach ($this->db->fetchFirstColumn(
+            "SELECT r.captain_id FROM action_receipt r WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'calling' AND JSON_VALUE(r.response, '$.action') = 'finish'
+             GROUP BY r.captain_id HAVING COUNT(*) <> COUNT(DISTINCT JSON_VALUE(r.response, '$.offer')) OR MAX(CAST(JSON_VALUE(r.response, '$.total') AS UNSIGNED)) > ?",
+            [$from, $to, $cap],
+        ) as $id) {
+            $problems[] = 'invariant 5: captain '.$id.' was paid for a commission twice or above the cap';
+        }
+        foreach ($this->db->fetchFirstColumn(
+            "SELECT r.id FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'calling'
+             GROUP BY r.id, r.response HAVING COUNT(l.id) <> IF(JSON_VALUE(r.response, '$.action') = 'finish', 1, 0)", [$from, $to],
+        ) as $id) {
+            $problems[] = 'invariant 5: commission order '.$id.' has too many or too few payments';
         }
 
         // Use the accepted quote, so later changes to the yard rate cannot invalidate old receipts.

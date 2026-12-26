@@ -47,7 +47,6 @@ final class Json
     /** @return list<float> */
     public static function floats(mixed $value): array
     {
-        // Avoid first-class callable self::float(...) on PHP 8.3: php/php-src#26124.
         return array_map(static fn (mixed $item): float => self::float($item), array_values(self::arr($value)));
     }
 }

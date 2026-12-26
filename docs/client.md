@@ -77,7 +77,7 @@ One code base builds the online game and the solo demo. Both play the Mediterran
 
 A bare `vite build` refuses to run, so the host can never ship the demo by accident. `index.html` carries `<meta name="aos-build-mode">`. `tests/o2switch/site-build.php` requires `online` in the release, and `pages.yml` requires `demo` and fails if the published files mention `/api/v1` or `/api/health`. `src/mode.ts` keeps every online-only `import()` behind an inline `import.meta.env.MODE` test, so the demo bundle contains no account or API code. A test on `ONLINE` imported from another module is not folded before chunks are planned and would ship the online chunk.
 
-**Demo.** Starts the Mediterranean game at once and never calls a backend. A solo voyage (position, purse, hold and local market stock) saves in `localStorage`.
+**Demo.** Starts the Mediterranean game at once and never calls a backend. A solo voyage (position, purse, hold and local market stock) saves in `localStorage` ([solo saves](#solo-saves)).
 
 **Online.** Before the world loads, the game asks `GET /api/v1/auth/session` (public, always 200). `{"authenticated": true, "user": {...}}` goes straight into the game. `{"authenticated": false}` opens the front door. Anything else (5xx, 404, network error, timeout, malformed JSON) shows **Harbour closed** and retries after 2, 4, 8 ... up to 60 seconds, with a Try again button. The online build never falls back to the demo or its save. The decision is `bootScreen` in `src/account/bootDecision.ts`.
 
@@ -85,11 +85,50 @@ A bare `vite build` refuses to run, so the host can never ship the demo by accid
 
 The front door (`src/account/FrontDoor.vue`) signs in, creates an account, requests a password reset and resends the confirmation email through `@aos/game-api`. Registration ends at "check your inbox": the backend answers 202 whether or not the address has an account. Backend error codes become plain sentences in `src/account/messages.ts`; `invalid_input` field errors appear under their fields. The email links open the server-rendered account pages.
 
-In the game, the conditions panel shows the captain's name, **Account**, **Admin** for administrators (both open in a new tab so the voyage stays open) and **Sign out**, which logs out and reloads into the front door (`src/account/CaptainMenu.vue`). The session store (`src/account/session.ts`) checks `auth/session` again when the tab becomes visible (at most once a minute) and every five minutes. If the session has ended, or a quay-market request gets 401 (`PortMarket` dispatches `aos:unauthorized`), a dialog asks the captain to sign in again over the running scene. Signing in as a different captain reloads the page.
+In the game, the conditions panel shows the captain's name, **Account**, **Admin** for administrators (both open in a new tab so the voyage stays open) and **Sign out**, which logs out and reloads into the front door (`src/account/CaptainMenu.vue`). The session store (`src/account/session.ts`) checks `auth/session` again when the tab becomes visible (at most once a minute) and every five minutes. If a request gets 401 (`apiRequest` and the shared-sea client dispatch `aos:unauthorized`, see `src/sessionEvents.ts`), the page asks `auth/session` once, because the request may have left before a sign-in here or in another tab. Only if nobody is signed in, a dialog asks the captain to sign in again over the running scene. It closes by itself when the captain returns to the tab after signing in elsewhere. After the same account signs in, `aos:signed-in-again` brings the ship back without a reload ([failure cases](movement-sync.md)). Another account reloads the page, and a guest is never asked. An order answered with 401 or `captain_unknown` keeps its `commandId` (`SignInNeeded` in `marketRequest.ts`): the server answers so before it looks for an earlier receipt, so a first try whose reply was lost may have filled. Nothing is sent again by itself. After signing in the player repeats the order, exactly as it was sent, epoch included, and the server answers the first receipt. If the order never arrived and the ship has a new epoch by then, the page says that it was not made (`helm` in `marketRequest.ts`).
 
-**Captain.** A signed-in captain sails the shared sea (`?mp=1` behaviour) and trades on the shared quay markets (`/api/v1/markets/{port}`). The server creates the captain row on the first market call with a default look, so the Mediterranean game has no commission step. Nothing of the captain is cached in the browser: purse and hold come from each market answer, position from the movement service. Signing in or out clears any `aos.online.captain.v1.*` and `aos.online.voyage.v1.*` keys the island lab's retired online client left behind.
+**Captain.** A signed-in captain sails the shared sea (`?mp=1` behaviour) and trades on the shared quay markets (`/api/v1/markets/{port}`). An account without a captain [commissions one first](captains.md#the-first-captain), before the game opens. The browser keeps a copy of each captain's last [log](captains-log.md#online), the goal they follow and the commission they took off the tracker. The rest comes from the server: purse and hold come from each market answer, position from the movement service. The buyer a cargo was loaded for and the crisis news already told last as long as the page (`notesStore` in `src/atlas/soloStore.ts`). Signing in or out clears any `aos.online.captain.v1.*` and `aos.online.voyage.v1.*` keys the island lab's retired online client left behind.
 
 **Removed.** The island lab's online client (`ServerTradeAuthority`, `captainBoot.ts`, `captainCache.ts`, `CommissionScreen.vue`, `onlineTrade.ts`, the `X-Rules-Version` header and its build-time hash) was removed with the island economy endpoints it called ([decision](decisions.md#2026-12-13--server-owned-captain-and-interim-berth)). Only `src/account/forgetCaptains.ts` remains, to clear the caches it left in browsers. The lab's offline trade, the `TradeAuthority` seam in `@aos/trade-lab` and the Mediterranean game's account code are unchanged.
+
+### Solo saves
+
+A solo voyage is a few JSON records in the browser: the trade save (`maestrale.solo.trade.v1`: purse, hold, storage, stocks, refits, standing and the Kraken hunt), the log, the officers, the callings with the commission in hand, and the stories. A guest has the same records in page memory.
+
+**One deed, one save.** A rule that changes more than one record runs inside `together(store, act)` in [`soloStore.ts`](../frontend/apps/ocean-lab/src/atlas/soloStore.ts). `act` reads and writes a draft. When it is done, all its changes go into one journal entry (`maestrale.solo.journal.v1`), then to their own keys, and then the journal is emptied. A single changed key is written directly.
+
+| What happens | Result |
+| --- | --- |
+| `act` throws, or there is no room for the journal | Nothing changed, and the player sees the refusal |
+| The page closes, or storage fills up, after the journal is written | Everything changed. `browserStore()` reads through the journal, and the next write finishes it |
+| Storage stays too full to finish the journal | Newer values of its records go into the journal, and other records, such as the ship's place, are saved as usual |
+| A rule calls another rule that uses `together` | They share the outer save |
+
+Listeners such as the log's news are told with `onceSaved`, after the save and never before it. New solo progress uses the same two functions: write to the draft, never to the outer store.
+
+**Damaged saves.** Each record has one check that both its reader and the repair use: `inspect` ([`soloTrade.ts`](../frontend/apps/ocean-lab/src/atlas/soloTrade.ts)), `inspectLog`, `inspectCompany`, `inspectCalling` and `inspectStory`. It answers with what can be read and names what cannot. Only a key that is absent is a voyage that has not begun: a record that holds the text `null` is damaged. `mendSaves` ([`soloMend.ts`](../frontend/apps/ocean-lab/src/atlas/soloMend.ts)) runs once as the game opens, writes the readable part back, puts the original under the same key with `.damaged-1` (then `-2`) added, and a band above the HUD names what was lost. After that `readTrade` refuses a damaged trade save, so no rule writes over one. Add a new record and its check to the list in `mendSaves`. `soloDamage.test.ts` puts wrong values at every place of a saved hunt, of the stocks, of the callings and of the stories: a new field there needs a check that refuses what its rules cannot use. Saves from earlier releases load unchanged.
+
+A damaged row costs that row alone: one good, one pair of guns, one log entry, one officer, one promise. The pairs behind a lost one move up a station. These go further:
+
+| What cannot be read | What the captain keeps |
+| --- | --- |
+| The purse alone | 0 silver, and everything else |
+| The whole trade save | A new voyage with the starting silver, because no silver and no cargo would leave nothing to do |
+| The whole log, company or story record | That record begins again, and the others stay. Finished stories can then be told and paid again |
+| The list of finished stories, in a story record that can otherwise be read | None of them stays finished, so they can be told and paid again. The rest of the record stays |
+| The name of one finished story | That story can be told and paid again. When only its choice, end, time or port is unreadable it stays finished |
+| The wages owed | No debt |
+| Any part of the commission in hand, or something its work needs | No commission. The experience, traits and friends stay, and the board has other papers |
+| The experience that a carried trait needs | The other traits. This one can be taken up again once it is earned |
+| The papers already paid | A paper that still hangs can be taken and paid again |
+| The hunt, or any one number of its fight | No hunt. The rests stay, and the Kraken can be hunted again. The fight itself is checked near his ring, when its rules load. A hunt refused only there is cleared without a copy |
+| The journal | The last deed that it held, unless its records were already written |
+
+When there is no room for the repair, the voyage goes on in the page alone, the band says that nothing is saved, and the browser's records stay as they were.
+
+**Two tabs.** Every rule reads the save again before it changes it. A [Kraken hunt](pve.md#solo-kraken-hunt) belongs to the last tab that took it up. Before each write that finishes a journal, a tab checks that no other tab has finished it meanwhile. Two tabs that write between one such check and its write can still lose a deed or part a payment from its reward, because browser storage has no lock that a synchronous rule can take.
+
+**Rollback.** The previous release reads the same records and ignores the journal. A journal left by a page that closed halfway would then wait, and would be replayed over newer saves by a later upgrade. That needs a crash within the few writes of one deed just before the rollback. The other way round, a release drops what it does not know from a record that a later release wrote, such as a new good or officer. The copy under `.damaged-1` keeps it, and the band names the loss.
 
 ### Local development
 
@@ -174,11 +213,12 @@ The page shows a plain loading note from `index.html` itself, then the helm, the
 - **Images decode off the main thread** where the browser honours the options that keep data in the alpha channel intact ([`assetLoading.ts`](../frontend/apps/ocean-lab/src/assetLoading.ts)). Every ship uses one decoded copy of each ship texture.
 - **Other ships are built one after another**, nearest first. A new coast tile is built hidden, a step a frame, and replaces the old one when complete.
 - **A worker draws the chart's coast.** The coast around the ship is drawn once in idle time, and the last picture stands in while a new one is drawn ([chart drawing](chart-performance.md)).
-- **The start holds only the small chart.** Whatever `chart.ts` imports is in the first download, so code for the opened chart belongs in `chartDraw.ts` or the files it imports. The start imports `towns` from `atlas.json` by name, never the whole file: its 953 empty landings come with the opened chart, as `virtual:shore-sites` from `vite.config.ts`. A chart whose files fail, or take longer than six seconds, leaves a note over the sea, and the same button or key tries again ([`useLateChart.ts`](../frontend/apps/ocean-lab/src/atlas/useLateChart.ts)).
+- **The start holds only the small chart.** Whatever `chart.ts` imports is in the first download, so code for the opened chart belongs in `chartDraw.ts` or the files it imports. The start imports `towns` from `atlas.json` by name, never the whole file: its 953 empty landings come with the opened chart, as `virtual:shore-sites` from `vite.config.ts`. The [commissions](commissions.md#when-the-words-load) are split the same way: their rules start with the game and their words come later. A chart whose files fail, or take longer than six seconds, leaves a note over the sea, and the same button or key tries again ([`useLateChart.ts`](../frontend/apps/ocean-lab/src/atlas/useLateChart.ts)). The log, a story, the cargo list, the market book, the news of a town in trouble and the provisions of an outpost do the same ([`lateWindow.ts`](../frontend/apps/ocean-lab/src/atlas/lateWindow.ts)): under an open window the helm rests, so one that cannot open closes itself.
 - **Docking builds the quay behind its panels.** A worker lays the masonry ([`quay.worker.ts`](../frontend/apps/ocean-lab/src/port/quay.worker.ts)) and the townspeople are tailored in 8 ms slices ([`slices.ts`](../frontend/apps/ocean-lab/src/port/slices.ts)). The scene's shaders are requested the same way before its first picture. When a release has removed the worker's file, the page lays the masonry itself.
 - **The sound's noise loops** are made in idle time, because the first key press starts the sound.
 - **The host** compresses scripts and styles and lets browsers keep `build/` files and `?v=` addresses for a year ([`.htaccess`](../backend/public/.htaccess)). `index.html` is always checked again.
-- **The budget**: CI runs `node tools/repo/check-download.mjs frontend/apps/ocean-lab/dist` after the build and fails when the files named by `index.html` outgrow it.
+- **Data for reading comes later.** `light-data` in `vite.config.ts` takes the `note` and `about` of every shared data file out of the bundle, and the sources of the places of note. Their blurbs and the stories of the goals are `virtual:place-blurbs` and `virtual:goal-stories`, which only the chart and the log import.
+- **The budget**: CI runs `node tools/repo/check-download.mjs frontend/apps/ocean-lab/dist` after the build and fails when the files named by `index.html` outgrow it. `npm run check` does not build, so run both after adding code or data to the start.
 
 ## Frame pacing
 

@@ -200,12 +200,22 @@ describe('useStories', () => {
     await settle(book);
     const sign = (unpaid: boolean) =>
       store.setItem(soloCompanyKey, JSON.stringify({ ...emptyCompany, crew: ['surgeon'], unpaid }));
-    store.setItem(soloTradeKey, JSON.stringify({ markets: {}, hold: { grain: 45 } }));
+    store.setItem(soloTradeKey, JSON.stringify({ purse: 0, markets: {}, hold: { grain: 45 } }));
     await expect(book.choose('fever-quay', 'surgeon')).rejects.toThrow('Nobody aboard can do that.');
     sign(true);
     await expect(book.choose('fever-quay', 'surgeon')).rejects.toThrow('Nobody aboard can do that.');
     sign(false);
     expect(await book.choose('fever-quay', 'surgeon')).toMatchObject({ end: 0 });
+  });
+
+  it('shows the stories it knows when one before them has a name it does not', async () => {
+    const lost = { id: 'fever-quay', port: null, place: null, from: 0, until: noon - 1, missed: 'no-such-story' };
+    const book = mount(false, saved({ threads: [lost] }));
+    docked.value = barcelona.town;
+    await at(reading(barcelona.town.approach, { range: 100 }));
+    await settle(book);
+    await at(reading(barcelona.town.approach, { range: 100, utcMs: noon + 2000 }));
+    expect(book.call.value).toMatchObject({ kind: 'meet', id: 'lamps-1' });
   });
 
   it('marks what drifts ahead and lets her hail it when she is close', async () => {

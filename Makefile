@@ -107,11 +107,13 @@ test: ## Run PHPUnit and Vitest
 	$(PHPUNIT)
 	$(DC) run --rm --no-deps game npm test
 
-backend-check: ## Backend gate (same as CI): Composer validation, coding style, PHPStan, Symfony lints, PHPUnit
+backend-check: ## Backend gate (same as CI): Composer validation, coding style, PHPStan, Symfony lints, migrations, PHPUnit
 	$(DC) exec -T -u app php composer validate --strict
 	$(DC) exec -T -u app php vendor/bin/php-cs-fixer fix --dry-run --diff
 	$(DC) exec -T -u app php sh -c 'bin/console cache:warmup -q && vendor/bin/phpstan analyse --no-progress --memory-limit=1G'
 	$(DC) exec -T -u app php sh -c 'bin/console lint:container && bin/console lint:yaml config && bin/console lint:twig templates'
+	$(DC) exec -T db sh /docker-entrypoint-initdb.d/01-test-db.sh
+	$(DC) exec -T -u app php tests/migrations.sh
 	$(PHPUNIT)
 
 deploy-test: build ## Build the committed HEAD with the o2switch controller and check the release (docs/deployment.md)

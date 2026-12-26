@@ -67,7 +67,7 @@ Each payment is one receipt and ledger lines against `story:<encounter>`. Silver
 
 ## Solo and guests
 
-The story is a key beside the purse, hold and log in the same store. A choice there changes the purse, the hold and the standing in one step, as on the server. A guest's stories end with the page.
+The story is a key beside the purse, hold and log in the same store. A choice there changes the purse, the hold, the standing and the story in [one save](client.md#solo-saves), as on the server. A guest's stories end with the page.
 
 ## Online
 

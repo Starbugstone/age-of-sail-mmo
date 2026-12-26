@@ -1,7 +1,9 @@
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref, shallowRef, type Ref } from 'vue';
 import { requestInventory, watchReplies } from './marketRequest';
 import { soloInventory, soloTradeKey } from './markets';
-import type { SoloStore } from './soloStore';
+import type { Reading } from './sailing';
+import { journalKey, savedElsewhere, type SoloStore } from './soloStore';
+import { useRereads } from './useRereads';
 
 const amount = (value: unknown) =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 && value <= 1e12 ? value : undefined;
@@ -10,19 +12,35 @@ type Money = {
   purseMinor?: unknown;
   receipt?: { purseMinor?: unknown };
   balanceMinor?: unknown;
-  board?: { purse?: unknown } | null;
+  board?: { purse?: unknown; hold?: unknown } | null;
+  hold?: unknown;
 };
+/** Units aboard by good. */
+export type Hold = Readonly<Record<string, number>>;
 /** Orders that can move silver. The guns' own orders (kraken, duel) never do. */
-const paid = /^(markets\/|outposts\/|bank\/|captain\/company|market-notes|movement\/factions)/;
+const paid = /^(markets\/|outposts\/|bank\/|captain\/(company|calling|story\/choice)|market-notes|movement\/factions)/;
+
+/** Orders whose answer has the purse only in the receipt, which a repeated order answers as it was. */
+const receipts = /^captain\/(company|calling)$/;
 
 /** The purse in a reply the game asked for anyway: a market or outpost board, the hold, the bank or a toll. */
 export function purseIn(path: string, reply: unknown) {
   const body = (reply && typeof reply === 'object' ? reply : {}) as Money;
   if (path === 'captain/inventory') return amount(body.purse);
   if (path === 'bank' || path === 'movement/factions/toll') return amount(body.purseMinor);
-  if (path === 'captain/company') return amount(body.receipt?.purseMinor);
+  if (path === 'captain/company' || path === 'captain/calling') return amount(body.receipt?.purseMinor);
   return /^(markets|outposts)\//.test(path) ? amount(body.board?.purse) : undefined;
 }
+
+/** The hold in the same replies, where they carry it. */
+export function holdIn(path: string, reply: unknown) {
+  const body = (reply && typeof reply === 'object' ? reply : {}) as Money;
+  const hold =
+    path === 'captain/inventory' ? body.hold : /^(markets|outposts)\//.test(path) ? body.board?.hold : undefined;
+  return hold && typeof hold === 'object' ? (hold as Hold) : undefined;
+}
+export const carries = (hold: Hold | undefined, good?: string) =>
+  !!hold && (good === undefined ? Object.values(hold).some((units) => units > 0) : (hold[good] ?? 0) > 0);
 
 /** Tells the plate when a solo rule writes the save that holds the purse. */
 export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
@@ -30,31 +48,37 @@ export function watchedStore(store: SoloStore, changed: () => void): SoloStore {
     getItem: (key) => store.getItem(key),
     setItem(key, value) {
       store.setItem(key, value);
-      if (key === soloTradeKey) changed();
+      // A deed is saved once its journal is, also when there is no room to finish it.
+      if (key === soloTradeKey || (key === journalKey && value)) changed();
     },
   };
 }
 
 /**
- * The current captain's purse, for display only. Online it follows the replies that already carry
- * it, and asks for the hold once on joining, after an order whose reply has no purse, when
- * `refresh` is told of an event, and on returning to the tab. There is no timer. Solo it reads the
- * save after each write.
+ * The current captain's purse and hold, for display only. Online they follow the replies that already
+ * carry them, and are asked for once on joining, after an order whose reply has no purse, when
+ * `refresh` is told of an event, and on returning to the tab. It is read again after
+ * a failed read and after a lost answer (useRereads.ts), and there is no other timer. Solo they are read from the save after each write.
  */
-export function createPurse(online: boolean, base: SoloStore) {
+export function createPurse(online: boolean, base: SoloStore, asked: ReturnType<typeof useRereads> = (read) => read()) {
   const minor = ref<number>();
+  const hold = shallowRef<Hold>();
   const bankMinor = ref<number>();
   const failed = ref(false);
   let sailing = 0; // paid orders without an answer yet
   let settled = 0; // paid orders begun or answered: a page read across one may be older than it
+  /** Orders without an answer: the next one there may be an old receipt, with the purse of its day. */
+  const unanswered = new Set<string>();
   let timer: ReturnType<typeof setTimeout> | undefined;
   let checkedAt = 0;
 
   function solo() {
     try {
-      minor.value = amount(soloInventory(base).purse);
+      const saved = soloInventory(base);
+      minor.value = amount(saved.purse);
+      hold.value = saved.hold;
     } catch {
-      minor.value = undefined;
+      minor.value = hold.value = undefined;
     }
     failed.value = minor.value === undefined;
   }
@@ -62,11 +86,12 @@ export function createPurse(online: boolean, base: SoloStore) {
     if (!online) return solo();
     checkedAt = Date.now();
     failed.value = false;
-    try {
-      await requestInventory();
-    } catch {
-      failed.value = true;
-    }
+    failed.value = !(await asked(() =>
+      requestInventory().then(
+        () => true,
+        () => false,
+      ),
+    ));
   }
   /** Several events at once make one request. */
   function refresh(delayMs = 400) {
@@ -82,9 +107,12 @@ export function createPurse(online: boolean, base: SoloStore) {
         --sailing;
         ++settled;
       }
-      const purse = purseIn(path, body);
+      const old = paying && body !== undefined && unanswered.delete(path);
+      if (paying && body === undefined && receipts.test(path)) unanswered.add(path);
+      const purse = old ? undefined : purseIn(path, body);
       if (purse !== undefined && (paying || (!sailing && begun === settled))) {
         minor.value = purse;
+        hold.value = holdIn(path, body) ?? hold.value;
         failed.value = false;
         if (path === 'bank') bankMinor.value = amount((body as Money).balanceMinor);
       } else if (paying || purse !== undefined) refresh();
@@ -94,6 +122,7 @@ export function createPurse(online: boolean, base: SoloStore) {
   const stale = () => Date.now() - checkedAt > 10_000;
   return {
     minor,
+    hold,
     bankMinor,
     failed,
     refresh,
@@ -105,14 +134,22 @@ export function createPurse(online: boolean, base: SoloStore) {
   };
 }
 
-export function usePurse(online: boolean, base: SoloStore) {
-  const purse = createPurse(online, base);
+export function usePurse(
+  online: boolean,
+  base: SoloStore,
+  ship: Readonly<Ref<Reading | undefined>>,
+  live: Readonly<Ref<boolean>>,
+) {
+  // Also after a lost answer to a docking: it may have paid wages, and nothing else reads the purse then.
+  const again = () => void purse.check();
+  const asked = useRereads({ online, live, ship, known: () => !purse.failed.value, ask: again });
+  const purse = createPurse(online, base, asked);
   const returned = () => {
     if (!document.hidden && purse.stale()) purse.refresh(0);
   };
   // The same solo voyage traded in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloTradeKey) void purse.check();
+    if (savedElsewhere(e, soloTradeKey)) void purse.check();
   };
   onMounted(() => {
     if (online) {

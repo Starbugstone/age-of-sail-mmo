@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import manifest from '@shared/data/world/mediterranean/manifest.json';
+import data from '@shared/data/world/mediterranean/points-of-interest.json';
 import { Coast, distance, inChart, ports } from './geography';
 import { pointOfInterestLabels, pointsOfInterest, pointsOfInterestNear } from './pointsOfInterest';
 import { Fairways, hazard } from './navigation';
@@ -32,6 +33,8 @@ describe('points of interest', () => {
     for (const p of pointsOfInterest) {
       expect(p.id, p.id).toMatch(/^[a-z0-9-]+$/);
       expect(pointOfInterestLabels[p.kind], p.id).toBeTruthy();
+    }
+    for (const p of data.places) {
       expect(p.blurb.length, p.id).toBeGreaterThan(20);
       expect(p.blurb.length, p.id).toBeLessThan(200);
       expect(p.accuracy.length, p.id).toBeGreaterThan(10);
@@ -42,7 +45,7 @@ describe('points of interest', () => {
 
   it('stand on dry land near the sea, close to where they really are', () => {
     const east = 111320 * Math.cos((manifest.originLat * Math.PI) / 180);
-    for (const p of pointsOfInterest) {
+    for (const p of data.places) {
       expect(inChart(p.pos.x, p.pos.z), p.id).toBe(true);
       expect(land.shore(p.pos.x, p.pos.z), p.id).toBeGreaterThan(5);
       expect(toSea(p.pos.x, p.pos.z), p.id).toBeLessThan(2500);

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Captain;
 
+use App\Calling\CallingRecord;
 use App\Company\CompanyState;
 
 /**
@@ -35,6 +36,7 @@ final class CaptainState
         public readonly array $hold,
         public readonly array $entrepot,
         public readonly CompanyState $company = new CompanyState(),
+        public readonly CallingRecord $calling = new CallingRecord(),
     ) {
     }
 

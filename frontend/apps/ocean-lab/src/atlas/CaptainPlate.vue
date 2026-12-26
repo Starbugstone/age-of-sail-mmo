@@ -11,6 +11,8 @@ import type { CaptainLook } from '../port/appearance';
 const props = defineProps<{
   look: CaptainLook;
   name: string;
+  /** What a calling has made of them. */
+  title?: string;
   sea: string;
   hull: number;
   load: number;
@@ -27,7 +29,7 @@ const canvas = { furled: 0, reefed: 1, full: 2 };
     <div class="medallion"><CaptainPortrait :look="look" /></div>
     <div class="board">
       <strong>{{ name }}</strong>
-      <small>Merchant brig · {{ sea }}</small>
+      <small>{{ title ?? 'Merchant brig' }} · {{ sea }}</small>
       <div class="gauge hull" :class="{ hurt: sound < 0.6, bad: sound < 0.3 }">
         <UiIcon name="hull" /><span>Hull</span>
         <i><b :style="{ transform: `scaleX(${sound})` }"></b></i>

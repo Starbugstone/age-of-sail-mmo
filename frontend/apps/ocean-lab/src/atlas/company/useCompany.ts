@@ -10,13 +10,13 @@ import { newCommandId, OrderRefused, read } from '../marketRequest';
 import type { Outpost } from '../outposts';
 import type { Reading } from '../sailing';
 import { learnPrices } from '../soloBook';
-import type { SoloStore } from '../soloStore';
+import { savedElsewhere, type SoloStore } from '../soloStore';
 import { silver } from '../useFactionSignals';
+import { useRereads } from '../useRereads';
 import { berths, emptyCompany, level, letters, officerById, type Company, type OfficerId } from './companyRules';
 import { onCompany, readSoloCompany, soloCompanyKey, soloDocked, soloOrder, type CompanyOrder } from './soloCompany';
 import { createSpeech, remark } from './speech';
 
-const RETRY_MS = 20_000;
 const LOOK_MS = 2000;
 /** A home port comes in sight, a sale is fat and a net is heavy from here. */
 const HOME_M = 4000;
@@ -30,21 +30,25 @@ const HEAVY_NET = 7;
  */
 export function useCompany(o: {
   online: boolean;
+  /** Whether the shared sea answers. */
+  live: Readonly<Ref<boolean>>;
   store: SoloStore;
   ship: Ref<Reading | undefined>;
   docked: Ref<Town | Outpost | undefined>;
   log: Ref<LogState>;
   logLoaded: Ref<boolean>;
   tell: (news: readonly Moment[]) => void;
+  /** What the captain has learnt in a calling works beside them (calling/useCallings.ts). */
+  traits: Ref<readonly string[]>;
 }) {
   const company = shallowRef<Company>(o.online ? emptyCompany : readSoloCompany(o.store));
   const loaded = ref(!o.online);
   const failure = ref('');
   const sending = ref(false);
   const speech = createSpeech();
-  let retry: { key: string; id: string } | undefined;
+  /** The order without an answer yet. It goes out again exactly as it was sent, epoch included. */
+  let retry: { key: string; sent: CompanyOrder & { commandId: string; epoch: number } } | undefined;
   let reading = false;
-  let readAt = 0;
   let lookedAt = 0;
   const places = computed(() => berths(renown(o.log.value)));
 
@@ -66,11 +70,13 @@ export function useCompany(o: {
     );
     o.tell(news);
   }
+  const asked = useRereads({ ...o, known: () => loaded.value, ask: fetchCompany });
   /** Whether the crew was read now. */
-  async function fetchCompany(): Promise<boolean> {
-    if (!o.online || reading) return false;
+  async function fetchCompany() {
+    return o.online && !reading && asked(readCompany);
+  }
+  async function readCompany() {
     reading = true;
-    readAt = Date.now();
     try {
       const { company: saved } = await read<{ company: Company | null }>('captain/company');
       follow(saved ?? emptyCompany);
@@ -112,10 +118,12 @@ export function useCompany(o: {
       if (o.online) {
         const key = JSON.stringify(request);
         again = retry?.key === key;
-        if (retry?.key !== key) retry = { key, id: newCommandId() };
-        const epoch = o.ship.value?.epoch;
-        if (!epoch) throw Error('Waiting for the shared sea.');
-        const reply = await read<{ company?: Company }>('captain/company', { ...request, commandId: retry.id, epoch });
+        if (retry?.key !== key) {
+          const epoch = o.ship.value?.epoch;
+          if (!epoch) throw Error('Waiting for the shared sea.');
+          retry = { key, sent: { ...request, commandId: newCommandId(), epoch } };
+        }
+        const reply = await read<{ company?: Company }>('captain/company', retry.sent);
         // The answer to an order the server already had is its receipt alone. Without the crew, ask again later.
         if (!reply.company && !(await fetchCompany())) loaded.value = false;
       } else soloOrder(o.store, port, request, () => soloTill(o.store));
@@ -136,11 +144,7 @@ export function useCompany(o: {
   watch(o.ship, (ship) => {
     if (!ship?.ready || ship.utcMs - lookedAt < LOOK_MS) return;
     lookedAt = ship.utcMs;
-    if (!loaded.value) {
-      if (Date.now() - readAt > RETRY_MS) void fetchCompany();
-      return;
-    }
-    if (o.docked.value || !company.value.crew.length || ship.speed < 1) return;
+    if (!loaded.value || o.docked.value || !company.value.crew.length || ship.speed < 1) return;
     const native = company.value.crew.find(
       (id) => !homeSeen.has(id) && ship.range < HOME_M && officerById.get(id)!.home === ship.nearby.town.id,
     );
@@ -168,7 +172,7 @@ export function useCompany(o: {
   });
   // The same solo voyage in another tab.
   const saved = (e: StorageEvent) => {
-    if (e.key === soloCompanyKey) company.value = readSoloCompany(o.store);
+    if (savedElsewhere(e, soloCompanyKey)) company.value = readSoloCompany(o.store);
   };
   if (o.online) readNews('company', (next) => loaded.value && follow(next));
   else window.addEventListener('storage', saved);
@@ -178,5 +182,14 @@ export function useCompany(o: {
     else window.removeEventListener('storage', saved);
   });
 
-  return { company, loaded, failure, sending, berths: places, arrived, order, fetchCompany };
+  return {
+    company: computed<Company>(() => ({ ...company.value, traits: o.traits.value })),
+    loaded,
+    failure,
+    sending,
+    berths: places,
+    arrived,
+    order,
+    fetchCompany,
+  };
 }

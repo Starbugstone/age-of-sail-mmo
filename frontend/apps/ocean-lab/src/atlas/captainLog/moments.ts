@@ -9,7 +9,7 @@ import { entryRenown, goalById, honourOf, paths, rankOf, renown, type LogEntry, 
 
 /** News from the log for the tracker: a goal reached, a new title, or a line of discoveries. */
 export interface Moment {
-  readonly kind: 'goal' | 'title' | 'found' | 'officer' | 'wages';
+  readonly kind: 'goal' | 'title' | 'found' | 'officer' | 'wages' | 'leg' | 'paid' | 'level';
   readonly title: string;
   readonly detail: string;
   readonly renown: number;
@@ -17,6 +17,8 @@ export interface Moment {
   readonly sketch?: string;
   /** The officer who speaks. */
   readonly face?: OfficerId;
+  /** The patron who pays. */
+  readonly patron?: string;
 }
 
 const portNames = new Map(ports.map((p) => [p.town.id, p.town.name]));

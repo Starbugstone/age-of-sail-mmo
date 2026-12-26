@@ -48,7 +48,7 @@ import { burstSites, createBowSplash, createShoreBursts } from './splash';
 import { surf, surfHeight, surfReachM } from './surf';
 import { WakeField } from './wake';
 import { waterVertex, waterFragment } from './waterShader';
-import { seaLook } from './seaLook';
+import { faceStrength, seaLook } from './seaLook';
 import { createSeaTone, seaTone, seaUnderSky } from './seaTone';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { createShipLight } from './shipLight';
@@ -123,12 +123,14 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'patchContrast',
         'spumeStrength',
         'seaLook',
+        'seaFaces',
         'farSwellK',
         'farSwellA',
         'farSwellGroup',
         'seaDeep',
         'seaLit',
         'seaGlow',
+        'surfGlass',
         'whiteLight',
         'cloudShadow',
         'cloudEdge',
@@ -374,6 +376,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
   const place = createSeaTone(),
     tone = createSeaTone();
   const [deep, lit, glow, rainLight] = [new Vector3(), new Vector3(), new Vector3(), new Vector3()];
+  /** What shines through a breaking wave. */
+  const glass = new Vector3();
   function setSeaPlace(latDeg: number, lonDeg: number) {
     seaTone(latDeg, lonDeg, place);
   }
@@ -581,11 +585,13 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       seaUnderSky(place, optics.dusk, w.overcast, tone);
       // One reading of the cloud shadows a frame, anchored on the ship, for the sea and the land.
       const shadows = optics.cloudShadows;
+      const sunlit = 0.24 + 0.76 * optics.day;
       shadows.update(centre.x, centre.y, optics.sun, optics.day, w.overcast);
       material
         .setVector3('seaDeep', deep.fromArray(tone.deep))
         .setVector3('seaLit', lit.fromArray(tone.lit))
         .setVector3('seaGlow', glow.fromArray(tone.glow))
+        .setVector3('surfGlass', glow.scaleToRef(1.02 * sunlit * (1 - 0.45 * w.overcast), glass))
         .setVector3('whiteLight', optics.white)
         .setVector4('cloudShadow', shadows.params)
         .setVector2('cloudEdge', shadows.edge)
@@ -599,6 +605,7 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setVector2('laceDrift', wind.laceUV)
         .setFloat('patchContrast', wind.contrast)
         .setVector2('seaLook', look)
+        .setFloat('seaFaces', faceStrength(eye.y))
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector4('wakeBounds', wakes.bounds)
         .setVector4('wakeActive', wakes.activeBounds)

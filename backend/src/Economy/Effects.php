@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Economy;
 
+use App\Calling\CallingRecord;
 use App\Captain\CaptainState;
 use App\Company\CompanyState;
 
@@ -37,6 +38,7 @@ final class Effects
         public readonly ?array $receipt = null,
         public readonly array $ledger = [],
         public readonly ?CompanyState $company = null,
+        public readonly ?CallingRecord $calling = null,
     ) {
         $expected = [];
         if (0 !== $purseDeltaMinor) {
@@ -72,7 +74,7 @@ final class Effects
     {
         return 0 === $this->purseDeltaMinor && [] === array_filter(array_map('array_filter', $this->cargoDeltas))
             && [] === $this->itemsAdded && null === $this->activeHull && null === $this->guide
-            && null === $this->guideEnabled && null === $this->look && null === $this->receipt && null === $this->company;
+            && null === $this->guideEnabled && null === $this->look && null === $this->receipt && null === $this->company && null === $this->calling;
     }
 
     /**
@@ -120,6 +122,8 @@ final class Effects
             throw new \DomainException('Guide profit leaves its bounds.');
         }
 
+        $calling = $this->calling ?? $state->calling;
+
         return new CaptainState(
             id: $state->id,
             userId: $state->userId,
@@ -136,7 +140,8 @@ final class Effects
             items: $items,
             hold: $cargo['hold'],
             entrepot: $cargo['entrepot'],
-            company: $this->company ?? $state->company,
+            company: ($this->company ?? $state->company)->carrying($calling->traits),
+            calling: $calling,
         );
     }
 }

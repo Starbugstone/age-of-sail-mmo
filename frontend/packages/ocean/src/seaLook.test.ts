@@ -2,7 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { EnvironmentState, SeaStateId } from '@aos/contracts';
 import look from '@shared/data/ocean/sea-look.json';
 import { preset } from '../tests/preset';
-import { seaLook, seaRoom, seaRoomGLSL, seaVeil, seaVeilGLSL, skylineVeil, skylineVeilGLSL } from './seaLook';
+import {
+  faceStrength,
+  seaLook,
+  seaRoom,
+  seaRoomGLSL,
+  seaVeil,
+  seaVeilGLSL,
+  rimVeil,
+  skylineVeil,
+  skylineVeilGLSL,
+} from './seaLook';
 import { waveGLSL } from './waves';
 import { waterFragment, waterVertex } from './waterShader';
 import { MarineClimate } from './weather';
@@ -29,9 +39,15 @@ describe('daytime look of the sea', () => {
       expect(seaLook(1, w.overcast, w.breaking).breeze, state).toBe(0);
     }
     const storm = weather('storm', 40);
-    expect(seaLook(1, storm.overcast, storm.breaking)).toEqual({ breeze: 0, clearAir: 0 });
-    // Night: both weights are exactly zero, so every term they scale drops out of the shader.
-    expect(seaLook(0, breeze.overcast, breeze.breaking)).toEqual({ breeze: 0, clearAir: 0 });
+    expect(seaLook(1, storm.overcast, storm.breaking).clearAir).toBeCloseTo(look.clearAir.closed, 12);
+    // At night the breeze's own look goes, but the air still stands between the eye and the far sea.
+    expect(seaLook(0, breeze.overcast, breeze.breaking)).toEqual({ breeze: 0, clearAir: look.clearAir.night });
+  });
+
+  it('softens the long faces only for an eye high above the ship', () => {
+    expect(faceStrength(50)).toBe(1);
+    expect(faceStrength(200)).toBeLessThan(0.9);
+    expect(faceStrength(2000)).toBeCloseTo(0.25, 12);
   });
 
   it('stays within 0 to 1 and changes smoothly through weather and twilight', () => {
@@ -51,7 +67,7 @@ describe('daytime look of the sea', () => {
     }
     // Daylight out of range (a caller's rounding) cannot push the weights past their limits.
     expect(seaLook(1.2, 0, 0.22)).toEqual({ breeze: 1, clearAir: 1 });
-    expect(seaLook(-0.1, 0, 0.22)).toEqual({ breeze: 0, clearAir: 0 });
+    expect(seaLook(-0.1, 0, 0.22)).toEqual({ breeze: 0, clearAir: look.clearAir.night });
   });
 });
 
@@ -92,7 +108,7 @@ describe('aerial veil over the far sea', () => {
   it('is applied once per vertex, and every preset fades to the horizon through it', () => {
     expect(waterVertex).toContain(seaVeilGLSL);
     expect(waterVertex).toMatch(/float veil=seaLook\.y\*seaVeil\(eyeRange\);/);
-    expect(waterVertex).toContain('veil+=(1.-veil)*seaLook.y*skylineVeil(cameraPosition.y/max(1.,eyeRange));');
+    expect(waterVertex).toContain('veil+=(1.-veil)*seaLook.y*skylineVeil(grazing);');
     // Medium and Low fold the veil into their per-vertex fog. High carries it to its per-pixel fog.
     expect(waterVertex).toMatch(/vertexHaze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-veil\);/);
     expect(waterFragment).toMatch(/float haze=1\.-trans\*smoothstep\(\.10,\.30,trans\)\*\(1\.-airVeil\);/);
@@ -111,6 +127,18 @@ describe('air over the skyline', () => {
     expect(strength).toBeLessThan(0.8);
     expect(skylineVeilGLSL).toContain(`return ${strength}*(1.-smoothstep(0.,${fromSlope},grazing));`);
     expect(waterVertex).toContain(skylineVeilGLSL);
+  });
+
+  it('melts the line itself in every light and weather, within a few pixels of it', () => {
+    const { fromSlope, strength } = look.rim;
+    expect(rimVeil(0)).toBe(strength);
+    expect(strength).toBeGreaterThan(0.85);
+    // About a dozen rows of a 900 pixel view.
+    expect(rimVeil(fromSlope)).toBe(0);
+    expect(fromSlope).toBeLessThan(0.015);
+    expect(skylineVeilGLSL).toContain(`return ${strength}*(1.-smoothstep(0.,${fromSlope},grazing));`);
+    // Not scaled by the clear air: a night or a gale ruled the hardest line of all.
+    expect(waterVertex).toContain('veil+=(1.-veil)*rimVeil(grazing);');
   });
 });
 

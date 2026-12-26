@@ -15,6 +15,7 @@ import { townArt } from './townArt';
 import type { PackedMasonry } from '../port/masonry';
 import { buffers } from './transfer';
 import { drawSettlement, footing, placeRadius, sight, type SettlementMeshes } from './settlementArt';
+import { seenM, soundBed, waterImages, type Bed, type WaterImages } from './waterImages';
 
 /** The land around the captain and everything built on it, in one message. */
 export interface CoastTile extends Terrain {
@@ -24,6 +25,7 @@ export interface CoastTile extends Terrain {
   /** Ruins, huts, jetties, goats and driftwood (coastalLife.ts). */
   life: PackedMasonry;
   farTowns: FarTown[];
+  images: WaterImages & Bed;
 }
 
 /** Normals, gullies and woods out to the horizon (coastalForm.ts). Follows its tile, which can
@@ -107,7 +109,7 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
   const farTowns = ports.filter((p) => distance(p, center) < farQuay).map((p) => farTown(p.town));
   const patch = { minX: 0, minZ: 0, maxX: 2 * radius, maxZ: 2 * radius };
   const berths = ports
-    .filter((p) => distance(p, center) < radius * Math.SQRT2 + roads.openM)
+    .filter((p) => distance(p, center) < radius * Math.SQRT2 + roads.openM + seenM)
     .map((p) => ({ x: p.x - center.x + radius, z: p.z - center.z + radius }));
   const calmAt = (x: number, z: number) =>
     berths.reduce((calmest, p) => Math.max(calmest, harbourCalm(Math.hypot(x - p.x, z - p.z))), 0);
@@ -121,11 +123,18 @@ self.onmessage = async ({ data }: MessageEvent<TerrainRequest>) => {
       (1 - 0.8 * calmAt(x, z)),
     calmAt,
   ).data;
+  // The lamps of a far port lie outside the inner square, so ask the whole mesh.
+  const depthAt = (x: number, z: number) => -surface(x, z);
+  const images = {
+    ...waterImages(town.lamps, depthAt, (x, z) => calmAt(x + radius, z + radius)),
+    ...soundBed(depthAt),
+  };
   const message: CoastTile = {
     ...tile,
     town,
     life: drawShoreLife(finds, center, land, surface),
     farTowns,
+    images,
     swell,
   };
   self.postMessage(message, { transfer: buffers(message) });

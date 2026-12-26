@@ -6,11 +6,11 @@
  */
 
 /**
- * What an answer may carry beside its own business: a change in the captain's log, stories or officers,
- * or a new state of the town crisis. The page reads them (`passNews`), so both readers of a poll hand
+ * What an answer may carry beside its own business: a change in the captain's log, stories, officers
+ * or commission, or a new state of the town crisis. The page reads them (`passNews`), so both readers of a poll hand
  * on every name in this list and look into none.
  */
-export const newsNames = ['log', 'story', 'company', 'crisis'] as const;
+export const newsNames = ['log', 'story', 'company', 'calling', 'crisis'] as const;
 export type News = Partial<Record<(typeof newsNames)[number], unknown>>;
 export const newsOf = (answer: Readonly<Record<string, unknown>>): News =>
   Object.fromEntries(newsNames.flatMap((name) => (answer[name] === undefined ? [] : [[name, answer[name]]])));

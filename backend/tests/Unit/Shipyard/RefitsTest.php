@@ -34,6 +34,14 @@ final class RefitsTest extends TestCase
         $yard->purchase($captain, 'gn-3164603', 'gun-4-4', 6400);
     }
 
+    public function testAShipLoadedBeyondHerRoomSailsAsAFullOne(): void
+    {
+        $yard = new Refits(Captains::catalog());
+        $captain = Captains::state(0);
+        self::assertSame([500, 0], $yard->loadout($captain, 60_000, 120_000));
+        self::assertSame([1000, 0], $yard->loadout($captain, 122_000, 120_000));
+    }
+
     public function testOneDebitPerFittingAndIndependentEffectsOnTheBrig(): void
     {
         $yard = new Refits(Captains::catalog());

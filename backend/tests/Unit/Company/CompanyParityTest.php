@@ -109,6 +109,7 @@ final class CompanyParityTest extends TestCase
             'fork' => [$this->officers->specialise($company, $step['id'], $step['fork']), null],
             'pay' => [$company->with(['owed' => 0, 'unpaid' => false]), null],
             'dock' => $this->officers->payday($company, $step['port'], $step['metres'], $step['finds'], $step['food'], $step['purse']),
+            'carry' => [$company->carrying($step['traits']), null],
             'worked' => [$this->officers->worked($company, $step['command'], $step, $step['rank']), null],
             default => self::fail('Unknown step.'),
         };
@@ -127,6 +128,7 @@ final class CompanyParityTest extends TestCase
             'offshore' => array_map(static fn (int $guns): int => $officers->haggleOffshore($company, $guns)['sell'] ?? 0, [0, 2, 3]),
             'haul' => array_map(static fn (int $units): int => $officers->haul($company, $units), [2, 5, 6, 9, 24]),
             'wages' => array_map(static fn (bool $food): int => $officers->wages($company, 185200, $food), [true, false]),
+            'fees' => array_map(static fn (string $id): int => $officers->signFee($company, $id), array_slice(array_keys($officers->all), 0, 3)),
             'letters' => $officers->letters($company, 'gn-3164603', $company->port, $this->ports, $this->fixture['now']),
         ];
     }

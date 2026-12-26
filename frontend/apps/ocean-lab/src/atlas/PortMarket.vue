@@ -32,6 +32,7 @@ import {
   type Receipt,
   type Side,
 } from './markets';
+import { cargoPlanKey } from './cargoPlan';
 import CargoInventory from './CargoInventory.vue';
 import ProductFinder from './ProductFinder.vue';
 import { pinBookKey, pinTown, restoreProductPin, type PinNotice } from './chartPins';
@@ -46,10 +47,13 @@ import {
   requestLeads,
   requestMarket,
   requestTrade,
+  SignInNeeded,
 } from './marketRequest';
 import { nearbyNews, soloIndex, tradeClues } from './tradeIndex';
 import { eventNote, soloTownEvents } from './eventNotes';
+import type { Passage } from './arrival';
 import type { ArrivalBoard } from './arrivals';
+import { crossing } from './crossing';
 import { towns } from './directory';
 import { useTradeLeads } from './tradeLeads';
 import { usePriceOffer } from './priceOffer';
@@ -57,6 +61,7 @@ import { playTradeCue, primeTradeSound, tradeSoundKey } from './tradeSound';
 import {
   deskLayout,
   fillStamp,
+  firstTradeKey,
   noLeadNote,
   offerEnded,
   pickLead,
@@ -90,6 +95,8 @@ const props = defineProps<{
   /** Open on the entrepôt (the town's inventory service). */
   storage?: boolean;
   ship?: ShipMark;
+  /** The ship as she would sail from here: it times the way to each buyer. */
+  passage?: Passage;
   online: boolean;
   sharedGuest?: boolean;
   store: SoloStore;
@@ -107,6 +114,12 @@ const market = profile(props.town);
 const nearest = computed(() => portsByDistance(waterfront(props.town), props.town.id));
 const byId = new Map(towns.map((t) => [t.id, t]));
 const portName = (id: string) => byId.get(id)?.name ?? id;
+/** Taken as the market opens: the wind shifts five times a second, a plan does not. */
+const { passage } = props;
+const sailingTime = (id: string) => {
+  const to = byId.get(id);
+  return passage && to ? crossing(passage, props.town, to) : '';
+};
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const soundSettings = inject(tradeSoundKey, undefined);
 
@@ -258,7 +271,7 @@ const rumours = computed(() => [
   })),
 ]);
 
-const sort = ref<LeadSort>('trip');
+const sort = ref<LeadSort>(inject(firstTradeKey, null)?.value ? 'hop' : 'trip');
 const rangeKm = computed(() => leads.book.value?.rangeKm ?? 1500);
 const buyRows = computed<BuyRow[]>(() => {
   const b = board.value;
@@ -287,6 +300,7 @@ const buyRows = computed<BuyRow[]>(() => {
         versus: versusAverage(prices, knownAverage.value(c.id)),
         lead,
         leadName: lead ? portName(lead.port) : '',
+        leadTime: lead ? sailingTime(lead.port) : '',
         note: prices.residentsOnly ? 'Kept for residents' : noLeadNote(role, rangeKm.value, affordable, c.unit),
       },
     ];
@@ -325,6 +339,7 @@ const heldRows = computed<HeldRow[]>(() => {
         here,
         best,
         bestName: best ? portName(best.port) : '',
+        bestTime: best ? sailingTime(best.port) : '',
         better: !!best && bestValue > hereValue,
       },
     ];
@@ -480,21 +495,21 @@ function receiptText(order: Order, filled: number | undefined) {
   );
 }
 /**
- * After a fill: the row's stamp and the cue. The slip stays on the side the captain was working,
+ * After a fill: a short rest, then for a trade the row's stamp and the cue. The slip stays on the side the captain was working,
  * so the button under the pointer never turns from Buy into Sell. In one pane the sheet closes.
  */
 const resting = ref(false);
 let restTimer = 0;
 function filled(order: Order, before: Board | undefined, total: number | undefined) {
+  // The second press of a double click must not place another order.
+  resting.value = true;
+  window.clearTimeout(restTimer);
+  restTimer = window.setTimeout(() => (resting.value = false), 700);
   if (order.side !== 'buy' && order.side !== 'sell') return;
   const id = order.commodity;
   const paid = before ? costShare(before.cost?.hold[id] ?? null, before.hold[id] ?? 0, order.units) : null;
   const stillHeld = (board.value?.hold[id] ?? 0) > 0;
   const group = order.side === 'sell' && stillHeld ? 'held' : 'buy';
-  // The second press of a double click must not place another order.
-  resting.value = true;
-  window.clearTimeout(restTimer);
-  restTimer = window.setTimeout(() => (resting.value = false), 700);
   closeSheet();
   select({ id, group }, undefined, true);
   const text = fillStamp(
@@ -556,6 +571,7 @@ async function load(order?: Order, automatic = false) {
       say(receiptText(order, receipt?.total));
       offer.end();
       filled(order, before, receipt?.total);
+      if (order.side === 'buy') cargoPlan?.load(order.commodity, loadingFor);
     } else if (offer.made.value) {
       const ended = offerEnded(orderNow(board.value, offer.made.value.order), offer.made.value);
       if (ended) {
@@ -571,7 +587,9 @@ async function load(order?: Order, automatic = false) {
       message.value =
         e instanceof HarbourBusy
           ? 'The harbour is busy. Wait a moment, then retry the same order.'
-          : 'Confirmation lost. Retry the same order to check it.';
+          : e instanceof SignInNeeded
+            ? e.message
+            : 'Confirmation lost. Retry the same order to check it.';
     else {
       message.value = e instanceof Error ? e.message : 'Market unavailable.';
       // A refused order re-quotes: reload the board so every total shows the new price, then offer it.
@@ -600,13 +618,17 @@ async function load(order?: Order, automatic = false) {
     trading.value = false;
   }
 }
+const cargoPlan = inject(cargoPlanKey, null);
+/** The buyer named on the slip of the order in flight. */
+let loadingFor: string | undefined;
 function touched() {
   offer.edited();
   pin();
 }
-function order(commodity: string, side: Side, total: number | null, units: number) {
+function order(commodity: string, side: Side, total: number | null, units: number, to?: string) {
   if (total === null || !canTrade.value || retry.value) return;
   const commandId = newCommandId();
+  loadingFor = to;
   const priced = side === 'buy' || side === 'sell';
   quoted = priced ? total : null;
   offer.ordered();
@@ -619,7 +641,7 @@ function order(commodity: string, side: Side, total: number | null, units: numbe
 function accept() {
   const m = offer.made.value;
   if (!m) return;
-  order(m.order.commodity, m.order.side, m.to, m.order.units);
+  order(m.order.commodity, m.order.side, m.to, m.order.units, loadingFor);
 }
 let refreshTimer: number | undefined;
 onMounted(() => {
@@ -784,6 +806,7 @@ const quiet = computed(() => !!board.value && !retry.value && !offer.made.value 
             :held-buyers="leads.book.value?.held[selectedGood.id] ?? []"
             :initial-port="initialPort"
             :fixed-port="chosenPort"
+            :sailing-time="sailingTime"
             :ports="nearest"
             :show-on-chart="showOnChart"
             :busy="busy"
@@ -791,7 +814,7 @@ const quiet = computed(() => !!board.value && !retry.value && !offer.made.value 
             :moved="offer.shown.value"
             :sheet="sheetOpen"
             :compact="layout.compact"
-            @order="(side, units, total) => order(selectedGood!.id, side, total, units)"
+            @order="(side, units, total, to) => order(selectedGood!.id, side, total, units, to)"
             @accept="accept"
             @change="offer.end()"
             @find="findPorts(selectedGood!.id)"
@@ -834,7 +857,7 @@ const quiet = computed(() => !!board.value && !retry.value && !offer.made.value 
         :cargo="board"
         storage
         :can-transfer="canTrade"
-        :pending="busy || !!retry"
+        :pending="busy || !!retry || resting"
         @transfer="(id, side, units) => order(id, side, 0, units)"
       />
     </div>

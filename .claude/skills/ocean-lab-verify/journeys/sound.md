@@ -26,6 +26,16 @@ node the app connects to the speakers with an `AnalyserNode` (test-side; no app 
 | 4 | Click "Sound off", Escape closes Help | audible again |
 | 5 | `diag-ambient` and `diag-effects` to 0 (real input) | state 0/0; RMS < 0.0005; ambient back to 1 → audible |
 
+## Sound of the Mediterranean game
+
+The journeys above run on the island fixture. The game has its own controls in the Sailing menu under Settings:
+the **Mute sound** checkbox and one slider for each level (`atlas/SailingInstruments.vue`, `atlas/useSound.ts`).
+`$S/unit.sh useSound shoreLife audioAssets` covers them: the mix at the first gesture, a slider that previews
+while dragged and saves once when let go, levels kept on a town mute and after a reload, and a page-only mix for
+guests. That signed-in settings follow the account to another browser is an online test
+(`make journeys-online E2E_ARGS="-g 'sound preferences'"`). The game's `inspect()` has no audio, so what is
+heard is judged by ear.
+
 ## The ship's gulls
 
 `-g "ship's own gulls"` (`journeys-sea.spec.ts`). The gulls in company call while they are drawn

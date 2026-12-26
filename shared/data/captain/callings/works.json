@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "note": "What each work asks of a captain and what its two ends do (docs/commissions.md#writing-one). Its words are in tales.json. Never remove a work: a captain may have it in hand.",
+  "works": [
+    {
+      "id": "first-cargo",
+      "calling": "trader",
+      "patron": "oriana",
+      "there": "port",
+      "title": "New customers in {there}",
+      "legs": ["sell"],
+      "ends": [
+        { "to": "there", "pay": 90, "friend": "oriana" },
+        { "to": "near", "pay": 125, "crosses": "oriana" }
+      ]
+    },
+    {
+      "id": "rope-samples",
+      "calling": "trader",
+      "patron": "kostas",
+      "there": "port",
+      "title": "Rope for {there}",
+      "legs": ["call"],
+      "ends": [
+        { "to": "home", "pay": 100, "friend": "kostas" },
+        { "to": "there", "pay": 90 }
+      ]
+    },
+    {
+      "id": "two-prices",
+      "calling": "trader",
+      "patron": "safiye",
+      "there": "port",
+      "title": "What does {good} really fetch?",
+      "legs": ["sell", "near"],
+      "ends": [
+        { "to": "near", "pay": 90, "calling": "merchants", "friend": "safiye" },
+        { "to": "near", "pay": 120, "crosses": "safiye" }
+      ]
+    },
+    {
+      "id": "late-bill",
+      "calling": "trader",
+      "patron": "kostas",
+      "there": "port",
+      "title": "An unpaid bill in {there}",
+      "legs": ["call"],
+      "ends": [
+        { "to": "home", "pay": 105, "friend": "kostas" },
+        { "to": "there", "pay": 80, "calling": "merchants", "crosses": "kostas" }
+      ]
+    },
+    {
+      "id": "coast-drawing",
+      "calling": "explorer",
+      "patron": "ottoline",
+      "there": "sight",
+      "title": "Draw {there}",
+      "legs": ["sight"],
+      "ends": [
+        { "to": "home", "pay": 100, "friend": "ottoline" },
+        { "to": "near", "pay": 125, "crosses": "ottoline" }
+      ]
+    },
+    {
+      "id": "two-clocks",
+      "calling": "explorer",
+      "patron": "idris",
+      "there": "port",
+      "title": "What time is it in {there}?",
+      "legs": ["call"],
+      "ends": [
+        { "to": "home", "pay": 95, "friend": "idris" },
+        { "to": "there", "pay": 130, "crosses": "idris" }
+      ]
+    },
+    {
+      "id": "standing-stones",
+      "calling": "explorer",
+      "patron": "lazare",
+      "there": "sight",
+      "title": "What still stands at {there}?",
+      "legs": ["sight"],
+      "ends": [
+        { "to": "near", "pay": 90, "friend": "lazare" },
+        { "to": "home", "pay": 125, "calling": "pirate", "crosses": "lazare" }
+      ]
+    },
+    {
+      "id": "shoal-talk",
+      "calling": "explorer",
+      "patron": "ottoline",
+      "there": "port",
+      "title": "The rock nobody marked",
+      "legs": ["hail", "call"],
+      "ends": [
+        { "to": "home", "pay": 105, "friend": "ottoline" },
+        { "to": "there", "pay": 80, "calling": "merchants", "friend": "aziz" }
+      ]
+    },
+    {
+      "id": "still-fish",
+      "calling": "fisher",
+      "patron": "rosaria",
+      "there": "port",
+      "title": "Are there still fish?",
+      "legs": ["catch", "call"],
+      "ends": [
+        { "to": "there", "pay": 90, "friend": "rosaria" },
+        { "to": "near", "pay": 125, "crosses": "rosaria" }
+      ]
+    },
+    {
+      "id": "new-net",
+      "calling": "fisher",
+      "patron": "dimos",
+      "there": "port",
+      "title": "A net that lets the small ones go",
+      "legs": ["catch", "call"],
+      "ends": [
+        { "to": "home", "pay": 105, "friend": "dimos" },
+        { "to": "there", "pay": 80, "calling": "merchants", "crosses": "dimos" }
+      ]
+    },
+    {
+      "id": "aunts-recipe",
+      "calling": "fisher",
+      "patron": "yamina",
+      "there": "port",
+      "title": "Her aunt’s recipe",
+      "legs": ["call"],
+      "ends": [
+        { "to": "home", "pay": 95, "friend": "yamina" },
+        { "to": "near", "pay": 130, "crosses": "yamina" }
+      ]
+    },
+    {
+      "id": "ask-the-boats",
+      "calling": "fisher",
+      "patron": "rosaria",
+      "there": "port",
+      "title": "Ask the boats",
+      "legs": ["hail", "call"],
+      "ends": [
+        { "to": "home", "pay": 105, "friend": "rosaria" },
+        { "to": "there", "pay": 90, "calling": "merchants", "friend": "dimos", "crosses": "rosaria" }
+      ]
+    },
+    {
+      "id": "sealed-letters",
+      "calling": "merchants",
+      "patron": "vidal",
+      "there": "port",
+      "title": "Sealed letters for {there}",
+      "legs": ["call"],
+      "ends": [
+        { "to": "there", "pay": 90, "friend": "vidal" },
+        { "to": "near", "pay": 130, "calling": "pirate", "crosses": "vidal" }
+      ]
+    },
+    {
+      "id": "reef-watch",
+      "calling": "merchants",
+      "patron": "teodora",
+      "there": "sight",
+      "title": "Is the water safe off {there}?",
+      "legs": ["sight"],
+      "ends": [
+        { "to": "near", "pay": 90, "friend": "aziz" },
+        { "to": "home", "pay": 105, "friend": "teodora" }
+      ]
+    },
+    {
+      "id": "eyes-on-the-road",
+      "calling": "merchants",
+      "patron": "aziz",
+      "there": "port",
+      "title": "Who sails past {there}?",
+      "legs": ["hail", "call"],
+      "ends": [
+        { "to": "there", "pay": 90, "friend": "aziz" },
+        { "to": "near", "pay": 130, "calling": "pirate", "crosses": "aziz" }
+      ]
+    },
+    {
+      "id": "sunk-ship",
+      "calling": "merchants",
+      "patron": "teodora",
+      "there": "port",
+      "title": "The ship that sank twice",
+      "legs": ["call"],
+      "ends": [
+        { "to": "home", "pay": 105, "friend": "teodora" },
+        { "to": "there", "pay": 130, "calling": "pirate", "crosses": "teodora" }
+      ]
+    },
+    {
+      "id": "no-questions",
+      "calling": "pirate",
+      "patron": "marta",
+      "there": "port",
+      "title": "A parcel for {there}",
+      "legs": ["call"],
+      "ends": [
+        { "to": "there", "pay": 90, "friend": "marta" },
+        { "to": "near", "pay": 115, "calling": "merchants", "friend": "aziz", "crosses": "marta" }
+      ]
+    },
+    {
+      "id": "lost-sword",
+      "calling": "pirate",
+      "patron": "silvestro",
+      "there": "port",
+      "title": "The sword he lost at cards",
+      "legs": ["call"],
+      "ends": [
+        { "to": "home", "pay": 100, "friend": "silvestro" },
+        { "to": "near", "pay": 130, "crosses": "silvestro" }
+      ]
+    },
+    {
+      "id": "count-the-guns",
+      "calling": "pirate",
+      "patron": "nuri",
+      "there": "sight",
+      "title": "Who keeps watch at {there}?",
+      "legs": ["sight"],
+      "ends": [
+        { "to": "home", "pay": 110, "friend": "nuri" },
+        { "to": "near", "pay": 90, "calling": "merchants", "friend": "aziz", "crosses": "nuri" }
+      ]
+    },
+    {
+      "id": "look-at-me",
+      "calling": "pirate",
+      "patron": "marta",
+      "there": "port",
+      "title": "Be seen in {there}",
+      "legs": ["sell"],
+      "ends": [
+        { "to": "there", "pay": 90, "friend": "marta" },
+        { "to": "near", "pay": 110, "calling": "merchants", "friend": "vidal", "crosses": "marta" }
+      ]
+    },
+    {
+      "id": "old-shipmates",
+      "calling": "pirate",
+      "patron": "silvestro",
+      "there": "port",
+      "title": "His old crew",
+      "legs": ["hail", "call"],
+      "ends": [
+        { "to": "home", "pay": 110, "friend": "silvestro" },
+        { "to": "there", "pay": 80, "calling": "merchants", "crosses": "silvestro" }
+      ]
+    }
+  ]
+}

@@ -129,6 +129,8 @@ const MIN_RETRY_MS = 250;
 interface Request {
   kind: SyncRequestKind;
   generation: number;
+  /** `signIns` when it was sent. */
+  signIns: number;
   sentAtMs: number;
   /** The intent this request carries, when it is one. */
   intent: SentIntent | null;
@@ -139,12 +141,11 @@ interface Request {
 }
 
 /**
- * A voyage set or cancel. Its commandId is reused for every retry within one epoch, so the
- * server applies it once; a re-join gives it a new one, as the server binds ids to the epoch.
+ * A voyage set or cancel. Every retry within one epoch sends the same commandId, so the server applies it
+ * once. The first join of a new epoch settles one that still waits (`settleOrders`).
  */
 interface VoyageCommand {
   commandId: string;
-  epoch: number | null;
   order: { waypoints: VoyageWaypoint[]; sails: VoyageSails } | 'cancel';
 }
 
@@ -238,6 +239,8 @@ export class SyncClient {
   private retryAtMs = Number.NEGATIVE_INFINITY;
   /** Set by `wake` while a request is out: if that one fails, the next follows at once. */
   private retrySoon = false;
+  /** How often the player signed in again: a 401 to a request from before says nothing about this session. */
+  private signIns = 0;
 
   private leaving: { epoch: number | null; done: () => void } | null = null;
   private leavePromise: Promise<void> | null = null;
@@ -343,7 +346,7 @@ export class SyncClient {
    * Sail through `waypoints` (world metres) under `sails`, from wherever the ship is when the
    * server applies it. The voyage carries on while this tab is closed. A later call replaces
    * the route; a helm order or `cancelVoyage` ends it. Retries reuse the command's id, so the
-   * server applies it once. Ignored unless joined or joining; throws a RangeError for a route
+   * server applies it once. Ignored unless joined, joining or signed out; throws a RangeError for a route
    * the server would reject on its shape.
    */
   setVoyage(waypoints: readonly VoyageWaypoint[], sails: VoyageSails = 'full'): void {
@@ -354,10 +357,9 @@ export class SyncClient {
       throw new RangeError('waypoints need finite x and z');
     }
     if (!VOYAGE_SAILS.includes(sails)) throw new RangeError('voyage sails must be full or reefed');
-    if (!this.isActive()) return;
+    if (!this.takesVoyages()) return;
     this.pendingVoyage = {
       commandId: this.commandId(),
-      epoch: null,
       order: { waypoints: waypoints.map(({ x, z }) => ({ x, z })), sails },
     };
     // The voyage replaces any helm order still waiting; a re-join must not restore one either.
@@ -367,11 +369,16 @@ export class SyncClient {
     this.pump();
   }
 
-  /** End the voyage: the ship holds where it is under furled sails. Ignored unless joined. */
+  /** End the voyage: the ship holds where it is under furled sails. Ignored as `setVoyage` is. */
   cancelVoyage(): void {
-    if (!this.isActive()) return;
-    this.pendingVoyage = { commandId: this.commandId(), epoch: null, order: 'cancel' };
+    if (!this.takesVoyages()) return;
+    this.pendingVoyage = { commandId: this.commandId(), order: 'cancel' };
     this.pump();
+  }
+
+  /** The helm works until the page asks for the password, so an order given meanwhile waits for `resume`. */
+  private takesVoyages(): boolean {
+    return this.isActive() || this.currentState === 'signed_out';
   }
 
   private commandId(): string {
@@ -432,6 +439,20 @@ export class SyncClient {
     this.retryAtMs = Number.NEGATIVE_INFINITY;
     // A request sent before the pause may still fail on a dead connection.
     this.retrySoon = this.inFlight;
+    this.pump();
+  }
+
+  /**
+   * The same account signed in again. A client that stopped as `signed_out` takes its ship back as
+   * after a lost lease: it names the epoch it held, so another tab that has the helm by now keeps it,
+   * and the orders the server never took wait for the epoch it gets.
+   */
+  resume(): void {
+    this.signIns += 1;
+    if (this.currentState !== 'signed_out') return;
+    this.failures = 0;
+    this.retryAtMs = Number.NEGATIVE_INFINITY;
+    this.setState(this.currentEpoch === null ? 'joining' : 'reconnecting');
     this.pump();
   }
 
@@ -579,15 +600,11 @@ export class SyncClient {
   }
 
   private sendVoyage(epoch: number, command: VoyageCommand): void {
-    if (command.epoch !== epoch) {
-      // The server binds a commandId to its epoch: a command carried over a re-join is new.
-      if (command.epoch !== null) command.commandId = this.commandId();
-      command.epoch = epoch;
-    }
+    const { commandId, order } = command;
     const body: VoyageRequest =
-      command.order === 'cancel'
-        ? { epoch, commandId: command.commandId, cancel: true }
-        : { epoch, commandId: command.commandId, waypoints: command.order.waypoints, sails: command.order.sails };
+      order === 'cancel'
+        ? { epoch, commandId, cancel: true }
+        : { epoch, commandId, waypoints: order.waypoints, sails: order.sails };
     this.send('voyage', body, null, command);
   }
 
@@ -599,7 +616,8 @@ export class SyncClient {
   ): void {
     this.inFlight = true;
     const { have } = this.parts;
-    const request: Request = { kind, generation: this.generation, sentAtMs: this.deps.now(), intent, voyage, have };
+    const { generation, signIns } = this;
+    const request: Request = { kind, generation, signIns, sentAtMs: this.deps.now(), intent, voyage, have };
     let answer: Promise<TransportResponse>;
     try {
       answer = this.deps.transport.post(MOVEMENT_PATHS[kind], body);
@@ -707,11 +725,14 @@ export class SyncClient {
       return;
     }
     const error = this.describe(request.kind, response);
-    if (status === 401) {
-      this.stop('signed_out', error);
+    if (status === 401 && request.signIns === this.signIns) {
+      this.awaitSignIn(request, error);
     } else if (status === 409 && error.code === 'superseded') {
       this.stop('superseded', error);
     } else if (status === 409 && (error.code === 'lease_expired' || error.code === 'not_joined')) {
+      this.rejoin(request, error);
+    } else if (status === 401) {
+      // Sent before the player signed in again.
       this.rejoin(request, error);
     } else if (status === 403 && GUEST_VOYAGE_ENDED.includes(error.code)) {
       // Guest play closed, a harbour master removed this guest ship, or the guest signed in: retrying cannot help.
@@ -783,7 +804,8 @@ export class SyncClient {
     this.needJoin = false;
     this.resumeEpoch = null;
     // A join the server replays keeps the epoch, and with it the intent sequence.
-    if (joined.epoch !== this.currentEpoch) this.nextSeq = 1;
+    const lastEpoch = this.currentEpoch;
+    if (joined.epoch !== lastEpoch) this.nextSeq = 1;
     this.currentEpoch = joined.epoch;
     this.inDuel = duelHoldsHelm(joined);
     this.leaseUntil = joined.leaseUntilMs;
@@ -800,9 +822,12 @@ export class SyncClient {
       return;
     }
     this.parts.reset();
+    const report = joined.voyage ?? null;
     // An unanswered intent belonged to the old epoch. Its order is sent again as a new intent.
     this.pendingOrder ??= this.retryIntent?.order ?? null;
     this.retryIntent = null;
+    const waited = this.pendingVoyage;
+    if (lastEpoch !== null && joined.epoch !== lastEpoch) this.settleOrders(report);
     this.setPollInterval(joined.nextPollMs);
     this.pollBaseMs = this.deps.now();
     this.markReachable();
@@ -810,10 +835,32 @@ export class SyncClient {
     this.plan = joined.plan;
     this.planListeners.emit(joined.plan, joined);
     if (joined.plan.wind !== undefined) this.acceptWind(joined.plan.wind);
-    // A helm order that waits was given after any voyage and ends it: its report is already old.
-    this.voyageReport = this.pendingOrder === null ? (joined.voyage ?? null) : null;
+    // A helm order that waits was given after any voyage and ends it, so she no longer sails that one. An end
+    // that this tab knew is older than such an order, and than a course that waited.
+    const known = this.voyageReport;
+    const news = report !== null && (report.rev !== known?.rev || known.status === 'sailing');
+    const ordered = this.pendingOrder !== null;
+    const replaced = ordered || (waited !== null && waited.order !== 'cancel' && this.pendingVoyage === null);
+    const old = report?.status === 'sailing' ? ordered : replaced && !news;
+    this.voyageReport = old ? null : report;
     // A rejoin can report an older course while the latest edit still needs to be retried.
     if (this.pendingVoyage === null) this.voyageListeners.emit(this.voyageReport, 'join');
+    // The captain's stop is on its way, but the marks she passed meanwhile are behind her.
+    else if (this.pendingVoyage.order === 'cancel' && news) this.voyageListeners.emit(report, 'join');
+  }
+
+  /**
+   * A new epoch: the server has sailed her alone. A course that waits, sent or not, may name marks that she
+   * has passed by now, so the voyage of the join counts and the captain gives the course again. A stop is
+   * still wanted while she sails, but without one no helm order may end that voyage.
+   */
+  private settleOrders(report: VoyageReport | null): void {
+    const sails = report?.status === 'sailing';
+    if (this.pendingVoyage !== null) {
+      const stop = this.pendingVoyage.order === 'cancel' && sails;
+      this.pendingVoyage = stop ? { commandId: this.commandId(), order: 'cancel' } : null;
+    }
+    if (sails && this.pendingVoyage === null) this.pendingOrder = null;
   }
 
   private onVoyageAnswer(request: Request, answer: VoyageResponse): void {
@@ -949,13 +996,7 @@ export class SyncClient {
    * one follows at once. A join that is itself refused always backs off, so this never loops.
    */
   private rejoin(request: Request, error: SyncError): void {
-    // The helm's last order must survive the new epoch, which starts with furled sails. Not
-    // while a voyage sails: the server resumes it, and an order would cancel it.
-    if (!this.voyageActive) this.pendingOrder ??= this.unanswered(request)?.order ?? this.lastOrder;
-    this.retryIntent = null;
-    this.lastOrder = null;
-    this.needJoin = true;
-    if (this.currentEpoch !== null && this.currentEpoch >= 1) this.resumeEpoch = this.currentEpoch;
+    this.prepareRejoin(request);
     if (request.kind !== 'join') {
       // The server answered, so failures from before no longer count.
       this.failures = 0;
@@ -964,7 +1005,24 @@ export class SyncClient {
     this.fail({ ...request, intent: null }, error);
   }
 
-  private stop(state: 'superseded' | 'signed_out' | 'stopped', error: SyncError): void {
+  /** The session has ended: nothing is sent until `resume`, which joins again with the orders kept here. */
+  private awaitSignIn(request: Request, error: SyncError): void {
+    this.prepareRejoin(request);
+    this.setState('signed_out');
+    this.errorListeners.emit(error);
+  }
+
+  private prepareRejoin(request: Request): void {
+    // The helm's last order must survive the new epoch, which starts with furled sails. Not
+    // while a voyage sails: the server resumes it, and an order would cancel it.
+    if (!this.voyageActive) this.pendingOrder ??= this.unanswered(request)?.order ?? this.lastOrder;
+    this.retryIntent = null;
+    this.lastOrder = null;
+    this.needJoin = true;
+    if (this.currentEpoch !== null && this.currentEpoch >= 1) this.resumeEpoch = this.currentEpoch;
+  }
+
+  private stop(state: 'superseded' | 'stopped', error: SyncError): void {
     this.pendingOrder = null;
     this.retryIntent = null;
     this.pendingVoyage = null;

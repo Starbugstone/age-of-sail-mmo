@@ -1,7 +1,9 @@
 import { ref, watch } from 'vue';
-import { newCommandId, read } from './marketRequest';
+import { newCommandId, OrderRefused, read } from './marketRequest';
 import { silver } from './useFactionSignals';
 
+type Action = 'pay' | 'refuse';
+type Answer = { commandId: string; action: Action; epoch: number; targetId: number; issuedMs: number };
 type Demand = { targetId: number; name: string; issuedMs: number; deadlineMs: number; amountMinor: number };
 
 export function useChallengeWarning(
@@ -26,7 +28,8 @@ export function useToll(pursuit?: (epoch: number, receipt: { duel?: unknown; app
   const sending = ref(false);
   const failure = ref('');
   const settled = new Map<number, number>();
-  let retry = '';
+  /** The answers to this demand without a reply yet. Each goes out again exactly as it was sent, epoch included. */
+  let waiting: Partial<Record<Action, Answer>> = {};
 
   function sync(value: unknown) {
     const row = value as (Partial<Demand> & { safe?: number[]; status?: string }) | null;
@@ -46,7 +49,7 @@ export function useToll(pursuit?: (epoch: number, receipt: { duel?: unknown; app
       demand.value = current;
       if (previous?.targetId !== current.targetId || previous?.issuedMs !== current.issuedMs) {
         failure.value = '';
-        retry = newCommandId();
+        waiting = {};
       }
     } else if (row.status === 'cargo' || row.status === 'paid') {
       settled.set(current.targetId, current.issuedMs);
@@ -57,21 +60,18 @@ export function useToll(pursuit?: (epoch: number, receipt: { duel?: unknown; app
     }
   }
 
-  async function answer(action: 'pay' | 'refuse', epoch?: number) {
+  async function answer(action: Action, epoch?: number) {
     const current = demand.value;
     if (!epoch || !current || sending.value) return;
     sending.value = true;
     failure.value = '';
+    const { targetId, issuedMs } = current;
+    const open = waiting;
+    const sent = (open[action] ??= { commandId: newCommandId(), action, epoch, targetId, issuedMs });
     try {
       const receipt = await read<{ purseMinor: number; duel?: unknown; appliedAtMs?: unknown }>(
         'movement/factions/toll',
-        {
-          commandId: retry + '-' + action,
-          action,
-          epoch,
-          targetId: current.targetId,
-          issuedMs: current.issuedMs,
-        },
+        sent,
       );
       settled.set(current.targetId, current.issuedMs);
       if (demand.value?.targetId === current.targetId && demand.value?.issuedMs === current.issuedMs)
@@ -79,7 +79,7 @@ export function useToll(pursuit?: (epoch: number, receipt: { duel?: unknown; app
       if (action === 'pay' && !safe.value.includes(current.targetId)) safe.value.push(current.targetId);
       if (action === 'refuse' && receipt.duel) {
         notice.value = '';
-        pursuit?.(epoch, receipt);
+        pursuit?.(sent.epoch, receipt);
         return;
       }
       notice.value =
@@ -92,6 +92,7 @@ export function useToll(pursuit?: (epoch: number, receipt: { duel?: unknown; app
             silver(receipt.purseMinor)
           : 'Refused the toll from ' + current.name + '.';
     } catch (error) {
+      if (error instanceof OrderRefused) delete open[action];
       failure.value = error instanceof Error ? error.message : 'No reply. Retry the toll.';
     } finally {
       sending.value = false;

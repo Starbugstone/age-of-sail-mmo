@@ -6,9 +6,20 @@ import type { HelmReading } from './intent';
 const T0 = 1_800_000_000_000;
 let epoch = 0;
 let online = true;
+let signedIn = true;
+/** The voyage that the server sails. */
+let voyage: object | undefined;
 let leaseEnds = 0;
 let sent: { epoch: number; rowing: boolean }[] = [];
 
+const course = {
+  status: 'sailing',
+  rev: 1,
+  currentIndex: 0,
+  remainingSeconds: 180,
+  progress: 0,
+  distanceSailedM: 0,
+};
 const plan = () => ({
   v: 1,
   actorId: 7,
@@ -26,16 +37,24 @@ async function post(path: string, body: unknown): Promise<TransportResponse> {
   if (!online) throw new Error('offline');
   const now = Date.now();
   const kind = path.slice(path.lastIndexOf('/') + 1);
+  if (!signedIn) return { status: 401, body: { error: { code: 'unauthenticated', message: 'who?' } } };
   if (kind === 'join') epoch += 1;
   else if (now > leaseEnds) return { status: 409, body: { error: { code: 'lease_expired', message: 'expired' } } };
   leaseEnds = now + 50_000;
   const base = { serverTimeMs: now, leaseUntilMs: leaseEnds, nextPollMs: 3000, plan: plan() };
-  if (kind === 'join') return { status: 200, body: { ...base, epoch } };
+  if (kind === 'join') return { status: 200, body: { ...base, epoch, voyage } };
+  if (kind === 'voyage') {
+    voyage = { ...course, waypoints: (body as { waypoints: unknown }).waypoints };
+    // Taken, but the answer is lost and the session ends.
+    signedIn = false;
+    throw new Error('offline');
+  }
   if (kind === 'intent') {
     sent.push(body as { epoch: number; rowing: boolean });
+    voyage = undefined;
     return { status: 200, body: { ...base, outcome: 'accepted' } };
   }
-  return { status: 200, body: { ...base, roster: [], wind: { rev: 1, fromDeg: 244, kn: 13, sea: 'breeze' } } };
+  return { status: 200, body: { ...base, voyage, roster: [], wind: { rev: 1, fromDeg: 244, kn: 13, sea: 'breeze' } } };
 }
 
 const rowing: HelmReading = { headingRad: 0, autopilotCourseRad: null, sails: 'furled', rowing: true, held: false };
@@ -65,7 +84,8 @@ function sail() {
 beforeEach(() => {
   vi.useFakeTimers({ now: T0 });
   epoch = 0;
-  online = true;
+  online = signedIn = true;
+  voyage = undefined;
   sent = [];
   helm = rowing;
 });
@@ -93,6 +113,34 @@ it('keeps a stop ordered while reconnecting, through the end of the lease', asyn
   // The rejoin tells the ship to keep the oars in, and the server hears it without another key.
   expect(waiting).toEqual([undefined, false]);
   expect(sent.at(-1)).toMatchObject({ epoch: 2, rowing: false });
+});
+
+it('gives no order of its own between a sign-in and the join, so a course that the server took sails on', async () => {
+  const { client, relay } = sail();
+  const reports: unknown[] = [];
+  client.onVoyage((report) => reports.push(report));
+  client.join('sea:mediterranean', 'lateen-coaster');
+  await vi.advanceTimersByTimeAsync(100);
+  relay.steer();
+  await vi.advanceTimersByTimeAsync(1000);
+  sent = [];
+  client.setVoyage([{ x: 500, z: 0 }]);
+  relay.reset();
+  await vi.advanceTimersByTimeAsync(5000);
+  expect(client.state).toBe('signed_out');
+  await vi.advanceTimersByTimeAsync(3_600_000);
+  signedIn = true;
+  client.resume();
+  // A frame is drawn before the join answers.
+  expect(client.state).toBe('reconnecting');
+  relay.steer();
+  await vi.advanceTimersByTimeAsync(100);
+  relay.steer();
+  await vi.advanceTimersByTimeAsync(10_000);
+  expect(client.epoch).toBe(2);
+  expect(sent).toEqual([]);
+  expect(reports.at(-1)).toMatchObject({ status: 'sailing' });
+  expect(client.voyageActive).toBe(true);
 });
 
 it('gives the same order again after a voyage, which had replaced it', () => {

@@ -76,6 +76,27 @@ final class CaptainLockTest extends KernelTestCase
         }
     }
 
+    /** An order without a captain header reads the default captain first, and that read fixes what plain reads see. */
+    public function testTheLastBusinessIsTheOneCommittedWhileTheOrderWaited(): void
+    {
+        $this->a->executeStatement("INSERT INTO captain (user_id, home_port, purse_minor, active_hull, look, revision, created_at, updated_at)
+            VALUES (?, 'gn-3164603', 0, 'hero-merchant', '{}', 0, UTC_TIMESTAMP(), UTC_TIMESTAMP())", [$this->userId]);
+        $captain = (int) $this->a->lastInsertId();
+        $this->a->executeStatement('UPDATE user_account SET active_captain_id = ? WHERE id = ?', [$captain, $this->userId]);
+        [$order, $trade] = [new CaptainStore($this->a), new CaptainStore($this->b)];
+        $receipt = static fn (string $kind, string $port): int => $trade->insertReceipt($captain, CommandKey::of('last-business-'.$port, $kind, []), $kind, ['settlementId' => $port], 0, new \DateTimeImmutable());
+        $receipt('market', 'gn-1');
+
+        $this->a->beginTransaction();
+        self::assertSame($captain, $order->activeId((int) $this->userId));
+        $receipt('market', 'gn-2');
+        $receipt('calling', 'gn-3');
+        self::assertNotNull($order->lock($captain, (int) $this->userId));
+        self::assertSame('gn-2', $order->lastBusinessPort($captain));
+        $this->a->rollBack();
+        $this->a->executeStatement('DELETE FROM action_receipt WHERE captain_id = ?', [$captain]);
+    }
+
     public function testTwoCaptainsDockIntoTheSameBook(): void
     {
         $workers = [];

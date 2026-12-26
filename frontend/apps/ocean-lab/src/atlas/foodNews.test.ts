@@ -66,7 +66,7 @@ it('never gives a merchant knowledge of a later sale or refreshes an old departu
   const markets = Object.fromEntries(
     ['fresh-fish', 'grain', 'salted-fish'].map((g) => [port + '/' + g, { units: 0, tick: 999050 }]),
   );
-  store.setItem(soloTradeKey, JSON.stringify({ markets }));
+  store.setItem(soloTradeKey, JSON.stringify({ purse: 0, hold: {}, markets }));
   expect(merchantReport(store, port, now, now + 100)).toEqual({ ...report, source: 'hail', severity: 'severe' });
   expect(merchantReport(store, port, now - 1, now + 100)).toBeUndefined();
   expect(merchantReport(store, port, now, now + 24 * 3600000)).toBeUndefined();

@@ -38,6 +38,8 @@ export interface SessionDeps {
   readonly api: GameApi;
   /** A fresh start for another captain (or none): the page reloads into the front door. */
   readonly restart: () => void;
+  /** The same account is signed in after a 401. The page goes on, so the ship can too. */
+  readonly signedInAgain: () => void;
   readonly now: () => number;
   /** Runs `task` after `ms`; returns the cancel function. */
   readonly schedule: (task: () => void, ms: number) => () => void;
@@ -47,6 +49,8 @@ export interface SessionDeps {
 
 /** Check the session again when the tab returns, at most this often. */
 export const SESSION_CHECK_MIN_MS = 60_000;
+/** How many refusals within that time may turn out to be about an older session. */
+const MAX_TRUSTED = 3;
 
 export type Session = ReturnType<typeof createSession>;
 
@@ -75,7 +79,10 @@ export function createSession(deps: SessionDeps) {
 
   let generation = 0;
   let saving: Promise<void> | null = null;
-  deps.api.onSessionExpired(markExpired);
+  /** When a 401 last turned out to be about an older session. */
+  let trusted: number[] = [];
+  let asking = false;
+  deps.api.onSessionExpired(() => void doubtSession());
 
   function resetSound(): void {
     generation++;
@@ -162,11 +169,13 @@ export function createSession(deps: SessionDeps) {
       deps.api.login({ email: credentials.email.trim(), password: credentials.password }),
     );
     if (!user) return;
-    if (state.expired && state.user && state.user.id !== user.id) {
+    const again = state.expired;
+    if (again && state.user && state.user.id !== user.id) {
       accountChanged();
       return;
     }
     enter(user);
+    if (again) deps.signedInAgain();
   }
 
   async function register(registration: Registration): Promise<void> {
@@ -215,11 +224,38 @@ export function createSession(deps: SessionDeps) {
     }
   }
 
-  /** A request outside `@aos/game-api` (the quay market) got 401: ask to sign in again over the scene. */
+  /** Ask to sign in again over the scene. */
   function markExpired(): void {
     if (state.phase !== 'signed-in' || state.expired) return;
     resetSound();
     state.expired = true;
+  }
+
+  /**
+   * A request got 401. It may have left before the last sign-in, here or in another tab, which replaced the
+   * session. So the server is asked once, and the dialog opens only if nobody is signed in.
+   */
+  async function doubtSession(): Promise<void> {
+    if (state.expired) return;
+    // A server that knows the captain here and refuses it elsewhere must not keep this going for ever.
+    trusted = trusted.filter((at) => deps.now() - at < SESSION_CHECK_MIN_MS);
+    if (trusted.length >= MAX_TRUSTED) return markExpired();
+    await askSession();
+  }
+
+  async function askSession(): Promise<void> {
+    if (state.phase !== 'signed-in' || asking || (state.expired && state.busy)) return;
+    asking = true;
+    const started = generation;
+    const result = await deps.api.session().finally(() => (asking = false));
+    // A sign-in that began meanwhile says who plays on, perhaps on another account.
+    if (started !== generation || state.phase !== 'signed-in' || !state.user || (state.expired && state.busy)) return;
+    const user = result.ok ? result.value.user : null;
+    if (!user) return markExpired();
+    if (user.id !== state.user.id) return accountChanged();
+    trusted.push(deps.now());
+    if (state.expired) enter(user);
+    deps.signedInAgain();
   }
 
   /** Leaves the front door for a guest voyage, when the server allows them. Nothing is sent or stored. */
@@ -231,7 +267,9 @@ export function createSession(deps: SessionDeps) {
 
   /** A bounded check when the tab comes back or on a slow timer: catches an ended session early. */
   async function checkSession(): Promise<void> {
-    if (state.phase !== 'signed-in' || state.expired || state.busy) return;
+    // The captain may have signed in again in another tab.
+    if (state.expired) return askSession();
+    if (state.phase !== 'signed-in' || state.busy) return;
     const at = deps.now();
     if (at - lastCheckMs < SESSION_CHECK_MIN_MS) return;
     lastCheckMs = at;
@@ -275,7 +313,7 @@ export function createSession(deps: SessionDeps) {
         state.soundStatus = 'unsaved';
         const error = result.error;
         if (error.kind !== 'http') return;
-        if (error.status === 401) return markExpired();
+        if (error.status === 401) return void doubtSession();
         if (error.code === 'account_changed') return accountChanged();
         if (error.code === 'sound_changed') await refreshSession(started);
         return;
@@ -317,7 +355,7 @@ export function createSession(deps: SessionDeps) {
     signOut,
     changeSound,
     sailAsGuest,
-    markExpired,
+    doubtSession,
     checkSession,
   };
 }

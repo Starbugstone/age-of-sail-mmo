@@ -21,6 +21,7 @@ final class CompanyState implements \JsonSerializable
      * @param ?string           $port   where the last payday was
      * @param int               $finds  log entries counted at the last payday
      * @param int               $paid   silver paid that day, in soldi
+     * @param list<string>      $traits the captain's own, kept with their callings (App\Calling\CallingRecord)
      */
     public function __construct(
         public readonly int $rev = 0,
@@ -33,6 +34,7 @@ final class CompanyState implements \JsonSerializable
         public readonly ?string $port = null,
         public readonly int $finds = 0,
         public readonly int $paid = 0,
+        public readonly array $traits = [],
     ) {
     }
 
@@ -42,7 +44,13 @@ final class CompanyState implements \JsonSerializable
         /** @var Saved $next */
         $next = [...$this->toArray(), ...$changes];
 
-        return new self($this->rev + 1, $next['crew'], $next['met'], $next['xp'], $next['forks'], $next['owed'], $next['unpaid'], $next['port'], $next['finds'], $next['paid']);
+        return new self($this->rev + 1, $next['crew'], $next['met'], $next['xp'], $next['forks'], $next['owed'], $next['unpaid'], $next['port'], $next['finds'], $next['paid'], $this->traits);
+    }
+
+    /** @param list<string> $traits */
+    public function carrying(array $traits): self
+    {
+        return $traits === $this->traits ? $this : new self(...[...get_object_vars($this), 'traits' => $traits]);
     }
 
     /** @return Saved */
@@ -57,14 +65,15 @@ final class CompanyState implements \JsonSerializable
         return [...$this->toArray(), 'xp' => (object) $this->xp, 'forks' => (object) $this->forks];
     }
 
-    public static function read(?string $json): self
+    /** @param list<string> $traits */
+    public static function read(?string $json, array $traits = []): self
     {
         if (null === $json) {
-            return new self();
+            return new self(traits: $traits);
         }
         /** @var Saved $saved */
         $saved = json_decode($json, true, 8, \JSON_THROW_ON_ERROR);
 
-        return new self(...$saved);
+        return new self(...$saved, traits: $traits);
     }
 }

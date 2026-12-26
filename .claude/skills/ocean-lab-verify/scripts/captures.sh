@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Render the concept-art framings and the side-by-side comparison sheets, then list the files to
-# open with an image reader. Usage: captures.sh [playwright args...]   e.g. captures.sh -g 'night|storm|sheets'
+# open with an image reader. Usage: captures.sh [playwright args...]   e.g. captures.sh -g 'capture (night|storm):|comparison sheets'
 source "$(dirname "${BASH_SOURCE[0]}")/env.sh"
 status=0
 "$SCRIPTS/run.sh" capture "$@" || status=$?

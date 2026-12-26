@@ -1,0 +1,212 @@
+{
+  "version": 1,
+  "note": "The people who pin work to a board, and their words for each work of works.json (docs/commissions.md#writing-one). {home} is the port with the board, {there} where it leads, {near} a port close to that, {good} what to sell.",
+  "patrons": [
+    { "id": "oriana", "name": "Oriana Bassano", "post": "Wine and oil merchant", "friend": "There you are. I kept the best errand under my hat.", "crossed": "I count my fingers after shaking your hand. Sit down." },
+    { "id": "kostas", "name": "Kostas Vlahos", "post": "Ship chandler", "friend": "For you, the good rope and the good chair.", "crossed": "You again. The dog remembers you too." },
+    { "id": "safiye", "name": "Safiye Tunalı", "post": "Cloth merchant", "friend": "My brother asks after you. My brother asks after nobody.", "crossed": "Tell me the price twice this time. I will write both down." },
+    { "id": "ottoline", "name": "Ottoline Varga", "post": "Maker of coast charts", "friend": "I named a rock after you. It is a small rock, but honest.", "crossed": "I found my own chart in a shop window. Curious, no?" },
+    { "id": "idris", "name": "Idris Benjelloun", "post": "Astronomer", "friend": "Two good clocks in the world, and one good captain.", "crossed": "The stars do not lie to me. It is restful." },
+    { "id": "lazare", "name": "Lazare Fabre", "post": "Student of old stones", "friend": "You left everything where it stood. Do you know how rare that is?", "crossed": "Three columns stood there in May. In June, two." },
+    { "id": "rosaria", "name": "Rosaria Canepa", "post": "Runs a fish hall", "friend": "Come in, mind the eels. For you there is always soup.", "crossed": "I smell a liar through forty crates of mackerel." },
+    { "id": "dimos", "name": "Dimos Kalafatis", "post": "Net maker", "friend": "My knots hold, your word holds. That is a trade.", "crossed": "I tied your name into a net. Then I cut it out." },
+    { "id": "yamina", "name": "Yamina Ben Salah", "post": "Smokes and salts fish", "friend": "My aunt says you may come for supper. She means it as a threat.", "crossed": "That recipe was ninety years old. You sold it before lunch." },
+    { "id": "vidal", "name": "Vidal Montaner", "post": "Clerk of the Exchange", "friend": "Your seals arrive whole. I have told people. Quietly.", "crossed": "This wax is warm, captain. Shall we both pretend it is not?" },
+    { "id": "teodora", "name": "Teodora Gradić", "post": "Insures ships", "friend": "You tell me bad news on time. It is worth more than good news late.", "crossed": "I have a drawer for people like you. It is nearly full." },
+    { "id": "aziz", "name": "Aziz Haddad", "post": "Captain of a harbour guard", "friend": "My men stand up when you come in. I never told them to.", "crossed": "I let you dock, captain. Think of it as patience." },
+    { "id": "marta", "name": "One-Glove Marta", "post": "Buys without asking", "friend": "You ask nothing beautifully.", "crossed": "Somebody talked. I have a glove left over for somebody." },
+    { "id": "silvestro", "name": "Silvestro Nero", "post": "Pirate, retired twice", "friend": "Sit, sit. I will tell you the one about the bishop again.", "crossed": "In my day we marooned people. Now one writes a letter." },
+    { "id": "nuri", "name": "Nuri the Lamp", "post": "Moves small things at night", "friend": "I leave a light in the window for you. It is a small window.", "crossed": "Funny. Every time you count something, soldiers come." }
+  ],
+  "works": {
+    "first-cargo": {
+      "ask": "Sell {good} in {there} and note who buys.",
+      "brief": "Oriana wants regular buyers there. She pays you for the names. What the cargo earns is yours.",
+      "turn": "You have a list of buyers in your pocket. A trader from {near} offers more for it than Oriana does.",
+      "ends": [
+        { "name": "Give the list to Oriana’s clerk", "stake": "She gets her customers, and remembers who found them.", "done": "The clerk reads the list twice and starts to smile. By evening Oriana knows every name." },
+        { "name": "Sell the list in {near}", "stake": "The other trader gets there first. Oriana will hear of it.", "done": "The trader pays in new coin and is gone before the ink dries." }
+      ]
+    },
+    "rope-samples": {
+      "ask": "Show his rope to the boatyard in {there}.",
+      "brief": "Kostas is sure they are buying bad rope there. He has sent you with a short piece of the good kind.",
+      "turn": "The yard pulled, chewed and burnt the sample, and wants the rest. The order needs to reach Kostas.",
+      "ends": [
+        { "name": "Carry the order back yourself", "stake": "Kostas hears it from you, and does not forget who sailed back.", "done": "Kostas reads the order aloud to the whole shop, then to the dog." },
+        { "name": "Leave it with the post", "stake": "You are free at once. A letter makes no friends.", "done": "The post boat takes the order on Thursday. You are already paid." }
+      ]
+    },
+    "two-prices": {
+      "ask": "Sell {good} in {there}, then tell her brother in {near}.",
+      "brief": "Safiye and her brother set their prices together. They want to know what buyers pay today.",
+      "turn": "Her brother hopes the price is high, and pays for good news. You know what it really was.",
+      "ends": [
+        { "name": "Tell him the true price", "stake": "He sighs and pays. The exchange hears that you can be believed.", "done": "He writes it down, sighs and pours you coffee. The next bale is priced to sell." },
+        { "name": "Tell him what he hopes to hear", "stake": "He pays more today. Safiye finds out what it cost.", "done": "He is delighted, and orders forty bales too many." }
+      ]
+    },
+    "late-bill": {
+      "ask": "Go to {there} and ask for what a net shed owes him.",
+      "brief": "Kostas has written four letters about it. He says a captain at the door is harder to put in a drawer.",
+      "turn": "The shed belongs to a widow with three boats laid up. She has the money. It is all she has.",
+      "ends": [
+        { "name": "Bring the money to Kostas", "stake": "He gets what he is owed. She sells a boat.", "done": "Kostas counts it, grunts, and gives you the good chair." },
+        { "name": "Give her until spring", "stake": "Kostas is cross. The quay talks of it as a kindness.", "done": "She signs a paper for spring. On the quay, people start saying good morning." }
+      ]
+    },
+    "coast-drawing": {
+      "ask": "Pass close to {there} and draw it from the sea.",
+      "brief": "Ottoline’s chart shows it from the land side. Sailors rarely arrive from there.",
+      "turn": "It is a good drawing. The harbour office in {near} would pay well for a copy before Ottoline prints it.",
+      "ends": [
+        { "name": "Bring Ottoline the only drawing", "stake": "Her chart is the first to have it. She will be glad of you.", "done": "She pins it to the wall and says nothing for some time. It is the good kind of silence." },
+        { "name": "Sell a copy in {near}", "stake": "The office prints it first. Ottoline sees it in a window.", "done": "The office prints it that night, with somebody else’s name in the corner." }
+      ]
+    },
+    "two-clocks": {
+      "ask": "Take his clock to {there} and read the noon sun.",
+      "brief": "Idris compares noon in two towns to learn how far apart they are. He needs a steady ship.",
+      "turn": "The reading is clean, better than any before it. A printer here would put your name on it tonight.",
+      "ends": [
+        { "name": "Take the reading to Idris", "stake": "He finishes his table, and thanks you in it.", "done": "Idris checks it three times and then, very quietly, dances." },
+        { "name": "Print it under your own name", "stake": "You are paid here and now. Idris will read it too.", "done": "It looks very fine in print. One letter of your name is wrong." }
+      ]
+    },
+    "standing-stones": {
+      "ask": "Sail close to {there} and count what is left.",
+      "brief": "People carry old stones away to build with. Lazare writes down what was there, so that somebody knows.",
+      "turn": "There is a carved stone lying loose near the water. You are the only one who knows.",
+      "ends": [
+        { "name": "Ask the priest in {near} to guard it", "stake": "The stone stays where it belongs. Lazare hears who saved it.", "done": "The priest sends two men and a very large lock." },
+        { "name": "Tell a stone dealer in {home}", "stake": "It goes to a rich garden. Lazare finds a hole.", "done": "The dealer asks how heavy it is, and nothing else." }
+      ]
+    },
+    "shoal-talk": {
+      "ask": "Ask ships about a hidden rock, then call at {there}.",
+      "brief": "Two keels were scratched this year on something no chart shows. Crews at sea may know where it is.",
+      "turn": "The crews agree, and a fisher in {there} took you over it. You could tell Ottoline, or everybody.",
+      "ends": [
+        { "name": "Bring it to Ottoline", "stake": "Her new chart sells well, and she knows why.", "done": "She draws a small black cross and then, beside it, your initials." },
+        { "name": "Paint it on the harbour wall", "stake": "Every ship learns it today. There is little silver in that.", "done": "The harbour guard lends you a ladder and white paint. By noon there is a queue to read it." }
+      ]
+    },
+    "still-fish": {
+      "ask": "Set your nets, then tell her people in {there} what came up.",
+      "brief": "Rosaria’s boats come home empty, and she wants to know why. Whatever you catch stays yours.",
+      "turn": "The fish are there. A rival hall in {near} would like to know that before Rosaria does.",
+      "ends": [
+        { "name": "Tell Rosaria’s people", "stake": "Her boats go out tomorrow, and she knows whom to thank.", "done": "Somebody runs to the boats. Somebody else brings soup." },
+        { "name": "Tell the hall in {near}", "stake": "They fill their nets first. Rosaria counts boats, and wonders.", "done": "Eleven boats leave within the hour, and nobody says where to." }
+      ]
+    },
+    "new-net": {
+      "ask": "Fish with his new net, then show it in {there}.",
+      "brief": "The holes are wider, so young fish swim out. Dimos says it works. Nobody on the quay believes him.",
+      "turn": "It works. The fishers of {there} want to copy the knot now, for nothing.",
+      "ends": [
+        { "name": "Bring the net back to Dimos", "stake": "He sells them himself, and says you were the first to try.", "done": "Dimos holds it to the light and counts what is not there: small fish." },
+        { "name": "Teach them the knot today", "stake": "More young fish grow up. Dimos sells fewer nets.", "done": "By evening forty people are tying it, and one of them is six years old." }
+      ]
+    },
+    "aunts-recipe": {
+      "ask": "Fetch a smoking recipe from her aunt in {there}.",
+      "brief": "The family has fought about it for years. The aunt will only give it to a stranger.",
+      "turn": "It is a folded paper that smells of thyme and smoke. A cook in {near} offers silver just to read it.",
+      "ends": [
+        { "name": "Bring it to Yamina unread", "stake": "The family has its recipe back, and Yamina a friend.", "done": "Yamina reads it, laughs, and cries a little. It was the thyme." },
+        { "name": "Let the cook copy it", "stake": "He pays well. Soon every tavern smokes fish her way.", "done": "He copies it in six lines and pays before the ink is dry." }
+      ]
+    },
+    "ask-the-boats": {
+      "ask": "Ask ships what they catch, then call at {there}.",
+      "brief": "Fishers never tell Rosaria the truth, because she buys from them. They might tell you.",
+      "turn": "They told you: Rosaria pays them too little, so they sell the best fish elsewhere.",
+      "ends": [
+        { "name": "Tell Rosaria to her face", "stake": "She shouts, and then she thinks. She likes people who do that.", "done": "She shouts for some time. The next morning her prices go up." },
+        { "name": "Help them ask together", "stake": "The boats name one price from now on. Rosaria is furious.", "done": "Thirty skippers put their mark on one page. Dimos holds the lamp." }
+      ]
+    },
+    "sealed-letters": {
+      "ask": "Carry a sealed packet to {there}.",
+      "brief": "The Exchange sends its letters with captains, because pirates read the post. Vidal counts the seals.",
+      "turn": "Before you hand it over, a polite man offers silver to read it first in {near}. He can redo the wax.",
+      "ends": [
+        { "name": "Hand it over sealed", "stake": "Nobody ever knows how close it was. Vidal guesses.", "done": "The clerk counts five seals and finds five. He bows, a little." },
+        { "name": "Let him read it in {near}", "stake": "He pays well. Wax never looks quite the same twice.", "done": "He reads fast and moves his lips. The new seal is nearly perfect." }
+      ]
+    },
+    "reef-watch": {
+      "ask": "Sail close to {there} and look at the channel.",
+      "brief": "Teodora insures ships that pass there. Three have asked her for money since the autumn.",
+      "turn": "A sunken wreck lies in the channel, just under the surface. Ships will leave {near} at dawn.",
+      "ends": [
+        { "name": "Warn the ships in {near} first", "stake": "Nobody sails into it. The harbour guard owes you one.", "done": "Nine captains read your note and go back to bed." },
+        { "name": "Tell Teodora first, as agreed", "stake": "She stops the ships she insures, and trusts you for it.", "done": "She writes six letters without sitting down, then pays you to the coin." }
+      ]
+    },
+    "eyes-on-the-road": {
+      "ask": "Hail ships on the way, then report in {there}.",
+      "brief": "Aziz has six men and one good telescope. He wants to know which ships are really out there.",
+      "turn": "Your list shows which merchants sail without guns. Pirates near {near} would pay for that page.",
+      "ends": [
+        { "name": "Give the guard the whole list", "stake": "The guard rows out to meet those ships. Aziz is grateful.", "done": "Aziz reads it standing up, and sends the boat out before he has finished." },
+        { "name": "Sell that page in {near}", "stake": "Pirates learn who cannot fight back. Aziz learns who told them.", "done": "The buyer folds the page very small and wishes you calm seas." }
+      ]
+    },
+    "sunk-ship": {
+      "ask": "Go to {there} and look for a ship that is said to have sunk.",
+      "brief": "Her owner wants money from Teodora for a lost ship. A sailor swears he saw her last week, painted green.",
+      "turn": "There she is, very green, with the old name showing through. Her owner sees you looking.",
+      "ends": [
+        { "name": "Tell Teodora what you saw", "stake": "The owner gets nothing, and Teodora keeps your name in mind.", "done": "“Green,” she says. “They never pick a good green.”" },
+        { "name": "Take his silver and see nothing", "stake": "He pays you now. Teodora pays him, and wonders.", "done": "He pays, thanks you, and leaves green fingerprints on the purse." }
+      ]
+    },
+    "no-questions": {
+      "ask": "Take a small parcel to {there}. Do not ask.",
+      "brief": "It is the size of a loaf and it ticks. Marta says that is normal, and that it is not a clock.",
+      "turn": "A man in {there} is waiting for it. The harbour guard in {near} would also like to meet it.",
+      "ends": [
+        { "name": "Deliver it and say nothing", "stake": "Marta likes a captain who is not curious.", "done": "He opens it: a mechanical bird. It bows. He weeps. You ask nothing." },
+        { "name": "Hand it to the guard", "stake": "The guard pays a reward. Marta pays attention.", "done": "Three guards open it behind a wall. It is a mechanical bird. They keep it." }
+      ]
+    },
+    "lost-sword": {
+      "ask": "Get his old sword back from a baker in {there}.",
+      "brief": "Silvestro lost it to a pair of sevens. The baker cuts dough with it and has agreed to talk.",
+      "turn": "The baker lets it go for a song, which you had to sing. A collector in {near} knows what it is worth.",
+      "ends": [
+        { "name": "Bring it to Silvestro", "stake": "An old pirate gets his youth back, and tells everybody.", "done": "He swings it once, breaks a lamp, and is entirely happy." },
+        { "name": "Sell it to the collector", "stake": "It hangs in a glass case. Silvestro hears of the case.", "done": "The collector pays at once and asks about the flour." }
+      ]
+    },
+    "count-the-guns": {
+      "ask": "Sail past {there} slowly and count the lamps.",
+      "brief": "Nuri likes to know where people are awake. He says it is so as not to disturb them.",
+      "turn": "You counted. You also understood what he plans to land there on the next dark night.",
+      "ends": [
+        { "name": "Tell Nuri the number", "stake": "His boats slip in unseen, and he owes you a favour.", "done": "Nuri says the number back to himself like a prayer, and blows out the light." },
+        { "name": "Tell the garrison in {near}", "stake": "They light twice as many lamps. Nuri notices.", "done": "That night the whole shore is lit like a wedding." }
+      ]
+    },
+    "look-at-me": {
+      "ask": "Sell {good} in {there}, slowly and loudly.",
+      "brief": "While the whole market watches you, nobody will watch Marta’s boat. What you earn on the cargo is yours.",
+      "turn": "It worked. Now the harbour master is asking the crowd about a boat, and looking at you.",
+      "ends": [
+        { "name": "Buy him a drink and talk", "stake": "He forgets the boat. Marta hears how well you talk.", "done": "After the third glass he shows you pictures of his mule." },
+        { "name": "Tell the Exchange in {near}", "stake": "They catch the next boat. Marta loses one, and a friend.", "done": "Vidal’s cousin writes it all down and asks how to spell “loudly”." }
+      ]
+    },
+    "old-shipmates": {
+      "ask": "Ask ships for his old crew, then look in {there}.",
+      "brief": "Silvestro wants one last supper with them. He says supper. Some of them owe him money.",
+      "turn": "You found four of them in {there}, old and honest now. They beg you to say you did not.",
+      "ends": [
+        { "name": "Give Silvestro the names", "stake": "He sends invitations. They will not enjoy them.", "done": "He reads the names with great tenderness and sharpens a pencil." },
+        { "name": "Say you found nobody", "stake": "Four old men sleep well. Silvestro does not believe you.", "done": "They pay you from one hat. The hat is also a gift." }
+      ]
+    }
+  }
+}

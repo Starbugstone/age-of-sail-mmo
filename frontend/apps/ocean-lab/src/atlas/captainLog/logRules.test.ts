@@ -47,8 +47,8 @@ describe('the goals', () => {
       expect(g.id.length, g.id).toBeLessThanOrEqual(40);
       expect(g.title.length, g.id).toBeLessThanOrEqual(36);
       expect(g.task.length, g.id).toBeLessThanOrEqual(60);
-      expect(g.story.length, g.id).toBeLessThanOrEqual(130);
     }
+    for (const g of data.goals) expect(g.story.length, g.id).toBeLessThanOrEqual(130);
   });
 
   it('can all be reached in the world as it is', () => {

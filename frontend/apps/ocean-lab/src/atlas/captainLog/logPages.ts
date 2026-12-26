@@ -9,7 +9,7 @@ import { has, isGreatPort, speciesIds, type EntryKind, type LogEntry, type LogSt
 import { sketchOf } from './sketchOf';
 import { speciesNames } from './species';
 
-export type LogPage = 'Goals' | 'Stories' | 'Discoveries' | 'Honours' | 'Wardroom' | 'Ship';
+export type LogPage = 'Goals' | 'Commissions' | 'Stories' | 'Discoveries' | 'Honours' | 'Wardroom' | 'Ship';
 
 /** One page of the discoveries: a sight, drawn, and when it was logged. */
 export interface Sight {

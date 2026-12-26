@@ -10,7 +10,6 @@ import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import {
   knotsToMs,
-  angleDelta,
   msToKnots,
   STOWED_SWEEPS,
   sweepsOrdered,
@@ -72,11 +71,11 @@ import { WorldWaypoint, type WorldWaypointInfo } from '../worldWaypoint';
 import limits from '@shared/data/sailing/navigation.json';
 import movement from '@shared/data/sailing/movement.json';
 import type { VoyageRoute } from '../route';
-import { activeLeg, nextLeg, plotCourse, remainingStops, sameStops } from './course';
+import { activeLeg, editedPicks, nextLeg, plotCourse, remainingStops, sameStops } from './course';
 import { loadCoast, bounds, inChart, spawn, ports, distance, nearestPort } from './geography';
 import { RemoteFleet, type RemoteSample } from '../multiplayer/remoteFleet';
 import { MerchantPilots, alongside, fendOff, soloContact, spaceFleet } from './shipContacts';
-import { escapeCourse } from './recovery';
+import { clearingOrder, escapeCourse, handOrder, roomToSail } from './recovery';
 import { nearbyContacts, soloTraffic, validMerchant, trafficSample, escortMark, type Contact } from './traffic';
 import { Navigator } from './navigator';
 import { clearDeparture, editCourse } from './navigation';
@@ -125,6 +124,7 @@ import {
 import { readSoloCompany } from './company/soloCompany';
 import { createSeaFinds } from './seaFinds';
 import { createSeaSound } from './seaSound';
+import { forgetCourse } from './courseMemory';
 import { landFish, mass, savedCargoKg, cargoCapacityKg } from './markets';
 import { gunPairs, armamentKg } from './armament';
 import { fittedBrig, savedRefits, type Refit } from './shipyard';
@@ -146,7 +146,7 @@ import type { Practice } from './gunnery/practice';
 
 export interface Reading extends Passage {
   /** Cargo aboard, beside guns and the officers' gear. */
-  laden: boolean;
+  laden: boolean | undefined;
   condition?: HullCondition;
   /** Observed sky over the ship; absent while the sky follows the sea state. */
   sky?: SkyObservation;
@@ -214,6 +214,8 @@ interface Callbacks {
   crisis?(): string | undefined;
   /** The town in trouble, as the coast draws it. */
   trouble?(): Trouble | undefined;
+  /** Whether there is any cargo in the captain's hold, once that is known. */
+  laden?(): boolean | undefined;
   /** Without it a solo voyage meets no Kraken. */
   kraken?(report: KrakenReport | undefined, at: number, plan: MovementPlan): void;
   krakenPlan?(plan: MovementPlan): void;
@@ -292,6 +294,7 @@ function startPosition(online: boolean, world: WorldQuery, store: SoloStore) {
   if (port) {
     url.searchParams.delete('port');
     history.replaceState(null, '', url);
+    forgetCourse(store);
     return { pos: port.town.approach, headingRad: port.headingRad };
   }
   try {
@@ -460,12 +463,13 @@ export async function sail(
     soloHunts && encounter
       ? soloKraken({
           store,
-          refits: () => refits,
+          refitted: refit,
           motion: () => sim.authoritative(),
           report: (report, at, plan) => ui.kraken?.(report, at, plan),
           stage: (report, at) => encounter.sync(report, at),
           cargo: () => cargo(savedCargoKg(store)),
           place: savePlace,
+          say: notify,
         })
       : undefined;
   let grippedUntil = 0;
@@ -637,6 +641,10 @@ export async function sail(
     following: number | null = null,
     nextEscort = 0;
   let recovery: { heading: number; until: number; start: Vec2; metres: number } | undefined;
+  /** Where the captain's own hand ended a row clear: until she has room, the pilot may not call the leg blocked. */
+  let unclear: Vec2 | undefined;
+  /** Where the crew last rowed her clear for the pilot. If that did not help, the course is blocked. */
+  let castOff: Vec2 | undefined;
   let paused = false;
   let picks: readonly Vec2[] = [];
   let route: VoyageRoute | null = null,
@@ -647,6 +655,8 @@ export async function sail(
     /** Out of touch after joining: orders wait in the session until the server answers. */
     reconnecting = false,
     joined = !online,
+    /** The session had ended before the first join. */
+    barred = false,
     source = 'fallback',
     stale = false,
     forceSnap = false,
@@ -678,6 +688,7 @@ export async function sail(
   /** Forget the local course only; a server voyage keeps sailing. */
   function clearCourse() {
     paused = false;
+    unclear = undefined;
     route = null;
     course = null;
     message = '';
@@ -710,6 +721,12 @@ export async function sail(
       notify('Weigh anchor before rowing clear.');
       return;
     }
+    // With a course under the captain's own trim, the pilot takes her out and sails on.
+    if (!online && route && !paused && following === null) {
+      castOff = undefined;
+      automatic();
+      return;
+    }
     const exit = escapeCourse(world, state.pos, state.headingRad);
     cancel();
     helm.sails = 'furled';
@@ -721,6 +738,16 @@ export async function sail(
     recovery = { ...exit, start: { ...state.pos }, until: timeSec + 60 };
     course = exit.heading;
     notify('Turning away from shore…');
+  }
+  /** Too close to a quay for the pilot to turn her: she is rowed clear first and keeps her course. */
+  function rowClearFirst({ pos, headingRad }: { pos: Vec2; headingRad: number }) {
+    if (following !== null || world.signedDistance(pos.x, pos.z) <= -movement.channelShoreM) return false;
+    if (castOff && distance(castOff, pos) < 500) return false;
+    const exit = escapeCourse(world, pos, headingRad);
+    if (!exit) return false;
+    castOff = { ...pos };
+    recovery = { ...exit, start: castOff, until: timeSec + 90 };
+    return true;
   }
   function escort(id: number) {
     if (duel?.active()) return notify('Keep the helm during the fight.');
@@ -768,6 +795,9 @@ export async function sail(
       return;
     }
     paused = true;
+    // As after a sail or oar order: on resuming, the crew may row her clear again from here.
+    if (recovery) castOff = undefined;
+    recovery = undefined;
     course = null;
     handover();
     helm.sails = 'furled';
@@ -778,16 +808,28 @@ export async function sail(
   }
   function automatic() {
     if (!route || paused) return;
+    unclear = undefined;
     planner = new TackPlanner(bestUpwindAngle(hull));
     notify('');
     sendVoyage(remainingStops(route));
   }
   function manual() {
-    if (recovery) cancel();
+    const order = handOrder(sim.authoritative(), !!recovery, !!route);
+    if (order.endsCourse) cancel();
+    else if (recovery) {
+      unclear = recovery.start;
+      recovery = undefined;
+      // The crew may row her clear again from here, once the pilot has the trim back.
+      castOff = undefined;
+      course = null;
+      message = '';
+      sim.setRowing(false);
+    }
     if (route) {
       planner.propulsion = 'manual';
       handover();
     }
+    return order;
   }
   function sails(value: SailPlan) {
     if (practice && (!fight || fight.battle.outcome)) return;
@@ -801,8 +843,7 @@ export async function sail(
   function row() {
     if (practice && (!fight || fight.battle.outcome)) return;
     if (anchored()) return notify('Weigh anchor to row.');
-    manual();
-    sim.setRowing(!sweepsOrdered(sim.authoritative().rowing));
+    sim.setRowing(manual().row);
     session?.steer();
     answer();
   }
@@ -829,10 +870,12 @@ export async function sail(
     readyAt: number | null = null;
   const weighing = () => sim.authoritative().anchor?.phase === 'weighing';
   const anchored = () => (online ? held : !!sim.authoritative().anchor);
+  /** Under way without a course of her own. The pilot's row clear has one, and the anchor only pauses it. */
+  const offCourse = () => following !== null || (!!recovery && !route);
   function setHeld(down: boolean) {
     held = down;
     if (down) {
-      if (following !== null || recovery) cancel();
+      if (offCourse()) cancel();
       if (route && !paused) pause();
       helm.sails = 'furled';
       sim.setRowing(false);
@@ -855,7 +898,7 @@ export async function sail(
     if (!live || busy || weighing()) return;
     const state = sim.authoritative(),
       down = !anchored();
-    if (down && (following !== null || recovery)) cancel();
+    if (down && offCourse()) cancel();
     // At a breach the helm offers Heave to in this slot. Let the hull lose
     // speed under its own momentum without attempting to anchor in the hunt.
     if (down && (inBattle() || msToKnots(state.speedMs) >= 1)) {
@@ -880,7 +923,7 @@ export async function sail(
         if (result.refusedDepthM !== undefined)
           return notify('Too deep. Anchor near shore or on a charted shallow bank (≤ 40 m).');
         if (down) {
-          if (following !== null || recovery) cancel();
+          if (offCourse()) cancel();
           if (route && !paused) pause();
           helm.sails = 'furled';
           const g = groundAt(sim.authoritative().pos, utcNow());
@@ -1115,6 +1158,7 @@ export async function sail(
   }
   function follow(stops: Vec2[], preserve = true) {
     if (following !== null || recovery) cancel();
+    castOff = unclear = undefined;
     if (!preserve) paused = false;
     planner = new TackPlanner(bestUpwindAngle(hull), false, preserve && route ? planner.propulsion : 'auto');
     route = plotCourse(sim.authoritative().pos, stops);
@@ -1168,9 +1212,7 @@ export async function sail(
     }
     const result = editCourse(world, sim.authoritative().pos, stops, index, p);
     if ('error' in result) return notify(result.error);
-    // A mark the captain moves becomes a stop of theirs. A removed one is gone.
-    const placed = p && result.stops.find((stop) => distance(stop, p) < 1);
-    picks = [...picks.filter((q) => distance(q, original) >= 1), ...(placed ? [placed] : [])];
+    picks = editedPicks(stops, result.stops, index, !!p, picks);
     follow(result.stops);
   }
   const release = bindWaterInput(
@@ -1235,6 +1277,9 @@ export async function sail(
             state === 'catching_up' ? 'catching_up' : !joined && state === 'reconnecting' ? 'retrying' : null,
           );
           if (!joined && state === 'signed_out') ui.fail('Sign in to sail the shared Mediterranean.');
+          // Signed in again before the first join: the voyage starts after all.
+          else if (barred) ui.fail('');
+          barred = !joined && state === 'signed_out';
           if (!joined && state === 'stopped') ui.fail('Unable to join the shared sea. Reload to reconnect.');
         },
         onGuestVoyageEnded: (end) => ui.fail(`Guest voyage ended. ${end.message}`),
@@ -1299,10 +1344,42 @@ export async function sail(
           joined = true;
           forceSnap = true;
         },
-        onVoyage(report, from) {
+        onVoyage(reported, from, ordered) {
+          // An order given by hand without a course left nothing to take up again.
+          const report = ordered && !route ? null : reported;
           if (route && (paused || planner.propulsion === 'manual') && from !== 'join') return;
           if (from === 'join') away = multiplayer.awayNote(report);
           const ahead = report ? report.waypoints.slice(report.currentIndex) : [];
+          /** The order that waits has the captain's sails already (`onJoin`). */
+          const furl = () => {
+            if (ordered) return;
+            helm.sails = 'furled';
+            sim.setRowing(false);
+          };
+          const saving = voyage?.status === 'saving';
+          // The captain stopped her, and that order goes out now.
+          const stopping = from === 'join' && report?.status === 'sailing' && session?.voyageActive === false;
+          const kept =
+            from === 'join'
+              ? multiplayer.keptCourse(remainingStops(route), report, {
+                  known: voyage?.status === 'sailing',
+                  inHand: ordered || stopping,
+                })
+              : [];
+          if (stopping || (kept.length && report?.status !== 'sailing')) {
+            // Paused or under the captain's hand, as before. Resume must not go back to marks she has passed.
+            if (kept.length) route = plotCourse(sim.authoritative().pos, kept);
+            if (saving) {
+              paused = true;
+              course = null;
+              notify('Course paused. ' + multiplayer.courseLost);
+            }
+            if (saving || stopping) furl();
+            voyage = null;
+            republish();
+            return;
+          }
+          if (kept.length) message = multiplayer.courseLost;
           if (report?.status === 'sailing' && ahead.length) {
             // Several marks may have passed while rendering was suspended.
             if (!sameStops(remainingStops(route), ahead)) {
@@ -1315,13 +1392,11 @@ export async function sail(
             clearCourse();
             route = plotCourse(sim.authoritative().pos, ahead);
             paused = true;
-            helm.sails = 'furled';
-            sim.setRowing(false);
+            furl();
             notify('Voyage stopped short. Check the course before resuming.');
           } else if (report?.status === 'arrived' || report?.status === 'stopped') {
             clearCourse();
-            helm.sails = 'furled';
-            sim.setRowing(false);
+            furl();
             notify(report.status === 'arrived' ? 'At destination' : 'Voyage stopped short. Plot a new waypoint.');
           }
           voyage =
@@ -1337,7 +1412,8 @@ export async function sail(
         onError(error) {
           if (error.request !== 'voyage' || voyage?.status !== 'saving') return;
           if (error.status < 400 || error.status >= 500 || error.status === 429 || error.status === 408) return;
-          if (error.code === 'lease_expired' || error.code === 'not_joined') return;
+          // The command waits for the ship's new lease, or for the captain to sign in again.
+          if (error.status === 401 || error.code === 'lease_expired' || error.code === 'not_joined') return;
           // A refused replacement leaves the old voyage sailing. Give the local pilot control.
           handover();
           message = multiplayer.voyageRefusal(error);
@@ -1418,7 +1494,14 @@ export async function sail(
     }
   }
   window.addEventListener('pagehide', save, { signal: listeners.signal });
-  document.addEventListener('visibilitychange', () => audio.rest(document.hidden), { signal: listeners.signal });
+  document.addEventListener(
+    'visibilitychange',
+    () => {
+      audio.rest(document.hidden);
+      if (!document.hidden) solo?.shown(utcNow());
+    },
+    { signal: listeners.signal },
+  );
   window.addEventListener(
     'resize',
     () => {
@@ -1493,22 +1576,23 @@ export async function sail(
       sim.advanceTicks(dtSec, (before) => {
         let input = helm.rudder(),
           rowing: boolean | undefined;
-        const auto = !online && route && !paused && planner.propulsion !== 'manual';
+        const auto = !online && !recovery && route && !paused && planner.propulsion !== 'manual';
         let blocked = false;
         if (recovery) {
-          const delta = angleDelta(before.headingRad, recovery.heading);
-          input = Math.max(-1, Math.min(1, delta * 4));
-          rowing = Math.abs(delta) < 0.24;
+          ({ rudder: input, rowing } = clearingOrder(before, recovery.heading));
           const clear = distance(recovery.start, before.pos) + stoppingDistanceM(before, cond, 0.05) >= recovery.metres;
           message = rowing ? 'Rowing clear of shore…' : 'Turning away from shore…';
-          if (clear || timeSec > recovery.until) {
+          if (clear || (route && roomToSail(world, recovery.start, before.pos)) || timeSec > recovery.until) {
             recovery = undefined;
             course = null;
             input = 0;
             rowing = false;
-            message = clear
-              ? 'Clear of shore. Set sail or plot a course.'
-              : 'Still near shore. Try rowing clear again.';
+            if (route) planner = new TackPlanner(bestUpwindAngle(hull));
+            message = route
+              ? ''
+              : clear
+                ? 'Clear of shore. Set sail or plot a course.'
+                : 'Still near shore. Try rowing clear again.';
           }
         } else if (voyageOrder) {
           course = before.headingRad;
@@ -1518,6 +1602,8 @@ export async function sail(
         } else if (route && !paused) {
           const leg = activeLeg(route);
           const cmd = planner.sailLeg({ ...before, sails: helm.sails }, leg.stop, cond, timeSec, leg.final);
+          if (unclear && roomToSail(world, unclear, before.pos)) unclear = undefined;
+          const unreachable = cmd.unreachable && !unclear;
           // Only a voyage report can advance or finish a server-controlled course.
           if (!session?.voyageActive && cmd.arrived && !leg.final) {
             // As in the island lab: a fresh tack plan for each leg, keeping the sail plan.
@@ -1527,9 +1613,12 @@ export async function sail(
             rowing = cmd.rowing;
             course = cmd.courseRad;
             helm.sails = cmd.sails;
-          } else if (!session?.voyageActive && (cmd.unreachable || cmd.arrived)) {
-            blocked = cmd.unreachable;
-            if (cmd.unreachable) following = null;
+          } else if (auto && unreachable && rowClearFirst(before)) {
+            helm.sails = 'furled';
+            rowing = false;
+          } else if (!session?.voyageActive && (unreachable || cmd.arrived)) {
+            blocked = unreachable;
+            if (unreachable) following = null;
             clearCourse();
             message = cmd.arrived ? 'At destination' : 'Course blocked. Plot a closer waypoint.';
             helm.sails = 'furled';
@@ -1562,7 +1651,11 @@ export async function sail(
         secondsAgo -= FIXED_STEP_SEC;
         // Match a server voyage's emergency stop. A blocked pilot must not
         // hand an uncrewed ship back to inertia and drift into a shoal.
-        if (auto && (blocked || next.grounded || next.scraping)) {
+        if (auto && !recovery && (next.grounded || next.scraping) && !blocked && rowClearFirst(before)) {
+          helm.sails = 'furled';
+          return { ...before, speedMs: 0, yawRateRadS: 0, sails: 'furled', rowing: STOWED_SWEEPS };
+        }
+        if (auto && !recovery && (blocked || next.grounded || next.scraping)) {
           following = null;
           clearCourse();
           helm.sails = 'furled';
@@ -1834,6 +1927,8 @@ export async function sail(
           recovering: !!recovery,
           canRecover:
             !recovery &&
+            // The pilot rows her clear by himself.
+            !(!online && route && !paused && planner.propulsion !== 'manual') &&
             !anchored() &&
             m.speedMs < 0.8 &&
             world.signedDistance(m.pos.x, m.pos.z) > -movement.channelShoreM,
@@ -1841,9 +1936,7 @@ export async function sail(
           seaState,
           sky: environment.environment.sky,
           loadFraction,
-          laden:
-            loadFraction * cargoCapacityKg - armamentKg(refits) - Math.max(0, spaceKg(company)) >
-            cargoCapacityKg / 1000,
+          laden: ui.laden?.(),
           refits,
           hands,
           condition,
@@ -1865,7 +1958,11 @@ export async function sail(
           target: target(),
           legs: remainingStops(route),
           picks,
-          message: timeSec < contactUntil ? 'Hull contact. Turn clear.' : message || (m.grounded ? 'Aground' : ''),
+          // Laden at her berth she touches the bank below the quay. That matters once the captain is at the helm.
+          message:
+            timeSec < contactUntil
+              ? 'Hull contact. Turn clear.'
+              : message || (m.grounded && ui.atHelm() ? 'Aground' : ''),
           ready: ready && terrainReady,
           nearby,
           range: distance(m.pos, nearby),

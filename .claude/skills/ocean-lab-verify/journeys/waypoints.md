@@ -42,7 +42,7 @@ should stay within 2° of its previous direction.
 | 1 | Open paused; sample minimap centre pixels | player colour `#173E59` present |
 | 2 | Real click on the minimap 26% of canvas width west, 15% of canvas height north of centre | waypoint = ship plus the click offset converted at 3200 m across the minimap |
 | 3 | Press `M` | dialog "Nautical chart"; player colour and Sorella Grigia land fill at their chart positions at device pixel ratio 2 |
-| 4 | Real click on the chart at an open-water point 1000 m off the bow (found with `elevationAt`) | waypoint within 2 chart pixels; screenshot `chart-waypoint.png` |
+| 4 | Real click on the chart at an open-water point 1000 m away, 50 to 130° off the bow (`openWaterTarget`, found with `elevationAt`) | waypoint within 2 chart pixels; screenshot `chart-waypoint.png` |
 | 5 | `M` closes; full sail, `step(45)` | autopilot active, distance down by more than 150 m |
 | 6 | Click projected water east of the ship, then the ship and the island with water behind it; Shift-click water, then a plain click | open water picks within 15 m; the ship and island show "Choose open water clear of land and ships." and preserve the waypoint; the notice clears after six seconds; Shift-click appends a route stop and a plain click replaces the route |
 
@@ -106,7 +106,7 @@ Merged 2026-12-09 (79393d5). Run `$S/run.sh journeys journeys-pinch` (seven chec
 
 | Test | Expected |
 | --- | --- |
-| `sea: pinch out and in…` | pinching out halves `camera().radiusM` and pinching in restores it; `zoom` and `orbitDeg` unchanged, `visualViewport.scale` unchanged (no page zoom), no waypoint picked; a one-finger drag still orbits and keeps the waypoint |
+| `sea: pinch out and in…` | a pinch does nothing until the fingers move apart; pinching out halves `camera().radiusM` and pinching in restores it; `orbitDeg` and `visualViewport.scale` unchanged (no page zoom), no waypoint picked; a one-finger drag still orbits and keeps the waypoint |
 | `chart: pinch scales and pans…`, `minimap: …` | the map scales by the pinch factor about the moving midpoint and pans with it; no waypoint picked |
 | `chart: desktop ctrl+wheel zooms about the cursor` | the world point under the cursor stays put while the chart scales |
 
