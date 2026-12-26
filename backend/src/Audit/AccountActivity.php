@@ -40,6 +40,7 @@ final class AccountActivity
         AuditType::ADMIN_FORCE_LOGOUT => 'All sessions ended by an administrator',
         AuditType::ADMIN_VERIFY_EMAIL => 'Email address confirmed by an administrator',
         AuditType::ADMIN_SEND_RESET => 'Password reset email sent by an administrator',
+        AuditType::ADMIN_RESET_PROGRESS => 'Game progress reset by an administrator',
         AuditType::ADMIN_GRANT => 'Administrator role granted',
         AuditType::ADMIN_REVOKE => 'Administrator role removed',
     ];

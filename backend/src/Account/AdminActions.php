@@ -10,6 +10,8 @@ use App\Entity\User;
 use App\Presence\PresenceStore;
 use App\Repository\UserRepository;
 use App\Settings\GameSettings;
+use Doctrine\DBAL\Exception\RetryableException;
+use Doctrine\DBAL\LockMode;
 use Doctrine\ORM\EntityManagerInterface;
 use Psr\Clock\ClockInterface;
 
@@ -20,12 +22,15 @@ use Psr\Clock\ClockInterface;
  */
 final class AdminActions
 {
+    private const RESET_ATTEMPTS = 2;
+
     public function __construct(
         private readonly EntityManagerInterface $em,
         private readonly UserRepository $users,
         private readonly AuditLog $audit,
         private readonly PresenceStore $presence,
         private readonly AccountService $accounts,
+        private readonly ProgressReset $progress,
         private readonly ClockInterface $clock,
     ) {
     }
@@ -103,6 +108,41 @@ final class AdminActions
     public function sendPasswordReset(User $admin, User $user): void
     {
         $this->accounts->requestPasswordReset($user->getEmail(), $admin);
+    }
+
+    /**
+     * Deletes the account's captains and everything else it did in the game, and ends its sessions
+     * (docs/captains.md#starting-over). The account itself stays: sign-in, name, role, captain
+     * limit, sound and privacy settings. An administrator may reset their own account, and stays
+     * signed in where they do it. The confirmation must repeat the email address.
+     *
+     * Locks user_account first, as an account deletion does. A deadlock or a captain busy for 2 s
+     * rolls everything back, and it runs once more.
+     */
+    public function resetProgress(User $admin, User $user, string $confirmEmail): void
+    {
+        if (EmailAddress::normalize($confirmEmail) !== $user->getEmail()) {
+            throw new AccountException('confirmation_mismatch', 'Type the account email address to confirm the reset.');
+        }
+        $db = $this->em->getConnection();
+        $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
+        for ($attempt = 1;; ++$attempt) {
+            try {
+                $db->transactional(function () use ($admin, $user): void {
+                    $this->em->refresh($user, LockMode::PESSIMISTIC_WRITE);
+                    $captains = $this->progress->erase((int) $user->getId());
+                    $user->startOver();
+                    $this->audit->record(AuditType::ADMIN_RESET_PROGRESS, $admin, $user, ['captains' => \count($captains), 'names' => implode(', ', $captains)]);
+                    $this->em->flush();
+                });
+
+                return;
+            } catch (RetryableException) {
+                if ($attempt >= self::RESET_ATTEMPTS) {
+                    throw new AccountException('busy', 'This player\'s ship was busy, so nothing was reset. Try again.');
+                }
+            }
+        }
     }
 
     /** The confirmation must repeat the account's email address. */

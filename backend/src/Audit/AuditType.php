@@ -35,6 +35,8 @@ final class AuditType
     public const ADMIN_VERIFY_EMAIL = 'admin.verify_email';
     public const ADMIN_SEND_RESET = 'admin.send_password_reset';
     public const ADMIN_DELETE = 'admin.delete_account';
+    /** An administrator deleted an account's game progress. Context: how many captains, and their names. */
+    public const ADMIN_RESET_PROGRESS = 'admin.reset_progress';
     /** A guest ship removed from the shared sea (App\Admin\GuestShipRemoval). */
     public const ADMIN_REMOVE_GUEST_SHIP = 'admin.remove_guest_ship';
     public const ADMIN_FLEET = 'admin.fleet';

@@ -84,7 +84,7 @@ The crisis row comes right after `port_stock` in the [lock order](../backend/REA
 - **Two first requests of a new crisis** both insert. The first goal stands.
 - **A lost answer** leaves the page with an older state. It names that state on its next question and gets the new one.
 - **A captain who was offline** finds the present stage. Nothing was lost by being away.
-- **A deleted account** takes its part along. The shared count stays, so an outcome never turns back. A fleet's first counted sale checks the account through its foreign key. If the account is being deleted at that moment, the database ends one of the two transactions and nothing of it remains.
+- **A deleted account**, or one whose [progress is reset](captains.md#starting-over), takes its part along. The shared count stays, so an outcome never turns back. A fleet's first counted sale checks the account through its foreign key. If the account is being deleted at that moment, the database ends one of the two transactions and nothing of it remains.
 - **Deploying:** run the migration first, then the code. The previous release runs on the new schema. It sells at calm prices, counts nothing, and its audit does not know the new check.
 - **Rolling back:** put the code back first, then run `down()` if wanted. It drops the counts and the outcome of the present crisis. Silver, cargo, stock, receipts and pennants stay. If `up()` runs again in the same crisis, the count starts at nothing and the audit stays clean, because it leaves the sales from before aside.
 - **While two releases run side by side**, a sale through the old one is not counted.

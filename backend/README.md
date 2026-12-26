@@ -125,7 +125,7 @@ Each account has at most one captain, created by `POST /api/v1/captain` ([API](.
 - The rules version is the first 12 hex digits of SHA-256 over `"<path>\n<sha256 of the file>\n"` for each rules file in path order (`CaptainCatalog::RULES_FILES` plus `ships/*.json`). A write with a different `X-Rules-Version` header gets 409 `rules_changed`; no header passes.
 - **Quay markets** (`MarketController`, `App\Market\MarketService`, [API](../docs/api.md#markets), [rules](../docs/economy.md#server-and-recovery)) are the only trade path. `GET /api/v1/markets/{port}/leads` ranks the best buyers for each good from the cached survey (`App\Market\MarketLeads`, [trade leads](../docs/economy.md#trade-leads)). Position, lease, hull and sails come from the server's movement plan, never from the client. The island lab's economy endpoints (`EconomyController`: trades, transfers, shipyard orders, receipts) and the client-claimed `POST /api/v1/captain/berth` were removed on 2026-12-13 because they debited the same purse from the island price book on a client-trusted berth ([decision](../docs/decisions.md#2026-12-13--server-owned-captain-and-interim-berth)); `RemovedIslandRoutesTest` keeps them answering 404.
 - `CaptainCatalog` delegates commodities, the shipyard and the starting purse to `EconomyCatalogue`, so one parser reads them.
-- Account deletion cascades through every captain table, receipts and ledger included. Cheater evidence goes with it; this is accepted for alpha. Keep receipts and ledger rows otherwise; retention is decided with IP retention before launch.
+- Account deletion and a [progress reset](../docs/captains.md#starting-over) remove every captain table, receipts and ledger included. Cheater evidence goes with it; this is accepted for alpha. Keep receipts and ledger rows otherwise; retention is decided with IP retention before launch.
 
 ## Command runner
 
@@ -146,7 +146,7 @@ A deadlock or lock wait timeout (`RetryableException`) rolls back the attempt. T
 
 Every writer, present or future, takes locks in this order:
 
-0. `user_account`, only when creating a captain ([several captains](../docs/captains.md#locks)). Every other transaction reads it without a lock. Next come `fleet_standing` for signals, tolls and story choices that can move it, and `fleet_bank` for bank operations.
+0. `user_account`, only when creating a captain ([several captains](../docs/captains.md#locks)) or [resetting an account's progress](../docs/captains.md#starting-over). Every other transaction reads it without a lock. Next come `fleet_standing` for signals, tolls and story choices that can move it, and `fleet_bank` for bank operations.
 1. `captain` rows, by `captain.id` ascending when there are several.
 2. The captain's `movement_actor` row. Market orders, transfers, fishing, refits, repairs and bank transactions lock `movement_voyage` next. Tolls and [faction signals](../docs/piracy.md#shared-sea-settlement) lock the voyage and check any current duel. Tolls lock the patrol row before checking a new demand's assignment. Signals and [NPC fights](../docs/npc-combat.md#transactions-and-recovery) verify the target's latest `merchant_assignment` revision and any escort revision under lock, in ascending crew ID order.
 3. `captain_ship_item`.
@@ -159,7 +159,7 @@ Every writer, present or future, takes locks in this order:
    Orders about [commissions](../docs/commissions.md#storage-and-locks) lock the log row of step 8 before the inserts of step 6. That is safe for the same reason. Two transactions lock more rows after a log. A sale to a town in crisis locks `town_crisis_help`, then `captain_story` for the thanks. A friendly hail with news writes the fleet's `market_book_entry` of that port. It holds its own ship before the log, and a docking, which writes the entry before its log, holds its own ship too. So neither waits for a log that the other holds.
 8. The captain's [`captain_log`](../docs/captains-log.md#storage-and-locks) row, last but for the thanks of step 7.
 
-`user_account` is read without a lock inside the transaction, because an account deletion locks `user_account` before it cascades to `captain`. The one exception is a fleet's first sale to a town in crisis: its new `town_crisis_help` row checks the account through a foreign key. If that account is being deleted at the same moment, the database ends one of the two, and the sale's own retry then finds no captain.
+`user_account` is read without a lock inside the transaction, because an account deletion or a progress reset locks `user_account` before `captain`. The one exception is a fleet's first sale to a town in crisis: its new `town_crisis_help` row checks the account through a foreign key. If that account is being deleted or reset at the same moment, the database ends one of the two, and the retry of a sale then finds no captain.
 
 ### Hull settlement
 
@@ -214,7 +214,7 @@ The overview counts accounts, sign-ins and live players with indexed range queri
 
 ## Administrator actions
 
-Suspend (with a reason), lift a suspension, grant or remove the administrator role, end all sessions, mark an email confirmed, email a reset link and delete an account (type its address to confirm). Each change and its audit row commit in one flush. An administrator cannot suspend, demote or delete their own account, and `app:user:set-admin --revoke` refuses to remove the last administrator.
+Suspend (with a reason), lift a suspension, grant or remove the administrator role, end all sessions, mark an email confirmed, email a reset link, [reset the game progress](../docs/captains.md#starting-over) and delete an account (type its address to confirm either). Each change and its audit row commit in one flush. An administrator cannot suspend, demote or delete their own account, but may reset its progress, and `app:user:set-admin --revoke` refuses to remove the last administrator.
 
 ### Game settings
 
@@ -235,7 +235,7 @@ Suspend (with a reason), lift a suspension, grant or remove the administrator ro
 
 ## Lock order
 
-Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `user_account` (only to create a captain: a first one, or one more under the account's [captain limit](../docs/captains.md#locks); an account deletion locks it first too), `fleet_standing` (signals and tolls), `fleet_bank` (transfers and paid commissions), `captain` (the lock root of a captain's mutations; an account may have several and requests act on its active one), `movement_actor`, `movement_voyage`, `pirate_toll` (tolls), `merchant_assignment` (signals and new tolls), `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement actor, voyage, items, cargo and stock in commodity order ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). A [chart pin](../docs/chart-pins.md#storage-and-concurrency) write locks the captain row and nothing else. Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
+Every transaction that locks more than one row takes them in this order, so two requests never wait on each other in a cycle: `user_account` (only to create a captain: a first one, or one more under the account's [captain limit](../docs/captains.md#locks); an account deletion and a [progress reset](../docs/captains.md#starting-over) lock it first too), `fleet_standing` (signals and tolls), `fleet_bank` (transfers and paid commissions), `captain` (the lock root of a captain's mutations; an account may have several and requests act on its active one), `movement_actor`, `movement_voyage`, `pirate_toll` (tolls), `merchant_assignment` (signals and new tolls), `captain_berth_claim`, `captain_ship_item`, `captain_cargo`, then one `port_stock` row. A request takes only the rows it needs, always in this order. Market orders lock the captain, movement actor, voyage, items, cargo and stock in commodity order ([economy](../docs/economy.md)). Voyage commands lock the captain, movement and voyage; join, intent, sync and leave lock movement then voyage ([offline voyages](../docs/movement-sync.md#voyage-locks)). A [chart pin](../docs/chart-pins.md#storage-and-concurrency) write locks the captain row and nothing else. Reads for rosters and boards take no locks. Market orders and movement requests retry a deadlock at most three times; market orders also wait at most 2 s for a lock.
 
 ## Migrations and rollback
 

@@ -29,7 +29,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 final class UserController extends AbstractController
 {
     private const PAGE = 50;
-    private const ACTIONS = ['suspend', 'unsuspend', 'grant-admin', 'revoke-admin', 'force-logout', 'verify-email', 'send-reset', 'captain-limit', 'delete'];
+    private const ACTIONS = ['suspend', 'unsuspend', 'grant-admin', 'revoke-admin', 'force-logout', 'verify-email', 'send-reset', 'captain-limit', 'reset-progress', 'delete'];
 
     #[Route('', name: 'admin_users', methods: ['GET'])]
     public function index(Request $request, UserRepository $users): Response
@@ -93,6 +93,7 @@ final class UserController extends AbstractController
                 'verify-email' => $actions->markEmailVerified($admin, $user),
                 'send-reset' => $actions->sendPasswordReset($admin, $user),
                 'captain-limit' => $actions->setCaptainLimit($admin, $user, self::limit($payload->getString('captain_limit'))),
+                'reset-progress' => $actions->resetProgress($admin, $user, $payload->getString('confirm_email')),
                 'delete' => $actions->delete($admin, $user, $payload->getString('confirm_email')),
             };
         } catch (AccountException $e) {
@@ -112,6 +113,7 @@ final class UserController extends AbstractController
             'revoke-admin' => 'Administrator role removed.',
             'force-logout' => 'All sessions of this account were ended.',
             'verify-email' => 'Email marked as confirmed.',
+            'reset-progress' => 'Game progress reset. The next voyage of this account starts with a new captain.',
             'captain-limit' => null === $user->getCaptainLimit() ? 'This player now follows the global captain limit.' : \sprintf('This player may now have %d captain%s.', $user->getCaptainLimit(), 1 === $user->getCaptainLimit() ? '' : 's'),
             default => 'Password reset email sent.',
         });
