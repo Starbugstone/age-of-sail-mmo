@@ -78,6 +78,24 @@ The limit is the account's own limit when an administrator set one, otherwise th
 
 Lowering a limit keeps existing captains; the account just cannot commission more. Commissioning locks the account row (`SELECT … FOR UPDATE` on `user_account`), counts its captains and inserts in one transaction, so two concurrent requests cannot pass the limit.
 
+## Starting over
+
+An administrator can reset a player's progress: the player's page in `/admin/users` → **Reset game progress**, confirmed by typing the account's email address. The player then starts like a new one. An administrator may reset their own account too.
+
+| Deleted | Kept |
+| --- | --- |
+| Every captain, the first one included, with ship, voyage, fights, purse, hold, entrepôt, officers, chart pins, log, stories, receipts and ledger | Email, password, display name, administrator role, suspension |
+| The fleet's bank, standing, market book, market note offers, outpost sightings and part in a town crisis | The account's captain limit, sound settings and the choice to hide its name in market moves |
+| The captains' lines in the market moves feed | The audit log |
+
+Their names are free again at once. What the player did to the shared world stays: port stock, price history and the shared count of a [town crisis](town-crises.md#storage-and-locks). The reset cannot be undone except from a database backup.
+
+The account's sessions end, so an open game tab stops at its next request. An administrator who resets their own account stays signed in where they do it. At the next start of the game the player commissions a first captain, free of charge and with the usual starting purse. A tab left open keeps naming a captain that is gone and gets `409 captain_unknown` until it is reloaded.
+
+`App\Account\AdminActions::resetProgress()` does all of it in one transaction: it locks `user_account`, then [`ProgressReset`](../backend/src/Account/ProgressReset.php) deletes in the global lock order. An order already running finishes first and is deleted with the rest. A deadlock, or a captain busy for more than 2 seconds, rolls everything back and the reset runs once more. If that fails too, the page says that nothing was reset. The audit row `admin.reset_progress` commits with it and holds the number and names of the captains. The player sees "Game progress reset by an administrator" under recent activity.
+
+A new table that points at an account must be listed in `ProgressReset::PROGRESS` or `KEPT`. `ProgressResetTest` compares both with the schema and fails otherwise. A table that points at a captain or a ship needs no entry, but must cascade, which the same test checks.
+
 ## Storage
 
 | Column | Meaning |
@@ -100,7 +118,7 @@ Rosters, the admin world view and away ships show `COALESCE(captain.name, user_a
 
 ### Locks
 
-`backend/README.md#lock-order` gains one step before the captain row: `user_account`, taken only to create a captain (`CaptainStore::seed()` for a first captain, `CaptainStore::commission()`). Account deletion takes `user_account` before it cascades to `captain`, the same order. Signals lock fleet standing before the captain. Bank transfers lock the bank before the captain. Paid commissioning locks the account before the bank. Every other transaction still reads `user_account` without a lock. Changing the default is one `UPDATE user_account` statement and takes no captain lock: a command that already locked the previous default finishes on that captain. A request that names a captain checks ownership with a plain read, then locks that captain row with `user_id` in the `WHERE` clause, so a captain of another account is never locked.
+`backend/README.md#lock-order` gains one step before the captain row: `user_account`, taken only to create a captain (`CaptainStore::seed()` for a first captain, `CaptainStore::commission()`). Account deletion and a [progress reset](#starting-over) take `user_account` before `captain`, the same order. Signals lock fleet standing before the captain. Bank transfers lock the bank before the captain. Paid commissioning locks the account before the bank. Every other transaction still reads `user_account` without a lock. Changing the default is one `UPDATE user_account` statement and takes no captain lock: a command that already locked the previous default finishes on that captain. A request that names a captain checks ownership with a plain read, then locks that captain row with `user_id` in the `WHERE` clause, so a captain of another account is never locked.
 
 ### Migration and rollback
 
@@ -114,7 +132,7 @@ It is **not additive**: it drops the unique `user_id` indexes on `captain` and `
 
 ## Not done yet
 
-- Retirement has no endpoint yet. The domain guard `CaptainRoster::assertRetirable()` refuses the first captain by id.
+- Retirement by the player has no endpoint yet. The domain guard `CaptainRoster::assertRetirable()` refuses the first captain by id.
 - Choosing the first captain's home port inside the game: the game sends the player to the captains page instead.
 - Live positions on the captains page (it reads them once per load).
 - Choosing the captain inside a running game tab: open another tab from the captains page instead.

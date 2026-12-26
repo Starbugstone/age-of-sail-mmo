@@ -105,8 +105,17 @@
                 <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="danger">Suspend</button>
             </form>
             {% endif %}
+        {% endif %}
+        <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'reset-progress'}) }}">
+            <label><span>Type <strong>{{ user.email }}</strong> to reset the game progress</span>
+                <span class="hint" id="reset-hint">Deletes every captain with their ship, cargo, silver and history, and the fleet's bank, standing and market book. The account, its name and its settings stay. {{ self ? 'Your other sessions end' : 'The player is signed out' }}, and the next voyage starts with a new captain. This cannot be undone.</span>
+                <input type="email" name="confirm_email" required autocomplete="off" aria-describedby="reset-hint">
+            </label>
+            <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="danger">Reset game progress</button>
+        </form>
+        {% if not self %}
             <form method="post" action="{{ path('admin_user_action', {id: user.id, action: 'delete'}) }}">
-                <label>Type <strong>{{ user.email }}</strong> to delete the account <input type="email" name="confirm_email" required autocomplete="off"></label>
+                <label><span>Type <strong>{{ user.email }}</strong> to delete the account</span> <input type="email" name="confirm_email" required autocomplete="off"></label>
                 <input type="hidden" name="_token" value="{{ token }}"><button type="submit" class="danger">Delete account</button>
             </form>
         {% endif %}

@@ -232,6 +232,13 @@ class User implements UserInterface, PasswordAuthenticatedUserInterface, Equatab
         $this->suspensionReason = null;
     }
 
+    /** The account's captains are gone (App\Account\ProgressReset): it has none to play, and open game tabs end. */
+    public function startOver(): void
+    {
+        $this->activeCaptainId = null;
+        $this->endAllSessions();
+    }
+
     public function getActiveCaptainId(): ?int
     {
         return $this->activeCaptainId;
