@@ -10,7 +10,7 @@ use Doctrine\DBAL\Connection;
 
 final class FleetBank
 {
-    /** @var non-empty-list<int> Cost of the 2nd, 3rd ... captain; the last entry repeats. */
+    /** @var non-empty-list<int> Cost of the 2nd, 3rd ... captain, 0 for a free one; the last entry repeats. */
     public readonly array $costs;
     public readonly int $feeBp;
     public readonly int $portRank;
@@ -26,8 +26,8 @@ final class FleetBank
         }
         $previous = 0;
         foreach ($costs as $cost) {
-            if (!\is_int($cost) || $cost < $previous || $cost < 1 || $cost > Effects::MAX_BALANCE) {
-                throw new \LogicException('Commission costs must be positive and never decrease.');
+            if (!\is_int($cost) || $cost < $previous || $cost > Effects::MAX_BALANCE) {
+                throw new \LogicException('Commission costs must not be negative and never decrease.');
             }
             $previous = $cost;
         }

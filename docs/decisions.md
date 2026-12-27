@@ -6,6 +6,15 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-27 — Two free captains
+
+The maintainer wants a new player to feel what sailing a fleet is like from the start.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Free captains | The admiral and the second captain are free. The third still costs 1,000 silver, then 2,000, 3,500 and 6,000 for every later one. | The first entry of `commissionCostMinor` goes from 50,000 to 0. This replaces the 500 silver of 2026-12-17. |
+| Starting silver | Unchanged: only the admiral receives the starting purse. | A free captain adds a ship and no silver. Silver still reaches them through the fleet bank. |
+
 ## 2026-12-24 — Commissions and callings
 
 The maintainer asked for more depth in the role-playing side: voyages a captain is sent on, and growth that belongs to the captain. The choices below are implementation choices, and every number is a tuning default. [Rules, cost and balance](commissions.md)
@@ -241,7 +250,7 @@ The maintainer reviewed the game's direction in a brainstorming session. The [li
 | Faction standing | Per player, not per captain. Today's per-captain standing (`SignalService::standing`) is a bug. | [Phase 0](living-world-plan.md#phase-0-decisions-and-baseline): one standing row per account, account rows locked before captain rows, daily rewards per account, standings reset to neutral. |
 | Purse, hold, entrepôt | Stay per captain. | Pooling them would open exploits. Goods always travel by sea. |
 | Fleet bank | A per-player bank in major ports (the 32 rank-1 settlements). A docked captain in a live session can deposit or withdraw. Withdrawals pay a 1 % fee. No transfers between players and no bank for guests. Every bank town admits both factions, so there is no separate fence for pirates. | [Phase 1](living-world-plan.md#phase-1-fleet-bank-and-paid-commissioning). The fee removes silver from the economy. Major ports gain a role. |
-| Starting silver | Only the admiral receives the starting purse. Later captains are paid for from the bank, at a cost that grows with each captain: 500, 1,000, 2,000, 3,500, then 6,000 silver (tuning defaults). | Commissioning, depositing and retiring can no longer create silver. |
+| Starting silver | Only the admiral receives the starting purse. Later captains are paid for from the bank, at a cost that grows with each captain: 500, 1,000, 2,000, 3,500, then 6,000 silver (tuning defaults). The second is free [since 2026-12-27](#2026-12-27--two-free-captains). | Commissioning, depositing and retiring can no longer create silver. |
 | Pirate tolls | NPC pirates often demand silver for safe passage from Merchant ships sailing online. With too little silver aboard, they take cargo up to the minimum toll. | [Phase 3](living-world-plan.md#phase-3-pirate-tolls-on-silver-aboard). Silver aboard is at risk and banked silver is not, which gives merchants a reason to bank. |
 | Offline voyages | A ship on an offline voyage cannot be attacked. A ship in a fight, pursued, near a hostile ship or just out of combat cannot go offline. | [Phase 2](living-world-plan.md#phase-2-offline-voyages-are-safe) uses [lease expiry and evaluated voyage state](movement-sync.md#offline-safety). |
 | Market knowledge | Captains share one [market book](economy.md#market-book) per account. Each home port adds three spaced neighbours. A [stock journal](economy.md#transactions-and-recovery) preserves arrival prices across offline voyages. The book is always active online. | [Phases 4–6](living-world-plan.md#phase-4-market-book-fog-of-markets), with an A/B playtest against full information before the decision to keep it. |

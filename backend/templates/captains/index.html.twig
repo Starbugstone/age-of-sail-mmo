@@ -6,8 +6,8 @@
 {% block content %}
 <h1>Your captains</h1>
 <p>Fleet standing · {{ standing.label }} · Reputation {{ standing.reputation > 0 ? '+' : '' }}{{ standing.reputation }}</p>
-<p>Fleet bank <strong>{{ (balance / 100)|number_format(2) }} silver</strong> · Next captain <strong>{{ (commissionCost / 100)|number_format(2) }} silver</strong></p>
-<p>The admiral receives the starting purse. Other captains start with an empty purse. Deposit at a major port to pay for a commission.</p>
+<p>Fleet bank <strong>{{ (balance / 100)|number_format(2) }} silver</strong> · Next captain <strong>{% if commissionCost > 0 %}{{ (commissionCost / 100)|number_format(2) }} silver{% else %}free{% endif %}</strong></p>
+<p>The admiral receives the starting purse. Your second captain is free too. Later captains are paid for from the fleet bank: deposit at a major port. Every captain after the admiral starts with an empty purse.</p>
 <p class="links">
     <a class="button" href="/">Play</a>
     <a href="{{ path('app_account') }}">Back to your account</a>
