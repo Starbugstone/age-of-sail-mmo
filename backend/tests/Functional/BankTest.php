@@ -6,6 +6,7 @@ namespace App\Tests\Functional;
 
 use App\Captain\CaptainRefusal;
 use App\Captain\CaptainRoster;
+use App\Captain\CaptainStore;
 use App\Economy\FleetBank;
 use App\Economy\LedgerAudit;
 use App\Market\MarketService;
@@ -76,9 +77,13 @@ final class BankTest extends WebCase
         $roster->commission($user, 'Admiral', self::VENICE);
         $this->fundBank($user, 150000);
         $this->client->loginUser($user);
+        $this->client->request('GET', '/account/captains');
+        self::assertAnySelectorTextContains('p', 'Next captain free');
+        $roster->commission($user, 'Free mate', self::VENICE);
         $forms = [];
         foreach (['First mate', 'Second mate'] as $name) {
             $page = $this->client->request('GET', '/account/captains');
+            self::assertAnySelectorTextContains('p', 'Next captain 500.00 silver');
             $form = $page->filter('form[action="/account/captains"]')->form();
             self::assertSame('50000', $form->getValues()['expectedCost']);
             $forms[] = $form->setValues(['name' => $name, 'homePort' => self::VENICE]);
@@ -91,7 +96,7 @@ final class BankTest extends WebCase
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorTextContains('[role="alert"]', 'fee has changed');
         self::assertSame(100000, static::getContainer()->get(FleetBank::class)->balance((int) $user->getId()));
-        self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$user->getId()]));
+        self::assertSame(3, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$user->getId()]));
     }
 
     public function testBankAuditCatchesOpeningCreditAndMissingTail(): void
@@ -115,12 +120,49 @@ final class BankTest extends WebCase
         self::assertStringContainsString('Unbalanced fleet bank', implode(' ', $audit->checkAll()));
     }
 
+    public function testTheSecondCaptainIsFreeAndBringsNoSilver(): void
+    {
+        $user = $this->user('Free fleet');
+        $id = (int) $user->getId();
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $roster->commission($user, 'Flagship', self::VENICE);
+        $commission = fn () => $roster->commission($user, 'Consort', self::VENICE, commandId: 'free-commission-01', expectedCost: 0);
+        $second = $commission();
+        self::assertSame($second, $commission());
+        self::assertSame(2, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM captain WHERE user_id = ?', [$id]));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT purse_minor FROM captain WHERE id = ?', [$second]));
+        self::assertSame(0, static::getContainer()->get(FleetBank::class)->balance($id));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM fleet_bank_entry WHERE user_id = ?', [$id]));
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
+    public function testAFleetReceivesTheStartingSilverOnce(): void
+    {
+        $user = $this->user('One grant');
+        $id = (int) $user->getId();
+        $roster = static::getContainer()->get(CaptainRoster::class);
+        $admiral = $roster->commission($user, 'Purser', self::VENICE);
+        $second = $roster->commission($user, 'Penniless', self::VENICE);
+        $this->client->loginUser($user);
+        // The silver is paid at a captain's first command. The newest captain asks before the admiral does.
+        foreach ([[$second, 0], [$admiral, 30000], [$second, 0]] as [$captain, $purse]) {
+            static::getContainer()->get(CaptainStore::class)->activate($id, $captain);
+            $this->postJson('/api/v1/captain', ['look' => \App\Tests\Captains::LOOK]);
+            self::assertResponseIsSuccessful();
+            self::assertSame($purse, $this->json()['captain']['purseMinor']);
+        }
+        self::assertSame(30000, (int) $this->db()->fetchOne("SELECT SUM(l.delta) FROM ledger_entry l JOIN captain c ON c.id = l.captain_id WHERE c.user_id = ? AND l.account = 'purse'", [$id]));
+        $this->expectException(CaptainRefusal::class);
+        $roster->assertRetirable($id, $admiral);
+    }
+
     public function testCommissionOnceAndKeepAdmiral(): void
     {
         $user = $this->user('First fleet');
         $roster = static::getContainer()->get(CaptainRoster::class);
         $a = $roster->commission($user, 'Forever', self::VENICE);
-        $commission = fn () => $roster->commission($user, 'Second', self::VENICE, commandId: 'paid-commission-01');
+        $roster->commission($user, 'Second', self::VENICE);
+        $commission = fn () => $roster->commission($user, 'Third', self::VENICE, commandId: 'paid-commission-01');
         try {
             $commission();
             self::fail('Empty bank');
@@ -200,7 +242,7 @@ final class BankTest extends WebCase
         try {
             $roster = static::getContainer()->get(CaptainRoster::class);
             $a = $roster->commission($user, 'Fleet first', 'gn-3164603');
-            $this->fundBank($user, 50101);
+            $this->fundBank($user, 101);
             $b = $roster->commission($user, 'Fleet second', 'gn-3164603');
             foreach ([$a, $b] as $captain) {
                 static::getContainer()->get(MovementService::class)->join(Actor::captain($id, $captain), 'sea:mediterranean', 'hero-merchant');
