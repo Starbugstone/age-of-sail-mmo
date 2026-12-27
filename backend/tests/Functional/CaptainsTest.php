@@ -183,6 +183,7 @@ final class CaptainsTest extends WebCase
         self::assertResponseStatusCodeSame(422);
         $this->client->request('GET', '/account/captains');
         self::assertSelectorTextContains('#new-h + p', 'reached your limit of 1 captain');
+        self::assertSelectorTextNotContains('main', 'Next captain');
 
         // An empty value returns the account to the global limit.
         $this->client->loginUser($admin);
