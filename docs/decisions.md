@@ -6,6 +6,16 @@ Decisions taken by the maintainer that settle open questions in the other docs. 
 
 _The diagram summarises early decisions and votes. Dated entries below record subsequent changes._
 
+## 2026-12-28 — Only trading fleets pay for notes
+
+A throwaway account could buy market notes from a main account and so hand over its 300 starting silver, up to 1,000 silver a day into one account.
+
+| Topic | Decision | Consequence |
+| --- | --- | --- |
+| Who can pay for a note | An account with a confirmed email whose captains have sold cargo at a profit in three different ports. | Sign-in already refuses an unconfirmed email. The three ports are new, and they are checked when the note is accepted. |
+| What counts as a trade | A profitable sale, once per port. | Reselling at once on the same quay loses money, and one cargo sold in parts counts once. |
+| Gifts | Open to everyone, as before. | A new player can still receive news from friends. |
+
 ## 2026-12-27 — Two free captains
 
 The maintainer wants a new player to feel what sailing a fleet is like from the start.

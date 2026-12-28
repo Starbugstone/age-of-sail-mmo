@@ -8,7 +8,7 @@ import PortBulletin from './PortBulletin.vue';
 import type { PortBulletin as PortNews } from './portNews';
 import { bulletin, type FoodReport } from './foodNews';
 import { computed, onMounted, ref } from 'vue';
-import { noteMaxPriceMinor } from '@shared/data/economy/market-book.json';
+import { noteBuyerSalePorts, noteMaxPriceMinor } from '@shared/data/economy/market-book.json';
 import { towns } from './directory';
 import { sourceText, type MarketBook } from './marketBook';
 import { keptOrder } from './keptOrder';
@@ -147,7 +147,8 @@ onMounted(() => {
       <h3>Market notes</h3>
       <p>
         Meet at the same quay or within hail range. Only newer entries pass. Merchant and Pirate fleets cannot exchange
-        notes with each other.
+        notes with each other. To pay for notes, a fleet must first have sold cargo at a profit in
+        {{ noteBuyerSalePorts }} different ports. Gifts are open to everyone.
       </p>
       <button :disabled="busy" @click="refresh(pending)">{{ pending ? 'Retry command' : 'Refresh offers' }}</button>
       <p role="status">{{ notice }}</p>
