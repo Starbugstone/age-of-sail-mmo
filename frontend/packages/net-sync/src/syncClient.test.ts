@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { HelmOrder, MovementPlan, PlanWind, RosterEntry, VoyageReport } from './protocol';
+import type { HelmOrder, MovementPlan, PlanWind, RosterEntry, TownOrder, VoyageReport } from './protocol';
 import {
   MOVEMENT_PATHS,
   SyncClient,
@@ -156,6 +156,7 @@ class Harness {
   epoch = 0;
   rev = 0;
   commands = 0;
+  town: TownOrder | undefined;
   look = false;
   crisis: string | undefined;
 
@@ -165,6 +166,7 @@ class Harness {
       now: this.timers.now,
       setTimer: this.timers.setTimer,
       clearTimer: this.timers.clearTimer,
+      town: () => this.town,
       look: () => this.look,
       crisis: () => this.crisis,
     };
@@ -605,6 +607,25 @@ describe('SyncClient: intents', () => {
 });
 
 describe('SyncClient: polls', () => {
+  it('wakes a quiet visit for walking and remembers boarding during a poll', async () => {
+    const h = new Harness();
+    await h.joined(6000);
+    h.town = { port: 'venice', path: [{ x: 1, z: 2 }], heading: 0, look: {} };
+    h.client.townChanged();
+    expect(h.transport.last.body.town).toEqual(h.town);
+    h.town = undefined;
+    h.client.townChanged();
+    await h.answerSync({ nextPollMs: 6000 });
+    expect(h.transport.kinds).toEqual(['join', 'sync', 'sync']);
+    expect(h.transport.last.body).not.toHaveProperty('town');
+    expect(h.transport.maxInFlight).toBe(1);
+    await h.transport.drop();
+    await h.timers.advance(pollMs);
+    await h.answerSync({ nextPollMs: 6000 });
+    h.client.steer({ headingDeg: 90, sails: 'full', rowing: false });
+    expect(h.transport.last.kind).toBe('intent');
+  });
+
   it('asks for the server’s lookout only on the poll that wants it', async () => {
     const h = new Harness();
     await h.joined(2000);

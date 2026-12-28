@@ -222,7 +222,7 @@ function frame(elapsed: number) {
       camera.yaw += turn * dt * 1.95;
     }
     if (walk.keys.size || walk.route.length) camera.hurry();
-    const moving = walk.speed > 0;
+    const wasMoving = walk.speed > 0;
     arrived = walk.step(motionTime, camera.yaw);
     near.value = closest();
     district.value = districtName(walk.p);
@@ -231,7 +231,8 @@ function frame(elapsed: number) {
       const heading = camera.trackingHeading(walk.p, walk.heading, walk.destination);
       camera.yaw += angleDelta(camera.yaw, heading) * (1 - Math.exp(-dt * 3.6));
     } else tracking = false;
-    if ((moving && !walk.speed) || arrived || performance.now() - lastSaveAt >= 1000) save();
+    const moving = walk.speed > 0;
+    if (moving !== wasMoving || arrived || performance.now() - lastSaveAt >= 1000) save();
   }
   const position = editing.value ? berth : walk.p;
   const distance = camera.follow(position, props.preview, dt, props.reducedMotion);

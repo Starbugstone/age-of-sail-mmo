@@ -235,6 +235,7 @@ export class SyncClient {
   private hidden = false;
   private nextPollMs: number;
   private pollBaseMs = 0;
+  private townPending = false;
   private failures = 0;
   private retryAtMs = Number.NEGATIVE_INFINITY;
   /** Set by `wake` while a request is out: if that one fails, the next follows at once. */
@@ -329,6 +330,7 @@ export class SyncClient {
     this.generation += 1;
     this.finishLeave();
     this.scene = { sceneId, hullId };
+    this.townPending = false;
     this.needJoin = true;
     this.resumeEpoch = null;
     this.pendingOrder = null;
@@ -416,6 +418,13 @@ export class SyncClient {
   /** The helm order that will be sent next: after a re-join, the one the player last gave. */
   get waitingOrder(): HelmOrder | null {
     return this.pendingOrder;
+  }
+
+  /** Interrupt a quiet visit once. Further walking samples share the ordinary polls. */
+  townChanged(): void {
+    if (!this.isActive()) return;
+    this.townPending = true;
+    this.pump();
   }
 
   /**
@@ -545,7 +554,9 @@ export class SyncClient {
     const pollDueAtMs = this.pollBaseMs + this.pollIntervalMs();
     // An overdue poll goes first. On a slow link intents alone could otherwise fill every slot,
     // and the lease, the roster and the plan renewal all ride on the poll.
-    if (now >= pollDueAtMs) {
+    if (now >= pollDueAtMs || (this.townPending && !this.hidden && this.nextPollMs > this.tuning.pollMs)) {
+      this.townPending = false;
+      this.pollBaseMs = Number.NEGATIVE_INFINITY; // A lost early poll stays due after backoff.
       const town = this.deps.town?.();
       const look = this.deps.look?.() && { look: true };
       const crisis = this.deps.crisis?.();

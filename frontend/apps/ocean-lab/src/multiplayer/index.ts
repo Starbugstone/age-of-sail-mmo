@@ -160,6 +160,7 @@ export interface MultiplayerSession {
   update(ctx: FrameContext, wind: WindState, lightsOn: boolean, nameplates: NameplateFilter): void;
   /** Hand over the helm's order now instead of at the next frame, which may come late or never in a hidden tab. */
   steer(): void;
+  townChanged(): void;
   /** Leave the ship sailing through these absolute waypoints, online or not. */
   setVoyage(waypoints: readonly Vec2[], sails: VoyageSails): void;
   cancelVoyage(): void;
@@ -375,6 +376,7 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       fleet.update(ctx, samples(serverNow), wind, lightsOn, nameplates, client.ownPlan?.actorId ?? null);
     },
     steer: () => relay.steer(),
+    townChanged: () => client.townChanged(),
     setVoyage(waypoints, sails) {
       client.setVoyage(waypoints, sails);
       // It replaces the helm's order, also when it ends before the next frame.
