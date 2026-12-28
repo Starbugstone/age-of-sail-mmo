@@ -55,7 +55,7 @@ test('a wreck lies where the story says, goes down once she is stripped, and her
   await expect(book).toContainText('A personal matter');
   await expect(book).toContainText('What is at stake');
   await expect(book).not.toContainText(/\+\d|% chance/);
-  await book.getByRole('button', { name: 'Take what can be saved from her' }).click();
+  await book.getByRole('button', { name: 'Send your boat across to empty her' }).click();
   await expect(book.getByTestId('story-changes')).toContainText('+4 timber');
   // She is still there behind the page, and goes down once it is closed.
   expect((await look(page)).tale!.choice).toBeUndefined();

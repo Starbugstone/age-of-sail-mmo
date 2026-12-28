@@ -40,7 +40,7 @@
                 "id": "coral-thanks",
                 "port": "here",
                 "afterH": 20,
-                "task": "The old fisher wants to thank you."
+                "task": "The old fisher is looking for you."
               }
             }
           ]
@@ -63,7 +63,7 @@
                 "id": "coral-thanks",
                 "port": "here",
                 "afterH": 30,
-                "task": "The old fisher wants to thank you."
+                "task": "The old fisher is looking for you."
               }
             },
             {
@@ -91,20 +91,20 @@
     {
       "id": "coral-thanks",
       "at": "quay",
-      "title": "The Fisher Pays His Debt",
+      "title": "The Old Fisher Again",
       "who": "The old fisher you met at sea",
-      "ask": "He has a small thing for you, tied up in cloth.",
+      "ask": "He has come to find you, and his niece has come to look at you.",
       "matters": "Among coral fishers a debt goes to the children. He would like his niece to inherit only the boat.",
       "art": "quay-figure",
       "text": [
-        "The old man from the coral boat is mending a net he has plainly mended already. He has a twist of cloth for you, and it took him a month to find what is in it.",
+        "The old man from the coral boat is mending a net he has plainly mended already. Beside him lies a twist of cloth that nobody may touch.",
         "“My niece says it was you,” he says. “She also says you are real. I told her we would see.”"
       ],
       "choices": [
         {
           "id": "accept",
-          "label": "Take what he has brought",
-          "stake": "He owes you nothing any more.",
+          "label": "Let him settle it, for the girl’s sake",
+          "stake": "She will owe nobody anything.",
           "ends": [
             {
               "brief": "It is a branch of red coral. He is so relieved that he buys you a drink and tells you which rocks to avoid.",
@@ -119,8 +119,8 @@
         },
         {
           "id": "for-the-girl",
-          "label": "Let the girl keep it",
-          "stake": "You take nothing from them.",
+          "label": "Tell him to keep it for the girl",
+          "stake": "He may argue. The girl will not.",
           "ends": [
             {
               "brief": "He folds the cloth again, with the red coral in it. Next morning she sews you a red pennant, for luck. It is crooked.",
@@ -142,7 +142,7 @@
       "pool": true,
       "title": "Wreck on the Sandbar",
       "who": "An empty ship, stuck and breaking up",
-      "ask": "Nobody is aboard. You may take from her, save her or mark her.",
+      "ask": "Nobody is aboard, and she will not last until morning. What do you do?",
       "matters": "The next ship comes over this bar at night and will not see her. A crew ashore still hopes to have her back.",
       "art": "wreck",
       "when": {
@@ -155,8 +155,8 @@
       "choices": [
         {
           "id": "salvage",
-          "label": "Take what can be saved from her",
-          "stake": "The boat has to get through the waves. Her owner may ask for it.",
+          "label": "Send your boat across to empty her",
+          "stake": "The boat has to get through the waves. Her owner may hear of it.",
           "pays": {
             "hours": 2
           },
@@ -189,7 +189,7 @@
         {
           "id": "carpenter",
           "label": "Have your carpenter repair and float her",
-          "stake": "The ship is saved for her owners. She does not become yours.",
+          "stake": "The ship is saved, and goes back to her owners.",
           "needs": {
             "officer": "carpenter"
           },
@@ -332,8 +332,8 @@
       "choices": [
         {
           "id": "lantern",
-          "label": "Take what he has brought",
-          "stake": "He owes you nothing any more.",
+          "label": "Let him say what he came to say",
+          "stake": "He has walked a long way to say it.",
           "ends": [
             {
               "brief": "It is his father’s lantern. It burns green and very steady. Your crew hang it at the stern and stand looking at it.",
@@ -345,7 +345,7 @@
         {
           "id": "keep-buoy",
           "label": "Ask him to look after the cask instead",
-          "stake": "You take nothing from him. The cask stays painted.",
+          "stake": "The cask stays painted, and the next ship sees it too.",
           "ends": [
             {
               "brief": "He gives his word, and tells every pilot in the harbour whose cask it is.",
@@ -456,7 +456,7 @@
         {
           "id": "give",
           "label": "Give it to him",
-          "stake": "You ask for nothing.",
+          "stake": "He can write his last chapter.",
           "ends": [
             {
               "brief": "Next year his book is printed, with your name in it. He sends your ship a carved lion.",
@@ -468,7 +468,7 @@
         {
           "id": "sell",
           "label": "Sell it to him",
-          "stake": "It is more than he can afford, and people will hear of it.",
+          "stake": "He is a poor man, and people will hear of it.",
           "ends": [
             {
               "brief": "He pays in small coins from three pockets. Then he carries the hand home in both arms.",
@@ -552,7 +552,7 @@
         {
           "id": "answer",
           "label": "Have your smuggler answer the signal",
-          "stake": "They will take you for a friend.",
+          "stake": "They will take you for one of their own.",
           "needs": {
             "officer": "smuggler"
           },
@@ -575,7 +575,7 @@
       "at": "quay",
       "title": "The Boy’s Father Is Home",
       "who": "A father and his son",
-      "ask": "The boy’s light brought his father home. They have come to thank you.",
+      "ask": "The boy’s light brought his father home. They have come to find you.",
       "matters": "For one night a boy with a stick was the only lighthouse on this coast. Other boats have asked about him since.",
       "art": "quay-figure",
       "text": [
@@ -586,7 +586,7 @@
         {
           "id": "refuse",
           "label": "Tell the boy to keep his light burning",
-          "stake": "You take nothing. The light stays where it is needed.",
+          "stake": "The light stays where it is needed.",
           "ends": [
             {
               "brief": "He nods, like a man with a job. His father shakes your hand for a long time.",
@@ -697,7 +697,7 @@
         {
           "id": "point",
           "label": "Hand him over to the prison ship",
-          "stake": "He goes back to the oar. The officer pays for such things.",
+          "stake": "He goes back to the oar. Your crew will have to watch.",
           "ends": [
             {
               "brief": "They pull him in. He does not shout. As the boat passes, he looks at each of your crew in turn.",
@@ -715,9 +715,9 @@
     {
       "id": "swimmer-word",
       "at": "quay",
-      "title": "A Free Man’s Gift",
+      "title": "Word from a Free Man",
       "who": "A barber with a message",
-      "ask": "The man you helped got away. He left you his iron ring.",
+      "ask": "The man you helped got away. The barber has his iron ring.",
       "matters": "He walked inland with nothing, and still sent this. Others are on the oars tonight, and wonder if anybody gets away.",
       "art": "tavern",
       "text": [
@@ -727,7 +727,7 @@
       "choices": [
         {
           "id": "hang",
-          "label": "Hang it over the ship’s bell",
+          "label": "Hang the ring over the ship’s bell",
           "stake": "Everybody who comes aboard will ask about it.",
           "ends": [
             {
@@ -775,7 +775,7 @@
         {
           "id": "give",
           "label": "Give her the oil and wine",
-          "stake": "Her crew are treated. She pays her debts.",
+          "stake": "Her wounded are treated tonight.",
           "pays": {
             "goods": {
               "olive-oil": 3,
@@ -791,7 +791,7 @@
                 "id": "corsair-friday",
                 "port": "any",
                 "afterH": 60,
-                "task": "Receive what the pirate captain sends you."
+                "task": "Hear from the pirate captain again."
               }
             }
           ]
@@ -799,7 +799,7 @@
         {
           "id": "surgeon",
           "label": "Send your surgeon to her ship",
-          "stake": "Your surgeon treats nine wounded. She pays her debts.",
+          "stake": "Your surgeon treats nine wounded on a pirate’s deck.",
           "needs": {
             "officer": "surgeon"
           },
@@ -814,7 +814,7 @@
                 "id": "corsair-friday",
                 "port": "any",
                 "afterH": 40,
-                "task": "Receive what the pirate captain sends you."
+                "task": "Hear from the pirate captain again."
               }
             }
           ]
@@ -837,19 +837,19 @@
     {
       "id": "corsair-friday",
       "at": "quay",
-      "title": "The Pirate Pays Her Debt",
+      "title": "Word from the Pirate Captain",
       "who": "A fish seller with a note",
-      "ask": "The pirate captain you helped keeps her word. Something came with the fish.",
-      "matters": "A pirate who pays her debts is a dangerous friend to have in public. The fish seller has not seen anything.",
+      "ask": "The pirate captain you helped has sent word, under a basket of fish.",
+      "matters": "A pirate who keeps her word is a dangerous friend to have in public. The fish seller has not seen anything.",
       "art": "quay-figure",
       "text": [
         "“Not that one,” says the fish-seller, and gives you a different basket. Under the fish there is a folded paper in a beautiful hand. It says: Friday.",
-        "Under the paper there is a small dark parcel, and a drawing of where on a ship to put what is in it."
+        "Under the paper there is something dark, folded very small."
       ],
       "choices": [
         {
           "id": "fly",
-          "label": "Keep what she has sent",
+          "label": "Keep the whole basket",
           "stake": "Everybody will see where it came from. Merchants will not like it.",
           "ends": [
             {
@@ -863,7 +863,7 @@
         {
           "id": "news",
           "label": "Send it back and ask for news",
-          "stake": "You keep nothing of hers. You ask what she hears in the harbours.",
+          "stake": "Nobody can say that you took it. You ask what she hears in the harbours.",
           "ends": [
             {
               "brief": "Two lines come back: a clerk who sells secrets, and a recipe for fish. You report the clerk.",
@@ -963,7 +963,7 @@
       "at": "quay",
       "title": "A Letter from the Pilgrims",
       "who": "A letter writer in Alexandria",
-      "ask": "Both groups of pilgrims thank you, in one letter.",
+      "ask": "Both groups of pilgrims have signed one letter to you.",
       "matters": "They had shared a ship for weeks and an opinion never. This is the first thing they made together.",
       "art": "letter",
       "text": [
@@ -1151,7 +1151,7 @@
         {
           "id": "race",
           "label": "Get there first and take it",
-          "stake": "All of it is yours, whatever it is. The fishers get nothing.",
+          "stake": "The fishers row home with nothing, whatever it is.",
           "ends": [
             {
               "share": 50,
@@ -1175,7 +1175,7 @@
         {
           "id": "share",
           "label": "Share it with them, half each",
-          "stake": "Half each, whatever it is.",
+          "stake": "They get their half, whatever it is.",
           "ends": [
             {
               "share": 50,

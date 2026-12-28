@@ -2,6 +2,7 @@ import { createSSRApp, h, ref, shallowRef, type Component } from 'vue';
 import { renderToString } from 'vue/server-renderer';
 import { describe, expect, it } from 'vitest';
 import sea from '@shared/data/captain/callings/seaways.json';
+import { works as tales } from '@shared/data/captain/callings/tales.json';
 import hunt from '@shared/data/pve/kraken-online.json';
 import atlas from '../WorldAtlas.vue?raw';
 import CommissionsPage from '../calling/CommissionsPage.vue';
@@ -33,9 +34,10 @@ import { reading } from '../readingFixture';
 import StoryPages from '../story/StoryPages.vue';
 import StoryScene from '../story/StoryScene.vue';
 import { ornamentById } from '../story/dress';
-import { brought, outlook } from '../story/outlook';
+import { brought, lateness, outlook } from '../story/outlook';
+import ShipPage from '../story/ShipPage.vue';
 import { arcs, encounters, type Encounter } from '../story/storyData';
-import { emptyStory, type StoryState } from '../story/storyRules';
+import { emptyStory, ornamentsOf, type StoryState } from '../story/storyRules';
 import { huntStory, huntWords } from './reachWords';
 import { reachName, reachShort } from './reach';
 
@@ -56,6 +58,24 @@ async function read(page: Component, props: Record<string, unknown>, slots = '')
 /** Any gain in the words of the game. */
 const gain =
   /\+ ?\d|\d[\d.,]* silver|\d+ (more )?(experience|renown)|% chance|it brings|becomes a friend|\d+% more (from|to you)|greets you warmly|warm greeting|\bearns? (a|the|you)\b|reward of/i;
+/**
+ * Words that promise the captain something, in what somebody asks or in a choice (docs/stories.md#what-a-page-says).
+ * A price that the captain pays is no promise.
+ */
+const promises =
+  /\b(pays|purse|rewards?|gifts?|bribe|sell (it|the|a|that|his)|for a share|offers? you|thanks?|owes? you|settle your|kindness|be believed|sends? you|yours)\b|\byou (get|earn|gain|win|receive|keep what|may take)\b|\bwhat (he|she|they) (has|have|owes?) (brought|sent|you)\b|thing for you|for your (help|trouble|silence)/i;
+/** Taking the money is the choice itself: a bribe, or a betrayal for silver. The offer is named, never its size. */
+const temptations: Readonly<Record<string, string>> = {
+  'sealed-offer': 'He offers you money to refuse a widow’s cargo, so that she loses her business.',
+  'sealed-offer:take': 'Take the bribe',
+  'house-again:refuse': 'Refuse, and give the bribe back',
+  'scholar-hand:sell': 'Sell it to him',
+  'glass-marseille:sell-secret': 'Sell his secret to a dealer',
+  'first-cargo:1': 'Sell the list in {near}',
+  'coast-drawing:1': 'Sell a copy in {near}',
+  'eyes-on-the-road:1': 'Sell that page in {near}',
+  'lost-sword:1': 'Sell it to the collector',
+};
 const reaches = (text: string, short = false) =>
   Object.values(short ? reachShort : reachName).some((name) => text.includes(name));
 /** What a page may count: the price of a choice. */
@@ -73,9 +93,44 @@ describe('the pages of a story', () => {
     read(StoryScene, { stories: stories(state), company: emptyCompany, kind: 'meet', id: e.id, at: { x: 0, z: 0 } });
   const costs = (e: Encounter) =>
     e.choices.flatMap((c) => {
-      const { pays, risks, later } = outlook(c, emptyStory(), [], { x: 0, z: 0 });
-      return [...pays, ...risks, ...later];
+      const { pays, risks } = outlook(c, emptyStory(), [], { x: 0, z: 0 });
+      return [...pays, ...risks, ...c.ends.flatMap((end) => (end.then ? [lateness(end.then)] : []))].filter(Boolean);
     });
+  it('promise the captain nothing in what is asked, at stake or chosen, nor in the task that follows', () => {
+    const found: Record<string, string> = {};
+    const check = (id: string, ...lines: readonly string[]) => {
+      for (const words of lines) if (promises.test(words)) found[id] = words;
+    };
+    for (const e of encounters) {
+      // The thanks of a town are told after its sale: no page asks for them.
+      if (e.id === 'town-crisis') continue;
+      check(e.id, e.title, e.ask, e.matters);
+      for (const c of e.choices)
+        check(`${e.id}:${c.id}`, c.label, c.stake, ...c.ends.flatMap((end) => (end.then ? [end.then.task] : [])));
+    }
+    for (const [id, tale] of Object.entries(tales)) {
+      check(id, tale.matters);
+      tale.ends.forEach((end, i) => check(`${id}:${i}`, end.name, end.stake));
+    }
+    expect(found).toEqual(temptations);
+  });
+  it('would catch the lines that once promised something', () => {
+    for (const words of [
+      'He pays for your silence.',
+      'Sign, and take his purse',
+      'She has a purse for you.',
+      'He has a small thing for you, tied up in cloth.',
+      'To thank you, he offers you the secret of the red glass.',
+      'Take what he has brought',
+      'Take what she owes you',
+      'You keep what the false scale gives you.',
+      'Tell only Pallavolta, for a share',
+      'The exchange hears that you can be believed.',
+      'Receive what the pirate captain sends you.',
+      'All of it is yours, whatever it is.',
+    ])
+      expect(words).toMatch(promises);
+  });
   it('tell who asks, what happened and how far it reaches, and never what it brings', async () => {
     for (const e of encounters) {
       const text = await page(e);
@@ -100,7 +155,7 @@ describe('the pages of a story', () => {
             goods: end.gives?.goods ?? {},
           };
           for (const g of brought(told, c, end, 'gn-3128760'))
-            if (!g.loss) expect(g.what, `${e.id}:${c.id}`).toMatch(gain);
+            if (!g.loss && g.what !== 'Thanks, and no second gift') expect(g.what, `${e.id}:${c.id}`).toMatch(gain);
         }
   });
   it('still say every cost, risk and deadline', async () => {
@@ -187,9 +242,6 @@ describe('the pages of a commission', () => {
         expect(reaches(text), offer.work).toBe(true);
         expect(text, offer.work + JSON.stringify(more)).not.toMatch(gain);
         const { crosses } = works.find((w) => w.id === offer.work)!.ends[1]!;
-        const uneven = payFor(offer, 0, emptyRecord) !== payFor(offer, 1, emptyRecord);
-        if ('leg' in more && !('end' in more))
-          expect(text.includes('Both ways pay, though not the same.'), offer.work).toBe(uneven);
         if (crosses && 'leg' in more && !('end' in more))
           expect(text, offer.work).toContain(patronById.get(crosses)!.name.replace(/ .*/, '') + ' is let down');
       }
@@ -222,8 +274,19 @@ describe('the pages of the Kraken', () => {
   it('name no prize on the chart', () => {
     expect(atlas).toContain('huntWords');
     expect(atlas).not.toMatch(/reward(Silver|PerExtra)/);
-    for (const text of [huntStory, huntWords('sea'), huntWords('self')])
+    for (const text of [huntStory, huntWords('crews'), huntWords('self')])
       expect(text).not.toMatch(new RegExp(`${hunt.rewardSilver}|${hunt.rewardPerExtraSilver}|silver|prize`));
+  });
+});
+
+describe('the Ship page', () => {
+  it('counts what is still out there and names none of it', async () => {
+    const state = { ...emptyStory(), done: [['buoy-pilot', 'lantern', 0, noon, 'gn-3128760'] as const] };
+    const text = await read(ShipPage, { state, stories: { worn: ref({}) }, online: true });
+    const owned = ornamentsOf(state);
+    expect(text).toContain(ornamentById.get('lantern-green')!.title);
+    expect(text).toMatch(/\d+ not yet found/);
+    for (const { id, title } of ornamentById.values()) expect(text.includes(title), id).toBe(owned.has(id));
   });
 });
 

@@ -151,12 +151,12 @@
       "ask": "Sell {good} in {there}, then tell her brother in {near}.",
       "brief": "Safiye and her brother set their prices together. They want to know what buyers pay today.",
       "before": "Last year he sold cheap on the same day she bought dear. They did not speak until Easter. Their mother made them write a rule: first ask what it fetched, then name a price.",
-      "matters": "Brother and sister live from one purse. One wrong price, and they eat lentils and silence again.",
+      "matters": "Brother and sister live from one cash box. One wrong price, and they eat lentils and silence again.",
       "turn": "Her brother hopes that the price is high, and makes a face like a birthday. You know what it really was.",
       "ends": [
         {
           "name": "Tell him the true price",
-          "stake": "He sighs, and prices the next bale to sell. The exchange hears that you can be believed.",
+          "stake": "He sighs, and prices the next bale to sell.",
           "done": "He writes it down, sighs and pours you coffee. The next bale is priced to sell."
         },
         {
@@ -180,7 +180,7 @@
         },
         {
           "name": "Give her until spring",
-          "stake": "She keeps her boats. Kostas is cross. The quay talks of it as a kindness.",
+          "stake": "She keeps her boats. Kostas is cross.",
           "done": "She signs a paper for spring. On the quay, people start saying good morning."
         }
       ]
@@ -232,7 +232,7 @@
       "ends": [
         {
           "name": "Ask the priest in {near} to guard it",
-          "stake": "The stone stays where it belongs. Lazare hears who saved it.",
+          "stake": "The stone stays where it belongs, and somebody watches it.",
           "done": "The priest sends two men and a very large lock."
         },
         {
@@ -332,7 +332,7 @@
         },
         {
           "name": "Help them ask together",
-          "stake": "The boats name one price from now on. Rosaria is furious.",
+          "stake": "The boats speak with one voice. Rosaria is furious.",
           "done": "Thirty skippers put their mark on one page. Dimos holds the lamp."
         }
       ]
@@ -408,7 +408,7 @@
         },
         {
           "name": "Take the owner’s side and see nothing",
-          "stake": "Teodora pays him for a ship that floats. She wonders about it.",
+          "stake": "The chest is emptied for a ship that floats. Teodora wonders about it.",
           "done": "He pays, thanks you, and leaves green fingerprints on the purse."
         }
       ]

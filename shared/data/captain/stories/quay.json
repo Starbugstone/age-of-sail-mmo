@@ -89,7 +89,7 @@
         {
           "id": "land",
           "label": "Hand over the 40 grain",
-          "stake": "You keep your word. The town will remember it.",
+          "stake": "You keep your word. There is bread after Thursday.",
           "pays": {
             "goods": {
               "grain": 40
@@ -200,7 +200,7 @@
       "pool": true,
       "title": "A Bribe",
       "who": "A gentleman with an envelope",
-      "ask": "He pays you to refuse a widow’s cargo, so that she loses her business.",
+      "ask": "He offers you money to refuse a widow’s cargo, so that she loses her business.",
       "matters": "It is her husband’s last oil. If it does not sail this week, the house takes her press for the debt.",
       "art": "sealed-offer",
       "text": [
@@ -249,7 +249,7 @@
                 "id": "widow-books",
                 "port": "any",
                 "afterH": 36,
-                "task": "Benedetta Sansone wants to settle your account."
+                "task": "Benedetta Sansone is asking for you."
               }
             }
           ]
@@ -329,7 +329,7 @@
         {
           "id": "list",
           "label": "Give him the real names",
-          "stake": "He pays. The captains on the list will suffer.",
+          "stake": "The captains on the list will suffer.",
           "ends": [
             {
               "brief": "Two of them are at the next table. One raises a glass to you.",
@@ -350,9 +350,9 @@
     {
       "id": "widow-books",
       "at": "quay",
-      "title": "The Widow Pays You Back",
+      "title": "The Widow’s Account Book",
       "who": "Benedetta Sansone, now a trader",
-      "ask": "You helped her when others would not. She wants to pay you.",
+      "ask": "You helped her when others would not. She has brought her account book.",
       "matters": "In spring she asked every captain in a tavern. She has not forgotten which of them looked at the wall.",
       "art": "chart-table",
       "text": [
@@ -361,8 +361,8 @@
       "choices": [
         {
           "id": "paid",
-          "label": "Take what she owes you",
-          "stake": "She does not like to owe anybody.",
+          "label": "Let her close the account",
+          "stake": "She does not like to owe anybody. You are even again.",
           "ends": [
             {
               "brief": "You both sign. “Now we may be friends,” she says. “I could not afford it before.”",
@@ -379,8 +379,8 @@
         },
         {
           "id": "sign",
-          "label": "Tell her to keep her silver",
-          "stake": "She can use it for the second room.",
+          "label": "Tell her to spend it on her shop",
+          "stake": "She will argue. She has a second room to furnish.",
           "ends": [
             {
               "brief": "You may wear the sun from her shop sign instead. She sees it on your sail from her window when you leave.",
@@ -472,12 +472,12 @@
       "at": "quay",
       "title": "The Boy Reaches Marseille",
       "who": "The boy from Murano",
-      "ask": "He is free. To thank you, he offers you the secret of the red glass.",
+      "ask": "He is free. He asks you what to do with the secret of the red glass.",
       "matters": "The red is the only thing he owns. With it he is a master one day, and without it a boy who sweeps.",
       "art": "stowaway",
       "text": [
         "He has been green since Messina and is still a little green now. There is a glasshouse by the old port whose owner, a Huguenot who became a Catholic with his fingers crossed, will take him without questions.",
-        "He would like to give you something. All he has is the red."
+        "He would like to begin well. All he has is the red."
       ],
       "choices": [
         {
@@ -494,7 +494,7 @@
         },
         {
           "id": "sell-secret",
-          "label": "Take the secret and sell it",
+          "label": "Sell his secret to a dealer",
           "stake": "Everybody will make his glass. He loses the one thing he had.",
           "ends": [
             {
@@ -945,7 +945,7 @@
         {
           "id": "discount",
           "label": "Agree to a lower price",
-          "stake": "Gülizar gets less. The steward pays for your help.",
+          "stake": "Gülizar gets less for four years of work.",
           "ends": [
             {
               "brief": "You settle at four-fifths. You write to her that they were very pleased. She sees through it.",
@@ -1058,7 +1058,7 @@
         {
           "id": "silence",
           "label": "Tell her to leave it alone",
-          "stake": "You keep what the false scale gives you. The farmers lose.",
+          "stake": "The scale stays wrong, and the farmers go on losing.",
           "ends": [
             {
               "brief": "“I thought so,” she says. She goes back to the scale and stands beside it.",

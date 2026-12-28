@@ -28,7 +28,6 @@ import {
   levelOf,
   mayCarry,
   mostCarried,
-  payFor,
   portOf,
   spanOf,
   turning,
@@ -90,10 +89,6 @@ const ends = computed(() =>
         ...outcome(hand.value!, end, record.value),
       }))
     : [],
-);
-/** Said, so that nobody takes the two for equal. Which one pays more is not. */
-const uneven = computed(
-  () => !!hand.value && new Set(ends.value.map((e) => payFor(hand.value!, e.end, record.value))).size > 1,
 );
 
 const patronOf = (offer: Offer) => patronById.get(workById.get(offer.work)!.patron)!;
@@ -239,10 +234,7 @@ onMounted(async () => {
 
       <div v-if="deciding" class="turn" role="group" :aria-labelledby="uid + 'turn'">
         <p :id="uid + 'turn'" class="tale">{{ say(tale.turn, hand) }}</p>
-        <small
-          >Both ways pay{{ uneven ? ', though not the same' : '' }}. There is no hurry, and no way back once you have
-          chosen.</small
-        >
+        <small>There is no hurry, and no way back once you have chosen.</small>
         <div class="ends">
           <article v-for="e in ends" :key="e.end">
             <h4>{{ say(e.name, hand) }}</h4>

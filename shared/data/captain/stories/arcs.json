@@ -594,8 +594,8 @@
         },
         {
           "id": "sell",
-          "label": "Tell only Pallavolta, for a share",
-          "stake": "He pays for your silence. The fishers lose everything.",
+          "label": "Tell only Pallavolta",
+          "stake": "The fishers lose everything, and never learn why.",
           "ends": [
             {
               "brief": "It is good business, and you did find it yourself. You do not talk about it at supper.",
@@ -629,7 +629,7 @@
       "choices": [
         {
           "id": "sign",
-          "label": "Sign, and take his purse",
+          "label": "Sign as his witness",
           "stake": "The fishers lose their boats and their work.",
           "ends": [
             {
@@ -650,7 +650,7 @@
         {
           "id": "spill",
           "label": "Pour the ink over the contract",
-          "stake": "You get nothing from him. The fishers keep their fisheries.",
+          "stake": "He will be furious. The fishers keep their fisheries.",
           "ends": [
             {
               "brief": "It is a large bottle and goes a long way. By the time new papers are ready, the fish are back.",
@@ -898,13 +898,13 @@
       "art": "bastion",
       "text": [
         "It is still there, low down, out of the weather: a small island cut in the stone, with a spring and an anchorage. Two hands made it, one from each side of a siege that lasted twenty-one years. Under it, in two alphabets, is the same date.",
-        "You are not alone. A clerk of the Admiralty has been following you since Istanbul, about some false soundings. He is tired and quite polite. He would pay for an explanation, and so would his opposite number in Venice."
+        "You are not alone. A clerk of the Admiralty has been following you since Istanbul, about some false soundings. He is tired and quite polite. He would like an explanation, and so would his opposite number in Venice."
       ],
       "choices": [
         {
           "id": "explain",
           "label": "Tell him the truth",
-          "stake": "He pays you. The charts are corrected, and the letters stop.",
+          "stake": "The charts are corrected, and the letters stop.",
           "ends": [
             {
               "brief": "He writes it all down, and for a moment he does not close the book.",
@@ -949,22 +949,22 @@
       "end": true,
       "title": "The Corrected Chart",
       "who": "Donata Zen",
-      "ask": "The island is gone from the charts, and so are the letters. She has a purse for you.",
+      "ask": "The island is gone from the charts, and so are the letters. The report still needs your name.",
       "matters": "No captain will look for that spring again. In Istanbul an old man asks every day whether the charts have come.",
       "art": "engraver",
       "text": [
         "The new edition is accurate. Where the island was there is now a very handsome compass rose, and she has engraved it so well that nobody asks what it is covering.",
-        "The Admiralty has sent your purse to her shop by mistake, so that she is the one who hands it to you."
+        "The Admiralty has sent its report to her shop by mistake, so that she is the one who asks you to sign it."
       ],
       "choices": [
         {
           "id": "take",
-          "label": "Take the Admiralty’s purse",
-          "stake": "The Admiralty pays for the truth.",
+          "label": "Sign the Admiralty’s report",
+          "stake": "The matter is closed, in your name.",
           "ends": [
             {
-              "brief": "She counts it into your hand. “You were right, of course,” she says.",
-              "text": "She counts it into your hand. “You were right, of course,” she says. “It was a hazard.” The spring charts from Istanbul are accurate as well. In the empty place Ayşe has drawn a small cat, asleep. It is not to scale.",
+              "brief": "She counts the Admiralty’s silver into your hand. “You were right, of course,” she says.",
+              "text": "There is silver with the report. She counts it into your hand. “You were right, of course,” she says. “It was a hazard.” The spring charts from Istanbul are accurate as well. In the empty place Ayşe has drawn a small cat, asleep. It is not to scale.",
               "gives": {
                 "silverMinor": 1600
               },
@@ -975,7 +975,7 @@
         {
           "id": "last-letter",
           "label": "Carry one last letter for her",
-          "stake": "You leave the purse on the table. Yakub hears from her once more.",
+          "stake": "The report stays unsigned. Yakub hears from her once more.",
           "ends": [
             {
               "brief": "She does not forgive you, but she takes out a sheet of paper.",
