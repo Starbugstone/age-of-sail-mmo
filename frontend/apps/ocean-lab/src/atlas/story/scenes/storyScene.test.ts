@@ -31,7 +31,7 @@ function stage() {
   const show = createStoryScene({
     scene,
     ocean: { addWakeSource: () => () => undefined, setChurn: churn },
-    sampler: { sample: () => flat } as never,
+    sampler: { sample: () => flat },
     assetBaseUrl: '',
     quality: () => quality,
   });
