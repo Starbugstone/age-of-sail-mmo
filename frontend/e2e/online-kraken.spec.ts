@@ -96,7 +96,10 @@ async function fight(crew: Captain) {
     if (held) await page.keyboard.down(held);
   }
   try {
-    while (!(await page.getByTestId('kraken-result').isVisible())) {
+    const over = page
+      .getByTestId('kraken-result')
+      .or(page.getByTestId('log-moment').filter({ hasText: 'The Kraken is beaten' }));
+    while (!(await over.isVisible())) {
       const helmState = await page.evaluate(() => {
         const node = (id: string) => document.querySelector<HTMLElement>('[data-testid="' + id + '"]');
         const ready = (action: string) => (node('kraken-' + action) as HTMLButtonElement | null)?.disabled === false;
@@ -200,13 +203,14 @@ test('two signed-in helms follow a chart warning, fire on one Kraken, reload and
     await b.page.unroute('**/kraken/kraken.glb*');
     await Promise.all([fight(a), fight(b)]);
     for (const crew of [a, b]) {
-      await expect(crew.page.getByTestId('kraken-result')).toContainText('75 silver', wait);
+      await expect(crew.page.getByTestId('log-moment')).toContainText('+75 silver', wait);
       await expect.poll(() => latest(crew)?.result, { timeout: 15_000 }).toBe('victory');
       const balance = async () =>
         ((await (await crew.page.request.get('/api/v1/captain/inventory')).json()) as { purse: number }).purse;
       expect(await balance()).toBe(11740);
       await crew.page.screenshot({ path: captures + 'victory-' + (crew === a ? 'first' : 'second') + '.png' });
       expect(await balance()).toBe(11740);
+      await crew.page.getByTestId('log-moment').getByRole('button', { name: 'Well done' }).click();
       expect(crew.errors).toEqual([]);
     }
     expect(latest(a)?.resolvedMs).toBe(latest(b)?.resolvedMs);

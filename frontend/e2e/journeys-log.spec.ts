@@ -28,6 +28,7 @@ for (const { name, use } of views)
       const book = page.getByTestId('captain-log');
       await expect(book.getByRole('heading', { name: 'Deckhand' })).toBeVisible();
       await expect(book.locator('[data-goal="first-sail"]')).toContainText('On the tracker');
+      await expect(book.locator('[data-goal="first-sail"]')).not.toContainText('renown');
       // Dark ink on paper, whatever a phone's shared window style says.
       await expect(book.locator('[data-goal="first-sail"]')).toHaveCSS('color', 'rgb(42, 28, 16)');
       await book.getByRole('tab', { name: 'Discoveries' }).click();
@@ -38,6 +39,7 @@ for (const { name, use } of views)
       await press(/^(Raise sail|\+ W)$/);
       await press(/^(Raise sail|\+ W)$/);
       await expect(page.getByTestId('log-moment')).toContainText('Slip the Moorings', { timeout: 180_000 });
+      await expect(page.getByTestId('log-moment')).toContainText(/\+\d+ renown/);
       await expect(tracker).toContainText('A Rope Ashore');
 
       // The same browser opens the same log.
