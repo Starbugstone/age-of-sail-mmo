@@ -162,7 +162,7 @@ final class MarketService
 
         $board = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port) {
             $captainId ??= $this->captains->activeId($userId);
-            $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
+            [$captain, $cost] = $this->captains->snapshotWithCosts($captainId);
             $local = $this->canInspect($captainId, $port);
             $stock = $lines = $quotes = [];
             $entry = !$local ? ($this->book->entries($userId, $id)[$id] ?? null) : null;
@@ -177,7 +177,6 @@ final class MarketService
                     $lines[$key] = [...$listing['line'], ...$stamp];
                 }
             }
-            $cost = null === $captain ? ['hold' => [], 'entrepot' => []] : $this->captains->costs($captain->id);
 
             return [
                 ...$stamp,
@@ -217,13 +216,13 @@ final class MarketService
         }
         [$listings, $captain, $costs] = $this->captains->connection()->transactional(function () use ($id, $userId, $captainId, $port, $entries): array {
             $captainId ??= $this->captains->activeId($userId);
-            $captain = null === $captainId ? null : $this->captains->snapshotOf($captainId);
+            [$captain, $cost] = $this->captains->snapshotWithCosts($captainId);
 
             $listings = $this->canInspect($captainId, $port)
                 ? $this->market->listings($id, $port['rank'])
                 : array_map(static fn (array $item) => $item['listing'], $entries[$id]['snapshot'] ?? []);
 
-            return [$listings, $captain, null === $captain ? ['hold' => []] : $this->captains->costs($captain->id)];
+            return [$listings, $captain, $cost];
         });
         $hold = $captain->hold ?? [];
         $purse = $captain->purseMinor ?? $this->rules->grant();
@@ -357,7 +356,7 @@ final class MarketService
         }
         $ship = $this->movement->lock($captain['id']);
         $voyage = null === $ship ? null : $this->voyages->lock($ship['id']);
-        $state = $this->captains->loadLocked($captain, $account['name']);
+        [$state, $costs] = $this->captains->loadLockedWithCosts($captain, $account['name']);
         $id = $port['id'];
         $commodity = $order['commodity'];
         $now = $this->clock->now()->setTimezone($utc);
@@ -397,7 +396,6 @@ final class MarketService
 
             return $result['receipt'];
         }
-        $costs = $this->captains->costs($state->id, lock: true);
         if ($fishing) {
             $rules = $this->data->fishing();
             $cast = $ship['cast_ms'];

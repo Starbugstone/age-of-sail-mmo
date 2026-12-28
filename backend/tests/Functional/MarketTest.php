@@ -14,6 +14,7 @@ use App\Market\PortMarket;
 use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
 use Doctrine\DBAL\Connection;
 use Doctrine\DBAL\DriverManager;
+use Symfony\Bridge\Doctrine\Middleware\Debug\DebugDataHolder;
 use Symfony\Component\Clock\Test\ClockSensitiveTrait;
 
 final class MarketTest extends WebCase
@@ -289,6 +290,49 @@ final class MarketTest extends WebCase
         self::assertSame(1, $later['firstProfitSeconds']);
         self::assertEquals(2, $later['hailsPerHour']);
         self::assertSame(0, $activity->report($account, $start + 2, 45)['buy']);
+    }
+
+    public function testSnapshotsAndLockedTradesReadCargoOnceInTheirOwnTransaction(): void
+    {
+        static::mockTime('2026-12-13 12:00:00 UTC');
+        $user = $this->user('Cargo clerk');
+        $this->client->loginUser($user);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'hero-merchant']);
+        $id = (int) $user->getId();
+        $store = static::getContainer()->get(CaptainStore::class);
+        $market = static::getContainer()->get(MarketService::class);
+        $captain = $store->activeId($id);
+        self::assertNotNull($captain);
+        /** @var DebugDataHolder $holder */
+        $holder = static::getContainer()->get('doctrine.debug_data_holder');
+        $holder->reset();
+        $order = ['commodity' => 'grain', 'units' => 1, 'side' => 'buy', 'maxTotal' => 990, 'epoch' => 1];
+        $receipt = $market->trade($id, $captain, 'gn-3164603', 'cargo-snapshot-001', $order);
+        $sql = array_column(array_values($holder->getData())[0], 'sql');
+        $reads = array_values(array_filter($sql, static fn (string $q): bool => str_contains($q, 'FROM captain_cargo')));
+        self::assertCount(1, $reads);
+        self::assertStringContainsString('ORDER BY store, commodity_id FOR UPDATE', $reads[0]);
+        self::assertSame($receipt, $market->trade($id, $captain, 'gn-3164603', 'cargo-snapshot-001', $order));
+
+        foreach (['hold' => 0, 'entrepot' => null] as $location => $cost) {
+            $this->db()->insert('captain_cargo', ['captain_id' => $captain, 'store' => $location, 'commodity_id' => 'wine', 'units' => 2, 'cost_minor' => $cost]);
+        }
+        foreach (['board', 'leads'] as $method) {
+            $holder->reset();
+            $reply = $market->$method($id, $captain, 'gn-3164603');
+            $sql = array_column(array_values($holder->getData())[0], 'sql');
+            self::assertCount(1, array_filter($sql, static fn (string $q): bool => str_contains($q, 'FROM captain_cargo')));
+            self::assertStringNotContainsString('SAVEPOINT', implode("\n", $sql));
+            if ('board' === $method) {
+                self::assertSame(0, $reply['cost']['hold']->wine);
+                self::assertSame(['wine' => null], (array) $reply['cost']['entrepot']);
+            }
+        }
+        $holder->reset();
+        self::assertSame(['grain' => 1, 'wine' => 2], $store->snapshotOf($captain)?->hold);
+        $sql = array_column(array_values($holder->getData())[0], 'sql');
+        self::assertStringContainsString('START TRANSACTION', $sql[0]);
+        self::assertStringContainsString('COMMIT', end($sql));
     }
 
     public function testOrdersAreLocalAtomicSharedAndReplayable(): void

@@ -212,6 +212,8 @@ A touched line writes a row on every tick until its stock, and so its live price
 
 ### Average price paid
 
+A captain snapshot reads quantities and costs together in store and commodity order. Boards and leads use their existing transaction for this read. A standalone snapshot opens its own transaction. An order still locks the captain, movement and voyage rows, then ship items and cargo. The locking cargo read supplies both quantities and costs after any wait. A recorded zero remains distinct from an unknown cost. Replaying a receipt still returns before the cargo read.
+
 `captain_cargo.cost_minor` holds what each hold or entrepôt stack cost, using the average-cost method ([`CostBasis`](../backend/src/Market/CostBasis.php)). A purchase adds its total. A sale removes its share of the cost, rounded down. A store or withdrawal moves that share with the units. A catch adds units at no cost. An emptied stack loses its row and its cost. The value is written in the order's transaction, after the cargo row and under the locks the order already holds.
 
 Cargo held before migration `20261214200000` can have a NULL cost. The inventory and captain page show *Paid 0.00* and *no purchase recorded*. The trade desk and **Find ports** show **Cost unknown** and no profit or margin for those units; trade leads rank them by proceeds. Viewing a stack leaves its stored cost unchanged.
