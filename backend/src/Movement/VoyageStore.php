@@ -104,15 +104,17 @@ final class VoyageStore
         if ($limit <= 0) {
             return [];
         }
+        // Without the hint MariaDB can start with actor leases and sort the scene instead.
         $rows = $this->db->fetchAllAssociative(
-            'SELECT v.*, a.hull_id AS actor_hull_id, a.refits AS actor_refits, a.epoch AS actor_epoch, a.revision AS actor_revision, a.plan AS actor_plan, a.lease_until_ms AS actor_lease_until_ms, COALESCE(c.name, u.display_name) AS display_name
-             FROM movement_voyage v
+            'SELECT voyage.*, a.hull_id AS actor_hull_id, a.refits AS actor_refits, a.epoch AS actor_epoch, a.revision AS actor_revision, a.plan AS actor_plan, a.lease_until_ms AS actor_lease_until_ms, COALESCE(c.name, u.display_name) AS display_name
+             FROM movement_voyage v FORCE INDEX (idx_voyage_scene_visible)
+             STRAIGHT_JOIN movement_voyage voyage ON voyage.actor_id = v.actor_id
              JOIN movement_actor a ON a.id = v.actor_id
              JOIN user_account u ON u.id = a.user_id
              LEFT JOIN captain c ON c.id = a.captain_id
              WHERE v.scene_id = ? AND v.visible_until_ms > ? AND v.min_x <= ? AND v.max_x >= ? AND v.min_z <= ? AND v.max_z >= ?
                AND a.scene_id = v.scene_id AND a.lease_until_ms <= ? AND a.guest_key IS NULL AND v.actor_id <> ?
-             ORDER BY v.visible_until_ms DESC LIMIT '.$limit,
+             ORDER BY v.visible_until_ms DESC, v.min_x DESC, v.max_x DESC, v.min_z DESC, v.max_z DESC, v.actor_id DESC LIMIT '.$limit,
             [$sceneId, $nowMs, (int) ceil($x + $radius), (int) floor($x - $radius), (int) ceil($z + $radius), (int) floor($z - $radius), $nowMs, $exceptActorId],
         );
 

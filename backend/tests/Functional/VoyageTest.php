@@ -713,6 +713,47 @@ final class VoyageTest extends WebCase
         self::assertResponseIsSuccessful();
     }
 
+    public function testAwaySelectionFiltersBeforeTheLimitAndReadsBoxesFromTheIndex(): void
+    {
+        $owner = $this->user('Away fleet');
+        $this->atSea($owner, ...self::IONIAN);
+        $actor = $this->actorId($owner);
+        $db = $this->db();
+        $db->executeStatement("INSERT INTO user_account (email,display_name,password,roles,created_at)
+            SELECT CONCAT('away',seq,'@example.test'), CONCAT('Away ',seq), 'unused','[]',NOW() FROM seq_1_to_3000");
+        $db->executeStatement("INSERT INTO movement_actor
+            (user_id,scene_id,hull_id,load_permille,epoch,revision,intent_seq,intent,plan,plan_end_ms,lease_until_ms,lease_renewed_ms,updated_at_ms)
+            SELECT u.id,'test:away',hull_id,0,epoch,seq,0,intent,plan,plan_end_ms,? + (seq % 7 = 0),0,0
+            FROM movement_actor a JOIN seq_1_to_3000 JOIN user_account u ON u.email=CONCAT('away',seq,'@example.test') WHERE a.id=?", [self::T0, $actor]);
+        $db->executeStatement("INSERT INTO movement_voyage
+            (actor_id,scene_id,rev,status,waypoints,sails,hull_id,load_permille,t0_ms,plan_epoch,rev_base,rev_step,away_sailed_m,visible_until_ms,min_x,max_x,min_z,max_z,updated_at_ms)
+            SELECT id,scene_id,revision,'idle','[]','furled',hull_id,0,0,epoch,1,0,0,0,0,0,0,0,0
+            FROM movement_actor WHERE scene_id='test:away'");
+        $except = (int) $db->fetchOne("SELECT id FROM movement_actor WHERE scene_id='test:away' AND revision=1");
+        $store = static::getContainer()->get(VoyageStore::class);
+        $holder = $this->debugData();
+        foreach ([[50, 9], [3000, 9], [3000, 3000]] as [$visible, $near]) {
+            $db->executeStatement("UPDATE movement_voyage SET visible_until_ms=? + IF(rev<=?, CEIL(rev/8), 0),
+                min_x=IF(rev<=?, rev%3, 5001), max_x=6000, min_z=-5000, max_z=5000 WHERE scene_id='test:away'", [self::T0, $visible, $near]);
+            $expected = $db->fetchAllAssociative("SELECT v.actor_id, v.rev, u.display_name
+                FROM movement_voyage v JOIN movement_actor a ON a.id=v.actor_id JOIN user_account u ON u.id=a.user_id
+                WHERE v.scene_id='test:away' AND v.visible_until_ms>? AND v.min_x<=5000 AND v.max_x>=-5000 AND v.min_z<=5000 AND v.max_z>=-5000
+                AND a.scene_id=v.scene_id AND a.lease_until_ms<=? AND a.guest_key IS NULL AND v.actor_id<>?
+                ORDER BY v.visible_until_ms DESC, v.min_x DESC, v.max_x DESC, v.min_z DESC, v.max_z DESC, v.actor_id DESC LIMIT 40", [self::T0, self::T0, $except]);
+            $holder->reset();
+            $ships = $store->awayInScene('test:away', self::T0, 0, 0, 5000, 40, $except);
+            self::assertCount(9 === $near ? 7 : 40, $ships);
+            self::assertSame(array_column($expected, 'actor_id'), array_column(array_column($ships, 'voyage'), 'actor_id'));
+            self::assertSame(array_column($expected, 'rev'), array_column(array_column($ships, 'voyage'), 'rev'));
+            self::assertSame(array_column($expected, 'display_name'), array_column($ships, 'name'));
+            $query = array_values($holder->getData())[0][0];
+            $plan = $db->fetchAllAssociative('EXPLAIN '.$query['sql'], array_values($query['params']));
+            self::assertSame('idx_voyage_scene_visible', $plan[0]['key']);
+            self::assertStringContainsString('Using index', $plan[0]['Extra']);
+            self::assertStringNotContainsString('filesort', $plan[0]['Extra']);
+        }
+    }
+
     public function testObserversSeeASailingAwayShipWithoutLockingItsRows(): void
     {
         $owner = $this->user('Calico Jack');
