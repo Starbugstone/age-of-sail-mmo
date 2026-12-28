@@ -2,7 +2,8 @@
 /** A town in trouble, said where the captain is: beside the helm, on its quay and in its market. */
 import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
-import { crisisLine, stageName } from './crisisWords';
+import { crisisLine } from './crisisStory';
+import { stageName } from './crisisWords';
 
 /** `here`: the captain stands in that town. */
 defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number; here?: boolean }>();

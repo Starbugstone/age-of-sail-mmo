@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { CrisisPage, Stage } from './crisisRules';
-import { crisisLine, crisisRibbon, crisisText, stageName, timeLeft, yourPart } from './crisisWords';
+import { crisisBefore, crisisLine, crisisText, timeLeft, yourPart } from './crisisStory';
+import { crisisRibbon, stageName } from './crisisWords';
 
 const page = (stage: Stage, more: Partial<CrisisPage> = {}): CrisisPage => ({
   v: 'x',
@@ -52,26 +53,43 @@ describe('what a captain reads about a crisis', () => {
     expect(crisisLine(page('peak', { met: true }), 0)).toContain('Relief starts');
   });
 
-  it('counts down to the pennant', () => {
+  it('counts what this fleet brought, and names the thanks only once they are aboard', () => {
     expect(yourPart(page('peak', { yours: 0 }), false, 0)).toBe(
-      'Nothing yet. Sell 10 units to earn a saffron pennant for your ship.',
+      'Nothing yet. The council writes down every fleet that brings 10 units.',
     );
-    expect(yourPart(page('peak'), false, 0)).toBe('4 units. 6 more earn a saffron pennant for your ship.');
-    expect(yourPart(page('peak', { yours: 12 }), true, 0)).toBe('12 units. You have the saffron pennant.');
+    expect(yourPart(page('peak'), false, 0)).toBe(
+      '4 units. The council writes down every fleet that brings 10 units. 6 to go.',
+    );
+    expect(yourPart(page('peak', { yours: 12 }), true, 0)).toBe(
+      '12 units. The council thanked you: its saffron pennant is on the Ship page.',
+    );
     expect(yourPart(page('warning'), false, 0)).toBe('');
     expect(yourPart(page('worse', { yours: 0 }), false, 0)).toBe('Nothing this time.');
   });
 
-  it('promises no pennant to a captain who has it, nor to a second one of a fleet that is done', () => {
-    expect(yourPart(page('peak'), true, 0)).toBe('4 units. You have the saffron pennant.');
-    expect(yourPart(page('peak', { yours: 12 }), false, 0)).toBe('12 units. Your fleet has done its part.');
+  it('asks no more of a captain who has been thanked, nor of a fleet that is done', () => {
+    expect(yourPart(page('peak'), true, 0)).toBe(
+      '4 units. The council thanked you: its saffron pennant is on the Ship page.',
+    );
+    expect(yourPart(page('peak', { yours: 12 }), false, 0)).toBe(
+      '12 units. Your fleet has done its part, and the council knows it.',
+    );
     expect(yourPart(page('worse', { yours: 0 }), true, 0)).toBe('Nothing this time.');
   });
 
-  it('still offers the pennant to a late helper while the outbreak would have lasted', () => {
+  it('still counts a late helper while the outbreak would have lasted', () => {
     const relief = page('better', { untilMs: 25 * 3_600_000 });
-    expect(yourPart(relief, false, 0)).toBe('4 units. 6 more earn a saffron pennant for your ship.');
+    expect(yourPart(relief, false, 0)).toBe(
+      '4 units. The council writes down every fleet that brings 10 units. 6 to go.',
+    );
     expect(yourPart(relief, false, 2 * 3_600_000)).toBe('4 units.');
+  });
+
+  it('tells how it came to this and what it means for the town, in few words', () => {
+    for (const words of crisisBefore(page('warning'))) {
+      expect(words.length).toBeLessThanOrEqual(260);
+      for (const s of words.split(/(?<=[.?!:]) /)) expect(s.split(' ').length, s).toBeLessThanOrEqual(19);
+    }
   });
 
   it('never shows less time than is left', () => {

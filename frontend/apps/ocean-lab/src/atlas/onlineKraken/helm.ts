@@ -106,7 +106,7 @@ function escapeCourse(w: KrakenWindow, ship: Vec2 & { h: number }) {
 }
 export function outcome(b: KrakenBattle) {
   if (b.status === 'withdrawn') return 'Withdrawn · No share';
-  if (b.result === 'victory') return 'Kraken defeated · Your share is ' + b.shareMinor / 100 + ' silver';
+  if (b.result === 'victory') return 'Kraken defeated' + (b.shareMinor ? '' : ' · No share');
   if (b.result === 'expired') return 'The Kraken escaped · No prize';
   if (b.result) return 'Hunt lost · No prize';
   return 'Sunk · Still eligible for a share';

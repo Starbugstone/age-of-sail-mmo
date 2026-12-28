@@ -136,6 +136,10 @@ describe.each(refusals)('when %s (%i %s)', (_when, status, code) => {
         useStories({
           online: true,
           store: memoryStore(),
+          captain: null,
+          settings: memoryStore(),
+          reading: () => undefined,
+          tell: () => {},
           ship,
           docked: shallowRef(),
           busy: () => false,

@@ -3,10 +3,15 @@
 import { computed } from 'vue';
 import CrisisSign from './CrisisSign.vue';
 import type { CrisisPage } from './crisisRules';
-import { crisisText, stageName, timeLeft, yourPart } from './crisisWords';
+import { crisisBefore, crisisText, timeLeft, yourPart } from './crisisStory';
+import { stageName } from './crisisWords';
+import ReachSign from '../quest/ReachSign.vue';
+import { reachOfCrisis } from '../quest/reach';
+import { townWords } from '../quest/reachWords';
 
 const props = defineProps<{ page: CrisisPage; town: string; solo: boolean; nowMs: number; pennant: boolean }>();
 const text = computed(() => crisisText(props.page, props.town, props.solo));
+const before = computed(() => crisisBefore(props.page));
 const mine = computed(() => yourPart(props.page, props.pennant, props.nowMs));
 const left = computed(() => timeLeft(props.page.untilMs - props.nowMs));
 const clock = computed(() => {
@@ -35,6 +40,13 @@ const from = computed(() => {
         <p class="clock">{{ clock }}</p>
       </div>
     </header>
+    <div class="reaches">
+      <ReachSign :reach="reachOfCrisis(page.kind)" />
+      <p class="from">{{ townWords(town, solo) }}</p>
+    </div>
+    <p v-if="page.stage === 'warning' || page.stage === 'peak'" class="before" data-testid="crisis-story">
+      {{ before[0] }} <b>{{ before[1] }}</b>
+    </p>
     <div v-if="page.stage === 'peak'" class="progress" data-testid="crisis-progress">
       <p>
         <strong>{{ page.got }} of {{ page.goal }} units</strong>
@@ -93,6 +105,17 @@ p {
 .lead {
   color: var(--m-title);
   font: 600 1.15em/1.3 var(--m-serif);
+}
+.reaches {
+  display: grid;
+  gap: 0.2em;
+  margin-bottom: 0.7em;
+}
+.before {
+  margin-bottom: 0.8em;
+}
+.before b {
+  color: var(--m-title);
 }
 .progress {
   margin: 0.6em 0 0.9em;

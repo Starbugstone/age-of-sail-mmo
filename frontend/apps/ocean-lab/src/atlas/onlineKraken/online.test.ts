@@ -9,6 +9,7 @@ import {
   type MovementPlan,
 } from '@aos/net-sync';
 import { helmReading, outcome, strikeCall } from './helm';
+import { huntPrize } from './huntPrize';
 import { SharedStage } from './stage';
 import { approachingHunt, heldMotion, sharedSea, type SharedSea } from './scene';
 import { useKraken } from './useKraken';
@@ -149,7 +150,12 @@ describe('shared Kraken reports', () => {
     expect(read(12500, { ...battle, braceUntilMs: pass.impactMs + 1 }).status).toContain('Braced');
     expect(read(12500, { ...battle, protected: true }).urgent).toBe(false);
     expect(read(12500, { ...battle, pass: { ...pass, brokenMs: start + 12000 } }).status).toBe('Grip broken');
-    expect(outcome({ ...battle, result: 'victory', shareMinor: 3400 })).toContain('34 silver');
+    const won = { ...battle, result: 'victory', shareMinor: 3400 } as const;
+    expect(huntPrize(won)!.reward).toMatchObject({ key: 'hunt:' + battle.id, gains: [{ what: '+34 silver' }] });
+    expect(huntPrize({ ...won, status: 'sunk' })!.title).toContain('picked up the crew');
+    for (const nothing of [battle, { ...won, shareMinor: 0 }, { ...won, status: 'withdrawn' } as const])
+      expect(huntPrize(nothing)).toBeUndefined();
+    expect(outcome({ ...won, shareMinor: 0 })).toContain('No share');
     expect(outcome({ ...battle, status: 'withdrawn' })).toContain('No share');
   });
 
