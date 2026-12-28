@@ -29,7 +29,7 @@ function ringM(distanceM: number): number {
   return clamp(close + perMetre * distanceM, least, most);
 }
 
-/** A whole number of pulses and of the widest chevron pairs, so a course cut by it looks the same. */
+/** A whole number of pulses and of the widest chevron pairs, so a course cut by it looks the same. Good for a reach of 10 km. */
 const CYCLE_M = 26_880;
 
 /**

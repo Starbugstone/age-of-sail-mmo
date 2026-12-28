@@ -64,9 +64,9 @@ export function pickMeanSeaLevel(
 
 /** A new course comes up over this long, and a finished one goes. */
 const RISE_SEC = 0.7;
-/** A mark that moves less than this is the same one: a ship the captain follows, or the place as the server kept it. */
-const SAME_MARK_M = 60;
-/** It glides there this fast. A followed ship is plotted again every 1.5 s. */
+/** A mark asked for less than this from the last one is the same: a ship the captain follows, or the place as the server kept it. */
+const SAME_MARK_M = 80;
+/** It glides there this fast. A followed ship is plotted again every 1.5 s, and the fastest makes 51 m in that time. */
 const GLIDE_SEC = 0.9;
 
 /** Height of the plate where the course goes on past its reach. */
@@ -142,7 +142,7 @@ export class WorldWaypoint {
     this.drawnSec = ctx.timeSec;
     const moving = elapsed > 0 && elapsed < 1 && !ctx.reducedMotion;
     if (waypoint && (waypoint.x !== goal.x || waypoint.z !== goal.z)) {
-      if (!(Math.hypot(waypoint.x - bound.x, waypoint.z - bound.z) < SAME_MARK_M)) {
+      if (course.strength <= 0 || !(Math.hypot(waypoint.x - goal.x, waypoint.z - goal.z) < SAME_MARK_M)) {
         course.strength = 0;
         bound.x = waypoint.x;
         bound.z = waypoint.z;

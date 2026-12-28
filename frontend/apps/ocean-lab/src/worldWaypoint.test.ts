@@ -79,19 +79,27 @@ describe('the course to a mark', () => {
     sail(mark, 2);
     let x = shown!.mark.x;
     for (let leg = 0; leg < 6; leg++) {
-      mark = { x: mark.x + 33, z: mark.z };
+      mark = { x: mark.x + 51, z: mark.z };
       for (let i = 0; i < 30; i++) {
         sail(mark, 0.05);
         expect(shown!.strength).toBe(1);
         expect(shown!.mark.x - x).toBeGreaterThanOrEqual(0);
-        expect(shown!.mark.x - x).toBeLessThan(3);
+        expect(shown!.mark.x - x).toBeLessThan(4);
         x = shown!.mark.x;
       }
     }
-    expect(mark.x - ORIGIN.x - x).toBeLessThan(15);
+    expect(mark.x - ORIGIN.x - x).toBeLessThan(20);
+  });
+
+  it('begins at its own place after another course nearby was taken up', () => {
+    sail({ x: 400_700, z: -90_100 }, 1);
+    sail(null, 1);
+    sail({ x: 400_740, z: -90_100 }, 0.05);
+    expect(shown!.mark.x).toBeCloseTo(740, 6);
   });
 
   it('is there at once with reduced motion', () => {
+    sail(null, 0.1);
     sail(VENICE.pos, 0.05, true);
     expect(shown!.strength).toBe(1);
   });

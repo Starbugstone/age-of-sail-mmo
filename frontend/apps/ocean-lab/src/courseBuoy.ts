@@ -192,7 +192,8 @@ export function createCourseBuoy(scene: Scene, sampler: WaveSampler) {
     },
     update(ctx: FrameContext, at: Vec2, distanceM: number, strength: number) {
       // It ducks under as the ship runs over it.
-      const size = buoyScale(distanceM) * strength * smooth((distanceM - 9) / 20);
+      const up = strength * smooth((distanceM - 9) / 20),
+        size = buoyScale(distanceM) * up;
       root.setEnabled(size > 0.02);
       const { height, normal } = sampler.sample(at.x, at.z, ctx.timeSec);
       this.top = height + (STAFF_M + 0.5) * size;
@@ -218,7 +219,7 @@ export function createCourseBuoy(scene: Scene, sampler: WaveSampler) {
       // The lantern lights its own staff and cloth.
       wood.emissiveColor.set(0.62 * lit, 0.36 * lit, 0.15 * lit);
       cloth.emissiveColor.set(0.13 + 0.55 * lit, 0.05 + 0.27 * lit, 0.03 + 0.1 * lit);
-      halo.update(lit * strength);
+      halo.update(lit * up);
     },
     dispose() {
       halo.dispose();
