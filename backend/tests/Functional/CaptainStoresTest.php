@@ -8,6 +8,8 @@ use App\Audit\AuditType;
 use App\Captain\CaptainRoster;
 use App\Economy\LedgerAudit;
 use App\Entity\User;
+use DAMA\DoctrineTestBundle\PHPUnit\SkipDatabaseRollback;
+use Doctrine\DBAL\DriverManager;
 
 /** An administrator sets a captain's silver and hold (docs/captains.md#silver-and-hold-set-by-an-administrator). */
 final class CaptainStoresTest extends WebCase
@@ -61,7 +63,7 @@ final class CaptainStoresTest extends WebCase
         $audit = fn (): string => implode(' ', static::getContainer()->get(LedgerAudit::class)->checkAll());
         $stated = $this->db()->fetchOne("SELECT response FROM action_receipt WHERE command = 'admin_stores'");
         self::assertSame('', $audit());
-        foreach (["JSON_SET(response, '$.silverMinor', 1)", "JSON_REMOVE(response, '$.silverMinor')", "JSON_SET(response, '$.\"good:grain\"', 6)", "JSON_REMOVE(response, '$.\"good:grain\"')"] as $corrupt) {
+        foreach (["JSON_SET(response, '$.silverMinor', 1)", "JSON_REMOVE(response, '$.silverMinor')", "JSON_SET(response, '$.purseMinor', 1)", "JSON_REMOVE(response, '$.purseMinor')", "JSON_SET(response, '$.\"good:grain\"', 6)", "JSON_REMOVE(response, '$.\"good:grain\"')"] as $corrupt) {
             $this->db()->executeStatement("UPDATE action_receipt SET response = $corrupt WHERE command = 'admin_stores'");
             self::assertStringContainsString('invariant 5', $audit(), $corrupt);
             $this->db()->update('action_receipt', ['response' => $stated], ['command' => 'admin_stores']);
@@ -73,8 +75,10 @@ final class CaptainStoresTest extends WebCase
         unset($row['id']);
         $this->db()->insert('ledger_entry', $row);
         self::assertStringContainsString('does not match its ledger lines', $audit());
-        $this->db()->executeStatement('DELETE '.$line);
-        self::assertStringContainsString('does not match its ledger lines', $audit());
+        foreach ([$line, "FROM ledger_entry WHERE counterparty = 'admin'"] as $lines) {
+            $this->db()->executeStatement('DELETE '.$lines);
+            self::assertStringContainsString('does not match its ledger lines', $audit());
+        }
     }
 
     public function testTheStartingPurseIsPaidOnceWhetherTheEditOrTheCaptainComesFirst(): void
@@ -133,6 +137,45 @@ final class CaptainStoresTest extends WebCase
         self::assertSelectorExists('.notice.success');
         self::assertSame(0, $load());
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT load_permille FROM movement_voyage WHERE actor_id = ?', [$actor]));
+    }
+
+    public function testAShipOnTrialBeforeTheFirstTradeIsLeftAlone(): void
+    {
+        $this->client->loginUser($this->player);
+        $this->postJson('/api/v1/movement/join', ['sceneId' => 'sea:mediterranean', 'hullId' => 'lateen-coaster']);
+        self::assertResponseIsSuccessful();
+        $this->client->loginUser($this->admin);
+        $this->client->request('GET', $this->page);
+        $this->save(['hold[grain]' => '1200']);
+        self::assertSelectorTextContains('.notice.error', 'trying out another ship');
+        self::assertSame([0, []], $this->stores());
+    }
+
+    #[SkipDatabaseRollback]
+    public function testKeepsWhatWasTypedWhenTheCaptainIsBusy(): void
+    {
+        $other = DriverManager::getConnection($this->db()->getParams());
+        try {
+            $this->client->loginUser($this->admin);
+            $form = $this->client->request('GET', $this->page)->selectButton('Save silver and hold')->form(['purse' => '512.5', 'hold[grain]' => '7']);
+            $other->beginTransaction();
+            $other->fetchOne('SELECT id FROM captain WHERE id = ? FOR UPDATE', [$this->captain]);
+            $this->client->submit($form);
+            $other->rollBack();
+            self::assertResponseStatusCodeSame(422);
+            self::assertSelectorTextContains('.notice.error', 'busy');
+            self::assertInputValueSame('purse', '512.50');
+            self::assertInputValueSame('hold[grain]', '7');
+            $this->save([]);
+            self::assertSame([51250, ['grain' => 7]], $this->stores());
+        } finally {
+            if ($other->isTransactionActive()) {
+                $other->rollBack();
+            }
+            $ids = [$this->admin->getId(), $this->player->getId()];
+            $this->db()->executeStatement('DELETE FROM audit_event WHERE actor_id IN (?, ?) OR subject_id IN (?, ?)', [...$ids, ...$ids]);
+            $this->db()->executeStatement('DELETE FROM user_account WHERE id IN (?, ?)', $ids);
+        }
     }
 
     public function testAFormSentTwiceChangesTheCaptainOnceAndAStaleFormNever(): void

@@ -55,6 +55,16 @@ final class CaptainStoresController extends AbstractController
                 throw $this->createNotFoundException();
             }
             $this->addFlash('error', $e->getMessage());
+            $view = 503 === $e->getCode() ? $this->stores->view((int) $user->getId(), $captain) : null;
+            if (null !== $view) {
+                // Trying again can help, so keep what was typed and the revision it was typed for.
+                $view['goods'] = array_map(static fn (array $good): array => [...$good, 'units' => max(0, $hold[$good['id']] ?? $good['units'])], $view['goods']);
+
+                return $this->render('admin/captain_stores.html.twig', [
+                    'user' => $user,
+                    'captain' => [...$view, 'revision' => $seen, 'purseMinor' => self::minor($data->getString('purse'))],
+                ], new Response(status: 422));
+            }
         }
 
         return $this->redirectToRoute('admin_captain_stores', ['id' => $user->getId(), 'captain' => $captain]);

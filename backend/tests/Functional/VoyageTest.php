@@ -10,6 +10,8 @@ use App\Movement\Actor;
 use App\Movement\Intent;
 use App\Movement\Leg;
 use App\Movement\MovementData;
+use App\Movement\MovementException;
+use App\Movement\MovementService;
 use App\Movement\MovementStore;
 use App\Movement\MovementWind;
 use App\Movement\Plan;
@@ -630,6 +632,29 @@ final class VoyageTest extends WebCase
         self::assertEqualsWithDelta($there->sailedM - $sailed, $back['distanceSailedM'], 1.0, 'The captain reads the whole distance sailed alone.');
     }
 
+    public function testCatchingUpGoesOnFromWhereTheLastTryEnded(): void
+    {
+        $user = $this->user('Jeanne de Clisson');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $this->setVoyage($user, $epoch, array_merge(...array_fill(0, 14, [['x' => 319300.0, 'z' => -55660.0], self::IONIAN_WAYPOINT])));
+        $this->leave($user, $epoch);
+        $this->clock->sleep(20 * 3600);
+        $captain = (int) $this->db()->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
+        $pilot = static::getContainer()->get(MovementService::class);
+        // Twenty hours are 2,400 steps. No time to spare still gives one round of 720, and changeLoad() adds its own.
+        foreach ([false, false, true] as $there) {
+            $pilot->catchUp($captain, 0);
+            try {
+                $pilot->changeLoad($captain, 500, 0, (int) $this->clock->now()->format('Uv'));
+                self::assertTrue($there);
+            } catch (MovementException $e) {
+                self::assertSame('voyage_behind', $e->errorCode);
+                self::assertFalse($there);
+            }
+        }
+        self::assertSame(500, $this->voyageRow($user)['load_permille']);
+    }
+
     public function testAnAdministratorsHoldEditDoesNotFreeAShipStoppedAtTheLease(): void
     {
         $owner = $this->user('Mary Read');
@@ -652,6 +677,19 @@ final class VoyageTest extends WebCase
         self::assertSame('stopped', self::arr($back['voyage'])['status']);
         self::assertSame($lease, self::arr($back['voyage'])['arrivedAtMs']);
         self::assertEqualsWithDelta($atLease->pose->x, self::arr(self::arr($back['plan'])['start'])['x'], 0.001);
+    }
+
+    public function testANewLoadUnderALiveLeaseChecksTheDepartureAgain(): void
+    {
+        $owner = $this->user('Sayyida al Hurra');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        self::assertNull($this->voyageRow($owner)['offline_refusal'] ?? null);
+        $this->db()->update('movement_voyage', ['last_challenge_ms' => self::T0], ['actor_id' => $this->actorId($owner)]);
+        $this->saveHold($owner, 'grain', 1200);
+        self::assertSelectorExists('.notice.success');
+        self::assertSame(500, $this->voyageRow($owner)['load_permille']);
+        self::assertSame('offline_cooldown', $this->voyageRow($owner)['offline_refusal'] ?? null);
     }
 
     public function testOfflineVoyageRefusesHailWithoutChangingEitherShipUntilRejoin(): void

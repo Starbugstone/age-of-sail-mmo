@@ -1082,11 +1082,10 @@ final class MovementService
             if (null === $old || null === $voyage['checkpoint']) {
                 throw MovementException::of('not_joined');
             }
-            $state = $this->keeper->evaluator()->at($old, $this->observerCheckpoint($old, $voyage, $row['lease_until_ms'], $now), $now);
+            $from = $row['lease_until_ms'] > $now ? $voyage['checkpoint'] : $this->observerCheckpoint($old, $voyage, $row['lease_until_ms'], $now);
+            $state = $this->keeper->evaluator()->at($old, $from, $now);
             if (!$state->complete) {
-                // One evaluation is bounded. Keep how far it came, so that the next try goes on from there.
-                $this->keeper->remember($old, $state->checkpoint);
-                throw MovementException::of('not_joined');
+                throw MovementException::of('voyage_behind');
             }
             if ($state->sailing()) {
                 $pose = $state->pose;
@@ -1102,10 +1101,41 @@ final class MovementService
                 $voyage = [...$voyage, 'rev' => $course->rev, 'waypoints' => $marks, 'start_pose' => $pose, 't0_ms' => $now,
                     'load_permille' => $load, 'refits' => $refits, 'checkpoint' => $cp, 'plan_epoch' => $row['epoch'],
                     'rev_base' => $rev, 'rev_step' => 0, 'away_sailed_m' => $this->sailedAway($old, $voyage, $row['lease_until_ms'], $now, $state)];
+                if ($row['lease_until_ms'] > $now) {
+                    // The new speed moves the place where a dropped connection would leave her.
+                    $voyage = $this->clearance($row, $voyage, $now, true);
+                }
                 $this->voyages->save($this->keeper->withExtent($voyage, $row, $now));
             }
         }
         $this->store->save($row);
+    }
+
+    /**
+     * Follows a ship that sails without her captain up to now, or for as long as $seconds allow, and keeps the
+     * progress. It takes no lock, so that changeLoad() has little left to work out under its own.
+     */
+    public function catchUp(int $captain, int $seconds): void
+    {
+        $now = $this->now();
+        $row = $this->store->findCaptains([$captain])[$captain] ?? null;
+        $voyage = null === $row || $row['lease_until_ms'] > $now ? null : $this->voyages->find($row['id']);
+        $course = null === $voyage ? null : VoyageStore::course($voyage);
+        if (null === $row || null === $voyage || null === $course || VoyageStore::SAILING !== $voyage['status'] || null === $voyage['checkpoint']) {
+            return;
+        }
+        $this->keeper->evaluator()->horizon($now);
+        $until = hrtime(true) + $seconds * 1_000_000_000;
+        $step = -1;
+        do {
+            $from = $this->observerCheckpoint($course, $voyage, $row['lease_until_ms'], $now);
+            if ($from->step <= $step) {
+                return; // The cache did not keep the last round.
+            }
+            $step = $from->step;
+            $state = $this->keeper->evaluator()->at($course, $from, $now);
+            $this->keeper->remember($course, $state->checkpoint);
+        } while (!$state->complete && hrtime(true) < $until);
     }
 
     /**
