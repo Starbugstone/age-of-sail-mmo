@@ -138,14 +138,17 @@ const take = (choice: Choice) =>
   run(async () => {
     before.value = props.stories.state.value;
     const answer = await props.stories.choose(props.id, choice.id);
+    const written = () => props.stories.state.value?.done.find((d) => d[0] === props.id);
+    // This page had an old state of the stories, which says too little of what the choice brought.
+    if (!written()) await props.stories.renew();
     // Closed while the answer was on its way: it is told as other news is.
     if (!dialog.value?.open) return void props.stories.announce(answer).catch(() => undefined);
+    const row = written();
+    if (!row) throw Error('Your choice is made. What came of it is told once the shore can be reached.');
     told.value = answer;
     onceInSight(() => {
+      emit('shown', storyKey(row));
       props.stories.acknowledge(props.id);
-      // Missing for a moment when this page had an old state of the stories.
-      const row = props.stories.state.value?.done.find((d) => d[0] === props.id);
-      if (row) emit('shown', storyKey(row));
     });
     await nextTick();
     dialog.value?.scrollTo({ top: 0 });

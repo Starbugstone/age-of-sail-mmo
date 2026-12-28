@@ -83,7 +83,9 @@ function count() {
  * slip moves into the window that is open.
  */
 async function lay() {
-  host.value = [...document.querySelectorAll<HTMLElement>('dialog:modal')].at(-1) ?? home.value;
+  // The window that asks for the password again lies over those of the game, and comes before them in the page.
+  const over = document.querySelector<HTMLElement>('#account dialog:modal');
+  host.value = over ?? [...document.querySelectorAll<HTMLElement>('dialog:modal')].at(-1) ?? home.value;
   await nextTick();
   if (!slip.value?.isConnected) return;
   if (!slip.value.matches(':popover-open')) slip.value.showPopover();

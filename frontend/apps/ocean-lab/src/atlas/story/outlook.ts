@@ -212,7 +212,7 @@ export function brought(told: Settled, choice: Choice, end: End, port: string, e
       item(
         'regard',
         end.regard.tone === 'warm' ? 1 : -1,
-        `${portName(port) ?? 'The town'} greets you ${end.regard.tone === 'warm' ? 'warmly' : 'coldly'}`,
+        `${portName(port)} greets you ${end.regard.tone === 'warm' ? 'warmly' : 'coldly'}`,
         'On its quay. Prices stay the same.',
       ),
     );
