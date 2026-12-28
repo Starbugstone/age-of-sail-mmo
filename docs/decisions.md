@@ -12,8 +12,8 @@ A throwaway account could buy market notes from a main account and so hand over 
 
 | Topic | Decision | Consequence |
 | --- | --- | --- |
-| Who can pay for a note | An account with a confirmed email whose captains have sold cargo at a profit in three different ports. | Sign-in already refuses an unconfirmed email. The three ports are new, and they are checked when the note is accepted. |
-| What counts as a trade | A profitable sale, once per port. | Reselling at once on the same quay loses money, and one cargo sold in parts counts once. |
+| Who can pay for a note | An account with a confirmed email whose captains have brought cargo to three different ports and sold it at a profit. | Sign-in already refuses an unconfirmed email. The three ports are new, and they are checked when the note is accepted. |
+| What counts as a trade | A profitable sale of a good the captain had never bought in that port, once per port. | Buying and reselling on one quay does not count, even when a single unit shows a profit. Small cargoes do count, so a throwaway account becomes slow, not impossible. |
 | Gifts | Open to everyone, as before. | A new player can still receive news from friends. |
 
 ## 2026-12-27 — Two free captains

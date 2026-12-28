@@ -210,7 +210,7 @@ Each account keeps one book. A captain who docks writes an exact snapshot of tha
    - The receiver keeps the original `observed_at` and gets `source: shared` with the giving captain’s name (the account display name for unnamed captains).
    - A sale moves silver between the two captains' purses through the ledger, with an idempotent command key. The seller's own book is unchanged.
    - **Limits against mule accounts** ([decided](#answers-2026-12-17)), in `market-book.json`: a maximum price per note (`noteMaxPriceMinor`), a maximum number of notes **sold** per player per UTC day (`notesSoldPerDay`, default 10) and a maximum number **bought** per player per UTC day (`notesBoughtPerDay`, default 10). Giving a note for free has no silver limit. Every sale writes an audit event so administrators can spot a pattern.
-   - Added on 2026-12-28: a buyer must first have sold at a profit in three ports (`noteBuyerSalePorts`) ([decision](decisions.md#2026-12-28--only-trading-fleets-pay-for-notes)).
+   - Added on 2026-12-28: a buyer must first have brought cargo to three ports and sold it at a profit (`noteBuyerSalePorts`) ([decision](decisions.md#2026-12-28--only-trading-fleets-pay-for-notes)).
 3. **Rumours.** The tavern in a port lists up to three rumours that give a direction without numbers ("Ragusa is short of timber"). They come from active [regional events](economy.md#regional-market-events) and stock bands within a radius. The text comes from templates in shared data. No LLM.
 4. **Client.** A news panel when docking: what the captain brought back, which entries are new or replaced, and the rumours heard.
 

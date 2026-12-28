@@ -191,18 +191,22 @@ final class MarketNotes
 
     /**
      * Paying for a note takes profitable sales in several ports, by any captain of the fleet, so a
-     * throwaway account cannot hand its starting silver to another (docs/economy.md#market-news-and-notes).
-     * The receipts are the evidence: they are never pruned, and one cargo sold in parts is one port.
+     * throwaway account cannot simply hand its starting silver to another (docs/economy.md#market-news-and-notes).
+     * A port counts when a captain sold a good there at a profit before ever buying that good there. Buying a
+     * batch raises the price, so one unit sold straight back can show a profit although the round trip loses.
      */
     private function requireTrader(int $user): void
     {
         $needed = $this->rules['noteBuyerSalePorts'];
-        $sold = \count($this->db->fetchFirstColumn("SELECT DISTINCT JSON_VALUE(r.response, '$.settlementId')
+        $sold = (int) $this->db->fetchOne("SELECT COUNT(DISTINCT port) FROM (
+            SELECT JSON_VALUE(r.response, '$.settlementId') AS port, JSON_VALUE(r.response, '$.commodity') AS good,
+                   MIN(CASE WHEN JSON_VALUE(r.response, '$.side') = 'sell' AND JSON_VALUE(r.response, '$.profit') > 0 THEN r.id END) AS sold,
+                   MIN(CASE WHEN JSON_VALUE(r.response, '$.side') = 'buy' THEN r.id END) AS bought
             FROM captain c JOIN action_receipt r ON r.captain_id = c.id AND r.command = 'market'
-            WHERE c.user_id = ? AND JSON_VALUE(r.response, '$.side') = 'sell' AND JSON_VALUE(r.response, '$.profit') > 0
-            LIMIT ".$needed, [$user]));
+            WHERE c.user_id = ? GROUP BY r.captain_id, port, good
+            HAVING sold IS NOT NULL AND (bought IS NULL OR sold < bought)) carried", [$user]);
         if ($sold < $needed) {
-            throw new MarketRefusal('note_trade_first', \sprintf('Sell cargo at a profit in %d different ports before you pay for notes (%d so far). Gifts are open to everyone.', $needed, $sold));
+            throw new MarketRefusal('note_trade_first', \sprintf('Bring cargo to %d different ports and sell it at a profit before you pay for notes (%d so far). Gifts are open to everyone.', $needed, $sold));
         }
     }
 
