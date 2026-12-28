@@ -29,6 +29,8 @@ use Psr\Clock\ClockInterface;
 final class CaptainStores
 {
     private const ATTEMPTS = 2;
+    /** One try follows an offline voyage for six hours of sailing. Keep trying this long. */
+    private const CATCH_UP_SECONDS = 8;
 
     public function __construct(
         private readonly CaptainStore $captains,
@@ -103,15 +105,21 @@ final class CaptainStores
         $key = CommandKey::of('server:stores:'.$seen, 'admin_stores', ['purseMinor' => $purseMinor, 'hold' => $hold]);
         $db = $this->captains->connection();
         $db->executeStatement('SET SESSION innodb_lock_wait_timeout = 2');
-        for ($attempt = 1;; ++$attempt) {
+        $started = hrtime(true);
+        $attempt = 1;
+        while (true) {
             try {
                 return $db->transactional(fn (): bool => $this->apply($admin, $user, $captainId, $seen, $purseMinor, $hold, $key));
             } catch (RetryableException) {
-                if ($attempt >= self::ATTEMPTS) {
+                // A conflict while the audit row was written closes the entity manager.
+                if ($attempt++ >= self::ATTEMPTS || !$this->em->isOpen()) {
                     throw new MarketRefusal('busy', 'This captain was busy, so nothing was changed. Try again.', 503);
                 }
-            } catch (MovementException) {
-                throw new MarketRefusal('busy', 'The ship\'s voyage could not be brought up to date, so nothing was changed. Try again.', 503);
+            } catch (MovementException $e) {
+                // The locks are free again, and the next try starts where this one stopped.
+                if ('not_joined' !== $e->errorCode || hrtime(true) - $started > self::CATCH_UP_SECONDS * 1_000_000_000) {
+                    throw new MarketRefusal('busy', 'The ship has sailed a long way alone and her voyage is still being worked out, so nothing was changed. Save again to go on from there.', 503);
+                }
             }
         }
     }
@@ -161,10 +169,32 @@ final class CaptainStores
         $this->audit->record(AuditType::ADMIN_CAPTAIN_STORES, $admin, $user, [
             'captain' => $state->name,
             ...(0 === $silver ? [] : ['purse' => $currency->format($purseBefore).' → '.$currency->format($purseMinor)]),
-            ...($changes ? ['hold' => implode(', ', $changes)] : []),
+            ...self::lines($changes),
         ]);
         $this->em->flush();
 
         return true;
+    }
+
+    /**
+     * The event log cuts a value at 200 characters, so a long list goes on in "hold 2" and further.
+     *
+     * @param list<string> $changes
+     *
+     * @return array<string, string>
+     */
+    private static function lines(array $changes): array
+    {
+        $lines = [];
+        foreach ($changes as $change) {
+            $last = array_key_last($lines);
+            if (null !== $last && mb_strlen($lines[$last]) + mb_strlen($change) + 2 <= 200) {
+                $lines[$last] .= ', '.$change;
+            } else {
+                $lines[null === $last ? 'hold' : 'hold '.(\count($lines) + 1)] = $change;
+            }
+        }
+
+        return $lines;
     }
 }

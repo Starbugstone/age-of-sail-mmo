@@ -596,6 +596,64 @@ final class VoyageTest extends WebCase
         self::assertEqualsWithDelta($atLease->pose->x, self::arr(self::arr($back['plan'])['start'])['x'], 0.001);
     }
 
+    public function testAnAdministratorChangesTheHoldOfAShipThatHasSailedAloneForDays(): void
+    {
+        $user = $this->user('Anne Bonny');
+        $epoch = $this->atSea($user, ...self::IONIAN);
+        $long = [];
+        for ($i = 0; $i < 28; ++$i) {
+            $long[] = 0 === $i % 2 ? ['x' => 319300.0, 'z' => -55660.0] : self::IONIAN_WAYPOINT;
+        }
+        $this->setVoyage($user, $epoch, $long);
+        self::assertResponseIsSuccessful();
+        $this->leave($user, $epoch);
+        $course = $this->course($user);
+        $left = (int) $this->clock->now()->format('Uv');
+        $this->clock->sleep(20 * 3600);
+        $now = (int) $this->clock->now()->format('Uv');
+        $evaluator = $this->evaluator();
+        $sailed = $evaluator->at($course, VoyageCheckpoint::start($course), $left)->sailedM;
+        $there = $evaluator->at($course, VoyageCheckpoint::start($course), $now, 5000);
+        self::assertTrue($there->complete);
+
+        $this->saveHold($user, 'grain', 1200);
+        self::assertSelectorExists('.notice.success');
+        $voyage = $this->voyageRow($user);
+        self::assertSame(VoyageStore::SAILING, $voyage['status']);
+        self::assertSame(500, $voyage['load_permille']);
+        self::assertSame($now, $voyage['t0_ms']);
+        self::assertSame($there->pose->rounded()->toArray(), $voyage['start_pose']?->rounded()->toArray(), 'She carries on from where she was.');
+        self::assertCount(\count($long) - $there->index, $voyage['waypoints']);
+
+        $back = self::arr($this->join($user)['voyage']);
+        self::assertSame('sailing', $back['status']);
+        self::assertEqualsWithDelta($there->sailedM - $sailed, $back['distanceSailedM'], 1.0, 'The captain reads the whole distance sailed alone.');
+    }
+
+    public function testAnAdministratorsHoldEditDoesNotFreeAShipStoppedAtTheLease(): void
+    {
+        $owner = $this->user('Mary Read');
+        $epoch = $this->atSea($owner, ...self::IONIAN);
+        $order = $this->setVoyage($owner, $epoch, [self::THREE_HOURS]);
+        $lease = self::int($order['leaseUntilMs']);
+        $this->db()->update('movement_voyage', ['last_challenge_ms' => self::T0], ['actor_id' => $this->actorId($owner)]);
+        $this->sync($owner, $epoch);
+        $this->postJson('/api/v1/movement/leave', ['epoch' => $epoch]);
+        self::assertSame('offline_cooldown', $this->errorCode());
+        $course = $this->course($owner);
+        $atLease = $this->evaluator()->at($course, VoyageCheckpoint::start($course), $lease);
+        $this->clock->sleep(1800);
+
+        $this->saveHold($owner, 'grain', 1200);
+        self::assertSelectorExists('.notice.success');
+        self::assertSame(500, (int) $this->db()->fetchOne('SELECT load_permille FROM movement_actor WHERE id = ?', [$this->actorId($owner)]));
+
+        $back = $this->join($owner);
+        self::assertSame('stopped', self::arr($back['voyage'])['status']);
+        self::assertSame($lease, self::arr($back['voyage'])['arrivedAtMs']);
+        self::assertEqualsWithDelta($atLease->pose->x, self::arr(self::arr($back['plan'])['start'])['x'], 0.001);
+    }
+
     public function testOfflineVoyageRefusesHailWithoutChangingEitherShipUntilRejoin(): void
     {
         $owner = $this->user('Anne Bonny');
@@ -779,6 +837,16 @@ final class VoyageTest extends WebCase
         $this->postVoyage($user, ['epoch' => $epoch, 'commandId' => $commandId, 'waypoints' => $waypoints, 'sails' => 'full']);
 
         return $this->json();
+    }
+
+    /** An administrator sets the units of one good in this captain's hold. */
+    private function saveHold(User $user, string $good, int $units): void
+    {
+        $this->client->loginUser($this->user('Harbour Master', admin: true));
+        $captain = (int) $this->db()->fetchOne('SELECT id FROM captain WHERE user_id = ?', [$user->getId()]);
+        $page = $this->client->request('GET', '/admin/users/'.$user->getId().'/captains/'.$captain);
+        $this->client->submit($page->selectButton('Save silver and hold')->form(["hold[$good]" => (string) $units]));
+        $this->client->followRedirect();
     }
 
     /** @param array<string, mixed> $body */

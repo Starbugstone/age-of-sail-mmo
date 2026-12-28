@@ -44,7 +44,8 @@ final class CaptainStoresController extends AbstractController
         }
         $hold = [];
         foreach ($data->all('hold') as $good => $units) {
-            $hold[(string) $good] = self::whole($units);
+            // PHP turns a numeric field name into an integer, and no good has one.
+            $hold[\is_string($good) ? $good : 'number '.$good] = self::whole($units);
         }
         try {
             $changed = $this->stores->set($admin, $user, $captain, $seen, self::minor($data->getString('purse')), $hold);

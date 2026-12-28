@@ -285,8 +285,8 @@ final class LedgerAudit
                    AND ((l.account = 'purse' AND l.asset = 'silver' AND l.delta = JSON_VALUE(r.response, '$.silverMinor'))
                      OR (l.account = 'hold' AND l.delta = JSON_VALUE(r.response, CONCAT('$.\"good:', l.asset, '\"')))))
                OR (r.command = 'admin_stores' AND r.captain_id = l.captain_id AND l.counterparty = 'admin'
-                   AND ((l.account = 'purse' AND l.asset = 'silver' AND l.delta = JSON_VALUE(r.response, '$.silverMinor'))
-                     OR (l.account = 'hold' AND l.delta = JSON_VALUE(r.response, CONCAT('$.\"good:', l.asset, '\"')))))
+                   AND ((l.account = 'purse' AND l.asset = 'silver' AND l.delta <=> JSON_VALUE(r.response, '$.silverMinor'))
+                     OR (l.account = 'hold' AND l.delta <=> JSON_VALUE(r.response, CONCAT('$.\"good:', l.asset, '\"')))))
                OR (r.command='fishing' AND r.captain_id=l.captain_id AND l.account='hold' AND l.asset IN (?)
                    AND l.asset=COALESCE(JSON_VALUE(r.response,'$.commodity'), 'fresh-fish')
                    AND l.counterparty='fishing' AND l.delta BETWEEN 2 AND 11 AND JSON_VALUE(r.response,'$.side')='haul' AND l.delta=JSON_VALUE(r.response,'$.units'))
@@ -308,6 +308,30 @@ final class LedgerAudit
                OR COUNT(DISTINCT l.asset) <> COUNT(l.id)", [$from, $to],
         ) as $id) {
             $problems[] = 'invariant 5: unbalanced receipt '.$id;
+        }
+
+        // Every value an administrator changed has exactly one line, and every line its value.
+        foreach ($this->db->iterateAssociative(
+            "SELECT r.id, r.captain_id, r.response, COALESCE(JSON_ARRAYAGG(CONCAT(l.account, ':', l.asset, ':', l.delta)), '[]') AS entries
+             FROM action_receipt r LEFT JOIN ledger_entry l ON l.receipt_id = r.id
+             WHERE r.captain_id BETWEEN ? AND ? AND r.command = 'admin_stores'
+             GROUP BY r.id, r.captain_id, r.response", [$from, $to],
+        ) as $r) {
+            $receipt = json_decode((string) $r['response'], true, 32, \JSON_THROW_ON_ERROR);
+            $stated = [];
+            foreach (\is_array($receipt) ? $receipt : [] as $field => $delta) {
+                if ('silverMinor' === $field && 0 !== $delta) {
+                    $stated[] = 'purse:silver:'.$delta;
+                } elseif (str_starts_with((string) $field, 'good:')) {
+                    $stated[] = 'hold:'.substr((string) $field, 5).':'.$delta;
+                }
+            }
+            $entries = array_filter((array) json_decode((string) $r['entries'], true, 4, \JSON_THROW_ON_ERROR));
+            sort($stated);
+            sort($entries);
+            if ($stated !== $entries) {
+                $problems[] = \sprintf('invariant 5: captain %d administrator change %d does not match its ledger lines', $r['captain_id'], $r['id']);
+            }
         }
 
         // A story pays once, and all of them together no more than their budget (docs/stories.md#the-silver-budget).

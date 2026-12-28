@@ -57,9 +57,56 @@ final class CaptainStoresTest extends WebCase
     {
         $this->client->loginUser($this->admin);
         $this->client->request('GET', $this->page);
-        $this->save(['purse' => '400']);
-        $this->db()->executeStatement("UPDATE action_receipt SET response = JSON_SET(response, '$.silverMinor', 1) WHERE command = 'admin_stores'");
-        self::assertStringContainsString('invariant 5', implode(' ', static::getContainer()->get(LedgerAudit::class)->checkAll()));
+        $this->save(['purse' => '400', 'hold[grain]' => '5']);
+        $audit = fn (): string => implode(' ', static::getContainer()->get(LedgerAudit::class)->checkAll());
+        $stated = $this->db()->fetchOne("SELECT response FROM action_receipt WHERE command = 'admin_stores'");
+        self::assertSame('', $audit());
+        foreach (["JSON_SET(response, '$.silverMinor', 1)", "JSON_REMOVE(response, '$.silverMinor')", "JSON_SET(response, '$.\"good:grain\"', 6)", "JSON_REMOVE(response, '$.\"good:grain\"')"] as $corrupt) {
+            $this->db()->executeStatement("UPDATE action_receipt SET response = $corrupt WHERE command = 'admin_stores'");
+            self::assertStringContainsString('invariant 5', $audit(), $corrupt);
+            $this->db()->update('action_receipt', ['response' => $stated], ['command' => 'admin_stores']);
+        }
+        self::assertSame('', $audit());
+        $line = "FROM ledger_entry WHERE account = 'hold' AND asset = 'grain' AND counterparty = 'admin'";
+        $row = $this->db()->fetchAssociative('SELECT * '.$line);
+        self::assertIsArray($row);
+        unset($row['id']);
+        $this->db()->insert('ledger_entry', $row);
+        self::assertStringContainsString('does not match its ledger lines', $audit());
+        $this->db()->executeStatement('DELETE '.$line);
+        self::assertStringContainsString('does not match its ledger lines', $audit());
+    }
+
+    public function testTheStartingPurseIsPaidOnceWhetherTheEditOrTheCaptainComesFirst(): void
+    {
+        $this->client->loginUser($this->admin);
+        $this->client->request('GET', $this->page);
+        $this->save([]);
+        self::assertSelectorTextContains('.notice.success', 'Nothing to change');
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT revision FROM captain WHERE id = ?', [$this->captain]));
+        self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM audit_event WHERE type = ?', [AuditType::ADMIN_CAPTAIN_STORES]));
+
+        $this->save(['purse' => '100']);
+        $this->client->loginUser($this->player);
+        $this->postJson('/api/v1/captain', ['look' => \App\Tests\Captains::LOOK]);
+        self::assertResponseIsSuccessful();
+        self::assertSame([10000, []], $this->stores());
+        self::assertSame(1, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE captain_id = ? AND command_id = 'server:create'", [$this->captain]));
+        self::assertSame([], static::getContainer()->get(LedgerAudit::class)->checkAll());
+    }
+
+    public function testTheEventLogNamesEveryGoodOfALongEdit(): void
+    {
+        $this->client->loginUser($this->admin);
+        $page = $this->client->request('GET', $this->page);
+        $fields = $page->filter('input[name^="hold["]')->each(static fn ($input): string => (string) $input->attr('name'));
+        self::assertGreaterThan(15, \count($fields));
+        $this->save(array_fill_keys($fields, '1'));
+        self::assertSelectorExists('.notice.success');
+        $context = json_decode((string) $this->db()->fetchOne('SELECT context FROM audit_event WHERE type = ?', [AuditType::ADMIN_CAPTAIN_STORES]), true);
+        self::assertIsArray($context);
+        $log = implode(', ', array_filter($context, static fn (string $key): bool => str_starts_with($key, 'hold'), \ARRAY_FILTER_USE_KEY));
+        self::assertSame(\count($fields), substr_count($log, ' 0 → 1'));
     }
 
     public function testTheShipSailsWithTheNewLoad(): void
@@ -116,9 +163,11 @@ final class CaptainStoresTest extends WebCase
             self::assertSelectorExists('.notice.error', (string) json_encode($values));
         }
         $token = $this->client->getCrawler()->filter('input[name=_token]')->attr('value');
-        $this->client->request('POST', $this->page, ['_token' => $token, 'revision' => '0', 'purse' => '300', 'hold' => ['dragons' => '1']]);
-        $this->client->followRedirect();
-        self::assertSelectorTextContains('.notice.error', 'listed good');
+        foreach (['dragons', 0] as $good) {
+            $this->client->request('POST', $this->page, ['_token' => $token, 'revision' => '0', 'purse' => '300', 'hold' => [$good => '1']]);
+            $this->client->followRedirect();
+            self::assertSelectorTextContains('.notice.error', 'listed good');
+        }
         self::assertSame(0, (int) $this->db()->fetchOne('SELECT COUNT(*) FROM action_receipt WHERE captain_id = ? AND command <> ?', [$this->captain, 'commission']));
     }
 
@@ -133,8 +182,13 @@ final class CaptainStoresTest extends WebCase
         $this->client->loginUser($this->admin);
         $this->client->request('POST', $this->page, ['_token' => 'forged', 'revision' => '0', 'purse' => '9999']);
         self::assertResponseStatusCodeSame(403);
-        $this->client->request('GET', '/admin/users/'.$this->admin->getId().'/captains/'.$this->captain);
+        $form = $this->client->request('GET', $this->page)->filter('input[name=_token]')->attr('value');
+        $wrong = '/admin/users/'.$this->admin->getId().'/captains/'.$this->captain;
+        $this->client->request('GET', $wrong);
         self::assertResponseStatusCodeSame(404);
+        $this->client->request('POST', $wrong, ['_token' => $form, 'revision' => '0', 'purse' => '9999']);
+        self::assertResponseStatusCodeSame(404);
+        self::assertSame(0, (int) $this->db()->fetchOne("SELECT COUNT(*) FROM action_receipt WHERE command = 'admin_stores'"));
     }
 
     /** @param array<string, string> $values */

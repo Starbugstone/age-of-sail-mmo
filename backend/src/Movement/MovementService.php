@@ -1075,11 +1075,21 @@ final class MovementService
         $row['load_permille'] = $load;
         $row['refits'] = $refits;
         if (null !== $voyage && VoyageStore::SAILING === $voyage['status']) {
-            [$pose, $state] = $this->currentPose($voyage, $row, $now);
-            if (null === $state || !$state->complete) {
+            // An administrator can change the hold of a ship that sails without her captain: follow her as an
+            // observer does, past the end of the lease or to where a refused departure stopped her.
+            $this->keeper->evaluator()->horizon($now);
+            $old = VoyageStore::course($voyage);
+            if (null === $old || null === $voyage['checkpoint']) {
+                throw MovementException::of('not_joined');
+            }
+            $state = $this->keeper->evaluator()->at($old, $this->observerCheckpoint($old, $voyage, $row['lease_until_ms'], $now), $now);
+            if (!$state->complete) {
+                // One evaluation is bounded. Keep how far it came, so that the next try goes on from there.
+                $this->keeper->remember($old, $state->checkpoint);
                 throw MovementException::of('not_joined');
             }
             if ($state->sailing()) {
+                $pose = $state->pose;
                 $marks = array_slice($voyage['waypoints'], $state->index);
                 if (!$marks) {
                     throw new \LogicException('A sailing course needs a destination.');
@@ -1091,11 +1101,27 @@ final class MovementService
                 $row = [...$row, 'revision' => $rev, 'intent' => $plan->intent, 'plan' => $plan, 'plan_end_ms' => $plan->endMs, 'updated_at_ms' => $now];
                 $voyage = [...$voyage, 'rev' => $course->rev, 'waypoints' => $marks, 'start_pose' => $pose, 't0_ms' => $now,
                     'load_permille' => $load, 'refits' => $refits, 'checkpoint' => $cp, 'plan_epoch' => $row['epoch'],
-                    'rev_base' => $rev, 'rev_step' => 0, 'away_sailed_m' => 0.0];
+                    'rev_base' => $rev, 'rev_step' => 0, 'away_sailed_m' => $this->sailedAway($old, $voyage, $row['lease_until_ms'], $now, $state)];
                 $this->voyages->save($this->keeper->withExtent($voyage, $row, $now));
             }
         }
         $this->store->save($row);
+    }
+
+    /**
+     * Metres sailed since the lease ended, which a new course must carry on for the captain's return.
+     *
+     * @param VoyageRow $voyage
+     */
+    private function sailedAway(VoyageCourse $course, array $voyage, int $lease, int $now, VoyageState $state): float
+    {
+        $cp = $voyage['checkpoint'];
+        if ($lease > $now || null === $cp) {
+            return 0.0;
+        }
+        $atDeparture = $cp->t > $lease ? $cp->sailedM - $voyage['away_sailed_m'] : $this->keeper->evaluator()->at($course, $cp, $lease)->sailedM;
+
+        return max(0.0, $state->sailedM - $atDeparture);
     }
 
     /**

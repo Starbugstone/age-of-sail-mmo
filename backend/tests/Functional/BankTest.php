@@ -125,7 +125,7 @@ final class BankTest extends WebCase
         self::assertStringContainsString('Unbalanced fleet bank', implode(' ', $audit->checkAll()));
     }
 
-    public function testTheSecondCaptainIsFreeAndBringsNoSilver(): void
+    public function testTheSecondCaptainIsFreeAndLeavesTheBankAlone(): void
     {
         $user = $this->user('Free fleet');
         $id = (int) $user->getId();
