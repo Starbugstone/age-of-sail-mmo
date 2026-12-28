@@ -97,7 +97,7 @@ export interface OceanSystem extends LabSystem {
   addWakeSource(source: WakeSource): () => void;
   /**
    * A patch of broken white water that is no ship's wake: a shoal feeding at the surface. `slot`
-   * is 0–3; a strength of 0 clears it, 1 is full foam. Cosmetic: it changes no wave height.
+   * is 0–4; a strength of 0 clears it, 1 is full foam. Cosmetic: it changes no wave height.
    */
   setChurn?(slot: number, x: number, z: number, radiusM: number, strength: number): void;
   /**

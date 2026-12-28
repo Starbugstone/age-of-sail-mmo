@@ -399,7 +399,16 @@ export function createStoryScene(host: Host) {
         });
       }
       const surf = stagings[tale.id]!.surf;
-      if (surf) host.ocean.setChurn?.(SURF_SLOT, at.x - origin.x, at.z - origin.z, surf[0], surf[1] * shown);
+      if (surf) {
+        const [radius, strength, beyond = 0] = surf;
+        host.ocean.setChurn?.(
+          SURF_SLOT,
+          at.x - beyond * s - origin.x,
+          at.z - beyond * c - origin.z,
+          radius,
+          strength * shown,
+        );
+      }
     },
     dispose: strike,
   };

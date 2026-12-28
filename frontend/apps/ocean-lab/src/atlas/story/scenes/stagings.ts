@@ -80,8 +80,8 @@ export interface Staging {
   readonly parts: readonly Part[];
   /** Height of the sign over the water. */
   readonly signM: number;
-  /** Broken water round it: radius and strength. */
-  readonly surf?: readonly [radiusM: number, strength: number];
+  /** Broken water round it: radius, strength, and how far beyond the mark. */
+  readonly surf?: readonly [radiusM: number, strength: number, beyondM?: number];
 }
 
 const canvas: Livery = { sails: [0.86, 0.78, 0.64], folds: [0.62, 0.53, 0.4] };
@@ -332,8 +332,8 @@ export const stagings: Readonly<Record<string, Staging>> = {
     ],
   },
   'tunny-island': {
-    signM: 34,
-    surf: [38, 0.6],
+    signM: 19,
+    surf: [41, 0.6, 34],
     parts: [
       { kind: 'float', shape: 'new-island', x: 0, z: -34, fixed: true },
       { kind: 'plume', x: 0, z: -36, y: 10.5, heightM: 110, widthM: 13, ash: 0.72 },

@@ -1,6 +1,6 @@
 import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { clamp, ramp, TAU, type ShipVisualSpec } from '@aos/contracts';
+import { ramp, TAU, type ShipVisualSpec } from '@aos/contracts';
 import { Paint, paintBoat } from '../../../distressBoat';
 import { paintSurvivor } from '../../../distressFigure';
 import { deckHeight } from '../../../distressPassengers';
@@ -167,7 +167,10 @@ function sandbar(b: Paint) {
       0.34 * wobble(a + r * 2.4, 2) * r * (1 - r) * 4 -
       3.4 * ramp(0.6, 1, r) -
       0.25 * ramp(0.3, 0, r),
-    (y, r, a) => (y > 0.3 ? [sand, 0.93 + 0.06 * wobble(a * 3, r * 9)] : [wetSand, 0.86 + 0.5 * clamp(y, -0.6, 0.2)]),
+    (y, r, a) => [
+      y > 0.02 ? sand : wetSand,
+      y > 0.02 ? 0.72 + 0.5 * Math.min(y, 0.42) + 0.03 * wobble(a * 3, r * 9) : 0.9 + 0.5 * Math.max(y, -0.6),
+    ],
     [20, 56],
   );
   const roll = dice(5);

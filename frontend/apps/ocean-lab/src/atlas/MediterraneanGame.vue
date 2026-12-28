@@ -524,7 +524,9 @@ const questSignHere = computed<Marked | undefined>(() => {
     const tale = stories.tale.value;
     return tale?.choice || docking.value || combatHud.value ? undefined : tale;
   }
-  const [first] = stories.givers.value;
+  const work = callings.giver.value;
+  const waiting = work ? [...stories.givers.value, work] : stories.givers.value;
+  const first = waiting.find(({ mark }) => mark === 'return') ?? waiting[0];
   return first && !('crew' in docked.value)
     ? { at: waterfront(docked.value), title: first.title, mark: first.mark }
     : undefined;
