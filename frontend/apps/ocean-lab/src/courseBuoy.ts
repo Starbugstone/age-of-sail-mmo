@@ -173,7 +173,9 @@ export function createCourseBuoy(scene: Scene, sampler: WaveSampler) {
     flag,
   ];
   for (const mesh of parts) mesh.parent = root;
-  const halo = createLampHalo(root, { lamps: [{ at: { x: 0, y: LAMP_M, z: 0 }, strength: 9 }] });
+  // The cloth moves by its vertices, which its bounds do not follow.
+  flag.alwaysSelectAsActiveMesh = true;
+  const halo = createLampHalo(root, { lamps: [{ at: { x: 0, y: LAMP_M, z: 0 }, strength: 18 }] });
   const positions = new Float32Array(3 * (COLUMNS + 1) * (ROWS + 1)),
     normals = new Float32Array(positions.length),
     faces = flag.getIndices()!;
@@ -213,6 +215,9 @@ export function createCourseBuoy(scene: Scene, sampler: WaveSampler) {
       flag.updateVerticesData(VertexBuffer.NormalKind, normals);
       const lit = ctx.lampLevel ?? 0;
       lamp.emissiveColor.set(0.1 + 0.9 * lit, 0.08 + 0.52 * lit, 0.05 + 0.17 * lit);
+      // The lantern lights its own staff and cloth.
+      wood.emissiveColor.set(0.62 * lit, 0.36 * lit, 0.15 * lit);
+      cloth.emissiveColor.set(0.13 + 0.55 * lit, 0.05 + 0.27 * lit, 0.03 + 0.1 * lit);
       halo.update(lit * strength);
     },
     dispose() {

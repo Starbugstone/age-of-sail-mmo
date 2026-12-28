@@ -29,7 +29,7 @@ import detailUrl from '../art/water-detail.png?url';
 import { buildGrid, gridEdge, gridMaxEdge } from './grid';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
-import { courseLook, type CourseLight } from './courseLight';
+import { courseLook, courseSkipM, type CourseLight } from './courseLight';
 import { MarineOptics } from './sky';
 import { skyUniforms } from './skyShader';
 import { createWindAssist } from './windAssist';
@@ -595,13 +595,15 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
       courseShape.z = course?.strength ?? 0;
       if (course) {
         const { from, mark, reachM } = course;
-        courseShape.x = Math.max(0.01, Math.hypot(mark.x - from.x, mark.z - from.z));
+        const length = Math.max(0.01, Math.hypot(mark.x - from.x, mark.z - from.z)),
+          skip = courseSkipM(length, reachM);
+        courseShape.x = length - skip;
         courseShape.y = reachM;
         courseShape.w = ctx.reducedMotion ? 0 : (ctx.timeSec % (courseLook.pulseM / courseLook.pulseMs)) * pulseHz;
-        courseLine.x = mark.x;
-        courseLine.y = mark.z;
-        courseLine.z = (mark.x - from.x) / courseShape.x;
-        courseLine.w = (mark.z - from.z) / courseShape.x;
+        courseLine.z = (mark.x - from.x) / length;
+        courseLine.w = (mark.z - from.z) / length;
+        courseLine.x = mark.x - courseLine.z * skip;
+        courseLine.y = mark.z - courseLine.w * skip;
       }
       const { breeze, clearAir } = seaLook(optics.day, w.overcast, w.breaking);
       look.x = breeze;

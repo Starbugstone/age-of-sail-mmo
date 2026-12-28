@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Vec2 } from '@aos/contracts';
-import { courseChevrons, courseLook } from './courseLight';
+import { courseChevrons, courseLook, courseSkipM } from './courseLight';
 
 const from = { x: 1200, z: -800 };
 const place = ({ x, z }: Vec2) => `${x.toFixed(3)},${z.toFixed(3)}`;
@@ -38,6 +38,23 @@ describe('the course on the water', () => {
     const chevrons = courseChevrons({ from, mark: { x: from.x + 60_000, z: from.z }, reachM: 1500 });
     expect(chevrons.length).toBeGreaterThan(10);
     expect(Math.max(...chevrons.map((c) => c.x - from.x))).toBeLessThanOrEqual(1500);
+  });
+
+  it('looks the same when the shader leaves out the far part of a long course', () => {
+    const reachM = 6000;
+    expect(courseSkipM(9000, reachM)).toBe(0);
+    const length = 943_217.3,
+      skip = courseSkipM(length, reachM);
+    // What is left is short enough for 32-bit numbers, and the mark stays out of sight.
+    expect(length - skip).toBeGreaterThanOrEqual(1.5 * reachM);
+    expect(length - skip).toBeLessThan(40_000);
+    expect(skip % courseLook.pulseM).toBe(0);
+    const chevrons = (metres: number) =>
+      courseChevrons({ from: { x: 0, z: 0 }, mark: { x: metres, z: 0 }, reachM }).map(
+        (c) => `${c.x.toFixed(2)} ${c.strength.toFixed(4)}`,
+      );
+    expect(chevrons(length).length).toBeGreaterThan(20);
+    expect(chevrons(length - skip)).toEqual(chevrons(length));
   });
 
   it('thins out with distance, so a long course stays a few dozen chevrons', () => {

@@ -217,6 +217,7 @@ The water shader limits long-wave colour variation in gentle seas and reserves s
 The plotted course is drawn by the water shader ([`courseLight.ts`](../frontend/packages/ocean/src/courseLight.ts)), not by a mesh above it. It bends with every wave, breaks up in the chop, takes the haze of the far sea and passes behind hulls and land without extra draws. `LabOcean.setCourse()` gives the shader the ship, the mark, the reach and a strength. With no course the shader skips it.
 
 - The chevrons stand at whole multiples of 14 m counted back from the mark, so they do not move while the ship does. From 80 m on, the spacing doubles each time the distance does, and every second chevron fades out before that.
+- The shader measures from the mark in 32-bit numbers, which are too coarse for a leg of hundreds of kilometres. `courseSkipM()` leaves out whole pulses and chevron pairs in the unseen part, so the chevrons do not shake on a long leg.
 - Edges are never finer than a pixel, along or across the course. Far chevrons soften instead of flickering.
 - Between the chevrons there are only sparks where the chop catches the light. A slow pulse runs towards the mark, and two rings lie round it. Reduced motion stops the pulse.
 - The colour is gold leaf by day and lamplight by night.

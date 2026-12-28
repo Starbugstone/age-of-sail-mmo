@@ -1907,9 +1907,9 @@ export async function sail(
     else portNames.hide();
     const mark = signs ? ui.storyMark?.() : undefined;
     if (mark) loadSign();
-    // A course to whoever waits ends under their own sign, which gives the name and the range.
-    waypoint.project(showMarks && !(seaMark && bound && mark?.at && distance(bound, mark.at) < 150));
-    seaMark?.project(mark, m.pos, origin, mark?.id ? scenery?.signM(mark.id) : undefined);
+    // A course to whoever waits ends under their own sign, once it is close enough to give the name and the range.
+    const signed = seaMark?.project(mark, m.pos, origin, mark?.id ? scenery?.signM(mark.id) : undefined);
+    waypoint.project(showMarks && !(signed && bound && mark?.at && distance(bound, mark.at) < 150));
     if (now - lastSave > 10000) {
       save();
       lastSave = now;

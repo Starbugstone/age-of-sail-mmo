@@ -63,8 +63,10 @@ export function pickMeanSeaLevel(
 
 /** A new course comes up over this long, and a finished one goes. */
 const RISE_SEC = 0.7;
-/** Another mark, not the same one read back from the server or moved by a hair. */
-const SAME_MARK_M = 1;
+/** A mark that moves less than this is the same one: a ship the captain follows, or the place as the server kept it. */
+const SAME_MARK_M = 60;
+/** It glides there this fast. A followed ship is plotted again every 1.5 s. */
+const GLIDE_SEC = 0.9;
 
 const MAP_ZERO: Vec2 = { x: 0, z: 0 };
 
@@ -92,7 +94,8 @@ export class WorldWaypoint {
   private readonly mark = { x: 0, z: 0 };
   private readonly course = { from: { x: 0, z: 0 }, mark: this.mark, reachM: 0, strength: 0 };
   private set = false;
-  /** The mark on the map. */
+  /** The mark on the map: where it is asked for, and where it is drawn. */
+  private readonly goal = { x: NaN, z: NaN };
   private readonly bound = { x: NaN, z: NaN };
   private drawnSec = -Infinity;
 
@@ -128,25 +131,32 @@ export class WorldWaypoint {
     places: ReadonlyArray<Pick<ChartPlace, 'name' | 'pos'>>,
     origin: Vec2 = MAP_ZERO,
   ): void {
-    const { course, mark, bound, ocean } = this;
+    const { course, mark, goal, bound, ocean } = this;
     this.set = waypoint !== null;
-    if (waypoint && !(Math.hypot(waypoint.x - bound.x, waypoint.z - bound.z) < SAME_MARK_M)) {
-      course.strength = 0;
-      this.title.textContent = waypointTitle(waypoint, places);
+    // A held clock, as in a still or a paused fixture, shows the finished course at once.
+    const elapsed = ctx.timeSec - this.drawnSec;
+    this.drawnSec = ctx.timeSec;
+    const moving = elapsed > 0 && elapsed < 1 && !ctx.reducedMotion;
+    if (waypoint && (waypoint.x !== goal.x || waypoint.z !== goal.z)) {
+      if (!(Math.hypot(waypoint.x - bound.x, waypoint.z - bound.z) < SAME_MARK_M)) {
+        course.strength = 0;
+        bound.x = waypoint.x;
+        bound.z = waypoint.z;
+      }
+      goal.x = waypoint.x;
+      goal.z = waypoint.z;
+      const title = waypointTitle(waypoint, places);
+      if (this.title.textContent !== title) this.title.textContent = title;
     }
-    if (waypoint) {
-      bound.x = waypoint.x;
-      bound.z = waypoint.z;
-    }
+    const glide = moving ? 1 - Math.exp(-elapsed / GLIDE_SEC) : 1;
+    bound.x += (goal.x - bound.x) * glide;
+    bound.z += (goal.z - bound.z) * glide;
     mark.x = bound.x - origin.x;
     mark.z = bound.z - origin.z;
     const pos = course.from;
     pos.x = ship.x - origin.x;
     pos.z = ship.z - origin.z;
-    // A held clock, as in a still or a paused fixture, shows the finished course at once.
-    const elapsed = ctx.timeSec - this.drawnSec;
-    this.drawnSec = ctx.timeSec;
-    const step = elapsed > 0 && elapsed < 1 && !ctx.reducedMotion ? elapsed / RISE_SEC : 1;
+    const step = moving ? elapsed / RISE_SEC : 1;
     course.strength = clamp(course.strength + (this.set ? step : -step), 0, 1);
     if (course.strength <= 0) {
       ocean.setCourse(null);
