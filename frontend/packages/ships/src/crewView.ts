@@ -405,11 +405,10 @@ export function createCrew(options: CrewOptions) {
   }
 
   return {
-    // Stand just ahead of the face so the collar stays clear when looking down.
     helmEye: {
       x: captainAt.x,
       y: captainAt.y + helm.pivots.head[1]! + 0.115,
-      z: captainAt.z + helm.pivots.head[2]! + 0.1,
+      z: captainAt.z + helm.pivots.head[2]!,
     },
     /** For the ship's own lanterns, which light a fixed list of meshes. */
     meshes: [...bands.map((b) => b.mesh), shade.mesh],

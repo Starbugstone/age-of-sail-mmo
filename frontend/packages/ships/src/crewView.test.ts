@@ -121,11 +121,11 @@ describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
     const at = spec.crewStations.find((station) => station.job === 'captain')!;
     expect(helmEye.x).toBe(at.x);
     expect(helmEye.y - at.y).toBeCloseTo(1.62);
-    expect(helmEye.z - at.z).toBeGreaterThan(0.08);
+    expect(helmEye.z - at.z).toBeCloseTo(0.018);
     if (spec !== coaster) {
       const { hub, rim } = wardrobeSpec.helm;
       expect(helmEye.y - at.y).toBeGreaterThan(hub[1]! + rim);
-      expect(at.z + hub[2]! - helmEye.z).toBeGreaterThan(0.18);
+      expect(at.z + hub[2]! - helmEye.z).toBeGreaterThan(0.28);
     }
   });
 
@@ -144,10 +144,10 @@ describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
     const neck = point(crew, captain, 'neck');
     expect(gap(point(crew, captain, 'head'), neck)).toBeGreaterThan(0.05);
     steer(true, 1);
-    for (const name of ['neck', 'head', 'queue'] as const) {
-      expect(gap(point(crew, captain, name), neck)).toBeLessThan(1e-5);
-      expect(gap(point(crew, captain, name, [1, 2, 3]), neck)).toBeLessThan(1e-5);
-    }
+    // The collar hangs on the neck, so that stays. His head goes down into it.
+    expect(gap(point(crew, captain, 'neck'), neck)).toBeLessThan(1e-5);
+    for (const name of ['head', 'queue'] as const)
+      expect(gap(point(crew, captain, name, [0, 1.75, 0.15]), neck)).toBeLessThan(0.01);
     const row = captain * CREW_TEXELS * 4;
     expect(crew.texels.slice(0, row)).toEqual(before.slice(0, row));
     for (const side of ['L', 'R'] as const) {
@@ -282,13 +282,12 @@ it('shows the helm on Low only while looking through the captain’s eyes', asyn
 
 it('tells a tap on his own ship from one on the sea past her, level and heeled', async () => {
   const { scene, ship } = await afloat('high');
-  const eye = new Vector3(ship.helmEye.x, ship.helmEye.y, ship.helmEye.z);
+  const { x, y, z } = ship.helmEye;
   for (const rollRad of [0, 0.25])
     for (const headingRad of [0, 2]) {
       ship.applyPose({ pos: { x: 40, z: -25 }, headingRad, heaveM: 0.6, pitchRad: 0.03, rollRad });
       scene.meshes.forEach((mesh) => mesh.computeWorldMatrix(true));
       const world = ship.root.computeWorldMatrix(true);
-      const from = Vector3.TransformCoordinates(eye, world);
       // In the axes of the ship: bearing from the bow to starboard, and down from her deck.
       const blocks = (bearing: number, down: number) => {
         const way = new Vector3(
@@ -296,11 +295,14 @@ it('tells a tap on his own ship from one on the sea past her, level and heeled',
           -Math.sin(down),
           Math.cos(bearing) * Math.cos(down),
         );
+        // His eyes stand before the middle of his head, on the side he looks.
+        const eye = new Vector3(x + 0.14 * Math.sin(bearing), y, z + 0.14 * Math.cos(bearing));
+        const from = Vector3.TransformCoordinates(eye, world);
         return new Ray(from, Vector3.TransformNormal(way, world)).intersectsMesh(ship.drawnHull()!, true).hit;
       };
       expect(blocks(0.2, 0.3)).toBe(true); // the waist
       expect(blocks(Math.PI / 2, 0.7)).toBe(true); // the planks beside him
-      expect(blocks(Math.PI / 2, 0.05)).toBe(false); // over the rail
+      expect(blocks(1.3, 0.05)).toBe(false); // over the rail, between two stays
       expect(blocks(Math.PI, 0.05)).toBe(true); // the raised stern behind him
       expect(blocks(Math.PI, -0.3)).toBe(false); // the sky over it
     }

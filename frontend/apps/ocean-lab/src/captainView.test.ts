@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Scene } from '@babylonjs/core/scene';
 import { afterEach, describe, expect, it } from 'vitest';
 import { CameraRig } from './cameraRig';
-import { captainLens } from './captainView';
+import { captainLens, FACE_M } from './captainView';
 
 const engines: NullEngine[] = [];
 afterEach(() => engines.splice(0).forEach((e) => e.dispose()));
@@ -33,7 +33,11 @@ function aboard(heading = 0.6) {
     for (let i = 0; i < seconds * 60; i++) frame();
   };
   const ahead = () => rig.camera.target.subtract(rig.camera.position).normalize();
-  const eye = () => Vector3.TransformCoordinates(new Vector3(helmEye.x, helmEye.y, helmEye.z), hull.getWorldMatrix());
+  const eye = (yaw = 0) =>
+    Vector3.TransformCoordinates(
+      new Vector3(helmEye.x + FACE_M * Math.sin(yaw), helmEye.y, helmEye.z + FACE_M * Math.cos(yaw)),
+      hull.getWorldMatrix(),
+    );
   frame();
   return {
     rig,
@@ -63,7 +67,7 @@ describe('the view from the captain’s eyes', () => {
   });
 
   it('turns his head with the ship', () => {
-    const { rig, frame, run, ahead, pose } = aboard();
+    const { rig, frame, run, ahead, eye, pose } = aboard();
     rig.captain.toggle();
     frame();
     rig.orbit(0.5, 0);
@@ -71,6 +75,8 @@ describe('the view from the captain’s eyes', () => {
     pose.heading += 1.1;
     frame();
     expect(Math.atan2(ahead().x, ahead().z)).toBeCloseTo(pose.heading + 0.5, 4);
+    // His eyes go round with his face. His neck stays behind them.
+    expect(Vector3.Distance(rig.camera.position, eye(0.5))).toBeLessThan(1e-3);
   });
 
   it('looks from the deck at his feet up to the sky, and no further', () => {
@@ -83,7 +89,8 @@ describe('the view from the captain’s eyes', () => {
     expect(rig.camera.beta).toBeLessThan(Math.PI);
     rig.orbit(0, -9);
     run(0.5);
-    expect(ahead().y).toBeLessThan(-0.9);
+    expect(ahead().y).toBeLessThan(-0.85);
+    expect(rig.captain.pitch - rig.camera.fov / 2).toBeCloseTo(-Math.PI / 2);
     expect(rig.camera.beta).toBeGreaterThan(0);
   });
 
@@ -140,7 +147,7 @@ describe('the view from the captain’s eyes', () => {
   });
 
   it('turns back to the bow at a walk, at once under reduced motion, and never against the hand', () => {
-    const { rig, frame, run, pose } = aboard();
+    const { rig, frame, run, ahead, pose } = aboard();
     rig.captain.toggle();
     frame();
     const astern = () => {
@@ -151,14 +158,24 @@ describe('the view from the captain’s eyes', () => {
     astern();
     run(0.1);
     expect(rig.captain.yaw).toBeGreaterThan(1.2);
-    rig.grab();
+    // A tap that stops the turn does only that.
+    expect(rig.grab()).toBe(true);
+    expect(rig.grab()).toBe(false);
     const held = rig.captain.yaw;
     run(0.5);
     expect(rig.captain.yaw).toBe(held);
-    astern();
+    // C under a drag that goes on: the hand wins.
+    rig.recentre(pose.heading);
+    rig.orbit(0.4, 0);
+    run(0.5);
+    expect(rig.captain.yaw).toBeCloseTo(held + 0.4, 9);
     rig.reducedMotion = true;
+    // Also in the middle of a drag, the next picture is the view ahead.
+    rig.orbit(1, 0.5);
+    rig.recentre(pose.heading);
     frame();
-    expect(rig.captain.yaw).toBeCloseTo(0, 9);
+    expect(Math.abs(Math.atan2(ahead().x, ahead().z) - pose.heading)).toBeLessThan(1e-4);
+    expect(ahead().y).toBeCloseTo(0, 4);
   });
 
   it('opens past the mast, on the side the wind keeps clear of the boom', () => {

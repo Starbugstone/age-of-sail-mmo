@@ -132,6 +132,9 @@
   touch-action: manipulation;
   -webkit-tap-highlight-color: transparent;
 }
+.sailing.compact .eye-toggle:active {
+  background: var(--m-raised);
+}
 .sailing.compact .eye-toggle[aria-pressed='true'] {
   color: var(--sea-ink);
   background: var(--m-gold);

@@ -1832,7 +1832,7 @@ export async function sail(
     }
     environment.setPlace({ eastM: observer.x, northM: observer.z, utcMs: utc, ...coordinates(observer) });
     environment.update(ctx);
-    seaSound.lightning(environment.optics.thunderbolt);
+    seaSound.lightning(environment.optics.thunderbolt, rig.camera);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {

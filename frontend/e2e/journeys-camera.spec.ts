@@ -184,7 +184,8 @@ test('the captain looks out through his own eyes and back', async ({ page }) => 
     await eyes.click();
     await shows(true);
     await expect(eyes).toHaveAttribute('aria-pressed', 'true');
-    expect((await felt()).fromHelmM).toBeLessThan(0.01);
+    // His eyes stand 14 cm before the middle of his head.
+    expect((await felt()).fromHelmM).toBeCloseTo(0.14, 2);
   });
   await test.step('a drag turns his head', async () => {
     const before = (await felt()).viewRad;

@@ -21,9 +21,10 @@ it('hears thunder on the side of the head it breaks, whichever way the captain h
   const heard = (lookRad: number, seed: number) => {
     camera.rotation.y = lookRad;
     camera.getViewMatrix(true);
+    // As the game calls them: the flash comes before the rest of the frame's sound.
+    sound.lightning({ glow: 1, distanceM: 900, bearing: Math.PI / 2, seed }, camera);
     // The ship lies ahead of the wheel whichever way he looks.
     sound.frame({ camera, focus: new Vector3(0, 0, 9), dtSec: 1 / 60, timeSec: 1 }, { rollRad: 0 });
-    sound.lightning({ glow: 1, distanceM: 900, bearing: Math.PI / 2, seed });
     return thunder.mock.lastCall![1] as number;
   };
   expect(heard(0, 1)).toBeCloseTo(1);

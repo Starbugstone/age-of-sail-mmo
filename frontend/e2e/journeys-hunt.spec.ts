@@ -117,13 +117,20 @@ test('a solo captain finds both Kraken on the chart, sails in, fires, reloads an
   const eyes = page.getByRole('button', { name: 'Captain’s view' });
   await eyes.click();
   await expect.poll(async () => (await inspect(page)).felt.captainView, wait).toBe(true);
-  expect((await inspect(page)).felt.fromHelmM).toBeLessThan(0.01);
+  let surface = () => {};
+  const below = new Promise<void>((up) => (surface = up));
+  await page.route(/kraken\.glb/, async (route) => {
+    await below;
+    await route.continue();
+  });
+  expect((await inspect(page)).felt.fromHelmM).toBeCloseTo(0.14, 2);
   const status = page.getByTestId('kraken-status');
   await expect(status).toContainText('Kraken 100%', wait);
   await expect(status).toContainText('Hull 100');
   await page.keyboard.press('x');
   await expect(eyes).toBeHidden();
-  await expect.poll(async () => (await inspect(page)).felt.captainView, { timeout: 2000 }).toBe(false);
+  await expect.poll(async () => (await inspect(page)).felt.captainView, wait).toBe(false);
+  surface();
   await shoot(page);
   const shot = await saved(page);
   expect(shot).toMatchObject({ purse: 5000, hold: { powder: 2, shot: 2 }, kraken: { hunt: { reserve: 7 } } });

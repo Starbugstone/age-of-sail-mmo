@@ -427,6 +427,9 @@ const pelvis = vec(),
 const leg = limb(),
   arm = limb();
 
+/** What is left of a head that would stand in the captain's own view. */
+const HEAD_AWAY = 0.02;
+
 /** Pose every joint of a man of the given size. Feet and hands come first, the body gives way to them. */
 export function solveFigure(p: Stance, size: number, out: Float32Array, offset = 0, hideHead = false) {
   function write(joint: { slot: number; from: V }, turn: M, to: V, scale = size) {
@@ -483,10 +486,10 @@ export function solveFigure(p: Stance, size: number, out: Float32Array, offset =
   write(body.chest, chestTurn, from(chest, spineTurn, spine, toChest));
   from(neck, chestTurn, chest, toNeck);
   if (hideHead) {
-    // The collar blends into the neck. Keep its vertices here on the shoulders.
-    write(body.neck, chestTurn, neck, 0);
-    write(body.head, chestTurn, neck, 0);
-    write(body.queue, chestTurn, neck, 0);
+    // His collar stays as he wears it. The head shrinks into it, not quite to nothing: its normals still need a way to point.
+    write(body.neck, chestTurn, neck);
+    write(body.head, chestTurn, neck, HEAD_AWAY);
+    write(body.queue, chestTurn, neck, HEAD_AWAY);
   } else {
     times(headTurn, stand, turned(p.head.yaw, p.head.pitch, p.head.roll, m));
     between(neckTurn, chestTurn, headTurn);
