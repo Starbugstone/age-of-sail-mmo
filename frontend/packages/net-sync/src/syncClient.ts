@@ -235,8 +235,8 @@ export class SyncClient {
   private hidden = false;
   private nextPollMs: number;
   private pollBaseMs = 0;
-  /** A visit changed, the ship left her berth or an answer was lost: the next poll follows the ordinary pace, not the quiet one. */
-  private stirred = false;
+  /** How many polls still follow the ordinary pace instead of the quiet one: a visit changed, the ship left her berth or an answer was lost. */
+  private stirred = 0;
   private failures = 0;
   private retryAtMs = Number.NEGATIVE_INFINITY;
   /** Set by `wake` while a request is out: if that one fails, the next follows at once. */
@@ -331,7 +331,7 @@ export class SyncClient {
     this.generation += 1;
     this.finishLeave();
     this.scene = { sceneId, hullId };
-    this.stirred = false;
+    this.stirred = 0;
     this.needJoin = true;
     this.resumeEpoch = null;
     this.pendingOrder = null;
@@ -422,9 +422,9 @@ export class SyncClient {
   }
 
   /** End a quiet wait. The next poll goes out as soon as the ordinary pace allows. */
-  stir(): void {
+  stir(polls = 1): void {
     if (!this.isActive()) return;
-    this.stirred = true;
+    this.stirred = Math.max(this.stirred, polls);
     this.pump();
   }
 
@@ -557,7 +557,7 @@ export class SyncClient {
     // An overdue poll goes first. On a slow link intents alone could otherwise fill every slot,
     // and the lease, the roster and the plan renewal all ride on the poll.
     if (now >= pollDueAtMs) {
-      this.stirred = false;
+      this.stirred = Math.max(0, this.stirred - 1);
       this.pollBaseMs = Number.NEGATIVE_INFINITY; // A lost poll stays due after backoff.
       const town = this.deps.town?.();
       const look = this.deps.look?.() && { look: true };
@@ -930,7 +930,7 @@ export class SyncClient {
 
   /** An order given at rest may take the ship off her berth, where the server allowed the quiet pace. */
   private noteDeparture(): void {
-    if (this.ownPlan?.start.v === 0) this.stirred = true;
+    if (this.ownPlan?.start.v === 0) this.stirred = Math.max(this.stirred, 1);
   }
 
   private setPollInterval(ms: number): void {

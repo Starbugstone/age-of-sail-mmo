@@ -258,8 +258,9 @@ export function startMultiplayer(host: MultiplayerHost): MultiplayerSession {
       roster.apply(entries, serverNow);
       reconcileFleet();
     }),
-    // The connection may be gone. Learn it before the page asks again for what it missed (useRereads.ts).
-    onLostAnswer(() => client.stir()),
+    // The connection may be gone. Learn it before the page asks again for what it missed (useRereads.ts):
+    // the first poll can still get through, so the second comes soon too.
+    onLostAnswer(() => client.stir(2)),
   ];
 
   function reconcileFleet(): void {

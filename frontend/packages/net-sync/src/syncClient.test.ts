@@ -658,6 +658,18 @@ describe('SyncClient: polls', () => {
     expect(polls).toBeLessThanOrEqual(60_000 / pollMs);
   });
 
+  it('keeps the ordinary pace for two polls after a lost answer', async () => {
+    const h = new Harness();
+    await h.joined(6000);
+    h.client.stir(2);
+    for (let i = 0; i < 2; i++) {
+      expect(h.timers.nextDelayMs).toBe(pollMs);
+      await h.timers.advance(pollMs);
+      await h.answerSync({ nextPollMs: 6000 });
+    }
+    expect(h.timers.nextDelayMs).toBe(6000);
+  });
+
   it('leaves the quiet pace when the ship casts off, not for each order under way', async () => {
     const h = new Harness();
     h.speed = 0;
