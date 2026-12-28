@@ -1,24 +1,21 @@
-import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import type { Camera } from '@babylonjs/core/Cameras/camera';
 import '@babylonjs/core/Culling/ray';
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Plane } from '@babylonjs/core/Maths/math.plane';
 import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { Viewport } from '@babylonjs/core/Maths/math.viewport';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
-import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { Scene } from '@babylonjs/core/scene';
 import {
   clamp,
   vectorToHeading,
   type ChartPlace,
+  type FrameContext,
   type Vec2,
-  type WaveSampler,
   type WorldQuery,
   type WorldSystem,
 } from '@aos/contracts';
+import { courseChevrons, type LabOcean } from '@aos/ocean';
+import { createCourseBuoy } from './courseBuoy';
 import { nauticalDistance, waypointTitle } from './navigationPresentation';
 import './worldWaypoint.css';
 
@@ -64,194 +61,137 @@ export function pickMeanSeaLevel(
   return { x: water.x, z: water.z };
 }
 
-const MAX_MARKS = 36;
-const MARK_SHAPE = [
-  [0, 0.75],
-  [0.85, -0.65],
-  [0.4, -0.65],
-  [0, 0.05],
-  [-0.4, -0.65],
-  [-0.85, -0.65],
-] as const;
-const VERTICES_PER_MARK = MARK_SHAPE.length;
-const TRAIL_START_M = 25;
+/** A new course comes up over this long, and a finished one goes. */
+const RISE_SEC = 0.7;
+/** Another mark, not the same one read back from the server or moved by a hair. */
+const SAME_MARK_M = 1;
 
-export interface CourseMark {
-  readonly x: number;
-  readonly z: number;
-  readonly size: number;
-}
+const MAP_ZERO: Vec2 = { x: 0, z: 0 };
 
-/** Arrowheads on the direct bearing from `pos` towards `waypoint`, packed near the bow and spread
- * towards the horizon. None on dry land. `reachM` caps the trail for a waypoint beyond the visible
- * sea; `end` is where the trail stops, which anchors the label when the mark itself is out of reach. */
-export function courseMarks(
-  pos: Vec2,
-  waypoint: Vec2,
-  markerSize: number,
-  isWater: (x: number, z: number) => boolean,
-  reachM = Infinity,
-): { marks: CourseMark[]; forward: Vec2; distance: number; end: Vec2 } {
-  const dx = waypoint.x - pos.x;
-  const dz = waypoint.z - pos.z;
-  const distance = Math.hypot(dx, dz);
-  const forward = { x: dx / (distance || 1), z: dz / (distance || 1) };
-  const length = Math.max(0, Math.min(distance - markerSize * 2, reachM) - TRAIL_START_M);
-  const count = Math.min(MAX_MARKS, Math.floor(length / 18));
-  const marks: CourseMark[] = [];
-  for (let i = 0; i < count; i++) {
-    const along = TRAIL_START_M + length * ((i + 1) / (count + 1)) ** 1.65;
-    const x = pos.x + forward.x * along;
-    const z = pos.z + forward.z * along;
-    if (isWater(x, z)) marks.push({ x, z, size: clamp(along * 0.011, 2.5, 28) });
-  }
-  const tail = Math.min(distance, TRAIL_START_M + length);
-  return { marks, forward, distance, end: { x: pos.x + forward.x * tail, z: pos.z + forward.z * tail } };
-}
-
-/** Read-only state of the in-world course arrows, for verification recipes. */
+/** Read-only state of the course on the water, for verification recipes. */
 export interface WorldWaypointInfo {
   readonly visible: boolean;
+  /** Chevrons drawn on open water. */
   readonly marks: number;
-  /** Compass bearing the arrows point along, radians clockwise from north (+z). */
+  /** Compass bearing they point along, radians clockwise from north (+z). */
   readonly bearingRad: number | null;
-  /** The ring, when the waypoint is within reach. Scene coordinates. */
+  /** The buoy, when the waypoint is within reach. Scene coordinates. */
   readonly ring: Vec2 | null;
   readonly label: { readonly shown: boolean; readonly text: string };
 }
 
-/** One reusable mesh for the direct bearing, one marker, and a projected DOM label. */
+/** The course on the water (drawn by the sea itself), a buoy at the mark and a plate with its name. */
 export class WorldWaypoint {
-  private readonly route: Mesh;
-  private readonly ring: Mesh;
-  private readonly material: StandardMaterial;
+  private readonly buoy: ReturnType<typeof createCourseBuoy>;
   private readonly label = document.createElement('div');
   private readonly title = document.createElement('strong');
   private readonly distance = document.createElement('span');
-  private readonly positions = new Float32Array(MAX_MARKS * VERTICES_PER_MARK * 3);
   private readonly viewport = new Viewport(0, 0, 1, 1);
   private readonly labelPosition = new Vector3();
   private readonly screenPosition = new Vector3();
-  private markCount = 0;
-  private bearingRad: number | null = null;
+  private readonly mark = { x: 0, z: 0 };
+  private readonly course = { from: { x: 0, z: 0 }, mark: this.mark, reachM: 0, strength: 0 };
+  private set = false;
+  /** The mark on the map. */
+  private readonly bound = { x: NaN, z: NaN };
+  private drawnSec = -Infinity;
 
-  /** `reachM` limits the arrow trail and the ring to the visible sea around the ship. */
+  /** `reachM` limits the course and the buoy to the visible sea around the ship. */
   constructor(
     private readonly scene: Scene,
-    canvas: HTMLCanvasElement,
+    private readonly canvas: HTMLCanvasElement,
     private readonly world: WorldQuery,
-    private readonly sampler: WaveSampler,
-    private readonly reachM = Infinity,
+    private readonly ocean: Pick<LabOcean, 'sampler' | 'setCourse'>,
+    reachM = 6000,
   ) {
-    this.material = new StandardMaterial('navigation-aid', scene);
-    this.material.disableLighting = true;
-    this.material.emissiveColor = Color3.FromHexString('#FFCC78');
-    this.material.backFaceCulling = false;
-    this.material.fogEnabled = false;
-
-    this.route = new Mesh('waypoint-course-chevrons', scene);
-    this.route.isPickable = false;
-    this.route.alwaysSelectAsActiveMesh = true;
-    this.route.material = this.material;
-    this.route.setVerticesData(VertexBuffer.PositionKind, this.positions, true);
-    this.route.setIndices(
-      Array.from({ length: MAX_MARKS }, (_, i) => {
-        const a = i * VERTICES_PER_MARK;
-        return [a, a + 1, a + 2, a, a + 2, a + 3, a, a + 3, a + 4, a, a + 4, a + 5];
-      }).flat(),
-    );
-    this.ring = CreateTorus('waypoint-ring', { diameter: 2, thickness: 0.18, tessellation: 24 }, scene);
-    this.ring.isPickable = false;
-    this.ring.material = this.material;
-    this.route.setEnabled(false);
-    this.ring.setEnabled(false);
-
+    this.course.reachM = reachM;
+    this.buoy = createCourseBuoy(scene, ocean.sampler);
     this.label.className = 'world-waypoint';
     this.label.dataset.testid = 'world-waypoint';
     this.label.setAttribute('aria-hidden', 'true');
     this.label.hidden = true;
     this.label.append(this.title, this.distance);
     canvas.after(this.label);
-    this.resize(canvas);
+    this.resize();
   }
 
-  resize(canvas: HTMLCanvasElement): void {
-    this.viewport.width = canvas.clientWidth;
-    this.viewport.height = canvas.clientHeight;
+  resize(): void {
+    this.viewport.width = this.canvas.clientWidth;
+    this.viewport.height = this.canvas.clientHeight;
   }
 
-  /** Refresh route geometry and label text at HUD rate. Positions are scene coordinates. */
+  /** Every frame, before the sea is updated. `ship`, `waypoint` and `places` are on the map, and `origin` is where the scene has its zero. */
   update(
-    pos: Vec2,
+    ctx: FrameContext,
+    ship: Vec2,
     waypoint: Vec2 | null,
-    timeSec: number,
     places: ReadonlyArray<Pick<ChartPlace, 'name' | 'pos'>>,
+    origin: Vec2 = MAP_ZERO,
   ): void {
-    this.route.setEnabled(waypoint !== null);
-    this.ring.setEnabled(waypoint !== null);
-    if (!waypoint) {
-      this.markCount = 0;
-      this.bearingRad = null;
+    const { course, mark, bound, ocean } = this;
+    this.set = waypoint !== null;
+    if (waypoint && !(Math.hypot(waypoint.x - bound.x, waypoint.z - bound.z) < SAME_MARK_M)) {
+      course.strength = 0;
+      this.title.textContent = waypointTitle(waypoint, places);
+    }
+    if (waypoint) {
+      bound.x = waypoint.x;
+      bound.z = waypoint.z;
+    }
+    mark.x = bound.x - origin.x;
+    mark.z = bound.z - origin.z;
+    const pos = course.from;
+    pos.x = ship.x - origin.x;
+    pos.z = ship.z - origin.z;
+    // A held clock, as in a still or a paused fixture, shows the finished course at once.
+    const elapsed = ctx.timeSec - this.drawnSec;
+    this.drawnSec = ctx.timeSec;
+    const step = elapsed > 0 && elapsed < 1 && !ctx.reducedMotion ? elapsed / RISE_SEC : 1;
+    course.strength = clamp(course.strength + (this.set ? step : -step), 0, 1);
+    if (course.strength <= 0) {
+      ocean.setCourse(null);
+      this.buoy.hide();
       return;
     }
-
-    const direct = Math.hypot(waypoint.x - pos.x, waypoint.z - pos.z);
-    const markerSize = clamp(direct * 0.008, 1.8, 24);
-    const { marks, forward, distance, end } = courseMarks(
-      pos,
-      waypoint,
-      markerSize,
-      (x, z) => this.world.elevationAt(x, z) < -0.5,
-      this.reachM,
-    );
-    const inReach = distance <= this.reachM;
-    this.ring.setEnabled(inReach);
-    const markerY = this.sampler.sample(waypoint.x, waypoint.z, timeSec).height + 0.7;
-    this.ring.position.set(waypoint.x, markerY, waypoint.z);
-    this.ring.scaling.set(markerSize, 1, markerSize);
-    if (inReach) this.labelPosition.set(waypoint.x, markerY + markerSize * 0.8, waypoint.z);
-    else this.labelPosition.set(end.x, this.sampler.sample(end.x, end.z, timeSec).height + 12, end.z);
-    const title = waypointTitle(waypoint, places);
+    ocean.setCourse(course);
+    const distance = Math.hypot(mark.x - pos.x, mark.z - pos.z);
+    if (distance <= course.reachM) {
+      this.buoy.update(ctx, mark, distance, course.strength);
+      this.labelPosition.set(mark.x, this.buoy.top, mark.z);
+    } else {
+      this.buoy.hide();
+      const x = pos.x + ((mark.x - pos.x) / distance) * course.reachM,
+        z = pos.z + ((mark.z - pos.z) / distance) * course.reachM;
+      this.labelPosition.set(x, 12, z);
+    }
+    if (!waypoint) return;
     const range = nauticalDistance(distance);
-    if (this.title.textContent !== title) this.title.textContent = title;
     if (this.distance.textContent !== range) this.distance.textContent = range;
-
-    this.positions.fill(0);
-    marks.forEach((m, i) =>
-      this.writeMark(i, m.x, this.sampler.sample(m.x, m.z, timeSec).height + 0.8, m.z, forward.x, forward.z, m.size),
-    );
-    this.markCount = marks.length;
-    this.bearingRad = vectorToHeading(forward.x, forward.z);
-    this.route.updateVerticesData(VertexBuffer.PositionKind, this.positions);
   }
 
   inspect(): WorldWaypointInfo {
-    const visible = this.route.isEnabled();
+    const { from, mark, reachM } = this.course;
+    const dx = mark.x - from.x,
+      dz = mark.z - from.z;
     return {
-      visible,
-      marks: visible ? this.markCount : 0,
-      bearingRad: visible ? this.bearingRad : null,
-      ring: this.ring.isEnabled() ? { x: this.ring.position.x, z: this.ring.position.z } : null,
+      visible: this.set,
+      marks: this.set
+        ? courseChevrons(this.course).filter(({ x, z }) => this.world.elevationAt(x, z) < -0.5).length
+        : 0,
+      bearingRad: this.set ? vectorToHeading(dx, dz) : null,
+      ring: this.set && Math.hypot(dx, dz) <= reachM ? { ...mark } : null,
       label: { shown: !this.label.hidden, text: `${this.title.textContent} · ${this.distance.textContent}` },
     };
   }
 
-  private writeMark(i: number, x: number, y: number, z: number, fx: number, fz: number, size: number): void {
-    let at = i * VERTICES_PER_MARK * 3;
-    // Local right is (forward.z, -forward.x). Arms form a concave arrowhead.
-    for (const [right, forward] of MARK_SHAPE) {
-      this.positions[at++] = x + (fz * right + fx * forward) * size;
-      this.positions[at++] = y;
-      this.positions[at++] = z + (-fx * right + fz * forward) * size;
-    }
-  }
-
-  /** Project only the badge during camera motion. No reactive state or canvas work here. */
+  /** Put the plate over its mark. No reactive state or canvas work here. */
   project(show: boolean): void {
-    if (!show || !this.route.isEnabled()) {
+    if (!show || !this.set) {
       this.label.hidden = true;
       return;
     }
+    // The canvas can still be without a size when the game starts.
+    if (this.viewport.width < 2 || this.viewport.height < 2) this.resize();
     const p = Vector3.ProjectToRef(
       this.labelPosition,
       Matrix.IdentityReadOnly,
@@ -267,13 +207,13 @@ export class WorldWaypoint {
       p.x > this.viewport.width - 45 ||
       p.y < 58 ||
       p.y > this.viewport.height - 65;
-    if (!this.label.hidden) this.label.style.transform = `translate3d(${p.x}px, ${p.y}px, 0) translate(-50%, -100%)`;
+    if (!this.label.hidden)
+      this.label.style.transform = `translate3d(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px, 0) translate(-50%, -100%)`;
   }
 
   dispose(): void {
-    this.route.dispose();
-    this.ring.dispose();
-    this.material.dispose();
+    this.ocean.setCourse(null);
+    this.buoy.dispose();
     this.label.remove();
   }
 }

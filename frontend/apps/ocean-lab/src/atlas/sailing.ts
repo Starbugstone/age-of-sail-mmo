@@ -599,7 +599,7 @@ export async function sail(
     beamM: ship.spec.beamM,
   };
   ocean.addWakeSource(wake);
-  const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean.sampler, ARROW_REACH_M);
+  const waypoint = new WorldWaypoint(scene, canvas, localWorld, ocean, ARROW_REACH_M);
   let seaMark: SeaMark | undefined;
   let scenery: StoryScene | undefined;
   const loadScenery = onDemand(async () => {
@@ -1526,7 +1526,7 @@ export async function sail(
     'resize',
     () => {
       engine.setHardwareScalingLevel(renderScale(quality) / pacer.scale);
-      waypoint.resize(canvas);
+      waypoint.resize();
       portNames.resize();
       seaMark?.resize();
       session?.resize();
@@ -1837,11 +1837,9 @@ export async function sail(
     const traffic: RemoteSample[] = fleet.map((s) => localShip(fendOff(world, s, m, hull)));
     for (const plan of fishers) traffic.push(localShip(fendOff(world, fishingSample(plan, utc), m, hull)));
     merchants.update(ctx, traffic, sailing, environment.isDark, ui.covered() || ui.hidden() ? 'off' : ui.nameplates());
+    const bound = ui.hidden() ? null : target();
+    waypoint.update(ctx, m.pos, bound, harbours, origin);
     ocean.update(ctx, wake);
-    if (rebase || now - lastHud > 200) {
-      const mark = ui.hidden() ? null : target();
-      waypoint.update(local, mark && { x: mark.x - origin.x, z: mark.z - origin.z }, timeSec, harbours);
-    }
     if (!voyages && cast !== null) {
       const castGround = groundAt(m.pos, cast);
       if (!castGround || castGround.id !== soloCastGround) {
@@ -1904,12 +1902,13 @@ export async function sail(
       if (draw) scene.render();
     }
     const showMarks = !ui.covered() && !ui.hidden();
-    waypoint.project(showMarks);
     const signs = showMarks && live && ready && terrainReady;
     if (signs && ui.atHelm()) portNames.project(m.pos, origin, environment.isDark, reducedMotion);
     else portNames.hide();
     const mark = signs ? ui.storyMark?.() : undefined;
     if (mark) loadSign();
+    // A course to whoever waits ends under their own sign, which gives the name and the range.
+    waypoint.project(showMarks && !(seaMark && bound && mark?.at && distance(bound, mark.at) < 150));
     seaMark?.project(mark, m.pos, origin, mark?.id ? scenery?.signM(mark.id) : undefined);
     if (now - lastSave > 10000) {
       save();
@@ -2014,6 +2013,13 @@ export async function sail(
     }
   }
   // Dev server only: the condition is a build-time constant, so builds carry no capture code.
+  let marked = !(import.meta.env.DEV && shot?.mark);
+  if (import.meta.env.DEV && shot?.mark) {
+    void plot(shot.mark).then((set) => {
+      if (!set) throw new Error(`Capture shot refused: ${message}`);
+      marked = true;
+    });
+  }
   const capture =
     import.meta.env.DEV && shot
       ? (await import('./capture')).createCapture({
@@ -2024,6 +2030,7 @@ export async function sail(
           frame,
           loaded: () =>
             ready &&
+            marked &&
             terrainBuilt &&
             coast.settled() &&
             (!!environment.optics.celestialError ||

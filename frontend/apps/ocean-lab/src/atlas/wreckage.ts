@@ -1,10 +1,7 @@
-import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { Scene } from '@babylonjs/core/scene';
 import { scheduleHash, type FrameContext, type Vec2, type WaveSampler } from '@aos/contracts';
+import { blank, IRON, OAK, PINE, shapeMesh, turned, weatheredWood, type Shape } from '../turned';
 
 const CELL_M = 1500;
 const WINDOW_SEC = 3 * 3600;
@@ -41,27 +38,6 @@ export function nearestWreckage(
   return best;
 }
 
-type Shape = { positions: number[]; indices: number[]; colors: number[] };
-const blank = (): Shape => ({ positions: [], indices: [], colors: [] });
-
-/** A solid turned about the x axis from [x, radius, shade] rings. */
-function turned(s: Shape, rings: readonly (readonly [number, number, number])[], sides: number, wood: number[]) {
-  const from = s.positions.length / 3;
-  for (const [x, r, shade] of rings)
-    for (let i = 0; i <= sides; i++) {
-      const a = (i / sides) * 2 * Math.PI;
-      const grain = shade * (0.86 + 0.14 * Math.sin(i * 7.3 + x * 0.7));
-      s.positions.push(x, r * Math.cos(a), r * Math.sin(a));
-      s.colors.push(wood[0]! * grain, wood[1]! * grain, wood[2]! * grain, 1);
-    }
-  for (let j = 0; j + 1 < rings.length; j++)
-    for (let i = 0; i < sides; i++) {
-      const a = from + j * (sides + 1) + i,
-        b = a + sides + 1;
-      s.indices.push(a, a + 1, b, a + 1, b + 1, b);
-    }
-}
-
 function board(s: Shape, at: Vec2, y: number, long: number, wide: number, yaw: number, wood: number[]) {
   const from = s.positions.length / 3,
     c = Math.cos(yaw),
@@ -86,10 +62,6 @@ function board(s: Shape, at: Vec2, y: number, long: number, wide: number, yaw: n
     s.indices.push(f + i, f + 4 + i, f + 4 + j, f + i, f + 4 + j, f + j);
   }
 }
-
-const OAK = [0.38, 0.26, 0.16],
-  PINE = [0.6, 0.47, 0.31],
-  IRON = [0.09, 0.085, 0.08];
 
 /** A broken yard with a rag of its sail still bent to it. */
 function spar() {
@@ -192,11 +164,7 @@ function planking() {
 
 const up = Vector3.Up();
 export function createWreckage(scene: Scene, sampler: WaveSampler, signedDistance: (x: number, z: number) => number) {
-  const mat = new StandardMaterial('wreckage', scene);
-  mat.specularColor = new Color3(0.16, 0.16, 0.15);
-  mat.specularPower = 42;
-  mat.backFaceCulling = false;
-  mat.twoSidedLighting = true;
+  const mat = weatheredWood('wreckage', scene);
   // Where each piece lies in the patch, how deep it floats and how readily it follows the slope of the sea.
   const pieces = [
     { shape: spar(), x: 0, z: 0, sink: 0.05, spin: 0.004 },
@@ -204,16 +172,7 @@ export function createWreckage(scene: Scene, sampler: WaveSampler, signedDistanc
     { shape: cask(), x: -4.4, z: 5.1, sink: 0.14, spin: -0.02 },
     { shape: planking(), x: 2.4, z: -5.6, sink: 0, spin: 0.007 },
   ].map(({ shape, ...rest }, i) => {
-    const mesh = new Mesh('wreckage ' + i, scene);
-    const data = new VertexData();
-    data.positions = shape.positions;
-    data.indices = shape.indices;
-    data.colors = shape.colors;
-    data.normals = [];
-    VertexData.ComputeNormals(data.positions, data.indices, data.normals);
-    data.applyToMesh(mesh);
-    mesh.material = mat;
-    mesh.isPickable = false;
+    const mesh = shapeMesh('wreckage ' + i, scene, shape, mat);
     mesh.rotationQuaternion = Quaternion.Identity();
     mesh.scaling.setAll(SCALE);
     mesh.setEnabled(false);

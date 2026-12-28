@@ -499,13 +499,16 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
       const height = Math.round(area.height * scaleY);
       const data = new Uint8Array(width * height * 4);
       gl.readPixels(x, y, width, height, gl.RGBA, gl.UNSIGNED_BYTE, data);
-      let gold = 0;
+      // The clock is held, so the course is all that changes: count the pixels it turned towards gold.
+      const page = window as unknown as { __bareSea?: Uint8Array };
+      const bare = (page.__bareSea ??= data);
+      let gilded = 0;
       for (let i = 0; i < data.length; i += 4) {
-        if (Math.abs(data[i]! - 255) + Math.abs(data[i + 1]! - 204) + Math.abs(data[i + 2]! - 120) < 20) gold++;
+        if (data[i]! - data[i + 2]! > bare[i]! - bare[i + 2]! + 40) gilded++;
       }
-      return gold;
+      return gilded;
     }, water);
-  const withoutRoute = await routePixels();
+  await routePixels();
   const start = await lab(page, 'pose');
 
   await sea.click({ position: { x: clickX, y: clickY } });
@@ -521,7 +524,7 @@ test('waypoints: click open water in 3D and follow the world marker and chevrons
   const anchor = (await badge.boundingBox())!;
   expect(Math.abs(anchor.x + anchor.width / 2 - clickX)).toBeLessThan(12);
   await lab(page, 'nextFrames', 2);
-  expect((await routePixels()) - withoutRoute, 'gold chevrons in the sea below the badge').toBeGreaterThan(5);
+  expect(await routePixels(), 'gold chevrons in the sea below the badge').toBeGreaterThan(40);
   await page.screenshot({ path: test.info().outputPath('sea-waypoint.png') });
 
   // Even a drag that returns to the start remains an orbit gesture.

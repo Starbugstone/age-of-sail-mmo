@@ -381,7 +381,7 @@ export async function startLab(
   const closeHauledAngleRad = bestUpwindAngle(hull);
   state.noGoHalfAngleRad = polarNoGoHalfAngle(hull.polar);
   state.closeHauledAngleRad = closeHauledAngleRad;
-  const worldWaypoint = new WorldWaypoint(scene, canvas, world.query, ocean.sampler);
+  const worldWaypoint = new WorldWaypoint(scene, canvas, world.query, ocean);
   const traffic = await TrafficFleet.create(scene, {
     seed: trade.schedule?.merchantSeed,
     world: world.query,
@@ -949,6 +949,15 @@ export async function startLab(
     audio.update(soundConditions);
   };
 
+  /** The mark to draw at sea. The deck stays clear at arrival, and the mark returns if the ship drifts away. */
+  const shownMark = (pos: Vec2): Vec2 | null => {
+    const mark = state.ui.hudVisible && !trade.state().encounter ? destination() : null;
+    if (!mark) return null;
+    if (route?.pauseReason === 'Arrived' && routeDistance(pos, mark) < arrivalRadiusM(hull, 0)) return null;
+    if (plottedBoat && routeDistance(plottedBoat.pos, mark) < 10 && routeDistance(pos, mark) < 100) return null;
+    return mark;
+  };
+
   const refreshHud = (): void => {
     if (followingMerchant) publishNavigation();
     publishTrade();
@@ -1006,18 +1015,6 @@ export async function startLab(
     if (weatherLeg || state.environment.timeOfDayHours !== environment.environment.timeOfDayHours)
       state.environment = { ...environment.environment };
     state.traffic = traffic.info();
-    const mark = state.ui.hudVisible && !trade.state().encounter ? destination() : null;
-    // Keep the deck clear at arrival. Show the mark again if the ship drifts away.
-    const atStop =
-      route?.pauseReason === 'Arrived' && mark !== null && routeDistance(motion.pos, mark) < arrivalRadiusM(hull, 0);
-    const closeToBoat =
-      plottedBoat && mark && routeDistance(plottedBoat.pos, mark) < 10 && routeDistance(motion.pos, mark) < 100;
-    worldWaypoint.update(
-      motion.pos,
-      atStop || closeToBoat ? null : mark,
-      timeSec,
-      state.chart?.places ?? world.chart.places,
-    );
     updateAudio(motion);
   };
 
@@ -1195,6 +1192,7 @@ export async function startLab(
     updateBower();
     traffic.update(ctx, wind, environment.isDark, trade.state().raidedUntil, trade.now());
     multiplayer?.update(ctx, wind, environment.isDark, state.ui.hudVisible && !hasHudModal(state.ui) ? 'all' : 'off');
+    worldWaypoint.update(ctx, motion.pos, shownMark(motion.pos), state.chart?.places ?? world.chart.places);
     ocean.update(ctx, playerWake);
     world.update(ctx);
     wildlife.update(ctx);
@@ -1217,7 +1215,7 @@ export async function startLab(
 
   const onResize = (): void => {
     engine.resize();
-    worldWaypoint.resize(canvas);
+    worldWaypoint.resize();
     multiplayer?.resize();
   };
   window.addEventListener('resize', onResize);

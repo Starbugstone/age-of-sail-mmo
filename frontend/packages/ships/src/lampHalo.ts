@@ -6,8 +6,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import type { Pigment } from '@aos/contracts';
-import { MAST_LAMP, type ShipLamps } from './shipLamps';
+import type { Pigment, Vec3 } from '@aos/contracts';
+import { MAST_LAMP } from './shipLamps';
 
 /** Lantern glass with a plain flame in it. */
 export const GLASS = [1, 0.41, 0.09] as const;
@@ -35,7 +35,10 @@ export class CabinGlass extends MaterialPluginBase {
 const NEAR_HALO = '.028';
 
 /** A soft halo at each burning lamp, in one draw. From afar it keeps a few pixels, so a ship still shows at night. */
-export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
+export function createLampHalo(
+  root: TransformNode,
+  lamps: { readonly lamps: readonly { readonly at: Vec3; readonly strength: number }[] },
+) {
   const scene = root.getScene();
   const mesh = new Mesh('lamp halos', scene);
   mesh.parent = root;

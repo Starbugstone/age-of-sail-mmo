@@ -212,6 +212,17 @@ High uses two offscreen passes. A 1024 × 1024 directional shadow map follows th
 
 The water shader limits long-wave colour variation in gentle seas and reserves strong transmitted light for breaking crests. Fixed patches of sediment soften shallow-water contours. The optical tint and the lapping fringe leave chart depths intact. High filters the reflected waterfront and softens hull shadows. Medium uses local water colour to darken the sky reflection at banks and hulls. Low retains more contrast from the existing fine ripple samples. Sun glitter compresses in intensity before tinting to preserve the colour of the highlight.
 
+### The course on the water
+
+The plotted course is drawn by the water shader ([`courseLight.ts`](../frontend/packages/ocean/src/courseLight.ts)), not by a mesh above it. It bends with every wave, breaks up in the chop, takes the haze of the far sea and passes behind hulls and land without extra draws. `LabOcean.setCourse()` gives the shader the ship, the mark, the reach and a strength. With no course the shader skips it.
+
+- The chevrons stand at whole multiples of 14 m counted back from the mark, so they do not move while the ship does. From 80 m on, the spacing doubles each time the distance does, and every second chevron fades out before that.
+- Edges are never finer than a pixel, along or across the course. Far chevrons soften instead of flickering.
+- Between the chevrons there are only sparks where the chop catches the light. A slow pulse runs towards the mark, and two rings lie round it. Reduced motion stops the pulse.
+- The colour is gold leaf by day and lamplight by night.
+
+`courseChevrons()` follows the same rule on the CPU for tests and inspection.
+
 ### Stern lantern visibility
 
 Stern lamps have a world-space reach of 31.6 m. The wake texture covers a 1,440 m square around the player. A night render of the same three-mast trader at 600 m and 900 m showed that the old water shader lost the distant reflection when the trader left that square. The revised shader matches the reference with the wake bounds removed to within one 8-bit channel level at both distances. The 900 m view recovers 407 pixels that differed by at least eight levels in the old render.

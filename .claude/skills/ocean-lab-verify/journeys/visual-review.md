@@ -74,7 +74,8 @@ definition makes its old captures unusable for pairing, which is intended.
 ([design](../../../../docs/client.md#visual-review)):
 `/?shot=1&pos=<x>,<z>&heading=<deg>&utc=<ISO instant>` plus optional `t`, `paused`, `zoom`,
 `orbit`, `sea`, `windFrom`, `windKn`, `speedKn`, `sails`, `dress` (ornament codes, e.g.
-`2.3.1.3.2.7`), `kraken=1` (the creature alongside), `hud=0`, and
+`2.3.1.3.2.7`), `kraken=1` (the creature alongside), `mark=<x>,<z>` (a course to that place; not with
+`hud=0`, which hides it), `hud=0`, and
 `window.__maestrale.capture` with `step(seconds)`, `settled()` and `state()`. It exists only in the
 dev server, never with `?mp=1`, never writes a save, and runs on its own clock so a town looks the
 same on every run. A bad value refuses the shot with a list of what is wrong.

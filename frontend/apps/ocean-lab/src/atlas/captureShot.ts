@@ -4,7 +4,7 @@ import { knotsToMs, type SailPlan, type SeaStateId, type Vec2 } from '@aos/contr
  * A fixed framing of the solo Mediterranean game for before/after review captures
  * (docs/client.md#visual-review). Read from the URL on a dev server only:
  *
- *   ?shot=1&pos=x,z&heading=deg&utc=ISO&t=sec&paused=1&zoom=&orbit=&sea=&windFrom=&windKn=&speedKn=&sails=&hud=0&dress=
+ *   ?shot=1&pos=x,z&heading=deg&utc=ISO&t=sec&paused=1&zoom=&orbit=&sea=&windFrom=&windKn=&speedKn=&sails=&hud=0&dress=&mark=x,z
  *
  * It mirrors the island fixture's test parameters. It only changes what this page draws: the ship
  * starts where the shot says on a private clock, with a page-only save. It never runs on the
@@ -30,6 +30,8 @@ export interface CaptureShot {
   readonly hud: boolean;
   /** What she wears (docs/stories.md#on-the-ship). */
   readonly dress?: string;
+  /** A course to this point, set as the shot opens. */
+  readonly mark: Vec2 | null;
 }
 
 const SEAS: readonly SeaStateId[] = ['calm', 'breeze', 'rough', 'storm'];
@@ -86,9 +88,15 @@ export function captureShot(search: string | URLSearchParams, online: boolean): 
     return fallback;
   };
 
-  const [x, z, ...rest] = (params.get('pos') ?? '').split(',').map((part) => (part.trim() ? Number(part) : NaN));
-  const posOk = Number.isFinite(x) && Number.isFinite(z) && rest.length === 0;
-  if (!posOk) problems.push(`pos=${params.get('pos') ?? ''} (expected x,z in metres)`);
+  const place = (name: string): Vec2 | null => {
+    const [x, z, ...rest] = (params.get(name) ?? '').split(',').map((part) => (part.trim() ? Number(part) : NaN));
+    if (Number.isFinite(x) && Number.isFinite(z) && rest.length === 0) return { x: x!, z: z! };
+    problems.push(`${name}=${params.get(name) ?? ''} (expected x,z in metres)`);
+    return null;
+  };
+
+  const pos = place('pos');
+  const mark = params.has('mark') ? place('mark') : null;
   if (!params.has('heading')) problems.push('heading is required');
   const headingDeg = number('heading', 0, 360) ?? 0;
   const utcRaw = params.get('utc') ?? '';
@@ -109,7 +117,7 @@ export function captureShot(search: string | URLSearchParams, online: boolean): 
   if (dress && !/^\d{1,3}(\.\d{1,3}){5}$/.test(dress)) problems.push(`dress=${dress} (expected six codes)`);
   if (problems.length) throw new RangeError(`Capture shot refused: ${problems.join('; ')}`);
   return {
-    pos: { x: x!, z: z! },
+    pos: pos!,
     headingRad: degToRad(headingDeg),
     utcMs,
     timeSec,
@@ -123,5 +131,6 @@ export function captureShot(search: string | URLSearchParams, online: boolean): 
     sails,
     hud,
     dress,
+    mark,
   };
 }

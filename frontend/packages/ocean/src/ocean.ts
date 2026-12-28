@@ -29,6 +29,7 @@ import detailUrl from '../art/water-detail.png?url';
 import { buildGrid, gridEdge, gridMaxEdge } from './grid';
 import { createParticles } from './particles';
 import { sampleShore } from './shore';
+import { courseLook, type CourseLight } from './courseLight';
 import { MarineOptics } from './sky';
 import { skyUniforms } from './skyShader';
 import { createWindAssist } from './windAssist';
@@ -57,6 +58,8 @@ import { createWorldCopy } from './worldCopy';
 /** Bow droplets are smaller than a pixel beyond this, and each ship's cost a draw and four wave samples. */
 const dropsM = 400;
 
+const pulseHz = courseLook.pulseMs / courseLook.pulseM;
+
 export interface OceanOptions {
   readonly environment: EnvironmentSystem;
   readonly pulses?: SurfacePulses;
@@ -74,6 +77,8 @@ export interface LabOcean extends OceanSystem {
   /** Resolves on the first frame with the sea shader and its textures bound. */
   readonly firstDraw: Promise<void>;
   setSurge(enabled: boolean): void;
+  /** Lay the captain's course on the water (courseLight.ts), or take it up. Kept until the next call. */
+  setCourse(course: CourseLight | null): void;
   setFocusShip(root: TransformNode, key: DirectionalLight): void;
   update(ctx: FrameContext, player?: WakeSource): void;
   advance(timeSec: number, focus: Vec2): void;
@@ -136,6 +141,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         'cloudEdge',
         'wakeBounds',
         'wakeActive',
+        'courseLine',
+        'courseShape',
         'lampCount',
         'lampBounds',
         'lampX',
@@ -276,6 +283,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
     bowAttitude = { x: 0, y: 0, z: 0, w: 0 },
     bowDimensions = { x: 1, y: 1, z: 0 };
   const look = { x: 0, y: 0 };
+  const courseLine = { x: 0, y: 0, z: 0, w: 1 },
+    courseShape = { x: 1, y: 1, z: 0, w: 0 };
+  let course: CourseLight | null = null;
   let impact = 0;
   let stemTime = -Infinity;
   let stemHeight = 0;
@@ -503,6 +513,9 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         spray.splice(index, 1);
       };
     },
+    setCourse(next) {
+      course = next;
+    },
     setWindAssist(mode) {
       assistMode = mode;
     },
@@ -579,6 +592,17 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setVector3('bowDimensions', bowDimensions)
         .setVector4('bowAttitude', bowAttitude);
       wakes.paint(ctx.timeSec, ctx.focus.x, ctx.focus.z);
+      courseShape.z = course?.strength ?? 0;
+      if (course) {
+        const { from, mark, reachM } = course;
+        courseShape.x = Math.max(0.01, Math.hypot(mark.x - from.x, mark.z - from.z));
+        courseShape.y = reachM;
+        courseShape.w = ctx.reducedMotion ? 0 : (ctx.timeSec % (courseLook.pulseM / courseLook.pulseMs)) * pulseHz;
+        courseLine.x = mark.x;
+        courseLine.y = mark.z;
+        courseLine.z = (mark.x - from.x) / courseShape.x;
+        courseLine.w = (mark.z - from.z) / courseShape.x;
+      }
       const { breeze, clearAir } = seaLook(optics.day, w.overcast, w.breaking);
       look.x = breeze;
       look.y = clearAir;
@@ -609,6 +633,8 @@ export function createOcean(scene: Scene, { environment: env, pulses, deferSurge
         .setFloat('spumeStrength', spumeStrength(air.speedMs))
         .setVector4('wakeBounds', wakes.bounds)
         .setVector4('wakeActive', wakes.activeBounds)
+        .setVector4('courseLine', courseLine)
+        .setVector4('courseShape', courseShape)
         .setInt('lampCount', wakes.lampCount)
         .setVector4('lampBounds', wakes.lampBounds)
         .setFloat('airStrength', clamp(air.speedMs / 11, 0.12, 1.35))
