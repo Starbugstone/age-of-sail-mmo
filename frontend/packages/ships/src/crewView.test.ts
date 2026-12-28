@@ -1,15 +1,20 @@
 import { readFileSync } from 'node:fs';
+import { basename } from 'node:path';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Ray } from '@babylonjs/core/Culling/ray';
 import { NullEngine } from '@babylonjs/core/Engines/nullEngine';
 import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { Scene } from '@babylonjs/core/scene';
-import type { BoardingParty, RigState, SkipperLook } from '@aos/contracts';
+import type { BoardingParty, QualityPreset, RigState, SkipperLook } from '@aos/contracts';
 import { RawTexture } from '@babylonjs/core/Materials/Textures/rawTexture';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { castHand, dressCaptain, linear, SLOTS } from './crewCast';
 import { CREW_TEXELS } from './crewMaterial';
 import { createCrew } from './crewView';
 import { fistRest, joint, JOINTS, solvedPoint, type JointName } from './figure';
+import { loadShip } from './index';
 import wardrobeSpec from './wardrobe.json';
 import brig from './specs/hero-merchant.json';
 import coaster from './specs/lateen-coaster.json';
@@ -65,6 +70,7 @@ const party =
   (time) => ({ sails: 'furled', boarding: { age: time - start, side: 1, beam: 8, defenders: false, ...extra } });
 const scenarios: Record<string, Scenario> = {
   'under sail in a seaway': (t) => ({ roll: 0.2 * Math.sin(t), rudder: Math.sin(0.7 * t) }),
+  'seen from his own eyes': (t) => ({ captainView: true, roll: 0.35 * Math.sin(t), rudder: Math.sin(0.7 * t) }),
   'at rest': () => ({ sails: 'furled' }),
   hauling: () => ({ haulUntilSec: 1e9 }),
   'working the net to starboard': () => ({ netSide: 1 }),
@@ -111,6 +117,70 @@ const gap = (a: { x: number; y: number; z: number }, b: { x: number; y: number; 
   Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
+  it('stands above the captain’s planks, clear of the wheel or tiller', () => {
+    const { helmEye } = fixture(spec).crew;
+    const at = spec.crewStations.find((station) => station.job === 'captain')!;
+    expect(helmEye.x).toBe(at.x);
+    expect(helmEye.y - at.y).toBeCloseTo(1.62);
+    expect(helmEye.z - at.z).toBeCloseTo(0.018);
+    if (spec !== coaster) {
+      const { hub, rim } = wardrobeSpec.helm;
+      expect(helmEye.y - at.y).toBeGreaterThan(hub[1]! + rim);
+      expect(at.z + hub[2]! - helmEye.z).toBeGreaterThan(0.28);
+    }
+  });
+
+  it.each([
+    ['full', false],
+    ['full', true],
+    ['simple', true],
+  ] as const)('hides only the captain’s head at once on %s, reduced motion %s', (lod, calm) => {
+    const ship = fixture(spec);
+    const { crew } = ship;
+    const captain = crew.hands.length - 1;
+    const steer = (captainView: boolean, frame: number) =>
+      play(ship, () => ({ captainView, rudder: 0.6 }), calm ? 1 + frame / 60 : 1, calm, lod);
+    steer(false, 0);
+    const before = crew.texels.slice();
+    expect(gap(point(crew, captain, 'head'), point(crew, captain, 'neck'))).toBeGreaterThan(0.05);
+    steer(true, 1);
+    // The collar hangs on the neck, so that keeps its size. His head goes down into it.
+    const neck = point(crew, captain, 'neck');
+    expect(gap(point(crew, captain, 'neck', [0.05, 1.43, -0.004]), neck)).toBeGreaterThan(0.04);
+    for (const name of ['head', 'queue'] as const)
+      expect(gap(point(crew, captain, name, [0, 1.75, 0.15]), neck)).toBeLessThan(0.01);
+    const row = captain * CREW_TEXELS * 4;
+    expect(crew.texels.slice(0, row)).toEqual(before.slice(0, row));
+    for (const side of ['L', 'R'] as const) {
+      const name = `hand${side}` as const;
+      const fist = fistRest(side);
+      expect(gap(point(crew, captain, name, fist), solvedPoint(before, row, name, fist))).toBeLessThan(1e-5);
+    }
+    steer(false, 2);
+    expect(crew.texels).toEqual(before);
+  });
+
+  // The player's own ship has a wheel. A tiller man walks with his bar.
+  it.skipIf(spec === coaster)('keeps his neck under his own eyes, and lets him sway for others', () => {
+    const ship = fixture(spec);
+    const { crew } = ship;
+    const captain = crew.hands.length - 1;
+    const { x, z } = crew.helmEye;
+    const furthest = (captainView: boolean) => {
+      let off = 0;
+      for (const roll of [-0.35, -0.18, 0, 0.18, 0.35])
+        for (const rudder of [-1, 0, 0.5, 1])
+          for (const time of [1, 40, 95]) {
+            play(ship, () => ({ captainView, roll, rudder }), time);
+            const neck = point(crew, captain, 'neck');
+            off = Math.max(off, Math.hypot(neck.x - x, neck.z - z));
+          }
+      return off;
+    };
+    expect(furthest(true)).toBeLessThan(0.045);
+    expect(furthest(false)).toBeGreaterThan(0.06);
+  });
+
   it.each(Object.keys(scenarios))(
     'keeps hands on their work and limbs whole while %s',
     (name) => {
@@ -199,6 +269,67 @@ describe.each([brig, coaster, trader])('the watch aboard $id', (spec) => {
     expect(first.crew.texels).toEqual(still);
     expect(new Set(first.crew.inspect().activities)).toEqual(new Set(['idle']));
   });
+});
+
+async function afloat(quality: QualityPreset) {
+  const engine = new NullEngine();
+  engines.push(engine);
+  const scene = new Scene(engine);
+  const ship = await loadShip(scene, {
+    id: brig.id,
+    quality,
+    resolveAssetUrl(url) {
+      const type = url.endsWith('.glb') ? 'model/gltf-binary' : 'image/png';
+      return `data:${type};base64,${readFileSync(directory + basename(url)).toString('base64')}`;
+    },
+  });
+  return { scene, ship };
+}
+
+it('shows the helm on Low only while looking through the captain’s eyes', async () => {
+  const { scene, ship } = await afloat('low');
+  const { x, y, z } = ship.helmEye;
+  const camera = new FreeCamera('Helm', new Vector3(x, y, z), scene);
+  const ctx = { camera, focus: Vector3.Zero(), dtSec: 1 / 60, timeSec: 1 };
+  const band = (captainView: boolean) => {
+    ship.updateRig(ctx, { ...calmRig, captainView });
+    return ship.inspectCrew().lod;
+  };
+  expect(band(false)).toBe('hidden');
+  expect(band(true)).toBe('simple');
+  expect(band(false)).toBe('hidden');
+  ship.setQuality('medium');
+  expect(band(true)).toBe('full');
+  ship.dispose();
+});
+
+it('tells a tap on his own ship from one on the sea past her, level and heeled', async () => {
+  const { scene, ship } = await afloat('high');
+  const { x, y, z } = ship.helmEye;
+  for (const rollRad of [0, 0.25])
+    for (const headingRad of [0, 2]) {
+      ship.applyPose({ pos: { x: 40, z: -25 }, headingRad, heaveM: 0.6, pitchRad: 0.03, rollRad });
+      scene.meshes.forEach((mesh) => mesh.computeWorldMatrix(true));
+      const world = ship.root.computeWorldMatrix(true);
+      // In the axes of the ship: bearing from the bow to starboard, and down from her deck.
+      const blocks = (bearing: number, down: number) => {
+        const way = new Vector3(
+          Math.sin(bearing) * Math.cos(down),
+          -Math.sin(down),
+          Math.cos(bearing) * Math.cos(down),
+        );
+        // His eyes stand before the middle of his head, on the side he looks.
+        const eye = new Vector3(x + 0.14 * Math.sin(bearing), y, z + 0.14 * Math.cos(bearing));
+        const from = Vector3.TransformCoordinates(eye, world);
+        return new Ray(from, Vector3.TransformNormal(way, world)).intersectsMesh(ship.drawnHull()!, true).hit;
+      };
+      expect(blocks(0.2, 0.3)).toBe(true); // the waist
+      expect(blocks(Math.PI / 2, 0.7)).toBe(true); // the planks beside him
+      expect(blocks(1.3, 0.05)).toBe(false); // over the rail, between two stays
+      expect(blocks(Math.PI, 0.05)).toBe(true); // the raised stern behind him
+      expect(blocks(Math.PI, -0.3)).toBe(false); // the sky over it
+    }
+  ship.dispose();
 });
 
 it('poses a distant watch in 24ths of a second, and at once after a cut or a jump of the clock', () => {

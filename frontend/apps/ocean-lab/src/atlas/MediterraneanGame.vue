@@ -770,6 +770,8 @@ watch(
 );
 let purseOnArrival: number | undefined;
 const atHelm = () => !docked.value && !ashore.value && !docking.value;
+/** The camera and its button follow this one rule: he is never left in a view without the way out. */
+const canLookOut = computed(() => atHelm() && !combatHud.value);
 function board() {
   approach?.cancel();
   if (ashore.value?.town.id === docked.value?.id) seaNews.value = [];
@@ -1139,6 +1141,7 @@ onMounted(async () => {
         chart: () => toggleChart(),
         selectShip,
         atHelm,
+        lookOut: () => canLookOut.value,
         looking: () => ({
           quay: docked.value && ('landing' in docked.value ? docked.value.landing : docked.value.pos),
           ship: contactsOpen.value ? (selectedShip.value ?? undefined) : undefined,
@@ -1338,6 +1341,18 @@ onBeforeUnmount(() => {
         <span v-if="minimized && (ship.message || pirates)" class="flag" aria-hidden="true">!</span>
         <span v-else-if="minimized && ship.target" class="flag" aria-hidden="true">◆</span>
       </button>
+      <button
+        v-if="compact && canLookOut"
+        v-show="!menu"
+        type="button"
+        class="eye-toggle"
+        aria-label="Captain’s view"
+        aria-keyshortcuts="V"
+        :aria-pressed="ship.captainView"
+        @click="game?.captainView()"
+      >
+        <UiIcon name="eye" />
+      </button>
       <div id="sailing-tools" ref="tools" class="tools" :class="{ plaque: menu }">
         <CaptainPlate
           v-if="expanded"
@@ -1446,9 +1461,23 @@ onBeforeUnmount(() => {
               >
               <TownPin v-if="town" :id="town.id" />
             </div>
-            <button aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
-              {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" class="m-key" aria-hidden="true">M</kbd>
-            </button>
+            <div class="views">
+              <button type="button" aria-label="Open chart" aria-keyshortcuts="M" @click="toggleChart()">
+                {{ compact ? 'Open chart' : 'Chart' }} <kbd v-if="!compact" class="m-key" aria-hidden="true">M</kbd>
+              </button>
+              <button
+                v-if="!compact && canLookOut"
+                type="button"
+                class="own-eyes"
+                aria-label="Captain’s view"
+                aria-keyshortcuts="V"
+                title="Captain’s view (V)"
+                :aria-pressed="ship.captainView"
+                @click="game?.captainView()"
+              >
+                <UiIcon name="eye" /><kbd class="m-key" aria-hidden="true">V</kbd>
+              </button>
+            </div>
           </div>
         </div>
         <div v-if="!compact || !menu" id="quest-slot" class="quest-slot">
@@ -2180,13 +2209,23 @@ small {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.map .plate > button {
+.views {
   display: flex;
+  gap: 5px;
+  width: 100%;
+}
+.views button {
+  display: flex;
+  flex: 1;
   align-items: center;
   justify-content: center;
   gap: 0.5em;
-  width: 100%;
   padding-block: 0.25em;
+}
+.views .own-eyes {
+  --icon: 21px;
+  flex: none;
+  padding-inline: 0.45em;
 }
 .quest-slot {
   position: absolute;

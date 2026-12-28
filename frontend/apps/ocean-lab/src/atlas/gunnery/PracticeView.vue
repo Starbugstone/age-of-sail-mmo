@@ -189,6 +189,7 @@ onMounted(async () => {
           refresh();
         },
         atHelm: () => ((guns && !hidden.value) || (battle && !combat.value?.outcome)) && ready.value && !helpOpen.value,
+        lookOut: () => false,
         covered: () => helpOpen.value,
         hidden: () => true,
         nameplates: () => 'off',

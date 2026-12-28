@@ -298,8 +298,9 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     const battery = createBattery({ root, spec });
     const halo = createLampHalo(root, lamps);
     // The far hull is a few hundred pixels at most: she keeps her carving to herself.
-    const hulls = assets.meshes
-      .filter((mesh) => /^LOD[01]_Hull$/.test(mesh.name))
+    const hullMeshes = assets.meshes.filter((mesh) => /^LOD[0-2]_Hull$/.test(mesh.name));
+    const hulls = hullMeshes
+      .filter((mesh) => !mesh.name.startsWith('LOD2'))
       .map((mesh) => new CarvedHull(mesh, loftScale(spec)));
     let carved = '';
     let carving: Iterator<void> | undefined;
@@ -316,10 +317,12 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
     return {
       root,
       spec,
+      helmEye: crew.helmEye,
       get damageFraction() {
         return cloth?.damage ?? 0;
       },
       setGunPairs: battery.setGunPairs,
+      drawnHull: () => hullMeshes.find((mesh) => mesh.isEnabled()),
       setDress(dress: ShipDress) {
         if (cloth) cloth.livery = dressed(options.livery, dress);
         lamps.tint = dress.lantern ?? FLAME;
@@ -366,7 +369,7 @@ export async function loadShip(scene: Scene, options: LoadShipOptions): Promise<
           sweeps ??= createSweeps(root, spec.beamM, watch, options.sweepWater);
         sweeps?.update(rowing, ctx.timeSec, calm, inSight, quality, ctx.lampLevel ?? Number(rig.lightsOn));
         crew.update(
-          rig.boarding && distance < 155
+          rig.captainView || (rig.boarding && distance < 155)
             ? quality === 'low'
               ? 'simple'
               : 'full'

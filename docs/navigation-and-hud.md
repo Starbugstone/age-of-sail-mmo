@@ -93,6 +93,17 @@ In the Mediterranean game the camera turns with the ship only under the manual h
 
 `OVERVIEW_DISTANCE_M` is about 94 m, the camera distance at zoom 0.32 where the low chase band ends. This is a tuning default. The game opens at zoom 0.19, about 65 m. Taking the helm back resumes heading follow with the existing smoothing: a 0.75 s time constant, or 2.5 s under reduced motion. Handing the helm to the pilot, or zooming out, holds the yaw the camera has at that moment, so the view never jumps. The island lab (`lab.ts`) leaves `followHeading` on, so its camera works as before. [The camera journey](../frontend/e2e/journeys-camera.spec.ts) drives a waypoint turn, a close manual turn and a zoomed-out manual turn in the game.
 
+## From the captain's eyes
+
+**V**, or the eye button, puts the player behind the captain's eyes at the wheel. The button stands beside **Chart** under the small chart, and under the compass on a phone. A drag looks anywhere from the planks at his feet to almost straight overhead. The wheel or a pinch raises a glass of up to four times. The mast stands straight ahead of the wheel, so the view opens 16° to windward of it, the side the boom leaves open. **C** turns back to that view, at once under reduced motion, and **V** goes back to the view outside, which is where it was left.
+
+[`CaptainView`](../frontend/apps/ocean-lab/src/captainView.ts) borrows the sailing camera after that camera has moved for the frame, and hands it back before it moves again. There is still one camera, so the sky, the sea, the names and the course marks need to know nothing about it.
+
+- **The eye rides the hull as drawn,** heave, heel and pitch included, so the deck stays put under it. The horizon stays level, also under reduced motion: the ship rolls round the captain. His head turns with her heading, under the pilot too.
+- **He sees his own hands.** `RigState.captainView` folds away only his head. The eye turns about the middle of it, 14 cm out, and the picture never dips past straight down, so his own neck stays behind him. When she heels, the eye leans out a little further on the high side, and he stands firm at the wheel. The rest of him goes on steering. On Low, which draws no crew, the simple crew mesh comes on, because the wheel is part of it.
+- **A tap on the deck plots nothing.** Nor does one on the rail or the raised stern: the hull as it is drawn stops the ray (`drawnHull`).
+- **Not in a fight or at a berth.** Those have their own view. One rule in the page (`canLookOut`) shows the button and lets the camera follow it, so nobody is left in the view without the button. The choice is kept, and his eyes come back when they end. It is not saved between visits.
+
 ## How the view answers the hand
 
 A drag turns the view with the next frame: the ordered orbit changes at once and the drawn view closes on it with a 30 ms time constant ([`orbitFeel.ts`](../frontend/apps/ocean-lab/src/orbitFeel.ts)). A flick runs on for about a third of a second. After 26 px of rise or fall a drag also tilts, from the deck up to the sky, with the eye kept above the crests. **C** brings the view back behind the ship. **H** hides every control for a clear picture.

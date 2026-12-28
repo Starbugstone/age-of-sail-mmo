@@ -5,7 +5,7 @@ import '@babylonjs/core/Culling/ray';
 import './shaders';
 import { Engine } from '@babylonjs/core/Engines/engine';
 import { Scene } from '@babylonjs/core/scene';
-import { Matrix } from '@babylonjs/core/Maths/math.vector';
+import { Matrix, Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { RenderingGroup } from '@babylonjs/core/Rendering/renderingGroup';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import {
@@ -162,6 +162,8 @@ export interface Reading extends Passage {
   epoch?: number;
   sails: SailPlan;
   rowing: boolean;
+  /** The captain asked to see through his own eyes. */
+  captainView: boolean;
   rowingPhase: ShipRowing['phase'];
   /** Wind the sails drive with: windSpeedMs lifted by sailingWindMs. */
   sailingWindMs: number;
@@ -231,6 +233,8 @@ interface Callbacks {
   chart(): void;
   selectShip(id: number): void;
   atHelm(): boolean;
+  /** The captain's view is offered: he has the helm and no fight is on the page. */
+  lookOut(): boolean;
   covered(): boolean;
   /** What the captain has open that the camera may turn to: the quay alongside, a ship's card. */
   looking?(): { quay?: Vec2; ship?: number };
@@ -275,7 +279,15 @@ export interface SailingInspection {
   crew: CrewInspection;
   damageFraction: number;
   /** What the last frame showed of the captain's orders, to time how soon each is answered. */
-  felt: { sails: SailPlan; rudder: number; rollRad: number; viewRad: number; viewM: number };
+  felt: {
+    sails: SailPlan;
+    rudder: number;
+    rollRad: number;
+    viewRad: number;
+    viewM: number;
+    captainView: boolean;
+    fromHelmM: number;
+  };
   arrow: WorldWaypointInfo;
   groundFish: readonly Readonly<GroundFishState>[];
   wildlife: WildlifeInspection;
@@ -880,6 +892,13 @@ export async function sail(
     session?.steer();
   }
   const recentre = () => rig.recentre(sim.current().headingRad);
+  /** A fight keeps its own camera, for a moment longer than the page shows it. */
+  const ownView = () => !practice && !fight && !encounter?.current?.view && !duel?.active() && ui.lookOut();
+  function captainView() {
+    if (practice || !ui.lookOut()) return;
+    rig.toggleCaptain();
+    answer();
+  }
   let held = false,
     busy = false,
     lastOrder = 0;
@@ -1161,6 +1180,7 @@ export async function sail(
       if (action === 'row') row();
       if (action === 'anchor') void anchor();
       if (action === 'recentre') recentre();
+      if (action === 'captainView') captainView();
     },
     // A window over the sea keeps the keys: Escape closes it and never drops the course.
     () => (live || reconnecting) && ui.atHelm() && !ui.covered() && !document.querySelector('dialog[open]'),
@@ -1241,6 +1261,8 @@ export async function sail(
     (x, y, append) => {
       if (practice || !ui.atHelm() || ui.covered()) return;
       const ray = scene.createPickingRay(x, y, Matrix.Identity(), rig.camera);
+      const drawn = rig.captain.shown && ship.drawnHull();
+      if (drawn && ray.intersectsMesh(drawn, true).hit) return;
       const t = -ray.origin.y / ray.direction.y;
       if (t > 0 && t < 12000)
         void plot(
@@ -1776,6 +1798,19 @@ export async function sail(
       rig.significantHeightM = environment.optics.climate.weather.significantHeightM;
       rig.update(dtSec, local.x, local.z, m.headingRad, pose.heaveM);
     }
+    attitude = combat
+      ? combat.pose(pose, pull)
+      : gunnery
+        ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) }
+        : feel.apply(pose);
+    const kick = duel?.roll(timeSec);
+    if (kick) attitude = { ...attitude, rollRad: attitude.rollRad + kick };
+    ship.applyPose(attitude);
+    rig.captain.windRad = apparent.relRad;
+    // His eye is on the hull, so it waits for her pose. Sky, sea and names then follow the one camera.
+    if (rig.captain.wanted && ownView()) rig.captain.take(ship.root, ship.helmEye, attitude.headingRad, rig.aspect);
+    // Distances and names below read the camera as it now stands, not as the last frame left it.
+    scene.updateTransformMatrix();
     const ctx: FrameContext = {
       dtSec,
       timeSec,
@@ -1797,15 +1832,7 @@ export async function sail(
     }
     environment.setPlace({ eastM: observer.x, northM: observer.z, utcMs: utc, ...coordinates(observer) });
     environment.update(ctx);
-    seaSound.lightning(environment.optics.thunderbolt);
-    attitude = combat
-      ? combat.pose(pose, pull)
-      : gunnery
-        ? { ...pose, rollRad: pose.rollRad + gunnery.roll(timeSec) }
-        : feel.apply(pose);
-    const kick = duel?.roll(timeSec);
-    if (kick) attitude = { ...attitude, rollRad: attitude.rollRad + kick };
-    ship.applyPose(attitude);
+    seaSound.lightning(environment.optics.thunderbolt, rig.camera);
     net.update(ctx, quality, m.headingRad, nets);
     audio.setNetSound('net-haul', nets.kind === 'haul' ? nets.elapsedSec - 2.8 : null);
     ship.updateRig(ctx, {
@@ -1816,6 +1843,7 @@ export async function sail(
       damageFraction: fight?.battle.wear ?? shared?.stage.wear ?? duel?.wear(false) ?? 0,
       priorDamageFraction: condition ? 1 - condition.hull / maxHull : 0,
       duelParticipant: duel?.active(),
+      captainView: rig.captain.shown,
       skipper,
       rowing: m.rowing,
       rudder,
@@ -1967,6 +1995,7 @@ export async function sail(
           speed: msToKnots(m.speedMs),
           sails: helm.sails,
           rowing: sweepsOrdered(m.rowing),
+          captainView: rig.captain.wanted,
           paused,
           manual: planner.propulsion === 'manual',
           rowingPhase: m.rowing?.phase ?? 'stowed',
@@ -2002,7 +2031,7 @@ export async function sail(
           sailFill: m.sailFill,
           seaState,
           signedDistanceM: world.signedDistance(m.pos.x, m.pos.z),
-          zoom: rig.zoom,
+          zoom: rig.captain.shown ? 0 : rig.zoom,
           precipitation: environment.optics.climate.weather.precipitation,
           port: nearby,
           solarHour: sun.hour,
@@ -2131,6 +2160,14 @@ export async function sail(
         rollRad: attitude?.rollRad ?? 0,
         viewRad: rig.camera.alpha,
         viewM: rig.camera.radius,
+        captainView: rig.captain.shown,
+        fromHelmM: Vector3.Distance(
+          rig.camera.globalPosition,
+          Vector3.TransformCoordinates(
+            Vector3.FromArray([ship.helmEye.x, ship.helmEye.y, ship.helmEye.z]),
+            ship.root.getWorldMatrix(),
+          ),
+        ),
       },
       arrow: { ...arrow, ring: shift(arrow.ring) },
       groundFish: wInsp.groundFish,
@@ -2204,6 +2241,7 @@ export async function sail(
     plot,
     stop,
     recentre,
+    captainView,
     pause,
     automatic,
     edit,

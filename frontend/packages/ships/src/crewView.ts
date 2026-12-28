@@ -242,6 +242,7 @@ export function createCrew(options: CrewOptions) {
   const beat = { time: 0, seed: 0, calm: false, size: 1, brace: { x: 0, z: 0 }, wind: { x: 0, z: 0 } };
   const feet = createStance().feet;
   let active: CrewLod = 'hidden';
+  let captainView = false;
   let last = -Infinity;
   /** What the picture depends on in reduced motion, as last posed. */
   const posed = { x: 0, z: 0, rudder: 0, angle: 0, damage: 0, netSide: 0 as RigState['netSide'], hauling: false };
@@ -288,7 +289,7 @@ export function createCrew(options: CrewOptions) {
     const party = rig.boarding;
     if (station.job === 'captain') {
       hand.activity = calm ? 'idle' : 'helm';
-      poses.steer(target, station, beat, rig.rudder ?? 0, tiller, party?.rush?.bearingRad);
+      poses.steer(target, station, beat, rig.rudder ?? 0, tiller, captainView, party?.rush?.bearingRad);
       return doing(party?.rush ? 'hail' : 'helm', station);
     }
     if (patrol) {
@@ -404,6 +405,11 @@ export function createCrew(options: CrewOptions) {
   }
 
   return {
+    helmEye: {
+      x: captainAt.x,
+      y: captainAt.y + helm.pivots.head[1]! + 0.115,
+      z: captainAt.z + helm.pivots.head[2]!,
+    },
     /** For the ship's own lanterns, which light a fixed list of meshes. */
     meshes: [...bands.map((b) => b.mesh), shade.mesh],
     update(
@@ -429,7 +435,9 @@ export function createCrew(options: CrewOptions) {
       }
       active = lod;
       if (lod === 'hidden') return;
-      if (lod === 'simple' && shown && time > last && time - last < DISTANT_STEP_SEC) return;
+      const sameView = shown && captainView === !!rig.captainView;
+      captainView = !!rig.captainView;
+      if (lod === 'simple' && sameView && time > last && time - last < DISTANT_STEP_SEC) return;
       const breeze = Math.min(1.5, rig.apparentWindSpeedMs / 11);
       beat.time = time;
       beat.calm = calm;
@@ -438,7 +446,7 @@ export function createCrew(options: CrewOptions) {
       beat.wind.z = -Math.cos(rig.apparentWindRelRad) * breeze;
       Object.assign(finish.wind, beat.wind, { clock: calm ? 0 : time % 1000 });
       const still = calm && !rig.boarding && !grips;
-      if (still && unchanged(time, rig, angle) && shown) return;
+      if (still && unchanged(time, rig, angle) && sameView) return;
       settled = still;
       // A jump of the clock is a new scene, not a change of work.
       const jumped = calm || time < last || time - last > 1;
@@ -462,7 +470,7 @@ export function createCrew(options: CrewOptions) {
         const t = (time - hand.since) / hand.settle;
         if (t < 1) changeOver(hand.shown, hand.before, target, t);
         else copyStance(hand.shown, target);
-        solveFigure(hand.shown, hand.outfit.size, texels, rowAt(i));
+        solveFigure(hand.shown, hand.outfit.size, texels, rowAt(i), captainView && hand.station === captainAt);
         if (lod === 'full') shade.place(i, hand.shown, on, leap);
         if (i < deckhands.length) {
           const row = rowAt(lineRow + i);

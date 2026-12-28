@@ -974,6 +974,12 @@ The texts changed their limits on purpose. A story's `brief` of 150 characters b
 
 The server and its rules are unchanged. It keeps no list of what each commission paid, so that history belongs to one browser. Keeping it for the captain on every device would need a column or a read of the receipts.
 
+## 2026-12-28 · The captain can look out from the wheel
+
+The maintainer asked for a first-person view at sea, to look round the ship and up at the sky, on a button. It is [an optional way to look](navigation-and-hud.md#from-the-captains-eyes): the captain stands at the wheel and does not walk the deck, and no order needs it. It is presentation only, so the server knows nothing of it.
+
+It reuses the one sailing camera instead of adding a second. The near plane comes in from 2 m to 8 cm while it is on, which costs depth precision far away, so look at a distant coast when changing it. The horizon stays level rather than rolling with the deck, because a rolling horizon is what makes people seasick at a screen.
+
 ## 2026-12-28 · A still captain asks half as often, and the market index is gone
 
 A captain standing still at a berth was polled every 3 s because scheduled merchants passed nearby, although nothing on screen depended on it. That captain now waits 6 s, unless another captain's ship, a hail or a hunting ground is near. Ships whose captain has left count too, so the saving is for quiet ports. The cost is that a new visitor can appear up to 3 s later. Walking, boarding or making sail brings back the ordinary pace ([rules](movement-sync.md#quiet-water)).

@@ -1,3 +1,4 @@
+import type { Camera } from '@babylonjs/core/Cameras/camera';
 import type { SeaAudio, SoundConditions } from '@aos/audio';
 import { createBoilHeard, createBreathGate, hearBoils } from '@aos/audio';
 import type { FrameContext, SeaStateId, ShipPose, Vec2 } from '@aos/contracts';
@@ -46,13 +47,18 @@ export function createSeaSound(audio: SeaAudio, wildlife: Pick<WildlifeView, 'bo
     shoreProximity: 0,
     closeness: 0,
   };
+  /** The way the view looks, not the way to the ship: the captain at the wheel turns his head. */
+  const face = (camera: Camera) => {
+    const { m } = camera.getViewMatrix();
+    viewRad = Math.atan2(m[2]!, m[10]!);
+  };
   /** -1 hard left of the view to 1 hard right. */
   const across = (dx: number, dz: number) => Math.sin(Math.atan2(dx, dz) - viewRad);
   return {
     /** Every frame: the view, the roll of the hull and the breaths drawn in it. */
     frame(ctx: FrameContext, pose: Pick<ShipPose, 'rollRad'>) {
       const eye = ctx.camera.globalPosition;
-      viewRad = Math.atan2(ctx.focus.x - eye.x, ctx.focus.z - eye.z);
+      face(ctx.camera);
       if (ctx.dtSec > 0) {
         const rate = Math.abs(pose.rollRad - rollRad) / ctx.dtSec;
         rollRate += (Math.min(1, rate) - rollRate) * Math.min(1, 2 * ctx.dtSec);
@@ -63,10 +69,11 @@ export function createSeaSound(audio: SeaAudio, wildlife: Pick<WildlifeView, 'bo
         audio.breath(breath.kind, breath.distanceM, across(breath.x - eye.x, breath.z - eye.z));
     },
     /** A flash in the sky: its thunder follows once. Call each frame it shows. */
-    lightning(strike: DrawnStrike) {
+    lightning(strike: DrawnStrike, camera: Camera) {
       c.drawnLightning = true;
       if (strike.glow <= 0 || strike.seed === struck) return;
       struck = strike.seed;
+      face(camera);
       audio.thunder(strike.distanceM, Math.sin(strike.bearing - viewRad));
     },
     /** A few times a second. */
