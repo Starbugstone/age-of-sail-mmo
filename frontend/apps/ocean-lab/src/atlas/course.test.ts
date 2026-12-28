@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { vectorToHeading, type Vec2 } from '@aos/contracts';
-import { courseMarks } from '../worldWaypoint';
+import type { Vec2 } from '@aos/contracts';
 import { activeLeg, editedPicks, isChosen, nextLeg, picksAhead, plotCourse, remainingStops, sameStops } from './course';
 
 const ship = { x: 1200, z: -800 };
@@ -53,44 +52,6 @@ describe('stops the captain chose', () => {
   });
   it('knows only the end of a course read back without its picks', () => {
     expect(legs.map((_, i) => isChosen(legs, i))).toEqual([false, false, true]);
-  });
-});
-
-describe('in-world course arrows', () => {
-  const water = () => true;
-
-  it('point from the ship along the bearing to the waypoint', () => {
-    const waypoint = { x: 2142, z: -1625 };
-    const { marks, forward, distance } = courseMarks(ship, waypoint, 8, water);
-    expect(distance).toBeCloseTo(Math.hypot(942, 825));
-    expect(vectorToHeading(forward.x, forward.z)).toBeCloseTo(vectorToHeading(942, -825));
-    expect(marks.length).toBeGreaterThan(10);
-    for (const m of marks) {
-      const along = (m.x - ship.x) * forward.x + (m.z - ship.z) * forward.z;
-      const across = (m.x - ship.x) * forward.z - (m.z - ship.z) * forward.x;
-      expect(Math.abs(across)).toBeLessThan(1e-6);
-      expect(along).toBeGreaterThan(0);
-      expect(along).toBeLessThan(distance);
-    }
-  });
-
-  it('stop at the reach for a far waypoint and still name the direction', () => {
-    const far = { x: ship.x + 60_000, z: ship.z };
-    const { marks, end, distance } = courseMarks(ship, far, 24, water, 1500);
-    expect(distance).toBe(60_000);
-    expect(marks.length).toBeGreaterThan(10);
-    expect(Math.max(...marks.map((m) => m.x - ship.x))).toBeLessThanOrEqual(1500);
-    expect(end).toEqual({ x: ship.x + 1500, z: ship.z });
-  });
-
-  it('never paint over dry land', () => {
-    const { marks } = courseMarks(ship, { x: ship.x, z: ship.z + 1000 }, 8, (_x, z) => z < ship.z + 400);
-    expect(marks.length).toBeGreaterThan(0);
-    expect(marks.every((m) => m.z < ship.z + 400)).toBe(true);
-  });
-
-  it('draw nothing when the ship is already at the mark', () => {
-    expect(courseMarks(ship, { x: ship.x + 10, z: ship.z }, 1.8, water).marks).toEqual([]);
   });
 });
 

@@ -461,6 +461,7 @@ export { visibleWear } from './hullDamage';
 export { haulingOrder, turnHelm } from './crew';
 export { strokePeriodSec } from './sweeps';
 export { createBower } from './bower';
+export { createLampHalo } from './lampHalo';
 export type { BowerState } from './anchorPose';
 
 export function createFishingNet(ship: ShipVisual, waves: WaveSampler) {

@@ -6,8 +6,8 @@ import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import type { Pigment } from '@aos/contracts';
-import { MAST_LAMP, type ShipLamps } from './shipLamps';
+import type { Pigment, Vec3 } from '@aos/contracts';
+import { MAST_LAMP } from './shipLamps';
 
 /** Lantern glass with a plain flame in it. */
 export const GLASS = [1, 0.41, 0.09] as const;
@@ -35,7 +35,10 @@ export class CabinGlass extends MaterialPluginBase {
 const NEAR_HALO = '.028';
 
 /** A soft halo at each burning lamp, in one draw. From afar it keeps a few pixels, so a ship still shows at night. */
-export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
+export function createLampHalo(
+  root: TransformNode,
+  lamps: { readonly lamps: readonly { readonly at: Vec3; readonly strength: number }[] },
+) {
   const scene = root.getScene();
   const mesh = new Mesh('lamp halos', scene);
   mesh.parent = root;
@@ -78,7 +81,7 @@ export function createLampHalo(root: TransformNode, lamps: ShipLamps) {
         float range = length(eye.xyz);
         at = sign(uv);
         // Stand clear of the lamp's own frame, on the line of sight.
-        eye.xyz *= 1. - .45 / range;
+        eye.xyz *= 1. - .45 * length(world[0].xyz) / range;
         // Beside the ship a halo keeps the size it has on screen, and fades before it fills the view.
         eye.xy += sign(uv) * min(abs(uv) * (.08 + .00022 * range), vec2(${NEAR_HALO} * range));
         haze = exp(-range / 1500.) * mix(.55, 1., smoothstep(20., 160., range)) * mix(.3, 1., smoothstep(3., 22., range));

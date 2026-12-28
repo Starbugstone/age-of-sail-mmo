@@ -7,8 +7,9 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { FrameContext, Vec2, WaveSampler, WeatherState } from '@aos/contracts';
 import { createFogBanks, dawnMist } from './fogBanks';
 import type { Coast } from './geography';
+import { onDemand } from './later';
 import { createNightWake, seaSparkle } from './nightWake';
-import { createWreckage } from './wreckage';
+import type { createWreckage } from './wreckage';
 
 export interface SeaFindsFrame {
   /** The ship on the chart, and in the scene. */
@@ -25,13 +26,21 @@ export interface SeaFindsFrame {
 
 export function createSeaFinds(scene: Scene, sampler: WaveSampler, world: Coast, origin: Vec2) {
   const mist = createFogBanks(scene),
-    wake = createNightWake(scene, sampler),
-    wreckage = createWreckage(scene, sampler, (x, z) => world.signedDistance(x, z));
+    wake = createNightWake(scene, sampler);
+  let wreckage: ReturnType<typeof createWreckage> | undefined,
+    disposed = false;
+  // Nobody needs it for the first picture of the helm.
+  const loadWreckage = onDemand(async () => {
+    const { createWreckage } = await import('./wreckage');
+    if (!disposed) wreckage = createWreckage(scene, sampler, (x, z) => world.signedDistance(x, z));
+  });
   const ship = { x: 0, z: 0, headingRad: 0, speedMs: 0, lengthM: 0, beamM: 0 };
   let fog = 0,
     sparkle = 0;
   return {
-    inspect: () => ({ mist: fog, sparkle, wreckage: wreckage.found }),
+    /** Whether everything has loaded, for a still picture. */
+    complete: () => !!wreckage,
+    inspect: () => ({ mist: fog, sparkle, wreckage: wreckage?.found ?? null }),
     update(ctx: FrameContext, f: SeaFindsFrame) {
       const { precipitation } = f.weather;
       fog = dawnMist(f.solarHour, f.windMs, precipitation);
@@ -44,12 +53,14 @@ export function createSeaFinds(scene: Scene, sampler: WaveSampler, world: Coast,
       ship.lengthM = f.hull.lengthM;
       ship.beamM = f.hull.beamM;
       wake.update(ctx, ship, sparkle);
-      wreckage.update(ctx, f.pos, origin, f.utcMs / 1000);
+      loadWreckage();
+      wreckage?.update(ctx, f.pos, origin, f.utcMs / 1000);
     },
     dispose() {
+      disposed = true;
       mist.dispose();
       wake.dispose();
-      wreckage.dispose();
+      wreckage?.dispose();
     },
   };
 }
