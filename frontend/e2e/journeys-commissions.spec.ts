@@ -133,7 +133,8 @@ for (const { name, use } of views)
       await atlas.getByRole('button', { name: 'Start solo here' }).click();
 
       await dockAt(page, 'Marghera');
-      await expect(moment).toContainText('Now choose how it ends', { timeout: 20_000 });
+      // It waits behind the slip for the town, and without a GPU the page stands still while the quay is drawn.
+      await expect(moment).toContainText('Now choose how it ends', { timeout: 60_000 });
       const patron = signs.filter({ hasText: 'Vidal Montaner' });
       await expect(patron).toHaveAttribute('data-figure', 'Quay • vidal', { timeout: 90_000 });
       await expect(patron.locator('.quest-mark')).toHaveText('?');

@@ -98,7 +98,7 @@ it('takes the cask off the water once it is aboard, and does not replay it after
 const settle = () => new Promise((resolve) => setTimeout(resolve));
 function hull() {
   const root = new TransformNode('hull', scene);
-  CreateBox('planking', {}, scene).parent = root;
+  CreateBox('LOD0_Hull', {}, scene).parent = root;
   const spec = { ...HULLS['lateen-coaster'], buoyancyPoints: [] };
   return {
     root,
@@ -160,6 +160,9 @@ it('never leaves the water empty while a hull is slow to come', async () => {
   play(tale('pilgrims'), 8);
   expect(show.inspect()!.hulls).toEqual(['drawn']);
   expect(scene.getMeshByName('story boat')).toBeNull();
+  // Her passengers alone are no ship.
+  scene.getMeshByName('LOD0_Hull')!.isVisible = false;
+  expect(show.inspect()!.hulls).toEqual(['coming']);
 });
 
 it('gives a hull that arrives late to nobody, and a new preset to one that is there', async () => {

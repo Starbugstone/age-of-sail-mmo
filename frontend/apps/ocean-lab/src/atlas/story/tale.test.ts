@@ -65,6 +65,17 @@ describe('what lies on the water', () => {
     const there = taleAt(undefined, state, now, { x: at.x + 860, z: at.z }, deep);
     expect(there?.id).toBe('wreck-shallows');
   });
+  it('is the promise within hail, also when the ship was led to somebody a little farther off', () => {
+    const at = offshore('planier', deep)!;
+    const pos = { x: at.x + 190, z: at.z };
+    const swimmer = { ...wreck, id: 'swimmer', x: pos.x + 220, z: at.z };
+    const state = with_({ open: swimmer, threads: [thread('lamps-vigil', { place: 'planier' })] });
+    const held = taleAt(undefined, state, now, { x: swimmer.x, z: at.z }, deep);
+    expect(held?.id).toBe('swimmer');
+    expect(taleAt(held, state, now, pos, deep)?.id).toBe('lamps-vigil');
+    // Out of hail of both, the nearer one has to be clearly nearer.
+    expect(taleAt(held, state, now, { x: at.x + 201, z: at.z }, deep)?.id).toBe('swimmer');
+  });
   it('is reached from beside it, on the side she comes from', () => {
     expect(alongside({ at: { x: 800, z: 0 } }, here)).toEqual({ x: 705, z: 0 });
     expect(alongside({ at: { x: 50, z: 0 } }, here)).toBe(here);

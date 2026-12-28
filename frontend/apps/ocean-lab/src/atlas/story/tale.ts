@@ -53,7 +53,10 @@ export const promises = (state: StoryState, now: number, water: Water): readonly
 /** How much nearer another scene has to be before it takes the place of the one on the water. */
 const NEARER = 0.8;
 
-/** The one open story to lead to from here: the nearest. At the same distance a promise goes before something new. */
+/**
+ * The one open story to lead to from here: the nearest. At the same distance a promise goes before something new.
+ * One within hail goes before the one she was led to, because its page can be opened now.
+ */
 export function taleAt(
   held: Tale | undefined,
   state: StoryState,
@@ -72,12 +75,16 @@ export function taleAt(
   const drawn = open?.at === 'sea' && now <= open.until && encounterById.get(open.id);
   if (drawn) tell(open.id, drawn.title, { x: open.x, z: open.z }, 'offer', storyRules.sea.lostM);
   const away = (tale: Tale) => off(tale.at, pos) * (tale === held ? NEARER : 1);
-  return tales.reduce<Tale | undefined>((best, tale) => (best && away(best) <= away(tale) ? best : tale), undefined);
+  const hailed = tales.filter(({ at }) => off(at, pos) <= storyRules.sea.hailM);
+  return (hailed.length ? hailed : tales).reduce<Tale | undefined>(
+    (best, tale) => (best && away(best) <= away(tale) ? best : tale),
+    undefined,
+  );
 }
 
 /** No scene is built farther off than this, and one that stands is kept a little longer. */
 const SCENE_M = 4000;
-/** The longest end takes less than this. After it the next scene may take the place of the one decided. */
+/** She has sunk long before this. A ship that sails off is some 600 m away by then, and goes with her scene. */
 const END_MS = 180_000;
 
 /**

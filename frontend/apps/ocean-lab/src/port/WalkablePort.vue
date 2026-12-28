@@ -832,12 +832,10 @@ kbd {
   gap: 6px;
   overflow-x: auto;
   max-width: min(52vw, 100vw - 630px);
-  scroll-snap-type: x proximity;
 }
 .quay .errands button {
   flex: none;
   width: 140px;
-  scroll-snap-align: start;
   font-size: 13px;
   padding: 2px 4px;
   gap: 3px;

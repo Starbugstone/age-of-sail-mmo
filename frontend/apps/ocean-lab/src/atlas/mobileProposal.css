@@ -673,6 +673,10 @@
     flex: 0 0 100%;
     min-width: 0;
   }
+  /* A slice of the next one shows that there is more to scroll to. */
+  .sailing.compact .shore .quay footer nav .errands button:not(:only-child) {
+    flex-basis: 86%;
+  }
   .sailing.compact .shore .quay footer nav button {
     padding: 4px;
     flex-direction: column;

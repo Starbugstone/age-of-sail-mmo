@@ -389,7 +389,10 @@ function shipActor(part: ShipPart, id: string, host: Host, paint: StandardMateri
       stand?.mesh.setEnabled(false);
     },
     hull: () =>
-      seen === 'drawn' && !ship?.root.getChildMeshes(false).some((m) => m.getTotalVertices() > 0 && m.isEnabled())
+      seen === 'drawn' &&
+      !ship?.root
+        .getChildMeshes(false)
+        .some((m) => /_Hull$/.test(m.name) && m.getTotalVertices() > 0 && m.isVisible && m.isEnabled())
         ? 'coming'
         : seen,
     dispose() {
