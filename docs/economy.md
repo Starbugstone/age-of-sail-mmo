@@ -150,7 +150,7 @@ The server and the browser only read the table. Run `node tools/economy/port-goo
 
 ### Map average and clues
 
-`MarketIndex` surveys the map once per half-hour tick. For each listed line it prices the posted mid unit, halfway between buy and sell, from the live stock at that moment, merchant units included ([merchant supply](#merchant-supply)).
+The server records public buy and sell prices for [price history](#price-history) each half hour, including [merchant supply](#merchant-supply). The online board sends no global index or news. The mid price used for comparison below is halfway between the posted buy and sell prices.
 
 **The average is balanced by what towns do with the good** ([decision](decisions.md#2026-12-16--balanced-map-average-and-a-cap-on-the-price-step)). The towns that sell it cheap (their export, or a good they make), the towns that pay dear for it (their import, or a good they want) and the towns that only trade it are averaged apart. The map average is the mean of those group averages, rounded half up, over the groups that exist ([`MapAverage`](../backend/src/Market/MapAverage.php), mirrored by `balancedMean` in `tradeIndex.ts`; `market-parity.json` pins both). A plain mean over towns does not work for a regional good, which is listed only where it is made or wanted: Chios mastic is made in 2 towns and wanted in 58, so the plain mean was the buyers' price and every **Wanted here** line read as average. Measured on the 2026-12 map at rest:
 
@@ -165,7 +165,7 @@ The table was measured before the [distance premium](#regional-goods-and-listing
 
 Under the plain mean and before the [step cap](#order-pricing), 66% of the wanted speciality lines and 23% of the wanted luxury lines posted a sell price below the "average" (60 samples over 15 days of merchant calls and public-seed events, no player trades). Under the balanced average none do, and no **Made here** line posts a buy price above it. A staple's average barely moves, because most towns only trade it. A cheap line can still read above the average, and a dear line below it, when its stock is far from its reserve: a village swings by up to 45% and an export is only 22% cheaper, so a bought-out village export is dear until it recovers, and a regional event moves a whole region's price. The stock band and the event note on the row say which.
 
-Lines whose pricing stock is 75% of the reserve or less read as short, and 125% or more as glutted. The index keeps the four most extreme towns of each kind per good. A board lists the four of those nearest to its port. The survey is one unlocked read of `port_stock` (one row per traded line that a trade or admin has touched; untouched lines are priced from their defaults). Its result is cached until the next tick, so it is a half-hourly snapshot even though every order and merchant call moves its line's price. Projecting merchant units on every served line makes the survey the costliest read in the market: a median of 91 ms in the development container (PHP 8.3 CLI, 8 cores, load average 1–2, 2026-12-15), of which 35 ms is building the 54,596 trading-call streams and 38 ms projecting them; before #30 it took about 18 ms. It still runs once per tick. Hosting capacity is unmeasured. `app:cron:run` builds it at the start of the tick, and an admin market edit drops it. The standing trade links are worked out in the browser from the table. For each good this town exports or makes, a link names the nearest town that imports or wants it. For each good this town imports or wants, it names the nearest town that sells it cheaply. Distances are straight lines, not sailing courses. Solo play builds the same index from its saved markets.
+The standing trade links are worked out in the browser from the table. For each good this town exports or makes, a link names the nearest town that imports or wants it. For each good this town imports or wants, it names the nearest town that sells it cheaply. Distances are straight lines, not sailing courses. Solo play builds its index from saved markets.
 
 ### Trade leads
 
@@ -175,11 +175,9 @@ A market's **trade leads** answer "where does this sell for the most?" for each 
 
 **Freshness.** Only the local quay is live. Remote origins and destinations use the stored stock and curve from the observation. Each buyer carries its own source and time. No goods are reserved.
 
-**Survey and caching.** The server still builds the global index for internal use. Online lead ranking builds its destination list from the requesting account’s book.
+**Cost bound.** A leads request reads the account book, any live local stock and the captain's purse, hold and costs without locks. It prices at most `evaluate + nearby` buyers per good with binary searches on integer price series. It writes nothing. Cron records history without building a separate index or destination cache. An admin market edit changes the live quay and leaves recorded observations alone.
 
-**Cost bound.** A leads request reads the account book, any live local stock and the captain's purse, hold and costs (plain reads, no locks), and prices at most `evaluate + nearby` buyers per good with binary searches on integer price series. It writes nothing. In the development container a Venice request (14 listed goods, nothing aboard) took a median of 27–47 ms of compute over two runs of 15 requests (about a third building the candidate lists, half ranking), and keeping the destinations added 3–9% to the survey, inside its run-to-run spread (alternating runs of 9; 2026-12-15, PHP 8.3, 8 cores under a load average of 45–110 from other stacks, so these are upper figures). The survey itself took a median of 0.8–1 s under that load, against the 91 ms recorded on a quiet machine above. Hosting capacity is unmeasured.
-
-**Failures.** An unknown port is 404 `port_unknown`; a tab's captain header naming another account's captain is 409 `captain_unknown`; without a captain the leads use the starting purse and an empty hold. A missing survey is built on demand, like the index.
+**Failures.** An unknown port is 404 `port_unknown`; a tab's captain header naming another account's captain is 409 `captain_unknown`; without a captain the leads use the starting purse and an empty hold. Unknown destinations stay out of the list.
 
 ### Price history
 
@@ -537,7 +535,7 @@ All numbers are tuning defaults, not measured.
 
 **With merchant supply.** Events touch only the stored balance's recovery. [Merchant units](#merchant-supply) are added on read from the timetable and the line in force at that moment, so the freight cap and short-window lot size follow the shifted target during an event (a harvest failure's smaller target means smaller lots) and from the calm target after it. A row stores the merchant units of the moment it was written (`merchant_flow`), so `units − merchant_flow` is the balance that `advance()` carries across the boundaries, and the read adds the merchant units of its own moment. `MarketEventsTest` and `regionalEvents.test.ts` buy mid-event and read the line after the event ends, checking both against this rule.
 
-**Caches.** `MarketRules::version(tick)` includes a signature of the shifts in force, and the map index and price history cache keys include it, so a cached answer never outlives a change of shift. The product search and the board are not cached.
+**Caches.** `MarketRules::version(tick)` includes a signature of the shifts in force, and price history cache keys include it, so a cached answer never outlives a change of shift. The product search and the board are not cached.
 
 **Price history.** The cron's sample prices lines with the shift in force, so an event's ramp is recorded like any other price change. A line's default, the price an untouched line is compared with before it has a row and the chart's unrecorded opening price, is its calm line at its calm target. An untouched line that an event moves therefore gets rows during the event, and returns to none needed once it settles back.
 

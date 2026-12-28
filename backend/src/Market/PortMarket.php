@@ -32,7 +32,7 @@ final class PortMarket
     /**
      * With every listed food at the target tick, food() stops before the first landing.
      *
-     * @param array<string,int>                             $ranks
+     * @param array<string,int>                               $ranks
      * @param array<string,array<string,array<string,mixed>>> $rows
      *
      * @return array<string,\Closure(int):int>
@@ -179,31 +179,6 @@ final class PortMarket
         $forecasts = $this->forecasts($ranks, $rows, $now, $commodity);
         foreach ($ranks as $id => $rank) {
             yield $id => $this->project($id, $rank, $rows[$id] ?? [], $now, $streams[$id] ?? [], $commodity, $forecasts);
-        }
-    }
-
-    /**
-     * Every listed line on the map now, priced as the boards post it. One read of the stock table
-     * (only rows a trade or an admin has touched exist; the rest start from their defaults) and
-     * one pass over the whole timetable for the merchant calls.
-     *
-     * @param list<array{id:string,rank:int}> $ports
-     *
-     * @return \Generator<int,array{port:string,commodity:string,line:Line,basis:int}>
-     */
-    public function survey(array $ports): \Generator
-    {
-        $now = $this->nowMs();
-        $streams = $this->shipping->streams(null, $this->earliestCall($now), $now);
-        $rows = [];
-        foreach ($this->db->iterateAssociative('SELECT settlement_id, commodity_id, units, tick, merchant_flow, reserve_units, base_minor, recovery_units FROM port_stock') as $row) {
-            $rows[(string) $row['settlement_id']][(string) $row['commodity_id']] = $row;
-        }
-        $forecasts = $this->forecasts(array_column($ports, 'rank', 'id'), $rows, $now, null);
-        foreach ($ports as $port) {
-            foreach ($this->project($port['id'], $port['rank'], $rows[$port['id']] ?? [], $now, $streams[$port['id']] ?? [], null, $forecasts) as $key => $listing) {
-                yield ['port' => $port['id'], 'commodity' => $key, 'line' => $listing['line'], 'basis' => $listing['stock']];
-            }
         }
     }
 

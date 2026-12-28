@@ -5,7 +5,6 @@ declare(strict_types=1);
 namespace App\Tests\Functional;
 
 use App\Market\MarketHistory;
-use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use App\Market\PortMarket;
 use App\Movement\Shipping;
@@ -202,23 +201,13 @@ final class MarketEventsTest extends WebCase
         self::assertSame([], $this->json()['events']);
     }
 
-    public function testTheIndexCacheFollowsTheShiftsInForce(): void
-    {
-        $e = $this->veniceEvent();
-        $this->at($e['start'] - 1, 1700);
-        $index = static::getContainer()->get(MarketIndex::class);
-        $before = $index->snapshot()['goods'][$e['commodity']]['average'];
-        $this->at($e['start'] + 20);
-        $during = $index->snapshot()['goods'][$e['commodity']]['average'];
-        self::assertGreaterThan($before, $during, 'The event tick is a new index, not the cached calm one.');
-    }
-
     public function testTheHistoryRecordsAnEventMoveAndNamesTheEventOnTheChart(): void
     {
         $e = $this->veniceEvent();
         $history = static::getContainer()->get(MarketHistory::class);
         $this->at($e['start'] - 1, 1700);
         $history->record();
+        $before = $history->series($e['commodity'], null)['live']['buy'];
         $this->at($e['start'] + 20);
         $history->record();
         $row = $this->db()->fetchAssociative('SELECT tick, buy_minor FROM market_history WHERE settlement_id = ? AND commodity_id = ? AND tick = ?', [self::VENICE, $e['commodity'], $e['start'] + 20]);
@@ -236,6 +225,7 @@ final class MarketEventsTest extends WebCase
         self::assertSame((int) $row['buy_minor'], array_column($series['points'], 'buy', 'tick')[$e['start'] + 20]);
 
         $average = $history->series($e['commodity'], null);
+        self::assertGreaterThan($before, $average['live']['buy']);
         self::assertContains($e['key'], array_column($average['events'], 'key'), 'The map average names events in every region.');
         foreach ($average['events'] as $x) {
             self::assertSame($e['commodity'], $x['commodity']);

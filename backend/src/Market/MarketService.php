@@ -37,7 +37,9 @@ use Psr\Clock\ClockInterface;
  * @phpstan-import-type Settlement from WorldMap
  * @phpstan-import-type Order from OrderRequest
  * @phpstan-import-type Candidate from MarketLeads
- * @phpstan-import-type Destinations from MarketIndex
+ *
+ * @phpstan-type Destination array{0:string,1:int,2:float,3:float,4:int,5:int,6:int,7:int,8:int,9:?int}
+ * @phpstan-type Destinations array{tick:int,goods:array<string,list<Destination>>}
  */
 final class MarketService
 {

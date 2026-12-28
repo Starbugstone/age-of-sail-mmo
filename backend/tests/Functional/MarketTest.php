@@ -7,7 +7,6 @@ namespace App\Tests\Functional;
 use App\Captain\CaptainStore;
 use App\Economy\LedgerAudit;
 use App\Market\CostBasis;
-use App\Market\MarketIndex;
 use App\Market\MarketRules;
 use App\Market\MarketService;
 use App\Market\PortMarket;
@@ -547,36 +546,11 @@ final class MarketTest extends WebCase
         self::assertSame($ledger, array_slice($db->fetchAllAssociative('SELECT * FROM ledger_entry WHERE captain_id = ? ORDER BY id', [$captain]), 0, count($ledger)));
     }
 
-    public function testTheMapIndexMatchesTheBrowserAndHearsNearbyShortages(): void
+    public function testBoardsWithholdGlobalPricesAndNews(): void
     {
-        // The browser pins the index at this moment, merchant calls included (tradeIndex.test.ts).
-        $clock = static::mockTime('2026-12-15 12:00:00 UTC');
-        /** @var Connection $db */
-        $db = static::getContainer()->get('doctrine.dbal.default_connection');
-        /** @var array{averages: array<string, array{average: int, ports: int}>} $parity */
-        $parity = json_decode((string) file_get_contents(static::getContainer()->getParameter('app.shared_data_dir').'/economy/market-parity.json'), true, 32, \JSON_THROW_ON_ERROR);
-        self::assertEquals($parity['averages'], static::getContainer()->get(MarketIndex::class)->build()['goods']);
-
-        // Chioggia's glass down to a fifth of its reserve: a shortage that Venice hears about.
-        $rules = static::getContainer()->get(MarketRules::class);
-        $tick = $rules->tick($clock->now()->getTimestamp());
-        $target = $rules->lines('gn-3178784', 3, $tick)['glass']['target'];
-        $index = static::getContainer()->get(MarketIndex::class);
-        $cached = $index->snapshot();
-        $db->insert('port_stock', ['settlement_id' => 'gn-3178784', 'commodity_id' => 'glass', 'units' => intdiv($target, 5), 'tick' => $tick]);
-        self::assertSame($cached, $index->snapshot(), 'One survey serves the whole tick.');
-        $index->forget();
-        self::assertSame('short', $index->snapshot()['notable'][0]['kind'], 'An admin edit drops the cached survey.');
         $this->client->loginUser($this->user('Rumour Monger'));
-        $this->client->request('GET', self::VENICE);
-        $board = $this->json()['board'];
+        $board = $this->board();
         self::assertSame([], $board['news']);
         self::assertArrayNotHasKey('index', $board);
-        $snapshot = $index->snapshot();
-        $news = $index->news($snapshot, 'gn-3164603');
-        self::assertSame(['port' => 'gn-3178784', 'name' => 'Chioggia', 'commodity' => 'glass', 'kind' => 'short'], array_diff_key($news[0], ['km' => 0]));
-        self::assertLessThan(40, $news[0]['km']);
-        self::assertGreaterThan($parity['averages']['glass']['average'], $snapshot['goods']['glass']['average']);
-        self::assertSame($parity['averages']['grain'], $snapshot['goods']['grain']);
     }
 }
